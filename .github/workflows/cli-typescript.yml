@@ -110,6 +110,7 @@ jobs:
         env:
           HWPJS_TEST_HWP5_NOTE_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
           HWPJS_TEST_HWP5_NOTE_DELETE_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+          HWPJS_TEST_HWPX_NOTE_MULTILINE_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
           node --experimental-transform-types --test --test-concurrency=1 \
             packages/cli/tests/inline-object-operations.test.ts \
