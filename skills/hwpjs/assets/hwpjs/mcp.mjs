@@ -40945,7 +40945,7 @@ function checkedHwp5NoteInsertOptions(input) {
 		"character",
 		"style"
 	]);
-	if (!uint$39(paragraph, 65535) || !uint$39(character, 4294967295) || !uint$39(style, 255) || typeof body !== "string" || !body.isWellFormed() || body.length > 1048576 || /[\u0000-\u001f]/u.test(body) || encoder$13.encode(body).length > 1048576) throw Error("InvalidHwp5NoteInsertOptions");
+	if (!uint$39(paragraph, 65535) || !uint$39(character, 4294967295) || !uint$39(style, 255) || typeof body !== "string" || !body.isWellFormed() || body.length > 1048576 || /[\u0000-\u0009\u000b\u000c\u000e-\u001f]|\r(?!\n)/u.test(body) || encoder$13.encode(body).length > 1048576) throw Error("InvalidHwp5NoteInsertOptions");
 	return {
 		body,
 		resources: {
