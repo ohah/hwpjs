@@ -444,3 +444,28 @@ test('H5 3D line and area start with two categories and preserve signed values',
   }
   f.view.destroy();
 });
+
+test('H5 surface styles use a capability-gated two-by-two data grid', () => {
+  const profiles = ['surface', 'surface-3d', 'surface-3d-wireframe'].map(
+    (variant) => `spec24-registered-png-presentation-${variant}-v1`,
+  );
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  const old = dialog(15);
+  for (const profile of profiles) assert(!choices(old).includes(profile));
+  old.view.destroy();
+  const f = dialog(16);
+  for (const [index, profile] of profiles.entries()) {
+    assert(choices(f).includes(profile));
+    f.select('HWP5 차트 생성 방식', profile);
+    f.fill();
+    f.edit('범주 1, 계열 2 값', '-3.25');
+    f.edit('범주 2, 계열 2 값', '0');
+    fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+    assert.equal(f.outputs[index].profile, profile);
+    assert.equal(f.outputs[index].categories.length, 2);
+    assert.equal(f.outputs[index].series.length, 2);
+    assert.deepEqual(f.outputs[index].series[1].values, [-3.25, 0]);
+  }
+  f.view.destroy();
+});
