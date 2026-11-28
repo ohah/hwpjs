@@ -1,4 +1,9 @@
-import { DELETE_NOTE_COMMAND, getNoteDeleteAvailability, type HeadlessEditor } from '@hwpjs/core';
+import {
+  DELETE_NOTE_COMMAND,
+  getNoteDeleteAvailability,
+  type HeadlessEditor,
+  type SelectionTarget,
+} from '@hwpjs/core';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 /** UI coordinates locate a reference only; Native re-observes its actual owner. */
 export function captureNoteDeleteAnchor(
@@ -14,6 +19,14 @@ export function captureNoteDeleteAnchor(
     capture.selector.created_cell
   )
     return null;
+  if ((state.content as { format?: string })?.format === 'hwp5') {
+    const selection = state.selection as SelectionTarget | undefined;
+    return selection?.section === capture.selector.section &&
+      selection.paragraph + 1 === capture.selector.paragraph &&
+      selection.startUnit === capture.unit
+      ? capture
+      : null;
+  }
   const rows =
     (
       state.content as {
@@ -67,20 +80,22 @@ export function createNoteDeleteTool(options: {
       pending = true;
       options.onPresentationChange();
       try {
-        const target = await options.editor.getInlineObjectInsertTarget(
-          current.selector,
-          current.unit,
-          { affinity: current.affinity ?? 'forward' },
-        );
+        const hwp5 = (current.state.content as { format?: string })?.format === 'hwp5';
+        const placement = hwp5
+          ? undefined
+          : await options.editor.getInlineObjectInsertTarget(current.selector, current.unit, {
+              affinity: current.affinity ?? 'forward',
+            });
         if (disposed || options.editor.getEditorState() !== current.state || !current.current())
           throw Error('StaleNoteDeleteSelection');
         if (
-          target.address.expected_text !== current.expected_text ||
-          target.address.unit !== current.unit
+          placement &&
+          (placement.address.expected_text !== current.expected_text ||
+            placement.address.unit !== current.unit)
         )
           throw Error('NoteDeleteTargetMismatch');
         const result = await options.editor.dispatchCommand(DELETE_NOTE_COMMAND, {
-          target,
+          target: placement ?? (current.state.selection as SelectionTarget),
           selectionVersion: current.state.stateVersion,
         });
         if (!disposed)

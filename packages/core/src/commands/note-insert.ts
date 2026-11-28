@@ -49,21 +49,7 @@ export function captureNoteInsertPayload(input: unknown): InsertNotePayload {
     typeof p.target === 'object' &&
     Object.getOwnPropertyDescriptor(p.target, 'format')?.value === 'hwp5'
   ) {
-    const target = inlineInsertRecord(p.target, [
-      'editorId',
-      'documentId',
-      'generation',
-      'operationRevision',
-      'viewRevision',
-      'coordinateSpace',
-      'format',
-      'owner',
-      'section',
-      'paragraph',
-      'startUnit',
-      'endUnit',
-      'affinity',
-    ]) as unknown as SelectionTarget;
+    const target = captureHwp5NoteSelection(p.target);
     return {
       target,
       selectionVersion: p.selectionVersion,
@@ -75,6 +61,23 @@ export function captureNoteInsertPayload(input: unknown): InsertNotePayload {
     selectionVersion: p.selectionVersion,
     options: checkedNoteInsertOptions(p.options),
   };
+}
+export function captureHwp5NoteSelection(input: unknown): SelectionTarget {
+  return inlineInsertRecord(input, [
+    'editorId',
+    'documentId',
+    'generation',
+    'operationRevision',
+    'viewRevision',
+    'coordinateSpace',
+    'format',
+    'owner',
+    'section',
+    'paragraph',
+    'startUnit',
+    'endUnit',
+    'affinity',
+  ]) as unknown as SelectionTarget;
 }
 export function getNoteInsertAvailability(state: EditorState): {
   enabled: boolean;

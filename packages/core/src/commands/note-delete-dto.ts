@@ -7,5 +7,5 @@ export type NoteDeleteRequest = {
 };
 export type NoteDeleteMessage = {
   readonly kind: 'delete-note';
-  readonly request: NoteDeleteRequest;
+  readonly request: NoteDeleteRequest | { readonly reference: unknown; readonly start: number };
 };

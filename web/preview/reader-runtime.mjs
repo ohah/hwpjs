@@ -353,6 +353,13 @@ export function createReaderRuntime({
       editor?.supportsNoteCreationAbi?.() === true &&
       editor.fileVersion() === 0x05010001 &&
       editor.sectionCount() === 1;
+    content.noteDeletionAvailable =
+      historyEnabled &&
+      !historyPoisoned &&
+      editor?.historyStats?.()?.protocolVersion === 2 &&
+      editor?.supportsNoteDeletionAbi?.() === true &&
+      editor.fileVersion() === 0x05010001 &&
+      editor.sectionCount() === 1;
     const chartProfileVersion = editor?.chartCreateProfileVersion?.();
     content.hwp5ChartCreateProfileVersion = isHwp5ChartCreateProfileVersion(chartProfileVersion)
       ? chartProfileVersion
@@ -2832,7 +2839,7 @@ export function createReaderRuntime({
         reply({ kind: message.kind, changed: applied, content: hwp5Display() });
       } else if (message.kind === 'delete-note') {
         if (
-          format !== 'hwpx' ||
+          (format !== 'hwpx' && format !== 'hwp5') ||
           !editor ||
           !historyEnabled ||
           editor.historyStats()?.protocolVersion !== 2 ||
@@ -2847,6 +2854,10 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (!applied) throw Error('InvalidNoteDeleteResult');
+        if (format === 'hwp5') {
+          reply({ kind: message.kind, changed: true, content: hwp5Display() });
+          return;
+        }
         reader = await createHwpxReader(module);
         preview = reader.readTextEvents(editor.saveForDisplay());
         reply({ kind: message.kind, content: hwpxDisplay() });

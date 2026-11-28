@@ -5,6 +5,8 @@ import {
   createEditor,
   createParagraphSelection,
   getNoteInsertAvailability,
+  getNoteDeleteAvailability,
+  DELETE_NOTE_COMMAND,
   INSERT_ENDNOTE_COMMAND,
   INSERT_FOOTNOTE_COMMAND,
   UNDO_COMMAND,
@@ -66,6 +68,71 @@ test(
           reopened.close();
         }
         const stale = await editor.dispatchCommand(command, payload);
+        assert.equal(stale.status, 'rejected-unapplied');
+        assert.deepEqual((await editor.save({ allowStaleLayout: true })).bytes, saved);
+        const undone = await editor.dispatchCommand(UNDO_COMMAND, {
+          token: editor.getEditorState().token,
+        });
+        assert.equal(undone.status, 'committed-with-snapshot', undone.error);
+        assert.deepEqual(
+          (await editor.save({ allowStaleLayout: true })).bytes,
+          Uint8Array.from(original),
+        );
+      } finally {
+        await editor.dispose();
+      }
+    }
+  },
+);
+
+const deleteWasm = process.env.HWPJS_TEST_HWP5_NOTE_DELETE_WASM;
+test(
+  'Core HWP5 note deletion binds the selected displayed reference and saves',
+  { skip: !deleteWasm },
+  async () => {
+    const original = await readFile(
+      'legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp',
+    );
+    const module = await WebAssembly.compile(await readFile(deleteWasm!));
+    for (const kind of ['footnote', 'endnote']) {
+      const editor = createEditor({
+        runtimeFactory: createReaderRuntimeFactory({ wasmModule: module }),
+      });
+      try {
+        await editor.load(original, { format: 'hwp5', editable: true });
+        const loaded = editor.getEditorState();
+        assert.equal(getNoteDeleteAvailability(loaded).enabled, false);
+        const note = (loaded.content as any).hwp5Notes.find((value: any) => value.kind === kind);
+        assert.ok(note);
+        const target = createParagraphSelection(loaded, {
+          section: note.section,
+          paragraph: note.hostParagraph,
+          startUnit: note.anchorUnit,
+        });
+        const before = await editor.setSelection(target);
+        assert.deepEqual(getNoteDeleteAvailability(before), { enabled: true });
+        const payload = {
+          target: before.selection as NonNullable<typeof before.selection>,
+          selectionVersion: before.stateVersion,
+        };
+        const result = await editor.dispatchCommand(DELETE_NOTE_COMMAND, payload);
+        assert.equal(result.status, 'committed-with-snapshot', result.error);
+        const saved = (await editor.save({ allowStaleLayout: true })).bytes;
+        const reopened = await createExperimentalHwp5Editor(module, saved);
+        try {
+          const sites = reopened.noteSources(0);
+          assert.deepEqual(
+            sites.filter((item) => item.kind === kind).map((item) => item.number),
+            [1],
+          );
+          assert.deepEqual(
+            sites.filter((item) => item.kind !== kind).map((item) => item.number),
+            [1, 2],
+          );
+        } finally {
+          reopened.close();
+        }
+        const stale = await editor.dispatchCommand(DELETE_NOTE_COMMAND, payload);
         assert.equal(stale.status, 'rejected-unapplied');
         assert.deepEqual((await editor.save({ allowStaleLayout: true })).bytes, saved);
         const undone = await editor.dispatchCommand(UNDO_COMMAND, {
