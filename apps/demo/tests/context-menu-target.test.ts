@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contextTarget, mountDemoContextMenu, type ContextTarget } from '../src/context-menu.ts';
+import {
+  contextTarget,
+  mountDemoContextMenu,
+  selectedObjectContext,
+  type ContextTarget,
+} from '../src/context-menu.ts';
 import {
   CONTEXT_COMMAND_IDS,
   contextCommandIds,
@@ -684,4 +689,22 @@ test('an alignment-only block keeps focus only while the captured selection is c
   } finally {
     h.control.close();
   }
+});
+
+test('selected chart and drawing expose object commands only for their current token', () => {
+  const current = state();
+  const chart = { kind: 'chart', section: 0, wrapper: 8 } as const;
+  const drawing = { kind: 'drawing', section: 0, drawingNode: 8 } as const;
+  const chartContext = selectedObjectContext(current, { token, target: chart });
+  const drawingContext = selectedObjectContext(current, { token, target: drawing });
+  assert.equal(chartContext?.kind, 'chart');
+  assert.equal(drawingContext?.kind, 'drawing');
+  assert.notEqual(chartContext?.key, drawingContext?.key);
+  assert(contextCommandIds('chart').includes('edit-chart-data'));
+  assert(contextCommandIds('drawing').includes('object-properties'));
+  assert(!contextCommandIds('drawing').includes('edit-chart-data'));
+  assert.equal(
+    selectedObjectContext(current, { token: { ...token, viewRevision: 4 }, target: chart }),
+    null,
+  );
 });

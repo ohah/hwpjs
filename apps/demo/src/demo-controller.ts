@@ -69,7 +69,12 @@ import { createCreatedCellPropertiesTool } from './created-cell-properties-tool.
 import { createTableCellAppearanceTool } from './table-cell-appearance-tool.ts';
 import { createClipboardBridge } from './clipboard-bridge.ts';
 import { commandSupportActions, DEMO_COMMANDS, DEMO_COMMAND_REGISTRY } from './command-support.ts';
-import { mountDemoContextMenu, contextTarget, type ContextPicture } from './context-menu.ts';
+import {
+  mountDemoContextMenu,
+  contextTarget,
+  selectedObjectContext,
+  type ContextPicture,
+} from './context-menu.ts';
 import { createDemoShell } from './shell.ts';
 import type {
   DemoAction,
@@ -1118,6 +1123,7 @@ export async function mountDemo(
             };
           return (
             generatedTableGrid.contextTarget() ??
+            selectedObjectContext(editor.getEditorState(), host?.getSelectedObject?.()) ??
             contextTarget(editor.getEditorState(), host ? host.getContextPicture?.() : null)
           );
         },

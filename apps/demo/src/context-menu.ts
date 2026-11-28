@@ -40,6 +40,43 @@ export interface ContextTarget {
   readonly widthTarget?: SourceTableCellWidthTarget;
   readonly heightTarget?: SourceTableCellHeightTarget;
 }
+/** Only current Canvas object-selection identity, without minting edit authority. */
+export function selectedObjectContext(
+  state: State,
+  selected: import('@hwpjs/vanilla').CanvasSelectedObject | null | undefined,
+): ContextTarget | null {
+  if (state.status !== 'ready' || !selected) return null;
+  const { token, target } = selected;
+  const current = state.token;
+  if (
+    token.editorId !== current.editorId ||
+    token.documentId !== current.documentId ||
+    token.generation !== current.generation ||
+    token.operationRevision !== current.operationRevision ||
+    token.viewRevision !== current.viewRevision
+  )
+    return null;
+  switch (target.kind) {
+    case 'chart':
+      return {
+        kind: 'chart',
+        key: JSON.stringify([token, target.kind, target.section, target.wrapper]),
+      };
+    case 'hwp5-chart':
+      return {
+        kind: 'chart',
+        key: JSON.stringify([token, target.kind, target.section, target.controlNode]),
+      };
+    case 'drawing':
+      return {
+        kind: 'drawing',
+        key: JSON.stringify([token, target.kind, target.section, target.drawingNode]),
+      };
+    default:
+      return null;
+  }
+}
+
 /** 그림 관측 undefined는 미연결/불확실, null만 그림 선택 없음입니다. */
 export function contextTarget(
   state: State,

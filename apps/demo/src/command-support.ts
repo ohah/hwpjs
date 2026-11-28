@@ -204,6 +204,8 @@ export type ContextTargetKind =
   | 'generated-table-cell'
   | 'source-table-cell'
   | 'picture'
+  | 'chart'
+  | 'drawing'
   | 'none';
 export type ContextCommand = Exclude<DemoCommand, 'set-font-size' | 'set-zoom'>;
 const documentContextCommands: readonly ContextCommand[] = Object.freeze([
@@ -270,6 +272,10 @@ const pictureContextCommands: readonly ContextCommand[] = Object.freeze([
   ...documentContextCommands,
   'object-properties',
 ]);
+const chartContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...pictureContextCommands,
+  'edit-chart-data',
+]);
 export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   ...tableCellContextCommands,
   'generated-table-insert-row',
@@ -277,13 +283,15 @@ export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   'generated-table-insert-column',
   'generated-table-delete-column',
   'object-properties',
+  'edit-chart-data',
 ]);
 /** 목록은 표시 범위만 정하며 실행 시 기존 가용성·대상 검증을 유지합니다. */
 export function contextCommandIds(kind: ContextTargetKind): readonly ContextCommand[] {
   if (kind === 'generated-table-cell') return generatedTableContextCommands;
   if (kind === 'source-table-cell') return sourceTableContextCommands;
   if (kind === 'table-cell') return tableCellContextCommands;
-  if (kind === 'picture') return pictureContextCommands;
+  if (kind === 'chart') return chartContextCommands;
+  if (kind === 'picture' || kind === 'drawing') return pictureContextCommands;
   return kind === 'body' ? editableContextCommands : documentContextCommands;
 }
 export function contextCommandLabel(command: ContextCommand, kind: ContextTargetKind): string {
