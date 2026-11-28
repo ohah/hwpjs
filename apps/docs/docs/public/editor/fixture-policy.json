@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "8cbb9243fad89cfcfb68407b8e9017891f8d7c0e5d007ea64f8f839337f3f6d6",
+  "catalogSHA256": "7320f2901fce220681c5aeedc4b7a27fe38b2b8dee1a876eb5f07973a575b206",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1249,6 +1249,22 @@
       "path": "fixtures/hwp5-chart-create-stacked-bar.hwp",
       "bytes": 16384,
       "sha256": "41753c70db7aa6b22f29e4361a4fde7f32d1159b30e1e64d8b1be976e58e54d0"
+    },
+    {
+      "id": "hwp5-chart-create-percent-stacked-column.hwp",
+      "name": "hwp5-chart-create-percent-stacked-column.hwp",
+      "label": "[기능 예제] HWP5 세로 100% 누적 막대 차트",
+      "path": "fixtures/hwp5-chart-create-percent-stacked-column.hwp",
+      "bytes": 16384,
+      "sha256": "22e517dcc6fadfcfe4005ab5ea58d81a84ee2d52bc7b8a1b961f31944936c52d"
+    },
+    {
+      "id": "hwp5-chart-create-percent-stacked-bar.hwp",
+      "name": "hwp5-chart-create-percent-stacked-bar.hwp",
+      "label": "[기능 예제] HWP5 가로 100% 누적 막대 차트",
+      "path": "fixtures/hwp5-chart-create-percent-stacked-bar.hwp",
+      "bytes": 17920,
+      "sha256": "36a09a9a79fa663dc67d15f2bc2257494b80db0a17e9805469b32c58b0ef2d55"
     }
   ]
 }

@@ -934,5 +934,17 @@
     "name": "hwp5-chart-create-stacked-bar.hwp",
     "label": "[기능 예제] HWP5 가로 누적 막대 차트",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-percent-stacked-column.hwp",
+    "name": "hwp5-chart-create-percent-stacked-column.hwp",
+    "label": "[기능 예제] HWP5 세로 100% 누적 막대 차트",
+    "available": true
+  },
+  {
+    "id": "hwp5-chart-create-percent-stacked-bar.hwp",
+    "name": "hwp5-chart-create-percent-stacked-bar.hwp",
+    "label": "[기능 예제] HWP5 가로 100% 누적 막대 차트",
+    "available": true
   }
 ]

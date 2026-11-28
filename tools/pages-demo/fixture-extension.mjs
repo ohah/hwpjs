@@ -22,6 +22,15 @@ const HWP5_PIE_CHART_RECEIPT = 'tools/pages-demo/hwp5-pie-chart-fixture-receipt.
 const PAGE_RESTART_RECEIPT = 'tools/pages-demo/page-restart-fixture-receipt.json';
 const approvedReceipts = new Map([
   [
+    'tools/pages-demo/hwp5-percent-stacked-chart-fixture-receipt.json',
+    {
+      feature: 'hwp5-percent-stacked-chart',
+      sha256: '5b2e64dee075c89cfdaf78e94d84b96a02d831695741fe0dc1cca6e73e283e62',
+      baselinePolicy: 'tools/pages-demo/public-gallery-fixtures-156.json',
+      additions: 2,
+    },
+  ],
+  [
     'tools/pages-demo/hwp5-stacked-chart-fixture-receipt.json',
     {
       feature: 'hwp5-stacked-chart',

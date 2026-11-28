@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-percent-stacked-chart",
+  "baseCount": 156,
+  "targetCount": 158,
+  "baseManifestSHA256": "370460a5a9737a84786629f4296e273ecebd176d3c3a0f7ec2a274d2d2f28328",
+  "basePolicySHA256": "4c2e62b9b52fc5f0ca6b92db3ecbc69792cb4e7a08b7b38dda5f4b2bcd8ca207",
+  "baseCatalogSHA256": "8cbb9243fad89cfcfb68407b8e9017891f8d7c0e5d007ea64f8f839337f3f6d6",
+  "targetPolicyPath": "tools/pages-demo/hwp5-percent-stacked-chart-fixture-policy.json",
+  "targetPolicySHA256": "946f4a25007b3edb8a914307baa7f1d0398a26ad42f802352fea497ae7937fc0",
+  "targetCatalogSHA256": "7320f2901fce220681c5aeedc4b7a27fe38b2b8dee1a876eb5f07973a575b206",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-percent-stacked-column.hwp",
+        "name": "hwp5-chart-create-percent-stacked-column.hwp",
+        "label": "[기능 예제] HWP5 세로 100% 누적 막대 차트",
+        "path": "fixtures/hwp5-chart-create-percent-stacked-column.hwp",
+        "bytes": 16384,
+        "sha256": "22e517dcc6fadfcfe4005ab5ea58d81a84ee2d52bc7b8a1b961f31944936c52d"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-percent-stacked-column.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "fe5e881ac93249d3b0e186497b1e7b7e088cd779cb068728094a07678c8c4267"
+    },
+    {
+      "row": {
+        "id": "hwp5-chart-create-percent-stacked-bar.hwp",
+        "name": "hwp5-chart-create-percent-stacked-bar.hwp",
+        "label": "[기능 예제] HWP5 가로 100% 누적 막대 차트",
+        "path": "fixtures/hwp5-chart-create-percent-stacked-bar.hwp",
+        "bytes": 17920,
+        "sha256": "36a09a9a79fa663dc67d15f2bc2257494b80db0a17e9805469b32c58b0ef2d55"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-percent-stacked-bar.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "e3d08e2e2586da49995c6061974aacf2ccf461485d2db93359d3d7b086d8ed1a"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "9d5741361f433d0a27ce551fc737544f23fd1974515b094820e444b25777060b"
+  }
+}

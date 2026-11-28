@@ -69,7 +69,7 @@ test('archived131 appends the exact vertical-margin samples to the archived129',
   for (const item of receipt.additions)
     assert.equal(sha(await readFile(resolve(root, item.sourcePath))), item.row.sha256);
 });
-test('actual producer policy reader defaults to 156 and historical margin extension uses126 without touching the receipt', async () => {
+test('actual producer policy reader defaults to 158 and historical margin extension uses126 without touching the receipt', async () => {
   for (const extension of [undefined, resolve(root, HWP5_MARGIN_RECEIPT)]) {
     const reads = [];
     const data = await loadPublicFixtureBaselinePolicy({
@@ -86,7 +86,7 @@ test('actual producer policy reader defaults to 156 and historical margin extens
         extension === undefined ? CURRENT_PUBLIC_FIXTURE_POLICY : HWP5_MARGIN_BASE_POLICY,
       ),
     ]);
-    assert.equal(JSON.parse(data).files.length, extension === undefined ? 156 : 126);
+    assert.equal(JSON.parse(data).files.length, extension === undefined ? 158 : 126);
   }
   let extra = 0;
   assert.equal(
@@ -102,7 +102,7 @@ test('actual producer policy reader defaults to 156 and historical margin extens
   );
   assert.equal(extra, 0);
 });
-test('current156 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
+test('current158 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
   const [
     policyBytes,
     sourceBytes,
@@ -130,6 +130,7 @@ test('current156 source metadata covers every exact ID without rewriting histori
     surface3dReceiptBytes,
     wireframeReceiptBytes,
     stackedReceiptBytes,
+    percentReceiptBytes,
   ] = await Promise.all([
     bytes('public-gallery-fixtures.json'),
     bytes('public-gallery-current-sources.json'),
@@ -157,6 +158,7 @@ test('current156 source metadata covers every exact ID without rewriting histori
     bytes('hwp5-3d-surface-chart-fixture-receipt.json'),
     bytes('hwp5-flat-wireframe-chart-fixture-receipt.json'),
     bytes('hwp5-stacked-chart-fixture-receipt.json'),
+    bytes('hwp5-percent-stacked-chart-fixture-receipt.json'),
   ]);
   const policy = JSON.parse(policyBytes),
     current = JSON.parse(sourceBytes),
@@ -169,7 +171,7 @@ test('current156 source metadata covers every exact ID without rewriting histori
     Object.keys(current.sourcePaths),
     policy.files.map((r) => r.id),
   );
-  assert.equal(Object.keys(current.sourcePaths).length, 156);
+  assert.equal(Object.keys(current.sourcePaths).length, 158);
   assert.equal('sourceHEAD' in current, false);
   assert.equal(historic.sourceHEAD, '8376bd004580d2429a52be544a1706210a21b0fd');
   for (const row of policy.files) {
@@ -197,6 +199,7 @@ test('current156 source metadata covers every exact ID without rewriting histori
       ...JSON.parse(surface3dReceiptBytes).additions,
       ...JSON.parse(wireframeReceiptBytes).additions,
       ...JSON.parse(stackedReceiptBytes).additions,
+      ...JSON.parse(percentReceiptBytes).additions,
     ].find((a) => a.row.id === row.id);
     assert.equal(
       current.sourcePaths[row.id],
@@ -807,10 +810,10 @@ test('archived154 registers the browser-saved HWP5 flat wireframe example', asyn
   );
 });
 
-test('active156 registers the browser-saved HWP5 stacked chart examples', async () => {
+test('archived156 registers the browser-saved HWP5 stacked chart examples', async () => {
   const receiptPath = resolve(root, 'tools/pages-demo/hwp5-stacked-chart-fixture-receipt.json');
   const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
-  const active = await bytes('public-gallery-fixtures.json');
+  const active = await bytes('public-gallery-fixtures-156.json');
   const receipt = JSON.parse(await readFile(receiptPath));
   assert.deepEqual(before, await bytes('public-gallery-fixtures-154.json'));
   assert.equal(sha(before), receipt.basePolicySHA256);
@@ -827,6 +830,34 @@ test('active156 registers the browser-saved HWP5 stacked chart examples', async 
     assert.equal(sha(fixture), addition.row.sha256);
     assert.equal(
       sha(await bytes('hwp5-stacked-chart-' + variant + '-fixture-provenance.json')),
+      addition.provenanceSHA256,
+    );
+  }
+});
+
+test('active158 registers the browser-saved HWP5 percent stacked chart examples', async () => {
+  const receiptPath = resolve(
+    root,
+    'tools/pages-demo/hwp5-percent-stacked-chart-fixture-receipt.json',
+  );
+  const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
+  const active = await bytes('public-gallery-fixtures.json');
+  const receipt = JSON.parse(await readFile(receiptPath));
+  assert.deepEqual(before, await bytes('public-gallery-fixtures-156.json'));
+  assert.equal(sha(before), receipt.basePolicySHA256);
+  assert.equal(sha(active), receipt.targetPolicySHA256);
+  assert.equal(receipt.additions.length, 2);
+  assert.deepEqual(JSON.parse(active).files, [
+    ...JSON.parse(before).files,
+    ...receipt.additions.map(({ row }) => row),
+  ]);
+  for (const [index, variant] of ['column', 'bar'].entries()) {
+    const addition = receipt.additions[index];
+    const fixture = await readFile(resolve(root, addition.sourcePath));
+    assert.equal(fixture.length, addition.row.bytes);
+    assert.equal(sha(fixture), addition.row.sha256);
+    assert.equal(
+      sha(await bytes('hwp5-percent-stacked-chart-' + variant + '-fixture-provenance.json')),
       addition.provenanceSHA256,
     );
   }
