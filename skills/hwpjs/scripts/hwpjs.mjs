@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { skillAssetFiles } from './hwpjs-asset-files.mjs';
 
 const MAX_ENTRY_BYTES = 32 * 1024 * 1024;
 const MAX_WASM_BYTES = 32 * 1024 * 1024;
-const names = ['cli.mjs', 'mcp.mjs', 'hwpjs.wasm', 'LICENSE', 'THIRD_PARTY_NOTICES.md'];
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 async function boundedRead(url, limit) {
   const file = await open(url, 'r');
@@ -48,14 +48,13 @@ async function launch() {
   const manifest = JSON.parse(
     (await boundedRead(new URL('manifest.json', directory), 32 * 1024)).toString('utf8'),
   );
+  const names = object(manifest?.files) ? skillAssetFiles(Object.keys(manifest.files)) : null;
   if (
     !object(manifest) ||
     manifest.schemaVersion !== 1 ||
     manifest.namespace !== '@ohah/hwpjs' ||
     manifest.runtime !== 'node>=24.20.0' ||
-    !object(manifest.files) ||
-    Object.keys(manifest.files).length !== names.length ||
-    !Object.keys(manifest.files).every((name) => names.includes(name))
+    !names
   )
     throw Error('InvalidSkillManifest');
   for (const name of names) {
@@ -71,10 +70,7 @@ async function launch() {
       entry.bytes < 1
     )
       throw Error('InvalidSkillManifest');
-    if (
-      (name.endsWith('.mjs') && entry.bytes > MAX_ENTRY_BYTES) ||
-      (name === 'hwpjs.wasm' && entry.bytes > MAX_WASM_BYTES)
-    )
+    if (entry.bytes > (name === 'hwpjs.wasm' ? MAX_WASM_BYTES : MAX_ENTRY_BYTES))
       throw Error('InvalidSkillAssetSize');
   }
   const argv = process.argv.slice(2);

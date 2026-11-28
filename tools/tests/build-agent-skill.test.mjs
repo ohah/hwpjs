@@ -5,6 +5,7 @@ import { resolve, join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { buildAgentSkill, parseBuildArguments } from '../build-agent-skill.mjs';
+import { CHART_CANVAS_ASSETS } from '../../skills/hwpjs/scripts/hwpjs-asset-files.mjs';
 const evidence = resolve('zig-out/verification/cli-mcp-skill-r1/builder/.tmp');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const names = [
@@ -85,6 +86,10 @@ test('canonical byte copies and launcher schema are deterministic with executabl
   const launcher = join(f.root, 'skills/hwpjs/scripts/hwpjs.mjs');
   await fs.mkdir(dirname(launcher), { recursive: true });
   await fs.copyFile('skills/hwpjs/scripts/hwpjs.mjs', launcher);
+  await fs.copyFile(
+    'skills/hwpjs/scripts/hwpjs-asset-files.mjs',
+    join(dirname(launcher), 'hwpjs-asset-files.mjs'),
+  );
   for (const [args, expected] of [
     [['read', 'document.hwp'], 'cli\n'],
     [['mcp'], 'mcp\n'],
@@ -315,4 +320,31 @@ test('unified npm launcher is verified while Skill reuses standalone CLI and MCP
   await fs.writeFile(join(f.pkg, 'dist/hwpjs.mjs'), 'changed');
   await assert.rejects(f.run(), /CanonicalSkillDigestMismatch:hwpjs.mjs/);
   assert.deepEqual(await f.snapshot(), before);
+});
+
+test('portable chart assets migrate together and an incomplete candidate preserves the prior skill', async (t) => {
+  const f = await fixture(t);
+  await f.run();
+  const base = await f.snapshot();
+  for (const name of CHART_CANVAS_ASSETS) {
+    const bytes = Buffer.from('portable ' + name);
+    await fs.writeFile(join(f.pkg, 'dist', name), bytes);
+    f.build.files[name] = hash(bytes);
+  }
+  const name = CHART_CANVAS_ASSETS[0];
+  const expected = f.build.files[name];
+  delete f.build.files[name];
+  await f.save();
+  await assert.rejects(f.run(), /IncompleteChartCanvasAssets/u);
+  assert.deepEqual(await f.snapshot(), base);
+  f.build.files[name] = expected;
+  await f.save();
+  const migrated = await f.run();
+  assert.equal(migrated.replaced, true);
+  for (const asset of CHART_CANVAS_ASSETS)
+    assert.equal(migrated.manifest.files[asset].sha256, f.build.files[asset]);
+  const snapshot = await f.snapshot();
+  await fs.writeFile(join(f.pkg, 'dist', name), 'corrupt');
+  await assert.rejects(f.run(), /CanonicalSkillDigestMismatch/u);
+  assert.deepEqual(await f.snapshot(), snapshot);
 });

@@ -19,6 +19,10 @@ async function fixture(t) {
   await fs.mkdir(join(skill, 'scripts'));
   await fs.mkdir(cwd);
   await fs.copyFile('skills/hwpjs/scripts/hwpjs.mjs', launcher);
+  await fs.copyFile(
+    'skills/hwpjs/scripts/hwpjs-asset-files.mjs',
+    join(skill, 'scripts/hwpjs-asset-files.mjs'),
+  );
   const script = `process.stdout.write(JSON.stringify({entry:import.meta.url,argv:process.argv.slice(2),cwd:process.cwd(),exec:process.execPath}));`;
   const values = {
     'cli.mjs': script,

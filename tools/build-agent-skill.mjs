@@ -4,10 +4,14 @@ import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  BASE_SKILL_ASSETS,
+  CHART_CANVAS_ASSETS,
+  skillAssetFiles,
+} from '../skills/hwpjs/scripts/hwpjs-asset-files.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const FILES = ['cli.mjs', 'mcp.mjs', 'hwpjs.wasm', 'LICENSE', 'THIRD_PARTY_NOTICES.md'];
-const OUTPUTS = [...FILES, 'manifest.json'];
+const OUTPUTS = [...BASE_SKILL_ASSETS, ...CHART_CANVAS_ASSETS, 'manifest.json'];
 const LIMIT = 32 * 1024 * 1024;
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -103,12 +107,14 @@ export async function buildAgentSkill(
     if (!validHash(build.files['hwpjs.mjs']) || digest(launcher) !== build.files['hwpjs.mjs'])
       fail('CanonicalSkillDigestMismatch:hwpjs.mjs');
   }
+  const chartAssets = CHART_CANVAS_ASSETS.filter((name) => Object.hasOwn(build.files, name));
+  const files = skillAssetFiles([...BASE_SKILL_ASSETS, ...chartAssets]);
+  if (!files) fail('IncompleteChartCanvasAssets');
   const bytes = new Map();
-  for (const name of FILES) {
-    const value = await read(
-      join(pkg, name.endsWith('.mjs') || name === 'hwpjs.wasm' ? 'dist' : '', name),
-    );
-    if (name.endsWith('.mjs') || name === 'hwpjs.wasm') {
+  for (const name of files) {
+    const inDist = name !== 'LICENSE' && name !== 'THIRD_PARTY_NOTICES.md';
+    const value = await read(join(pkg, inDist ? 'dist' : '', name));
+    if (inDist) {
       if (!validHash(build.files[name]) || digest(value) !== build.files[name])
         fail('CanonicalSkillDigestMismatch:' + name);
     }
@@ -152,24 +158,20 @@ export async function buildAgentSkill(
     }
     if (!info.isDirectory() || info.isSymbolicLink()) fail('SkillOutputNotDirectory');
     const entries = await fs.readdir(path);
-    if (entries.length !== OUTPUTS.length || !entries.every((name) => OUTPUTS.includes(name)))
-      fail('UnknownSkillOutputFiles');
-    const hashes = {};
-    for (const name of OUTPUTS)
-      hashes[name] = digest(
-        await read(join(path, name), name === 'manifest.json' ? 32 * 1024 : LIMIT),
-      );
-    const previous = JSON.parse(
-      (await read(join(path, 'manifest.json'), 32 * 1024)).toString('utf8'),
-    );
+    const previousFiles = skillAssetFiles(entries.filter((name) => name !== 'manifest.json'));
+    if (!entries.includes('manifest.json') || !previousFiles) fail('UnknownSkillOutputFiles');
+    const previousBytes = await read(join(path, 'manifest.json'), 32 * 1024);
+    const previous = JSON.parse(previousBytes.toString('utf8'));
     if (
       previous.schemaVersion !== 1 ||
       previous.namespace !== '@ohah/hwpjs' ||
       !object(previous.files) ||
-      Object.keys(previous.files).length !== FILES.length ||
-      !Object.keys(previous.files).every((name) => FILES.includes(name))
+      Object.keys(previous.files).length !== previousFiles.length ||
+      !previousFiles.every((name) => Object.hasOwn(previous.files, name))
     )
       fail('UnknownSkillOutputManifest');
+    const hashes = { 'manifest.json': digest(previousBytes) };
+    for (const name of previousFiles) hashes[name] = digest(await read(join(path, name), LIMIT));
     return { identity: identity(info), hashes };
   };
   const previous = await inspectOutput(output);
