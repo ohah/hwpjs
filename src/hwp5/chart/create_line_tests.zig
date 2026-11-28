@@ -419,7 +419,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 16), profile.version);
+    try std.testing.expectEqual(@as(u32, 17), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -569,7 +569,7 @@ test "H5 line chart standard 3D line and area require two categories and preserv
     }
 }
 
-test "H5 line chart probe creates three surface profiles with exact saved XML and matrix bounds" {
+test "H5 line chart probe creates four surface profiles with exact saved XML and matrix bounds" {
     const matrix: ChartData = .{
         .categories = &.{ "A", "B", "C" },
         .series = &.{
@@ -584,13 +584,14 @@ test "H5 line chart probe creates three surface profiles with exact saved XML an
             .{ .name = "Back", .values = &.{ "0", "0" } },
         },
     };
-    try std.testing.expectError(error.UnsupportedChartCreateProfile, profile.decode("spec24-registered-png-presentation-surface-wireframe-v1"));
     for ([_][]const u8{
         "spec24-registered-png-presentation-surface-v1",
+        "spec24-registered-png-presentation-surface-wireframe-v1",
         "spec24-registered-png-presentation-surface-3d-v1",
         "spec24-registered-png-presentation-surface-3d-wireframe-v1",
     }, [_]profile.Profile{
         .spec24_registered_png_presentation_surface_v1,
+        .spec24_registered_png_presentation_surface_wireframe_v1,
         .spec24_registered_png_presentation_surface_3d_v1,
         .spec24_registered_png_presentation_surface_3d_wireframe_v1,
     }) |name, kind| {
@@ -607,4 +608,14 @@ test "H5 line chart probe creates three surface profiles with exact saved XML an
         try checkRoundTripWithData(kind, square);
         try checkRoundTripWithData(kind, matrix);
     }
+    var f = try Fixture.open();
+    defer f.deinit();
+    const history = try History.create(a, f.session, .{});
+    defer history.deinit();
+    var wrong = try f.requestWithData(.spec24_registered_png_presentation_surface_v1, matrix);
+    wrong.profile = .spec24_registered_png_presentation_surface_wireframe_v1;
+    try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(f.session, &.{.{ .insert_chart = wrong }}));
+    const refused = try f.session.save(a, .{});
+    defer a.free(refused.bytes);
+    try std.testing.expectEqualSlices(u8, f.input, refused.bytes);
 }

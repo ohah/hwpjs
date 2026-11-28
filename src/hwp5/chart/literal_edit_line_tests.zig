@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 16), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 17), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -687,10 +687,11 @@ test "H5 chart literal edit surface witnesses preserve the mode and update a glo
         .{ .value = .{ .series = 1, .category = 1, .expected = "3", .value = "-7.25" } },
     };
     const flat: profile.Profile = .spec24_filled_surface_literals_v1;
+    const wireframe_flat: profile.Profile = .spec24_wireframe_surface_literals_v1;
     const filled_3d: profile.Profile = .spec24_filled_surface_3d_literals_v1;
     const wireframe_3d: profile.Profile = .spec24_wireframe_surface_3d_literals_v1;
     const prepare = @import("literal_edit_xml.zig").prepare;
-    for ([_]profile.Profile{ flat, filled_3d, wireframe_3d }) |kind| {
+    for ([_]profile.Profile{ flat, wireframe_flat, filled_3d, wireframe_3d }) |kind| {
         const s = try fixtureWithData(kind, matrix);
         defer s.close();
         const history = try History.create(a, s, .{});
@@ -703,17 +704,34 @@ test "H5 chart literal edit surface witnesses preserve the mode and update a glo
         defer decoded.deinit();
         try std.testing.expectEqual(kind, decoded.value.witness.profile);
         var wrong = plan(&base, edits);
-        wrong.profile = if (kind == filled_3d) wireframe_3d else filled_3d;
+        wrong.profile = switch (kind) {
+            flat => wireframe_flat,
+            wireframe_flat => flat,
+            filled_3d => wireframe_3d,
+            else => filled_3d,
+        };
         try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
 
         const xml = base.context.patch.xml;
-        const foreign = if (kind == flat)
-            try replaceOnce(xml, "<c:wireframe val=\"0\"/>", "<c:wireframe val=\"1\"/>")
-        else
-            try replaceOnce(xml, "<c:rotY val=\"20\"/>", "<c:rotY val=\"21\"/>");
+        const foreign = switch (kind) {
+            flat => try replaceOnce(xml, "<c:wireframe val=\"0\"/>", "<c:wireframe val=\"false\"/>"),
+            wireframe_flat => try replaceOnce(xml, "<c:wireframe val=\"1\"/>", "<c:wireframe val=\"true\"/>"),
+            else => try replaceOnce(xml, "<c:rotY val=\"20\"/>", "<c:rotY val=\"21\"/>"),
+        };
         defer a.free(foreign);
         try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, foreign, digest(foreign), &.{}, 1048576));
 
+        if (kind == wireframe_flat) {
+            for ([_][2][]const u8{
+                .{ "<c:wireframe val=\"1\"/>", "" },
+                .{ "</c:surfaceChart>", "<c:bandFmts/></c:surfaceChart>" },
+                .{ "<c:v>B</c:v>", "<c:v>Different</c:v>" },
+            }) |replacement| {
+                const donor = try replaceOnce(xml, replacement[0], replacement[1]);
+                defer a.free(donor);
+                try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, donor, digest(donor), edits, 1048576));
+            }
+        }
         const before = try saved(s);
         defer a.free(before);
         try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = try request(s, plan(&base, edits)) }}));

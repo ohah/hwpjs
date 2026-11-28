@@ -30,8 +30,9 @@ pub const Profile = enum {
     spec24_registered_png_presentation_surface_v1,
     spec24_registered_png_presentation_surface_3d_v1,
     spec24_registered_png_presentation_surface_3d_wireframe_v1,
+    spec24_registered_png_presentation_surface_wireframe_v1,
 };
-pub const version = 16;
+pub const version = 17;
 
 pub fn decode(name: []const u8) !Profile {
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-v1"))
@@ -88,11 +89,14 @@ pub fn decode(name: []const u8) !Profile {
         return .spec24_registered_png_presentation_surface_3d_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-surface-3d-wireframe-v1"))
         return .spec24_registered_png_presentation_surface_3d_wireframe_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-surface-wireframe-v1"))
+        return .spec24_registered_png_presentation_surface_wireframe_v1;
     return error.UnsupportedChartCreateProfile;
 }
 
 pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
     return switch (profile) {
+        .spec24_registered_png_presentation_surface_wireframe_v1 => .{ .kind = .surfaceChart, .wireframe = true },
         .spec24_registered_png_presentation_surface_v1 => .{ .kind = .surfaceChart, .wireframe = false },
         .spec24_registered_png_presentation_surface_3d_v1 => .{ .kind = .surface3DChart, .wireframe = false },
         .spec24_registered_png_presentation_surface_3d_wireframe_v1 => .{ .kind = .surface3DChart, .wireframe = true },
