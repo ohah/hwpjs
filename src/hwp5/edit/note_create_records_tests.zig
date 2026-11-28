@@ -243,3 +243,44 @@ test "HWP5 note fragment deletes the selected actual reference and body and renu
         try std.testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, unrelated[4..8], .little));
     }
 }
+
+test "HWP5 note fragment managed deletion saves reopens and restores exact undo redo" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(input);
+    const edit = @import("style_preservation.zig");
+    const History = @import("editor_history.zig").History;
+    for ([_]@import("../body/note_control.zig").Kind{ .footnote, .endnote }, [_]usize{ 0, 3 }, [_]u32{ 20, 4 }) |kind, paragraph, unit| {
+        const session = try edit.Session.open(a, input);
+        defer session.close();
+        var history = try History.initV2(a, session, .{});
+        defer history.deinit();
+        const alive = try session.currentSourceParagraphReference(0, paragraph);
+        const remove: edit.Command = .{ .delete_note = .{ .section = 0, .anchor = .{ .host = alive.source.host, .unit = unit } } };
+        try std.testing.expect(try history.apply(session, remove));
+        const saved = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(saved);
+        const reopened = try edit.Session.open(a, saved);
+        defer reopened.close();
+        try std.testing.expectEqual(@as(usize, 5), try reopened.paragraphCount(0));
+        const notes = try reopened.noteSources(a, 0);
+        defer a.free(notes);
+        try std.testing.expectEqual(@as(usize, 3), notes.len);
+        var survivors: usize = 0;
+        for (notes) |entry| if (entry.kind == kind) {
+            try std.testing.expectEqual(@as(u32, 1), entry.number);
+            survivors += 1;
+        };
+        try std.testing.expectEqual(@as(usize, 1), survivors);
+        try std.testing.expect(try history.undo(session));
+        const undone = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, input, undone);
+        var invalid = remove;
+        invalid.delete_note.anchor.unit += 1;
+        try std.testing.expectError(error.SplitControlToken, history.apply(session, invalid));
+        try std.testing.expect(try history.redo(session));
+        const redone = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, saved, redone);
+    }
+}

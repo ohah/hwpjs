@@ -11,5 +11,7 @@ export function createHwp5NoteInsertApi(input: {
   encode(reference: unknown): Uint8Array;
 }): {
   supportsNoteCreationAbi(): boolean;
+  supportsNoteDeletionAbi(): boolean;
+  deleteNote(input: unknown): NativeEditOutcome;
   insertNote(input: unknown): NativeEditOutcome;
 };

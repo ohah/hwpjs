@@ -2119,6 +2119,28 @@ export fn hwp5_edit_insert_note(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]c
     return 1;
 }
 
+export fn hwp5_edit_note_delete_profile_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_delete_note(ref_ptr: [*]const u8, ref_size: usize, start: u32) u32 {
+    hwp5_edit_output_free();
+    _ = session() catch |err| return fail(err);
+    const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
+    if (h.owned == null) return fail(error.HistoryV2Required);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
+    const source = switch (reference) {
+        .source => |value| value,
+        else => return fail(error.UnsupportedNoteDeleteOwner),
+    };
+    apply(.{ .delete_note = .{ .section = source.section, .anchor = .{ .host = source.host, .unit = start } } }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned) 3 else 0;
+    };
+    return 1;
+}
+
 // Optional current-caret authoring. Explicit experimental carrier; no inferred profile.
 const chart_create_profile = @import("../hwp5/chart/create_profile.zig");
 export fn hwp5_edit_chart_create_profile_version() u32 {

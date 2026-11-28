@@ -37,8 +37,33 @@ export function createHwp5NoteInsertApi({ wasm, memory, check, ready, available,
       wasm.hwp5_edit_note_insert_profile_version() === 1
     );
   }
+  function supportsNoteDeletionAbi() {
+    check();
+    return (
+      available() &&
+      typeof wasm.hwp5_edit_delete_note === 'function' &&
+      typeof wasm.hwp5_edit_note_delete_profile_version === 'function' &&
+      wasm.hwp5_edit_note_delete_profile_version() === 1
+    );
+  }
   return {
     supportsNoteCreationAbi,
+    supportsNoteDeletionAbi,
+    deleteNote(input) {
+      ready();
+      if (!supportsNoteDeletionAbi()) throw Error('NoteDeletionUnavailable');
+      const { reference, start } = inlineInsertRecord(input, ['reference', 'start']);
+      const refBytes = encode(reference);
+      if (!['original', 'generated'].includes(reference.kind))
+        throw Error('UnsupportedNoteDeleteOwner');
+      if (!uint(start, 0xffffffff)) throw Error('InvalidHwp5NoteDeleteTarget');
+      return applyNativeEdit(
+        memory,
+        refBytes,
+        (ptr, size) => wasm.hwp5_edit_delete_note(ptr, size, start),
+        'InvalidHwp5NoteDeleteResult',
+      );
+    },
     insertNote(input) {
       ready();
       if (!supportsNoteCreationAbi()) throw Error('NoteCreationUnavailable');

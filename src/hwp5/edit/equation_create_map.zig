@@ -112,6 +112,33 @@ pub fn sectionWithInsertion(a: std.mem.Allocator, current: model.Section, projec
         a.free(result.paragraphs);
         result.paragraphs = expanded;
     }
+    try sectionIntents(&result, projected, map);
+    return result;
+}
+
+pub const Removal = struct { first: usize, end: usize };
+
+pub fn sectionWithRemoval(a: std.mem.Allocator, current: model.Section, projected: model.Section, map: Map, removal: Removal) !model.Section {
+    if (removal.first >= removal.end or removal.end > current.paragraphs.len or
+        current.paragraphs.len - (removal.end - removal.first) != projected.paragraphs.len)
+        return error.SourceBindingMismatch;
+    var result = try @import("../../model/clone.zig").section(a, current);
+    errdefer result.deinit(a);
+    const kept = try a.alloc(model.Paragraph, projected.paragraphs.len);
+    @memcpy(kept[0..removal.first], result.paragraphs[0..removal.first]);
+    @memcpy(kept[removal.first..], result.paragraphs[removal.end..]);
+    for (result.paragraphs[removal.first..removal.end]) |*removed| removed.deinit(a);
+    a.free(result.paragraphs);
+    result.paragraphs = kept;
+    for (kept, projected.paragraphs) |*p, actual| {
+        if (try map.get(try p.originalNode()) != actual.source_node) return error.SourceBindingMismatch;
+        try paragraph(p, actual, map);
+    }
+    try sectionIntents(&result, projected, map);
+    return result;
+}
+
+fn sectionIntents(result: *model.Section, projected: model.Section, map: Map) !void {
     if (result.table_cell_sizes) |values| for (values) |*v| {
         v.source_list_node = try map.get(v.source_list_node);
     };
@@ -122,7 +149,6 @@ pub fn sectionWithInsertion(a: std.mem.Allocator, current: model.Section, projec
         v.source_node = try map.get(v.source_node);
     };
     result.source_record_count = projected.source_record_count;
-    return result;
 }
 
 pub fn paragraph(p: *model.Paragraph, actual: model.Paragraph, map: Map) !void {
