@@ -5,7 +5,7 @@ const Values = @import("created_table_values.zig").Values;
 const resource = @import("border_fill_resource_patch.zig");
 const p = @import("../model/border_fill_patch.zig");
 pub fn has(sections: []const editor.Section) bool {
-    for (sections) |section| for (section.created_tables.entries.items) |entry| for (entry.table.cell_properties) |property| if (p.has(property.appearance)) return true;
+    for (sections) |section| for (section.created_tables.entries.items) |entry| if (entry.table.hasAppearance()) return true;
     return false;
 }
 pub const Prepared = struct {
@@ -35,9 +35,15 @@ pub fn prepare(a: std.mem.Allocator, header: []const u8, sections: []const edito
     for (sections, tables) |section, *target| {
         target.* = try section.created_tables.clone(a);
         initialized += 1;
-        for (target.entries.items) |*entry| for (entry.table.cell_properties) |property| if (p.has(property.appearance)) {
-            try requests.append(a, .{ .source_id = entry.table.resources.border_fill, .patch = property.appearance });
-        };
+        for (target.entries.items) |*entry| {
+            const table = &entry.table;
+            const source_id = table.resources.border_fill;
+            const base = table.defaultAppearance();
+            if (table.default_grid) try requests.append(a, .{ .source_id = source_id, .patch = base });
+            for (table.cell_properties) |property| if (p.has(property.appearance)) {
+                try requests.append(a, .{ .source_id = source_id, .patch = p.merge(base, property.appearance) });
+            };
+        }
     }
     var tree = try @import("header_tree.zig").parse(a, header, 0, .{ .max_xml_bytes = limit });
     defer tree.deinit(a);
@@ -46,9 +52,17 @@ pub fn prepare(a: std.mem.Allocator, header: []const u8, sections: []const edito
     errdefer a.free(output.bytes);
     defer a.free(output.ids);
     var i: usize = 0;
-    for (tables) |*section| for (section.entries.items) |*entry| for (entry.table.cell_properties) |*property| if (p.has(property.appearance)) {
-        property.materialized_border_fill = output.ids[i];
-        i += 1;
+    for (tables) |*section| for (section.entries.items) |*entry| {
+        const table = &entry.table;
+        if (table.default_grid) {
+            table.resources.border_fill = output.ids[i];
+            table.default_grid = false;
+            i += 1;
+        }
+        for (table.cell_properties) |*property| if (p.has(property.appearance)) {
+            property.materialized_border_fill = output.ids[i];
+            i += 1;
+        };
     };
     return .{ .bytes = output.bytes, .tables = tables };
 }

@@ -13,10 +13,14 @@ fn change(identity: u64, ticket: Ticket) Request {
     return request;
 }
 fn h5Stage(session: *h5.Session, history: *H5History) !u64 {
+    return h5StageWithGrid(session, history, false);
+}
+fn h5StageWithGrid(session: *h5.Session, history: *H5History, grid: bool) !u64 {
     var ids = try session.planTableIdsWithAllocator(a, 4);
     defer ids.deinit(a);
     var table = try model.create(a, ids.identity, ids.instance_id, try @import("model/table_creation_plan.zig").create(2, 2, 200, 20, 4), ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
     defer table.deinit(a);
+    table.default_grid = grid;
     _ = try table.replaceText(a, 0, 1, "셀😀", 100);
     try std.testing.expect(try history.apply(session, .{ .stage_table = .{ .section = 0, .paragraph = 0, .unit = 16, .table = &table, .options = @import("new_document/hwp5_profile_test_options.zig").creationOptions() } }));
     return table.identity;
@@ -54,8 +58,12 @@ fn h5Raw(saved: []const u8) !void {
     try std.testing.expectEqual(@as(usize, 1), count);
 }
 fn hxStage(session: *hx.Session, history: *HxHistory) !u64 {
+    return hxStageWithGrid(session, history, false);
+}
+fn hxStageWithGrid(session: *hx.Session, history: *HxHistory, grid: bool) !u64 {
     var table = try @import("hwpx/created_table_prepare.zig").prepare(session, 0, 1, 0, 2, 2, 200, 20, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 1 });
     defer table.deinit(a);
+    table.default_grid = grid;
     _ = try table.replaceText(a, 0, 1, "셀😀", 100);
     try std.testing.expect(try history.apply(session, .{ .kind = .created_table_stage, .section = 0, .paragraph = 1, .start = 0, .deleted = 0, .inserted = "", .created_table = &table }));
     return table.identity;
@@ -303,4 +311,94 @@ test "created cell persistence HX repeated exact owned property no op keeps revi
     const after = try session.save();
     defer a.free(after);
     try std.testing.expectEqualSlices(u8, before, after);
+}
+
+test "created cell persistence default grid materializes one HWP5 border for all cells" {
+    const input = try @import("new_document/root.zig").hwp5(a);
+    defer a.free(input);
+    const session = try h5.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    var history = try H5History.initV2(a, session, .{});
+    defer history.deinit();
+    _ = try h5StageWithGrid(session, &history, true);
+    const saved = try h5Saved(session);
+    defer a.free(saved);
+    var source = try @import("hwp5/text_source.zig").Source.open(a, saved);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var it = @import("hwp5/record.zig").Iterator.init(raw, .{});
+    var cells: usize = 0;
+    while (try it.next()) |record| if (record.tag == 72) {
+        try std.testing.expectEqual(@as(u16, 1), std.mem.readInt(u16, record.payload[32..34], .little));
+        cells += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 4), cells);
+    const info = try source.decodeDocInfo(a, 1000000);
+    defer a.free(info);
+    var resources = @import("hwp5/record.zig").Iterator.init(info, .{});
+    var count: usize = 0;
+    while (try resources.next()) |record| if (record.tag == 20) {
+        const fill = try @import("hwp5/docinfo/border_fill.zig").BorderFill.parse(record.payload);
+        for (fill.borders[0..4]) |edge| {
+            try std.testing.expectEqual(@as(u8, 1), edge.kind);
+            try std.testing.expectEqual(@as(u8, 1), edge.width);
+        }
+        count += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 1), count);
+    try std.testing.expect(try history.undo(session));
+    const undone = try h5Saved(session);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, input, undone);
+    try std.testing.expect(try history.redo(session));
+    const redone = try h5Saved(session);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, saved, redone);
+}
+
+test "created cell persistence default grid materializes one HWPX border for all cells" {
+    const input = try @import("new_document/root.zig").hwpx(a);
+    defer a.free(input);
+    var session = try hx.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try HxHistory.initV2(&session, .{});
+    defer history.deinit();
+    _ = try hxStageWithGrid(&session, &history, true);
+    const saved = try session.save();
+    defer a.free(saved);
+    var reopened = try hx.open(a, saved, .{});
+    defer reopened.deinit();
+    const tree = &reopened.sections[0].tree;
+    const uri = @import("hwpx/document_xml.zig").paragraph_uri;
+    var identity: ?u32 = null;
+    var cells: usize = 0;
+    for (tree.elements, 0..) |element, i| {
+        if (!element.is(uri, "tc") and !element.is(uri, "tbl")) continue;
+        const id = (try @import("hwpx/table_xml_fields.zig").optionalUnsigned(a, tree, i, "borderFillIDRef", 64)).?;
+        try std.testing.expect(id != 1);
+        if (identity) |expected| try std.testing.expectEqual(expected, id) else identity = id;
+        if (element.is(uri, "tc")) cells += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 4), cells);
+    var document = try @import("hwpx/package.zig").inspectDocument(a, saved, .{});
+    defer document.deinit(a);
+    var header = try document.readHeaderTree(a, .{});
+    defer header.deinit(a);
+    const node = try @import("hwpx/border_fill_resource_patch.zig").sourceNode(a, &header, identity.?);
+    const observed = try @import("hwpx/border_fill_xml_patch.zig").observeSelected(a, &header, node, try @import("hwpx/table_cell_background_session.zig").profile(&reopened), @splat(true), false);
+    for (observed.edges) |edge| {
+        try std.testing.expectEqual(.SOLID, edge.style.?);
+        try std.testing.expectEqual(@as(u16, 12), edge.width_hundredth_mm.?);
+    }
+    try std.testing.expect(try history.undo(&session));
+    const undone = try session.save();
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, input, undone);
+    try std.testing.expect(try history.redo(&session));
+    const redone = try session.save();
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, saved, redone);
 }

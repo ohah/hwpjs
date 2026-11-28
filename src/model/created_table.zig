@@ -1,6 +1,7 @@
 //! Owned new-table values. No original node indices or serialized XML cache.
 const std = @import("std");
 const creation = @import("table_creation_plan.zig");
+const appearance = @import("border_fill_patch.zig");
 pub const Resources = struct { paragraph: u32, character: u32, style: u32, border_fill: u32 };
 pub const Cell = @import("authored_paragraph.zig").Paragraph;
 pub const Table = struct {
@@ -9,6 +10,7 @@ pub const Table = struct {
     plan: creation.Plan,
     resources: Resources,
     cells: []Cell,
+    default_grid: bool = false,
     cell_properties: []@import("created_cell_property.zig").Property = &.{},
 
     pub fn deinit(self: *Table, a: std.mem.Allocator) void {
@@ -82,6 +84,18 @@ pub const Table = struct {
         if (self.cell_properties.len == 0) return base;
         return self.cell_properties[@as(usize, row) * self.plan.columns + column].vertical_alignment orelse base;
     }
+    pub fn defaultAppearance(self: Table) appearance.Patch {
+        if (!self.default_grid) return .{};
+        const edge: appearance.Edge = .{ .style = .SOLID, .width_hundredth_mm = 12, .color = 0 };
+        return .{ .border = .{ .edges = @splat(edge) } };
+    }
+
+    pub fn hasAppearance(self: Table) bool {
+        if (self.default_grid) return true;
+        for (self.cell_properties) |property| if (appearance.has(property.appearance)) return true;
+        return false;
+    }
+
     pub fn cellBorderFill(self: *const Table, row: u32, column: u32) !u32 {
         _ = try self.cell(row, column);
         if (self.cell_properties.len == 0) return self.resources.border_fill;
