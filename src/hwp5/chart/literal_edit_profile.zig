@@ -19,8 +19,9 @@ pub const Profile = enum {
     spec24_filled_radar_literals_v1,
     spec24_clustered_column_3d_literals_v1,
     spec24_clustered_bar_3d_literals_v1,
+    spec24_standard_pie_3d_literals_v1,
 };
-pub const capability_version: u32 = 12;
+pub const capability_version: u32 = 13;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);
@@ -50,6 +51,7 @@ pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
         .spec24_clustered_column_literals_v1 => .spec24_registered_png_presentation_v1,
         .spec24_standard_line_literals_v1 => .spec24_registered_png_presentation_line_v1,
         .spec24_standard_pie_literals_v1 => .spec24_registered_png_presentation_pie_v1,
+        .spec24_standard_pie_3d_literals_v1 => .spec24_registered_png_presentation_pie_3d_v1,
         .spec24_standard_doughnut_literals_v1 => .spec24_registered_png_presentation_doughnut_v1,
         .spec24_standard_area_literals_v1 => .spec24_registered_png_presentation_area_v1,
         .spec24_marker_scatter_literals_v1 => .spec24_registered_png_presentation_scatter_v1,

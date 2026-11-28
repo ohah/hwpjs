@@ -93,6 +93,7 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
             else => return error.UnsupportedChartLiteralEditProfile,
         },
         .pieChart => .spec24_standard_pie_literals_v1,
+        .pie3DChart => .spec24_standard_pie_3d_literals_v1,
         .doughnutChart => .spec24_standard_doughnut_literals_v1,
         else => return error.UnsupportedChartLiteralEditProfile,
     };

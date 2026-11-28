@@ -6,6 +6,7 @@ const History = @import("../edit/history_v2.zig").History;
 const Request = @import("create_request.zig").Request;
 const profile = @import("create_profile.zig");
 const pie = profile.Profile.spec24_registered_png_presentation_pie_v1;
+const pie_3d = profile.Profile.spec24_registered_png_presentation_pie_3d_v1;
 const doughnut = profile.Profile.spec24_registered_png_presentation_doughnut_v1;
 const bar = profile.Profile.spec24_registered_png_presentation_v1;
 const png = @embedFile("test_fixtures/create-transport-bars-64.png");
@@ -69,10 +70,22 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     try std.testing.expectEqual(@as(usize, 1), display.values.plots.plots[0].series_nodes.len);
     try std.testing.expectEqual(@as(usize, 0), display.values.axes.items.len);
     try std.testing.expectEqual(@as(usize, 0), display.values.axis_links.len);
-    try std.testing.expect(display.values.view_3d == null);
+    if (kind == pie_3d) {
+        const view = display.values.view_3d orelse return error.MissingTestCamera;
+        try std.testing.expectEqual(@as(i32, 30), view.rotation_x.?.value.?);
+        try std.testing.expectEqual(@as(u32, 0), view.rotation_y.?.value.?);
+        try std.testing.expectEqual(@as(u32, 100), view.height_percent.?.value.?);
+        try std.testing.expectEqual(@as(u32, 100), view.depth_percent.?.value.?);
+        try std.testing.expectEqual(false, view.right_angle_axes.?.value.?);
+        try std.testing.expectEqual(@as(u32, 30), view.perspective.?.value.?);
+        try std.testing.expect(!view.unparsed_children);
+        try std.testing.expect(display.values.plot_settings[0].first_slice_angle == null);
+    } else {
+        try std.testing.expect(display.values.view_3d == null);
+        try std.testing.expectEqual(@as(u32, 0), display.values.plot_settings[0].first_slice_angle.?.value.?);
+    }
     try std.testing.expect(display.values.plot_settings[0].direction == null);
     try std.testing.expect(display.values.plot_settings[0].grouping == null);
-    try std.testing.expectEqual(@as(u32, 0), display.values.plot_settings[0].first_slice_angle.?.value.?);
     // Resolve the saved ordinal/physical STORAGE through actual DocInfo and CFB.
     var source = try @import("../text_source.zig").Source.open(a, bytes);
     defer source.deinit();
@@ -88,6 +101,11 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     const xml = ole.entries[chart].content;
     if (kind == pie) {
         try checkXML(xml);
+    } else if (kind == pie_3d) {
+        for ([_][]const u8{ "<c:pie3DChart>", "<c:varyColors val=\"1\"/>", "<c:ser>", "<c:rotX val=\"30\"/>", "<c:perspective val=\"30\"/>" }) |token|
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        for ([_][]const u8{ "<c:firstSliceAng", "<c:axId", "<c:catAx", "<c:valAx", "<c:serAx", "<c:ofPieChart" }) |token|
+            try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, token));
     } else {
         try std.testing.expectEqualStrings(@embedFile("test_fixtures/own-doughnut-standard.xml"), xml);
     }
@@ -103,7 +121,7 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     try std.testing.expectEqualSlices(u8, png, p[40..]);
 }
 test "H5 pie chart explicit profile preserves three earlier profiles and canonical axis-free XML" {
-    try std.testing.expectEqual(@as(u32, 12), profile.version);
+    try std.testing.expectEqual(@as(u32, 13), profile.version);
     try std.testing.expectEqual(pie, try profile.decode("spec24-registered-png-presentation-pie-v1"));
     const earlier = [_]profile.Profile{ bar, .spec24_registered_png_presentation_line_v1, .spec24_registered_png_presentation_horizontal_bar_v1 };
     const mappings = [_]?@import("../../hwpx/chart_create_profile.zig").Profile{ null, .{ .kind = .lineChart, .grouping = .standard }, .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered } };
@@ -332,4 +350,30 @@ test "H5 pie chart refuses multiple series and all irrelevant auxiliary fields" 
         const invalid: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = data.categories, .series = &.{series} };
         try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(invalid, pie));
     }
+}
+
+test "H5 pie chart 3D profile preserves exact shared camera and axis-free saved history" {
+    try std.testing.expectEqual(pie_3d, try profile.decode("spec24-registered-png-presentation-pie-3d-v1"));
+    const preview = try @import("create_preview.zig").writeFor(a, data, pie_3d, 1048576);
+    defer a.free(preview);
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, preview, .{});
+    defer parsed.deinit();
+    const values = parsed.value.object.get("data").?.object;
+    try std.testing.expectEqualStrings("pie3DChart", values.get("plots").?.array.items[0].object.get("kind").?.string);
+    try std.testing.expectEqual(@as(usize, 0), values.get("axes").?.array.items.len);
+    try std.testing.expectEqual(@as(i64, 30), values.get("view_3d").?.object.get("perspective").?.object.get("value").?.integer);
+    try checkRoundTrip(pie_3d);
+}
+
+test "H5 pie chart 3D admits exactly one positive circular series with optional zero slices" {
+    const Data = @import("../../hwpx/chart_create_data.zig").Data;
+    const zero: Data = .{ .categories = data.categories, .series = &.{.{ .name = "Only", .values = &.{ "0", "-0", "0" } }} };
+    const negative: Data = .{ .categories = data.categories, .series = &.{.{ .name = "Only", .values = &.{ "0", "-1e-5000", "2" } }} };
+    const tiny: Data = .{ .categories = data.categories, .series = &.{.{ .name = "Only", .values = &.{ "1", "1e-5000", "2" } }} };
+    const mixed: Data = .{ .categories = data.categories, .series = &.{.{ .name = "Only", .values = &.{ "1", "-0", "0" } }} };
+    try profile.validate(mixed, pie_3d);
+    try std.testing.expectError(error.EmptyPieMagnitude, profile.validate(zero, pie_3d));
+    try std.testing.expectError(error.InvalidChartNumericValue, profile.validate(negative, pie_3d));
+    try std.testing.expectError(error.UnrepresentablePieShare, profile.validate(tiny, pie_3d));
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = data.categories, .series = &.{ data.series[0], data.series[0] } }, pie_3d));
 }
