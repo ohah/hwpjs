@@ -576,11 +576,11 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     if (tree.elements[table].name.local.encoding != .utf8) return error.UnsupportedEditEncoding;
     const grid = try inspect(a, &tree, table, rows, cols, request.max_cells, .merge);
     try validateSpanGrid(a, &tree, table, rows, cols, grid.cells.len, request.max_cells);
-    var ids: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    // Merge moves existing paragraphs by source span. It neither invents IDs
+    // nor resolves paragraph ownership through that optional attribute.
     for (tree.elements, 0..) |_, index| {
         if (!fields.childIs(&tree, index, "p")) continue;
-        const id = try number(a, &tree, index, "id");
-        if ((try ids.getOrPut(a, id)).found_existing) return error.InvalidTableParagraphIds;
+        _ = try fields.optionalUnsigned(a, &tree, index, "id", 4096);
     }
     const selected = try a.alloc(Cell, @as(usize, rect.bottom - rect.top) * (rect.right - rect.left));
     var count: usize = 0;

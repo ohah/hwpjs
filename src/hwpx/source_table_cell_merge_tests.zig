@@ -3,8 +3,9 @@ const editor = @import("editor_session.zig");
 const history = @import("editor_history.zig");
 const fields = @import("table_xml_fields.zig");
 const a = std.testing.allocator;
+const distinct_ids = [2][]const u8{ " id='1'", " id='2'" };
 
-fn authoredTable(comptime cache: []const u8, comptime outside: []const u8, comptime keep_cell: []const u8) ![]u8 {
+fn authoredTable(comptime cache: []const u8, comptime outside: []const u8, comptime keep_cell: []const u8, comptime ids: [2][]const u8) ![]u8 {
     const blank = try @import("../new_document/hwpx.zig").create(a);
     defer a.free(blank);
     var document = try @import("package.zig").inspectDocument(a, blank, .{});
@@ -18,7 +19,7 @@ fn authoredTable(comptime cache: []const u8, comptime outside: []const u8, compt
                 "<hp:tbl id='20' rowCnt='1' colCnt='2'><hp:sz width='300' height='100' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE'/>"
             else
                 "<hp:tbl id='20' rowCnt='1' colCnt='3'><hp:sz width='400' height='100' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE'/>") ++
-            "<hp:tr>" ++ cell(1, 0, 100, "A😀", cache) ++ cell(2, 1, 200, "B<hp:tab width='100'/>C", cache) ++ keep_cell ++
+            "<hp:tr>" ++ cell(ids[0], 0, 100, "A😀", cache) ++ cell(ids[1], 1, 200, "B<hp:tab width='100'/>C", cache) ++ keep_cell ++
             "</hp:tr></hp:tbl></hp:run></hp:p>" ++ outside ++ "</hs:sec>";
         const updated = try std.mem.replaceOwned(u8, a, source, "</hs:sec>", table);
         defer a.free(updated);
@@ -27,8 +28,8 @@ fn authoredTable(comptime cache: []const u8, comptime outside: []const u8, compt
     return error.MissingTestSection;
 }
 
-fn cell(comptime id: u32, comptime column: u32, comptime width: u32, comptime text: []const u8, comptime cache: []const u8) []const u8 {
-    return std.fmt.comptimePrint("<hp:tc borderFillIDRef='1'><hp:subList id=''><hp:p id='{d}' paraPrIDRef='0' styleIDRef='0'><hp:run charPrIDRef='0'><hp:t>{s}</hp:t></hp:run>{s}</hp:p></hp:subList><hp:cellAddr colAddr='{d}' rowAddr='0'/><hp:cellSpan rowSpan='1' colSpan='1'/><hp:cellSz width='{d}' height='100'/></hp:tc>", .{ id, text, cache, column, width });
+fn cell(comptime id: []const u8, comptime column: u32, comptime width: u32, comptime text: []const u8, comptime cache: []const u8) []const u8 {
+    return std.fmt.comptimePrint("<hp:tc borderFillIDRef='1'><hp:subList id=''><hp:p{s} paraPrIDRef='0' styleIDRef='0'><hp:run charPrIDRef='0'><hp:t>{s}</hp:t></hp:run>{s}</hp:p></hp:subList><hp:cellAddr colAddr='{d}' rowAddr='0'/><hp:cellSpan rowSpan='1' colSpan='1'/><hp:cellSz width='{d}' height='100'/></hp:tc>", .{ id, text, cache, column, width });
 }
 
 fn mergeCommand(session: *const editor.Session) !history.Command {
@@ -50,7 +51,7 @@ fn mergeCommand(session: *const editor.Session) !history.Command {
 }
 
 test "HWPX source cell merge samples allocation failure through the actual owned History" {
-    const authored = try authoredTable("", "", "");
+    const authored = try authoredTable("", "", "", distinct_ids);
     defer a.free(authored);
     const probes = [_]usize{ 0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233 };
     var total: usize = 0;
@@ -115,8 +116,8 @@ test "HWPX source cell merge samples allocation failure through the actual owned
 test "HWPX source cell merge invalidates only selected paragraph caches" {
     const outside = "<hp:p id='30' paraPrIDRef='0' styleIDRef='0'><hp:run charPrIDRef='0'><hp:t>outside</hp:t></hp:run><hp:linesegarray opaque='1'/></hp:p>";
     const known = "<hp:linesegarray><hp:lineseg textpos='0' vertpos='0' vertsize='100' textheight='100' baseline='80' spacing='0' horzpos='0' horzsize='500' flags='0'/></hp:linesegarray>";
-    const keep_cell = comptime cell(3, 2, 100, "unselected", known);
-    const source = try authoredTable(known, outside, keep_cell);
+    const keep_cell = comptime cell(" id='3'", 2, 100, "unselected", known);
+    const source = try authoredTable(known, outside, keep_cell, distinct_ids);
     defer a.free(source);
     var session = try editor.open(a, source, .{});
     defer session.deinit();
@@ -141,7 +142,7 @@ test "HWPX source cell merge invalidates only selected paragraph caches" {
     defer a.free(undone);
     try std.testing.expectEqualSlices(u8, source, undone);
 
-    const unknown = try authoredTable("<hp:linesegarray opaque='1'/>", "", "");
+    const unknown = try authoredTable("<hp:linesegarray opaque='1'/>", "", "", distinct_ids);
     defer a.free(unknown);
     var rejected = try editor.open(a, unknown, .{});
     defer rejected.deinit();
@@ -151,4 +152,61 @@ test "HWPX source cell merge invalidates only selected paragraph caches" {
     const unchanged = try rejected.save();
     defer a.free(unchanged);
     try std.testing.expectEqualSlices(u8, unknown, unchanged);
+}
+
+test "HWPX source cell merge preserves original paragraph ID metadata" {
+    const cases = .{
+        [2][]const u8{ " id='0'", " id='0'" },
+        [2][]const u8{ " id='7'", " id='007'" },
+        [2][]const u8{ "", " id='0'" },
+    };
+    inline for (cases) |ids| {
+        const outside = "<hp:p id='7' paraPrIDRef='0' styleIDRef='0'><hp:run charPrIDRef='0'><hp:t>outside</hp:t></hp:run></hp:p>";
+        const source = try authoredTable("", outside, "", ids);
+        defer a.free(source);
+        var session = try editor.open(a, source, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var h = try history.History.initV2(&session, .{});
+        defer h.deinit();
+        try std.testing.expect(try h.apply(&session, try mergeCommand(&session)));
+        const output = try session.save();
+        defer a.free(output);
+        var saved = try editor.open(a, output, .{});
+        defer saved.deinit();
+        const xml = saved.sections[0].tree.source;
+        const anchor = std.mem.indexOf(u8, xml, "<hp:p" ++ ids[0] ++ " paraPrIDRef='0' styleIDRef='0'><hp:run charPrIDRef='0'><hp:t>A😀") orelse return error.MissingAnchorText;
+        const donor = std.mem.indexOf(u8, xml, "<hp:p" ++ ids[1] ++ " paraPrIDRef='0' styleIDRef='0'><hp:run charPrIDRef='0'><hp:t>B") orelse return error.MissingDonorText;
+        try std.testing.expect(anchor < donor);
+        try std.testing.expect(std.mem.indexOf(u8, xml, outside) != null);
+        try std.testing.expect(try h.undo(&session));
+        const undone = try session.save();
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, source, undone);
+        try std.testing.expect(try h.redo(&session));
+        const redone = try session.save();
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, output, redone);
+    }
+}
+
+test "HWPX source cell merge still rejects invalid numeric paragraph IDs" {
+    const cases = .{
+        .{ " id='unknown'", error.InvalidNonNegativeInteger },
+        .{ " id='-1'", error.InvalidNonNegativeInteger },
+        .{ " id='4294967296'", error.InvalidUnsigned32 },
+    };
+    inline for (cases) |case| {
+        const source = try authoredTable("", "", "", .{ distinct_ids[0], case[0] });
+        defer a.free(source);
+        var session = try editor.open(a, source, .{});
+        defer session.deinit();
+        var h = try history.History.initV2(&session, .{});
+        defer h.deinit();
+        try std.testing.expectError(case[1], h.apply(&session, try mergeCommand(&session)));
+        try std.testing.expectEqual(@as(u32, 0), h.revision());
+        const unchanged = try session.save();
+        defer a.free(unchanged);
+        try std.testing.expectEqualSlices(u8, source, unchanged);
+    }
 }
