@@ -18,6 +18,8 @@ Worker의 `hwp5-chart-data-capture` read는 자신의 facade capture를 opaque k
 
 single commit은 기존 applyNativeEdit completion 분류를 사용한다. observed applied 이후 PNG backing 정리 실패도 applied를 보존하고 refreshRequired로 전파한다. unknown은 기존 Worker history poison, committed-refresh-required 경로를 따른다. 자동 재시도와 실패 기대 완화는 없다. COW, default strict-layout save/consent, undo/redo는 기존 Native/Core 규약을 사용한다.
 
+CLI 호스트는 SDK 생성 시 기존 HWP5 차트 Canvas 공급자를 연결합니다. Worker와 CLI는 동일한 Native preview, 공통 painter, private lease와 커밋 검사를 사용합니다. 파일 작업의 참조·배치 계약은 [CLI 차트 데이터 편집](cli-editing-capabilities.md#기존-hwp5-차트-데이터-편집)에서 다룹니다.
+
 ## 실제 데모 연결
 
 기존 edit-chart-data action은 형식별 도구로 분기한다. HWPX controller/port/view의 구현은 수정하지 않는다. H5 메뉴는 현재 host의 실제 selected object target을 전달한다. H5 속성 창은 현재 Native canonical lease를 읽어 편집 입장이 성공한 경우에만 데이터 편집 버튼을 추가한다. 읽기만 가능한 다른 차트의 속성 창은 그대로 유지한다.

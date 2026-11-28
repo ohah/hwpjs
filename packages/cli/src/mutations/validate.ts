@@ -1,3 +1,4 @@
+import { validateChartDataEdit, type ChartDataEditOperation } from './chart-data-edit.ts';
 import { validateCreatedOperationReferences } from './created-operation-selector.ts';
 import {
   validateCreatedCellSpliceOperation,
@@ -74,6 +75,7 @@ type AtParagraph = OperationPosition & WholeTextCondition;
 export type DocumentOperation = OperationBase &
   (
     | InlineObjectOperation
+    | ChartDataEditOperation
     | CreatedCellSpliceOperation
     | PageSettingsOperation
     | FormStateOperation
@@ -161,6 +163,7 @@ export const DOCUMENT_OPERATION_SPECS = Object.freeze({
     [...common, 'selector', 'startUnit', 'endUnit', 'expectedText', 'text'],
     ['insertion'],
   ),
+  'chart-data-edit': spec([...common, 'reference', 'edits']),
   'chart-create': spec([...common, 'selector', 'unit', 'expectedText', 'payload'], ['affinity']),
   'equation-insert': spec([...common, 'selector', 'unit', 'expectedText', 'payload'], ['affinity']),
   'page-settings': spec([...common, 'scope', 'values'], ['section']),
@@ -312,7 +315,7 @@ export function validateDocumentOperations(input: unknown): readonly DocumentOpe
   const captured = capture(input, { nodes: 0, units: 0, bytes: 0 });
   if (!Array.isArray(captured)) throw new TypeError('InvalidOperationData');
   const operations: readonly unknown[] = captured;
-  for (const operation of operations) {
+  for (const [index, operation] of operations.entries()) {
     if (!record(operation) || typeof operation.kind !== 'string')
       throw new TypeError('InvalidOperationKind');
     if (operation.coordinates !== 'current-transaction')
@@ -324,6 +327,10 @@ export function validateDocumentOperations(input: unknown): readonly DocumentOpe
     switch (operation.kind) {
       case 'created-cell-splice':
         validateCreatedCellSpliceOperation(operation);
+        break;
+      case 'chart-data-edit':
+        if (index !== 0) throw new Error('ChartDataEditMustBeFirstAndUnique');
+        validateChartDataEdit(operation.reference, operation.edits);
         break;
       case 'chart-create':
       case 'equation-insert':

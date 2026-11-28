@@ -20,7 +20,7 @@ const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // 실제 투영의 참조만 조회합니다. URI 문법이 맞는 것만으로 소유권을 인정하지 않습니다.
-function findObject(
+export function findObject(
   model: DocumentView,
   reference: string,
   expected: Pick<ObjectReference, 'format' | 'sourceSha256'>,

@@ -92,18 +92,25 @@ const editIndices = {
   value: ['series', 'category'],
   coordinate: ['series', 'point'],
 };
+export function captureHwp5LiteralEdits(input) {
+  return captureLiteralEdits(input);
+}
 export function checkedHwp5LiteralEdits(input, profile, literals) {
+  return captureLiteralEdits(input, { profile, literals });
+}
+function captureLiteralEdits(input, target) {
   if (!Array.isArray(input) || input.length > 20480) throw Error('InvalidChartLiteralEdits');
   const keys = new Set();
   let budget = 4 * 1024 * 1024;
   return Array.from(input, (edit) => {
     const e = inlineInsertRecord(edit, Object.keys(edit));
     const [kind] = Object.keys(e);
-    const coordinate = isHwp5CoordinateLiteralProfile(profile);
+    const coordinate = kind === 'coordinate';
+    const { profile, literals } = target ?? {};
     if (
       Object.keys(e).length !== 1 ||
       !Object.hasOwn(editIndices, kind) ||
-      coordinate !== (kind === 'coordinate')
+      (target && coordinate !== isHwp5CoordinateLiteralProfile(profile))
     )
       throw Error('InvalidChartLiteralEdits');
     const indices = editIndices[kind];
@@ -129,7 +136,7 @@ export function checkedHwp5LiteralEdits(input, profile, literals) {
       if (
         raw.axis !== 'x' &&
         raw.axis !== 'y' &&
-        !(size && profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE)
+        !(size && (!target || profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE))
       )
         throw Error('InvalidChartLiteralEdits');
       const series = literals?.series?.[raw.series];
@@ -138,7 +145,7 @@ export function checkedHwp5LiteralEdits(input, profile, literals) {
         : raw.axis === 'x'
           ? series?.x_values
           : series?.values;
-      if (!values || raw.point >= values.length || values[raw.point] !== raw.expected)
+      if (target && (!values || raw.point >= values.length || values[raw.point] !== raw.expected))
         throw Error('InvalidChartCoordinateAddress');
       coordinateText(raw.value, size);
     }
@@ -149,7 +156,14 @@ export function checkedHwp5LiteralEdits(input, profile, literals) {
   });
 }
 /** Private captures only. No caller PNG, rendered metadata, painter callback or trusted flag. */
-export function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32 }) {
+export function createHwp5ChartLiteralEditApi({
+  wasm,
+  memory,
+  check,
+  output,
+  u32,
+  canvasProvider,
+}) {
   const captures = new WeakMap();
   const supported = () => {
     check();
@@ -243,13 +257,16 @@ export function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32
         throw Error('InvalidChartLiteralPreview');
       let painted = null;
       if (preview.changed) {
-        if (typeof globalThis.OffscreenCanvas !== 'function')
+        if (!canvasProvider && typeof globalThis.OffscreenCanvas !== 'function')
           throw Error('ChartLiteralRendererUnavailable');
         painted = await renderHwp5ChartLiteralEditPreview(
           wire,
           {
             current: () => current(capture),
-            createCanvas: (width, height) => new globalThis.OffscreenCanvas(width, height),
+            createCanvas: (width, height) =>
+              canvasProvider
+                ? canvasProvider.createCanvas(width, height)
+                : new globalThis.OffscreenCanvas(width, height),
           },
           own.witness.profile,
         );

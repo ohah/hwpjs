@@ -3,6 +3,7 @@ import {
   requireCreatedCellSplice,
   requireCreatedCellSpliceStatic,
 } from './created-cell-splice.ts';
+import { requireChartDataEdit } from './chart-data-edit.ts';
 import { isInlineObjectOperation, requireInlineObjectOperation } from './inline-object-create.ts';
 import { isFormOperation, requireFormOperation } from './form-state.ts';
 import {
@@ -38,6 +39,7 @@ function replaceParagraphRanges(
 const METHODS = Object.freeze({
   'created-cell-splice': 'spliceCreatedCell',
   'chart-create': 'createChart',
+  'chart-data-edit': 'editHwp5ChartData',
   'equation-insert': 'insertEquation',
   'page-settings': 'writePageSettings',
   'form-checkbox-state': 'setCheckBoxState',
@@ -73,6 +75,8 @@ interface Target {
 function targets(operation: DocumentOperation): readonly Target[] {
   if (isInlineObjectOperation(operation) || isCreatedCellSpliceOperation(operation))
     return [{ section: operation.selector.section }];
+  if (operation.kind === 'chart-data-edit')
+    return [{ section: parseObjectReference(operation.reference).section }];
   if (operation.kind === 'page-settings')
     return operation.scope === 'section' ? [{ section: operation.section! }] : [];
   if (isFormOperation(operation))
@@ -115,6 +119,7 @@ export function prepareOperationSession(
     if (isCreatedCellSpliceOperation(operation)) requireCreatedCellSpliceStatic(document);
     if (isInlineObjectOperation(operation))
       requireInlineObjectOperation(document, operation, provider);
+    if (operation.kind === 'chart-data-edit') requireChartDataEdit(document, operation, provider);
     if (isFormOperation(operation)) requireFormOperation(document, operation);
     if (hasCharacterExtensions(operation)) requireCharacterExtensions(document, operation);
     if (operation.kind === 'page-settings') requirePageSettingsWrite(document);
@@ -179,6 +184,7 @@ export function prepareOperationSession(
   if (
     operations.some(
       (operation) =>
+        operation.kind === 'chart-data-edit' ||
         isInlineObjectOperation(operation) ||
         isCreatedCellSpliceOperation(operation) ||
         isFormOperation(operation) ||
@@ -205,6 +211,7 @@ export function prepareOperationSession(
 export function applyOperation(document: OperationDocument, operation: DocumentOperation): unknown {
   if (isCreatedCellSpliceOperation(operation))
     throw new Error('PreparedCreatedCellOperationRequired');
+  if (operation.kind === 'chart-data-edit') throw new Error('PreparedChartDataEditRequired');
   if (isInlineObjectOperation(operation)) throw new Error('PreparedInlineObjectOperationRequired');
   if (isFormOperation(operation)) throw new Error('PreparedFormStateRequired');
   const textCache = new Map<string, string>();

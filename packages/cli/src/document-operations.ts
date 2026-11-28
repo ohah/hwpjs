@@ -1,3 +1,4 @@
+import { prepareChartDataEdit } from './mutations/chart-data-edit.ts';
 import {
   isCreatedCellSpliceOperation,
   applyCreatedCellSpliceOperation,
@@ -56,9 +57,12 @@ export async function applyDocumentOperations(
     throw new TypeError('InvalidExpectedSha256');
   if (typeof allowStaleLayout !== 'boolean') throw new TypeError('InvalidAllowStaleLayout');
   const captured = validateDocumentOperations(operations);
-  const needsChartCanvas = captured.some(
-    (operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation),
-  );
+  const hasChartDataEdit = captured[0]?.kind === 'chart-data-edit';
+  const needsChartCanvas =
+    hasChartDataEdit ||
+    captured.some(
+      (operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation),
+    );
   if (needsChartCanvas) {
     if (
       typeof dependencies.hwp5ChartCanvasProvider?.createCanvas !== 'function' &&
@@ -80,17 +84,31 @@ export async function applyDocumentOperations(
   const original = Uint8Array.from(bytes),
     binary = Uint8Array.from(wasm);
   const open = dependencies.openDocument ?? (await import('./engine.ts')).openDocument;
-  const document = await open({ bytes: original, wasm: binary, expectedSha256 });
+  let chartCanvasProvider = dependencies.hwp5ChartCanvasProvider;
+  const document = await open({
+    bytes: original,
+    wasm: binary,
+    expectedSha256,
+    ...(hasChartDataEdit
+      ? {
+          chartLiteralCanvasProvider: {
+            createCanvas(width, height) {
+              if (!chartCanvasProvider) throw new Error('Hwp5ChartCanvasProviderUnavailable');
+              return chartCanvasProvider.createCanvas(width, height);
+            },
+          },
+        }
+      : {}),
+  });
   let failed = false,
     failure: unknown,
     result: DocumentOperationsResult | undefined;
   try {
     if (document.sourceSha256 !== expectedSha256) throw new Error('SourceSha256Mismatch');
-    const chartCanvasProvider =
-      dependencies.hwp5ChartCanvasProvider ??
-      (needsChartCanvas && document.format === 'hwp5'
+    chartCanvasProvider ??=
+      needsChartCanvas && document.format === 'hwp5'
         ? await dependencies.loadHwp5ChartCanvasProvider?.()
-        : undefined);
+        : undefined;
     prepareOperationSession(document, captured, chartCanvasProvider);
     // Capture form provenance before the existing asynchronous split admission.
     const forms = prepareFormOperations(document, captured);
@@ -99,7 +117,13 @@ export async function applyDocumentOperations(
     const identities: (AppliedOperationIdentity | CharacterExtensionResult | FormStateResult)[] =
       [];
     const createdTables = new Map<number, CreatedOperationTable>();
+    let chartEditChanged = true;
     for (const [index, operation] of captured.entries()) {
+      if (operation.kind === 'chart-data-edit') {
+        const apply = await prepareChartDataEdit(document, operation, chartCanvasProvider);
+        chartEditChanged = await apply();
+        continue;
+      }
       if (isCreatedCellSpliceOperation(operation)) {
         extensions.runLegacy(operation, () =>
           applyCreatedCellSpliceOperation(document, operation, createdTables),
@@ -140,8 +164,9 @@ export async function applyDocumentOperations(
       }
       extensions.advance(operation);
     }
-    const saved: unknown = captured.length ? await document.save({ allowStaleLayout }) : original;
-    const hwp5Saved = document.format === 'hwp5' && captured.length !== 0;
+    const shouldSave = captured.length > 1 || (captured.length === 1 && chartEditChanged);
+    const saved: unknown = shouldSave ? await document.save({ allowStaleLayout }) : original;
+    const hwp5Saved = document.format === 'hwp5' && shouldSave;
     const output: unknown = hwp5Saved && record(saved) ? saved.bytes : saved;
     if (
       !(output instanceof Uint8Array) ||

@@ -151,6 +151,7 @@ test('MCP 필드 명세와 공통 검증은 같은 불변 필수 및 선택 키�
     'character-format',
     'character-properties',
     'chart-create',
+    'chart-data-edit',
     'created-cell-splice',
     'created-table-grid',
     'equation-insert',

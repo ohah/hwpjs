@@ -175,3 +175,20 @@ CLI와 MCP의 `chart-create`가 최상위 HWP5 본문에 정규 차트를 삽입
 설치된 Node CLI와 MCP stdio에서 같은 100% 누적 차트를 만들고 파일 전체가 일치함을 확인했습니다. 독립 CFB/XML 검사로 부호 있는 셀 값·한글 범주·등록 PNG를 확인했고, 마지막 원문 대조에 실패하면 원본 바이트와 출력 부재가 유지됐습니다. 옵션과 입력 예제는 [CLI 가이드](../apps/docs/docs/guide/cli.md#hwp5-차트-삽입)를 따릅니다.
 
 독립 실행 Skill과 선택 의존성을 생략한 npm 설치에서도 동봉 CanvasKit으로 같은 본문 차트를 저장했습니다. 네트워크를 차단한 macOS arm64 Node 환경에서 CLI와 MCP 결과가 일치했습니다. 로더·WASM·글꼴을 각각 같은 길이로 손상시킨 경우 새 파일을 게시하지 않았습니다.
+
+### 기존 HWP5 차트 데이터 편집
+
+`apply`와 MCP의 `apply_document_changes`에서 `chart-data-edit`를 계획의 첫 작업으로 한 번 지정할 수 있습니다. `read --view structure`가 출력한 원본 `hwpjs-object:<sha>/hwp5/s<section>/drawing/<componentNode>` 참조를 사용합니다. 같은 참조로 `object`를 조회하면 차트 상세의 원문 값을 확인할 수 있습니다.
+
+```json
+{
+  "kind": "chart-data-edit",
+  "coordinates": "current-transaction",
+  "reference": "hwpjs-object:<sha>/hwp5/s0/drawing/<componentNode>",
+  "edits": [
+    { "value": { "series": 0, "category": 0, "expected": "1.50", "value": "2.00" } }
+  ]
+}
+```
+
+계열·범주·점 인덱스는 0부터 시작합니다. `expected`는 숫자 서식까지 포함한 원문 문자열입니다. 지원 좌표와 `category`, `value`, `coordinate` DTO는 [HWP5 리터럴 편집 계약](hwp5-chart-literal-edit-js.md)을 따릅니다. CLI는 원본 SHA와 현재 차트 소유자를 확인하고 같은 SDK 세션의 lease로 한 번 커밋합니다. 변경된 데이터의 Native preview를 공용 Canvas 공급자가 PNG로 렌더링합니다. 단독 no-op은 인코딩과 저장을 건너뛰고 원본과 동일한 바이트를 새 경로에 게시합니다. 뒤 작업이 실패하면 전체 계획의 출력은 게시하지 않습니다.

@@ -148,6 +148,9 @@ export async function createExperimentalHwp5Editor(
     availableSectionCopy = false,
     retainObservedDocInfo = false,
     referenceScope,
+    chartLiteralCanvasProvider = /** @type {{createCanvas(width: number, height: number): unknown} | undefined} */ (
+      undefined
+    ),
   } = {},
 ) {
   validateObservedDocInfoOption(retainObservedDocInfo, distribution, availableSectionCopy);
@@ -375,7 +378,14 @@ export async function createExperimentalHwp5Editor(
     }),
     ...createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u32, referenceScope }),
     ...createHwp5ChartDisplayApi({ wasm, check, output, u32 }),
-    ...createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32 }),
+    ...createHwp5ChartLiteralEditApi({
+      wasm,
+      memory,
+      check,
+      output,
+      u32,
+      canvasProvider: chartLiteralCanvasProvider,
+    }),
     ...createHwp5TableCreationApi({ wasm, memory, check, output, u32 }),
     supportsCurrentTextPreview() {
       check();

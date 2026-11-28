@@ -11,6 +11,7 @@ export interface Hwp5ChartLiteralSourceCapture {
   readonly profile: import('./hwp5-chart-literal-profiles.mjs').Hwp5ChartLiteralProfile;
 }
 export function checkedHwp5CoordinateLiterals(input: unknown, profile: unknown): Hwp5ChartLiterals;
+export function captureHwp5LiteralEdits(input: unknown): Hwp5ChartLiteralEdit[];
 export function checkedHwp5LiteralEdits(
   input: unknown,
   profile?: string,

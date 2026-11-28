@@ -7,6 +7,7 @@ export interface DocumentOpenOptions {
   bytes: Uint8Array;
   wasm: Uint8Array;
   expectedSha256?: string;
+  chartLiteralCanvasProvider?: Hwp5ChartCanvasProvider;
 }
 export interface TextTarget {
   section: number;
@@ -95,6 +96,10 @@ type Hwp5MutationSdk = Pick<
   | 'chartCreateProfileVersion'
   | 'createChart'
   | 'historyStats'
+  | 'supportsHwp5ChartLiteralEditAbi'
+  | 'captureHwp5ChartData'
+  | 'isHwp5ChartDataCurrent'
+  | 'editHwp5ChartData'
   | 'validateTextSourcePolicy'
   | 'writeParagraphBulletDefinition'
   | 'paragraphBulletDefinitions'

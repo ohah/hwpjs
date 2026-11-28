@@ -59,7 +59,16 @@ function outputBytes(value: unknown): Uint8Array {
 // 입력과 WASM을 해시 대기 전에 소유합니다. 원문 보호와 편집 좌표의 최종 권위는 Native입니다.
 export async function openDocument(options: unknown = {}): Promise<OpenedDocument> {
   if (!record(options)) throw new TypeError('InvalidDocumentOpenOptions');
-  const { bytes, wasm, expectedSha256 } = options;
+  const { bytes, wasm, expectedSha256, chartLiteralCanvasProvider: provider } = options;
+  let chartLiteralCanvasProvider;
+  if (provider !== undefined) {
+    if (!record(provider) || typeof provider.createCanvas !== 'function')
+      throw new TypeError('InvalidHwp5ChartCanvasProvider');
+    const createCanvas = provider.createCanvas;
+    chartLiteralCanvasProvider = {
+      createCanvas: (width: number, height: number) => createCanvas.call(provider, width, height),
+    };
+  }
   const input = byteInput(bytes, 'Document');
   if (
     expectedSha256 !== undefined &&
@@ -81,7 +90,7 @@ export async function openDocument(options: unknown = {}): Promise<OpenedDocumen
     const module = await wasmModules.compileOwned(binary);
     let sectionCount: number;
     if (detected === 'hwp5') {
-      const sdk = await createExperimentalHwp5Editor(module, input);
+      const sdk = await createExperimentalHwp5Editor(module, input, { chartLiteralCanvasProvider });
       native = { format: 'hwp5', sdk };
       sectionCount = sdk.sectionCount();
     } else {
