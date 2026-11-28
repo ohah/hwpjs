@@ -176,6 +176,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     target: CanvasObjectTarget,
   ): boolean;
   hostFocused(): boolean;
+  selectionFocused?(): boolean;
   commit(request: {
     readonly scene: ObjectSelectionScene<State>;
     readonly target: CanvasObjectTarget;
@@ -333,12 +334,12 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       }
       if (
         options.acknowledgePaint &&
-        (!options.hostFocused() ||
+        (!(options.selectionFocused ?? options.hostFocused)() ||
           !options.acknowledgePaint(saved.scene, next, saved.value.target) ||
           ticket !== epoch ||
           selected !== saved ||
           !exactCurrent(next, saved.value.token) ||
-          !options.hostFocused() ||
+          !(options.selectionFocused ?? options.hostFocused)() ||
           ticket !== epoch)
       ) {
         clear('paint');

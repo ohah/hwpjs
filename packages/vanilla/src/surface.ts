@@ -821,6 +821,7 @@ export function createCanvasSurface({
   };
   const objectHostFocused = () =>
     ((canvas.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement) === canvas;
+  const objectContextMenus = new Map<HTMLElement, () => boolean>();
   objectSelection = createObjectSelection<ObjectSceneState>({
     capture: captureObjectScene,
     hit: (_scene, x, y) =>
@@ -839,6 +840,11 @@ export function createCanvasSurface({
     acknowledgePaint: (previous, next, target) =>
       renderer.canAcknowledgeObjectSelectionPaint(previous.frame, next.frame, target),
     hostFocused: objectHostFocused,
+    selectionFocused: () =>
+      objectHostFocused() ||
+      [...objectContextMenus.keys()].some(
+        (menu) => !menu.hidden && menu.contains(doc.activeElement),
+      ),
     onClear: () => renderer?.selectObject(null),
     onChange: () => {
       pictureResizeControls?.cancel();
@@ -908,7 +914,6 @@ export function createCanvasSurface({
     canvas.ownerDocument,
     () => !closed && objectHostFocused() && objectSelection?.current() != null,
   );
-  const objectContextMenus = new Map<HTMLElement, () => boolean>();
   let unbindObjectSelection = () => {};
   const bindObjectSelection = () =>
     bindObjectSelectionEvents({
