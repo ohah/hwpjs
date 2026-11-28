@@ -56,6 +56,8 @@ async function renderPreview(
   const data = validateChartDisplayData(preview.data);
   if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind)
     fail('UnsupportedChartCreatePreviewKind');
+  if (expectedKind === 'scatterChart' && data.plot_settings[0].scatter_style?.value !== 'marker')
+    fail('UnsupportedChartCreatePreviewKind');
   if (expectedKind === 'areaChart') {
     const settings = data.plot_settings[0];
     if (

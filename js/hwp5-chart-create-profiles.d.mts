@@ -4,10 +4,13 @@ export const HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE: 'spec24-registered-png-pr
 export const HWP5_PIE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-pie-v1';
 export const HWP5_DOUGHNUT_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-doughnut-v1';
 export const HWP5_AREA_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-area-v1';
-export function isHwp5ChartCreateProfileVersion(version: unknown): version is 1 | 2 | 3 | 4 | 5 | 6;
+export const HWP5_SCATTER_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-scatter-v1';
+export function isHwp5ChartCreateProfileVersion(
+  version: unknown,
+): version is 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export function hwp5ChartCreateKind(
   profile: unknown,
-): 'barChart' | 'lineChart' | 'pieChart' | 'doughnutChart' | 'areaChart';
+): 'barChart' | 'lineChart' | 'pieChart' | 'doughnutChart' | 'areaChart' | 'scatterChart';
 export function supportsHwp5ChartCreateProfile(
   version: unknown,
   profile:
@@ -16,5 +19,6 @@ export function supportsHwp5ChartCreateProfile(
     | typeof HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE
     | typeof HWP5_PIE_CHART_CREATE_PROFILE
     | typeof HWP5_DOUGHNUT_CHART_CREATE_PROFILE
-    | typeof HWP5_AREA_CHART_CREATE_PROFILE,
+    | typeof HWP5_AREA_CHART_CREATE_PROFILE
+    | typeof HWP5_SCATTER_CHART_CREATE_PROFILE,
 ): boolean;

@@ -8,11 +8,13 @@ import { renderHwp5ChartCreatePreview } from '../web/preview/hwp5-chart-create-p
 import {
   hwp5ChartCreateKind,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
+  HWP5_SCATTER_CHART_CREATE_PROFILE,
   isHwp5ChartCreateProfileVersion,
   supportsHwp5ChartCreateProfile,
 } from './hwp5-chart-create-profiles.mjs';
 
 export { HWP5_CHART_CREATE_PROFILE } from './hwp5-chart-create-profiles.mjs';
+const scatterChart = Object.freeze({ kind: 'scatterChart', scatter_style: 'marker' });
 const encoder = new TextEncoder();
 const integer = (value, min, max) => {
   if (!Number.isSafeInteger(value) || Object.is(value, -0) || value < min || value > max)
@@ -38,6 +40,7 @@ export function checkedHwp5ChartCreateOptions(input) {
     series: p.series,
     ...(standard ? { chart: { kind, grouping: 'standard' } } : {}),
     ...(circular ? { chart: { kind } } : {}),
+    ...(kind === 'scatterChart' ? { chart: scatterChart } : {}),
     ...(p.profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE
       ? { chart: { kind, bar_direction: 'bar', grouping: 'clustered' } }
       : {}),
@@ -68,7 +71,11 @@ export function checkedHwp5ChartCreateOptions(input) {
     categories: Object.freeze([...values.categories]),
     series: Object.freeze(
       values.series.map((s) =>
-        Object.freeze({ name: s.name, values: Object.freeze([...s.values]) }),
+        Object.freeze({
+          name: s.name,
+          values: Object.freeze([...s.values]),
+          ...(kind === 'scatterChart' ? { x_values: Object.freeze([...s.x_values]) } : {}),
+        }),
       ),
     ),
   });
@@ -131,7 +138,11 @@ export function createHwp5ChartCreateApi({
       throw Error('UnsupportedChartCreateProfile');
     const expected = copyCurrentText(reference).slice();
     if (expected.length > 1024 * 1024) throw Error('ChartCreateExpectedTextLimit');
-    const data = chartCreateWireData(options);
+    const data = chartCreateWireData(
+      options.profile === HWP5_SCATTER_CHART_CREATE_PROFILE
+        ? { ...options, chart: scatterChart }
+        : options,
+    );
     const request = bytesFor({ start: unit, profile: options.profile, data }, 4 * 1024 * 1024);
     const wire = memory.withBytes(referenceBytes, (refPtr, refSize) =>
       memory.withBytes(request, (ptr, size) =>

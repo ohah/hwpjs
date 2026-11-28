@@ -9,6 +9,7 @@ import {
 import {
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
   HWP5_AREA_CHART_CREATE_PROFILE,
+  HWP5_SCATTER_CHART_CREATE_PROFILE,
   HWP5_PIE_CHART_CREATE_PROFILE,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 import { surfaceOperation } from '../../packages/core/src/commands/surface-protocol.ts';
@@ -207,7 +208,7 @@ test('version two admits the exact line profile in both readonly preview and mut
   const message = inlineObjectInsertMessage(f.payload, f.state, 'chart');
   assert.equal(message.request.profile, f.payload.options.profile);
   assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, message.request);
-  f.state.content.hwp5ChartCreateProfileVersion = 7;
+  f.state.content.hwp5ChartCreateProfileVersion = 8;
   assert.throws(
     () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
     /ChartCreateProfileUnavailable/,
@@ -254,4 +255,29 @@ test('capability six admits area in both Core requests and keeps earlier chart p
     assert.equal(mutation.request.profile, profile);
     assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, mutation.request);
   }
+});
+
+test('Core scatter preview and command preserve X/Y and use create capability seven', () => {
+  const f = fixture();
+  f.payload.options = {
+    ...f.payload.options,
+    profile: HWP5_SCATTER_CHART_CREATE_PROFILE,
+    categories: [],
+    series: [{ name: 'S', x_values: [0.5, 4], values: [1, -2] }],
+  };
+  f.state.content.hwp5ChartCreateProfileVersion = 6;
+  assert.throws(
+    () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
+    /ChartCreateProfileUnavailable/,
+  );
+  f.state.content.hwp5ChartCreateProfileVersion = 7;
+  const command = inlineObjectInsertMessage(f.payload, f.state, 'chart');
+  assert.deepEqual(command.request.series, f.payload.options.series);
+  assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, command.request);
+  f.payload.options = options();
+  f.payload.options.profile = HWP5_AREA_CHART_CREATE_PROFILE;
+  assert.equal(
+    inlineObjectInsertMessage(f.payload, f.state, 'chart').request.profile,
+    HWP5_AREA_CHART_CREATE_PROFILE,
+  );
 });

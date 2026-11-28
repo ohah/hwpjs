@@ -34,6 +34,12 @@ create 입력은 `{start,profile,width,height,expected_text_utf16le,data,source_
 
 생성 capability 6의 `spec24-registered-png-presentation-area-v1`은 2개 이상의 범주와 같은 수의 값을 가진 한 개 이상의 계열을 받습니다. Native는 표준 그룹의 `areaChart`와 서로 연결된 범주·값 축을 기록합니다. 기존 꺾은선과 같은 저장 경로를 쓰며, 양수·음수가 섞인 두 계열의 생성·저장·재열기와 정확한 undo/redo 바이트를 집중 Native 검사에서 확인했습니다.
 
+## 기본 2D 분산형 차트 생성
+
+`spec24-registered-png-presentation-scatter-v1`은 생성 capability 7에서 기존 여섯 프로필과 함께 활성화됩니다. SDK와 데모는 빈 `categories`와 하나 이상의 계열을 받습니다. 각 계열의 유한한 X 좌표 `x_values`와 Y 좌표 `values`는 같은 길이로 짝을 이룹니다. 미리보기와 커밋 모두 두 배열을 decimal 문자열로 전달합니다. Worker는 `scatterChart`의 `scatterStyle=marker`를 확인한 뒤 공용 분산형 painter를 사용합니다.
+
+JS 생성 transport 회귀는 Node 38개(+2), Bun 6개, 데모 Node 32개(+1)가 통과했습니다. 생성 단계에는 고정 개수 조건이 없으며, 리터럴 편집 136개 및 차트 소스 Bun 17개·Node 84개의 고정 개수는 그대로 통과했습니다. 이 검증은 소스와 제어된 Native 응답을 사용했습니다. 실제 WASM 저장·재열기는 공개 SDK 통합 검증 범위입니다.
+
 ## JS와 현재 owner 수명
 
 createHwp5CurrentReferenceApi가 기존 encode/reference scope를 공유한다. 새 helper가 scoped reference를 다시 만들거나 scope를 제거하지 않는다. cell reference는 거부한다. 생성 전 실제 Native current UTF16 bytes를 소유 복사하고 PNG 인코딩 전후마다 같은 reference/epoch/text와 host current를 검사한다. 다른 editor·닫힌 editor·도중 epoch 변경이면 Native mutation에 도달하지 않는다.

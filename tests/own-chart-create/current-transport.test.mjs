@@ -14,6 +14,7 @@ import {
   HWP5_PIE_CHART_CREATE_PROFILE as pieProfile,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnutProfile,
   HWP5_AREA_CHART_CREATE_PROFILE as areaProfile,
+  HWP5_SCATTER_CHART_CREATE_PROFILE as scatterProfile,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
@@ -37,6 +38,7 @@ function harness({
   direction = 'col',
   grouping = previewKind === 'barChart' ? 'clustered' : 'standard',
   series = options().series,
+  scatterStyle = 'marker',
 } = {}) {
   let next = 64,
     closed = false,
@@ -70,10 +72,22 @@ function harness({
   };
   const parse = (ptr) => JSON.parse(decoder.decode(allocated.get(ptr)));
   const currentRef = { epoch, kind: 'original', section: 0, id: '0', row: 0, column: 0 };
+  const scatter = previewKind === 'scatterChart';
   const display = model(
-    previewKind,
+    scatter ? 'bubbleChart' : previewKind,
     series.map((row) => row.values),
   );
+  if (scatter) {
+    const bindings = display.bindings.filter(({ role }) => role !== 'bubble_size');
+    display.plots[0].kind = 'scatterChart';
+    display.plot_settings[0].scatter_style = { node: 4, value: scatterStyle };
+    display.points = bindings.map((binding) => {
+      const point = display.points[binding.point];
+      const row = series[display.plots[0].series_nodes.indexOf(binding.series_node)];
+      return binding.role === 'x' ? { ...point, value: String(row.x_values[point.index]) } : point;
+    });
+    display.bindings = bindings.map((binding, point) => ({ ...binding, point }));
+  }
   delete display.host;
   delete display.pair;
   if (previewKind === 'barChart')
@@ -82,6 +96,7 @@ function harness({
     node: 5,
     value: grouping,
   };
+  if (scatter) display.plot_settings[0].grouping = null;
   if (previewKind === 'doughnutChart') {
     Object.assign(
       display.plot_settings[0],
@@ -97,6 +112,15 @@ function harness({
     display.plot_settings[0].vary_colors = { node: 4, value: true };
     display.plot_settings[0].first_slice_angle = { node: 5, value: 0 };
   }
+  const categories = scatter ? [] : options().categories;
+  const wireData = {
+    categories,
+    series: series.map(({ name, values, x_values }) => ({
+      name,
+      values: values.map(String),
+      ...(x_values ? { x_values: x_values.map(String) } : {}),
+    })),
+  };
   const wasm = {
     hwp5_edit_current_references(_section, _first, _count) {
       outputBytes = encoder.encode(
@@ -121,6 +145,7 @@ function harness({
     hwp5_edit_chart_create_preview(rp, rs, p, _n) {
       assert.equal(parse(rp).epoch, epoch);
       assert.equal(parse(p).profile, authoringProfile);
+      assert.deepEqual(parse(p).data, wireData);
       outputBytes = encoder.encode(
         JSON.stringify({
           schemaVersion: 1,
@@ -138,10 +163,7 @@ function harness({
       const request = parse(p);
       assert.equal(request.profile, authoringProfile);
       assert.deepEqual(request.expected_text_utf16le, [13, 0]);
-      assert.deepEqual(
-        request.data.series,
-        series.map(({ name, values }) => ({ name, values: values.map(String) })),
-      );
+      assert.deepEqual(request.data, wireData);
       assert.deepEqual(request.source_xml_sha256, Array(32).fill(7));
       assert.deepEqual(allocated.get(ip), png);
       cleanupOnce = true;
@@ -183,7 +205,14 @@ function harness({
     api,
     wasm,
     reference,
-    request: () => ({ reference, start: 0, ...options(), profile: authoringProfile, series }),
+    request: () => ({
+      reference,
+      start: 0,
+      ...options(),
+      profile: authoringProfile,
+      categories,
+      series,
+    }),
     renderer,
     record,
     display,
@@ -232,7 +261,7 @@ test('older ABI, wrong arity and wrong profile never advertise or execute creati
       h.wasm.hwp5_edit_create_chart_current = () => 1;
     },
     (h) => {
-      h.wasm.hwp5_edit_chart_create_profile_version = () => 7;
+      h.wasm.hwp5_edit_chart_create_profile_version = () => 8;
     },
   ]) {
     const h = harness();
@@ -425,7 +454,7 @@ test('new horizontal profile paints and commits only the matching native chart',
     [1, 'bar', /UnsupportedChartCreateProfile/],
     [2, 'bar', /UnsupportedChartCreateProfile/],
     [3, 'col', /UnsupportedChartCreatePreviewDirection/],
-    [7, 'bar', /InlineObjectInsertionUnavailable/],
+    [8, 'bar', /InlineObjectInsertionUnavailable/],
   ]) {
     const wrong = harness({ version, authoringProfile: horizontalProfile, direction });
     await assert.rejects(wrong.api.createChart(wrong.request(), wrong.renderer), reason);
@@ -564,4 +593,50 @@ test('HWP5 area requires at least two categories and accepts signed series amoun
       }),
     /InvalidChartAreaCategoryCount/,
   );
+});
+
+test('HWP5 scatter preserves explicit signed X/Y across both Native requests and paints markers', async () => {
+  const options = {
+    authoringProfile: scatterProfile,
+    previewKind: 'scatterChart',
+    series: [
+      { name: 'First', x_values: [-2.5, 8], values: [0.125, -4] },
+      { name: 'Second', x_values: [1.2], values: [3] },
+    ],
+  };
+  for (const [version, scatterStyle, error] of [
+    [6, 'marker', /UnsupportedChartCreateProfile/],
+    [7, 'lineMarker', /UnsupportedChartCreatePreviewKind/],
+  ]) {
+    const bad = harness({ ...options, version, scatterStyle });
+    await assert.rejects(bad.api.createChart(bad.request(), bad.renderer), error);
+    assert.equal(bad.canvases(), 0);
+    assert.equal(bad.calls(), 0);
+  }
+  const good = harness({ ...options, version: 7 });
+  assert.equal((await good.api.createChart(good.request(), good.renderer)).application, 'applied');
+  assert.equal(good.record.calls.filter(([name]) => name === 'arc').length, 3);
+  assert.equal(good.calls(), 1);
+  assert.equal(good.allocated.size, 0);
+});
+
+test('HWP5 scatter options require aligned explicit X/Y without categories or other scatter styles', () => {
+  const input = {
+    ...options(),
+    profile: scatterProfile,
+    categories: [],
+    series: [{ name: 'S', x_values: [0, 3.5], values: [-1, 2] }],
+  };
+  const result = checkedHwp5ChartCreateOptions(input);
+  assert.deepEqual(result, input);
+  assert(Object.isFrozen(result.series[0].x_values));
+  for (const patch of [
+    { categories: ['A', 'B'] },
+    { series: [{ name: 'S', values: [1, 2] }] },
+    { series: [{ name: 'S', x_values: [1], values: [1, 2] }] },
+    { series: [{ name: 'S', x_values: [Infinity, 2], values: [1, 2] }] },
+    { chart: { kind: 'scatterChart', scatter_style: 'line' } },
+    { profile },
+  ])
+    assert.throws(() => checkedHwp5ChartCreateOptions({ ...input, ...patch }));
 });

@@ -6,6 +6,7 @@ import {
   HWP5_PIE_CHART_CREATE_PROFILE as pie,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnut,
   HWP5_AREA_CHART_CREATE_PROFILE as area,
+  HWP5_SCATTER_CHART_CREATE_PROFILE as scatter,
   HWP5_CHART_CREATE_PROFILE as bar,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE as horizontal,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
@@ -195,6 +196,32 @@ test('H5 standard area picker requires capability six and supports two signed se
     [
       [5, 5],
       [-3, 5],
+    ],
+  );
+  f.view.destroy();
+});
+
+test('H5 scatter picker at capability seven collects explicit signed X/Y groups', () => {
+  const old = dialog(6);
+  assert(!old.nodes((node) => node.tagName === 'OPTION').some((node) => node.value === scatter));
+  old.view.destroy();
+  const f = dialog(7);
+  const choices = f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  assert(choices.includes(scatter) && choices.includes(area));
+  f.select('HWP5 차트 생성 방식', scatter);
+  fire(f.button('계열 열 추가'), 'click');
+  f.fill();
+  f.edit('점 1, 계열 2 X', '-3.25');
+  f.edit('점 1, 계열 2 Y', '0.5');
+  fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, scatter);
+  assert.deepEqual(f.outputs[0].categories, []);
+  assert.deepEqual(
+    f.outputs[0].series.map(({ x_values, values }) => [x_values, values]),
+    [
+      [[17], [5]],
+      [[-3.25], [0.5]],
     ],
   );
   f.view.destroy();
