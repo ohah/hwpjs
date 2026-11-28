@@ -49,6 +49,10 @@ export function createHwp5NoteInsertApi({ wasm, memory, check, ready, available,
   return {
     supportsNoteCreationAbi,
     supportsNoteDeletionAbi,
+    supportsIndependentNoteSections() {
+      check();
+      return wasm.hwp5_edit_note_section_scope_version?.() === 1;
+    },
     deleteNote(input) {
       ready();
       if (!supportsNoteDeletionAbi()) throw Error('NoteDeletionUnavailable');

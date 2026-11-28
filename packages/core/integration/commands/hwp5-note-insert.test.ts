@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { createCfbReader } from '../../../../js/cfb.mjs';
 import {
   createEditor,
   createParagraphSelection,
@@ -146,6 +148,116 @@ test(
       } finally {
         await editor.dispose();
       }
+    }
+  },
+);
+
+const sectionWasm = process.env.HWPJS_TEST_HWP5_NOTE_SECTION_WASM;
+test(
+  'Core edits independently restarted notes in the second HWP5 section',
+  { skip: !sectionWasm },
+  async () => {
+    const source = await readFile(
+      'legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp',
+    );
+    const module = await WebAssembly.compile(await readFile(sectionWasm!));
+    const cfb = await createCfbReader(module);
+    const editor = createEditor({
+      runtimeFactory: createReaderRuntimeFactory({ wasmModule: module }),
+    });
+    try {
+      cfb.parse(source, { strict: true });
+      const original = cfb.document();
+      const documentInfo = original.nodes.find((row) => row.name === 'DocInfo');
+      const body = original.nodes.findIndex((row) => row.name === 'BodyText');
+      const first = original.nodes.find((row) => row.parent === body && row.name === 'Section0');
+      assert.ok(first && documentInfo && body > 0);
+      const info = inflateRawSync(documentInfo.content);
+      assert.equal(info.readUInt32LE(0) & 1023, 16);
+      info.writeUInt16LE(2, 4);
+      documentInfo.content = deflateRawSync(info);
+      const blob = inflateRawSync(first.content);
+      let policies = 0;
+      for (let position = 0; position < blob.length;) {
+        const word = blob.readUInt32LE(position);
+        position += 4;
+        let length = word >>> 20;
+        if (length === 4095) {
+          length = blob.readUInt32LE(position);
+          position += 4;
+        }
+        if ((word & 1023) === 74) {
+          blob.writeUInt32LE((blob.readUInt32LE(position) | (1 << 10)) >>> 0, position);
+          policies++;
+        }
+        position += length;
+      }
+      assert.equal(policies, 2);
+      first.content = deflateRawSync(blob);
+      original.nodes.push({ name: 'Section1', parent: body, content: first.content });
+      const bytes = cfb.write(original);
+
+      await editor.load(bytes, { format: 'hwp5', editable: true });
+      const loaded = editor.getEditorState();
+      const note = (loaded.content as any).hwp5Notes.find(
+        (item: any) => item.section === 1 && item.kind === 'endnote',
+      );
+      assert.ok(note);
+      const caret = createParagraphSelection(loaded, {
+        section: 1,
+        paragraph: note.hostParagraph,
+        startUnit: note.anchorUnit,
+      });
+      const before = await editor.setSelection(caret);
+      assert.deepEqual(getNoteDeleteAvailability(before), { enabled: true });
+      assert.deepEqual(getNoteInsertAvailability(before), { enabled: true });
+      const target = before.selection as NonNullable<typeof before.selection>;
+      const result = await editor.dispatchCommand(INSERT_ENDNOTE_COMMAND, {
+        target,
+        selectionVersion: before.stateVersion,
+        options: { body: '둘째 구역 😀', resources: { paragraph: 0, character: 0, style: 0 } },
+      });
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+      const save = async () => (await editor.save({ allowStaleLayout: true })).bytes;
+      const verify = async (data: Uint8Array, numbers: number[]) => {
+        cfb.parse(data, { strict: true });
+        const raw = cfb.document();
+        const section0 = raw.nodes.find((item) => item.name === 'Section0');
+        assert.deepEqual(Buffer.from(section0?.content ?? []), Buffer.from(first.content));
+        const sdk = await createExperimentalHwp5Editor(module, data);
+        try {
+          assert.deepEqual(
+            sdk
+              .noteSources(1)
+              .filter((item) => item.kind === 'endnote')
+              .map((item) => item.number),
+            numbers,
+          );
+        } finally {
+          sdk.close();
+        }
+      };
+      await verify(await save(), [1, 2, 3]);
+
+      const inserted = editor.getEditorState();
+      const second = (inserted.content as any).hwp5Notes.find(
+        (item: any) => item.section === 1 && item.kind === 'endnote',
+      );
+      const removal = createParagraphSelection(inserted, {
+        section: 1,
+        paragraph: second.hostParagraph,
+        startUnit: second.anchorUnit,
+      });
+      const selected = await editor.setSelection(removal);
+      const deleted = await editor.dispatchCommand(DELETE_NOTE_COMMAND, {
+        target: selected.selection as NonNullable<typeof selected.selection>,
+        selectionVersion: selected.stateVersion,
+      });
+      assert.equal(deleted.status, 'committed-with-snapshot', deleted.error);
+      await verify(await save(), [1, 2]);
+    } finally {
+      await editor.dispose();
+      cfb.close();
     }
   },
 );

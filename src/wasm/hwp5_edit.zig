@@ -2078,6 +2078,11 @@ export fn hwp5_edit_insert_equation(ref_ptr: [*]const u8, ref_size: usize, ptr: 
     return 1;
 }
 
+/// Versioned numbering scope for readers that previously admitted only one section.
+export fn hwp5_edit_note_section_scope_version() u32 {
+    return 1;
+}
+
 export fn hwp5_edit_note_insert_profile_version() u32 {
     return 1;
 }

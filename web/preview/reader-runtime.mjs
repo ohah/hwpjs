@@ -346,20 +346,17 @@ export function createReaderRuntime({
       !historyPoisoned &&
       editor?.historyStats?.()?.protocolVersion === 2 &&
       editor?.supportsEquationInsertionAbi?.() === true;
-    content.noteCreationAvailable =
-      historyEnabled &&
-      !historyPoisoned &&
-      editor?.historyStats?.()?.protocolVersion === 2 &&
-      editor?.supportsNoteCreationAbi?.() === true &&
+    const createNote =
+      historyEnabled && !historyPoisoned && editor?.supportsNoteCreationAbi?.() === true;
+    const deleteNote =
+      historyEnabled && !historyPoisoned && editor?.supportsNoteDeletionAbi?.() === true;
+    const noteEditing =
+      (createNote || deleteNote) &&
+      editor.historyStats?.()?.protocolVersion === 2 &&
       editor.fileVersion() === 0x05010001 &&
-      editor.sectionCount() === 1;
-    content.noteDeletionAvailable =
-      historyEnabled &&
-      !historyPoisoned &&
-      editor?.historyStats?.()?.protocolVersion === 2 &&
-      editor?.supportsNoteDeletionAbi?.() === true &&
-      editor.fileVersion() === 0x05010001 &&
-      editor.sectionCount() === 1;
+      (editor.sectionCount() === 1 || editor.supportsIndependentNoteSections?.() === true);
+    content.noteCreationAvailable = noteEditing && createNote;
+    content.noteDeletionAvailable = noteEditing && deleteNote;
     const chartProfileVersion = editor?.chartCreateProfileVersion?.();
     content.hwp5ChartCreateProfileVersion = isHwp5ChartCreateProfileVersion(chartProfileVersion)
       ? chartProfileVersion

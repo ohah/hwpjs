@@ -12,6 +12,7 @@ export function createHwp5NoteInsertApi(input: {
 }): {
   supportsNoteCreationAbi(): boolean;
   supportsNoteDeletionAbi(): boolean;
+  supportsIndependentNoteSections(): boolean;
   deleteNote(input: unknown): NativeEditOutcome;
   insertNote(input: unknown): NativeEditOutcome;
 };
