@@ -527,6 +527,21 @@ test('flat wireframe connects both saddle orientations and crosses at the exact 
   }
 });
 
+test('flat wireframe paints a shared level edge once', () => {
+  const display = flatContours([
+    [0, 4, 0],
+    [0, 4, 0],
+  ]);
+  display.axes[0].scaling = {
+    minimum: { value: { kind: 'finite', value: 0 } },
+    maximum: { value: { kind: 'finite', value: 8 } },
+  };
+  const preview = ready(display);
+  const contours = preview.family_geometry.strokes.filter(({ color_index }) => color_index === 1);
+  assert.equal(contours.length, 1);
+  assert(contours[0].points.every(({ x }) => x === 0.5));
+});
+
 test('flat wireframe draws no synthetic grid for constant data or incomplete cells', () => {
   for (const rows of [
     [

@@ -31,6 +31,7 @@ export function chartSurfacePrimitives(display, node) {
   });
   // Surface holes remain holes. No synthesized matrix or interpolation across absent cells.
   const contours = plot.kind === 'surfaceChart' && settings.wireframe;
+  const sharedLevelEdges = contours ? new Set() : null;
   const scale = createChartValueScale(
     matrix
       .flat()
@@ -83,7 +84,7 @@ export function chartSurfacePrimitives(display, node) {
       let magnitude = 0;
       for (const value of values) magnitude += Math.max(0, Math.min(1, value)) / 4;
       const color_index = Math.min(5, Math.floor(magnitude * 6));
-      if (contours) addSurfaceContours(g, points, values, series_node);
+      if (sharedLevelEdges) addSurfaceContours(g, points, values, series_node, sharedLevelEdges);
       else if (settings.wireframe)
         for (let k = 0; k < 4; k++) addFamilyStroke(g, points[k], points[(k + 1) % 4], series_node);
       else if (!addFamilyPolygon(g, points, series_node, { color_index }))

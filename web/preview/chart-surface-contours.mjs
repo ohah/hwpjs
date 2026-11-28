@@ -4,7 +4,7 @@ const levels = [0.25, 0.5, 0.75];
 // Each level crosses a quadrilateral in at most two straight segments.
 export const surfaceContourStrokesPerCell = 2 * levels.length;
 
-export function addSurfaceContours(geometry, points, values, seriesNode) {
+export function addSurfaceContours(geometry, points, values, seriesNode, sharedLevelEdges) {
   for (const [colorIndex, level] of levels.entries()) {
     const offsets = values.map((value) => value - level);
     const crossings = [];
@@ -20,6 +20,7 @@ export function addSurfaceContours(geometry, points, values, seriesNode) {
       const p = points[edge],
         q = points[next];
       crossings.push({
+        corner: a === 0 ? edge : b === 0 ? next : null,
         x: (right * p.x + left * q.x) / (left + right),
         y: (right * p.y + left * q.y) / (left + right),
       });
@@ -28,7 +29,16 @@ export function addSurfaceContours(geometry, points, values, seriesNode) {
       const a = crossings[i],
         b = crossings[j];
       if (a.x === b.x && a.y === b.y) return;
-      addFamilyStroke(geometry, a, b, seriesNode, { color_index: colorIndex });
+      // Adjacent cells can both trace an edge whose endpoints equal the level.
+      if (a.corner !== null && b.corner !== null && Math.abs(a.corner - b.corner) % 2 === 1) {
+        const [first, last] = a.x < b.x || (a.x === b.x && a.y < b.y) ? [a, b] : [b, a];
+        const edge = `${colorIndex}:${first.x},${first.y}:${last.x},${last.y}`;
+        if (sharedLevelEdges.has(edge)) return;
+        sharedLevelEdges.add(edge);
+      }
+      addFamilyStroke(geometry, { x: a.x, y: a.y }, { x: b.x, y: b.y }, seriesNode, {
+        color_index: colorIndex,
+      });
     };
     if (crossings.length === 2) stroke(0, 1);
     if (crossings.length !== 4) continue;
