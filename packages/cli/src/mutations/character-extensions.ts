@@ -222,6 +222,7 @@ export function prepareCharacterExtensions(
     format = document.format;
   const planned = new Set(operations);
   const safeKinds = new Set([
+    'chart-data-edit',
     'character-properties',
     'character-format',
     'paragraph-format',

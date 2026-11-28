@@ -39,7 +39,6 @@ function replaceParagraphRanges(
 const METHODS = Object.freeze({
   'created-cell-splice': 'spliceCreatedCell',
   'chart-create': 'createChart',
-  'chart-data-edit': 'editHwp5ChartData',
   'equation-insert': 'insertEquation',
   'page-settings': 'writePageSettings',
   'form-checkbox-state': 'setCheckBoxState',
@@ -142,7 +141,10 @@ export function prepareOperationSession(
       )
         throw new Error('BulletDefinitionWriteAbiUnavailable');
     }
-    if (typeof Reflect.get(document.sdk, METHODS[operation.kind]) !== 'function')
+    if (
+      operation.kind !== 'chart-data-edit' &&
+      typeof Reflect.get(document.sdk, METHODS[operation.kind]) !== 'function'
+    )
       throw new Error(`DocumentOperationUnavailable:${operation.kind}`);
     if (operation.kind === 'created-table-grid') {
       const supports: unknown = Reflect.get(document.sdk, 'supportsCreatedTableGrid');

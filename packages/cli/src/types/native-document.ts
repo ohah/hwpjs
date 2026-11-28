@@ -106,6 +106,9 @@ type Hwp5MutationSdk = Pick<
 >;
 type HwpxMutationSdk = Pick<
   HwpxSdk,
+  | 'chartPoints'
+  | 'chartPointBatchLimits'
+  | 'setChartPoints'
   | 'inlineObjectOwner'
   | 'inlineObjectPlacementVersion'
   | 'supportsChartCreationAbi'

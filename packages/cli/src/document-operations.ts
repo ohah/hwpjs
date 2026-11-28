@@ -1,4 +1,4 @@
-import { prepareChartDataEdit } from './mutations/chart-data-edit.ts';
+import { chartDataEditNeedsCanvas, prepareChartDataEdit } from './mutations/chart-data-edit.ts';
 import {
   isCreatedCellSpliceOperation,
   applyCreatedCellSpliceOperation,
@@ -57,9 +57,10 @@ export async function applyDocumentOperations(
     throw new TypeError('InvalidExpectedSha256');
   if (typeof allowStaleLayout !== 'boolean') throw new TypeError('InvalidAllowStaleLayout');
   const captured = validateDocumentOperations(operations);
-  const hasChartDataEdit = captured[0]?.kind === 'chart-data-edit';
+  const hasHwp5ChartDataEdit =
+    captured[0]?.kind === 'chart-data-edit' && chartDataEditNeedsCanvas(captured[0]);
   const needsChartCanvas =
-    hasChartDataEdit ||
+    hasHwp5ChartDataEdit ||
     captured.some(
       (operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation),
     );
@@ -89,7 +90,7 @@ export async function applyDocumentOperations(
     bytes: original,
     wasm: binary,
     expectedSha256,
-    ...(hasChartDataEdit
+    ...(hasHwp5ChartDataEdit
       ? {
           chartLiteralCanvasProvider: {
             createCanvas(width, height) {
@@ -121,7 +122,12 @@ export async function applyDocumentOperations(
     for (const [index, operation] of captured.entries()) {
       if (operation.kind === 'chart-data-edit') {
         const apply = await prepareChartDataEdit(document, operation, chartCanvasProvider);
-        chartEditChanged = await apply();
+        if (document.format === 'hwpx') {
+          const changed = extensions.runLegacy(operation, apply);
+          if (typeof changed !== 'boolean') throw new Error('InvalidChartEditResult');
+          chartEditChanged = changed;
+          extensions.advance(operation);
+        } else chartEditChanged = await apply();
         continue;
       }
       if (isCreatedCellSpliceOperation(operation)) {

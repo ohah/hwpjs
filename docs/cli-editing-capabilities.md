@@ -194,3 +194,9 @@ CLI와 MCP의 `chart-create`가 최상위 HWP5 본문에 정규 차트를 삽입
 계열·범주·점 인덱스는 0부터 시작합니다. `expected`는 숫자 서식까지 포함한 원문 문자열입니다. 지원 좌표와 `category`, `value`, `coordinate` DTO는 [HWP5 리터럴 편집 계약](hwp5-chart-literal-edit-js.md)을 따릅니다. CLI는 원본 SHA와 현재 차트 소유자를 확인하고 같은 SDK 세션의 lease로 한 번 커밋합니다. 변경된 데이터의 Native preview를 공용 Canvas 공급자가 PNG로 렌더링합니다. 단독 no-op은 인코딩과 저장을 건너뛰고 원본과 동일한 바이트를 새 경로에 게시합니다. 뒤 작업이 실패하면 전체 계획의 출력은 게시하지 않습니다.
 
 설치형 CLI와 네트워크를 차단한 독립 실행 Skill의 실제 CLI·MCP에서 100% 누적 차트의 범주와 소수 값을 바꾸고 재열었습니다. 같은 렌더러 안에서 CLI와 MCP가 저장한 파일이 일치했습니다. 독립 CFB/XML 검사에서는 원래 차트 OLE 리소스가 보존되고 새 리소스의 지정 리터럴과 등록 PNG만 변경됐음을 확인했습니다. 이전 참조·기대값 불일치·후속 작업 실패에서는 새 파일을 만들지 않았습니다.
+
+### 기존 HWPX 차트 데이터 편집
+
+`chart-data-edit`는 같은 원본 SHA에 묶인 `hwpjs-object:<sha>/hwpx/s<section>/chart/<wrapper>` 참조도 받습니다. `object`의 값 순번을 `edits: [{ "point": 1, "expected": "1.50", "value": "-7.25" }]`에 사용합니다. 값 순번은 관측 배열의 0부터 시작하는 주소입니다. 정확한 숫자 또는 문자열 원문을 대조하고 한 번의 Native 배치 쓰기 후 현재 값을 재조회합니다.
+
+쓰기 대상은 정규 wrapper의 ZIP 차트 XML과 바이트가 일치하는 OLE fallback 쌍입니다. Native는 두 XML을 같은 값으로 갱신하고 불일치한 쌍은 거부합니다. HWPX 경로는 PNG 렌더러가 필요 없습니다. 첫 작업·한 번 제한과 단독 no-op의 원본 바이트 보존은 공통 계약입니다.

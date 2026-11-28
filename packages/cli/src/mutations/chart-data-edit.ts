@@ -6,33 +6,59 @@ import type { Hwp5ChartLiteralEdit } from '../../../core/src/commands/hwp5-chart
 import { readHwp5ChartObjectDetail } from '../../../document/src/hwp5-chart-object-detail.ts';
 import { readDocumentModel } from '../document-model.ts';
 import { findObject } from '../document-objects.ts';
+import {
+  prepareHwpxChartDataEdit,
+  validateHwpxChartPointEdits,
+  type HwpxChartPointEdit,
+} from './hwpx-chart-data-edit.ts';
 import { parseObjectReference } from '../object-reference.ts';
 import type { Hwp5ChartCanvasProvider, OperationDocument } from '../types/native-document.ts';
 
 export interface ChartDataEditOperation {
   readonly kind: 'chart-data-edit';
   readonly reference: string;
-  readonly edits: readonly Hwp5ChartLiteralEdit[];
+  readonly edits: readonly (Hwp5ChartLiteralEdit | HwpxChartPointEdit)[];
 }
 
 function chartReference(reference: unknown, sourceSha256?: string) {
-  const target = parseObjectReference(reference, { format: 'hwp5', sourceSha256 });
-  if (target.kind !== 'drawing') throw new Error('ExpectedHwp5ChartDrawingReference');
+  const target = parseObjectReference(reference, { sourceSha256 });
+  if (target.format === 'hwp5' && target.kind !== 'drawing')
+    throw new Error('ExpectedHwp5ChartDrawingReference');
+  if (target.format === 'hwpx' && target.kind !== 'chart')
+    throw new Error('ExpectedHwpxChartReference');
   return target;
 }
 
 export function validateChartDataEdit(reference: unknown, edits: unknown): void {
-  chartReference(reference);
+  if (chartReference(reference).format === 'hwpx') {
+    validateHwpxChartPointEdits(edits);
+    return;
+  }
   if (!captureHwp5LiteralEdits(edits).length) throw new Error('EmptyChartLiteralEdits');
+}
+
+export function chartDataEditNeedsCanvas(operation: ChartDataEditOperation): boolean {
+  return chartReference(operation.reference).format === 'hwp5';
 }
 
 export function requireChartDataEdit(
   document: OperationDocument,
   operation: ChartDataEditOperation,
   provider?: Hwp5ChartCanvasProvider,
-): asserts document is Extract<OperationDocument, { format: 'hwp5' }> {
-  if (document.format !== 'hwp5') throw new Error('ChartDataEditFormatMismatch');
-  chartReference(operation.reference, document.sourceSha256);
+): void {
+  const target = chartReference(operation.reference, document.sourceSha256);
+  if (document.format !== target.format) throw new Error('ChartDataEditFormatMismatch');
+  if (document.format === 'hwpx') {
+    const { sdk } = document;
+    if (
+      typeof sdk.chartPoints !== 'function' ||
+      typeof sdk.setChartPoints !== 'function' ||
+      typeof sdk.chartPointBatchLimits !== 'function'
+    )
+      throw new Error('HwpxChartBatchEditAbiUnavailable');
+    sdk.chartPointBatchLimits();
+    return;
+  }
   if (typeof provider?.createCanvas !== 'function')
     throw new Error('Hwp5ChartCanvasProviderUnavailable');
   const { sdk } = document;
@@ -50,11 +76,12 @@ export async function prepareChartDataEdit(
   document: OperationDocument,
   operation: ChartDataEditOperation,
   provider?: Hwp5ChartCanvasProvider,
-): Promise<() => Promise<boolean>> {
+): Promise<() => boolean | Promise<boolean>> {
   requireChartDataEdit(document, operation, provider);
+  const target = chartReference(operation.reference, document.sourceSha256);
+  if (document.format === 'hwpx') return prepareHwpxChartDataEdit(document, target, operation);
   const { sdk, sectionCount, sourceSha256, format } = document;
   if (sdk.historyStats().protocolVersion !== 2) throw new Error('HistoryV2Required');
-  const target = chartReference(operation.reference, sourceSha256);
   const model = await readDocumentModel({ format, sourceSha256, sectionCount, sdk });
   const block = findObject(model, operation.reference, target);
   const result = readHwp5ChartObjectDetail(sdk, target, block);

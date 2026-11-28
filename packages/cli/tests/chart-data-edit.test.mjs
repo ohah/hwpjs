@@ -247,3 +247,114 @@ test('real HWP5 percent-stacked SDK edits literal with a freshly painted PNG and
   assert.deepEqual(await readFile(join(directory, 'source.hwp')), source);
   assert.equal(hash(source), expectedSha256);
 });
+
+test('HWPX chart-data-edit validates exact point DTO and shares the MCP operation schema', async () => {
+  const reference = `hwpjs-object:${'b'.repeat(64)}/hwpx/s0/chart/12`;
+  const operation = {
+    kind: 'chart-data-edit',
+    coordinates: 'current-transaction',
+    reference,
+    edits: [
+      { point: 1, expected: 'B', value: '증가' },
+      { point: 2, expected: '1.50', value: '-7.25' },
+    ],
+  };
+  for (const malformed of [
+    { ...operation, reference: reference.replace('/chart/', '/ole/') },
+    { ...operation, edits: [operation.edits[0], operation.edits[0]] },
+    { ...operation, edits: [{ point: -0, expected: 'B', value: 'C' }] },
+    { ...operation, edits: [{ point: 1, expected: 1.5, value: '-7.25' }] },
+    { ...operation, edits: [{ point: 1, expected: 'B', value: '\uD800' }] },
+    { ...operation, edits: [{ value: { series: 0, category: 0, expected: 'B', value: 'C' } }] },
+  ])
+    assert.throws(() => validateDocumentOperations([malformed]));
+
+  let called;
+  const tool = extendedDocumentTools({
+    wasm: [],
+    invoke: async (args) => {
+      called = args;
+      return { content: [] };
+    },
+  }).find(({ name }) => name === 'apply_document_changes');
+  const parsed = tool.config.inputSchema.parse({
+    inputPath: 'source.hwpx',
+    outputPath: 'edited.hwpx',
+    expectedSha256: 'b'.repeat(64),
+    operations: [operation],
+  });
+  await tool.invoke(parsed, {});
+  const argument = called.find((value) => value.startsWith('--operations='));
+  assert.deepEqual(JSON.parse(argument.slice('--operations='.length)), [operation]);
+});
+
+test('actual HWPX chart point batch saves, reopens and preserves lexical preconditions without Canvas', async () => {
+  const wasm = await readFile(new URL('hwpjs.wasm', assets));
+  const bytes = await readFile(
+    new URL('../../../apps/docs/docs/public/editor/fixtures/chart-data-edit.hwpx', import.meta.url),
+  );
+  const expectedSha256 = hash(bytes);
+  const { model } = await read({ bytes, wasm });
+  const [chart] = model.sections[0].body.filter(({ reference }) => reference?.includes('/chart/'));
+  assert.ok(chart);
+  const operation = {
+    kind: 'chart-data-edit',
+    coordinates: 'current-transaction',
+    reference: chart.reference,
+    edits: [
+      { point: 1, expected: '나', value: '증가 & 새' },
+      { point: 4, expected: '20', value: '-7.25' },
+    ],
+  };
+  const apply = (edit) =>
+    applyDocumentOperations(
+      {
+        bytes,
+        wasm,
+        expectedSha256,
+        operations: [edit],
+      },
+      {
+        loadHwp5ChartCanvasProvider: () => assert.fail('HWPX requested a Canvas backend'),
+      },
+    );
+  const saved = await apply(operation);
+  assert.equal(saved.changed, true);
+  assert.equal(saved.layoutRequiresReflow, false);
+  const reopened = await openDocument({ bytes: saved.bytes, wasm });
+  try {
+    const [wrapper] = reopened.sdk.chartNodes(0);
+    const {
+      pair,
+      values: { points },
+    } = reopened.sdk.chartPoints(0, wrapper);
+    assert.equal(pair.chart_path, 'Chart/chart1.xml');
+    assert.equal(pair.ole_path, 'BinData/chart1.ole');
+    assert.deepEqual(
+      points.map(({ value }) => value),
+      ['가', '증가 & 새', '다', '10', '-7.25', '30'],
+    );
+  } finally {
+    await reopened.close();
+  }
+  await assert.rejects(
+    apply({
+      ...operation,
+      edits: [{ point: 4, expected: '20.0', value: '4' }],
+    }),
+    /ChartPointExpectedMismatch/u,
+  );
+  await assert.rejects(
+    apply({
+      ...operation,
+      reference: operation.reference.replace(expectedSha256, 'a'.repeat(64)),
+    }),
+    /StaleObjectReference/u,
+  );
+  const same = await apply({
+    ...operation,
+    edits: [{ point: 4, expected: '20', value: '20' }],
+  });
+  assert.equal(same.changed, false);
+  assert.deepEqual(Buffer.from(same.bytes), bytes);
+});
