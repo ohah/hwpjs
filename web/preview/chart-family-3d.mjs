@@ -1,7 +1,9 @@
+import { clipChartLineSegment } from './chart-line-clip.mjs';
 import { validChartView3D } from '../../js/chart-view-3d.mjs';
 import {
   unavailable,
   familyGeometry,
+  finitePoint,
   addFamilyPolygon,
   addFamilyStroke,
 } from './chart-family-geometry.mjs';
@@ -58,11 +60,18 @@ export function projectFamily3D(display, plotNode, layout, line = false) {
       const z = zFor(row.series_node);
       for (const path of row.paths)
         for (let i = 1; i < path.length; i++) {
+          const start = path[i - 1];
+          const end = path[i];
+          if (!finitePoint(start) || !finitePoint(end))
+            return unavailable('InvalidChartCoordinate');
+          // Cut to the source axis range before shifting the series plane.
+          const clipped = clipChartLineSegment(start, end);
           if (
+            clipped &&
             !addFamilyStroke(
               g,
-              camera.project(path[i - 1], z),
-              camera.project(path[i], z),
+              camera.project(clipped[0], z),
+              camera.project(clipped[1], z),
               row.series_node,
             )
           )

@@ -207,3 +207,29 @@ test('large polygon and stroke geometry uses one source ordinal scan and neither
   assert.deepEqual(actual, expected);
   assert.equal(reads, count * 2, 'each of two projections reads each source ordinal once');
 });
+
+test('3D line clips the source axes before shifting the series plane', () => {
+  const data = display([10]);
+  const input = layout([10]);
+  input.lines[0].paths = [
+    [
+      { x: 0.1, y: -0.02 },
+      { x: 0.2, y: -0.01 },
+    ],
+    [
+      { x: 0.25, y: -0.25 },
+      { x: 0.75, y: 0.25 },
+    ],
+  ];
+  const camera = chartFamily3DProjection(data, data.plot_settings[0]);
+  assert.equal(camera.state, 'ready');
+  assert(camera.project(input.lines[0].paths[0][0], 0.5).y > 0);
+  const result = projectFamily3D(data, 100, input, true);
+  assert.equal(result.state, 'ready');
+  assert.deepEqual(result.family_geometry.strokes, [
+    {
+      series_node: 10,
+      points: [camera.project({ x: 0.5, y: 0 }, 0.5), camera.project({ x: 0.75, y: 0.25 }, 0.5)],
+    },
+  ]);
+});
