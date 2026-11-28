@@ -93,6 +93,24 @@ const Fixture = struct {
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
     const typed = profile.chartProfile(kind).?;
+    if (typed.wireframe) |wireframe| {
+        for ([_][]const u8{
+            if (typed.kind == .surfaceChart) "<c:surfaceChart>" else "<c:surface3DChart>",
+            if (wireframe) "<c:wireframe val=\"1\"/>" else "<c:wireframe val=\"0\"/>",
+            "<c:catAx>",
+            "<c:valAx>",
+            "<c:serAx>",
+            "<c:v>-0</c:v>",
+        }) |token| try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        const camera = "<c:view3D><c:rotX val=\"15\"/><c:hPercent val=\"100\"/><c:rotY val=\"20\"/><c:depthPercent val=\"100\"/><c:rAngAx val=\"1\"/></c:view3D>";
+        try std.testing.expectEqual(@as(usize, @intFromBool(typed.kind == .surface3DChart)), std.mem.count(u8, xml, camera));
+        try std.testing.expectEqual(@as(usize, @intFromBool(typed.kind == .surface3DChart)), std.mem.count(u8, xml, "<c:view3D>"));
+        for ([_][]const u8{ "<c:gapDepth", "<c:bandFmts", "<c:shape" }) |token|
+            try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, token));
+        for ([_][]const u8{ "<c:axId val=\"1\"/>", "<c:axId val=\"2\"/>", "<c:axId val=\"3\"/>" }) |token|
+            try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, token));
+        return;
+    }
     if (typed.kind == .line3DChart or typed.kind == .area3DChart) {
         for ([_][]const u8{
             if (typed.kind == .line3DChart) "<c:line3DChart>" else "<c:area3DChart>",
@@ -401,7 +419,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 15), profile.version);
+    try std.testing.expectEqual(@as(u32, 16), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -548,5 +566,45 @@ test "H5 line chart standard 3D line and area require two categories and preserv
         try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(short, kind));
         try checkRoundTripWithData(kind, zeros);
         try checkRoundTrip(kind);
+    }
+}
+
+test "H5 line chart probe creates three surface profiles with exact saved XML and matrix bounds" {
+    const matrix: ChartData = .{
+        .categories = &.{ "A", "B", "C" },
+        .series = &.{
+            .{ .name = "Front", .values = &.{ "-3", "-0", "0" } },
+            .{ .name = "Back", .values = &.{ "1", "3", "5" } },
+        },
+    };
+    const square: ChartData = .{
+        .categories = matrix.categories[0..2],
+        .series = &.{
+            .{ .name = "Front", .values = &.{ "-0", "0" } },
+            .{ .name = "Back", .values = &.{ "0", "0" } },
+        },
+    };
+    try std.testing.expectError(error.UnsupportedChartCreateProfile, profile.decode("spec24-registered-png-presentation-surface-wireframe-v1"));
+    for ([_][]const u8{
+        "spec24-registered-png-presentation-surface-v1",
+        "spec24-registered-png-presentation-surface-3d-v1",
+        "spec24-registered-png-presentation-surface-3d-wireframe-v1",
+    }, [_]profile.Profile{
+        .spec24_registered_png_presentation_surface_v1,
+        .spec24_registered_png_presentation_surface_3d_v1,
+        .spec24_registered_png_presentation_surface_3d_wireframe_v1,
+    }) |name, kind| {
+        try std.testing.expectEqual(kind, try profile.decode(name));
+        try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = matrix.categories, .series = matrix.series[0..1] }, kind));
+        try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{
+            .categories = &.{"A"},
+            .series = &.{ .{ .name = "Front", .values = &.{"0"} }, .{ .name = "Back", .values = &.{"1"} } },
+        }, kind));
+        try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{
+            .categories = matrix.categories,
+            .series = &.{ matrix.series[0], square.series[1] },
+        }, kind));
+        try checkRoundTripWithData(kind, square);
+        try checkRoundTripWithData(kind, matrix);
     }
 }

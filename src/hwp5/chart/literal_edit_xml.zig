@@ -94,6 +94,16 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
             4 => .spec24_stock_ohlc_literals_v1,
             else => return error.UnsupportedChartLiteralEditProfile,
         },
+        .surfaceChart, .surface3DChart => blk: {
+            if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
+            const settings = values.plot_settings[0].wireframe orelse return error.UnsupportedChartLiteralEditProfile;
+            const wireframe = settings.value orelse return error.UnsupportedChartLiteralEditProfile;
+            if (kind == .surfaceChart) {
+                if (wireframe) return error.UnsupportedChartLiteralEditProfile;
+                break :blk .spec24_filled_surface_literals_v1;
+            }
+            break :blk if (wireframe) .spec24_wireframe_surface_3d_literals_v1 else .spec24_filled_surface_3d_literals_v1;
+        },
         .pieChart => .spec24_standard_pie_literals_v1,
         .ofPieChart => blk: {
             if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
@@ -105,7 +115,6 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
         },
         .pie3DChart => .spec24_standard_pie_3d_literals_v1,
         .doughnutChart => .spec24_standard_doughnut_literals_v1,
-        else => return error.UnsupportedChartLiteralEditProfile,
     };
     var out: Index = .{ .series_nodes = series, .categories = 0, .profile = profile };
     errdefer out.deinit(a);

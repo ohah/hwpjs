@@ -133,3 +133,9 @@ HWP5에서 단일 계열의 3D 원형을 삽입하고 범주 이름과 값을 �
 생성 capability 15는 `spec24-registered-png-presentation-line-3d-v1`과 `spec24-registered-png-presentation-area-3d-v1`을 추가한다. 공유 직렬화가 표준 그룹, 고정 직각 카메라, 범주·값·계열 축과 `gapDepth=150`을 기록한다. 범주 두 개 이상과 계열별로 대응하는 유한 숫자 원문을 받으며 음수와 0도 허용한다. 리터럴 편집 capability 15는 정규 XML을 확인한 뒤 `spec24_standard_line_3d_literals_v1`과 `spec24_standard_area_3d_literals_v1`에서 기존 범주·값 편집을 허용한다.
 
 공개 SDK에서 3D 꺾은선과 영역의 생성, 값·범주 이름 편집, 실행 취소·다시 실행 및 저장·재열기를 확인했다. 0만 있는 꺾은선과 영역도 저장할 수 있다. 미리보기의 3D 깊이는 계열 평면을 전단해 근사하며, 선분은 이동 전에 원래 축 범위로 자른다.
+
+## 표면형 차트의 Native 계약
+
+생성 capability 16은 `spec24-registered-png-presentation-surface-v1`, `spec24-registered-png-presentation-surface-3d-v1`, `spec24-registered-png-presentation-surface-3d-wireframe-v1`을 추가한다. 계열을 행으로, 공통 범주를 열로 사용하는 2×2 이상의 직사각형 데이터가 필요하다. 유한한 음수와 0을 허용하며 `-0`을 원문으로 보존한다. 공유 직렬화는 명시적 와이어프레임 값과 범주·값·계열 축을 기록하며, 3D 형식에만 고정 직각 카메라를 기록한다.
+
+리터럴 편집 capability 16은 각각 `spec24_filled_surface_literals_v1`, `spec24_filled_surface_3d_literals_v1`, `spec24_wireframe_surface_3d_literals_v1`을 사용한다. 정규 XML에서 범주 이름은 모든 계열의 같은 열에 반영하고, 숫자 편집은 지정한 계열과 범주의 값에 적용한다.

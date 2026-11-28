@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 15), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 16), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -663,6 +663,79 @@ test "H5 chart literal edit standard 3D line and area preserve category value an
         try std.testing.expectEqualStrings("-7.25", result.series[0].values[1]);
         try std.testing.expectEqualDeep(payload.series[1], result.series[1]);
         try std.testing.expectEqualDeep(base.target.owner.geometry, reopened.target.owner.geometry);
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+    }
+}
+
+test "H5 chart literal edit surface witnesses preserve the mode and update a global category" {
+    const matrix: ChartData = .{
+        .categories = &.{ "A", "B", "C" },
+        .series = &.{
+            .{ .name = "Front", .values = &.{ "-3", "-0", "0" } },
+            .{ .name = "Back", .values = &.{ "1", "3", "5" } },
+        },
+    };
+    const edits: []const types.Edit = &.{
+        .{ .category = .{ .category = 1, .expected = "B", .value = "새 & 범주" } },
+        .{ .value = .{ .series = 1, .category = 1, .expected = "3", .value = "-7.25" } },
+    };
+    const flat: profile.Profile = .spec24_filled_surface_literals_v1;
+    const filled_3d: profile.Profile = .spec24_filled_surface_3d_literals_v1;
+    const wireframe_3d: profile.Profile = .spec24_wireframe_surface_3d_literals_v1;
+    const prepare = @import("literal_edit_xml.zig").prepare;
+    for ([_]profile.Profile{ flat, filled_3d, wireframe_3d }) |kind| {
+        const s = try fixtureWithData(kind, matrix);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        var base = try lease(s);
+        defer base.deinit(a);
+        const lease_bytes = try wire.lease(a, &base, 5, 0);
+        defer a.free(lease_bytes);
+        const decoded = try std.json.parseFromSlice(struct { witness: wire.Witness }, a, lease_bytes, .{ .ignore_unknown_fields = true });
+        defer decoded.deinit();
+        try std.testing.expectEqual(kind, decoded.value.witness.profile);
+        var wrong = plan(&base, edits);
+        wrong.profile = if (kind == filled_3d) wireframe_3d else filled_3d;
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+
+        const xml = base.context.patch.xml;
+        const foreign = if (kind == flat)
+            try replaceOnce(xml, "<c:wireframe val=\"0\"/>", "<c:wireframe val=\"1\"/>")
+        else
+            try replaceOnce(xml, "<c:rotY val=\"20\"/>", "<c:rotY val=\"21\"/>");
+        defer a.free(foreign);
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, foreign, digest(foreign), &.{}, 1048576));
+
+        const before = try saved(s);
+        defer a.free(before);
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = try request(s, plan(&base, edits)) }}));
+        const after = try saved(s);
+        defer a.free(after);
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        try std.testing.expectEqual(kind, reopened.context.patch.profile);
+        try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, reopened.context.patch.xml, "<c:v>새 &amp; 범주</c:v>"));
+        const edited: ChartData = .{
+            .categories = &.{ "A", "새 & 범주", "C" },
+            .series = &.{ matrix.series[0], .{ .name = "Back", .values = &.{ "1", "-7.25", "5" } } },
+        };
+        try std.testing.expectEqualDeep(edited, reopened.context.patch.data.data);
+        const expected_xml = try @import("create_profile.zig").create(a, edited, profile.createProfile(kind));
+        defer a.free(expected_xml);
+        try std.testing.expectEqualStrings(expected_xml, reopened.context.patch.xml);
+        try std.testing.expectEqualDeep(base.target.owner.geometry, reopened.target.owner.geometry);
+
         try std.testing.expect(try history.undo(s));
         const undone = try saved(s);
         defer a.free(undone);
