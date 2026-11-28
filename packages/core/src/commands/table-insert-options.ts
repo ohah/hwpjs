@@ -10,6 +10,7 @@ export interface InsertTableOptions {
   /** 기존 Native HWPUNIT 정수이며 CSS px가 아닙니다. */
   readonly width: number;
   readonly rowHeight: number;
+  readonly defaultGrid?: boolean;
   readonly resources: TableInsertResources;
 }
 const resourceKeys = ['paragraph', 'character', 'style', 'border_fill'] as const;
@@ -38,7 +39,13 @@ export function validateTableInsertOptions(
   options: unknown,
   observed: unknown,
 ): InsertTableOptions {
-  if (!dataObject(options, ['rows', 'columns', 'width', 'rowHeight', 'resources']))
+  const keys = ['rows', 'columns', 'width', 'rowHeight', 'resources'];
+  if (options && typeof options === 'object' && Object.hasOwn(options, 'defaultGrid'))
+    keys.push('defaultGrid');
+  if (
+    !dataObject(options, keys) ||
+    (Object.hasOwn(options, 'defaultGrid') && typeof options.defaultGrid !== 'boolean')
+  )
     throw Error('InvalidTableCreationOptions');
   const { rows, columns, width, rowHeight } = options;
   if (

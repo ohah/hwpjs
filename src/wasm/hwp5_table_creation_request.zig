@@ -13,6 +13,7 @@ pub const Request = struct {
     row_height: u32,
     resources: model.Resources,
     options: @import("../hwp5/edit/created_table_records.zig").Options,
+    default_grid: bool = false,
     cell_texts: ?@import("../hwp5/edit/created_table_initial_text.zig").Grid = null,
 };
 pub const Prepared = struct {
@@ -52,6 +53,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const Session, bytes: []const u8)
     defer ids.deinit(a);
     var table = try model.create(a, ids.identity, ids.instance_id, plan, ids.paragraph_ids, r.resources, limit);
     errdefer table.deinit(a);
+    table.default_grid = r.default_grid;
     if (r.cell_texts) |texts| try @import("../hwp5/edit/created_table_initial_text.zig").populate(a, &table, texts, Session.tableCreationLimits().max_bytes);
     return .{ .parsed = parsed, .table = table };
 }

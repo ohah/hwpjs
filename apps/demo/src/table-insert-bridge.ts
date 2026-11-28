@@ -90,7 +90,11 @@ export function createTableInsertBridge(editor: HeadlessEditor, core: Partial<Ta
         if (!captures.has(lease) || lease.reason || !lease.target || !lease.resources)
           throw Error(lease.reason ?? 'InvalidTableInsertLease');
         if (editor.getEditorState() !== lease.state) throw Error('StaleTableInsertSelection');
-        const options = { ...tableInsertDimensions(draft), resources: lease.resources };
+        const options = {
+          ...tableInsertDimensions(draft),
+          resources: lease.resources,
+          defaultGrid: true,
+        };
         pending = true;
         admitted = true;
         // Flush prior admissions, including selection-only changes, before the final snapshot check.

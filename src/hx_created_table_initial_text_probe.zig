@@ -22,9 +22,9 @@ test "초기 셀 본문 엄격한 요청과 소유 문자열" {
     defer a.free(wire);
     const parsed = try initial.parse(a, wire);
     defer parsed.deinit();
-    try std.testing.expectEqualStrings("첫째😀<&", parsed.value.cell_texts[0][0]);
-    try std.testing.expectEqualStrings("", parsed.value.cell_texts[1][0]);
-    try std.testing.expect(parsed.value.cell_texts[0][0].ptr != texts[0][0].ptr);
+    try std.testing.expectEqualStrings("첫째😀<&", parsed.value.cell_texts.?[0][0]);
+    try std.testing.expectEqualStrings("", parsed.value.cell_texts.?[1][0]);
+    try std.testing.expect(parsed.value.cell_texts.?[0][0].ptr != texts[0][0].ptr);
     try std.testing.expectError(error.InvalidTableCreationRequest, initial.parse(a, "{}"));
     try std.testing.expectError(error.InvalidTableCreationRequest, initial.parse(a, "{\"version\":1,\"version\":1}"));
     const with_unknown = try std.fmt.allocPrint(a, "{{\"unknown\":0,{s}", .{wire[1..]});

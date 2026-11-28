@@ -90,6 +90,14 @@ pub const Table = struct {
         return .{ .border = .{ .edges = @splat(edge) } };
     }
 
+    pub fn canonicalCellAppearance(self: Table, observed: appearance.Value, patch: appearance.Patch) appearance.Patch {
+        var value = observed;
+        for (self.defaultAppearance().border.edges, &value.edges) |edge, *effective| if (edge) |stroke| {
+            effective.* = .{ .style = stroke.style, .width_hundredth_mm = stroke.width_hundredth_mm, .color = stroke.color };
+        };
+        return appearance.canonical(value, patch);
+    }
+
     pub fn hasAppearance(self: Table) bool {
         if (self.default_grid) return true;
         for (self.cell_properties) |property| if (appearance.has(property.appearance)) return true;

@@ -62,7 +62,14 @@ for (const [format, file, pin] of [
           return [key, ids[0]];
         }),
       ) as any;
-      const options = { rows: 1, columns: 1, width: 15000, rowHeight: 5400, resources };
+      const options = {
+        rows: 1,
+        columns: 1,
+        width: 15000,
+        rowHeight: 5400,
+        resources,
+        ...(process.env.TABLE_INSERT_DEFAULT_GRID === '1' ? { defaultGrid: true } : {}),
+      };
       const command = await editor.dispatchCommand(INSERT_TABLE_COMMAND, { target, options });
       assert.equal(command.status, 'committed-with-snapshot', command.error ?? '표삽입실패');
       const after = editor.getEditorState(),

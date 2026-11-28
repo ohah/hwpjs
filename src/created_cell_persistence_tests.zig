@@ -402,3 +402,17 @@ test "created cell persistence default grid materializes one HWPX border for all
     defer a.free(redone);
     try std.testing.expectEqualSlices(u8, saved, redone);
 }
+
+test "created cell persistence default grid retains explicit NONE over the effective base" {
+    var table = try model.create(a, 1, 2, try @import("model/table_creation_plan.zig").create(1, 1, 100, 20, 1), &.{3}, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 1);
+    defer table.deinit(a);
+    const appearance = @import("model/border_fill_patch.zig");
+    const observed: appearance.Value = .{ .edges = @splat(.{ .style = .NONE }) };
+    const request: appearance.Patch = .{ .border = .{ .edges = .{ .{ .style = .NONE }, null, null, null } } };
+    try std.testing.expect(!appearance.has(table.canonicalCellAppearance(observed, request)));
+    table.default_grid = true;
+    const override = table.canonicalCellAppearance(observed, request);
+    const merged = appearance.merge(table.defaultAppearance(), override);
+    try std.testing.expectEqual(.NONE, merged.border.edges[0].?.style.?);
+    try std.testing.expectEqual(.SOLID, merged.border.edges[1].?.style.?);
+}

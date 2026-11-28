@@ -18,8 +18,9 @@ export function hwp5TableCreationRequest(message) {
     !o ||
     typeof o !== 'object' ||
     Array.isArray(o) ||
+    (Object.hasOwn(o, 'defaultGrid') && typeof o.defaultGrid !== 'boolean') ||
     Object.keys(o).some(
-      (key) => !['rows', 'columns', 'width', 'rowHeight', 'resources'].includes(key),
+      (key) => !['rows', 'columns', 'width', 'rowHeight', 'resources', 'defaultGrid'].includes(key),
     )
   )
     throw new Error('InvalidTableCreationOptions');
@@ -33,6 +34,7 @@ export function hwp5TableCreationRequest(message) {
     width: o.width,
     row_height: o.rowHeight,
     resources: o.resources,
+    ...(o.defaultGrid === true ? { default_grid: true } : {}),
     options: {
       common: {
         flags: 0x6a2211,

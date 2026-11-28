@@ -2268,7 +2268,7 @@ pub const Session = opaque {
                 defer resources.deinit(state.allocator);
                 const empty: [40]u8 = @splat(0);
                 const original = if (replacement.resources.border_fill == 0) @as([]const u8, &empty) else (try resources.resource(std.math.cast(u16, replacement.resources.border_fill) orelse return error.InvalidBorderFillReference)).payload;
-                replacement.cell_properties[cell_index].appearance = @import("../../model/border_fill_patch.zig").canonical(try @import("border_fill_payload_patch.zig").observe(original), replacement.cell_properties[cell_index].appearance);
+                replacement.cell_properties[cell_index].appearance = replacement.canonicalCellAppearance(try @import("border_fill_payload_patch.zig").observe(original), replacement.cell_properties[cell_index].appearance);
                 var candidate = try state.created_tables[section].clone(state.allocator, max_stream);
                 defer candidate.deinit(state.allocator);
                 std.mem.swap(@import("../../model/created_table.zig").Table, &candidate.entries[index].value.table, &replacement);

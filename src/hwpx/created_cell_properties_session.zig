@@ -29,7 +29,7 @@ pub fn apply(session: *editor.Session, request: Request) !bool {
         var mask: [4]bool = @splat(false);
         for (property.appearance.border.edges, 0..) |edge, i| mask[i] = edge != null;
         const observed = try @import("border_fill_xml_patch.zig").observeSelectedWithDiagonal(a, &header, node, try @import("table_cell_background_session.zig").profile(session), mask, property.appearance.background != null, property.appearance.diagonal);
-        property.appearance = p.canonical(observed, property.appearance);
+        property.appearance = replacement.canonicalCellAppearance(observed, property.appearance);
     }
     var candidate = try live.clone(a);
     defer candidate.deinit(a);

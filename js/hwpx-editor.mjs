@@ -1607,8 +1607,11 @@ export async function createHwpxEditor(source) {
       if (typeof wasm.hwpx_edit_insert_table !== 'function')
         throw new Error('HwpxTableCreationAbiUnavailable');
       const withTexts = Object.hasOwn(options, 'cellTexts');
+      if (Object.hasOwn(options, 'defaultGrid') && typeof options.defaultGrid !== 'boolean')
+        throw new TypeError('InvalidTableCreationOptions');
+      const withJson = withTexts || options.defaultGrid === true;
       let request;
-      if (withTexts) {
+      if (withJson) {
         if (typeof wasm.hwpx_edit_insert_table_with_texts !== 'function')
           throw new Error('HwpxTableInitialTextsAbiUnavailable');
         request = encodeTableTextRequest({
@@ -1626,11 +1629,14 @@ export async function createHwpxEditor(source) {
             style: args[6],
             border_fill: args[7],
           },
-          cell_texts: captureTableInitialTexts(rows, columns, options.cellTexts),
+          ...(withTexts
+            ? { cell_texts: captureTableInitialTexts(rows, columns, options.cellTexts) }
+            : {}),
+          ...(options.defaultGrid === true ? { default_grid: true } : {}),
         });
       }
       try {
-        const changed = withTexts
+        const changed = withJson
           ? memory.withBytes(request, (ptr, size) =>
               wasm.hwpx_edit_insert_table_with_texts(ptr, size),
             )

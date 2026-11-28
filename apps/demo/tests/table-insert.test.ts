@@ -99,6 +99,7 @@ test('실새SDK 공개명령과 공통정수pt변환을 사용한다', async () 
       width: 36000,
       rowHeight: 1800,
       resources: { paragraph: 3, character: 4, style: 5, border_fill: 6 },
+      defaultGrid: true,
     });
     expect(f.calls.filter((c) => String(c.kind).startsWith('query')).length).toBe(0);
     await f.editor.undo();

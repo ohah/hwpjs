@@ -15,7 +15,8 @@ pub const Request = struct {
     width: u32,
     row_height: u32,
     resources: model.Resources,
-    cell_texts: []const []const []const u8,
+    cell_texts: ?[]const []const []const u8 = null,
+    default_grid: bool = false,
 };
 pub const Prepared = struct {
     parsed: std.json.Parsed(Request),
@@ -50,7 +51,7 @@ pub fn validateTexts(rows: u32, columns: u32, texts: []const []const []const u8,
 
 pub fn parse(a: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(Request) {
     if (bytes.len > max_request_bytes) return error.LimitExceeded;
-    try @import("../model/created_table_initial_text_json.zig").validate(a, bytes, true);
+    try @import("../model/created_table_initial_text_json.zig").validate(a, bytes, false);
     const parsed = std.json.parseFromSlice(Request, a, bytes, .{ .allocate = .alloc_always }) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => return error.InvalidTableCreationRequest,
@@ -59,7 +60,7 @@ pub fn parse(a: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(Request) 
     const r = parsed.value;
     if (r.version != 1) return error.UnsupportedTableCreationRequest;
     _ = try @import("../model/table_creation_plan.zig").create(r.rows, r.columns, r.width, r.row_height, budget.max_cells);
-    try validateTexts(r.rows, r.columns, r.cell_texts, max_request_bytes);
+    if (r.cell_texts) |texts| try validateTexts(r.rows, r.columns, texts, max_request_bytes) else if (!r.default_grid) return error.InvalidTableCreationRequest;
     return parsed;
 }
 
@@ -68,11 +69,12 @@ pub fn prepare(session: *const editor.Session, bytes: []const u8) !Prepared {
     const parsed = try parse(a, bytes);
     errdefer parsed.deinit();
     const r = parsed.value;
-    try validateTexts(r.rows, r.columns, r.cell_texts, session.options.max_text_bytes);
+    if (r.cell_texts) |texts| try validateTexts(r.rows, r.columns, texts, session.options.max_text_bytes);
     // 기존 준비기가 원본 소유권, 위치, 자원, 식별자 선택을 그대로 검증합니다.
     var table = try @import("created_table_prepare.zig").prepare(session, r.section, r.paragraph, r.unit, r.rows, r.columns, r.width, r.row_height, r.resources);
     errdefer table.deinit(a);
-    for (r.cell_texts, 0..) |row, row_index| {
+    table.default_grid = r.default_grid;
+    for (r.cell_texts orelse &.{}, 0..) |row, row_index| {
         for (row, 0..) |text, column_index| {
             _ = try table.replaceText(a, @intCast(row_index), @intCast(column_index), text, session.options.max_text_bytes);
         }
