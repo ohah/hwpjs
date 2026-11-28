@@ -346,3 +346,26 @@ test('H5 radar choices are capability-gated and require three labelled categorie
   assert.deepEqual(f.outputs[0].series[0].values, [5, 2, 3]);
   f.view.destroy();
 });
+
+test('H5 3D box choices are gated by the installed engine and keep signed values', () => {
+  const profiles = [
+    'spec24-registered-png-presentation-column-3d-v1',
+    'spec24-registered-png-presentation-bar-3d-v1',
+  ];
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  const old = dialog(11);
+  for (const profile of profiles) assert(!choices(old).includes(profile));
+  old.view.destroy();
+  const f = dialog(12);
+  for (const [index, profile] of profiles.entries()) {
+    assert(choices(f).includes(profile));
+    f.select('HWP5 차트 생성 방식', profile);
+    f.fill();
+    f.edit('범주 1, 계열 1 값', index === 0 ? '-3.25' : '0');
+    fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+    assert.equal(f.outputs[index].profile, profile);
+    assert.equal(f.outputs[index].series[0].values[0], index === 0 ? -3.25 : 0);
+  }
+  f.view.destroy();
+});
