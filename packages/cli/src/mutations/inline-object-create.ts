@@ -42,13 +42,20 @@ type Hwp5ChartOperation = {
   readonly expectedText: string;
   readonly payload: Hwp5ChartCreateOptions;
 };
-type Hwp5NoteOperation = Omit<Hwp5ChartOperation, 'kind' | 'payload'> & {
-  readonly kind: 'footnote-insert' | 'endnote-insert';
-  readonly payload: ReturnType<typeof checkedHwp5NoteInsertOptions>;
-};
+type Hwp5NoteOperation = Omit<Hwp5ChartOperation, 'kind' | 'payload'> &
+  (
+    | {
+        readonly kind: 'footnote-insert' | 'endnote-insert';
+        readonly payload: ReturnType<typeof checkedHwp5NoteInsertOptions>;
+      }
+    | { readonly kind: 'note-delete' }
+  );
+const hwp5NoteControl = 17;
 export function isHwp5NoteOperation(
   operation: InlineObjectOperation,
 ): operation is Hwp5NoteOperation {
+  if (operation.kind === 'note-delete')
+    return operation.expectedText.charCodeAt(operation.unit) === hwp5NoteControl;
   return (
     (operation.kind === 'footnote-insert' || operation.kind === 'endnote-insert') &&
     !Object.hasOwn(operation.payload, 'format')
@@ -162,6 +169,19 @@ export function validateInlineObjectOperation(input: unknown): InlineObjectOpera
       payload: checkedHwp5NoteInsertOptions(value.payload),
     };
   }
+  if (
+    value.kind === 'note-delete' &&
+    value.expectedText.charCodeAt(value.unit) === hwp5NoteControl
+  ) {
+    const { section, paragraph } = inlineInsertRecord(value.selector, ['section', 'paragraph']);
+    if (!uint(section) || !uint(paragraph)) throw Error('InvalidHwp5NoteOperationSelector');
+    return {
+      kind: value.kind,
+      selector: { section, paragraph },
+      unit: value.unit,
+      expectedText: value.expectedText,
+    };
+  }
   const common = {
     selector: checkedOperationSelector(value.selector),
     unit: value.unit,
@@ -192,15 +212,18 @@ export function requireInlineObjectOperation(
     if (isHwp5NoteOperation(operation)) {
       const sdk = document.sdk;
       if (
-        sdk.supportsNoteCreationAbi?.() !== true ||
-        typeof sdk.insertNote !== 'function' ||
+        (operation.kind === 'note-delete'
+          ? sdk.supportsNoteDeletionAbi?.() !== true || typeof sdk.deleteNote !== 'function'
+          : sdk.supportsNoteCreationAbi?.() !== true || typeof sdk.insertNote !== 'function') ||
         sdk.supportsCurrentSourceReferences?.() !== true ||
         typeof sdk.currentSourceReferences !== 'function' ||
         typeof sdk.currentText !== 'function' ||
         typeof sdk.paragraphFlow !== 'function' ||
         typeof sdk.historyStats !== 'function'
       )
-        throw Error('NoteCreationUnavailable');
+        throw Error(
+          operation.kind === 'note-delete' ? 'NoteDeletionUnavailable' : 'NoteCreationUnavailable',
+        );
       return;
     }
     if (!isHwp5ChartOperation(operation)) throw Error('Hwp5InlineObjectCreationUnavailable');
@@ -222,7 +245,7 @@ export function requireInlineObjectOperation(
       throw Error('ChartCreateProfileUnavailable');
     return;
   }
-  if (isHwp5NoteOperation(operation)) throw Error('NoteCreatePayloadFormatMismatch');
+  if (isHwp5NoteOperation(operation)) throw Error('NotePayloadFormatMismatch');
   if (isHwp5ChartOperation(operation)) throw Error('ChartCreatePayloadFormatMismatch');
   const sdk = document.sdk;
   if (
@@ -262,7 +285,7 @@ export function applyInlineObjectOperation(
   operation: InlineObjectOperation,
   tables: ReadonlyMap<number, CreatedOperationTable>,
 ): void {
-  if (isHwp5NoteOperation(operation)) throw Error('NoteCreatePayloadFormatMismatch');
+  if (isHwp5NoteOperation(operation)) throw Error('NotePayloadFormatMismatch');
   if (document.format !== 'hwpx' || isHwp5ChartOperation(operation))
     throw Error('ChartCreatePayloadFormatMismatch');
   requireInlineObjectOperation(document, operation);
@@ -338,14 +361,21 @@ export function applyHwp5NoteOperation(
   document: OperationDocument,
   operation: Hwp5NoteOperation,
 ): void {
-  if (document.format !== 'hwp5') throw Error('NoteCreatePayloadFormatMismatch');
+  if (document.format !== 'hwp5') throw Error('NotePayloadFormatMismatch');
   requireInlineObjectOperation(document, operation);
   const { sdk } = document;
   const reference = requireHwp5BodyCaret(sdk, operation, {
-    owner: 'UnsupportedNoteInsertOwner',
+    owner:
+      operation.kind === 'note-delete'
+        ? 'UnsupportedNoteDeleteOwner'
+        : 'UnsupportedNoteInsertOwner',
     reference: 'InvalidCurrentNoteReference',
     caret: 'InvalidNoteCreateCaret',
   });
+  if (operation.kind === 'note-delete') {
+    requireCommitted(sdk.deleteNote({ reference, start: operation.unit }));
+    return;
+  }
   requireCommitted(
     sdk.insertNote({
       reference,

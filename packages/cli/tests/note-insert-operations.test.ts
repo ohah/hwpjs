@@ -316,3 +316,90 @@ test(
     assert.deepEqual(await readFile(inputPath), input);
   },
 );
+
+const hwp5NoteDeleteWasm = process.env.HWPJS_TEST_HWP5_NOTE_DELETE_WASM;
+test(
+  'MCP deletes exact HWP5 notes through CLI apply and preserves unrelated notes',
+  { skip: !hwp5NoteDeleteWasm },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'hwpjs-hwp5-note-delete-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const inputPath = resolve('legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp');
+    const input = await readFile(inputPath);
+    const expectedSha256 = createHash('sha256').update(input).digest('hex');
+    const engine = await readFile(hwp5NoteDeleteWasm!);
+    const tool = documentTools({ wasmPath: resolve(hwp5NoteDeleteWasm!) }).find(
+      (candidate) => candidate.name === 'apply_document_changes',
+    );
+    assert.ok(tool);
+    for (const [kind, paragraph, unit] of [
+      ['footnote', 0, 20],
+      ['endnote', 3, 4],
+    ] as const) {
+      const sdk = await createExperimentalHwp5Editor(engine, input);
+      const outputPath = join(directory, kind + '.hwp');
+      const operation = {
+        kind: 'note-delete',
+        coordinates: 'current-transaction',
+        selector: { section: 0, paragraph },
+        unit,
+        expectedText: sdk.text(0, paragraph),
+      };
+      try {
+        assert.equal(operation.expectedText.charCodeAt(unit), 17);
+        sdk.enableHistoryV2();
+        const [reference] = sdk.currentSourceReferences(0, {
+          first: paragraph,
+          count: 1,
+        }).references;
+        assert.equal(sdk.deleteNote({ reference, start: unit }).application, 'applied');
+        const expected = sdk.save({ allowStaleLayout: true }).bytes;
+        const base = {
+          inputPath,
+          outputPath,
+          expectedSha256,
+          allowStaleLayout: true,
+          operations: [operation],
+        };
+        const result = await tool.invoke(
+          tool.config.inputSchema.parse(base),
+          {} as Parameters<typeof tool.invoke>[1],
+        );
+        assert.notEqual(result.isError, true, JSON.stringify(result));
+        assert.deepEqual(await readFile(outputPath), Buffer.from(expected));
+        const reopened = await createExperimentalHwp5Editor(engine, expected);
+        try {
+          const sites = reopened.noteSources(0);
+          assert.deepEqual(
+            sites.filter((site) => site.kind === kind).map((site) => site.number),
+            [1],
+          );
+          assert.deepEqual(
+            sites.filter((site) => site.kind !== kind).map((site) => site.number),
+            [1, 2],
+          );
+          assert.equal(reopened.paragraphFlow(0).length, 5);
+          assert.equal(
+            reopened.text(0, paragraph),
+            operation.expectedText.slice(0, unit) + operation.expectedText.slice(unit + 8),
+          );
+        } finally {
+          reopened.close();
+        }
+        const stalePath = join(directory, kind + '-stale.hwp');
+        const stale = tool.config.inputSchema.parse({
+          ...base,
+          outputPath: stalePath,
+          operations: [{ ...operation, expectedText: operation.expectedText + '오래된 원문' }],
+        });
+        const denied = await tool.invoke(stale, {} as Parameters<typeof tool.invoke>[1]);
+        assert.equal(denied.isError, true);
+        assert.match(JSON.stringify(denied), /OperationTextPreconditionFailed/);
+        await assert.rejects(readFile(stalePath), { code: 'ENOENT' });
+      } finally {
+        sdk.close();
+      }
+    }
+    assert.deepEqual(await readFile(inputPath), input);
+  },
+);

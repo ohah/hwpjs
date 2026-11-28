@@ -219,6 +219,12 @@ HWP5 저장에 `--allow-stale-layout`(MCP는 `allowStaleLayout: true`)이 필요
 
 현재 지원 범위는 HWP 5.1.0.1 단일 구역, 연속 숫자 번호, 단일 문단 주석입니다. 저장에는 `--allow-stale-layout`이 필요합니다. MCP의 `apply_document_changes`에도 같은 작업을 전달하고 `allowStaleLayout: true`를 지정합니다.
 
+### HWP5 각주와 미주 삭제
+
+`note-delete`의 `selector`에 구역과 0 기반 Native 본문 문단 번호를 지정합니다. `unit`에는 삭제할 참조의 시작 위치를 UTF-16 단위로 넣고, `expectedText`에는 문단 조회에서 얻은 Native 원문 전체를 넣습니다. HWP5 주석 토큰은 원문에서 `\u0011`로 시작합니다. 같은 문단의 다른 주석이나 토큰 내부 위치를 선택하지 않도록 정확한 시작 위치를 사용하세요.
+
+삭제에는 주석 삭제 ABI가 있는 WASM과 `--allow-stale-layout`이 필요합니다. MCP의 `apply_document_changes`도 같은 작업을 받습니다. 동일 종류의 후속 주석 번호는 자동으로 갱신됩니다.
+
 ## HWPX 각주와 미주 삽입
 
 `apply`의 작업 배열에 `footnote-insert` 또는 `endnote-insert`를 넣습니다. `selector.section`은 0부터, HWPX의 `selector.paragraph`는 문서 전체에서 1부터 시작합니다. `unit`은 해당 문단의 UTF-16 삽입 위치입니다. `expectedText`에 문단 조회로 얻은 Native 원문을 넣습니다.
