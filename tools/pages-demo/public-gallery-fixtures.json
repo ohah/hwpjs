@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "7320f2901fce220681c5aeedc4b7a27fe38b2b8dee1a876eb5f07973a575b206",
+  "catalogSHA256": "4449ca3502040615b79d679de43e0f404abd22e3298bc834f33338be6b613371",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1265,6 +1265,14 @@
       "path": "fixtures/hwp5-chart-create-percent-stacked-bar.hwp",
       "bytes": 17920,
       "sha256": "36a09a9a79fa663dc67d15f2bc2257494b80db0a17e9805469b32c58b0ef2d55"
+    },
+    {
+      "id": "hwp5-continued-note-numbering.hwp",
+      "name": "hwp5-continued-note-numbering.hwp",
+      "label": "[기능 예제] HWP5 구역 간 각주·미주 연속 번호",
+      "path": "fixtures/hwp5-continued-note-numbering.hwp",
+      "bytes": 15872,
+      "sha256": "c017614b9acdd63db0b927779d98004078fb160b57e87955acabaf9ddbc7f7a5"
     }
   ]
 }

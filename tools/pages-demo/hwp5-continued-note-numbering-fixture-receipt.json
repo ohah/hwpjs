@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-continued-note-numbering",
+  "baseCount": 158,
+  "targetCount": 159,
+  "baseManifestSHA256": "b82e6f43a197cedcb4a6ee12f3cc08e377b46878e08da08d322a2e5851a45a1d",
+  "basePolicySHA256": "946f4a25007b3edb8a914307baa7f1d0398a26ad42f802352fea497ae7937fc0",
+  "baseCatalogSHA256": "7320f2901fce220681c5aeedc4b7a27fe38b2b8dee1a876eb5f07973a575b206",
+  "targetPolicyPath": "tools/pages-demo/hwp5-continued-note-numbering-fixture-policy.json",
+  "targetPolicySHA256": "b3823d03c9f7c1042bf409357f4c4eb2e64b6fd61f196961d23bd9135ae5c9c2",
+  "targetCatalogSHA256": "4449ca3502040615b79d679de43e0f404abd22e3298bc834f33338be6b613371",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-continued-note-numbering.hwp",
+        "name": "hwp5-continued-note-numbering.hwp",
+        "label": "[기능 예제] HWP5 구역 간 각주·미주 연속 번호",
+        "path": "fixtures/hwp5-continued-note-numbering.hwp",
+        "bytes": 15872,
+        "sha256": "c017614b9acdd63db0b927779d98004078fb160b57e87955acabaf9ddbc7f7a5"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-continued-note-numbering.hwp",
+      "parentId": "footnote-endnote.hwp",
+      "parentBytes": 15360,
+      "parentSHA256": "360c6dc2c679e03e48396b11d7f31823a577d64e96a9ec75e074390385b865a9",
+      "provenanceSHA256": "c424dfc953d7549ebcedd66e116b84167c83be7c1f257cd04905ab8899f24787"
+    }
+  ]
+}

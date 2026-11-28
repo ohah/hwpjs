@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "footnote-endnote.hwp",
+    "name": "footnote-endnote.hwp",
+    "label": "footnote-endnote.hwp",
+    "path": "fixtures/footnote-endnote.hwp",
+    "bytes": 15360,
+    "sha256": "360c6dc2c679e03e48396b11d7f31823a577d64e96a9ec75e074390385b865a9"
+  },
+  "method": "Construct four sections from the public parent; preserve other CFB streams and validate using the Vanilla editor download.",
+  "numberingBySection": [
+    "restart",
+    "continue",
+    "continue",
+    "restart"
+  ],
+  "footnoteNumbers": [
+    [
+      1,
+      2
+    ],
+    [
+      3,
+      4
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      1,
+      2
+    ]
+  ],
+  "endnoteNumbers": [
+    [
+      1,
+      2
+    ],
+    [
+      3,
+      4
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      1,
+      2
+    ]
+  ],
+  "wasmSHA256": "c8bd1cbddaeed67aca9341981e777ddebc5a9a939f5eb4e682a204095bd9a692"
+}
