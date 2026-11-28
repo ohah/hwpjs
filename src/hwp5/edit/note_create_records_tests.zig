@@ -64,7 +64,7 @@ test "HWP5 note fragment endnote numbering, invalid body, limits and allocation 
     try std.testing.expectError(error.UnsupportedNoteCreationProfile, records.create(a, .{ .raw = 0x05000300 }, opts, 0, 4096));
     try std.testing.expectError(error.LimitExceeded, records.create(a, modern, opts, 1022, 4096));
     try std.testing.expectError(error.LimitExceeded, records.create(a, modern, opts, 0, fragment.records.len - 1));
-    opts.body = "한\n줄";
+    opts.body = "한\r줄";
     try std.testing.expectError(error.InvalidNoteBody, records.create(a, modern, opts, 0, 4096));
 }
 
@@ -202,7 +202,7 @@ test "HWP5 note fragment managed insertion saves reopens and restores exact undo
         defer a.free(reverted);
         try std.testing.expectEqualSlices(u8, bytes, reverted);
         var rejected = command;
-        rejected.insert_note.body = "줄\n바꿈";
+        rejected.insert_note.body = "줄\r바꿈";
         try std.testing.expectError(error.InvalidNoteBody, history.apply(session, rejected));
         try std.testing.expect(try history.redo(session));
         const repeated = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
@@ -437,7 +437,7 @@ test "HWP5 note fragment manages independent numbering in actual two-section CFB
                         .section = section,
                         .anchor = .{ .host = caret.source.host, .unit = 20 },
                         .kind = .footnote,
-                        .body = "이어받은 각주",
+                        .body = "이어받은 각주😀\r\n\n마지막 문단",
                         .paragraph_shape = 0,
                         .character_shape = 0,
                         .style = 0,
@@ -450,6 +450,37 @@ test "HWP5 note fragment manages independent numbering in actual two-section CFB
                     defer a.free(notes);
                     for (notes, [_]u32{ 3, 4, 5, 3, 4 }) |entry, number|
                         try std.testing.expectEqual(number, entry.number);
+                    try std.testing.expectEqual(@as(usize, 3), notes[0].paragraph_count);
+                    const flow = try reopened.paragraphFlow(a, 1);
+                    defer a.free(flow);
+                    const expected_body = [_][]const u16{
+                        std.unicode.utf8ToUtf16LeStringLiteral(" 이어받은 각주😀\r"),
+                        std.unicode.utf8ToUtf16LeStringLiteral("\r"),
+                        std.unicode.utf8ToUtf16LeStringLiteral("마지막 문단\r"),
+                    };
+                    var owned: usize = 0;
+                    for (flow) |entry| {
+                        if ((entry.parent_node orelse continue) != notes[0].control_node) continue;
+                        try std.testing.expect(owned < expected_body.len);
+                        const body = try reopened.copyText(a, 1, entry.paragraph);
+                        defer a.free(body);
+                        try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(expected_body[owned]), if (owned == 0) body[16..] else body);
+                        owned += 1;
+                    }
+                    try std.testing.expectEqual(expected_body.len, owned);
+                    const new_host = try session.currentSourceParagraphReference(1, notes[0].paragraph);
+                    try std.testing.expect(try history.apply(session, .{ .delete_note = .{
+                        .section = 1,
+                        .anchor = .{ .host = new_host.source.host, .unit = notes[0].current_unit },
+                    } }));
+                    const remaining_after_remove = try session.noteSources(a, 1);
+                    defer a.free(remaining_after_remove);
+                    for (remaining_after_remove, [_]u32{ 3, 4, 3, 4 }) |entry, number|
+                        try std.testing.expectEqual(number, entry.number);
+                    try std.testing.expect(try history.undo(session));
+                    const restored = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+                    defer a.free(restored);
+                    try std.testing.expectEqualSlices(u8, bytes, restored);
                     try std.testing.expect(try history.undo(session));
                 }
                 const unchanged = (try session.save(a, .{ .allow_stale_layout = true })).bytes;

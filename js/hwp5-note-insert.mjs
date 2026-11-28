@@ -19,8 +19,8 @@ export function checkedHwp5NoteInsertOptions(input) {
     typeof body !== 'string' ||
     !body.isWellFormed() ||
     body.length > 1024 * 1024 ||
-    // eslint-disable-next-line no-control-regex -- Native supports one plain paragraph.
-    /[\u0000-\u001f]/u.test(body) ||
+    // eslint-disable-next-line no-control-regex -- Only LF and CRLF separate plain paragraphs.
+    /[\u0000-\u0009\u000b\u000c\u000e-\u001f]|\r(?!\n)/u.test(body) ||
     encoder.encode(body).length > 1024 * 1024
   )
     throw Error('InvalidHwp5NoteInsertOptions');

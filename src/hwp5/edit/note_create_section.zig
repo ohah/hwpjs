@@ -12,7 +12,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     var result = try inline_section.write(a, raw, version, current, paragraph, unit, .{
         .anchor = fragment.anchor_bytes,
         .records = fragment.records,
-        .record_count = records.record_count,
+        .record_count = fragment.recordCount(),
     }, character_count, limit);
     errdefer result.deinit(a);
 
@@ -26,7 +26,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
         return error.InvalidCreatedNote;
     for (groups.items) |group| {
         if (group.parent_node != result.control_node) continue;
-        if (group.paragraph_count != 1) return error.InvalidCreatedNote;
+        if (group.paragraph_count != fragment.paragraph_count) return error.InvalidCreatedNote;
         return result;
     }
     return error.InvalidCreatedNote;

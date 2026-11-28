@@ -131,11 +131,13 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     std.mem.swap(model.Paragraph, &normalized.paragraphs[selected], &draft);
     const movement: Movement = switch (edit) {
         .insert => blk: {
-            var inserted: ?usize = null;
+            var inserted: ?mapping.ParagraphRange = null;
             for (projected.paragraphs, 0..) |paragraph, i| {
                 if (paragraph.parent_node != changed.control_node) continue;
-                if (inserted != null) return error.InvalidCreatedNote;
-                inserted = i;
+                if (inserted) |*range| {
+                    if (range.end != i) return error.InvalidCreatedNote;
+                    range.end += 1;
+                } else inserted = .{ .first = i, .end = i + 1 };
             }
             break :blk .{ .insert = inserted orelse return error.InvalidCreatedNote };
         },
@@ -178,27 +180,27 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
 }
 
 const Movement = union(enum) {
-    insert: usize,
-    remove: mapping.Removal,
+    insert: mapping.ParagraphRange,
+    remove: mapping.ParagraphRange,
 
     fn first(self: Movement) usize {
         return switch (self) {
-            .insert => |i| i,
+            .insert => |r| r.first,
             .remove => |r| r.first,
         };
     }
 
     fn mapParagraph(self: Movement, index: usize) !usize {
         return switch (self) {
-            .insert => |i| index + @intFromBool(index >= i),
+            .insert => |r| if (index < r.first) index else index + r.end - r.first,
             .remove => |r| if (index < r.first) index else if (index >= r.end) index - (r.end - r.first) else error.UnsupportedNoteDeletionBody,
         };
     }
 };
 
-fn ownedRemoval(section: model.Section, tree: @import("../body/tree.zig").Tree, control: usize) !mapping.Removal {
+fn ownedRemoval(section: model.Section, tree: @import("../body/tree.zig").Tree, control: usize) !mapping.ParagraphRange {
     const end = tree.nodes[control].subtree_end;
-    var range: ?mapping.Removal = null;
+    var range: ?mapping.ParagraphRange = null;
     for (section.paragraphs, 0..) |paragraph, index| {
         const physical = try paragraph.originalNode();
         if (physical <= control or physical >= end) continue;

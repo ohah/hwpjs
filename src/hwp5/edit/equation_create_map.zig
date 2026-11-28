@@ -89,26 +89,33 @@ pub fn section(a: std.mem.Allocator, current: model.Section, projected: model.Se
     return sectionWithInsertion(a, current, projected, map, null);
 }
 
-pub fn sectionWithInsertion(a: std.mem.Allocator, current: model.Section, projected: model.Section, map: Map, inserted: ?usize) !model.Section {
+pub fn sectionWithInsertion(a: std.mem.Allocator, current: model.Section, projected: model.Section, map: Map, inserted: ?ParagraphRange) !model.Section {
     const clone = @import("../../model/clone.zig");
-    if (current.paragraphs.len + @intFromBool(inserted != null) != projected.paragraphs.len) return error.SourceBindingMismatch;
-    if (inserted) |index| if (index >= projected.paragraphs.len) return error.SourceBindingMismatch;
+    const added = if (inserted) |range| blk: {
+        if (range.first >= range.end or range.end > projected.paragraphs.len) return error.SourceBindingMismatch;
+        break :blk range.end - range.first;
+    } else 0;
+    if (current.paragraphs.len + added != projected.paragraphs.len) return error.SourceBindingMismatch;
     var result = try clone.section(a, current);
     errdefer result.deinit(a);
     for (result.paragraphs, 0..) |*p, index| {
-        const next = index + @intFromBool(inserted != null and index >= inserted.?);
+        const next = index + if (inserted != null and index >= inserted.?.first) added else 0;
         const actual = projected.paragraphs[next];
         if (p.source_node) |old| {
             if (try map.get(old) != actual.source_node) return error.SourceBindingMismatch;
         }
         try paragraph(p, actual, map);
     }
-    if (inserted) |index| {
+    if (inserted) |range| {
         const expanded = try a.alloc(model.Paragraph, projected.paragraphs.len);
         errdefer a.free(expanded);
-        expanded[index] = try clone.paragraph(a, projected.paragraphs[index]);
-        @memcpy(expanded[0..index], result.paragraphs[0..index]);
-        @memcpy(expanded[index + 1 ..], result.paragraphs[index..]);
+        var initialized: usize = range.first;
+        errdefer for (expanded[range.first..initialized]) |*p| p.deinit(a);
+        while (initialized < range.end) : (initialized += 1) {
+            expanded[initialized] = try clone.paragraph(a, projected.paragraphs[initialized]);
+        }
+        @memcpy(expanded[0..range.first], result.paragraphs[0..range.first]);
+        @memcpy(expanded[range.end..], result.paragraphs[range.first..]);
         a.free(result.paragraphs);
         result.paragraphs = expanded;
     }
@@ -116,9 +123,9 @@ pub fn sectionWithInsertion(a: std.mem.Allocator, current: model.Section, projec
     return result;
 }
 
-pub const Removal = struct { first: usize, end: usize };
+pub const ParagraphRange = struct { first: usize, end: usize };
 
-pub fn sectionWithRemoval(a: std.mem.Allocator, current: model.Section, projected: model.Section, map: Map, removal: Removal) !model.Section {
+pub fn sectionWithRemoval(a: std.mem.Allocator, current: model.Section, projected: model.Section, map: Map, removal: ParagraphRange) !model.Section {
     if (removal.first >= removal.end or removal.end > current.paragraphs.len or
         current.paragraphs.len - (removal.end - removal.first) != projected.paragraphs.len)
         return error.SourceBindingMismatch;
