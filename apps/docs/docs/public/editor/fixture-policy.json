@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "c49ea2ac04225b4d9453dd2505548a9fbe0f806af71fe8a8b84963facb3a3299",
+  "catalogSHA256": "1488d86f422c807463c787f73bb1736af21d1b558fca3d70b8de739e0f6de94f",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1145,6 +1145,14 @@
       "path": "fixtures/hwp5-chart-create-scatter.hwp",
       "bytes": 16384,
       "sha256": "aea66880d34c97d47004f97c2024396aac5985ee4955eda1ca86a8243d6c2cb4"
+    },
+    {
+      "id": "hwp5-chart-create-bubble.hwp",
+      "name": "hwp5-chart-create-bubble.hwp",
+      "label": "[기능 예제] HWP5 거품형 차트",
+      "path": "fixtures/hwp5-chart-create-bubble.hwp",
+      "bytes": 13824,
+      "sha256": "b56c425a25060d62d97f87834b160c85d9fd235a37d25952c7e85e2bd3cd327c"
     }
   ]
 }

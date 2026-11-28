@@ -856,5 +856,11 @@
     "name": "hwp5-chart-create-scatter.hwp",
     "label": "[기능 예제] HWP5 분산형 차트",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-bubble.hwp",
+    "name": "hwp5-chart-create-bubble.hwp",
+    "label": "[기능 예제] HWP5 거품형 차트",
+    "available": true
   }
 ]

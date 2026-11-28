@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-bubble-chart",
+  "baseCount": 143,
+  "targetCount": 144,
+  "baseManifestSHA256": "231f4b47628ec0fe83d2934847c31b8941ef26a3580a0a5ad5c8f9ceea4e99c1",
+  "basePolicySHA256": "e0f70b5817265ff31fdffde09d47296c65287618bbdb51c7845ae77139cc19d0",
+  "baseCatalogSHA256": "c49ea2ac04225b4d9453dd2505548a9fbe0f806af71fe8a8b84963facb3a3299",
+  "targetPolicyPath": "tools/pages-demo/hwp5-bubble-chart-fixture-policy.json",
+  "targetPolicySHA256": "e5f242c835a972962539d59fa3f207fce369fba4c28c9c0ed027ed2b146da804",
+  "targetCatalogSHA256": "1488d86f422c807463c787f73bb1736af21d1b558fca3d70b8de739e0f6de94f",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-bubble.hwp",
+        "name": "hwp5-chart-create-bubble.hwp",
+        "label": "[기능 예제] HWP5 거품형 차트",
+        "path": "fixtures/hwp5-chart-create-bubble.hwp",
+        "bytes": 13824,
+        "sha256": "b56c425a25060d62d97f87834b160c85d9fd235a37d25952c7e85e2bd3cd327c"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-bubble.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "2f7a4020524ea4f7a2ce6f9d6117724131fd46049c603ad73596088209f46227"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "c02b346892dfe5a6f8fcb77c038149ae44903c9e6ede3db7a63177798dc107f0"
+  }
+}
