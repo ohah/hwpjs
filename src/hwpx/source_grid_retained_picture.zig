@@ -79,9 +79,9 @@ pub fn comments(a: std.mem.Allocator, tree: *const Tree, table: usize, limit: us
     return accepted;
 }
 
-/// Merging may resize the picture's cell. Require absolute geometry only for
-/// pictures in that retained anchor, not for objects in untouched cells.
-pub fn validateMergeAnchor(a: std.mem.Allocator, tree: *const Tree, list: usize) !void {
+/// Moving a whole paragraph preserves the object and its anchor. Only admit
+/// picture geometry whose size is independent of the source cell.
+pub fn validateMergeList(a: std.mem.Allocator, tree: *const Tree, list: usize) !void {
     var paragraph = tree.elements[list].first_child;
     while (paragraph) |p| : (paragraph = tree.elements[p].next_sibling) {
         var run = tree.elements[p].first_child;
@@ -89,12 +89,19 @@ pub fn validateMergeAnchor(a: std.mem.Allocator, tree: *const Tree, list: usize)
             var object = tree.elements[r].first_child;
             while (object) |node| : (object = tree.elements[node].next_sibling) {
                 if (!fields.childIs(tree, node, "pic")) continue;
+                if (try flag(a, tree, node, "lock") == true) return error.ProtectedSourceTable;
                 const box = try @import("picture_geometry_values.zig").read(a, tree, node);
                 const specs = @import("shape_xml_fields.zig").size_specs;
                 const width_ref = box.width_relative orelse return error.UnsupportedSourceTableGeometry;
                 const height_ref = box.height_relative orelse return error.UnsupportedSourceTableGeometry;
-                if (box.treat_as_character != true or box.horizontal_offset != 0 or box.vertical_offset != 0)
-                    return error.UnsupportedSourceTableStructure;
+                if (box.vertical_offset != 0) return error.UnsupportedSourceTableStructure;
+                const lateral = box.horizontal_offset orelse return error.UnsupportedSourceTableStructure;
+                if (box.treat_as_character == true) {
+                    if (lateral != 0) return error.UnsupportedSourceTableStructure;
+                } else {
+                    if (box.treat_as_character != false or lateral < 0) return error.UnsupportedSourceTableStructure;
+                    try validateFloatingMerge(a, tree, node);
+                }
                 if (!std.mem.eql(u8, specs[1].model_values[width_ref], "ABSOLUTE") or
                     !std.mem.eql(u8, specs[3].model_values[height_ref], "ABSOLUTE") or
                     box.width == 0 or box.height == 0)
@@ -102,4 +109,36 @@ pub fn validateMergeAnchor(a: std.mem.Allocator, tree: *const Tree, list: usize)
             }
         }
     }
+}
+
+fn exactly(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8, value: []const u8) !bool {
+    const raw = (try tree.attributeValue(a, node, "", name)) orelse return false;
+    if (raw.borrowedNormalizedUtf8()) |bytes| return std.mem.eql(u8, bytes, value);
+    const bytes = try raw.toUtf8(a, 4096);
+    defer a.free(bytes);
+    return std.mem.eql(u8, bytes, value);
+}
+
+fn flag(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !?bool {
+    const raw = (try tree.attributeValue(a, node, "", name)) orelse return null;
+    return try fields.boolean(a, raw, 4096);
+}
+
+fn validateFloatingMerge(a: std.mem.Allocator, tree: *const Tree, picture: usize) !void {
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    const position = fields.uniqueChild(tree, picture, "pos", &missing, &duplicate) orelse
+        return error.UnsupportedSourceTableStructure;
+    if (!try exactly(a, tree, picture, "textWrap", "TOP_AND_BOTTOM") or
+        try flag(a, tree, position, "flowWithText") != true)
+        return error.UnsupportedSourceTableStructure;
+    for ([_][]const u8{ "affectLSpacing", "allowOverlap", "holdAnchorAndSO" }) |name|
+        if (try flag(a, tree, position, name) != false)
+            return error.UnsupportedSourceTableStructure;
+    for ([_][2][]const u8{
+        .{ "vertRelTo", "PARA" }, .{ "horzRelTo", "COLUMN" },
+        .{ "vertAlign", "TOP" },  .{ "horzAlign", "LEFT" },
+    }) |entry|
+        if (!try exactly(a, tree, position, entry[0], entry[1]))
+            return error.UnsupportedSourceTableStructure;
 }

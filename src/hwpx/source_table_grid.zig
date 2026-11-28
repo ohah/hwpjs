@@ -632,14 +632,7 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     // An existing span entering from outside would leave a selected anchor absent.
     if (count != selected.len) return error.MergedSourceTable;
     const anchor = selected[0];
-    // A horizontal merge may preserve an inline picture on its existing
-    // paragraph owner. Donors and vertically resized anchors must be plain.
-    if (rect.bottom - rect.top == 1) {
-        try @import("source_grid_retained_picture.zig").validateMergeAnchor(a, &tree, anchor.list);
-    } else {
-        _ = try inspectParagraphs(a, &tree, anchor.list, true, true, false);
-    }
-    for (selected[1..]) |donor| _ = try inspectParagraphs(a, &tree, donor.list, true, true, false);
+    for (selected) |cell| try @import("source_grid_retained_picture.zig").validateMergeList(a, &tree, cell.list);
     const geometry = @import("source_table_grid_axis.zig");
     const x = try geometry.axis(a, grid.cells, cols, grid.width, true, null);
     const width = x[rect.right] - x[rect.left];

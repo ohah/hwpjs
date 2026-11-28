@@ -24,6 +24,9 @@ export function terminalTextLine(rows) {
   return { first, last };
 }
 
+const textInkHeight = (row) =>
+  (row.textTop ?? 0) + Math.max(row.textHeight, row.inlineObjectInkHeight ?? 0);
+
 // Change only the terminal line's advance to its occupied extent. Earlier
 // line advances, explicit gaps, and caller-owned object reservations survive.
 export function compactTerminalTextFlow(flow, minimumHeight = 0) {
@@ -33,8 +36,7 @@ export function compactTerminalTextFlow(flow, minimumHeight = 0) {
   if (!terminal || flow.limited) return flow;
   const line = flow.rows.slice(terminal.first, terminal.last + 1);
   const extent = line.reduce(
-    (end, row) =>
-      Math.max(end, isZeroAdvanceTextAnchor(row) ? 0 : (row.textTop ?? 0) + row.textHeight),
+    (end, row) => Math.max(end, isZeroAdvanceTextAnchor(row) ? 0 : textInkHeight(row)),
     0,
   );
   const delta = Math.min(0, extent - line[0].height);
@@ -49,10 +51,7 @@ export function compactTerminalTextFlow(flow, minimumHeight = 0) {
   );
   let height = Math.max(minimumHeight, flow.height + delta);
   for (const row of rows) {
-    const ink =
-      row.kind === 'text' && !isZeroAdvanceTextAnchor(row)
-        ? (row.textTop ?? 0) + row.textHeight
-        : 0;
+    const ink = row.kind === 'text' && !isZeroAdvanceTextAnchor(row) ? textInkHeight(row) : 0;
     height = Math.max(height, row.y + Math.max(row.height, ink));
   }
   if (!Number.isFinite(height)) throw new RangeError('InvalidLayoutBounds');

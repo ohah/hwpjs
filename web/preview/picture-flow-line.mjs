@@ -71,7 +71,11 @@ export function pictureFlowLine(
         fragments: result.fragments.map((fragment) =>
           fragment.spacingBasisHeight === undefined
             ? fragment
-            : { ...fragment, textHeight: fragment.spacingBasisHeight },
+            : {
+                ...fragment,
+                inlineObjectInkHeight: fragment.textHeight,
+                textHeight: fragment.spacingBasisHeight,
+              },
         ),
         // 그림 충돌 탐색은 잉크 높이를 사용하지만, 100% 미만 원본 줄 간격의
         // 다음 줄 원점까지 잉크 높이로 늘리지는 않습니다. 인라인 개체는 별도 정책입니다.
