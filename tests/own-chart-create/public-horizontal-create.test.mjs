@@ -556,3 +556,53 @@ for (const [suffix, style] of [
       },
     }));
 }
+
+for (const style of ['standard', 'marker', 'filled']) {
+  test(`public reader creates and edits HWP5 ${style} radar`, () => {
+    const count = style === 'filled' ? 13 : 3;
+    const categories = Array.from({ length: count }, (_, index) => `항목 ${index + 1}`);
+    const values = Array.from({ length: count }, (_, index) => index + 2);
+    return verifyCreate({
+      profile: `spec24-registered-png-presentation-radar-${style}-v1`,
+      kind: 'radarChart',
+      categories,
+      values,
+      assertPreview(preview) {
+        assert.equal(preview.plot_settings[0].radar_style.value, style);
+      },
+      assertPaint({ arcs, polygons }) {
+        assert.equal(arcs.length, style === 'marker' ? count : 0);
+        assert.equal(polygons.length, style === 'filled' ? 1 : 0);
+      },
+      async verifyEdit({ editor, load, save }) {
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const capture = await api.capture(api.targets()[0]);
+        const profile = `spec24_${style}_radar_literals_v1`;
+        assert.equal(capture.profile, profile);
+        const result = await api.apply(capture, [
+          { value: { series: 0, category: 0, expected: '2', value: '3.5' } },
+          { category: { category: 1, expected: '항목 2', value: '바뀐 항목' } },
+        ]);
+        assert.equal(result.status, 'committed-with-snapshot');
+        const edited = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), edited);
+        await load(edited);
+        const reopened = await api.capture(api.targets()[0]);
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(reopened.literals.categories, [
+          categories[0],
+          '바뀐 항목',
+          ...categories.slice(2),
+        ]);
+        assert.deepEqual(reopened.literals.series[0].values, [
+          '3.5',
+          ...values.slice(1).map(String),
+        ]);
+      },
+    });
+  });
+}
