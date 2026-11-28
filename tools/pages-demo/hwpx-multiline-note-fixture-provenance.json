@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "footnote-endnote.hwpx",
+    "name": "footnote-endnote.hwpx",
+    "label": "footnote-endnote.hwpx",
+    "path": "fixtures/footnote-endnote.hwpx",
+    "bytes": 14619,
+    "sha256": "4704e5bcdd7c83d974e155c987b77a78e360b319f4c0437b5d8a69e43c827f1b"
+  },
+  "method": "Vanilla editor insertion, typing in the last paragraph, undo, redo, and download. ZIP comparison changes Contents/section0.xml only.",
+  "paragraphs": [
+    "첫 문단😀",
+    "",
+    "마지막 문단"
+  ],
+  "autoNumbers": 1,
+  "wasmSHA256": "70da194fd9a9190293ffc75a3febf4b19f501496648b8e3d4ac923a7db1bf9f2"
+}

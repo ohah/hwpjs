@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwpx-multiline-note",
+  "baseCount": 160,
+  "targetCount": 161,
+  "baseManifestSHA256": "5a528019c44b1b576b2eaedb70c70db832a02e631e4a991925e0b1cbcea8d9c4",
+  "basePolicySHA256": "0da7092b8fb508aabb72e1f31a0f548bd720dbf1fa7c157e94f6ac51a3e81e3b",
+  "baseCatalogSHA256": "89b85a3f6ee958c5f9a60067fa66090debf1d5074f0be66a5f09b382209bb5ac",
+  "targetPolicyPath": "tools/pages-demo/hwpx-multiline-note-fixture-policy.json",
+  "targetPolicySHA256": "467a209263aa191987b05ea067e010b919be780db269ae266e7255749f79e5af",
+  "targetCatalogSHA256": "b1af521ea6a7203c10c093a00eb314ba50ffbbbc4ea32841ef79957287d4ee85",
+  "additions": [
+    {
+      "row": {
+        "id": "hwpx-multiline-note.hwpx",
+        "name": "hwpx-multiline-note.hwpx",
+        "label": "[기능 예제] HWPX 여러 문단 각주",
+        "path": "fixtures/hwpx-multiline-note.hwpx",
+        "bytes": 20064,
+        "sha256": "d7f844b1cf402c77007b454ea316188c2c8409733090daa8d05d394dce3139b8"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwpx-multiline-note.hwpx",
+      "parentId": "footnote-endnote.hwpx",
+      "parentBytes": 14619,
+      "parentSHA256": "4704e5bcdd7c83d974e155c987b77a78e360b319f4c0437b5d8a69e43c827f1b",
+      "provenanceSHA256": "bd7b61705517a7021ed9a7eb8bd579f937be2e10db889c3609b377d77be079c1"
+    }
+  ]
+}

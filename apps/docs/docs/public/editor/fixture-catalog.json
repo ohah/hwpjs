@@ -958,5 +958,11 @@
     "name": "hwp5-note-number-characters.hwp",
     "label": "[기능 예제] HWP5 각주·미주 번호 앞뒤 문자",
     "available": true
+  },
+  {
+    "id": "hwpx-multiline-note.hwpx",
+    "name": "hwpx-multiline-note.hwpx",
+    "label": "[기능 예제] HWPX 여러 문단 각주",
+    "available": true
   }
 ]
