@@ -152,12 +152,24 @@ test(
   },
 );
 
-for (const [section, wasmPath, name] of [
-  [1, process.env.HWPJS_TEST_HWP5_NOTE_SECTION_WASM, 'second section with independent numbering'],
+for (const [section, wasmPath, name, continues] of [
+  [
+    1,
+    process.env.HWPJS_TEST_HWP5_NOTE_SECTION_WASM,
+    'second section with independent numbering',
+    false,
+  ],
   [
     0,
     process.env.HWPJS_TEST_HWP5_NOTE_DOCUMENT_START_WASM,
     'first section before a numbering restart',
+    false,
+  ],
+  [
+    1,
+    process.env.HWPJS_TEST_HWP5_NOTE_CONTINUED_WASM,
+    'second section with inherited numbering',
+    true,
   ],
 ] as const) {
   test('Core edits HWP5 notes in the ' + name, { skip: !wasmPath }, async () => {
@@ -182,6 +194,7 @@ for (const [section, wasmPath, name] of [
       documentInfo.content = deflateRawSync(info);
       const blob = inflateRawSync(first.content);
       let policies = 0;
+      let shifted = 0;
       for (let position = 0; position < blob.length;) {
         const word = blob.readUInt32LE(position);
         position += 4;
@@ -190,16 +203,28 @@ for (const [section, wasmPath, name] of [
           length = blob.readUInt32LE(position);
           position += 4;
         }
-        if ((word & 1023) === 74) {
-          blob.writeUInt32LE((blob.readUInt32LE(position) | (1 << 10)) >>> 0, position);
+        const tag = word & 1023;
+        if (tag === 74) {
+          const flags = blob.readUInt32LE(position) & ~(3 << 10);
+          blob.writeUInt32LE((flags | (continues ? 0 : 1 << 10)) >>> 0, position);
           policies++;
+        } else if (continues && tag === 71) {
+          const id = blob.toString('ascii', position, position + 4);
+          if (id === '  nf' || id === '  ne') {
+            blob.writeUInt32LE(blob.readUInt32LE(position + 4) + 2, position + 4);
+            shifted++;
+          } else if (id === 'onta' && [1, 2].includes(blob[position + 4]! & 15)) {
+            blob.writeUInt16LE(blob.readUInt16LE(position + 8) + 2, position + 8);
+            shifted++;
+          }
         }
         position += length;
       }
       assert.equal(policies, 2);
-      const restarted = deflateRawSync(blob);
-      if (section === 1) first.content = restarted;
-      original.nodes.push({ name: 'Section1', parent: body, content: restarted });
+      assert.equal(shifted, continues ? 8 : 0);
+      const secondSection = deflateRawSync(blob);
+      if (section === 1 && !continues) first.content = secondSection;
+      original.nodes.push({ name: 'Section1', parent: body, content: secondSection });
       const untouchedName = 'Section' + (1 - section);
       const untouched = original.nodes.find((item) => item.name === untouchedName);
       assert.ok(untouched);
@@ -245,7 +270,7 @@ for (const [section, wasmPath, name] of [
           sdk.close();
         }
       };
-      await verify(await save(), [1, 2, 3]);
+      await verify(await save(), continues ? [3, 4, 5] : [1, 2, 3]);
 
       const inserted = editor.getEditorState();
       const second = (inserted.content as any).hwp5Notes.find(
@@ -262,7 +287,7 @@ for (const [section, wasmPath, name] of [
         selectionVersion: selected.stateVersion,
       });
       assert.equal(deleted.status, 'committed-with-snapshot', deleted.error);
-      await verify(await save(), [1, 2]);
+      await verify(await save(), continues ? [3, 4] : [1, 2]);
     } finally {
       await editor.dispose();
       cfb.close();
