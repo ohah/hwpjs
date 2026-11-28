@@ -7,6 +7,7 @@ import { readNativeReadSourceEvidence } from '../internal/native-read-source-evi
 import { currentHwp5ChartTarget } from '../../../../web/preview/hwp5-chart-resources.mjs';
 import {
   hwp5ChartLiteralKind,
+  hwp5StockLiteralRoles,
   isHwp5CoordinateLiteralProfile,
   isHwp5CircularLiteralProfile,
 } from '../../../../js/hwp5-chart-literal-profiles.mjs';
@@ -227,7 +228,11 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         const literals = isHwp5CoordinateLiteralProfile(profile)
           ? checkedHwp5CoordinateLiterals(reply.literals, profile)
           : checkedLiterals(reply.literals);
-        if (isHwp5CircularLiteralProfile(profile) && literals.series.length !== 1)
+        const stockRoles = hwp5StockLiteralRoles(profile);
+        if (
+          (isHwp5CircularLiteralProfile(profile) && literals.series.length !== 1) ||
+          (stockRoles && literals.series.length !== stockRoles.length)
+        )
           throw Error('InvalidChartLiteralData');
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,

@@ -450,7 +450,7 @@ test('public reader creates and edits a saved HWP5 bubble chart', () =>
 
 for (const openPrice of [false, true]) {
   const type = openPrice ? 'ohlc' : 'hlc';
-  test(`public reader creates and reopens an HWP5 ${type} stock chart`, () =>
+  test(`public reader creates, edits and reopens an HWP5 ${type} stock chart`, () =>
     verifyCreate({
       profile: `spec24-registered-png-presentation-stock-${type}-v1`,
       kind: 'stockChart',
@@ -470,6 +470,39 @@ for (const openPrice of [false, true]) {
       },
       assertPaint({ arcs }) {
         assert.equal(arcs.length, 0);
+      },
+      async verifyEdit({ editor, load, save }) {
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const target = () => api.targets()[0];
+        const capture = await api.capture(target());
+        const profile = `spec24_stock_${type}_literals_v1`;
+        assert.equal(capture.profile, profile);
+        const close = capture.literals.series.length - 1;
+        const rejected = await api.apply(capture, [
+          { value: { series: close, category: 0, expected: '6', value: '9.0000000000000001' } },
+        ]);
+        assert.equal(rejected.status, 'rejected-unapplied');
+        assert.deepEqual(await save(false), original);
+        const result = await api.apply(await api.capture(target()), [
+          { value: { series: close, category: 0, expected: '6', value: '8.5' } },
+          { category: { category: 1, expected: '화', value: '수' } },
+        ]);
+        assert.equal(result.status, 'committed-with-snapshot');
+        const edited = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), edited);
+        await load(edited);
+        const reopened = await api.capture(target());
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(reopened.literals.categories, ['월', '수']);
+        assert.deepEqual(reopened.literals.series[close].values, ['8.5', '5']);
+        assert.deepEqual(
+          reopened.literals.series.slice(0, close),
+          capture.literals.series.slice(0, close),
+        );
       },
     }));
 }
