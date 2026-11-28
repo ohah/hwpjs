@@ -21,6 +21,7 @@ import {
   checkedNoteInsertOptions,
   type NoteInsertOptions,
 } from '../../../../js/hwpx-note-create.mjs';
+import { checkedHwp5NoteInsertOptions } from '../../../../js/hwp5-note-insert.mjs';
 import type { NativeEditOutcome } from '../../../../js/native-edit-outcome.mjs';
 import type { Hwp5ChartCanvasProvider, OperationDocument } from '../types/native-document.ts';
 
@@ -41,6 +42,18 @@ type Hwp5ChartOperation = {
   readonly expectedText: string;
   readonly payload: Hwp5ChartCreateOptions;
 };
+type Hwp5NoteOperation = Omit<Hwp5ChartOperation, 'kind' | 'payload'> & {
+  readonly kind: 'footnote-insert' | 'endnote-insert';
+  readonly payload: ReturnType<typeof checkedHwp5NoteInsertOptions>;
+};
+export function isHwp5NoteOperation(
+  operation: InlineObjectOperation,
+): operation is Hwp5NoteOperation {
+  return (
+    (operation.kind === 'footnote-insert' || operation.kind === 'endnote-insert') &&
+    !Object.hasOwn(operation.payload, 'format')
+  );
+}
 type HwpxInlineObjectOperation = InlineObjectOperationBase &
   (
     | { readonly kind: 'note-delete' }
@@ -48,7 +61,10 @@ type HwpxInlineObjectOperation = InlineObjectOperationBase &
     | { readonly kind: 'footnote-insert' | 'endnote-insert'; readonly payload: NoteInsertOptions }
     | { readonly kind: 'equation-insert'; readonly payload: EquationInsertOptions }
   );
-export type InlineObjectOperation = Hwp5ChartOperation | HwpxInlineObjectOperation;
+export type InlineObjectOperation =
+  | Hwp5ChartOperation
+  | Hwp5NoteOperation
+  | HwpxInlineObjectOperation;
 export function isHwp5ChartOperation(
   operation: InlineObjectOperation,
 ): operation is Hwp5ChartOperation {
@@ -128,6 +144,24 @@ export function validateInlineObjectOperation(input: unknown): InlineObjectOpera
       payload: checkedHwp5ChartCreateOptions(value.payload),
     };
   }
+  if (
+    typeof value.kind === 'string' &&
+    isNoteInsertKind(value.kind) &&
+    value.payload &&
+    typeof value.payload === 'object' &&
+    !Object.hasOwn(value.payload, 'format')
+  ) {
+    const { section, paragraph } = inlineInsertRecord(value.selector, ['section', 'paragraph']);
+    if (!uint(section) || !uint(paragraph)) throw Error('InvalidHwp5NoteOperationSelector');
+    if (Object.hasOwn(value, 'affinity')) throw Error('InvalidHwp5NoteOperationAffinity');
+    return {
+      kind: value.kind,
+      selector: { section, paragraph },
+      unit: value.unit,
+      expectedText: value.expectedText,
+      payload: checkedHwp5NoteInsertOptions(value.payload),
+    };
+  }
   const common = {
     selector: checkedOperationSelector(value.selector),
     unit: value.unit,
@@ -155,6 +189,20 @@ export function requireInlineObjectOperation(
   provider?: Hwp5ChartCanvasProvider,
 ): void {
   if (document.format === 'hwp5') {
+    if (isHwp5NoteOperation(operation)) {
+      const sdk = document.sdk;
+      if (
+        sdk.supportsNoteCreationAbi?.() !== true ||
+        typeof sdk.insertNote !== 'function' ||
+        sdk.supportsCurrentSourceReferences?.() !== true ||
+        typeof sdk.currentSourceReferences !== 'function' ||
+        typeof sdk.currentText !== 'function' ||
+        typeof sdk.paragraphFlow !== 'function' ||
+        typeof sdk.historyStats !== 'function'
+      )
+        throw Error('NoteCreationUnavailable');
+      return;
+    }
     if (!isHwp5ChartOperation(operation)) throw Error('Hwp5InlineObjectCreationUnavailable');
     if (typeof provider?.createCanvas !== 'function')
       throw Error('Hwp5ChartCanvasProviderUnavailable');
@@ -174,6 +222,7 @@ export function requireInlineObjectOperation(
       throw Error('ChartCreateProfileUnavailable');
     return;
   }
+  if (isHwp5NoteOperation(operation)) throw Error('NoteCreatePayloadFormatMismatch');
   if (isHwp5ChartOperation(operation)) throw Error('ChartCreatePayloadFormatMismatch');
   const sdk = document.sdk;
   if (
@@ -213,6 +262,7 @@ export function applyInlineObjectOperation(
   operation: InlineObjectOperation,
   tables: ReadonlyMap<number, CreatedOperationTable>,
 ): void {
+  if (isHwp5NoteOperation(operation)) throw Error('NoteCreatePayloadFormatMismatch');
   if (document.format !== 'hwpx' || isHwp5ChartOperation(operation))
     throw Error('ChartCreatePayloadFormatMismatch');
   requireInlineObjectOperation(document, operation);
@@ -269,13 +319,55 @@ export async function applyHwp5ChartOperation(
   if (document.format !== 'hwp5' || !provider) throw Error('Hwp5ChartCanvasProviderUnavailable');
   requireInlineObjectOperation(document, operation, provider);
   const { sdk } = document;
+  const reference = requireHwp5BodyCaret(sdk, operation, {
+    owner: 'UnsupportedChartInsertOwner',
+    reference: 'InvalidCurrentChartReference',
+    caret: 'InvalidChartCreateCaret',
+  });
+  const result = await sdk.createChart(
+    { reference, start: operation.unit, ...operation.payload },
+    {
+      createCanvas: (width, height) => provider.createCanvas(width, height),
+      current: () => document.sdk === sdk && sdk.historyStats().protocolVersion === 2,
+    },
+  );
+  requireCommitted(result);
+}
+
+export function applyHwp5NoteOperation(
+  document: OperationDocument,
+  operation: Hwp5NoteOperation,
+): void {
+  if (document.format !== 'hwp5') throw Error('NoteCreatePayloadFormatMismatch');
+  requireInlineObjectOperation(document, operation);
+  const { sdk } = document;
+  const reference = requireHwp5BodyCaret(sdk, operation, {
+    owner: 'UnsupportedNoteInsertOwner',
+    reference: 'InvalidCurrentNoteReference',
+    caret: 'InvalidNoteCreateCaret',
+  });
+  requireCommitted(
+    sdk.insertNote({
+      reference,
+      start: operation.unit,
+      kind: operation.kind === 'footnote-insert' ? 'footnote' : 'endnote',
+      ...operation.payload,
+    }),
+  );
+}
+
+function requireHwp5BodyCaret(
+  sdk: Extract<OperationDocument, { format: 'hwp5' }>['sdk'],
+  operation: Hwp5ChartOperation | Hwp5NoteOperation,
+  errors: { owner: string; reference: string; caret: string },
+) {
   const history = sdk.historyStats();
   if (history.protocolVersion !== 2) throw Error('HistoryV2Required');
   const { section, paragraph } = operation.selector;
   const flow = sdk.paragraphFlow(section);
   const host = flow[paragraph];
   if (host?.paragraph !== paragraph || host.host !== 'body' || host.top_level !== true)
-    throw Error('UnsupportedChartInsertOwner');
+    throw Error(errors.owner);
   const window = sdk.currentSourceReferences(section, { first: paragraph, count: 1 });
   const reference = window.references[0];
   if (
@@ -285,18 +377,11 @@ export async function applyHwp5ChartOperation(
     reference.section !== section ||
     (reference.kind !== 'original' && reference.kind !== 'generated')
   )
-    throw Error('InvalidCurrentChartReference');
+    throw Error(errors.reference);
   const text = sdk.currentText(reference);
   if (text !== operation.expectedText) throw Error('OperationTextPreconditionFailed');
-  if (operation.unit >= text.length) throw Error('InvalidChartCreateCaret');
-  const result = await sdk.createChart(
-    { reference, start: operation.unit, ...operation.payload },
-    {
-      createCanvas: (width, height) => provider.createCanvas(width, height),
-      current: () => document.sdk === sdk && sdk.historyStats().protocolVersion === 2,
-    },
-  );
-  requireCommitted(result);
+  if (operation.unit >= text.length) throw Error(errors.caret);
+  return reference;
 }
 
 function requireCommitted(result: NativeEditOutcome): void {

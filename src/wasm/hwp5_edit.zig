@@ -2078,6 +2078,47 @@ export fn hwp5_edit_insert_equation(ref_ptr: [*]const u8, ref_size: usize, ptr: 
     return 1;
 }
 
+export fn hwp5_edit_note_insert_profile_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_insert_note(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    _ = session() catch |err| return fail(err);
+    const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
+    if (h.owned == null) return fail(error.HistoryV2Required);
+    if (size == 0 or size > 2 * 1024 * 1024) return fail(error.LimitExceeded);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
+    const source = switch (reference) {
+        .source => |value| value,
+        else => return fail(error.UnsupportedNoteInsertOwner),
+    };
+    const Wire = struct {
+        start: u32,
+        kind: @import("../hwp5/body/note_control.zig").Kind,
+        body: []const u8,
+        resources: struct { paragraph: u16, character: u32, style: u8 },
+    };
+    const parsed = std.json.parseFromSlice(Wire, a, ptr[0..size], .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" }) catch |err| return fail(err);
+    defer parsed.deinit();
+    const w = parsed.value;
+    if (w.body.len > 1024 * 1024) return fail(error.LimitExceeded);
+    apply(.{ .insert_note = .{
+        .section = source.section,
+        .anchor = .{ .host = source.host, .unit = w.start },
+        .kind = w.kind,
+        .body = w.body,
+        .paragraph_shape = w.resources.paragraph,
+        .character_shape = w.resources.character,
+        .style = w.resources.style,
+    } }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned) 3 else 0;
+    };
+    return 1;
+}
+
 // Optional current-caret authoring. Explicit experimental carrier; no inferred profile.
 const chart_create_profile = @import("../hwp5/chart/create_profile.zig");
 export fn hwp5_edit_chart_create_profile_version() u32 {

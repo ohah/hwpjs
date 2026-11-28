@@ -222,3 +222,97 @@ test(
     }
   },
 );
+
+const hwp5NoteWasm = process.env.HWPJS_TEST_HWP5_NOTE_WASM;
+test(
+  'HWP5 applies both new note kinds via MCP and SDK with identical saved bytes',
+  { skip: !hwp5NoteWasm },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'hwpjs-hwp5-note-create-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const inputPath = resolve('legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp');
+    const input = await readFile(inputPath);
+    const expectedSha256 = createHash('sha256').update(input).digest('hex');
+    const engine = await readFile(hwp5NoteWasm!);
+    const tool = documentTools({ wasmPath: resolve(hwp5NoteWasm!) }).find(
+      (candidate) => candidate.name === 'apply_document_changes',
+    );
+    assert.ok(tool);
+    for (const [kind, paragraph, unit] of [
+      ['footnote', 0, 28],
+      ['endnote', 3, 12],
+    ] as const) {
+      const sdk = await createExperimentalHwp5Editor(engine, input);
+      try {
+        assert.equal(sdk.supportsNoteCreationAbi(), true);
+        sdk.enableHistoryV2();
+        const [reference] = sdk.currentSourceReferences(0, {
+          first: paragraph,
+          count: 1,
+        }).references;
+        const expectedText = sdk.currentText(reference);
+        const payload = { body: '새 주석 😀', resources: { paragraph: 0, character: 0, style: 0 } };
+        const result = sdk.insertNote({ reference, start: unit, kind, ...payload });
+        assert.equal(result.application, 'applied', JSON.stringify(result));
+        assert.equal(result.changed, true);
+        const saved = sdk.save({ allowStaleLayout: true }).bytes;
+        assert.equal(sdk.undo(), true);
+        assert.deepEqual(sdk.save({ allowStaleLayout: true }).bytes, Uint8Array.from(input));
+        assert.equal(sdk.redo(), true);
+        assert.deepEqual(sdk.save({ allowStaleLayout: true }).bytes, saved);
+
+        const outputPath = join(directory, kind + '.hwp');
+        const operation = {
+          kind: kind + '-insert',
+          coordinates: 'current-transaction',
+          selector: { section: 0, paragraph },
+          unit,
+          expectedText,
+          payload,
+        };
+        const request = {
+          inputPath,
+          outputPath,
+          expectedSha256,
+          allowStaleLayout: true,
+          operations: [operation],
+        };
+        const reply = await tool.invoke(
+          tool.config.inputSchema.parse(request),
+          {} as Parameters<typeof tool.invoke>[1],
+        );
+        assert.notEqual(reply.isError, true, JSON.stringify(reply));
+        assert.deepEqual(await readFile(outputPath), Buffer.from(saved));
+        const reopened = await createExperimentalHwp5Editor(engine, saved);
+        try {
+          const sites = reopened.noteSources(0);
+          const site = sites.find(
+            (item) => item.paragraph === paragraph && item.current_unit === unit,
+          );
+          assert.equal(site?.kind, kind);
+          assert.equal(site?.number, 2);
+          const body = reopened
+            .paragraphFlow(0)
+            .find((entry) => entry.parent_node === site?.control_node);
+          assert.ok(body);
+          assert.match(reopened.text(0, body.paragraph), /새 주석 😀\r$/u);
+        } finally {
+          reopened.close();
+        }
+        const stalePath = join(directory, kind + '-stale.hwp');
+        const stale = tool.config.inputSchema.parse({
+          ...request,
+          outputPath: stalePath,
+          operations: [{ ...operation, expectedText: 'X'.repeat(expectedText.length) }],
+        });
+        const denied = await tool.invoke(stale, {} as Parameters<typeof tool.invoke>[1]);
+        assert.equal(denied.isError, true);
+        assert.match(JSON.stringify(denied), /OperationTextPreconditionFailed/);
+        await assert.rejects(readFile(stalePath), { code: 'ENOENT' });
+      } finally {
+        sdk.close();
+      }
+    }
+    assert.deepEqual(await readFile(inputPath), input);
+  },
+);

@@ -505,6 +505,10 @@ SHA와 Native 문단 주소는 같은 원본의 구조 보기·문단 조회 결
 
 CLI는 위 연산을 배열로 `--operations`에 전달하거나 `{"version":1,"operations":[...]}` patch 파일로 지정합니다. `hwpjs apply ./document.hwp --patch ./split-patch.json --expect-sha256 EXACT_INPUT_SHA256 --output ./split.hwp --allow-stale-layout --wasm /absolute/current-engine.wasm`입니다. MCP는 `hwpjs mcp --wasm /absolute/current-engine.wasm`에서 같은 연산을 `apply_document_changes`의 operations 배열에 넣습니다.
 
+## HWP5 각주와 미주 삽입
+
+`apply_document_changes`에서 HWP5용 `footnote-insert`와 `endnote-insert` 작업도 사용할 수 있습니다. 자원 ID, 좌표 및 지원 엔진은 [CLI의 HWP5 각주·미주 삽입](./cli#hwp5-각주와-미주-삽입)과 같습니다.
+
 ## HWPX 각주와 미주 삽입 및 삭제
 
 `apply_document_changes`의 `operations`에 `footnote-insert` `endnote-insert`, `note-delete`를 전달합니다. 문단 조회에서 확인한 Native 원문과 UTF-16 삽입 위치를 지정합니다. 작업 JSON은 [CLI의 HWPX 각주·미주 예제](./cli#hwpx-각주와-미주-삽입)와 같습니다.

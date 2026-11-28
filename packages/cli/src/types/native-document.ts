@@ -92,6 +92,8 @@ type Hwp5MutationSdk = Pick<
   | 'currentReferences'
   | 'currentText'
   | 'currentSourceReferences'
+  | 'supportsNoteCreationAbi'
+  | 'insertNote'
   | 'supportsChartCreationAbi'
   | 'chartCreateProfileVersion'
   | 'createChart'

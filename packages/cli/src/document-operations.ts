@@ -9,8 +9,10 @@ import {
 } from './mutations/created-operation-selector.ts';
 import {
   applyHwp5ChartOperation,
+  applyHwp5NoteOperation,
   applyInlineObjectOperation,
   isHwp5ChartOperation,
+  isHwp5NoteOperation,
   isInlineObjectOperation,
 } from './mutations/inline-object-create.ts';
 import {
@@ -142,7 +144,9 @@ export async function applyDocumentOperations(
           await applyHwp5ChartOperation(document, operation, chartCanvasProvider);
         } else {
           extensions.runLegacy(operation, () =>
-            applyInlineObjectOperation(document, operation, createdTables),
+            isHwp5NoteOperation(operation)
+              ? applyHwp5NoteOperation(document, operation)
+              : applyInlineObjectOperation(document, operation, createdTables),
           );
           extensions.advance(operation);
         }

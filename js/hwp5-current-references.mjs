@@ -3,6 +3,7 @@ import { createLiveImageInsertApi } from './live-image-insertion.mjs';
 import { createHwp5ChartCreateApi } from './hwp5-chart-create.mjs';
 import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
 import { checkedHwp5EquationInsertOptions } from './hwp5-equation-insert.mjs';
+import { createHwp5NoteInsertApi } from './hwp5-note-insert.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
 import { createHwp5ExclusiveTextApi } from './hwp5-exclusive-text-delta.mjs';
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -152,6 +153,7 @@ export function createHwp5CurrentReferenceApi({
       output,
       u32,
     }),
+    ...createHwp5NoteInsertApi({ wasm, memory, check, ready, available, encode }),
     supportsEquationInsertionAbi() {
       check();
       return (
