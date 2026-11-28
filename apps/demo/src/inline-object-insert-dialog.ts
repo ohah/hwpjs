@@ -11,6 +11,10 @@ import {
   HWP5_AREA_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
   hwp5ChartCreateScatterStyle,
+  hwp5ChartCreateRadarStyle,
+  HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE,
+  HWP5_RADAR_MARKER_CHART_CREATE_PROFILE,
+  HWP5_RADAR_FILLED_CHART_CREATE_PROFILE,
   HWP5_SCATTER_LINE_CHART_CREATE_PROFILE,
   HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE,
   HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE,
@@ -63,6 +67,9 @@ export function createInlineObjectInsertDialog(
     [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
     [HWP5_AREA_CHART_CREATE_PROFILE, '기본 영역 차트'],
     [HWP5_SCATTER_CHART_CREATE_PROFILE, '기본 분산형 차트'],
+    [HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, '방사형 차트 (기본)'],
+    [HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, '방사형 차트 (표식)'],
+    [HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, '방사형 차트 (채움)'],
     [HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, '분산형 차트 (직선)'],
     [HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, '분산형 차트 (직선과 표식)'],
     [HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, '분산형 차트 (곡선)'],
@@ -194,6 +201,8 @@ export function createInlineObjectInsertDialog(
           profile === HWP5_STOCK_OHLC_CHART_CREATE_PROFILE ? 'openHighLowClose' : 'highLowClose',
       } as const;
     if (kind === 'bubbleChart') return { kind } as const;
+    const radar_style = hwp5ChartCreateRadarStyle(profile);
+    if (radar_style) return { kind: 'radarChart', radar_style } as const;
     const scatter_style = hwp5ChartCreateScatterStyle(profile);
     if (scatter_style) return { kind: 'scatterChart', scatter_style } as const;
     if (kind === 'areaChart') return { kind, grouping: 'standard' } as const;
@@ -330,6 +339,10 @@ export function createInlineObjectInsertDialog(
             preview: hwp5ChartRasterSize(size),
           });
         } catch (error) {
+          if ((error as Error).message === 'InvalidChartRadarCategoryCount') {
+            grid!.focus();
+            throw Error('방사형 차트는 범주가 세 개 이상 필요합니다.');
+          }
           if ((error as Error).message === 'InvalidChartScatterPointCount') {
             grid!.focus();
             throw Error('표식 없는 분산형 차트는 계열마다 점이 두 개 이상 필요합니다.');

@@ -9,6 +9,7 @@ import {
   hwp5ChartCreateKind,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
   hwp5ChartCreateScatterStyle,
+  hwp5ChartCreateRadarStyle,
   HWP5_BUBBLE_CHART_CREATE_PROFILE,
   HWP5_STOCK_HLC_CHART_CREATE_PROFILE,
   HWP5_STOCK_OHLC_CHART_CREATE_PROFILE,
@@ -29,6 +30,8 @@ const structuredChartProfiles = Object.freeze({
   }),
 });
 function structuredChartProfile(profile) {
+  const radar_style = hwp5ChartCreateRadarStyle(profile);
+  if (radar_style) return { kind: 'radarChart', radar_style };
   const scatter_style = hwp5ChartCreateScatterStyle(profile);
   return scatter_style ? { kind: 'scatterChart', scatter_style } : structuredChartProfiles[profile];
 }
@@ -69,6 +72,8 @@ export function checkedHwp5ChartCreateOptions(input) {
     values.series.some((series) => series.values.length < 2)
   )
     throw Error('InvalidChartScatterPointCount');
+  if (kind === 'radarChart' && values.categories.length < 3)
+    throw Error('InvalidChartRadarCategoryCount');
   if (circular) {
     if (values.series.length !== 1) throw Error('InvalidChartCreateShape');
     checkedHwp5PieValues(values.series[0].values);

@@ -15,9 +15,15 @@ export const HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE: 'spec24-registered
 
 type Hwp5ScatterStyle = 'marker' | 'line' | 'lineMarker' | 'smooth' | 'smoothMarker';
 export function hwp5ChartCreateScatterStyle(profile: unknown): Hwp5ScatterStyle | null;
+export const HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-radar-standard-v1';
+export const HWP5_RADAR_MARKER_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-radar-marker-v1';
+export const HWP5_RADAR_FILLED_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-radar-filled-v1';
+export function hwp5ChartCreateRadarStyle(
+  profile: unknown,
+): 'standard' | 'marker' | 'filled' | null;
 export function isHwp5ChartCreateProfileVersion(
   version: unknown,
-): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 export function hwp5ChartCreateKind(
   profile: unknown,
 ):
@@ -27,6 +33,7 @@ export function hwp5ChartCreateKind(
   | 'doughnutChart'
   | 'areaChart'
   | 'scatterChart'
+  | 'radarChart'
   | 'bubbleChart'
   | 'stockChart';
 export function supportsHwp5ChartCreateProfile(
@@ -39,6 +46,9 @@ export function supportsHwp5ChartCreateProfile(
     | typeof HWP5_DOUGHNUT_CHART_CREATE_PROFILE
     | typeof HWP5_AREA_CHART_CREATE_PROFILE
     | typeof HWP5_SCATTER_CHART_CREATE_PROFILE
+    | typeof HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE
+    | typeof HWP5_RADAR_MARKER_CHART_CREATE_PROFILE
+    | typeof HWP5_RADAR_FILLED_CHART_CREATE_PROFILE
     | typeof HWP5_SCATTER_LINE_CHART_CREATE_PROFILE
     | typeof HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE
     | typeof HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE

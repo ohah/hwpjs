@@ -6,6 +6,9 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_standard_doughnut_literals_v1'
   | 'spec24_standard_area_literals_v1'
   | 'spec24_marker_scatter_literals_v1'
+  | 'spec24_standard_radar_literals_v1'
+  | 'spec24_marker_radar_literals_v1'
+  | 'spec24_filled_radar_literals_v1'
   | 'spec24_line_scatter_literals_v1'
   | 'spec24_line_marker_scatter_literals_v1'
   | 'spec24_smooth_scatter_literals_v1'
@@ -33,6 +36,12 @@ export const HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE: 'spec24_smooth_ma
 
 type Hwp5ScatterStyle = 'marker' | 'line' | 'lineMarker' | 'smooth' | 'smoothMarker';
 export function hwp5ChartLiteralScatterStyle(profile: unknown): Hwp5ScatterStyle | null;
+export const HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE: 'spec24_standard_radar_literals_v1';
+export const HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE: 'spec24_marker_radar_literals_v1';
+export const HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE: 'spec24_filled_radar_literals_v1';
+export function hwp5ChartLiteralRadarStyle(
+  profile: unknown,
+): 'standard' | 'marker' | 'filled' | null;
 export function isHwp5CoordinateLiteralProfile(profile: unknown): boolean;
 export function isHwp5CircularLiteralProfile(profile: unknown): boolean;
 export function hwp5ChartLiteralKind(
@@ -44,6 +53,7 @@ export function hwp5ChartLiteralKind(
   | 'doughnutChart'
   | 'areaChart'
   | 'scatterChart'
+  | 'radarChart'
   | 'bubbleChart'
   | 'stockChart';
 export function supportsHwp5ChartLiteralProfile(version: number, profile: unknown): boolean;

@@ -6,6 +6,7 @@ import {
   HWP5_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
   hwp5ChartCreateScatterStyle,
+  hwp5ChartCreateRadarStyle,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 
@@ -14,6 +15,7 @@ import {
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
   hwp5ChartLiteralKind,
   hwp5ChartLiteralScatterStyle,
+  hwp5ChartLiteralRadarStyle,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
 
 const fail = (name) => {
@@ -37,7 +39,7 @@ async function renderPreview(
   payloadScope,
   expectedKind,
   horizontalBar,
-  scatterStyle,
+  { scatterStyle, radarStyle },
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
     fail('InvalidChartCreatePreview');
@@ -63,6 +65,8 @@ async function renderPreview(
     expectedKind === 'scatterChart' &&
     data.plot_settings[0].scatter_style?.value !== scatterStyle
   )
+    fail('UnsupportedChartCreatePreviewKind');
+  if (expectedKind === 'radarChart' && data.plot_settings[0].radar_style?.value !== radarStyle)
     fail('UnsupportedChartCreatePreviewKind');
   if (expectedKind === 'bubbleChart') {
     const settings = data.plot_settings[0];
@@ -198,7 +202,10 @@ export function renderHwp5ChartCreatePreview(
     'hwp5-chart-create-preview-payload',
     hwp5ChartCreateKind(profile),
     profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
-    hwp5ChartCreateScatterStyle(profile),
+    {
+      scatterStyle: hwp5ChartCreateScatterStyle(profile),
+      radarStyle: hwp5ChartCreateRadarStyle(profile),
+    },
   );
 }
 export function renderHwp5ChartLiteralEditPreview(
@@ -219,6 +226,9 @@ export function renderHwp5ChartLiteralEditPreview(
     'hwp5-chart-literal-edit-preview-payload',
     hwp5ChartLiteralKind(profile),
     profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
-    hwp5ChartLiteralScatterStyle(profile),
+    {
+      scatterStyle: hwp5ChartLiteralScatterStyle(profile),
+      radarStyle: hwp5ChartLiteralRadarStyle(profile),
+    },
   );
 }

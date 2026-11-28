@@ -39,6 +39,23 @@ export function hwp5ChartCreateScatterStyle(profile) {
   return scatterStyles.get(profile) ?? null;
 }
 
+export const HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-radar-standard-v1';
+export const HWP5_RADAR_MARKER_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-radar-marker-v1';
+export const HWP5_RADAR_FILLED_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-radar-filled-v1';
+
+const radarStyles = new Map([
+  [HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, 'standard'],
+  [HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, 'marker'],
+  [HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, 'filled'],
+]);
+
+export function hwp5ChartCreateRadarStyle(profile) {
+  return radarStyles.get(profile) ?? null;
+}
+
 export function isHwp5ChartCreateProfileVersion(version) {
   return (
     version === 1 ||
@@ -50,11 +67,13 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 7 ||
     version === 8 ||
     version === 9 ||
-    version === 10
+    version === 10 ||
+    version === 11
   );
 }
 
 export function hwp5ChartCreateKind(profile) {
+  if (hwp5ChartCreateRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartCreateScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
     case HWP5_CHART_CREATE_PROFILE:
@@ -84,6 +103,7 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
+  if (kind === 'radarChart') return version >= 11;
   if (kind === 'scatterChart')
     return version >= (profile === HWP5_SCATTER_CHART_CREATE_PROFILE ? 7 : 10);
   if (profile === HWP5_AREA_CHART_CREATE_PROFILE) return version >= 6;

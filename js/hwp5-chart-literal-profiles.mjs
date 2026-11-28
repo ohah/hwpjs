@@ -43,6 +43,20 @@ export function hwp5ChartLiteralScatterStyle(profile) {
   return scatterStyles.get(profile) ?? null;
 }
 
+export const HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE = 'spec24_standard_radar_literals_v1';
+export const HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE = 'spec24_marker_radar_literals_v1';
+export const HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE = 'spec24_filled_radar_literals_v1';
+
+const radarStyles = new Map([
+  [HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, 'standard'],
+  [HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, 'marker'],
+  [HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, 'filled'],
+]);
+
+export function hwp5ChartLiteralRadarStyle(profile) {
+  return radarStyles.get(profile) ?? null;
+}
+
 export function isHwp5CoordinateLiteralProfile(profile) {
   return (
     hwp5ChartLiteralScatterStyle(profile) !== null || profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE
@@ -56,6 +70,7 @@ export function isHwp5CircularLiteralProfile(profile) {
 }
 
 export function hwp5ChartLiteralKind(profile) {
+  if (hwp5ChartLiteralRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartLiteralScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
     case HWP5_CHART_LITERAL_BAR_PROFILE:
@@ -80,9 +95,10 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(version)) return false;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(version)) return false;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE) return version >= 8;
+  if (kind === 'radarChart') return version >= 11;
   if (kind === 'scatterChart')
     return version >= (profile === HWP5_CHART_LITERAL_SCATTER_PROFILE ? 7 : 10);
   if (profile === HWP5_CHART_LITERAL_AREA_PROFILE) return version >= 6;
