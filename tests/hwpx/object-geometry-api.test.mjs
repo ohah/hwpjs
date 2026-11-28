@@ -211,7 +211,10 @@ test('HWP5 chart writer combines placement with size and enforces fresh field au
   assert.deepEqual(before.editable, h.source.editable);
   const { request } = objectGeometryMessage(before, { treatAsCharacter: false });
   for (const extra of [{ verticalOffset: 42 }, { horizontalOffset: 5 }]) {
-    const out = h.api.setObjectGeometry({ ...request, patch: { ...request.patch, ...extra } });
+    const out = h.api.setObjectGeometry({
+      ...request,
+      patch: { treatAsCharacter: true, ...extra },
+    });
     assert.equal(out.error, 'ObjectGeometryPlacementMustBeStandalone');
   }
   for (const capability of [{}, { inlinePlacement: false }]) {
@@ -225,7 +228,7 @@ test('HWP5 chart writer combines placement with size and enforces fresh field au
     h.writes.map((write) => write.patch),
     [{ treatAsCharacter: false }],
   );
-  const combined = { treatAsCharacter: false, width: 42 };
+  const combined = { treatAsCharacter: false, width: 42, horizontalOffset: -5 };
   assert.equal(
     h.api.setObjectGeometry({ ...request, patch: combined }).error,
     'ObjectGeometryReadOnly',

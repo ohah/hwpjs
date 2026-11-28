@@ -129,8 +129,8 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     if (!std.meta.eql(current.frame, request.expected) or current.owner.ownerNode != request.owner.ownerNode or current.owner.componentNode != request.owner.componentNode or current.owner.paragraph != request.owner.paragraph or current.owner.anchorUnit != request.owner.anchorUnit or !std.mem.eql(u8, &current.owner.sourceSha256, &request.owner.sourceSha256) or !std.mem.eql(u8, current.owner.link, request.owner.link)) return error.StaleObjectGeometryOwner;
     const size_requested = request.patch.width != null or request.patch.height != null;
     const offset_requested = request.patch.horizontalOffset != null or request.patch.verticalOffset != null;
-    if (request.patch.treatAsCharacter != null) {
-        if (current.editable.inlinePlacement != true or (size_requested and !current.editable.size) or offset_requested)
+    if (request.patch.treatAsCharacter) |inline_object| {
+        if (current.editable.inlinePlacement != true or (size_requested and !current.editable.size) or (offset_requested and (inline_object or (!current.editable.position and !current.frame.treatAsCharacter))))
             return error.ObjectGeometryReadOnly;
     } else if ((!current.editable.size and !current.editable.position) or
         (size_requested and !current.editable.size) or
@@ -151,7 +151,6 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
         const bits = std.mem.readInt(u32, control.payload[4..][0..4], .little);
         const updated = (bits & ~@as(u32, 1)) | @as(u32, @intFromBool(inline_object));
         std.mem.writeInt(u32, output[common_offset + 4 ..][0..4], updated, .little);
-        return output;
     }
     // Control ID and flags occupy the first eight payload bytes.
     if (request.patch.verticalOffset) |value| std.mem.writeInt(i32, output[common_offset + 8 ..][0..4], value, .little);

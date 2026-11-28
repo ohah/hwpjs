@@ -383,7 +383,7 @@ test "object geometry H5 chart placement changes only the inline bit and is undo
     var restored_geometry = try read(session, h.revision());
     defer restored_geometry.deinit(a);
     const revision = h.revision();
-    const combined = request(restored_geometry, .{ .treatAsCharacter = false, .width = 25000 });
+    const combined = request(restored_geometry, .{ .treatAsCharacter = false, .width = 25000, .horizontalOffset = -721, .verticalOffset = 356 });
     try std.testing.expect(try h.apply(session, .{ .edit_object_geometry = &combined }));
     try std.testing.expectEqual(revision + 1, h.revision());
     const combined_bytes = try saved(session);

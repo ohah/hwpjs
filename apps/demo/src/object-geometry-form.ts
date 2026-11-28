@@ -93,6 +93,9 @@ export function createObjectGeometryForm(
   group.append(placement, status);
   root.append(group);
   footer.append(apply);
+  const canEditOffset = () =>
+    position ||
+    (hwp5Chart && inlinePlacement && original?.treatAsCharacter === true && !inline.checked);
   function availability() {
     apply.disabled =
       busy ||
@@ -104,7 +107,7 @@ export function createObjectGeometryForm(
         busy ||
         editGate?.busy === true ||
         !original ||
-        (field === 'width' || field === 'height' ? !size : !position);
+        (field === 'width' || field === 'height' ? !size : !canEditOffset());
     inline.disabled = busy || editGate?.busy === true || !original || !inlinePlacement;
   }
   const controller = createObjectGeometryController({
@@ -148,7 +151,10 @@ export function createObjectGeometryForm(
         (inlinePlacement && inline.checked !== original.treatAsCharacter),
     );
   }
-  const onInline = publishDirty;
+  const onInline = () => {
+    availability();
+    publishDirty();
+  };
   inline.addEventListener('change', onInline);
   const onApply = () => {
     if (disposed || busy || !original || (!size && !position && !inlinePlacement)) return;
@@ -165,8 +171,14 @@ export function createObjectGeometryForm(
           dirty: {
             width: size && dirty.width && inputs.width.value.trim() !== initial?.width,
             height: size && dirty.height && inputs.height.value.trim() !== initial?.height,
-            horizontalOffset: position && dirty.horizontalOffset,
-            verticalOffset: position && dirty.verticalOffset,
+            horizontalOffset:
+              canEditOffset() &&
+              dirty.horizontalOffset &&
+              inputs.horizontalOffset.value.trim() !== initial?.horizontalOffset,
+            verticalOffset:
+              canEditOffset() &&
+              dirty.verticalOffset &&
+              inputs.verticalOffset.value.trim() !== initial?.verticalOffset,
           },
         },
         original,
@@ -174,9 +186,11 @@ export function createObjectGeometryForm(
       if (
         hwp5Chart &&
         toggled &&
+        inline.checked &&
         ('horizontalOffset' in geometryPatch || 'verticalOffset' in geometryPatch)
       ) {
-        status.textContent = '글자처럼 취급과 위치 간격은 따로 적용해주세요.';
+        status.textContent =
+          '글자처럼 취급하면 위치 간격을 변경할 수 없습니다. 위치 간격을 원래 값으로 되돌려주세요.';
         return;
       }
       const patch = toggled

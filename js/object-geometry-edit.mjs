@@ -131,11 +131,14 @@ export function objectGeometryPatchRefusal(before, patch) {
   const hwp5Chart = before.format === 'hwp5' && before.selector.kind === 'chart';
   const changesOffset =
     Object.hasOwn(patch, 'horizontalOffset') || Object.hasOwn(patch, 'verticalOffset');
-  if (hwp5Chart && changesPlacement && changesOffset)
+  const explicitlyFloating = hwp5Chart && changesPlacement && patch.treatAsCharacter === false;
+  if (hwp5Chart && changesPlacement && changesOffset && !explicitlyFloating)
     return 'ObjectGeometryPlacementMustBeStandalone';
   if (
     ((Object.hasOwn(patch, 'width') || Object.hasOwn(patch, 'height')) && !before.editable.size) ||
-    (changesOffset && !before.editable.position) ||
+    (changesOffset &&
+      !before.editable.position &&
+      !(explicitlyFloating && before.frame.treatAsCharacter)) ||
     (changesPlacement &&
       !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position))
   )

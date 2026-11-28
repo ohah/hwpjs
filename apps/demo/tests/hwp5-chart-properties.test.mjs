@@ -586,19 +586,26 @@ test('H5 chart placement checkbox needs explicit authority and can apply on its 
   }
 });
 
-test('H5 chart applies placement and size in a single command', async () => {
+test('H5 chart applies floating placement, size and offset in a single command', async () => {
   const h = geometryDialog({ placementCapability: { inlinePlacement: true } });
   try {
     await tick();
     const width = h.input('width');
     width.value = '88.2';
     width.dispatchEvent(new Event('input'));
-    all(h.root, (n) => n.type === 'checkbox')[0].checked = false;
+    const inline = all(h.root, (n) => n.type === 'checkbox')[0];
+    const offset = h.input('horizontalOffset');
+    assert.equal(offset.disabled, true);
+    inline.checked = false;
+    inline.dispatchEvent(new Event('change'));
+    assert.equal(offset.disabled, false);
+    offset.value = '-2.54';
+    offset.dispatchEvent(new Event('input'));
     h.button().dispatchEvent(new Event('click'));
     await tick();
     assert.deepEqual(
       h.calls.filter((c) => c.kind === 'write').map((c) => c.payload.patch),
-      [{ width: 25002, treatAsCharacter: false }],
+      [{ width: 25002, horizontalOffset: -720, treatAsCharacter: false }],
     );
   } finally {
     h.tool.dispose();
