@@ -30504,10 +30504,12 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 		13,
 		14,
 		15,
-		16
+		16,
+		17
 	].includes(version)) return false;
 	if (kind === "stockChart") return version >= 9;
 	if (profile === "spec24_standard_bubble_literals_v1") return version >= 8;
+	if (profile === "spec24_wireframe_surface_literals_v1") return version >= 17;
 	if (kind === "surfaceChart" || kind === "surface3DChart") return version >= 16;
 	if (kind === "line3DChart" || kind === "area3DChart") return version >= 15;
 	if (kind === "ofPieChart") return version >= 14;
@@ -30521,7 +30523,7 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, surfaceProfiles$1;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, surfaceProfiles$1;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
 	HWP5_CHART_LITERAL_LINE_PROFILE = "spec24_standard_line_literals_v1";
@@ -30566,7 +30568,12 @@ var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_SURFACE_PROFILE = "spec24_filled_surface_literals_v1";
 	HWP5_CHART_LITERAL_SURFACE_3D_PROFILE = "spec24_filled_surface_3d_literals_v1";
 	HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE = "spec24_wireframe_surface_3d_literals_v1";
+	HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE = "spec24_wireframe_surface_literals_v1";
 	surfaceProfiles$1 = /* @__PURE__ */ new Map([
+		[HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, Object.freeze({
+			kind: "surfaceChart",
+			wireframe: true
+		})],
 		[HWP5_CHART_LITERAL_SURFACE_PROFILE, Object.freeze({
 			kind: "surfaceChart",
 			wireframe: false
@@ -31643,12 +31650,13 @@ function addFamilyPolygon(g, points, series_node, meta = {}) {
 	});
 	return true;
 }
-function addFamilyStroke(g, a, b, series_node) {
+function addFamilyStroke(g, a, b, series_node, meta = {}) {
 	if (!finitePoint(a) || !finitePoint(b)) return false;
 	const points = clipChartLineSegment(a, b);
 	if (points) g.strokes.push({
 		points,
-		series_node
+		series_node,
+		...meta
 	});
 	return true;
 }
@@ -32377,6 +32385,68 @@ var init_chart_bubble_primitives = __esmMin((() => {
 	init_chart_family_settings();
 	init_chart_family_geometry();
 }));
+// ../../web/preview/chart-surface-contours.mjs
+function addSurfaceContours(geometry, points, values, seriesNode, sharedLevelEdges) {
+	for (const [colorIndex, level] of levels.entries()) {
+		const offsets = values.map((value) => value - level);
+		const crossings = [];
+		for (let edge = 0; edge < 4; edge++) {
+			const next = (edge + 1) % 4;
+			const a = offsets[edge], b = offsets[next];
+			if (a < 0 === b < 0) continue;
+			const size = Math.max(Math.abs(a), Math.abs(b));
+			const left = Math.abs(a) / size, right = Math.abs(b) / size;
+			const p = points[edge], q = points[next];
+			crossings.push({
+				corner: a === 0 ? edge : b === 0 ? next : null,
+				x: (right * p.x + left * q.x) / (left + right),
+				y: (right * p.y + left * q.y) / (left + right)
+			});
+		}
+		const stroke = (i, j) => {
+			const a = crossings[i], b = crossings[j];
+			if (a.x === b.x && a.y === b.y) return;
+			if (a.corner !== null && b.corner !== null && Math.abs(a.corner - b.corner) % 2 === 1) {
+				const [first, last] = a.x < b.x || a.x === b.x && a.y < b.y ? [a, b] : [b, a];
+				const edge = `${colorIndex}:${first.x},${first.y}:${last.x},${last.y}`;
+				if (sharedLevelEdges.has(edge)) return;
+				sharedLevelEdges.add(edge);
+			}
+			addFamilyStroke(geometry, {
+				x: a.x,
+				y: a.y
+			}, {
+				x: b.x,
+				y: b.y
+			}, seriesNode, { color_index: colorIndex });
+		};
+		if (crossings.length === 2) stroke(0, 1);
+		if (crossings.length !== 4) continue;
+		const size = Math.max(...offsets.map(Math.abs));
+		const [a, b, c, d] = offsets.map((value) => value / size);
+		const determinant = a * c - b * d;
+		if (determinant > 0) {
+			stroke(0, 1);
+			stroke(2, 3);
+		} else if (determinant < 0) {
+			stroke(0, 3);
+			stroke(1, 2);
+		} else {
+			stroke(0, 2);
+			stroke(1, 3);
+		}
+	}
+}
+var levels, surfaceContourStrokesPerCell;
+var init_chart_surface_contours = __esmMin((() => {
+	init_chart_family_geometry();
+	levels = [
+		.25,
+		.5,
+		.75
+	];
+	surfaceContourStrokesPerCell = 2 * levels.length;
+}));
 // ../../web/preview/chart-surface-primitives.mjs
 function chartSurfacePrimitives(display, node) {
 	const plot = display.plots.find((p) => p.node === node);
@@ -32397,7 +32467,9 @@ function chartSurfacePrimitives(display, node) {
 		const points = new Map(s.points.map((p) => [p.index, p]));
 		return data.indices.map((i) => points.get(i)?.value ?? null);
 	});
-	const scale = createChartValueScale(matrix.flat().filter(Boolean).map((v) => v.number?.kind === "finite" ? v.number.value : NaN), data.valueAxis.scaling);
+	const contours = plot.kind === "surfaceChart" && settings.wireframe;
+	const sharedLevelEdges = contours ? /* @__PURE__ */ new Set() : null;
+	const scale = createChartValueScale(matrix.flat().filter(Boolean).map((v) => v.number?.kind === "finite" ? v.number.value : NaN), data.valueAxis.scaling, { includeZero: !contours });
 	if (scale.state !== "ready") return scale;
 	let camera = null;
 	if (plot.kind === "surface3DChart") {
@@ -32405,7 +32477,7 @@ function chartSurfacePrimitives(display, node) {
 		if (camera.state !== "ready") return camera;
 	}
 	const g = familyGeometry(plot.kind), cells = [];
-	g.disclosure = settings.wireframe ? "표면 wireframe 근사" : "표면 셀 밴드 초안";
+	g.disclosure = contours ? "표면 등고선 근사" : settings.wireframe ? "표면 wireframe 근사" : "표면 셀 밴드 초안";
 	for (let r = matrix.length - 2; r >= 0; r--) for (let c = 0; c < matrix[r].length - 1; c++) {
 		const addresses = [
 			[r, c],
@@ -32420,8 +32492,9 @@ function chartSurfacePrimitives(display, node) {
 			ordinal: matrix[i][j].ordinal,
 			value: matrix[i][j].number.value
 		}));
-		const points = samples.map((s) => {
-			const value = scale.project(s.value), x0 = s.column / (data.indices.length - 1), x = data.categoryReversed ? 1 - x0 : x0, z = s.row / (data.series.length - 1);
+		const values = samples.map((s) => scale.project(s.value));
+		const points = samples.map((s, i) => {
+			const value = values[i], x0 = s.column / (data.indices.length - 1), x = data.categoryReversed ? 1 - x0 : x0, z = s.row / (data.series.length - 1);
 			if (!Number.isFinite(value)) return {
 				x: NaN,
 				y: NaN
@@ -32437,9 +32510,10 @@ function chartSurfacePrimitives(display, node) {
 		if (points.some((p) => ![p.x, p.y].every(Number.isFinite))) return unavailable$10("InvalidChartCoordinate");
 		const series_node = data.series[r].node;
 		let magnitude = 0;
-		for (const s of samples) magnitude += Math.max(0, Math.min(1, scale.project(s.value))) / 4;
+		for (const value of values) magnitude += Math.max(0, Math.min(1, value)) / 4;
 		const color_index = Math.min(5, Math.floor(magnitude * 6));
-		if (settings.wireframe) for (let k = 0; k < 4; k++) addFamilyStroke(g, points[k], points[(k + 1) % 4], series_node);
+		if (sharedLevelEdges) addSurfaceContours(g, points, values, series_node, sharedLevelEdges);
+		else if (settings.wireframe) for (let k = 0; k < 4; k++) addFamilyStroke(g, points[k], points[(k + 1) % 4], series_node);
 		else if (!addFamilyPolygon(g, points, series_node, { color_index })) return unavailable$10("InvalidChartCoordinate");
 		cells.push({
 			row: r,
@@ -32456,9 +32530,9 @@ function chartSurfacePrimitives(display, node) {
 		wireframe: settings.wireframe,
 		warnings: [
 			...familyWarnings,
-			"PreviewSurfaceCellBands",
+			contours ? "PreviewSurfaceContours" : "PreviewSurfaceCellBands",
 			"PreviewSurfaceHolesOmitted",
-			...settings.wireframe ? ["PreviewSurfaceWireframeApproximation"] : [],
+			...settings.wireframe && !contours ? ["PreviewSurfaceWireframeApproximation"] : [],
 			...camera ? [
 				"PreviewRightAngleShear",
 				"PreviewNormalized3DDepth",
@@ -32469,6 +32543,7 @@ function chartSurfacePrimitives(display, node) {
 	};
 }
 var init_chart_surface_primitives = __esmMin((() => {
+	init_chart_surface_contours();
 	init_chart_cartesian_data();
 	init_chart_family_settings();
 	init_chart_family_3d();
@@ -33649,7 +33724,7 @@ function validChartFamily(g) {
 		"strokes",
 		"circles",
 		"sectors"
-	].every((k) => Array.isArray(g[k]) && g[k].length <= 65536) && validFamilyPolygons(g) && g.strokes.every((s) => Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint)) && g.circles.every((c) => finitePoint(c) && Number.isFinite(c.radius) && c.radius >= 0 && c.radius <= .27 && typeof c.sphere === "boolean") && g.sectors.every((s) => colorIndex(s.color_index) && s.color_index !== void 0 && unitPoint(s) && [
+	].every((k) => Array.isArray(g[k]) && g[k].length <= (k === "strokes" && g.kind === "surfaceChart" ? surfaceContourStrokesPerCell * 16384 : 65536)) && validFamilyPolygons(g) && g.strokes.every((s) => colorIndex(s.color_index) && Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint)) && g.circles.every((c) => finitePoint(c) && Number.isFinite(c.radius) && c.radius >= 0 && c.radius <= .27 && typeof c.sphere === "boolean") && g.sectors.every((s) => colorIndex(s.color_index) && s.color_index !== void 0 && unitPoint(s) && [
 		s.inner_radius,
 		s.outer_radius,
 		s.start_angle,
@@ -33686,7 +33761,7 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 			ctx.fill();
 		}
 		for (const stroke of g.strokes) {
-			ctx.strokeStyle = color(stroke.series_node);
+			ctx.strokeStyle = stroke.color_index === void 0 ? color(stroke.series_node) : indexColor(stroke.color_index);
 			ctx.beginPath();
 			ctx.moveTo(px(stroke.points[0]), py(stroke.points[0]));
 			ctx.lineTo(px(stroke.points[1]), py(stroke.points[1]));
@@ -33733,6 +33808,7 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 }
 var kinds$2, colorIndex, unitPoint;
 var init_chart_family_paint = __esmMin((() => {
+	init_chart_surface_contours();
 	init_chart_family_geometry();
 	kinds$2 = /* @__PURE__ */ new Set([
 		"areaChart",
@@ -34785,7 +34861,7 @@ function hwp5ChartCreateRadarStyle(profile) {
 	return radarStyles.get(profile) ?? null;
 }
 function isHwp5ChartCreateProfileVersion(version) {
-	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === 11 || version === 12 || version === 13 || version === 14 || version === 15 || version === 16;
+	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === 11 || version === 12 || version === 13 || version === 14 || version === 15 || version === 16 || version === 17;
 }
 function hwp5ChartCreateOfPieType(profile) {
 	if (profile === "spec24-registered-png-presentation-pie-of-pie-v1") return "pie";
@@ -34825,6 +34901,7 @@ function supportsHwp5ChartCreateProfile(version, profile) {
 	if (profile === "spec24-registered-png-presentation-horizontal-bar-v1") return version >= 3;
 	if (kind === "stockChart") return version >= 9;
 	if (profile === "spec24-registered-png-presentation-bubble-v1") return version >= 8;
+	if (profile === "spec24-registered-png-presentation-surface-wireframe-v1") return version >= 17;
 	if (kind === "surfaceChart" || kind === "surface3DChart") return version >= 16;
 	if (kind === "line3DChart" || kind === "area3DChart") return version >= 15;
 	if (kind === "ofPieChart") return version >= 14;
@@ -34838,7 +34915,7 @@ function supportsHwp5ChartCreateProfile(version, profile) {
 	if (profile === "spec24-registered-png-presentation-line-v1") return version !== 1;
 	return true;
 }
-var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_3D_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles, HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, radarStyles, HWP5_COLUMN_3D_CHART_CREATE_PROFILE, HWP5_BAR_3D_CHART_CREATE_PROFILE, HWP5_LINE_3D_CHART_CREATE_PROFILE, HWP5_AREA_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, surfaceProfiles;
+var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_3D_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles, HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, radarStyles, HWP5_COLUMN_3D_CHART_CREATE_PROFILE, HWP5_BAR_3D_CHART_CREATE_PROFILE, HWP5_LINE_3D_CHART_CREATE_PROFILE, HWP5_AREA_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE, surfaceProfiles;
 var init_hwp5_chart_create_profiles = __esmMin((() => {
 	HWP5_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-v1";
 	HWP5_LINE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-line-v1";
@@ -34877,7 +34954,12 @@ var init_hwp5_chart_create_profiles = __esmMin((() => {
 	HWP5_SURFACE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-surface-v1";
 	HWP5_SURFACE_3D_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-surface-3d-v1";
 	HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-surface-3d-wireframe-v1";
+	HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-surface-wireframe-v1";
 	surfaceProfiles = /* @__PURE__ */ new Map([
+		[HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE, Object.freeze({
+			kind: "surfaceChart",
+			wireframe: true
+		})],
 		[HWP5_SURFACE_CHART_CREATE_PROFILE, Object.freeze({
 			kind: "surfaceChart",
 			wireframe: false
