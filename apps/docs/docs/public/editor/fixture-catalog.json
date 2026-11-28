@@ -892,5 +892,11 @@
     "name": "hwp5-chart-create-3d-bar.hwp",
     "label": "[기능 예제] HWP5 3D 가로 막대 차트",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-pie-3d.hwp",
+    "name": "hwp5-chart-create-pie-3d.hwp",
+    "label": "[기능 예제] HWP5 3D 원형 차트",
+    "available": true
   }
 ]

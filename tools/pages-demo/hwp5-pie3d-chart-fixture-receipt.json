@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-pie3d-chart",
+  "baseCount": 149,
+  "targetCount": 150,
+  "baseManifestSHA256": "ce15c59b52d8276852f6e88c5345ff068a718765c54a9d8da556190cf6190e5a",
+  "basePolicySHA256": "00e44d7551db4749f853e4c564da0fe2702a8aa8347f7db9e528f940e1ffd3fc",
+  "baseCatalogSHA256": "d23d1deee96bf2c1f897f84e3f2ded498766ad030192016793a28fcbc5c316c3",
+  "targetPolicyPath": "tools/pages-demo/hwp5-pie3d-chart-fixture-policy.json",
+  "targetPolicySHA256": "636b94f89460f71de86df0411daccbfc69418992731698fd52025eb65dce4f5a",
+  "targetCatalogSHA256": "ab83a72d3a96ee24a8d39171bfc4c480b47f09d28ea15d817dc30e179e638bfc",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-pie-3d.hwp",
+        "name": "hwp5-chart-create-pie-3d.hwp",
+        "label": "[기능 예제] HWP5 3D 원형 차트",
+        "path": "fixtures/hwp5-chart-create-pie-3d.hwp",
+        "bytes": 13312,
+        "sha256": "783bddb8f0b2c18bc999659833c763608e335513a3e76ba4f68239c52e312c2a"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-pie-3d.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "b0b6364005a7328ea4cbc9d0b21fcc3bbc754a45886f14f92ed7fb00966e38c2"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "ca4f4737a4aca6dbc1387d9ec30a49fe65132c2601b296d655ad6a50ac94378c"
+  }
+}
