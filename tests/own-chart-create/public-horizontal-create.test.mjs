@@ -51,6 +51,7 @@ async function verifyCreate({
   const initialCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
   const filled = [],
     arcs = [],
+    ellipses = [],
     polygons = [];
   let vertices = 0;
   class ControlledCanvas {
@@ -74,6 +75,7 @@ async function verifyCreate({
                 if (vertices >= 2) polygons.push(vertices);
               };
             if (key === 'arc') return (...bounds) => arcs.push(bounds);
+            if (key === 'ellipse') return (...bounds) => ellipses.push(bounds);
             if (key === 'fillRect') return (...bounds) => filled.push(bounds);
             return () => {};
           },
@@ -135,7 +137,7 @@ async function verifyCreate({
     const outcome = await editor.dispatchCommand(core.CREATE_CHART_COMMAND, payload);
     assert.equal(outcome.status, 'committed-with-snapshot');
     assert.equal(state().nativeHistoryRevision, 1);
-    assertPaint({ filled, arcs, polygons });
+    assertPaint({ filled, arcs, ellipses, polygons });
     const edited = await save(true);
     await editor.undo();
     assert.deepEqual(await save(false), input);
@@ -671,3 +673,58 @@ for (const [variant, direction, values] of [
       },
     }));
 }
+
+test('public reader creates and edits an HWP5 3D pie chart', () =>
+  verifyCreate({
+    profile: 'spec24-registered-png-presentation-pie-3d-v1',
+    kind: 'pie3DChart',
+    values: [2, 0, 6],
+    assertPreview(preview) {
+      const camera = preview.view_3d;
+      assert.deepEqual(
+        [
+          camera.rotation_x.value,
+          camera.rotation_y.value,
+          camera.perspective.value,
+          camera.right_angle_axes.value,
+        ],
+        [30, 0, 30, false],
+      );
+      assert.equal(preview.plot_settings[0].first_slice_angle, null);
+      assert.deepEqual(preview.axes, []);
+    },
+    assertPaint({ ellipses }) {
+      assert(ellipses.length >= 2);
+      assert(ellipses.every(([, , rx, ry]) => rx > ry && ry > 0));
+    },
+    async verifyEdit({ editor, load, save }) {
+      const original = await save(false);
+      const api = core.createHwp5ChartDataEditor(editor);
+      const capture = await api.capture(api.targets()[0]);
+      const profile = 'spec24_standard_pie_3d_literals_v1';
+      assert.equal(capture.profile, profile);
+      await assert.rejects(
+        api.apply(capture, [
+          { value: { series: 0, category: 0, expected: '2', value: '0' } },
+          { value: { series: 0, category: 2, expected: '6', value: '0' } },
+        ]),
+        /EmptyPieMagnitude/,
+      );
+      assert.deepEqual(await save(false), original);
+      const result = await api.apply(capture, [
+        { value: { series: 0, category: 0, expected: '2', value: '3.5' } },
+        { category: { category: 2, expected: '다', value: '새 범주' } },
+      ]);
+      assert.equal(result.status, 'committed-with-snapshot');
+      const edited = await save(true);
+      await editor.undo();
+      assert.deepEqual(await save(false), original);
+      await editor.redo();
+      assert.deepEqual(await save(true), edited);
+      await load(edited);
+      const reopened = await api.capture(api.targets()[0]);
+      assert.equal(reopened.profile, profile);
+      assert.deepEqual(reopened.literals.categories, ['가', '나', '새 범주']);
+      assert.deepEqual(reopened.literals.series[0].values, ['3.5', '0', '6']);
+    },
+  }));
