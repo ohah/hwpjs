@@ -61,10 +61,11 @@ function validAuthoredPie3DCamera(view) {
 }
 
 // Strict own authored H5 profiles only; Native canonical proof remains edit authority.
-export function checkedHwp5PiePreviewData(data, kind = 'pieChart') {
+export function checkedHwp5PiePreviewData(data, kind = 'pieChart', ofPieType = null) {
   const plot = data.plots[0],
     settings = data.plot_settings[0];
   const threeDimensional = kind === 'pie3DChart';
+  const split = kind === 'ofPieChart';
   if (!Array.isArray(data.point_settings) || !Array.isArray(data.series_settings))
     throw Error('UnsupportedChartCreatePreviewKind');
   if (
@@ -82,13 +83,16 @@ export function checkedHwp5PiePreviewData(data, kind = 'pieChart') {
       'gap_width',
       'overlap',
       'scatter_style',
-      'of_pie_type',
       'second_pie_size',
-      'split_type',
       'split_position',
       'custom_split_node',
       'stock',
     ].some((key) => settings[key] !== null) ||
+    (split
+      ? settings.of_pie_type?.value !== ofPieType ||
+        settings.split_type?.value !== 'auto' ||
+        settings.family_unparsed_children !== false
+      : settings.of_pie_type !== null || settings.split_type !== null) ||
     settings.family_unparsed_children === true ||
     (kind === 'doughnutChart' &&
       (settings.family_unparsed_children !== false || settings.hole_size?.value !== 50)) ||
@@ -105,6 +109,7 @@ export function checkedHwp5PiePreviewData(data, kind = 'pieChart') {
   const points = data.bindings
     .filter((b) => b.role === 'value' && b.series_node === plot.series_nodes[0])
     .map((binding) => data.points[binding.point].value);
-  checkedHwp5PieValues(points);
+  if (split) checkedHwp5SplitPieValues(points);
+  else checkedHwp5PieValues(points);
   return data;
 }

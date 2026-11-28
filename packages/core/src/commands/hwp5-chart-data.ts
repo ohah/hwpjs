@@ -250,7 +250,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
       if (busy || !current(capture)) throw Error('StaleChartLiteralCapture');
       const changes = checkedHwp5LiteralEdits(edits, capture.profile, capture.literals);
       if (isHwp5CircularLiteralProfile(capture.profile))
-        checkedHwp5PieLiteralEdits(capture.literals, changes);
+        checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
       const leaseKey = captures.get(capture)!;
       captures.delete(capture);
       busy = true;

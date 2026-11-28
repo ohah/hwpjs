@@ -7,6 +7,7 @@ import {
   hwp5ChartCreateKind,
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
+  hwp5ChartCreateOfPieType,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
   HWP5_BAR_3D_CHART_CREATE_PROFILE,
 } from '../../js/hwp5-chart-create-profiles.mjs';
@@ -18,6 +19,7 @@ import {
   hwp5ChartLiteralKind,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartLiteralRadarStyle,
+  hwp5ChartLiteralOfPieType,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
 
 const fail = (name) => {
@@ -41,7 +43,7 @@ async function renderPreview(
   payloadScope,
   expectedKind,
   horizontalBar,
-  { scatterStyle, radarStyle },
+  { scatterStyle, radarStyle, ofPieType },
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
     fail('InvalidChartCreatePreview');
@@ -145,9 +147,10 @@ async function renderPreview(
   if (
     expectedKind === 'pieChart' ||
     expectedKind === 'pie3DChart' ||
+    expectedKind === 'ofPieChart' ||
     expectedKind === 'doughnutChart'
   )
-    checkedHwp5PiePreviewData(data, expectedKind);
+    checkedHwp5PiePreviewData(data, expectedKind, ofPieType);
   const primitives = chartPreviewPrimitives(data);
   if (primitives.state !== 'ready') fail(primitives.reason ?? 'ChartCreatePreviewUnavailable');
   if (expectedKind === 'bubbleChart' && primitives.missing_triples !== 0)
@@ -230,6 +233,7 @@ export function renderHwp5ChartCreatePreview(
     {
       scatterStyle: hwp5ChartCreateScatterStyle(profile),
       radarStyle: hwp5ChartCreateRadarStyle(profile),
+      ofPieType: hwp5ChartCreateOfPieType(profile),
     },
   );
 }
@@ -255,6 +259,7 @@ export function renderHwp5ChartLiteralEditPreview(
     {
       scatterStyle: hwp5ChartLiteralScatterStyle(profile),
       radarStyle: hwp5ChartLiteralRadarStyle(profile),
+      ofPieType: hwp5ChartLiteralOfPieType(profile),
     },
   );
 }

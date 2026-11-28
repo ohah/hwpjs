@@ -181,7 +181,7 @@ export function createHwp5ChartDataTool(options: {
         const circular = isHwp5CircularLiteralProfile(capture.profile);
         const validateDraft = (edits: readonly Hwp5ChartLiteralEdit[]) => {
           if (coordinate) checkedHwp5LiteralEdits(edits, capture.profile, capture.literals);
-          if (circular) checkedHwp5PieLiteralEdits(capture.literals, edits);
+          if (circular) checkedHwp5PieLiteralEdits(capture.literals, edits, capture.profile);
         };
         const update = () => {
           const live = ready();

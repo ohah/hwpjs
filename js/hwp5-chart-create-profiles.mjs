@@ -75,11 +75,24 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 10 ||
     version === 11 ||
     version === 12 ||
-    version === 13
+    version === 13 ||
+    version === 14
   );
 }
 
+export const HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-pie-of-pie-v1';
+export const HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-bar-of-pie-v1';
+
+export function hwp5ChartCreateOfPieType(profile) {
+  if (profile === HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE) return 'pie';
+  if (profile === HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE) return 'bar';
+  return null;
+}
+
 export function hwp5ChartCreateKind(profile) {
+  if (hwp5ChartCreateOfPieType(profile)) return 'ofPieChart';
   if (hwp5ChartCreateRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartCreateScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
@@ -115,6 +128,7 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
+  if (kind === 'ofPieChart') return version >= 14;
   if (kind === 'pie3DChart') return version >= 13;
   if (kind === 'bar3DChart') return version >= 12;
   if (kind === 'radarChart') return version >= 11;

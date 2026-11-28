@@ -7,6 +7,8 @@ export type Hwp5ChartCreateProfile =
   | 'spec24-registered-png-presentation-horizontal-bar-v1'
   | 'spec24-registered-png-presentation-pie-v1'
   | 'spec24-registered-png-presentation-pie-3d-v1'
+  | 'spec24-registered-png-presentation-pie-of-pie-v1'
+  | 'spec24-registered-png-presentation-bar-of-pie-v1'
   | 'spec24-registered-png-presentation-doughnut-v1'
   | 'spec24-registered-png-presentation-area-v1'
   | 'spec24-registered-png-presentation-scatter-v1'

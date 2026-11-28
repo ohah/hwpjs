@@ -5,4 +5,5 @@ import type {
 export function checkedHwp5PieLiteralEdits<T extends readonly Hwp5ChartLiteralEdit[]>(
   literals: Hwp5ChartLiterals,
   edits: T,
+  profile?: string,
 ): T;

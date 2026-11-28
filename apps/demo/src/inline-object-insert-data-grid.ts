@@ -273,7 +273,11 @@ function createTypedGrid(
   const stock = profile.kind === 'stockChart';
   const surface = kind === 'surfaceChart' || kind === 'surface3DChart';
   const hwp5Circular =
-    hwp5 && (kind === 'pieChart' || kind === 'pie3DChart' || kind === 'doughnutChart');
+    hwp5 &&
+    (kind === 'pieChart' ||
+      kind === 'pie3DChart' ||
+      kind === 'doughnutChart' ||
+      kind === 'ofPieChart');
   const single =
     hwp5Circular || kind === 'pieChart' || kind === 'pie3DChart' || kind === 'ofPieChart';
   const roles: readonly ChartStockRole[] = stock
@@ -360,7 +364,7 @@ function createTypedGrid(
     });
     return node;
   }
-  const minRows = surface || (hwp5 && kind === 'areaChart') ? 2 : 1,
+  const minRows = surface || (hwp5 && (kind === 'areaChart' || kind === 'ofPieChart')) ? 2 : 1,
     minColumns = stock ? roles.length : surface ? 2 : 1;
   const maxColumns = stock ? roles.length : single ? 1 : 64;
   const factor = bubble ? 3 : 2;

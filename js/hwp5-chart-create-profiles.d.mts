@@ -26,8 +26,11 @@ export const HWP5_BAR_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentati
 
 export function isHwp5ChartCreateProfileVersion(
   version: unknown,
-): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 export const HWP5_PIE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-pie-3d-v1';
+export const HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-pie-of-pie-v1';
+export const HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-bar-of-pie-v1';
+export function hwp5ChartCreateOfPieType(profile: unknown): 'pie' | 'bar' | null;
 export function hwp5ChartCreateKind(
   profile: unknown,
 ):
@@ -36,6 +39,7 @@ export function hwp5ChartCreateKind(
   | 'lineChart'
   | 'pieChart'
   | 'pie3DChart'
+  | 'ofPieChart'
   | 'doughnutChart'
   | 'areaChart'
   | 'scatterChart'
@@ -51,6 +55,8 @@ export function supportsHwp5ChartCreateProfile(
     | typeof HWP5_LINE_CHART_CREATE_PROFILE
     | typeof HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE
     | typeof HWP5_PIE_CHART_CREATE_PROFILE
+    | typeof HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE
+    | typeof HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE
     | typeof HWP5_PIE_3D_CHART_CREATE_PROFILE
     | typeof HWP5_DOUGHNUT_CHART_CREATE_PROFILE
     | typeof HWP5_AREA_CHART_CREATE_PROFILE

@@ -9,6 +9,9 @@ import {
   HWP5_COLUMN_3D_CHART_CREATE_PROFILE,
   HWP5_BAR_3D_CHART_CREATE_PROFILE,
   HWP5_PIE_CHART_CREATE_PROFILE,
+  hwp5ChartCreateOfPieType,
+  HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE,
+  HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE,
   HWP5_PIE_3D_CHART_CREATE_PROFILE,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
   HWP5_AREA_CHART_CREATE_PROFILE,
@@ -69,6 +72,8 @@ export function createInlineObjectInsertDialog(
     [HWP5_COLUMN_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (세로)'],
     [HWP5_BAR_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (가로)'],
     [HWP5_PIE_CHART_CREATE_PROFILE, '기본 원형 차트'],
+    [HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE, '분할 원형 차트 (보조 원형)'],
+    [HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE, '분할 원형 차트 (보조 막대)'],
     [HWP5_PIE_3D_CHART_CREATE_PROFILE, '3D 원형 차트'],
     [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
     [HWP5_AREA_CHART_CREATE_PROFILE, '기본 영역 차트'],
@@ -200,6 +205,8 @@ export function createInlineObjectInsertDialog(
     const profile = selectedHwp5Profile();
     if (!profile) return undefined;
     const kind = hwp5ChartCreateKind(profile);
+    const of_pie_type = hwp5ChartCreateOfPieType(profile);
+    if (of_pie_type) return { kind: 'ofPieChart', of_pie_type } as const;
     if (kind === 'stockChart')
       return {
         kind,

@@ -1,4 +1,4 @@
-import { checkedHwp5PieValues } from './hwp5-chart-pie-create.mjs';
+import { checkedHwp5PieValues, checkedHwp5SplitPieValues } from './hwp5-chart-pie-create.mjs';
 import { HWP5_CHART_CREATE_ABI } from './abi-schema.mjs';
 import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
 import { checkedChartCreateOptions, chartCreateWireData } from './hwpx-inline-object-insert.mjs';
@@ -7,6 +7,7 @@ import { renderHwp5ChartCreatePreview } from '../web/preview/hwp5-chart-create-p
 
 import {
   hwp5ChartCreateKind,
+  hwp5ChartCreateOfPieType,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
   HWP5_COLUMN_3D_CHART_CREATE_PROFILE,
   HWP5_BAR_3D_CHART_CREATE_PROFILE,
@@ -42,6 +43,8 @@ const structuredChartProfiles = Object.freeze({
   }),
 });
 function structuredChartProfile(profile) {
+  const of_pie_type = hwp5ChartCreateOfPieType(profile);
+  if (of_pie_type) return { kind: 'ofPieChart', of_pie_type };
   const radar_style = hwp5ChartCreateRadarStyle(profile);
   if (radar_style) return { kind: 'radarChart', radar_style };
   const scatter_style = hwp5ChartCreateScatterStyle(profile);
@@ -65,7 +68,11 @@ export function checkedHwp5ChartCreateOptions(input) {
   const kind = hwp5ChartCreateKind(p.profile);
   const chart = structuredChartProfile(p.profile);
   const xyChart = kind === 'scatterChart' || kind === 'bubbleChart';
-  const circular = kind === 'pieChart' || kind === 'pie3DChart' || kind === 'doughnutChart';
+  const circular =
+    kind === 'pieChart' ||
+    kind === 'pie3DChart' ||
+    kind === 'doughnutChart' ||
+    kind === 'ofPieChart';
   const standard = kind === 'lineChart' || kind === 'areaChart';
   const values = checkedChartCreateOptions({
     width: p.width,
@@ -88,7 +95,8 @@ export function checkedHwp5ChartCreateOptions(input) {
     throw Error('InvalidChartRadarCategoryCount');
   if (circular) {
     if (values.series.length !== 1) throw Error('InvalidChartCreateShape');
-    checkedHwp5PieValues(values.series[0].values);
+    if (kind === 'ofPieChart') checkedHwp5SplitPieValues(values.series[0].values);
+    else checkedHwp5PieValues(values.series[0].values);
   }
   if (kind === 'lineChart' && values.categories.length < 2)
     throw Error('InvalidChartLineCategoryCount');

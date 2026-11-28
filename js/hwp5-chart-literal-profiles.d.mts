@@ -5,6 +5,8 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_standard_line_literals_v1'
   | 'spec24_clustered_horizontal_bar_literals_v1'
   | 'spec24_standard_pie_literals_v1'
+  | 'spec24_pie_of_pie_literals_v1'
+  | 'spec24_bar_of_pie_literals_v1'
   | 'spec24_standard_pie_3d_literals_v1'
   | 'spec24_standard_doughnut_literals_v1'
   | 'spec24_standard_area_literals_v1'
@@ -51,6 +53,9 @@ export const HWP5_CHART_LITERAL_BAR_3D_PROFILE: 'spec24_clustered_bar_3d_literal
 export function isHwp5CoordinateLiteralProfile(profile: unknown): boolean;
 export function isHwp5CircularLiteralProfile(profile: unknown): boolean;
 export const HWP5_CHART_LITERAL_PIE_3D_PROFILE: 'spec24_standard_pie_3d_literals_v1';
+export const HWP5_CHART_LITERAL_PIE_OF_PIE_PROFILE: 'spec24_pie_of_pie_literals_v1';
+export const HWP5_CHART_LITERAL_BAR_OF_PIE_PROFILE: 'spec24_bar_of_pie_literals_v1';
+export function hwp5ChartLiteralOfPieType(profile: unknown): 'pie' | 'bar' | null;
 export function hwp5ChartLiteralKind(
   profile: unknown,
 ):
@@ -59,6 +64,7 @@ export function hwp5ChartLiteralKind(
   | 'lineChart'
   | 'pieChart'
   | 'pie3DChart'
+  | 'ofPieChart'
   | 'doughnutChart'
   | 'areaChart'
   | 'scatterChart'

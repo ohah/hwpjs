@@ -225,7 +225,7 @@ export function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32
       if (!own || !current(capture)) throw Error('StaleChartLiteralCapture');
       const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals);
       if (isHwp5CircularLiteralProfile(own.witness.profile))
-        checkedHwp5PieLiteralEdits(capture.literals, changes);
+        checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
       if (!changes.length) return { application: 'unapplied', nativeCode: 2, changed: false };
       const request = { schemaVersion: 1, witness: own.witness, edits: changes };
       const wire = memory.withBytes(jsonBytes(request), (ptr, len) =>
