@@ -36,3 +36,5 @@ Port는 ready HWPX 상태에서 유일한 chart target·현재 OLE owner·U+FFFC
 ## 검증 범위
 
 집중 Node 테스트는 Native 질의 계약, 불변 source, 잘못된 소유권/응답 거부, 중복/late read, state/token 변경, destroy 재진입, readonly 표시, unit/title SSOT, 동적 availability, 닫힘 후 정확한 target 전달을 검사합니다. 실제 Native/WASM, 브라우저 dialog/focus, Main 연결, 저장 또는 배포를 검증한 결과는 아닙니다.
+
+선택한 차트는 같은 개체 위의 우클릭이나 키보드 문맥 메뉴에서 개체 속성과 기존 차트 데이터 편집을 열 수 있다. 선택한 도형에도 개체 속성이 표시된다. 메뉴가 포커스를 받는 동안 현재 개체를 유지하며, 실행 직전에 기존 문서 토큰과 대상을 다시 확인한다.
