@@ -322,3 +322,27 @@ test('H5 scatter line and curve choices require the new capability and two point
   assert.deepEqual(f.outputs[0].series[0].x_values, [17, -2]);
   f.view.destroy();
 });
+
+test('H5 radar choices are capability-gated and require three labelled categories', () => {
+  const profile = 'spec24-registered-png-presentation-radar-filled-v1';
+  const old = dialog(10);
+  assert(!old.nodes((node) => node.tagName === 'OPTION').some((node) => node.value === profile));
+  old.view.destroy();
+  const f = dialog(11);
+  f.select('HWP5 차트 생성 방식', profile);
+  f.fill();
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  submit();
+  assert.equal(f.outputs.length, 0);
+  for (const n of [2, 3]) {
+    fire(f.button('범주 행 추가'), 'click');
+    f.edit(`범주 ${n}`, `항목 ${n}`);
+    f.edit(`범주 ${n}, 계열 1 값`, String(n));
+  }
+  submit();
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, profile);
+  assert.deepEqual(f.outputs[0].categories.slice(1), ['항목 2', '항목 3']);
+  assert.deepEqual(f.outputs[0].series[0].values, [5, 2, 3]);
+  f.view.destroy();
+});
