@@ -5,6 +5,7 @@ import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
+import { supportsHwp5ChartCreateProfile } from '../../js/hwp5-chart-create-profiles.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
 
 // Controlled encoder for the public SDK transport test. Browser tests use
@@ -78,7 +79,7 @@ async function verifyCreate({ profile, values, kind, assertPreview, assertPaint 
     const save = async (allowStaleLayout) => (await editor.save({ allowStaleLayout })).bytes;
     await load(input);
     const first = state().content.paragraphs[0];
-    assert.equal(state().content.hwp5ChartCreateProfileVersion, 4);
+    assert(supportsHwp5ChartCreateProfile(state().content.hwp5ChartCreateProfileVersion, profile));
     assert.equal(state().content.chartCreationAvailable, true);
     await editor.setSelection(
       core.createParagraphSelection(state(), {

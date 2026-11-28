@@ -29,18 +29,22 @@ export function checkedHwp5ChartCreateOptions(input) {
     'preview',
   ]);
   const kind = hwp5ChartCreateKind(p.profile);
+  const circular = kind === 'pieChart' || kind === 'doughnutChart';
   const values = checkedChartCreateOptions({
     width: p.width,
     height: p.height,
     categories: p.categories,
     series: p.series,
     ...(kind === 'lineChart' ? { chart: { kind, grouping: 'standard' } } : {}),
-    ...(kind === 'pieChart' ? { chart: { kind } } : {}),
+    ...(circular ? { chart: { kind } } : {}),
     ...(p.profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE
       ? { chart: { kind, bar_direction: 'bar', grouping: 'clustered' } }
       : {}),
   });
-  if (kind === 'pieChart') checkedHwp5PieValues(values.series[0].values);
+  if (circular) {
+    if (values.series.length !== 1) throw Error('InvalidChartCreateShape');
+    checkedHwp5PieValues(values.series[0].values);
+  }
   if (kind === 'lineChart' && values.categories.length < 2)
     throw Error('InvalidChartLineCategoryCount');
   const preview = inlineInsertRecord(p.preview, ['width', 'height']);

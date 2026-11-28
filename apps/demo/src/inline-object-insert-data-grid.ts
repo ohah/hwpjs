@@ -23,7 +23,7 @@ interface Grid {
 export function createInlineObjectInsertDataGrid(
   host: HTMLElement,
   onEdit: () => void,
-  { strictPieInput = false }: { strictPieInput?: boolean } = {},
+  { strictCircularInput = false }: { strictCircularInput?: boolean } = {},
 ) {
   const drafts = new Map<string, { host: HTMLElement; grid: Grid }>();
   let active: Grid,
@@ -37,7 +37,7 @@ export function createInlineObjectInsertDataGrid(
       draft = {
         host: container,
         grid: profile
-          ? createTypedGrid(container, onEdit, profile, strictPieInput)
+          ? createTypedGrid(container, onEdit, profile, strictCircularInput)
           : createLegacyGrid(container, onEdit),
       };
       drafts.set(key, draft);
@@ -264,7 +264,7 @@ function createTypedGrid(
   host: HTMLElement,
   onEdit: () => void,
   profile: ChartCreateProfile,
-  strictPieInput: boolean,
+  strictCircularInput: boolean,
 ): Grid {
   const doc = host.ownerDocument;
   const kind = profile.kind;
@@ -272,7 +272,9 @@ function createTypedGrid(
     bubble = kind === 'bubbleChart';
   const stock = profile.kind === 'stockChart';
   const surface = kind === 'surfaceChart' || kind === 'surface3DChart';
-  const single = kind === 'pieChart' || kind === 'pie3DChart' || kind === 'ofPieChart';
+  const hwp5Circular = strictCircularInput && (kind === 'pieChart' || kind === 'doughnutChart');
+  const single =
+    hwp5Circular || kind === 'pieChart' || kind === 'pie3DChart' || kind === 'ofPieChart';
   const roles: readonly ChartStockRole[] = stock
     ? profile.stock_layout === 'openHighLowClose'
       ? ['open', 'high', 'low', 'close']
@@ -546,7 +548,7 @@ function createTypedGrid(
             numeric(
               fields.y,
               `${r}번째 ${xy ? '점' : '범주'}의 ${c}번째 계열 ${xy ? 'Y' : '값'}`,
-              strictPieInput && kind === 'pieChart',
+              hwp5Circular,
             ),
           );
           if (fields.size)

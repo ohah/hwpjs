@@ -4,6 +4,7 @@ import { Document, all, fire } from './fake-dom.mjs';
 import { createInlineObjectInsertDialog } from '../src/inline-object-insert-dialog.ts';
 import {
   HWP5_PIE_CHART_CREATE_PROFILE as pie,
+  HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnut,
   HWP5_CHART_CREATE_PROFILE as bar,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE as horizontal,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
@@ -140,5 +141,34 @@ test('H5 pie actual grid refuses lexical negative and nonzero underflow before n
     assert.equal(f.outputs.length, 0);
     assert.equal(numeric.getAttribute('aria-invalid'), 'true');
   }
+  f.view.destroy();
+});
+
+test('H5 doughnut picker appears at capability five with one series and strict circular input', () => {
+  const old = dialog(4);
+  assert(!old.nodes((n) => n.tagName === 'OPTION').some((n) => n.value === doughnut));
+  old.view.destroy();
+
+  const f = dialog(5);
+  const choices = f.nodes((n) => n.tagName === 'OPTION').map((n) => n.value);
+  assert(choices.includes(pie) && choices.includes(doughnut));
+  f.select('HWP5 차트 생성 방식', doughnut);
+  assert.equal(f.nodes((n) => n.textContent === '계열 열 추가')[0].disabled, true);
+  f.fill();
+  const form = f.nodes((n) => n.tagName === 'FORM')[0];
+  const amount = f.nodes(
+    (n) => n.tagName === 'INPUT' && (n.getAttribute('aria-label') ?? '').endsWith('계열 1 값'),
+  )[0];
+  amount.value = '-1e-400';
+  fire(form, 'submit');
+  assert.equal(amount.getAttribute('aria-invalid'), 'true');
+  assert.equal(f.outputs.length, 0);
+  amount.value = '10';
+  fire(amount, 'input');
+  fire(form, 'submit');
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, doughnut);
+  assert.equal(f.outputs[0].series.length, 1);
+  assert(!Object.hasOwn(f.outputs[0], 'chart'));
   f.view.destroy();
 });

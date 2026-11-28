@@ -88,7 +88,8 @@ async function renderPreview(
     )
       fail('UnsupportedChartLiteralEditProfile');
   }
-  if (expectedKind === 'pieChart') checkedHwp5PiePreviewData(data);
+  if (expectedKind === 'pieChart' || expectedKind === 'doughnutChart')
+    checkedHwp5PiePreviewData(data, expectedKind);
   const primitives = chartPreviewPrimitives(data);
   if (primitives.state !== 'ready') fail(primitives.reason ?? 'ChartCreatePreviewUnavailable');
   const canvas = createCanvas(width, height);

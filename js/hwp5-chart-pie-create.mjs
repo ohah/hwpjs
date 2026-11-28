@@ -1,7 +1,7 @@
 import { parseChartDecimal } from './chart-create-decimal.mjs';
 import { chartCircularIntervals } from '../web/preview/chart-circular-intervals.mjs';
 
-// Own preview normalization is shared; no alternate pie painter or hidden scaling.
+// Pie and doughnut creation share the circular amount rules.
 export function checkedHwp5PieValues(values) {
   if (!Array.isArray(values) || values.length === 0) throw Error('EmptyPieMagnitude');
   const numbers = values.map((value) => {
@@ -19,14 +19,14 @@ export function checkedHwp5PieValues(values) {
 }
 
 // Strict own authored H5 profiles only; Native canonical proof remains edit authority.
-export function checkedHwp5PiePreviewData(data) {
+export function checkedHwp5PiePreviewData(data, kind = 'pieChart') {
   const plot = data.plots[0],
     settings = data.plot_settings[0];
   if (!Array.isArray(data.point_settings) || !Array.isArray(data.series_settings))
     throw Error('UnsupportedChartCreatePreviewKind');
   if (
     data.plots.length !== 1 ||
-    plot.kind !== 'pieChart' ||
+    plot.kind !== kind ||
     plot.series_nodes.length !== 1 ||
     data.axes.length !== 0 ||
     data.axis_links.length !== 0 ||
@@ -47,6 +47,8 @@ export function checkedHwp5PiePreviewData(data) {
       'stock',
     ].some((key) => settings[key] !== null) ||
     settings.family_unparsed_children === true ||
+    (kind === 'doughnutChart' &&
+      (settings.family_unparsed_children !== false || settings.hole_size?.value !== 50)) ||
     settings.vary_colors?.value !== true ||
     settings.first_slice_angle?.value !== 0 ||
     data.point_settings.length !== 0 ||

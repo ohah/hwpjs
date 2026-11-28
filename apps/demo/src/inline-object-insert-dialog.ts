@@ -7,6 +7,8 @@ import {
   HWP5_LINE_CHART_CREATE_PROFILE,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
   HWP5_PIE_CHART_CREATE_PROFILE,
+  HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
+  hwp5ChartCreateKind,
   supportsHwp5ChartCreateProfile,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
 import { hwp5ChartRasterSize } from './hwp5-chart-raster-size.mjs';
@@ -48,6 +50,7 @@ export function createInlineObjectInsertDialog(
     [HWP5_LINE_CHART_CREATE_PROFILE, '기본 선 차트'],
     [HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, '가로 묶은 막대 차트'],
     [HWP5_PIE_CHART_CREATE_PROFILE, '기본 원형 차트'],
+    [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
   ] as const;
   const availableHwp5Profiles = hwp5Profiles.filter(([profile]) =>
     supportsHwp5ChartCreateProfile(callbacks.chartCreateProfileVersion, profile),
@@ -147,7 +150,7 @@ export function createInlineObjectInsertDialog(
       () => {
         if (!busy && !unavailable) status.textContent = '';
       },
-      { strictPieInput: hwp5Chart },
+      { strictCircularInput: hwp5Chart },
     );
   } else {
     field(
@@ -161,6 +164,13 @@ export function createInlineObjectInsertDialog(
   }
   const selectedHwp5Profile = () =>
     availableHwp5Profiles.find(([profile]) => profile === profileChoice?.value)?.[0];
+  const hwp5CircularGridProfile = () => {
+    const profile = selectedHwp5Profile();
+    if (!profile) return undefined;
+    const kind = hwp5ChartCreateKind(profile);
+    if (kind === 'pieChart' || kind === 'doughnutChart') return { kind } as const;
+    return undefined;
+  };
   const size = section('크기');
   size.className = 'inline-object-insert-size';
   const sizeDraft = createCellSizeUnitDraft({
@@ -261,10 +271,7 @@ export function createInlineObjectInsertDialog(
     const size = { width: dimension('width'), height: dimension('height') };
     let options: EquationInsertOptions | ChartCreateOptions | Hwp5ChartCreateOptions;
     if (chart) {
-      const profile =
-        hwp5Chart && selectedHwp5Profile() === HWP5_PIE_CHART_CREATE_PROFILE
-          ? { kind: 'pieChart' as const }
-          : chartTypes?.read();
+      const profile = hwp5Chart ? hwp5CircularGridProfile() : chartTypes?.read();
       const data = grid!.collect();
       try {
         options = checkedChartCreateOptions({
@@ -369,9 +376,7 @@ export function createInlineObjectInsertDialog(
     actions.append(previewButton);
   }
   profileChoice?.addEventListener('change', () => {
-    grid?.setProfile(
-      selectedHwp5Profile() === HWP5_PIE_CHART_CREATE_PROFILE ? { kind: 'pieChart' } : undefined,
-    );
+    grid?.setProfile(hwp5CircularGridProfile());
     clearPreview();
     callbacks.onDraftChange?.();
     updateEnabled();

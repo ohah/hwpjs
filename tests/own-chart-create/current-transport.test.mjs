@@ -6,11 +6,13 @@ import {
   HWP5_CHART_CREATE_PROFILE as profile,
   checkedHwp5ChartCreateOptions,
 } from '../../js/hwp5-chart-create.mjs';
-import { model, context } from '../hwpx/chart-family-model.mjs';
+import { chartFamilyFieldNames } from '../../js/chart-family-display-settings.mjs';
+import { model, proposed, context } from '../hwpx/chart-family-model.mjs';
 import {
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE as horizontalProfile,
   HWP5_LINE_CHART_CREATE_PROFILE as lineProfile,
   HWP5_PIE_CHART_CREATE_PROFILE as pieProfile,
+  HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnutProfile,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
@@ -74,7 +76,14 @@ function harness({
     node: 5,
     value: previewKind === 'barChart' ? 'clustered' : 'standard',
   };
-  if (previewKind === 'pieChart') {
+  if (previewKind === 'doughnutChart') {
+    Object.assign(
+      display.plot_settings[0],
+      Object.fromEntries(chartFamilyFieldNames.map((name) => [name, null])),
+    );
+    proposed(display);
+  }
+  if (previewKind === 'pieChart' || previewKind === 'doughnutChart') {
     display.axes = [];
     display.axis_links = [];
     display.plot_settings[0].axis_references = [];
@@ -168,6 +177,7 @@ function harness({
     request: () => ({ reference, start: 0, ...options(), profile: authoringProfile }),
     renderer,
     record,
+    display,
     allocated,
     calls: () => calls,
     canvases: () => canvases,
@@ -213,7 +223,7 @@ test('older ABI, wrong arity and wrong profile never advertise or execute creati
       h.wasm.hwp5_edit_create_chart_current = () => 1;
     },
     (h) => {
-      h.wasm.hwp5_edit_chart_create_profile_version = () => 5;
+      h.wasm.hwp5_edit_chart_create_profile_version = () => 6;
     },
   ]) {
     const h = harness();
@@ -391,7 +401,7 @@ test('line input uses the typed cache budget without narrowing the legacy bar bu
 });
 
 test('new horizontal profile paints and commits only the matching native chart', async () => {
-  for (const version of [3, 4]) {
+  for (const version of [3, 4, 5]) {
     const good = harness({ version, authoringProfile: horizontalProfile, direction: 'bar' });
     assert.equal(good.api.chartCreateProfileVersion(), version);
     assert.equal(
@@ -406,7 +416,7 @@ test('new horizontal profile paints and commits only the matching native chart',
     [1, 'bar', /UnsupportedChartCreateProfile/],
     [2, 'bar', /UnsupportedChartCreateProfile/],
     [3, 'col', /UnsupportedChartCreatePreviewDirection/],
-    [5, 'bar', /InlineObjectInsertionUnavailable/],
+    [6, 'bar', /InlineObjectInsertionUnavailable/],
   ]) {
     const wrong = harness({ version, authoringProfile: horizontalProfile, direction });
     await assert.rejects(wrong.api.createChart(wrong.request(), wrong.renderer), reason);
@@ -434,4 +444,73 @@ test('pie capability4 facade uses shared painter and retains existing atomic PNG
     assert.equal(old.canvases(), 0);
     assert.equal(old.allocated.size, 0);
   }
+});
+
+test('doughnut requires capability 5 and paints three sectors with a 50% hole', async () => {
+  const settings = { authoringProfile: doughnutProfile, previewKind: 'doughnutChart' };
+  const old = harness({ ...settings, version: 4 });
+  await assert.rejects(
+    old.api.createChart(old.request(), old.renderer),
+    /UnsupportedChartCreateProfile/,
+  );
+  assert.equal(old.canvases(), 0);
+  assert.equal(old.calls(), 0);
+
+  const h = harness({ ...settings, version: 5 });
+  assert.equal((await h.api.createChart(h.request(), h.renderer)).application, 'applied');
+  assert.equal(h.calls(), 1);
+  assert.equal(h.allocated.size, 0);
+  const arcs = h.record.calls.filter(([name]) => name === 'arc');
+  assert.equal(arcs.length, 6);
+  for (let i = 0; i < arcs.length; i += 2) {
+    assert.equal(arcs[i + 1][3], arcs[i][3] / 2);
+    assert.equal(arcs[i + 1][6], true);
+  }
+});
+
+test('doughnut creation rejects nondefault Native circular projection before painting', async () => {
+  for (const update of [
+    { first_slice_angle: null },
+    { first_slice_angle: { node: 5, value: 15 } },
+    { hole_size: null },
+    { hole_size: { node: 820, value: 51 } },
+    { family_unparsed_children: true },
+  ]) {
+    const h = harness({
+      version: 5,
+      authoringProfile: doughnutProfile,
+      previewKind: 'doughnutChart',
+    });
+    Object.assign(h.display.plot_settings[0], update);
+    await assert.rejects(
+      h.api.createChart(h.request(), h.renderer),
+      /UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(h.canvases(), 0);
+    assert.equal(h.calls(), 0);
+    assert.equal(h.allocated.size, 0);
+  }
+});
+
+test('HWP5 doughnut accepts one series and uses the pie amount admission', () => {
+  const input = { ...options(), profile: doughnutProfile };
+  assert.deepEqual(checkedHwp5ChartCreateOptions(input), input);
+  assert.throws(
+    () => checkedHwp5ChartCreateOptions({ ...input, series: [...input.series, ...input.series] }),
+    /InvalidChartCreateShape/,
+  );
+  for (const values of [
+    [0, 0, 0],
+    [1, -1, 1],
+    [1, Number.MIN_VALUE, 1],
+  ]) {
+    const series = [{ name: 'Series', values }];
+    const pie = () => checkedHwp5ChartCreateOptions({ ...input, profile: pieProfile, series });
+    const doughnut = () => checkedHwp5ChartCreateOptions({ ...input, series });
+    assert.throws(pie, (error) => {
+      assert.throws(doughnut, { message: error.message });
+      return true;
+    });
+  }
+  assert.throws(() => checkedHwp5ChartCreateOptions({ ...input, holeSize: 50 }));
 });
