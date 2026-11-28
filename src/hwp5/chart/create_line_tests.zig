@@ -93,6 +93,22 @@ const Fixture = struct {
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
     const typed = profile.chartProfile(kind).?;
+    if (typed.kind == .line3DChart or typed.kind == .area3DChart) {
+        for ([_][]const u8{
+            if (typed.kind == .line3DChart) "<c:line3DChart>" else "<c:area3DChart>",
+            "<c:grouping val=\"standard\"/>",
+            "<c:gapDepth val=\"150\"/>",
+            "<c:view3D><c:rotX val=\"15\"/><c:hPercent val=\"100\"/><c:rotY val=\"20\"/><c:depthPercent val=\"100\"/><c:rAngAx val=\"1\"/></c:view3D>",
+            "<c:catAx>",
+            "<c:valAx>",
+            "<c:serAx>",
+        }) |token| try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        for ([_][]const u8{ "<c:axId val=\"1\"/>", "<c:axId val=\"2\"/>", "<c:axId val=\"3\"/>" }) |token|
+            try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, token));
+        for ([_][]const u8{ "<c:shape", "<c:barDir", "<c:marker", "<c:smooth" }) |token|
+            try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, token));
+        return;
+    }
     if (typed.kind == .bar3DChart) {
         const horizontal = typed.bar_direction == .bar;
         for ([_][]const u8{
@@ -195,6 +211,14 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     const chart = try ole.findExact("/OOXMLChartContents") orelse return error.MissingChartXML;
     const xml = ole.entries[chart].content;
     try checkXML(xml, kind);
+    // SHA-256 of the 2D fixture XML on a567281d7.
+    if (kind == line or kind == area) {
+        const expected = if (kind == line)
+            "bd22e3c514c96e433e4d3c16778ba2bba3f1dd0e0133c388d95aac28e227cea8"
+        else
+            "a64eb2e16bbae7a80bdcbe0793371583683614936b0e4fc7092a13ef9b4b9c30";
+        try std.testing.expectEqualStrings(expected, &std.fmt.bytesToHex(digest(xml), .lower));
+    }
     try std.testing.expectEqualSlices(u8, &expected_hash, &digest(xml));
     try std.testing.expectEqual(@as(?usize, null), try ole.findExact("/Contents"));
     const presentation = try ole.findExact("/\x02OlePres000") orelse return error.MissingChartPresentation;
@@ -377,7 +401,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 14), profile.version);
+    try std.testing.expectEqual(@as(u32, 15), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -508,6 +532,20 @@ test "H5 line chart probe creates clustered 3D columns and bars including all-ze
         try std.testing.expectEqual(@as(usize, 3), axes.len);
         try std.testing.expectEqualStrings(if (direction == .bar) "l" else "b", axes[0].object.get("position").?.object.get("value").?.string);
         try std.testing.expectEqualStrings(if (direction == .bar) "b" else "l", axes[1].object.get("position").?.object.get("value").?.string);
+        try checkRoundTripWithData(kind, zeros);
+        try checkRoundTrip(kind);
+    }
+}
+
+test "H5 line chart standard 3D line and area require two categories and preserve signed and zero charts" {
+    const short: ChartData = .{ .categories = &.{"One"}, .series = &.{.{ .name = "Only", .values = &.{"1"} }} };
+    const zeros: ChartData = .{ .categories = &.{ "One", "Two" }, .series = &.{.{ .name = "Only", .values = &.{ "-0", "0" } }} };
+    for ([_]profile.Profile{ .spec24_registered_png_presentation_line_3d_v1, .spec24_registered_png_presentation_area_3d_v1 }, [_][]const u8{
+        "spec24-registered-png-presentation-line-3d-v1",
+        "spec24-registered-png-presentation-area-3d-v1",
+    }) |kind, name| {
+        try std.testing.expectEqual(kind, try profile.decode(name));
+        try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(short, kind));
         try checkRoundTripWithData(kind, zeros);
         try checkRoundTrip(kind);
     }

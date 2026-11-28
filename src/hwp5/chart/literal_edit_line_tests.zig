@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 14), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 15), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -603,5 +603,73 @@ test "H5 chart literal edit clustered 3D rejects noncanonical shape camera and g
         const altered = try replaceOnce(xml, pair[0], pair[1]);
         defer a.free(altered);
         try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, altered, digest(altered), &.{}, 1048576));
+    }
+}
+
+test "H5 chart literal edit standard 3D line and area preserve category value and exact history" {
+    const line_3d: profile.Profile = .spec24_standard_line_3d_literals_v1;
+    const area_3d: profile.Profile = .spec24_standard_area_3d_literals_v1;
+    const payload: ChartData = .{
+        .categories = &.{ "One", "Two" },
+        .series = &.{
+            .{ .name = "Mixed", .values = &.{ "-3.5", "9" } },
+            .{ .name = "Zeros", .values = &.{ "0", "-0" } },
+        },
+    };
+    const edits: []const types.Edit = &.{
+        .{ .category = .{ .category = 0, .expected = "One", .value = "새 & 범주" } },
+        .{ .value = .{ .series = 0, .category = 0, .expected = "-3.5", .value = "-0" } },
+        .{ .value = .{ .series = 0, .category = 1, .expected = "9", .value = "-7.25" } },
+    };
+    for ([_]profile.Profile{ line_3d, area_3d }) |kind| {
+        const s = try fixtureWithData(kind, payload);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        const before = try saved(s);
+        defer a.free(before);
+        var base = try lease(s);
+        defer base.deinit(a);
+        try std.testing.expectEqual(kind, base.context.patch.profile);
+        var wrong = plan(&base, edits);
+        wrong.profile = if (kind == line_3d) area_3d else line_3d;
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+
+        const xml = base.context.patch.xml;
+        const pairs = [_][2][]const u8{
+            .{ "<c:rotX val=\"15\"/>", "<c:rotX val=\"30\"/>" },
+            .{ "<c:gapDepth val=\"150\"/>", "<c:gapDepth val=\"200\"/>" },
+            .{ "<c:grouping val=\"standard\"/>", "<c:grouping val=\"stacked\"/>" },
+            .{ "<c:crossAx val=\"2\"/>", "<c:crossAx val=\"3\"/>" },
+        };
+        for (pairs) |pair| {
+            const altered = try replaceOnce(xml, pair[0], pair[1]);
+            defer a.free(altered);
+            try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, altered, digest(altered), &.{}, 1048576));
+        }
+
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = try request(s, plan(&base, edits)) }}));
+        const after = try saved(s);
+        defer a.free(after);
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        try std.testing.expectEqual(kind, reopened.context.patch.profile);
+        const result = reopened.context.patch.data.data;
+        try std.testing.expectEqualStrings("새 & 범주", result.categories[0]);
+        try std.testing.expectEqualStrings("-0", result.series[0].values[0]);
+        try std.testing.expectEqualStrings("-7.25", result.series[0].values[1]);
+        try std.testing.expectEqualDeep(payload.series[1], result.series[1]);
+        try std.testing.expectEqualDeep(base.target.owner.geometry, reopened.target.owner.geometry);
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
     }
 }

@@ -73,7 +73,9 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
                 .bar => if (kind == .bar3DChart) .spec24_clustered_bar_3d_literals_v1 else .spec24_clustered_horizontal_bar_literals_v1,
             };
         },
+        .line3DChart => .spec24_standard_line_3d_literals_v1,
         .lineChart => .spec24_standard_line_literals_v1,
+        .area3DChart => .spec24_standard_area_3d_literals_v1,
         .areaChart => .spec24_standard_area_literals_v1,
         .scatterChart => blk: {
             if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
