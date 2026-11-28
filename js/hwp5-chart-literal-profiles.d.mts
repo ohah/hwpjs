@@ -1,5 +1,7 @@
 export type Hwp5ChartLiteralProfile =
   | 'spec24_clustered_column_literals_v1'
+  | 'spec24_clustered_column_3d_literals_v1'
+  | 'spec24_clustered_bar_3d_literals_v1'
   | 'spec24_standard_line_literals_v1'
   | 'spec24_clustered_horizontal_bar_literals_v1'
   | 'spec24_standard_pie_literals_v1'
@@ -42,12 +44,16 @@ export const HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE: 'spec24_filled_radar_liter
 export function hwp5ChartLiteralRadarStyle(
   profile: unknown,
 ): 'standard' | 'marker' | 'filled' | null;
+export const HWP5_CHART_LITERAL_COLUMN_3D_PROFILE: 'spec24_clustered_column_3d_literals_v1';
+export const HWP5_CHART_LITERAL_BAR_3D_PROFILE: 'spec24_clustered_bar_3d_literals_v1';
+
 export function isHwp5CoordinateLiteralProfile(profile: unknown): boolean;
 export function isHwp5CircularLiteralProfile(profile: unknown): boolean;
 export function hwp5ChartLiteralKind(
   profile: unknown,
 ):
   | 'barChart'
+  | 'bar3DChart'
   | 'lineChart'
   | 'pieChart'
   | 'doughnutChart'

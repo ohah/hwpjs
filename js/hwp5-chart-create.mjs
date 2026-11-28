@@ -8,6 +8,8 @@ import { renderHwp5ChartCreatePreview } from '../web/preview/hwp5-chart-create-p
 import {
   hwp5ChartCreateKind,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
+  HWP5_COLUMN_3D_CHART_CREATE_PROFILE,
+  HWP5_BAR_3D_CHART_CREATE_PROFILE,
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
   HWP5_BUBBLE_CHART_CREATE_PROFILE,
@@ -19,6 +21,16 @@ import {
 
 export { HWP5_CHART_CREATE_PROFILE } from './hwp5-chart-create-profiles.mjs';
 const structuredChartProfiles = Object.freeze({
+  [HWP5_COLUMN_3D_CHART_CREATE_PROFILE]: Object.freeze({
+    kind: 'bar3DChart',
+    bar_direction: 'col',
+    grouping: 'clustered',
+  }),
+  [HWP5_BAR_3D_CHART_CREATE_PROFILE]: Object.freeze({
+    kind: 'bar3DChart',
+    bar_direction: 'bar',
+    grouping: 'clustered',
+  }),
   [HWP5_BUBBLE_CHART_CREATE_PROFILE]: Object.freeze({ kind: 'bubbleChart' }),
   [HWP5_STOCK_HLC_CHART_CREATE_PROFILE]: Object.freeze({
     kind: 'stockChart',

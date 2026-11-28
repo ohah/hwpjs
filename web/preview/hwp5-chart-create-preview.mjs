@@ -8,11 +8,13 @@ import {
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
+  HWP5_BAR_3D_CHART_CREATE_PROFILE,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 
 import {
   HWP5_CHART_LITERAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
+  HWP5_CHART_LITERAL_BAR_3D_PROFILE,
   hwp5ChartLiteralKind,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartLiteralRadarStyle,
@@ -85,6 +87,24 @@ async function renderPreview(
       settings.grouping?.value !== 'standard' ||
       settings.spatial !== null ||
       data.view_3d !== null
+    )
+      fail('UnsupportedChartCreatePreviewKind');
+  }
+  if (expectedKind === 'bar3DChart') {
+    const settings = data.plot_settings[0];
+    const view = data.view_3d;
+    if (
+      settings.direction?.value !== (horizontalBar ? 'bar' : 'col') ||
+      settings.grouping?.value !== 'clustered' ||
+      settings.spatial?.shape?.value !== 'box' ||
+      settings.spatial.gap_depth?.value !== 150 ||
+      view?.rotation_x?.value !== 15 ||
+      view.rotation_y?.value !== 20 ||
+      view.height_percent?.value !== 100 ||
+      view.depth_percent?.value !== 100 ||
+      view.right_angle_axes?.value !== true ||
+      view.perspective !== null ||
+      view.unparsed_children
     )
       fail('UnsupportedChartCreatePreviewKind');
   }
@@ -201,7 +221,8 @@ export function renderHwp5ChartCreatePreview(
     'hwp5-chart-create-preview',
     'hwp5-chart-create-preview-payload',
     hwp5ChartCreateKind(profile),
-    profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
+    profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE ||
+      profile === HWP5_BAR_3D_CHART_CREATE_PROFILE,
     {
       scatterStyle: hwp5ChartCreateScatterStyle(profile),
       radarStyle: hwp5ChartCreateRadarStyle(profile),
@@ -225,7 +246,8 @@ export function renderHwp5ChartLiteralEditPreview(
     'hwp5-chart-literal-edit-preview',
     'hwp5-chart-literal-edit-preview-payload',
     hwp5ChartLiteralKind(profile),
-    profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
+    profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE ||
+      profile === HWP5_CHART_LITERAL_BAR_3D_PROFILE,
     {
       scatterStyle: hwp5ChartLiteralScatterStyle(profile),
       radarStyle: hwp5ChartLiteralRadarStyle(profile),

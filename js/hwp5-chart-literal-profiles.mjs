@@ -57,6 +57,9 @@ export function hwp5ChartLiteralRadarStyle(profile) {
   return radarStyles.get(profile) ?? null;
 }
 
+export const HWP5_CHART_LITERAL_COLUMN_3D_PROFILE = 'spec24_clustered_column_3d_literals_v1';
+export const HWP5_CHART_LITERAL_BAR_3D_PROFILE = 'spec24_clustered_bar_3d_literals_v1';
+
 export function isHwp5CoordinateLiteralProfile(profile) {
   return (
     hwp5ChartLiteralScatterStyle(profile) !== null || profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE
@@ -73,6 +76,9 @@ export function hwp5ChartLiteralKind(profile) {
   if (hwp5ChartLiteralRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartLiteralScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
+    case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
+    case HWP5_CHART_LITERAL_BAR_3D_PROFILE:
+      return 'bar3DChart';
     case HWP5_CHART_LITERAL_BAR_PROFILE:
     case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
       return 'barChart';
@@ -95,9 +101,10 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(version)) return false;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(version)) return false;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE) return version >= 8;
+  if (kind === 'bar3DChart') return version >= 12;
   if (kind === 'radarChart') return version >= 11;
   if (kind === 'scatterChart')
     return version >= (profile === HWP5_CHART_LITERAL_SCATTER_PROFILE ? 7 : 10);

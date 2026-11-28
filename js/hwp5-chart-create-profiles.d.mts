@@ -21,13 +21,17 @@ export const HWP5_RADAR_FILLED_CHART_CREATE_PROFILE: 'spec24-registered-png-pres
 export function hwp5ChartCreateRadarStyle(
   profile: unknown,
 ): 'standard' | 'marker' | 'filled' | null;
+export const HWP5_COLUMN_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-column-3d-v1';
+export const HWP5_BAR_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-bar-3d-v1';
+
 export function isHwp5ChartCreateProfileVersion(
   version: unknown,
-): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 export function hwp5ChartCreateKind(
   profile: unknown,
 ):
   | 'barChart'
+  | 'bar3DChart'
   | 'lineChart'
   | 'pieChart'
   | 'doughnutChart'
@@ -40,6 +44,8 @@ export function supportsHwp5ChartCreateProfile(
   version: unknown,
   profile:
     | typeof HWP5_CHART_CREATE_PROFILE
+    | typeof HWP5_COLUMN_3D_CHART_CREATE_PROFILE
+    | typeof HWP5_BAR_3D_CHART_CREATE_PROFILE
     | typeof HWP5_LINE_CHART_CREATE_PROFILE
     | typeof HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE
     | typeof HWP5_PIE_CHART_CREATE_PROFILE
