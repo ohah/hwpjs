@@ -14,6 +14,8 @@ import { validateFullSnapshotTextDelta, exactDisplayValue } from './full-snapsho
 const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'imageInsertionAvailable',
   'equationInsertionAvailable',
+  'noteCreationAvailable',
+  'noteDeletionAvailable',
   'chartCreationAvailable',
   'hwp5ChartLiteralEditAvailable',
   'strictMeasuredSaveAvailable',
