@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "f357d50f563aabf56cd9ecd6f123b503eae87995d5d6ee0d1f0d3118d3a8cbaf",
+  "catalogSHA256": "28bc9ac1fb7bf2f64f05401865a1de14c23f91c5e2e8c14ca799d33d330988f8",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1129,6 +1129,14 @@
       "path": "fixtures/hwp5-chart-create-doughnut.hwp",
       "bytes": 11776,
       "sha256": "c42a13b13ccbd2151cb0369d1a0021bc45a2eb5b2047ddb1253195b9267ef5a1"
+    },
+    {
+      "id": "hwp5-chart-create-area.hwp",
+      "name": "hwp5-chart-create-area.hwp",
+      "label": "[기능 예제] HWP5 영역 차트",
+      "path": "fixtures/hwp5-chart-create-area.hwp",
+      "bytes": 16384,
+      "sha256": "9a4ccaa2049e19df8deaed30a4aafd12b48a7254257d6d65f4eaec4560f19581"
     }
   ]
 }

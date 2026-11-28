@@ -132,3 +132,7 @@ HWP5·HWPX 표 병합 예제는 공개 빈 문서 생성기에서 만든 2행 3�
 141개 정책은 보존한 140개 예제에 `hwp5-chart-create-doughnut.hwp`를 추가합니다. 공개 빈 HWP5 문서의 본문에서 Chromium 편집기로 분류 1·2·3과 값 1, 2, 3을 입력한 뒤 다운로드하고 다시 열었습니다. 저장 파일의 OOXML과 내장 PNG를 각각 확인했습니다.
 
 `hwp5-doughnut-chart-fixture-receipt.json`은 기준 manifest와 기존 정책, 새 파일의 출처·크기·해시, 대상 목록을 연결합니다.
+
+## HWP5 기본 영역 차트
+
+142개 정책은 보존한 141개 예제에 `hwp5-chart-create-area.hwp`를 추가합니다. Chromium 편집기에서 분류 1·2·3과 두 계열의 값 4·−3·6 및 1·2·3을 입력해 생성하고, 저장 파일을 다시 열었습니다. OOXML의 범주·값 축과 내장 PNG를 별도로 확인했습니다. `hwp5-area-chart-fixture-receipt.json`은 기준 목록과 추가된 파일의 해시를 연결합니다.

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-area-chart",
+  "baseCount": 141,
+  "targetCount": 142,
+  "baseManifestSHA256": "a599cbacb6c888aefc2581d456fd4bf5df749affb066d6e64f500d54bf6cede4",
+  "basePolicySHA256": "8c3a8ac6bf2605b021549ffaa1a224834ff8d1abd262e96e193ea4a5578ed979",
+  "baseCatalogSHA256": "f357d50f563aabf56cd9ecd6f123b503eae87995d5d6ee0d1f0d3118d3a8cbaf",
+  "targetPolicyPath": "tools/pages-demo/hwp5-area-chart-fixture-policy.json",
+  "targetPolicySHA256": "35a0493ad53856a34af188df235e751b175036f73abf64fa9c81d0a859a9bd78",
+  "targetCatalogSHA256": "28bc9ac1fb7bf2f64f05401865a1de14c23f91c5e2e8c14ca799d33d330988f8",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-area.hwp",
+        "name": "hwp5-chart-create-area.hwp",
+        "label": "[기능 예제] HWP5 영역 차트",
+        "path": "fixtures/hwp5-chart-create-area.hwp",
+        "bytes": 16384,
+        "sha256": "9a4ccaa2049e19df8deaed30a4aafd12b48a7254257d6d65f4eaec4560f19581"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-area.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "0725553a73a20a9823a147af40bdae69a194d0bcaed869ee5ba8cdce5eeea4ab"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "e57483485386d44ad7193331605c889298207577f5bcfca147a271f330c8cafb"
+  }
+}

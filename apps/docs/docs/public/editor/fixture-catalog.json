@@ -844,5 +844,11 @@
     "name": "hwp5-chart-create-doughnut.hwp",
     "label": "[기능 예제] HWP5 도넛 차트",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-area.hwp",
+    "name": "hwp5-chart-create-area.hwp",
+    "label": "[기능 예제] HWP5 영역 차트",
+    "available": true
   }
 ]
