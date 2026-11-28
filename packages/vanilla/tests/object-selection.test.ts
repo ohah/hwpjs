@@ -1098,3 +1098,20 @@ test('H5 common-query missing/unknown rotation, group, local transform and owner
     f.actor.dispose();
   }
 });
+
+test('keyboard context menu retains a current object and does not consume either key', async () => {
+  const f = fixture();
+  await f.select();
+  const selected = f.actor.current();
+  assert.ok(selected);
+  for (const key of [
+    p({ key: 'Shift' }),
+    p({ key: 'F10', shiftKey: true }),
+    p({ key: 'ContextMenu' }),
+  ]) {
+    assert.equal(f.actor.keyDown(key), false);
+    assert.equal(f.actor.current(), selected);
+  }
+  assert.equal(f.actor.keyDown(p({ key: 'F10', shiftKey: true, altKey: true })), false);
+  assert.equal(f.actor.current(), null);
+});

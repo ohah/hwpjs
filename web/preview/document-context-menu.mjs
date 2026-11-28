@@ -1,4 +1,17 @@
 // UI adapter only. Labels, permissions and execution belong to the existing registry.
+export function isContextMenuKey(event) {
+  return (
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.repeat &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    ((event.key === 'ContextMenu' && !event.shiftKey) || (event.key === 'F10' && event.shiftKey))
+  );
+}
+
 export function createDocumentContextMenu({
   registry,
   document,
@@ -194,23 +207,7 @@ export function createDocumentContextMenu({
     target.addEventListener(
       'keydown',
       (event) => {
-        if (
-          event.defaultPrevented ||
-          hasComposition() ||
-          event.isComposing ||
-          event.keyCode === 229 ||
-          event.repeat ||
-          event.altKey ||
-          event.ctrlKey ||
-          event.metaKey ||
-          target.disabled === true
-        )
-          return;
-        if (
-          !(event.key === 'ContextMenu' && !event.shiftKey) &&
-          !(event.key === 'F10' && event.shiftKey)
-        )
-          return;
+        if (hasComposition() || target.disabled === true || !isContextMenuKey(event)) return;
         const box = target.getBoundingClientRect();
         if (open(box.left + 8, box.top + 8)) event.preventDefault();
       },

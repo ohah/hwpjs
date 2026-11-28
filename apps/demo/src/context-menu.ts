@@ -18,7 +18,10 @@ import {
 } from './command-support.ts';
 import { actionAvailability } from './shell-model.ts';
 // @ts-ignore 접근 가능한 공통 메뉴만 재사용하며 허가는 공개 API bridge가 소유합니다.
-import { createDocumentContextMenu } from '../../../web/preview/document-context-menu.mjs';
+import {
+  createDocumentContextMenu,
+  isContextMenuKey,
+} from '../../../web/preview/document-context-menu.mjs';
 type State = ReturnType<HeadlessEditor['getEditorState']>;
 export interface ContextPicture {
   readonly editorId: string;
@@ -192,17 +195,7 @@ export function mountDemoContextMenu(options: {
   options.root.addEventListener(
     'keydown',
     (event) => {
-      if (
-        !event.defaultPrevented &&
-        !event.isComposing &&
-        !event.repeat &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        ((event.key === 'ContextMenu' && !event.shiftKey) ||
-          (event.key === 'F10' && event.shiftKey))
-      )
-        capture();
+      if (isContextMenuKey(event)) capture();
     },
     { capture: true, signal: events.signal },
   );

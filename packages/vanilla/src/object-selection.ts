@@ -4,6 +4,9 @@ import type { CanvasObjectTarget } from './object-activation.ts';
 // @ts-ignore Shared current Native read-only membership.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
 
+// @ts-ignore Shared keyboard gesture admission for the DOM menu and its selection owner.
+import { isContextMenuKey } from '../../../web/preview/document-context-menu.mjs';
+
 export interface ObjectSelectionState {
   readonly token: StateToken;
   readonly stateVersion: number;
@@ -702,10 +705,10 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         return false;
       }
       if (
-        key === 'shift' &&
         event.trusted &&
         event.onCanvas &&
-        current()?.target.kind === 'picture'
+        (key === 'shift' || isContextMenuKey(event)) &&
+        current()
       )
         return false;
       if (key !== 'p') {
