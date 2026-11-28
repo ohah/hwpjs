@@ -76,7 +76,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 11 ||
     version === 12 ||
     version === 13 ||
-    version === 14
+    version === 14 ||
+    version === 15
   );
 }
 
@@ -91,11 +92,19 @@ export function hwp5ChartCreateOfPieType(profile) {
   return null;
 }
 
+export const HWP5_LINE_3D_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-line-3d-v1';
+export const HWP5_AREA_3D_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-area-3d-v1';
+
 export function hwp5ChartCreateKind(profile) {
   if (hwp5ChartCreateOfPieType(profile)) return 'ofPieChart';
   if (hwp5ChartCreateRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartCreateScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
+    case HWP5_LINE_3D_CHART_CREATE_PROFILE:
+      return 'line3DChart';
+    case HWP5_AREA_3D_CHART_CREATE_PROFILE:
+      return 'area3DChart';
+
     case HWP5_PIE_3D_CHART_CREATE_PROFILE:
       return 'pie3DChart';
     case HWP5_COLUMN_3D_CHART_CREATE_PROFILE:
@@ -128,6 +137,7 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
+  if (kind === 'line3DChart' || kind === 'area3DChart') return version >= 15;
   if (kind === 'ofPieChart') return version >= 14;
   if (kind === 'pie3DChart') return version >= 13;
   if (kind === 'bar3DChart') return version >= 12;

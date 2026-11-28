@@ -364,7 +364,10 @@ function createTypedGrid(
     });
     return node;
   }
-  const minRows = surface || (hwp5 && (kind === 'areaChart' || kind === 'ofPieChart')) ? 2 : 1,
+  const minRows =
+      surface || (hwp5 && ['areaChart', 'ofPieChart', 'line3DChart', 'area3DChart'].includes(kind))
+        ? 2
+        : 1,
     minColumns = stock ? roles.length : surface ? 2 : 1;
   const maxColumns = stock ? roles.length : single ? 1 : 64;
   const factor = bubble ? 3 : 2;

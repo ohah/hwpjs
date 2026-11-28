@@ -92,14 +92,22 @@ async function renderPreview(
     )
       fail('UnsupportedChartCreatePreviewKind');
   }
-  if (expectedKind === 'bar3DChart') {
+  if (['bar3DChart', 'line3DChart', 'area3DChart'].includes(expectedKind)) {
     const settings = data.plot_settings[0];
     const view = data.view_3d;
+    const bar = expectedKind === 'bar3DChart';
     if (
-      settings.direction?.value !== (horizontalBar ? 'bar' : 'col') ||
-      settings.grouping?.value !== 'clustered' ||
-      settings.spatial?.shape?.value !== 'box' ||
-      settings.spatial.gap_depth?.value !== 150 ||
+      (bar
+        ? settings.direction?.value !== (horizontalBar ? 'bar' : 'col') ||
+          settings.grouping?.value !== 'clustered' ||
+          settings.spatial?.shape?.value !== 'box'
+        : settings.direction !== null ||
+          settings.grouping?.value !== 'standard' ||
+          settings.spatial?.shape !== null ||
+          data.series_settings.some(
+            (series) => series.marker !== null || series.smooth !== null,
+          )) ||
+      settings.spatial?.gap_depth?.value !== 150 ||
       view?.rotation_x?.value !== 15 ||
       view.rotation_y?.value !== 20 ||
       view.height_percent?.value !== 100 ||

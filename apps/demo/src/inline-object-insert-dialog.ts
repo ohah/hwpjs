@@ -15,6 +15,8 @@ import {
   HWP5_PIE_3D_CHART_CREATE_PROFILE,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
   HWP5_AREA_CHART_CREATE_PROFILE,
+  HWP5_LINE_3D_CHART_CREATE_PROFILE,
+  HWP5_AREA_3D_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
@@ -68,6 +70,8 @@ export function createInlineObjectInsertDialog(
   const hwp5Profiles = [
     [HWP5_CHART_CREATE_PROFILE, '기본 막대 차트'],
     [HWP5_LINE_CHART_CREATE_PROFILE, '기본 선 차트'],
+    [HWP5_LINE_3D_CHART_CREATE_PROFILE, '3D 꺾은선 차트'],
+    [HWP5_AREA_3D_CHART_CREATE_PROFILE, '3D 영역 차트'],
     [HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, '가로 묶은 막대 차트'],
     [HWP5_COLUMN_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (세로)'],
     [HWP5_BAR_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (가로)'],
@@ -218,7 +222,8 @@ export function createInlineObjectInsertDialog(
     if (radar_style) return { kind: 'radarChart', radar_style } as const;
     const scatter_style = hwp5ChartCreateScatterStyle(profile);
     if (scatter_style) return { kind: 'scatterChart', scatter_style } as const;
-    if (kind === 'areaChart') return { kind, grouping: 'standard' } as const;
+    if (kind === 'areaChart' || kind === 'line3DChart' || kind === 'area3DChart')
+      return { kind, grouping: 'standard' } as const;
     if (kind === 'pieChart' || kind === 'pie3DChart' || kind === 'doughnutChart')
       return { kind } as const;
     return undefined;

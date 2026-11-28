@@ -73,7 +73,7 @@ export function checkedHwp5ChartCreateOptions(input) {
     kind === 'pie3DChart' ||
     kind === 'doughnutChart' ||
     kind === 'ofPieChart';
-  const standard = kind === 'lineChart' || kind === 'areaChart';
+  const standard = ['lineChart', 'areaChart', 'line3DChart', 'area3DChart'].includes(kind);
   const values = checkedChartCreateOptions({
     width: p.width,
     height: p.height,
@@ -98,9 +98,9 @@ export function checkedHwp5ChartCreateOptions(input) {
     if (kind === 'ofPieChart') checkedHwp5SplitPieValues(values.series[0].values);
     else checkedHwp5PieValues(values.series[0].values);
   }
-  if (kind === 'lineChart' && values.categories.length < 2)
+  if ((kind === 'lineChart' || kind === 'line3DChart') && values.categories.length < 2)
     throw Error('InvalidChartLineCategoryCount');
-  if (kind === 'areaChart' && values.categories.length < 2)
+  if ((kind === 'areaChart' || kind === 'area3DChart') && values.categories.length < 2)
     throw Error('InvalidChartAreaCategoryCount');
   const preview = inlineInsertRecord(p.preview, ['width', 'height']);
   const width = integer(preview.width, 64, 2048),
