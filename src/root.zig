@@ -934,6 +934,7 @@ test {
     _ = @import("hwp5/body/ruby_tests.zig");
     _ = @import("hwp5/body/hidden_comment_tests.zig");
     _ = @import("hwp5/body/note_control_tests.zig");
+    _ = @import("hwp5/edit/note_create_records_tests.zig");
     _ = @import("hwp5/body/note_number_links_tests.zig");
     _ = @import("hwp5/body/equation_tests.zig");
     _ = @import("hwp5/body/ole_tests.zig");
