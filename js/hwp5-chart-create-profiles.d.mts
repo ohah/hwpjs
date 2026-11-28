@@ -26,7 +26,7 @@ export const HWP5_BAR_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentati
 
 export function isHwp5ChartCreateProfileVersion(
   version: unknown,
-): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
+): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
 export const HWP5_PIE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-pie-3d-v1';
 export const HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-pie-of-pie-v1';
 export const HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-bar-of-pie-v1';
@@ -34,6 +34,12 @@ export function hwp5ChartCreateOfPieType(profile: unknown): 'pie' | 'bar' | null
 export const HWP5_LINE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-line-3d-v1';
 export const HWP5_AREA_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-area-3d-v1';
 
+export const HWP5_SURFACE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-v1';
+export const HWP5_SURFACE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-3d-v1';
+export const HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-3d-wireframe-v1';
+export function hwp5ChartCreateSurfaceProfile(
+  profile: unknown,
+): Readonly<{ kind: 'surfaceChart' | 'surface3DChart'; wireframe: boolean }> | null;
 export function hwp5ChartCreateKind(
   profile: unknown,
 ):
@@ -47,6 +53,8 @@ export function hwp5ChartCreateKind(
   | 'doughnutChart'
   | 'areaChart'
   | 'area3DChart'
+  | 'surfaceChart'
+  | 'surface3DChart'
   | 'scatterChart'
   | 'radarChart'
   | 'bubbleChart'
@@ -55,6 +63,9 @@ export function supportsHwp5ChartCreateProfile(
   version: unknown,
   profile:
     | typeof HWP5_CHART_CREATE_PROFILE
+    | typeof HWP5_SURFACE_CHART_CREATE_PROFILE
+    | typeof HWP5_SURFACE_3D_CHART_CREATE_PROFILE
+    | typeof HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE
     | typeof HWP5_COLUMN_3D_CHART_CREATE_PROFILE
     | typeof HWP5_BAR_3D_CHART_CREATE_PROFILE
     | typeof HWP5_LINE_CHART_CREATE_PROFILE

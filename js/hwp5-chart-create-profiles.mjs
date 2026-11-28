@@ -77,7 +77,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 12 ||
     version === 13 ||
     version === 14 ||
-    version === 15
+    version === 15 ||
+    version === 16
   );
 }
 
@@ -95,7 +96,31 @@ export function hwp5ChartCreateOfPieType(profile) {
 export const HWP5_LINE_3D_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-line-3d-v1';
 export const HWP5_AREA_3D_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-area-3d-v1';
 
+export const HWP5_SURFACE_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-surface-v1';
+export const HWP5_SURFACE_3D_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-surface-3d-v1';
+export const HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-surface-3d-wireframe-v1';
+
+const surfaceProfiles = new Map([
+  [HWP5_SURFACE_CHART_CREATE_PROFILE, Object.freeze({ kind: 'surfaceChart', wireframe: false })],
+  [
+    HWP5_SURFACE_3D_CHART_CREATE_PROFILE,
+    Object.freeze({ kind: 'surface3DChart', wireframe: false }),
+  ],
+  [
+    HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE,
+    Object.freeze({ kind: 'surface3DChart', wireframe: true }),
+  ],
+]);
+
+export function hwp5ChartCreateSurfaceProfile(profile) {
+  return surfaceProfiles.get(profile) ?? null;
+}
+
 export function hwp5ChartCreateKind(profile) {
+  const surface = hwp5ChartCreateSurfaceProfile(profile);
+  if (surface) return surface.kind;
   if (hwp5ChartCreateOfPieType(profile)) return 'ofPieChart';
   if (hwp5ChartCreateRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartCreateScatterStyle(profile)) return 'scatterChart';
@@ -137,6 +162,7 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
+  if (kind === 'surfaceChart' || kind === 'surface3DChart') return version >= 16;
   if (kind === 'line3DChart' || kind === 'area3DChart') return version >= 15;
   if (kind === 'ofPieChart') return version >= 14;
   if (kind === 'pie3DChart') return version >= 13;

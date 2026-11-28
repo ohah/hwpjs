@@ -3,6 +3,9 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_clustered_column_3d_literals_v1'
   | 'spec24_clustered_bar_3d_literals_v1'
   | 'spec24_standard_line_literals_v1'
+  | 'spec24_filled_surface_literals_v1'
+  | 'spec24_filled_surface_3d_literals_v1'
+  | 'spec24_wireframe_surface_3d_literals_v1'
   | 'spec24_standard_line_3d_literals_v1'
   | 'spec24_standard_area_3d_literals_v1'
   | 'spec24_clustered_horizontal_bar_literals_v1'
@@ -61,6 +64,12 @@ export function hwp5ChartLiteralOfPieType(profile: unknown): 'pie' | 'bar' | nul
 export const HWP5_CHART_LITERAL_LINE_3D_PROFILE: 'spec24_standard_line_3d_literals_v1';
 export const HWP5_CHART_LITERAL_AREA_3D_PROFILE: 'spec24_standard_area_3d_literals_v1';
 
+export const HWP5_CHART_LITERAL_SURFACE_PROFILE: 'spec24_filled_surface_literals_v1';
+export const HWP5_CHART_LITERAL_SURFACE_3D_PROFILE: 'spec24_filled_surface_3d_literals_v1';
+export const HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE: 'spec24_wireframe_surface_3d_literals_v1';
+export function hwp5ChartLiteralSurfaceProfile(
+  profile: unknown,
+): Readonly<{ kind: 'surfaceChart' | 'surface3DChart'; wireframe: boolean }> | null;
 export function hwp5ChartLiteralKind(
   profile: unknown,
 ):
@@ -74,6 +83,8 @@ export function hwp5ChartLiteralKind(
   | 'doughnutChart'
   | 'areaChart'
   | 'area3DChart'
+  | 'surfaceChart'
+  | 'surface3DChart'
   | 'scatterChart'
   | 'radarChart'
   | 'bubbleChart'

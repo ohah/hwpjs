@@ -5,6 +5,7 @@ import { paintChartPreview } from './chart-preview-paint.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
+  hwp5ChartCreateSurfaceProfile,
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
   hwp5ChartCreateOfPieType,
@@ -17,6 +18,7 @@ import {
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_BAR_3D_PROFILE,
   hwp5ChartLiteralKind,
+  hwp5ChartLiteralSurfaceProfile,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartLiteralRadarStyle,
   hwp5ChartLiteralOfPieType,
@@ -43,7 +45,7 @@ async function renderPreview(
   payloadScope,
   expectedKind,
   horizontalBar,
-  { scatterStyle, radarStyle, ofPieType },
+  { scatterStyle, radarStyle, ofPieType, surfaceProfile },
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
     fail('InvalidChartCreatePreview');
@@ -115,6 +117,27 @@ async function renderPreview(
       view.right_angle_axes?.value !== true ||
       view.perspective !== null ||
       view.unparsed_children
+    )
+      fail('UnsupportedChartCreatePreviewKind');
+  }
+  if (surfaceProfile) {
+    const settings = data.plot_settings[0];
+    const view = data.view_3d;
+    if (
+      settings.wireframe?.value !== surfaceProfile.wireframe ||
+      settings.family_unparsed_children !== false ||
+      settings.direction !== null ||
+      settings.grouping !== null ||
+      settings.spatial !== null ||
+      (expectedKind === 'surface3DChart'
+        ? view?.rotation_x?.value !== 15 ||
+          view.rotation_y?.value !== 20 ||
+          view.height_percent?.value !== 100 ||
+          view.depth_percent?.value !== 100 ||
+          view.right_angle_axes?.value !== true ||
+          view.perspective !== null ||
+          view.unparsed_children
+        : view !== null)
     )
       fail('UnsupportedChartCreatePreviewKind');
   }
@@ -242,6 +265,7 @@ export function renderHwp5ChartCreatePreview(
       scatterStyle: hwp5ChartCreateScatterStyle(profile),
       radarStyle: hwp5ChartCreateRadarStyle(profile),
       ofPieType: hwp5ChartCreateOfPieType(profile),
+      surfaceProfile: hwp5ChartCreateSurfaceProfile(profile),
     },
   );
 }
@@ -268,6 +292,7 @@ export function renderHwp5ChartLiteralEditPreview(
       scatterStyle: hwp5ChartLiteralScatterStyle(profile),
       radarStyle: hwp5ChartLiteralRadarStyle(profile),
       ofPieType: hwp5ChartLiteralOfPieType(profile),
+      surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
     },
   );
 }

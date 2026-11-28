@@ -17,6 +17,10 @@ import {
   HWP5_AREA_CHART_CREATE_PROFILE,
   HWP5_LINE_3D_CHART_CREATE_PROFILE,
   HWP5_AREA_3D_CHART_CREATE_PROFILE,
+  hwp5ChartCreateSurfaceProfile,
+  HWP5_SURFACE_CHART_CREATE_PROFILE,
+  HWP5_SURFACE_3D_CHART_CREATE_PROFILE,
+  HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
@@ -72,6 +76,9 @@ export function createInlineObjectInsertDialog(
     [HWP5_LINE_CHART_CREATE_PROFILE, '기본 선 차트'],
     [HWP5_LINE_3D_CHART_CREATE_PROFILE, '3D 꺾은선 차트'],
     [HWP5_AREA_3D_CHART_CREATE_PROFILE, '3D 영역 차트'],
+    [HWP5_SURFACE_CHART_CREATE_PROFILE, '평면 표면형 차트'],
+    [HWP5_SURFACE_3D_CHART_CREATE_PROFILE, '3D 표면형 차트'],
+    [HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, '3D 표면형 차트 (격자선)'],
     [HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, '가로 묶은 막대 차트'],
     [HWP5_COLUMN_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (세로)'],
     [HWP5_BAR_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (가로)'],
@@ -208,6 +215,8 @@ export function createInlineObjectInsertDialog(
   const hwp5GridProfile = () => {
     const profile = selectedHwp5Profile();
     if (!profile) return undefined;
+    const surface = hwp5ChartCreateSurfaceProfile(profile);
+    if (surface) return surface;
     const kind = hwp5ChartCreateKind(profile);
     const of_pie_type = hwp5ChartCreateOfPieType(profile);
     if (of_pie_type) return { kind: 'ofPieChart', of_pie_type } as const;
