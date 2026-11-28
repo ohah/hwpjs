@@ -131,3 +131,5 @@ HWP5에서 단일 계열의 3D 원형을 삽입하고 범주 이름과 값을 �
 ## 표준 3D 꺾은선·영역의 Native 계약
 
 생성 capability 15는 `spec24-registered-png-presentation-line-3d-v1`과 `spec24-registered-png-presentation-area-3d-v1`을 추가한다. 공유 직렬화가 표준 그룹, 고정 직각 카메라, 범주·값·계열 축과 `gapDepth=150`을 기록한다. 범주 두 개 이상과 계열별로 대응하는 유한 숫자 원문을 받으며 음수와 0도 허용한다. 리터럴 편집 capability 15는 정규 XML을 확인한 뒤 `spec24_standard_line_3d_literals_v1`과 `spec24_standard_area_3d_literals_v1`에서 기존 범주·값 편집을 허용한다.
+
+공개 SDK에서 3D 꺾은선과 영역의 생성, 값·범주 이름 편집, 실행 취소·다시 실행 및 저장·재열기를 확인했다. 0만 있는 꺾은선과 영역도 저장할 수 있다. 미리보기의 3D 깊이는 계열 평면을 전단해 근사하며, 선분은 이동 전에 원래 축 범위로 자른다.
