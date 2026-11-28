@@ -106,13 +106,13 @@ function harness({
     value: grouping,
   };
   if (scatter || bubble) display.plot_settings[0].grouping = null;
-  if (previewKind === 'bar3DChart') {
+  if (['bar3DChart', 'line3DChart', 'area3DChart'].includes(previewKind)) {
     camera(display);
     display.view_3d.rotation_x.value = cameraRotation;
     display.view_3d.rotation_y.value = 20;
     display.plot_settings[0].spatial = {
       gap_depth: { node: 6, value: 150 },
-      shape: { node: 7, value: 'box' },
+      shape: previewKind === 'bar3DChart' ? { node: 7, value: 'box' } : null,
     };
   }
   if (bubble || previewKind === 'doughnutChart') {
@@ -906,4 +906,33 @@ test('split charts require the requested secondary type and automatic split befo
     rectangles.push(good.record.calls.filter(([name]) => name === 'fillRect').length);
   }
   assert.equal(rectangles[1] - rectangles[0], 2);
+});
+
+test('3D line and area reject changed camera or grouping before painting', async () => {
+  for (const [variant, previewKind] of [
+    ['line', 'line3DChart'],
+    ['area', 'area3DChart'],
+  ]) {
+    const options = {
+      authoringProfile: `spec24-registered-png-presentation-${variant}-3d-v1`,
+      previewKind,
+      version: 15,
+      series: [{ name: 'S', values: [2, -2, 0] }],
+    };
+    for (const patch of [{ cameraRotation: 20 }, { grouping: 'stacked' }]) {
+      const bad = harness({ ...options, ...patch });
+      await assert.rejects(
+        bad.api.createChart(bad.request(), bad.renderer),
+        /UnsupportedChartCreatePreviewKind/,
+      );
+      assert.equal(bad.canvases(), 0);
+      assert.equal(bad.calls(), 0);
+    }
+    const good = harness(options);
+    assert.equal(
+      (await good.api.createChart(good.request(), good.renderer)).application,
+      'applied',
+    );
+    assert(good.record.calls.some(([name]) => name === 'lineTo'));
+  }
 });
