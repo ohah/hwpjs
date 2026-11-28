@@ -47857,8 +47857,10 @@ async function createHwpxEditor(source) {
 			args.forEach(uint);
 			if (typeof wasm.hwpx_edit_insert_table !== "function") throw new Error("HwpxTableCreationAbiUnavailable");
 			const withTexts = Object.hasOwn(options, "cellTexts");
+			if (Object.hasOwn(options, "defaultGrid") && typeof options.defaultGrid !== "boolean") throw new TypeError("InvalidTableCreationOptions");
+			const withJson = withTexts || options.defaultGrid === true;
 			let request;
-			if (withTexts) {
+			if (withJson) {
 				if (typeof wasm.hwpx_edit_insert_table_with_texts !== "function") throw new Error("HwpxTableInitialTextsAbiUnavailable");
 				request = encodeTableTextRequest({
 					version: 1,
@@ -47875,11 +47877,12 @@ async function createHwpxEditor(source) {
 						style: args[6],
 						border_fill: args[7]
 					},
-					cell_texts: captureTableInitialTexts(rows, columns, options.cellTexts)
+					...withTexts ? { cell_texts: captureTableInitialTexts(rows, columns, options.cellTexts) } : {},
+					...options.defaultGrid === true ? { default_grid: true } : {}
 				});
 			}
 			try {
-				if (!(withTexts ? memory.withBytes(request, (ptr, size) => wasm.hwpx_edit_insert_table_with_texts(ptr, size)) : wasm.hwpx_edit_insert_table(section, paragraph, unit, ...args))) throw memory.error();
+				if (!(withJson ? memory.withBytes(request, (ptr, size) => wasm.hwpx_edit_insert_table_with_texts(ptr, size)) : wasm.hwpx_edit_insert_table(section, paragraph, unit, ...args))) throw memory.error();
 				const identity = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len())));
 				createdTableIdentity(identity);
 				return identity;
@@ -55791,12 +55794,13 @@ var init_page_settings = __esmMin((() => {
 // ../../web/preview/hwp5-table-creation-command.mjs
 function hwp5TableCreationRequest(message) {
 	const o = message.options;
-	if (!o || typeof o !== "object" || Array.isArray(o) || Object.keys(o).some((key) => ![
+	if (!o || typeof o !== "object" || Array.isArray(o) || Object.hasOwn(o, "defaultGrid") && typeof o.defaultGrid !== "boolean" || Object.keys(o).some((key) => ![
 		"rows",
 		"columns",
 		"width",
 		"rowHeight",
-		"resources"
+		"resources",
+		"defaultGrid"
 	].includes(key))) throw new Error("InvalidTableCreationOptions");
 	return {
 		version: 1,
@@ -55808,6 +55812,7 @@ function hwp5TableCreationRequest(message) {
 		width: o.width,
 		row_height: o.rowHeight,
 		resources: o.resources,
+		...o.defaultGrid === true ? { default_grid: true } : {},
 		options: {
 			common: {
 				flags: 6955537,
