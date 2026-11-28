@@ -88,6 +88,7 @@ import { createControlBridge } from './core-bridge.ts';
 import { canvasSurfacePageFrame } from './page-frame.ts';
 import { projectPageGeometry } from './page-geometry.ts';
 import type { CanvasPageGeometry, CanvasPageStatus } from './page-geometry.ts';
+import { firstVisiblePage, indexPageVisibility } from './page-visibility.ts';
 // @ts-ignore Canonical owner projection shared with headless selection validation.
 import { paragraphSelectionOwner } from '../../../web/preview/paragraph-selection.mjs';
 
@@ -376,9 +377,11 @@ export function createCanvasSurface({
   const pageStatusListeners = new Set<() => void>();
   let pageStatusPending = false,
     lastPageStatus = '';
+  let indexedPages: unknown;
+  let pageVisibility: ReturnType<typeof indexPageVisibility>;
   let visiblePageCache:
     | {
-        frame: unknown;
+        pages: unknown;
         top: number;
         height: number;
         left: number;
@@ -401,6 +404,13 @@ export function createCanvasSurface({
     const layout = frame.layout;
     if (layout?.state !== 'paginated' || !Array.isArray(layout.pages) || !layout.pages.length)
       return null;
+    const pages = layout.pages;
+    if (indexedPages !== pages) {
+      indexedPages = pages;
+      pageVisibility = indexPageVisibility(pages);
+      visiblePageCache = undefined;
+    }
+    if (!pageVisibility) return null;
     const scale = renderer.viewScale();
     const stageBox = stage.getBoundingClientRect(),
       viewportBox = viewport.getBoundingClientRect();
@@ -439,39 +449,14 @@ export function createCanvasSurface({
     let current: number | null = cache?.current ?? null;
     if (
       !cache ||
-      cache.frame !== frame ||
+      cache.pages !== pages ||
       cache.top !== top ||
       cache.height !== height ||
       cache.left !== left ||
       cache.width !== width
     ) {
-      current = null;
-      for (const [index, page] of layout.pages.entries()) {
-        const paper = page?.paper;
-        if (
-          !paper ||
-          ![
-            paper.x,
-            paper.y,
-            paper.width,
-            paper.height,
-            paper.x + paper.width,
-            paper.y + paper.height,
-          ].every(Number.isFinite) ||
-          paper.width <= 0 ||
-          paper.height <= 0
-        )
-          return null;
-        if (
-          current === null &&
-          paper.y < top + height &&
-          paper.y + paper.height > top &&
-          paper.x < left + width &&
-          paper.x + paper.width > left
-        )
-          current = index + 1;
-      }
-      visiblePageCache = { frame, top, height, left, width, current };
+      current = firstVisiblePage(pageVisibility, left, top, left + width, top + height);
+      visiblePageCache = { pages, top, height, left, width, current };
     }
     const partial =
       layout.limited === true ||
