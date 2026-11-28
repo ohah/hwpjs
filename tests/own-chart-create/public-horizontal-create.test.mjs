@@ -711,7 +711,7 @@ test('public reader creates and edits an HWP5 3D pie chart', () =>
         /EmptyPieMagnitude/,
       );
       assert.deepEqual(await save(false), original);
-      const result = await api.apply(capture, [
+      const result = await api.apply(await api.capture(api.targets()[0]), [
         { value: { series: 0, category: 0, expected: '2', value: '3.5' } },
         { category: { category: 2, expected: '다', value: '새 범주' } },
       ]);
