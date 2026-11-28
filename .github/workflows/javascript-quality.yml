@@ -234,8 +234,8 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/hwp5-chart-anchor-current.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-anchor.tap"
-          grep -Eq '^# tests 33$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
-          grep -Eq '^# pass 33$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
+          grep -Eq '^# tests 37$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
+          grep -Eq '^# pass 37$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
       - name: Test selected object P source contracts
