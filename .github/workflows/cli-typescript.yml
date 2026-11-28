@@ -105,7 +105,7 @@ jobs:
           test -f ./packages/cli/dist/mcp.mjs
           node --check ./packages/cli/dist/cli.mjs
           node --check ./packages/cli/dist/mcp.mjs
-      - name: 차트와 HWPX 각주·미주 CLI 및 MCP 실제 저장
+      - name: 차트와 각주·미주 CLI 및 MCP 실제 저장
         timeout-minutes: 2
         run: |
           node --experimental-transform-types --test --test-concurrency=1 \

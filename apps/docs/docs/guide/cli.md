@@ -207,6 +207,12 @@ npx -y @ohah/hwpjs apply ./document.hwpx --patch ./changes.json \
 
 이 15종은 임의 SDK 메서드 호출이나 모든 표 구조 편집을 뜻하지 않습니다. 지원하지 않는 속성·보호된 대상은 거부합니다. 기존 서식·리소스 ID·소유자 좌표를 추측하지 않습니다. 글자 크기 `size`는 1/100pt이며, 표·그림 길이는 Native 단위입니다. 생성한 표의 identity는 결과에 반환됩니다. 일반 `edit`의 한 문단 리터럴 교체는 그대로 유지합니다.
 
+## HWP5의 기존 각주·미주 본문 편집
+
+문단 조회에서 주석 본문의 Native 문단 주소를 찾고, `apply`의 `splice` 작업으로 표시 텍스트를 수정합니다. MCP에서는 같은 작업을 `apply_document_changes`에 전달합니다. `startUnit`과 `endUnit`은 Native 원문의 UTF-16 위치이며 앞쪽 주석 번호 제어 토큰도 좌표에 포함됩니다. 바꿀 범위의 실제 원문을 `expectedRangeText`로 지정합니다.
+
+HWP5 저장에 `--allow-stale-layout`(MCP는 `allowStaleLayout: true`)이 필요할 수 있습니다. 지원 범위는 기존 주석 본문 텍스트이며, 새 참조 생성과 참조 삭제는 별도 작업입니다.
+
 ## HWPX 각주와 미주 삽입
 
 `apply`의 작업 배열에 `footnote-insert` 또는 `endnote-insert`를 넣습니다. `selector.section`은 0부터, HWPX의 `selector.paragraph`는 문서 전체에서 1부터 시작합니다. `unit`은 해당 문단의 UTF-16 삽입 위치입니다. `expectedText`에 문단 조회로 얻은 Native 원문을 넣습니다.

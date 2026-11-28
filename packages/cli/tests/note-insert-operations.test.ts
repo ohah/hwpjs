@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { createExperimentalHwp5Editor } from '../../../js/hwp5-editor.mjs';
 import { createHwpxEditor } from '../../../js/hwpx-editor.mjs';
 import { validateDocumentOperations } from '../src/document-operations.ts';
 import { documentTools } from '../src/mcp/tools.ts';
@@ -141,5 +142,83 @@ test(
     assert.match(JSON.stringify(denied), /OperationTextPreconditionFailed/);
     await assert.rejects(readFile(outputPath), { code: 'ENOENT' });
     assert.deepEqual(await readFile(inputPath), input);
+  },
+);
+
+test(
+  'HWP5 applies edits to all four existing note bodies and preserves reference numbering',
+  { skip: !wasm },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), 'hwpjs-cli-hwp5-note-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const inputPath = resolve('legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp');
+    const input = await readFile(inputPath);
+    const expectedSha256 = createHash('sha256').update(input).digest('hex');
+    const engine = await readFile(wasm!);
+    const original = await createExperimentalHwp5Editor(engine, input);
+    const section = 0;
+    const hosts = ['body', 'footnote', 'footnote', 'body', 'endnote', 'endnote'];
+    const flow = original.paragraphFlow(section);
+    try {
+      assert.deepEqual(
+        flow.map(({ host }) => host),
+        hosts,
+      );
+      const before = flow.map(({ paragraph }) => original.text(section, paragraph));
+      const references = original.noteSources(section);
+      const operations = [1, 2, 4, 5].map((paragraph) => ({
+        kind: 'splice',
+        coordinates: 'current-transaction',
+        section,
+        paragraph,
+        startUnit: 9,
+        endUnit: 10,
+        expectedRangeText: before[paragraph].slice(9, 10),
+        text: '교정😀',
+      }));
+      const tool = documentTools({ wasmPath: resolve(wasm!) }).find(
+        (candidate) => candidate.name === 'apply_document_changes',
+      );
+      assert.ok(tool);
+      const outputPath = join(directory, 'edited.hwp');
+      const parsed = tool.config.inputSchema.parse({
+        inputPath,
+        outputPath,
+        expectedSha256,
+        operations,
+        allowStaleLayout: true,
+      });
+      const result = await tool.invoke(parsed, {} as Parameters<typeof tool.invoke>[1]);
+      assert.notEqual(result.isError, true, JSON.stringify(result));
+      const edited = await createExperimentalHwp5Editor(engine, await readFile(outputPath));
+      try {
+        const editedFlow = edited.paragraphFlow(section);
+        assert.deepEqual(
+          editedFlow.map(({ host }) => host),
+          hosts,
+        );
+        for (const [paragraph, text] of before.entries()) {
+          const expected =
+            hosts[paragraph] === 'body' ? text : text.slice(0, 9) + '교정😀' + text.slice(10);
+          assert.equal(edited.text(section, paragraph), expected);
+        }
+        const editedReferences = edited.noteSources(section);
+        assert.equal(editedReferences.length, references.length);
+        for (const [index, paragraph] of [1, 2, 4, 5].entries()) {
+          const actual = editedReferences[index];
+          // Saving invalidates edited line caches, so compare bindings to the reopened physical owners.
+          assert.deepEqual(actual, {
+            ...references[index],
+            control_node: editedFlow[paragraph].parent_node,
+            list_node: editedFlow[paragraph].list_node,
+          });
+        }
+        assert.deepEqual(await readFile(inputPath), input);
+      } finally {
+        edited.close();
+      }
+    } finally {
+      original.close();
+    }
   },
 );
