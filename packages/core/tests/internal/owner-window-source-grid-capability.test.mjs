@@ -325,7 +325,7 @@ for (const key of [
 test('HWP5 chart create profile accepts only supported versions and preserves exact metadata', () => {
   for (const value of [NaN, Infinity])
     assert.throws(() => fixture({ hwp5ChartCreateProfileVersion: value }), /InvalidNumber/);
-  for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) {
+  for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
     const f = fixture({ hwp5ChartCreateProfileVersion: value });
     assert.equal(isPlainOwnerBaseline(f.before, 0, 0), true);
     const next = f.merge();
