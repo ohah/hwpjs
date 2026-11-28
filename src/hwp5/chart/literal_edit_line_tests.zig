@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 11), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 12), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -536,4 +536,72 @@ test "H5 chart literal edit radar rejects altered markers and canonical short HW
     const short_xml = try @import("../../hwpx/chart_create_xml.zig").createFor(a, .{ .categories = radar.radar_categories[0..2], .series = &short }, .{ .kind = .radarChart, .radar_style = .filled });
     defer a.free(short_xml);
     try std.testing.expectError(error.InvalidChartCreateShape, prepare(a, short_xml, digest(short_xml), &.{}, 1048576));
+}
+
+test "H5 chart literal edit clustered 3D column and horizontal bar preserve zero data and history" {
+    const payload: ChartData = .{ .categories = &.{ "One", "Two" }, .series = &.{.{ .name = "Mixed", .values = &.{ "-3.5", "9" } }} };
+    const column = profile.Profile.spec24_clustered_column_3d_literals_v1;
+    const bar = profile.Profile.spec24_clustered_bar_3d_literals_v1;
+    for ([_]profile.Profile{ column, bar }) |kind| {
+        const s = try fixtureWithData(kind, payload);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        const before = try saved(s);
+        defer a.free(before);
+        var base = try lease(s);
+        defer base.deinit(a);
+        try std.testing.expectEqual(kind, base.context.patch.profile);
+        const edits: []const types.Edit = &.{
+            .{ .category = .{ .category = 0, .expected = "One", .value = "새 범주" } },
+            .{ .value = .{ .series = 0, .category = 0, .expected = "-3.5", .value = "0" } },
+            .{ .value = .{ .series = 0, .category = 1, .expected = "9", .value = "0" } },
+        };
+        var wrong = plan(&base, edits);
+        wrong.profile = if (kind == column) bar else column;
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+        wrong.profile = .spec24_clustered_column_literals_v1;
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+        const req = try request(s, plan(&base, edits));
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
+        const after = try saved(s);
+        defer a.free(after);
+
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        try std.testing.expectEqual(kind, reopened.context.patch.profile);
+        try std.testing.expectEqualStrings("새 범주", reopened.context.patch.data.data.categories[0]);
+        try std.testing.expectEqualStrings("0", reopened.context.patch.data.data.series[0].values[0]);
+        try std.testing.expectEqualStrings("0", reopened.context.patch.data.data.series[0].values[1]);
+        try std.testing.expectEqualDeep(base.target.owner.geometry, reopened.target.owner.geometry);
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+    }
+}
+
+test "H5 chart literal edit clustered 3D rejects noncanonical shape camera and grouping" {
+    const prepare = @import("literal_edit_xml.zig").prepare;
+    const kind = profile.Profile.spec24_clustered_bar_3d_literals_v1;
+    const xml = try @import("create_profile.zig").create(a, data, profile.createProfile(kind));
+    defer a.free(xml);
+    const pairs = [_][2][]const u8{
+        .{ "<c:shape val=\"box\"/>", "<c:shape val=\"cone\"/>" },
+        .{ "<c:rotX val=\"15\"/>", "<c:rotX val=\"30\"/>" },
+        .{ "<c:gapDepth val=\"150\"/>", "<c:gapDepth val=\"200\"/>" },
+        .{ "<c:grouping val=\"clustered\"/>", "<c:grouping val=\"stacked\"/>" },
+    };
+    for (pairs) |pair| {
+        const altered = try replaceOnce(xml, pair[0], pair[1]);
+        defer a.free(altered);
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, altered, digest(altered), &.{}, 1048576));
+    }
 }

@@ -17,8 +17,10 @@ pub const Profile = enum {
     spec24_standard_radar_literals_v1,
     spec24_marker_radar_literals_v1,
     spec24_filled_radar_literals_v1,
+    spec24_clustered_column_3d_literals_v1,
+    spec24_clustered_bar_3d_literals_v1,
 };
-pub const capability_version: u32 = 11;
+pub const capability_version: u32 = 12;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);
@@ -61,6 +63,8 @@ pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
         .spec24_standard_radar_literals_v1 => .spec24_registered_png_presentation_radar_standard_v1,
         .spec24_marker_radar_literals_v1 => .spec24_registered_png_presentation_radar_marker_v1,
         .spec24_filled_radar_literals_v1 => .spec24_registered_png_presentation_radar_filled_v1,
+        .spec24_clustered_column_3d_literals_v1 => .spec24_registered_png_presentation_column_3d_v1,
+        .spec24_clustered_bar_3d_literals_v1 => .spec24_registered_png_presentation_bar_3d_v1,
         .spec24_clustered_horizontal_bar_literals_v1 => .spec24_registered_png_presentation_horizontal_bar_v1,
     };
 }

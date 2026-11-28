@@ -110,8 +110,8 @@ test "H5 chart literal edit horizontal refuses stacked style marker mixed plots 
     defer a.free(three_d);
     // Tag-only mutation retains 2D-only overlap, so the plot parser refuses it first.
     try std.testing.expectError(error.InvalidChartPlotSetting, @import("literal_edit_xml.zig").prepare(a, three_d, digest(three_d), changes, 1048576));
-    // A structurally valid own 3D serializer output reaches the literal profile gate.
-    const valid_three_d = try @import("../../hwpx/chart_create_xml.zig").createFor(a, data, .{ .kind = .bar3DChart, .bar_direction = .bar, .grouping = .clustered });
+    // Standard 3D is valid shared OOXML but outside the clustered literal profiles.
+    const valid_three_d = try @import("../../hwpx/chart_create_xml.zig").createFor(a, data, .{ .kind = .bar3DChart, .bar_direction = .bar, .grouping = .standard });
     defer a.free(valid_three_d);
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, valid_three_d, digest(valid_three_d), changes, 1048576));
     const missing = try replaceOnce(xml, "<c:barDir val=\"bar\"/>", "<c:barDir/>");
@@ -133,7 +133,7 @@ test "H5 chart literal edit horizontal lease carries actual profile while wire s
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(horizontal, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 11), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 12), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);

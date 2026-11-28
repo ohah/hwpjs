@@ -92,6 +92,18 @@ const Fixture = struct {
 };
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
+    const typed = profile.chartProfile(kind).?;
+    if (typed.kind == .bar3DChart) {
+        const horizontal = typed.bar_direction == .bar;
+        for ([_][]const u8{
+            "<c:bar3DChart>",                                                         "<c:grouping val=\"clustered\"/>", "<c:shape val=\"box\"/>",        "<c:gapDepth val=\"150\"/>",
+            "<c:catAx>",                                                              "<c:valAx>",                       "<c:serAx>",                     "<c:rotX val=\"15\"/>",
+            "<c:rotY val=\"20\"/>",                                                   "<c:hPercent val=\"100\"/>",       "<c:depthPercent val=\"100\"/>", "<c:rAngAx val=\"1\"/>",
+            if (horizontal) "<c:barDir val=\"bar\"/>" else "<c:barDir val=\"col\"/>",
+        }) |token| try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        try std.testing.expect(std.mem.indexOf(u8, xml, "<c:perspective") == null);
+        return;
+    }
     if (profile.chartProfile(kind).?.radar_style) |style| {
         const token = try std.fmt.allocPrint(a, "<c:radarStyle val=\"{s}\"/>", .{@tagName(style)});
         defer a.free(token);
@@ -365,7 +377,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 11), profile.version);
+    try std.testing.expectEqual(@as(u32, 12), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -473,5 +485,30 @@ test "H5 line chart probe creates radar styles at 3 12 and 13 categories and ref
             try std.testing.expectEqual(count * 4, values.get("bindings").?.array.items.len);
             try checkRoundTripWithData(kind, payload);
         }
+    }
+}
+
+test "H5 line chart probe creates clustered 3D columns and bars including all-zero data" {
+    const names = [_][]const u8{ "spec24-registered-png-presentation-column-3d-v1", "spec24-registered-png-presentation-bar-3d-v1" };
+    const directions = [_]@import("../../hwpx/chart_create_profile.zig").Direction{ .col, .bar };
+    const zeros: ChartData = .{ .categories = &.{"Zero"}, .series = &.{.{ .name = "Only", .values = &.{"0"} }} };
+    for (names, directions) |name, direction| {
+        const kind = try profile.decode(name);
+        try std.testing.expectEqual(direction, profile.chartProfile(kind).?.bar_direction.?);
+        const preview = try @import("create_preview.zig").writeFor(a, zeros, kind, 1048576);
+        defer a.free(preview);
+        const parsed = try std.json.parseFromSlice(std.json.Value, a, preview, .{});
+        defer parsed.deinit();
+        const values = parsed.value.object.get("data").?.object;
+        const settings = values.get("plot_settings").?.array.items[0].object;
+        const camera = values.get("view_3d").?.object;
+        try std.testing.expect(camera.get("right_angle_axes").?.object.get("value").?.bool);
+        try std.testing.expectEqualStrings(@tagName(direction), settings.get("direction").?.object.get("value").?.string);
+        const axes = values.get("axes").?.array.items;
+        try std.testing.expectEqual(@as(usize, 3), axes.len);
+        try std.testing.expectEqualStrings(if (direction == .bar) "l" else "b", axes[0].object.get("position").?.object.get("value").?.string);
+        try std.testing.expectEqualStrings(if (direction == .bar) "b" else "l", axes[1].object.get("position").?.object.get("value").?.string);
+        try checkRoundTripWithData(kind, zeros);
+        try checkRoundTrip(kind);
     }
 }
