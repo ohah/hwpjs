@@ -837,3 +837,29 @@ test('3D pie requires an exact axis-free preview and canonical camera before ras
   assert.equal((await good.api.createChart(good.request(), good.renderer)).application, 'applied');
   assert(good.record.calls.some(([name]) => name === 'ellipse'));
 });
+
+test('split pie authoring validates aggregate and secondary intervals independently', () => {
+  for (const variant of ['pie', 'bar']) {
+    const profile = `spec24-registered-png-presentation-${variant}-of-pie-v1`;
+    const request = (values) => ({
+      ...options(),
+      profile,
+      categories: values.map((_, index) => String(index)),
+      series: [{ name: 'S', values }],
+    });
+    for (const values of [
+      [1, 0, 0],
+      [0, 1, 1],
+      [1, 2],
+      [Number.MAX_VALUE, Number.MAX_VALUE, 0],
+    ]) {
+      assert.deepEqual(checkedHwp5ChartCreateOptions(request(values)).series[0].values, values);
+    }
+    assert.throws(() => checkedHwp5ChartCreateOptions(request([1])), /InsufficientOfPiePoints/);
+    assert.throws(() => checkedHwp5ChartCreateOptions(request([0, 0])), /EmptyPieMagnitude/);
+    assert.throws(
+      () => checkedHwp5ChartCreateOptions(request([1, 1e-300, 1])),
+      /UnrepresentablePieShare/,
+    );
+  }
+});
