@@ -17,7 +17,9 @@ export function mountFormattingMarksShortcut(options: {
   };
   const keydown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement | null;
-    const form = target?.closest?.('input, textarea, select, [contenteditable]');
+    const documentTarget = target?.matches?.(
+      '[data-hwpjs-document-input], [data-hwpjs-surface] canvas',
+    );
     if (
       closed ||
       event.defaultPrevented ||
@@ -28,7 +30,7 @@ export function mountFormattingMarksShortcut(options: {
       event.metaKey ||
       event.shiftKey ||
       event.getModifierState?.('AltGraph') ||
-      (form && !form.matches('[data-hwpjs-document-input]'))
+      !documentTarget
     ) {
       reset();
       return;

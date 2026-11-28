@@ -7,7 +7,7 @@ function fixture() {
     errors: unknown[] = [];
   let allowed = new Set(['toggle-marks']),
     now = 0;
-  const input = { closest: () => ({ matches: () => true }) };
+  const input = { matches: (selector: string) => selector.includes('[data-hwpjs-document-input]') };
   const root = {
     addEventListener: (type: string, fn: Function) => handlers.set(type, fn),
     removeEventListener: (type: string) => handlers.delete(type),
@@ -116,7 +116,7 @@ test('IME, 229, AltGraph, repeat and foreign form inputs never dispatch or claim
     { keyCode: 229 },
     { getModifierState: () => true },
     { repeat: true },
-    { target: { closest: () => ({ matches: () => false }) } },
+    { target: { matches: () => false } },
   ]) {
     const f = fixture();
     expect(f.key('KeyG', patch).defaultPrevented).toBe(false);
@@ -132,4 +132,26 @@ test('disposal removes only this boundary listeners', () => {
   f.mounted.dispose();
   expect(f.handlers.size).toBe(0);
   expect(f.key('KeyT').defaultPrevented).toBe(false);
+});
+test('toolbar and dialog buttons cannot arm or complete a document shortcut', () => {
+  const f = fixture();
+  const button = { matches: () => false, closest: () => null };
+  expect(f.key('KeyG', { target: button }).defaultPrevented).toBe(false);
+  expect(f.key('KeyC').defaultPrevented).toBe(false);
+  f.key('KeyG');
+  expect(f.key('KeyC', { target: button }).defaultPrevented).toBe(false);
+  expect(f.key('KeyC').defaultPrevented).toBe(false);
+  expect(f.calls).toEqual([]);
+  f.mounted.dispose();
+});
+
+test('a focused editor Canvas also accepts the display shortcut', () => {
+  const f = fixture();
+  const canvas = {
+    matches: (selector: string) => selector.includes('[data-hwpjs-surface] canvas'),
+  };
+  expect(f.key('KeyG', { target: canvas }).defaultPrevented).toBe(true);
+  expect(f.key('KeyC', { target: canvas }).defaultPrevented).toBe(true);
+  expect(f.calls).toEqual(['toggle-marks']);
+  f.mounted.dispose();
 });
