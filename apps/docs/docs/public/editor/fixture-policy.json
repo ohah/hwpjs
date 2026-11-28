@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "5aa5dc4b5ac24b2e8467c66493a40cf973a0c44512dbf839b0ba6e93dfbac482",
+  "catalogSHA256": "8cbb9243fad89cfcfb68407b8e9017891f8d7c0e5d007ea64f8f839337f3f6d6",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1233,6 +1233,22 @@
       "path": "fixtures/hwp5-chart-create-surface-wireframe.hwp",
       "bytes": 19968,
       "sha256": "0aa13824d2d88140db5b612cdce88462f20cd6da300506cd981754cbbe566ea6"
+    },
+    {
+      "id": "hwp5-chart-create-stacked-column.hwp",
+      "name": "hwp5-chart-create-stacked-column.hwp",
+      "label": "[기능 예제] HWP5 세로 누적 막대 차트",
+      "path": "fixtures/hwp5-chart-create-stacked-column.hwp",
+      "bytes": 15360,
+      "sha256": "b35fb1b27f89d6e5538b246faffa6939a2e86be599f0b8b13921b82508a43f85"
+    },
+    {
+      "id": "hwp5-chart-create-stacked-bar.hwp",
+      "name": "hwp5-chart-create-stacked-bar.hwp",
+      "label": "[기능 예제] HWP5 가로 누적 막대 차트",
+      "path": "fixtures/hwp5-chart-create-stacked-bar.hwp",
+      "bytes": 16384,
+      "sha256": "41753c70db7aa6b22f29e4361a4fde7f32d1159b30e1e64d8b1be976e58e54d0"
     }
   ]
 }

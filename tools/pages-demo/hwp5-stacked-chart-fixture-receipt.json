@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-stacked-chart",
+  "baseCount": 154,
+  "targetCount": 156,
+  "baseManifestSHA256": "17bc2a5048c22efc590cb07c92eb2b76c7139a20f54778e16eb185d1b4aa3b9e",
+  "basePolicySHA256": "e196c1f953327ced0d5c588069c5d426b3b71dbd40947fb5cc0e143722dc03ba",
+  "baseCatalogSHA256": "5aa5dc4b5ac24b2e8467c66493a40cf973a0c44512dbf839b0ba6e93dfbac482",
+  "targetPolicyPath": "tools/pages-demo/hwp5-stacked-chart-fixture-policy.json",
+  "targetPolicySHA256": "4c2e62b9b52fc5f0ca6b92db3ecbc69792cb4e7a08b7b38dda5f4b2bcd8ca207",
+  "targetCatalogSHA256": "8cbb9243fad89cfcfb68407b8e9017891f8d7c0e5d007ea64f8f839337f3f6d6",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-stacked-column.hwp",
+        "name": "hwp5-chart-create-stacked-column.hwp",
+        "label": "[기능 예제] HWP5 세로 누적 막대 차트",
+        "path": "fixtures/hwp5-chart-create-stacked-column.hwp",
+        "bytes": 15360,
+        "sha256": "b35fb1b27f89d6e5538b246faffa6939a2e86be599f0b8b13921b82508a43f85"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-stacked-column.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "8de567ac35a74939a9b36991a36a46aedcbcb3f42016927005f276e4498b2df8"
+    },
+    {
+      "row": {
+        "id": "hwp5-chart-create-stacked-bar.hwp",
+        "name": "hwp5-chart-create-stacked-bar.hwp",
+        "label": "[기능 예제] HWP5 가로 누적 막대 차트",
+        "path": "fixtures/hwp5-chart-create-stacked-bar.hwp",
+        "bytes": 16384,
+        "sha256": "41753c70db7aa6b22f29e4361a4fde7f32d1159b30e1e64d8b1be976e58e54d0"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-stacked-bar.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "927d71be9bbef8b261747f3e0015f3d6bd4fb29bf011b26e5d9d44041cfff6e4"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "3d91fb3173bffa125f77aeb6c128ccd895aa30e2542bddf2c4f39f4691b6ee5a"
+  }
+}

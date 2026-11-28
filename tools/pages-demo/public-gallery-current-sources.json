@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "e196c1f953327ced0d5c588069c5d426b3b71dbd40947fb5cc0e143722dc03ba",
+  "policySHA256": "4c2e62b9b52fc5f0ca6b92db3ecbc69792cb4e7a08b7b38dda5f4b2bcd8ca207",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -156,6 +156,8 @@
     "hwp5-chart-create-bar-of-pie.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-bar-of-pie.hwp",
     "hwp5-chart-create-area-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-area-3d.hwp",
     "hwp5-chart-create-surface-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-surface-3d.hwp",
-    "hwp5-chart-create-surface-wireframe.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-surface-wireframe.hwp"
+    "hwp5-chart-create-surface-wireframe.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-surface-wireframe.hwp",
+    "hwp5-chart-create-stacked-column.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-stacked-column.hwp",
+    "hwp5-chart-create-stacked-bar.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-stacked-bar.hwp"
   }
 }
