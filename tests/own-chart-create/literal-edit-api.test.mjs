@@ -960,3 +960,30 @@ test('bubble literal Worker refuses a noncanonical bubble projection before rast
     assert.equal(f.stats().commits, 0);
   });
 });
+
+test('styled scatter leases use exact preview style and the same coordinate edit contract', async () => {
+  const profile = 'spec24_smooth_marker_scatter_literals_v1';
+  const options = { profile, kind: 'scatterChart', scatterStyle: 'smoothMarker' };
+  assert.throws(
+    () => fixture({ ...options, version: 9 }).api.captureHwp5ChartData(0, 9),
+    /InvalidChartLiteralLease/,
+  );
+  const edit = [{ coordinate: { axis: 'x', series: 0, point: 1, expected: '20', value: '-4' } }];
+  const wrong = fixture({ ...options, version: 10, scatterStyle: 'lineMarker' });
+  await withCanvas(wrong, async () => {
+    await assert.rejects(
+      wrong.api.editHwp5ChartData(wrong.api.captureHwp5ChartData(0, 9), edit),
+      /UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(wrong.canvases.length, 0);
+    assert.equal(wrong.stats().commits, 0);
+  });
+  const good = fixture({ ...options, version: 10 });
+  await withCanvas(good, async () => {
+    const capture = good.api.captureHwp5ChartData(0, 9);
+    assert.equal(capture.profile, profile);
+    assert.equal((await good.api.editHwp5ChartData(capture, edit)).application, 'applied');
+    assert.equal(good.stats().finalBody.witness.profile, profile);
+    assert.deepEqual(good.stats().finalBody.edits, edit);
+  });
+});
