@@ -80,7 +80,7 @@ test('H5 capability4 adds pie while retaining each earlier profile and refusing 
     assert.equal(supports(v, horizontal), v >= 3);
     assert.equal(supports(v, pie), v >= 4);
   }
-  for (const v of [0, 9, '4', null, true, NaN])
+  for (const v of [-1, 0, 0xffffffff, '4', null, true, NaN])
     assert.equal(isHwp5ChartCreateProfileVersion(v), false);
 });
 test('H5 pie strict options use one nonnegative series and preserve signed zero', () => {

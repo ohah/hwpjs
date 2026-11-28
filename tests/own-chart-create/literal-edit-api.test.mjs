@@ -395,7 +395,7 @@ test('capability v1 bar and v2 bar retain old signatures and missing old bar pre
     () => fixture({ version: 2, profile: 'arbitrary' }).api.captureHwp5ChartData(0, 9),
     /UnsupportedChartLiteralEditProfile/,
   );
-  assert.equal(fixture({ version: 11 }).api.supportsHwp5ChartLiteralEditAbi(), false);
+  assert.equal(fixture({ version: 0xffffffff }).api.supportsHwp5ChartLiteralEditAbi(), false);
 });
 for (const previewProfile of [BAR, null, 'arbitrary'])
   test(
