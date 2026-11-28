@@ -30519,10 +30519,10 @@ function checkedHwp5PieValues(values) {
 	if (intervals.empty) throw Error("EmptyPieMagnitude");
 	return numbers;
 }
-function checkedHwp5PiePreviewData(data) {
+function checkedHwp5PiePreviewData(data, kind = "pieChart") {
 	const plot = data.plots[0], settings = data.plot_settings[0];
 	if (!Array.isArray(data.point_settings) || !Array.isArray(data.series_settings)) throw Error("UnsupportedChartCreatePreviewKind");
-	if (data.plots.length !== 1 || plot.kind !== "pieChart" || plot.series_nodes.length !== 1 || data.axes.length !== 0 || data.axis_links.length !== 0 || settings.axis_references.length !== 0 || data.view_3d !== null || [
+	if (data.plots.length !== 1 || plot.kind !== kind || plot.series_nodes.length !== 1 || data.axes.length !== 0 || data.axis_links.length !== 0 || settings.axis_references.length !== 0 || data.view_3d !== null || [
 		"direction",
 		"grouping",
 		"spatial",
@@ -30535,7 +30535,7 @@ function checkedHwp5PiePreviewData(data) {
 		"split_position",
 		"custom_split_node",
 		"stock"
-	].some((key) => settings[key] !== null) || settings.family_unparsed_children === true || settings.vary_colors?.value !== true || settings.first_slice_angle?.value !== 0 || data.point_settings.length !== 0 || data.rich_text.length !== 0 || data.series_settings.length !== 1 || data.series_settings.some((s) => s.explosion !== null || s.marker !== null || s.smooth !== null)) throw Error("UnsupportedChartCreatePreviewKind");
+	].some((key) => settings[key] !== null) || settings.family_unparsed_children === true || kind === "doughnutChart" && (settings.family_unparsed_children !== false || settings.hole_size?.value !== 50) || settings.vary_colors?.value !== true || settings.first_slice_angle?.value !== 0 || data.point_settings.length !== 0 || data.rich_text.length !== 0 || data.series_settings.length !== 1 || data.series_settings.some((s) => s.explosion !== null || s.marker !== null || s.smooth !== null)) throw Error("UnsupportedChartCreatePreviewKind");
 	checkedHwp5PieValues(data.bindings.filter((b) => b.role === "value" && b.series_node === plot.series_nodes[0]).map((binding) => data.points[binding.point].value));
 	return data;
 }
@@ -34531,7 +34531,7 @@ var init_chart_preview_paint = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-create-profiles.mjs
 function isHwp5ChartCreateProfileVersion(version) {
-	return version === 1 || version === 2 || version === 3 || version === 4;
+	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5;
 }
 function hwp5ChartCreateKind(profile) {
 	switch (profile) {
@@ -34539,23 +34539,26 @@ function hwp5ChartCreateKind(profile) {
 		case HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE: return "barChart";
 		case HWP5_LINE_CHART_CREATE_PROFILE: return "lineChart";
 		case HWP5_PIE_CHART_CREATE_PROFILE: return "pieChart";
+		case HWP5_DOUGHNUT_CHART_CREATE_PROFILE: return "doughnutChart";
 		default: throw Error("UnsupportedChartCreateProfile");
 	}
 }
 function supportsHwp5ChartCreateProfile(version, profile) {
 	hwp5ChartCreateKind(profile);
 	if (!isHwp5ChartCreateProfileVersion(version)) return false;
-	if (profile === "spec24-registered-png-presentation-horizontal-bar-v1") return version === 3 || version === 4;
-	if (profile === "spec24-registered-png-presentation-pie-v1") return version === 4;
+	if (profile === "spec24-registered-png-presentation-horizontal-bar-v1") return version >= 3;
+	if (profile === "spec24-registered-png-presentation-doughnut-v1") return version === 5;
+	if (profile === "spec24-registered-png-presentation-pie-v1") return version >= 4;
 	if (profile === "spec24-registered-png-presentation-line-v1") return version !== 1;
 	return true;
 }
-var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE;
+var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE;
 var init_hwp5_chart_create_profiles = __esmMin((() => {
 	HWP5_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-v1";
 	HWP5_LINE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-line-v1";
 	HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-horizontal-bar-v1";
 	HWP5_PIE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-pie-v1";
+	HWP5_DOUGHNUT_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-doughnut-v1";
 }));
 // ../../js/hwp5-chart-literal-profiles.mjs
 function hwp5ChartLiteralKind(profile) {
@@ -34612,7 +34615,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 		const settings = data.plot_settings[0];
 		if (settings?.direction?.value !== (horizontalBar ? "bar" : "col") || settings.grouping?.value !== "clustered" || settings.spatial !== null || data.view_3d !== null || data.point_settings.length !== 0 || data.rich_text.length !== 0) fail$2("UnsupportedChartLiteralEditProfile");
 	}
-	if (expectedKind === "pieChart") checkedHwp5PiePreviewData(data);
+	if (expectedKind === "pieChart" || expectedKind === "doughnutChart") checkedHwp5PiePreviewData(data, expectedKind);
 	const primitives = chartPreviewPrimitives(data);
 	if (primitives.state !== "ready") fail$2(primitives.reason ?? "ChartCreatePreviewUnavailable");
 	const canvas = createCanvas(width, height);
@@ -40114,6 +40117,7 @@ function checkedHwp5ChartCreateOptions(input) {
 		"preview"
 	]);
 	const kind = hwp5ChartCreateKind(p.profile);
+	const circular = kind === "pieChart" || kind === "doughnutChart";
 	const values = checkedChartCreateOptions({
 		width: p.width,
 		height: p.height,
@@ -40123,14 +40127,17 @@ function checkedHwp5ChartCreateOptions(input) {
 			kind,
 			grouping: "standard"
 		} } : {},
-		...kind === "pieChart" ? { chart: { kind } } : {},
+		...circular ? { chart: { kind } } : {},
 		...p.profile === "spec24-registered-png-presentation-horizontal-bar-v1" ? { chart: {
 			kind,
 			bar_direction: "bar",
 			grouping: "clustered"
 		} } : {}
 	});
-	if (kind === "pieChart") checkedHwp5PieValues(values.series[0].values);
+	if (circular) {
+		if (values.series.length !== 1) throw Error("InvalidChartCreateShape");
+		checkedHwp5PieValues(values.series[0].values);
+	}
 	if (kind === "lineChart" && values.categories.length < 2) throw Error("InvalidChartLineCategoryCount");
 	const preview = inlineInsertRecord(p.preview, ["width", "height"]);
 	const width = integer$2(preview.width, 64, 2048), height = integer$2(preview.height, 64, 2048);

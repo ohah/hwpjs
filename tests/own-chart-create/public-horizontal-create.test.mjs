@@ -166,3 +166,22 @@ test('public reader dispatch creates a 2D HWP5 pie chart and reopens the same da
       assert.ok(fractions.every((actual, index) => Math.abs(actual - (index + 1) / 6) < 1e-12));
     },
   }));
+
+test('public reader dispatch creates a 2D HWP5 doughnut and reopens its ring data', () =>
+  verifyCreate({
+    profile: 'spec24-registered-png-presentation-doughnut-v1',
+    values: [1, 2, 3],
+    kind: 'doughnutChart',
+    assertPreview(preview) {
+      assert.deepEqual(preview.axes, []);
+      assert.deepEqual(preview.axis_links, []);
+      assert.equal(preview.plot_settings[0].hole_size.value, 50);
+    },
+    assertPaint({ arcs }) {
+      assert.equal(arcs.length, 6);
+      for (let i = 0; i < arcs.length; i += 2) {
+        assert.equal(arcs[i + 1][2], arcs[i][2] / 2);
+        assert.equal(arcs[i + 1][5], true);
+      }
+    },
+  }));
