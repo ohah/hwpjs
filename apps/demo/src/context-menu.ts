@@ -17,7 +17,6 @@ import {
   type ContextTargetKind,
 } from './command-support.ts';
 import { actionAvailability } from './shell-model.ts';
-// @ts-ignore 접근 가능한 공통 메뉴만 재사용하며 허가는 공개 API bridge가 소유합니다.
 import {
   createDocumentContextMenu,
   isContextMenuKey,
