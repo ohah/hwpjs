@@ -838,5 +838,11 @@
     "name": "hwp5-floating-chart-offset.hwp",
     "label": "[기능 예제] HWP5 떠 있는 차트 위치 편집",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-doughnut.hwp",
+    "name": "hwp5-chart-create-doughnut.hwp",
+    "label": "[기능 예제] HWP5 도넛 차트",
+    "available": true
   }
 ]

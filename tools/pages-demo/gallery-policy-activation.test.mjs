@@ -69,7 +69,7 @@ test('archived131 appends the exact vertical-margin samples to the archived129',
   for (const item of receipt.additions)
     assert.equal(sha(await readFile(resolve(root, item.sourcePath))), item.row.sha256);
 });
-test('actual producer policy reader defaults to 140 and historical margin extension uses126 without touching the receipt', async () => {
+test('actual producer policy reader defaults to 141 and historical margin extension uses126 without touching the receipt', async () => {
   for (const extension of [undefined, resolve(root, HWP5_MARGIN_RECEIPT)]) {
     const reads = [];
     const data = await loadPublicFixtureBaselinePolicy({
@@ -86,7 +86,7 @@ test('actual producer policy reader defaults to 140 and historical margin extens
         extension === undefined ? CURRENT_PUBLIC_FIXTURE_POLICY : HWP5_MARGIN_BASE_POLICY,
       ),
     ]);
-    assert.equal(JSON.parse(data).files.length, extension === undefined ? 140 : 126);
+    assert.equal(JSON.parse(data).files.length, extension === undefined ? 141 : 126);
   }
   let extra = 0;
   assert.equal(
@@ -102,7 +102,7 @@ test('actual producer policy reader defaults to 140 and historical margin extens
   );
   assert.equal(extra, 0);
 });
-test('current140 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
+test('current141 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
   const [
     policyBytes,
     sourceBytes,
@@ -116,6 +116,7 @@ test('current140 source metadata covers every exact ID without rewriting histori
     pageRestartReceiptBytes,
     tableMergeReceiptBytes,
     floatingChartReceiptBytes,
+    doughnutReceiptBytes,
   ] = await Promise.all([
     bytes('public-gallery-fixtures.json'),
     bytes('public-gallery-current-sources.json'),
@@ -129,6 +130,7 @@ test('current140 source metadata covers every exact ID without rewriting histori
     bytes('page-restart-fixture-receipt.json'),
     bytes('table-merge-fixture-receipt.json'),
     bytes('hwp5-floating-chart-offset-fixture-receipt.json'),
+    bytes('hwp5-doughnut-chart-fixture-receipt.json'),
   ]);
   const policy = JSON.parse(policyBytes),
     current = JSON.parse(sourceBytes),
@@ -141,7 +143,7 @@ test('current140 source metadata covers every exact ID without rewriting histori
     Object.keys(current.sourcePaths),
     policy.files.map((r) => r.id),
   );
-  assert.equal(Object.keys(current.sourcePaths).length, 140);
+  assert.equal(Object.keys(current.sourcePaths).length, 141);
   assert.equal('sourceHEAD' in current, false);
   assert.equal(historic.sourceHEAD, '8376bd004580d2429a52be544a1706210a21b0fd');
   for (const row of policy.files) {
@@ -155,6 +157,7 @@ test('current140 source metadata covers every exact ID without rewriting histori
       ...JSON.parse(pageRestartReceiptBytes).additions,
       ...JSON.parse(tableMergeReceiptBytes).additions,
       ...JSON.parse(floatingChartReceiptBytes).additions,
+      ...JSON.parse(doughnutReceiptBytes).additions,
     ].find((a) => a.row.id === row.id);
     assert.equal(
       current.sourcePaths[row.id],
@@ -451,13 +454,13 @@ test('historical139 appends the two own table merge examples to immutable137', a
   }
 });
 
-test('active140 adds the authored floating HWP5 chart to immutable139', async () => {
+test('archived140 adds the authored floating HWP5 chart to immutable139', async () => {
   const receiptPath = resolve(
     root,
     'tools/pages-demo/hwp5-floating-chart-offset-fixture-receipt.json',
   );
   const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
-  const active = await bytes('public-gallery-fixtures.json');
+  const active = await bytes('public-gallery-fixtures-140.json');
   const receipt = JSON.parse(await readFile(receiptPath));
   assert.deepEqual(before, await bytes('public-gallery-fixtures-139.json'));
   assert.equal(sha(before), receipt.basePolicySHA256);
@@ -471,6 +474,30 @@ test('active140 adds the authored floating HWP5 chart to immutable139', async ()
   assert.equal(sha(fixture), addition.row.sha256);
   assert.equal(
     sha(await bytes('hwp5-floating-chart-offset-fixture-provenance.json')),
+    addition.provenanceSHA256,
+  );
+  const parent = JSON.parse(before).files.find(({ id }) => id === addition.parentId);
+  assert.equal(parent.sha256, addition.parentSHA256);
+  assert.equal(parent.bytes, addition.parentBytes);
+});
+
+test('active141 adds the browser-created HWP5 doughnut to immutable140', async () => {
+  const receiptPath = resolve(root, 'tools/pages-demo/hwp5-doughnut-chart-fixture-receipt.json');
+  const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
+  const active = await bytes('public-gallery-fixtures.json');
+  const receipt = JSON.parse(await readFile(receiptPath));
+  assert.deepEqual(before, await bytes('public-gallery-fixtures-140.json'));
+  assert.equal(sha(before), receipt.basePolicySHA256);
+  assert.deepEqual(active, await bytes('hwp5-doughnut-chart-fixture-policy.json'));
+  assert.equal(sha(active), receipt.targetPolicySHA256);
+  const [addition] = receipt.additions;
+  assert.equal(receipt.additions.length, 1);
+  assert.deepEqual(JSON.parse(active).files, [...JSON.parse(before).files, addition.row]);
+  const fixture = await readFile(resolve(root, addition.sourcePath));
+  assert.equal(fixture.length, addition.row.bytes);
+  assert.equal(sha(fixture), addition.row.sha256);
+  assert.equal(
+    sha(await bytes('hwp5-doughnut-chart-fixture-provenance.json')),
     addition.provenanceSHA256,
   );
   const parent = JSON.parse(before).files.find(({ id }) => id === addition.parentId);

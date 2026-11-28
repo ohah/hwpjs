@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "18573d43b7d3271cdf0363a63d539fb91b1b1e40f0c4331ae6d81b62eaaf1316",
+  "catalogSHA256": "f357d50f563aabf56cd9ecd6f123b503eae87995d5d6ee0d1f0d3118d3a8cbaf",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1121,6 +1121,14 @@
       "path": "fixtures/hwp5-floating-chart-offset.hwp",
       "bytes": 11776,
       "sha256": "baff074c1f520c76b95f1e8895bf67774b81c480acce73b77e251cd92af7bff6"
+    },
+    {
+      "id": "hwp5-chart-create-doughnut.hwp",
+      "name": "hwp5-chart-create-doughnut.hwp",
+      "label": "[기능 예제] HWP5 도넛 차트",
+      "path": "fixtures/hwp5-chart-create-doughnut.hwp",
+      "bytes": 11776,
+      "sha256": "c42a13b13ccbd2151cb0369d1a0021bc45a2eb5b2047ddb1253195b9267ef5a1"
     }
   ]
 }
