@@ -210,3 +210,36 @@ test "HWP5 note fragment managed insertion saves reopens and restores exact undo
         try std.testing.expectEqualSlices(u8, saved, repeated);
     }
 }
+
+test "HWP5 note fragment deletes the selected actual reference and body and renumbers survivors" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(bytes);
+    var source = try @import("../text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var document = try @import("../model_projection.zig").fromDecodedSections(a, modern, &.{raw});
+    defer document.deinit(a);
+    const section = document.sections[0];
+    const writer = @import("note_delete_section.zig");
+    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000));
+    for ([_]usize{ 0, 3 }, [_]u32{ 20, 4 }, [_]usize{ 12, 30 }) |paragraph, unit, expected_node| {
+        var changed = try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000);
+        defer changed.deinit(a);
+        try std.testing.expectEqual(expected_node, changed.control_node);
+        for (expected_node..expected_node + 7) |node| try std.testing.expectEqual(null, changed.map.nodes[node]);
+        var tree = try @import("source_tree.zig").parse(a, changed.raw, modern, .{});
+        defer tree.deinit(a);
+        var groups = try @import("../body/list_groups.zig").Groups.build(a, tree);
+        defer groups.deinit(a);
+        const report = try @import("../body/note_number_links.zig").inspect(tree, groups.items, .observed16);
+        try std.testing.expectEqual(@as(usize, 3), report.matching_stored_numbers);
+        try std.testing.expectEqual(@as(usize, 3), report.matching_kinds);
+        const survivor = tree.nodes[try changed.map.get(@intCast(expected_node + 7))].record.value.control_header;
+        const properties = (try @import("../body/note_control.zig").Properties.parse(survivor.properties, .observed16)).observed.?;
+        try std.testing.expectEqual(@as(u32, 1), properties.number);
+        const outside = if (paragraph == 0) @as(u32, 30) else 12;
+        const unrelated = tree.nodes[try changed.map.get(outside)].record.framing.payload;
+        try std.testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, unrelated[4..8], .little));
+    }
+}

@@ -11,6 +11,15 @@ const NumberPair = struct { control: usize, automatic: usize, number: u16 };
 /// Called on private section bytes after insertion. Checks the prior stored
 /// sequence while skipping the new reference, then writes both number fields.
 pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, inserted: u32) !u16 {
+    return rewrite(a, raw, version, kind, .{ .insert = inserted });
+}
+
+pub fn remove(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, removed: u32) !u16 {
+    return rewrite(a, raw, version, kind, .{ .remove = removed });
+}
+
+const Edit = union(enum) { insert: u32, remove: u32 };
+fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, edit: Edit) !u16 {
     const policies = try @import("note_shape_sources.zig").read(a, raw, version);
     const policy = policies[if (kind == .footnote) 0 else 1];
     const shape_kind: shapes.Kind = if (kind == .footnote) .footnote else .endnote;
@@ -65,16 +74,20 @@ pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Ki
                 automatic = record.framing.offset + record.framing.raw.len - record.framing.payload.len + 8;
             }
         }
-        const number = std.math.cast(u16, next) orelse return error.NoteNumberExhausted;
-        if (index == inserted) {
-            assigned = number;
-        } else {
+        const auto_offset = automatic orelse return error.UnsupportedNoteCreationNumbering;
+        if (edit != .insert or index != edit.insert) {
             if (stored.number != prior) return error.UnsupportedNoteCreationNumbering;
             prior += 1;
         }
+        if (edit == .remove and index == edit.remove) {
+            assigned = @intCast(stored.number);
+            continue;
+        }
+        const number = std.math.cast(u16, next) orelse return error.NoteNumberExhausted;
+        if (edit == .insert and index == edit.insert) assigned = number;
         try pairs.append(a, .{
             .control = node.record.framing.offset + node.record.framing.raw.len - node.record.framing.payload.len + 4,
-            .automatic = automatic orelse return error.UnsupportedNoteCreationNumbering,
+            .automatic = auto_offset,
             .number = number,
         });
         next += 1;

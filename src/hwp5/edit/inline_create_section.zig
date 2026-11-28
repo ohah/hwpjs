@@ -21,9 +21,15 @@ pub const Result = struct {
 };
 
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, fragment: Fragment, char_count: usize, limit: usize) !Result {
-    const code = std.mem.readInt(u16, fragment.anchor[0..2], .little);
-    const id = std.mem.readInt(u32, fragment.anchor[2..6], .little);
-    if (code >= 32 or rules.expectedCode(id) != code or fragment.record_count == 0) return error.InvalidInlineFragment;
+    return rewrite(a, raw, version, current, index, unit, .{ .insert = fragment }, char_count, limit);
+}
+
+pub fn removeNote(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, char_count: usize, limit: usize) !Result {
+    return rewrite(a, raw, version, current, index, unit, .remove_note, char_count, limit);
+}
+
+const Edit = union(enum) { insert: Fragment, remove_note };
+fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, edit: Edit, char_count: usize, limit: usize) !Result {
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
@@ -42,14 +48,42 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
     defer links.deinit(a);
     var insert_before = tree.nodes[owner].subtree_end;
+    var removed: ?@import("../body/control_links.zig").Link = null;
+    var retained_note = false;
     var prefix_end: usize = 0;
     for (links.items) |link| {
         if (link.paragraph_node != owner) continue;
         if (link.code == 2 and link.start_unit == prefix_end and (link.id == rules.section_id or link.id == rules.column_id)) prefix_end += 8;
         if (link.start_unit >= unit and insert_before == tree.nodes[owner].subtree_end) insert_before = link.control_node;
+        if (link.code != 17) continue;
+        if (link.start_unit == unit and link.identity == .exact and @import("../body/note_control.zig").kind(link.id) != null) {
+            removed = link;
+        } else retained_note = true;
     }
     if (unit < prefix_end) return error.InvalidInlineCaret;
-    var draft = try @import("created_table_host_draft.zig").prepareExtended(a, p, unit, parts.metadata.ranges, char_count, limit, fragment.anchor);
+    const draft_mod = @import("created_table_host_draft.zig");
+    var mask = header.control_mask;
+    var id: u32 = 0;
+    var code: u16 = 0;
+    const remove_begin: usize = if (edit == .remove_note) (removed orelse return error.MissingNoteAnchor).control_node else tree.nodes.len;
+    const remove_end = if (edit == .remove_note) tree.nodes[remove_begin].subtree_end else remove_begin;
+    var draft = switch (edit) {
+        .insert => |fragment| blk: {
+            code = std.mem.readInt(u16, fragment.anchor[0..2], .little);
+            id = std.mem.readInt(u32, fragment.anchor[2..6], .little);
+            if (code >= 32 or rules.expectedCode(id) != code or fragment.record_count == 0) return error.InvalidInlineFragment;
+            mask |= @as(u32, 1) << @intCast(code);
+            break :blk try draft_mod.prepareExtended(a, p, unit, parts.metadata.ranges, char_count, limit, fragment.anchor);
+        },
+        .remove_note => blk: {
+            const link = removed.?;
+            const offset = link.start_unit * 2;
+            const payload = tree.nodes[link.text_node].record.framing.payload;
+            if (offset > payload.len or payload.len - offset < 16) return error.InvalidInlineFragment;
+            if (!retained_note) mask &= ~@as(u32, 1 << 17);
+            break :blk try draft_mod.removeExtended(a, p, unit, parts.metadata.ranges, char_count, limit, payload[offset..][0..16].*);
+        },
+    };
     defer draft.deinit(a);
     const text = try @import("plain_text_content.zig").textBytes(a, draft);
     defer a.free(text);
@@ -61,7 +95,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     defer a.free(head);
     const Header = @import("../body/paragraph_header.zig").Header;
     Header.writeTextCounts(head, draft.declared_units, @intCast(draft.character_runs.len), @intCast(draft.range_tags.?.len));
-    std.mem.writeInt(u32, head[Header.control_mask_offset..][0..4], header.control_mask | (@as(u32, 1) << @intCast(code)), .little);
+    std.mem.writeInt(u32, head[Header.control_mask_offset..][0..4], mask, .little);
     const map = try a.alloc(?u32, tree.nodes.len);
     errdefer a.free(map);
     @memset(map, null);
@@ -71,10 +105,11 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     var emitted: u32 = 0;
     var inserted: ?u32 = null;
     for (tree.nodes, 0..) |node, old| {
-        if (old == insert_before) {
+        if (old >= remove_begin and old < remove_end) continue;
+        if (edit == .insert and old == insert_before) {
             inserted = emitted;
-            try put(a, &out, fragment.records, limit);
-            emitted += fragment.record_count;
+            try put(a, &out, edit.insert.records, limit);
+            emitted += edit.insert.record_count;
         }
         if (parts.line_node != null and old == parts.line_node.?) continue;
         map[old] = emitted;
@@ -99,10 +134,10 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
             emitted += 1;
         }
     }
-    if (insert_before == tree.nodes.len) {
+    if (edit == .insert and insert_before == tree.nodes.len) {
         inserted = emitted;
-        try put(a, &out, fragment.records, limit);
-        emitted += fragment.record_count;
+        try put(a, &out, edit.insert.records, limit);
+        emitted += edit.insert.record_count;
     }
     // An absent range record stays absent unless a real nonempty range exists.
     if (parts.metadata.ranges == null and ranges.len != 0) return error.UnsupportedRangeSemantics;
@@ -111,9 +146,12 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     if (checked.nodes.len != emitted) return error.SourceBindingMismatch;
     var actual_links = try @import("../body/control_links.zig").Links.build(a, checked);
     defer actual_links.deinit(a);
+    if (edit == .remove_note) {
+        return .{ .raw = try out.toOwnedSlice(a), .map = .{ .nodes = map }, .control_node = @intCast(remove_begin) };
+    }
     const control = inserted orelse return error.InvalidInlineFragment;
     const host = map[owner] orelse return error.SourceBindingMismatch;
-    if (checked.nodes[control].subtree_end != @as(usize, control) + fragment.record_count) return error.InvalidInlineFragment;
+    if (checked.nodes[control].subtree_end != @as(usize, control) + edit.insert.record_count) return error.InvalidInlineFragment;
     for (actual_links.items) |link| {
         if (link.control_node == control and link.paragraph_node == host and link.id == id and link.code == code and link.start_unit == unit)
             return .{ .raw = try out.toOwnedSlice(a), .map = .{ .nodes = map }, .control_node = control };

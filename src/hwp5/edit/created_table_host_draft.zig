@@ -12,26 +12,40 @@ pub fn prepareObject(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges
 }
 
 pub fn prepareExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, marker: [16]u8) !model.Paragraph {
+    return replaceExtended(a, p, unit, ranges, char_count, limit, .{ .insert = marker });
+}
+
+pub fn removeExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, marker: [16]u8) !model.Paragraph {
+    return replaceExtended(a, p, unit, ranges, char_count, limit, .{ .remove = marker });
+}
+
+const ExtendedEdit = union(enum) { insert: [16]u8, remove: [16]u8 };
+fn replaceExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, edit: ExtendedEdit) !model.Paragraph {
     const content = @import("plain_text_content.zig");
     const before = try content.editableTextBytes(a, p);
     defer a.free(before);
     try @import("control_boundaries.zig").validateRetainedText(before);
+    const end = if (edit == .remove) std.math.add(u32, unit, 8) catch return error.InvalidTextPosition else unit;
     try @import("control_boundaries.zig").validate(before, unit, unit);
-    try @import("../body/field_span.zig").protectFormulaLabels(before, unit, unit);
+    if (end != unit) try @import("control_boundaries.zig").validate(before, end, end);
+    try @import("../body/field_span.zig").protectFormulaLabels(before, unit, end);
     try @import("character_runs.zig").validate(p.character_runs, before, char_count);
-    const length = std.math.add(usize, before.len, 16) catch return error.LimitExceeded;
+    const added: u32 = if (edit == .insert) 8 else 0;
+    const at = @as(usize, unit) * 2;
+    const tail = @as(usize, end) * 2;
+    if (edit == .remove and !std.mem.eql(u8, before[at..tail], &edit.remove)) return error.InvalidInlineFragment;
+    const length = std.math.add(usize, before.len - (tail - at), added * 2) catch return error.LimitExceeded;
     if (length > limit or length / 2 > 0x7fffffff) return error.LimitExceeded;
     const after = try a.alloc(u8, length);
     defer a.free(after);
-    const at = @as(usize, unit) * 2;
     @memcpy(after[0..at], before[0..at]);
-    @memcpy(after[at..][0..16], &marker);
-    @memcpy(after[at + 16 ..], before[at..]);
+    if (edit == .insert) @memcpy(after[at..][0..16], &edit.insert);
+    @memcpy(after[at + added * 2 ..], before[tail..]);
     var draft = try @import("../../model/clone.zig").paragraph(a, p);
     errdefer draft.deinit(a);
-    const next_ranges = try @import("text_ranges.zig").prepareDisjoint(a, p.range_tags, ranges, before, unit, unit, 8);
+    const next_ranges = try @import("text_ranges.zig").prepareDisjoint(a, p.range_tags, ranges, before, unit, end, added);
     errdefer a.free(next_ranges);
-    const next_runs = try @import("character_runs.zig").replace(a, p.character_runs, unit, unit, 8, null);
+    const next_runs = try @import("character_runs.zig").replace(a, p.character_runs, unit, end, added, null);
     errdefer a.free(next_runs);
     const next_tokens = try @import("token_ownership.zig").fromText(a, after);
     for (draft.tokens) |token| a.free(token.raw);
