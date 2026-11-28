@@ -10476,6 +10476,7 @@ function hwp5ChartLiteralKind(profile) {
 		case HWP5_CHART_LITERAL_PIE_PROFILE: return "pieChart";
 		case HWP5_CHART_LITERAL_DOUGHNUT_PROFILE: return "doughnutChart";
 		case HWP5_CHART_LITERAL_LINE_PROFILE: return "lineChart";
+		case HWP5_CHART_LITERAL_AREA_PROFILE: return "areaChart";
 		default: throw Error("UnsupportedChartLiteralEditProfile");
 	}
 }
@@ -10486,20 +10487,23 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 		2,
 		3,
 		4,
-		5
+		5,
+		6
 	].includes(version)) return false;
-	if (profile === "spec24_standard_doughnut_literals_v1") return version === 5;
+	if (profile === "spec24_standard_area_literals_v1") return version === 6;
+	if (profile === "spec24_standard_doughnut_literals_v1") return version >= 5;
 	if (profile === "spec24_standard_pie_literals_v1") return version >= 4;
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
 	HWP5_CHART_LITERAL_LINE_PROFILE = "spec24_standard_line_literals_v1";
 	HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE = "spec24_clustered_horizontal_bar_literals_v1";
 	HWP5_CHART_LITERAL_PIE_PROFILE = "spec24_standard_pie_literals_v1";
 	HWP5_CHART_LITERAL_DOUGHNUT_PROFILE = "spec24_standard_doughnut_literals_v1";
+	HWP5_CHART_LITERAL_AREA_PROFILE = "spec24_standard_area_literals_v1";
 }));
 // ../../web/preview/hwp5-chart-create-preview.mjs
 /** Render authored Native preview values. Existing resource previewValue caches
@@ -10523,7 +10527,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 		const settings = data.plot_settings[0];
 		if (settings?.direction?.value !== "bar" || settings.grouping?.value !== "clustered") fail$2("UnsupportedChartCreatePreviewDirection");
 	}
-	if (scope === "hwp5-chart-literal-edit-preview" && expectedKind === "lineChart") {
+	if (scope === "hwp5-chart-literal-edit-preview" && (expectedKind === "lineChart" || expectedKind === "areaChart")) {
 		const settings = data.plot_settings[0];
 		if (settings?.grouping?.value !== "standard" || settings.direction !== null || settings.spatial !== null || data.view_3d !== null || data.point_settings.length !== 0 || data.rich_text.length !== 0 || data.series_settings.some((s) => s.marker !== null || s.smooth !== null)) fail$2("UnsupportedChartLiteralEditProfile");
 	}
