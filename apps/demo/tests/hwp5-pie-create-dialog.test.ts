@@ -7,6 +7,7 @@ import {
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnut,
   HWP5_AREA_CHART_CREATE_PROFILE as area,
   HWP5_SCATTER_CHART_CREATE_PROFILE as scatter,
+  HWP5_BUBBLE_CHART_CREATE_PROFILE as bubble,
   HWP5_CHART_CREATE_PROFILE as bar,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE as horizontal,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
@@ -222,6 +223,41 @@ test('H5 scatter picker at capability seven collects explicit signed X/Y groups'
     [
       [[17], [5]],
       [[-3.25], [0.5]],
+    ],
+  );
+  f.view.destroy();
+});
+
+test('H5 bubble picker at capability eight reuses the X/Y/size grid', () => {
+  const old = dialog(7);
+  assert(!old.nodes((node) => node.tagName === 'OPTION').some((node) => node.value === bubble));
+  old.view.destroy();
+  const f = dialog(8);
+  const choices = f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  assert(choices.includes(bubble) && choices.includes(scatter));
+  f.select('HWP5 차트 생성 방식', bubble);
+  fire(f.button('계열 열 추가'), 'click');
+  f.fill();
+  f.edit('점 1, 계열 2 X', '-3.25');
+  f.edit('점 1, 계열 2 Y', '0.5');
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  f.edit('점 1, 계열 2 크기', '-1');
+  submit();
+  assert.equal(f.outputs.length, 0);
+  f.edit('점 1, 계열 2 크기', '4.25');
+  submit();
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, bubble);
+  assert.deepEqual(f.outputs[0].categories, []);
+  assert.deepEqual(
+    f.outputs[0].series.map(({ x_values, values, bubble_sizes }) => [
+      x_values,
+      values,
+      bubble_sizes,
+    ]),
+    [
+      [[17], [5], [9]],
+      [[-3.25], [0.5], [4.25]],
     ],
   );
   f.view.destroy();

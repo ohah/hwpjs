@@ -40,6 +40,14 @@ create 입력은 `{start,profile,width,height,expected_text_utf16le,data,source_
 
 JS 생성 transport 회귀는 Node 38개(+2), Bun 6개, 데모 Node 32개(+1)가 통과했습니다. 생성 단계에는 고정 개수 조건이 없으며, 리터럴 편집 136개 및 차트 소스 Bun 17개·Node 84개의 고정 개수는 그대로 통과했습니다. 이 검증은 소스와 제어된 Native 응답을 사용했습니다. 실제 WASM 저장·재열기는 공개 SDK 통합 검증 범위입니다.
 
+## 기본 2D 버블 차트 생성
+
+생성 capability 8은 `spec24-registered-png-presentation-bubble-v1`과 이전 프로필을 지원합니다. `categories`는 비어 있어야 하며 각 계열의 `x_values`, `values`, `bubble_sizes`는 같은 길이여야 합니다. 계열 간 길이는 달라도 됩니다. 기존 버블 입력 검증은 음수 크기를 거부하고, X·Y·크기 값을 모두 입력 한도에 포함합니다.
+
+미리보기와 저장 요청의 좌표·크기는 각각 decimal 문자열로 전달됩니다. Worker는 `bubble3D=0`, `bubbleScale=100`, `showNegBubbles=0`, `sizeRepresents=area` 및 완전한 X·Y·크기 조합을 확인한 뒤 공용 버블 렌더러를 사용합니다.
+
+JS 소스 생성 회귀는 Node 40개, Bun 6개, 데모 Node 33개가 통과했습니다. 고정 개수 검사인 HWP5 리터럴 편집 139개와 차트 소스 Bun 17개·Node 84개도 통과했습니다. 실제 버블 저장·재열기는 Native 통합 검증에서 확인합니다.
+
 ## JS와 현재 owner 수명
 
 createHwp5CurrentReferenceApi가 기존 encode/reference scope를 공유한다. 새 helper가 scoped reference를 다시 만들거나 scope를 제거하지 않는다. cell reference는 거부한다. 생성 전 실제 Native current UTF16 bytes를 소유 복사하고 PNG 인코딩 전후마다 같은 reference/epoch/text와 host current를 검사한다. 다른 editor·닫힌 editor·도중 epoch 변경이면 Native mutation에 도달하지 않는다.

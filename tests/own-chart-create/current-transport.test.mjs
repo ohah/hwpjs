@@ -15,6 +15,7 @@ import {
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnutProfile,
   HWP5_AREA_CHART_CREATE_PROFILE as areaProfile,
   HWP5_SCATTER_CHART_CREATE_PROFILE as scatterProfile,
+  HWP5_BUBBLE_CHART_CREATE_PROFILE as bubbleProfile,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
@@ -73,6 +74,7 @@ function harness({
   const parse = (ptr) => JSON.parse(decoder.decode(allocated.get(ptr)));
   const currentRef = { epoch, kind: 'original', section: 0, id: '0', row: 0, column: 0 };
   const scatter = previewKind === 'scatterChart';
+  const bubble = previewKind === 'bubbleChart';
   const display = model(
     scatter ? 'bubbleChart' : previewKind,
     series.map((row) => row.values),
@@ -81,12 +83,16 @@ function harness({
     const bindings = display.bindings.filter(({ role }) => role !== 'bubble_size');
     display.plots[0].kind = 'scatterChart';
     display.plot_settings[0].scatter_style = { node: 4, value: scatterStyle };
-    display.points = bindings.map((binding) => {
+    display.points = bindings.map(({ point }) => display.points[point]);
+    display.bindings = bindings.map((binding, point) => ({ ...binding, point }));
+  }
+  if (scatter || bubble) {
+    for (const binding of display.bindings) {
       const point = display.points[binding.point];
       const row = series[display.plots[0].series_nodes.indexOf(binding.series_node)];
-      return binding.role === 'x' ? { ...point, value: String(row.x_values[point.index]) } : point;
-    });
-    display.bindings = bindings.map((binding, point) => ({ ...binding, point }));
+      if (binding.role === 'x') point.value = String(row.x_values[point.index]);
+      if (binding.role === 'bubble_size') point.value = String(row.bubble_sizes[point.index]);
+    }
   }
   delete display.host;
   delete display.pair;
@@ -96,8 +102,8 @@ function harness({
     node: 5,
     value: grouping,
   };
-  if (scatter) display.plot_settings[0].grouping = null;
-  if (previewKind === 'doughnutChart') {
+  if (scatter || bubble) display.plot_settings[0].grouping = null;
+  if (bubble || previewKind === 'doughnutChart') {
     Object.assign(
       display.plot_settings[0],
       Object.fromEntries(chartFamilyFieldNames.map((name) => [name, null])),
@@ -112,13 +118,14 @@ function harness({
     display.plot_settings[0].vary_colors = { node: 4, value: true };
     display.plot_settings[0].first_slice_angle = { node: 5, value: 0 };
   }
-  const categories = scatter ? [] : options().categories;
+  const categories = scatter || bubble ? [] : options().categories;
   const wireData = {
     categories,
-    series: series.map(({ name, values, x_values }) => ({
+    series: series.map(({ name, values, x_values, bubble_sizes }) => ({
       name,
       values: values.map(String),
       ...(x_values ? { x_values: x_values.map(String) } : {}),
+      ...(bubble_sizes ? { bubble_sizes: bubble_sizes.map(String) } : {}),
     })),
   };
   const wasm = {
@@ -261,7 +268,7 @@ test('older ABI, wrong arity and wrong profile never advertise or execute creati
       h.wasm.hwp5_edit_create_chart_current = () => 1;
     },
     (h) => {
-      h.wasm.hwp5_edit_chart_create_profile_version = () => 8;
+      h.wasm.hwp5_edit_chart_create_profile_version = () => 9;
     },
   ]) {
     const h = harness();
@@ -454,7 +461,7 @@ test('new horizontal profile paints and commits only the matching native chart',
     [1, 'bar', /UnsupportedChartCreateProfile/],
     [2, 'bar', /UnsupportedChartCreateProfile/],
     [3, 'col', /UnsupportedChartCreatePreviewDirection/],
-    [8, 'bar', /InlineObjectInsertionUnavailable/],
+    [9, 'bar', /InlineObjectInsertionUnavailable/],
   ]) {
     const wrong = harness({ version, authoringProfile: horizontalProfile, direction });
     await assert.rejects(wrong.api.createChart(wrong.request(), wrong.renderer), reason);
@@ -639,4 +646,88 @@ test('HWP5 scatter options require aligned explicit X/Y without categories or ot
     { profile },
   ])
     assert.throws(() => checkedHwp5ChartCreateOptions({ ...input, ...patch }));
+});
+
+test('HWP5 bubble capability eight transports variable-length XYZ series and paints 2D area-scaled bubbles', async () => {
+  const config = {
+    authoringProfile: bubbleProfile,
+    previewKind: 'bubbleChart',
+    series: [
+      { name: 'First', x_values: [-2.5, 8], values: [0.125, -4], bubble_sizes: [1, 4] },
+      { name: 'Second', x_values: [1.2], values: [3], bubble_sizes: [0] },
+    ],
+  };
+  const old = harness({ ...config, version: 7 });
+  await assert.rejects(
+    old.api.createChart(old.request(), old.renderer),
+    /UnsupportedChartCreateProfile/,
+  );
+  assert.equal(old.canvases(), 0);
+  assert.equal(old.calls(), 0);
+  const good = harness({ ...config, version: 8 });
+  assert.equal((await good.api.createChart(good.request(), good.renderer)).application, 'applied');
+  const arcs = good.record.calls.filter(([name]) => name === 'arc');
+  assert.equal(arcs.length, 2);
+  assert.equal(arcs[0][3] * 2, arcs[1][3]);
+  assert.equal(good.calls(), 1);
+  assert.equal(good.allocated.size, 0);
+
+  for (const [key, value] of [
+    ['bubble_3d', true],
+    ['bubble_scale', 50],
+    ['show_negative_bubbles', true],
+    ['size_represents', 'w'],
+  ]) {
+    const refused = harness({ ...config, version: 8 });
+    refused.display.plot_settings[0][key].value = value;
+    await assert.rejects(
+      refused.api.createChart(refused.request(), refused.renderer),
+      /UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(refused.canvases(), 0);
+    assert.equal(refused.calls(), 0);
+  }
+  const incomplete = harness({ ...config, version: 8 });
+  const bindings = incomplete.display.bindings.filter(
+    ({ role, point }) => role !== 'bubble_size' || incomplete.display.points[point].index !== 1,
+  );
+  incomplete.display.points = bindings.map(({ point }) => incomplete.display.points[point]);
+  incomplete.display.bindings = bindings.map((binding, point) => ({ ...binding, point }));
+  await assert.rejects(
+    incomplete.api.createChart(incomplete.request(), incomplete.renderer),
+    /UnsupportedChartCreatePreviewKind/,
+  );
+  assert.equal(incomplete.canvases(), 0);
+  assert.equal(incomplete.calls(), 0);
+});
+
+test('HWP5 bubble uses shared triple admission and numeric point limits', () => {
+  const row = { name: 'S', x_values: [0, 3.5], values: [-1, 2], bubble_sizes: [0, 8] };
+  const input = { ...options(), profile: bubbleProfile, categories: [], series: [row] };
+  const result = checkedHwp5ChartCreateOptions(input);
+  assert.deepEqual(result, input);
+  assert(Object.isFrozen(result.series[0].bubble_sizes));
+  for (const patch of [
+    { categories: ['A', 'B'] },
+    { series: [{ ...row, x_values: [1] }] },
+    { series: [{ ...row, bubble_sizes: [1] }] },
+    { series: [{ ...row, bubble_sizes: [-1, 2] }] },
+    { series: [{ ...row, bubble_sizes: [1, Infinity] }] },
+    { profile: scatterProfile },
+  ])
+    assert.throws(() => checkedHwp5ChartCreateOptions({ ...input, ...patch }));
+  const numbers = Array(3000).fill(1);
+  assert.throws(
+    () =>
+      checkedHwp5ChartCreateOptions({
+        ...input,
+        series: Array(2).fill({
+          name: 'S',
+          x_values: numbers,
+          values: numbers,
+          bubble_sizes: numbers,
+        }),
+      }),
+    /ChartPointLimitExceeded/,
+  );
 });

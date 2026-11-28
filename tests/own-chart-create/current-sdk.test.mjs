@@ -10,6 +10,7 @@ import {
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
   HWP5_AREA_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
+  HWP5_BUBBLE_CHART_CREATE_PROFILE,
   HWP5_PIE_CHART_CREATE_PROFILE,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 import { surfaceOperation } from '../../packages/core/src/commands/surface-protocol.ts';
@@ -208,7 +209,7 @@ test('version two admits the exact line profile in both readonly preview and mut
   const message = inlineObjectInsertMessage(f.payload, f.state, 'chart');
   assert.equal(message.request.profile, f.payload.options.profile);
   assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, message.request);
-  f.state.content.hwp5ChartCreateProfileVersion = 8;
+  f.state.content.hwp5ChartCreateProfileVersion = 9;
   assert.throws(
     () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
     /ChartCreateProfileUnavailable/,
@@ -279,5 +280,34 @@ test('Core scatter preview and command preserve X/Y and use create capability se
   assert.equal(
     inlineObjectInsertMessage(f.payload, f.state, 'chart').request.profile,
     HWP5_AREA_CHART_CREATE_PROFILE,
+  );
+});
+
+test('Core bubble capability eight preserves triple data and retains scatter', () => {
+  const f = fixture();
+  f.payload.options = {
+    ...f.payload.options,
+    profile: HWP5_BUBBLE_CHART_CREATE_PROFILE,
+    categories: [],
+    series: [{ name: 'S', x_values: [0.5, 4], values: [1, -2], bubble_sizes: [0, 3] }],
+  };
+  f.state.content.hwp5ChartCreateProfileVersion = 7;
+  assert.throws(
+    () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
+    /ChartCreateProfileUnavailable/,
+  );
+  f.state.content.hwp5ChartCreateProfileVersion = 8;
+  const command = inlineObjectInsertMessage(f.payload, f.state, 'chart');
+  assert.deepEqual(command.request.series, f.payload.options.series);
+  assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, command.request);
+  f.payload.options.profile = HWP5_SCATTER_CHART_CREATE_PROFILE;
+  f.payload.options.series = f.payload.options.series.map(({ name, x_values, values }) => ({
+    name,
+    x_values,
+    values,
+  }));
+  assert.equal(
+    inlineObjectInsertMessage(f.payload, f.state, 'chart').request.profile,
+    HWP5_SCATTER_CHART_CREATE_PROFILE,
   );
 });

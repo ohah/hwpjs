@@ -73,14 +73,14 @@ function host() {
   };
 }
 test('H5 capability4 adds pie while retaining each earlier profile and refusing unknown versions', () => {
-  for (const v of [1, 2, 3, 4, 5, 6, 7]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7, 8]) {
     assert(isHwp5ChartCreateProfileVersion(v));
     assert(supports(v, bar));
     assert.equal(supports(v, line), v >= 2);
     assert.equal(supports(v, horizontal), v >= 3);
     assert.equal(supports(v, pie), v >= 4);
   }
-  for (const v of [0, 8, '4', null, true, NaN])
+  for (const v of [0, 9, '4', null, true, NaN])
     assert.equal(isHwp5ChartCreateProfileVersion(v), false);
 });
 test('H5 pie strict options use one nonnegative series and preserve signed zero', () => {

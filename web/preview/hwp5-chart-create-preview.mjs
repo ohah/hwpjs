@@ -58,6 +58,17 @@ async function renderPreview(
     fail('UnsupportedChartCreatePreviewKind');
   if (expectedKind === 'scatterChart' && data.plot_settings[0].scatter_style?.value !== 'marker')
     fail('UnsupportedChartCreatePreviewKind');
+  if (expectedKind === 'bubbleChart') {
+    const settings = data.plot_settings[0];
+    if (
+      settings.bubble_3d?.value !== false ||
+      settings.bubble_scale?.value !== 100 ||
+      settings.show_negative_bubbles?.value !== false ||
+      settings.size_represents?.value !== 'area' ||
+      data.view_3d !== null
+    )
+      fail('UnsupportedChartCreatePreviewKind');
+  }
   if (expectedKind === 'areaChart') {
     const settings = data.plot_settings[0];
     if (
@@ -105,6 +116,8 @@ async function renderPreview(
     checkedHwp5PiePreviewData(data, expectedKind);
   const primitives = chartPreviewPrimitives(data);
   if (primitives.state !== 'ready') fail(primitives.reason ?? 'ChartCreatePreviewUnavailable');
+  if (expectedKind === 'bubbleChart' && primitives.missing_triples !== 0)
+    fail('UnsupportedChartCreatePreviewKind');
   const canvas = createCanvas(width, height);
   if (!canvas) fail('ChartCreatePreviewRendererUnavailable');
   try {

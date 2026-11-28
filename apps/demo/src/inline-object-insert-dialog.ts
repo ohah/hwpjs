@@ -10,6 +10,7 @@ import {
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
   HWP5_AREA_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
+  HWP5_BUBBLE_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
   supportsHwp5ChartCreateProfile,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
@@ -55,6 +56,7 @@ export function createInlineObjectInsertDialog(
     [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
     [HWP5_AREA_CHART_CREATE_PROFILE, '기본 영역 차트'],
     [HWP5_SCATTER_CHART_CREATE_PROFILE, '기본 분산형 차트'],
+    [HWP5_BUBBLE_CHART_CREATE_PROFILE, '기본 버블 차트'],
   ] as const;
   const availableHwp5Profiles = hwp5Profiles.filter(([profile]) =>
     supportsHwp5ChartCreateProfile(callbacks.chartCreateProfileVersion, profile),
@@ -172,6 +174,7 @@ export function createInlineObjectInsertDialog(
     const profile = selectedHwp5Profile();
     if (!profile) return undefined;
     const kind = hwp5ChartCreateKind(profile);
+    if (kind === 'bubbleChart') return { kind } as const;
     if (kind === 'scatterChart') return { kind, scatter_style: 'marker' } as const;
     if (kind === 'areaChart') return { kind, grouping: 'standard' } as const;
     if (kind === 'pieChart' || kind === 'doughnutChart') return { kind } as const;

@@ -6,7 +6,8 @@ export type Hwp5ChartCreateProfile =
   | 'spec24-registered-png-presentation-pie-v1'
   | 'spec24-registered-png-presentation-doughnut-v1'
   | 'spec24-registered-png-presentation-area-v1'
-  | 'spec24-registered-png-presentation-scatter-v1';
+  | 'spec24-registered-png-presentation-scatter-v1'
+  | 'spec24-registered-png-presentation-bubble-v1';
 export interface Hwp5ChartCreateOptions {
   readonly profile: Hwp5ChartCreateProfile;
   readonly width: number;
@@ -15,8 +16,10 @@ export interface Hwp5ChartCreateOptions {
   readonly series: readonly {
     readonly name: string;
     readonly values: readonly number[];
-    /** Explicit X coordinates for scatter only, aligned with the Y coordinates in values. */
+    /** Explicit X coordinates for scatter and bubble, aligned with the Y coordinates in values. */
     readonly x_values?: readonly number[];
+    /** Nonnegative bubble sizes, aligned with the X/Y coordinates. */
+    readonly bubble_sizes?: readonly number[];
   }[];
   readonly preview: { readonly width: number; readonly height: number };
 }
