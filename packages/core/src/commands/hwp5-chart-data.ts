@@ -5,8 +5,11 @@ import type { RuntimeReply } from '../contracts.ts';
 import { readNativeReadSourceEvidence } from '../internal/native-read-source-evidence.ts';
 // @ts-ignore Existing runtime-only current owner validator.
 import { currentHwp5ChartTarget } from '../../../../web/preview/hwp5-chart-resources.mjs';
-// @ts-ignore Existing runtime validator; portable public types are declared here.
-import { hwp5ChartLiteralKind } from '../../../../js/hwp5-chart-literal-profiles.mjs';
+import {
+  hwp5ChartLiteralKind,
+  isHwp5CircularLiteralProfile,
+} from '../../../../js/hwp5-chart-literal-profiles.mjs';
+import { checkedHwp5PieLiteralEdits } from '../../../../js/hwp5-chart-pie-literal.mjs';
 import { checkedHwp5LiteralEdits } from '../../../../js/hwp5-chart-literal-edit.mjs';
 export type Hwp5ChartDataTarget = Readonly<{ section: number; controlNode: number }>;
 export type Hwp5ChartLiterals = Readonly<{
@@ -203,6 +206,8 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         if (profile !== undefined) {
           if (typeof profile !== 'string') throw Error('InvalidChartLiteralData');
           hwp5ChartLiteralKind(profile);
+          if (isHwp5CircularLiteralProfile(profile) && literals.series.length !== 1)
+            throw Error('InvalidChartLiteralData');
         }
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
@@ -219,6 +224,8 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
     async apply(capture, edits) {
       if (busy || !current(capture)) throw Error('StaleChartLiteralCapture');
       const changes = checkedHwp5LiteralEdits(edits);
+      if (isHwp5CircularLiteralProfile(capture.profile))
+        checkedHwp5PieLiteralEdits(capture.literals, changes);
       const leaseKey = captures.get(capture)!;
       captures.delete(capture);
       busy = true;

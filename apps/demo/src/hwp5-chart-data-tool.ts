@@ -5,7 +5,7 @@ import {
   type Hwp5ChartDataCapture,
   type Hwp5ChartLiteralEdit,
 } from '@hwpjs/core';
-import { HWP5_CHART_LITERAL_PIE_PROFILE } from '../../../js/hwp5-chart-literal-profiles.mjs';
+import { isHwp5CircularLiteralProfile } from '../../../js/hwp5-chart-literal-profiles.mjs';
 // @ts-ignore Raw decimal validation shared with the private JS transport.
 import { checkedHwp5PieLiteralEdits } from '../../../js/hwp5-chart-pie-literal.mjs';
 import { createDialogLayer } from './dialog-layer.ts';
@@ -169,13 +169,13 @@ export function createHwp5ChartDataTool(options: {
           input.disabled = disposed || session !== current || busy || !api.current(capture);
           cancel.disabled = busy;
           let valid = true;
-          if (capture.profile === HWP5_CHART_LITERAL_PIE_PROFILE) {
+          if (isHwp5CircularLiteralProfile(capture.profile)) {
             try {
               checkedHwp5PieLiteralEdits(capture.literals, draftEdits());
               status.textContent = '';
             } catch (error) {
               valid = false;
-              status.textContent = '원형 차트 값을 확인하세요. ' + String(error);
+              status.textContent = '원형·도넛 차트 값을 확인하세요. ' + String(error);
             }
           }
           input.setAttribute('aria-invalid', String(!valid));
@@ -218,7 +218,7 @@ export function createHwp5ChartDataTool(options: {
           void (async () => {
             if (!ready() || !drafts.size) return;
             const edits = draftEdits();
-            if (capture.profile === HWP5_CHART_LITERAL_PIE_PROFILE) {
+            if (isHwp5CircularLiteralProfile(capture.profile)) {
               try {
                 checkedHwp5PieLiteralEdits(capture.literals, edits);
               } catch {

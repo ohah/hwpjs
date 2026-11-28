@@ -11,7 +11,11 @@ import {
   HWP5_CHART_LITERAL_LINE_PROFILE as LINE,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE as HORIZONTAL,
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
+  HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
+  hwp5ChartLiteralKind,
+  isHwp5CircularLiteralProfile,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
+import { chartFamilyFieldNames } from '../../js/chart-family-display-settings.mjs';
 import { model, context } from '../hwpx/chart-family-model.mjs';
 const edits = [{ value: { series: 0, category: 0, expected: '10', value: '73' } }];
 function fixture({
@@ -22,8 +26,11 @@ function fixture({
   profile = BAR,
   version = 1,
   previewProfile = profile,
-  kind = profile === PIE ? 'pieChart' : profile === LINE ? 'lineChart' : 'barChart',
+  kind = [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT].includes(profile)
+    ? hwp5ChartLiteralKind(profile)
+    : 'barChart',
   mutateData = () => {},
+  seriesCount = 1,
 } = {}) {
   let epoch = 1,
     next,
@@ -62,7 +69,13 @@ function fixture({
     scope: 'hwp5-chart-literal-edit-lease',
     executionAuthority: false,
     witness: witness(),
-    literals: { categories: ['a', 'b', 'c'], series: [{ name: 's', values: ['10', '20', '30'] }] },
+    literals: {
+      categories: ['a', 'b', 'c'],
+      series: Array.from({ length: seriesCount }, () => ({
+        name: 's',
+        values: ['10', '20', '30'],
+      })),
+    },
     limits: {},
   });
   const data = model(kind, [[73, 20, 30]]);
@@ -74,7 +87,7 @@ function fixture({
     node: 5,
     value: kind === 'barChart' ? 'clustered' : 'standard',
   };
-  if (profile === PIE) {
+  if (isHwp5CircularLiteralProfile(profile)) {
     data.axes = [];
     data.axis_links = [];
     Object.assign(data.plot_settings[0], {
@@ -83,6 +96,12 @@ function fixture({
       vary_colors: { node: 31, value: true },
       first_slice_angle: { node: 32, value: 0 },
     });
+  }
+  if (kind === 'doughnutChart') {
+    const settings = data.plot_settings[0];
+    for (const key of chartFamilyFieldNames) settings[key] = null;
+    settings.family_unparsed_children = false;
+    settings.hole_size = { node: 820, value: 50 };
   }
   mutateData(data);
   const memory = {
@@ -148,7 +167,8 @@ function fixture({
   dv.setUint32(8, 13);
   dv.setUint32(16, 128);
   dv.setUint32(20, 96);
-  const canvases = [];
+  const canvases = [],
+    drawing = context();
   class Canvas {
     constructor() {
       this.width = 0;
@@ -157,7 +177,7 @@ function fixture({
     }
     getContext() {
       painted++;
-      return context().ctx;
+      return drawing.ctx;
     }
     async convertToBlob() {
       encoded++;
@@ -177,6 +197,7 @@ function fixture({
     wasm,
     Canvas,
     canvases,
+    drawing,
     requests,
     stats: () => ({ commits, painted, encoded, finalBody, finalImage }),
     stale() {
@@ -330,7 +351,7 @@ test('capability v1 bar and v2 bar retain old signatures and missing old bar pre
     () => fixture({ version: 2, profile: 'arbitrary' }).api.captureHwp5ChartData(0, 9),
     /UnsupportedChartLiteralEditProfile/,
   );
-  assert.equal(fixture({ version: 5 }).api.supportsHwp5ChartLiteralEditAbi(), false);
+  assert.equal(fixture({ version: 6 }).api.supportsHwp5ChartLiteralEditAbi(), false);
 });
 for (const previewProfile of [BAR, null, 'arbitrary'])
   test(
@@ -613,4 +634,82 @@ test('pie no-op does not encode or allocate canvas', async () => {
   assert.equal(f.stats().painted, 0);
   assert.equal(f.stats().encoded, 0);
   assert.equal(f.stats().finalBody.rendered, null);
+});
+
+test('literal capability five adds doughnut and retains all previous profiles', () => {
+  for (const profile of [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT]) {
+    const f = fixture({ profile, version: 5 });
+    assert.equal(f.api.captureHwp5ChartData(0, 9).profile, profile);
+  }
+  for (const config of [{ version: 4 }, { version: 5, seriesCount: 2 }]) {
+    const f = fixture({ profile: DOUGHNUT, ...config });
+    assert.throws(() => f.api.captureHwp5ChartData(0, 9), /InvalidChartLiteralLease/);
+  }
+});
+
+test('doughnut Worker submits category and value edits with one ring raster and consumes the key', async () => {
+  const f = fixture({ profile: DOUGHNUT, version: 5 });
+  const commands = createHwp5ChartDataCommands(
+    () => f.api,
+    () => true,
+  );
+  const capture = commands.capture({ kind: 'hwp5-chart-data-capture', section: 0, controlNode: 9 });
+  assert.equal(capture.profile, DOUGHNUT);
+  const message = {
+    kind: 'hwp5-chart-data-apply',
+    leaseKey: capture.leaseKey,
+    edits: [{ category: { category: 0, expected: 'a', value: '새 범주' } }, ...edits],
+  };
+  await withCanvas(f, async () => {
+    assert.equal((await commands.apply(message)).application, 'applied');
+    const { commits, finalBody } = f.stats();
+    assert.equal(commits, 1);
+    assert.equal(finalBody.witness.profile, DOUGHNUT);
+    assert.deepEqual(finalBody.edits, message.edits);
+    assert.deepEqual(finalBody.rendered.source_xml_sha256, Array(32).fill(7));
+    const arcs = f.drawing.calls.filter(([kind]) => kind === 'arc');
+    assert.equal(arcs.length, 6);
+    for (let i = 0; i < arcs.length; i += 2) assert.equal(arcs[i + 1][3], arcs[i][3] / 2);
+    assert.equal(f.canvases[0].width, 0);
+    await assert.rejects(commands.apply(message), /Stale/);
+  });
+});
+
+test('doughnut refuses invalid amounts and noncanonical projections before raster or commit', async () => {
+  const f = fixture({ profile: DOUGHNUT, version: 5 });
+  const capture = f.api.captureHwp5ChartData(0, 9);
+  for (const value of ['-1', '1e-5000', '1e-320']) {
+    await assert.rejects(
+      f.api.editHwp5ChartData(capture, [{ value: { ...edits[0].value, value } }]),
+    );
+  }
+  await assert.rejects(
+    f.api.editHwp5ChartData(
+      capture,
+      ['10', '20', '30'].map((expected, category) => ({
+        value: { series: 0, category, expected, value: '0' },
+      })),
+    ),
+    /EmptyPieMagnitude/,
+  );
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.stats().commits, 0);
+  for (const settings of [
+    { hole_size: { node: 820, value: 60 } },
+    { first_slice_angle: { node: 32, value: 10 } },
+  ]) {
+    const wrong = fixture({
+      profile: DOUGHNUT,
+      version: 5,
+      mutateData: (data) => Object.assign(data.plot_settings[0], settings),
+    });
+    await withCanvas(wrong, async () => {
+      await assert.rejects(
+        wrong.api.editHwp5ChartData(wrong.api.captureHwp5ChartData(0, 9), edits),
+        /UnsupportedChartCreatePreviewKind/,
+      );
+      assert.equal(wrong.canvases.length, 0);
+      assert.equal(wrong.stats().commits, 0);
+    });
+  }
 });

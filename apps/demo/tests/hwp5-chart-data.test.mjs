@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHwp5ChartDataEditor } from '../../../packages/core/src/commands/hwp5-chart-data.ts';
 import { observeNativeReadSource } from '../../../packages/core/src/internal/native-read-source-evidence.ts';
+import {
+  HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
+  HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
+} from '../../../js/hwp5-chart-literal-profiles.mjs';
 import { installFormattingTestStyles } from './formatting-style-preload.mjs';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
 const styles = installFormattingTestStyles();
@@ -336,47 +340,85 @@ test('horizontal catalog-shaped data reuses grid and routes one exact value comm
   tool.dispose();
 });
 
-test('pie dialog validates raw drafts before dispatch and keeps exact spelling after refusal', async () => {
-  const f = fixture(
-    true,
-    { categories: ['가', '나', '다'], series: [{ name: '원형', values: ['1', '2', '3'] }] },
-    'spec24_standard_pie_literals_v1',
+for (const profile of [PIE, DOUGHNUT])
+  test(
+    profile + ' dialog validates raw drafts before dispatch and keeps exact spelling after refusal',
+    async () => {
+      const f = fixture(
+        true,
+        { categories: ['가', '나', '다'], series: [{ name: '원형', values: ['1', '2', '3'] }] },
+        profile,
+      );
+      const dom = domFixture();
+      const tool = createHwp5ChartDataTool({
+        root: dom.root,
+        editor: f.editor,
+        onStatus() {},
+        onClose() {},
+      });
+      await tool.open(f.target);
+      const nodes = all(dom.root),
+        input = nodes.find((n) => n.tagName === 'INPUT'),
+        apply = nodes.find((n) => n.textContent === '변경 일괄 적용');
+      for (const text of ['-1e-5000', '1e-5000', 'NaN', '1e-320']) {
+        input.value = text;
+        fire(input, 'input');
+        assert.equal(input.value, text);
+        assert.equal(apply.disabled, true);
+        assert.equal(input.getAttribute('aria-invalid'), 'true');
+        fire(apply, 'click');
+        await new Promise((r) => setImmediate(r));
+        assert.equal(f.calls.filter((c) => c[0] === 'write').length, 0);
+      }
+      input.value = '+7.00';
+      fire(input, 'input');
+      assert.equal(apply.disabled, false);
+      fire(apply, 'click');
+      await new Promise((r) => setImmediate(r));
+      assert.deepEqual(f.calls.find((c) => c[0] === 'write')[1].edits, [
+        { value: { series: 0, category: 0, expected: '1', value: '+7.00' } },
+      ]);
+      tool.dispose();
+    },
   );
-  const dom = domFixture();
-  const tool = createHwp5ChartDataTool({
-    root: dom.root,
-    editor: f.editor,
-    onStatus() {},
-    onClose() {},
-  });
-  await tool.open(f.target);
-  const nodes = all(dom.root),
-    input = nodes.find((n) => n.tagName === 'INPUT'),
-    apply = nodes.find((n) => n.textContent === '변경 일괄 적용');
-  for (const text of ['-1e-5000', '1e-5000', 'NaN', '1e-320']) {
-    input.value = text;
-    fire(input, 'input');
-    assert.equal(input.value, text);
-    assert.equal(apply.disabled, true);
-    assert.equal(input.getAttribute('aria-invalid'), 'true');
-    fire(apply, 'click');
-    await new Promise((r) => setImmediate(r));
-    assert.equal(f.calls.filter((c) => c[0] === 'write').length, 0);
-  }
-  input.value = '+7.00';
-  fire(input, 'input');
-  assert.equal(apply.disabled, false);
-  fire(apply, 'click');
-  await new Promise((r) => setImmediate(r));
-  assert.deepEqual(f.calls.find((c) => c[0] === 'write')[1].edits, [
-    { value: { series: 0, category: 0, expected: '1', value: '+7.00' } },
-  ]);
-  tool.dispose();
-});
 test('Core propagates pie profile observation without publishing witness or authority', async () => {
   const f = fixture(true, null, 'spec24_standard_pie_literals_v1');
   const c = await createHwp5ChartDataEditor(f.editor).capture(f.target);
   assert.equal(c.profile, 'spec24_standard_pie_literals_v1');
   assert.equal('witness' in c, false);
   assert.equal('leaseKey' in c, false);
+});
+
+test('Core rejects malformed doughnut capture and validates value edits before consuming the lease', async () => {
+  const malformed = fixture(
+    true,
+    {
+      categories: ['a'],
+      series: [
+        { name: 'a', values: ['1'] },
+        { name: 'b', values: ['2'] },
+      ],
+    },
+    DOUGHNUT,
+  );
+  await assert.rejects(
+    createHwp5ChartDataEditor(malformed.editor).capture(malformed.target),
+    /InvalidChartLiteralData/,
+  );
+  const f = fixture(true, null, DOUGHNUT);
+  const api = createHwp5ChartDataEditor(f.editor);
+  const capture = await api.capture(f.target);
+  assert.equal(capture.profile, DOUGHNUT);
+  await assert.rejects(
+    api.apply(capture, [{ value: { series: 0, category: 0, expected: '20', value: '-1' } }]),
+    /InvalidChartNumericValue/,
+  );
+  assert(api.current(capture));
+  assert.equal(f.calls.filter(([mode]) => mode === 'write').length, 0);
+  const edits = [
+    { category: { category: 0, expected: capture.literals.categories[0], value: '새 범주' } },
+  ];
+  await api.apply(capture, edits);
+  assert.deepEqual(f.calls.find(([mode]) => mode === 'write')[1].edits, edits);
+  assert.equal(api.current(capture), false);
 });
