@@ -606,3 +606,68 @@ for (const style of ['standard', 'marker', 'filled']) {
     });
   });
 }
+
+for (const [variant, direction, values] of [
+  ['column', 'col', [2, -3, 0]],
+  ['bar', 'bar', [0, 0, 0]],
+]) {
+  test(`public reader creates and edits an HWP5 3D ${variant} chart`, () =>
+    verifyCreate({
+      profile: `spec24-registered-png-presentation-${variant}-3d-v1`,
+      kind: 'bar3DChart',
+      values,
+      assertPreview(preview) {
+        const settings = preview.plot_settings[0];
+        assert.equal(settings.direction.value, direction);
+        assert.equal(settings.grouping.value, 'clustered');
+        assert.equal(settings.spatial.shape.value, 'box');
+        assert.equal(settings.spatial.gap_depth.value, 150);
+        assert.equal(preview.view_3d.right_angle_axes.value, true);
+        assert.deepEqual(
+          preview.axes.map(({ kind }) => kind),
+          ['catAx', 'valAx', 'serAx'],
+        );
+      },
+      assertPaint({ arcs, polygons }) {
+        assert.equal(arcs.length, 0);
+        assert.equal(
+          polygons.length > 0,
+          values.some((value) => value !== 0),
+        );
+      },
+      async verifyEdit({ editor, load, save }) {
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const target = () => api.targets()[0];
+        const profile = `spec24_clustered_${variant}_3d_literals_v1`;
+        const capture = await api.capture(target());
+        assert.equal(capture.profile, profile);
+        const replacement = direction === 'col' ? [0, 0, 0] : [-2, 4, 0];
+        const edits = values.flatMap((value, category) =>
+          value === replacement[category]
+            ? []
+            : [
+                {
+                  value: {
+                    series: 0,
+                    category,
+                    expected: String(value),
+                    value: String(replacement[category]),
+                  },
+                },
+              ],
+        );
+        const outcome = await api.apply(capture, edits);
+        assert.equal(outcome.status, 'committed-with-snapshot');
+        const updated = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), updated);
+        await load(updated);
+        const reopened = await api.capture(target());
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(reopened.literals.series[0].values, replacement.map(String));
+      },
+    }));
+}
