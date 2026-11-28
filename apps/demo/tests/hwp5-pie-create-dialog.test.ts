@@ -419,3 +419,28 @@ test('H5 split pie shows two categories and retains a zero secondary group', () 
   assert.deepEqual(f.outputs[0].series[0].values, [5, 0]);
   f.view.destroy();
 });
+
+test('H5 3D line and area start with two categories and preserve signed values', () => {
+  const profiles = [
+    'spec24-registered-png-presentation-line-3d-v1',
+    'spec24-registered-png-presentation-area-3d-v1',
+  ];
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  const old = dialog(14);
+  for (const profile of profiles) assert(!choices(old).includes(profile));
+  old.view.destroy();
+  const f = dialog(15);
+  for (const [index, profile] of profiles.entries()) {
+    assert(choices(f).includes(profile));
+    f.select('HWP5 차트 생성 방식', profile);
+    f.fill();
+    f.edit('범주 1, 계열 1 값', '-3.25');
+    f.edit('범주 2, 계열 1 값', '0');
+    fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+    assert.equal(f.outputs[index].profile, profile);
+    assert.equal(f.outputs[index].categories.length, 2);
+    assert.deepEqual(f.outputs[index].series[0].values, [-3.25, 0]);
+  }
+  f.view.destroy();
+});
