@@ -856,3 +856,74 @@ for (const [variant, kind, values] of [
       },
     }));
 }
+
+for (const [variant, kind, wireframe, witness] of [
+  ['surface', 'surfaceChart', false, 'filled_surface'],
+  ['surface-3d', 'surface3DChart', false, 'filled_surface_3d'],
+  ['surface-3d-wireframe', 'surface3DChart', true, 'wireframe_surface_3d'],
+]) {
+  test(`public reader creates and edits HWP5 ${variant}`, () =>
+    verifyCreate({
+      profile: `spec24-registered-png-presentation-${variant}-v1`,
+      kind,
+      series: [
+        { name: 'A', values: [-3, -1, 0] },
+        { name: 'B', values: [1, 3, 5] },
+      ],
+      assertPreview(preview) {
+        assert.equal(preview.plot_settings[0].wireframe.value, wireframe);
+        assert.equal(preview.plot_settings[0].spatial, null);
+        assert.equal(preview.view_3d !== null, kind === 'surface3DChart');
+        assert.deepEqual(
+          preview.axes.map(({ kind }) => kind),
+          ['catAx', 'valAx', 'serAx'],
+        );
+        const geometry = chartPreviewPrimitives(preview);
+        assert.equal(geometry.state, 'ready');
+        assert.deepEqual(
+          geometry.surface_cells.map((cell) => cell.samples.map((sample) => sample.value)),
+          [
+            [-3, -1, 3, 1],
+            [-1, 0, 5, 3],
+          ],
+        );
+        assert.deepEqual(
+          geometry.surface_cells.map(({ color_index }) => color_index),
+          [2, 3],
+        );
+        assert.equal(geometry.family_geometry.strokes.length, wireframe ? 8 : 0);
+      },
+      assertPaint({ arcs, polygons }) {
+        assert.equal(arcs.length, 0);
+        assert.equal(polygons.length, wireframe ? 0 : 2);
+      },
+      async verifyEdit({ editor, load, save }) {
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const capture = await api.capture(api.targets()[0]);
+        const profile = `spec24_${witness}_literals_v1`;
+        assert.equal(capture.profile, profile);
+        const result = await api.apply(capture, [
+          { category: { category: 1, expected: '나', value: '새 범주' } },
+          { value: { series: 1, category: 2, expected: '5', value: '7.25' } },
+        ]);
+        assert.equal(result.status, 'committed-with-snapshot');
+        const updated = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), updated);
+        await load(updated);
+        const reopened = await api.capture(api.targets()[0]);
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(reopened.literals.categories, ['가', '새 범주', '다']);
+        assert.deepEqual(
+          reopened.literals.series.map(({ values }) => values),
+          [
+            ['-3', '-1', '0'],
+            ['1', '3', '7.25'],
+          ],
+        );
+      },
+    }));
+}
