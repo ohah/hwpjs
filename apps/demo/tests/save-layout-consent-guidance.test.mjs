@@ -31,7 +31,7 @@ const runSave = new AsyncFunction(
   'setTimeout',
   saveBody,
 );
-function harness() {
+function harness({ fileMenu = false } = {}) {
   const doc = new Document(),
     root = doc.createElement('main'),
     effects = [],
@@ -43,7 +43,11 @@ function harness() {
     const node = create(tag);
     node.closest = (selector) => {
       for (let n = node; n; n = n.parentElement)
-        if (selector === 'label' ? n.tagName === 'LABEL' : selector === '[hidden]' && n.hidden)
+        if (
+          (selector === 'label' && n.tagName === 'LABEL') ||
+          (selector === 'details' && n.tagName === 'DETAILS') ||
+          (selector === '[hidden]' && n.hidden)
+        )
           return n;
       return null;
     };
@@ -75,7 +79,12 @@ function harness() {
       return behavior();
     },
   };
-  const policy = mountSavePolicy(root, editor);
+  const menu = fileMenu ? doc.createElement('details') : null;
+  if (menu) {
+    menu.open = false;
+    root.append(menu);
+  }
+  const policy = mountSavePolicy(menu ?? root, editor);
   const input = all(root, (n) => n.dataset.role === 'allow-stale-layout')[0];
   const unprotected = all(root, (n) => n.dataset.role === 'allow-unprotected-output')[0];
   const url = {
@@ -91,6 +100,7 @@ function harness() {
   return {
     doc,
     root,
+    menu,
     policy,
     input,
     unprotected,
@@ -159,6 +169,21 @@ test('actual save rejection guides the visible consent in Korean and leaves both
     ['focus', { preventScroll: true }],
     ['scroll', { block: 'center', inline: 'nearest' }],
   ]);
+  h.policy.dispose();
+});
+
+test('a refused save reveals the closed file menu before handing off to the unchecked consent', async () => {
+  const h = harness({ fileMenu: true });
+  assert.equal(h.menu.open, false);
+  h.input.focus = () => {
+    assert.equal(h.menu.open, true);
+    h.doc.activeElement = h.input;
+  };
+  await h.run();
+  assert.equal(h.menu.open, true);
+  assert.equal(h.doc.activeElement, h.input);
+  assert.equal(h.input.checked, false);
+  assert.equal(h.calls.length, 1);
   h.policy.dispose();
 });
 

@@ -372,8 +372,8 @@ jobs:
             ./apps/demo/tests/save-layout-consent-guidance.test.mjs \
             ./tests/hwp5/save-failure-guidance.test.mjs \
             ./tests/canvas/cell-copy-focus-visual.test.mjs | tee "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
-          grep -Eq '^# tests 56$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
-          grep -Eq '^# pass 56$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
+          grep -Eq '^# tests 57$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
+          grep -Eq '^# pass 57$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpjs-save-cell-focus.tap"
       - name: Test ShapeCopy normal SDK Native and controlled DOM contracts
@@ -416,8 +416,8 @@ jobs:
             --import ./tools/object-properties-test-css.mjs \
             --test --test-concurrency=1 --test-timeout=60000 --test-reporter=tap "$@" \
             | tee "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
-          grep -Eq '^# tests 275$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
-          grep -Eq '^# pass 275$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
+          grep -Eq '^# tests 276$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
+          grep -Eq '^# pass 276$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpjs-shape-copy-node.tap"
       - name: Preserve ShapeCopy focused evidence

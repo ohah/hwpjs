@@ -65,6 +65,8 @@ export function mountSavePolicy(root: HTMLElement, editor: HeadlessEditor) {
         input.closest('[hidden]')
       )
         return null;
+      const fileMenu = input.closest('details');
+      if (fileMenu) fileMenu.open = true;
       const note = { textContent: '' };
       presentSaveFailure(
         note,

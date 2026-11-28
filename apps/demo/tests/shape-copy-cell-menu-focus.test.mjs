@@ -40,6 +40,7 @@ function register(h) {
   const start = successor === -1 ? source.indexOf('    if (shell.tableMenu)') : successor;
   assert.notEqual(start, -1, 'actual controller registration block must exist');
   const end = source.indexOf('    contextMenu?.registerCellBlockMenu', start);
+  assert.ok(end > start, 'actual controller registration block must have its closing boundary');
   let active = true;
   const host = {
     registerCellBlockMenu(node, ownsInput) {
@@ -49,11 +50,12 @@ function register(h) {
   const run = new Function(
     'shell',
     'host',
+    'contextMenu',
     `let closed = false; ${source.slice(start, end)}
     return { close() { closed = true; }, replace() { host = {}; } };`,
   );
   return {
-    ...run(h.shell, host),
+    ...run(h.shell, host, undefined),
     revoke() {
       active = false;
     },
