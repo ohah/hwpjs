@@ -3007,7 +3007,7 @@ export fn hwpx_edit_insert_note(ptr: [*]const u8, size: u32) u32 {
     defer observed.deinit(a);
     if (!std.mem.eql(u8, observed.placement.text, external.expected_text)) return fail(error.SourceBindingMismatch);
     var receipt: @import("../hwpx/note_create_caret.zig").Receipt = undefined;
-    const request: @import("../hwpx/note_create.zig").Request = .{ .lease = observed.lease, .target = observed.target(), .kind = wire.kind, .resources = wire.resources, .format = wire.format, .body = wire.body, .initial_policies = wire.initial_policies, .receipt_out = &receipt };
+    const request: @import("../hwpx/note_create.zig").Request = .{ .lease = observed.lease, .target = observed.target(), .kind = wire.kind, .resources = wire.resources, .format = wire.format, .body = wire.body, .body_paragraphs = wire.body_paragraphs, .initial_policies = wire.initial_policies, .receipt_out = &receipt };
     // One normal owned History transaction issues the receipt only after commit.
     apply(.{ .kind = .note_create, .section = request.target.section, .paragraph = request.target.paragraph, .start = request.target.unit, .deleted = 0, .inserted = "", .note_create = &request }) catch |err| {
         _ = fail(err);

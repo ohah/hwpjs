@@ -188,7 +188,12 @@ export function createNoteInsertTool(options: {
           ? {
               target: placement,
               selectionVersion: state.stateVersion,
-              options: { ...common, format, initial_policies },
+              options: {
+                ...common,
+                format,
+                initial_policies,
+                ...(body.value.includes('\n') ? { body_paragraphs: true } : {}),
+              },
             }
           : {
               target: state.selection as SelectionTarget,

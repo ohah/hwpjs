@@ -89,8 +89,10 @@ function policies(input) {
   });
 }
 export function checkedNoteInsertOptions(input) {
-  const p = record(input, ['resources', 'format', 'body'], ['initial_policies']);
+  const p = record(input, ['resources', 'format', 'body'], ['initial_policies', 'body_paragraphs']);
   const resources = inlineInsertRecord(p.resources, ['paragraph', 'character', 'style']);
+  if (Object.hasOwn(p, 'body_paragraphs') && typeof p.body_paragraphs !== 'boolean')
+    throw Error('InvalidNoteCreateBodyParagraphMode');
   return {
     resources: {
       paragraph: uint(resources.paragraph),
@@ -99,11 +101,16 @@ export function checkedNoteInsertOptions(input) {
     },
     format: format(p.format),
     body: text(p.body, 1024 * 1024),
+    ...(p.body_paragraphs ? { body_paragraphs: true } : {}),
     initial_policies: policies(p.initial_policies === undefined ? [] : p.initial_policies),
   };
 }
 export function checkedNoteInsertRequest(input) {
-  const p = record(input, ['target', 'kind', 'resources', 'format', 'body'], ['initial_policies']);
+  const p = record(
+    input,
+    ['target', 'kind', 'resources', 'format', 'body'],
+    ['initial_policies', 'body_paragraphs'],
+  );
   if (!['foot', 'end'].includes(p.kind)) throw Error('InvalidNoteCreateKind');
   const target = checkedInlineObjectTarget(p.target);
   if (!target.owner) throw Error('InvalidNoteCreateOwner');
@@ -114,6 +121,7 @@ export function checkedNoteInsertRequest(input) {
       resources: p.resources,
       format: p.format,
       body: p.body,
+      ...(Object.hasOwn(p, 'body_paragraphs') ? { body_paragraphs: p.body_paragraphs } : {}),
       initial_policies: p.initial_policies === undefined ? [] : p.initial_policies,
     }),
   };
@@ -178,7 +186,11 @@ export function createHwpxNoteCreateApi({ wasm, memory, check }) {
     return completed;
   }
   const insertKind = (kind, input) => {
-    const p = record(input, ['target', 'resources', 'format', 'body'], ['initial_policies']);
+    const p = record(
+      input,
+      ['target', 'resources', 'format', 'body'],
+      ['initial_policies', 'body_paragraphs'],
+    );
     return insertNote({ ...p, kind });
   };
   return {

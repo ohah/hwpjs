@@ -4,6 +4,7 @@ const std = @import("std");
 const editor = @import("editor_session.zig");
 const inline_insert = @import("inline_object_insert.zig");
 const profile = @import("note_create_profile.zig");
+const ParagraphLines = @import("note_create_body_lines.zig").ParagraphLines;
 pub const Request = struct {
     lease: @import("note_create_owner.zig").Lease,
     target: inline_insert.Target,
@@ -11,6 +12,7 @@ pub const Request = struct {
     resources: profile.Resources,
     format: profile.Format,
     body: []const u8,
+    body_paragraphs: bool = false,
     initial_policies: []const @import("note_create_policy.zig").Initial = &.{},
     /// Caller-owned provenance output. History writes it only after commit.
     receipt_out: ?*@import("note_create_caret.zig").Receipt = null,
@@ -49,6 +51,7 @@ const GuardContext = struct {
 /// No live session, pending-cell value or History stack is changed here.
 pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.Target, request: Request, options: editor.Options) !Prepared {
     if (target.owner != null or target.physical_paragraph == null or target.section != request.target.section or before.len > options.max_input_bytes) return error.InvalidNoteCreateOwner;
+    if (request.body.len > (profile.Limits{}).max_text_bytes) return error.LimitExceeded;
     var saved = try editor.open(a, before, options);
     defer saved.deinit();
     if (try paragraph(&saved, target) != target.physical_paragraph.?) return error.SourceBindingMismatch;
@@ -82,21 +85,51 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, target: inline_insert.T
     defer resources.deinit(a);
     // IDs are issued against every physical XML/HPF part, including orphans and
     // all now-serialized pending generated cells; XML note/subList ids stay empty.
-    const ids = try inline_insert.nextPackageIds(a, &doc, 1, options.max_xml_bytes, options.max_output_bytes);
+    const count = ParagraphLines.count(request.body, request.body_paragraphs);
+    const ids = try inline_insert.nextPackageIds(a, &doc, count, options.max_xml_bytes, options.max_output_bytes);
     defer a.free(ids);
-    const fragment = try @import("note_create_xml.zig").create(a, .{ .kind = request.kind, .paragraph_id = ids[0], .resources = request.resources, .number = plan.number, .format = request.format, .body = request.body }, &resources, .{ .max_xml_bytes = options.max_xml_bytes });
+    const fragment = try @import("note_create_xml.zig").create(a, .{ .kind = request.kind, .paragraph_id = ids[0], .following_paragraph_ids = ids[1..], .resources = request.resources, .number = plan.number, .format = request.format, .body = request.body }, &resources, .{ .max_xml_bytes = options.max_xml_bytes });
     defer a.free(fragment);
     var guard: GuardContext = .{ .protection = &protection, .section = target.section };
     const changed = try @import("inline_object_anchor_insert.zig").writeChecked(a, tree, node, target.unit, target.expected_text, fragment, options.max_xml_bytes, .{ .context = &guard, .check = GuardContext.check });
     defer a.free(changed);
     const bytes = try @import("../zip/replace_writer.zig").write(a, numbered, &.{.{ .entry_index = current.sections[target.section].entry_index, .bytes = changed }}, .{ .max_output_bytes = options.max_output_bytes });
     errdefer a.free(bytes);
-    const receipt: @import("note_create_caret.zig").Receipt = .{ .section = target.section, .paragraph_id = ids[0], .number = plan.number, .kind = request.kind };
+    const receipt: @import("note_create_caret.zig").Receipt = .{ .section = target.section, .paragraph_id = ids[ids.len - 1], .number = plan.number, .kind = request.kind };
     var reopened = try editor.open(a, bytes, options);
     defer reopened.deinit();
     const caret = try @import("note_create_caret.zig").observe(&reopened, receipt, 0);
-    const text = try @import("note_body_plain_text.zig").read(a, &reopened, target.section, caret.paragraph);
-    defer a.free(text);
-    if (!std.mem.eql(u8, text, request.body)) return error.InvalidNoteCreateResult;
+    try verifyBody(a, &reopened, target.section, caret.paragraph, ids, request);
     return .{ .bytes = bytes, .receipt = receipt };
+}
+
+fn verifyBody(a: std.mem.Allocator, session: *const editor.Session, section_index: usize, last_paragraph: usize, ids: []const u32, request: Request) !void {
+    if (ids.len == 1) {
+        const text = try @import("note_body_plain_text.zig").read(a, session, section_index, last_paragraph);
+        defer a.free(text);
+        if (!std.mem.eql(u8, text, request.body)) return error.InvalidNoteCreateResult;
+        return;
+    }
+    const section = &session.sections[section_index];
+    const last = std.math.sub(usize, last_paragraph, section.first_paragraph) catch return error.InvalidNoteCreateResult;
+    const first = std.math.sub(usize, last, ids.len - 1) catch return error.InvalidNoteCreateResult;
+    var view = try @import("display_current_paragraphs.zig").read(a, section, session.options);
+    defer view.deinit(a);
+    if (last >= view.paragraphs.len) return error.InvalidNoteCreateResult;
+    const context = @import("note_paragraph_context.zig");
+    const last_owner = (try context.read(&section.tree, view.paragraphs[last].template_element)) orelse return error.InvalidNoteCreateResult;
+    const owner = try @import("note_mutation_owner.zig").read(&section.tree, last_owner.note_node);
+    if (owner.direct_paragraphs != ids.len) return error.InvalidNoteCreateResult;
+
+    var lines = ParagraphLines.init(request.body, request.body_paragraphs);
+    for (view.paragraphs[first .. last + 1], ids) |*p, id| {
+        const current = (try context.read(&section.tree, p.template_element)) orelse return error.InvalidNoteCreateResult;
+        if (!std.meta.eql(current, last_owner)) return error.InvalidNoteCreateResult;
+        if (try @import("table_xml_fields.zig").optionalUnsigned(a, &section.tree, p.template_element, "id", 64) != id) return error.InvalidNoteCreateResult;
+        const expected = lines.next() orelse return error.InvalidNoteCreateResult;
+        const actual = try @import("paragraph_text_snapshot.zig").copyCurrentText(a, p, expected.len);
+        defer a.free(actual);
+        if (!std.mem.eql(u8, actual, expected)) return error.InvalidNoteCreateResult;
+    }
+    if (lines.next() != null) return error.InvalidNoteCreateResult;
 }

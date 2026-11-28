@@ -194,3 +194,18 @@ test('note policy arrays reject duplicate sections sparse entries and invalid XM
   for (const value of ['\u0000', '\ud800', '\ufffe'])
     assert.throws(() => checkedNoteInsertOptions({ ...options(), body: value }));
 });
+
+test('only explicit paragraph mode reaches the Native note request', () => {
+  assert.equal(Object.hasOwn(checkedNoteInsertRequest(request()), 'body_paragraphs'), false);
+  const literal = checkedNoteInsertRequest({ ...request(), body_paragraphs: false });
+  assert.equal(Object.hasOwn(literal, 'body_paragraphs'), false);
+  assert.equal(literal.body, body);
+  const h = harness();
+  assert.equal(h.api.insertNote({ ...request(), body_paragraphs: true }).application, 'applied');
+  assert.equal(h.stats().last.body_paragraphs, true);
+  assert.equal(h.stats().last.body, body);
+  assert.throws(
+    () => checkedNoteInsertOptions({ ...options(), body_paragraphs: 'true' }),
+    /InvalidNoteCreateBodyParagraphMode/,
+  );
+});

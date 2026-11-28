@@ -102,6 +102,7 @@ for (const kind of ['foot', 'end'] as const)
       const p = h.calls[0].payload;
       assert.equal(p.target, h.target);
       assert.equal(p.options.body, body.value);
+      assert.equal(p.options.body_paragraphs, true);
       assert.deepEqual(p.options.resources, { paragraph: 7, character: 3, style: 11 });
       assert.deepEqual(
         p.options.initial_policies.map((p: any) => p.section),

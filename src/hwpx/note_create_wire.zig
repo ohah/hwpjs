@@ -19,6 +19,7 @@ pub const Request = struct {
     resources: @import("note_create_profile.zig").Resources,
     format: @import("note_create_profile.zig").Format,
     body: []const u8,
+    body_paragraphs: bool = false,
     initial_policies: []const @import("note_create_policy.zig").Initial = &.{},
 };
 pub fn parse(a: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(Request) {

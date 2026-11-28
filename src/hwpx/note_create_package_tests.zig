@@ -21,6 +21,9 @@ fn lifecycle(allocator: std.mem.Allocator, kind: Kind, section_index: usize) !vo
     try lifecycleBody(allocator, kind, section_index, "새😀<&>\r\n본문", "새😀<&>\r\n본문쓰기");
 }
 fn lifecycleBody(allocator: std.mem.Allocator, kind: Kind, section_index: usize, body: []const u8, expected_typed: []const u8) !void {
+    return lifecycleBodyMode(allocator, kind, section_index, body, body, expected_typed, false);
+}
+fn lifecycleBodyMode(allocator: std.mem.Allocator, kind: Kind, section_index: usize, body: []const u8, final_text: []const u8, expected_typed: []const u8, multiline: bool) !void {
     const input = try @import("inline_object_placement_fixture.zig").create(allocator);
     defer allocator.free(input);
     var session = try editor.open(allocator, input, .{});
@@ -33,6 +36,7 @@ fn lifecycleBody(allocator: std.mem.Allocator, kind: Kind, section_index: usize,
     var receipt: caret_api.Receipt = .{ .section = 999, .paragraph_id = 999, .number = -1, .kind = kind };
     var create = request(&observed, kind, &receipt);
     create.body = body;
+    create.body_paragraphs = multiline;
     const policies = [_]@import("note_create_policy.zig").Initial{ .{ .section = 0, .shape = shape(kind) }, .{ .section = 1, .shape = shape(kind) } };
     create.initial_policies = &policies;
     const before = try session.save();
@@ -59,13 +63,13 @@ fn lifecycleBody(allocator: std.mem.Allocator, kind: Kind, section_index: usize,
     const reopened_caret = try caret_api.observe(&fresh, receipt, 0);
     const text = try plain.read(allocator, &fresh, section_index, reopened_caret.paragraph);
     defer allocator.free(text);
-    try std.testing.expectEqualStrings(create.body, text);
-    const expected_units = try @import("../model/independent_text_edits.zig").utf16Units(create.body);
+    try std.testing.expectEqualStrings(final_text, text);
+    const expected_units = try @import("../model/independent_text_edits.zig").utf16Units(final_text);
     try std.testing.expectEqual(expected_units, reopened_caret.unit);
     // A source note still has an anchor prefix, including when body starts U+FFFC.
     const anchored = try fresh.anchorText(section_index, reopened_caret.paragraph);
     defer allocator.free(anchored);
-    const expected_anchor = try std.mem.concat(allocator, u8, &.{ "\xef\xbf\xbc", create.body });
+    const expected_anchor = try std.mem.concat(allocator, u8, &.{ if (multiline) "" else "\xef\xbf\xbc", final_text });
     defer allocator.free(expected_anchor);
     try std.testing.expectEqualStrings(expected_anchor, anchored);
     const caret = try caret_api.observe(&session, receipt, history.revision());
@@ -210,4 +214,11 @@ test "HWPX N02 plain body endnote empty CRLF emoji tabs literal UFFFC lifecycle"
 }
 test "HWPX N02 plain body allocation failures preserve empty body history receipt" {
     try @import("../testing/allocation_failures.zig").check(lifecycleBody, .{ Kind.foot, @as(usize, 1), @as([]const u8, ""), @as([]const u8, "쓰기") });
+}
+
+test "HWPX N02 multiline package both note kinds place editing caret in last paragraph" {
+    for ([_]Kind{ .foot, .end }) |kind| {
+        try lifecycleBodyMode(a, kind, 1, "첫 문단😀\r\n\n마지막", "마지막", "마지막쓰기", true);
+        try lifecycleBodyMode(a, kind, 0, "첫 문단😀\n", "", "쓰기", true);
+    }
 }

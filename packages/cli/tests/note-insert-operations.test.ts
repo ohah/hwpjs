@@ -66,84 +66,108 @@ test('note operations reject invalid payloads, owned addresses, and unresolved c
 });
 
 const wasm = process.env.HWPJS_TEST_WASM;
-test(
-  'MCP inserts and deletes both note kinds through CLI apply, saving and reopening each result',
-  { skip: !wasm },
-  async (t) => {
-    const directory = await mkdtemp(join(tmpdir(), 'hwpjs-cli-note-'));
-    t.after(() => rm(directory, { recursive: true, force: true }));
-    const inputPath = resolve('legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwpx');
-    const input = await readFile(inputPath);
-    const expectedSha256 = createHash('sha256').update(input).digest('hex');
-    const engine = await readFile(wasm!);
-    const tool = documentTools({ wasmPath: resolve(wasm!) }).find(
-      (candidate) => candidate.name === 'apply_document_changes',
-    );
-    assert.ok(tool);
-    for (const kind of ['footnote-insert', 'endnote-insert'] as const) {
-      const note = operation(kind);
-      const outputPath = join(directory, kind + '.hwpx');
-      const parsed = tool.config.inputSchema.parse({
+for (const [enginePath, multiline] of [
+  [wasm, false],
+  [process.env.HWPJS_TEST_HWPX_NOTE_MULTILINE_WASM, true],
+] as const)
+  test(
+    'MCP inserts and deletes both HWPX note kinds with ' +
+      (multiline ? 'multiple paragraphs' : 'literal text'),
+    { skip: !enginePath },
+    async (t) => {
+      const directory = await mkdtemp(join(tmpdir(), 'hwpjs-cli-note-'));
+      t.after(() => rm(directory, { recursive: true, force: true }));
+      const inputPath = resolve('legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwpx');
+      const input = await readFile(inputPath);
+      const expectedSha256 = createHash('sha256').update(input).digest('hex');
+      const engine = await readFile(enginePath!);
+      const tool = documentTools({ wasmPath: resolve(enginePath!) }).find(
+        (candidate) => candidate.name === 'apply_document_changes',
+      );
+      assert.ok(tool);
+      for (const kind of ['footnote-insert', 'endnote-insert'] as const) {
+        const base = operation(kind);
+        const note = multiline
+          ? {
+              ...base,
+              payload: { ...base.payload, body: '첫😀 문단\r\n\n마지막', body_paragraphs: true },
+            }
+          : base;
+        const outputPath = join(directory, kind + '.hwpx');
+        const parsed = tool.config.inputSchema.parse({
+          inputPath,
+          outputPath,
+          expectedSha256,
+          operations: [note],
+        });
+        const result = await tool.invoke(parsed, {} as Parameters<typeof tool.invoke>[1]);
+        assert.notEqual(result.isError, true, JSON.stringify(result));
+        const inserted = await readFile(outputPath);
+        const originalAddress = note.selector.paragraph;
+        const markedText = note.expectedText.slice(0, 2) + '\ufffc' + note.expectedText.slice(2);
+        const sdk = await createHwpxEditor(engine);
+        try {
+          sdk.open(inserted);
+          assert.equal(sdk.anchorText(0, originalAddress), markedText);
+          if (multiline) {
+            assert.equal(sdk.anchorText(0, originalAddress + 1), '\ufffc첫😀 문단');
+            assert.equal(sdk.anchorText(0, originalAddress + 2), '');
+            assert.equal(sdk.anchorText(0, originalAddress + 3), '마지막');
+          } else {
+            assert.match(
+              sdk.anchorText(0, originalAddress + 1),
+              new RegExp(note.payload.body, 'u'),
+            );
+          }
+        } finally {
+          sdk.close();
+        }
+
+        const deletedPath = join(directory, kind + '-deleted.hwpx');
+        const deletion = tool.config.inputSchema.parse({
+          inputPath: outputPath,
+          outputPath: deletedPath,
+          expectedSha256: createHash('sha256').update(inserted).digest('hex'),
+          operations: [
+            {
+              kind: 'note-delete',
+              coordinates: note.coordinates,
+              selector: note.selector,
+              unit: note.unit,
+              expectedText: markedText,
+            },
+          ],
+        });
+        const deleted = await tool.invoke(deletion, {} as Parameters<typeof tool.invoke>[1]);
+        assert.notEqual(deleted.isError, true, JSON.stringify(deleted));
+        const reopened = await createHwpxEditor(engine);
+        try {
+          reopened.open(await readFile(deletedPath));
+          assert.equal(reopened.anchorText(0, originalAddress), note.expectedText);
+          assert.ok(
+            !reopened
+              .anchorText(0, originalAddress + 1)
+              .includes(multiline ? '첫😀 문단' : note.payload.body),
+          );
+          assert.deepEqual(await readFile(outputPath), inserted);
+        } finally {
+          reopened.close();
+        }
+      }
+      const outputPath = join(directory, 'stale.hwpx');
+      const stale = tool.config.inputSchema.parse({
         inputPath,
         outputPath,
         expectedSha256,
-        operations: [note],
+        operations: [{ ...operation('footnote-insert'), expectedText: '오래된 원문' }],
       });
-      const result = await tool.invoke(parsed, {} as Parameters<typeof tool.invoke>[1]);
-      assert.notEqual(result.isError, true, JSON.stringify(result));
-      const inserted = await readFile(outputPath);
-      const originalAddress = note.selector.paragraph;
-      const markedText = note.expectedText.slice(0, 2) + '\ufffc' + note.expectedText.slice(2);
-      const sdk = await createHwpxEditor(engine);
-      try {
-        sdk.open(inserted);
-        assert.equal(sdk.anchorText(0, originalAddress), markedText);
-        assert.match(sdk.anchorText(0, originalAddress + 1), new RegExp(note.payload.body, 'u'));
-      } finally {
-        sdk.close();
-      }
-
-      const deletedPath = join(directory, kind + '-deleted.hwpx');
-      const deletion = tool.config.inputSchema.parse({
-        inputPath: outputPath,
-        outputPath: deletedPath,
-        expectedSha256: createHash('sha256').update(inserted).digest('hex'),
-        operations: [
-          {
-            kind: 'note-delete',
-            coordinates: note.coordinates,
-            selector: note.selector,
-            unit: note.unit,
-            expectedText: markedText,
-          },
-        ],
-      });
-      const deleted = await tool.invoke(deletion, {} as Parameters<typeof tool.invoke>[1]);
-      assert.notEqual(deleted.isError, true, JSON.stringify(deleted));
-      const reopened = await createHwpxEditor(engine);
-      try {
-        reopened.open(await readFile(deletedPath));
-        assert.equal(reopened.anchorText(0, originalAddress), note.expectedText);
-        assert.ok(!reopened.anchorText(0, originalAddress + 1).includes(note.payload.body));
-        assert.deepEqual(await readFile(outputPath), inserted);
-      } finally {
-        reopened.close();
-      }
-    }
-    const outputPath = join(directory, 'stale.hwpx');
-    const stale = tool.config.inputSchema.parse({
-      inputPath,
-      outputPath,
-      expectedSha256,
-      operations: [{ ...operation('footnote-insert'), expectedText: '오래된 원문' }],
-    });
-    const denied = await tool.invoke(stale, {} as Parameters<typeof tool.invoke>[1]);
-    assert.equal(denied.isError, true, JSON.stringify(denied));
-    assert.match(JSON.stringify(denied), /OperationTextPreconditionFailed/);
-    await assert.rejects(readFile(outputPath), { code: 'ENOENT' });
-    assert.deepEqual(await readFile(inputPath), input);
-  },
-);
+      const denied = await tool.invoke(stale, {} as Parameters<typeof tool.invoke>[1]);
+      assert.equal(denied.isError, true, JSON.stringify(denied));
+      assert.match(JSON.stringify(denied), /OperationTextPreconditionFailed/);
+      await assert.rejects(readFile(outputPath), { code: 'ENOENT' });
+      assert.deepEqual(await readFile(inputPath), input);
+    },
+  );
 
 test(
   'HWP5 applies edits to all four existing note bodies and preserves reference numbering',

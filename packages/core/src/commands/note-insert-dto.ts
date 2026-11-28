@@ -24,6 +24,7 @@ export interface NoteInsertOptions {
   resources: { paragraph: number; character: number; style: number };
   format: NoteFormat;
   body: string;
+  body_paragraphs?: boolean;
   initial_policies?: readonly { section: number; shape: NotePolicyShape }[];
 }
 export interface NoteCaret {
@@ -33,7 +34,10 @@ export interface NoteCaret {
   coordinateSpace: 'plain';
 }
 export type NoteKind = 'foot' | 'end';
-export type NoteInsertRequest = Required<NoteInsertOptions> & {
+export type CheckedNoteInsertOptions = NoteInsertOptions & {
+  initial_policies: NonNullable<NoteInsertOptions['initial_policies']>;
+};
+export type NoteInsertRequest = CheckedNoteInsertOptions & {
   target: InlineObjectOwnedAddress & { unit: number; expected_text: string };
   kind: NoteKind;
 };
