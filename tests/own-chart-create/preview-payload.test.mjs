@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderHwp5ChartCreatePreview as render } from '../../web/preview/hwp5-chart-create-preview.mjs';
-import { model, context } from '../hwpx/chart-family-model.mjs';
+import { model, context, camera } from '../hwpx/chart-family-model.mjs';
 
 // Controlled Native-DTO/encoder mocks, never product fallback assets or visual evidence.
 function wire(kind = 'barChart') {
@@ -116,4 +116,37 @@ test('pixel budgets and stale source reject before allocating a canvas', async (
     /StaleChartCreatePreview/,
   );
   assert.equal(created, 0);
+});
+
+test('stacked preview refuses conflicting direction, grouping or 3D metadata before Canvas', async () => {
+  const requested = 'spec24-registered-png-presentation-stacked-bar-v1';
+  for (const patch of [
+    (payload) => (payload.data.plot_settings[0].direction.value = 'col'),
+    (payload) => (payload.data.plot_settings[0].grouping.value = 'clustered'),
+    (payload) => {
+      camera(payload.data);
+    },
+  ]) {
+    const payload = JSON.parse(new TextDecoder().decode(wire()));
+    payload.data.plot_settings[0].direction.value = 'bar';
+    payload.data.plot_settings[0].grouping.value = 'stacked';
+    patch(payload);
+    let allocations = 0;
+    await assert.rejects(
+      render(
+        new TextEncoder().encode(JSON.stringify(payload)),
+        size,
+        {
+          current: () => true,
+          createCanvas: () => {
+            allocations++;
+            return host().canvas;
+          },
+        },
+        requested,
+      ),
+      /UnsupportedChartLiteralEditProfile/,
+    );
+    assert.equal(allocations, 0);
+  }
 });
