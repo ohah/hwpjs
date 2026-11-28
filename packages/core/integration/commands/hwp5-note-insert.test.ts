@@ -152,7 +152,7 @@ test(
   },
 );
 
-for (const [section, wasmPath, name, continues] of [
+for (const [section, wasmPath, name, continues, multiline] of [
   [
     1,
     process.env.HWPJS_TEST_HWP5_NOTE_SECTION_WASM,
@@ -169,6 +169,13 @@ for (const [section, wasmPath, name, continues] of [
     1,
     process.env.HWPJS_TEST_HWP5_NOTE_CONTINUED_WASM,
     'second section with inherited numbering',
+    true,
+  ],
+  [
+    1,
+    process.env.HWPJS_TEST_HWP5_NOTE_MULTILINE_WASM,
+    'second section with a multi-paragraph note body',
+    true,
     true,
   ],
 ] as const) {
@@ -248,7 +255,10 @@ for (const [section, wasmPath, name, continues] of [
       const result = await editor.dispatchCommand(INSERT_ENDNOTE_COMMAND, {
         target,
         selectionVersion: before.stateVersion,
-        options: { body: '새 미주 😀', resources: { paragraph: 0, character: 0, style: 0 } },
+        options: {
+          body: multiline ? '첫 미주😀\r\n\n마지막 문단' : '새 미주 😀',
+          resources: { paragraph: 0, character: 0, style: 0 },
+        },
       });
       assert.equal(result.status, 'committed-with-snapshot', result.error);
       const save = async () => (await editor.save({ allowStaleLayout: true })).bytes;
@@ -259,13 +269,16 @@ for (const [section, wasmPath, name, continues] of [
         assert.deepEqual(Buffer.from(other?.content ?? []), Buffer.from(untouched.content));
         const sdk = await createExperimentalHwp5Editor(module, data);
         try {
+          const notes = sdk.noteSources(section).filter((item) => item.kind === 'endnote');
           assert.deepEqual(
-            sdk
-              .noteSources(section)
-              .filter((item) => item.kind === 'endnote')
-              .map((item) => item.number),
+            notes.map((item) => item.number),
             numbers,
           );
+          if (multiline)
+            assert.deepEqual(
+              notes.map((item) => item.paragraph_count),
+              numbers.length === 3 ? [3, 1, 1] : [1, 1],
+            );
         } finally {
           sdk.close();
         }
