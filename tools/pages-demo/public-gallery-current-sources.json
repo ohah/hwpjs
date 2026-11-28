@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "64de38e86f6be2f61f223e9e6d1e978e7e8e53b941404b92e51501a658e31e89",
+  "policySHA256": "66bb8181ef95bc0d1723f2b82b22dfffdc803dc2e3fc21b1e6cd12288d6b6a59",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -149,6 +149,7 @@
     "hwp5-chart-create-bubble.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-bubble.hwp",
     "hwp5-chart-create-stock-hlc.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-stock-hlc.hwp",
     "hwp5-chart-create-stock-ohlc.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-stock-ohlc.hwp",
-    "hwp5-chart-create-scatter-curve.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-scatter-curve.hwp"
+    "hwp5-chart-create-scatter-curve.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-scatter-curve.hwp",
+    "hwp5-chart-create-radar.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-radar.hwp"
   }
 }

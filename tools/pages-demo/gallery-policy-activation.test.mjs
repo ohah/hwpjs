@@ -69,7 +69,7 @@ test('archived131 appends the exact vertical-margin samples to the archived129',
   for (const item of receipt.additions)
     assert.equal(sha(await readFile(resolve(root, item.sourcePath))), item.row.sha256);
 });
-test('actual producer policy reader defaults to 147 and historical margin extension uses126 without touching the receipt', async () => {
+test('actual producer policy reader defaults to 148 and historical margin extension uses126 without touching the receipt', async () => {
   for (const extension of [undefined, resolve(root, HWP5_MARGIN_RECEIPT)]) {
     const reads = [];
     const data = await loadPublicFixtureBaselinePolicy({
@@ -86,7 +86,7 @@ test('actual producer policy reader defaults to 147 and historical margin extens
         extension === undefined ? CURRENT_PUBLIC_FIXTURE_POLICY : HWP5_MARGIN_BASE_POLICY,
       ),
     ]);
-    assert.equal(JSON.parse(data).files.length, extension === undefined ? 147 : 126);
+    assert.equal(JSON.parse(data).files.length, extension === undefined ? 148 : 126);
   }
   let extra = 0;
   assert.equal(
@@ -102,7 +102,7 @@ test('actual producer policy reader defaults to 147 and historical margin extens
   );
   assert.equal(extra, 0);
 });
-test('current147 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
+test('current148 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
   const [
     policyBytes,
     sourceBytes,
@@ -122,6 +122,7 @@ test('current147 source metadata covers every exact ID without rewriting histori
     bubbleReceiptBytes,
     stockReceiptBytes,
     curveReceiptBytes,
+    radarReceiptBytes,
   ] = await Promise.all([
     bytes('public-gallery-fixtures.json'),
     bytes('public-gallery-current-sources.json'),
@@ -141,6 +142,7 @@ test('current147 source metadata covers every exact ID without rewriting histori
     bytes('hwp5-bubble-chart-fixture-receipt.json'),
     bytes('hwp5-stock-chart-fixture-receipt.json'),
     bytes('hwp5-scatter-curve-chart-fixture-receipt.json'),
+    bytes('hwp5-radar-chart-fixture-receipt.json'),
   ]);
   const policy = JSON.parse(policyBytes),
     current = JSON.parse(sourceBytes),
@@ -153,7 +155,7 @@ test('current147 source metadata covers every exact ID without rewriting histori
     Object.keys(current.sourcePaths),
     policy.files.map((r) => r.id),
   );
-  assert.equal(Object.keys(current.sourcePaths).length, 147);
+  assert.equal(Object.keys(current.sourcePaths).length, 148);
   assert.equal('sourceHEAD' in current, false);
   assert.equal(historic.sourceHEAD, '8376bd004580d2429a52be544a1706210a21b0fd');
   for (const row of policy.files) {
@@ -173,6 +175,7 @@ test('current147 source metadata covers every exact ID without rewriting histori
       ...JSON.parse(bubbleReceiptBytes).additions,
       ...JSON.parse(stockReceiptBytes).additions,
       ...JSON.parse(curveReceiptBytes).additions,
+      ...JSON.parse(radarReceiptBytes).additions,
     ].find((a) => a.row.id === row.id);
     assert.equal(
       current.sourcePaths[row.id],
@@ -617,13 +620,13 @@ test('archived146 registers both saved HWP5 stock chart examples', async () => {
   }
 });
 
-test('active147 registers the browser-saved HWP5 curved scatter example', async () => {
+test('archived147 registers the browser-saved HWP5 curved scatter example', async () => {
   const receiptPath = resolve(
     root,
     'tools/pages-demo/hwp5-scatter-curve-chart-fixture-receipt.json',
   );
   const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
-  const active = await bytes('public-gallery-fixtures.json');
+  const active = await bytes('public-gallery-fixtures-147.json');
   const receipt = JSON.parse(await readFile(receiptPath));
   assert.deepEqual(before, await bytes('public-gallery-fixtures-146.json'));
   assert.equal(sha(before), receipt.basePolicySHA256);
@@ -636,6 +639,26 @@ test('active147 registers the browser-saved HWP5 curved scatter example', async 
   assert.equal(sha(fixture), addition.row.sha256);
   assert.equal(
     sha(await bytes('hwp5-scatter-curve-chart-fixture-provenance.json')),
+    addition.provenanceSHA256,
+  );
+});
+
+test('active148 registers the browser-saved HWP5 filled radar example', async () => {
+  const receiptPath = resolve(root, 'tools/pages-demo/hwp5-radar-chart-fixture-receipt.json');
+  const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
+  const active = await bytes('public-gallery-fixtures.json');
+  const receipt = JSON.parse(await readFile(receiptPath));
+  assert.deepEqual(before, await bytes('public-gallery-fixtures-147.json'));
+  assert.equal(sha(before), receipt.basePolicySHA256);
+  assert.equal(sha(active), receipt.targetPolicySHA256);
+  assert.equal(receipt.additions.length, 1);
+  const [addition] = receipt.additions;
+  assert.deepEqual(JSON.parse(active).files, [...JSON.parse(before).files, addition.row]);
+  const fixture = await readFile(resolve(root, addition.sourcePath));
+  assert.equal(fixture.length, addition.row.bytes);
+  assert.equal(sha(fixture), addition.row.sha256);
+  assert.equal(
+    sha(await bytes('hwp5-radar-chart-fixture-provenance.json')),
     addition.provenanceSHA256,
   );
 });

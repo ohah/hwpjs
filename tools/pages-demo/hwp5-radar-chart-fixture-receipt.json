@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-radar-chart",
+  "baseCount": 147,
+  "targetCount": 148,
+  "baseManifestSHA256": "7eb806eb280190a63a8a3077ce344c62076c24eefdd96148f20faa8da7fd7152",
+  "basePolicySHA256": "64de38e86f6be2f61f223e9e6d1e978e7e8e53b941404b92e51501a658e31e89",
+  "baseCatalogSHA256": "4ebae967df30faede6f238010a9039dce12a4f2247820c3892d09f9d597ff99e",
+  "targetPolicyPath": "tools/pages-demo/hwp5-radar-chart-fixture-policy.json",
+  "targetPolicySHA256": "66bb8181ef95bc0d1723f2b82b22dfffdc803dc2e3fc21b1e6cd12288d6b6a59",
+  "targetCatalogSHA256": "176c8438a1967f5645acd4c2496e0c35eb7e2941cdff586c90a565b8d21f1a2d",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-radar.hwp",
+        "name": "hwp5-chart-create-radar.hwp",
+        "label": "[기능 예제] HWP5 채움 방사형 차트",
+        "path": "fixtures/hwp5-chart-create-radar.hwp",
+        "bytes": 13824,
+        "sha256": "bfc5c5a896570a6c052ca49ec2d38d3fd685a0b431006963d36e6c8b5704e791"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-radar.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "96bc5c1a389e01298b7c9ca0c6149c666da319328f6b23db6ac44d06aa698b1d"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "7142857b5b4f51f1392475cf1675e8bf37705dcffa0c6d2c003a67f8a1dc4c22"
+  }
+}
