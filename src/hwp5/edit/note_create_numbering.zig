@@ -6,7 +6,7 @@ const rules = @import("../body/control_rules.zig");
 const groups_mod = @import("../body/list_groups.zig");
 const Version = @import("../version.zig").Version;
 
-pub const Scope = enum { single_section, independent_section };
+pub const Scope = enum { document_start, independent_section };
 
 fn sectionRestarts(policy: @import("note_shape_sources.zig").Source) bool {
     return shapes.numberingRaw(policy.flags) == 1;
@@ -31,7 +31,7 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
     const shape_kind: shapes.Kind = if (kind == .footnote) .footnote else .endnote;
     const format = try shapes.decode(policy.flags, shape_kind);
     const numbering_supported = switch (scope) {
-        .single_section => format.numbering == .continue_previous or format.numbering == .restart_section,
+        .document_start => format.numbering == .continue_previous or format.numbering == .restart_section,
         .independent_section => format.numbering == .restart_section,
     };
     if (!numbering_supported or format.number_kind_raw != 0 or format.number_superscript == true or

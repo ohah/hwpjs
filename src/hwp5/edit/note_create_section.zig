@@ -39,7 +39,7 @@ pub const Numbered = struct {
     number: u16,
 };
 
-/// Single-section continuous numbering. The caller must prove document scope.
+/// Number within a proven document-start or independent section scope.
 pub fn writeNumbered(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, paragraph: usize, unit: u32, options: records.Options, character_count: usize, limit: usize, scope: numbering.Scope) !Numbered {
     var provisional = options;
     provisional.number = 1;

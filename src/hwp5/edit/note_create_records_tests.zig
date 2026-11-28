@@ -123,7 +123,7 @@ test "HWP5 note fragment renumbers the actual stored reference and directly owne
         opts.kind = kind;
         opts.number = 1;
         opts.instance_id += 200;
-        var numbered = try @import("note_create_section.zig").writeNumbered(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000, .single_section);
+        var numbered = try @import("note_create_section.zig").writeNumbered(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000, .document_start);
         defer numbered.section.deinit(a);
         const changed = numbered.section;
         try std.testing.expectEqual(@as(u16, 2), numbered.number);
@@ -222,9 +222,9 @@ test "HWP5 note fragment deletes the selected actual reference and body and renu
     defer document.deinit(a);
     const section = document.sections[0];
     const writer = @import("note_delete_section.zig");
-    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000, null, .single_section));
+    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000, null, .document_start));
     for ([_]usize{ 0, 3 }, [_]u32{ 20, 4 }, [_]usize{ 12, 30 }) |paragraph, unit, expected_node| {
-        var changed = try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000, null, .single_section);
+        var changed = try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000, null, .document_start);
         defer changed.deinit(a);
         try std.testing.expectEqual(expected_node, changed.control_node);
         for (expected_node..expected_node + 7) |node| try std.testing.expectEqual(null, changed.map.nodes[node]);
@@ -285,7 +285,7 @@ test "HWP5 note fragment managed deletion saves reopens and restores exact undo 
     }
 }
 
-fn restartingSections(input: []const u8, second_restarts: bool) ![]u8 {
+fn restartingSections(input: []const u8, first_restarts: bool, second_restarts: bool) ![]u8 {
     var source = try @import("../text_source.zig").Source.open(a, input);
     defer source.deinit();
     const info = try source.decodeDocInfo(a, 4_000_000);
@@ -309,7 +309,7 @@ fn restartingSections(input: []const u8, second_restarts: bool) ![]u8 {
     const deflate = @import("../../compression/raw_deflate.zig").encodeStored;
     const encoded_info = try deflate(a, info, 4_000_000);
     defer a.free(encoded_info);
-    const encoded_first = try deflate(a, first, 4_000_000);
+    const encoded_first = try deflate(a, if (first_restarts) first else raw, 4_000_000);
     defer a.free(encoded_first);
     const encoded_second = try deflate(a, if (second_restarts) first else raw, 4_000_000);
     defer a.free(encoded_second);
@@ -333,8 +333,9 @@ test "HWP5 note fragment manages independent numbering in actual two-section CFB
     defer a.free(fixture);
     const Edit = @import("style_preservation.zig");
     const History = @import("editor_history.zig").History;
-    for ([_]bool{ false, true }) |second_restarts| {
-        const input = try restartingSections(fixture, second_restarts);
+    for ([_]struct { bool, bool }{ .{ true, false }, .{ true, true }, .{ false, true } }) |policy| {
+        const second_restarts = policy[1];
+        const input = try restartingSections(fixture, policy[0], second_restarts);
         defer a.free(input);
         const session = try Edit.Session.open(a, input);
         defer session.close();

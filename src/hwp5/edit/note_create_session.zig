@@ -42,7 +42,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             return error.InvalidNoteResources;
     }
     const scope: @import("note_create_numbering.zig").Scope =
-        if (decoded.len == 1) .single_section else .independent_section;
+        if (req.section == 0) .document_start else .independent_section;
     const after = if (req.section + 1 < decoded.len)
         try @import("note_shape_sources.zig").read(a, decoded[req.section + 1], version)
     else
