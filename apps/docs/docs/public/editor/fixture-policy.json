@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "a2e3e7b3d6eef97cd10aa64f0e7bd4c69cfc435e9ce38485cb6b0d090f800e9c",
+  "catalogSHA256": "18573d43b7d3271cdf0363a63d539fb91b1b1e40f0c4331ae6d81b62eaaf1316",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1113,6 +1113,14 @@
       "path": "fixtures/hwpx-table-merge.hwpx",
       "bytes": 11146,
       "sha256": "7b1ce06a0fa6eb0d2a787bfd1002f68b95af37a38fda595a9216ce047a3d95e7"
+    },
+    {
+      "id": "hwp5-floating-chart-offset.hwp",
+      "name": "hwp5-floating-chart-offset.hwp",
+      "label": "[기능 예제] HWP5 떠 있는 차트 위치 편집",
+      "path": "fixtures/hwp5-floating-chart-offset.hwp",
+      "bytes": 11776,
+      "sha256": "baff074c1f520c76b95f1e8895bf67774b81c480acce73b77e251cd92af7bff6"
     }
   ]
 }

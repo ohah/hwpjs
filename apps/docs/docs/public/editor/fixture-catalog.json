@@ -832,5 +832,11 @@
     "name": "hwpx-table-merge.hwpx",
     "label": "[기능 예제] HWPX 표 셀 연속 병합",
     "available": true
+  },
+  {
+    "id": "hwp5-floating-chart-offset.hwp",
+    "name": "hwp5-floating-chart-offset.hwp",
+    "label": "[기능 예제] HWP5 떠 있는 차트 위치 편집",
+    "available": true
   }
 ]

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "hwp5-chart-create-pie.hwp",
+    "name": "hwp5-chart-create-pie.hwp",
+    "label": "[기능 예제] HWP5 원형 차트",
+    "path": "fixtures/hwp5-chart-create-pie.hwp",
+    "bytes": 11776,
+    "sha256": "f0419e00552b521c72188064820ddf5a0b268a37e5cc24a18c8dfd510f4619fd"
+  },
+  "observation": {
+    "horizontal": 1500,
+    "vertical": 750
+  },
+  "edited": {
+    "horizontal": 2250,
+    "vertical": -450,
+    "sha256": "6b27f8a41e830f37ea97e7a179739f3551c15133de0d87f7f55f2c1e5ed40e1c",
+    "bytes": 11776
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "059b4cacb64bc420656321a41367fbf002529d16b480ffb4ba589ecc47cff889",
+  "policySHA256": "19b33eaf17201f38d72833701a4803e193100de9cf47945a5ce55863cd86b277",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -141,6 +141,7 @@
     "hwp5-page-restart.hwp": "tools/pages-demo/fixtures/hwp5-page-restart.hwp",
     "hwpx-page-restart.hwpx": "tools/pages-demo/fixtures/hwpx-page-restart.hwpx",
     "hwp5-table-merge.hwp": "tools/pages-demo/fixtures/hwp5-table-merge.hwp",
-    "hwpx-table-merge.hwpx": "tools/pages-demo/fixtures/hwpx-table-merge.hwpx"
+    "hwpx-table-merge.hwpx": "tools/pages-demo/fixtures/hwpx-table-merge.hwpx",
+    "hwp5-floating-chart-offset.hwp": "tools/pages-demo/fixtures/hwp5-floating-chart-offset.hwp"
   }
 }

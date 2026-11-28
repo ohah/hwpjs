@@ -122,3 +122,7 @@ An ordinary producer still rejects a 131-file public baseline against the new
 HWP5·HWPX 표 병합 예제는 공개 빈 문서 생성기에서 만든 2행 3열 표입니다. 두 행에서 왼쪽 두 셀을 차례로 합칠 수 있으며 오른쪽 셀은 비교용입니다. HWP5의 덮이는 셀은 비워 두었고 HWPX에는 병합 뒤에도 보존되는 문단을 넣었습니다.
 
 기존 137개 정책은 `public-gallery-fixtures-137.json`에 유지합니다. `table-merge-fixture-receipt.json`은 기존 manifest, 두 빈 문서, 두 예제의 해시와 확인 결과를 연결합니다. 활성 정책과 정적 자산은 기존 137개를 그대로 유지하고 두 파일만 추가합니다.
+
+## 떠 있는 HWP5 차트 위치 편집 예제
+
+140개 정책은 139개 예제에 `hwp5-floating-chart-offset.hwp` 하나를 추가합니다. 공개 원형 차트 예제의 공통 컨트롤 헤더에 떠 있는 상태와 시작 위치를 기록해 만들었습니다. 예제에서 가로 1500·세로 750 HWPUNIT를 조회하고, 별도의 수정 저장본에서 요청한 두 위치 필드를 제외한 본문과 차트 리소스가 원본과 같은지 확인했습니다.
