@@ -35,6 +35,7 @@ export interface ContextTarget {
   /** Surface selection fence; includes generated-cell A→B→A and pending input. */
   readonly current?: () => boolean;
   readonly hasAlignmentBlock?: true;
+  readonly hasObjectSelection?: true;
   readonly mergeTarget?: SourceTableCellMergeTarget;
   readonly splitCapture?: TableCellSplitCapture;
   readonly widthTarget?: SourceTableCellWidthTarget;
@@ -44,6 +45,7 @@ export interface ContextTarget {
 export function selectedObjectContext(
   state: State,
   selected: import('@hwpjs/vanilla').CanvasSelectedObject | null | undefined,
+  readSelected?: () => import('@hwpjs/vanilla').CanvasSelectedObject | null | undefined,
 ): ContextTarget | null {
   if (state.status !== 'ready' || !selected) return null;
   const { token, target } = selected;
@@ -56,24 +58,35 @@ export function selectedObjectContext(
     token.viewRevision !== current.viewRevision
   )
     return null;
+  const selection = {
+    hasObjectSelection: true as const,
+    current: readSelected ? () => readSelected() === selected : undefined,
+  };
   switch (target.kind) {
     case 'chart':
       return {
+        ...selection,
         kind: 'chart',
         key: JSON.stringify([token, target.kind, target.section, target.wrapper]),
       };
     case 'hwp5-chart':
       return {
+        ...selection,
         kind: 'chart',
         key: JSON.stringify([token, target.kind, target.section, target.controlNode]),
       };
     case 'drawing':
       return {
+        ...selection,
         kind: 'drawing',
         key: JSON.stringify([token, target.kind, target.section, target.drawingNode]),
       };
-    default:
-      return null;
+    case 'picture':
+      return {
+        ...selection,
+        kind: 'picture',
+        key: JSON.stringify([token, target.kind, target.section, target.pictureNode]),
+      };
   }
 }
 
@@ -235,8 +248,7 @@ export function mountDemoContextMenu(options: {
     targets: [options.root],
     commandIds: [...CONTEXT_COMMAND_IDS],
     registry: {
-      keepsObjectFocus: () =>
-        (captured?.kind === 'chart' || captured?.kind === 'drawing') && current(),
+      keepsObjectFocus: () => captured?.hasObjectSelection === true && current(),
       keepsCellBlockFocus: () =>
         (captured?.hasAlignmentBlock === true ||
           captured?.mergeTarget !== undefined ||

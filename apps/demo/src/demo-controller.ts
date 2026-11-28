@@ -1125,7 +1125,9 @@ export async function mountDemo(
             };
           return (
             generatedTableGrid.contextTarget() ??
-            selectedObjectContext(editor.getEditorState(), host?.getSelectedObject?.()) ??
+            selectedObjectContext(editor.getEditorState(), host?.getSelectedObject?.(), () =>
+              host?.getSelectedObject?.(),
+            ) ??
             contextTarget(editor.getEditorState(), host ? host.getContextPicture?.() : null)
           );
         },

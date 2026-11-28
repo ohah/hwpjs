@@ -32,7 +32,7 @@ const registrationSource = between(editor, '    registerCellBlockMenu(', '    ha
 const controllerSource = between(
   controller,
   '    if (shell.tableMenu)',
-  '    contextMenu?.registerCellBlockMenu',
+  '    contextMenu?.registerObjectContextMenu',
 );
 const overlaySource = between(renderer, '    let paintedCells = 0;', '    let paintedCaret =');
 const draw = new Function(

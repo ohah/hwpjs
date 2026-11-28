@@ -708,3 +708,25 @@ test('selected chart and drawing expose object commands only for their current t
     null,
   );
 });
+
+test('a newly selected picture with the same address cannot reuse an old menu', () => {
+  const h = harness();
+  const target = { kind: 'picture', section: 0, pictureNode: 8 } as const;
+  let selected = { token, target };
+  const getSelected = () => selected;
+  let retainsFocus: (() => boolean) | undefined;
+  try {
+    h.control.registerObjectContextMenu((_menu, current) => {
+      retainsFocus = current;
+    });
+    h.setTarget(selectedObjectContext(state(), selected, getSelected)!);
+    h.open();
+    assert.equal(retainsFocus?.(), true);
+    selected = { token, target };
+    assert.equal(retainsFocus?.(), false);
+    h.click('object-properties');
+    assert.deepEqual(h.calls, []);
+  } finally {
+    h.control.close();
+  }
+});
