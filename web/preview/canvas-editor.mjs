@@ -4727,11 +4727,13 @@ export function createCanvasEditor({
       const field =
         identity?.kind === 'chart'
           ? 'wrapper'
-          : identity?.kind === 'picture'
-            ? 'pictureNode'
-            : identity?.kind === 'drawing'
-              ? 'drawingNode'
-              : null;
+          : identity?.kind === 'hwp5-chart'
+            ? 'controlNode'
+            : identity?.kind === 'picture'
+              ? 'pictureNode'
+              : identity?.kind === 'drawing'
+                ? 'drawingNode'
+                : null;
       if (
         !field ||
         actual?.kind !== identity.kind ||
