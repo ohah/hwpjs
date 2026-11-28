@@ -167,3 +167,48 @@ test('HWPX Core can merge two disjoint rows and undo only the second merge', asy
     await editor.dispose();
   }
 });
+
+test('HWPX file merge keeps the inline picture anchored in the Noori third table', async () => {
+  const source = readFileSync(
+    new URL('../../apps/docs/docs/public/editor/fixtures/noori.hwpx', import.meta.url),
+  );
+  const editor = await createHwpxEditor(module);
+  try {
+    editor.open(source);
+    const tables = Map.groupBy(editor.tableBindings(0), (cell) => cell.tableNode);
+    assert.equal(tables.size, 5);
+    const cells = [...tables.values()][2];
+    assert.deepEqual(
+      [...new Map(cells.map((cell) => [cell.listNode, cell])).values()].map(
+        ({ row, column, width, height }) => [row, column, width, height],
+      ),
+      [
+        [0, 0, 10647, 4551],
+        [0, 1, 37250, 4551],
+      ],
+    );
+    const { tableNode } = cells[0];
+    const result = await editDocumentTableGrid({
+      bytes: source,
+      wasm,
+      reference: `hwpjs-object:${digest(source)}/hwpx/s0/table/${tableNode}`,
+      action: 'merge',
+      range: '0,0:0,1',
+      expectedRows: 1,
+      expectedColumns: 2,
+    });
+    editor.open(result.bytes);
+    const after = Map.groupBy(editor.tableBindings(0), (cell) => cell.tableNode);
+    assert.equal(after.size, 5);
+    const merged = [...after.values()][2];
+    assert.equal(merged.length, cells.length);
+    assert.equal(new Set(merged.map((cell) => cell.listNode)).size, 1);
+    for (const { row, column, rowSpan, columnSpan, width, height } of merged)
+      assert.deepEqual(
+        [row, column, rowSpan, columnSpan, width, height],
+        [0, 0, 1, 2, 47897, 4551],
+      );
+  } finally {
+    editor.close();
+  }
+});

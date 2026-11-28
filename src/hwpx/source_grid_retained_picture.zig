@@ -66,14 +66,27 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, picture: usize, table: 
     return comment;
 }
 
-pub fn comments(a: std.mem.Allocator, tree: *const Tree, table: usize, limit: usize) ![]bool {
+pub fn comments(a: std.mem.Allocator, tree: *const Tree, table: usize, limit: usize, require_inline_absolute: bool) ![]bool {
     const accepted = try a.alloc(bool, tree.elements.len);
     errdefer a.free(accepted);
     @memset(accepted, false);
     const root = tree.elements[table];
     for (tree.elements, 0..) |e, node| {
         if (e.start_tag.start <= root.start_tag.start or e.end > root.end or !fields.childIs(tree, node, "pic")) continue;
-        if (try validate(a, tree, node, table, limit)) |comment| accepted[comment] = true;
+        const comment = try validate(a, tree, node, table, limit);
+        if (require_inline_absolute) {
+            const box = try @import("picture_geometry_values.zig").read(a, tree, node);
+            const specs = @import("shape_xml_fields.zig").size_specs;
+            const width_ref = box.width_relative orelse return error.UnsupportedSourceTableGeometry;
+            const height_ref = box.height_relative orelse return error.UnsupportedSourceTableGeometry;
+            if (box.treat_as_character != true or box.horizontal_offset != 0 or box.vertical_offset != 0)
+                return error.UnsupportedSourceTableStructure;
+            if (!std.mem.eql(u8, specs[1].model_values[width_ref], "ABSOLUTE") or
+                !std.mem.eql(u8, specs[3].model_values[height_ref], "ABSOLUTE") or
+                box.width == 0 or box.height == 0)
+                return error.UnsupportedSourceTableGeometry;
+        }
+        if (comment) |index| accepted[index] = true;
     }
     return accepted;
 }

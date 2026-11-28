@@ -255,7 +255,8 @@ fn inspect(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: 
         try zero(a, t, i, &.{ "lock", "protect" });
     }
     var content = ContentCheck{ .a = a, .tree = t, .table = table, .limit = t.source.len };
-    if (profile == .column_preserved) content.accepted_comments = try @import("source_grid_retained_picture.zig").comments(a, t, table, t.source.len);
+    const retained_pictures = profile == .column_preserved or profile == .merge;
+    if (retained_pictures) content.accepted_comments = try @import("source_grid_retained_picture.zig").comments(a, t, table, t.source.len, profile == .merge);
     try t.visitContent(a, .{ .context = &content, .on_content = ContentCheck.onContent });
     // Preserve opaque table attributes but reject unhandled geometry/children.
     try zero(a, t, table, &.{"cellSpacing"});
@@ -308,7 +309,7 @@ fn inspect(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: 
                 try rejectLocalNamespaces(a, t, cell);
                 try rejectLocalNamespaces(a, t, sub);
             }
-            const paragraphs = try inspectParagraphs(a, t, sub, merging, grid_edit or profile == .merge, profile == .column_preserved);
+            const paragraphs = try inspectParagraphs(a, t, sub, merging, grid_edit or profile == .merge, retained_pictures);
             inline for (.{ .{ addr, &.{ "rowAddr", "colAddr" } }, .{ span, &.{ "rowSpan", "colSpan" } }, .{ sz, &.{ "width", "height" } } }) |item| {
                 try attributes(a, t, item[0], item[1]);
                 try allowed(t, item[0], &.{});
@@ -593,6 +594,10 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     // An existing span entering from outside would leave a selected anchor absent.
     if (count != selected.len) return error.MergedSourceTable;
     const anchor = selected[0];
+    // A horizontal merge may preserve an inline picture on its existing
+    // paragraph owner. Donors and vertically resized anchors must be plain.
+    if (rect.bottom - rect.top != 1) _ = try inspectParagraphs(a, &tree, anchor.list, true, true, false);
+    for (selected[1..]) |donor| _ = try inspectParagraphs(a, &tree, donor.list, true, true, false);
     const geometry = @import("source_table_grid_axis.zig");
     const x = try geometry.axis(a, grid.cells, cols, grid.width, true, null);
     const y = try geometry.axis(a, grid.cells, rows, grid.height, false, null);
