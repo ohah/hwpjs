@@ -256,6 +256,24 @@ Node는 설치된 선택 의존성 `@napi-rs/canvas`를 우선 사용합니다. 
 
 이 작업을 배열의 첫 항목으로 넣어 `hwpjs apply` 또는 MCP의 `apply_document_changes`로 새 파일에 저장합니다. 참조의 원본 SHA와 기대값이 일치해야 하며, 입력 문서에서 해당 형식의 차트 데이터 편집을 지원해야 합니다. 적용된 차트는 같은 렌더러로 PNG 미리보기도 갱신합니다.
 
+## HWPX 차트 데이터 편집
+
+`chart-data-edit`에 HWPX의 `/chart/` 개체 참조를 전달합니다. `hwpjs object INPUT --ref REFERENCE`에서 확인한 **값 순번**을 `point`에 넣고 현재 값의 원문을 `expected`로 지정합니다. 문자열과 숫자 모두 문자열로 전달하며, 아래 예시는 범주 이름과 숫자 한 개를 바꿉니다.
+
+```json
+{
+  "kind": "chart-data-edit",
+  "coordinates": "current-transaction",
+  "reference": "read 명령에서 얻은 HWPX 차트 참조",
+  "edits": [
+    { "point": 1, "expected": "B", "value": "증가" },
+    { "point": 2, "expected": "1.50", "value": "-7.25" }
+  ]
+}
+```
+
+이 작업은 CLI `apply`와 MCP `apply_document_changes`의 첫 항목으로 한 번 사용합니다. 주 차트 XML과 OLE 대체본이 일치할 때 두 곳을 함께 갱신합니다. 원래 문서의 참조나 기대값이 다르거나 두 차트 표현이 어긋나면 새 파일이 생기지 않습니다.
+
 ## 새 문서 생성
 
 ```bash

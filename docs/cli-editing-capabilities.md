@@ -200,3 +200,5 @@ CLI와 MCP의 `chart-create`가 최상위 HWP5 본문에 정규 차트를 삽입
 `chart-data-edit`는 같은 원본 SHA에 묶인 `hwpjs-object:<sha>/hwpx/s<section>/chart/<wrapper>` 참조도 받습니다. `object`의 값 순번을 `edits: [{ "point": 1, "expected": "1.50", "value": "-7.25" }]`에 사용합니다. 값 순번은 관측 배열의 0부터 시작하는 주소입니다. 정확한 숫자 또는 문자열 원문을 대조하고 한 번의 Native 배치 쓰기 후 현재 값을 재조회합니다.
 
 쓰기 대상은 정규 wrapper의 ZIP 차트 XML과 바이트가 일치하는 OLE fallback 쌍입니다. Native는 두 XML을 같은 값으로 갱신하고 불일치한 쌍은 거부합니다. HWPX 경로는 PNG 렌더러가 필요 없습니다. 첫 작업·한 번 제한과 단독 no-op의 원본 바이트 보존은 공통 계약입니다.
+
+설치형 CLI와 네트워크를 차단한 독립 실행 Skill의 실제 CLI·MCP에서 같은 HWPX 차트를 편집했습니다. 저장·재열기 후 주 XML과 OLE 대체본 숫자·범주 원문이 일치했으며 비대상 ZIP 항목과 OLE 스트림도 보존됐습니다. 원문 어휘 불일치와 주 XML만 다른 입력은 출력을 만들지 않았습니다.
