@@ -908,6 +908,7 @@ export function createCanvasSurface({
     canvas.ownerDocument,
     () => !closed && objectHostFocused() && objectSelection?.current() != null,
   );
+  const objectContextMenus = new Map<HTMLElement, () => boolean>();
   let unbindObjectSelection = () => {};
   const bindObjectSelection = () =>
     bindObjectSelectionEvents({
@@ -917,6 +918,10 @@ export function createCanvasSurface({
       document: doc,
       selection: objectSelection,
       retainPropertiesControl: objectPropertiesControls.retain,
+      retainContextMenu: (event) =>
+        event
+          .composedPath()
+          .some((element) => objectContextMenus.get(element as HTMLElement)?.() === true),
       point: (event) =>
         canvasDocumentPoint(
           event,
@@ -3402,6 +3407,14 @@ export function createCanvasSurface({
     },
     requestSelectedObjectProperties() {
       return objectSelection?.requestProperties() ?? false;
+    },
+    registerObjectContextMenu(element: HTMLElement, current: () => boolean) {
+      if (closed || element.ownerDocument !== doc || element.getAttribute('role') !== 'menu')
+        return () => {};
+      objectContextMenus.set(element, current);
+      return () => {
+        if (objectContextMenus.get(element) === current) objectContextMenus.delete(element);
+      };
     },
     registerObjectPropertiesControl(element: HTMLElement) {
       return objectPropertiesControls.register(element);

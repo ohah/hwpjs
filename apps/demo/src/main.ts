@@ -128,6 +128,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
       requestBehindTextObjectSelection: objectActivations.requestBehindTextObjectSelection,
       registerObjectPropertiesControl: objectActivations.registerObjectPropertiesControl,
+      registerObjectContextMenu: objectActivations.registerObjectContextMenu,
       subscribeObjectSelection: objectActivations.subscribeObjectSelection,
       captureSourceTableCellSplit: () =>
         ref.current?.surface?.captureSourceTableCellSplit() ?? null,
@@ -233,6 +234,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
       requestBehindTextObjectSelection: objectActivations.requestBehindTextObjectSelection,
       registerObjectPropertiesControl: objectActivations.registerObjectPropertiesControl,
+      registerObjectContextMenu: objectActivations.registerObjectContextMenu,
       subscribeObjectSelection: objectActivations.subscribeObjectSelection,
       captureSourceTableCellSplit: () => surface?.captureSourceTableCellSplit() ?? null,
       captureSourceTableCellMerge: () => surface?.captureSourceTableCellMerge() ?? null,

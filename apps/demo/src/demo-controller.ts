@@ -156,6 +156,7 @@ export interface DemoHost
   requestCellBlock?(extend?: boolean, fromContext?: boolean): boolean;
   hasCellBlock?(): boolean;
   captureCellAppearanceSelection?(): import('./shape-copy-cell-port.ts').CellCopySelection | null;
+  registerObjectContextMenu?(menu: HTMLElement, current: () => boolean): () => void;
   registerCellBlockMenu?(menu: HTMLElement, ownsInput?: (input: HTMLElement) => boolean): void;
   captureSourceTableCellSplit?(): TableCellSplitCapture | null;
   captureSourceTableCellMerge?(): {
@@ -1178,6 +1179,10 @@ export async function mountDemo(
     const shapeCopyHost = host;
     for (const target of shell.shapeCopyFocusTargets)
       shapeCopyHost?.registerCellBlockMenu?.(target, () => !closed && host === shapeCopyHost);
+    contextMenu?.registerObjectContextMenu((menu, current) => {
+      const dispose = host?.registerObjectContextMenu?.(menu, current);
+      if (dispose) stopObjectPropertiesControls.push(dispose);
+    });
     contextMenu?.registerCellBlockMenu((menu, ownsInput) =>
       host?.registerCellBlockMenu?.(menu, ownsInput),
     );

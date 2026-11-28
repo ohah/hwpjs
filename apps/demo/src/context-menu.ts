@@ -235,6 +235,8 @@ export function mountDemoContextMenu(options: {
     targets: [options.root],
     commandIds: [...CONTEXT_COMMAND_IDS],
     registry: {
+      keepsObjectFocus: () =>
+        (captured?.kind === 'chart' || captured?.kind === 'drawing') && current(),
       keepsCellBlockFocus: () =>
         (captured?.hasAlignmentBlock === true ||
           captured?.mergeTarget !== undefined ||
@@ -294,6 +296,9 @@ export function mountDemoContextMenu(options: {
     },
   });
   return {
+    registerObjectContextMenu(register: (menu: HTMLElement, current: () => boolean) => void) {
+      control.registerObjectContextMenu(register);
+    },
     registerCellBlockMenu(
       register: (menu: HTMLElement, ownsInput?: (input: HTMLElement) => boolean) => void,
     ) {

@@ -9,6 +9,7 @@ type Host = {
   getSelectedObject?(): CanvasSelectedObject | null;
   requestSelectedObjectProperties?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
+  registerObjectContextMenu?(element: HTMLElement, current: () => boolean): () => void;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
   subscribeObjectSelection?(listener: () => void): () => void;
   registerObjectActivation(listener: Listener): () => void;
@@ -18,11 +19,29 @@ type Host = {
 /** Keep subscriptions across delayed mounts and StrictMode surface replacement. */
 export function createObjectActivationRelay() {
   const listeners = new Map<Listener, (() => void) | undefined>();
-  const controls = new Map<HTMLElement, { stop?: () => void }>();
+  const controls = new Map<
+    HTMLElement,
+    { attach: (target?: Host) => (() => void) | undefined; stop?: () => void }
+  >();
   const selections = new Map<() => void, { stop?: () => void }>();
   let properties: { listener: PropertiesListener; stop?: () => void } | null = null;
   let host: Host | undefined,
     disposed = false;
+  function registerControl(
+    element: HTMLElement,
+    attach: (target?: Host) => (() => void) | undefined,
+  ) {
+    if (disposed) return () => {};
+    controls.get(element)?.stop?.();
+    const record = { attach, stop: attach(host) };
+    controls.set(element, record);
+    return () => {
+      if (controls.get(element) === record) {
+        record.stop?.();
+        controls.delete(element);
+      }
+    };
+  }
   return {
     connect(next: Host | undefined) {
       if (disposed || next === host) return;
@@ -46,8 +65,8 @@ export function createObjectActivationRelay() {
       const pendingControls = new Map<HTMLElement, () => void>();
       const pendingSelections = new Map<() => void, () => void>();
       try {
-        for (const key of controls.keys()) {
-          const stop = next?.registerObjectPropertiesControl?.(key);
+        for (const [key, record] of controls) {
+          const stop = record.attach(next);
           if (stop) pendingControls.set(key, stop);
         }
         for (const key of selections.keys()) {
@@ -87,16 +106,14 @@ export function createObjectActivationRelay() {
       return !disposed && host === current && accepted;
     },
     registerObjectPropertiesControl(element: HTMLElement) {
-      if (disposed) return () => {};
-      controls.get(element)?.stop?.();
-      const record = { stop: host?.registerObjectPropertiesControl?.(element) };
-      controls.set(element, record);
-      return () => {
-        if (controls.get(element) === record) {
-          record.stop?.();
-          controls.delete(element);
-        }
-      };
+      return registerControl(element, (target) =>
+        target?.registerObjectPropertiesControl?.(element),
+      );
+    },
+    registerObjectContextMenu(element: HTMLElement, current: () => boolean) {
+      return registerControl(element, (target) =>
+        target?.registerObjectContextMenu?.(element, current),
+      );
     },
     subscribeObjectSelection(listener: () => void) {
       if (disposed) return () => {};

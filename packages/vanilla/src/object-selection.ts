@@ -484,7 +484,18 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         return true;
       }
       const armed = armedBehind;
-      const reusable = current() ? selected : null,
+      const existing = current();
+      if (
+        existing &&
+        event.button === 2 &&
+        options.hostFocused() &&
+        validPointer({ ...event, button: 0 })
+      ) {
+        const scene = safeCapture();
+        const target = scene && hit(scene, event.x, event.y);
+        if (target && equalTarget(target, existing.target)) return false;
+      }
+      const reusable = existing ? selected : null,
         blocked = commitBusy;
       clear('pointerdown');
       if (closed || blocked || dispatching || !validPointer(event)) return false;
@@ -747,6 +758,7 @@ export function bindObjectSelectionEvents<State extends ObjectSelectionState>(op
   selection: ReturnType<typeof createObjectSelection<State>>;
   point(event: PointerEvent): { x: number; y: number };
   retainPropertiesControl?(event: PointerEvent): boolean;
+  retainContextMenu?(event: Event): boolean;
 }) {
   const removals: (() => void)[] = [];
   let claimed: number | null = null;
@@ -776,7 +788,7 @@ export function bindObjectSelectionEvents<State extends ObjectSelectionState>(op
   });
   listen(options.document, 'pointerdown', (event: PointerEvent) => {
     if (origin(event) !== options.canvas) {
-      if (options.retainPropertiesControl?.(event)) return;
+      if (options.retainPropertiesControl?.(event) || options.retainContextMenu?.(event)) return;
       clear('outside-pointer');
     }
   });
@@ -806,7 +818,7 @@ export function bindObjectSelectionEvents<State extends ObjectSelectionState>(op
   });
   listen(options.document, 'pointercancel', () => clear('pointer-cancel'));
   listen(options.document, 'focusin', (event: FocusEvent) => {
-    if (origin(event) !== options.canvas) clear('focus');
+    if (origin(event) !== options.canvas && !options.retainContextMenu?.(event)) clear('focus');
   });
   const keydown = (event: KeyboardEvent) => {
     const onCanvas = origin(event) === options.canvas;

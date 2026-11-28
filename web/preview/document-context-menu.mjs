@@ -292,6 +292,10 @@ export function createDocumentContextMenu({
         })
       : () => {};
   return {
+    registerObjectContextMenu(register) {
+      if (!closed && typeof registry.keepsObjectFocus === 'function')
+        return register(menu, () => !menu.hidden && registry.keepsObjectFocus());
+    },
     registerCellBlockMenu(register) {
       if (!closed && typeof registry.keepsCellBlockFocus === 'function')
         register(menu, (input) => previous === input && registry.keepsCellBlockFocus());
