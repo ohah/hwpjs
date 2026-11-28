@@ -311,7 +311,9 @@ fn restartingSections(input: []const u8, first_restarts: bool, second_restarts: 
     defer a.free(encoded_info);
     const encoded_first = try deflate(a, if (first_restarts) first else raw, 4_000_000);
     defer a.free(encoded_first);
-    const encoded_second = try deflate(a, if (second_restarts) first else raw, 4_000_000);
+    const continued = if (second_restarts) null else try continueFixtureNumbers(raw);
+    defer if (continued) |bytes| a.free(bytes);
+    const encoded_second = try deflate(a, continued orelse first, 4_000_000);
     defer a.free(encoded_second);
     const writer = @import("../../cfb/writer.zig");
     const old = try source.file.toNodes(a);
@@ -328,6 +330,36 @@ fn restartingSections(input: []const u8, first_restarts: bool, second_restarts: 
     return writer.write(a, nodes, .{});
 }
 
+// The source fixture has two footnotes and two endnotes. A continued copy
+// stores 3 and 4 for each kind in both the reference and the body auto-number.
+fn continueFixtureNumbers(raw: []const u8) ![]u8 {
+    const result = try a.dupe(u8, raw);
+    errdefer a.free(result);
+    const rules = @import("../body/control_rules.zig");
+    var it = RecordIterator.init(result, .{});
+    var references: usize = 0;
+    var automatic: usize = 0;
+    while (try it.next()) |record| {
+        if (record.tag != 71 or record.payload.len < 4) continue;
+        const offset = record.offset + record.raw.len - record.payload.len;
+        const id = std.mem.readInt(u32, result[offset..][0..4], .little);
+        if (id == rules.id("fn  ") or id == rules.id("en  ")) {
+            const number = result[offset + 4 ..][0..4];
+            std.mem.writeInt(u32, number, std.mem.readInt(u32, number, .little) + 2, .little);
+            references += 1;
+        } else if (id == rules.id("atno")) {
+            const kind = result[offset + 4] & 15;
+            if (kind != 1 and kind != 2) continue;
+            const number = result[offset + 8 ..][0..2];
+            std.mem.writeInt(u16, number, std.mem.readInt(u16, number, .little) + 2, .little);
+            automatic += 1;
+        }
+    }
+    try std.testing.expectEqual(@as(usize, 4), references);
+    try std.testing.expectEqual(@as(usize, 4), automatic);
+    return result;
+}
+
 test "HWP5 note fragment manages independent numbering in actual two-section CFB" {
     const fixture = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
     defer a.free(fixture);
@@ -341,6 +373,12 @@ test "HWP5 note fragment manages independent numbering in actual two-section CFB
         defer session.close();
         var history = try History.initV2(a, session, .{});
         defer history.deinit();
+        if (!second_restarts) {
+            const notes = try session.noteSources(a, 1);
+            defer a.free(notes);
+            try std.testing.expectEqual(@as(usize, 4), notes.len);
+            for (notes, [_]u32{ 3, 4, 3, 4 }) |note, number| try std.testing.expectEqual(number, note.number);
+        }
         for (0..2) |section| {
             const source = try session.currentSourceParagraphReference(section, 0);
             const remove: Edit.Command = .{ .delete_note = .{ .section = section, .anchor = .{ .host = source.source.host, .unit = 20 } } };
