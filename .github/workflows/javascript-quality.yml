@@ -1272,6 +1272,7 @@ jobs:
           HWPJS_TEST_HWP5_NOTE_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
           HWPJS_TEST_HWP5_NOTE_DELETE_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
           HWPJS_TEST_HWP5_NOTE_SECTION_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+          HWPJS_TEST_HWP5_NOTE_DOCUMENT_START_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
           test -f "$HWPJS_TEST_HWP5_NOTE_WASM" || exit 1
           bun test --no-install \
