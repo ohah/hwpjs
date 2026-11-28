@@ -65,7 +65,7 @@ export function checkedHwp5ChartCreateOptions(input) {
   const kind = hwp5ChartCreateKind(p.profile);
   const chart = structuredChartProfile(p.profile);
   const xyChart = kind === 'scatterChart' || kind === 'bubbleChart';
-  const circular = kind === 'pieChart' || kind === 'doughnutChart';
+  const circular = kind === 'pieChart' || kind === 'pie3DChart' || kind === 'doughnutChart';
   const standard = kind === 'lineChart' || kind === 'areaChart';
   const values = checkedChartCreateOptions({
     width: p.width,

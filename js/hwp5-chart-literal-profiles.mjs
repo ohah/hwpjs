@@ -3,6 +3,7 @@ export const HWP5_CHART_LITERAL_BAR_PROFILE = 'spec24_clustered_column_literals_
 export const HWP5_CHART_LITERAL_LINE_PROFILE = 'spec24_standard_line_literals_v1';
 export const HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE =
   'spec24_clustered_horizontal_bar_literals_v1';
+export const HWP5_CHART_LITERAL_PIE_3D_PROFILE = 'spec24_standard_pie_3d_literals_v1';
 export const HWP5_CHART_LITERAL_PIE_PROFILE = 'spec24_standard_pie_literals_v1';
 export const HWP5_CHART_LITERAL_DOUGHNUT_PROFILE = 'spec24_standard_doughnut_literals_v1';
 
@@ -68,7 +69,9 @@ export function isHwp5CoordinateLiteralProfile(profile) {
 
 export function isHwp5CircularLiteralProfile(profile) {
   return (
-    profile === HWP5_CHART_LITERAL_PIE_PROFILE || profile === HWP5_CHART_LITERAL_DOUGHNUT_PROFILE
+    profile === HWP5_CHART_LITERAL_PIE_3D_PROFILE ||
+    profile === HWP5_CHART_LITERAL_PIE_PROFILE ||
+    profile === HWP5_CHART_LITERAL_DOUGHNUT_PROFILE
   );
 }
 
@@ -76,6 +79,8 @@ export function hwp5ChartLiteralKind(profile) {
   if (hwp5ChartLiteralRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartLiteralScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
+    case HWP5_CHART_LITERAL_PIE_3D_PROFILE:
+      return 'pie3DChart';
     case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
     case HWP5_CHART_LITERAL_BAR_3D_PROFILE:
       return 'bar3DChart';
@@ -101,9 +106,10 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(version)) return false;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(version)) return false;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE) return version >= 8;
+  if (kind === 'pie3DChart') return version >= 13;
   if (kind === 'bar3DChart') return version >= 12;
   if (kind === 'radarChart') return version >= 11;
   if (kind === 'scatterChart')

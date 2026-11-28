@@ -9,6 +9,7 @@ import {
   HWP5_COLUMN_3D_CHART_CREATE_PROFILE,
   HWP5_BAR_3D_CHART_CREATE_PROFILE,
   HWP5_PIE_CHART_CREATE_PROFILE,
+  HWP5_PIE_3D_CHART_CREATE_PROFILE,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
   HWP5_AREA_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
@@ -68,6 +69,7 @@ export function createInlineObjectInsertDialog(
     [HWP5_COLUMN_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (세로)'],
     [HWP5_BAR_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (가로)'],
     [HWP5_PIE_CHART_CREATE_PROFILE, '기본 원형 차트'],
+    [HWP5_PIE_3D_CHART_CREATE_PROFILE, '3D 원형 차트'],
     [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
     [HWP5_AREA_CHART_CREATE_PROFILE, '기본 영역 차트'],
     [HWP5_SCATTER_CHART_CREATE_PROFILE, '기본 분산형 차트'],
@@ -210,7 +212,8 @@ export function createInlineObjectInsertDialog(
     const scatter_style = hwp5ChartCreateScatterStyle(profile);
     if (scatter_style) return { kind: 'scatterChart', scatter_style } as const;
     if (kind === 'areaChart') return { kind, grouping: 'standard' } as const;
-    if (kind === 'pieChart' || kind === 'doughnutChart') return { kind } as const;
+    if (kind === 'pieChart' || kind === 'pie3DChart' || kind === 'doughnutChart')
+      return { kind } as const;
     return undefined;
   };
   const size = section('크기');

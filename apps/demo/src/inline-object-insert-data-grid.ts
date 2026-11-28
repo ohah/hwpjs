@@ -272,7 +272,8 @@ function createTypedGrid(
     bubble = kind === 'bubbleChart';
   const stock = profile.kind === 'stockChart';
   const surface = kind === 'surfaceChart' || kind === 'surface3DChart';
-  const hwp5Circular = hwp5 && (kind === 'pieChart' || kind === 'doughnutChart');
+  const hwp5Circular =
+    hwp5 && (kind === 'pieChart' || kind === 'pie3DChart' || kind === 'doughnutChart');
   const single =
     hwp5Circular || kind === 'pieChart' || kind === 'pie3DChart' || kind === 'ofPieChart';
   const roles: readonly ChartStockRole[] = stock

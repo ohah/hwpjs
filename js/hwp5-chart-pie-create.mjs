@@ -18,10 +18,23 @@ export function checkedHwp5PieValues(values) {
   return numbers;
 }
 
+function validAuthoredPie3DCamera(view) {
+  return (
+    view?.rotation_x?.value === 30 &&
+    view.rotation_y?.value === 0 &&
+    view.height_percent?.value === 100 &&
+    view.depth_percent?.value === 100 &&
+    view.right_angle_axes?.value === false &&
+    view.perspective?.value === 30 &&
+    view.unparsed_children === false
+  );
+}
+
 // Strict own authored H5 profiles only; Native canonical proof remains edit authority.
 export function checkedHwp5PiePreviewData(data, kind = 'pieChart') {
   const plot = data.plots[0],
     settings = data.plot_settings[0];
+  const threeDimensional = kind === 'pie3DChart';
   if (!Array.isArray(data.point_settings) || !Array.isArray(data.series_settings))
     throw Error('UnsupportedChartCreatePreviewKind');
   if (
@@ -31,7 +44,7 @@ export function checkedHwp5PiePreviewData(data, kind = 'pieChart') {
     data.axes.length !== 0 ||
     data.axis_links.length !== 0 ||
     settings.axis_references.length !== 0 ||
-    data.view_3d !== null ||
+    (threeDimensional ? !validAuthoredPie3DCamera(data.view_3d) : data.view_3d !== null) ||
     [
       'direction',
       'grouping',
@@ -50,7 +63,9 @@ export function checkedHwp5PiePreviewData(data, kind = 'pieChart') {
     (kind === 'doughnutChart' &&
       (settings.family_unparsed_children !== false || settings.hole_size?.value !== 50)) ||
     settings.vary_colors?.value !== true ||
-    settings.first_slice_angle?.value !== 0 ||
+    (threeDimensional
+      ? settings.first_slice_angle !== null
+      : settings.first_slice_angle?.value !== 0) ||
     data.point_settings.length !== 0 ||
     data.rich_text.length !== 0 ||
     data.series_settings.length !== 1 ||

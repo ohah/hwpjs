@@ -142,7 +142,11 @@ async function renderPreview(
     )
       fail('UnsupportedChartLiteralEditProfile');
   }
-  if (expectedKind === 'pieChart' || expectedKind === 'doughnutChart')
+  if (
+    expectedKind === 'pieChart' ||
+    expectedKind === 'pie3DChart' ||
+    expectedKind === 'doughnutChart'
+  )
     checkedHwp5PiePreviewData(data, expectedKind);
   const primitives = chartPreviewPrimitives(data);
   if (primitives.state !== 'ready') fail(primitives.reason ?? 'ChartCreatePreviewUnavailable');
