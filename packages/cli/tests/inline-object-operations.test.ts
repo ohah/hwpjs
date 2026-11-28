@@ -405,15 +405,14 @@ function controlledPng(width: number, height: number) {
 }
 
 test('real HWP5 SDK with injected Canvas awaits chart commit before later mutation and atomic publication', async (t) => {
-  // This tracked Skill artifact is capability 18. The Canvas is controlled, so this
-  // test covers actual WASM history/serialization and the SDK painter/encoder contract.
+  // The controlled Canvas isolates the SDK history and save contract from the Node backend.
   const wasm = await readFile(
     new URL('../../../skills/hwpjs/assets/hwpjs/hwpjs.wasm', import.meta.url),
   );
   const source = await createNewDocumentBytes(wasm, 'hwp5');
   const initial = await openDocument({ bytes: source, wasm });
   if (initial.format !== 'hwp5') assert.fail('unexpected source format');
-  assert.equal(initial.sdk.chartCreateProfileVersion(), 18);
+  assert.ok((initial.sdk.chartCreateProfileVersion?.() ?? 0) >= 18);
   const sourceText = initial.sdk.text(0, 0);
   initial.close();
 
@@ -505,8 +504,6 @@ test('real HWP5 SDK with injected Canvas awaits chart commit before later mutati
   // A second chart must observe the first chart's inserted inline control. Using
   // the pre-insertion witness here forces a failure only after the first commit.
   const mixed = [beforeChart, chart, chart];
-  assert.equal(await invoke('missing.hwp', mixed), 1);
-  assert.match(stderr.at(-1)!, /Hwp5ChartCanvasProviderUnavailable/);
   assert.equal(await invoke('late.hwp', mixed, provider), 1);
   assert.match(stderr.at(-1)!, /OperationTextPreconditionFailed/);
   assert.equal(renders, 1);
@@ -520,7 +517,7 @@ test('real HWP5 SDK with injected Canvas awaits chart commit before later mutati
   assert.equal(renders, 4);
   assert.ok(fills > 0);
   assert.match(stdout.at(-1)!, /layoutRequiresReflow: true\nappliedOperations: 2/);
-  for (const name of ['missing', 'late', 'encoder', 'fresh'])
+  for (const name of ['late', 'encoder', 'fresh'])
     await assert.rejects(readFile(join(directory, name + '.hwp')), { code: 'ENOENT' });
   const mcp = documentTools({
     wasmPath: join(directory, 'engine.wasm'),

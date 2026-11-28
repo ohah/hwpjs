@@ -207,6 +207,37 @@ npx -y @ohah/hwpjs apply ./document.hwpx --patch ./changes.json \
 
 이 15종은 임의 SDK 메서드 호출이나 모든 표 구조 편집을 뜻하지 않습니다. 지원하지 않는 속성·보호된 대상은 거부합니다. 기존 서식·리소스 ID·소유자 좌표를 추측하지 않습니다. 글자 크기 `size`는 1/100pt이며, 표·그림 길이는 Native 단위입니다. 생성한 표의 identity는 결과에 반환됩니다. 일반 `edit`의 한 문단 리터럴 교체는 그대로 유지합니다.
 
+## HWP5 차트 삽입
+
+개발 소스의 CLI `apply`와 MCP `apply_document_changes`에서 `chart-create`로 HWP5 본문에 차트를 삽입합니다. 지원 프로필은 사용하는 WASM의 기능 버전을 따릅니다. 아래 작업에는 두 계열의 100% 누적 세로 막대가 들어 있습니다.
+
+```json
+{
+  "kind": "chart-create",
+  "coordinates": "current-transaction",
+  "selector": { "section": 0, "paragraph": 0 },
+  "unit": 16,
+  "expectedText": "문단 조회에서 얻은 Native 원문으로 교체",
+  "payload": {
+    "profile": "spec24-registered-png-presentation-percent-stacked-column-v1",
+    "width": 14000,
+    "height": 8000,
+    "preview": { "width": 350, "height": 200 },
+    "categories": ["혼합", "양수", "영"],
+    "series": [
+      { "name": "계열 A", "values": [-2, 3, 0] },
+      { "name": "계열 B", "values": [5, 4, 0] }
+    ]
+  }
+}
+```
+
+`selector`와 `unit`은 대상 최상위 본문의 Native 주소와 UTF-16 위치입니다. `hwpjs paragraph INPUT --target s0:p0`에 표시된 JSON 원문을 해석해 `expectedText`에 넣고, 그 문단에서 삽입할 위치를 지정합니다. `width`와 `height`는 HWPUNIT이며, PNG 미리보기 크기와 종횡비를 맞춥니다.
+
+CLI에서는 작업을 배열로 넣어 `hwpjs apply INPUT --operations "$OPERATIONS" --expect-sha256 "$SOURCE_SHA" --output NEW.hwp --allow-stale-layout`로 실행합니다. MCP에는 같은 작업 배열과 `allowStaleLayout: true`를 전달합니다. 저장 후 `read --view structure`에서 얻은 개체 참조를 `hwpjs object INPUT --ref REFERENCE`로 확인할 수 있습니다.
+
+Node의 미리보기는 설치 시 제공되는 선택 의존성 `@napi-rs/canvas`를 사용합니다. 선택 의존성을 생략했거나 해당 플랫폼용 렌더러를 불러올 수 없으면 `Hwp5ChartCanvasBackendUnavailable`를 반환하고 출력 파일이 생기지 않습니다. 패키지 설치 없이 실행하는 Skill에서는 이 명령에 사용할 Canvas 렌더러가 별도로 필요합니다.
+
 ## 새 문서 생성
 
 ```bash

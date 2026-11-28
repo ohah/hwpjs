@@ -59,6 +59,8 @@ node "$SKILL_DIR/scripts/hwpjs.mjs" apply ./document.hwpx \
 
 apply의 지원 작업은 `splice`, `replace-paragraph-ranges`, `split-paragraph`, `merge-paragraph`, `character-properties`, `character-format`, `paragraph-format`, `paragraph-alignment`, `paragraph-margins`, `paragraph-spacing`, `cell-sizes`, `cell-styles`, `picture-resize`, `table-insert`입니다. 스키마를 전체 사전 검증하고 사전조건이 맞는 작업을 순서대로 실행한 뒤 한 번 저장합니다. 마지막 작업 실패 시 새 문서 파일을 게시하지 않습니다. 실제 리소스 ID·셀/그림 소유자·지원 속성을 추측하지 말고 알 수 없으면 필요한 관측부터 확인합니다.
 
+설치한 CLI에서는 HWP5 본문 `chart-create`도 사용할 수 있습니다. 호환 WASM, 최상위 본문의 Native 주소·원문 조건, 설치된 Node Canvas 공급자가 필요합니다. Skill 파일만으로 실행하는 환경은 Canvas 공급자의 설치 여부를 확인하고, 공급자가 없으면 HWP5 차트 삽입에 설치한 CLI를 사용합니다.
+
 ```sh
 node "$SKILL_DIR/scripts/hwpjs.mjs" create --format hwpx \
   --text-file ./body.txt --output ./created-new.hwpx

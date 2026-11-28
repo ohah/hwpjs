@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createRequire } from "node:module";
 import * as nodeFS from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, dirname, extname, join, parse, resolve } from "node:path";
@@ -26931,6 +26932,44 @@ var render_exports = /* @__PURE__ */ __exportAll({
 var init_render = __esmMin((() => {
 	init_render$1();
 }));
+// src/hwp5-chart-canvas.ts
+function loadNodeCanvas() {
+	if (createNodeCanvas) return createNodeCanvas;
+	try {
+		const backend = requireCanvas("@napi-rs/canvas");
+		if (typeof backend.createCanvas !== "function") throw new Error("InvalidNodeCanvasBackend");
+		createNodeCanvas = backend.createCanvas;
+		return createNodeCanvas;
+	} catch (cause) {
+		throw new Error("Hwp5ChartCanvasBackendUnavailable", { cause });
+	}
+}
+var requireCanvas, createNodeCanvas, nodeHwp5ChartCanvasProvider;
+var init_hwp5_chart_canvas = __esmMin((() => {
+	requireCanvas = createRequire(import.meta.url);
+	nodeHwp5ChartCanvasProvider = { createCanvas(width, height) {
+		const canvas = loadNodeCanvas()(width, height);
+		return {
+			get width() {
+				return canvas.width;
+			},
+			set width(value) {
+				canvas.width = value;
+			},
+			get height() {
+				return canvas.height;
+			},
+			set height(value) {
+				canvas.height = value;
+			},
+			getContext: (kind) => canvas.getContext(kind),
+			async convertToBlob({ type }) {
+				const bytes = await canvas.encode("png");
+				return new Blob([new Uint8Array(bytes)], { type });
+			}
+		};
+	} };
+}));
 // src/table-reference-resolution.ts
 function field$2(value, key, optional = false) {
 	if (!record$16(value)) throw new TypeError("InvalidTableDeletionModel");
@@ -29517,6 +29556,9 @@ var init_created_cell_splice = __esmMin((() => {
 	uint$7 = (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0);
 }));
 // src/mutations/inline-object-create.ts
+function isHwp5ChartOperation(operation) {
+	return operation.kind === "chart-create" && Object.hasOwn(operation.payload, "profile");
+}
 function isInlineObjectOperation(value) {
 	return value.kind === "chart-create" || value.kind === "equation-insert";
 }
@@ -29531,12 +29573,26 @@ function validateInlineObjectOperation(input) {
 		"payload",
 		...!!input && typeof input === "object" && Object.hasOwn(input, "affinity") ? ["affinity"] : []
 	]);
-	const selector = checkedOperationSelector(value.selector);
 	if (!uint$6(value.unit) || typeof value.expectedText !== "string" || !value.expectedText.isWellFormed() || value.unit > value.expectedText.length) throw Error("InvalidInlineObjectOperationCaret");
 	if (value.unit > 0 && value.unit < value.expectedText.length && /[\uD800-\uDBFF]/.test(value.expectedText[value.unit - 1]) && /[\uDC00-\uDFFF]/.test(value.expectedText[value.unit])) throw Error("InvalidScalarBoundary");
 	if (Object.hasOwn(value, "affinity") && value.affinity !== "forward" && value.affinity !== "backward") throw Error("InvalidInlineObjectOperationAffinity");
+	if (value.kind === "chart-create" && value.payload && typeof value.payload === "object" && Object.hasOwn(value.payload, "profile")) {
+		const { section, paragraph } = inlineInsertRecord(value.selector, ["section", "paragraph"]);
+		if (!uint$6(section) || !uint$6(paragraph)) throw Error("InvalidHwp5ChartOperationSelector");
+		if (Object.hasOwn(value, "affinity")) throw Error("InvalidHwp5ChartOperationAffinity");
+		return {
+			kind: value.kind,
+			selector: {
+				section,
+				paragraph
+			},
+			unit: value.unit,
+			expectedText: value.expectedText,
+			payload: checkedHwp5ChartCreateOptions(value.payload)
+		};
+	}
 	const common = {
-		selector,
+		selector: checkedOperationSelector(value.selector),
 		unit: value.unit,
 		expectedText: value.expectedText,
 		...Object.hasOwn(value, "affinity") ? { affinity: value.affinity } : {}
@@ -29553,8 +29609,16 @@ function validateInlineObjectOperation(input) {
 	};
 	throw Error("InvalidInlineObjectOperationKind");
 }
-function requireInlineObjectOperation(document, operation) {
-	if (document.format !== "hwpx") throw Error("Hwp5InlineObjectCreationUnavailable");
+function requireInlineObjectOperation(document, operation, provider) {
+	if (document.format === "hwp5") {
+		if (!isHwp5ChartOperation(operation)) throw Error("Hwp5InlineObjectCreationUnavailable");
+		if (typeof provider?.createCanvas !== "function") throw Error("Hwp5ChartCanvasProviderUnavailable");
+		const sdk = document.sdk;
+		if (sdk.supportsChartCreationAbi?.() !== true || typeof sdk.chartCreateProfileVersion !== "function" || typeof sdk.createChart !== "function" || sdk.supportsCurrentSourceReferences?.() !== true || typeof sdk.currentSourceReferences !== "function" || typeof sdk.currentText !== "function" || typeof sdk.paragraphFlow !== "function" || typeof sdk.historyStats !== "function") throw Error("Hwp5ChartCreationUnavailable");
+		if (!supportsHwp5ChartCreateProfile(sdk.chartCreateProfileVersion(), operation.payload.profile)) throw Error("ChartCreateProfileUnavailable");
+		return;
+	}
+	if (isHwp5ChartOperation(operation)) throw Error("ChartCreatePayloadFormatMismatch");
 	const sdk = document.sdk;
 	if (typeof sdk.inlineObjectPlacementVersion !== "function" || sdk.inlineObjectPlacementVersion() !== 1 || typeof sdk.inlineObjectOwner !== "function") throw Error("InlineObjectPlacementUnavailable");
 	if (operation.kind === "chart-create") {
@@ -29564,12 +29628,13 @@ function requireInlineObjectOperation(document, operation) {
 }
 /** Query and dispatch are synchronous: never yield with a borrowed owner proof. */
 function applyInlineObjectOperation(document, operation, tables) {
+	if (document.format !== "hwpx" || isHwp5ChartOperation(operation)) throw Error("ChartCreatePayloadFormatMismatch");
 	requireInlineObjectOperation(document, operation);
 	const selector = resolveOperationSelector(operation.selector, tables);
 	const observed = matchInlineObjectObservation(selector, document.sdk.inlineObjectOwner(selector));
 	if (observed.expected_text !== operation.expectedText) throw Error("OperationTextPreconditionFailed");
 	const affinity = Object.hasOwn(operation, "affinity") ? { affinity: operation.affinity } : {};
-	const result = operation.kind === "chart-create" ? document.sdk.createChart({
+	requireCommitted(operation.kind === "chart-create" ? document.sdk.createChart({
 		target: {
 			section: observed.section,
 			...Object.hasOwn(observed, "paragraph") ? { paragraph: observed.paragraph } : {},
@@ -29587,7 +29652,36 @@ function applyInlineObjectOperation(document, operation, tables) {
 		expectedText: observed.expected_text,
 		...affinity,
 		...operation.payload
+	}));
+}
+async function applyHwp5ChartOperation(document, operation, provider) {
+	if (document.format !== "hwp5" || !provider) throw Error("Hwp5ChartCanvasProviderUnavailable");
+	requireInlineObjectOperation(document, operation, provider);
+	const { sdk } = document;
+	if (sdk.historyStats().protocolVersion !== 2) throw Error("HistoryV2Required");
+	const { section, paragraph } = operation.selector;
+	const flow = sdk.paragraphFlow(section);
+	const host = flow[paragraph];
+	if (host?.paragraph !== paragraph || host.host !== "body" || host.top_level !== true) throw Error("UnsupportedChartInsertOwner");
+	const window = sdk.currentSourceReferences(section, {
+		first: paragraph,
+		count: 1
 	});
+	const reference = window.references[0];
+	if (window.first !== paragraph || window.total !== flow.length || window.references.length !== 1 || reference.section !== section || reference.kind !== "original" && reference.kind !== "generated") throw Error("InvalidCurrentChartReference");
+	const text = sdk.currentText(reference);
+	if (text !== operation.expectedText) throw Error("OperationTextPreconditionFailed");
+	if (operation.unit >= text.length) throw Error("InvalidChartCreateCaret");
+	requireCommitted(await sdk.createChart({
+		reference,
+		start: operation.unit,
+		...operation.payload
+	}, {
+		createCanvas: (width, height) => provider.createCanvas(width, height),
+		current: () => document.sdk === sdk && sdk.historyStats().protocolVersion === 2
+	}));
+}
+function requireCommitted(result) {
 	if (result.application !== "applied" || result.changed !== true || result.error || result.cleanupError || result.refreshRequired) throw Error(result.error || result.cleanupError || "InlineObjectCreationNotCommitted");
 }
 var uint$6;
@@ -29595,6 +29689,8 @@ var init_inline_object_create = __esmMin((() => {
 	init_created_operation_selector();
 	init_hwpx_inline_object_insert();
 	init_hwpx_inline_object_placement();
+	init_hwp5_chart_create();
+	init_hwp5_chart_create_profiles();
 	uint$6 = (v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 4294967295 && !Object.is(v, -0);
 }));
 // src/mutations/form-state.ts
@@ -30748,12 +30844,12 @@ function targets(operation) {
 	if (operation.kind === "replace-paragraph-ranges") return operation.ranges;
 	return [operation];
 }
-function prepareOperationSession(document, operations) {
+function prepareOperationSession(document, operations, provider) {
 	if (!["hwp5", "hwpx"].includes(document?.format) || !Number.isInteger(document.sectionCount) || document.sectionCount < 1 || document.sectionCount > 4096 || !document.sdk || typeof document.close !== "function" || typeof document.save !== "function") throw new Error("InvalidOperationSession");
 	const protectedSections = /* @__PURE__ */ new Set();
 	for (const operation of operations) {
 		if (isCreatedCellSpliceOperation(operation)) requireCreatedCellSpliceStatic(document);
-		if (isInlineObjectOperation(operation)) requireInlineObjectOperation(document, operation);
+		if (isInlineObjectOperation(operation)) requireInlineObjectOperation(document, operation, provider);
 		if (isFormOperation(operation)) requireFormOperation(document, operation);
 		if (hasCharacterExtensions(operation)) requireCharacterExtensions(document, operation);
 		if (operation.kind === "page-settings") requirePageSettingsWrite(document);
@@ -31004,6 +31100,11 @@ async function applyDocumentOperations(input = {}, dependencies = {}) {
 	if (typeof expectedSha256 !== "string" || !/^[a-f0-9]{64}$/u.test(expectedSha256)) throw new TypeError("InvalidExpectedSha256");
 	if (typeof allowStaleLayout !== "boolean") throw new TypeError("InvalidAllowStaleLayout");
 	const captured = validateDocumentOperations(operations);
+	const chartCanvasProvider = dependencies.hwp5ChartCanvasProvider;
+	if (captured.some((operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation))) {
+		if (typeof chartCanvasProvider?.createCanvas !== "function") throw new Error("Hwp5ChartCanvasProviderUnavailable");
+		if (captured.some(hasCharacterExtensions)) throw new Error("Hwp5ChartCharacterExtensionMixUnavailable");
+	}
 	if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > 67108864) throw new RangeError("OperationInputLimitExceeded");
 	if (!(wasm instanceof Uint8Array) || wasm.byteLength === 0 || wasm.byteLength > 67108864) throw new RangeError("OperationWasmLimitExceeded");
 	const original = Uint8Array.from(bytes), binary = Uint8Array.from(wasm);
@@ -31015,7 +31116,7 @@ async function applyDocumentOperations(input = {}, dependencies = {}) {
 	let failed = false, failure, result;
 	try {
 		if (document.sourceSha256 !== expectedSha256) throw new Error("SourceSha256Mismatch");
-		prepareOperationSession(document, captured);
+		prepareOperationSession(document, captured, chartCanvasProvider);
 		const forms = prepareFormOperations(document, captured);
 		const sourceSplits = await prepareSourceTableCellSplits(document, captured);
 		const extensions = prepareCharacterExtensions(document, captured);
@@ -31028,8 +31129,11 @@ async function applyDocumentOperations(input = {}, dependencies = {}) {
 				continue;
 			}
 			if (isInlineObjectOperation(operation)) {
-				extensions.runLegacy(operation, () => applyInlineObjectOperation(document, operation, createdTables));
-				extensions.advance(operation);
+				if (isHwp5ChartOperation(operation)) await applyHwp5ChartOperation(document, operation, chartCanvasProvider);
+				else {
+					extensions.runLegacy(operation, () => applyInlineObjectOperation(document, operation, createdTables));
+					extensions.advance(operation);
+				}
 				continue;
 			}
 			if (isFormOperation(operation)) {
@@ -32576,7 +32680,7 @@ async function runExtendedCommand(options, { files, io, loadWasm, dependencies =
 			expectedSha256: source.sha256,
 			operations,
 			allowStaleLayout: options.allowStaleLayout
-		});
+		}, { hwp5ChartCanvasProvider: dependencies.hwp5ChartCanvasProvider ?? nodeHwp5ChartCanvasProvider });
 		if (!record$3(result)) throw new Error("InvalidDocumentOperationResult");
 		const { sourceSha256, appliedOperations, changed, operationResults } = result;
 		if (sourceSha256 !== source.sha256 || appliedOperations !== operations.length || typeof changed !== "boolean" || !Array.isArray(operationResults)) throw new Error("InvalidDocumentOperationResult");
@@ -32634,6 +32738,7 @@ async function runExtendedCommand(options, { files, io, loadWasm, dependencies =
 var MAX_PATCH_BYTES, MAX_TEXT_BYTES$1, MAX_IMAGE_BYTES, encoder, record$3, documentFormat;
 var init_extended_host = __esmMin((() => {
 	init_files();
+	init_hwp5_chart_canvas();
 	init_object_reference();
 	init_host_output();
 	MAX_PATCH_BYTES = 1048576;

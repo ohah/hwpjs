@@ -16,6 +16,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "build": "tsdown --config tsdown.config.ts"
   },
+  "optionalDependencies": {
+    "@napi-rs/canvas": "1.2.1"
+  },
   "engines": {
     "node": ">=24.11.0"
   }
