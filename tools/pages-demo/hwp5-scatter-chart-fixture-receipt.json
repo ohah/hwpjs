@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-scatter-chart",
+  "baseCount": 142,
+  "targetCount": 143,
+  "baseManifestSHA256": "68f3002dd9f7ee1e231956c0d7121dfeae832f2ab1c2dcfa5f1b7b0a6e03a877",
+  "basePolicySHA256": "35a0493ad53856a34af188df235e751b175036f73abf64fa9c81d0a859a9bd78",
+  "baseCatalogSHA256": "28bc9ac1fb7bf2f64f05401865a1de14c23f91c5e2e8c14ca799d33d330988f8",
+  "targetPolicyPath": "tools/pages-demo/hwp5-scatter-chart-fixture-policy.json",
+  "targetPolicySHA256": "e0f70b5817265ff31fdffde09d47296c65287618bbdb51c7845ae77139cc19d0",
+  "targetCatalogSHA256": "c49ea2ac04225b4d9453dd2505548a9fbe0f806af71fe8a8b84963facb3a3299",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-scatter.hwp",
+        "name": "hwp5-chart-create-scatter.hwp",
+        "label": "[기능 예제] HWP5 분산형 차트",
+        "path": "fixtures/hwp5-chart-create-scatter.hwp",
+        "bytes": 16384,
+        "sha256": "aea66880d34c97d47004f97c2024396aac5985ee4955eda1ca86a8243d6c2cb4"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-scatter.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "0e68b9b13ce0a487538768055caf3297dd3531251e81124d43b5b7e59db7c396"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "f94ed0c13b0a968c8e24d08f65f6e972d323dd2549f29ebfb45daf99d10b6c31"
+  }
+}
