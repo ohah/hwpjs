@@ -34,6 +34,7 @@ export interface ContextTarget {
   readonly key: string;
   /** Surface selection fence; includes generated-cell A→B→A and pending input. */
   readonly current?: () => boolean;
+  readonly hasAlignmentBlock?: true;
   readonly mergeTarget?: SourceTableCellMergeTarget;
   readonly splitCapture?: TableCellSplitCapture;
   readonly widthTarget?: SourceTableCellWidthTarget;
@@ -198,7 +199,8 @@ export function mountDemoContextMenu(options: {
     commandIds: [...CONTEXT_COMMAND_IDS],
     registry: {
       keepsCellBlockFocus: () =>
-        (captured?.mergeTarget !== undefined ||
+        (captured?.hasAlignmentBlock === true ||
+          captured?.mergeTarget !== undefined ||
           captured?.splitCapture !== undefined ||
           captured?.widthTarget !== undefined ||
           captured?.heightTarget !== undefined) &&

@@ -1095,7 +1095,8 @@ export async function mountDemo(
           const merge = host?.captureSourceTableCellMerge?.();
           const width = host?.captureSourceTableCellWidth?.();
           const height = host?.captureSourceTableCellHeight?.();
-          if (merge || split || width || height)
+          const alignment = host?.captureOriginalCellAlignmentBlock?.();
+          if (merge || split || width || height || alignment)
             return {
               kind: 'source-table-cell',
               key: JSON.stringify([
@@ -1107,7 +1108,9 @@ export async function mountDemo(
                 (!merge || merge.current()) &&
                 (!split || split.current()) &&
                 (!width || width.current()) &&
-                (!height || height.current()),
+                (!height || height.current()) &&
+                (!alignment || alignment.current()),
+              hasAlignmentBlock: alignment ? true : undefined,
               mergeTarget: merge?.target,
               splitCapture: split ?? undefined,
               widthTarget: width?.target,

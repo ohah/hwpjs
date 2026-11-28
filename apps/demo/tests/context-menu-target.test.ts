@@ -168,6 +168,7 @@ function harness(surfaceText = false) {
         title: '',
         status: '',
         actions: {
+          'table-cell-properties': { enabled },
           'table-cell-width-equal': { enabled },
           'table-cell-height-equal': { enabled },
           'generated-table-insert-row': { enabled },
@@ -202,6 +203,7 @@ function harness(surfaceText = false) {
   };
   return {
     control,
+    input,
     calls,
     errors,
     menu,
@@ -658,3 +660,28 @@ for (const phase of ['current', 'focus', 'state']) {
     }
   });
 }
+
+test('an alignment-only block keeps focus only while the captured selection is current', () => {
+  const h = harness();
+  let live = true;
+  let ownsInput: ((input: HTMLElement) => boolean) | undefined;
+  try {
+    h.control.registerCellBlockMenu((_menu, owns) => {
+      ownsInput = owns;
+    });
+    h.setTarget({
+      kind: 'source-table-cell',
+      key: 'alignment:1',
+      hasAlignmentBlock: true,
+      current: () => live,
+    });
+    h.open();
+    assert.equal(ownsInput?.(h.input as unknown as HTMLElement), true);
+    live = false;
+    assert.equal(ownsInput?.(h.input as unknown as HTMLElement), false);
+    h.click('table-cell-properties');
+    assert.deepEqual(h.calls, []);
+  } finally {
+    h.control.close();
+  }
+});
