@@ -367,3 +367,28 @@ test('public reader creates and edits a saved HWP5 XY scatter', () =>
       assert.equal(polygons.length, 0);
     },
   }));
+
+test('public reader creates and reopens HWP5 bubbles with distinct X, Y and size values', () =>
+  verifyCreate({
+    profile: 'spec24-registered-png-presentation-bubble-v1',
+    kind: 'bubbleChart',
+    categories: [],
+    series: [
+      { name: '시리즈 A', x_values: [-3, 0, 4.25], values: [8, -2, 6], bubble_sizes: [2, 10, 25] },
+      { name: '시리즈 B', x_values: [1, 5], values: [-10, 3], bubble_sizes: [12.5, 16] },
+    ],
+    assertPreview(preview) {
+      assert.equal(preview.axes.length, 2);
+      assert.equal(preview.plots[0].series_nodes.length, 2);
+      assert.equal(preview.plot_settings[0].bubble_scale.value, 100);
+      assert.equal(preview.plot_settings[0].size_represents.value, 'area');
+    },
+    assertPaint({ arcs, polygons }) {
+      assert.equal(arcs.length, 5);
+      assert.equal(polygons.length, 0);
+      const radii = arcs.map(([, , radius]) => radius);
+      assert(radii[0] < radii[1]);
+      assert(radii[1] < radii[2]);
+      assert(radii[3] < radii[4]);
+    },
+  }));
