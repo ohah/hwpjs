@@ -375,7 +375,7 @@ export async function resizeObject(editor: HeadlessEditor, selector: ObjectGeome
 
 단위는 HWPUNIT이며 위치 간격은 음수를 허용합니다. 바꾸지 않을 필드는 생략합니다. `target`은 같은 편집기의 현재 상태에만 유효하며 JSON으로 저장·복원할 수 없습니다. 조회와 명령 사이에 저장·선택 변경·undo/redo를 수행했다면 다시 조회하세요.
 
-크기·위치 편집은 지원하는 원본 HWPX 차트·글상자와 HWP5 글상자를 대상으로 합니다. 지원되는 HWP5 인라인 차트는 크기를, 지원하는 본문의 떠 있는 차트는 크기와 위치 간격을 변경할 수 있습니다. 떠 있는 차트의 크기와 위치를 한 명령으로 함께 바꿀 수 있으며, 배치 기준과 원본 차트 리소스는 보존합니다. 차트의 컴포넌트 노드로 조회한 뒤 `observation.editable.size` 또는 `observation.editable.position`에서 지원하는 필드만 보냅니다. `observation.editable.inlinePlacement`가 `true`인 HWP5 차트에서는 `treatAsCharacter`를 전환할 수 있습니다. 이 변경은 크기·위치 변경과 별도 명령으로 적용합니다. 크기·위치 편집, 저장·다시 열기, 실행 취소·다시 실행을 별도로 검증했습니다. HWP5 변경 뒤 일반 저장이 `LayoutReflowRequired`로 거부되면 레이아웃 제한을 확인한 뒤 `save({ allowStaleLayout: true })`로 명시 동의할 수 있습니다. 완전 재조판이나 그룹·회전·임의 OLE 편집을 뜻하지 않습니다.
+크기·위치 편집은 지원하는 원본 HWPX 차트·글상자와 HWP5 글상자를 대상으로 합니다. 지원되는 HWP5 인라인 차트는 크기를, 지원하는 본문의 떠 있는 차트는 크기와 위치 간격을 변경할 수 있습니다. 떠 있는 차트의 크기와 위치를 한 명령으로 함께 바꿀 수 있으며, 배치 기준과 원본 차트 리소스는 보존합니다. 차트의 컴포넌트 노드로 조회한 뒤 `observation.editable.size` 또는 `observation.editable.position`에서 지원하는 필드만 보냅니다. `observation.editable.inlinePlacement`가 `true`인 HWP5 차트에서는 `treatAsCharacter`를 전환할 수 있습니다. 배치 전환과 너비·높이는 한 명령으로 적용할 수 있습니다. 위치 간격 변경은 배치 전환과 별도 명령으로 적용합니다. 크기·위치 편집, 저장·다시 열기, 실행 취소·다시 실행을 별도로 검증했습니다. HWP5 변경 뒤 일반 저장이 `LayoutReflowRequired`로 거부되면 레이아웃 제한을 확인한 뒤 `save({ allowStaleLayout: true })`로 명시 동의할 수 있습니다. 완전 재조판이나 그룹·회전·임의 OLE 편집을 뜻하지 않습니다.
 
 ## HWPX 글상자의 바깥 여백
 

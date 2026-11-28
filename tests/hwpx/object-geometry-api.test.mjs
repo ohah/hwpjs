@@ -204,13 +204,13 @@ test('object key insertion order cannot reject an otherwise exact current native
   );
 });
 
-test('HWP5 chart writer checks fresh explicit placement authority and rejects mixed patches', () => {
+test('HWP5 chart writer combines placement with size and enforces fresh field authority', () => {
   const h = harness('hwp5');
   h.source.editable = { size: true, position: false, inlinePlacement: true };
   const before = h.api.objectGeometry(h.source.selector);
   assert.deepEqual(before.editable, h.source.editable);
   const { request } = objectGeometryMessage(before, { treatAsCharacter: false });
-  for (const extra of [{ width: 42 }, { horizontalOffset: 5 }]) {
+  for (const extra of [{ verticalOffset: 42 }, { horizontalOffset: 5 }]) {
     const out = h.api.setObjectGeometry({ ...request, patch: { ...request.patch, ...extra } });
     assert.equal(out.error, 'ObjectGeometryPlacementMustBeStandalone');
   }
@@ -225,6 +225,15 @@ test('HWP5 chart writer checks fresh explicit placement authority and rejects mi
     h.writes.map((write) => write.patch),
     [{ treatAsCharacter: false }],
   );
+  const combined = { treatAsCharacter: false, width: 42 };
+  assert.equal(
+    h.api.setObjectGeometry({ ...request, patch: combined }).error,
+    'ObjectGeometryReadOnly',
+  );
+  h.source.editable.size = true;
+  assert.deepEqual(objectGeometryMessage(before, combined).request.patch, combined);
+  assert.equal(h.api.setObjectGeometry({ ...request, patch: combined }).application, 'applied');
+  assert.deepEqual(h.writes.at(-1).patch, combined);
   h.source.editable.inlinePlacement = 'true';
   assert.throws(() => h.api.objectGeometry(h.source.selector), /InvalidObjectGeometryObservation/);
 });

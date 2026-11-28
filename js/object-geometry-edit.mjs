@@ -129,12 +129,13 @@ export function checkedObjectGeometryObservation(value) {
 export function objectGeometryPatchRefusal(before, patch) {
   const changesPlacement = Object.hasOwn(patch, 'treatAsCharacter');
   const hwp5Chart = before.format === 'hwp5' && before.selector.kind === 'chart';
-  if (hwp5Chart && changesPlacement && Object.keys(patch).length !== 1)
+  const changesOffset =
+    Object.hasOwn(patch, 'horizontalOffset') || Object.hasOwn(patch, 'verticalOffset');
+  if (hwp5Chart && changesPlacement && changesOffset)
     return 'ObjectGeometryPlacementMustBeStandalone';
   if (
     ((Object.hasOwn(patch, 'width') || Object.hasOwn(patch, 'height')) && !before.editable.size) ||
-    ((Object.hasOwn(patch, 'horizontalOffset') || Object.hasOwn(patch, 'verticalOffset')) &&
-      !before.editable.position) ||
+    (changesOffset && !before.editable.position) ||
     (changesPlacement &&
       !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position))
   )

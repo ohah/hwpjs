@@ -16,6 +16,12 @@ HWP5 글상자는 고정 길이 control/component payload와 행렬을 준비하
 
 크기 변경 후 다시 선택할 때도 현재 Native frame과 실제 꼭짓점·행렬이 일치해야 합니다. 글상자의 양의 축 배율은 기존 `drawingAxisGeometry`로 확인하고 HWP5의 raw/component/local transform 교차검증을 유지합니다. OLE는 선택적인 Native axis frame(원본·현재 크기, 행렬, 각도, flip, local offset)이 현재 geometry와 일치하는 경우에만 같은 축 배율을 배치에 사용합니다. 이것은 표시 증거이며 수정 권한이나 이전 차트 데이터의 재사용 권한이 아닙니다. preview 호환성은 여전히 현재 owner·frame·link를 확인하고 authoritative value는 현재 read 성공 전까지 null입니다.
 
+## HWP5 차트 배치와 크기 일괄 적용
+
+직접 본문 차트에서 현재 Native 관측이 배치 변경과 크기 변경을 모두 허용하면, `treatAsCharacter`와 너비·높이를 한 변경으로 적용할 수 있습니다. 공통·컴포넌트 크기와 축 배율을 준비한 뒤 공통 개체 속성의 bit 0을 설정합니다. 위치 간격의 원래 바이트는 유지합니다. 같은 요청에 위치 간격을 포함하면 적용 전에 거부합니다.
+
+`test-object-geometry` ReleaseSafe 69개가 통과했습니다. 배치와 너비의 일괄 변경이 이력을 한 번만 증가시키고, 저장 후 다시 열었을 때 두 값이 반영되며, 실행 취소·다시 실행의 저장 바이트가 각각의 기준과 일치하는지 확인했습니다.
+
 ## HWP5 차트의 독립 너비와 높이 후보
 
 격리 후보는 기존 geometry 조회와 쓰기를 재사용한다. 차트 선택의 controlNode는 표시 조회에만 사용하고, 같은 현재 차트 행의 검증된 componentNode를 geometry selector로 전달한다. 속성 창은 공용 크기 폼을 사용하되 새 getObjectGeometry 관측의 editable.size만 너비와 높이를 열 수 있다. 이 행이나 그림 사각형이 수정 권한을 발급하지 않는다. Native가 position을 거부하면 위치와 글자처럼 취급은 잠겨 있다. 기존 데이터 편집의 별도 자격과 버튼은 유지한다.

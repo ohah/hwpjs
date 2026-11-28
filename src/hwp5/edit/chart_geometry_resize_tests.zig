@@ -270,7 +270,7 @@ test "object geometry H5 floating chart offsets and mixed resize preserve chart 
     var before = try read(s, h.revision());
     defer before.deinit(a);
     try std.testing.expect(!before.frame.treatAsCharacter and before.editable.size and before.editable.position);
-    const denied = request(before, .{ .treatAsCharacter = true, .width = 25000 });
+    const denied = request(before, .{ .treatAsCharacter = true, .horizontalOffset = -721 });
     try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(s, .{ .edit_object_geometry = &denied }));
     const noop = request(before, .{ .horizontalOffset = before.frame.horizontalOffset });
     try std.testing.expect(!try h.apply(s, .{ .edit_object_geometry = &noop }));
@@ -379,4 +379,27 @@ test "object geometry H5 chart placement changes only the inline bit and is undo
     std.mem.writeInt(u32, raw[offset..][0..4], bits, .little);
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
     try exactSource(restored, &std.fmt.bytesToHex(digest, .lower));
+
+    var restored_geometry = try read(session, h.revision());
+    defer restored_geometry.deinit(a);
+    const revision = h.revision();
+    const combined = request(restored_geometry, .{ .treatAsCharacter = false, .width = 25000 });
+    try std.testing.expect(try h.apply(session, .{ .edit_object_geometry = &combined }));
+    try std.testing.expectEqual(revision + 1, h.revision());
+    const combined_bytes = try saved(session);
+    defer a.free(combined_bytes);
+    const combined_reopened = try edit.Session.open(a, combined_bytes);
+    defer combined_reopened.close();
+    combined_reopened.enableHistoryDelta();
+    var combined_geometry = try read(combined_reopened, 0);
+    defer combined_geometry.deinit(a);
+    try std.testing.expectEqualDeep(try t.after(restored_geometry.frame, combined.patch), combined_geometry.frame);
+    try std.testing.expect(try h.undo(session));
+    const combined_undone = try saved(session);
+    defer a.free(combined_undone);
+    try std.testing.expectEqualSlices(u8, restored, combined_undone);
+    try std.testing.expect(try h.redo(session));
+    const combined_redone = try saved(session);
+    defer a.free(combined_redone);
+    try std.testing.expectEqualSlices(u8, combined_bytes, combined_redone);
 }

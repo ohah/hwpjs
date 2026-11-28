@@ -171,9 +171,12 @@ export function createObjectGeometryForm(
         },
         original,
       );
-      if (hwp5Chart && toggled && Object.keys(geometryPatch).length > 0) {
-        status.textContent =
-          '글자처럼 취급은 크기나 위치와 함께 변경할 수 없습니다. 한 가지 변경만 적용해주세요.';
+      if (
+        hwp5Chart &&
+        toggled &&
+        ('horizontalOffset' in geometryPatch || 'verticalOffset' in geometryPatch)
+      ) {
+        status.textContent = '글자처럼 취급과 위치 간격은 따로 적용해주세요.';
         return;
       }
       const patch = toggled

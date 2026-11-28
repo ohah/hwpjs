@@ -130,7 +130,7 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     const size_requested = request.patch.width != null or request.patch.height != null;
     const offset_requested = request.patch.horizontalOffset != null or request.patch.verticalOffset != null;
     if (request.patch.treatAsCharacter != null) {
-        if (current.editable.inlinePlacement != true or size_requested or offset_requested)
+        if (current.editable.inlinePlacement != true or (size_requested and !current.editable.size) or offset_requested)
             return error.ObjectGeometryReadOnly;
     } else if ((!current.editable.size and !current.editable.position) or
         (size_requested and !current.editable.size) or
@@ -143,15 +143,15 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     const output = try a.dupe(u8, raw);
     errdefer a.free(output);
     const common_offset = payloadOffset(control);
+    if (after.width != current.frame.width or after.height != current.frame.height) {
+        const shape = tree.nodes[request.selector.node].record.framing;
+        try resizeFrame(a, output, control, shape, current.frame, after);
+    }
     if (request.patch.treatAsCharacter) |inline_object| {
         const bits = std.mem.readInt(u32, control.payload[4..][0..4], .little);
         const updated = (bits & ~@as(u32, 1)) | @as(u32, @intFromBool(inline_object));
         std.mem.writeInt(u32, output[common_offset + 4 ..][0..4], updated, .little);
         return output;
-    }
-    if (after.width != current.frame.width or after.height != current.frame.height) {
-        const shape = tree.nodes[request.selector.node].record.framing;
-        try resizeFrame(a, output, control, shape, current.frame, after);
     }
     // Control ID and flags occupy the first eight payload bytes.
     if (request.patch.verticalOffset) |value| std.mem.writeInt(i32, output[common_offset + 8 ..][0..4], value, .little);
