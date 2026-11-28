@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-3d-area-chart",
+  "baseCount": 151,
+  "targetCount": 152,
+  "baseManifestSHA256": "24c70d4a58770f4cdb64eb0a85837701910988a3ffd41628151027dad8875feb",
+  "basePolicySHA256": "04c0cfe62ca2118b94a37525fec6fafa506d297a15b487ff76339c42828d6092",
+  "baseCatalogSHA256": "c1b3423615633c24fb4ce66a73587294378ead0eeea182465f03c90d7e178835",
+  "targetPolicyPath": "tools/pages-demo/hwp5-3d-area-chart-fixture-policy.json",
+  "targetPolicySHA256": "16d348684c5d3a0139f096ec866466305b56091b15771e85ba88c521bdbd0d23",
+  "targetCatalogSHA256": "e43ed5e9322e085e6fa23022b11cfd21e0a26d4be503436b5c9ee9a503c8fe3d",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-area-3d.hwp",
+        "name": "hwp5-chart-create-area-3d.hwp",
+        "label": "[기능 예제] HWP5 3D 영역 차트",
+        "path": "fixtures/hwp5-chart-create-area-3d.hwp",
+        "bytes": 12288,
+        "sha256": "d65c5d2a5166eb2d2d80653968a045a4e15275aff24dd44996ddfb316c18b58e"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-area-3d.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "ad427a813d44b75bb3b0959a4ade4eccb8a2c6d902e523aef7bd8e46bb0902ef"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "e177ce6564556e8a1db099aa3f69ab81c01d7157ab8de60a81502a2db19a4861"
+  }
+}

@@ -904,5 +904,11 @@
     "name": "hwp5-chart-create-bar-of-pie.hwp",
     "label": "[기능 예제] HWP5 보조 막대가 있는 분할 원형 차트",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-area-3d.hwp",
+    "name": "hwp5-chart-create-area-3d.hwp",
+    "label": "[기능 예제] HWP5 3D 영역 차트",
+    "available": true
   }
 ]

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "c1b3423615633c24fb4ce66a73587294378ead0eeea182465f03c90d7e178835",
+  "catalogSHA256": "e43ed5e9322e085e6fa23022b11cfd21e0a26d4be503436b5c9ee9a503c8fe3d",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1209,6 +1209,14 @@
       "path": "fixtures/hwp5-chart-create-bar-of-pie.hwp",
       "bytes": 13312,
       "sha256": "cfcd68663633ac377e92b1a3964fec44dc02abe3639b60108eb37c1f7a49b1fc"
+    },
+    {
+      "id": "hwp5-chart-create-area-3d.hwp",
+      "name": "hwp5-chart-create-area-3d.hwp",
+      "label": "[기능 예제] HWP5 3D 영역 차트",
+      "path": "fixtures/hwp5-chart-create-area-3d.hwp",
+      "bytes": 12288,
+      "sha256": "d65c5d2a5166eb2d2d80653968a045a4e15275aff24dd44996ddfb316c18b58e"
     }
   ]
 }
