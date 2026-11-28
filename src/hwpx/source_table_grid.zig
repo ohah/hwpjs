@@ -576,6 +576,30 @@ fn horizontalMergeHeight(grid: Grid, selected: []const Cell) !u32 {
     return height;
 }
 
+/// Single-row cells establish minimum heights before the layout applies a
+/// multi-row cell. Keep a surviving constraint for each original row maximum;
+/// the merged cell can then span their sum without moving any row boundary.
+fn verticalMergeHeight(a: std.mem.Allocator, grid: Grid, rect: Rectangle) !u32 {
+    const Row = struct { before: u32 = 0, after: u32 = 0 };
+    const rows = try a.alloc(Row, rect.bottom - rect.top);
+    @memset(rows, .{});
+    for (grid.cells) |cell| {
+        if (cell.row >= rect.bottom or cell.row + cell.row_span <= rect.top) continue;
+        if (cell.row_span != 1) return error.UnsupportedSourceTableGeometry;
+        const row = &rows[cell.row - rect.top];
+        row.before = @max(row.before, cell.height);
+        if (cell.column < rect.left or cell.column >= rect.right)
+            row.after = @max(row.after, cell.height);
+    }
+    var extent: u32 = 0;
+    for (rows) |row| {
+        if (row.before == 0 or row.before != row.after) return error.UnsupportedSourceTableGeometry;
+        extent = std.math.add(u32, extent, row.before) catch return error.UnsupportedSourceTableGeometry;
+    }
+    if (extent > grid.height) return error.UnsupportedSourceTableGeometry;
+    return extent;
+}
+
 pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: MergeRequest) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -622,8 +646,10 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     const height = height: {
         const y = geometry.axis(a, grid.cells, rows, grid.height, false, null) catch |err| switch (err) {
             error.UnsupportedSourceTableGeometry, error.UnsupportedSourceTableSplitGeometry => {
-                if (rect.bottom - rect.top != 1) return err;
-                break :height try horizontalMergeHeight(grid, selected);
+                break :height if (rect.bottom - rect.top == 1)
+                    try horizontalMergeHeight(grid, selected)
+                else
+                    try verticalMergeHeight(a, grid, rect);
             },
             else => return err,
         };

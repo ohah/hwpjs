@@ -1,0 +1,1 @@
+export{createHwpxEditor2 as createHwpxEditor}from"./index-90pzz50n.js";import"./index-zqq4y0z7.js";
