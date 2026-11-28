@@ -1,4 +1,4 @@
-//! Strict modern chart geometry: inline frame resize and floating common offsets.
+//! Strict modern chart frame resize and floating common offsets.
 //! Unverified transforms, cached flow and presentation layouts remain refused.
 const std = @import("std");
 const t = @import("../../model/object_geometry.zig");
@@ -115,7 +115,7 @@ pub fn observe(a: std.mem.Allocator, session: anytype, source: *const Source, pe
     errdefer a.free(link);
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
-    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = common.offset_x, .verticalOffset = common.offset_y, .treatAsCharacter = inline_object }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = inline_object and !denied and !common.sizeProtected(), .position = !inline_object and !denied }, .reason = if (denied) "ObjectGeometryReadOnly" else if (inline_object and common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
+    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = common.offset_x, .verticalOffset = common.offset_y, .treatAsCharacter = inline_object }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = !denied and !common.sizeProtected(), .position = !inline_object and !denied }, .reason = if (denied) "ObjectGeometryReadOnly" else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
 }
 pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pending_resources: bool, raw: []const u8, decoded: []const []u8, version: Version, part: Section, request: t.Request, read_only: bool) !?[]u8 {
     var current = try observe(a, session, source, pending_resources, raw, decoded, version, part, request.selector, request.historyRevision, request.binding, read_only);
@@ -132,15 +132,25 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     const control = tree.nodes[current.owner.ownerNode].record.framing;
-    const common_offset = control.offset + control.raw.len - control.payload.len;
-    if (offset_requested) {
-        const output = try a.dupe(u8, raw);
-        // Control ID and flags occupy the first eight payload bytes.
-        if (request.patch.verticalOffset) |value| std.mem.writeInt(i32, output[common_offset + 8 ..][0..4], value, .little);
-        if (request.patch.horizontalOffset) |value| std.mem.writeInt(i32, output[common_offset + 12 ..][0..4], value, .little);
-        return output;
+    const output = try a.dupe(u8, raw);
+    errdefer a.free(output);
+    const common_offset = payloadOffset(control);
+    if (after.width != current.frame.width or after.height != current.frame.height) {
+        const shape = tree.nodes[request.selector.node].record.framing;
+        try resizeFrame(a, output, control, shape, current.frame, after);
     }
-    const shape_record = tree.nodes[request.selector.node].record.framing;
+    // Control ID and flags occupy the first eight payload bytes.
+    if (request.patch.verticalOffset) |value| std.mem.writeInt(i32, output[common_offset + 8 ..][0..4], value, .little);
+    if (request.patch.horizontalOffset) |value| std.mem.writeInt(i32, output[common_offset + 12 ..][0..4], value, .little);
+    return output;
+}
+
+const Record = @import("../record.zig").Record;
+fn payloadOffset(record: Record) usize {
+    return record.offset + record.raw.len - record.payload.len;
+}
+
+fn resizeFrame(a: std.mem.Allocator, output: []u8, control: Record, shape_record: Record, before: t.Frame, after: t.Frame) !void {
     const shape = try component.Component.parse(shape_record.payload, .double_id);
     const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
     var scaled = try @import("../../geometry/resize_axes.zig").resize(matrix, .{ 0, 0 }, .{ matrix[0] * @as(f64, @floatFromInt(shape.original_width)), matrix[4] * @as(f64, @floatFromInt(shape.original_height)) }, .{ after.width, after.height });
@@ -148,8 +158,8 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     // A one-axis edit must not normalize the other axis or zero coefficient bits.
     const original_scale = shape.rendering.pairs.get(0).?.scale.bits;
     for ([_]usize{ 1, 2, 3, 5 }) |axis| scaled[axis] = @bitCast(original_scale[axis]);
-    if (after.width == current.frame.width) scaled[0] = @bitCast(original_scale[0]);
-    if (after.height == current.frame.height) scaled[4] = @bitCast(original_scale[4]);
+    if (after.width == before.width) scaled[0] = @bitCast(original_scale[0]);
+    if (after.height == before.height) scaled[4] = @bitCast(original_scale[4]);
     const computed = [2]f64{ scaled[0] * @as(f64, @floatFromInt(shape.original_width)), scaled[4] * @as(f64, @floatFromInt(shape.original_height)) };
     for (computed, [2]u32{ after.width, after.height }) |axis, target| if (!std.math.isFinite(axis) or @abs(axis - @as(f64, @floatFromInt(target))) > 0.000001) return error.UnsupportedHwp5ChartGeometryExtent;
     const common_payload = try @import("object_size_payload.zig").write(a, control.payload, .{ after.width, after.height }, control.payload.len);
@@ -159,10 +169,6 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     const resized = try @import("drawing_matrix_payload.zig").write(a, sized, .double_id, .{ .scale = 0 }, scaled, sized.len);
     defer a.free(resized);
     if (common_payload.len != control.payload.len or resized.len != shape_record.payload.len) return error.SourceBindingMismatch;
-    const output = try a.dupe(u8, raw);
-    errdefer a.free(output);
-    const shape_offset = shape_record.offset + shape_record.raw.len - shape_record.payload.len;
-    @memcpy(output[common_offset..][0..common_payload.len], common_payload);
-    @memcpy(output[shape_offset..][0..resized.len], resized);
-    return output;
+    @memcpy(output[payloadOffset(control)..][0..common_payload.len], common_payload);
+    @memcpy(output[payloadOffset(shape_record)..][0..resized.len], resized);
 }

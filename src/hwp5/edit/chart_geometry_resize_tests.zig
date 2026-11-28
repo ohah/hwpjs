@@ -1,4 +1,4 @@
-//! Prepared focused Native cohort. No compiler/test execution has been granted.
+//! Focused chart geometry tests for source frames and history.
 const std = @import("std");
 const edit = @import("style_preservation.zig");
 const History = @import("editor_history.zig").History;
@@ -237,7 +237,7 @@ test "object geometry H5 chart frame resize N09 ordinary success NoResize alloca
     try @import("../../testing/allocation_failures.zig").check(allocationTrial, .{bytes});
 }
 
-test "object geometry H5 floating chart signed offsets preserve exact section and chart resource" {
+test "object geometry H5 floating chart offsets and mixed resize preserve chart resource" {
     const bytes = try input();
     defer a.free(bytes);
     var source = try @import("../text_source.zig").Source.open(a, bytes);
@@ -269,11 +269,9 @@ test "object geometry H5 floating chart signed offsets preserve exact section an
     defer h.deinit();
     var before = try read(s, h.revision());
     defer before.deinit(a);
-    try std.testing.expect(!before.frame.treatAsCharacter and !before.editable.size and before.editable.position);
-    for ([_]t.Patch{ .{ .treatAsCharacter = true }, .{ .width = 25000, .horizontalOffset = -721 } }) |patch| {
-        const denied = request(before, patch);
-        try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(s, .{ .edit_object_geometry = &denied }));
-    }
+    try std.testing.expect(!before.frame.treatAsCharacter and before.editable.size and before.editable.position);
+    const denied = request(before, .{ .treatAsCharacter = true });
+    try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(s, .{ .edit_object_geometry = &denied }));
     const noop = request(before, .{ .horizontalOffset = before.frame.horizontalOffset });
     try std.testing.expect(!try h.apply(s, .{ .edit_object_geometry = &noop }));
     try std.testing.expectEqual(@as(u32, 0), h.revision());
@@ -304,4 +302,21 @@ test "object geometry H5 floating chart signed offsets preserve exact section an
     const redone = try saved(s);
     defer a.free(redone);
     try std.testing.expectEqualSlices(u8, output, redone);
+
+    var observe_mixed = try read(s, h.revision());
+    defer observe_mixed.deinit(a);
+    const mixed = request(observe_mixed, .{ .width = 25000, .height = 15000, .horizontalOffset = 400, .verticalOffset = -300 });
+    try std.testing.expect(try h.apply(s, .{ .edit_object_geometry = &mixed }));
+    const resized = try saved(s);
+    defer a.free(resized);
+    const reopened_mixed = try edit.Session.open(a, resized);
+    defer reopened_mixed.close();
+    reopened_mixed.enableHistoryDelta();
+    var resized_frame = try read(reopened_mixed, 0);
+    defer resized_frame.deinit(a);
+    try std.testing.expectEqualDeep(try t.after(observe_mixed.frame, mixed.patch), resized_frame.frame);
+    try std.testing.expect(try h.undo(s));
+    const undone_mixed = try saved(s);
+    defer a.free(undone_mixed);
+    try std.testing.expectEqualSlices(u8, output, undone_mixed);
 }

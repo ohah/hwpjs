@@ -354,7 +354,7 @@ function geometryDialog(options = {}) {
               treatAsCharacter: !options.floating,
             },
             editable: {
-              size: !options.floating && !options.protected,
+              size: (!options.floating || options.floatingSize) && !options.protected,
               position: !!options.floating && !options.protected,
             },
           },
@@ -517,6 +517,37 @@ test('H5 floating chart submits only supported offsets and locks the wrapping ch
           kind: 'write',
           command: SET_OBJECT_GEOMETRY_COMMAND,
           payload: { target: h.target, patch: { horizontalOffset: -7200 } },
+        },
+      ],
+    );
+  } finally {
+    h.tool.dispose();
+  }
+});
+
+test('H5 floating chart applies supported size and position changes in one command', async () => {
+  const h = geometryDialog({ floating: true, floatingSize: true });
+  try {
+    await tick();
+    for (const [field, value] of [
+      ['width', '88.9'],
+      ['verticalOffset', '-25.4'],
+    ]) {
+      const input = h.input(field);
+      assert.equal(input.disabled, false);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    assert.equal(all(h.root, (node) => node.type === 'checkbox')[0].disabled, true);
+    h.button().dispatchEvent(new Event('click'));
+    await tick();
+    assert.deepEqual(
+      h.calls.filter(({ kind }) => kind === 'write'),
+      [
+        {
+          kind: 'write',
+          command: SET_OBJECT_GEOMETRY_COMMAND,
+          payload: { target: h.target, patch: { width: 25200, verticalOffset: -7200 } },
         },
       ],
     );
