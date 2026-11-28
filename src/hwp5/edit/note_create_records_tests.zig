@@ -222,9 +222,9 @@ test "HWP5 note fragment deletes the selected actual reference and body and renu
     defer document.deinit(a);
     const section = document.sections[0];
     const writer = @import("note_delete_section.zig");
-    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000, null, .document_start));
+    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000, .document_start));
     for ([_]usize{ 0, 3 }, [_]u32{ 20, 4 }, [_]usize{ 12, 30 }) |paragraph, unit, expected_node| {
-        var changed = try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000, null, .document_start);
+        var changed = (try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000, .document_start)).section;
         defer changed.deinit(a);
         try std.testing.expectEqual(expected_node, changed.control_node);
         for (expected_node..expected_node + 7) |node| try std.testing.expectEqual(null, changed.map.nodes[node]);
@@ -383,10 +383,50 @@ test "HWP5 note fragment manages independent numbering in actual two-section CFB
             const source = try session.currentSourceParagraphReference(section, 0);
             const remove: Edit.Command = .{ .delete_note = .{ .section = section, .anchor = .{ .host = source.source.host, .unit = 20 } } };
             if (!second_restarts) {
-                if (section == 0)
-                    try std.testing.expectError(error.UnsupportedCrossSectionNoteNumbering, history.apply(session, remove))
-                else
+                if (section == 0) {
+                    try std.testing.expect(try history.apply(session, remove));
+                    const saved = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+                    defer a.free(saved);
+                    const reopened = try Edit.Session.open(a, saved);
+                    defer reopened.close();
+                    const notes = try reopened.noteSources(a, 1);
+                    defer a.free(notes);
+                    for (notes, [_]u32{ 2, 3, 3, 4 }) |entry, number|
+                        try std.testing.expectEqual(number, entry.number);
+                    try std.testing.expect(try history.undo(session));
+                    try std.testing.expect(try history.redo(session));
+                    const redone = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+                    defer a.free(redone);
+                    try std.testing.expectEqualSlices(u8, saved, redone);
+                    try std.testing.expect(try history.undo(session));
+
+                    const caret = try session.currentSourceParagraphReference(section, 0);
+                    try std.testing.expect(try history.apply(session, .{ .insert_note = .{
+                        .section = section,
+                        .anchor = .{ .host = caret.source.host, .unit = 20 },
+                        .kind = .footnote,
+                        .body = "연속 각주",
+                        .paragraph_shape = 0,
+                        .character_shape = 0,
+                        .style = 0,
+                    } }));
+                    const inserted = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+                    defer a.free(inserted);
+                    const inserted_session = try Edit.Session.open(a, inserted);
+                    defer inserted_session.close();
+                    const inserted_notes = try inserted_session.noteSources(a, 1);
+                    defer a.free(inserted_notes);
+                    for (inserted_notes, [_]u32{ 4, 5, 3, 4 }) |entry, number|
+                        try std.testing.expectEqual(number, entry.number);
+                    try std.testing.expect(try history.undo(session));
+                    try std.testing.expect(try history.redo(session));
+                    const reinserted = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+                    defer a.free(reinserted);
+                    try std.testing.expectEqualSlices(u8, inserted, reinserted);
+                    try std.testing.expect(try history.undo(session));
+                } else {
                     try std.testing.expectError(error.UnsupportedNoteCreationNumbering, history.apply(session, remove));
+                }
                 const unchanged = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
                 defer a.free(unchanged);
                 try std.testing.expectEqualSlices(u8, input, unchanged);
@@ -442,4 +482,26 @@ test "HWP5 note fragment manages independent numbering in actual two-section CFB
             try std.testing.expect(try history.undo(session));
         }
     }
+}
+
+test "HWP5 note fragment carries exact paired footnote numbers into a continued section" {
+    const fixture = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(fixture);
+    const input = try restartingSections(fixture, true, false);
+    defer a.free(input);
+    var source = try @import("../text_source.zig").Source.open(a, input);
+    defer source.deinit();
+    const original = try source.decodeSection(a, 1);
+    defer a.free(original);
+    const raw = try a.dupe(u8, original);
+    defer a.free(raw);
+    const numbering = @import("note_create_numbering.zig");
+    try std.testing.expectError(error.UnsupportedNoteCreationNumbering, numbering.continueSequence(a, raw, modern, .footnote, .{ .before = 2, .after = 3 }));
+    try std.testing.expectEqualSlices(u8, original, raw);
+    const next = try numbering.continueSequence(a, raw, modern, .footnote, .{ .before = 3, .after = 4 });
+    try std.testing.expectEqual(numbering.Sequence{ .before = 5, .after = 6 }, next);
+    const other = try numbering.continueSequence(a, raw, modern, .endnote, .{ .before = 3, .after = 3 });
+    try std.testing.expectEqual(numbering.Sequence{ .before = 5, .after = 5 }, other);
+    _ = try numbering.continueSequence(a, raw, modern, .footnote, .{ .before = 4, .after = 3 });
+    try std.testing.expectEqualSlices(u8, original, raw);
 }

@@ -37,6 +37,7 @@ const numbering = @import("note_create_numbering.zig");
 pub const Numbered = struct {
     section: inline_section.Result,
     number: u16,
+    next: numbering.Sequence,
 };
 
 /// Number within a proven document-start or independent section scope.
@@ -45,6 +46,6 @@ pub fn writeNumbered(a: std.mem.Allocator, raw: []const u8, version: Version, cu
     provisional.number = 1;
     var result = try write(a, raw, version, current, paragraph, unit, provisional, character_count, limit);
     errdefer result.deinit(a);
-    const number = try numbering.renumber(a, result.raw, version, options.kind, result.control_node, scope);
-    return .{ .section = result, .number = number };
+    const result_numbers = try numbering.renumber(a, result.raw, version, options.kind, result.control_node, scope);
+    return .{ .section = result, .number = result_numbers.assigned.?, .next = result_numbers.next };
 }

@@ -1,0 +1,63 @@
+//! Stage fixed-width number changes in following sections before history publication.
+const std = @import("std");
+const model = @import("../../model/document.zig");
+const Basis = @import("../../model/section_source_basis.zig").Basis;
+const Version = @import("../version.zig").Version;
+const Kind = @import("../body/note_control.zig").Kind;
+const numbering = @import("note_create_numbering.zig");
+
+const Change = struct { relative: usize, basis: Basis };
+
+pub const Prepared = struct {
+    changes: std.ArrayList(Change) = .empty,
+
+    pub fn deinit(self: *Prepared, a: std.mem.Allocator) void {
+        for (self.changes.items) |*change| change.basis.deinit(a);
+        self.changes.deinit(a);
+    }
+
+    pub fn publish(self: *Prepared, following: []model.Section) void {
+        var retained: usize = 0;
+        for (self.changes.items) |change| {
+            const target = &following[change.relative].rebased_source;
+            const prior = target.*;
+            target.* = change.basis;
+            if (prior) |basis| {
+                self.changes.items[retained] = .{ .relative = change.relative, .basis = basis };
+                retained += 1;
+            }
+        }
+        self.changes.shrinkRetainingCapacity(retained);
+    }
+};
+
+pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, sections: []const model.Section, first: usize, version: Version, kind: Kind, start: numbering.Sequence, style_count: usize) !Prepared {
+    var prepared: Prepared = .{};
+    errdefer prepared.deinit(a);
+    var sequence = start;
+    for (decoded[first..], sections[first..], 0..) |raw, section, relative| {
+        const policies = try @import("note_shape_sources.zig").read(a, raw, version);
+        if (numbering.sectionRestarts(policies[if (kind == .footnote) 0 else 1])) break;
+        const bytes = try a.dupe(u8, raw);
+        errdefer a.free(bytes);
+        const next = try numbering.continueSequence(a, bytes, version, kind, sequence);
+        if (next.before == sequence.before) {
+            a.free(bytes);
+            continue;
+        }
+        sequence = next;
+        // Fixed-width control patches leave all current paragraph and object
+        // bindings intact, including pending intents in the live section.
+        const offsets = try @import("equation_create_session.zig").styleOffsets(a, bytes, version, section, style_count);
+        errdefer a.free(offsets);
+        try prepared.changes.append(a, .{
+            .relative = relative,
+            .basis = .{
+                .bytes = bytes,
+                .style_offsets = offsets,
+                .original_record_count = if (section.rebased_source) |basis| basis.original_record_count else section.source_record_count,
+            },
+        });
+    }
+    return prepared;
+}

@@ -5,6 +5,25 @@ const note = @import("../body/note_control.zig");
 const anchor = @import("created_table_anchor.zig");
 const mapping = @import("equation_create_map.zig");
 const shared = @import("equation_create_session.zig");
+const numbering = @import("note_create_numbering.zig");
+const continuation = @import("note_continuation.zig");
+
+pub const Prepared = struct {
+    target: shared.Prepared,
+    following: continuation.Prepared,
+
+    pub fn deinit(self: *Prepared, a: std.mem.Allocator) void {
+        self.target.deinit(a);
+        self.following.deinit(a);
+    }
+
+    pub fn publish(self: *Prepared, document: *model.Document, tables: []Tables, backgrounds: *Backgrounds, section: usize) void {
+        std.mem.swap(model.Section, &document.sections[section], &self.target.section);
+        std.mem.swap(Tables, &tables[section], &self.target.tables);
+        std.mem.swap(Backgrounds, backgrounds, &self.target.backgrounds);
+        self.following.publish(document.sections[section + 1 ..]);
+    }
+};
 const records = @import("created_table_records.zig");
 const Tables = @import("created_table_values.zig").Values;
 const Backgrounds = @import("cell_background_values.zig").Values;
@@ -23,15 +42,15 @@ pub const Request = struct {
 pub const DeleteRequest = struct { section: usize, anchor: anchor.Anchor };
 const Edit = union(enum) { insert: Request, remove };
 
-pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: Request, resources: records.Resources, limits: records.Limits) !shared.Prepared {
+pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: Request, resources: records.Resources, limits: records.Limits) !Prepared {
     return prepareEdit(a, decoded, document, pending, backgrounds, version, .{ .section = req.section, .anchor = req.anchor }, .{ .insert = req }, resources, limits);
 }
 
-pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, resources: records.Resources, limits: records.Limits) !shared.Prepared {
+pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, resources: records.Resources, limits: records.Limits) !Prepared {
     return prepareEdit(a, decoded, document, pending, backgrounds, version, req, .remove, resources, limits);
 }
 
-fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, edit: Edit, resources: records.Resources, limits: records.Limits) !shared.Prepared {
+fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, edit: Edit, resources: records.Resources, limits: records.Limits) !Prepared {
     if (req.section >= document.sections.len) return error.InvalidSection;
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
     if (version.raw != 0x05010001)
@@ -41,14 +60,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         if (v.paragraph_shape >= resources.paragraphs.para_shapes or v.character_shape >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
             return error.InvalidNoteResources;
     }
-    const scope: @import("note_create_numbering.zig").Scope =
-        if (req.section == 0) .document_start else .independent_section;
-    const after = if (req.section + 1 < decoded.len)
-        try @import("note_shape_sources.zig").read(a, decoded[req.section + 1], version)
-    else
-        null;
-    const next_policies = if (after) |*policies| policies else null;
-    if (edit == .insert) try @import("note_create_numbering.zig").requireIndependentBoundary(edit.insert.kind, next_policies);
+    const scope: numbering.Scope = if (req.section == 0) .document_start else .independent_section;
     const current = document.sections[req.section];
     const raw = decoded[req.section];
     const selected = try anchor.resolve(a, &current, req.anchor);
@@ -77,19 +89,25 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         if ((selected != span.begin.paragraph or end >= span.begin.unit) and (selected != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedNoteFieldHost;
     }
     const char_count = resources.paragraphs.char_shapes;
-    var changed = switch (edit) {
-        .insert => |create| (try @import("note_create_section.zig").writeNumbered(a, emitted, version, normalized, selected, req.anchor.unit, .{
-            .kind = create.kind,
-            .body = create.body,
-            .number = 1,
-            .instance_id = try @import("equation_create_ids.zig").plan(a, decoded, document, pending),
-            .paragraph_shape = create.paragraph_shape,
-            .character_shape = create.character_shape,
-            .style = create.style,
-        }, char_count, limits.max_bytes, scope)).section,
-        .remove => try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, next_policies, scope),
+    const changed_note: @import("note_delete_section.zig").Numbered = switch (edit) {
+        .insert => |create| blk: {
+            const inserted = try @import("note_create_section.zig").writeNumbered(a, emitted, version, normalized, selected, req.anchor.unit, .{
+                .kind = create.kind,
+                .body = create.body,
+                .number = 1,
+                .instance_id = try @import("equation_create_ids.zig").plan(a, decoded, document, pending),
+                .paragraph_shape = create.paragraph_shape,
+                .character_shape = create.character_shape,
+                .style = create.style,
+            }, char_count, limits.max_bytes, scope);
+            break :blk .{ .section = inserted.section, .kind = create.kind, .next = inserted.next };
+        },
+        .remove => try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, scope),
     };
+    var changed = changed_note.section;
     defer changed.deinit(a);
+    var following = try continuation.prepare(a, decoded, document.sections, req.section + 1, version, changed_note.kind, changed_note.next, resources.paragraphs.styles);
+    errdefer following.deinit(a);
     var result = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{changed.raw});
     defer result.deinit(a);
     const projected = result.sections[0];
@@ -157,7 +175,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     };
     const verified = try @import("created_table_section.zig").write(a, owned, candidate, &tables, version, resources, limits);
     defer a.free(verified);
-    return .{ .section = candidate, .tables = tables, .backgrounds = cells };
+    return .{ .target = .{ .section = candidate, .tables = tables, .backgrounds = cells }, .following = following };
 }
 
 const Movement = union(enum) {

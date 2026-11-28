@@ -8,7 +8,7 @@ const Version = @import("../version.zig").Version;
 
 pub const Scope = enum { document_start, independent_section };
 
-fn sectionRestarts(policy: @import("note_shape_sources.zig").Source) bool {
+pub fn sectionRestarts(policy: @import("note_shape_sources.zig").Source) bool {
     return shapes.numberingRaw(policy.flags) == 1;
 }
 
@@ -16,23 +16,38 @@ const NumberPair = struct { control: usize, automatic: usize, number: u16 };
 
 /// Called on private section bytes after insertion. Checks the prior stored
 /// sequence while skipping the new reference, then writes both number fields.
-pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, inserted: u32, scope: Scope) !u16 {
-    return rewrite(a, raw, version, kind, .{ .insert = inserted }, scope);
+pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, inserted: u32, scope: Scope) !Rewritten {
+    return rewrite(a, raw, version, kind, .{ .insert = inserted }, .{ .local = scope });
 }
 
-pub fn remove(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, removed: u32, scope: Scope) !u16 {
-    return rewrite(a, raw, version, kind, .{ .remove = removed }, scope);
+pub fn remove(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, removed: u32, scope: Scope) !Rewritten {
+    return rewrite(a, raw, version, kind, .{ .remove = removed }, .{ .local = scope });
 }
 
-const Edit = union(enum) { insert: u32, remove: u32 };
-fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, edit: Edit, scope: Scope) !u16 {
+pub const Sequence = struct { before: u32, after: u32 };
+
+/// Renumber a private downstream section and return the numbers that would
+/// start the next continued section. Empty sections pass the sequence through.
+pub fn continueSequence(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, start: Sequence) !Sequence {
+    if (start.before == 0 or start.after == 0) return error.UnsupportedNoteCreationNumbering;
+    return (try rewrite(a, raw, version, kind, .carry, .{ .continued = start })).next;
+}
+
+const Edit = union(enum) { insert: u32, remove: u32, carry };
+const Origin = union(enum) { local: Scope, continued: Sequence };
+pub const Rewritten = struct { assigned: ?u16, next: Sequence };
+
+fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, edit: Edit, origin: Origin) !Rewritten {
     const policies = try @import("note_shape_sources.zig").read(a, raw, version);
     const policy = policies[if (kind == .footnote) 0 else 1];
     const shape_kind: shapes.Kind = if (kind == .footnote) .footnote else .endnote;
     const format = try shapes.decode(policy.flags, shape_kind);
-    const numbering_supported = switch (scope) {
-        .document_start => format.numbering == .continue_previous or format.numbering == .restart_section,
-        .independent_section => format.numbering == .restart_section,
+    const numbering_supported = switch (origin) {
+        .local => |scope| switch (scope) {
+            .document_start => format.numbering == .continue_previous or format.numbering == .restart_section,
+            .independent_section => format.numbering == .restart_section,
+        },
+        .continued => format.numbering == .continue_previous,
     };
     if (!numbering_supported or format.number_kind_raw != 0 or format.number_superscript == true or
         format.uninterpreted_flags != 0 or policy.user_char != 0 or policy.prefix != 0 or policy.suffix != ')' or policy.start_number == 0 or policy.extra_nonzero)
@@ -48,8 +63,12 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
     defer pairs.deinit(a);
     var owners: groups_mod.OwnerCursor = .{ .groups = groups.items };
     const number_kind: u4 = if (kind == .footnote) 1 else 2;
-    var prior: u32 = policy.start_number;
-    var next: u32 = policy.start_number;
+    const start: Sequence = switch (origin) {
+        .local => .{ .before = policy.start_number, .after = policy.start_number },
+        .continued => |sequence| sequence,
+    };
+    var prior = start.before;
+    var next = start.after;
     var assigned: ?u16 = null;
     for (tree.nodes, 0..) |node, index| {
         if (node.record.value != .control_header) continue;
@@ -102,19 +121,10 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
         });
         next += 1;
     }
-    const result = assigned orelse return error.InvalidCreatedNote;
+    if (edit != .carry and assigned == null) return error.InvalidCreatedNote;
     for (pairs.items) |pair| {
         std.mem.writeInt(u32, raw[pair.control..][0..4], pair.number, .little);
         std.mem.writeInt(u16, raw[pair.automatic..][0..2], pair.number, .little);
     }
-    return result;
-}
-
-/// A following section must restart this kind to isolate continued numbering.
-pub fn requireIndependentBoundary(kind: note.Kind, following: ?*const [2]@import("note_shape_sources.zig").Source) !void {
-    if (following) |policies| {
-        const index: usize = if (kind == .footnote) 0 else 1;
-        if (!sectionRestarts(policies[index]))
-            return error.UnsupportedCrossSectionNoteNumbering;
-    }
+    return .{ .assigned = assigned, .next = .{ .before = prior, .after = next } };
 }

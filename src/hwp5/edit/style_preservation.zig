@@ -2219,11 +2219,7 @@ pub const Session = opaque {
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedNoteSaveFeatures;
                 var prepared = try @import("note_create_session.zig").prepare(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(state.allocator);
-                // All fallible work precedes this publication. The existing
-                // History/table checkpoint owns the three values as one commit.
-                std.mem.swap(model.Section, &state.document.sections[request.section], &prepared.section);
-                std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.section], &prepared.tables);
-                std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.backgrounds);
+                prepared.publish(&state.document, state.created_tables, &state.cell_backgrounds, request.section);
                 state.refreshSourceViews();
             },
             .delete_note => |request| {
@@ -2232,11 +2228,7 @@ pub const Session = opaque {
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedNoteSaveFeatures;
                 var prepared = try @import("note_create_session.zig").prepareDelete(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(state.allocator);
-                // All fallible work precedes this publication. The existing
-                // History/table checkpoint owns the three values as one commit.
-                std.mem.swap(model.Section, &state.document.sections[request.section], &prepared.section);
-                std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.section], &prepared.tables);
-                std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.backgrounds);
+                prepared.publish(&state.document, state.created_tables, &state.cell_backgrounds, request.section);
                 state.refreshSourceViews();
             },
             .stage_table => |edit| {
