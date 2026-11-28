@@ -56,3 +56,5 @@ CLI `apply`와 MCP `apply_document_changes`의 같은 patch 배열은 다음 항
 공통 좌표 변환은 `src/model/table_grid_edit_plan.zig`가 소유하고 생성 모델과 두 원본 구현이 재사용합니다. 원본 표의 추가 기하·거부 범위는 [HWP5 계약](hwp5-source-table-grid.md)과 [HWPX 계약](hwpx-source-table-grid.md)을 따릅니다. 원본 표의 공개 파일 변환은 [파일 API](source-table-grid-file-api.md), 같은 세션의 SDK·Core·선택·메뉴와 undo 연결은 [열린 세션 편집 계약](source-table-grid-live-edit.md)이 소유합니다.
 
 표 셀의 우클릭 메뉴에서 ‘셀 블록 확장’을 선택하면 방향키로 범위를 늘릴 수 있습니다. 생성 표와 원본 표 모두 기존 셀 블록 가용성을 따릅니다. 공식 로컬 데모에서 누리 HWP5·HWPX 원본 첫 표의 셀을 우클릭한 뒤 ‘셀 블록 확장’과 아래 방향키를 실행하여 선택이 한 셀에서 두 셀로 확장되는 것을 확인했습니다.
+
+상단 표 메뉴에서도 셀 블록을 설정하거나 확장할 수 있습니다. 누리 HWP5·HWPX를 연 공식 로컬 데모에서 마우스로 ‘셀 블록 설정’을 실행하고, 키보드로 ‘셀 블록 확장’을 실행한 뒤 방향키로 선택이 두 셀까지 늘어나는 것을 확인했습니다.
