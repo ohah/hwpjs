@@ -368,7 +368,7 @@ test('public reader creates and edits a saved HWP5 XY scatter', () =>
     },
   }));
 
-test('public reader creates and reopens HWP5 bubbles with distinct X, Y and size values', () =>
+test('public reader creates and edits a saved HWP5 bubble chart', () =>
   verifyCreate({
     profile: 'spec24-registered-png-presentation-bubble-v1',
     kind: 'bubbleChart',
@@ -382,6 +382,60 @@ test('public reader creates and reopens HWP5 bubbles with distinct X, Y and size
       assert.equal(preview.plots[0].series_nodes.length, 2);
       assert.equal(preview.plot_settings[0].bubble_scale.value, 100);
       assert.equal(preview.plot_settings[0].size_represents.value, 'area');
+    },
+    async verifyEdit({ editor, load, save }) {
+      const sample = new Uint8Array(
+        await readFile(
+          new URL('../../tools/pages-demo/fixtures/hwp5-chart-create-bubble.hwp', import.meta.url),
+        ),
+      );
+      await load(sample);
+      const api = core.createHwp5ChartDataEditor(editor);
+      const capture = await api.capture(api.targets()[0]);
+      assert.equal(capture.profile, 'spec24_standard_bubble_literals_v1');
+      assert.deepEqual(capture.literals.categories, []);
+      assert.deepEqual(
+        capture.literals.series.map((row) => row.bubble_sizes),
+        [
+          ['2', '10', '25'],
+          ['12.5', '16', '20'],
+        ],
+      );
+      const result = await api.apply(capture, [
+        { coordinate: { axis: 'x', series: 0, point: 0, expected: '-3', value: '-4.25' } },
+        { coordinate: { axis: 'size', series: 0, point: 0, expected: '2', value: '35.5' } },
+        { coordinate: { axis: 'y', series: 1, point: 2, expected: '4', value: '5' } },
+      ]);
+      assert.equal(result.status, 'committed-with-snapshot', JSON.stringify(result));
+      const edited = await save(true);
+      await editor.undo();
+      assert.deepEqual(await save(false), sample);
+      await editor.redo();
+      assert.deepEqual(await save(true), edited);
+      await load(edited);
+      const reopened = await api.capture(api.targets()[0]);
+      assert.equal(reopened.profile, 'spec24_standard_bubble_literals_v1');
+      assert.deepEqual(
+        reopened.literals.series.map((row) => row.x_values),
+        [
+          ['-4.25', '0', '4.25'],
+          ['1', '5', '6'],
+        ],
+      );
+      assert.deepEqual(
+        reopened.literals.series.map((row) => row.values),
+        [
+          ['8', '-2', '6'],
+          ['-10', '3', '5'],
+        ],
+      );
+      assert.deepEqual(
+        reopened.literals.series.map((row) => row.bubble_sizes),
+        [
+          ['35.5', '10', '25'],
+          ['12.5', '16', '20'],
+        ],
+      );
     },
     assertPaint({ arcs, polygons }) {
       assert.equal(arcs.length, 5);

@@ -349,7 +349,7 @@ export async function editChartValue(editor: HeadlessEditor) {
 
 숫자는 검증되는 문자열로 전달합니다. 범주 변경은 `{ category: { category, expected, value } }`이며 계열 이름과 개수를 바꾸지 않습니다. capture는 JSON으로 복원하거나 다른 편집기에 옮길 수 없습니다. 상태가 바뀌면 다시 조회하며 PNG와 painter를 호출자 입력으로 받지 않습니다. 사용할 수 없는 상태에서 `targets()`와 `capture()`는 오류로 거부합니다. [입력 한도와 검증 계약](https://github.com/ohah/hwpjs/blob/main/docs/hwp5-chart-literal-edit.md), [더블클릭부터 저장까지의 사용법](../guide/demo.md#hwp5-기존-차트-데이터-편집)을 확인하세요.
 
-분산형 차트에서는 `capture.literals.series[series].x_values`에서 X 원문을, `values`에서 Y 원문을 확인합니다. 좌표 변경은 `{ coordinate: { axis: 'x', series: 0, point: 0, expected: '-3', value: '-4.25' } }` 형식이며 같은 점의 X와 Y를 한 번에 변경할 수 있습니다.
+분산형 차트에서는 `capture.literals.series[series].x_values`에서 X 원문을, `values`에서 Y 원문을 확인합니다. 좌표 변경은 `{ coordinate: { axis: 'x', series: 0, point: 0, expected: '-3', value: '-4.25' } }` 형식이며 같은 점의 X와 Y를 한 번에 변경할 수 있습니다. 거품형에서는 `bubble_sizes`로 원문 크기를 읽고 `axis: 'size'`로 크기도 함께 편집할 수 있습니다.
 
 ## 차트·글상자의 크기와 위치 {#object-geometry}
 

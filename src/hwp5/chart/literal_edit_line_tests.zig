@@ -10,6 +10,14 @@ const area = profile.Profile.spec24_standard_area_literals_v1;
 const line = profile.Profile.spec24_standard_line_literals_v1;
 const data = @import("create_test_fixture.zig").data;
 const scatter = profile.Profile.spec24_marker_scatter_literals_v1;
+const bubble = profile.Profile.spec24_standard_bubble_literals_v1;
+const bubble_data: @import("../../hwpx/chart_create_data.zig").Data = .{
+    .categories = &.{},
+    .series = &.{
+        .{ .name = "First", .values = &.{ "1", "4" }, .x_values = &.{ "-2", "3" }, .bubble_sizes = &.{ "2", "5" } },
+        .{ .name = "Second", .values = &.{"5"}, .x_values = &.{"-6"}, .bubble_sizes = &.{"1"} },
+    },
+};
 const scatter_data: @import("../../hwpx/chart_create_data.zig").Data = .{
     .categories = &.{},
     .series = &.{
@@ -48,7 +56,12 @@ fn fixture(kind: profile.Profile) !*Session {
     const reference = try s.currentSourceParagraphReference(0, 0);
     const text = try s.copyCurrentParagraphTextUtf16(a, 0, reference);
     defer a.free(text);
-    const fixture_data = if (kind == scatter) scatter_data else if (kind == area) area_data else data;
+    const fixture_data = switch (kind) {
+        bubble => bubble_data,
+        scatter => scatter_data,
+        area => area_data,
+        else => data,
+    };
     const xml = try @import("create_profile.zig").create(a, fixture_data, profile.createProfile(kind));
     defer a.free(xml);
     try s.apply(.{ .insert_chart = .{
@@ -137,7 +150,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 7), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 8), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -229,16 +242,18 @@ test "H5 chart literal edit line and area retain History and original resources"
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, stacked, digest(stacked), area_changes, 1048576));
 }
 
+const scatter_changes: []const types.Edit = &.{
+    .{ .coordinate = .{ .axis = .x, .series = 0, .point = 1, .expected = "3", .value = "2.50" } },
+    .{ .coordinate = .{ .axis = .y, .series = 0, .point = 1, .expected = "4", .value = "-7" } },
+    .{ .coordinate = .{ .axis = .y, .series = 1, .point = 0, .expected = "5", .value = "8" } },
+};
+const bubble_size_change: types.Edit = .{ .coordinate = .{ .axis = .size, .series = 0, .point = 1, .expected = "5", .value = "12.50" } };
+
 test "H5 chart literal edit scatter resolves separate axes and per-series point counts" {
     const xml = try @import("create_profile.zig").create(a, scatter_data, profile.createProfile(scatter));
     defer a.free(xml);
-    const edits: []const types.Edit = &.{
-        .{ .coordinate = .{ .axis = .x, .series = 0, .point = 1, .expected = "3", .value = "2.50" } },
-        .{ .coordinate = .{ .axis = .y, .series = 0, .point = 1, .expected = "4", .value = "-7" } },
-        .{ .coordinate = .{ .axis = .y, .series = 1, .point = 0, .expected = "5", .value = "8" } },
-    };
     const prepare = @import("literal_edit_xml.zig").prepare;
-    var changed = try prepare(a, xml, digest(xml), edits, 1048576);
+    var changed = try prepare(a, xml, digest(xml), scatter_changes, 1048576);
     defer changed.deinit(a);
     try std.testing.expectEqual(scatter, changed.profile);
     try std.testing.expectEqual(@as(usize, 0), changed.data.data.categories.len);
@@ -246,11 +261,27 @@ test "H5 chart literal edit scatter resolves separate axes and per-series point 
     try std.testing.expectEqualStrings("-7", changed.data.data.series[0].values[1]);
     try std.testing.expectEqualStrings("8", changed.data.data.series[1].values[0]);
     try std.testing.expectEqualStrings("-6", changed.data.data.series[1].x_values.?[0]);
-    try std.testing.expectError(error.DuplicateChartPointEdit, prepare(a, xml, digest(xml), &.{ edits[0], edits[0] }, 1048576));
+    try std.testing.expectError(error.DuplicateChartPointEdit, prepare(a, xml, digest(xml), &.{ scatter_changes[0], scatter_changes[0] }, 1048576));
     try std.testing.expectError(error.InvalidChartPointIndex, prepare(a, xml, digest(xml), &.{.{ .coordinate = .{ .axis = .x, .series = 1, .point = 1, .expected = "3", .value = "0" } }}, 1048576));
     try std.testing.expectError(error.InvalidChartPointIndex, prepare(a, xml, digest(xml), changes, 1048576));
+    try std.testing.expectError(error.InvalidChartPointIndex, prepare(a, xml, digest(xml), &.{bubble_size_change}, 1048576));
+    try checkXYHistory(scatter, scatter_changes);
+}
 
-    const s = try fixture(scatter);
+test "H5 chart literal edit bubble keeps size separate from both coordinate fields" {
+    const xml = try @import("create_profile.zig").create(a, bubble_data, profile.createProfile(bubble));
+    defer a.free(xml);
+    const prepare = @import("literal_edit_xml.zig").prepare;
+    var negative = bubble_size_change;
+    negative.coordinate.value = "-1";
+    try std.testing.expectError(error.InvalidChartNumericValue, prepare(a, xml, digest(xml), &.{negative}, 1048576));
+    try std.testing.expectError(error.DuplicateChartPointEdit, prepare(a, xml, digest(xml), &.{ bubble_size_change, bubble_size_change }, 1048576));
+    const edits = scatter_changes[0..3].* ++ [_]types.Edit{bubble_size_change};
+    try checkXYHistory(bubble, &edits);
+}
+
+fn checkXYHistory(kind: profile.Profile, edits: []const types.Edit) !void {
+    const s = try fixture(kind);
     defer s.close();
     const history = try History.create(a, s, .{});
     defer history.deinit();
@@ -258,7 +289,7 @@ test "H5 chart literal edit scatter resolves separate axes and per-series point 
     defer a.free(before);
     var base = try lease(s);
     defer base.deinit(a);
-    try std.testing.expectEqual(scatter, base.context.patch.profile);
+    try std.testing.expectEqual(kind, base.context.patch.profile);
     const req = try request(s, plan(&base, edits));
     try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
     const after = try saved(s);
@@ -271,6 +302,10 @@ test "H5 chart literal edit scatter resolves separate axes and per-series point 
     try std.testing.expectEqualStrings("2.50", reopened.context.patch.data.data.series[0].x_values.?[1]);
     try std.testing.expectEqualStrings("-7", reopened.context.patch.data.data.series[0].values[1]);
     try std.testing.expectEqualStrings("8", reopened.context.patch.data.data.series[1].values[0]);
+    if (kind == bubble) {
+        try std.testing.expectEqualStrings("12.50", reopened.context.patch.data.data.series[0].bubble_sizes.?[1]);
+        try std.testing.expectEqualStrings("1", reopened.context.patch.data.data.series[1].bubble_sizes.?[0]);
+    }
     try std.testing.expectEqualDeep(base.target.owner.geometry, reopened.target.owner.geometry);
     const old_resource = try fresh.binaryResource(a, base.target.owner.ordinal, 1048576);
     defer a.free(old_resource);

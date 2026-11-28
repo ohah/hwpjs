@@ -5,7 +5,7 @@ pub const max_edits = @import("../../hwpx/chart_create_data.zig").max_points + @
 pub const max_input_bytes = @import("../../hwpx/chart_create_data.zig").max_input_bytes;
 pub const Target = struct { section: usize, owner: @import("ole_sites.zig").Site, physical_id: u16, resource_sha256: [32]u8 };
 pub const Leaf = struct { category: u32, expected: []const u8, value: []const u8 };
-pub const Axis = enum { x, y };
+pub const Axis = enum { x, y, size };
 pub const Edit = union(enum) {
     category: Leaf,
     value: struct { series: u32, category: u32, expected: []const u8, value: []const u8 },

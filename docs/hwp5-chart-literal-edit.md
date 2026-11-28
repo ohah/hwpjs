@@ -15,6 +15,10 @@
 
 편집 capability 7의 `spec24_marker_scatter_literals_v1`은 기본 분산형 생성기가 기록한 원형 점 차트를 지원합니다. 캡처는 빈 `categories`와 계열마다 원문의 X 문자열 `x_values`, Y 문자열 `values`를 반환합니다. 각 계열 안에서 X와 Y는 같은 점 번호로 대응하며 계열마다 점 개수는 다를 수 있습니다. 변경은 `{ coordinate: { axis, series, point, expected, value } }`로 지정합니다. X와 Y는 별도 주소이며 같은 점의 두 좌표를 한 거래로 바꿀 수 있습니다. 점 수, 계열 이름, 두 값 축은 유지합니다.
 
+## 2D 거품형 좌표·크기 편집
+
+편집 capability 8의 `spec24_standard_bubble_literals_v1`은 기본 거품형 생성기가 기록한 OOXML을 재생성해 일치할 때 편집을 허용합니다. 빈 `categories`와 계열별 X·Y·크기 원문을 캡처합니다. `coordinate.axis`가 `size`이면 해당 점의 `bubble_sizes` 값을 수정합니다. 크기는 음이 아닌 숫자이며, X·Y·크기는 같은 점을 가리키더라도 서로 다른 주소입니다. 기존 점 수, 계열과 두 값 축을 보존합니다.
+
 ## 표준 2D 원형 리터럴 소스 후보
 
 exact `338723f1a1c49b8564942f3ddb884bfa07681df2`에서 분리한 후속은 own 생성기의 정확한 표준 2D 원형 한 계열만 허용한다. 원본과 수정 XML 전체를 기존 생성기로 재생성해 바이트가 같아야 한다. 기존 owner·보호·field·자원·ticket 검사를 유지하며 스타일, 계열·범주 개수와 계열 이름은 편집하지 않는다.
