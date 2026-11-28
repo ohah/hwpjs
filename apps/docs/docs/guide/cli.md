@@ -207,6 +207,33 @@ npx -y @ohah/hwpjs apply ./document.hwpx --patch ./changes.json \
 
 이 15종은 임의 SDK 메서드 호출이나 모든 표 구조 편집을 뜻하지 않습니다. 지원하지 않는 속성·보호된 대상은 거부합니다. 기존 서식·리소스 ID·소유자 좌표를 추측하지 않습니다. 글자 크기 `size`는 1/100pt이며, 표·그림 길이는 Native 단위입니다. 생성한 표의 identity는 결과에 반환됩니다. 일반 `edit`의 한 문단 리터럴 교체는 그대로 유지합니다.
 
+## HWPX 각주와 미주 삽입
+
+`apply`의 작업 배열에 `footnote-insert` 또는 `endnote-insert`를 넣습니다. `selector.section`은 0부터, HWPX의 `selector.paragraph`는 문서 전체에서 1부터 시작합니다. `unit`은 해당 문단의 UTF-16 삽입 위치입니다. `expectedText`에 문단 조회로 얻은 Native 원문을 넣습니다.
+
+```json
+{
+  "kind": "footnote-insert",
+  "coordinates": "current-transaction",
+  "selector": { "section": 0, "paragraph": 1 },
+  "unit": 2,
+  "expectedText": "본문 예시",
+  "payload": {
+    "body": "여기에 각주 내용을 입력합니다.",
+    "resources": { "paragraph": 0, "character": 0, "style": 0 },
+    "format": {
+      "number_type": "DIGIT",
+      "user_char": "",
+      "prefix_char": "",
+      "suffix_char": ")",
+      "superscript": false
+    }
+  }
+}
+```
+
+자원 ID는 원본 HWPX에서 확인한 값으로 지정합니다. 해당 종류의 번호 정책이 없는 구역은 `payload.initial_policies`에 초기 정책을 명시해야 합니다. 기존 정책은 유지됩니다. MCP의 `apply_document_changes`에도 같은 작업 배열을 전달합니다. 개발 소스의 CLI와 각주·미주 생성 ABI를 제공하는 WASM이 필요합니다.
+
 ## HWP5 차트 삽입
 
 개발 소스의 CLI `apply`와 MCP `apply_document_changes`에서 `chart-create`로 HWP5 본문에 차트를 삽입합니다. 지원 프로필은 사용하는 WASM의 기능 버전을 따릅니다. 아래 작업에는 두 계열의 100% 누적 세로 막대가 들어 있습니다.

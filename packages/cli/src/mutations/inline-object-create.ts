@@ -17,6 +17,10 @@ import {
   type Hwp5ChartCreateOptions,
 } from '../../../../js/hwp5-chart-create.mjs';
 import { supportsHwp5ChartCreateProfile } from '../../../../js/hwp5-chart-create-profiles.mjs';
+import {
+  checkedNoteInsertOptions,
+  type NoteInsertOptions,
+} from '../../../../js/hwpx-note-create.mjs';
 import type { NativeEditOutcome } from '../../../../js/native-edit-outcome.mjs';
 import type { Hwp5ChartCanvasProvider, OperationDocument } from '../types/native-document.ts';
 
@@ -40,6 +44,7 @@ type Hwp5ChartOperation = {
 type HwpxInlineObjectOperation = InlineObjectOperationBase &
   (
     | { readonly kind: 'chart-create'; readonly payload: ChartCreatePayload }
+    | { readonly kind: 'footnote-insert' | 'endnote-insert'; readonly payload: NoteInsertOptions }
     | { readonly kind: 'equation-insert'; readonly payload: EquationInsertOptions }
   );
 export type InlineObjectOperation = Hwp5ChartOperation | HwpxInlineObjectOperation;
@@ -48,10 +53,17 @@ export function isHwp5ChartOperation(
 ): operation is Hwp5ChartOperation {
   return operation.kind === 'chart-create' && Object.hasOwn(operation.payload, 'profile');
 }
+function isNoteInsertKind(kind: string): kind is 'footnote-insert' | 'endnote-insert' {
+  return kind === 'footnote-insert' || kind === 'endnote-insert';
+}
 export function isInlineObjectOperation(value: {
   readonly kind: string;
 }): value is InlineObjectOperation & { readonly kind: string } {
-  return value.kind === 'chart-create' || value.kind === 'equation-insert';
+  return (
+    value.kind === 'chart-create' ||
+    value.kind === 'equation-insert' ||
+    isNoteInsertKind(value.kind)
+  );
 }
 const uint = (v: unknown): v is number =>
   typeof v === 'number' &&
@@ -122,6 +134,8 @@ export function validateInlineObjectOperation(input: unknown): InlineObjectOpera
     return { kind: value.kind, ...common, payload: checkedChartCreatePayload(value.payload) };
   if (value.kind === 'equation-insert')
     return { kind: value.kind, ...common, payload: checkedEquationInsertOptions(value.payload) };
+  if (typeof value.kind === 'string' && isNoteInsertKind(value.kind))
+    return { kind: value.kind, ...common, payload: checkedNoteInsertOptions(value.payload) };
   throw Error('InvalidInlineObjectOperationKind');
 }
 export function requireInlineObjectOperation(
@@ -169,6 +183,9 @@ export function requireInlineObjectOperation(
       (typeof sdk.chartCreateProfileVersion !== 'function' || sdk.chartCreateProfileVersion() !== 1)
     )
       throw Error('ChartCreateProfileUnavailable');
+  } else if (isNoteInsertKind(operation.kind)) {
+    if (sdk.supportsNoteCreationAbi?.() !== true || typeof sdk.insertNote !== 'function')
+      throw Error('NoteCreationUnavailable');
   } else if (
     typeof sdk.supportsEquationInsertionAbi !== 'function' ||
     !sdk.supportsEquationInsertionAbi() ||
@@ -192,28 +209,38 @@ export function applyInlineObjectOperation(
   const affinity = Object.hasOwn(operation, 'affinity') ? { affinity: operation.affinity } : {};
   // Native owns current-source digest, physical transfer, binding recheck and the
   // single document Edge. No serialized/source/UI target is synthesized here.
-  const result =
-    operation.kind === 'chart-create'
-      ? document.sdk.createChart({
-          target: {
-            section: observed.section,
-            ...(Object.hasOwn(observed, 'paragraph') ? { paragraph: observed.paragraph } : {}),
-            owner: observed.owner,
-            unit: operation.unit,
-            expected_text: observed.expected_text,
-            ...affinity,
-          },
-          ...operation.payload,
-        })
-      : document.sdk.insertEquation({
-          section: observed.section,
-          ...(Object.hasOwn(observed, 'paragraph') ? { paragraph: observed.paragraph } : {}),
-          owner: observed.owner,
-          start: operation.unit,
-          expectedText: observed.expected_text,
-          ...affinity,
-          ...operation.payload,
-        });
+  const owner = {
+    section: observed.section,
+    ...(Object.hasOwn(observed, 'paragraph') ? { paragraph: observed.paragraph } : {}),
+    owner: observed.owner,
+  };
+  const target = { ...owner, unit: operation.unit, expected_text: observed.expected_text };
+  let result: NativeEditOutcome;
+  switch (operation.kind) {
+    case 'chart-create':
+      result = document.sdk.createChart({
+        target: { ...target, ...affinity },
+        ...operation.payload,
+      });
+      break;
+    case 'equation-insert':
+      result = document.sdk.insertEquation({
+        ...owner,
+        start: operation.unit,
+        expectedText: observed.expected_text,
+        ...affinity,
+        ...operation.payload,
+      });
+      break;
+    case 'footnote-insert':
+    case 'endnote-insert':
+      result = document.sdk.insertNote({
+        ...operation.payload,
+        kind: operation.kind === 'footnote-insert' ? 'foot' : 'end',
+        target,
+      });
+      break;
+  }
   requireCommitted(result);
 }
 

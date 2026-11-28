@@ -165,6 +165,8 @@ export const DOCUMENT_OPERATION_SPECS = Object.freeze({
   ),
   'chart-data-edit': spec([...common, 'reference', 'edits']),
   'chart-create': spec([...common, 'selector', 'unit', 'expectedText', 'payload'], ['affinity']),
+  'footnote-insert': spec([...common, 'selector', 'unit', 'expectedText', 'payload']),
+  'endnote-insert': spec([...common, 'selector', 'unit', 'expectedText', 'payload']),
   'equation-insert': spec([...common, 'selector', 'unit', 'expectedText', 'payload'], ['affinity']),
   'page-settings': spec([...common, 'scope', 'values'], ['section']),
   'form-checkbox-state': spec([...common, 'reference', 'expectedState', 'state']),
@@ -333,6 +335,8 @@ export function validateDocumentOperations(input: unknown): readonly DocumentOpe
         validateChartDataEdit(operation.reference, operation.edits);
         break;
       case 'chart-create':
+      case 'footnote-insert':
+      case 'endnote-insert':
       case 'equation-insert':
         validateInlineObjectOperation(operation);
         break;

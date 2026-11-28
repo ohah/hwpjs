@@ -505,6 +505,10 @@ SHA와 Native 문단 주소는 같은 원본의 구조 보기·문단 조회 결
 
 CLI는 위 연산을 배열로 `--operations`에 전달하거나 `{"version":1,"operations":[...]}` patch 파일로 지정합니다. `hwpjs apply ./document.hwp --patch ./split-patch.json --expect-sha256 EXACT_INPUT_SHA256 --output ./split.hwp --allow-stale-layout --wasm /absolute/current-engine.wasm`입니다. MCP는 `hwpjs mcp --wasm /absolute/current-engine.wasm`에서 같은 연산을 `apply_document_changes`의 operations 배열에 넣습니다.
 
+## HWPX 각주와 미주 삽입
+
+`apply_document_changes`의 `operations`에 `footnote-insert` 또는 `endnote-insert`를 전달합니다. 문단 조회에서 확인한 Native 원문과 UTF-16 삽입 위치를 지정합니다. 작업 JSON은 [CLI의 HWPX 각주·미주 예제](./cli#hwpx-각주와-미주-삽입)와 같습니다.
+
 ## 문자 확장 서식: 밑줄·글자색·언어별 글꼴 이름
 
 현재 GitHub 구현 기준이며 npm 릴리스 지원을 뜻하지 않습니다. 설치 이름은 `npm install @ohah/hwpjs`입니다. 해당 CLI 구현과 optional atomic-formatting/lifetime query를 지원하는 Native를 포함한 단일 패키지 빌드가 필요합니다. 기존 `character-properties`의 size/bold/italic은 그대로 유지하고 underline/textColor/fontName을 추가합니다. 확장 필드가 실제 지정되면 기존 Native atomic patch 한 번으로 함께 적용합니다.

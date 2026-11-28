@@ -39,6 +39,8 @@ function replaceParagraphRanges(
 const METHODS = Object.freeze({
   'created-cell-splice': 'spliceCreatedCell',
   'chart-create': 'createChart',
+  'footnote-insert': 'insertNote',
+  'endnote-insert': 'insertNote',
   'equation-insert': 'insertEquation',
   'page-settings': 'writePageSettings',
   'form-checkbox-state': 'setCheckBoxState',

@@ -44,11 +44,7 @@ export function checkedOperationSelector(input: unknown): InlineObjectOperationS
 }
 export function validateCreatedOperationReferences(operations: readonly DocumentOperation[]): void {
   for (const [index, operation] of operations.entries()) {
-    if (
-      !['chart-create', 'equation-insert', 'created-cell-splice'].includes(operation.kind) ||
-      !('selector' in operation)
-    )
-      continue;
+    if (!('selector' in operation)) continue;
     const cell = operation.selector.created_cell;
     if (!cell || !('operation' in cell)) continue;
     const earlier = operations[cell.operation];

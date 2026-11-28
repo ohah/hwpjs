@@ -112,6 +112,8 @@ type HwpxMutationSdk = Pick<
   | 'inlineObjectOwner'
   | 'inlineObjectPlacementVersion'
   | 'supportsChartCreationAbi'
+  | 'supportsNoteCreationAbi'
+  | 'insertNote'
   | 'supportsEquationInsertionAbi'
   | 'chartCreateProfileVersion'
   | 'createChart'

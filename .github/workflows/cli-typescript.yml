@@ -105,11 +105,12 @@ jobs:
           test -f ./packages/cli/dist/mcp.mjs
           node --check ./packages/cli/dist/cli.mjs
           node --check ./packages/cli/dist/mcp.mjs
-      - name: HWP5와 HWPX 차트 CLI 및 MCP 실제 저장
+      - name: 차트와 HWPX 각주·미주 CLI 및 MCP 실제 저장
         timeout-minutes: 2
         run: |
           node --experimental-transform-types --test --test-concurrency=1 \
             packages/cli/tests/inline-object-operations.test.ts \
+            packages/cli/tests/note-insert-operations.test.ts \
             packages/cli/e2e/hwp5-chart-create.test.mjs \
             packages/cli/e2e/hwpx-chart-edit.test.mjs
       - name: 글머리표 호환 검사 과거 엔진 준비
