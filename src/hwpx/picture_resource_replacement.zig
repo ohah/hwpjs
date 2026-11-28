@@ -46,12 +46,6 @@ fn serialize(a: std.mem.Allocator, quote: u8, value: []const u8) ![]u8 {
 const crop = @import("picture_crop_edit.zig");
 const CropEdit = struct { node: usize, rect: crop.Rect };
 
-fn mapEdge(value: i64, before: u32, after: u32) i64 {
-    const numerator: u64 = @as(u64, @intCast(value)) * @as(u64, after);
-    const divisor: u64 = before;
-    return @intCast(numerator / divisor + @intFromBool(numerator % divisor * 2 >= divisor));
-}
-
 fn replacementCrop(a: std.mem.Allocator, document: *const package.Document, tree: *const @import("xml_part_tree.zig").Tree, picture: usize, old_entry: usize, replacement: []const u8, limit: usize) !?CropEdit {
     const fields = @import("table_xml_fields.zig");
     var missing: usize = 0;
@@ -71,13 +65,7 @@ fn replacementCrop(a: std.mem.Allocator, document: *const package.Document, tree
     const new_bounds = crop.qualify(raw, after.pixels) catch return null;
     const original: crop.Rect = .{ .left = raw.clip[0].?, .right = raw.clip[1].?, .top = raw.clip[2].?, .bottom = raw.clip[3].? };
     if (!original.fits(old_bounds.width, old_bounds.height)) return null;
-    const mapped: crop.Rect = .{
-        .left = mapEdge(original.left, old_bounds.width, new_bounds.width),
-        .right = mapEdge(original.right, old_bounds.width, new_bounds.width),
-        .top = mapEdge(original.top, old_bounds.height, new_bounds.height),
-        .bottom = mapEdge(original.bottom, old_bounds.height, new_bounds.height),
-    };
-    if (!mapped.fits(new_bounds.width, new_bounds.height)) return error.InvalidPictureCropRectangle;
+    const mapped = try original.remap(old_bounds.width, old_bounds.height, new_bounds.width, new_bounds.height);
     return .{ .node = node, .rect = mapped };
 }
 

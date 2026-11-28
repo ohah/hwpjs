@@ -122,10 +122,10 @@ pub fn prepare(a: std.mem.Allocator, input: []const u8, section: usize, picture_
     if (plan.count >= std.math.maxInt(u16)) return error.LimitExceeded;
     if (plan.selected.data == .link) return error.ExternalPictureImage;
     const old_target = (try plan.selected.target(.observed_optional_extension)) orelse return error.UnsupportedBinDataType;
-    _ = try plan.selected.isCompressed(source.header.has(.compressed));
+    const old_compressed = try plan.selected.isCompressed(source.header.has(.compressed));
     const old_path = try paths.binary(a, old_target.id, old_target.extension_utf16 orelse &.{});
     defer a.free(old_path);
-    _ = try paths.required(&source.file, old_path, 2);
+    const old_index = try paths.required(&source.file, old_path, 2);
     const storage = try paths.required(&source.file, "/BinData", 1);
     for (source.file.entries) |entry| if (entry.parent == storage and entry.kind != 0) reserveName(&used, entry.name);
     var available: ?u16 = null;
@@ -154,8 +154,9 @@ pub fn prepare(a: std.mem.Allocator, input: []const u8, section: usize, picture_
     if (picture_node >= tree.nodes.len) return error.InvalidPictureResourceTarget;
     const record = tree.nodes[picture_node].record.framing;
     if (record.tag != 85 or record.payload.len < 73) return error.InvalidPictureResourceTarget;
-    const offset = record.offset + record.raw.len - record.payload.len + 71;
-    std.mem.writeInt(u16, updated_section[offset..][0..2], next, .little);
+    const payload_offset = record.offset + record.raw.len - record.payload.len;
+    std.mem.writeInt(u16, updated_section[payload_offset + 71 ..][0..2], next, .little);
+    try @import("picture_replacement_crop.zig").remap(a, tree, picture_node, source.header.version(), source.file.entries[old_index].content, old_compressed, image, options.max_image_bytes, updated_section[payload_offset..][0..record.payload.len]);
     const encoded_info = try encode(a, &source, info, limit);
     defer a.free(encoded_info);
     const encoded_section = try encode(a, &source, updated_section, limit);

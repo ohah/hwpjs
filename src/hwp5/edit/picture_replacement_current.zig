@@ -39,7 +39,13 @@ pub fn ordinal(a: std.mem.Allocator, raw: []const u8, version: @import("../versi
     };
     return result orelse error.InvalidPictureResourceTarget;
 }
+const Rasters = struct { old: []const u8, replacement: []const u8, limit: usize };
+
 pub fn patch(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, picture: usize, expected: u16, replacement: u16) ![]u8 {
+    return patchWithCrop(a, raw, version, picture, expected, replacement, null);
+}
+
+fn patchWithCrop(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, picture: usize, expected: u16, replacement: u16, rasters: ?Rasters) ![]u8 {
     if (expected == 0 or replacement == 0 or try ordinal(a, raw, version, picture) != expected) return error.StalePictureReplacementOwner;
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -47,13 +53,16 @@ pub fn patch(a: std.mem.Allocator, raw: []const u8, version: @import("../version
     _ = try @import("picture_size_protection.zig").rootOwner(tree, picture);
     const record = tree.nodes[picture].record.framing;
     if (record.tag != 85 or record.payload.len < 73) return error.InvalidPictureResourceTarget;
-    const offset = record.offset + record.raw.len - record.payload.len + 71;
+    const offset = record.offset + record.raw.len - record.payload.len;
     const next = try a.dupe(u8, raw);
-    std.mem.writeInt(u16, next[offset..][0..2], replacement, .little);
+    errdefer a.free(next);
+    const payload = next[offset..][0..record.payload.len];
+    std.mem.writeInt(u16, payload[71..73], replacement, .little);
+    if (rasters) |images| try @import("picture_replacement_crop.zig").remap(a, tree, picture, version, images.old, false, images.replacement, images.limit, payload);
     return next;
 }
-pub fn section(a: std.mem.Allocator, current: model.Section, raw: []const u8, styles: []const usize, version: @import("../version.zig").Version, picture: usize, expected: u16, replacement: u16) !model.Section {
-    const bytes = try patch(a, raw, version, picture, expected, replacement);
+pub fn section(a: std.mem.Allocator, current: model.Section, raw: []const u8, styles: []const usize, version: @import("../version.zig").Version, picture: usize, expected: u16, replacement: u16, rasters: Rasters) !model.Section {
+    const bytes = try patchWithCrop(a, raw, version, picture, expected, replacement, rasters);
     errdefer a.free(bytes);
     const offsets = try a.dupe(usize, styles);
     errdefer a.free(offsets);

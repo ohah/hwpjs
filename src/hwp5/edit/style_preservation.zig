@@ -2058,7 +2058,7 @@ pub const Session = opaque {
                 defer state.allocator.free(info);
                 var assets = try @import("image_create_asset.zig").prepareImage(state.allocator, &state.source.file, state.chart_resources, info, state.source.header.version(), request.image, max_bytes);
                 defer assets.deinit(state.allocator);
-                var section = try @import("picture_replacement_current.zig").section(state.allocator, state.document.sections[index], state.decoded[index], state.style_offsets[index], state.source.header.version(), actual.pictureNode, ordinal, assets.ordinal);
+                var section = try @import("picture_replacement_current.zig").section(state.allocator, state.document.sections[index], state.decoded[index], state.style_offsets[index], state.source.header.version(), actual.pictureNode, ordinal, assets.ordinal, .{ .old = old, .replacement = request.image, .limit = types.max_image_bytes });
                 defer section.deinit(state.allocator);
                 var prospective = state.*;
                 const sections = try state.allocator.dupe(model.Section, state.document.sections);
@@ -2077,7 +2077,7 @@ pub const Session = opaque {
                 const saved = try draft.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer state.allocator.free(saved.bytes);
                 // The same save/checkpoint ledger already used for authored PNG/JPEG.
-                // The only source delta above is this picture's two-byte reference.
+                // The source delta is limited to this picture's reference and raster-based crop.
                 std.mem.swap(model.Section, &state.document.sections[index], &section);
                 std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
                 state.refreshSourceViews();

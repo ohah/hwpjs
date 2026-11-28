@@ -306,3 +306,31 @@ test "picture resource cow JPEG 교체 형식과 신규 리소스 소유권 재�
     try t.expect(std.mem.endsWith(u8, result.resource_path, ".jpg"));
     try checkResult(input, result, jpeg);
 }
+
+test "picture resource cow scales zero-dimension crop and preserves sibling and tail" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapepict-scaled.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const png = @embedFile("../chart/test_fixtures/create-transport-bars-64.png");
+    const target = try firstPicture(input);
+    var result = try replacement.prepare(a, input, 0, target.picture_node, png, .{});
+    defer result.deinit(a);
+    var before = try Source.open(a, input);
+    defer before.deinit();
+    var after = try Source.open(a, result.bytes);
+    defer after.deinit();
+    const expected = try before.decodeSection(a, 0);
+    defer a.free(expected);
+    const output = try after.decodeSection(a, 0);
+    defer a.free(output);
+    var tree = try @import("source_tree.zig").parse(a, expected, before.header.version(), .{});
+    defer tree.deinit(a);
+    const record = tree.nodes[target.picture_node].record.framing;
+    const at = record.offset + record.raw.len - record.payload.len;
+    try t.expectEqual(@as(i32, 37500), std.mem.readInt(i32, expected[at + 52 ..][0..4], .little));
+    try t.expectEqual(@as(i32, 22500), std.mem.readInt(i32, expected[at + 56 ..][0..4], .little));
+    std.mem.writeInt(i32, expected[at + 52 ..][0..4], 4800, .little);
+    std.mem.writeInt(i32, expected[at + 56 ..][0..4], 4800, .little);
+    std.mem.writeInt(u16, expected[at + 71 ..][0..2], result.bin_data_ordinal, .little);
+    try t.expectEqualSlices(u8, expected, output);
+    try t.expectEqualSlices(u8, png, try after.file.readStream(a, result.resource_path));
+}

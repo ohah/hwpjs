@@ -1,10 +1,28 @@
 //! Shared rectangle test in the stored picture's source coordinates.
 
+fn mapEdge(value: i64, before: u32, after: u32) i64 {
+    const numerator: u64 = @as(u64, @intCast(value)) * @as(u64, after);
+    const divisor: u64 = before;
+    return @intCast(numerator / divisor + @intFromBool(numerator % divisor * 2 >= divisor));
+}
+
 pub const Rectangle = struct {
     left: i64,
     top: i64,
     right: i64,
     bottom: i64,
+
+    pub fn remap(self: Rectangle, old_width: u32, old_height: u32, new_width: u32, new_height: u32) !Rectangle {
+        if (!self.fits(old_width, old_height)) return error.InvalidPictureCropRectangle;
+        const mapped: Rectangle = .{
+            .left = mapEdge(self.left, old_width, new_width),
+            .right = mapEdge(self.right, old_width, new_width),
+            .top = mapEdge(self.top, old_height, new_height),
+            .bottom = mapEdge(self.bottom, old_height, new_height),
+        };
+        if (!mapped.fits(new_width, new_height)) return error.InvalidPictureCropRectangle;
+        return mapped;
+    }
 
     pub fn fits(self: Rectangle, width: u32, height: u32) bool {
         return self.left >= 0 and self.top >= 0 and

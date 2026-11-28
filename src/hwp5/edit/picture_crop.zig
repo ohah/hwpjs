@@ -124,6 +124,11 @@ pub fn validate(before: Observation, request: Request) !bool {
     try validateRect(request.rect, before.extent);
     return !std.meta.eql(before.rect, request.rect);
 }
+pub fn writeRectPayload(payload: []u8, rect: Rect) !void {
+    if (payload.len < 60) return error.InvalidPictureCropOwner;
+    for ([_]i32{ rect.left, rect.top, rect.right, rect.bottom }, 0..) |value, i| std.mem.writeInt(i32, payload[44 + 4 * i ..][0..4], value, .little);
+}
+
 /// Exactly the four signed words at table107 payload offset44. All other bytes remain identical.
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, request: Request, ticket: epoch.Ticket, read_only: bool, resource: []const u8) !?[]u8 {
     const before = try observe(a, raw, version, current, request.before.target.selector, ticket, read_only, resource);
@@ -131,9 +136,10 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     const record = tree.nodes[before.target.selector.picture_node].record.framing;
-    const at = record.offset + record.raw.len - record.payload.len + 44;
-    if (at > raw.len or raw.len - at < 16) return error.InvalidPictureCropOwner;
+    const at = record.offset + record.raw.len - record.payload.len;
+    if (at > raw.len or raw.len - at < 60) return error.InvalidPictureCropOwner;
     const next = try a.dupe(u8, raw);
-    for ([_]i32{ request.rect.left, request.rect.top, request.rect.right, request.rect.bottom }, 0..) |value, i| std.mem.writeInt(i32, next[at + 4 * i ..][0..4], value, .little);
+    errdefer a.free(next);
+    try writeRectPayload(next[at..], request.rect);
     return next;
 }

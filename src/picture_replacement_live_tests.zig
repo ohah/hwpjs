@@ -257,3 +257,43 @@ test "live picture replace HX shared resource remains attached to the other uniq
     defer a.free(selected);
     try t.expectEqualSlices(u8, jpeg, selected);
 }
+
+test "live picture replace H5 remaps raster crop across history and reopen" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapepict-scaled.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const image = @embedFile("hwp5/chart/test_fixtures/create-transport-bars-64.png");
+    const Session = @import("hwp5/edit/style_preservation.zig").Session;
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try @import("hwp5/edit/editor_history.zig").History.initV2(a, s, .{});
+    defer h.deinit();
+    const before = try s.pictureSources(a, 0, .base73);
+    defer a.free(before);
+    try t.expectEqual(@as(usize, 2), before.len);
+    try t.expectEqual([4]i32{ 0, 0, 37500, 22500 }, before[0].crop);
+    var owner = try s.pictureReplacementOwner(a, 0, @intCast(before[0].picture_node), h.revision(), .{ .session = "s1", .serial = "0" });
+    defer owner.deinit(a);
+    try t.expect(try h.apply(s, .{ .replace_picture = .{ .owner = owner, .image = image, .ticket = try s.historyTicket() } }));
+    const saved = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try t.expect(try h.undo(s));
+    const undone = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, input, undone.bytes);
+    try t.expect(try h.redo(s));
+    const redone = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+    const reopened = try Session.open(a, saved.bytes);
+    defer reopened.close();
+    const after = try reopened.pictureSources(a, 0, .base73);
+    defer a.free(after);
+    try t.expectEqual(@as(usize, 2), after.len);
+    var expected = before[0];
+    expected.crop = .{ 0, 0, 4800, 4800 };
+    expected.bin_data_id = after[0].bin_data_id;
+    try t.expect(before[0].bin_data_id != expected.bin_data_id);
+    try t.expectEqualDeep(expected, after[0]);
+    try t.expectEqualDeep(before[1], after[1]);
+}
