@@ -910,5 +910,11 @@
     "name": "hwp5-chart-create-area-3d.hwp",
     "label": "[기능 예제] HWP5 3D 영역 차트",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-surface-3d.hwp",
+    "name": "hwp5-chart-create-surface-3d.hwp",
+    "label": "[기능 예제] HWP5 3D 표면형 차트",
+    "available": true
   }
 ]

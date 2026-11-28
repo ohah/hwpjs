@@ -69,7 +69,7 @@ test('archived131 appends the exact vertical-margin samples to the archived129',
   for (const item of receipt.additions)
     assert.equal(sha(await readFile(resolve(root, item.sourcePath))), item.row.sha256);
 });
-test('actual producer policy reader defaults to 152 and historical margin extension uses126 without touching the receipt', async () => {
+test('actual producer policy reader defaults to 153 and historical margin extension uses126 without touching the receipt', async () => {
   for (const extension of [undefined, resolve(root, HWP5_MARGIN_RECEIPT)]) {
     const reads = [];
     const data = await loadPublicFixtureBaselinePolicy({
@@ -86,7 +86,7 @@ test('actual producer policy reader defaults to 152 and historical margin extens
         extension === undefined ? CURRENT_PUBLIC_FIXTURE_POLICY : HWP5_MARGIN_BASE_POLICY,
       ),
     ]);
-    assert.equal(JSON.parse(data).files.length, extension === undefined ? 152 : 126);
+    assert.equal(JSON.parse(data).files.length, extension === undefined ? 153 : 126);
   }
   let extra = 0;
   assert.equal(
@@ -102,7 +102,7 @@ test('actual producer policy reader defaults to 152 and historical margin extens
   );
   assert.equal(extra, 0);
 });
-test('current152 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
+test('current153 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
   const [
     policyBytes,
     sourceBytes,
@@ -127,6 +127,7 @@ test('current152 source metadata covers every exact ID without rewriting histori
     pie3dReceiptBytes,
     splitPieReceiptBytes,
     area3dReceiptBytes,
+    surface3dReceiptBytes,
   ] = await Promise.all([
     bytes('public-gallery-fixtures.json'),
     bytes('public-gallery-current-sources.json'),
@@ -151,6 +152,7 @@ test('current152 source metadata covers every exact ID without rewriting histori
     bytes('hwp5-pie3d-chart-fixture-receipt.json'),
     bytes('hwp5-split-pie-chart-fixture-receipt.json'),
     bytes('hwp5-3d-area-chart-fixture-receipt.json'),
+    bytes('hwp5-3d-surface-chart-fixture-receipt.json'),
   ]);
   const policy = JSON.parse(policyBytes),
     current = JSON.parse(sourceBytes),
@@ -163,7 +165,7 @@ test('current152 source metadata covers every exact ID without rewriting histori
     Object.keys(current.sourcePaths),
     policy.files.map((r) => r.id),
   );
-  assert.equal(Object.keys(current.sourcePaths).length, 152);
+  assert.equal(Object.keys(current.sourcePaths).length, 153);
   assert.equal('sourceHEAD' in current, false);
   assert.equal(historic.sourceHEAD, '8376bd004580d2429a52be544a1706210a21b0fd');
   for (const row of policy.files) {
@@ -188,6 +190,7 @@ test('current152 source metadata covers every exact ID without rewriting histori
       ...JSON.parse(pie3dReceiptBytes).additions,
       ...JSON.parse(splitPieReceiptBytes).additions,
       ...JSON.parse(area3dReceiptBytes).additions,
+      ...JSON.parse(surface3dReceiptBytes).additions,
     ].find((a) => a.row.id === row.id);
     assert.equal(
       current.sourcePaths[row.id],
@@ -735,10 +738,10 @@ test('archived151 registers the browser-saved HWP5 bar-of-pie example', async ()
   );
 });
 
-test('active152 registers the browser-saved HWP5 3D area example', async () => {
+test('archived152 registers the browser-saved HWP5 3D area example', async () => {
   const receiptPath = resolve(root, 'tools/pages-demo/hwp5-3d-area-chart-fixture-receipt.json');
   const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
-  const active = await bytes('public-gallery-fixtures.json');
+  const active = await bytes('public-gallery-fixtures-152.json');
   const receipt = JSON.parse(await readFile(receiptPath));
   assert.deepEqual(before, await bytes('public-gallery-fixtures-151.json'));
   assert.equal(sha(before), receipt.basePolicySHA256);
@@ -753,4 +756,21 @@ test('active152 registers the browser-saved HWP5 3D area example', async () => {
     sha(await bytes('hwp5-3d-area-chart-fixture-provenance.json')),
     addition.provenanceSHA256,
   );
+});
+
+test('active153 registers the browser-saved HWP5 3D surface example', async () => {
+  const receiptPath = resolve(root, 'tools/pages-demo/hwp5-3d-surface-chart-fixture-receipt.json');
+  const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
+  const active = await bytes('public-gallery-fixtures.json');
+  const receipt = JSON.parse(await readFile(receiptPath));
+  assert.deepEqual(before, await bytes('public-gallery-fixtures-152.json'));
+  assert.equal(sha(before), receipt.basePolicySHA256);
+  assert.equal(sha(active), receipt.targetPolicySHA256);
+  assert.equal(receipt.additions.length, 1);
+  const [addition] = receipt.additions;
+  assert.deepEqual(JSON.parse(active).files, [...JSON.parse(before).files, addition.row]);
+  const fixture = await readFile(resolve(root, addition.sourcePath));
+  assert.equal(fixture.length, addition.row.bytes);
+  assert.equal(sha(fixture), addition.row.sha256);
+  assert.equal(sha(await bytes('hwp5-3d-surface-chart-fixture-provenance.json')), addition.provenanceSHA256);
 });

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "16d348684c5d3a0139f096ec866466305b56091b15771e85ba88c521bdbd0d23",
+  "policySHA256": "ea1bdcc1144b1e0a5b2fc6c3ac08b4a0a3af431556e82c84f70e77e817c4b2b1",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -154,6 +154,7 @@
     "hwp5-chart-create-3d-bar.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-3d-bar.hwp",
     "hwp5-chart-create-pie-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-pie-3d.hwp",
     "hwp5-chart-create-bar-of-pie.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-bar-of-pie.hwp",
-    "hwp5-chart-create-area-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-area-3d.hwp"
+    "hwp5-chart-create-area-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-area-3d.hwp",
+    "hwp5-chart-create-surface-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-surface-3d.hwp"
   }
 }

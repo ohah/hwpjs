@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "e43ed5e9322e085e6fa23022b11cfd21e0a26d4be503436b5c9ee9a503c8fe3d",
+  "catalogSHA256": "f36daa068d7b9138158fe4d53f14d685ce461a016381688751f8f83f87d00224",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1217,6 +1217,14 @@
       "path": "fixtures/hwp5-chart-create-area-3d.hwp",
       "bytes": 12288,
       "sha256": "d65c5d2a5166eb2d2d80653968a045a4e15275aff24dd44996ddfb316c18b58e"
+    },
+    {
+      "id": "hwp5-chart-create-surface-3d.hwp",
+      "name": "hwp5-chart-create-surface-3d.hwp",
+      "label": "[기능 예제] HWP5 3D 표면형 차트",
+      "path": "fixtures/hwp5-chart-create-surface-3d.hwp",
+      "bytes": 15360,
+      "sha256": "df1ae03c5b50c552796f45692f6cd097f453f7b87163ee6a50ceda2b4dae4b7e"
     }
   ]
 }

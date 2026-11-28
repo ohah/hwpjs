@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-3d-surface-chart",
+  "baseCount": 152,
+  "targetCount": 153,
+  "baseManifestSHA256": "e56aa20a343393b6b0fa85a1e88e7b49b933167785ba0012949b730914dea5da",
+  "basePolicySHA256": "16d348684c5d3a0139f096ec866466305b56091b15771e85ba88c521bdbd0d23",
+  "baseCatalogSHA256": "e43ed5e9322e085e6fa23022b11cfd21e0a26d4be503436b5c9ee9a503c8fe3d",
+  "targetPolicyPath": "tools/pages-demo/hwp5-3d-surface-chart-fixture-policy.json",
+  "targetPolicySHA256": "ea1bdcc1144b1e0a5b2fc6c3ac08b4a0a3af431556e82c84f70e77e817c4b2b1",
+  "targetCatalogSHA256": "f36daa068d7b9138158fe4d53f14d685ce461a016381688751f8f83f87d00224",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-surface-3d.hwp",
+        "name": "hwp5-chart-create-surface-3d.hwp",
+        "label": "[기능 예제] HWP5 3D 표면형 차트",
+        "path": "fixtures/hwp5-chart-create-surface-3d.hwp",
+        "bytes": 15360,
+        "sha256": "df1ae03c5b50c552796f45692f6cd097f453f7b87163ee6a50ceda2b4dae4b7e"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-surface-3d.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "5aa52704df78acc60000005e4756f0a6d9d0bf1bc6b08895862e2ab79e307cb9"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "7cb092f2d2e65a919eb754dc312393a7cc700125f20d37dbce37907f632f33f5"
+  }
+}
