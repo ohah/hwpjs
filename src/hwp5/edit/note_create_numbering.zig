@@ -1,0 +1,88 @@
+//! Couples each stored reference number with its direct body auto-number.
+const std = @import("std");
+const note = @import("../body/note_control.zig");
+const shapes = @import("../body/note_shape_attributes.zig");
+const rules = @import("../body/control_rules.zig");
+const groups_mod = @import("../body/list_groups.zig");
+const Version = @import("../version.zig").Version;
+
+const NumberPair = struct { control: usize, automatic: usize, number: u16 };
+
+/// Called on private section bytes after insertion. Checks the prior stored
+/// sequence while skipping the new reference, then writes both number fields.
+pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, inserted: u32) !u16 {
+    const policies = try @import("note_shape_sources.zig").read(a, raw, version);
+    const policy = policies[if (kind == .footnote) 0 else 1];
+    const shape_kind: shapes.Kind = if (kind == .footnote) .footnote else .endnote;
+    const format = try shapes.decode(policy.flags, shape_kind);
+    if (format.numbering != .continue_previous or format.number_kind_raw != 0 or format.number_superscript == true or
+        format.uninterpreted_flags != 0 or policy.user_char != 0 or policy.prefix != 0 or policy.suffix != ')' or policy.start_number == 0 or policy.extra_nonzero)
+        return error.UnsupportedNoteCreationNumbering;
+
+    var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    var groups = try groups_mod.Groups.build(a, tree);
+    defer groups.deinit(a);
+    var links = try @import("../body/control_links.zig").Links.build(a, tree);
+    defer links.deinit(a);
+    var pairs: std.ArrayList(NumberPair) = .empty;
+    defer pairs.deinit(a);
+    var owners: groups_mod.OwnerCursor = .{ .groups = groups.items };
+    const number_kind: u4 = if (kind == .footnote) 1 else 2;
+    var prior: u32 = policy.start_number;
+    var next: u32 = policy.start_number;
+    var assigned: ?u16 = null;
+    for (tree.nodes, 0..) |node, index| {
+        if (node.record.value != .control_header) continue;
+        const control = node.record.value.control_header;
+        if (control.id == rules.id("nwno")) {
+            const restart = try @import("../body/number_control.zig").Restart.parse(control.properties);
+            if (restart.header.kind() == number_kind) return error.UnsupportedNoteCreationNumbering;
+        }
+        if (note.kind(control.id) != kind) continue;
+        const parent = node.parent orelse return error.UnsupportedNoteCreationNumbering;
+        if (tree.nodes[parent].parent != null) return error.UnsupportedNoteCreationNumbering;
+        if (control.properties.len != 16) return error.UnsupportedNoteCreationNumbering;
+        const stored = (try note.Properties.parse(control.properties, .observed16)).observed.?;
+        if (stored.prefix != 0 or stored.suffix != ')' or stored.number_shape != 0) return error.UnsupportedNoteCreationNumbering;
+        const owned = owners.take(index);
+        if (owned.len != 1 or owned[0].paragraph_count == 0) return error.UnsupportedNoteCreationNumbering;
+        const group = owned[0];
+        var automatic: ?usize = null;
+        var paragraph = group.begin;
+        while (paragraph < group.end) : (paragraph = tree.nodes[paragraph].subtree_end) {
+            const body = tree.nodes[paragraph];
+            if (body.record.value != .header or body.parent != index or body.subtree_end > group.end)
+                return error.UnsupportedNoteCreationNumbering;
+            var child = paragraph + 1;
+            while (child < body.subtree_end) : (child = tree.nodes[child].subtree_end) {
+                const record = tree.nodes[child].record;
+                if (record.value != .control_header or record.value.control_header.id != rules.id("atno")) continue;
+                if (automatic != null) return error.UnsupportedNoteCreationNumbering;
+                const value = try @import("../body/number_control.zig").Auto.parse(record.value.control_header.properties);
+                if (value.extra.len != 0 or value.header.attributes != number_kind or value.header.number != stored.number or
+                    value.symbol != 0 or value.prefix != 0 or value.suffix != ')') return error.UnsupportedNoteCreationNumbering;
+                automatic = record.framing.offset + record.framing.raw.len - record.framing.payload.len + 8;
+            }
+        }
+        const number = std.math.cast(u16, next) orelse return error.NoteNumberExhausted;
+        if (index == inserted) {
+            assigned = number;
+        } else {
+            if (stored.number != prior) return error.UnsupportedNoteCreationNumbering;
+            prior += 1;
+        }
+        try pairs.append(a, .{
+            .control = node.record.framing.offset + node.record.framing.raw.len - node.record.framing.payload.len + 4,
+            .automatic = automatic orelse return error.UnsupportedNoteCreationNumbering,
+            .number = number,
+        });
+        next += 1;
+    }
+    const result = assigned orelse return error.InvalidCreatedNote;
+    for (pairs.items) |pair| {
+        std.mem.writeInt(u32, raw[pair.control..][0..4], pair.number, .little);
+        std.mem.writeInt(u16, raw[pair.automatic..][0..2], pair.number, .little);
+    }
+    return result;
+}

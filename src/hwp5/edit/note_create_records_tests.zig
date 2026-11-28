@@ -108,3 +108,44 @@ test "HWP5 note fragment inserts into the actual section and preserves every unr
     }
     try std.testing.expectError(error.InvalidInlineCaret, writer.write(a, raw, modern, document.sections[0], paragraph, 0, options(), 128, 4_000_000));
 }
+
+test "HWP5 note fragment renumbers the actual stored reference and directly owned auto-number in order" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(bytes);
+    var source = try @import("../text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var document = try @import("../model_projection.zig").fromDecodedSections(a, modern, &.{raw});
+    defer document.deinit(a);
+    for ([_]@import("../body/note_control.zig").Kind{ .footnote, .endnote }, [_]usize{ 0, 3 }, [_]u32{ 28, 12 }) |kind, paragraph, unit| {
+        var opts = options();
+        opts.kind = kind;
+        opts.number = 1;
+        opts.instance_id += 200;
+        var numbered = try @import("note_create_section.zig").writeNumbered(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000);
+        defer numbered.section.deinit(a);
+        const changed = numbered.section;
+        try std.testing.expectEqual(@as(u16, 2), numbered.number);
+        var tree = try @import("source_tree.zig").parse(a, changed.raw, modern, .{});
+        defer tree.deinit(a);
+        var groups = try @import("../body/list_groups.zig").Groups.build(a, tree);
+        defer groups.deinit(a);
+        const report = try @import("../body/note_number_links.zig").inspect(tree, groups.items, .observed16);
+        try std.testing.expectEqual(@as(usize, 5), report.matching_stored_numbers);
+        try std.testing.expectEqual(@as(usize, 5), report.matching_kinds);
+        var iterator = RecordIterator.init(changed.raw, .{});
+        var target: u16 = 1;
+        var other: u16 = 1;
+        while (try iterator.next()) |record| {
+            if (record.tag != 71) continue;
+            const control = try @import("../body/control_header.zig").Header.parse(record.payload);
+            const actual_kind = @import("../body/note_control.zig").kind(control.id) orelse continue;
+            const expected = if (actual_kind == kind) &target else &other;
+            try std.testing.expectEqual(@as(u32, expected.*), std.mem.readInt(u32, record.payload[4..8], .little));
+            expected.* += 1;
+        }
+        try std.testing.expectEqual(@as(u16, 4), target);
+        try std.testing.expectEqual(@as(u16, 3), other);
+    }
+}
