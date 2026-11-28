@@ -34531,7 +34531,7 @@ var init_chart_preview_paint = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-create-profiles.mjs
 function isHwp5ChartCreateProfileVersion(version) {
-	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5;
+	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6;
 }
 function hwp5ChartCreateKind(profile) {
 	switch (profile) {
@@ -34540,6 +34540,7 @@ function hwp5ChartCreateKind(profile) {
 		case HWP5_LINE_CHART_CREATE_PROFILE: return "lineChart";
 		case HWP5_PIE_CHART_CREATE_PROFILE: return "pieChart";
 		case HWP5_DOUGHNUT_CHART_CREATE_PROFILE: return "doughnutChart";
+		case HWP5_AREA_CHART_CREATE_PROFILE: return "areaChart";
 		default: throw Error("UnsupportedChartCreateProfile");
 	}
 }
@@ -34547,18 +34548,20 @@ function supportsHwp5ChartCreateProfile(version, profile) {
 	hwp5ChartCreateKind(profile);
 	if (!isHwp5ChartCreateProfileVersion(version)) return false;
 	if (profile === "spec24-registered-png-presentation-horizontal-bar-v1") return version >= 3;
-	if (profile === "spec24-registered-png-presentation-doughnut-v1") return version === 5;
+	if (profile === "spec24-registered-png-presentation-area-v1") return version === 6;
+	if (profile === "spec24-registered-png-presentation-doughnut-v1") return version >= 5;
 	if (profile === "spec24-registered-png-presentation-pie-v1") return version >= 4;
 	if (profile === "spec24-registered-png-presentation-line-v1") return version !== 1;
 	return true;
 }
-var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE;
+var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE;
 var init_hwp5_chart_create_profiles = __esmMin((() => {
 	HWP5_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-v1";
 	HWP5_LINE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-line-v1";
 	HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-horizontal-bar-v1";
 	HWP5_PIE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-pie-v1";
 	HWP5_DOUGHNUT_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-doughnut-v1";
+	HWP5_AREA_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-area-v1";
 }));
 // ../../js/hwp5-chart-literal-profiles.mjs
 function isHwp5CircularLiteralProfile(profile) {
@@ -34610,6 +34613,10 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	if (preview.schemaVersion !== 1 || preview.scope !== scope || preview.executionAuthority !== false || !Array.isArray(preview.xml_sha256) || preview.xml_sha256.length !== 32 || !preview.xml_sha256.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) fail$2("InvalidChartCreatePreview");
 	const data = validateChartDisplayData(preview.data);
 	if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) fail$2("UnsupportedChartCreatePreviewKind");
+	if (expectedKind === "areaChart") {
+		const settings = data.plot_settings[0];
+		if (settings.grouping?.value !== "standard" || settings.spatial !== null || data.view_3d !== null) fail$2("UnsupportedChartCreatePreviewKind");
+	}
 	if (horizontalBar) {
 		const settings = data.plot_settings[0];
 		if (settings?.direction?.value !== "bar" || settings.grouping?.value !== "clustered") fail$2("UnsupportedChartCreatePreviewDirection");
@@ -40125,12 +40132,13 @@ function checkedHwp5ChartCreateOptions(input) {
 	]);
 	const kind = hwp5ChartCreateKind(p.profile);
 	const circular = kind === "pieChart" || kind === "doughnutChart";
+	const standard = kind === "lineChart" || kind === "areaChart";
 	const values = checkedChartCreateOptions({
 		width: p.width,
 		height: p.height,
 		categories: p.categories,
 		series: p.series,
-		...kind === "lineChart" ? { chart: {
+		...standard ? { chart: {
 			kind,
 			grouping: "standard"
 		} } : {},
@@ -40146,6 +40154,7 @@ function checkedHwp5ChartCreateOptions(input) {
 		checkedHwp5PieValues(values.series[0].values);
 	}
 	if (kind === "lineChart" && values.categories.length < 2) throw Error("InvalidChartLineCategoryCount");
+	if (kind === "areaChart" && values.categories.length < 2) throw Error("InvalidChartAreaCategoryCount");
 	const preview = inlineInsertRecord(p.preview, ["width", "height"]);
 	const width = integer$2(preview.width, 64, 2048), height = integer$2(preview.height, 64, 2048);
 	if (width * height > 4194304) throw Error("ChartCreatePreviewPixelLimit");

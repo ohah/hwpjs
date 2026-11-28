@@ -31,7 +31,15 @@ function raster(width, height) {
   ]);
 }
 
-async function verifyCreate({ profile, values, kind, assertPreview, assertPaint, verifyEdit }) {
+async function verifyCreate({
+  profile,
+  values,
+  series,
+  kind,
+  assertPreview,
+  assertPaint,
+  verifyEdit,
+}) {
   const wasm = await readFile(new URL('../../packages/hwpjs/dist/hwpjs.wasm', import.meta.url));
   assert.match(process.env.HWPJS_TEST_WASM_EXPECTED_SHA256 ?? '', /^[a-f0-9]{64}$/);
   assert.equal(
@@ -40,7 +48,9 @@ async function verifyCreate({ profile, values, kind, assertPreview, assertPaint,
   );
   const initialCanvas = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
   const filled = [],
-    arcs = [];
+    arcs = [],
+    polygons = [];
+  let vertices = 0;
   class ControlledCanvas {
     getContext() {
       return new Proxy(
@@ -49,6 +59,18 @@ async function verifyCreate({ profile, values, kind, assertPreview, assertPaint,
           get(target, key) {
             if (Object.hasOwn(target, key)) return target[key];
             if (key === 'measureText') return (text) => ({ width: text.length * 6 });
+            if (key === 'beginPath')
+              return () => {
+                vertices = 0;
+              };
+            if (key === 'lineTo')
+              return () => {
+                vertices += 1;
+              };
+            if (key === 'fill')
+              return () => {
+                if (vertices >= 2) polygons.push(vertices);
+              };
             if (key === 'arc') return (...bounds) => arcs.push(bounds);
             if (key === 'fillRect') return (...bounds) => filled.push(bounds);
             return () => {};
@@ -97,7 +119,7 @@ async function verifyCreate({ profile, values, kind, assertPreview, assertPaint,
         height: 12000,
         preview: { width: 267, height: 160 },
         categories: ['가', '나', '다'],
-        series: [{ name: '값', values }],
+        series: series ?? [{ name: '값', values }],
       },
     };
     const response = await editor.readResource(
@@ -111,7 +133,7 @@ async function verifyCreate({ profile, values, kind, assertPreview, assertPaint,
     const outcome = await editor.dispatchCommand(core.CREATE_CHART_COMMAND, payload);
     assert.equal(outcome.status, 'committed-with-snapshot');
     assert.equal(state().nativeHistoryRevision, 1);
-    assertPaint({ filled, arcs });
+    assertPaint({ filled, arcs, polygons });
     const edited = await save(true);
     await editor.undo();
     assert.deepEqual(await save(false), input);
@@ -216,5 +238,24 @@ test('public reader dispatch creates a 2D HWP5 doughnut and edits a saved galler
         assert.equal(arcs[i + 1][2], arcs[i][2] / 2);
         assert.equal(arcs[i + 1][5], true);
       }
+    },
+  }));
+
+test('public reader creates and reopens an HWP5 area chart with two series', () =>
+  verifyCreate({
+    profile: 'spec24-registered-png-presentation-area-v1',
+    kind: 'areaChart',
+    series: [
+      { name: '분기 A', values: [4, -3, 6] },
+      { name: '분기 B', values: [1, 2, 3] },
+    ],
+    assertPreview(preview) {
+      assert.equal(preview.plot_settings[0].grouping.value, 'standard');
+      assert.equal(preview.axes.length, 2);
+      assert.equal(preview.plots[0].series_nodes.length, 2);
+    },
+    assertPaint({ arcs, polygons }) {
+      assert.equal(arcs.length, 0);
+      assert.equal(polygons.length, 6);
     },
   }));
