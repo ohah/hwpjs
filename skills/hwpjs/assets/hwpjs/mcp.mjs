@@ -43286,12 +43286,13 @@ function checkedNoteInsertOptions(input) {
 		"resources",
 		"format",
 		"body"
-	], ["initial_policies"]);
+	], ["initial_policies", "body_paragraphs"]);
 	const resources = inlineInsertRecord(p.resources, [
 		"paragraph",
 		"character",
 		"style"
 	]);
+	if (Object.hasOwn(p, "body_paragraphs") && typeof p.body_paragraphs !== "boolean") throw Error("InvalidNoteCreateBodyParagraphMode");
 	return {
 		resources: {
 			paragraph: uint$36(resources.paragraph),
@@ -43300,6 +43301,7 @@ function checkedNoteInsertOptions(input) {
 		},
 		format: format(p.format),
 		body: text$1(p.body, 1048576),
+		...p.body_paragraphs ? { body_paragraphs: true } : {},
 		initial_policies: policies(p.initial_policies === void 0 ? [] : p.initial_policies)
 	};
 }
@@ -43310,7 +43312,7 @@ function checkedNoteInsertRequest(input) {
 		"resources",
 		"format",
 		"body"
-	], ["initial_policies"]);
+	], ["initial_policies", "body_paragraphs"]);
 	if (!["foot", "end"].includes(p.kind)) throw Error("InvalidNoteCreateKind");
 	const target = checkedInlineObjectTarget(p.target);
 	if (!target.owner) throw Error("InvalidNoteCreateOwner");
@@ -43321,6 +43323,7 @@ function checkedNoteInsertRequest(input) {
 			resources: p.resources,
 			format: p.format,
 			body: p.body,
+			...Object.hasOwn(p, "body_paragraphs") ? { body_paragraphs: p.body_paragraphs } : {},
 			initial_policies: p.initial_policies === void 0 ? [] : p.initial_policies
 		})
 	};
@@ -43390,7 +43393,7 @@ function createHwpxNoteCreateApi({ wasm, memory, check }) {
 				"resources",
 				"format",
 				"body"
-			], ["initial_policies"]),
+			], ["initial_policies", "body_paragraphs"]),
 			kind
 		});
 	};
