@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-3d-bar-chart",
+  "baseCount": 148,
+  "targetCount": 149,
+  "baseManifestSHA256": "970ff78b03e4c6fc02a0005a8c228a582eb88fd1c42491b53d441d1234a05c95",
+  "basePolicySHA256": "66bb8181ef95bc0d1723f2b82b22dfffdc803dc2e3fc21b1e6cd12288d6b6a59",
+  "baseCatalogSHA256": "176c8438a1967f5645acd4c2496e0c35eb7e2941cdff586c90a565b8d21f1a2d",
+  "targetPolicyPath": "tools/pages-demo/hwp5-3d-bar-chart-fixture-policy.json",
+  "targetPolicySHA256": "00e44d7551db4749f853e4c564da0fe2702a8aa8347f7db9e528f940e1ffd3fc",
+  "targetCatalogSHA256": "d23d1deee96bf2c1f897f84e3f2ded498766ad030192016793a28fcbc5c316c3",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-3d-bar.hwp",
+        "name": "hwp5-chart-create-3d-bar.hwp",
+        "label": "[기능 예제] HWP5 3D 가로 막대 차트",
+        "path": "fixtures/hwp5-chart-create-3d-bar.hwp",
+        "bytes": 11776,
+        "sha256": "271e14503df8a193d4fa292df5077ed940eb6b6a027e60728de8e99cd4258eab"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-3d-bar.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "0160f149d112259e58f87fd277369460216697e6659e2f65b8853ebf585277ff"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "a02a81fdc72085df226aaa22bb08a15b8b73fb402f19e50212fb9a2fcad4456b"
+  }
+}

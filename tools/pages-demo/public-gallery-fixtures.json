@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "176c8438a1967f5645acd4c2496e0c35eb7e2941cdff586c90a565b8d21f1a2d",
+  "catalogSHA256": "d23d1deee96bf2c1f897f84e3f2ded498766ad030192016793a28fcbc5c316c3",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1185,6 +1185,14 @@
       "path": "fixtures/hwp5-chart-create-radar.hwp",
       "bytes": 13824,
       "sha256": "bfc5c5a896570a6c052ca49ec2d38d3fd685a0b431006963d36e6c8b5704e791"
+    },
+    {
+      "id": "hwp5-chart-create-3d-bar.hwp",
+      "name": "hwp5-chart-create-3d-bar.hwp",
+      "label": "[기능 예제] HWP5 3D 가로 막대 차트",
+      "path": "fixtures/hwp5-chart-create-3d-bar.hwp",
+      "bytes": 11776,
+      "sha256": "271e14503df8a193d4fa292df5077ed940eb6b6a027e60728de8e99cd4258eab"
     }
   ]
 }
