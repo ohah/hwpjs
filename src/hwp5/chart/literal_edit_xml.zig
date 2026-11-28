@@ -72,6 +72,10 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
                 .col => .spec24_stacked_column_literals_v1,
                 .bar => .spec24_stacked_bar_literals_v1,
             };
+            if (kind == .barChart and grouping.value == .percentStacked) break :blk switch (axis) {
+                .col => .spec24_percent_stacked_column_literals_v1,
+                .bar => .spec24_percent_stacked_bar_literals_v1,
+            };
             if (grouping.value != .clustered) return error.UnsupportedChartLiteralEditProfile;
             break :blk switch (axis) {
                 .col => if (kind == .bar3DChart) .spec24_clustered_column_3d_literals_v1 else .spec24_clustered_column_literals_v1,

@@ -135,7 +135,7 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     try std.testing.expectEqualSlices(u8, png, p[40..]);
 }
 test "H5 pie chart explicit profile preserves three earlier profiles and canonical axis-free XML" {
-    try std.testing.expectEqual(@as(u32, 18), profile.version);
+    try std.testing.expectEqual(@as(u32, 19), profile.version);
     try std.testing.expectEqual(pie, try profile.decode("spec24-registered-png-presentation-pie-v1"));
     const earlier = [_]profile.Profile{ bar, .spec24_registered_png_presentation_line_v1, .spec24_registered_png_presentation_horizontal_bar_v1 };
     const mappings = [_]?@import("../../hwpx/chart_create_profile.zig").Profile{ null, .{ .kind = .lineChart, .grouping = .standard }, .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered } };

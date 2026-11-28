@@ -93,12 +93,12 @@ const Fixture = struct {
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
     const typed = profile.chartProfile(kind).?;
-    if (typed.kind == .barChart and typed.grouping == .stacked) {
+    if (typed.kind == .barChart and (typed.grouping == .stacked or typed.grouping == .percentStacked)) {
         const vertical = typed.bar_direction == .col;
         for ([_][]const u8{
             "<c:barChart>",
             if (vertical) "<c:barDir val=\"col\"/>" else "<c:barDir val=\"bar\"/>",
-            "<c:grouping val=\"stacked\"/>",
+            if (typed.grouping == .stacked) "<c:grouping val=\"stacked\"/>" else "<c:grouping val=\"percentStacked\"/>",
             "<c:gapWidth val=\"150\"/>",
             "<c:overlap val=\"100\"/>",
             if (vertical) "<c:axPos val=\"b\"/>" else "<c:axPos val=\"l\"/>",
@@ -232,7 +232,8 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     defer display.deinit(a);
     try std.testing.expectEqual(@as(usize, 1), display.values.plots.plots.len);
     try std.testing.expectEqual(profile.chartProfile(kind).?.kind, display.values.plots.plots[0].kind);
-    if (profile.chartProfile(kind).?.grouping == .stacked) {
+    const grouping = profile.chartProfile(kind).?.grouping;
+    if (grouping == .stacked or grouping == .percentStacked) {
         const vertical = profile.chartProfile(kind).?.bar_direction == .col;
         const Position = @import("../../hwpx/chart_axis_values.zig").Position;
         try std.testing.expectEqual(if (vertical) Position.b else Position.l, display.values.axes.items[0].position.?.value.?);
@@ -442,7 +443,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 18), profile.version);
+    try std.testing.expectEqual(@as(u32, 19), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -666,5 +667,34 @@ test "H5 line chart probe creates signed stacked columns and bars with exact sav
                 .series = &.{ row, row },
             }, kind));
         }
+    }
+}
+
+test "H5 line chart probe saves percent stacked columns and bars with original values" {
+    const signed: ChartData = .{
+        .categories = &.{ "Mixed", "Blank stack", "Large" },
+        .series = &.{
+            .{ .name = "First", .values = &.{ "2", "-0", "1e308" } },
+            .{ .name = "Second", .values = &.{ "-3", "0", "1e308" } },
+        },
+    };
+    const zeros: ChartData = .{
+        .categories = &.{"A"},
+        .series = &.{ .{ .name = "First", .values = &.{"-0"} }, .{ .name = "Second", .values = &.{"0"} } },
+    };
+    for ([_]profile.Profile{
+        .spec24_registered_png_presentation_percent_stacked_column_v1,
+        .spec24_registered_png_presentation_percent_stacked_bar_v1,
+    }, [_][]const u8{
+        "spec24-registered-png-presentation-percent-stacked-column-v1",
+        "spec24-registered-png-presentation-percent-stacked-bar-v1",
+    }) |kind, name| {
+        try std.testing.expectEqual(kind, try profile.decode(name));
+        try checkRoundTripWithData(kind, signed);
+        try checkRoundTripWithData(kind, zeros);
+        try std.testing.expectError(error.InvalidChartNumericValue, profile.validate(.{
+            .categories = &.{"A"},
+            .series = &.{.{ .name = "Nonfinite", .values = &.{"1e309"} }},
+        }, kind));
     }
 }
