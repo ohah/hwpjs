@@ -80,7 +80,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 15 ||
     version === 16 ||
     version === 17 ||
-    version === 18
+    version === 18 ||
+    version === 19
   );
 }
 
@@ -112,7 +113,20 @@ export const HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE =
 export const HWP5_STACKED_BAR_CHART_CREATE_PROFILE =
   'spec24-registered-png-presentation-stacked-bar-v1';
 
+export const HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-percent-stacked-column-v1';
+export const HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-percent-stacked-bar-v1';
+
 const stackedBarProfiles = new Map([
+  [
+    HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE,
+    Object.freeze({ kind: 'barChart', bar_direction: 'col', grouping: 'percentStacked' }),
+  ],
+  [
+    HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE,
+    Object.freeze({ kind: 'barChart', bar_direction: 'bar', grouping: 'percentStacked' }),
+  ],
   [
     HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE,
     Object.freeze({ kind: 'barChart', bar_direction: 'col', grouping: 'stacked' }),
@@ -189,7 +203,8 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   const kind = hwp5ChartCreateKind(profile);
   if (!isHwp5ChartCreateProfileVersion(version)) return false;
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
-  if (hwp5ChartCreateStackedBarProfile(profile)) return version >= 18;
+  const stacked = hwp5ChartCreateStackedBarProfile(profile);
+  if (stacked) return version >= (stacked.grouping === 'percentStacked' ? 19 : 18);
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
   if (profile === HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE) return version >= 17;

@@ -2,6 +2,8 @@
 export type Hwp5ChartCreateProfile =
   | 'spec24-registered-png-presentation-v1'
   | 'spec24-registered-png-presentation-line-v1'
+  | 'spec24-registered-png-presentation-percent-stacked-column-v1'
+  | 'spec24-registered-png-presentation-percent-stacked-bar-v1'
   | 'spec24-registered-png-presentation-stacked-column-v1'
   | 'spec24-registered-png-presentation-stacked-bar-v1'
   | 'spec24-registered-png-presentation-surface-wireframe-v1'

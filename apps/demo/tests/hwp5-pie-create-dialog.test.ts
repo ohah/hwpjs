@@ -476,16 +476,23 @@ test('H5 surface styles use a capability-gated two-by-two data grid', () => {
 });
 
 test('H5 stacked bars gate both directions and collect two signed series', () => {
-  const profiles = ['stacked-column', 'stacked-bar'].map(
-    (variant) => `spec24-registered-png-presentation-${variant}-v1`,
-  );
+  const profiles = [
+    'stacked-column',
+    'stacked-bar',
+    'percent-stacked-column',
+    'percent-stacked-bar',
+  ].map((variant) => `spec24-registered-png-presentation-${variant}-v1`);
   const choices = (f: ReturnType<typeof dialog>) =>
     f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
   const old = dialog(17);
   for (const profile of profiles) assert(!choices(old).includes(profile));
   old.view.destroy();
+  const previous = dialog(18);
+  for (const profile of profiles)
+    assert.equal(choices(previous).includes(profile), !profile.includes('percent-stacked'));
+  previous.view.destroy();
   for (const profile of profiles) {
-    const f = dialog(18);
+    const f = dialog(19);
     assert(choices(f).includes(profile));
     f.select('HWP5 차트 생성 방식', profile);
     fire(f.button('계열 열 추가'), 'click');
