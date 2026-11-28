@@ -4,8 +4,9 @@ const model = @import("../../model/document.zig");
 const note = @import("../body/note_control.zig");
 const Version = @import("../version.zig").Version;
 const writer = @import("inline_create_section.zig");
+const numbering = @import("note_create_numbering.zig");
 
-pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, character_count: usize, limit: usize) !writer.Result {
+pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, character_count: usize, limit: usize, following: ?*const [2]@import("note_shape_sources.zig").Source, scope: numbering.Scope) !writer.Result {
     if (version.raw != 0x05010001) return error.UnsupportedNoteDeletionProfile;
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const owner = try current.paragraphs[index].originalNode();
@@ -17,6 +18,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     for (links.items) |link| {
         if (link.paragraph_node != owner or link.start_unit != unit or link.code != 17 or link.identity != .exact) continue;
         const kind = note.kind(link.id) orelse continue;
+        try numbering.requireIndependentBoundary(kind, following);
         const end = tree.nodes[link.control_node].subtree_end;
         for (tree.nodes[link.control_node + 1 .. end]) |child| {
             switch (child.record.value) {
@@ -30,7 +32,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
         }
         const copy = try a.dupe(u8, raw);
         defer a.free(copy);
-        _ = try @import("note_create_numbering.zig").remove(a, copy, version, kind, @intCast(link.control_node));
+        _ = try numbering.remove(a, copy, version, kind, @intCast(link.control_node), scope);
         var result = try writer.removeNote(a, copy, version, current, index, unit, character_count, limit);
         errdefer result.deinit(a);
         if (result.control_node != link.control_node) return error.SourceBindingMismatch;

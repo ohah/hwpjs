@@ -32,17 +32,19 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     return error.InvalidCreatedNote;
 }
 
+const numbering = @import("note_create_numbering.zig");
+
 pub const Numbered = struct {
     section: inline_section.Result,
     number: u16,
 };
 
 /// Single-section continuous numbering. The caller must prove document scope.
-pub fn writeNumbered(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, paragraph: usize, unit: u32, options: records.Options, character_count: usize, limit: usize) !Numbered {
+pub fn writeNumbered(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, paragraph: usize, unit: u32, options: records.Options, character_count: usize, limit: usize, scope: numbering.Scope) !Numbered {
     var provisional = options;
     provisional.number = 1;
     var result = try write(a, raw, version, current, paragraph, unit, provisional, character_count, limit);
     errdefer result.deinit(a);
-    const number = try @import("note_create_numbering.zig").renumber(a, result.raw, version, options.kind, result.control_node);
+    const number = try numbering.renumber(a, result.raw, version, options.kind, result.control_node, scope);
     return .{ .section = result, .number = number };
 }

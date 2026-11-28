@@ -123,7 +123,7 @@ test "HWP5 note fragment renumbers the actual stored reference and directly owne
         opts.kind = kind;
         opts.number = 1;
         opts.instance_id += 200;
-        var numbered = try @import("note_create_section.zig").writeNumbered(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000);
+        var numbered = try @import("note_create_section.zig").writeNumbered(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000, .single_section);
         defer numbered.section.deinit(a);
         const changed = numbered.section;
         try std.testing.expectEqual(@as(u16, 2), numbered.number);
@@ -222,9 +222,9 @@ test "HWP5 note fragment deletes the selected actual reference and body and renu
     defer document.deinit(a);
     const section = document.sections[0];
     const writer = @import("note_delete_section.zig");
-    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000));
+    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000, null, .single_section));
     for ([_]usize{ 0, 3 }, [_]u32{ 20, 4 }, [_]usize{ 12, 30 }) |paragraph, unit, expected_node| {
-        var changed = try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000);
+        var changed = try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000, null, .single_section);
         defer changed.deinit(a);
         try std.testing.expectEqual(expected_node, changed.control_node);
         for (expected_node..expected_node + 7) |node| try std.testing.expectEqual(null, changed.map.nodes[node]);
@@ -282,5 +282,125 @@ test "HWP5 note fragment managed deletion saves reopens and restores exact undo 
         const redone = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
         defer a.free(redone);
         try std.testing.expectEqualSlices(u8, saved, redone);
+    }
+}
+
+fn restartingSections(input: []const u8, second_restarts: bool) ![]u8 {
+    var source = try @import("../text_source.zig").Source.open(a, input);
+    defer source.deinit();
+    const info = try source.decodeDocInfo(a, 4_000_000);
+    defer a.free(info);
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    const first = try a.dupe(u8, raw);
+    defer a.free(first);
+    var it = RecordIterator.init(first, .{});
+    var count: usize = 0;
+    while (try it.next()) |record| {
+        if (record.tag != 74) continue;
+        const at = record.offset + record.raw.len - record.payload.len;
+        const attrs = std.mem.readInt(u32, first[at..][0..4], .little);
+        std.mem.writeInt(u32, first[at..][0..4], attrs | (1 << 10), .little);
+        count += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 2), count);
+    try std.testing.expectEqual(@as(u32, 16), std.mem.readInt(u32, info[0..4], .little) & 1023);
+    std.mem.writeInt(u16, info[4..6], 2, .little);
+    const deflate = @import("../../compression/raw_deflate.zig").encodeStored;
+    const encoded_info = try deflate(a, info, 4_000_000);
+    defer a.free(encoded_info);
+    const encoded_first = try deflate(a, first, 4_000_000);
+    defer a.free(encoded_first);
+    const encoded_second = try deflate(a, if (second_restarts) first else raw, 4_000_000);
+    defer a.free(encoded_second);
+    const writer = @import("../../cfb/writer.zig");
+    const old = try source.file.toNodes(a);
+    defer a.free(old);
+    const nodes = try a.alloc(writer.Node, old.len + 1);
+    defer a.free(nodes);
+    @memcpy(nodes[0..old.len], old);
+    const doc = try source.file.nodeIndex((try source.file.findExact("/DocInfo")).?);
+    const body = try source.file.nodeIndex((try source.file.findExact("/BodyText")).?);
+    const section = try source.file.nodeIndex((try source.file.findExact("/BodyText/Section0")).?);
+    nodes[doc].content = encoded_info;
+    nodes[section].content = encoded_first;
+    nodes[old.len] = .{ .name = "Section1", .parent = @intCast(body), .content = encoded_second };
+    return writer.write(a, nodes, .{});
+}
+
+test "HWP5 note fragment manages independent numbering in actual two-section CFB" {
+    const fixture = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(fixture);
+    const Edit = @import("style_preservation.zig");
+    const History = @import("editor_history.zig").History;
+    for ([_]bool{ false, true }) |second_restarts| {
+        const input = try restartingSections(fixture, second_restarts);
+        defer a.free(input);
+        const session = try Edit.Session.open(a, input);
+        defer session.close();
+        var history = try History.initV2(a, session, .{});
+        defer history.deinit();
+        for (0..2) |section| {
+            const source = try session.currentSourceParagraphReference(section, 0);
+            const remove: Edit.Command = .{ .delete_note = .{ .section = section, .anchor = .{ .host = source.source.host, .unit = 20 } } };
+            if (!second_restarts) {
+                if (section == 0)
+                    try std.testing.expectError(error.UnsupportedCrossSectionNoteNumbering, history.apply(session, remove))
+                else
+                    try std.testing.expectError(error.UnsupportedNoteCreationNumbering, history.apply(session, remove));
+                const unchanged = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+                defer a.free(unchanged);
+                try std.testing.expectEqualSlices(u8, input, unchanged);
+                continue;
+            }
+
+            try std.testing.expect(try history.apply(session, remove));
+            const saved = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+            defer a.free(saved);
+            const reopened = try Edit.Session.open(a, saved);
+            defer reopened.close();
+            const notes = try reopened.noteSources(a, section);
+            defer a.free(notes);
+            try std.testing.expectEqual(@as(usize, 3), notes.len);
+            try std.testing.expectEqual(@as(u32, 1), notes[0].number);
+            const untouched = try reopened.noteSources(a, 1 - section);
+            defer a.free(untouched);
+            try std.testing.expectEqual(@as(usize, 4), untouched.len);
+            try std.testing.expectEqual(@as(u32, 2), untouched[1].number);
+            const path = if (section == 0) "/BodyText/Section1" else "/BodyText/Section0";
+            const File = @import("../../cfb/reader.zig").File;
+            var old = try File.open(a, input, .{});
+            defer old.deinit();
+            var new = try File.open(a, saved, .{});
+            defer new.deinit();
+            try std.testing.expectEqualSlices(u8, try old.readStream(a, path), try new.readStream(a, path));
+            try std.testing.expect(try history.undo(session));
+            const undone = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+            defer a.free(undone);
+            try std.testing.expectEqualSlices(u8, input, undone);
+            const target = try session.currentSourceParagraphReference(section, 0);
+            const create: Edit.Command = .{ .insert_note = .{
+                .section = section,
+                .anchor = .{ .host = target.source.host, .unit = 20 },
+                .kind = .footnote,
+                .body = "구역별 각주",
+                .paragraph_shape = 0,
+                .character_shape = 0,
+                .style = 0,
+            } };
+            try std.testing.expect(try history.apply(session, create));
+            const added = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+            defer a.free(added);
+            const added_session = try Edit.Session.open(a, added);
+            defer added_session.close();
+            const added_notes = try added_session.noteSources(a, section);
+            defer a.free(added_notes);
+            try std.testing.expectEqual(@as(usize, 5), added_notes.len);
+            for (added_notes[0..3], 1..) |note, number| try std.testing.expectEqual(number, note.number);
+            var added_file = try File.open(a, added, .{});
+            defer added_file.deinit();
+            try std.testing.expectEqualSlices(u8, try old.readStream(a, path), try added_file.readStream(a, path));
+            try std.testing.expect(try history.undo(session));
+        }
     }
 }

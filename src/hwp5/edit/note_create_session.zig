@@ -34,13 +34,21 @@ pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *con
 fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, req: DeleteRequest, edit: Edit, resources: records.Resources, limits: records.Limits) !shared.Prepared {
     if (req.section >= document.sections.len) return error.InvalidSection;
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
-    if (decoded.len != 1 or version.raw != 0x05010001)
+    if (version.raw != 0x05010001)
         return if (edit == .insert) error.UnsupportedNoteCreationProfile else error.UnsupportedNoteDeletionProfile;
     if (edit == .insert) {
         const v = edit.insert;
         if (v.paragraph_shape >= resources.paragraphs.para_shapes or v.character_shape >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
             return error.InvalidNoteResources;
     }
+    const scope: @import("note_create_numbering.zig").Scope =
+        if (decoded.len == 1) .single_section else .independent_section;
+    const after = if (req.section + 1 < decoded.len)
+        try @import("note_shape_sources.zig").read(a, decoded[req.section + 1], version)
+    else
+        null;
+    const next_policies = if (after) |*policies| policies else null;
+    if (edit == .insert) try @import("note_create_numbering.zig").requireIndependentBoundary(edit.insert.kind, next_policies);
     const current = document.sections[req.section];
     const raw = decoded[req.section];
     const selected = try anchor.resolve(a, &current, req.anchor);
@@ -78,8 +86,8 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             .paragraph_shape = create.paragraph_shape,
             .character_shape = create.character_shape,
             .style = create.style,
-        }, char_count, limits.max_bytes)).section,
-        .remove => try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes),
+        }, char_count, limits.max_bytes, scope)).section,
+        .remove => try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, next_policies, scope),
     };
     defer changed.deinit(a);
     var result = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{changed.raw});

@@ -6,25 +6,35 @@ const rules = @import("../body/control_rules.zig");
 const groups_mod = @import("../body/list_groups.zig");
 const Version = @import("../version.zig").Version;
 
+pub const Scope = enum { single_section, independent_section };
+
+fn sectionRestarts(policy: @import("note_shape_sources.zig").Source) bool {
+    return shapes.numberingRaw(policy.flags) == 1;
+}
+
 const NumberPair = struct { control: usize, automatic: usize, number: u16 };
 
 /// Called on private section bytes after insertion. Checks the prior stored
 /// sequence while skipping the new reference, then writes both number fields.
-pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, inserted: u32) !u16 {
-    return rewrite(a, raw, version, kind, .{ .insert = inserted });
+pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, inserted: u32, scope: Scope) !u16 {
+    return rewrite(a, raw, version, kind, .{ .insert = inserted }, scope);
 }
 
-pub fn remove(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, removed: u32) !u16 {
-    return rewrite(a, raw, version, kind, .{ .remove = removed });
+pub fn remove(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, removed: u32, scope: Scope) !u16 {
+    return rewrite(a, raw, version, kind, .{ .remove = removed }, scope);
 }
 
 const Edit = union(enum) { insert: u32, remove: u32 };
-fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, edit: Edit) !u16 {
+fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, edit: Edit, scope: Scope) !u16 {
     const policies = try @import("note_shape_sources.zig").read(a, raw, version);
     const policy = policies[if (kind == .footnote) 0 else 1];
     const shape_kind: shapes.Kind = if (kind == .footnote) .footnote else .endnote;
     const format = try shapes.decode(policy.flags, shape_kind);
-    if (format.numbering != .continue_previous or format.number_kind_raw != 0 or format.number_superscript == true or
+    const numbering_supported = switch (scope) {
+        .single_section => format.numbering == .continue_previous or format.numbering == .restart_section,
+        .independent_section => format.numbering == .restart_section,
+    };
+    if (!numbering_supported or format.number_kind_raw != 0 or format.number_superscript == true or
         format.uninterpreted_flags != 0 or policy.user_char != 0 or policy.prefix != 0 or policy.suffix != ')' or policy.start_number == 0 or policy.extra_nonzero)
         return error.UnsupportedNoteCreationNumbering;
 
@@ -98,4 +108,13 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
         std.mem.writeInt(u16, raw[pair.automatic..][0..2], pair.number, .little);
     }
     return result;
+}
+
+/// A following section must restart this kind to isolate continued numbering.
+pub fn requireIndependentBoundary(kind: note.Kind, following: ?*const [2]@import("note_shape_sources.zig").Source) !void {
+    if (following) |policies| {
+        const index: usize = if (kind == .footnote) 0 else 1;
+        if (!sectionRestarts(policies[index]))
+            return error.UnsupportedCrossSectionNoteNumbering;
+    }
 }
