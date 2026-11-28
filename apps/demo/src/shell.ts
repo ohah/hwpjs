@@ -151,6 +151,8 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
     '표',
     [
       'insert-table',
+      'table-cell-block',
+      'table-cell-block-extend',
       'table-cell-merge',
       'table-cell-split',
       'table-cell-width-equal',

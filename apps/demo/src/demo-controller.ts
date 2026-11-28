@@ -810,9 +810,8 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'table-cell-block' || action.command === 'table-cell-block-extend') {
-      if (
-        host?.requestCellBlock?.(action.command === 'table-cell-block-extend', fromContext) !== true
-      )
+      // Both menu routes restore input focus through the same live cell check.
+      if (host?.requestCellBlock?.(action.command === 'table-cell-block-extend', true) !== true)
         note('표에서 선택할 수 있는 셀에 커서를 놓으세요.');
       return;
     }
