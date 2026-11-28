@@ -14,7 +14,22 @@ interface ContextMenuRegistry {
   keepsCellBlockFocus?(): boolean;
 }
 
-export function isContextMenuKey(event: KeyboardEvent): boolean;
+export function isContextMenuKey(
+  event: Pick<KeyboardEvent, 'key'> &
+    Partial<
+      Pick<
+        KeyboardEvent,
+        | 'defaultPrevented'
+        | 'isComposing'
+        | 'keyCode'
+        | 'repeat'
+        | 'altKey'
+        | 'ctrlKey'
+        | 'metaKey'
+        | 'shiftKey'
+      >
+    >,
+): boolean;
 
 export function createDocumentContextMenu(options: {
   registry: ContextMenuRegistry;
