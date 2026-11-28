@@ -81,7 +81,6 @@ export function chartBar3DPrimitives(display, plotNode) {
       ]);
     }
   }
-  if (!faces.length) return unavailable('EmptyChart3DGeometry');
   faces.sort((a, b) => b.depth - a.depth);
   const { bars: _geometryBars, ...metadata } = layout;
   return {

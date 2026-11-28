@@ -1,5 +1,5 @@
 export function validChartBar3D(value) {
-  if (!value || !Array.isArray(value.faces) || !value.faces.length) return false;
+  if (!value || !Array.isArray(value.faces)) return false;
   for (const face of value.faces) {
     if (
       !face ||

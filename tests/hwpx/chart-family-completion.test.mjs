@@ -644,3 +644,19 @@ test('filled radar paints thirteen vertices at equal horizontal and vertical sca
   const oversized = { points: Array(16385).fill({ x: 0.5, y: 0.5 }) };
   assert.equal(validChartFamily({ ...geometry, polygons: [oversized] }), false);
 });
+
+test('3D box charts with only zeros paint successfully in both directions', () => {
+  for (const direction of ['col', 'bar']) {
+    const data = model('bar3DChart', [[0, 0, 0]]);
+    const settings = data.plot_settings[0];
+    settings.direction = { node: 5, value: direction };
+    settings.grouping = { node: 3, value: 'clustered' };
+    settings.spatial = { gap_depth: { node: 6, value: 150 }, shape: { node: 7, value: 'box' } };
+    camera(data);
+    const primitives = ready(data);
+    assert.equal(primitives.direction, direction);
+    assert.deepEqual(primitives.bar_3d.faces, []);
+    assert.equal(primitives.categories.length, 3);
+    paint(primitives);
+  }
+});
