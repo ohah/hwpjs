@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "e5f242c835a972962539d59fa3f207fce369fba4c28c9c0ed027ed2b146da804",
+  "policySHA256": "ae62d170997f5bde356a117ad84ad021884969e8ae0ade7ce3a0c61147947c48",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -146,6 +146,8 @@
     "hwp5-chart-create-doughnut.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-doughnut.hwp",
     "hwp5-chart-create-area.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-area.hwp",
     "hwp5-chart-create-scatter.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-scatter.hwp",
-    "hwp5-chart-create-bubble.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-bubble.hwp"
+    "hwp5-chart-create-bubble.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-bubble.hwp",
+    "hwp5-chart-create-stock-hlc.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-stock-hlc.hwp",
+    "hwp5-chart-create-stock-ohlc.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-stock-ohlc.hwp"
   }
 }

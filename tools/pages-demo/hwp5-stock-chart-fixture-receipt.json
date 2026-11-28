@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-stock-chart",
+  "baseCount": 144,
+  "targetCount": 146,
+  "baseManifestSHA256": "0ab7b3c2398094c3f9b02f6216d3b4b40617d6e498529d70d83164968e69f79c",
+  "basePolicySHA256": "e5f242c835a972962539d59fa3f207fce369fba4c28c9c0ed027ed2b146da804",
+  "baseCatalogSHA256": "1488d86f422c807463c787f73bb1736af21d1b558fca3d70b8de739e0f6de94f",
+  "targetPolicyPath": "tools/pages-demo/hwp5-stock-chart-fixture-policy.json",
+  "targetPolicySHA256": "ae62d170997f5bde356a117ad84ad021884969e8ae0ade7ce3a0c61147947c48",
+  "targetCatalogSHA256": "0963ab359f65ae1166ee4e94945f9bb5799e6ddb114bb7287b5bb1663232245e",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-stock-hlc.hwp",
+        "name": "hwp5-chart-create-stock-hlc.hwp",
+        "label": "[기능 예제] HWP5 주식형 (고가·저가·종가)",
+        "path": "fixtures/hwp5-chart-create-stock-hlc.hwp",
+        "bytes": 19968,
+        "sha256": "56bf4c4520543d27bebed57a5f95c495eff7191b5d31e292228371e77ab45d6c"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-stock-hlc.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "2f81336ae19e196afa9b8a9ed7702d8596c4e80693e3700fa03dc4fc35641ddb"
+    },
+    {
+      "row": {
+        "id": "hwp5-chart-create-stock-ohlc.hwp",
+        "name": "hwp5-chart-create-stock-ohlc.hwp",
+        "label": "[기능 예제] HWP5 주식형 (시가·고가·저가·종가)",
+        "path": "fixtures/hwp5-chart-create-stock-ohlc.hwp",
+        "bytes": 23040,
+        "sha256": "09552aea6c65a00acd4afdc45b58e33f769adbcdd0df54c82fd7f5e0f3cb24df"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-stock-ohlc.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "2f81336ae19e196afa9b8a9ed7702d8596c4e80693e3700fa03dc4fc35641ddb"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "2c9bdf3f261e3a77e48c8c145bb67292782cc7d24b3a980fca7347579f7d86a3"
+  }
+}
