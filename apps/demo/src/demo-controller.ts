@@ -944,12 +944,10 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'edit-chart-data') {
-      const selected = host?.getSelectedObject?.();
-      chartData.open(
-        selected?.target.kind === 'hwp5-chart'
-          ? { section: selected.target.section, controlNode: selected.target.controlNode }
-          : undefined,
-      );
+      const target = host?.getSelectedObject?.()?.target;
+      if (target?.kind === 'chart' || target?.kind === 'hwp5-chart') chartData.open(target);
+      else if (!fromContext) chartData.open();
+      else note('선택한 차트가 바뀌었습니다. 다시 선택하세요.');
       return;
     }
     if (action.command === 'edit-equation') {
