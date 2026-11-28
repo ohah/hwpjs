@@ -134,6 +134,7 @@ test "H5 chart literal edit pending source and reopened source write read and ex
     const req = try request(f.session, p.value);
     try std.testing.expect(try history.applyBatch(f.session, &.{.{ .edit_chart_literals = req }}));
     try changed(f.session, "99");
+    try std.testing.expectError(error.LayoutReflowRequired, f.session.save(a, .{}));
     const after = try saved(f.session);
     defer a.free(after);
     var tmp = std.testing.tmpDir(.{});
@@ -151,6 +152,9 @@ test "H5 chart literal edit pending source and reopened source write read and ex
     defer p2.deinit();
     try fresh.apply(.{ .edit_chart_literals = try request(fresh, p2.value) });
     try changed(fresh, "100");
+    const ordinary = try fresh.save(a, .{});
+    defer a.free(ordinary.bytes);
+    try std.testing.expect(!ordinary.layout_requires_reflow);
     try std.testing.expect(try history.undo(f.session));
     try std.testing.expect(!try history.undo(f.session));
     const undo = try saved(f.session);

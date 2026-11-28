@@ -42,7 +42,7 @@ pub fn patch(a: std.mem.Allocator, raw: []const u8, version: @import("../version
         const node = tree.nodes[found];
         const p = try @import("../body/ole.zig").Properties.parseKnown(node.record.framing.payload);
         if (p.layout != .spec24 or p.attributes != 1 or p.extra.len != 0 or p.bin_data_id != target.owner.ordinal or p.extent_x != target.owner.extent_x or p.extent_y != target.owner.extent_y) return error.SourceBindingMismatch;
-        const offset = node.record.framing.offset + node.record.framing.raw.len - node.record.framing.payload.len + 10;
+        const offset = node.record.framing.offset + node.record.framing.raw.len - node.record.framing.payload.len + @import("../body/ole.zig").spec24_bin_data_offset;
         if (offset > bytes.len or bytes.len - offset < 2) return error.SourceBindingMismatch;
         std.mem.writeInt(u16, bytes[offset..][0..2], ordinal, .little);
     }

@@ -87,7 +87,7 @@ pub fn prepare(a: std.mem.Allocator, file: *const cfb.File, previous: store.Valu
     var entries: std.ArrayList(store.Entry) = .empty;
     defer entries.deinit(a);
     try entries.appendSlice(a, previous.entries);
-    try entries.append(a, .{ .ordinal = info.ids.ordinal, .physical = info.ids.physical, .path = path, .bytes = ole });
+    try entries.append(a, .{ .ordinal = info.ids.ordinal, .physical = info.ids.physical, .path = path, .bytes = ole, .raster_replacement = true });
     const view: store.Values = .{ .docinfo = info.bytes, .entries = entries.items };
     return .{ .values = try view.clone(a, limit), .ordinal = info.ids.ordinal };
 }

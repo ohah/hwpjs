@@ -1,5 +1,6 @@
 const Reader = @import("../../binary/reader.zig").Reader;
 pub const tag: u10 = 84;
+pub const spec24_bin_data_offset = 10;
 pub const Layout = enum { spec24, observed26 };
 /// Explicit raw observations retain their existing policy. Default chart reads
 /// select the complete spec24 record or the existing observed26 prefix contract.

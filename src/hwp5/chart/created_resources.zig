@@ -1,6 +1,6 @@
 //! Owned pending binary values. Stored by the existing HWP5 History checkpoint.
 const std = @import("std");
-pub const Entry = struct { ordinal: u16, physical: u16, path: []u8, bytes: []u8 };
+pub const Entry = struct { ordinal: u16, physical: u16, path: []u8, bytes: []u8, raster_replacement: bool = false };
 pub const Values = struct {
     docinfo: ?[]u8 = null,
     entries: []Entry = &.{},
@@ -30,7 +30,7 @@ pub const Values = struct {
         if ((self.docinfo == null) != (other.docinfo == null) or self.entries.len != other.entries.len) return false;
         if (self.docinfo) |bytes| if (!std.mem.eql(u8, bytes, other.docinfo.?)) return false;
         for (self.entries, other.entries) |left, right| {
-            if (left.ordinal != right.ordinal or left.physical != right.physical or !std.mem.eql(u8, left.path, right.path) or !std.mem.eql(u8, left.bytes, right.bytes)) return false;
+            if (left.raster_replacement != right.raster_replacement or left.ordinal != right.ordinal or left.physical != right.physical or !std.mem.eql(u8, left.path, right.path) or !std.mem.eql(u8, left.bytes, right.bytes)) return false;
         }
         return true;
     }
@@ -51,7 +51,7 @@ pub const Values = struct {
         for (self.entries, entries) |entry, *copy| {
             const path = try a.dupe(u8, entry.path);
             errdefer a.free(path);
-            copy.* = .{ .ordinal = entry.ordinal, .physical = entry.physical, .path = path, .bytes = try a.dupe(u8, entry.bytes) };
+            copy.* = .{ .ordinal = entry.ordinal, .physical = entry.physical, .path = path, .bytes = try a.dupe(u8, entry.bytes), .raster_replacement = entry.raster_replacement };
             initialized += 1;
         }
         out.entries = entries;

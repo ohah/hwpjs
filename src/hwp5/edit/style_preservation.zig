@@ -2894,8 +2894,10 @@ pub const Session = opaque {
         }
         const state = self.stateConst();
         const created_resources = @import("created_cell_properties_resources.zig");
-        const base_resource_changed = !state.chart_resources.empty() or state.document.bullet_resources.len != 0 or state.cell_backgrounds.entries.len != 0 or state.document.paragraph_resources.len != 0 or state.document.character_resources.len != 0 or state.document.font_resources.entries.items.len != 0;
-        const resource_changed = base_resource_changed or created_resources.has(state.created_tables);
+        const other_resources_changed = state.document.bullet_resources.len != 0 or state.cell_backgrounds.entries.len != 0 or state.document.paragraph_resources.len != 0 or state.document.character_resources.len != 0 or state.document.font_resources.entries.items.len != 0;
+        const base_resource_changed = !state.chart_resources.empty() or other_resources_changed;
+        const created_resources_changed = created_resources.has(state.created_tables);
+        const resource_changed = base_resource_changed or created_resources_changed;
         var changed = resource_changed or options.strict_layout != null;
         for (state.document.sections, 0..) |section, index| {
             changed = changed or sectionChanged(state, index, section);
@@ -2904,7 +2906,13 @@ pub const Session = opaque {
             if (state.source.file.bytes.len > options.max_output_bytes) return error.LimitExceeded;
             return .{ .bytes = try a.dupe(u8, state.source.file.bytes), .layout_requires_reflow = false };
         }
-        if (!options.allow_stale_layout and options.strict_layout == null) return error.LayoutReflowRequired;
+        const chart_layout = @import("../chart/literal_edit_layout.zig");
+        const requires_proof = !options.allow_stale_layout and options.strict_layout == null;
+        const chart_ordinals = if (requires_proof and !other_resources_changed and !created_resources_changed)
+            chart_layout.pendingOrdinals(state.chart_resources.entries)
+        else
+            null;
+        if (requires_proof and chart_ordinals == null) return error.LayoutReflowRequired;
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
         const scratch = arena.allocator();
@@ -2954,6 +2962,10 @@ pub const Session = opaque {
                 try @import("structure_section_writer.zig").writeWithDeletions(scratch, cell_source, section, state.source.header.version(), self.characterShapeCount(), max_stream, true)
             else
                 try @import("text_section_writer.zig").write(scratch, cell_source, section, state.source.header.version(), max_stream);
+            if (chart_ordinals) |*ordinals| {
+                const original = try state.source.decodeSection(scratch, index);
+                if (!try chart_layout.preservesSection(original, decoded, ordinals)) return error.LayoutReflowRequired;
+            }
             const laid_out = if (options.strict_layout) |request|
                 try @import("strict_plain_layout.zig").apply(scratch, request, decoded, state.source.header.version(), max_stream)
             else
@@ -2970,7 +2982,7 @@ pub const Session = opaque {
         }
         return .{
             .bytes = try @import("../chart/created_resource_write.zig").rebuild(a, &state.source.file, replacements.items, state.chart_resources.entries, .{ .max_output_bytes = options.max_output_bytes }),
-            .layout_requires_reflow = options.strict_layout == null,
+            .layout_requires_reflow = options.strict_layout == null and chart_ordinals == null,
         };
     }
 

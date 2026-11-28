@@ -167,9 +167,13 @@ test "H5 chart literal edit pie actual f0419e COW save reopen undo redo" {
     const edits: []const types.Edit = &.{ .{ .value = .{ .series = 0, .category = 2, .expected = "3", .value = "7.00" } }, .{ .category = .{ .category = 1, .expected = "나", .value = "새 범주" } } };
     const req = try request(s, plan(&l, edits), &l);
     try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
-    try std.testing.expectError(error.LayoutReflowRequired, s.save(a, .{}));
-    const after = try saved(s);
+    const ordinary_save = try s.save(a, .{});
+    const after = ordinary_save.bytes;
     defer a.free(after);
+    try std.testing.expect(!ordinary_save.layout_requires_reflow);
+    const permissive_save = try saved(s);
+    defer a.free(permissive_save);
+    try std.testing.expectEqualSlices(u8, after, permissive_save);
     const fresh = try Session.open(a, after);
     defer fresh.close();
     fresh.enableHistoryDelta();
