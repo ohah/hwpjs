@@ -46,7 +46,15 @@ export function checkedHwp5ScatterLiterals(input) {
     throw Error('InvalidChartLiteralData');
   let points = 0;
   const series = Array.from(literals.series, (item) => {
-    const row = inlineInsertRecord(item, ['name', 'values', 'x_values']);
+    // Native Series also serializes the unused fields as null.
+    const pointFields = ['name', 'values', 'x_values'];
+    const nativeSeries = item != null && Object.hasOwn(item, 'bubble_sizes');
+    const row = inlineInsertRecord(
+      item,
+      nativeSeries ? [...pointFields, 'bubble_sizes', 'stock_role'] : pointFields,
+    );
+    if (nativeSeries && (row.bubble_sizes !== null || row.stock_role !== null))
+      throw Error('InvalidChartLiteralData');
     if (
       typeof row.name !== 'string' ||
       /[\uD800-\uDFFF]/u.test(row.name) ||

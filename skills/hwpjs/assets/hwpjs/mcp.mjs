@@ -34578,6 +34578,7 @@ function hwp5ChartLiteralKind(profile) {
 		case HWP5_CHART_LITERAL_DOUGHNUT_PROFILE: return "doughnutChart";
 		case HWP5_CHART_LITERAL_LINE_PROFILE: return "lineChart";
 		case HWP5_CHART_LITERAL_AREA_PROFILE: return "areaChart";
+		case HWP5_CHART_LITERAL_SCATTER_PROFILE: return "scatterChart";
 		default: throw Error("UnsupportedChartLiteralEditProfile");
 	}
 }
@@ -34589,15 +34590,17 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 		3,
 		4,
 		5,
-		6
+		6,
+		7
 	].includes(version)) return false;
-	if (profile === "spec24_standard_area_literals_v1") return version === 6;
+	if (profile === "spec24_marker_scatter_literals_v1") return version === 7;
+	if (profile === "spec24_standard_area_literals_v1") return version >= 6;
 	if (profile === "spec24_standard_doughnut_literals_v1") return version >= 5;
 	if (profile === "spec24_standard_pie_literals_v1") return version >= 4;
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
 	HWP5_CHART_LITERAL_LINE_PROFILE = "spec24_standard_line_literals_v1";
@@ -34605,6 +34608,7 @@ var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_PIE_PROFILE = "spec24_standard_pie_literals_v1";
 	HWP5_CHART_LITERAL_DOUGHNUT_PROFILE = "spec24_standard_doughnut_literals_v1";
 	HWP5_CHART_LITERAL_AREA_PROFILE = "spec24_standard_area_literals_v1";
+	HWP5_CHART_LITERAL_SCATTER_PROFILE = "spec24_marker_scatter_literals_v1";
 }));
 // ../../web/preview/hwp5-chart-create-preview.mjs
 /** Render authored Native preview values. Existing resource previewValue caches
@@ -34719,36 +34723,76 @@ var init_hwp5_chart_create_preview = __esmMin((() => {
 	];
 }));
 // ../../js/hwp5-chart-literal-edit.mjs
-function checkedHwp5LiteralEdits(input) {
+function coordinateText(value) {
+	parseChartDecimal(value);
+	if (!Number.isFinite(Number(value))) throw Error("InvalidChartNumber");
+	return value;
+}
+function checkedHwp5ScatterLiterals(input) {
+	const literals = inlineInsertRecord(input, ["categories", "series"]);
+	if (!Array.isArray(literals.categories) || literals.categories.length !== 0 || !Array.isArray(literals.series) || !literals.series.length || literals.series.length > 64) throw Error("InvalidChartLiteralData");
+	let points = 0;
+	const series = Array.from(literals.series, (item) => {
+		const pointFields = [
+			"name",
+			"values",
+			"x_values"
+		];
+		const nativeSeries = item != null && Object.hasOwn(item, "bubble_sizes");
+		const row = inlineInsertRecord(item, nativeSeries ? [
+			...pointFields,
+			"bubble_sizes",
+			"stock_role"
+		] : pointFields);
+		if (nativeSeries && (row.bubble_sizes !== null || row.stock_role !== null)) throw Error("InvalidChartLiteralData");
+		if (typeof row.name !== "string" || /[\uD800-\uDFFF]/u.test(row.name) || !Array.isArray(row.values) || !Array.isArray(row.x_values) || !row.values.length || row.values.length > 4096 || row.values.length !== row.x_values.length) throw Error("InvalidChartLiteralData");
+		points += row.values.length * 2;
+		if (points > 16384) throw Error("InvalidChartLiteralData");
+		return Object.freeze({
+			name: row.name,
+			values: Object.freeze(Array.from(row.values, coordinateText)),
+			x_values: Object.freeze(Array.from(row.x_values, coordinateText))
+		});
+	});
+	return Object.freeze({
+		categories: Object.freeze([]),
+		series: Object.freeze(series)
+	});
+}
+function checkedHwp5LiteralEdits(input, profile, literals) {
 	if (!Array.isArray(input) || input.length > 20480) throw Error("InvalidChartLiteralEdits");
 	const keys = /* @__PURE__ */ new Set();
 	let budget = 4194304;
 	return Array.from(input, (edit) => {
 		const e = inlineInsertRecord(edit, Object.keys(edit));
-		if (Object.keys(e).some((k) => !["category", "value"].includes(k))) throw Error("InvalidChartLiteralEdits");
-		const kind = Object.hasOwn(e, "category") ? "category" : "value";
-		if (Object.keys(e).length !== 1) throw Error("InvalidChartLiteralEdits");
-		const raw = inlineInsertRecord(e[kind], kind === "category" ? [
-			"category",
+		const [kind] = Object.keys(e);
+		const scatter = profile === HWP5_CHART_LITERAL_SCATTER_PROFILE;
+		if (Object.keys(e).length !== 1 || !Object.hasOwn(editIndices, kind) || scatter !== (kind === "coordinate")) throw Error("InvalidChartLiteralEdits");
+		const indices = editIndices[kind];
+		const raw = inlineInsertRecord(e[kind], [
+			...indices,
 			"expected",
-			"value"
-		] : [
-			"series",
-			"category",
-			"expected",
-			"value"
+			"value",
+			...scatter ? ["axis"] : []
 		]);
-		for (const key of kind === "category" ? ["category"] : ["series", "category"]) if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || Object.is(raw[key], -0)) throw Error("InvalidChartLiteralEdits");
+		for (const key of indices) if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || Object.is(raw[key], -0)) throw Error("InvalidChartLiteralEdits");
 		for (const key of ["expected", "value"]) {
 			if (typeof raw[key] !== "string" || /[\uD800-\uDFFF]/u.test(raw[key])) throw Error("InvalidChartLiteralEdits");
 			const bytes = encoder$16.encode(raw[key]).length;
 			if (bytes > (kind === "category" ? 4096 : 128) || bytes > budget) throw Error("ChartLiteralEditValueLimit");
 			budget -= bytes;
 		}
+		if (scatter) {
+			if (raw.axis !== "x" && raw.axis !== "y") throw Error("InvalidChartLiteralEdits");
+			const series = literals?.series?.[raw.series];
+			const values = raw.axis === "x" ? series?.x_values : series?.values;
+			if (!values || raw.point >= values.length || values[raw.point] !== raw.expected) throw Error("InvalidChartCoordinateAddress");
+			coordinateText(raw.value);
+		}
 		const id = JSON.stringify([
 			kind,
-			raw.series,
-			raw.category
+			raw.axis,
+			...indices.map((key) => raw[key])
 		]);
 		if (keys.has(id)) throw Error("DuplicateChartLiteralEdit");
 		keys.add(id);
@@ -34766,6 +34810,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32 }) {
 		if (!supported()) throw Error("Hwp5ChartLiteralEditUnavailable");
 		const lease = parse$5(output(() => wasm.hwp5_edit_chart_literal_edit_lease(u32(section, "section"), u32(controlNode, "controlNode"))).bytes);
 		if (lease.schemaVersion !== 1 || lease.scope !== "hwp5-chart-literal-edit-lease" || lease.executionAuthority !== false || !supportsHwp5ChartLiteralProfile(wasm.hwp5_edit_chart_literal_edit_profile_version(), lease.witness?.profile) || !lease.literals || isHwp5CircularLiteralProfile(lease.witness.profile) && (!Array.isArray(lease.literals.series) || lease.literals.series.length !== 1) || !lease.limits) throw Error("InvalidChartLiteralLease");
+		if (lease.witness.profile === "spec24_marker_scatter_literals_v1") lease.literals = checkedHwp5ScatterLiterals(lease.literals);
 		return lease;
 	};
 	const current = (capture) => {
@@ -34799,7 +34844,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32 }) {
 			if (arguments.length !== 2) throw Error("InvalidChartLiteralEditArguments");
 			const own = captures.get(capture);
 			if (!own || !current(capture)) throw Error("StaleChartLiteralCapture");
-			const changes = checkedHwp5LiteralEdits(edits);
+			const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals);
 			if (isHwp5CircularLiteralProfile(own.witness.profile)) checkedHwp5PieLiteralEdits(capture.literals, changes);
 			if (!changes.length) return {
 				application: "unapplied",
@@ -34849,8 +34894,9 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32 }) {
 		}
 	};
 }
-var encoder$16, maxWire, jsonBytes, parse$5, freeze;
+var encoder$16, maxWire, jsonBytes, parse$5, freeze, editIndices;
 var init_hwp5_chart_literal_edit = __esmMin((() => {
+	init_chart_create_decimal();
 	init_hwp5_chart_pie_literal();
 	init_abi_schema();
 	init_hwpx_inline_object_record();
@@ -34874,6 +34920,11 @@ var init_hwp5_chart_literal_edit = __esmMin((() => {
 			Object.freeze(v);
 		}
 		return v;
+	};
+	editIndices = {
+		category: ["category"],
+		value: ["series", "category"],
+		coordinate: ["series", "point"]
 	};
 }));
 // ../../js/hwp5-equation-sources.mjs
