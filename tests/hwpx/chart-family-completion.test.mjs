@@ -621,3 +621,26 @@ test('radar with fewer than three categories renders markers or a single edge wi
     paint(edge);
   }
 });
+
+test('filled radar paints thirteen vertices at equal horizontal and vertical scale', () => {
+  const data = proposed(model('radarChart', [Array.from({ length: 13 }, (_, i) => i + 2)]));
+  data.plot_settings[0].radar_style.value = 'filled';
+  const geometry = ready(data).family_geometry;
+  assert.equal(geometry.polygons[0].points.length, 13);
+  const canvas = context();
+  assert.equal(
+    paintChartFamily(canvas.ctx, geometry, { width: 600, height: 200 }, 10, 20, () => '#000'),
+    true,
+  );
+  const vertices = canvas.calls
+    .filter(([name]) => name === 'moveTo' || name === 'lineTo')
+    .slice(0, 13);
+  assert.equal(vertices.length, 13);
+  for (const [index, point] of geometry.polygons[0].points.entries()) {
+    assert.deepEqual(vertices[index].slice(1), [210 + 200 * point.x, 20 + 200 * point.y]);
+  }
+  assert.equal(canvas.depth(), 0);
+  assert.equal(validChartFamily({ ...geometry, kind: 'areaChart' }), false);
+  const oversized = { points: Array(16385).fill({ x: 0.5, y: 0.5 }) };
+  assert.equal(validChartFamily({ ...geometry, polygons: [oversized] }), false);
+});

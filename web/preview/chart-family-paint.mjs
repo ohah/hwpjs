@@ -1,4 +1,4 @@
-import { finitePoint } from './chart-family-geometry.mjs';
+import { chartFamilyCellBudget, finitePoint } from './chart-family-geometry.mjs';
 const kinds = new Set([
   'areaChart',
   'area3DChart',
@@ -11,6 +11,20 @@ const kinds = new Set([
 ]);
 const colorIndex = (i) => i === undefined || (Number.isInteger(i) && i >= 0 && i <= 16384);
 const unitPoint = (p) => finitePoint(p) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+function validFamilyPolygons(g) {
+  let radarVerticesRemaining = chartFamilyCellBudget;
+  return g.polygons.every((polygon) => {
+    const points = polygon.points;
+    if (!colorIndex(polygon.color_index) || !Array.isArray(points) || points.length < 3)
+      return false;
+    if (g.kind === 'radarChart') {
+      radarVerticesRemaining -= points.length;
+      if (radarVerticesRemaining < 0) return false;
+    } else if (points.length > 12) return false;
+    return points.every(unitPoint);
+  });
+}
+
 export function validChartFamily(g) {
   return (
     !!g &&
@@ -20,14 +34,7 @@ export function validChartFamily(g) {
     ['polygons', 'strokes', 'circles', 'sectors'].every(
       (k) => Array.isArray(g[k]) && g[k].length <= 65536,
     ) &&
-    g.polygons.every(
-      (p) =>
-        colorIndex(p.color_index) &&
-        Array.isArray(p.points) &&
-        p.points.length >= 3 &&
-        p.points.length <= 12 &&
-        p.points.every(unitPoint),
-    ) &&
+    validFamilyPolygons(g) &&
     g.strokes.every(
       (s) => Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint),
     ) &&
@@ -62,9 +69,14 @@ export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
     plot.height <= 0
   )
     return false;
-  const scale = Math.min(plot.width, plot.height),
-    px = (p) => x + p.x * plot.width,
-    py = (p) => y + p.y * plot.height;
+  const scale = Math.min(plot.width, plot.height);
+  const radar = g.kind === 'radarChart';
+  const width = radar ? scale : plot.width;
+  const height = radar ? scale : plot.height;
+  const left = x + (plot.width - width) / 2;
+  const top = y + (plot.height - height) / 2;
+  const px = (p) => left + p.x * width;
+  const py = (p) => top + p.y * height;
   ctx.save();
   try {
     ctx.beginPath();

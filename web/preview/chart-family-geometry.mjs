@@ -46,8 +46,10 @@ export function addFamilyStroke(g, a, b, series_node) {
   if (points) g.strokes.push({ points, series_node });
   return true;
 }
+export const chartFamilyCellBudget = 16384;
+
 export function familyBudget(data) {
-  return data.series.length * data.indices.length <= 16384;
+  return data.series.length * data.indices.length <= chartFamilyCellBudget;
 }
 // Settings absent in HEAD's Native DTO must never be reconstructed from plot kind.
 export function requireFamilyFields(settings, names) {
