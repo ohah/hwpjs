@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-note-number-characters",
+  "baseCount": 159,
+  "targetCount": 160,
+  "baseManifestSHA256": "617e81a2b00161759c7638c15ddbf8e768f85975ea3953a72225fba1e32db13c",
+  "basePolicySHA256": "b3823d03c9f7c1042bf409357f4c4eb2e64b6fd61f196961d23bd9135ae5c9c2",
+  "baseCatalogSHA256": "4449ca3502040615b79d679de43e0f404abd22e3298bc834f33338be6b613371",
+  "targetPolicyPath": "tools/pages-demo/hwp5-note-number-characters-fixture-policy.json",
+  "targetPolicySHA256": "0da7092b8fb508aabb72e1f31a0f548bd720dbf1fa7c157e94f6ac51a3e81e3b",
+  "targetCatalogSHA256": "89b85a3f6ee958c5f9a60067fa66090debf1d5074f0be66a5f09b382209bb5ac",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-note-number-characters.hwp",
+        "name": "hwp5-note-number-characters.hwp",
+        "label": "[기능 예제] HWP5 각주·미주 번호 앞뒤 문자",
+        "path": "fixtures/hwp5-note-number-characters.hwp",
+        "bytes": 15872,
+        "sha256": "fbe2fbb49eb1f0658eb758e9fe56a655f260ad1c5f1d7817de11b23936b854e2"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-note-number-characters.hwp",
+      "parentId": "hwp5-continued-note-numbering.hwp",
+      "parentBytes": 15872,
+      "parentSHA256": "c017614b9acdd63db0b927779d98004078fb160b57e87955acabaf9ddbc7f7a5",
+      "provenanceSHA256": "454f5cc2cefd95d4402b371a5f1434877ea70b2cd97662d8c05e35ab6009c6bc"
+    }
+  ]
+}

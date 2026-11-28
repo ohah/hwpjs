@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "b3823d03c9f7c1042bf409357f4c4eb2e64b6fd61f196961d23bd9135ae5c9c2",
+  "policySHA256": "0da7092b8fb508aabb72e1f31a0f548bd720dbf1fa7c157e94f6ac51a3e81e3b",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -161,6 +161,7 @@
     "hwp5-chart-create-stacked-bar.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-stacked-bar.hwp",
     "hwp5-chart-create-percent-stacked-column.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-percent-stacked-column.hwp",
     "hwp5-chart-create-percent-stacked-bar.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-percent-stacked-bar.hwp",
-    "hwp5-continued-note-numbering.hwp": "tools/pages-demo/fixtures/hwp5-continued-note-numbering.hwp"
+    "hwp5-continued-note-numbering.hwp": "tools/pages-demo/fixtures/hwp5-continued-note-numbering.hwp",
+    "hwp5-note-number-characters.hwp": "tools/pages-demo/fixtures/hwp5-note-number-characters.hwp"
   }
 }

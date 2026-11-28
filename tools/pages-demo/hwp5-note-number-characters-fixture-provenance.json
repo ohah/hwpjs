@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "hwp5-continued-note-numbering.hwp",
+    "name": "hwp5-continued-note-numbering.hwp",
+    "label": "[기능 예제] HWP5 구역 간 각주·미주 연속 번호",
+    "path": "fixtures/hwp5-continued-note-numbering.hwp",
+    "bytes": 15872,
+    "sha256": "c017614b9acdd63db0b927779d98004078fb160b57e87955acabaf9ddbc7f7a5"
+  },
+  "method": "Preserve every decoded section byte outside the prefix and suffix fields of the note policy, reference, and automatic number. Verify insertion, undo, redo, and the Vanilla editor download.",
+  "footnote": {
+    "prefix": "【",
+    "suffix": "】"
+  },
+  "endnote": {
+    "prefix": "[",
+    "suffix": ""
+  },
+  "wasmSHA256": "d4605267b28f0980fe607768039f179a6882fd54b4b7223bff6ac4f962fe0ee8"
+}

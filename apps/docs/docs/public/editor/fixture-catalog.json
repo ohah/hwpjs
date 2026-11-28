@@ -952,5 +952,11 @@
     "name": "hwp5-continued-note-numbering.hwp",
     "label": "[기능 예제] HWP5 구역 간 각주·미주 연속 번호",
     "available": true
+  },
+  {
+    "id": "hwp5-note-number-characters.hwp",
+    "name": "hwp5-note-number-characters.hwp",
+    "label": "[기능 예제] HWP5 각주·미주 번호 앞뒤 문자",
+    "available": true
   }
 ]

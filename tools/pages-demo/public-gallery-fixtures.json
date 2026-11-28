@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "4449ca3502040615b79d679de43e0f404abd22e3298bc834f33338be6b613371",
+  "catalogSHA256": "89b85a3f6ee958c5f9a60067fa66090debf1d5074f0be66a5f09b382209bb5ac",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1273,6 +1273,14 @@
       "path": "fixtures/hwp5-continued-note-numbering.hwp",
       "bytes": 15872,
       "sha256": "c017614b9acdd63db0b927779d98004078fb160b57e87955acabaf9ddbc7f7a5"
+    },
+    {
+      "id": "hwp5-note-number-characters.hwp",
+      "name": "hwp5-note-number-characters.hwp",
+      "label": "[기능 예제] HWP5 각주·미주 번호 앞뒤 문자",
+      "path": "fixtures/hwp5-note-number-characters.hwp",
+      "bytes": 15872,
+      "sha256": "fbe2fbb49eb1f0658eb758e9fe56a655f260ad1c5f1d7817de11b23936b854e2"
     }
   ]
 }

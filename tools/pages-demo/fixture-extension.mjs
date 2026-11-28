@@ -22,6 +22,15 @@ const HWP5_PIE_CHART_RECEIPT = 'tools/pages-demo/hwp5-pie-chart-fixture-receipt.
 const PAGE_RESTART_RECEIPT = 'tools/pages-demo/page-restart-fixture-receipt.json';
 const approvedReceipts = new Map([
   [
+    'tools/pages-demo/hwp5-note-number-characters-fixture-receipt.json',
+    {
+      feature: 'hwp5-note-number-characters',
+      sha256: 'c27b602a557220776436b6108268581be624870f245af22279f389302a66da51',
+      baselinePolicy: 'tools/pages-demo/public-gallery-fixtures-159.json',
+      additions: 1,
+    },
+  ],
+  [
     'tools/pages-demo/hwp5-continued-note-numbering-fixture-receipt.json',
     {
       feature: 'hwp5-continued-note-numbering',
