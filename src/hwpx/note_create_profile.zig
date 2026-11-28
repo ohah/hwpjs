@@ -10,6 +10,7 @@ pub const Format = struct {
 pub const Input = struct {
     kind: @import("note_bodies.zig").Kind,
     paragraph_id: u32,
+    following_paragraph_ids: []const u32 = &.{},
     resources: Resources,
     number: i32,
     format: Format,

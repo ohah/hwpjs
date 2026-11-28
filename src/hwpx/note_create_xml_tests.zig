@@ -88,3 +88,46 @@ test "HWPX N02 create fragment rejects unknown resources invalid number format t
     try std.testing.expectError(error.LimitExceeded, api.create(a, input, &resources, .{ .max_text_bytes = 1 }));
     try std.testing.expectError(error.LimitExceeded, api.create(a, input, &resources, .{ .max_xml_bytes = 10 }));
 }
+
+test "HWPX N02 create separate note body paragraphs with one auto-number" {
+    const a = std.testing.allocator;
+    var resources = try resourcesFor(a);
+    defer resources.deinit(a);
+    for ([_]Kind{ .foot, .end }) |kind| {
+        var input = inputFor(kind);
+        input.body = "앞😀<&\r\n\n뒤\n";
+        input.following_paragraph_ids = &.{ 41, 43, 49 };
+        const xml = try api.create(a, input, &resources, .{});
+        defer a.free(xml);
+        const wrapped = try std.fmt.allocPrint(a, "<hs:sec xmlns:hs='http://www.hancom.co.kr/hwpml/2011/section' xmlns:hp='http://www.hancom.co.kr/hwpml/2011/paragraph'><hp:p><hp:run>{s}</hp:run></hp:p></hs:sec>", .{xml});
+        defer a.free(wrapped);
+        var tree = try @import("section_tree.zig").parse(a, wrapped, 0, 0, .{});
+        defer tree.deinit(a);
+        var notes = try @import("note_bodies.zig").inspect(a, &.{tree}, .{});
+        defer notes.deinit();
+        try std.testing.expectEqual(@as(usize, 1), notes.notes.len);
+        const owner = try @import("note_mutation_owner.zig").read(&tree, notes.notes[0].element_index);
+        try std.testing.expectEqual(@as(usize, 4), owner.direct_paragraphs);
+        var numbers = try @import("number_controls.zig").inspect(a, &.{tree}, .{});
+        defer numbers.deinit();
+        try std.testing.expectEqual(@as(usize, 1), numbers.controls.len);
+        const uri = @import("document_xml.zig").paragraph_uri;
+        const expected = [_][]const u8{ "앞😀<&", "", "뒤", "" };
+        const ids = [_]u32{ 37, 41, 43, 49 };
+        var index: usize = 0;
+        for (tree.elements) |element| {
+            if (!element.is(uri, "t")) continue;
+            try std.testing.expect(index < expected.len);
+            const raw = tree.source[element.start_tag.end..element.end_tag.?.start];
+            const decoded = try (@import("../xml/text_content.zig").View{ .kind = .char_data, .raw = raw, .encoding = .utf8, .scalars = 0, .reference_options = .{} }).toUtf8(a, 10000);
+            defer a.free(decoded);
+            try std.testing.expectEqualStrings(expected[index], decoded);
+            const paragraph = tree.elements[element.parent.?].parent.?;
+            try std.testing.expectEqual(@as(?u32, ids[index]), try @import("table_xml_fields.zig").optionalUnsigned(a, &tree, paragraph, "id", 64));
+            index += 1;
+        }
+        try std.testing.expectEqual(expected.len, index);
+        input.following_paragraph_ids = &.{41};
+        try std.testing.expectError(error.InvalidNoteCreateParagraphCount, api.create(a, input, &resources, .{}));
+    }
+}
