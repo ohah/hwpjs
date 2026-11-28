@@ -7,7 +7,8 @@ import { renderHwp5ChartLiteralEditPreview } from '../web/preview/hwp5-chart-cre
 import {
   supportsHwp5ChartLiteralProfile,
   HWP5_CHART_LITERAL_BAR_PROFILE,
-  HWP5_CHART_LITERAL_SCATTER_PROFILE,
+  HWP5_CHART_LITERAL_BUBBLE_PROFILE,
+  isHwp5CoordinateLiteralProfile,
   isHwp5CircularLiteralProfile,
 } from './hwp5-chart-literal-profiles.mjs';
 const encoder = new TextEncoder();
@@ -29,12 +30,14 @@ const freeze = (v) => {
   }
   return v;
 };
-function coordinateText(value) {
-  parseChartDecimal(value);
-  if (!Number.isFinite(Number(value))) throw Error('InvalidChartNumber');
+function coordinateText(value, nonnegative = false) {
+  const parsed = parseChartDecimal(value);
+  if ((nonnegative && parsed.negative) || !Number.isFinite(Number(value)))
+    throw Error('InvalidChartNumber');
   return value;
 }
-export function checkedHwp5ScatterLiterals(input) {
+export function checkedHwp5CoordinateLiterals(input, profile) {
+  const bubble = profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE;
   const literals = inlineInsertRecord(input, ['categories', 'series']);
   if (
     !Array.isArray(literals.categories) ||
@@ -47,13 +50,13 @@ export function checkedHwp5ScatterLiterals(input) {
   let points = 0;
   const series = Array.from(literals.series, (item) => {
     // Native Series also serializes the unused fields as null.
-    const pointFields = ['name', 'values', 'x_values'];
-    const nativeSeries = item != null && Object.hasOwn(item, 'bubble_sizes');
-    const row = inlineInsertRecord(
-      item,
-      nativeSeries ? [...pointFields, 'bubble_sizes', 'stock_role'] : pointFields,
-    );
-    if (nativeSeries && (row.bubble_sizes !== null || row.stock_role !== null))
+    const fields = ['name', 'values', 'x_values'];
+    const nativeSeries =
+      item != null && Object.hasOwn(item, bubble ? 'stock_role' : 'bubble_sizes');
+    if (bubble || nativeSeries) fields.push('bubble_sizes');
+    if (nativeSeries) fields.push('stock_role');
+    const row = inlineInsertRecord(item, fields);
+    if (nativeSeries && (row.stock_role !== null || (!bubble && row.bubble_sizes !== null)))
       throw Error('InvalidChartLiteralData');
     if (
       typeof row.name !== 'string' ||
@@ -62,15 +65,24 @@ export function checkedHwp5ScatterLiterals(input) {
       !Array.isArray(row.x_values) ||
       !row.values.length ||
       row.values.length > 4096 ||
-      row.values.length !== row.x_values.length
+      row.values.length !== row.x_values.length ||
+      (bubble &&
+        (!Array.isArray(row.bubble_sizes) || row.bubble_sizes.length !== row.values.length))
     )
       throw Error('InvalidChartLiteralData');
-    points += row.values.length * 2;
+    points += row.values.length * (bubble ? 3 : 2);
     if (points > 16384) throw Error('InvalidChartLiteralData');
     return Object.freeze({
       name: row.name,
-      values: Object.freeze(Array.from(row.values, coordinateText)),
-      x_values: Object.freeze(Array.from(row.x_values, coordinateText)),
+      values: Object.freeze(Array.from(row.values, (value) => coordinateText(value))),
+      x_values: Object.freeze(Array.from(row.x_values, (value) => coordinateText(value))),
+      ...(bubble
+        ? {
+            bubble_sizes: Object.freeze(
+              Array.from(row.bubble_sizes, (value) => coordinateText(value, true)),
+            ),
+          }
+        : {}),
     });
   });
   return Object.freeze({ categories: Object.freeze([]), series: Object.freeze(series) });
@@ -87,11 +99,11 @@ export function checkedHwp5LiteralEdits(input, profile, literals) {
   return Array.from(input, (edit) => {
     const e = inlineInsertRecord(edit, Object.keys(edit));
     const [kind] = Object.keys(e);
-    const scatter = profile === HWP5_CHART_LITERAL_SCATTER_PROFILE;
+    const coordinate = isHwp5CoordinateLiteralProfile(profile);
     if (
       Object.keys(e).length !== 1 ||
       !Object.hasOwn(editIndices, kind) ||
-      scatter !== (kind === 'coordinate')
+      coordinate !== (kind === 'coordinate')
     )
       throw Error('InvalidChartLiteralEdits');
     const indices = editIndices[kind];
@@ -99,7 +111,7 @@ export function checkedHwp5LiteralEdits(input, profile, literals) {
       ...indices,
       'expected',
       'value',
-      ...(scatter ? ['axis'] : []),
+      ...(coordinate ? ['axis'] : []),
     ]);
     for (const key of indices)
       if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || Object.is(raw[key], -0))
@@ -112,13 +124,23 @@ export function checkedHwp5LiteralEdits(input, profile, literals) {
         throw Error('ChartLiteralEditValueLimit');
       budget -= bytes;
     }
-    if (scatter) {
-      if (raw.axis !== 'x' && raw.axis !== 'y') throw Error('InvalidChartLiteralEdits');
+    if (coordinate) {
+      const size = raw.axis === 'size';
+      if (
+        raw.axis !== 'x' &&
+        raw.axis !== 'y' &&
+        !(size && profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE)
+      )
+        throw Error('InvalidChartLiteralEdits');
       const series = literals?.series?.[raw.series];
-      const values = raw.axis === 'x' ? series?.x_values : series?.values;
+      const values = size
+        ? series?.bubble_sizes
+        : raw.axis === 'x'
+          ? series?.x_values
+          : series?.values;
       if (!values || raw.point >= values.length || values[raw.point] !== raw.expected)
         throw Error('InvalidChartCoordinateAddress');
-      coordinateText(raw.value);
+      coordinateText(raw.value, size);
     }
     const id = JSON.stringify([kind, raw.axis, ...indices.map((key) => raw[key])]);
     if (keys.has(id)) throw Error('DuplicateChartLiteralEdit');
@@ -166,8 +188,8 @@ export function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32
       !lease.limits
     )
       throw Error('InvalidChartLiteralLease');
-    if (lease.witness.profile === HWP5_CHART_LITERAL_SCATTER_PROFILE)
-      lease.literals = checkedHwp5ScatterLiterals(lease.literals);
+    if (isHwp5CoordinateLiteralProfile(lease.witness.profile))
+      lease.literals = checkedHwp5CoordinateLiterals(lease.literals, lease.witness.profile);
     return lease;
   };
   const current = (capture) => {

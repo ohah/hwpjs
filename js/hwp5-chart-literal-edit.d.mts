@@ -10,7 +10,7 @@ export interface Hwp5ChartLiteralSourceCapture {
   readonly historyRevision: number;
   readonly profile: import('./hwp5-chart-literal-profiles.mjs').Hwp5ChartLiteralProfile;
 }
-export function checkedHwp5ScatterLiterals(input: unknown): Hwp5ChartLiterals;
+export function checkedHwp5CoordinateLiterals(input: unknown, profile: unknown): Hwp5ChartLiterals;
 export function checkedHwp5LiteralEdits(
   input: unknown,
   profile?: string,

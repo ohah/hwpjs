@@ -7,7 +7,8 @@ import {
 } from '@hwpjs/core';
 import {
   isHwp5CircularLiteralProfile,
-  HWP5_CHART_LITERAL_SCATTER_PROFILE,
+  HWP5_CHART_LITERAL_BUBBLE_PROFILE,
+  isHwp5CoordinateLiteralProfile,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
 // @ts-ignore Raw decimal validation shared with the private JS transport.
 import { checkedHwp5PieLiteralEdits } from '../../../js/hwp5-chart-pie-literal.mjs';
@@ -79,8 +80,9 @@ export function createHwp5ChartDataTool(options: {
         }
         const capture = await api.capture(target);
         if (disposed || ticket !== epoch || !api.current(capture)) return;
-        const scatter = capture.profile === HWP5_CHART_LITERAL_SCATTER_PROFILE;
-        const projection = createHwp5LiteralGridProjection(capture.literals, scatter);
+        const coordinate = isHwp5CoordinateLiteralProfile(capture.profile);
+        const bubble = capture.profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE;
+        const projection = createHwp5LiteralGridProjection(capture.literals, capture.profile);
         let composing = false,
           key229 = false,
           selected = 1;
@@ -106,7 +108,7 @@ export function createHwp5ChartDataTool(options: {
           apply = doc.createElement('button'),
           cancel = doc.createElement('button');
         input.type = 'text';
-        input.setAttribute('aria-label', scatter ? '선택한 차트 좌표' : '선택한 차트 값');
+        input.setAttribute('aria-label', coordinate ? '선택한 차트 좌표' : '선택한 차트 값');
         status.setAttribute('role', 'status');
         apply.type = cancel.type = 'button';
         apply.textContent = '변경 일괄 적용';
@@ -116,7 +118,7 @@ export function createHwp5ChartDataTool(options: {
             const button = doc.createElement('button');
             button.type = 'button';
             button.textContent = (
-              scatter
+              coordinate
                 ? ['이전 점', '다음 점', '이전 좌표 열', '다음 좌표 열']
                 : ['이전 범주', '다음 범주', '이전 계열', '다음 계열']
             )[i];
@@ -140,12 +142,12 @@ export function createHwp5ChartDataTool(options: {
           note,
           getChart: () => projection.chart,
           projectModel: projection.projectModel,
-          rowLabel: scatter ? '점' : '범주',
+          rowLabel: coordinate ? '점' : '범주',
           getSelected: () => selected,
           getDraft: (id: number) => drafts.get(id),
           accepts: (kind: string) =>
-            (scatter
-              ? ['hwp5_literal_x', 'hwp5_literal_y']
+            (coordinate
+              ? ['hwp5_literal_x', 'hwp5_literal_y', ...(bubble ? ['hwp5_literal_size'] : [])]
               : ['hwp5_literal_category', 'hwp5_literal_value']
             ).includes(kind),
           ready,
@@ -178,7 +180,7 @@ export function createHwp5ChartDataTool(options: {
         };
         const circular = isHwp5CircularLiteralProfile(capture.profile);
         const validateDraft = (edits: readonly Hwp5ChartLiteralEdit[]) => {
-          if (scatter) checkedHwp5LiteralEdits(edits, capture.profile, capture.literals);
+          if (coordinate) checkedHwp5LiteralEdits(edits, capture.profile, capture.literals);
           if (circular) checkedHwp5PieLiteralEdits(capture.literals, edits);
         };
         const update = () => {
@@ -186,15 +188,18 @@ export function createHwp5ChartDataTool(options: {
           input.disabled = disposed || session !== current || busy || !api.current(capture);
           cancel.disabled = busy;
           let valid = true;
-          if (circular || scatter) {
+          if (circular || coordinate) {
             try {
               validateDraft(draftEdits());
               status.textContent = '';
             } catch (error) {
               valid = false;
               status.textContent =
-                (scatter ? '분산형 차트 좌표를 확인하세요. ' : '원형·도넛 차트 값을 확인하세요. ') +
-                String(error);
+                (coordinate
+                  ? bubble
+                    ? '버블 차트 좌표와 크기를 확인하세요. '
+                    : '분산형 차트 좌표를 확인하세요. '
+                  : '원형·도넛 차트 값을 확인하세요. ') + String(error);
             }
           }
           input.setAttribute('aria-invalid', String(!valid));
@@ -237,7 +242,7 @@ export function createHwp5ChartDataTool(options: {
           void (async () => {
             if (!ready() || !drafts.size) return;
             const edits = draftEdits();
-            if (circular || scatter) {
+            if (circular || coordinate) {
               try {
                 validateDraft(edits);
               } catch {

@@ -1,18 +1,23 @@
-import { checkedHwp5ScatterLiterals } from '../../js/hwp5-chart-literal-edit.mjs';
+import { checkedHwp5CoordinateLiterals } from '../../js/hwp5-chart-literal-edit.mjs';
+import {
+  isHwp5CoordinateLiteralProfile,
+  HWP5_CHART_LITERAL_BUBBLE_PROFILE,
+} from '../../js/hwp5-chart-literal-profiles.mjs';
 
 // Presentation only: these cell IDs are never Native point ordinals or edit leases.
 // The eventual format adapter must obtain edit authority separately.
-export function createHwp5LiteralGridProjection(input, scatter = false) {
+export function createHwp5LiteralGridProjection(input, profile) {
   const fail = () => {
     throw Error('InvalidHwp5LiteralGrid');
   };
-  const data = scatter ? checkedHwp5ScatterLiterals(input) : input;
+  const coordinate = isHwp5CoordinateLiteralProfile(profile);
+  const data = coordinate ? checkedHwp5CoordinateLiterals(input, profile) : input;
   const categories = data?.categories,
     series = data?.series;
   if (
     !Array.isArray(categories) ||
     !Array.isArray(series) ||
-    (!scatter && categories.length === 0) ||
+    (!coordinate && categories.length === 0) ||
     categories.length > 4096 ||
     series.length === 0 ||
     series.length > 64 ||
@@ -25,7 +30,7 @@ export function createHwp5LiteralGridProjection(input, scatter = false) {
   };
   // Array.from visits sparse slots; do not silently omit missing source values.
   const labels = Array.from(categories, text);
-  const sources = scatter
+  const sources = coordinate
     ? series
     : Array.from(series, (item) => {
         if (!item || !Array.isArray(item.values) || item.values.length !== labels.length) fail();
@@ -35,10 +40,12 @@ export function createHwp5LiteralGridProjection(input, scatter = false) {
     addresses = [],
     locations = new Map(),
     rows = [];
-  const axes = ['x', 'y'];
-  const columns = scatter
+  const axes = profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE ? ['x', 'y', 'size'] : ['x', 'y'];
+  const columns = coordinate
     ? sources.flatMap(({ name }) =>
-        axes.map((axis) => ({ label: name + ' ' + axis.toUpperCase() })),
+        axes.map((axis) => ({
+          label: name + ' ' + (axis === 'size' ? '크기' : axis.toUpperCase()),
+        })),
       )
     : [{ label: '범주' }, ...sources.map((item) => ({ label: item.name }))];
   const add = (value, address, row, column, cells) => {
@@ -53,21 +60,26 @@ export function createHwp5LiteralGridProjection(input, scatter = false) {
     cells.set(column, [id]);
     locations.set(id, { index: row, row, column });
   };
-  const rowCount = scatter
+  const rowCount = coordinate
     ? Math.max(...sources.map((source) => source.values.length))
     : labels.length;
   for (let index = 0; index < rowCount; index++) {
     const cells = new Map();
-    if (!scatter) add(labels[index], { kind: 'category', category: index }, index, 0, cells);
+    if (!coordinate) add(labels[index], { kind: 'category', category: index }, index, 0, cells);
     sources.forEach((source, series) => {
       if (index >= source.values.length) return;
-      if (scatter) {
+      if (coordinate) {
         axes.forEach((axis, offset) => {
           add(
-            (axis === 'x' ? source.x_values : source.values)[index],
+            (axis === 'size'
+              ? source.bubble_sizes
+              : axis === 'x'
+                ? source.x_values
+                : source.values
+            )[index],
             { kind: 'coordinate', axis, series, point: index },
             index,
-            series * 2 + offset,
+            series * axes.length + offset,
             cells,
           );
         });

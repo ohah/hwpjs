@@ -5,7 +5,8 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_standard_pie_literals_v1'
   | 'spec24_standard_doughnut_literals_v1'
   | 'spec24_standard_area_literals_v1'
-  | 'spec24_marker_scatter_literals_v1';
+  | 'spec24_marker_scatter_literals_v1'
+  | 'spec24_standard_bubble_literals_v1';
 export const HWP5_CHART_LITERAL_BAR_PROFILE: 'spec24_clustered_column_literals_v1';
 export const HWP5_CHART_LITERAL_LINE_PROFILE: 'spec24_standard_line_literals_v1';
 export const HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE: 'spec24_clustered_horizontal_bar_literals_v1';
@@ -13,8 +14,17 @@ export const HWP5_CHART_LITERAL_PIE_PROFILE: 'spec24_standard_pie_literals_v1';
 export const HWP5_CHART_LITERAL_DOUGHNUT_PROFILE: 'spec24_standard_doughnut_literals_v1';
 export const HWP5_CHART_LITERAL_AREA_PROFILE: 'spec24_standard_area_literals_v1';
 export const HWP5_CHART_LITERAL_SCATTER_PROFILE: 'spec24_marker_scatter_literals_v1';
+export const HWP5_CHART_LITERAL_BUBBLE_PROFILE: 'spec24_standard_bubble_literals_v1';
+export function isHwp5CoordinateLiteralProfile(profile: unknown): boolean;
 export function isHwp5CircularLiteralProfile(profile: unknown): boolean;
 export function hwp5ChartLiteralKind(
   profile: unknown,
-): 'barChart' | 'lineChart' | 'pieChart' | 'doughnutChart' | 'areaChart' | 'scatterChart';
+):
+  | 'barChart'
+  | 'lineChart'
+  | 'pieChart'
+  | 'doughnutChart'
+  | 'areaChart'
+  | 'scatterChart'
+  | 'bubbleChart';
 export function supportsHwp5ChartLiteralProfile(version: number, profile: unknown): boolean;

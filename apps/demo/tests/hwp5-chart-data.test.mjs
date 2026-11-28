@@ -7,6 +7,7 @@ import {
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
+  HWP5_CHART_LITERAL_BUBBLE_PROFILE as BUBBLE,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
 import { installFormattingTestStyles } from './formatting-style-preload.mjs';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
@@ -549,6 +550,74 @@ test('scatter dialog preserves series holes and dispatches real X/Y cell address
     assert.deepEqual(writes[0][1].edits, [
       { coordinate: { axis: 'x', series: 1, point: 1, expected: '4', value: '-7.50' } },
       { coordinate: { axis: 'y', series: 1, point: 1, expected: '6', value: '+0.2' } },
+    ]);
+  } finally {
+    tool.dispose();
+  }
+});
+
+test('bubble dialog preserves ragged X/Y/size columns and submits a nonnegative size edit', async () => {
+  const literals = {
+    categories: [],
+    series: [
+      { name: 'Short', x_values: ['1'], values: ['2'], bubble_sizes: ['3'] },
+      { name: 'Long', x_values: ['4', '5'], values: ['6', '7'], bubble_sizes: ['8', '9'] },
+    ],
+  };
+  const f = fixture(true, literals, BUBBLE);
+  const api = createHwp5ChartDataEditor(f.editor);
+  const capture = await api.capture(f.target);
+  assert(Object.isFrozen(capture.literals.series[0].bubble_sizes));
+  const malformed = fixture(
+    true,
+    { ...literals, series: [{ ...literals.series[0], bubble_sizes: [] }] },
+    BUBBLE,
+  );
+  await assert.rejects(
+    createHwp5ChartDataEditor(malformed.editor).capture(malformed.target),
+    /InvalidChartLiteralData/,
+  );
+  const dom = domFixture();
+  const tool = createHwp5ChartDataTool({
+    root: dom.root,
+    editor: f.editor,
+    onStatus() {},
+    onClose() {},
+  });
+  try {
+    await tool.open(f.target);
+    const input = all(dom.root).find((node) => node.tagName === 'INPUT');
+    const body = all(dom.root).find((node) => node.tagName === 'TBODY');
+    assert.deepEqual(
+      body.children[1].children.slice(1, 4).map((cell) => [cell.textContent, cell.children.length]),
+      [
+        ['—', 0],
+        ['—', 0],
+        ['—', 0],
+      ],
+    );
+    const button = all(body).find(
+      (node) => node.dataset.chartGridPoint !== undefined && node.textContent === '9',
+    );
+    assert.match(button.getAttribute('aria-label'), /Long 크기/);
+    const click = new Event('click');
+    Object.defineProperty(click, 'target', { value: button });
+    body.dispatchEvent(click);
+    assert.equal(input.value, '9');
+    input.value = '-3';
+    fire(input, 'input');
+    assert.equal(input.getAttribute('aria-invalid'), 'true');
+    const apply = all(dom.root).find((node) => node.textContent === '변경 일괄 적용');
+    assert.equal(apply.disabled, true);
+    input.value = '+0.50';
+    fire(input, 'input');
+    assert.equal(apply.disabled, false);
+    fire(apply, 'click');
+    await new Promise((resolve) => setImmediate(resolve));
+    const writes = f.calls.filter(([mode]) => mode === 'write');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].edits, [
+      { coordinate: { axis: 'size', series: 1, point: 1, expected: '9', value: '+0.50' } },
     ]);
   } finally {
     tool.dispose();

@@ -14,6 +14,7 @@ import {
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
+  HWP5_CHART_LITERAL_BUBBLE_PROFILE as BUBBLE,
   hwp5ChartLiteralKind,
   isHwp5CircularLiteralProfile,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
@@ -28,7 +29,7 @@ function fixture({
   profile = BAR,
   version = 1,
   previewProfile = profile,
-  kind = [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT, AREA, SCATTER].includes(profile)
+  kind = [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT, AREA, SCATTER, BUBBLE].includes(profile)
     ? hwp5ChartLiteralKind(profile)
     : 'barChart',
   mutateData = () => {},
@@ -75,25 +76,32 @@ function fixture({
     ],
   };
   const scatter = kind === 'scatterChart';
+  const bubble = kind === 'bubbleChart';
+  if (bubble) {
+    scatterLiterals.series[0].bubble_sizes = ['5', '10'];
+    scatterLiterals.series[1].bubble_sizes = ['0'];
+    for (const row of scatterLiterals.series) row.stock_role = null;
+  }
   const lease = () => ({
     schemaVersion: 1,
     scope: 'hwp5-chart-literal-edit-lease',
     executionAuthority: false,
     witness: witness(),
-    literals: scatter
-      ? scatterLiterals
-      : {
-          categories: ['a', 'b', 'c'],
-          series: Array.from({ length: seriesCount }, () => ({
-            name: 's',
-            values: ['10', '20', '30'],
-          })),
-        },
+    literals:
+      scatter || bubble
+        ? scatterLiterals
+        : {
+            categories: ['a', 'b', 'c'],
+            series: Array.from({ length: seriesCount }, () => ({
+              name: 's',
+              values: ['10', '20', '30'],
+            })),
+          },
     limits: {},
   });
   const data = model(
     scatter ? 'bubbleChart' : kind,
-    scatter
+    scatter || bubble
       ? [[2, 3], [4]]
       : Array.from({ length: seriesCount }, (_, index) =>
           index === 0 ? [73, 20, 30] : [10, -5, 30],
@@ -117,11 +125,19 @@ function fixture({
       first_slice_angle: { node: 32, value: 0 },
     });
   }
-  if (kind === 'doughnutChart') {
+  if (bubble || kind === 'doughnutChart') {
     const settings = data.plot_settings[0];
     for (const key of chartFamilyFieldNames) settings[key] = null;
     settings.family_unparsed_children = false;
-    settings.hole_size = { node: 820, value: 50 };
+    if (bubble) {
+      settings.grouping = null;
+      settings.bubble_3d = { node: 820, value: false };
+      settings.bubble_scale = { node: 821, value: 100 };
+      settings.show_negative_bubbles = { node: 822, value: false };
+      settings.size_represents = { node: 823, value: 'area' };
+    } else {
+      settings.hole_size = { node: 820, value: 50 };
+    }
   }
   if (scatter) {
     data.plots[0].kind = 'scatterChart';
@@ -379,7 +395,7 @@ test('capability v1 bar and v2 bar retain old signatures and missing old bar pre
     () => fixture({ version: 2, profile: 'arbitrary' }).api.captureHwp5ChartData(0, 9),
     /UnsupportedChartLiteralEditProfile/,
   );
-  assert.equal(fixture({ version: 8 }).api.supportsHwp5ChartLiteralEditAbi(), false);
+  assert.equal(fixture({ version: 9 }).api.supportsHwp5ChartLiteralEditAbi(), false);
 });
 for (const previewProfile of [BAR, null, 'arbitrary'])
   test(
@@ -854,6 +870,89 @@ test('scatter literal Worker refuses non-marker preview before raster and commit
     await assert.rejects(
       f.api.editHwp5ChartData(f.api.captureHwp5ChartData(0, 9), [
         { coordinate: { axis: 'x', series: 0, point: 0, expected: '10', value: '11' } },
+      ]),
+      /UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(f.canvases.length, 0);
+    assert.equal(f.stats().commits, 0);
+  });
+});
+
+test('bubble capability eight admits X/Y/size edits and retains scatter without size', async () => {
+  assert.throws(
+    () => fixture({ profile: BUBBLE, version: 7 }).api.captureHwp5ChartData(0, 9),
+    /InvalidChartLiteralLease/,
+  );
+  const scatter = fixture({ profile: SCATTER, version: 8 });
+  const scatterCapture = scatter.api.captureHwp5ChartData(0, 9);
+  const size = { axis: 'size', series: 1, point: 0, expected: '0', value: '4.25' };
+  await assert.rejects(
+    scatter.api.editHwp5ChartData(scatterCapture, [{ coordinate: size }]),
+    /InvalidChartLiteralEdits/,
+  );
+  const f = fixture({
+    profile: BUBBLE,
+    version: 8,
+    mutateData(data) {
+      const sizes = ['5', '10', '4.25'];
+      const values = { x: '-2.25', y: '-6' };
+      for (const binding of data.bindings) {
+        if (binding.role === 'bubble_size') data.points[binding.point].value = sizes.shift();
+        else if (binding.series_node === data.plots[0].series_nodes[1])
+          data.points[binding.point].value = values[binding.role];
+      }
+    },
+  });
+  const worker = createHwp5ChartDataCommands(
+    () => f.api,
+    () => true,
+  );
+  const capture = worker.capture({ kind: 'hwp5-chart-data-capture', section: 0, controlNode: 9 });
+  assert.equal(capture.profile, BUBBLE);
+  assert.deepEqual(
+    capture.literals.series.map((row) => row.bubble_sizes),
+    [['5', '10'], ['0']],
+  );
+  assert.equal('stock_role' in capture.literals.series[0], false);
+  const apply = (edits) =>
+    worker.apply({ kind: 'hwp5-chart-data-apply', leaseKey: capture.leaseKey, edits });
+  for (const substitution of [
+    { point: 1 },
+    { expected: '0.0' },
+    { value: '-1e-5000' },
+    { value: '1e999' },
+  ])
+    await assert.rejects(apply([{ coordinate: { ...size, ...substitution } }]));
+  await assert.rejects(apply(edits), /InvalidChartLiteralEdits/);
+  assert.equal(f.requests.length, 0);
+  const changes = [
+    { coordinate: { ...size, axis: 'x', expected: '10', value: '-2.25' } },
+    { coordinate: { ...size, axis: 'y', expected: '4', value: '-6' } },
+    { coordinate: size },
+  ];
+  await withCanvas(f, async () => {
+    assert.equal((await apply(changes)).application, 'applied');
+    assert.deepEqual(f.stats().finalBody.edits, changes);
+    assert.equal(f.stats().finalBody.witness.profile, BUBBLE);
+    assert.equal(f.stats().commits, 1);
+    assert.equal(f.stats().encoded, 1);
+    assert.equal(f.drawing.calls.filter(([name]) => name === 'arc').length, 3);
+    await assert.rejects(apply(changes), /Stale/);
+  });
+});
+
+test('bubble literal Worker refuses a noncanonical bubble projection before raster', async () => {
+  const f = fixture({
+    profile: BUBBLE,
+    version: 8,
+    mutateData: (data) => {
+      data.plot_settings[0].show_negative_bubbles.value = true;
+    },
+  });
+  await withCanvas(f, async () => {
+    await assert.rejects(
+      f.api.editHwp5ChartData(f.api.captureHwp5ChartData(0, 9), [
+        { coordinate: { axis: 'size', series: 0, point: 0, expected: '5', value: '2' } },
       ]),
       /UnsupportedChartCreatePreviewKind/,
     );
