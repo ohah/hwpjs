@@ -6,6 +6,8 @@ export const HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE =
 export const HWP5_CHART_LITERAL_PIE_PROFILE = 'spec24_standard_pie_literals_v1';
 export const HWP5_CHART_LITERAL_DOUGHNUT_PROFILE = 'spec24_standard_doughnut_literals_v1';
 
+export const HWP5_CHART_LITERAL_AREA_PROFILE = 'spec24_standard_area_literals_v1';
+
 export function isHwp5CircularLiteralProfile(profile) {
   return (
     profile === HWP5_CHART_LITERAL_PIE_PROFILE || profile === HWP5_CHART_LITERAL_DOUGHNUT_PROFILE
@@ -23,14 +25,17 @@ export function hwp5ChartLiteralKind(profile) {
       return 'doughnutChart';
     case HWP5_CHART_LITERAL_LINE_PROFILE:
       return 'lineChart';
+    case HWP5_CHART_LITERAL_AREA_PROFILE:
+      return 'areaChart';
     default:
       throw Error('UnsupportedChartLiteralEditProfile');
   }
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5].includes(version)) return false;
-  if (profile === HWP5_CHART_LITERAL_DOUGHNUT_PROFILE) return version === 5;
+  if (![1, 2, 3, 4, 5, 6].includes(version)) return false;
+  if (profile === HWP5_CHART_LITERAL_AREA_PROFILE) return version === 6;
+  if (profile === HWP5_CHART_LITERAL_DOUGHNUT_PROFILE) return version >= 5;
   if (profile === HWP5_CHART_LITERAL_PIE_PROFILE) return version >= 4;
   if (profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE) return version >= 3;
   return version !== 1 || kind === 'barChart';

@@ -5,6 +5,7 @@ import { observeNativeReadSource } from '../../../packages/core/src/internal/nat
 import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
+  HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
 import { installFormattingTestStyles } from './formatting-style-preload.mjs';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
@@ -421,4 +422,58 @@ test('Core rejects malformed doughnut capture and validates value edits before c
   await api.apply(capture, edits);
   assert.deepEqual(f.calls.find(([mode]) => mode === 'write')[1].edits, edits);
   assert.equal(api.current(capture), false);
+});
+
+test('canonical area dialog edits an existing category and signed value in the second series', async () => {
+  const f = fixture(
+    true,
+    {
+      categories: ['North', 'East'],
+      series: [
+        { name: 'Blue', values: ['30', '4'] },
+        { name: 'Orange', values: ['20', '6'] },
+      ],
+    },
+    AREA,
+  );
+  const dom = domFixture();
+  const tool = createHwp5ChartDataTool({
+    root: dom.root,
+    editor: f.editor,
+    onStatus() {},
+    onClose() {},
+  });
+  try {
+    await tool.open(f.target);
+    const input = all(dom.root).find((node) => node.tagName === 'INPUT');
+    for (const [original, value] of [
+      ['East', '서쪽'],
+      ['6', '-7.50'],
+    ]) {
+      const nodes = all(dom.root);
+      const cell = nodes.find(
+        (node) => node.dataset.chartGridPoint !== undefined && node.textContent === original,
+      );
+      assert(cell);
+      const click = new Event('click');
+      Object.defineProperty(click, 'target', { value: cell });
+      nodes.find((node) => node.tagName === 'TBODY').dispatchEvent(click);
+      assert.equal(input.value, original);
+      input.value = value;
+      fire(input, 'input');
+    }
+    fire(
+      all(dom.root).find((node) => node.textContent === '변경 일괄 적용'),
+      'click',
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    const writes = f.calls.filter(([mode]) => mode === 'write');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].edits, [
+      { category: { category: 1, expected: 'East', value: '서쪽' } },
+      { value: { series: 1, category: 1, expected: '6', value: '-7.50' } },
+    ]);
+  } finally {
+    tool.dispose();
+  }
 });

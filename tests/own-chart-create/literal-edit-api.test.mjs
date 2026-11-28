@@ -12,6 +12,7 @@ import {
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE as HORIZONTAL,
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
+  HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
   hwp5ChartLiteralKind,
   isHwp5CircularLiteralProfile,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
@@ -26,7 +27,7 @@ function fixture({
   profile = BAR,
   version = 1,
   previewProfile = profile,
-  kind = [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT].includes(profile)
+  kind = [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT, AREA].includes(profile)
     ? hwp5ChartLiteralKind(profile)
     : 'barChart',
   mutateData = () => {},
@@ -78,7 +79,10 @@ function fixture({
     },
     limits: {},
   });
-  const data = model(kind, [[73, 20, 30]]);
+  const data = model(
+    kind,
+    Array.from({ length: seriesCount }, (_, index) => (index === 0 ? [73, 20, 30] : [10, -5, 30])),
+  );
   delete data.pair;
   delete data.host;
   if (kind === 'barChart')
@@ -351,7 +355,7 @@ test('capability v1 bar and v2 bar retain old signatures and missing old bar pre
     () => fixture({ version: 2, profile: 'arbitrary' }).api.captureHwp5ChartData(0, 9),
     /UnsupportedChartLiteralEditProfile/,
   );
-  assert.equal(fixture({ version: 6 }).api.supportsHwp5ChartLiteralEditAbi(), false);
+  assert.equal(fixture({ version: 7 }).api.supportsHwp5ChartLiteralEditAbi(), false);
 });
 for (const previewProfile of [BAR, null, 'arbitrary'])
   test(
@@ -710,6 +714,66 @@ test('doughnut refuses invalid amounts and noncanonical projections before raste
       );
       assert.equal(wrong.canvases.length, 0);
       assert.equal(wrong.stats().commits, 0);
+    });
+  }
+});
+
+test('area literal capability six preserves earlier profiles and commits category and second-series edits', async () => {
+  assert.throws(
+    () => fixture({ version: 5, profile: AREA }).api.captureHwp5ChartData(0, 9),
+    /InvalidChartLiteralLease/,
+  );
+  for (const profile of [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT])
+    assert.equal(fixture({ version: 6, profile }).api.captureHwp5ChartData(0, 9).profile, profile);
+
+  const f = fixture({ version: 6, profile: AREA, seriesCount: 2 });
+  const commands = createHwp5ChartDataCommands(
+    () => f.api,
+    () => true,
+  );
+  const capture = commands.capture({ kind: 'hwp5-chart-data-capture', section: 0, controlNode: 9 });
+  assert.equal(capture.profile, AREA);
+  assert.equal(capture.literals.series.length, 2);
+  const edits = [
+    { category: { category: 1, expected: 'b', value: '새 범주' } },
+    { value: { series: 1, category: 1, expected: '20', value: '-5' } },
+  ];
+  const message = { kind: 'hwp5-chart-data-apply', leaseKey: capture.leaseKey, edits };
+  await withCanvas(f, async () => {
+    assert.equal((await commands.apply(message)).application, 'applied');
+    const { commits, encoded, finalBody } = f.stats();
+    assert.equal(commits, 1);
+    assert.equal(encoded, 1);
+    assert.equal(finalBody.witness.profile, AREA);
+    assert.deepEqual(finalBody.edits, edits);
+    assert.equal(f.drawing.calls.filter(([name]) => name === 'fill').length, 6);
+    assert.equal(f.canvases[0].width, 0);
+    await assert.rejects(commands.apply(message), /Stale/);
+  });
+});
+
+test('area literal Worker refuses profile, grouping and style substitutions before raster', async () => {
+  for (const config of [
+    { previewProfile: LINE },
+    {
+      mutateData: (data) => {
+        data.plot_settings[0].grouping.value = 'stacked';
+      },
+    },
+    {
+      mutateData: (data) => {
+        data.series_settings[0].smooth = { node: 333, value: true };
+      },
+    },
+  ]) {
+    const f = fixture({ version: 6, profile: AREA, ...config });
+    await withCanvas(f, async () => {
+      await assert.rejects(
+        f.api.editHwp5ChartData(f.api.captureHwp5ChartData(0, 9), edits),
+        /InvalidChartLiteralPreview|UnsupportedChartCreatePreviewKind|InvalidChartDisplay/,
+      );
+      assert.equal(f.canvases.length, 0);
+      assert.equal(f.stats().commits, 0);
     });
   }
 });

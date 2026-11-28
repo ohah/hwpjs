@@ -70,9 +70,11 @@ async function renderPreview(
     if (settings?.direction?.value !== 'bar' || settings.grouping?.value !== 'clustered')
       fail('UnsupportedChartCreatePreviewDirection');
   }
-  // Literal editing admits only own markerless standard line output. Never
-  // reinterpret arbitrary source style settings as the safe line painter.
-  if (scope === 'hwp5-chart-literal-edit-preview' && expectedKind === 'lineChart') {
+  // Canonical line and area literal edits use standard grouping and default series styling.
+  if (
+    scope === 'hwp5-chart-literal-edit-preview' &&
+    (expectedKind === 'lineChart' || expectedKind === 'areaChart')
+  ) {
     const settings = data.plot_settings[0];
     if (
       settings?.grouping?.value !== 'standard' ||
