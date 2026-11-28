@@ -95,6 +95,23 @@ export const HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE =
 
 export const HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE = 'spec24_wireframe_surface_literals_v1';
 
+export const HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE = 'spec24_stacked_column_literals_v1';
+export const HWP5_CHART_LITERAL_STACKED_BAR_PROFILE = 'spec24_stacked_bar_literals_v1';
+
+const stackedBarProfiles = new Map([
+  [
+    HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE,
+    Object.freeze({ kind: 'barChart', bar_direction: 'col', grouping: 'stacked' }),
+  ],
+  [
+    HWP5_CHART_LITERAL_STACKED_BAR_PROFILE,
+    Object.freeze({ kind: 'barChart', bar_direction: 'bar', grouping: 'stacked' }),
+  ],
+]);
+export function hwp5ChartLiteralStackedBarProfile(profile) {
+  return stackedBarProfiles.get(profile) ?? null;
+}
+
 const surfaceProfiles = new Map([
   [
     HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE,
@@ -116,6 +133,7 @@ export function hwp5ChartLiteralSurfaceProfile(profile) {
 }
 
 export function hwp5ChartLiteralKind(profile) {
+  if (hwp5ChartLiteralStackedBarProfile(profile)) return 'barChart';
   const surface = hwp5ChartLiteralSurfaceProfile(profile);
   if (surface) return surface.kind;
   if (hwp5ChartLiteralOfPieType(profile)) return 'ofPieChart';
@@ -154,7 +172,9 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(version)) return false;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].includes(version))
+    return false;
+  if (hwp5ChartLiteralStackedBarProfile(profile)) return version >= 18;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE) return version >= 8;
   if (profile === HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE) return version >= 17;

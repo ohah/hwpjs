@@ -934,3 +934,66 @@ for (const [variant, kind, wireframe, witness] of [
       },
     }));
 }
+
+for (const [variant, direction] of [
+  ['column', 'col'],
+  ['bar', 'bar'],
+]) {
+  test(`public reader creates and edits signed HWP5 stacked ${variant}`, () =>
+    verifyCreate({
+      profile: `spec24-registered-png-presentation-stacked-${variant}-v1`,
+      kind: 'barChart',
+      series: [
+        { name: 'A', values: [3, -2, 0] },
+        { name: 'B', values: [4, -5, 6] },
+      ],
+      assertPreview(preview) {
+        assert.equal(preview.plot_settings[0].direction.value, direction);
+        assert.equal(preview.plot_settings[0].grouping.value, 'stacked');
+        const layout = chartPreviewPrimitives(preview);
+        assert.equal(layout.state, 'ready');
+        assert.deepEqual(
+          layout.bars.map(({ start_value, end_value }) => [start_value, end_value]),
+          [
+            [0, 3],
+            [0, -2],
+            [0, 0],
+            [3, 7],
+            [-2, -7],
+            [0, 6],
+          ],
+        );
+      },
+      assertPaint({ filled, arcs }) {
+        assert.equal(filled.length, 6);
+        assert.equal(filled.filter((rect) => rect[direction === 'bar' ? 2 : 3] === 0).length, 1);
+        assert.equal(arcs.length, 0);
+      },
+      async verifyEdit({ editor, load, save }) {
+        const profile = `spec24_stacked_${variant}_literals_v1`;
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const capture = await api.capture(api.targets()[0]);
+        assert.equal(capture.profile, profile);
+        const result = await api.apply(capture, [
+          { value: { series: 1, category: 1, expected: '-5', value: '2' } },
+        ]);
+        assert.equal(result.status, 'committed-with-snapshot');
+        const updated = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), updated);
+        await load(updated);
+        const reopened = await api.capture(api.targets()[0]);
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(
+          reopened.literals.series.map(({ values }) => values),
+          [
+            ['3', '-2', '0'],
+            ['4', '2', '6'],
+          ],
+        );
+      },
+    }));
+}

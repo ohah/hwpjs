@@ -8,6 +8,7 @@ import { renderHwp5ChartCreatePreview } from '../web/preview/hwp5-chart-create-p
 import {
   hwp5ChartCreateKind,
   hwp5ChartCreateSurfaceProfile,
+  hwp5ChartCreateStackedBarProfile,
   hwp5ChartCreateOfPieType,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
   HWP5_COLUMN_3D_CHART_CREATE_PROFILE,
@@ -44,6 +45,8 @@ const structuredChartProfiles = Object.freeze({
   }),
 });
 function structuredChartProfile(profile) {
+  const stacked = hwp5ChartCreateStackedBarProfile(profile);
+  if (stacked) return stacked;
   const surface = hwp5ChartCreateSurfaceProfile(profile);
   if (surface) return surface;
   const of_pie_type = hwp5ChartCreateOfPieType(profile);

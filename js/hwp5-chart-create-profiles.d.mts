@@ -38,6 +38,11 @@ export const HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE: 'spec24-registered-png
 export const HWP5_SURFACE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-v1';
 export const HWP5_SURFACE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-3d-v1';
 export const HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-3d-wireframe-v1';
+export const HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-stacked-column-v1';
+export const HWP5_STACKED_BAR_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-stacked-bar-v1';
+export function hwp5ChartCreateStackedBarProfile(
+  profile: unknown,
+): Readonly<{ kind: 'barChart'; bar_direction: 'bar' | 'col'; grouping: 'stacked' }> | null;
 export function hwp5ChartCreateSurfaceProfile(
   profile: unknown,
 ): Readonly<{ kind: 'surfaceChart' | 'surface3DChart'; wireframe: boolean }> | null;
@@ -64,6 +69,8 @@ export function supportsHwp5ChartCreateProfile(
   version: unknown,
   profile:
     | typeof HWP5_CHART_CREATE_PROFILE
+    | typeof HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE
+    | typeof HWP5_STACKED_BAR_CHART_CREATE_PROFILE
     | typeof HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE
     | typeof HWP5_SURFACE_CHART_CREATE_PROFILE
     | typeof HWP5_SURFACE_3D_CHART_CREATE_PROFILE

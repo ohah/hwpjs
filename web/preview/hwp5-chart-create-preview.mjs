@@ -6,6 +6,7 @@ import {
   HWP5_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
   hwp5ChartCreateSurfaceProfile,
+  hwp5ChartCreateStackedBarProfile,
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
   hwp5ChartCreateOfPieType,
@@ -19,6 +20,7 @@ import {
   HWP5_CHART_LITERAL_BAR_3D_PROFILE,
   hwp5ChartLiteralKind,
   hwp5ChartLiteralSurfaceProfile,
+  hwp5ChartLiteralStackedBarProfile,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartLiteralRadarStyle,
   hwp5ChartLiteralOfPieType,
@@ -57,7 +59,7 @@ async function renderPreview(
   payloadScope,
   expectedKind,
   horizontalBar,
-  { scatterStyle, radarStyle, ofPieType, surfaceProfile },
+  { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile },
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
     fail('InvalidChartCreatePreview');
@@ -161,11 +163,15 @@ async function renderPreview(
     )
       fail('UnsupportedChartLiteralEditProfile');
   }
-  if (scope === 'hwp5-chart-literal-edit-preview' && expectedKind === 'barChart') {
+  if (
+    stackedBarProfile ||
+    (scope === 'hwp5-chart-literal-edit-preview' && expectedKind === 'barChart')
+  ) {
     const settings = data.plot_settings[0];
     if (
-      settings?.direction?.value !== (horizontalBar ? 'bar' : 'col') ||
-      settings.grouping?.value !== 'clustered' ||
+      settings?.direction?.value !==
+        (stackedBarProfile?.bar_direction ?? (horizontalBar ? 'bar' : 'col')) ||
+      settings.grouping?.value !== (stackedBarProfile?.grouping ?? 'clustered') ||
       settings.spatial !== null ||
       data.view_3d !== null ||
       data.point_settings.length !== 0 ||
@@ -264,6 +270,7 @@ export function renderHwp5ChartCreatePreview(
       radarStyle: hwp5ChartCreateRadarStyle(profile),
       ofPieType: hwp5ChartCreateOfPieType(profile),
       surfaceProfile: hwp5ChartCreateSurfaceProfile(profile),
+      stackedBarProfile: hwp5ChartCreateStackedBarProfile(profile),
     },
   );
 }
@@ -291,6 +298,7 @@ export function renderHwp5ChartLiteralEditPreview(
       radarStyle: hwp5ChartLiteralRadarStyle(profile),
       ofPieType: hwp5ChartLiteralOfPieType(profile),
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
+      stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
     },
   );
 }

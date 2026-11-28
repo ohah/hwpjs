@@ -79,7 +79,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 14 ||
     version === 15 ||
     version === 16 ||
-    version === 17
+    version === 17 ||
+    version === 18
   );
 }
 
@@ -106,6 +107,25 @@ export const HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE =
 export const HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE =
   'spec24-registered-png-presentation-surface-wireframe-v1';
 
+export const HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-stacked-column-v1';
+export const HWP5_STACKED_BAR_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-stacked-bar-v1';
+
+const stackedBarProfiles = new Map([
+  [
+    HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE,
+    Object.freeze({ kind: 'barChart', bar_direction: 'col', grouping: 'stacked' }),
+  ],
+  [
+    HWP5_STACKED_BAR_CHART_CREATE_PROFILE,
+    Object.freeze({ kind: 'barChart', bar_direction: 'bar', grouping: 'stacked' }),
+  ],
+]);
+export function hwp5ChartCreateStackedBarProfile(profile) {
+  return stackedBarProfiles.get(profile) ?? null;
+}
+
 const surfaceProfiles = new Map([
   [
     HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE,
@@ -127,6 +147,7 @@ export function hwp5ChartCreateSurfaceProfile(profile) {
 }
 
 export function hwp5ChartCreateKind(profile) {
+  if (hwp5ChartCreateStackedBarProfile(profile)) return 'barChart';
   const surface = hwp5ChartCreateSurfaceProfile(profile);
   if (surface) return surface.kind;
   if (hwp5ChartCreateOfPieType(profile)) return 'ofPieChart';
@@ -168,6 +189,7 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   const kind = hwp5ChartCreateKind(profile);
   if (!isHwp5ChartCreateProfileVersion(version)) return false;
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
+  if (hwp5ChartCreateStackedBarProfile(profile)) return version >= 18;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
   if (profile === HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE) return version >= 17;

@@ -4,6 +4,8 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_clustered_bar_3d_literals_v1'
   | 'spec24_standard_line_literals_v1'
   | 'spec24_wireframe_surface_literals_v1'
+  | 'spec24_stacked_column_literals_v1'
+  | 'spec24_stacked_bar_literals_v1'
   | 'spec24_filled_surface_literals_v1'
   | 'spec24_filled_surface_3d_literals_v1'
   | 'spec24_wireframe_surface_3d_literals_v1'
@@ -69,6 +71,11 @@ export const HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE: 'spec24_wireframe_sur
 export const HWP5_CHART_LITERAL_SURFACE_PROFILE: 'spec24_filled_surface_literals_v1';
 export const HWP5_CHART_LITERAL_SURFACE_3D_PROFILE: 'spec24_filled_surface_3d_literals_v1';
 export const HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE: 'spec24_wireframe_surface_3d_literals_v1';
+export const HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE: 'spec24_stacked_column_literals_v1';
+export const HWP5_CHART_LITERAL_STACKED_BAR_PROFILE: 'spec24_stacked_bar_literals_v1';
+export function hwp5ChartLiteralStackedBarProfile(
+  profile: unknown,
+): Readonly<{ kind: 'barChart'; bar_direction: 'bar' | 'col'; grouping: 'stacked' }> | null;
 export function hwp5ChartLiteralSurfaceProfile(
   profile: unknown,
 ): Readonly<{ kind: 'surfaceChart' | 'surface3DChart'; wireframe: boolean }> | null;
