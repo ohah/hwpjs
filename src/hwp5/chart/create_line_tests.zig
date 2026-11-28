@@ -6,6 +6,7 @@ const History = @import("../edit/history_v2.zig").History;
 const Request = @import("create_request.zig").Request;
 const profile = @import("create_profile.zig");
 const line = profile.Profile.spec24_registered_png_presentation_line_v1;
+const bubble = profile.Profile.spec24_registered_png_presentation_bubble_v1;
 const scatter = profile.Profile.spec24_registered_png_presentation_scatter_v1;
 const area = profile.Profile.spec24_registered_png_presentation_area_v1;
 const bar = profile.Profile.spec24_registered_png_presentation_v1;
@@ -22,6 +23,13 @@ const scatter_data: @import("../../hwpx/chart_create_data.zig").Data = .{
     .series = &.{
         .{ .name = "First XY", .x_values = &.{ "-3", "0", "4.25" }, .values = &.{ "8", "-2", "6" } },
         .{ .name = "Second XY", .x_values = &.{ "1", "5" }, .values = &.{ "-10", "3" } },
+    },
+};
+const bubble_data: @import("../../hwpx/chart_create_data.zig").Data = .{
+    .categories = &.{},
+    .series = &.{
+        .{ .name = "First", .x_values = &.{ "-3", "0", "4.25" }, .values = &.{ "8", "-2", "6" }, .bubble_sizes = &.{ "2", "10", "25" } },
+        .{ .name = "Second", .x_values = &.{ "1", "5" }, .values = &.{ "-10", "3" }, .bubble_sizes = &.{ "12.5", "16" } },
     },
 };
 fn digest(bytes: []const u8) [32]u8 {
@@ -48,7 +56,11 @@ const Fixture = struct {
         a.free(f.input);
     }
     fn request(f: Fixture, kind: profile.Profile) !Request {
-        const payload = if (kind == scatter) scatter_data else data;
+        const payload = switch (kind) {
+            scatter => scatter_data,
+            bubble => bubble_data,
+            else => data,
+        };
         const xml = try profile.create(a, payload, kind);
         defer a.free(xml);
         return .{
@@ -63,6 +75,14 @@ const Fixture = struct {
 };
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
+    if (kind == bubble) {
+        for ([_][]const u8{ "<c:bubbleChart>", "<c:bubble3D val=\"0\"/>", "<c:bubbleScale val=\"100\"/>", "<c:showNegBubbles val=\"0\"/>", "<c:sizeRepresents val=\"area\"/>", "<c:v>12.5</c:v>", "<c:crossAx val=\"1\"/>", "<c:crossAx val=\"2\"/>" }) |token|
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        for ([_][]const u8{ "<c:ser>", "<c:xVal>", "<c:yVal>", "<c:bubbleSize>", "<c:valAx>" }) |token|
+            try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, token));
+        try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:catAx>"));
+        return;
+    }
     if (kind == scatter) {
         for ([_][]const u8{ "<c:scatterChart>", "<c:scatterStyle val=\"marker\"/>", "<c:v>-3</c:v>", "<c:v>4.25</c:v>", "<c:v>-10</c:v>", "<c:crossAx val=\"1\"/>", "<c:crossAx val=\"2\"/>" }) |token|
             try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
@@ -273,4 +293,16 @@ test "H5 line chart probe verifies scatter XY admission and saved history" {
     try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = &.{}, .series = &.{incomplete} }, scatter));
     try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = &.{"1"}, .series = &.{series} }, scatter));
     try checkRoundTrip(scatter);
+}
+
+test "H5 line chart probe verifies bubble size admission and saved history" {
+    try std.testing.expectEqual(bubble, try profile.decode("spec24-registered-png-presentation-bubble-v1"));
+    var incomplete = bubble_data.series[0];
+    incomplete.bubble_sizes = null;
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = &.{}, .series = &.{incomplete} }, bubble));
+    incomplete.bubble_sizes = &.{"2"};
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = &.{}, .series = &.{incomplete} }, bubble));
+    incomplete.bubble_sizes = &.{ "2", "-10", "25" };
+    try std.testing.expectError(error.InvalidChartNumericValue, profile.validate(.{ .categories = &.{}, .series = &.{incomplete} }, bubble));
+    try checkRoundTrip(bubble);
 }

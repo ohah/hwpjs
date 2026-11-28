@@ -10,8 +10,9 @@ pub const Profile = enum {
     spec24_registered_png_presentation_doughnut_v1,
     spec24_registered_png_presentation_area_v1,
     spec24_registered_png_presentation_scatter_v1,
+    spec24_registered_png_presentation_bubble_v1,
 };
-pub const version = 7;
+pub const version = 8;
 
 pub fn decode(name: []const u8) !Profile {
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-v1"))
@@ -28,6 +29,8 @@ pub fn decode(name: []const u8) !Profile {
         return .spec24_registered_png_presentation_area_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-scatter-v1"))
         return .spec24_registered_png_presentation_scatter_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-bubble-v1"))
+        return .spec24_registered_png_presentation_bubble_v1;
     return error.UnsupportedChartCreateProfile;
 }
 
@@ -36,6 +39,7 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_v1 => null,
         .spec24_registered_png_presentation_pie_v1 => .{ .kind = .pieChart },
         .spec24_registered_png_presentation_doughnut_v1 => .{ .kind = .doughnutChart },
+        .spec24_registered_png_presentation_bubble_v1 => .{ .kind = .bubbleChart },
         .spec24_registered_png_presentation_scatter_v1 => .{ .kind = .scatterChart, .scatter_style = .marker },
         .spec24_registered_png_presentation_area_v1 => .{ .kind = .areaChart, .grouping = .standard },
         .spec24_registered_png_presentation_horizontal_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered },
