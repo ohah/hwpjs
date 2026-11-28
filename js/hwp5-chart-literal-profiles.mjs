@@ -12,6 +12,9 @@ export const HWP5_CHART_LITERAL_SCATTER_PROFILE = 'spec24_marker_scatter_literal
 
 export const HWP5_CHART_LITERAL_BUBBLE_PROFILE = 'spec24_standard_bubble_literals_v1';
 
+export const HWP5_CHART_LITERAL_STOCK_HLC_PROFILE = 'spec24_stock_hlc_literals_v1';
+export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE = 'spec24_stock_ohlc_literals_v1';
+
 export function isHwp5CoordinateLiteralProfile(profile) {
   return (
     profile === HWP5_CHART_LITERAL_SCATTER_PROFILE || profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE
@@ -41,14 +44,18 @@ export function hwp5ChartLiteralKind(profile) {
       return 'scatterChart';
     case HWP5_CHART_LITERAL_BUBBLE_PROFILE:
       return 'bubbleChart';
+    case HWP5_CHART_LITERAL_STOCK_HLC_PROFILE:
+    case HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE:
+      return 'stockChart';
     default:
       throw Error('UnsupportedChartLiteralEditProfile');
   }
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5, 6, 7, 8].includes(version)) return false;
-  if (profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE) return version === 8;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(version)) return false;
+  if (kind === 'stockChart') return version >= 9;
+  if (profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE) return version >= 8;
   if (profile === HWP5_CHART_LITERAL_SCATTER_PROFILE) return version >= 7;
   if (profile === HWP5_CHART_LITERAL_AREA_PROFILE) return version >= 6;
   if (profile === HWP5_CHART_LITERAL_DOUGHNUT_PROFILE) return version >= 5;
