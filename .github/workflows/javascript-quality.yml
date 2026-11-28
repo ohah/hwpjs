@@ -303,18 +303,18 @@ jobs:
           grep -Eq '^# pass 15$' "$RUNNER_TEMP/plain-ack-settlement.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/plain-ack-settlement.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/plain-ack-settlement.tap"
-      - name: Test chart16 JS source regressions
+      - name: Test chart family JS source regressions
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 bun test --no-install ./apps/demo/tests/chart-integration-tool.test.ts ./apps/demo/tests/inline-object-chart-kinds.test.ts ./packages/core/tests/commands/inline-object-chart-kinds.test.ts 2>&1 | tee "$RUNNER_TEMP/chart16-source-bun.log"
-          grep -Eq '^[[:space:]]*17 pass$' "$RUNNER_TEMP/chart16-source-bun.log"
-          grep -Eq '^[[:space:]]*0 fail$' "$RUNNER_TEMP/chart16-source-bun.log"
-          ! grep -Eq '[1-9][0-9]* skip' "$RUNNER_TEMP/chart16-source-bun.log"
-          node --test --test-concurrency=1 --test-reporter=tap tests/hwpx/chart-capability-runtime.test.mjs tests/hwpx/chart-create-decimal.test.mjs tests/hwpx/chart-family-completion.test.mjs tests/hwpx/chart-family-display-contract.test.mjs tests/hwpx/chart-kinds-js-contract.test.mjs tests/hwpx/chart-native-family-bridge.test.mjs tests/hwpx/chart-profile-abi.test.mjs tests/hwpx/chart-scatter-none.test.mjs tests/hwpx/chart-family-3d-linear.test.mjs 2>&1 | tee "$RUNNER_TEMP/chart16-source-node.tap"
-          grep -Eq '^# tests 91$' "$RUNNER_TEMP/chart16-source-node.tap"
-          grep -Eq '^# fail 0$' "$RUNNER_TEMP/chart16-source-node.tap"
-          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/chart16-source-node.tap"
+          NO_COLOR=1 FORCE_COLOR=0 bun test --no-install ./apps/demo/tests/chart-integration-tool.test.ts ./apps/demo/tests/inline-object-chart-kinds.test.ts ./packages/core/tests/commands/inline-object-chart-kinds.test.ts 2>&1 | tee "$RUNNER_TEMP/chart-family-source-bun.log"
+          grep -Eq '^[[:space:]]*17 pass$' "$RUNNER_TEMP/chart-family-source-bun.log"
+          grep -Eq '^[[:space:]]*0 fail$' "$RUNNER_TEMP/chart-family-source-bun.log"
+          ! grep -Eq '[1-9][0-9]* skip' "$RUNNER_TEMP/chart-family-source-bun.log"
+          node --test --test-concurrency=1 --test-reporter=tap tests/hwpx/chart-capability-runtime.test.mjs tests/hwpx/chart-create-decimal.test.mjs tests/hwpx/chart-family-completion.test.mjs tests/hwpx/chart-family-display-contract.test.mjs tests/hwpx/chart-kinds-js-contract.test.mjs tests/hwpx/chart-native-family-bridge.test.mjs tests/hwpx/chart-profile-abi.test.mjs tests/hwpx/chart-scatter-none.test.mjs tests/hwpx/chart-family-3d-linear.test.mjs 2>&1 | tee "$RUNNER_TEMP/chart-family-source-node.tap"
+          grep -Eq '^# tests 95$' "$RUNNER_TEMP/chart-family-source-node.tap"
+          grep -Eq '^# fail 0$' "$RUNNER_TEMP/chart-family-source-node.tap"
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/chart-family-source-node.tap"
 
       - name: Test chart typing display continuity
         run: node --test tests/hwpx/chart-display-continuity.test.mjs

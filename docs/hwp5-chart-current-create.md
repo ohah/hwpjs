@@ -139,3 +139,5 @@ HWP5에서 단일 계열의 3D 원형을 삽입하고 범주 이름과 값을 �
 생성 capability 16은 `spec24-registered-png-presentation-surface-v1`, `spec24-registered-png-presentation-surface-3d-v1`, `spec24-registered-png-presentation-surface-3d-wireframe-v1`을 추가한다. 계열을 행으로, 공통 범주를 열로 사용하는 2×2 이상의 직사각형 데이터가 필요하다. 유한한 음수와 0을 허용하며 `-0`을 원문으로 보존한다. 공유 직렬화는 명시적 와이어프레임 값과 범주·값·계열 축을 기록하며, 3D 형식에만 고정 직각 카메라를 기록한다.
 
 리터럴 편집 capability 16은 각각 `spec24_filled_surface_literals_v1`, `spec24_filled_surface_3d_literals_v1`, `spec24_wireframe_surface_3d_literals_v1`을 사용한다. 정규 XML에서 범주 이름은 모든 계열의 같은 열에 반영하고, 숫자 편집은 지정한 계열과 범주의 값에 적용한다.
+
+평면 와이어프레임은 생성 capability 17의 `spec24-registered-png-presentation-surface-wireframe-v1`과 리터럴 편집의 `spec24_wireframe_surface_literals_v1`을 사용한다. 동일한 범주·값·계열 축을 기록하며 3D 카메라는 생성하지 않는다. Canvas는 값 범위의 25%, 50%, 75%에 등고선을 그린다. 값이 누락된 셀에는 선을 만들지 않으며, 인접한 셀이 공유하는 경계선은 한 번만 그린다.
