@@ -35,6 +35,7 @@ async function verifyCreate({
   profile,
   values,
   series,
+  categories = ['가', '나', '다'],
   kind,
   assertPreview,
   assertPaint,
@@ -118,7 +119,7 @@ async function verifyCreate({
         width: 20000,
         height: 12000,
         preview: { width: 267, height: 160 },
-        categories: ['가', '나', '다'],
+        categories,
         series: series ?? [{ name: '값', values }],
       },
     };
@@ -297,5 +298,25 @@ test('public reader creates and edits a saved HWP5 area chart with two series', 
     assertPaint({ arcs, polygons }) {
       assert.equal(arcs.length, 0);
       assert.equal(polygons.length, 6);
+    },
+  }));
+
+test('public reader creates and reopens HWP5 marker scatter with independent XY series', () =>
+  verifyCreate({
+    profile: 'spec24-registered-png-presentation-scatter-v1',
+    kind: 'scatterChart',
+    categories: [],
+    series: [
+      { name: '시리즈 A', x_values: [-3, 0, 4.25], values: [8, -2, 6] },
+      { name: '시리즈 B', x_values: [1, 5], values: [-10, 3] },
+    ],
+    assertPreview(preview) {
+      assert.equal(preview.plot_settings[0].scatter_style.value, 'marker');
+      assert.equal(preview.axes.length, 2);
+      assert.equal(preview.plots[0].series_nodes.length, 2);
+    },
+    assertPaint({ arcs, polygons }) {
+      assert.equal(arcs.length, 5);
+      assert.equal(polygons.length, 0);
     },
   }));
