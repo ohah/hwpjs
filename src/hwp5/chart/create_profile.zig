@@ -23,8 +23,10 @@ pub const Profile = enum {
     spec24_registered_png_presentation_column_3d_v1,
     spec24_registered_png_presentation_bar_3d_v1,
     spec24_registered_png_presentation_pie_3d_v1,
+    spec24_registered_png_presentation_pie_of_pie_v1,
+    spec24_registered_png_presentation_bar_of_pie_v1,
 };
-pub const version = 13;
+pub const version = 14;
 
 pub fn decode(name: []const u8) !Profile {
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-v1"))
@@ -67,6 +69,10 @@ pub fn decode(name: []const u8) !Profile {
         return .spec24_registered_png_presentation_bar_3d_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-pie-3d-v1"))
         return .spec24_registered_png_presentation_pie_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-pie-of-pie-v1"))
+        return .spec24_registered_png_presentation_pie_of_pie_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-bar-of-pie-v1"))
+        return .spec24_registered_png_presentation_bar_of_pie_v1;
     return error.UnsupportedChartCreateProfile;
 }
 
@@ -75,6 +81,8 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_v1 => null,
         .spec24_registered_png_presentation_pie_v1 => .{ .kind = .pieChart },
         .spec24_registered_png_presentation_pie_3d_v1 => .{ .kind = .pie3DChart },
+        .spec24_registered_png_presentation_pie_of_pie_v1 => .{ .kind = .ofPieChart, .of_pie_type = .pie },
+        .spec24_registered_png_presentation_bar_of_pie_v1 => .{ .kind = .ofPieChart, .of_pie_type = .bar },
         .spec24_registered_png_presentation_doughnut_v1 => .{ .kind = .doughnutChart },
         .spec24_registered_png_presentation_bubble_v1 => .{ .kind = .bubbleChart },
         .spec24_registered_png_presentation_stock_hlc_v1 => .{ .kind = .stockChart, .stock_layout = .highLowClose },
@@ -98,6 +106,10 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
     const typed = chartProfile(profile);
     try data_module.validateFor(data, typed);
     if (typed) |chart| {
+        if (chart.kind == .ofPieChart) {
+            if (data.series.len != 1 or data.categories.len < 2) return error.InvalidChartCreateShape;
+            try @import("create_pie_admission.zig").validateAutomaticSplit(data.series[0].values);
+        }
         if (chart.kind == .radarChart and data.categories.len < 3) return error.InvalidChartCreateShape;
         if (chart.scatter_style == .line or chart.scatter_style == .smooth) {
             for (data.series) |series| {

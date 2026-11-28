@@ -144,7 +144,7 @@ test "H5 chart literal edit pie lease schema remains one" {
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(pie, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 13), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 14), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
 }
 test "H5 chart literal edit pie actual f0419e COW save reopen undo redo" {
@@ -295,4 +295,72 @@ test "H5 chart literal edit canonical 3D pie retains camera and exact save undo 
     const redone = try saved(s);
     defer a.free(redone);
     try std.testing.expectEqualSlices(u8, after, redone);
+}
+
+test "H5 chart literal edit automatic split distinguishes witnesses and preserves canonical save and history" {
+    const pie_split: profile.Profile = .spec24_pie_of_pie_literals_v1;
+    const bar_split: profile.Profile = .spec24_bar_of_pie_literals_v1;
+    for ([_]profile.Profile{ pie_split, bar_split }) |kind| {
+        const s = try fixture(kind);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        var base = try lease(s);
+        defer base.deinit(a);
+        try std.testing.expectEqual(kind, base.context.patch.profile);
+        const lease_bytes = try wire.lease(a, &base, 7, 0);
+        defer a.free(lease_bytes);
+        const witness = try std.json.parseFromSlice(struct { witness: wire.Witness }, a, lease_bytes, .{ .ignore_unknown_fields = true });
+        defer witness.deinit();
+        try std.testing.expectEqual(kind, witness.value.witness.profile);
+
+        const before = try saved(s);
+        defer a.free(before);
+        var wrong = plan(&base, changes);
+        wrong.profile = if (kind == pie_split) bar_split else pie_split;
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+        const foreign = try replaceOnce(base.context.patch.xml, "<c:splitType val=\"auto\"/>", "<c:splitType val=\"pos\"/><c:splitPos val=\"2\"/>");
+        defer a.free(foreign);
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, foreign, digest(foreign), changes, 1048576));
+
+        const empty_tail: []const types.Edit = &.{
+            changes[1],
+            .{ .value = .{ .series = 0, .category = 1, .expected = "20", .value = "0" } },
+            .{ .value = .{ .series = 0, .category = 2, .expected = "30", .value = "0" } },
+        };
+        const req = try request(s, plan(&base, empty_tail), &base);
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
+        const after = try saved(s);
+        defer a.free(after);
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        try std.testing.expectEqual(kind, reopened.context.patch.profile);
+        const reopened_data = reopened.context.patch.data.data;
+        try std.testing.expectEqualStrings("둘 & <새>", reopened_data.categories[1]);
+        for ([_][]const u8{ "10", "0", "0" }, reopened_data.series[0].values) |expected, actual|
+            try std.testing.expectEqualStrings(expected, actual);
+        try std.testing.expectEqual(@as(usize, 0), reopened.context.patch.values.axes.items.len);
+        try std.testing.expectEqualDeep(base.target.owner.geometry, reopened.target.owner.geometry);
+
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        var current = try lease(s);
+        defer current.deinit(a);
+        const ticket = try s.historyTicket();
+        const collapsed: []const types.Edit = &.{.{ .value = .{ .series = 0, .category = 2, .expected = "30", .value = "1e-17" } }};
+        try std.testing.expectError(error.UnrepresentablePieShare, history.applyBatch(s, &.{.{ .edit_chart_literals = .{
+            .plan = plan(&current, collapsed),
+            .rendered = req.rendered,
+        } }}));
+        try std.testing.expectEqualDeep(ticket, try s.historyTicket());
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+    }
 }

@@ -93,6 +93,14 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
             else => return error.UnsupportedChartLiteralEditProfile,
         },
         .pieChart => .spec24_standard_pie_literals_v1,
+        .ofPieChart => blk: {
+            if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
+            const plot_type = values.plot_settings[0].of_pie_type orelse return error.UnsupportedChartLiteralEditProfile;
+            break :blk switch (plot_type.value orelse return error.UnsupportedChartLiteralEditProfile) {
+                .pie => .spec24_pie_of_pie_literals_v1,
+                .bar => .spec24_bar_of_pie_literals_v1,
+            };
+        },
         .pie3DChart => .spec24_standard_pie_3d_literals_v1,
         .doughnutChart => .spec24_standard_doughnut_literals_v1,
         else => return error.UnsupportedChartLiteralEditProfile,
