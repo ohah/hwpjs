@@ -296,3 +296,29 @@ test('H5 stock creation collects ordered roles and rejects inconsistent prices',
   }
   f.view.destroy();
 });
+
+test('H5 scatter line and curve choices require the new capability and two points without markers', () => {
+  const smooth = 'spec24-registered-png-presentation-scatter-smooth-v1';
+  const smoothMarker = 'spec24-registered-png-presentation-scatter-smooth-marker-v1';
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  const old = dialog(9);
+  assert(choices(old).includes(scatter));
+  assert(!choices(old).includes(smooth) && !choices(old).includes(smoothMarker));
+  old.view.destroy();
+  const f = dialog(10);
+  assert(choices(f).includes(smooth) && choices(f).includes(smoothMarker));
+  f.select('HWP5 차트 생성 방식', smooth);
+  f.fill();
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  submit();
+  assert.equal(f.outputs.length, 0);
+  fire(f.button('점 행 추가'), 'click');
+  f.edit('점 2, 계열 1 X', '-2');
+  f.edit('점 2, 계열 1 Y', '1.5');
+  submit();
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, smooth);
+  assert.deepEqual(f.outputs[0].series[0].x_values, [17, -2]);
+  f.view.destroy();
+});

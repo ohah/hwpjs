@@ -64,6 +64,11 @@ export function checkedHwp5ChartCreateOptions(input) {
       ? { chart: { kind, bar_direction: 'bar', grouping: 'clustered' } }
       : {}),
   });
+  if (
+    (chart?.scatter_style === 'line' || chart?.scatter_style === 'smooth') &&
+    values.series.some((series) => series.values.length < 2)
+  )
+    throw Error('InvalidChartScatterPointCount');
   if (circular) {
     if (values.series.length !== 1) throw Error('InvalidChartCreateShape');
     checkedHwp5PieValues(values.series[0].values);

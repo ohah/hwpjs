@@ -322,12 +322,20 @@ export function createInlineObjectInsertDialog(
       if (hwp5Chart) {
         const profile = selectedHwp5Profile();
         if (!profile) throw Error('HWP5 차트 생성 방식을 선택하세요.');
-        options = checkedHwp5ChartCreateOptions({
-          ...size,
-          ...data,
-          profile,
-          preview: hwp5ChartRasterSize(size),
-        });
+        try {
+          options = checkedHwp5ChartCreateOptions({
+            ...size,
+            ...data,
+            profile,
+            preview: hwp5ChartRasterSize(size),
+          });
+        } catch (error) {
+          if ((error as Error).message === 'InvalidChartScatterPointCount') {
+            grid!.focus();
+            throw Error('표식 없는 분산형 차트는 계열마다 점이 두 개 이상 필요합니다.');
+          }
+          throw error;
+        }
       }
     } else {
       const input = {
