@@ -1,10 +1,11 @@
-//! Strict inline modern chart display-frame resize. Intrinsic OLE/presentation bytes stay exact.
+//! Strict modern chart geometry: inline frame resize and floating common offsets.
 //! Unverified transforms, cached flow and presentation layouts remain refused.
 const std = @import("std");
 const t = @import("../../model/object_geometry.zig");
 const Version = @import("../version.zig").Version;
 const Section = @import("../../model/document.zig").Section;
 const Source = @import("../text_source.zig").Source;
+const object_common = @import("../body/object_common.zig");
 const component = @import("../body/shape_component.zig");
 const affine = @import("../../geometry/affine_row.zig");
 const Site = @import("../chart/ole_sites.zig").Site;
@@ -79,8 +80,8 @@ pub fn checkedShape(tree: @import("../body/tree.zig").Tree, site: Site) !compone
     const shape = try component.Component.parse(tree.nodes[site.component_node].record.framing.payload, .double_id);
     if (shape.extra.len != 0) return error.UnsupportedHwp5ChartGeometryProfile;
     if (shape.current_width == 0 or shape.current_height == 0 or shape.original_width != @as(u32, @intCast(site.extent_x)) or shape.original_height != @as(u32, @intCast(site.extent_y)) or shape.current_width != site.geometry.width or shape.current_height != site.geometry.height) return error.UnsupportedHwp5ChartGeometryExtent;
-    const common = try @import("../body/object_common.zig").parseControl(tree.nodes[site.control_node].record.value.control_header);
-    if (!@import("../body/object_common.zig").hasAbsoluteDimensions(common.flags) or common.flags & 1 == 0 or common.hasCaption() or common.extra.len != 0) return error.UnsupportedHwp5ChartGeometryHost;
+    const common = try object_common.parseControl(tree.nodes[site.control_node].record.value.control_header);
+    if (!object_common.hasAbsoluteDimensions(common.flags) or common.hasCaption() or common.extra.len != 0) return error.UnsupportedHwp5ChartGeometryHost;
     if (shape.group_count != 0 or shape.rotation_angle != 0 or shape.attributes != 0 or shape.horizontalFlip() or shape.verticalFlip() or shape.offset_x != 0 or shape.offset_y != 0 or shape.rendering.pairs.count() != 1) return error.UnsupportedObjectGeometryTransform;
     const identity: affine.Matrix = .{ 1, 0, 0, 0, 1, 0 };
     for (shape.rendering.translation.bits, identity) |bits, expected| if (@as(f64, @bitCast(bits)) != expected) return error.UnsupportedObjectGeometryTransform;
@@ -91,29 +92,54 @@ pub fn checkedShape(tree: @import("../body/tree.zig").Tree, site: Site) !compone
     for (extents, [2]u32{ shape.current_width, shape.current_height }) |computed, current| if (!std.math.isFinite(computed) or @abs(computed - @as(f64, @floatFromInt(current))) > 0.000001) return error.UnsupportedHwp5ChartGeometryExtent;
     return shape;
 }
+fn supportedFloatingPlacement(flags: u32) bool {
+    // Match the supported common placement references and ordinary alignments.
+    // Reserved bits and the observed object lock are outside this profile.
+    return flags & 0xc0000002 == 0 and
+        (flags >> 3) & 3 <= 2 and
+        (flags >> 5) & 7 <= 2 and
+        (flags >> 10) & 7 <= 2 and
+        (flags >> 21) & 7 <= 3;
+}
+
 pub fn observe(a: std.mem.Allocator, session: anytype, source: *const Source, pending_resources: bool, raw: []const u8, decoded: []const []u8, version: Version, part: Section, selector: t.Selector, revision: u64, binding: t.Binding, read_only: bool) !t.Observation {
     const bound = try proof(a, session, source, pending_resources, raw, decoded, version, part, selector);
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     _ = try checkedShape(tree, bound.site);
-    const common = try @import("../body/object_common.zig").parseControl(tree.nodes[bound.site.control_node].record.value.control_header);
+    const common = try object_common.parseControl(tree.nodes[bound.site.control_node].record.value.control_header);
+    const inline_object = common.flags & 1 != 0;
+    if (!inline_object and !supportedFloatingPlacement(common.flags)) return error.UnsupportedHwp5ChartGeometryHost;
     const denied = read_only or bound.protected;
     const link = try std.fmt.allocPrint(a, "chart:{d}:ole:{d}:bin:{d}:{s}:doc:{d}:gen:{d}:owner:{d}:epoch:{d}", .{ bound.site.component_node, bound.site.ole_node, bound.physical_id, std.fmt.bytesToHex(bound.resource_sha256, .lower), bound.ticket.binding.document, bound.ticket.binding.generation, bound.ticket.binding.owner, bound.ticket.epoch });
     errdefer a.free(link);
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
-    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = bound.site.geometry.offset_x, .verticalOffset = bound.site.geometry.offset_y, .treatAsCharacter = true }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = !denied and !common.sizeProtected(), .position = false }, .reason = if (denied) "ObjectGeometryReadOnly" else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
+    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = common.offset_x, .verticalOffset = common.offset_y, .treatAsCharacter = inline_object }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = inline_object and !denied and !common.sizeProtected(), .position = !inline_object and !denied }, .reason = if (denied) "ObjectGeometryReadOnly" else if (inline_object and common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
 }
 pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pending_resources: bool, raw: []const u8, decoded: []const []u8, version: Version, part: Section, request: t.Request, read_only: bool) !?[]u8 {
     var current = try observe(a, session, source, pending_resources, raw, decoded, version, part, request.selector, request.historyRevision, request.binding, read_only);
     defer current.deinit(a);
     if (!std.meta.eql(current.frame, request.expected) or current.owner.ownerNode != request.owner.ownerNode or current.owner.componentNode != request.owner.componentNode or current.owner.paragraph != request.owner.paragraph or current.owner.anchorUnit != request.owner.anchorUnit or !std.mem.eql(u8, &current.owner.sourceSha256, &request.owner.sourceSha256) or !std.mem.eql(u8, current.owner.link, request.owner.link)) return error.StaleObjectGeometryOwner;
-    if (!current.editable.size or request.patch.horizontalOffset != null or request.patch.verticalOffset != null or request.patch.treatAsCharacter != null) return error.ObjectGeometryReadOnly;
+    const size_requested = request.patch.width != null or request.patch.height != null;
+    const offset_requested = request.patch.horizontalOffset != null or request.patch.verticalOffset != null;
+    if ((!current.editable.size and !current.editable.position) or
+        request.patch.treatAsCharacter != null or
+        (size_requested and !current.editable.size) or
+        (offset_requested and !current.editable.position)) return error.ObjectGeometryReadOnly;
     const after = try t.after(current.frame, request.patch);
     if (std.meta.eql(after, current.frame)) return null;
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     const control = tree.nodes[current.owner.ownerNode].record.framing;
+    const common_offset = control.offset + control.raw.len - control.payload.len;
+    if (offset_requested) {
+        const output = try a.dupe(u8, raw);
+        // Control ID and flags occupy the first eight payload bytes.
+        if (request.patch.verticalOffset) |value| std.mem.writeInt(i32, output[common_offset + 8 ..][0..4], value, .little);
+        if (request.patch.horizontalOffset) |value| std.mem.writeInt(i32, output[common_offset + 12 ..][0..4], value, .little);
+        return output;
+    }
     const shape_record = tree.nodes[request.selector.node].record.framing;
     const shape = try component.Component.parse(shape_record.payload, .double_id);
     const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
@@ -135,7 +161,6 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     if (common_payload.len != control.payload.len or resized.len != shape_record.payload.len) return error.SourceBindingMismatch;
     const output = try a.dupe(u8, raw);
     errdefer a.free(output);
-    const common_offset = control.offset + control.raw.len - control.payload.len;
     const shape_offset = shape_record.offset + shape_record.raw.len - shape_record.payload.len;
     @memcpy(output[common_offset..][0..common_payload.len], common_payload);
     @memcpy(output[shape_offset..][0..resized.len], resized);

@@ -19,6 +19,7 @@ export function createObjectGeometryForm(
   selector: ObjectGeometrySelector,
   onApplied: () => void,
   editGate?: ObjectPropertiesEditGate,
+  allowInlineToggle = true,
 ) {
   const doc = root.ownerDocument,
     group = doc.createElement('fieldset'),
@@ -103,7 +104,8 @@ export function createObjectGeometryForm(
         editGate?.busy === true ||
         !original ||
         (field === 'width' || field === 'height' ? !size : !position);
-    inline.disabled = busy || editGate?.busy === true || !original || !position;
+    inline.disabled =
+      busy || editGate?.busy === true || !original || !position || !allowInlineToggle;
   }
   const controller = createObjectGeometryController({
     port: createObjectGeometryPort(editor),
@@ -139,13 +141,14 @@ export function createObjectGeometryForm(
       'geometry',
       (Object.keys(inputs) as ObjectGeometryField[]).some(
         (field) => dirty[field] && inputs[field].value.trim() !== labels[field],
-      ) || inline.checked !== original.treatAsCharacter,
+      ) ||
+        (allowInlineToggle && inline.checked !== original.treatAsCharacter),
     );
   }
   const onInline = publishDirty;
   inline.addEventListener('change', onInline);
   const onApply = () => {
-    if (disposed || busy || !original) return;
+    if (disposed || busy || !original || (!size && !position)) return;
     try {
       const patch = {
         ...objectGeometryPatch(
@@ -154,11 +157,16 @@ export function createObjectGeometryForm(
             height: inputs.height.value,
             horizontalOffset: inputs.horizontalOffset.value,
             verticalOffset: inputs.verticalOffset.value,
-            dirty,
+            dirty: {
+              width: size && dirty.width,
+              height: size && dirty.height,
+              horizontalOffset: position && dirty.horizontalOffset,
+              verticalOffset: position && dirty.verticalOffset,
+            },
           },
           original,
         ),
-        ...(inline.checked !== original.treatAsCharacter
+        ...(allowInlineToggle && position && inline.checked !== original.treatAsCharacter
           ? { treatAsCharacter: inline.checked }
           : {}),
       };

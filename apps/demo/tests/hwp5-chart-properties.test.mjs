@@ -351,9 +351,12 @@ function geometryDialog(options = {}) {
               height: 12000,
               horizontalOffset: 0,
               verticalOffset: 0,
-              treatAsCharacter: true,
+              treatAsCharacter: !options.floating,
             },
-            editable: { size: !options.protected, position: false },
+            editable: {
+              size: !options.floating && !options.protected,
+              position: !!options.floating && !options.protected,
+            },
           },
         };
     if (options.delayed)
@@ -483,6 +486,40 @@ test('H5 geometry capture refuses a state change before apply and retains untouc
     h.button().dispatchEvent(new Event('click'));
     await tick();
     assert.equal(h.calls.filter((c) => c.kind === 'write').length, 0);
+  } finally {
+    h.tool.dispose();
+  }
+});
+
+test('H5 floating chart submits only supported offsets and locks the wrapping checkbox', async () => {
+  const h = geometryDialog({ floating: true });
+  try {
+    await tick();
+    assert.equal(h.input('width').disabled, true);
+    assert.equal(h.input('height').disabled, true);
+    assert.equal(h.input('horizontalOffset').disabled, false);
+    assert.equal(h.input('verticalOffset').disabled, false);
+    const inline = all(h.root, (n) => n.type === 'checkbox')[0];
+    assert.equal(inline.disabled, true);
+    assert.equal(inline.checked, false);
+    inline.checked = true;
+    inline.dispatchEvent(new Event('change'));
+    h.input('width').value = '88.2';
+    h.input('width').dispatchEvent(new Event('input'));
+    h.input('horizontalOffset').value = '-25.4';
+    h.input('horizontalOffset').dispatchEvent(new Event('input'));
+    h.button().dispatchEvent(new Event('click'));
+    await tick();
+    assert.deepEqual(
+      h.calls.filter((call) => call.kind === 'write'),
+      [
+        {
+          kind: 'write',
+          command: SET_OBJECT_GEOMETRY_COMMAND,
+          payload: { target: h.target, patch: { horizontalOffset: -7200 } },
+        },
+      ],
+    );
   } finally {
     h.tool.dispose();
   }

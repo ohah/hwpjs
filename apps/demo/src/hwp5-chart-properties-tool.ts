@@ -103,9 +103,11 @@ export function createHwp5ChartPropertiesTool(options: {
             () => {
               if (session === current) close(true);
             },
+            undefined,
+            false,
           );
           status.textContent =
-            '크기 편집은 현재 개체의 편집 가능 여부를 확인한 뒤 사용할 수 있습니다.';
+            '크기와 위치는 현재 개체의 편집 가능 여부에 따라 변경할 수 있습니다.';
           if (options.canEditData && options.onEditData)
             void options
               .canEditData(target)
@@ -121,7 +123,7 @@ export function createHwp5ChartPropertiesTool(options: {
                 });
                 layer.footer.append(edit);
                 status.textContent =
-                  '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기는 아래 편집 가능 여부를 따릅니다.';
+                  '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기와 위치는 현재 개체의 편집 가능 여부를 따릅니다.';
               })
               .catch(() => {});
         })

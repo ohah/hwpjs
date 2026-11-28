@@ -236,3 +236,72 @@ test "object geometry H5 chart frame resize N09 ordinary success NoResize alloca
     defer a.free(bytes);
     try @import("../../testing/allocation_failures.zig").check(allocationTrial, .{bytes});
 }
+
+test "object geometry H5 floating chart signed offsets preserve exact section and chart resource" {
+    const bytes = try input();
+    defer a.free(bytes);
+    var source = try @import("../text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    try std.testing.expect(!source.header.has(.compressed));
+
+    // Author an already-floating fixture from the tracked modern chart.
+    const inline_session = try edit.Session.open(a, bytes);
+    defer inline_session.close();
+    inline_session.enableHistoryDelta();
+    var original = try read(inline_session, 0);
+    defer original.deinit(a);
+    try std.testing.expect(original.frame.treatAsCharacter);
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var tree = try @import("source_tree.zig").parse(a, raw, source.header.version(), .{});
+    defer tree.deinit(a);
+    const control = tree.nodes[original.owner.ownerNode].record.framing;
+    const offset = control.offset + control.raw.len - control.payload.len;
+    const flags = std.mem.readInt(u32, raw[offset + 4 ..][0..4], .little) & ~@as(u32, 1);
+    std.mem.writeInt(u32, raw[offset + 4 ..][0..4], flags, .little);
+    const floating = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", raw, .{});
+    defer a.free(floating);
+
+    const s = try edit.Session.open(a, floating);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    var before = try read(s, h.revision());
+    defer before.deinit(a);
+    try std.testing.expect(!before.frame.treatAsCharacter and !before.editable.size and before.editable.position);
+    for ([_]t.Patch{ .{ .treatAsCharacter = true }, .{ .width = 25000, .horizontalOffset = -721 } }) |patch| {
+        const denied = request(before, patch);
+        try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(s, .{ .edit_object_geometry = &denied }));
+    }
+    const noop = request(before, .{ .horizontalOffset = before.frame.horizontalOffset });
+    try std.testing.expect(!try h.apply(s, .{ .edit_object_geometry = &noop }));
+    try std.testing.expectEqual(@as(u32, 0), h.revision());
+    const change = request(before, .{ .horizontalOffset = -721, .verticalOffset = 356 });
+    try std.testing.expect(try h.apply(s, .{ .edit_object_geometry = &change }));
+    try std.testing.expectEqual(@as(u32, 1), h.revision());
+    try std.testing.expectError(error.StaleObjectGeometryBinding, h.apply(s, .{ .edit_object_geometry = &change }));
+
+    const output = try saved(s);
+    defer a.free(output);
+    std.mem.writeInt(i32, raw[offset + 8 ..][0..4], 356, .little);
+    std.mem.writeInt(i32, raw[offset + 12 ..][0..4], -721, .little);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
+    try exactSource(output, &std.fmt.bytesToHex(digest, .lower));
+
+    const fresh = try edit.Session.open(a, output);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    var reopened = try read(fresh, 0);
+    defer reopened.deinit(a);
+    try std.testing.expectEqualDeep(try t.after(before.frame, change.patch), reopened.frame);
+    try std.testing.expect(try h.undo(s));
+    const undone = try saved(s);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, floating, undone);
+    try std.testing.expect(try h.redo(s));
+    const redone = try saved(s);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, output, redone);
+}
