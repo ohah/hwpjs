@@ -6,8 +6,18 @@ const History = @import("../edit/history_v2.zig").History;
 const types = @import("literal_edit_request.zig");
 const wire = @import("../../wasm/hwp5_chart_literal_edit_wire.zig");
 const profile = @import("literal_edit_profile.zig");
+const area = profile.Profile.spec24_standard_area_literals_v1;
 const line = profile.Profile.spec24_standard_line_literals_v1;
 const data = @import("create_test_fixture.zig").data;
+const area_data: @import("../../hwpx/chart_create_data.zig").Data = .{
+    .categories = data.categories,
+    .series = &.{ data.series[0], .{ .name = "Second", .values = &.{ "-3", "2", "6" } } },
+};
+const area_changes: []const types.Edit = &.{
+    .{ .value = .{ .series = 1, .category = 0, .expected = "-3", .value = "7" } },
+    .{ .value = .{ .series = 0, .category = 0, .expected = "10", .value = "-99" } },
+    .{ .category = .{ .category = 1, .expected = "Two", .value = "둘 & <새>" } },
+};
 const png = @embedFile("test_fixtures/create-own-lines-64.png");
 const changes: []const types.Edit = &.{
     .{ .value = .{ .series = 0, .category = 0, .expected = "10", .value = "-99" } },
@@ -21,7 +31,7 @@ fn digest(bytes: []const u8) [32]u8 {
 fn authored() ![]u8 {
     return @import("create_profile.zig").create(a, data, profile.createProfile(line));
 }
-fn fixture() !*Session {
+fn fixture(kind: profile.Profile) !*Session {
     const blank = try @import("../../new_document/hwp5.zig").create(a);
     defer a.free(blank);
     const s = try Session.open(a, blank);
@@ -30,14 +40,15 @@ fn fixture() !*Session {
     const reference = try s.currentSourceParagraphReference(0, 0);
     const text = try s.copyCurrentParagraphTextUtf16(a, 0, reference);
     defer a.free(text);
-    const xml = try authored();
+    const fixture_data = if (kind == area) area_data else data;
+    const xml = try @import("create_profile.zig").create(a, fixture_data, profile.createProfile(kind));
     defer a.free(xml);
     try s.apply(.{ .insert_chart = .{
         .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = reference.source.host, .unit = 16 } },
         .expected_text_utf16le = text,
         .box = .{ .width = 20000, .height = 12000 },
-        .data = data,
-        .profile = profile.createProfile(line),
+        .data = fixture_data,
+        .profile = profile.createProfile(kind),
         .rendered = .{ .source_xml_sha256 = digest(xml), .pixel_width = 64, .pixel_height = 64, .bytes = png },
     } });
     return s;
@@ -60,7 +71,7 @@ fn request(s: *Session, p: types.Plan) !types.Request {
     defer a.free(bytes);
     const parsed = try std.json.parseFromSlice(struct { profile: profile.Profile, changed: bool, xml_sha256: [32]u8 }, a, bytes, .{ .ignore_unknown_fields = true });
     defer parsed.deinit();
-    try std.testing.expectEqual(line, parsed.value.profile);
+    try std.testing.expectEqual(p.profile, parsed.value.profile);
     return .{ .plan = p, .rendered = if (!parsed.value.changed) null else .{ .source_xml_sha256 = parsed.value.xml_sha256, .pixel_width = 64, .pixel_height = 64, .bytes = png } };
 }
 fn replaceOnce(source: []const u8, needle: []const u8, value: []const u8) ![]u8 {
@@ -107,7 +118,7 @@ test "H5 chart literal edit line refuses stacked style marker mixed plots and ex
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, external, digest(external), changes, 1048576));
 }
 test "H5 chart literal edit line lease carries actual profile while wire schema stays one" {
-    const s = try fixture();
+    const s = try fixture(line);
     defer s.close();
     var l = try lease(s);
     defer l.deinit(a);
@@ -118,7 +129,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 5), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 6), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -126,8 +137,8 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer decoded.deinit();
     try std.testing.expectEqual(line, decoded.value.witness.plan(decoded.value.edits).profile);
 }
-test "H5 chart literal edit line one History save raw reopen undo redo resource preservation" {
-    const s = try fixture();
+fn checkHistory(kind: profile.Profile) !void {
+    const s = try fixture(kind);
     defer s.close();
     const history = try History.create(a, s, .{});
     defer history.deinit();
@@ -135,7 +146,7 @@ test "H5 chart literal edit line one History save raw reopen undo redo resource 
     defer a.free(before);
     var l = try lease(s);
     defer l.deinit(a);
-    const req = try request(s, plan(&l, changes));
+    const req = try request(s, plan(&l, if (kind == area) area_changes else changes));
     try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
     const after = try saved(s);
     defer a.free(after);
@@ -150,11 +161,15 @@ test "H5 chart literal edit line one History save raw reopen undo redo resource 
     fresh.enableHistoryDelta();
     var reopened = try lease(fresh);
     defer reopened.deinit(a);
-    try std.testing.expectEqual(line, reopened.context.patch.profile);
+    try std.testing.expectEqual(kind, reopened.context.patch.profile);
     try std.testing.expectEqualStrings("-99", reopened.context.patch.data.data.series[0].values[0]);
     try std.testing.expectEqualStrings("둘 & <새>", reopened.context.patch.data.data.categories[1]);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, reopened.context.input.xml(), "<c:lineChart>"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, reopened.context.input.xml(), if (kind == area) "<c:areaChart>" else "<c:lineChart>"));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, reopened.context.input.xml(), "<c:barChart>"));
+    if (kind == area) {
+        try std.testing.expectEqualStrings("7", reopened.context.patch.data.data.series[1].values[0]);
+        try std.testing.expectEqualStrings("2", reopened.context.patch.data.data.series[1].values[1]);
+    }
     const old_resource = try fresh.binaryResource(a, l.target.owner.ordinal, 1048576);
     defer a.free(old_resource);
     try std.testing.expectEqualSlices(u8, l.context.input.file.bytes, old_resource[4..]);
@@ -172,15 +187,15 @@ test "H5 chart literal edit line one History save raw reopen undo redo resource 
     defer a.free(redo);
     try std.testing.expectEqualSlices(u8, after, redo);
 }
-test "H5 chart literal edit line profile mismatch refuses before publication and no-op preserves bytes" {
-    const s = try fixture();
+fn checkMismatch(kind: profile.Profile) !void {
+    const s = try fixture(kind);
     defer s.close();
     var l = try lease(s);
     defer l.deinit(a);
     const before = try saved(s);
     defer a.free(before);
     const ticket = try s.historyTicket();
-    var wrong = plan(&l, changes);
+    var wrong = plan(&l, if (kind == area) area_changes else changes);
     wrong.profile = .spec24_clustered_column_literals_v1;
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
     const same: []const types.Edit = &.{.{ .value = .{ .series = 0, .category = 0, .expected = "10", .value = "10" } }};
@@ -189,4 +204,19 @@ test "H5 chart literal edit line profile mismatch refuses before publication and
     defer a.free(after);
     try std.testing.expectEqualSlices(u8, before, after);
     try std.testing.expectEqualDeep(ticket, try s.historyTicket());
+}
+
+test "H5 chart literal edit line and area refuse profile mismatch and preserve no-op bytes" {
+    try checkMismatch(line);
+    try checkMismatch(area);
+}
+
+test "H5 chart literal edit line and area retain History and original resources" {
+    try checkHistory(line);
+    try checkHistory(area);
+    const xml = try @import("create_profile.zig").create(a, area_data, profile.createProfile(area));
+    defer a.free(xml);
+    const stacked = try replaceOnce(xml, "<c:grouping val=\"standard\"/>", "<c:grouping val=\"stacked\"/>");
+    defer a.free(stacked);
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, stacked, digest(stacked), area_changes, 1048576));
 }

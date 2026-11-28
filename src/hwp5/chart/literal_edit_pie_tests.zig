@@ -132,7 +132,7 @@ test "H5 chart literal edit pie all zero NaN and noncanonical styles reject" {
     defer a.free(bad);
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, bad, digest(bad), changes, 1048576));
 }
-test "H5 chart literal edit pie lease schema remains one with capability five" {
+test "H5 chart literal edit pie lease schema remains one" {
     const s = try fixture(pie);
     defer s.close();
     var l = try lease(s);
@@ -143,7 +143,7 @@ test "H5 chart literal edit pie lease schema remains one with capability five" {
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(pie, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 5), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 6), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
 }
 test "H5 chart literal edit pie actual f0419e COW save reopen undo redo" {

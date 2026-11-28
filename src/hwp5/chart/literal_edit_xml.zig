@@ -53,6 +53,7 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
             };
         },
         .lineChart => .spec24_standard_line_literals_v1,
+        .areaChart => .spec24_standard_area_literals_v1,
         .pieChart => .spec24_standard_pie_literals_v1,
         .doughnutChart => .spec24_standard_doughnut_literals_v1,
         else => return error.UnsupportedChartLiteralEditProfile,

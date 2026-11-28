@@ -241,7 +241,7 @@ test('public reader dispatch creates a 2D HWP5 doughnut and edits a saved galler
     },
   }));
 
-test('public reader creates and reopens an HWP5 area chart with two series', () =>
+test('public reader creates and edits a saved HWP5 area chart with two series', () =>
   verifyCreate({
     profile: 'spec24-registered-png-presentation-area-v1',
     kind: 'areaChart',
@@ -253,6 +253,46 @@ test('public reader creates and reopens an HWP5 area chart with two series', () 
       assert.equal(preview.plot_settings[0].grouping.value, 'standard');
       assert.equal(preview.axes.length, 2);
       assert.equal(preview.plots[0].series_nodes.length, 2);
+    },
+    async verifyEdit({ editor, load, save }) {
+      const sample = new Uint8Array(
+        await readFile(
+          new URL('../../tools/pages-demo/fixtures/hwp5-chart-create-area.hwp', import.meta.url),
+        ),
+      );
+      await load(sample);
+      const api = core.createHwp5ChartDataEditor(editor);
+      const capture = await api.capture(api.targets()[0]);
+      assert.equal(capture.profile, 'spec24_standard_area_literals_v1');
+      assert.deepEqual(
+        capture.literals.series.map(({ values }) => values),
+        [
+          ['4', '-3', '6'],
+          ['1', '2', '3'],
+        ],
+      );
+      const result = await api.apply(capture, [
+        { value: { series: 0, category: 1, expected: '-3', value: '-5' } },
+        { value: { series: 1, category: 0, expected: '1', value: '8' } },
+        { category: { category: 1, expected: '분류 2', value: '새 범주' } },
+      ]);
+      assert.equal(result.status, 'committed-with-snapshot');
+      const edited = await save(true);
+      await editor.undo();
+      assert.deepEqual(await save(false), sample);
+      await editor.redo();
+      assert.deepEqual(await save(true), edited);
+      await load(edited);
+      const reopened = await api.capture(api.targets()[0]);
+      assert.equal(reopened.profile, 'spec24_standard_area_literals_v1');
+      assert.deepEqual(
+        reopened.literals.series.map(({ values }) => values),
+        [
+          ['4', '-5', '6'],
+          ['8', '2', '3'],
+        ],
+      );
+      assert.deepEqual(reopened.literals.categories, ['분류 1', '새 범주', '분류 3']);
     },
     assertPaint({ arcs, polygons }) {
       assert.equal(arcs.length, 0);
