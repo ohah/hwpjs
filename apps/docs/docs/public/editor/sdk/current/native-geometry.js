@@ -1,1 +1,1 @@
-export * from '../../assets/native-geometry-kAIvbztj.js';
+export * from '../../assets/native-geometry-BG_BUFVL.js';

@@ -1267,6 +1267,15 @@ jobs:
             ./tests/hwpx/note-selection-owner.test.mjs
           for path in "$@"; do test -f "$path" || exit 1; done
           bun test --no-install "$@"
+      - name: Test HWP5 note authoring with the published demo engine
+        env:
+          HWPJS_TEST_HWP5_NOTE_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+          HWPJS_TEST_HWP5_NOTE_DELETE_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+        run: |
+          test -f "$HWPJS_TEST_HWP5_NOTE_WASM" || exit 1
+          bun test --no-install \
+            ./packages/core/integration/commands/hwp5-note-insert.test.ts \
+            ./tests/hwp5/note-delete.test.mjs
       - name: Test delegated context menu composition lifetime
         run: |
           test -f ./tests/hwpx/document-context-menu-composition.test.mjs || exit 1
