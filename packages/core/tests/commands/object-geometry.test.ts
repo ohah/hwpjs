@@ -158,6 +158,7 @@ test('read-only document and non-atomic runtimes never issue a geometry target',
 test('Native revision/frame evidence malformed or wrong target fails before write', async () => {
   for (const update of [
     { historyRevision: 1 },
+    { editable: { ...observation().editable, inlinePlacement: null } },
     { selector: { ...selector, node: 18 } },
     { frame: { ...observation().frame, width: 0 } },
   ]) {
@@ -258,6 +259,47 @@ test('H5 size-only typed authority cannot promote position or an unadmitted runt
         assert.equal(result.status, 'rejected-unapplied');
       }
       assert.equal(h.calls.filter((x) => x.kind === 'object-geometry-set').length, 0);
+    } finally {
+      await h.editor.dispose();
+    }
+  }
+});
+
+test('HWP5 chart Core admits only explicit placement capability and standalone intent', async () => {
+  for (const optional of [{}, { inlinePlacement: false }, { inlinePlacement: true }]) {
+    const editable = { size: true, position: optional.inlinePlacement !== true, ...optional };
+    const h = await setup({
+      format: 'hwp5',
+      observation: { ...observation(), format: 'hwp5', editable },
+    });
+    try {
+      const read = await h.editor.getObjectGeometry(selector);
+      assert.equal(read.state, 'available');
+      assert.deepEqual(read.observation.editable, editable);
+      assert.equal(
+        (
+          await h.editor.dispatchCommand(SET_OBJECT_GEOMETRY_COMMAND, {
+            target: read.target,
+            patch: { width: 42000, treatAsCharacter: false },
+          })
+        ).status,
+        'rejected-unapplied',
+      );
+      const patch = { treatAsCharacter: false };
+      const enabled = optional.inlinePlacement === true;
+      assert.equal(
+        (
+          await h.editor.dispatchCommand(SET_OBJECT_GEOMETRY_COMMAND, {
+            target: read.target,
+            patch,
+          })
+        ).status,
+        enabled ? 'committed-with-snapshot' : 'rejected-unapplied',
+      );
+      assert.deepEqual(
+        h.calls.filter((x) => x.kind === 'object-geometry-set').map((x) => x.request.patch),
+        enabled ? [patch] : [],
+      );
     } finally {
       await h.editor.dispose();
     }

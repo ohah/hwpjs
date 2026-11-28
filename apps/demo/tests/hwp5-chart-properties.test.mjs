@@ -346,6 +346,7 @@ function geometryDialog(options = {}) {
           state: 'available',
           target,
           observation: {
+            format: 'hwp5',
             frame: {
               width: 20000,
               height: 12000,
@@ -356,6 +357,7 @@ function geometryDialog(options = {}) {
             editable: {
               size: (!options.floating || options.floatingSize) && !options.protected,
               position: !!options.floating && !options.protected,
+              ...options.placementCapability,
             },
           },
         };
@@ -550,6 +552,59 @@ test('H5 floating chart applies supported size and position changes in one comma
           payload: { target: h.target, patch: { width: 25200, verticalOffset: -7200 } },
         },
       ],
+    );
+  } finally {
+    h.tool.dispose();
+  }
+});
+
+test('H5 chart placement checkbox needs explicit authority and can apply on its own', async () => {
+  for (const inlinePlacement of [false, true]) {
+    const h = geometryDialog({
+      floating: true,
+      protected: inlinePlacement,
+      placementCapability: { inlinePlacement },
+    });
+    try {
+      await tick();
+      const checkbox = all(h.root, (n) => n.type === 'checkbox')[0];
+      assert.equal(checkbox.checked, false);
+      assert.equal(checkbox.disabled, !inlinePlacement);
+      if (!inlinePlacement) continue;
+      assert.equal(h.input('horizontalOffset').disabled, true);
+      assert.equal(h.button().disabled, false);
+      checkbox.checked = true;
+      h.button().dispatchEvent(new Event('click'));
+      await tick();
+      assert.deepEqual(
+        h.calls.filter((c) => c.kind === 'write').map((c) => c.payload.patch),
+        [{ treatAsCharacter: true }],
+      );
+    } finally {
+      h.tool.dispose();
+    }
+  }
+});
+
+test('H5 chart rejects a mixed placement and size edit and allows retry after reverting size', async () => {
+  const h = geometryDialog({ placementCapability: { inlinePlacement: true } });
+  try {
+    await tick();
+    const width = h.input('width');
+    const before = width.value;
+    width.value = '88.2';
+    width.dispatchEvent(new Event('input'));
+    all(h.root, (n) => n.type === 'checkbox')[0].checked = false;
+    h.button().dispatchEvent(new Event('click'));
+    assert.equal(h.calls.filter((c) => c.kind === 'write').length, 0);
+    assert(all(h.root, (n) => n.textContent.startsWith('글자처럼 취급은 크기나 위치와')).length);
+    width.value = before;
+    width.dispatchEvent(new Event('input'));
+    h.button().dispatchEvent(new Event('click'));
+    await tick();
+    assert.deepEqual(
+      h.calls.filter((c) => c.kind === 'write').map((c) => c.payload.patch),
+      [{ treatAsCharacter: false }],
     );
   } finally {
     h.tool.dispose();

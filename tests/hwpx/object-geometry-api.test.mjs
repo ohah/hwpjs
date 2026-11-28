@@ -25,28 +25,29 @@ const observation = () => ({
   historyRevision: 2,
   binding: { session: 's1', serial: '7' },
 });
-function harness() {
-  let source = observation(),
+function harness(format = 'hwpx') {
+  const prefix = format + '_edit_';
+  let source = { ...observation(), format },
     payload,
     code = 1,
     freed = 0,
     cleanup = false;
   const writes = [];
   const wasm = {
-    hwpx_edit_object_geometry() {
+    [prefix + 'object_geometry']() {
       return 1;
     },
-    hwpx_edit_set_object_geometry() {
+    [prefix + 'set_object_geometry']() {
       writes.push(payload);
       return code;
     },
-    hwpx_edit_output_ptr() {
+    [prefix + 'output_ptr']() {
       return 0;
     },
-    hwpx_edit_output_len() {
+    [prefix + 'output_len']() {
       return new TextEncoder().encode(JSON.stringify(source)).length;
     },
-    hwpx_edit_output_free() {
+    [prefix + 'output_free']() {
       freed++;
     },
   };
@@ -64,7 +65,7 @@ function harness() {
       return result;
     },
   };
-  const api = createObjectGeometryApi({ wasm, memory, check() {} });
+  const api = createObjectGeometryApi({ wasm, memory, format, check() {} });
   return {
     api,
     writes,
@@ -83,7 +84,7 @@ function harness() {
     get freed() {
       return freed;
     },
-    create: () => createObjectGeometryApi({ wasm, memory, check() {} }),
+    create: () => createObjectGeometryApi({ wasm, memory, format, check() {} }),
   };
 }
 test('facade keeps actual Native owner evidence and strips only its private instance scope at write', () => {
@@ -201,4 +202,29 @@ test('object key insertion order cannot reject an otherwise exact current native
     }).application,
     'applied',
   );
+});
+
+test('HWP5 chart writer checks fresh explicit placement authority and rejects mixed patches', () => {
+  const h = harness('hwp5');
+  h.source.editable = { size: true, position: false, inlinePlacement: true };
+  const before = h.api.objectGeometry(h.source.selector);
+  assert.deepEqual(before.editable, h.source.editable);
+  const { request } = objectGeometryMessage(before, { treatAsCharacter: false });
+  for (const extra of [{ width: 42 }, { horizontalOffset: 5 }]) {
+    const out = h.api.setObjectGeometry({ ...request, patch: { ...request.patch, ...extra } });
+    assert.equal(out.error, 'ObjectGeometryPlacementMustBeStandalone');
+  }
+  for (const capability of [{}, { inlinePlacement: false }]) {
+    h.source.editable = { size: true, position: true, ...capability };
+    assert.equal(h.api.setObjectGeometry(request).error, 'ObjectGeometryReadOnly');
+  }
+  assert.deepEqual(h.writes, []);
+  h.source.editable = { size: false, position: false, inlinePlacement: true };
+  assert.equal(h.api.setObjectGeometry(request).application, 'applied');
+  assert.deepEqual(
+    h.writes.map((write) => write.patch),
+    [{ treatAsCharacter: false }],
+  );
+  h.source.editable.inlinePlacement = 'true';
+  assert.throws(() => h.api.objectGeometry(h.source.selector), /InvalidObjectGeometryObservation/);
 });

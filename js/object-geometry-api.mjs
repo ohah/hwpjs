@@ -4,6 +4,7 @@ import {
   checkedObjectGeometryObservation,
   checkedObjectGeometrySelector,
   checkedObjectGeometryPatch,
+  objectGeometryPatchRefusal,
 } from './object-geometry-edit.mjs';
 let scopes = 0n;
 export function createObjectGeometryApi({ wasm, memory, check, format = 'hwpx' }) {
@@ -103,18 +104,13 @@ export function createObjectGeometryApi({ wasm, memory, check, format = 'hwpx' }
           changed: false,
           error: 'StaleObjectGeometryOwner',
         };
-      if (
-        (('width' in patch || 'height' in patch) && !current.editable.size) ||
-        (('horizontalOffset' in patch ||
-          'verticalOffset' in patch ||
-          'treatAsCharacter' in patch) &&
-          !current.editable.position)
-      )
+      const refusal = objectGeometryPatchRefusal(current, patch);
+      if (refusal)
         return {
           nativeCode: 0,
           application: 'unapplied',
           changed: false,
-          error: 'ObjectGeometryReadOnly',
+          error: refusal === 'ObjectGeometryWriteUnavailable' ? 'ObjectGeometryReadOnly' : refusal,
         };
       const request = {
         selector: checked.selector,

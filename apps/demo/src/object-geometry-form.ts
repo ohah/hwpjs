@@ -19,7 +19,6 @@ export function createObjectGeometryForm(
   selector: ObjectGeometrySelector,
   onApplied: () => void,
   editGate?: ObjectPropertiesEditGate,
-  allowInlineToggle = true,
 ) {
   const doc = root.ownerDocument,
     group = doc.createElement('fieldset'),
@@ -54,7 +53,9 @@ export function createObjectGeometryForm(
     busy = true,
     disposed = false,
     size = false,
-    position = false;
+    position = false,
+    hwp5Chart = false,
+    inlinePlacement = false;
   const listeners: Array<() => void> = [];
   for (const [field, labelText] of [
     ['width', '너비'],
@@ -96,7 +97,7 @@ export function createObjectGeometryForm(
     apply.disabled =
       busy ||
       !original ||
-      (!size && !position) ||
+      (!size && !position && !inlinePlacement) ||
       (editGate !== undefined && !editGate.allowed('geometry'));
     for (const field of Object.keys(inputs) as ObjectGeometryField[])
       inputs[field].disabled =
@@ -104,8 +105,7 @@ export function createObjectGeometryForm(
         editGate?.busy === true ||
         !original ||
         (field === 'width' || field === 'height' ? !size : !position);
-    inline.disabled =
-      busy || editGate?.busy === true || !original || !position || !allowInlineToggle;
+    inline.disabled = busy || editGate?.busy === true || !original || !inlinePlacement;
   }
   const controller = createObjectGeometryController({
     port: createObjectGeometryPort(editor),
@@ -119,15 +119,18 @@ export function createObjectGeometryForm(
       status.textContent = text;
     },
     onCapture(capture) {
-      original = capture.read.observation.frame;
-      size = capture.read.observation.editable.size;
-      position = capture.read.observation.editable.position;
+      const { format, frame, editable } = capture.read.observation;
+      original = frame;
+      size = editable.size;
+      position = editable.position;
+      hwp5Chart = format === 'hwp5' && selector.kind === 'chart';
+      inlinePlacement = hwp5Chart ? editable.inlinePlacement === true : position;
       const draft = objectGeometryDraft(original);
       for (const field of Object.keys(inputs) as ObjectGeometryField[])
         inputs[field].value = draft[field];
       inline.checked = original.treatAsCharacter;
       status.textContent =
-        size || position
+        size || position || inlinePlacement
           ? '현재 문서의 원본 개체 속성을 변경합니다.'
           : '현재 개체는 크기와 위치를 변경할 수 없습니다.';
       availability();
@@ -142,34 +145,40 @@ export function createObjectGeometryForm(
       (Object.keys(inputs) as ObjectGeometryField[]).some(
         (field) => dirty[field] && inputs[field].value.trim() !== labels[field],
       ) ||
-        (allowInlineToggle && inline.checked !== original.treatAsCharacter),
+        (inlinePlacement && inline.checked !== original.treatAsCharacter),
     );
   }
   const onInline = publishDirty;
   inline.addEventListener('change', onInline);
   const onApply = () => {
-    if (disposed || busy || !original || (!size && !position)) return;
+    if (disposed || busy || !original || (!size && !position && !inlinePlacement)) return;
     try {
-      const patch = {
-        ...objectGeometryPatch(
-          {
-            width: inputs.width.value,
-            height: inputs.height.value,
-            horizontalOffset: inputs.horizontalOffset.value,
-            verticalOffset: inputs.verticalOffset.value,
-            dirty: {
-              width: size && dirty.width,
-              height: size && dirty.height,
-              horizontalOffset: position && dirty.horizontalOffset,
-              verticalOffset: position && dirty.verticalOffset,
-            },
+      const toggled = inlinePlacement && inline.checked !== original.treatAsCharacter;
+      // The displayed dimensions may round to a different number of Native units.
+      const initial = hwp5Chart && toggled ? objectGeometryDraft(original) : undefined;
+      const geometryPatch = objectGeometryPatch(
+        {
+          width: inputs.width.value,
+          height: inputs.height.value,
+          horizontalOffset: inputs.horizontalOffset.value,
+          verticalOffset: inputs.verticalOffset.value,
+          dirty: {
+            width: size && dirty.width && inputs.width.value.trim() !== initial?.width,
+            height: size && dirty.height && inputs.height.value.trim() !== initial?.height,
+            horizontalOffset: position && dirty.horizontalOffset,
+            verticalOffset: position && dirty.verticalOffset,
           },
-          original,
-        ),
-        ...(allowInlineToggle && position && inline.checked !== original.treatAsCharacter
-          ? { treatAsCharacter: inline.checked }
-          : {}),
-      };
+        },
+        original,
+      );
+      if (hwp5Chart && toggled && Object.keys(geometryPatch).length > 0) {
+        status.textContent =
+          '글자처럼 취급은 크기나 위치와 함께 변경할 수 없습니다. 한 가지 변경만 적용해주세요.';
+        return;
+      }
+      const patch = toggled
+        ? { ...geometryPatch, treatAsCharacter: inline.checked }
+        : geometryPatch;
       if (editGate && !editGate.begin('geometry')) {
         status.textContent =
           '바깥 여백을 함께 변경할 수 없습니다. 다른 값을 되돌리거나 속성 창을 다시 열어주세요.';

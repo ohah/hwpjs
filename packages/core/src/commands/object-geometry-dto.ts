@@ -25,7 +25,7 @@ export interface ObjectGeometryObservation {
   readonly selector: ObjectGeometrySelector;
   readonly owner: ObjectGeometryOwner;
   readonly frame: ObjectGeometryFrame;
-  readonly editable: Readonly<{ size: boolean; position: boolean }>;
+  readonly editable: Readonly<{ size: boolean; position: boolean; inlinePlacement?: boolean }>;
   readonly reason: string | null;
   readonly historyRevision: number;
   readonly binding: Readonly<{ session: string; serial: string }>;

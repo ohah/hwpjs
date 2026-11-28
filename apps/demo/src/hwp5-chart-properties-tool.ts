@@ -103,8 +103,6 @@ export function createHwp5ChartPropertiesTool(options: {
             () => {
               if (session === current) close(true);
             },
-            undefined,
-            false,
           );
           status.textContent =
             '크기와 위치는 현재 개체의 편집 가능 여부에 따라 변경할 수 있습니다.';

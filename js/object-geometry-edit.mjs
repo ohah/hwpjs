@@ -101,10 +101,15 @@ export function checkedObjectGeometryObservation(value) {
     !/^(0|[1-9][0-9]{0,19})$/.test(binding.serial)
   )
     throw Error('InvalidObjectGeometryBinding');
-  const editable = ownObjectGeometryRecord(p.editable, ['size', 'position']);
+  const editable = ownObjectGeometryRecord(
+    p.editable,
+    ['size', 'position', 'inlinePlacement'],
+    ['size', 'position'],
+  );
   if (
     !['hwp5', 'hwpx'].includes(p.format) ||
     ![editable.size, editable.position].every((x) => typeof x === 'boolean') ||
+    (Object.hasOwn(editable, 'inlinePlacement') && typeof editable.inlinePlacement !== 'boolean') ||
     (p.reason !== null && (typeof p.reason !== 'string' || p.reason.length > 4096)) ||
     !Number.isSafeInteger(p.historyRevision) ||
     p.historyRevision < 0
@@ -121,17 +126,26 @@ export function checkedObjectGeometryObservation(value) {
     binding: Object.freeze(binding),
   });
 }
+export function objectGeometryPatchRefusal(before, patch) {
+  const changesPlacement = Object.hasOwn(patch, 'treatAsCharacter');
+  const hwp5Chart = before.format === 'hwp5' && before.selector.kind === 'chart';
+  if (hwp5Chart && changesPlacement && Object.keys(patch).length !== 1)
+    return 'ObjectGeometryPlacementMustBeStandalone';
+  if (
+    ((Object.hasOwn(patch, 'width') || Object.hasOwn(patch, 'height')) && !before.editable.size) ||
+    ((Object.hasOwn(patch, 'horizontalOffset') || Object.hasOwn(patch, 'verticalOffset')) &&
+      !before.editable.position) ||
+    (changesPlacement &&
+      !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position))
+  )
+    return 'ObjectGeometryWriteUnavailable';
+  return null;
+}
 export function objectGeometryMessage(observation, patch) {
   const before = checkedObjectGeometryObservation(observation),
     update = checkedObjectGeometryPatch(patch);
-  if (
-    (Object.keys(update).some((k) => ['width', 'height'].includes(k)) && !before.editable.size) ||
-    (Object.keys(update).some((k) =>
-      ['horizontalOffset', 'verticalOffset', 'treatAsCharacter'].includes(k),
-    ) &&
-      !before.editable.position)
-  )
-    throw Error('ObjectGeometryWriteUnavailable');
+  const refusal = objectGeometryPatchRefusal(before, update);
+  if (refusal) throw Error(refusal);
   return Object.freeze({
     kind: 'object-geometry-set',
     request: Object.freeze({
