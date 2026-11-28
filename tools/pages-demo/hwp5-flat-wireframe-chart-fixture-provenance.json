@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "image-insert-blank.hwp",
+    "name": "image-insert-blank.hwp",
+    "label": "[기능 예제] 빈 HWP5 · 그림 삽입 준비",
+    "path": "fixtures/image-insert-blank.hwp",
+    "bytes": 3584,
+    "sha256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689"
+  },
+  "method": "Chromium Vanilla editor chart creation, save and reopen",
+  "kind": "surfaceChart",
+  "wireframe": true,
+  "categories": [
+    "항목 1",
+    "항목 2",
+    "항목 3"
+  ],
+  "series": [
+    {
+      "name": "층 A",
+      "values": [
+        -3,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "층 B",
+      "values": [
+        1,
+        3,
+        5
+      ]
+    }
+  ],
+  "wasmSHA256": "7fbf95ecbb8ab5e1143c60bcedadf9452d7429e63cf84478d7ae9a244ffdeec2"
+}

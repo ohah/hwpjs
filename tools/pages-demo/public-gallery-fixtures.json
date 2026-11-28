@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "f36daa068d7b9138158fe4d53f14d685ce461a016381688751f8f83f87d00224",
+  "catalogSHA256": "5aa5dc4b5ac24b2e8467c66493a40cf973a0c44512dbf839b0ba6e93dfbac482",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1225,6 +1225,14 @@
       "path": "fixtures/hwp5-chart-create-surface-3d.hwp",
       "bytes": 15360,
       "sha256": "df1ae03c5b50c552796f45692f6cd097f453f7b87163ee6a50ceda2b4dae4b7e"
+    },
+    {
+      "id": "hwp5-chart-create-surface-wireframe.hwp",
+      "name": "hwp5-chart-create-surface-wireframe.hwp",
+      "label": "[기능 예제] HWP5 평면 와이어프레임 차트",
+      "path": "fixtures/hwp5-chart-create-surface-wireframe.hwp",
+      "bytes": 19968,
+      "sha256": "0aa13824d2d88140db5b612cdce88462f20cd6da300506cd981754cbbe566ea6"
     }
   ]
 }

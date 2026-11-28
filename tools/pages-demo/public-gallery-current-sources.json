@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "ea1bdcc1144b1e0a5b2fc6c3ac08b4a0a3af431556e82c84f70e77e817c4b2b1",
+  "policySHA256": "e196c1f953327ced0d5c588069c5d426b3b71dbd40947fb5cc0e143722dc03ba",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -155,6 +155,7 @@
     "hwp5-chart-create-pie-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-pie-3d.hwp",
     "hwp5-chart-create-bar-of-pie.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-bar-of-pie.hwp",
     "hwp5-chart-create-area-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-area-3d.hwp",
-    "hwp5-chart-create-surface-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-surface-3d.hwp"
+    "hwp5-chart-create-surface-3d.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-surface-3d.hwp",
+    "hwp5-chart-create-surface-wireframe.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-surface-wireframe.hwp"
   }
 }

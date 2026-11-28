@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-flat-wireframe-chart",
+  "baseCount": 153,
+  "targetCount": 154,
+  "baseManifestSHA256": "c1d6ba0c39a0439c110d566141a28d07490fdb391570e1ce1e77a27314e9c624",
+  "basePolicySHA256": "ea1bdcc1144b1e0a5b2fc6c3ac08b4a0a3af431556e82c84f70e77e817c4b2b1",
+  "baseCatalogSHA256": "f36daa068d7b9138158fe4d53f14d685ce461a016381688751f8f83f87d00224",
+  "targetPolicyPath": "tools/pages-demo/hwp5-flat-wireframe-chart-fixture-policy.json",
+  "targetPolicySHA256": "e196c1f953327ced0d5c588069c5d426b3b71dbd40947fb5cc0e143722dc03ba",
+  "targetCatalogSHA256": "5aa5dc4b5ac24b2e8467c66493a40cf973a0c44512dbf839b0ba6e93dfbac482",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-surface-wireframe.hwp",
+        "name": "hwp5-chart-create-surface-wireframe.hwp",
+        "label": "[기능 예제] HWP5 평면 와이어프레임 차트",
+        "path": "fixtures/hwp5-chart-create-surface-wireframe.hwp",
+        "bytes": 19968,
+        "sha256": "0aa13824d2d88140db5b612cdce88462f20cd6da300506cd981754cbbe566ea6"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-surface-wireframe.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "9bb245d806120ccccfaa24b6f5cc10482a6294e2469faccd1cfe73e86ebbcaa5"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "874d245cf5d0b08e41f8fbfac495ba76a8eb9f8105fef8661d35195970259d95"
+  }
+}
