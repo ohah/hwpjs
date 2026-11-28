@@ -151,9 +151,11 @@ test('shell preserves explicit capabilities and guards generic action callbacks'
 
 test('cell block appears only for table context kinds and requires live availability', () => {
   for (const kind of ['table-cell', 'source-table-cell', 'generated-table-cell'] as const)
+    assert(contextCommandIds(kind).includes('table-cell-block-extend'));
+  for (const kind of ['table-cell', 'source-table-cell', 'generated-table-cell'] as const)
     assert(contextCommandIds(kind).includes('table-cell-block'));
   for (const kind of ['body', 'none', 'picture'] as const)
-    assert(!contextCommandIds(kind).includes('table-cell-block'));
+    assert(!contextCommandIds(kind).some((id) => id.startsWith('table-cell-block')));
   const support = { connected: true, document: 'ready' as const, hasSelection: false };
   assert.equal(resolveCommandSupport('table-cell-block', support).enabled, false);
   const available = { ...support, availability: { enabled: true } };

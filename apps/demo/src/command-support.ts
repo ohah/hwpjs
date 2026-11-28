@@ -241,6 +241,7 @@ const editableContextCommands: readonly ContextCommand[] = Object.freeze([
 const tableCellContextCommands: readonly ContextCommand[] = Object.freeze([
   ...editableContextCommands,
   'table-cell-block',
+  'table-cell-block-extend',
   'table-cell-properties',
   'table-cell-appearance',
   'table-cell-merge',
@@ -252,6 +253,7 @@ const generatedTableContextCommands: readonly ContextCommand[] = Object.freeze([
   ...documentContextCommands,
   'table-cell-properties',
   'table-cell-block',
+  'table-cell-block-extend',
   'generated-table-insert-row',
   'generated-table-delete-row',
   'generated-table-insert-column',
