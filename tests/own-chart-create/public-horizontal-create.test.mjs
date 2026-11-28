@@ -728,3 +728,63 @@ test('public reader creates and edits an HWP5 3D pie chart', () =>
       assert.deepEqual(reopened.literals.series[0].values, ['3.5', '0', '6']);
     },
   }));
+
+for (const [variant, values, replacement] of [
+  ['pie', [0, 1, 1], [0, 2.5, 1]],
+  ['bar', [1, 0, 0], [1, 2.5, 0]],
+]) {
+  test(`public reader creates and edits an HWP5 ${variant}-of-pie chart`, () =>
+    verifyCreate({
+      profile: `spec24-registered-png-presentation-${variant}-of-pie-v1`,
+      kind: 'ofPieChart',
+      values,
+      assertPreview(preview) {
+        const settings = preview.plot_settings[0];
+        assert.equal(settings.of_pie_type.value, variant);
+        assert.equal(settings.split_type.value, 'auto');
+        assert.equal(settings.first_slice_angle, null);
+        assert.deepEqual(preview.axes, []);
+        const primitives = chartPreviewPrimitives(preview);
+        assert.equal(primitives.state, 'ready');
+        assert.equal(primitives.of_pie.plot_type, variant);
+        assert.deepEqual(primitives.of_pie.membership.combined.member_indices, [1, 2]);
+        assert.equal(primitives.of_pie.groups.length, variant === 'pie' ? 2 : 1);
+      },
+      assertPaint({ arcs }) {
+        assert(arcs.length > 0);
+      },
+      async verifyEdit({ editor, load, save }) {
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const target = () => api.targets()[0];
+        const profile = `spec24_${variant}_of_pie_literals_v1`;
+        const capture = await api.capture(target());
+        assert.equal(capture.profile, profile);
+        const result = await api.apply(capture, [
+          { value: { series: 0, category: 1, expected: String(values[1]), value: '2.5' } },
+          { category: { category: 2, expected: '다', value: '새 범주' } },
+        ]);
+        assert.equal(result.status, 'committed-with-snapshot');
+        const edited = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), edited);
+        await load(edited);
+        const reopened = await api.capture(target());
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(reopened.literals.categories, ['가', '나', '새 범주']);
+        assert.deepEqual(reopened.literals.series[0].values, replacement.map(String));
+        const chart = target();
+        const display = await editor.readResource({
+          kind: 'hwp5-chart-display',
+          section: chart.section,
+          controlNode: chart.controlNode,
+        });
+        const primitives = chartPreviewPrimitives(display.chart.data);
+        assert.equal(primitives.state, 'ready');
+        assert.equal(primitives.of_pie.plot_type, variant);
+        if (variant === 'bar') assert(primitives.of_pie.bars[0].rectangle.height > 0);
+      },
+    }));
+}
