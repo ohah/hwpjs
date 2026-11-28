@@ -7,7 +7,9 @@ export type Hwp5ChartCreateProfile =
   | 'spec24-registered-png-presentation-doughnut-v1'
   | 'spec24-registered-png-presentation-area-v1'
   | 'spec24-registered-png-presentation-scatter-v1'
-  | 'spec24-registered-png-presentation-bubble-v1';
+  | 'spec24-registered-png-presentation-bubble-v1'
+  | 'spec24-registered-png-presentation-stock-hlc-v1'
+  | 'spec24-registered-png-presentation-stock-ohlc-v1';
 export interface Hwp5ChartCreateOptions {
   readonly profile: Hwp5ChartCreateProfile;
   readonly width: number;
@@ -20,6 +22,8 @@ export interface Hwp5ChartCreateOptions {
     readonly x_values?: readonly number[];
     /** Nonnegative bubble sizes, aligned with the X/Y coordinates. */
     readonly bubble_sizes?: readonly number[];
+    /** Explicit series role for stock charts, in HLC or OHLC order. */
+    readonly stock_role?: 'open' | 'high' | 'low' | 'close';
   }[];
   readonly preview: { readonly width: number; readonly height: number };
 }

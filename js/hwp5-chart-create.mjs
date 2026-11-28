@@ -10,17 +10,27 @@ import {
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
   HWP5_BUBBLE_CHART_CREATE_PROFILE,
+  HWP5_STOCK_HLC_CHART_CREATE_PROFILE,
+  HWP5_STOCK_OHLC_CHART_CREATE_PROFILE,
   isHwp5ChartCreateProfileVersion,
   supportsHwp5ChartCreateProfile,
 } from './hwp5-chart-create-profiles.mjs';
 
 export { HWP5_CHART_CREATE_PROFILE } from './hwp5-chart-create-profiles.mjs';
-const xyChartProfiles = Object.freeze({
+const structuredChartProfiles = Object.freeze({
   [HWP5_SCATTER_CHART_CREATE_PROFILE]: Object.freeze({
     kind: 'scatterChart',
     scatter_style: 'marker',
   }),
   [HWP5_BUBBLE_CHART_CREATE_PROFILE]: Object.freeze({ kind: 'bubbleChart' }),
+  [HWP5_STOCK_HLC_CHART_CREATE_PROFILE]: Object.freeze({
+    kind: 'stockChart',
+    stock_layout: 'highLowClose',
+  }),
+  [HWP5_STOCK_OHLC_CHART_CREATE_PROFILE]: Object.freeze({
+    kind: 'stockChart',
+    stock_layout: 'openHighLowClose',
+  }),
 });
 const encoder = new TextEncoder();
 const integer = (value, min, max) => {
@@ -38,7 +48,8 @@ export function checkedHwp5ChartCreateOptions(input) {
     'preview',
   ]);
   const kind = hwp5ChartCreateKind(p.profile);
-  const xyChart = xyChartProfiles[p.profile];
+  const chart = structuredChartProfiles[p.profile];
+  const xyChart = kind === 'scatterChart' || kind === 'bubbleChart';
   const circular = kind === 'pieChart' || kind === 'doughnutChart';
   const standard = kind === 'lineChart' || kind === 'areaChart';
   const values = checkedChartCreateOptions({
@@ -48,7 +59,7 @@ export function checkedHwp5ChartCreateOptions(input) {
     series: p.series,
     ...(standard ? { chart: { kind, grouping: 'standard' } } : {}),
     ...(circular ? { chart: { kind } } : {}),
-    ...(xyChart ? { chart: xyChart } : {}),
+    ...(chart ? { chart } : {}),
     ...(p.profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE
       ? { chart: { kind, bar_direction: 'bar', grouping: 'clustered' } }
       : {}),
@@ -84,6 +95,7 @@ export function checkedHwp5ChartCreateOptions(input) {
           values: Object.freeze([...s.values]),
           ...(xyChart ? { x_values: Object.freeze([...s.x_values]) } : {}),
           ...(kind === 'bubbleChart' ? { bubble_sizes: Object.freeze([...s.bubble_sizes]) } : {}),
+          ...(kind === 'stockChart' ? { stock_role: s.stock_role } : {}),
         }),
       ),
     ),
@@ -147,7 +159,7 @@ export function createHwp5ChartCreateApi({
       throw Error('UnsupportedChartCreateProfile');
     const expected = copyCurrentText(reference).slice();
     if (expected.length > 1024 * 1024) throw Error('ChartCreateExpectedTextLimit');
-    const chart = xyChartProfiles[options.profile];
+    const chart = structuredChartProfiles[options.profile];
     const data = chartCreateWireData(chart ? { ...options, chart } : options);
     const request = bytesFor({ start: unit, profile: options.profile, data }, 4 * 1024 * 1024);
     const wire = memory.withBytes(referenceBytes, (refPtr, refSize) =>

@@ -6,9 +6,11 @@ export const HWP5_DOUGHNUT_CHART_CREATE_PROFILE: 'spec24-registered-png-presenta
 export const HWP5_AREA_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-area-v1';
 export const HWP5_SCATTER_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-scatter-v1';
 export const HWP5_BUBBLE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-bubble-v1';
+export const HWP5_STOCK_HLC_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-stock-hlc-v1';
+export const HWP5_STOCK_OHLC_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-stock-ohlc-v1';
 export function isHwp5ChartCreateProfileVersion(
   version: unknown,
-): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export function hwp5ChartCreateKind(
   profile: unknown,
 ):
@@ -18,7 +20,8 @@ export function hwp5ChartCreateKind(
   | 'doughnutChart'
   | 'areaChart'
   | 'scatterChart'
-  | 'bubbleChart';
+  | 'bubbleChart'
+  | 'stockChart';
 export function supportsHwp5ChartCreateProfile(
   version: unknown,
   profile:
@@ -29,5 +32,7 @@ export function supportsHwp5ChartCreateProfile(
     | typeof HWP5_DOUGHNUT_CHART_CREATE_PROFILE
     | typeof HWP5_AREA_CHART_CREATE_PROFILE
     | typeof HWP5_SCATTER_CHART_CREATE_PROFILE
-    | typeof HWP5_BUBBLE_CHART_CREATE_PROFILE,
+    | typeof HWP5_BUBBLE_CHART_CREATE_PROFILE
+    | typeof HWP5_STOCK_HLC_CHART_CREATE_PROFILE
+    | typeof HWP5_STOCK_OHLC_CHART_CREATE_PROFILE,
 ): boolean;

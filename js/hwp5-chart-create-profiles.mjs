@@ -13,6 +13,11 @@ export const HWP5_SCATTER_CHART_CREATE_PROFILE = 'spec24-registered-png-presenta
 
 export const HWP5_BUBBLE_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-bubble-v1';
 
+export const HWP5_STOCK_HLC_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-stock-hlc-v1';
+export const HWP5_STOCK_OHLC_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-stock-ohlc-v1';
+
 export function isHwp5ChartCreateProfileVersion(version) {
   return (
     version === 1 ||
@@ -22,7 +27,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 5 ||
     version === 6 ||
     version === 7 ||
-    version === 8
+    version === 8 ||
+    version === 9
   );
 }
 
@@ -43,16 +49,20 @@ export function hwp5ChartCreateKind(profile) {
       return 'scatterChart';
     case HWP5_BUBBLE_CHART_CREATE_PROFILE:
       return 'bubbleChart';
+    case HWP5_STOCK_HLC_CHART_CREATE_PROFILE:
+    case HWP5_STOCK_OHLC_CHART_CREATE_PROFILE:
+      return 'stockChart';
     default:
       throw Error('UnsupportedChartCreateProfile');
   }
 }
 
 export function supportsHwp5ChartCreateProfile(version, profile) {
-  hwp5ChartCreateKind(profile);
+  const kind = hwp5ChartCreateKind(profile);
   if (!isHwp5ChartCreateProfileVersion(version)) return false;
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
-  if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version === 8;
+  if (kind === 'stockChart') return version >= 9;
+  if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
   if (profile === HWP5_SCATTER_CHART_CREATE_PROFILE) return version >= 7;
   if (profile === HWP5_AREA_CHART_CREATE_PROFILE) return version >= 6;
   if (profile === HWP5_DOUGHNUT_CHART_CREATE_PROFILE) return version >= 5;

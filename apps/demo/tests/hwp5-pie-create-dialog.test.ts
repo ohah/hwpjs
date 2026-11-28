@@ -262,3 +262,37 @@ test('H5 bubble picker at capability eight reuses the X/Y/size grid', () => {
   );
   f.view.destroy();
 });
+
+test('H5 stock creation collects ordered roles and rejects inconsistent prices', () => {
+  const hlc = 'spec24-registered-png-presentation-stock-hlc-v1';
+  const ohlc = 'spec24-registered-png-presentation-stock-ohlc-v1';
+  const old = dialog(8);
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  assert(!choices(old).includes(hlc) && !choices(old).includes(ohlc));
+  old.view.destroy();
+  const f = dialog(9);
+  assert(choices(f).includes(hlc) && choices(f).includes(ohlc) && choices(f).includes(bubble));
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  for (const [profile, roles] of [
+    [hlc, ['high', 'low', 'close']],
+    [ohlc, ['open', 'high', 'low', 'close']],
+  ] as const) {
+    f.select('HWP5 차트 생성 방식', profile);
+    f.fill();
+    const count = f.outputs.length;
+    const low = roles.indexOf('low') + 1;
+    f.edit(`범주 1, 계열 ${low} 값`, '100');
+    submit();
+    assert.equal(f.outputs.length, count);
+    f.edit(`범주 1, 계열 ${low} 값`, '2');
+    submit();
+    assert.equal(f.outputs.length, count + 1);
+    assert.equal(f.outputs[count].profile, profile);
+    assert.deepEqual(
+      f.outputs[count].series.map(({ stock_role }) => stock_role),
+      roles,
+    );
+  }
+  f.view.destroy();
+});
