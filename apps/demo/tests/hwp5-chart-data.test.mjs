@@ -6,6 +6,7 @@ import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
+  HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
 import { installFormattingTestStyles } from './formatting-style-preload.mjs';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
@@ -472,6 +473,82 @@ test('canonical area dialog edits an existing category and signed value in the s
     assert.deepEqual(writes[0][1].edits, [
       { category: { category: 1, expected: 'East', value: '서쪽' } },
       { value: { series: 1, category: 1, expected: '6', value: '-7.50' } },
+    ]);
+  } finally {
+    tool.dispose();
+  }
+});
+
+test('scatter dialog preserves series holes and dispatches real X/Y cell addresses', async () => {
+  const literals = {
+    categories: [],
+    series: [
+      { name: 'Short', x_values: ['1'], values: ['2'] },
+      { name: 'Long', x_values: ['3', '4'], values: ['5', '6'] },
+    ],
+  };
+  const f = fixture(true, literals, SCATTER);
+  const api = createHwp5ChartDataEditor(f.editor);
+  const capture = await api.capture(f.target);
+  assert.deepEqual(capture.literals, literals);
+  assert(Object.isFrozen(capture.literals.series[0].x_values));
+  await assert.rejects(
+    api.apply(capture, [{ value: { series: 0, category: 0, expected: '2', value: '7' } }]),
+    /InvalidChartLiteralEdits/,
+  );
+  assert(api.current(capture));
+  const malformed = fixture(
+    true,
+    { ...literals, series: [{ ...literals.series[0], values: ['2', '3'] }] },
+    SCATTER,
+  );
+  await assert.rejects(
+    createHwp5ChartDataEditor(malformed.editor).capture(malformed.target),
+    /InvalidChartLiteralData/,
+  );
+  const dom = domFixture();
+  const tool = createHwp5ChartDataTool({
+    root: dom.root,
+    editor: f.editor,
+    onStatus() {},
+    onClose() {},
+  });
+  try {
+    await tool.open(f.target);
+    const input = all(dom.root).find((node) => node.tagName === 'INPUT');
+    const body = all(dom.root).find((node) => node.tagName === 'TBODY');
+    assert.deepEqual(
+      body.children[1].children.slice(1, 3).map((cell) => [cell.textContent, cell.children.length]),
+      [
+        ['—', 0],
+        ['—', 0],
+      ],
+    );
+    for (const [original, value, axis] of [
+      ['4', '-7.50', 'X'],
+      ['6', '+0.2', 'Y'],
+    ]) {
+      const button = all(body).find(
+        (node) => node.dataset.chartGridPoint !== undefined && node.textContent === original,
+      );
+      assert.match(button.getAttribute('aria-label'), new RegExp('Long ' + axis));
+      const click = new Event('click');
+      Object.defineProperty(click, 'target', { value: button });
+      body.dispatchEvent(click);
+      assert.equal(input.value, original);
+      input.value = value;
+      fire(input, 'input');
+    }
+    fire(
+      all(dom.root).find((node) => node.textContent === '변경 일괄 적용'),
+      'click',
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    const writes = f.calls.filter(([mode]) => mode === 'write');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].edits, [
+      { coordinate: { axis: 'x', series: 1, point: 1, expected: '4', value: '-7.50' } },
+      { coordinate: { axis: 'y', series: 1, point: 1, expected: '6', value: '+0.2' } },
     ]);
   } finally {
     tool.dispose();

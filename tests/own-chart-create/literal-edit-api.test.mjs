@@ -13,6 +13,7 @@ import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
+  HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
   hwp5ChartLiteralKind,
   isHwp5CircularLiteralProfile,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
@@ -27,11 +28,12 @@ function fixture({
   profile = BAR,
   version = 1,
   previewProfile = profile,
-  kind = [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT, AREA].includes(profile)
+  kind = [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT, AREA, SCATTER].includes(profile)
     ? hwp5ChartLiteralKind(profile)
     : 'barChart',
   mutateData = () => {},
   seriesCount = 1,
+  scatterStyle = 'marker',
 } = {}) {
   let epoch = 1,
     next,
@@ -65,23 +67,37 @@ function fixture({
     pixel_width: 128,
     pixel_height: 96,
   });
+  const scatterLiterals = {
+    categories: [],
+    series: [
+      { name: 'A', x_values: ['10', '20'], values: ['2', '3'] },
+      { name: 'B', x_values: ['10'], values: ['4'] },
+    ],
+  };
+  const scatter = kind === 'scatterChart';
   const lease = () => ({
     schemaVersion: 1,
     scope: 'hwp5-chart-literal-edit-lease',
     executionAuthority: false,
     witness: witness(),
-    literals: {
-      categories: ['a', 'b', 'c'],
-      series: Array.from({ length: seriesCount }, () => ({
-        name: 's',
-        values: ['10', '20', '30'],
-      })),
-    },
+    literals: scatter
+      ? scatterLiterals
+      : {
+          categories: ['a', 'b', 'c'],
+          series: Array.from({ length: seriesCount }, () => ({
+            name: 's',
+            values: ['10', '20', '30'],
+          })),
+        },
     limits: {},
   });
   const data = model(
-    kind,
-    Array.from({ length: seriesCount }, (_, index) => (index === 0 ? [73, 20, 30] : [10, -5, 30])),
+    scatter ? 'bubbleChart' : kind,
+    scatter
+      ? [[2, 3], [4]]
+      : Array.from({ length: seriesCount }, (_, index) =>
+          index === 0 ? [73, 20, 30] : [10, -5, 30],
+        ),
   );
   delete data.pair;
   delete data.host;
@@ -106,6 +122,14 @@ function fixture({
     for (const key of chartFamilyFieldNames) settings[key] = null;
     settings.family_unparsed_children = false;
     settings.hole_size = { node: 820, value: 50 };
+  }
+  if (scatter) {
+    data.plots[0].kind = 'scatterChart';
+    data.plot_settings[0].grouping = null;
+    data.plot_settings[0].scatter_style = { node: 4, value: scatterStyle };
+    const bindings = data.bindings.filter(({ role }) => role !== 'bubble_size');
+    data.points = bindings.map(({ point }) => data.points[point]);
+    data.bindings = bindings.map((binding, point) => ({ ...binding, point }));
   }
   mutateData(data);
   const memory = {
@@ -355,7 +379,7 @@ test('capability v1 bar and v2 bar retain old signatures and missing old bar pre
     () => fixture({ version: 2, profile: 'arbitrary' }).api.captureHwp5ChartData(0, 9),
     /UnsupportedChartLiteralEditProfile/,
   );
-  assert.equal(fixture({ version: 7 }).api.supportsHwp5ChartLiteralEditAbi(), false);
+  assert.equal(fixture({ version: 8 }).api.supportsHwp5ChartLiteralEditAbi(), false);
 });
 for (const previewProfile of [BAR, null, 'arbitrary'])
   test(
@@ -776,4 +800,64 @@ test('area literal Worker refuses profile, grouping and style substitutions befo
       assert.equal(f.stats().commits, 0);
     });
   }
+});
+
+test('scatter capability seven transports independent X/Y addresses with uneven series and one raster', async () => {
+  assert.throws(
+    () => fixture({ profile: SCATTER, version: 6 }).api.captureHwp5ChartData(0, 9),
+    /InvalidChartLiteralLease/,
+  );
+  for (const profile of [BAR, LINE, HORIZONTAL, PIE, DOUGHNUT, AREA])
+    assert.equal(fixture({ profile, version: 7 }).api.captureHwp5ChartData(0, 9).profile, profile);
+  const f = fixture({ profile: SCATTER, version: 7 });
+  const worker = createHwp5ChartDataCommands(
+    () => f.api,
+    () => true,
+  );
+  const capture = worker.capture({ kind: 'hwp5-chart-data-capture', section: 0, controlNode: 9 });
+  assert.deepEqual(
+    capture.literals.series.map(({ x_values }) => x_values.length),
+    [2, 1],
+  );
+  const commit = (edits) =>
+    worker.apply({ kind: 'hwp5-chart-data-apply', leaseKey: capture.leaseKey, edits });
+  const x = { axis: 'x', series: 1, point: 0, expected: '10', value: '-3.25' };
+  const y = { axis: 'y', series: 1, point: 0, expected: '4', value: '+0.50' };
+  for (const invalid of [
+    edits,
+    [{ category: { category: 0, expected: '', value: 'other' } }],
+    [{ coordinate: { ...x, axis: 'z' } }],
+    [{ coordinate: { ...x, point: 1 } }],
+    [{ coordinate: { ...x, expected: '10.0' } }],
+    [{ coordinate: { ...x, value: 'Infinity' } }],
+    [{ coordinate: x }, { coordinate: x }],
+  ])
+    await assert.rejects(commit(invalid));
+  assert.equal(f.requests.length, 0);
+  assert.throws(
+    () => checkedHwp5LiteralEdits([{ coordinate: x }], LINE),
+    /InvalidChartLiteralEdits/,
+  );
+  await withCanvas(f, async () => {
+    const changes = [{ coordinate: x }, { coordinate: y }];
+    assert.equal((await commit(changes)).application, 'applied');
+    assert.deepEqual(f.stats().finalBody.edits, changes);
+    assert.equal(f.stats().commits, 1);
+    assert.equal(f.drawing.calls.filter(([name]) => name === 'arc').length, 3);
+    await assert.rejects(commit(changes), /Stale/);
+  });
+});
+
+test('scatter literal Worker refuses non-marker preview before raster and commit', async () => {
+  const f = fixture({ profile: SCATTER, version: 7, scatterStyle: 'lineMarker' });
+  await withCanvas(f, async () => {
+    await assert.rejects(
+      f.api.editHwp5ChartData(f.api.captureHwp5ChartData(0, 9), [
+        { coordinate: { axis: 'x', series: 0, point: 0, expected: '10', value: '11' } },
+      ]),
+      /UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(f.canvases.length, 0);
+    assert.equal(f.stats().commits, 0);
+  });
 });

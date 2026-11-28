@@ -64,7 +64,7 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         own = leases.get(m.leaseKey);
       if (!own || own.editor !== editor || !editor.isHwp5ChartDataCurrent(own.capture))
         throw Error('StaleChartLiteralCapture');
-      const edits = checkedHwp5LiteralEdits(m.edits);
+      const edits = checkedHwp5LiteralEdits(m.edits, own.capture.profile, own.capture.literals);
       drop(m.leaseKey);
       return editor.editHwp5ChartData(own.capture, edits);
     },

@@ -7,18 +7,31 @@ import { readNativeReadSourceEvidence } from '../internal/native-read-source-evi
 import { currentHwp5ChartTarget } from '../../../../web/preview/hwp5-chart-resources.mjs';
 import {
   hwp5ChartLiteralKind,
+  HWP5_CHART_LITERAL_SCATTER_PROFILE,
   isHwp5CircularLiteralProfile,
 } from '../../../../js/hwp5-chart-literal-profiles.mjs';
 import { checkedHwp5PieLiteralEdits } from '../../../../js/hwp5-chart-pie-literal.mjs';
-import { checkedHwp5LiteralEdits } from '../../../../js/hwp5-chart-literal-edit.mjs';
+import {
+  checkedHwp5LiteralEdits,
+  checkedHwp5ScatterLiterals,
+} from '../../../../js/hwp5-chart-literal-edit.mjs';
 export type Hwp5ChartDataTarget = Readonly<{ section: number; controlNode: number }>;
 export type Hwp5ChartLiterals = Readonly<{
   categories: readonly string[];
-  series: readonly { name: string; values: readonly string[] }[];
+  series: readonly { name: string; values: readonly string[]; x_values?: readonly string[] }[];
 }>;
 export type Hwp5ChartLiteralEdit =
   | Readonly<{ category: { category: number; expected: string; value: string } }>
-  | Readonly<{ value: { series: number; category: number; expected: string; value: string } }>;
+  | Readonly<{ value: { series: number; category: number; expected: string; value: string } }>
+  | Readonly<{
+      coordinate: {
+        axis: 'x' | 'y';
+        series: number;
+        point: number;
+        expected: string;
+        value: string;
+      };
+    }>;
 export type Hwp5ChartDataCapture = Readonly<{
   state: EditorState;
   target: Hwp5ChartDataTarget;
@@ -201,14 +214,17 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           reply.historyRevision !== state.nativeHistoryRevision
         )
           throw Error('StaleChartLiteralCapture');
-        const literals = checkedLiterals(reply.literals);
         const profile = reply.profile;
         if (profile !== undefined) {
           if (typeof profile !== 'string') throw Error('InvalidChartLiteralData');
           hwp5ChartLiteralKind(profile);
-          if (isHwp5CircularLiteralProfile(profile) && literals.series.length !== 1)
-            throw Error('InvalidChartLiteralData');
         }
+        const literals =
+          profile === HWP5_CHART_LITERAL_SCATTER_PROFILE
+            ? checkedHwp5ScatterLiterals(reply.literals)
+            : checkedLiterals(reply.literals);
+        if (isHwp5CircularLiteralProfile(profile) && literals.series.length !== 1)
+          throw Error('InvalidChartLiteralData');
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
@@ -223,7 +239,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
     },
     async apply(capture, edits) {
       if (busy || !current(capture)) throw Error('StaleChartLiteralCapture');
-      const changes = checkedHwp5LiteralEdits(edits);
+      const changes = checkedHwp5LiteralEdits(edits, capture.profile, capture.literals);
       if (isHwp5CircularLiteralProfile(capture.profile))
         checkedHwp5PieLiteralEdits(capture.literals, changes);
       const leaseKey = captures.get(capture)!;

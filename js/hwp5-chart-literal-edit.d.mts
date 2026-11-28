@@ -10,7 +10,12 @@ export interface Hwp5ChartLiteralSourceCapture {
   readonly historyRevision: number;
   readonly profile: import('./hwp5-chart-literal-profiles.mjs').Hwp5ChartLiteralProfile;
 }
-export function checkedHwp5LiteralEdits(input: unknown): Hwp5ChartLiteralEdit[];
+export function checkedHwp5ScatterLiterals(input: unknown): Hwp5ChartLiterals;
+export function checkedHwp5LiteralEdits(
+  input: unknown,
+  profile?: string,
+  literals?: Hwp5ChartLiterals,
+): Hwp5ChartLiteralEdit[];
 export function createHwp5ChartLiteralEditApi(options: unknown): {
   supportsHwp5ChartLiteralEditAbi(): boolean;
   captureHwp5ChartData(section: number, controlNode: number): Hwp5ChartLiteralSourceCapture;

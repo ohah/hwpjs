@@ -1,3 +1,4 @@
+import { parseChartDecimal } from './chart-create-decimal.mjs';
 import { checkedHwp5PieLiteralEdits } from './hwp5-chart-pie-literal.mjs';
 import { HWP5_CHART_LITERAL_EDIT_ABI } from './abi-schema.mjs';
 import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
@@ -6,6 +7,7 @@ import { renderHwp5ChartLiteralEditPreview } from '../web/preview/hwp5-chart-cre
 import {
   supportsHwp5ChartLiteralProfile,
   HWP5_CHART_LITERAL_BAR_PROFILE,
+  HWP5_CHART_LITERAL_SCATTER_PROFILE,
   isHwp5CircularLiteralProfile,
 } from './hwp5-chart-literal-profiles.mjs';
 const encoder = new TextEncoder();
@@ -27,23 +29,71 @@ const freeze = (v) => {
   }
   return v;
 };
-export function checkedHwp5LiteralEdits(input) {
+function coordinateText(value) {
+  parseChartDecimal(value);
+  if (!Number.isFinite(Number(value))) throw Error('InvalidChartNumber');
+  return value;
+}
+export function checkedHwp5ScatterLiterals(input) {
+  const literals = inlineInsertRecord(input, ['categories', 'series']);
+  if (
+    !Array.isArray(literals.categories) ||
+    literals.categories.length !== 0 ||
+    !Array.isArray(literals.series) ||
+    !literals.series.length ||
+    literals.series.length > 64
+  )
+    throw Error('InvalidChartLiteralData');
+  let points = 0;
+  const series = Array.from(literals.series, (item) => {
+    const row = inlineInsertRecord(item, ['name', 'values', 'x_values']);
+    if (
+      typeof row.name !== 'string' ||
+      /[\uD800-\uDFFF]/u.test(row.name) ||
+      !Array.isArray(row.values) ||
+      !Array.isArray(row.x_values) ||
+      !row.values.length ||
+      row.values.length > 4096 ||
+      row.values.length !== row.x_values.length
+    )
+      throw Error('InvalidChartLiteralData');
+    points += row.values.length * 2;
+    if (points > 16384) throw Error('InvalidChartLiteralData');
+    return Object.freeze({
+      name: row.name,
+      values: Object.freeze(Array.from(row.values, coordinateText)),
+      x_values: Object.freeze(Array.from(row.x_values, coordinateText)),
+    });
+  });
+  return Object.freeze({ categories: Object.freeze([]), series: Object.freeze(series) });
+}
+const editIndices = {
+  category: ['category'],
+  value: ['series', 'category'],
+  coordinate: ['series', 'point'],
+};
+export function checkedHwp5LiteralEdits(input, profile, literals) {
   if (!Array.isArray(input) || input.length > 20480) throw Error('InvalidChartLiteralEdits');
   const keys = new Set();
   let budget = 4 * 1024 * 1024;
   return Array.from(input, (edit) => {
     const e = inlineInsertRecord(edit, Object.keys(edit));
-    if (Object.keys(e).some((k) => !['category', 'value'].includes(k)))
+    const [kind] = Object.keys(e);
+    const scatter = profile === HWP5_CHART_LITERAL_SCATTER_PROFILE;
+    if (
+      Object.keys(e).length !== 1 ||
+      !Object.hasOwn(editIndices, kind) ||
+      scatter !== (kind === 'coordinate')
+    )
       throw Error('InvalidChartLiteralEdits');
-    const kind = Object.hasOwn(e, 'category') ? 'category' : 'value';
-    if (Object.keys(e).length !== 1) throw Error('InvalidChartLiteralEdits');
-    const raw = inlineInsertRecord(
-      e[kind],
-      kind === 'category'
-        ? ['category', 'expected', 'value']
-        : ['series', 'category', 'expected', 'value'],
-    );
-    for (const key of kind === 'category' ? ['category'] : ['series', 'category'])
+    const indices = editIndices[kind];
+    const raw = inlineInsertRecord(e[kind], [
+      ...indices,
+      'expected',
+      'value',
+      ...(scatter ? ['axis'] : []),
+    ]);
+    for (const key of indices)
       if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || Object.is(raw[key], -0))
         throw Error('InvalidChartLiteralEdits');
     for (const key of ['expected', 'value']) {
@@ -54,7 +104,15 @@ export function checkedHwp5LiteralEdits(input) {
         throw Error('ChartLiteralEditValueLimit');
       budget -= bytes;
     }
-    const id = JSON.stringify([kind, raw.series, raw.category]);
+    if (scatter) {
+      if (raw.axis !== 'x' && raw.axis !== 'y') throw Error('InvalidChartLiteralEdits');
+      const series = literals?.series?.[raw.series];
+      const values = raw.axis === 'x' ? series?.x_values : series?.values;
+      if (!values || raw.point >= values.length || values[raw.point] !== raw.expected)
+        throw Error('InvalidChartCoordinateAddress');
+      coordinateText(raw.value);
+    }
+    const id = JSON.stringify([kind, raw.axis, ...indices.map((key) => raw[key])]);
     if (keys.has(id)) throw Error('DuplicateChartLiteralEdit');
     keys.add(id);
     return { [kind]: raw };
@@ -100,6 +158,8 @@ export function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32
       !lease.limits
     )
       throw Error('InvalidChartLiteralLease');
+    if (lease.witness.profile === HWP5_CHART_LITERAL_SCATTER_PROFILE)
+      lease.literals = checkedHwp5ScatterLiterals(lease.literals);
     return lease;
   };
   const current = (capture) => {
@@ -133,7 +193,7 @@ export function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32
       if (arguments.length !== 2) throw Error('InvalidChartLiteralEditArguments');
       const own = captures.get(capture);
       if (!own || !current(capture)) throw Error('StaleChartLiteralCapture');
-      const changes = checkedHwp5LiteralEdits(edits);
+      const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals);
       if (isHwp5CircularLiteralProfile(own.witness.profile))
         checkedHwp5PieLiteralEdits(capture.literals, changes);
       if (!changes.length) return { application: 'unapplied', nativeCode: 2, changed: false };
