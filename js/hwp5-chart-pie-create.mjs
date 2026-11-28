@@ -91,13 +91,13 @@ export function checkedHwp5PiePreviewData(data, kind = 'pieChart', ofPieType = n
     (split
       ? settings.of_pie_type?.value !== ofPieType ||
         settings.split_type?.value !== 'auto' ||
-        settings.family_unparsed_children !== false
+        settings.family_unparsed_children !== null
       : settings.of_pie_type !== null || settings.split_type !== null) ||
     settings.family_unparsed_children === true ||
     (kind === 'doughnutChart' &&
       (settings.family_unparsed_children !== false || settings.hole_size?.value !== 50)) ||
     settings.vary_colors?.value !== true ||
-    (threeDimensional
+    (threeDimensional || split
       ? settings.first_slice_angle !== null
       : settings.first_slice_angle?.value !== 0) ||
     data.point_settings.length !== 0 ||

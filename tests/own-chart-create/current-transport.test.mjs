@@ -41,6 +41,8 @@ function harness({
   cameraRotation = previewKind === 'pie3DChart' ? 30 : 15,
   series = options().series,
   scatterStyle = 'marker',
+  ofPieType = 'pie',
+  ofPieSplit = 'auto',
 } = {}) {
   let next = 64,
     closed = false,
@@ -120,14 +122,23 @@ function harness({
     );
     proposed(display);
   }
-  if (['pieChart', 'pie3DChart', 'doughnutChart'].includes(previewKind)) {
+  if (['pieChart', 'pie3DChart', 'doughnutChart', 'ofPieChart'].includes(previewKind)) {
     display.axes = [];
     display.axis_links = [];
     display.plot_settings[0].axis_references = [];
     display.plot_settings[0].grouping = null;
     display.plot_settings[0].vary_colors = { node: 4, value: true };
-    display.plot_settings[0].first_slice_angle =
-      previewKind === 'pie3DChart' ? null : { node: 5, value: 0 };
+    display.plot_settings[0].first_slice_angle = ['pie3DChart', 'ofPieChart'].includes(previewKind)
+      ? null
+      : { node: 5, value: 0 };
+    if (previewKind === 'ofPieChart') {
+      Object.assign(
+        display.plot_settings[0],
+        Object.fromEntries(chartFamilyFieldNames.map((name) => [name, null])),
+      );
+      display.plot_settings[0].of_pie_type = { node: 6, value: ofPieType };
+      display.plot_settings[0].split_type = { node: 7, value: ofPieSplit };
+    }
     if (previewKind === 'pie3DChart') {
       camera(display);
       display.view_3d.rotation_x.value = cameraRotation;
@@ -862,4 +873,37 @@ test('split pie authoring validates aggregate and secondary intervals independen
       /UnrepresentablePieShare/,
     );
   }
+});
+
+test('split charts require the requested secondary type and automatic split before drawing', async () => {
+  const rectangles = [];
+  for (const ofPieType of ['pie', 'bar']) {
+    const options = {
+      authoringProfile: `spec24-registered-png-presentation-${ofPieType}-of-pie-v1`,
+      previewKind: 'ofPieChart',
+      ofPieType,
+      version: 14,
+    };
+    for (const [patch, diagnostic] of [
+      [{ version: 13 }, /UnsupportedChartCreateProfile/],
+      [{ ofPieType: ofPieType === 'pie' ? 'bar' : 'pie' }, /UnsupportedChartCreatePreviewKind/],
+      [{ ofPieSplit: 'pos' }, /UnsupportedChartCreatePreviewKind/],
+    ]) {
+      const invalid = harness({ ...options, ...patch });
+      await assert.rejects(
+        invalid.api.createChart(invalid.request(), invalid.renderer),
+        diagnostic,
+      );
+      assert.equal(invalid.canvases(), 0);
+      assert.equal(invalid.calls(), 0);
+    }
+    const good = harness(options);
+    assert.equal(
+      (await good.api.createChart(good.request(), good.renderer)).application,
+      'applied',
+    );
+    assert(good.record.calls.some(([name]) => name === 'arc'));
+    rectangles.push(good.record.calls.filter(([name]) => name === 'fillRect').length);
+  }
+  assert.equal(rectangles[1] - rectangles[0], 2);
 });
