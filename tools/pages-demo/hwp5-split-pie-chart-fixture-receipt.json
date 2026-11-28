@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-split-pie-chart",
+  "baseCount": 150,
+  "targetCount": 151,
+  "baseManifestSHA256": "943e6870964e1c5851d7833ff92211cc3e3f095648f9213215de3c54e1695266",
+  "basePolicySHA256": "636b94f89460f71de86df0411daccbfc69418992731698fd52025eb65dce4f5a",
+  "baseCatalogSHA256": "ab83a72d3a96ee24a8d39171bfc4c480b47f09d28ea15d817dc30e179e638bfc",
+  "targetPolicyPath": "tools/pages-demo/hwp5-split-pie-chart-fixture-policy.json",
+  "targetPolicySHA256": "04c0cfe62ca2118b94a37525fec6fafa506d297a15b487ff76339c42828d6092",
+  "targetCatalogSHA256": "c1b3423615633c24fb4ce66a73587294378ead0eeea182465f03c90d7e178835",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-chart-create-bar-of-pie.hwp",
+        "name": "hwp5-chart-create-bar-of-pie.hwp",
+        "label": "[기능 예제] HWP5 보조 막대가 있는 분할 원형 차트",
+        "path": "fixtures/hwp5-chart-create-bar-of-pie.hwp",
+        "bytes": 13312,
+        "sha256": "cfcd68663633ac377e92b1a3964fec44dc02abe3639b60108eb37c1f7a49b1fc"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-chart-create-bar-of-pie.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "0370054029b3d7a6b24652592a5d3c906d29fb7395feb7ad2e2c88775cef6874"
+    }
+  ],
+  "producer": {
+    "independentRawGateSHA256": "2de8c340a73f18475886dc823ec2c24f51e5d21deb2a581ea1cb2bece1d31e01"
+  }
+}

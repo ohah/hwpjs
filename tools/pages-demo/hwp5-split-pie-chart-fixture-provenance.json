@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "image-insert-blank.hwp",
+    "name": "image-insert-blank.hwp",
+    "label": "[기능 예제] 빈 HWP5 · 그림 삽입 준비",
+    "path": "fixtures/image-insert-blank.hwp",
+    "bytes": 3584,
+    "sha256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689"
+  },
+  "method": "Chromium Vanilla editor chart creation, save and reopen",
+  "kind": "ofPieChart",
+  "ofPieType": "bar",
+  "splitType": "auto",
+  "categories": [
+    "항목 1",
+    "항목 2",
+    "항목 3"
+  ],
+  "series": [
+    {
+      "name": "측정값",
+      "values": [
+        2,
+        0,
+        6
+      ]
+    }
+  ],
+  "wasmSHA256": "743711d2f601974b3b88f72aca553e9f8976addeaee95148855ab2d1c4b5fae0"
+}
