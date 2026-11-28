@@ -118,7 +118,7 @@ fn verifyValue(a: std.mem.Allocator, value: @import("equation_sources.zig").Sour
         !std.mem.eql(u8, value.script, std.mem.sliceAsBytes(script)) or !std.mem.eql(u8, value.version_info, std.mem.sliceAsBytes(version)) or !std.mem.eql(u8, value.font_name orelse return error.EquationCreationVerificationFailed, std.mem.sliceAsBytes(font))) return error.EquationCreationVerificationFailed;
 }
 
-fn styleOffsets(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, styles: usize) ![]usize {
+pub fn styleOffsets(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, styles: usize) ![]usize {
     const offsets = try a.alloc(usize, section.paragraphs.len);
     errdefer a.free(offsets);
     const Header = @import("../body/paragraph_header.zig").Header;

@@ -86,9 +86,32 @@ pub fn fromNativeWriter(a: std.mem.Allocator, before: Tree, after: Tree, current
 
 /// Retain all owned semantic intents; transfer only their proven physical IDs.
 pub fn section(a: std.mem.Allocator, current: model.Section, projected: model.Section, map: Map) !model.Section {
-    var result = try @import("../../model/clone.zig").section(a, current);
+    return sectionWithInsertion(a, current, projected, map, null);
+}
+
+pub fn sectionWithInsertion(a: std.mem.Allocator, current: model.Section, projected: model.Section, map: Map, inserted: ?usize) !model.Section {
+    const clone = @import("../../model/clone.zig");
+    if (current.paragraphs.len + @intFromBool(inserted != null) != projected.paragraphs.len) return error.SourceBindingMismatch;
+    if (inserted) |index| if (index >= projected.paragraphs.len) return error.SourceBindingMismatch;
+    var result = try clone.section(a, current);
     errdefer result.deinit(a);
-    for (result.paragraphs, projected.paragraphs) |*p, actual| try paragraph(p, actual, map);
+    for (result.paragraphs, 0..) |*p, index| {
+        const next = index + @intFromBool(inserted != null and index >= inserted.?);
+        const actual = projected.paragraphs[next];
+        if (p.source_node) |old| {
+            if (try map.get(old) != actual.source_node) return error.SourceBindingMismatch;
+        }
+        try paragraph(p, actual, map);
+    }
+    if (inserted) |index| {
+        const expanded = try a.alloc(model.Paragraph, projected.paragraphs.len);
+        errdefer a.free(expanded);
+        expanded[index] = try clone.paragraph(a, projected.paragraphs[index]);
+        @memcpy(expanded[0..index], result.paragraphs[0..index]);
+        @memcpy(expanded[index + 1 ..], result.paragraphs[index..]);
+        a.free(result.paragraphs);
+        result.paragraphs = expanded;
+    }
     if (result.table_cell_sizes) |values| for (values) |*v| {
         v.source_list_node = try map.get(v.source_list_node);
     };

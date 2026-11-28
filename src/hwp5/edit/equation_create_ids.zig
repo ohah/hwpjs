@@ -13,6 +13,9 @@ pub fn plan(a: std.mem.Allocator, decoded: []const []u8, document: *const model.
                 const Header = @import("../body/paragraph_header.zig").Header;
                 if (r.payload.len < Header.instance_id_offset + 4) return error.SourceBindingMismatch;
                 try reserve(a, &used, std.mem.readInt(u32, r.payload[Header.instance_id_offset..][0..4], .little));
+            } else if (r.tag == 71 and r.payload.len == 20 and @import("../body/note_control.zig").kind(std.mem.readInt(u32, r.payload[0..4], .little)) != null) {
+                // Reserve the known observed note instance slot conservatively.
+                try reserve(a, &used, std.mem.readInt(u32, r.payload[16..20], .little));
             } else if (try @import("source_object_ids.zig").fromRecord(r)) |id| {
                 try reserve(a, &used, id);
             }

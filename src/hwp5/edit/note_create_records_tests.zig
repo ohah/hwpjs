@@ -149,3 +149,64 @@ test "HWP5 note fragment renumbers the actual stored reference and directly owne
         try std.testing.expectEqual(@as(u16, 3), other);
     }
 }
+
+test "HWP5 note fragment managed insertion saves reopens and restores exact undo redo" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(bytes);
+    const Session = @import("style_preservation.zig").Session;
+    const History = @import("editor_history.zig").History;
+    for ([_]@import("../body/note_control.zig").Kind{ .footnote, .endnote }, [_]usize{ 0, 3 }, [_]u32{ 28, 12 }) |kind, paragraph, unit| {
+        const session = try Session.open(a, bytes);
+        defer session.close();
+        var history = try History.initV2(a, session, .{});
+        defer history.deinit();
+        const reference = try session.currentSourceParagraphReference(0, paragraph);
+        const command: @import("style_preservation.zig").Command = .{ .insert_note = .{
+            .section = 0,
+            .anchor = .{ .host = reference.source.host, .unit = unit },
+            .kind = kind,
+            .body = "새 주석😀",
+            .paragraph_shape = 0,
+            .character_shape = 0,
+            .style = 0,
+        } };
+        try std.testing.expect(try history.apply(session, command));
+        const saved = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(saved);
+        const reopened = try Session.open(a, saved);
+        defer reopened.close();
+        const sites = try reopened.noteSources(a, 0);
+        defer a.free(sites);
+        try std.testing.expectEqual(@as(usize, 5), sites.len);
+        var found: usize = 0;
+        for (sites) |site| {
+            if (site.kind != kind or site.paragraph != paragraph or site.current_unit != unit) continue;
+            try std.testing.expectEqual(@as(u32, 2), site.number);
+            const flow = try reopened.paragraphFlow(a, 0);
+            defer a.free(flow);
+            var matching_bodies: usize = 0;
+            for (flow) |entry| {
+                if ((entry.parent_node orelse continue) != site.control_node) continue;
+                const body = try reopened.copyText(a, 0, entry.paragraph);
+                defer a.free(body);
+                const expected = std.unicode.utf8ToUtf16LeStringLiteral(" 새 주석😀\r");
+                try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(expected[0..expected.len]), body[16..]);
+                matching_bodies += 1;
+            }
+            try std.testing.expectEqual(@as(usize, 1), matching_bodies);
+            found += 1;
+        }
+        try std.testing.expectEqual(@as(usize, 1), found);
+        try std.testing.expect(try history.undo(session));
+        const reverted = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(reverted);
+        try std.testing.expectEqualSlices(u8, bytes, reverted);
+        var rejected = command;
+        rejected.insert_note.body = "줄\n바꿈";
+        try std.testing.expectError(error.InvalidNoteBody, history.apply(session, rejected));
+        try std.testing.expect(try history.redo(session));
+        const repeated = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(repeated);
+        try std.testing.expectEqualSlices(u8, saved, repeated);
+    }
+}
