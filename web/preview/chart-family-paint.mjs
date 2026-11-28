@@ -1,3 +1,4 @@
+import { surfaceContourStrokesPerCell } from './chart-surface-contours.mjs';
 import { chartFamilyCellBudget, finitePoint } from './chart-family-geometry.mjs';
 const kinds = new Set([
   'areaChart',
@@ -32,11 +33,20 @@ export function validChartFamily(g) {
     (g.disclosure === undefined ||
       (typeof g.disclosure === 'string' && g.disclosure.length <= 120)) &&
     ['polygons', 'strokes', 'circles', 'sectors'].every(
-      (k) => Array.isArray(g[k]) && g[k].length <= 65536,
+      (k) =>
+        Array.isArray(g[k]) &&
+        g[k].length <=
+          (k === 'strokes' && g.kind === 'surfaceChart'
+            ? surfaceContourStrokesPerCell * chartFamilyCellBudget
+            : 65536),
     ) &&
     validFamilyPolygons(g) &&
     g.strokes.every(
-      (s) => Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint),
+      (s) =>
+        colorIndex(s.color_index) &&
+        Array.isArray(s.points) &&
+        s.points.length === 2 &&
+        s.points.every(unitPoint),
     ) &&
     g.circles.every(
       (c) =>
@@ -94,7 +104,10 @@ export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
       ctx.fill();
     }
     for (const stroke of g.strokes) {
-      ctx.strokeStyle = color(stroke.series_node);
+      ctx.strokeStyle =
+        stroke.color_index === undefined
+          ? color(stroke.series_node)
+          : indexColor(stroke.color_index);
       ctx.beginPath();
       ctx.moveTo(px(stroke.points[0]), py(stroke.points[0]));
       ctx.lineTo(px(stroke.points[1]), py(stroke.points[1]));

@@ -419,7 +419,7 @@ test('proposed surface: explicit matrix holes, signed cells and wireframe option
   d.plot_settings[0].wireframe.value = true;
   p = ready(d);
   assert.equal(p.family_geometry.polygons.length, 0);
-  assert.equal(p.family_geometry.strokes.length, 8);
+  assert.equal(p.family_geometry.strokes.length, 3);
   paint(p);
   const i = d.points.findIndex((p, i) => p.index === 0 && d.bindings[i].series_node === 10);
   d.points.splice(i, 1);
@@ -427,6 +427,143 @@ test('proposed surface: explicit matrix holes, signed cells and wireframe option
   p = ready(d);
   assert.equal(p.surface_cells.length, 1);
 });
+function flatContours(rows) {
+  const d = proposed(model('surfaceChart', rows));
+  d.plot_settings[0].wireframe.value = true;
+  return d;
+}
+
+test('flat wireframe draws value-dependent interior contours in Canvas', () => {
+  const before = ready(
+    flatContours([
+      [98, 100, 106],
+      [98, 100, 106],
+    ]),
+  );
+  const after = ready(
+    flatContours([
+      [98, 104, 106],
+      [98, 104, 106],
+    ]),
+  );
+  for (const [preview, expectedX] of [
+    [before, 2 / 3],
+    [after, 1 / 3],
+  ]) {
+    const g = preview.family_geometry;
+    assert.equal(g.polygons.length, 0);
+    assert.deepEqual(
+      g.strokes.map((s) => s.color_index),
+      [0, 1, 2],
+    );
+    const middle = g.strokes[1].points;
+    assert.deepEqual(
+      middle.map((p) => p.y),
+      [1, 0],
+    );
+    assert(middle.every((p) => Math.abs(p.x - expectedX) < 1e-12));
+    const calls = paint(preview);
+    assert.equal(calls.filter(([name]) => name === 'stroke').length, 3);
+    assert.equal(calls.filter(([name]) => name === 'fill').length, 0);
+  }
+  assert.notDeepEqual(
+    paint(before).filter(([name]) => name === 'lineTo'),
+    paint(after).filter(([name]) => name === 'lineTo'),
+  );
+});
+
+test('flat wireframe connects both saddle orientations and crosses at the exact saddle', () => {
+  function edge({ x, y }) {
+    if (y === 1) return 'bottom';
+    if (x === 1) return 'right';
+    if (y === 0) return 'top';
+    assert.equal(x, 0);
+    return 'left';
+  }
+  for (const [rows, expected] of [
+    [
+      [
+        [8, 2],
+        [2, 8],
+      ],
+      [
+        ['bottom', 'right'],
+        ['top', 'left'],
+      ],
+    ],
+    [
+      [
+        [8, 2.5],
+        [2.5, 4.125],
+      ],
+      [
+        ['bottom', 'left'],
+        ['right', 'top'],
+      ],
+    ],
+    [
+      [
+        [8, 0],
+        [0, 8],
+      ],
+      [
+        ['bottom', 'top'],
+        ['right', 'left'],
+      ],
+    ],
+  ]) {
+    const d = flatContours(rows);
+    d.axes[0].scaling = {
+      minimum: { value: { kind: 'finite', value: 0 } },
+      maximum: { value: { kind: 'finite', value: 8 } },
+    };
+    const p = ready(d);
+    const strokes = p.family_geometry.strokes;
+    assert.deepEqual(
+      strokes.filter((s) => s.color_index === 1).map((s) => s.points.map(edge)),
+      expected,
+    );
+    assert.equal(paint(p).filter(([name]) => name === 'stroke').length, strokes.length);
+  }
+});
+
+test('flat wireframe draws no synthetic grid for constant data or incomplete cells', () => {
+  for (const rows of [
+    [
+      [0, 0],
+      [0, 0],
+    ],
+    [
+      [7, 7],
+      [7, 7],
+    ],
+    [
+      [-7, -7],
+      [-7, -7],
+    ],
+    [
+      [1, null],
+      [null, 8],
+    ],
+  ]) {
+    const p = ready(flatContours(rows));
+    assert.deepEqual(p.family_geometry.strokes, []);
+    assert.equal(
+      paint(p).some(([name]) => name === 'stroke' || name === 'fill'),
+      false,
+    );
+  }
+  assert.equal(
+    chartPreviewPrimitives(
+      flatContours([
+        [null, null],
+        [null, null],
+      ]),
+    ).state,
+    'unavailable',
+  );
+});
+
 test('polygon clipping intersects plot without mutating vertices', () => {
   const a = [
       { x: -1, y: -1 },
@@ -596,9 +733,7 @@ test('sphere and wireframe approximation disclosures reach the public Canvas pai
   const surface = proposed(model('surfaceChart'));
   surface.plot_settings[0].wireframe.value = true;
   assert(
-    paint(ready(surface)).some(
-      (c) => c[0] === 'fillText' && String(c[1]).includes('wireframe 근사'),
-    ),
+    paint(ready(surface)).some((c) => c[0] === 'fillText' && String(c[1]).includes('등고선 근사')),
   );
 });
 

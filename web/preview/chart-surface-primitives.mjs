@@ -1,3 +1,4 @@
+import { addSurfaceContours } from './chart-surface-contours.mjs';
 import { chartCartesianData } from './chart-cartesian-data.mjs';
 import { chartFamilySettings } from './chart-family-settings.mjs';
 import { chartFamily3DProjection } from './chart-family-3d.mjs';
@@ -29,12 +30,14 @@ export function chartSurfacePrimitives(display, node) {
     return data.indices.map((i) => points.get(i)?.value ?? null);
   });
   // Surface holes remain holes. No synthesized matrix or interpolation across absent cells.
+  const contours = plot.kind === 'surfaceChart' && settings.wireframe;
   const scale = createChartValueScale(
     matrix
       .flat()
       .filter(Boolean)
       .map((v) => (v.number?.kind === 'finite' ? v.number.value : NaN)),
     data.valueAxis.scaling,
+    { includeZero: !contours },
   );
   if (scale.state !== 'ready') return scale;
   let camera = null;
@@ -45,7 +48,11 @@ export function chartSurfacePrimitives(display, node) {
   }
   const g = familyGeometry(plot.kind),
     cells = [];
-  g.disclosure = settings.wireframe ? '표면 wireframe 근사' : '표면 셀 밴드 초안';
+  g.disclosure = contours
+    ? '표면 등고선 근사'
+    : settings.wireframe
+      ? '표면 wireframe 근사'
+      : '표면 셀 밴드 초안';
   for (let r = matrix.length - 2; r >= 0; r--)
     for (let c = 0; c < matrix[r].length - 1; c++) {
       const addresses = [
@@ -61,8 +68,9 @@ export function chartSurfacePrimitives(display, node) {
         ordinal: matrix[i][j].ordinal,
         value: matrix[i][j].number.value,
       }));
-      const points = samples.map((s) => {
-        const value = scale.project(s.value),
+      const values = samples.map((s) => scale.project(s.value));
+      const points = samples.map((s, i) => {
+        const value = values[i],
           x0 = s.column / (data.indices.length - 1),
           x = data.categoryReversed ? 1 - x0 : x0,
           z = s.row / (data.series.length - 1);
@@ -73,9 +81,10 @@ export function chartSurfacePrimitives(display, node) {
         return unavailable('InvalidChartCoordinate');
       const series_node = data.series[r].node;
       let magnitude = 0;
-      for (const s of samples) magnitude += Math.max(0, Math.min(1, scale.project(s.value))) / 4;
+      for (const value of values) magnitude += Math.max(0, Math.min(1, value)) / 4;
       const color_index = Math.min(5, Math.floor(magnitude * 6));
-      if (settings.wireframe)
+      if (contours) addSurfaceContours(g, points, values, series_node);
+      else if (settings.wireframe)
         for (let k = 0; k < 4; k++) addFamilyStroke(g, points[k], points[(k + 1) % 4], series_node);
       else if (!addFamilyPolygon(g, points, series_node, { color_index }))
         return unavailable('InvalidChartCoordinate');
@@ -89,9 +98,9 @@ export function chartSurfacePrimitives(display, node) {
     wireframe: settings.wireframe,
     warnings: [
       ...familyWarnings,
-      'PreviewSurfaceCellBands',
+      contours ? 'PreviewSurfaceContours' : 'PreviewSurfaceCellBands',
       'PreviewSurfaceHolesOmitted',
-      ...(settings.wireframe ? ['PreviewSurfaceWireframeApproximation'] : []),
+      ...(settings.wireframe && !contours ? ['PreviewSurfaceWireframeApproximation'] : []),
       ...(camera
         ? ['PreviewRightAngleShear', 'PreviewNormalized3DDepth', 'Preview3DSeriesPlanes']
         : []),

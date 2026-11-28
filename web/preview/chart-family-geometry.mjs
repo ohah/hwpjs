@@ -40,10 +40,10 @@ export function addFamilyPolygon(g, points, series_node, meta = {}) {
   if (clipped.length >= 3) g.polygons.push({ points: clipped, series_node, ...meta });
   return true;
 }
-export function addFamilyStroke(g, a, b, series_node) {
+export function addFamilyStroke(g, a, b, series_node, meta = {}) {
   if (!finitePoint(a) || !finitePoint(b)) return false;
   const points = clipChartLineSegment(a, b);
-  if (points) g.strokes.push({ points, series_node });
+  if (points) g.strokes.push({ points, series_node, ...meta });
   return true;
 }
 export const chartFamilyCellBudget = 16384;
