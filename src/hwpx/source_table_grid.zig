@@ -256,7 +256,7 @@ fn inspect(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: 
     }
     var content = ContentCheck{ .a = a, .tree = t, .table = table, .limit = t.source.len };
     const retained_pictures = profile == .column_preserved or profile == .merge;
-    if (retained_pictures) content.accepted_comments = try @import("source_grid_retained_picture.zig").comments(a, t, table, t.source.len, profile == .merge);
+    if (retained_pictures) content.accepted_comments = try @import("source_grid_retained_picture.zig").comments(a, t, table, t.source.len);
     try t.visitContent(a, .{ .context = &content, .on_content = ContentCheck.onContent });
     // Preserve opaque table attributes but reject unhandled geometry/children.
     try zero(a, t, table, &.{"cellSpacing"});
@@ -562,6 +562,20 @@ fn appendMergeText(a: std.mem.Allocator, content: *std.ArrayList(u8), bytes: []c
     try content.appendSlice(a, bytes);
 }
 
+/// On a row with no cells spanning rows, replacing selected height constraints
+/// with their maximum preserves that row's existing stored maximum exactly.
+fn horizontalMergeHeight(grid: Grid, selected: []const Cell) !u32 {
+    if (grid.height == 0) return error.UnsupportedSourceTableGeometry;
+    const row = selected[0].row;
+    for (grid.cells) |cell| {
+        if (cell.row <= row and row - cell.row < cell.row_span and cell.row_span != 1)
+            return error.UnsupportedSourceTableGeometry;
+    }
+    var height: u32 = 0;
+    for (selected) |cell| height = @max(height, cell.height);
+    return height;
+}
+
 pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: MergeRequest) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -596,13 +610,25 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     const anchor = selected[0];
     // A horizontal merge may preserve an inline picture on its existing
     // paragraph owner. Donors and vertically resized anchors must be plain.
-    if (rect.bottom - rect.top != 1) _ = try inspectParagraphs(a, &tree, anchor.list, true, true, false);
+    if (rect.bottom - rect.top == 1) {
+        try @import("source_grid_retained_picture.zig").validateMergeAnchor(a, &tree, anchor.list);
+    } else {
+        _ = try inspectParagraphs(a, &tree, anchor.list, true, true, false);
+    }
     for (selected[1..]) |donor| _ = try inspectParagraphs(a, &tree, donor.list, true, true, false);
     const geometry = @import("source_table_grid_axis.zig");
     const x = try geometry.axis(a, grid.cells, cols, grid.width, true, null);
-    const y = try geometry.axis(a, grid.cells, rows, grid.height, false, null);
     const width = x[rect.right] - x[rect.left];
-    const height = y[rect.bottom] - y[rect.top];
+    const height = height: {
+        const y = geometry.axis(a, grid.cells, rows, grid.height, false, null) catch |err| switch (err) {
+            error.UnsupportedSourceTableGeometry, error.UnsupportedSourceTableSplitGeometry => {
+                if (rect.bottom - rect.top != 1) return err;
+                break :height try horizontalMergeHeight(grid, selected);
+            },
+            else => return err,
+        };
+        break :height y[rect.bottom] - y[rect.top];
+    };
 
     const cache = @import("source_grid_line_cache.zig");
     var content: std.ArrayList(u8) = .empty;
