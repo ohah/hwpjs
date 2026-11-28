@@ -394,3 +394,28 @@ test('H5 3D pie is capability-gated and shares the one-series circular grid', ()
   assert.deepEqual(f.outputs[0].series[0].values, [3.25]);
   f.view.destroy();
 });
+
+test('H5 split pie shows two categories and retains a zero secondary group', () => {
+  const profile = 'spec24-registered-png-presentation-bar-of-pie-v1';
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  const before = dialog(13);
+  assert(!choices(before).includes(profile));
+  before.view.destroy();
+  const f = dialog(14);
+  assert(choices(f).includes(profile));
+  f.select('HWP5 차트 생성 방식', profile);
+  f.fill();
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  f.edit('범주 1, 계열 1 값', '0');
+  f.edit('범주 2, 계열 1 값', '0');
+  submit();
+  assert.equal(f.outputs.length, 0);
+  f.edit('범주 1, 계열 1 값', '5');
+  submit();
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, profile);
+  assert.equal(f.outputs[0].series.length, 1);
+  assert.deepEqual(f.outputs[0].series[0].values, [5, 0]);
+  f.view.destroy();
+});
