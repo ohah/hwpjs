@@ -13,7 +13,7 @@ import {
 import { requirePageSettingsWrite, admitPageSettings, applyPageSettings } from './page-settings.ts';
 import { parseObjectReference } from '../object-reference.ts';
 import { hwp5TableCreationRequest } from '../../../../web/preview/hwp5-table-creation-command.mjs';
-import type { OperationDocument } from '../types/native-document.ts';
+import type { Hwp5ChartCanvasProvider, OperationDocument } from '../types/native-document.ts';
 import type {
   CharacterProperties,
   DocumentOperation,
@@ -98,6 +98,7 @@ function targets(operation: DocumentOperation): readonly Target[] {
 export function prepareOperationSession(
   document: OperationDocument,
   operations: readonly DocumentOperation[],
+  provider?: Hwp5ChartCanvasProvider,
 ): void {
   if (
     !['hwp5', 'hwpx'].includes(document?.format) ||
@@ -112,7 +113,8 @@ export function prepareOperationSession(
   const protectedSections = new Set<number>();
   for (const operation of operations) {
     if (isCreatedCellSpliceOperation(operation)) requireCreatedCellSpliceStatic(document);
-    if (isInlineObjectOperation(operation)) requireInlineObjectOperation(document, operation);
+    if (isInlineObjectOperation(operation))
+      requireInlineObjectOperation(document, operation, provider);
     if (isFormOperation(operation)) requireFormOperation(document, operation);
     if (hasCharacterExtensions(operation)) requireCharacterExtensions(document, operation);
     if (operation.kind === 'page-settings') requirePageSettingsWrite(document);

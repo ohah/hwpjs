@@ -13,6 +13,7 @@ import type { editDocumentTableGrid } from '../edit-table-grid.ts';
 import type { deleteDocumentTable } from '../delete-table.ts';
 import type { insertDocumentImage } from '../insert-image.ts';
 import type { exportDocumentHTML } from '../export-html.ts';
+import type { Hwp5ChartCanvasProvider } from './native-document.ts';
 import type * as operations from '../document-operations.ts';
 export interface TextWriter {
   write(text: string): void | Promise<void>;
@@ -39,6 +40,7 @@ export interface CLIHostDependencies {
   deleteDocumentTable?: typeof deleteDocumentTable;
   insertDocumentImage?: typeof insertDocumentImage;
   exportDocumentHTML?: typeof exportDocumentHTML;
+  hwp5ChartCanvasProvider?: Hwp5ChartCanvasProvider;
   operationService?: Pick<
     typeof operations,
     'applyDocumentOperations' | 'validateDocumentOperations'

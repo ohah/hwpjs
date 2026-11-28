@@ -91,6 +91,10 @@ type Hwp5MutationSdk = Pick<
   | 'currentReferences'
   | 'currentText'
   | 'currentSourceReferences'
+  | 'supportsChartCreationAbi'
+  | 'chartCreateProfileVersion'
+  | 'createChart'
+  | 'historyStats'
   | 'validateTextSourcePolicy'
   | 'writeParagraphBulletDefinition'
   | 'paragraphBulletDefinitions'
@@ -120,6 +124,24 @@ interface OperationDocumentBase {
 }
 export type OperationDocument = OperationDocumentBase &
   ({ format: 'hwp5'; sdk: Hwp5MutationSdk } | { format: 'hwpx'; sdk: HwpxMutationSdk });
+interface Hwp5ChartCanvas {
+  width: number;
+  height: number;
+  getContext(kind: '2d'): unknown;
+}
+
+export interface Hwp5ChartCanvasProvider {
+  createCanvas(
+    width: number,
+    height: number,
+  ): Hwp5ChartCanvas &
+    (
+      | { convertToBlob(options: { type: 'image/png' }): Promise<Blob> }
+      | { toBlob(callback: (blob: Blob | null) => void, type: 'image/png'): void }
+    );
+}
+
 export interface OperationDependencies {
+  hwp5ChartCanvasProvider?: Hwp5ChartCanvasProvider;
   openDocument?: (input: DocumentOpenOptions) => Promise<OperationDocument>;
 }

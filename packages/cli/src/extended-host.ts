@@ -266,13 +266,18 @@ export async function runExtendedCommand(
   if (options.command === 'apply') {
     const source = requireInput();
     if (!operationService || !operations) throw new Error('MissingOperationService');
-    result = await operationService.applyDocumentOperations({
-      bytes: source.bytes,
-      wasm,
-      expectedSha256: source.sha256,
-      operations,
-      allowStaleLayout: options.allowStaleLayout,
-    });
+    result = await operationService.applyDocumentOperations(
+      {
+        bytes: source.bytes,
+        wasm,
+        expectedSha256: source.sha256,
+        operations,
+        allowStaleLayout: options.allowStaleLayout,
+      },
+      dependencies.hwp5ChartCanvasProvider === undefined
+        ? undefined
+        : { hwp5ChartCanvasProvider: dependencies.hwp5ChartCanvasProvider },
+    );
     if (!record(result)) throw new Error('InvalidDocumentOperationResult');
     const { sourceSha256, appliedOperations, changed, operationResults } = result;
     if (

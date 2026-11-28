@@ -7,7 +7,9 @@ import {
   type CreatedOperationTable,
 } from './mutations/created-operation-selector.ts';
 import {
+  applyHwp5ChartOperation,
   applyInlineObjectOperation,
+  isHwp5ChartOperation,
   isInlineObjectOperation,
 } from './mutations/inline-object-create.ts';
 import {
@@ -54,6 +56,18 @@ export async function applyDocumentOperations(
     throw new TypeError('InvalidExpectedSha256');
   if (typeof allowStaleLayout !== 'boolean') throw new TypeError('InvalidAllowStaleLayout');
   const captured = validateDocumentOperations(operations);
+  const chartCanvasProvider = dependencies.hwp5ChartCanvasProvider;
+  if (
+    captured.some(
+      (operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation),
+    )
+  ) {
+    if (typeof chartCanvasProvider?.createCanvas !== 'function')
+      throw new Error('Hwp5ChartCanvasProviderUnavailable');
+    // These prepared character operations only track synchronous formatting commits.
+    if (captured.some(hasCharacterExtensions))
+      throw new Error('Hwp5ChartCharacterExtensionMixUnavailable');
+  }
   if (
     !(bytes instanceof Uint8Array) ||
     bytes.byteLength === 0 ||
@@ -71,7 +85,7 @@ export async function applyDocumentOperations(
     result: DocumentOperationsResult | undefined;
   try {
     if (document.sourceSha256 !== expectedSha256) throw new Error('SourceSha256Mismatch');
-    prepareOperationSession(document, captured);
+    prepareOperationSession(document, captured, chartCanvasProvider);
     // Capture form provenance before the existing asynchronous split admission.
     const forms = prepareFormOperations(document, captured);
     const sourceSplits = await prepareSourceTableCellSplits(document, captured);
@@ -88,10 +102,14 @@ export async function applyDocumentOperations(
         continue;
       }
       if (isInlineObjectOperation(operation)) {
-        extensions.runLegacy(operation, () =>
-          applyInlineObjectOperation(document, operation, createdTables),
-        );
-        extensions.advance(operation);
+        if (isHwp5ChartOperation(operation)) {
+          await applyHwp5ChartOperation(document, operation, chartCanvasProvider);
+        } else {
+          extensions.runLegacy(operation, () =>
+            applyInlineObjectOperation(document, operation, createdTables),
+          );
+          extensions.advance(operation);
+        }
         continue;
       }
       if (isFormOperation(operation)) {

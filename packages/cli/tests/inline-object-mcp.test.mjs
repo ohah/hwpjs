@@ -63,3 +63,28 @@ test('MCP creation payload keeps strict lexical negative-underflow rejection', (
   input.operations[0].payload.data.series[0].values[0] = '-1e-5000';
   assert.equal(tool.config.inputSchema.safeParse(input).success, false);
 });
+
+test('MCP delegates HWP5 chart options and the zero-based body selector unchanged', async () => {
+  const { tool, calls } = fixture();
+  const input = args();
+  const operation = input.operations[0];
+  operation.selector = { section: 0, paragraph: 0 };
+  operation.expectedText = '\r';
+  operation.payload = {
+    profile: 'spec24-registered-png-presentation-stacked-column-v1',
+    width: 7200,
+    height: 7200,
+    preview: { width: 64, height: 64 },
+    categories: ['A'],
+    series: [{ name: 'S', values: [-2] }],
+  };
+  await tool.invoke(tool.config.inputSchema.parse(input), {});
+  const passed = calls[0].find((value) => value.startsWith('--operations='));
+  assert.deepEqual(JSON.parse(passed.slice('--operations='.length)), input.operations);
+  assert.match(tool.config.description, /호스트 Canvas 공급자/);
+  operation.affinity = 'forward';
+  assert.equal(tool.config.inputSchema.safeParse(input).success, false);
+  delete operation.affinity;
+  operation.selector = { section: 0, paragraph: 0, reference: {} };
+  assert.equal(tool.config.inputSchema.safeParse(input).success, false);
+});

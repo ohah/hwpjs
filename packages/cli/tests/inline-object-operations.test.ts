@@ -1,6 +1,19 @@
-// Actual CLI transaction code with controlled SDK responses. No engine execution.
+// Controlled transaction boundaries and a separate real SDK test with a controlled Canvas.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
+import { createNewDocumentBytes } from '../../../js/new-document.mjs';
+import { chartPreviewPrimitives } from '../../../web/preview/chart-preview-primitives.mjs';
+import { openDocument } from '../src/engine.ts';
+import { createFiles } from '../src/files.ts';
+import { runCLI } from '../src/main.ts';
+import { documentTools } from '../src/mcp/tools.ts';
+import type { Hwp5ChartCanvasProvider } from '../src/types/native-document.ts';
+
 import { applyDocumentOperations, validateDocumentOperations } from '../src/document-operations.ts';
 import {
   checkedChartCreateRequest,
@@ -192,10 +205,11 @@ test('old capability refuses whole plan before prior table mutation', async () =
   );
   assert.deepEqual(h.events, ['open', 'close']);
 });
-test('HWP5 creation is explicitly unavailable independently of HWPX ABI', async () => {
+test('HWP5 refuses HWPX chart and equation payloads independently of HWPX ABI', async () => {
   const h = host({ hwp5: true });
-  await assert.rejects(h.run([createOp()]), /Hwp5InlineObjectCreationUnavailable/);
-  assert.deepEqual(h.events, ['open', 'close']);
+  for (const kind of ['chart-create', 'equation-insert'])
+    await assert.rejects(h.run([createOp(kind)]), /Hwp5InlineObjectCreationUnavailable/);
+  assert.deepEqual(h.events, ['open', 'close', 'open', 'close']);
 });
 test('wrong current text after prior table creates no output and closes the isolated session', async () => {
   const h = host({ wrongText: true });
@@ -279,4 +293,287 @@ test('operation refuses caller-minted proof mixed addresses malformed unit and u
   );
   assert.throws(() => validateDocumentOperations([{ ...operation, unit: -0 }]));
   assert.throws(() => validateDocumentOperations([{ ...operation, physical_paragraph: 1 }]));
+});
+
+const hwp5Chart = (expectedText = '앞😀뒤\r', unit = 3) => ({
+  kind: 'chart-create',
+  coordinates: 'current-transaction',
+  selector: { section: 0, paragraph: 0 },
+  unit,
+  expectedText,
+  payload: {
+    profile: 'spec24-registered-png-presentation-stacked-column-v1',
+    width: 7200,
+    height: 7200,
+    preview: { width: 256, height: 256 },
+    categories: ['A', 'B'],
+    series: [
+      { name: 'S1', values: [2, -3] },
+      { name: 'S2', values: [-4, 5] },
+    ],
+  },
+});
+const splice = (text: string) => ({
+  kind: 'splice',
+  coordinates: 'current-transaction',
+  section: 0,
+  paragraph: 0,
+  startUnit: 0,
+  endUnit: 0,
+  expectedRangeText: '',
+  text,
+});
+
+test('HWP5 chart admits only a provider-owned transaction and refuses character-extension mixing', async () => {
+  const input = {
+    bytes: Uint8Array.of(1),
+    wasm: Uint8Array.of(1),
+    expectedSha256: sha,
+    operations: [splice('first'), hwp5Chart()],
+  };
+  const dependencies = {
+    async openDocument(): Promise<never> {
+      assert.fail('unexpected session open');
+    },
+  };
+  await assert.rejects(
+    applyDocumentOperations(input, dependencies),
+    /Hwp5ChartCanvasProviderUnavailable/,
+  );
+  await assert.rejects(
+    applyDocumentOperations(
+      {
+        ...input,
+        operations: [
+          ...input.operations,
+          {
+            kind: 'character-properties',
+            coordinates: 'current-transaction',
+            section: 0,
+            paragraph: 0,
+            startUnit: 0,
+            endUnit: 1,
+            expectedRangeText: 'a',
+            properties: { textColor: '#123456' },
+          },
+        ],
+      },
+      {
+        ...dependencies,
+        hwp5ChartCanvasProvider: { createCanvas: () => assert.fail('unexpected renderer') },
+      },
+    ),
+    /Hwp5ChartCharacterExtensionMixUnavailable/,
+  );
+});
+
+test('HWP5 chart validates body selector, scalar boundary and a profile-specific payload', () => {
+  const operation = hwp5Chart();
+  assert.deepEqual(JSON.parse(JSON.stringify(validateDocumentOperations([operation]))), [
+    operation,
+  ]);
+  for (const invalid of [
+    { ...operation, unit: 2 },
+    { ...operation, affinity: 'backward' },
+    { ...operation, selector: { section: 0, created_cell: { operation: 0, row: 0, column: 0 } } },
+    { ...operation, payload: { ...operation.payload, preview: { width: 256, height: 255 } } },
+    { ...operation, payload: { ...operation.payload, imageBytes: [1, 2] } },
+  ])
+    assert.throws(() => validateDocumentOperations([invalid]));
+});
+
+// Controlled PNG encoder for SDK transport, with no global Canvas installation.
+function controlledPng(width: number, height: number) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const chunk = (name: string, data: Buffer) => {
+    const bytes = Buffer.alloc(12 + data.length);
+    bytes.writeUInt32BE(data.length);
+    bytes.write(name, 4);
+    data.copy(bytes, 8);
+    bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
+    return bytes;
+  };
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.alloc((width * 3 + 1) * height))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+test('real HWP5 SDK with injected Canvas awaits chart commit before later mutation and atomic publication', async (t) => {
+  // This tracked Skill artifact is capability 18. The Canvas is controlled, so this
+  // test covers actual WASM history/serialization and the SDK painter/encoder contract.
+  const wasm = await readFile(
+    new URL('../../../skills/hwpjs/assets/hwpjs/hwpjs.wasm', import.meta.url),
+  );
+  const source = await createNewDocumentBytes(wasm, 'hwp5');
+  const initial = await openDocument({ bytes: source, wasm });
+  if (initial.format !== 'hwp5') assert.fail('unexpected source format');
+  assert.equal(initial.sdk.chartCreateProfileVersion(), 18);
+  const sourceText = initial.sdk.text(0, 0);
+  initial.close();
+
+  const directory = await mkdtemp(join(tmpdir(), 'hwpjs-cli-chart-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, 'input.hwp'), source);
+  await writeFile(join(directory, 'engine.wasm'), wasm);
+  const sha256 = createHash('sha256').update(source).digest('hex');
+  const stderr: string[] = [];
+  const stdout: string[] = [];
+  let fills = 0;
+  let renders = 0;
+  let failEncode = false;
+  const provider: Hwp5ChartCanvasProvider = {
+    createCanvas(width, height) {
+      renders++;
+      assert.deepEqual([width, height], [256, 256]);
+      return {
+        width,
+        height,
+        getContext(kind) {
+          assert.equal(kind, '2d');
+          return new Proxy(
+            {},
+            {
+              get(target, key) {
+                if (Object.hasOwn(target, key)) return Reflect.get(target, key);
+                if (key === 'measureText') return (text: string) => ({ width: text.length * 6 });
+                if (key === 'fillRect')
+                  return () => {
+                    fills++;
+                  };
+                return () => {};
+              },
+            },
+          );
+        },
+        async convertToBlob({ type }) {
+          assert.equal(type, 'image/png');
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          if (failEncode) throw new Error('TestChartEncoderFailure');
+          return new Blob([Uint8Array.from(controlledPng(width, height))], { type });
+        },
+      };
+    },
+  };
+  const invoke = (
+    output: string,
+    operations: unknown[],
+    activeProvider?: Hwp5ChartCanvasProvider,
+    allowStaleLayout = true,
+  ) =>
+    runCLI(
+      [
+        'apply',
+        'input.hwp',
+        '--wasm=engine.wasm',
+        `--output=${output}`,
+        `--expect-sha256=${sha256}`,
+        `--operations=${JSON.stringify(operations)}`,
+        ...(allowStaleLayout ? ['--allow-stale-layout'] : []),
+      ],
+      {
+        files: createFiles({ cwd: () => directory }),
+        io: {
+          stdout: {
+            write: (text) => {
+              stdout.push(text);
+            },
+          },
+          stderr: {
+            write: (text) => {
+              stderr.push(text);
+            },
+          },
+        },
+        hwp5ChartCanvasProvider: activeProvider,
+      },
+    );
+
+  // The first splice replaces neither the section prefix nor the final CR.
+  const beforeChart = {
+    ...splice('앞'),
+    startUnit: sourceText.length - 1,
+    endUnit: sourceText.length - 1,
+  };
+  const currentText = sourceText.slice(0, -1) + '앞\r';
+  const chart = hwp5Chart(currentText, currentText.length - 1);
+  // A second chart must observe the first chart's inserted inline control. Using
+  // the pre-insertion witness here forces a failure only after the first commit.
+  const mixed = [beforeChart, chart, chart];
+  assert.equal(await invoke('missing.hwp', mixed), 1);
+  assert.match(stderr.at(-1)!, /Hwp5ChartCanvasProviderUnavailable/);
+  assert.equal(await invoke('late.hwp', mixed, provider), 1);
+  assert.match(stderr.at(-1)!, /OperationTextPreconditionFailed/);
+  assert.equal(renders, 1);
+  failEncode = true;
+  assert.equal(await invoke('encoder.hwp', [beforeChart, chart], provider), 1);
+  assert.match(stderr.at(-1)!, /TestChartEncoderFailure/);
+  failEncode = false;
+  assert.equal(await invoke('fresh.hwp', [beforeChart, chart], provider, false), 1);
+  assert.match(stderr.at(-1)!, /LayoutReflowRequired/);
+  assert.equal(await invoke('created.hwp', [beforeChart, chart], provider), 0, stderr.join(''));
+  assert.equal(renders, 4);
+  assert.ok(fills > 0);
+  assert.match(stdout.at(-1)!, /layoutRequiresReflow: true\nappliedOperations: 2/);
+  for (const name of ['missing', 'late', 'encoder', 'fresh'])
+    await assert.rejects(readFile(join(directory, name + '.hwp')), { code: 'ENOENT' });
+  const mcp = documentTools({
+    wasmPath: join(directory, 'engine.wasm'),
+    cliDependencies: { hwp5ChartCanvasProvider: provider },
+  }).find((tool) => tool.name === 'apply_document_changes');
+  assert.ok(mcp);
+  const mcpInput = mcp.config.inputSchema.parse({
+    inputPath: join(directory, 'input.hwp'),
+    outputPath: join(directory, 'mcp.hwp'),
+    expectedSha256: sha256,
+    operations: [
+      beforeChart,
+      {
+        ...chart,
+        payload: {
+          ...chart.payload,
+          profile: 'spec24-registered-png-presentation-stacked-bar-v1',
+        },
+      },
+    ],
+    allowStaleLayout: true,
+  });
+  const mcpResult = await mcp.invoke(mcpInput, {} as Parameters<typeof mcp.invoke>[1]);
+  assert.notEqual(mcpResult.isError, true, JSON.stringify(mcpResult));
+  assert.deepEqual(await readFile(join(directory, 'input.hwp')), Buffer.from(source));
+  for (const [file, direction] of [
+    ['created.hwp', 'col'],
+    ['mcp.hwp', 'bar'],
+  ]) {
+    const reopened = await openDocument({ bytes: await readFile(join(directory, file)), wasm });
+    try {
+      if (reopened.format !== 'hwp5') assert.fail('unexpected output format');
+      const { candidates } = reopened.sdk.hwp5ChartCandidates();
+      assert.equal(candidates.length, 1);
+      const row = candidates[0];
+      assert.equal(row.resource.state, 'modern_chart');
+      assert.ok(row.resource.presentation_streams > 0);
+      const display = reopened.sdk.hwp5ChartDisplay(row.section, row.owner.control_node);
+      assert.equal(display.data.plot_settings[0].grouping.value, 'stacked');
+      assert.equal(display.data.plot_settings[0].direction.value, direction);
+      const primitives = chartPreviewPrimitives(display.data);
+      assert.equal(primitives.state, 'ready');
+      assert.deepEqual(
+        primitives.bars.map(({ start_value, end_value }) => [start_value, end_value]),
+        [
+          [0, 2],
+          [0, -3],
+          [0, -4],
+          [0, 5],
+        ],
+      );
+    } finally {
+      reopened.close();
+    }
+  }
 });
