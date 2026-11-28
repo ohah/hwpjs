@@ -31846,6 +31846,22 @@ var init_chart_radar_primitives = __esmMin((() => {
 	init_chart_family_geometry();
 }));
 // ../../web/preview/chart-bubble-primitives.mjs
+function bubbleFrame(circles, key, autoStart, autoEnd) {
+	if (!autoStart && !autoEnd) return (fraction) => fraction;
+	const radius = (circle) => circle.radius + (circle.size < 0 ? .75 / 24 : 0);
+	const maxRadius = circles.reduce((max, circle) => Math.max(max, radius(circle)), 0);
+	const maxSpan = 1 / (1 - (Number(autoStart) + Number(autoEnd)) * maxRadius);
+	let before = 0, after = 0;
+	for (const circle of circles) {
+		const position = circle[key];
+		if (position < 0 || position > 1) continue;
+		const extent = radius(circle) * maxSpan;
+		if (autoStart) before = Math.max(before, extent - position);
+		if (autoEnd) after = Math.max(after, extent - (1 - position));
+	}
+	const span = 1 + before + after;
+	return (fraction) => (fraction + before) / span;
+}
 function chartBubblePrimitives(display, node) {
 	if (display.plots.find((p) => p.node === node)?.kind !== "bubbleChart") return unavailable$13("UnsupportedBubblePlotKind");
 	const settings = chartFamilySettings(display, node, {
@@ -31911,23 +31927,34 @@ function chartBubblePrimitives(display, node) {
 		if (p.size < 0 && !settings.show_negative_bubbles) continue;
 		if (radius > 0) g.circles.push(point);
 	}
+	const xFrame = bubbleFrame(g.circles, "x", xs[0].scaling?.[sx.reversed ? "maximum" : "minimum"] == null, xs[0].scaling?.[sx.reversed ? "minimum" : "maximum"] == null);
+	const yFrame = bubbleFrame(g.circles, "y", ys[0].scaling?.[sy.reversed ? "minimum" : "maximum"] == null, ys[0].scaling?.[sy.reversed ? "maximum" : "minimum"] == null);
+	for (const point of points) {
+		point.x = xFrame(point.x);
+		point.y = yFrame(point.y);
+	}
 	return {
 		state: "ready",
 		exact: false,
 		direction: "col",
-		minimum: 0,
-		maximum: 1,
-		value_ticks: [{
-			value: 0,
-			fraction: 0
-		}, {
-			value: 1,
-			fraction: 1
-		}],
+		minimum: sy.minimum,
+		maximum: sy.maximum,
+		category_ticks: sx.ticks()?.map((tick) => ({
+			...tick,
+			fraction: xFrame(tick.fraction)
+		})) ?? null,
+		value_ticks: sy.ticks()?.map((tick) => ({
+			...tick,
+			fraction: 1 - yFrame(1 - tick.fraction)
+		})) ?? null,
 		categories: [],
 		axes_hidden: {
-			value: true,
-			category: true
+			value: chartAxisHidden(ys[0]),
+			category: chartAxisHidden(xs[0])
+		},
+		axis_positions: {
+			value: ys[0].position.value,
+			category: xs[0].position.value
 		},
 		legend: input.legend,
 		family_geometry: g,
@@ -31937,8 +31964,7 @@ function chartBubblePrimitives(display, node) {
 			...familyWarnings,
 			"PreviewBubbleRelativeSize",
 			"PreviewBubbleMissingTriplesOmitted",
-			...settings.bubble_3d ? ["PreviewBubbleSphereApproximation"] : [],
-			"SourceBubbleAxesAndLabelsNotApplied"
+			...settings.bubble_3d ? ["PreviewBubbleSphereApproximation"] : []
 		]
 	};
 }
@@ -33814,18 +33840,30 @@ function chartPreviewBodyTextLayout(item, measure) {
 	let widestTick = 0, widestCategory = 0;
 	for (const tick of ticks) widestTick = Math.max(widestTick, width(tick.text));
 	for (const category of categories) if (category.text !== null) widestCategory = Math.max(widestCategory, width(category.text));
-	const left = 8 + Math.min(item.width * .35, p.direction === "bar" ? widestCategory : widestTick);
-	const right = p.direction === "bar" ? Math.min(widestTick / 2 + 4, item.width * .15) : 8;
+	const axisPositions = p.axis_positions;
+	const valueOnRight = axisPositions?.value === "r";
+	const categoryOnTop = axisPositions?.category === "t" && !axesHidden.category;
+	const verticalLabelSpace = Math.min(item.width * .35, p.direction === "bar" ? widestCategory : widestTick);
+	let left = 8 + (valueOnRight ? 0 : verticalLabelSpace);
+	let right = p.direction === "bar" ? Math.min(widestTick / 2 + 4, item.width * .15) : 8;
+	if (valueOnRight) right += verticalLabelSpace;
+	if (axisPositions && !axesHidden.category) {
+		const inset = Math.min(widestCategory / 2, 8 + Math.max(0, item.width - left - right - 24) / 2);
+		left = Math.max(left, inset);
+		right = Math.max(right, inset);
+	}
 	const available = item.width - left - right;
 	const legendLayout = chartPreviewLegendLayout(p.legend, available, left, width);
 	if (legendLayout.state !== "ready") return legendLayout;
 	const legend = legendLayout.legend, legendHeight = legendLayout.height;
 	shortened += legendLayout.shortened;
+	const plotTop = categoryOnTop ? 25 : 10;
+	const bottom = categoryOnTop ? 9 : 24;
 	const plot = {
 		x: left,
-		y: 10,
+		y: plotTop,
 		width: available,
-		height: item.height - 10 - 24 - legendHeight
+		height: item.height - plotTop - bottom - legendHeight
 	};
 	if (![
 		plot.x,
@@ -33837,7 +33875,7 @@ function chartPreviewBodyTextLayout(item, measure) {
 		state: "unavailable",
 		reason: "ChartPreviewTextSpaceUnavailable"
 	};
-	for (const entry of legend) entry.y = plot.y + plot.height + 24 + entry.line * 18;
+	for (const entry of legend) entry.y = plot.y + plot.height + bottom + entry.line * 18;
 	const categoryOmitted = axesHidden.category || numericCategories ? 0 : Math.max(0, p.categories.length - categories.length);
 	const legendOmitted = legendLayout.omitted;
 	return {
@@ -33848,6 +33886,7 @@ function chartPreviewBodyTextLayout(item, measure) {
 		legend,
 		category_count: numericCategories?.length ?? p.categories.length,
 		axes_hidden: axesHidden,
+		...axisPositions ? { axis_positions: axisPositions } : {},
 		fontHeight,
 		direction: p.direction,
 		summary: {
@@ -33888,6 +33927,10 @@ function paintChartPreviewGrid(ctx, layout, item, scrollTop) {
 function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	const plot = layout.plot, x = item.x + plot.x, y = item.y + plot.y - scrollTop;
 	const horizontal = layout.direction === "bar";
+	const valueOnRight = layout.axis_positions?.value === "r";
+	const categoryOnTop = layout.axis_positions?.category === "t";
+	const verticalAxis = valueOnRight ? x + plot.width : x;
+	const horizontalAxis = categoryOnTop ? y : y + plot.height;
 	ctx.font = "12px sans-serif";
 	ctx.lineWidth = 1;
 	ctx.fillStyle = "#334155";
@@ -33898,14 +33941,14 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	}
 	for (const tick of layout.ticks) {
 		const px = x + tick.fraction * plot.width, py = y + (1 - tick.fraction) * plot.height;
-		ctx.textAlign = horizontal ? "center" : "right";
+		ctx.textAlign = horizontal ? "center" : valueOnRight ? "left" : "right";
 		ctx.textBaseline = horizontal ? "top" : "middle";
-		ctx.fillText(tick.text, horizontal ? px : x - 6, horizontal ? y + plot.height + 5 : py, horizontal ? plot.width : Math.max(1, plot.x - 8));
+		ctx.fillText(tick.text, horizontal ? px : verticalAxis + (valueOnRight ? 6 : -6), horizontal ? y + plot.height + 5 : py, horizontal ? plot.width : Math.max(1, (valueOnRight ? item.width - plot.x - plot.width : plot.x) - 8));
 	}
 	for (const row of layout.categories) if (row.text !== null) {
 		ctx.textAlign = horizontal ? "right" : "center";
-		ctx.textBaseline = horizontal ? "middle" : "top";
-		ctx.fillText(row.text, horizontal ? x - 6 : x + row.fraction * plot.width, horizontal ? y + (1 - row.fraction) * plot.height : y + plot.height + 5, horizontal ? Math.max(1, plot.x - 8) : plot.width / Math.max(1, layout.category_count ?? item.primitives.categories.length));
+		ctx.textBaseline = horizontal ? "middle" : categoryOnTop ? "bottom" : "top";
+		ctx.fillText(row.text, horizontal ? x - 6 : x + row.fraction * plot.width, horizontal ? y + (1 - row.fraction) * plot.height : horizontalAxis + (categoryOnTop ? -5 : 5), horizontal ? Math.max(1, plot.x - 8) : plot.width / Math.max(1, layout.category_count ?? item.primitives.categories.length));
 	}
 	const hidden = layout.axes_hidden ?? {
 		value: false,
@@ -33914,14 +33957,14 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	ctx.strokeStyle = "#64748b";
 	if (!(horizontal ? hidden.category : hidden.value)) {
 		ctx.beginPath();
-		ctx.moveTo(x, y);
-		ctx.lineTo(x, y + plot.height);
+		ctx.moveTo(verticalAxis, y);
+		ctx.lineTo(verticalAxis, y + plot.height);
 		ctx.stroke();
 	}
 	if (!(horizontal ? hidden.value : hidden.category)) {
 		ctx.beginPath();
-		ctx.moveTo(x, y + plot.height);
-		ctx.lineTo(x + plot.width, y + plot.height);
+		ctx.moveTo(x, horizontalAxis);
+		ctx.lineTo(x + plot.width, horizontalAxis);
 		ctx.stroke();
 	}
 	for (const segment of layout.major_tick_segments ?? []) {

@@ -48,6 +48,10 @@ JS 생성 transport 회귀는 Node 38개(+2), Bun 6개, 데모 Node 32개(+1)가
 
 JS 소스 생성 회귀는 Node 40개, Bun 6개, 데모 Node 33개가 통과했습니다. 고정 개수 검사인 HWP5 리터럴 편집 139개와 차트 소스 Bun 17개·Node 84개도 통과했습니다. 실제 버블 저장·재열기는 Native 통합 검증에서 확인합니다.
 
+### 거품형 숫자 축과 자동 표시 여백
+
+Canvas는 기존 OOXML의 X·Y 숫자 축을 위치와 숨김 상태에 맞춰 표시합니다. 자동으로 정한 축 끝에는 원의 반지름만큼 여백을 확보합니다. 명시한 최솟값과 최댓값은 기존대로 유지합니다. 이 여백은 화면과 새로 그린 내장 이미지에 적용되며, 파일의 좌표·크기·축 범위를 바꾸지 않습니다.
+
 ## JS와 현재 owner 수명
 
 createHwp5CurrentReferenceApi가 기존 encode/reference scope를 공유한다. 새 helper가 scoped reference를 다시 만들거나 scope를 제거하지 않는다. cell reference는 거부한다. 생성 전 실제 Native current UTF16 bytes를 소유 복사하고 PNG 인코딩 전후마다 같은 reference/epoch/text와 host current를 검사한다. 다른 editor·닫힌 editor·도중 epoch 변경이면 Native mutation에 도달하지 않는다.
