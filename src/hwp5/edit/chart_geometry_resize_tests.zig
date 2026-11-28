@@ -270,7 +270,7 @@ test "object geometry H5 floating chart offsets and mixed resize preserve chart 
     var before = try read(s, h.revision());
     defer before.deinit(a);
     try std.testing.expect(!before.frame.treatAsCharacter and before.editable.size and before.editable.position);
-    const denied = request(before, .{ .treatAsCharacter = true });
+    const denied = request(before, .{ .treatAsCharacter = true, .width = 25000 });
     try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(s, .{ .edit_object_geometry = &denied }));
     const noop = request(before, .{ .horizontalOffset = before.frame.horizontalOffset });
     try std.testing.expect(!try h.apply(s, .{ .edit_object_geometry = &noop }));
@@ -319,4 +319,64 @@ test "object geometry H5 floating chart offsets and mixed resize preserve chart 
     const undone_mixed = try saved(s);
     defer a.free(undone_mixed);
     try std.testing.expectEqualSlices(u8, output, undone_mixed);
+}
+
+test "object geometry H5 chart placement changes only the inline bit and is undoable" {
+    const bytes = try input();
+    defer a.free(bytes);
+    const session = try edit.Session.open(a, bytes);
+    defer session.close();
+    session.enableHistoryDelta();
+    var h = try History.initV2(a, session, .{});
+    defer h.deinit();
+    var before = try read(session, 0);
+    defer before.deinit(a);
+    try std.testing.expect(before.frame.treatAsCharacter and before.editable.inlinePlacement == true);
+    const noop = request(before, .{ .treatAsCharacter = true });
+    try std.testing.expect(!try h.apply(session, .{ .edit_object_geometry = &noop }));
+    const float = request(before, .{ .treatAsCharacter = false });
+    try std.testing.expect(try h.apply(session, .{ .edit_object_geometry = &float }));
+    try std.testing.expectEqual(@as(u32, 1), h.revision());
+    const floated = try saved(session);
+    defer a.free(floated);
+
+    var source = try @import("../text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var tree = try @import("source_tree.zig").parse(a, raw, source.header.version(), .{});
+    defer tree.deinit(a);
+    const control = tree.nodes[before.owner.ownerNode].record.framing;
+    const offset = control.offset + control.raw.len - control.payload.len + 4;
+    const bits = std.mem.readInt(u32, raw[offset..][0..4], .little);
+    std.mem.writeInt(u32, raw[offset..][0..4], bits & ~@as(u32, 1), .little);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
+    try exactSource(floated, &std.fmt.bytesToHex(digest, .lower));
+
+    const fresh = try edit.Session.open(a, floated);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    var reopen = try read(fresh, 0);
+    defer reopen.deinit(a);
+    try std.testing.expectEqualDeep(try t.after(before.frame, float.patch), reopen.frame);
+    try std.testing.expect(reopen.editable.inlinePlacement == true);
+    try std.testing.expect(try h.undo(session));
+    const undone = try saved(session);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, bytes, undone);
+    try std.testing.expect(try h.redo(session));
+    const redone = try saved(session);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, floated, redone);
+
+    var current = try read(session, h.revision());
+    defer current.deinit(a);
+    const inline_request = request(current, .{ .treatAsCharacter = true });
+    try std.testing.expect(try h.apply(session, .{ .edit_object_geometry = &inline_request }));
+    const restored = try saved(session);
+    defer a.free(restored);
+    std.mem.writeInt(u32, raw[offset..][0..4], bits, .little);
+    std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
+    try exactSource(restored, &std.fmt.bytesToHex(digest, .lower));
 }

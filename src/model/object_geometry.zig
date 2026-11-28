@@ -6,7 +6,24 @@ pub const Selector = struct { kind: Kind, section: u32, node: u32 };
 pub const Frame = struct { width: u32, height: u32, horizontalOffset: i32, verticalOffset: i32, treatAsCharacter: bool };
 pub const Patch = struct { width: ?u32 = null, height: ?u32 = null, horizontalOffset: ?i32 = null, verticalOffset: ?i32 = null, treatAsCharacter: ?bool = null };
 pub const Owner = struct { ownerNode: u32, componentNode: ?u32, paragraph: u32, anchorUnit: u32, sourceSha256: [32]u8, link: []const u8 };
-pub const Editable = struct { size: bool, position: bool };
+pub const Editable = struct {
+    size: bool,
+    position: bool,
+    inlinePlacement: ?bool = null,
+
+    pub fn jsonStringify(self: Editable, out: *std.json.Stringify) std.json.Stringify.Error!void {
+        try out.beginObject();
+        try out.objectField("size");
+        try out.write(self.size);
+        try out.objectField("position");
+        try out.write(self.position);
+        if (self.inlinePlacement) |enabled| {
+            try out.objectField("inlinePlacement");
+            try out.write(enabled);
+        }
+        try out.endObject();
+    }
+};
 pub const Observation = struct {
     format: enum { hwp5, hwpx },
     selector: Selector,

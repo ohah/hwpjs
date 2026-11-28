@@ -92,6 +92,12 @@ pub fn checkedShape(tree: @import("../body/tree.zig").Tree, site: Site) !compone
     for (extents, [2]u32{ shape.current_width, shape.current_height }) |computed, current| if (!std.math.isFinite(computed) or @abs(computed - @as(f64, @floatFromInt(current))) > 0.000001) return error.UnsupportedHwp5ChartGeometryExtent;
     return shape;
 }
+fn supportedInlineTransition(flags: u32) bool {
+    const inline_flags = @import("../chart/create_records.zig").inline_flags;
+    // Both states use the same authored paragraph references and alignment.
+    return (flags & ~@as(u32, 1)) == (inline_flags & ~@as(u32, 1));
+}
+
 fn supportedFloatingPlacement(flags: u32) bool {
     // Match the supported common placement references and ordinary alignments.
     // Reserved bits and the observed object lock are outside this profile.
@@ -115,7 +121,7 @@ pub fn observe(a: std.mem.Allocator, session: anytype, source: *const Source, pe
     errdefer a.free(link);
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
-    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = common.offset_x, .verticalOffset = common.offset_y, .treatAsCharacter = inline_object }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = !denied and !common.sizeProtected(), .position = !inline_object and !denied }, .reason = if (denied) "ObjectGeometryReadOnly" else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
+    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = common.offset_x, .verticalOffset = common.offset_y, .treatAsCharacter = inline_object }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = !denied and !common.sizeProtected(), .position = !inline_object and !denied, .inlinePlacement = !denied and supportedInlineTransition(common.flags) }, .reason = if (denied) "ObjectGeometryReadOnly" else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
 }
 pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pending_resources: bool, raw: []const u8, decoded: []const []u8, version: Version, part: Section, request: t.Request, read_only: bool) !?[]u8 {
     var current = try observe(a, session, source, pending_resources, raw, decoded, version, part, request.selector, request.historyRevision, request.binding, read_only);
@@ -123,8 +129,10 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     if (!std.meta.eql(current.frame, request.expected) or current.owner.ownerNode != request.owner.ownerNode or current.owner.componentNode != request.owner.componentNode or current.owner.paragraph != request.owner.paragraph or current.owner.anchorUnit != request.owner.anchorUnit or !std.mem.eql(u8, &current.owner.sourceSha256, &request.owner.sourceSha256) or !std.mem.eql(u8, current.owner.link, request.owner.link)) return error.StaleObjectGeometryOwner;
     const size_requested = request.patch.width != null or request.patch.height != null;
     const offset_requested = request.patch.horizontalOffset != null or request.patch.verticalOffset != null;
-    if ((!current.editable.size and !current.editable.position) or
-        request.patch.treatAsCharacter != null or
+    if (request.patch.treatAsCharacter != null) {
+        if (current.editable.inlinePlacement != true or size_requested or offset_requested)
+            return error.ObjectGeometryReadOnly;
+    } else if ((!current.editable.size and !current.editable.position) or
         (size_requested and !current.editable.size) or
         (offset_requested and !current.editable.position)) return error.ObjectGeometryReadOnly;
     const after = try t.after(current.frame, request.patch);
@@ -135,6 +143,12 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     const output = try a.dupe(u8, raw);
     errdefer a.free(output);
     const common_offset = payloadOffset(control);
+    if (request.patch.treatAsCharacter) |inline_object| {
+        const bits = std.mem.readInt(u32, control.payload[4..][0..4], .little);
+        const updated = (bits & ~@as(u32, 1)) | @as(u32, @intFromBool(inline_object));
+        std.mem.writeInt(u32, output[common_offset + 4 ..][0..4], updated, .little);
+        return output;
+    }
     if (after.width != current.frame.width or after.height != current.frame.height) {
         const shape = tree.nodes[request.selector.node].record.framing;
         try resizeFrame(a, output, control, shape, current.frame, after);

@@ -1,13 +1,14 @@
 //! New gso/$ole subtree. Explicit spec24 OLE, root double-ID component profile.
 const std = @import("std");
 const rules = @import("../body/control_rules.zig");
+pub const inline_flags: u32 = 1 | (1 << 2) | (2 << 3) | (3 << 8) | (4 << 15) | (2 << 18);
 pub const Fragment = @import("../edit/equation_create_records.zig").Fragment;
 pub fn create(a: std.mem.Allocator, req: @import("create_request.zig").Request, instance: u32, level: u10, ordinal: u16, limit: usize) !Fragment {
     try @import("create_request.zig").validate(req);
     if (instance == 0 or ordinal == 0) return error.InvalidChartCreateIdentity;
     if (level > std.math.maxInt(u10) - 3) return error.LimitExceeded;
     const common = try @import("../body/object_common_write.zig").write(a, rules.drawing_id, req.box.width, req.box.height, instance, .{
-        .flags = 1 | (1 << 2) | (2 << 3) | (3 << 8) | (4 << 15) | (2 << 18),
+        .flags = inline_flags,
         .offset_y = 0,
         .offset_x = 0,
         .z_order = 0,
