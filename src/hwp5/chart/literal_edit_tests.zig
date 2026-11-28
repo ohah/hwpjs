@@ -155,6 +155,9 @@ test "H5 chart literal edit pending source and reopened source write read and ex
     const ordinary = try fresh.save(a, .{});
     defer a.free(ordinary.bytes);
     try std.testing.expect(!ordinary.layout_requires_reflow);
+    // Same live chart edit plus text in the serialized host must still require reflow.
+    try fresh.apply(.{ .splice_text = .{ .section = 0, .paragraph = 0, .start_unit = 0, .end_unit = 0, .utf8 = "차트 설명" } });
+    try std.testing.expectError(error.LayoutReflowRequired, fresh.save(a, .{}));
     try std.testing.expect(try history.undo(f.session));
     try std.testing.expect(!try history.undo(f.session));
     const undo = try saved(f.session);
