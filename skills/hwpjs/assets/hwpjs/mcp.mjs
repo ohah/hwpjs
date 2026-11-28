@@ -27470,8 +27470,12 @@ function checkedObjectGeometryObservation(value) {
 	]);
 	const binding = ownObjectGeometryRecord(p.binding, ["session", "serial"]);
 	if (typeof binding.session !== "string" || !/^[A-Za-z0-9:._-]{1,256}$/.test(binding.session) || typeof binding.serial !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(binding.serial)) throw Error("InvalidObjectGeometryBinding");
-	const editable = ownObjectGeometryRecord(p.editable, ["size", "position"]);
-	if (!["hwp5", "hwpx"].includes(p.format) || ![editable.size, editable.position].every((x) => typeof x === "boolean") || p.reason !== null && (typeof p.reason !== "string" || p.reason.length > 4096) || !Number.isSafeInteger(p.historyRevision) || p.historyRevision < 0) throw Error("InvalidObjectGeometryObservation");
+	const editable = ownObjectGeometryRecord(p.editable, [
+		"size",
+		"position",
+		"inlinePlacement"
+	], ["size", "position"]);
+	if (!["hwp5", "hwpx"].includes(p.format) || ![editable.size, editable.position].every((x) => typeof x === "boolean") || Object.hasOwn(editable, "inlinePlacement") && typeof editable.inlinePlacement !== "boolean" || p.reason !== null && (typeof p.reason !== "string" || p.reason.length > 4096) || !Number.isSafeInteger(p.historyRevision) || p.historyRevision < 0) throw Error("InvalidObjectGeometryObservation");
 	return Object.freeze({
 		format: p.format,
 		selector: checkedObjectGeometrySelector(p.selector),
@@ -27482,6 +27486,13 @@ function checkedObjectGeometryObservation(value) {
 		historyRevision: p.historyRevision,
 		binding: Object.freeze(binding)
 	});
+}
+function objectGeometryPatchRefusal(before, patch) {
+	const changesPlacement = Object.hasOwn(patch, "treatAsCharacter");
+	const hwp5Chart = before.format === "hwp5" && before.selector.kind === "chart";
+	if (hwp5Chart && changesPlacement && Object.keys(patch).length !== 1) return "ObjectGeometryPlacementMustBeStandalone";
+	if ((Object.hasOwn(patch, "width") || Object.hasOwn(patch, "height")) && !before.editable.size || (Object.hasOwn(patch, "horizontalOffset") || Object.hasOwn(patch, "verticalOffset")) && !before.editable.position || changesPlacement && !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position)) return "ObjectGeometryWriteUnavailable";
+	return null;
 }
 var fields$9, uint$64, signed$2;
 var init_object_geometry_edit = __esmMin((() => {
@@ -35171,11 +35182,12 @@ function createObjectGeometryApi({ wasm, memory, check, format = "hwpx" }) {
 				changed: false,
 				error: "StaleObjectGeometryOwner"
 			};
-			if (("width" in patch || "height" in patch) && !current.editable.size || ("horizontalOffset" in patch || "verticalOffset" in patch || "treatAsCharacter" in patch) && !current.editable.position) return {
+			const refusal = objectGeometryPatchRefusal(current, patch);
+			if (refusal) return {
 				nativeCode: 0,
 				application: "unapplied",
 				changed: false,
-				error: "ObjectGeometryReadOnly"
+				error: refusal === "ObjectGeometryWriteUnavailable" ? "ObjectGeometryReadOnly" : refusal
 			};
 			const request = {
 				selector: checked.selector,
