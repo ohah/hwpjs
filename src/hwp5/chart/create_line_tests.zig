@@ -7,6 +7,8 @@ const Request = @import("create_request.zig").Request;
 const profile = @import("create_profile.zig");
 const line = profile.Profile.spec24_registered_png_presentation_line_v1;
 const bubble = profile.Profile.spec24_registered_png_presentation_bubble_v1;
+const stock_hlc = profile.Profile.spec24_registered_png_presentation_stock_hlc_v1;
+const stock_ohlc = profile.Profile.spec24_registered_png_presentation_stock_ohlc_v1;
 const scatter = profile.Profile.spec24_registered_png_presentation_scatter_v1;
 const area = profile.Profile.spec24_registered_png_presentation_area_v1;
 const bar = profile.Profile.spec24_registered_png_presentation_v1;
@@ -32,6 +34,15 @@ const bubble_data: @import("../../hwpx/chart_create_data.zig").Data = .{
         .{ .name = "Second", .x_values = &.{ "1", "5" }, .values = &.{ "-10", "3" }, .bubble_sizes = &.{ "12.5", "16" } },
     },
 };
+const ChartData = @import("../../hwpx/chart_create_data.zig").Data;
+const stock_series = [_]@import("../../hwpx/chart_create_data.zig").Series{
+    .{ .name = "Open", .values = &.{ "2.25", "8.5" }, .stock_role = .open },
+    .{ .name = "High", .values = &.{ "4.5", "9" }, .stock_role = .high },
+    .{ .name = "Low", .values = &.{ "1.5", "7" }, .stock_role = .low },
+    .{ .name = "Close", .values = &.{ "3.75", "7.25" }, .stock_role = .close },
+};
+const stock_hlc_data: ChartData = .{ .categories = &.{ "Day 1", "Day 2" }, .series = stock_series[1..] };
+const stock_ohlc_data: ChartData = .{ .categories = stock_hlc_data.categories, .series = &stock_series };
 fn digest(bytes: []const u8) [32]u8 {
     var result: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes, &result, .{});
@@ -59,6 +70,8 @@ const Fixture = struct {
         const payload = switch (kind) {
             scatter => scatter_data,
             bubble => bubble_data,
+            stock_hlc => stock_hlc_data,
+            stock_ohlc => stock_ohlc_data,
             else => data,
         };
         const xml = try profile.create(a, payload, kind);
@@ -75,6 +88,29 @@ const Fixture = struct {
 };
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
+    if (kind == stock_hlc or kind == stock_ohlc) {
+        const series = if (kind == stock_hlc) stock_hlc_data.series else stock_ohlc_data.series;
+        try std.testing.expectEqual(series.len, std.mem.count(u8, xml, "<c:ser>"));
+        for ([_][]const u8{ "<c:stockChart>", "<c:hiLowLines/>", "<c:catAx>", "<c:valAx>" }) |token|
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        try std.testing.expectEqual(@as(usize, @intFromBool(kind == stock_ohlc)), std.mem.count(u8, xml, "<c:upDownBars>"));
+        var offset: usize = 0;
+        for (series) |row| {
+            const title = try std.fmt.allocPrint(a, "<c:v>{s}</c:v>", .{row.name});
+            defer a.free(title);
+            const start = std.mem.indexOfPos(u8, xml, offset, "<c:ser>") orelse return error.MissingStockSeries;
+            const end = std.mem.indexOfPos(u8, xml, start, "</c:ser>") orelse return error.MissingStockSeries;
+            const body = xml[start..end];
+            try std.testing.expect(std.mem.indexOf(u8, body, title) != null);
+            for (row.values) |literal| {
+                const token = try std.fmt.allocPrint(a, "<c:v>{s}</c:v>", .{literal});
+                defer a.free(token);
+                try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, body, token));
+            }
+            offset = end;
+        }
+        return;
+    }
     if (kind == bubble) {
         for ([_][]const u8{ "<c:bubbleChart>", "<c:bubble3D val=\"0\"/>", "<c:bubbleScale val=\"100\"/>", "<c:showNegBubbles val=\"0\"/>", "<c:sizeRepresents val=\"area\"/>", "<c:v>12.5</c:v>", "<c:crossAx val=\"1\"/>", "<c:crossAx val=\"2\"/>" }) |token|
             try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
@@ -305,4 +341,58 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
     incomplete.bubble_sizes = &.{ "2", "-10", "25" };
     try std.testing.expectError(error.InvalidChartNumericValue, profile.validate(.{ .categories = &.{}, .series = &.{incomplete} }, bubble));
     try checkRoundTrip(bubble);
+}
+
+test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
+    try std.testing.expectEqual(@as(u32, 9), profile.version);
+    for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
+        "spec24-registered-png-presentation-stock-hlc-v1",
+        "spec24-registered-png-presentation-stock-ohlc-v1",
+    }) |kind, wire_profile| {
+        try std.testing.expectEqual(kind, try profile.decode(wire_profile));
+        var f = try Fixture.open();
+        defer f.deinit();
+        const request = try f.request(kind);
+        const preview = try @import("create_preview.zig").writeFor(a, request.data, kind, 1048576);
+        defer a.free(preview);
+        const parsed = try std.json.parseFromSlice(std.json.Value, a, preview, .{});
+        defer parsed.deinit();
+        const root = parsed.value.object;
+        try std.testing.expect(!root.get("executionAuthority").?.bool);
+        const values = root.get("data").?.object;
+        const plot = values.get("plots").?.array.items[0].object;
+        try std.testing.expectEqualStrings("stockChart", plot.get("kind").?.string);
+        try std.testing.expectEqual(request.data.series.len, plot.get("series_nodes").?.array.items.len);
+        for (request.rendered.source_xml_sha256, root.get("xml_sha256").?.array.items) |byte, value|
+            try std.testing.expectEqual(@as(i64, byte), value.integer);
+        try checkRoundTrip(kind);
+    }
+}
+
+test "H5 line chart probe verifies Native stock wire roles, shapes and exact decimal bounds" {
+    // The caret ABI decodes the same shared Data type for preview and commit.
+    const parsed = try std.json.parseFromSlice(ChartData, a,
+        \\{"categories":["Day"],"series":[
+        \\{"name":"High","values":["9.0000000000000000001"],"stock_role":"high"},
+        \\{"name":"Low","values":["8"],"stock_role":"low"},
+        \\{"name":"Close","values":["9.0000000000000000001"],"stock_role":"close"}]}
+    , .{ .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" });
+    defer parsed.deinit();
+    try profile.validate(parsed.value, stock_hlc);
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(parsed.value, stock_ohlc));
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(stock_ohlc_data, stock_hlc));
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(stock_hlc_data, bar));
+    const ValidSeries = @import("../../hwpx/chart_create_data.zig").Series;
+    var rows: [3]ValidSeries = parsed.value.series[0..3].*;
+    rows[2].values = &.{"9.0000000000000000002"};
+    try std.testing.expectError(error.InvalidChartStockValues, profile.validate(.{ .categories = parsed.value.categories, .series = &rows }, stock_hlc));
+    rows[2].values = parsed.value.series[2].values;
+    rows[2].stock_role = null;
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = parsed.value.categories, .series = &rows }, stock_hlc));
+    rows = parsed.value.series[0..3].*;
+    std.mem.swap(ValidSeries, &rows[0], &rows[1]);
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = parsed.value.categories, .series = &rows }, stock_hlc));
+    var ohlc = stock_series;
+    ohlc[0].values = &.{ "2.25", "6.99" };
+    try std.testing.expectError(error.InvalidChartStockValues, profile.validate(.{ .categories = stock_ohlc_data.categories, .series = &ohlc }, stock_ohlc));
 }
