@@ -11,6 +11,17 @@ const line = profile.Profile.spec24_standard_line_literals_v1;
 const data = @import("create_test_fixture.zig").data;
 const scatter = profile.Profile.spec24_marker_scatter_literals_v1;
 const bubble = profile.Profile.spec24_standard_bubble_literals_v1;
+const stock_hlc = profile.Profile.spec24_stock_hlc_literals_v1;
+const stock_ohlc = profile.Profile.spec24_stock_ohlc_literals_v1;
+const ChartData = @import("../../hwpx/chart_create_data.zig").Data;
+const stock_series = [_]@import("../../hwpx/chart_create_data.zig").Series{
+    .{ .name = "O", .values = &.{ "2.25", "8.5" }, .stock_role = .open },
+    .{ .name = "H", .values = &.{ "4.5", "9" }, .stock_role = .high },
+    .{ .name = "L", .values = &.{ "1.5", "7" }, .stock_role = .low },
+    .{ .name = "C", .values = &.{ "3.75", "7.25" }, .stock_role = .close },
+};
+const stock_hlc_data: ChartData = .{ .categories = &.{ "Day 1", "Day 2" }, .series = stock_series[1..] };
+const stock_ohlc_data: ChartData = .{ .categories = stock_hlc_data.categories, .series = &stock_series };
 const bubble_data: @import("../../hwpx/chart_create_data.zig").Data = .{
     .categories = &.{},
     .series = &.{
@@ -60,6 +71,8 @@ fn fixture(kind: profile.Profile) !*Session {
         bubble => bubble_data,
         scatter => scatter_data,
         area => area_data,
+        stock_hlc => stock_hlc_data,
+        stock_ohlc => stock_ohlc_data,
         else => data,
     };
     const xml = try @import("create_profile.zig").create(a, fixture_data, profile.createProfile(kind));
@@ -150,7 +163,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 8), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 9), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -318,4 +331,98 @@ fn checkXYHistory(kind: profile.Profile, edits: []const types.Edit) !void {
     const redone = try saved(s);
     defer a.free(redone);
     try std.testing.expectEqualSlices(u8, after, redone);
+}
+
+test "H5 chart literal edit HLC and OHLC carry explicit wire roles and apply the final batch atomically" {
+    for ([_]profile.Profile{ stock_hlc, stock_ohlc }) |kind| {
+        const offset: u32 = if (kind == stock_ohlc) 1 else 0;
+        const s = try fixture(kind);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        const before = try saved(s);
+        defer a.free(before);
+        var base = try lease(s);
+        defer base.deinit(a);
+        const lease_bytes = try wire.lease(a, &base, 5, 0);
+        defer a.free(lease_bytes);
+        const decoded = try std.json.parseFromSlice(struct { witness: wire.Witness, literals: ChartData }, a, lease_bytes, .{ .ignore_unknown_fields = true });
+        defer decoded.deinit();
+        try std.testing.expectEqual(kind, decoded.value.witness.profile);
+        const expected_series = if (kind == stock_hlc) stock_hlc_data.series else stock_ohlc_data.series;
+        try std.testing.expectEqualDeep(expected_series, decoded.value.literals.series);
+
+        const batch = [_]types.Edit{
+            .{ .value = .{ .series = offset, .category = 0, .expected = "4.5", .value = "2.50" } },
+            .{ .value = .{ .series = offset + 2, .category = 0, .expected = "3.75", .value = "2.00" } },
+            .{ .category = .{ .category = 1, .expected = "Day 2", .value = "2027 & 미래" } },
+        };
+        try std.testing.expectError(error.InvalidChartStockValues, s.hwp5ChartLiteralEditPreview(a, plan(&base, batch[0..1])));
+        const preview_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = decoded.value.witness, .edits = &batch }, .{});
+        defer a.free(preview_bytes);
+        const preview = try wire.parse(wire.Preview, a, preview_bytes);
+        defer preview.deinit();
+        const req = try request(s, preview.value.witness.plan(preview.value.edits));
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
+        const after = try saved(s);
+        defer a.free(after);
+
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        try std.testing.expectEqual(kind, reopened.context.patch.profile);
+        const stock = reopened.context.patch.data.data;
+        try std.testing.expectEqualStrings("2027 & 미래", stock.categories[1]);
+        try std.testing.expectEqualStrings("2.50", stock.series[offset].values[0]);
+        try std.testing.expectEqualStrings("2.00", stock.series[offset + 2].values[0]);
+        for (expected_series, stock.series) |expected, row| try std.testing.expectEqual(expected.stock_role, row.stock_role);
+        const xml = reopened.context.input.xml();
+        try std.testing.expectEqual(@as(usize, @intFromBool(kind == stock_hlc)), std.mem.count(u8, xml, "<c:symbol val=\"dash\"/>"));
+        try std.testing.expectEqual(@as(usize, @intFromBool(kind == stock_ohlc)), std.mem.count(u8, xml, "<c:upDownBars>"));
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+
+        // Rejected stock ranges must not drop the existing redo or advance the ticket.
+        var current = try lease(s);
+        defer current.deinit(a);
+        const ticket = try s.historyTicket();
+        const invalid_edits = [_]types.Edit{.{ .value = .{
+            .series = offset + 2,
+            .category = 0,
+            .expected = "3.75",
+            .value = "4.50000000000000000001",
+        } }};
+        try std.testing.expectError(error.InvalidChartStockValues, history.applyBatch(s, &.{.{ .edit_chart_literals = .{
+            .plan = plan(&current, &invalid_edits),
+            .rendered = req.rendered,
+        } }}));
+        try std.testing.expectEqualDeep(ticket, try s.historyTicket());
+        const refused = try saved(s);
+        defer a.free(refused);
+        try std.testing.expectEqualSlices(u8, before, refused);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+    }
+}
+
+test "H5 chart literal edit stock rejects noncanonical markers and decimal low and open violations" {
+    const prepare = @import("literal_edit_xml.zig").prepare;
+    const create = @import("create_profile.zig").create;
+    const hlc = try create(a, stock_hlc_data, profile.createProfile(stock_hlc));
+    defer a.free(hlc);
+    const marker = try replaceOnce(hlc, "<c:symbol val=\"dash\"/>", "<c:symbol val=\"none\"/>");
+    defer a.free(marker);
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, marker, digest(marker), &.{}, 1048576));
+    const low = [_]types.Edit{.{ .value = .{ .series = 1, .category = 0, .expected = "1.5", .value = "4.50000000000000000001" } }};
+    try std.testing.expectError(error.InvalidChartStockValues, prepare(a, hlc, digest(hlc), &low, 1048576));
+    const ohlc = try create(a, stock_ohlc_data, profile.createProfile(stock_ohlc));
+    defer a.free(ohlc);
+    const open = [_]types.Edit{.{ .value = .{ .series = 0, .category = 0, .expected = "2.25", .value = "1.49999999999999999999" } }};
+    try std.testing.expectError(error.InvalidChartStockValues, prepare(a, ohlc, digest(ohlc), &open, 1048576));
 }

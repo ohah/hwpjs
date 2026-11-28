@@ -76,6 +76,11 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
         .areaChart => .spec24_standard_area_literals_v1,
         .scatterChart => .spec24_marker_scatter_literals_v1,
         .bubbleChart => .spec24_standard_bubble_literals_v1,
+        .stockChart => switch (series.len) {
+            3 => .spec24_stock_hlc_literals_v1,
+            4 => .spec24_stock_ohlc_literals_v1,
+            else => return error.UnsupportedChartLiteralEditProfile,
+        },
         .pieChart => .spec24_standard_pie_literals_v1,
         .doughnutChart => .spec24_standard_doughnut_literals_v1,
         else => return error.UnsupportedChartLiteralEditProfile,
@@ -125,6 +130,13 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
         freeSeries(a, series[0..initialized]);
         a.free(series);
     }
+    const create_profile = @import("create_profile.zig");
+    const carrier = profiles.createProfile(lookup.profile);
+    // Stock OOXML stores the role by series order, proven by canonical serialization below.
+    const stock_roles = if (create_profile.chartProfile(carrier)) |typed|
+        if (typed.stock_layout) |layout| chart.stockRoles(layout) else null
+    else
+        null;
     for (lookup.series_nodes, 0..) |node, si| {
         var name: ?[]const u8 = null;
         for (values.series_text.items) |row| if (row.series_node == node) {
@@ -134,7 +146,7 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
         const series_name = name orelse return error.UnsupportedChartLiteralEditProfile;
         const count = if (lookup.isXY()) lookup.x_counts[si] else cats.len;
         const nums = try a.alloc([]const u8, count);
-        series[si] = .{ .name = series_name, .values = nums };
+        series[si] = .{ .name = series_name, .values = nums, .stock_role = if (stock_roles) |roles| roles[si] else null };
         initialized += 1;
         if (lookup.isXY()) {
             const xs = try a.alloc([]const u8, count);
@@ -162,8 +174,8 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
         }
     }
     const data: chart.Data = .{ .categories = cats, .series = series };
-    if (!lookup.isXY()) try chart.validate(data);
-    const canonical = try @import("create_profile.zig").create(a, data, @import("literal_edit_profile.zig").createProfile(lookup.profile));
+    if (!lookup.isXY() and stock_roles == null) try chart.validate(data);
+    const canonical = try create_profile.create(a, data, carrier);
     defer a.free(canonical);
     // This rejects unknown styles/schema/streams rather than regenerating them.
     if (!std.mem.eql(u8, canonical, tree.source)) return error.UnsupportedChartLiteralEditProfile;

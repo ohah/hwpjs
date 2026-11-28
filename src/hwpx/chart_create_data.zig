@@ -18,6 +18,13 @@ pub const max_text_bytes = 4096;
 pub const max_input_bytes = 4 * 1024 * 1024;
 pub const max_xml_bytes = 8 * 1024 * 1024;
 
+pub fn stockRoles(layout: profile.StockLayout) []const profile.StockRole {
+    return switch (layout) {
+        .highLowClose => &.{ .high, .low, .close },
+        .openHighLowClose => &.{ .open, .high, .low, .close },
+    };
+}
+
 pub fn validate(data: Data) !void {
     return validateFor(data, null);
 }
@@ -30,7 +37,7 @@ pub fn validateFor(data: Data, chart: ?profile.Profile) !void {
     if ((xy and data.categories.len != 0) or (!xy and data.categories.len == 0)) return error.InvalidChartCreateShape;
     if (profile.isPie(kind) and kind != .doughnutChart and data.series.len != 1) return error.InvalidChartCreateShape;
     if (profile.isSurface(kind) and (data.categories.len < 2 or data.series.len < 2)) return error.InvalidChartCreateShape;
-    const stock_roles: []const profile.StockRole = if (chart != null and chart.?.stock_layout == .openHighLowClose) &.{ .open, .high, .low, .close } else &.{ .high, .low, .close };
+    const stock_roles = if (chart) |p| stockRoles(p.stock_layout orelse .highLowClose) else stockRoles(.highLowClose);
     if (kind == .stockChart and data.series.len != stock_roles.len) return error.InvalidChartCreateShape;
     var remaining: usize = max_input_bytes;
     var points: usize = 0;
@@ -50,7 +57,7 @@ pub fn validateFor(data: Data, chart: ?profile.Profile) !void {
         if (series.bubble_sizes) |values| try numbers(values, count, &remaining, true, true);
     }
     if (kind == .stockChart) {
-        const offset: usize = if (data.series.len == 4) 1 else 0;
+        const offset = stock_roles.len - 3;
         for (0..data.categories.len) |index| {
             const high = data.series[offset].values[index];
             const low = data.series[offset + 1].values[index];
