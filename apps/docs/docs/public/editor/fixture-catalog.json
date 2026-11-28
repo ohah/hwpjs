@@ -874,5 +874,11 @@
     "name": "hwp5-chart-create-stock-ohlc.hwp",
     "label": "[기능 예제] HWP5 주식형 (시가·고가·저가·종가)",
     "available": true
+  },
+  {
+    "id": "hwp5-chart-create-scatter-curve.hwp",
+    "name": "hwp5-chart-create-scatter-curve.hwp",
+    "label": "[기능 예제] HWP5 곡선 분산형 차트",
+    "available": true
   }
 ]
