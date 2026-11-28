@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "0963ab359f65ae1166ee4e94945f9bb5799e6ddb114bb7287b5bb1663232245e",
+  "catalogSHA256": "4ebae967df30faede6f238010a9039dce12a4f2247820c3892d09f9d597ff99e",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1169,6 +1169,14 @@
       "path": "fixtures/hwp5-chart-create-stock-ohlc.hwp",
       "bytes": 23040,
       "sha256": "09552aea6c65a00acd4afdc45b58e33f769adbcdd0df54c82fd7f5e0f3cb24df"
+    },
+    {
+      "id": "hwp5-chart-create-scatter-curve.hwp",
+      "name": "hwp5-chart-create-scatter-curve.hwp",
+      "label": "[기능 예제] HWP5 곡선 분산형 차트",
+      "path": "fixtures/hwp5-chart-create-scatter-curve.hwp",
+      "bytes": 18432,
+      "sha256": "6d1e0311192b2ba4272b2be414179cde44197ae12f0b1482eb7f23e5f297de11"
     }
   ]
 }
