@@ -27,6 +27,10 @@ pub fn selector(a: std.mem.Allocator, s: *const Session) !@import("picture_crop.
 }
 /// Independent record walk. Does not use crop writer, crop parser or observation for expected values.
 pub fn assertRaw(a: std.mem.Allocator, input: []const u8, output: []const u8, expected: @import("picture_crop.zig").Rect) !void {
+    return assertRawAt(a, input, output, 0, 1, expected);
+}
+
+pub fn assertRawAt(a: std.mem.Allocator, input: []const u8, output: []const u8, edited_picture: usize, picture_count: usize, expected: @import("picture_crop.zig").Rect) !void {
     const t = std.testing;
     var old = try Source.open(a, input);
     defer old.deinit();
@@ -45,15 +49,16 @@ pub fn assertRaw(a: std.mem.Allocator, input: []const u8, output: []const u8, ex
         const changed = (try right.next()) orelse return error.MissingSavedRecord;
         try t.expectEqual(row.tag, changed.tag);
         try t.expectEqual(row.level, changed.level);
-        if (row.tag == 85) {
-            pictures += 1;
+        const selected = row.tag == 85 and pictures == edited_picture;
+        if (row.tag == 85) pictures += 1;
+        if (selected) {
             try t.expectEqualSlices(u8, row.payload[0..44], changed.payload[0..44]);
             try t.expectEqualSlices(u8, row.payload[60..], changed.payload[60..]);
             for ([_]i32{ expected.left, expected.top, expected.right, expected.bottom }, 0..) |word, i| try t.expectEqual(word, std.mem.readInt(i32, changed.payload[44 + i * 4 ..][0..4], .little));
         } else try t.expectEqualSlices(u8, row.raw, changed.raw);
     }
     try t.expect((try right.next()) == null);
-    try t.expectEqual(@as(usize, 1), pictures);
+    try t.expectEqual(picture_count, pictures);
     try t.expectEqual(old.file.entries.len, new.file.entries.len);
     for (old.file.entries, 0..) |entry, index| {
         if (entry.kind != 2) continue;

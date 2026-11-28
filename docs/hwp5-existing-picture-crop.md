@@ -1,6 +1,6 @@
-# HWP5 기존 그림의 원본 자르기 후보
+# HWP5 기존 그림의 원본 자르기
 
-기준은 7bec628a6a1707ac6e24bb7f64661dc8fb294231이다. 기존 삽입 계약은 hwp5-image-source-crop.md가 소유한다. 이 문서는 새 Native 소스 후보의 경계이며 실행·배포 완료 주장이 아니다.
+새 그림 삽입 시 원본 좌표 계약은 [HWP5 그림 삽입](hwp5-image-source-crop.md)에 둔다.
 
 ## 대상과 좌표
 
@@ -8,7 +8,7 @@ Session.pictureCrop({section,picture_node})로 현재 물리 picture/control/com
 
 rect는 named left/top/right/bottom이며 HWP5 raw INT32 저장 순서도 같다. source 좌표이며 표시 HWPUNIT 크기나 bitmap 픽셀 수가 아니다. 공통 picture_crop_rectangle.Rectangle.fits를 그대로 공유하되 HWP5의 i32 인코딩 제한은 유지한다. 전체 범위 또는 한 단위 폭도 허용하며 음수·역전·면적0·원본 초과를 거부한다. clamp·리사이즈·좌표 재해석을 하지 않는다.
 
-5.0.3.0은 명시 effects-only tail, 5.0.3.4/5.0.5.0은 명시 dimensions8 tail만 선택한다. tail 완전 소비와 effects flags0을 요구한다. 명시 원본 크기 쌍이 양수일 때만 그 좌표계를 사용한다. 완전 부재는 기존 구조 검사기가 읽은 PNG/JPEG dimensions와 기존75단위 host 정책을 사용한다. 75를 공식 명세의 보편적 픽셀 상수로 해석하지 않는다. 명시0/부분/미지 tail은 부재로 바꾸지 않는다. 5.1은 별도 typed profile 검증 전까지 거부한다.
+5.0.3.0은 명시 effects-only tail, 5.0.3.4/5.0.5.0은 명시 dimensions8 tail만 선택한다. tail 완전 소비와 effects flags0을 요구한다. 명시 원본 크기 쌍이 양수일 때만 그 좌표계를 사용한다. 완전 부재는 기존 구조 검사기가 읽은 PNG/JPEG dimensions와 기존75단위 host 정책을 사용한다. 75를 공식 명세의 보편적 픽셀 상수로 해석하지 않는다. 5.1.0.1은 완전한 `with_alpha9` tail을 읽는다. 이 버전에서 구성 속성이 `0x20000000`이고 원본 크기 쌍이 0, 0이면 그림 교체와 동일하게 래스터 크기로 좌표 범위를 계산한다. 양수 쌍은 명시 크기로 읽으며, 다른 0 크기 조합과 다른 5.1 버전은 거부한다.
 
 PNG eXIf/APNG 및 JPEG APP1은 첫 프로필에서 거부한다. 이것은 EXIF가 모두 회전이라는 판정이 아니다. 단일 wellformed EXIF Orientation1과 일관된 XMP 정책은 기존 exif_tiff/marker inspector를 사용하는 별도 후속이다. 원본 픽셀 전체 디코딩·DPI·EXIF 변환·한컴 화면 동치는 증명하지 않는다.
 
@@ -29,3 +29,7 @@ functional probe는 신규9개, 기존 삽입 source-crop6개, 공통 rectangle2
 공개 paired sample-5017-pics/latex는 5.1.0.1이며 현재 프로필 밖이다. sample의 명시 원본0도 raster extent로 바꾸지 않는다. 실제 query 허용 이전에11그림 보존 성공을 주장하지 않는다. Noori의 APP1, BMP 리소스, 표/캡션/transform 자격도 실제 query와 별도 후속으로 분류한다.
 
 현재 optional ABI/JS/Core/Worker/UI는 이 Native 패치에 포함하지 않는다. 합의된 후속 optional4의 wire basis는 original_dimensions를 explicit_pair, raster_96dpi를 absent_75_policy로 명시 매핑한다. Native full witness는 내부에 유지한다.
+
+## 5.1.0.1 공개 예제 검증
+
+`shapepict-scaled.hwp`에서 첫 그림의 원본 범위 37500 × 22500을 확인한 뒤 개체 속성에서 왼쪽 7500, 위 2250, 오른쪽 30000, 아래 20250을 적용했다. 브라우저에서 파일 메뉴의 줄 배치 변경 가능성에 동의해 저장했고 새 세션에서 다시 열었다. 독립 CFB 비교에서 첫 그림의 자르기 좌표 16바이트만 바뀌었고 두 번째 그림과 BinData를 포함한 나머지 스트림은 동일했다. 관리 이력 테스트는 실행 취소와 다시 실행에서 각각 원본과 저장본 전체 바이트를 확인했다.

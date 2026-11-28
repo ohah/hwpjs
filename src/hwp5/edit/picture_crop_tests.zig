@@ -17,20 +17,20 @@ test "H5 existing crop bounded source coordinates never clamp or mix display uni
 test "H5 existing crop explicit extent and absent raster basis remain distinct without tail guesses" {
     for ([_]u32{ 0x05000300, 0x05000304, 0x05000500 }) |version| for ([_][]const u8{ fixture.png, fixture.jpeg }) |image| {
         var records = try @import("image_insertion_records.zig").create(.{ .raw = version }, .{ .width = 7200, .height = 3600 }, .{ .width = 64, .height = 32 }, 1, 9);
-        const extent = try crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = version }, image);
+        const extent = try crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = version }, null, image);
         try t.expectEqual(@as(u32, 4800), extent.width);
         try t.expectEqual(@as(u32, 2400), extent.height);
         try t.expectEqual(if (version == 0x05000300) crop.Basis.raster_96dpi else crop.Basis.original_dimensions, extent.basis);
         if (version != 0x05000300) {
             std.mem.writeInt(u32, records.picture[82..86], 9600, .little);
-            try t.expectEqual(@as(u32, 9600), (try crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = version }, image)).width);
+            try t.expectEqual(@as(u32, 9600), (try crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = version }, null, image)).width);
             std.mem.writeInt(u32, records.picture[82..86], 0, .little);
-            try t.expectError(error.InvalidPictureCropExtent, crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = version }, image));
+            try t.expectError(error.InvalidPictureCropExtent, crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = version }, null, image));
         }
     };
     const records = try @import("image_insertion_records.zig").create(.{ .raw = 0x05000304 }, .{ .width = 7200, .height = 3600 }, .{ .width = 64, .height = 32 }, 1, 9);
-    try t.expectError(error.UnexpectedEnd, crop.sourceExtent(records.picture[0..88], .{ .raw = 0x05000304 }, fixture.png));
-    try t.expectError(error.UnsupportedPictureCropVersion, crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = 0x05000301 }, fixture.png));
+    try t.expectError(error.UnexpectedEnd, crop.sourceExtent(records.picture[0..88], .{ .raw = 0x05000304 }, null, fixture.png));
+    try t.expectError(error.UnsupportedPictureCropVersion, crop.sourceExtent(records.picture[0..records.picture_len], .{ .raw = 0x05000301 }, null, fixture.png));
 }
 fn roundtrip(image: []const u8) !void {
     const input = try fixture.make(a, image);
@@ -198,4 +198,40 @@ test "H5 existing crop approved picture resize paired fixture strict raw history
     const resource = try s.binaryResource(a, rows[0].bin_data_id, 8 * 1024 * 1024);
     defer a.free(resource);
     try roundtripInput(input, resource);
+}
+
+test "H5 existing crop scaled 5.1.0.1 picture uses its raster extent across save and history" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapepict-scaled.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    const pictures = try s.pictureSources(a, 0, .base73);
+    defer a.free(pictures);
+    try t.expectEqual(@as(usize, 2), pictures.len);
+    const selected: crop.Selector = .{ .section = 0, .picture_node = @intCast(pictures[0].picture_node) };
+    const before = try s.pictureCrop(selected);
+    try t.expectEqualDeep(crop.Extent{ .width = 37500, .height = 22500, .basis = .raster_96dpi }, before.extent);
+    try t.expectEqualDeep(crop.Rect{ .left = 0, .top = 0, .right = 37500, .bottom = 22500 }, before.rect);
+    const rect: crop.Rect = .{ .left = 7500, .top = 2250, .right = 30000, .bottom = 20250 };
+    try t.expect(try h.apply(s, .{ .set_picture_crop = .{ .before = before, .rect = rect } }));
+    const saved = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try fixture.assertRawAt(a, input, saved.bytes, 0, 2, rect);
+    const reopened = try Session.open(a, saved.bytes);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    const fresh = try reopened.pictureCrop(selected);
+    try t.expectEqualDeep(rect, fresh.rect);
+    try t.expectEqualDeep(before.extent, fresh.extent);
+    try t.expect(try h.undo(s));
+    const undone = try s.save(a, .{});
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, input, undone.bytes);
+    try t.expect(try h.redo(s));
+    const redone = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
 }

@@ -2,6 +2,7 @@
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const Version = @import("../version.zig").Version;
+const raster_basis = @import("picture_raster_basis.zig");
 const epoch = @import("../../model/history_mutation_epoch.zig");
 pub const Selector = struct { section: u32, picture_node: u32 };
 /// Source coordinates, NOT display HWPUNIT dimensions or decoded pixel coordinates.
@@ -35,8 +36,8 @@ fn jpegMarker(marker: @import("../../image/jpeg/markers.zig").Marker) anyerror!v
 }
 /// Explicit version/layout selection, complete tail consumption and validated raster bounds.
 /// 75 is the existing own host policy when original dimensions are absent, not a spec constant.
-pub fn sourceExtent(payload: []const u8, version: Version, resource: []const u8) !Extent {
-    if (version.raw >= 0x05010000) return error.UnsupportedPictureCropVersion;
+pub fn sourceExtent(payload: []const u8, version: Version, attributes: ?u32, resource: []const u8) !Extent {
+    if (version.raw >= 0x05010000 and version.raw != raster_basis.zero_basis_version) return error.UnsupportedPictureCropVersion;
     const layout = @import("image_insertion_profile.zig").layout(version) catch return error.UnsupportedPictureCropVersion;
     const picture = try @import("../body/shape_picture.zig").Picture.parse(payload, .interleaved, .with_instance78);
     var reader: @import("../../binary/reader.zig").Reader = .{ .bytes = picture.extra };
@@ -56,9 +57,11 @@ pub fn sourceExtent(payload: []const u8, version: Version, resource: []const u8)
     } else {
         _ = try @import("../../image/jpeg/structure.zig").inspectWithMarkerCheck(resource, .{}, jpegMarker);
     }
-    const result: Extent = if (tail.properties) |properties|
-        .{ .width = properties.width, .height = properties.height, .basis = .original_dimensions }
-    else blk: {
+    const result: Extent = blk: {
+        if (tail.properties) |properties| {
+            if (!raster_basis.usesRaster(version, attributes, properties.width, properties.height))
+                break :blk .{ .width = properties.width, .height = properties.height, .basis = .original_dimensions };
+        }
         const size = try @import("image_insertion_profile.zig").sourceSize(raster.pixels);
         break :blk .{ .width = size.width, .height = size.height, .basis = .raster_96dpi };
     };
@@ -109,7 +112,7 @@ pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, current:
     const width: f64 = @floatFromInt(common.width);
     const height: f64 = @floatFromInt(common.height);
     if (@abs(matrix[0] * @as(f64, @floatFromInt(p1.x)) - width) > 32 * std.math.floatEps(f64) * width or @abs(matrix[4] * @as(f64, @floatFromInt(p3.y)) - height) > 32 * std.math.floatEps(f64) * height) return error.UnsupportedPictureCropGeometry;
-    const extent = try sourceExtent(payload, version, resource);
+    const extent = try sourceExtent(payload, version, shape.attributes, resource);
     const rect: Rect = .{ .left = picture.crop[0], .top = picture.crop[1], .right = picture.crop[2], .bottom = picture.crop[3] };
     try validateRect(rect, extent);
     var source_sha256: [32]u8 = undefined;
