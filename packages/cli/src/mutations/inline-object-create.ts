@@ -43,6 +43,7 @@ type Hwp5ChartOperation = {
 };
 type HwpxInlineObjectOperation = InlineObjectOperationBase &
   (
+    | { readonly kind: 'note-delete' }
     | { readonly kind: 'chart-create'; readonly payload: ChartCreatePayload }
     | { readonly kind: 'footnote-insert' | 'endnote-insert'; readonly payload: NoteInsertOptions }
     | { readonly kind: 'equation-insert'; readonly payload: EquationInsertOptions }
@@ -62,6 +63,7 @@ export function isInlineObjectOperation(value: {
   return (
     value.kind === 'chart-create' ||
     value.kind === 'equation-insert' ||
+    value.kind === 'note-delete' ||
     isNoteInsertKind(value.kind)
   );
 }
@@ -79,7 +81,11 @@ export function validateInlineObjectOperation(input: unknown): InlineObjectOpera
     'selector',
     'unit',
     'expectedText',
-    'payload',
+    ...(input &&
+    typeof input === 'object' &&
+    Object.getOwnPropertyDescriptor(input, 'kind')?.value === 'note-delete'
+      ? []
+      : ['payload']),
     ...(!!input && typeof input === 'object' && Object.hasOwn(input, 'affinity')
       ? ['affinity']
       : []),
@@ -136,6 +142,11 @@ export function validateInlineObjectOperation(input: unknown): InlineObjectOpera
     return { kind: value.kind, ...common, payload: checkedEquationInsertOptions(value.payload) };
   if (typeof value.kind === 'string' && isNoteInsertKind(value.kind))
     return { kind: value.kind, ...common, payload: checkedNoteInsertOptions(value.payload) };
+  if (value.kind === 'note-delete') {
+    if ('created_cell' in common.selector || value.expectedText[value.unit] !== '\ufffc')
+      throw Error('InvalidNoteDeleteAnchor');
+    return { kind: value.kind, ...common };
+  }
   throw Error('InvalidInlineObjectOperationKind');
 }
 export function requireInlineObjectOperation(
@@ -183,6 +194,9 @@ export function requireInlineObjectOperation(
       (typeof sdk.chartCreateProfileVersion !== 'function' || sdk.chartCreateProfileVersion() !== 1)
     )
       throw Error('ChartCreateProfileUnavailable');
+  } else if (operation.kind === 'note-delete') {
+    if (sdk.supportsNoteDeletionAbi?.() !== true || typeof sdk.deleteNote !== 'function')
+      throw Error('NoteDeletionUnavailable');
   } else if (isNoteInsertKind(operation.kind)) {
     if (sdk.supportsNoteCreationAbi?.() !== true || typeof sdk.insertNote !== 'function')
       throw Error('NoteCreationUnavailable');
@@ -231,6 +245,9 @@ export function applyInlineObjectOperation(
         ...affinity,
         ...operation.payload,
       });
+      break;
+    case 'note-delete':
+      result = document.sdk.deleteNote({ target });
       break;
     case 'footnote-insert':
     case 'endnote-insert':

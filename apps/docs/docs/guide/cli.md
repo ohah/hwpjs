@@ -234,6 +234,8 @@ npx -y @ohah/hwpjs apply ./document.hwpx --patch ./changes.json \
 
 자원 ID는 원본 HWPX에서 확인한 값으로 지정합니다. 해당 종류의 번호 정책이 없는 구역은 `payload.initial_policies`에 초기 정책을 명시해야 합니다. 기존 정책은 유지됩니다. MCP의 `apply_document_changes`에도 같은 작업 배열을 전달합니다. 개발 소스의 CLI와 각주·미주 생성 ABI를 제공하는 WASM이 필요합니다.
 
+기존 각주·미주를 삭제하려면 `note-delete`에 같은 좌표 필드를 지정하고 `payload`는 생략합니다. `unit`은 원문에서 삭제할 주석 참조가 시작하는 위치입니다. 해당 위치의 Native 원문에 개체 표식이 있어야 하며, 엔진이 실제 주석인지 다시 확인합니다. 본문과 원본 표의 셀을 지원합니다.
+
 ## HWP5 차트 삽입
 
 개발 소스의 CLI `apply`와 MCP `apply_document_changes`에서 `chart-create`로 HWP5 본문에 차트를 삽입합니다. 지원 프로필은 사용하는 WASM의 기능 버전을 따릅니다. 아래 작업에는 두 계열의 100% 누적 세로 막대가 들어 있습니다.

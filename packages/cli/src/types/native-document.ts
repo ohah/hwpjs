@@ -114,6 +114,8 @@ type HwpxMutationSdk = Pick<
   | 'supportsChartCreationAbi'
   | 'supportsNoteCreationAbi'
   | 'insertNote'
+  | 'supportsNoteDeletionAbi'
+  | 'deleteNote'
   | 'supportsEquationInsertionAbi'
   | 'chartCreateProfileVersion'
   | 'createChart'

@@ -165,6 +165,7 @@ export const DOCUMENT_OPERATION_SPECS = Object.freeze({
   ),
   'chart-data-edit': spec([...common, 'reference', 'edits']),
   'chart-create': spec([...common, 'selector', 'unit', 'expectedText', 'payload'], ['affinity']),
+  'note-delete': spec([...common, 'selector', 'unit', 'expectedText']),
   'footnote-insert': spec([...common, 'selector', 'unit', 'expectedText', 'payload']),
   'endnote-insert': spec([...common, 'selector', 'unit', 'expectedText', 'payload']),
   'equation-insert': spec([...common, 'selector', 'unit', 'expectedText', 'payload'], ['affinity']),
@@ -335,6 +336,7 @@ export function validateDocumentOperations(input: unknown): readonly DocumentOpe
         validateChartDataEdit(operation.reference, operation.edits);
         break;
       case 'chart-create':
+      case 'note-delete':
       case 'footnote-insert':
       case 'endnote-insert':
       case 'equation-insert':

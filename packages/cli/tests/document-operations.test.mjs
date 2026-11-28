@@ -161,6 +161,7 @@ test('MCP 필드 명세와 공통 검증은 같은 불변 필수 및 선택 키�
     'form-radio-select',
     'form-text',
     'merge-paragraph',
+    'note-delete',
     'page-settings',
     'paragraph-alignment',
     'paragraph-bullet-definition',
