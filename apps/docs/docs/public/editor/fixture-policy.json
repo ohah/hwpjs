@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "1488d86f422c807463c787f73bb1736af21d1b558fca3d70b8de739e0f6de94f",
+  "catalogSHA256": "0963ab359f65ae1166ee4e94945f9bb5799e6ddb114bb7287b5bb1663232245e",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1153,6 +1153,22 @@
       "path": "fixtures/hwp5-chart-create-bubble.hwp",
       "bytes": 13824,
       "sha256": "b56c425a25060d62d97f87834b160c85d9fd235a37d25952c7e85e2bd3cd327c"
+    },
+    {
+      "id": "hwp5-chart-create-stock-hlc.hwp",
+      "name": "hwp5-chart-create-stock-hlc.hwp",
+      "label": "[기능 예제] HWP5 주식형 (고가·저가·종가)",
+      "path": "fixtures/hwp5-chart-create-stock-hlc.hwp",
+      "bytes": 19968,
+      "sha256": "56bf4c4520543d27bebed57a5f95c495eff7191b5d31e292228371e77ab45d6c"
+    },
+    {
+      "id": "hwp5-chart-create-stock-ohlc.hwp",
+      "name": "hwp5-chart-create-stock-ohlc.hwp",
+      "label": "[기능 예제] HWP5 주식형 (시가·고가·저가·종가)",
+      "path": "fixtures/hwp5-chart-create-stock-ohlc.hwp",
+      "bytes": 23040,
+      "sha256": "09552aea6c65a00acd4afdc45b58e33f769adbcdd0df54c82fd7f5e0f3cb24df"
     }
   ]
 }
