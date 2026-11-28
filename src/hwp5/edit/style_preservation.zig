@@ -1341,7 +1341,10 @@ pub const Session = opaque {
         var current = try @import("../chart/literal_edit_xml.zig").prepare(a, input.xml(), hash, &.{}, max_stream);
         defer current.deinit(a);
         const expected = current.data.data.series[0].values[0];
-        const noop: @import("../chart/literal_edit_request.zig").Edit = .{ .value = .{ .series = 0, .category = 0, .expected = expected, .value = expected } };
+        const noop: @import("../chart/literal_edit_request.zig").Edit = if (@import("../chart/literal_edit_profile.zig").isXY(current.profile))
+            .{ .coordinate = .{ .axis = .y, .series = 0, .point = 0, .expected = expected, .value = expected } }
+        else
+            .{ .value = .{ .series = 0, .category = 0, .expected = expected, .value = expected } };
         const binding = try self.historyTicket();
         const context = try self.prepareChartLiteralEdit(a, .{ .profile = current.profile, .binding = binding, .owners = &.{target}, .source_xml_sha256 = hash, .edits = &.{noop} });
         return .{ .binding = binding, .target = target, .source_xml_sha256 = hash, .context = context };

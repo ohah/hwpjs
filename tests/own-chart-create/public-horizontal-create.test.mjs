@@ -301,7 +301,7 @@ test('public reader creates and edits a saved HWP5 area chart with two series', 
     },
   }));
 
-test('public reader creates and reopens HWP5 marker scatter with independent XY series', () =>
+test('public reader creates and edits a saved HWP5 XY scatter', () =>
   verifyCreate({
     profile: 'spec24-registered-png-presentation-scatter-v1',
     kind: 'scatterChart',
@@ -314,6 +314,53 @@ test('public reader creates and reopens HWP5 marker scatter with independent XY 
       assert.equal(preview.plot_settings[0].scatter_style.value, 'marker');
       assert.equal(preview.axes.length, 2);
       assert.equal(preview.plots[0].series_nodes.length, 2);
+    },
+    async verifyEdit({ editor, load, save }) {
+      const sample = new Uint8Array(
+        await readFile(
+          new URL('../../tools/pages-demo/fixtures/hwp5-chart-create-scatter.hwp', import.meta.url),
+        ),
+      );
+      await load(sample);
+      const api = core.createHwp5ChartDataEditor(editor);
+      const capture = await api.capture(api.targets()[0]);
+      assert.equal(capture.profile, 'spec24_marker_scatter_literals_v1');
+      assert.deepEqual(capture.literals.categories, []);
+      assert.deepEqual(
+        capture.literals.series.map((row) => row.x_values),
+        [
+          ['-3', '0', '4.25'],
+          ['1', '5', '6'],
+        ],
+      );
+      const result = await api.apply(capture, [
+        { coordinate: { axis: 'x', series: 0, point: 0, expected: '-3', value: '-4.25' } },
+        { coordinate: { axis: 'y', series: 0, point: 0, expected: '8', value: '9' } },
+        { coordinate: { axis: 'y', series: 1, point: 2, expected: '4', value: '5' } },
+      ]);
+      assert.equal(result.status, 'committed-with-snapshot', JSON.stringify(result));
+      const edited = await save(true);
+      await editor.undo();
+      assert.deepEqual(await save(false), sample);
+      await editor.redo();
+      assert.deepEqual(await save(true), edited);
+      await load(edited);
+      const reopened = await api.capture(api.targets()[0]);
+      assert.equal(reopened.profile, 'spec24_marker_scatter_literals_v1');
+      assert.deepEqual(
+        reopened.literals.series.map((row) => row.x_values),
+        [
+          ['-4.25', '0', '4.25'],
+          ['1', '5', '6'],
+        ],
+      );
+      assert.deepEqual(
+        reopened.literals.series.map((row) => row.values),
+        [
+          ['9', '-2', '6'],
+          ['-10', '3', '5'],
+        ],
+      );
     },
     assertPaint({ arcs, polygons }) {
       assert.equal(arcs.length, 5);

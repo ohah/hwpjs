@@ -5,9 +5,11 @@ pub const max_edits = @import("../../hwpx/chart_create_data.zig").max_points + @
 pub const max_input_bytes = @import("../../hwpx/chart_create_data.zig").max_input_bytes;
 pub const Target = struct { section: usize, owner: @import("ole_sites.zig").Site, physical_id: u16, resource_sha256: [32]u8 };
 pub const Leaf = struct { category: u32, expected: []const u8, value: []const u8 };
+pub const Axis = enum { x, y };
 pub const Edit = union(enum) {
     category: Leaf,
     value: struct { series: u32, category: u32, expected: []const u8, value: []const u8 },
+    coordinate: struct { axis: Axis, series: u32, point: u32, expected: []const u8, value: []const u8 },
 };
 pub const Plan = struct {
     profile: @import("literal_edit_profile.zig").Profile,
@@ -29,6 +31,7 @@ pub fn validate(plan: Plan) !void {
         const expected, const value, const numeric = switch (edit) {
             .category => |v| .{ v.expected, v.value, false },
             .value => |v| .{ v.expected, v.value, true },
+            .coordinate => |v| .{ v.expected, v.value, true },
         };
         const limit: usize = if (numeric) 128 else @import("../../hwpx/chart_create_data.zig").max_text_bytes;
         if (expected.len > limit or value.len > limit) return error.LimitExceeded;

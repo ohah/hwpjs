@@ -3,11 +3,18 @@ const std = @import("std");
 const common = @import("../../chart/display_values.zig");
 const chart = @import("../../hwpx/chart_create_data.zig");
 const Tree = @import("../../hwpx/chart_tree.zig").Tree;
-const Key = struct { series: usize, category: u32, numeric: bool };
+const Role = enum { category, value, x, y };
+const Key = struct { series: usize, point: u32, role: Role };
+fn freeSeries(a: std.mem.Allocator, series: []const chart.Series) void {
+    for (series) |row| {
+        a.free(row.values);
+        if (row.x_values) |xs| a.free(xs);
+    }
+}
 pub const OwnedData = struct {
     data: chart.Data,
     pub fn deinit(self: *OwnedData, a: std.mem.Allocator) void {
-        for (self.data.series) |s| a.free(s.values);
+        freeSeries(a, self.data.series);
         a.free(self.data.series);
         a.free(self.data.categories);
         self.* = undefined;
@@ -31,7 +38,11 @@ const Index = struct {
     points: std.AutoHashMapUnmanaged(Key, usize) = .empty,
     series_nodes: []const usize,
     categories: usize,
+    x_counts: [chart.max_series]usize = @splat(0),
     profile: @import("literal_edit_profile.zig").Profile,
+    fn isXY(self: *const Index) bool {
+        return @import("literal_edit_profile.zig").isXY(self.profile);
+    }
     fn deinit(self: *Index, a: std.mem.Allocator) void {
         self.points.deinit(a);
     }
@@ -54,6 +65,7 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
         },
         .lineChart => .spec24_standard_line_literals_v1,
         .areaChart => .spec24_standard_area_literals_v1,
+        .scatterChart => .spec24_marker_scatter_literals_v1,
         .pieChart => .spec24_standard_pie_literals_v1,
         .doughnutChart => .spec24_standard_doughnut_literals_v1,
         else => return error.UnsupportedChartLiteralEditProfile,
@@ -64,20 +76,32 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
         if (binding.point >= values.points.points.len or binding.plot_node != values.plots.plots[0].node) return error.UnsupportedChartLiteralEditProfile;
         const point = values.points.points[binding.point];
         if (point.level_node != null) return error.UnsupportedChartLiteralEditProfile;
-        const numeric = switch (binding.role) {
-            .category => false,
-            .value => true,
+        const role: Role = switch (binding.role) {
+            .category => .category,
+            .value => .value,
+            .x => .x,
+            .y => .y,
             else => return error.UnsupportedChartLiteralEditProfile,
         };
-        if ((numeric and point.kind != .numeric_literal) or (!numeric and point.kind != .string_literal)) return error.UnsupportedChartLiteralEditProfile;
+        if ((role == .x or role == .y) != out.isXY()) return error.UnsupportedChartLiteralEditProfile;
+        const point_kind: @TypeOf(point.kind) = if (role == .category) .string_literal else .numeric_literal;
+        if (point.kind != point_kind) return error.UnsupportedChartLiteralEditProfile;
         const source = binding.series_node orelse return error.UnsupportedChartLiteralEditProfile;
         const ordinal = std.mem.indexOfScalar(usize, series, source) orelse return error.UnsupportedChartLiteralEditProfile;
-        const entry = try out.points.getOrPut(a, .{ .series = ordinal, .category = point.index, .numeric = numeric });
+        const entry = try out.points.getOrPut(a, .{ .series = ordinal, .point = point.index, .role = role });
         if (entry.found_existing) return error.UnsupportedChartLiteralEditProfile;
         entry.value_ptr.* = binding.point;
-        if (ordinal == 0 and !numeric) out.categories += 1;
+        if (ordinal == 0 and role == .category) out.categories += 1;
+        if (role == .x) out.x_counts[ordinal] += 1;
     }
-    if (out.categories == 0 or out.categories > chart.max_categories or values.points.points.len != series.len * out.categories * 2) return error.UnsupportedChartLiteralEditProfile;
+    if (out.isXY()) {
+        var total: usize = 0;
+        for (out.x_counts[0..series.len]) |count| {
+            if (count == 0 or count > chart.max_categories) return error.UnsupportedChartLiteralEditProfile;
+            total += count * 2;
+        }
+        if (values.points.points.len != total) return error.UnsupportedChartLiteralEditProfile;
+    } else if (out.categories == 0 or out.categories > chart.max_categories or values.points.points.len != series.len * out.categories * 2) return error.UnsupportedChartLiteralEditProfile;
     return out;
 }
 fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: Index) !OwnedData {
@@ -86,7 +110,7 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
     const series = try a.alloc(chart.Series, lookup.series_nodes.len);
     var initialized: usize = 0;
     errdefer {
-        for (series[0..initialized]) |s| a.free(s.values);
+        freeSeries(a, series[0..initialized]);
         a.free(series);
     }
     for (lookup.series_nodes, 0..) |node, si| {
@@ -95,23 +119,32 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
             if (name != null) return error.UnsupportedChartLiteralEditProfile;
             name = row.text;
         };
-        const nums = try a.alloc([]const u8, cats.len);
-        series[si] = .{ .name = name orelse {
-            a.free(nums);
-            return error.UnsupportedChartLiteralEditProfile;
-        }, .values = nums };
+        const series_name = name orelse return error.UnsupportedChartLiteralEditProfile;
+        const count = if (lookup.isXY()) lookup.x_counts[si] else cats.len;
+        const nums = try a.alloc([]const u8, count);
+        series[si] = .{ .name = series_name, .values = nums };
         initialized += 1;
-        for (cats, nums, 0..) |*cat, *number, ci| {
+        if (lookup.isXY()) {
+            const xs = try a.alloc([]const u8, count);
+            series[si].x_values = xs;
+            for (xs, nums, 0..) |*x, *y, point| {
+                const k: u32 = @intCast(point);
+                const xi = lookup.points.get(.{ .series = si, .point = k, .role = .x }) orelse return error.UnsupportedChartLiteralEditProfile;
+                const yi = lookup.points.get(.{ .series = si, .point = k, .role = .y }) orelse return error.UnsupportedChartLiteralEditProfile;
+                x.* = values.points.points[xi].value;
+                y.* = values.points.points[yi].value;
+            }
+        } else for (cats, nums, 0..) |*cat, *number, ci| {
             const k: u32 = @intCast(ci);
-            const c = lookup.points.get(.{ .series = si, .category = k, .numeric = false }) orelse return error.UnsupportedChartLiteralEditProfile;
-            const n = lookup.points.get(.{ .series = si, .category = k, .numeric = true }) orelse return error.UnsupportedChartLiteralEditProfile;
+            const c = lookup.points.get(.{ .series = si, .point = k, .role = .category }) orelse return error.UnsupportedChartLiteralEditProfile;
+            const n = lookup.points.get(.{ .series = si, .point = k, .role = .value }) orelse return error.UnsupportedChartLiteralEditProfile;
             const text = values.points.points[c].value;
             if (si == 0) cat.* = text else if (!std.mem.eql(u8, cat.*, text)) return error.UnsupportedChartLiteralEditProfile;
             number.* = values.points.points[n].value;
         }
     }
     const data: chart.Data = .{ .categories = cats, .series = series };
-    try chart.validate(data);
+    if (!lookup.isXY()) try chart.validate(data);
     const canonical = try @import("create_profile.zig").create(a, data, @import("literal_edit_profile.zig").createProfile(lookup.profile));
     defer a.free(canonical);
     // This rejects unknown styles/schema/streams rather than regenerating them.
@@ -135,16 +168,18 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     var seen: std.AutoHashMapUnmanaged(Key, void) = .empty;
     defer seen.deinit(a);
     for (edits) |edit| {
-        const series, const ci, const expected, const value, const numeric = switch (edit) {
-            .category => |v| .{ @as(usize, 0), v.category, v.expected, v.value, false },
-            .value => |v| .{ @as(usize, v.series), v.category, v.expected, v.value, true },
+        const series, const ci, const expected, const value, const role: Role = switch (edit) {
+            .category => |v| .{ @as(usize, 0), v.category, v.expected, v.value, .category },
+            .value => |v| .{ @as(usize, v.series), v.category, v.expected, v.value, .value },
+            .coordinate => |v| .{ @as(usize, v.series), v.point, v.expected, v.value, if (v.axis == .x) .x else .y },
         };
-        if (series >= lookup.series_nodes.len or ci >= lookup.categories) return error.InvalidChartPointIndex;
-        if ((try seen.getOrPut(a, .{ .series = series, .category = ci, .numeric = numeric })).found_existing) return error.DuplicateChartPointEdit;
-        const end = if (numeric) series + 1 else lookup.series_nodes.len;
+        if ((role == .x or role == .y) != lookup.isXY() or series >= lookup.series_nodes.len) return error.InvalidChartPointIndex;
+        if (ci >= (if (lookup.isXY()) lookup.x_counts[series] else lookup.categories)) return error.InvalidChartPointIndex;
+        if ((try seen.getOrPut(a, .{ .series = series, .point = ci, .role = role })).found_existing) return error.DuplicateChartPointEdit;
+        const end = if (role == .category) lookup.series_nodes.len else series + 1;
         var si = series;
         while (si < end) : (si += 1) {
-            const point = lookup.points.get(.{ .series = si, .category = ci, .numeric = numeric }) orelse return error.UnsupportedChartLiteralEditProfile;
+            const point = lookup.points.get(.{ .series = si, .point = ci, .role = role }) orelse return error.UnsupportedChartLiteralEditProfile;
             if (!std.mem.eql(u8, values.points.points[point].value, expected)) return error.SourceBindingMismatch;
             try expanded.append(a, .{ .point = point, .value = value });
         }
