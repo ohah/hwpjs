@@ -238,6 +238,24 @@ CLI에서는 작업을 배열로 넣어 `hwpjs apply INPUT --operations "$OPERAT
 
 Node는 설치된 선택 의존성 `@napi-rs/canvas`를 우선 사용합니다. 이를 생략한 설치나 독립 실행 Skill에서는 동봉된 CanvasKit WASM으로 미리보기를 그립니다. 동봉 글꼴은 한글·라틴 문자·숫자·차트 기호를 포함합니다. 글꼴 범위 밖 문자도 차트 데이터에는 보존됩니다. 렌더러 파일이 없거나 무결성 검사에 실패하면 새 파일은 생성되지 않습니다.
 
+## HWP5 차트 데이터 편집
+
+`hwpjs read INPUT --view structure`에서 차트 개체의 참조를 찾고, `hwpjs object INPUT --ref REFERENCE`로 범주와 값의 원문을 확인합니다. `chart-data-edit`는 같은 원본의 참조를 받아 범주 이름과 기존 값을 바꿉니다. 범주와 계열 번호는 0부터 시작합니다. 숫자 값과 기대값은 문자열로 전달해 저장할 숫자 표기를 유지합니다.
+
+```json
+{
+  "kind": "chart-data-edit",
+  "coordinates": "current-transaction",
+  "reference": "read 명령에서 얻은 차트 개체 참조",
+  "edits": [
+    { "category": { "category": 1, "expected": "양수", "value": "증가" } },
+    { "value": { "series": 1, "category": 0, "expected": "5", "value": "-7.25" } }
+  ]
+}
+```
+
+이 작업을 배열의 첫 항목으로 넣어 `hwpjs apply` 또는 MCP의 `apply_document_changes`로 새 파일에 저장합니다. 참조의 원본 SHA와 기대값이 일치해야 하며, 입력 문서에서 해당 형식의 차트 데이터 편집을 지원해야 합니다. 적용된 차트는 같은 렌더러로 PNG 미리보기도 갱신합니다.
+
 ## 새 문서 생성
 
 ```bash

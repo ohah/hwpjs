@@ -34,19 +34,45 @@ from source_grid_cfb import Cfb, require, u32
 from xml.etree import ElementTree as ET
 import sys, zlib
 
-streams = Cfb(Path(sys.argv[1]).read_bytes()).streams
-[raw] = [v for k, v in streams.items() if k.startswith("BinData/") and v[4:12].hex() == "d0cf11e0a1b11ae1"]
-require(u32(raw, 0) == len(raw) - 4, "invalid OLE envelope")
-ole = Cfb(raw[4:]).streams
+def chart_resources(path):
+    return {k: v for k, v in Cfb(Path(path).read_bytes()).streams.items()
+            if k.startswith("BinData/") and v[4:12].hex() == "d0cf11e0a1b11ae1"}
+
+def decode(raw):
+    require(u32(raw, 0) == len(raw) - 4, "invalid OLE envelope")
+    return Cfb(raw[4:]).streams
+
+source = chart_resources(sys.argv[1])
+[raw] = source.values()
+ole = decode(raw)
+edited = len(sys.argv) == 3
+if edited:
+    output = chart_resources(sys.argv[2])
+    require(all(output.get(k) == v for k, v in source.items()), "source OLE changed")
+    [latest] = [v for k, v in output.items() if k not in source]
+    updated = decode(latest)
+    require(ole.keys() == updated.keys(), "OLE streams changed")
+    require(all(v == updated[k] for k, v in ole.items() if k not in {"OOXMLChartContents", "\x02OlePres000"}), "unrelated OLE stream changed")
+    before = ole["OOXMLChartContents"]
+    old_category = '<c:pt idx="1"><c:v>양수</c:v></c:pt>'.encode()
+    new_category = '<c:pt idx="1"><c:v>증가</c:v></c:pt>'.encode()
+    old_value = b'<c:pt idx="0"><c:v>5</c:v></c:pt>'
+    new_value = b'<c:pt idx="0"><c:v>-7.25</c:v></c:pt>'
+    require(before.count(old_category) == 2 and before.count(old_value) == 1, "unexpected source literal positions")
+    require(updated["OOXMLChartContents"] == before.replace(old_category, new_category).replace(old_value, new_value), "not an exact literal edit")
+    require(updated["\x02OlePres000"] != ole["\x02OlePres000"], "preview did not change")
+    ole = updated
+
 ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
 bar = ET.fromstring(ole["OOXMLChartContents"]).find(".//c:barChart", ns)
 require(bar.find("c:barDir", ns).get("val") == "col", "direction")
 require(bar.find("c:grouping", ns).get("val") == "percentStacked", "grouping")
 rows = bar.findall("c:ser", ns)
-values = [[int(v.text) for v in r.findall("./c:val//c:pt/c:v", ns)] for r in rows]
-require(values == [[-2, 3, 0], [5, 4, 0]], "raw values")
-labels = [v.text for v in rows[0].findall("./c:cat//c:pt/c:v", ns)]
-require(labels == ["혼합", "양수", "영"], "raw labels")
+values = [[v.text for v in r.findall("./c:val//c:pt/c:v", ns)] for r in rows]
+require(values == [["-2", "3", "0"], ["-7.25" if edited else "5", "4", "0"]], "raw values")
+for row in rows:
+    labels = [v.text for v in row.findall("./c:cat//c:pt/c:v", ns)]
+    require(labels == ["혼합", "증가" if edited else "양수", "영"], "raw labels")
 registered = ole["\x02OlePres000"]
 png = registered[40:]
 require(registered[4:8] == b"PNG\0" and u32(registered, 36) == len(png), "missing presentation")
@@ -64,7 +90,17 @@ while offset < len(png):
 require(offset == len(png) and kind == b"IEND" and zlib.decompress(b"".join(idat)), "PNG raster")
 `;
 
-test('built CLI and MCP create an identical HWP5 chart with a Node-encoded PNG', async (t) => {
+function verifyChart(...paths) {
+  const independent = spawnSync('python3', ['-B', '-c', oracle, ...paths], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONPATH: helpers },
+    timeout: 15000,
+  });
+  assert.ifError(independent.error);
+  assert.equal(independent.status, 0, independent.stderr);
+}
+
+test('built CLI and MCP create and edit an identical HWP5 chart with a Node-encoded PNG', async (t) => {
   assert.ok(wasm, 'HWPJS_TEST_WASM required');
   assert.match(expectedWasm ?? '', /^[0-9a-f]{64}$/u);
   assert.equal(sha(await readFile(wasm)), expectedWasm);
@@ -74,6 +110,12 @@ test('built CLI and MCP create an identical HWP5 chart with a Node-encoded PNG',
   const cliOutput = join(directory, 'cli.hwp');
   const mcpOutput = join(directory, 'mcp.hwp');
   const rejected = join(directory, 'rejected.hwp');
+  const rejectedEdit = join(directory, 'rejected-edit.hwp');
+  const lateEdit = join(directory, 'late-edit.hwp');
+  const staleRef = join(directory, 'stale-ref.hwp');
+  const noOpEdit = join(directory, 'no-op-edit.hwp');
+  const editedCLI = join(directory, 'edited-cli.hwp');
+  const editedMCP = join(directory, 'edited-mcp.hwp');
   const create = runCLI(['create', '--format', 'hwp5', '--output', source]);
   assert.equal(create.status, 0, create.stderr);
   const original = await readFile(source);
@@ -121,6 +163,81 @@ test('built CLI and MCP create an identical HWP5 chart with a Node-encoded PNG',
   const details = runCLI(['object', cliOutput, '--ref', reference[1]]);
   assert.equal(details.status, 0, details.stderr);
   assert.match(details.stdout, /hwp5_chart/u);
+  const originalChart = await readFile(cliOutput);
+  const chartSha = sha(originalChart);
+  const edit = {
+    kind: 'chart-data-edit',
+    coordinates: 'current-transaction',
+    reference: reference[1],
+    edits: [
+      { category: { category: 1, expected: '양수', value: '증가' } },
+      { value: { series: 1, category: 0, expected: '5', value: '-7.25' } },
+    ],
+  };
+  const runEdit = (output, operations) =>
+    runCLI([
+      'apply',
+      cliOutput,
+      '--expect-sha256',
+      chartSha,
+      '--operations',
+      JSON.stringify(operations),
+      '--output',
+      output,
+      '--allow-stale-layout',
+    ]);
+  const edited = runEdit(editedCLI, [edit]);
+  assert.equal(edited.status, 0, edited.stderr);
+  assert.match(edited.stdout, /appliedOperations: 1/u);
+  const editedStructure = runCLI(['read', editedCLI, '--view', 'structure']);
+  assert.equal(editedStructure.status, 0, editedStructure.stderr);
+  const editedReference = editedStructure.stdout.match(/^Reference (.+)$/mu);
+  assert.ok(editedReference);
+  assert.notEqual(editedReference[1], reference[1]);
+  const editedDetails = runCLI(['object', editedCLI, '--ref', editedReference[1]]);
+  assert.equal(editedDetails.status, 0, editedDetails.stderr);
+  assert.match(editedDetails.stdout, /증가/u);
+  assert.match(editedDetails.stdout, /-7\.25/u);
+  const noop = runEdit(noOpEdit, [
+    { ...edit, edits: [{ value: { series: 1, category: 0, expected: '5', value: '5' } }] },
+  ]);
+  assert.equal(noop.status, 0, noop.stderr);
+  assert.match(noop.stdout, /changed: false/u);
+  assert.deepEqual(await readFile(noOpEdit), originalChart);
+  const stale = runCLI([
+    'apply',
+    editedCLI,
+    '--expect-sha256',
+    sha(await readFile(editedCLI)),
+    '--operations',
+    JSON.stringify([edit]),
+    '--output',
+    staleRef,
+    '--allow-stale-layout',
+  ]);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /published: false/u);
+  const refused = runEdit(rejectedEdit, [
+    { ...edit, edits: [{ value: { series: 1, category: 0, expected: '-1', value: '-7.25' } }] },
+  ]);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /published: false/u);
+  const late = runEdit(lateEdit, [
+    edit,
+    {
+      kind: 'splice',
+      coordinates: 'current-transaction',
+      section: 0,
+      paragraph: 0,
+      startUnit: 0,
+      endUnit: 1,
+      expectedText: 'stale',
+      expectedRangeText: 's',
+      text: 'X',
+    },
+  ]);
+  assert.equal(late.status, 1);
+  assert.match(late.stderr, /OperationTextPreconditionFailed/u);
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [mcp, ...(mcp === cli ? ['mcp'] : []), '--wasm', wasm],
@@ -144,17 +261,27 @@ test('built CLI and MCP create an identical HWP5 chart with a Node-encoded PNG',
     });
     assert.equal(failure.isError, true);
     assert.match(JSON.stringify(failure), /OperationTextPreconditionFailed/u);
+    const editedReply = await client.callTool({
+      name,
+      arguments: {
+        ...args,
+        inputPath: cliOutput,
+        outputPath: editedMCP,
+        expectedSha256: chartSha,
+        operations: [edit],
+      },
+    });
+    assert.notEqual(editedReply.isError, true, JSON.stringify(editedReply));
   } finally {
     await client.close();
   }
   await assert.rejects(readFile(rejected), { code: 'ENOENT' });
   assert.deepEqual(await readFile(source), original);
   assert.deepEqual(await readFile(cliOutput), await readFile(mcpOutput));
-  const independent = spawnSync('python3', ['-B', '-c', oracle, cliOutput], {
-    encoding: 'utf8',
-    env: { ...process.env, PYTHONPATH: helpers },
-    timeout: 15000,
-  });
-  assert.ifError(independent.error);
-  assert.equal(independent.status, 0, independent.stderr);
+  for (const file of [rejectedEdit, lateEdit, staleRef])
+    await assert.rejects(readFile(file), { code: 'ENOENT' });
+  assert.deepEqual(await readFile(cliOutput), originalChart);
+  assert.deepEqual(await readFile(editedCLI), await readFile(editedMCP));
+  verifyChart(cliOutput);
+  verifyChart(cliOutput, editedCLI);
 });
