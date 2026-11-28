@@ -1,10 +1,12 @@
 import { parseChartDecimal } from './chart-create-decimal.mjs';
 import { chartCircularIntervals } from '../web/preview/chart-circular-intervals.mjs';
+import { createChartAbsoluteTotal } from '../web/preview/chart-absolute-total.mjs';
+import { chartAutomaticOfPieTailStart } from '../web/preview/chart-of-pie-data.mjs';
+import { chartOfPieIntervals } from '../web/preview/chart-of-pie-primitives.mjs';
 
-// Pie and doughnut creation share the circular amount rules.
-export function checkedHwp5PieValues(values) {
+function checkedCircularNumbers(values) {
   if (!Array.isArray(values) || values.length === 0) throw Error('EmptyPieMagnitude');
-  const numbers = values.map((value) => {
+  return values.map((value) => {
     const text = String(value);
     const parsed = parseChartDecimal(text);
     const number = Number(text);
@@ -12,9 +14,37 @@ export function checkedHwp5PieValues(values) {
     if (parsed.digits.length !== 0 && number === 0) throw Error('UnrepresentablePieShare');
     return number;
   });
+}
+
+export function checkedHwp5PieValues(values) {
+  const numbers = checkedCircularNumbers(values);
   const intervals = chartCircularIntervals(numbers, -Math.PI / 2);
   if (intervals.state !== 'ready') throw Error('UnrepresentablePieShare');
   if (intervals.empty) throw Error('EmptyPieMagnitude');
+  return numbers;
+}
+
+export function checkedHwp5SplitPieValues(values) {
+  const numbers = checkedCircularNumbers(values);
+  if (numbers.length < 2) throw Error('InsufficientOfPiePoints');
+  const total = createChartAbsoluteTotal(numbers);
+  if (total.isZero) throw Error('EmptyPieMagnitude');
+  const shares = numbers.map(total.share);
+  if (numbers.some((number, index) => number > 0 && shares[index] === 0))
+    throw Error('UnrepresentablePieShare');
+  const middle = chartAutomaticOfPieTailStart(numbers.length);
+  const secondary = numbers.slice(middle);
+  const add = total.accumulator();
+  let combined = 0;
+  for (const value of secondary) combined = add(value);
+  const primary = [...shares.slice(0, middle), combined];
+  const { primaryIntervals, secondaryIntervals } = chartOfPieIntervals(
+    primary,
+    secondary,
+    combined,
+  );
+  if (primaryIntervals.state !== 'ready' || secondaryIntervals.state !== 'ready')
+    throw Error('UnrepresentablePieShare');
   return numbers;
 }
 

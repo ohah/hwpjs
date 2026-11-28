@@ -2,6 +2,15 @@ import { chartOfPieData } from './chart-of-pie-data.mjs';
 import { chartCircularIntervals } from './chart-circular-intervals.mjs';
 const unavailable = (reason) => ({ state: 'unavailable', reason });
 
+export function chartOfPieIntervals(primaryFractions, secondaryValues, combinedFraction) {
+  const origin = combinedFraction * Math.PI;
+  return {
+    origin,
+    primaryIntervals: chartCircularIntervals(primaryFractions, origin),
+    secondaryIntervals: chartCircularIntervals(secondaryValues, origin),
+  };
+}
+
 /** Unit-square preview fit; not native wrapping, connector or plot layout. */
 export function chartOfPiePrimitives(display, plotNode) {
   const data = chartOfPieData(display, plotNode);
@@ -17,15 +26,11 @@ export function chartOfPiePrimitives(display, plotNode) {
   const firstX = 0.04 + radius,
     secondX = 0.96 - secondaryRadius;
   const combined = { ...data.combined, category: '묶음', color_index: count };
-  const primary = [...data.primary, combined],
-    origin = data.combined.global_fraction * Math.PI;
-  const primaryIntervals = chartCircularIntervals(
+  const primary = [...data.primary, combined];
+  const { origin, primaryIntervals, secondaryIntervals } = chartOfPieIntervals(
     primary.map((point) => point.global_fraction),
-    origin,
-  );
-  const secondaryIntervals = chartCircularIntervals(
     data.secondary.map((point) => point.value),
-    origin,
+    data.combined.global_fraction,
   );
   if (primaryIntervals.state !== 'ready') return primaryIntervals;
   if (secondaryIntervals.state !== 'ready') return secondaryIntervals;

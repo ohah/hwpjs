@@ -3,6 +3,10 @@ import { chartFirstCircularSeries } from './chart-circular-series.mjs';
 import { createChartAbsoluteTotal } from './chart-absolute-total.mjs';
 const unavailable = (reason) => ({ state: 'unavailable', reason });
 
+export function chartAutomaticOfPieTailStart(length) {
+  return length - Math.min(2, length - 1);
+}
+
 /** Membership only. Automatic tail selection is an explicit preview policy. */
 export function chartOfPieData(display, plotNode) {
   const data = chartCircularData(display, plotNode);
@@ -47,8 +51,8 @@ export function chartOfPieData(display, plotNode) {
   let selected;
   if (mode === 'auto') {
     if (sourcePosition !== null) return unavailable('UnsupportedAutoSplitPosition');
-    const count = Math.min(2, row.points.length - 1);
-    selected = (_, i) => i >= row.points.length - count;
+    const splitAt = chartAutomaticOfPieTailStart(row.points.length);
+    selected = (_, i) => i >= splitAt;
     warnings.push('PreviewAutoSplitLastTwo');
   } else {
     if (sourcePosition?.value?.kind !== 'finite' || !Number.isFinite(sourcePosition.value.value))
