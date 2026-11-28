@@ -778,11 +778,17 @@ test('archived153 registers the browser-saved HWP5 3D surface example', async ()
   const fixture = await readFile(resolve(root, addition.sourcePath));
   assert.equal(fixture.length, addition.row.bytes);
   assert.equal(sha(fixture), addition.row.sha256);
-  assert.equal(sha(await bytes('hwp5-3d-surface-chart-fixture-provenance.json')), addition.provenanceSHA256);
+  assert.equal(
+    sha(await bytes('hwp5-3d-surface-chart-fixture-provenance.json')),
+    addition.provenanceSHA256,
+  );
 });
 
 test('archived154 registers the browser-saved HWP5 flat wireframe example', async () => {
-  const receiptPath = resolve(root, 'tools/pages-demo/hwp5-flat-wireframe-chart-fixture-receipt.json');
+  const receiptPath = resolve(
+    root,
+    'tools/pages-demo/hwp5-flat-wireframe-chart-fixture-receipt.json',
+  );
   const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
   const active = await bytes('public-gallery-fixtures-154.json');
   const receipt = JSON.parse(await readFile(receiptPath));
@@ -795,7 +801,10 @@ test('archived154 registers the browser-saved HWP5 flat wireframe example', asyn
   const fixture = await readFile(resolve(root, addition.sourcePath));
   assert.equal(fixture.length, addition.row.bytes);
   assert.equal(sha(fixture), addition.row.sha256);
-  assert.equal(sha(await bytes('hwp5-flat-wireframe-chart-fixture-provenance.json')), addition.provenanceSHA256);
+  assert.equal(
+    sha(await bytes('hwp5-flat-wireframe-chart-fixture-provenance.json')),
+    addition.provenanceSHA256,
+  );
 });
 
 test('active156 registers the browser-saved HWP5 stacked chart examples', async () => {
@@ -807,12 +816,18 @@ test('active156 registers the browser-saved HWP5 stacked chart examples', async 
   assert.equal(sha(before), receipt.basePolicySHA256);
   assert.equal(sha(active), receipt.targetPolicySHA256);
   assert.equal(receipt.additions.length, 2);
-  assert.deepEqual(JSON.parse(active).files, [...JSON.parse(before).files, ...receipt.additions.map(({ row }) => row)]);
+  assert.deepEqual(JSON.parse(active).files, [
+    ...JSON.parse(before).files,
+    ...receipt.additions.map(({ row }) => row),
+  ]);
   for (const [index, variant] of ['column', 'bar'].entries()) {
     const addition = receipt.additions[index];
     const fixture = await readFile(resolve(root, addition.sourcePath));
     assert.equal(fixture.length, addition.row.bytes);
     assert.equal(sha(fixture), addition.row.sha256);
-    assert.equal(sha(await bytes('hwp5-stacked-chart-' + variant + '-fixture-provenance.json')), addition.provenanceSHA256);
+    assert.equal(
+      sha(await bytes('hwp5-stacked-chart-' + variant + '-fixture-provenance.json')),
+      addition.provenanceSHA256,
+    );
   }
 });
