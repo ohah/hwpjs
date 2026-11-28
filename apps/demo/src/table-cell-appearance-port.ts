@@ -235,7 +235,7 @@ export function createTableCellAppearancePort(
     subscribe: selection.subscribe,
     presentation() {
       const state = editor.getEditorState();
-      const reason = writeReason(state) ?? (!state.selection ? 'SelectOriginalTableCell' : null);
+      const reason = writeReason(state) ?? selection.capture().reason;
       return {
         enabled: reason === null,
         reason: reason ? tableCellAppearanceReason(reason) : undefined,

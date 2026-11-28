@@ -229,3 +229,13 @@ test('whole table background is rejected even with just one observed cell', asyn
   assert.equal(result.error, 'BulkCellBackgroundUnsupported');
   assert.equal(f.mutationCalls().length, 0);
 });
+
+test('appearance is available only when the current selection resolves to an original cell', () => {
+  for (const format of ['hwp5', 'hwpx']) {
+    const { f, p } = setup(format);
+    assert.equal(p.presentation().enabled, true);
+    delete f.state.content.paragraphs[0].tableCell;
+    assert.equal(p.presentation().enabled, false);
+    assert.equal(f.mutationCalls().length, 0);
+  }
+});

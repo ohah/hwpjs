@@ -548,6 +548,7 @@ export async function mountDemo(
       InvalidSourceTableCellHeightRectangle:
         '표의 모든 열을 포함하는 두 행 이상의 셀 블록을 선택하세요.',
     };
+    const cellAppearance = tableCellAppearance.presentation();
     const availability = {
       ...formatState.actions,
       ...textColor.presentation(sharedFormatting),
@@ -621,9 +622,9 @@ export async function mountDemo(
       'table-cell-properties': createdCellProperties.presentation().enabled
         ? createdCellProperties.presentation()
         : tableCellProperties.presentation(),
-      'table-cell-background': tableCellAppearance.presentation(),
-      'table-cell-border': tableCellAppearance.presentation(),
-      'table-cell-appearance': tableCellAppearance.presentation(),
+      'table-cell-background': cellAppearance,
+      'table-cell-border': cellAppearance,
+      'table-cell-appearance': cellAppearance,
       'insert-symbol': {
         enabled: ready && !!state.selection,
         reason: !ready

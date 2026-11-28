@@ -137,3 +137,5 @@
 동일한 승인 소스20개와 WASM3으로 Core·Vanilla·React·Svelte SDK 전체, Vite, 타입 검사 및 기존 official public/private 정적 validator가 통과했습니다. 실제 Noori HWP5/HWPX 브라우저는 각 형식의 기본 테두리/배경 통합1개와 표 전체 무늬·선형 그라데이션·채우기 없음3개씩, 총8개가 통과했습니다. 대화상자 폭은574px로 측정됐고 label/control 겹침은0이었습니다. 적용 뒤 배경 탭 유지, 변경 없는 확인, 한 번의 undo 복원 및 실제 다운로드2개를 확인했습니다. main의 추가 Canvas 관측에서는 무늬 색과 그라데이션 stops를 확인했습니다. 이 결과를 공식 한글 본문 raster와의 픽셀 동치 또는 앞서 팝업에 가려진 대각선 방향의 검증으로 확대하지 않습니다.
 
 실제 브라우저 원시 근거는 ignored `zig-out/verification/table-fill-r1/integration/fill-browser-99099/results.json`입니다. bounded wrapper는 close 직후 일시 helper PID2개 때문에 exit1이었으며 원래 실패 기록을 보존했습니다. 후속 `integration/BROWSER-CLEANUP-FOLLOWUP.json`에서 기능8개 통과와 모든 소유 PID 부재, 세션 `active=false, pid=null`, 잔류0을 구분해 확인했습니다. wrapper의 원래 exit1을 제품 실패나 exit0으로 바꾸어 기록하지 않습니다. 이 절은 후보 검증 근거이며 source commit·CI·공개 live 확인의 완료 주장은 별도 배송 근거가 소유합니다.
+
+표 메뉴의 셀 테두리/배경은 기존 원본 셀 확인 결과를 사용한다. 로컬 공식 데모 후보에서 누리 HWP5와 HWPX의 본문 커서는 비활성이고, 첫 표 셀을 클릭하면 활성화되며 같은 메뉴에서 창이 열리는 것을 확인했다.
