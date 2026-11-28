@@ -42,9 +42,7 @@ export const HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE: 'spec24-registered-png-pr
 export const HWP5_STACKED_BAR_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-stacked-bar-v1';
 export const HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-percent-stacked-column-v1';
 export const HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-percent-stacked-bar-v1';
-export function hwp5ChartCreateStackedBarProfile(
-  profile: unknown,
-): Readonly<{
+export function hwp5ChartCreateStackedBarProfile(profile: unknown): Readonly<{
   kind: 'barChart';
   bar_direction: 'bar' | 'col';
   grouping: 'stacked' | 'percentStacked';

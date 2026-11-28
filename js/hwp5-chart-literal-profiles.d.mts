@@ -77,9 +77,7 @@ export const HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE: 'spec24_stacked_column_l
 export const HWP5_CHART_LITERAL_STACKED_BAR_PROFILE: 'spec24_stacked_bar_literals_v1';
 export const HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE: 'spec24_percent_stacked_column_literals_v1';
 export const HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE: 'spec24_percent_stacked_bar_literals_v1';
-export function hwp5ChartLiteralStackedBarProfile(
-  profile: unknown,
-): Readonly<{
+export function hwp5ChartLiteralStackedBarProfile(profile: unknown): Readonly<{
   kind: 'barChart';
   bar_direction: 'bar' | 'col';
   grouping: 'stacked' | 'percentStacked';
