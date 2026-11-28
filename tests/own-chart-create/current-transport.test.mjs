@@ -268,7 +268,7 @@ test('older ABI, wrong arity and wrong profile never advertise or execute creati
       h.wasm.hwp5_edit_create_chart_current = () => 1;
     },
     (h) => {
-      h.wasm.hwp5_edit_chart_create_profile_version = () => 10;
+      h.wasm.hwp5_edit_chart_create_profile_version = () => 11;
     },
   ]) {
     const h = harness();
@@ -461,7 +461,7 @@ test('new horizontal profile paints and commits only the matching native chart',
     [1, 'bar', /UnsupportedChartCreateProfile/],
     [2, 'bar', /UnsupportedChartCreateProfile/],
     [3, 'col', /UnsupportedChartCreatePreviewDirection/],
-    [10, 'bar', /InlineObjectInsertionUnavailable/],
+    [11, 'bar', /InlineObjectInsertionUnavailable/],
   ]) {
     const wrong = harness({ version, authoringProfile: horizontalProfile, direction });
     await assert.rejects(wrong.api.createChart(wrong.request(), wrong.renderer), reason);
@@ -730,4 +730,40 @@ test('HWP5 bubble uses shared triple admission and numeric point limits', () => 
       }),
     /ChartPointLimitExceeded/,
   );
+});
+
+test('HWP5 styled scatter profiles require exact Native style and preserve the original marker profile', async () => {
+  for (const [suffix, scatterStyle] of [
+    ['line', 'line'],
+    ['line-marker', 'lineMarker'],
+    ['smooth', 'smooth'],
+    ['smooth-marker', 'smoothMarker'],
+  ]) {
+    const options = {
+      authoringProfile: `spec24-registered-png-presentation-scatter-${suffix}-v1`,
+      previewKind: 'scatterChart',
+      series: [{ name: 'S', x_values: [-2.5, 8, 1.25], values: [0.125, -4, 3] }],
+    };
+    for (const [version, style, error] of [
+      [9, scatterStyle, /UnsupportedChartCreateProfile/],
+      [10, 'marker', /UnsupportedChartCreatePreviewKind/],
+    ]) {
+      const bad = harness({ ...options, version, scatterStyle: style });
+      await assert.rejects(bad.api.createChart(bad.request(), bad.renderer), error);
+      assert.equal(bad.canvases(), 0);
+      assert.equal(bad.calls(), 0);
+    }
+    const good = harness({ ...options, version: 10, scatterStyle });
+    assert.equal(
+      (await good.api.createChart(good.request(), good.renderer)).application,
+      'applied',
+    );
+    const calls = good.record.calls.map(([name]) => name);
+    assert.equal(
+      calls.filter((name) => name === 'arc').length,
+      scatterStyle.endsWith('Marker') ? 3 : 0,
+    );
+    assert.equal(calls.includes('bezierCurveTo'), scatterStyle.startsWith('smooth'));
+    assert.equal(good.calls(), 1);
+  }
 });

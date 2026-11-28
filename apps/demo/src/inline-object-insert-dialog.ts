@@ -10,6 +10,11 @@ import {
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
   HWP5_AREA_CHART_CREATE_PROFILE,
   HWP5_SCATTER_CHART_CREATE_PROFILE,
+  hwp5ChartCreateScatterStyle,
+  HWP5_SCATTER_LINE_CHART_CREATE_PROFILE,
+  HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE,
+  HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE,
+  HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE,
   HWP5_BUBBLE_CHART_CREATE_PROFILE,
   HWP5_STOCK_HLC_CHART_CREATE_PROFILE,
   HWP5_STOCK_OHLC_CHART_CREATE_PROFILE,
@@ -58,6 +63,10 @@ export function createInlineObjectInsertDialog(
     [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
     [HWP5_AREA_CHART_CREATE_PROFILE, '기본 영역 차트'],
     [HWP5_SCATTER_CHART_CREATE_PROFILE, '기본 분산형 차트'],
+    [HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, '분산형 차트 (직선)'],
+    [HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, '분산형 차트 (직선과 표식)'],
+    [HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, '분산형 차트 (곡선)'],
+    [HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, '분산형 차트 (곡선과 표식)'],
     [HWP5_BUBBLE_CHART_CREATE_PROFILE, '기본 버블 차트'],
     [HWP5_STOCK_HLC_CHART_CREATE_PROFILE, '주식형 (고가·저가·종가)'],
     [HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, '주식형 (시가·고가·저가·종가)'],
@@ -185,7 +194,8 @@ export function createInlineObjectInsertDialog(
           profile === HWP5_STOCK_OHLC_CHART_CREATE_PROFILE ? 'openHighLowClose' : 'highLowClose',
       } as const;
     if (kind === 'bubbleChart') return { kind } as const;
-    if (kind === 'scatterChart') return { kind, scatter_style: 'marker' } as const;
+    const scatter_style = hwp5ChartCreateScatterStyle(profile);
+    if (scatter_style) return { kind: 'scatterChart', scatter_style } as const;
     if (kind === 'areaChart') return { kind, grouping: 'standard' } as const;
     if (kind === 'pieChart' || kind === 'doughnutChart') return { kind } as const;
     return undefined;

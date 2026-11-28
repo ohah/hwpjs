@@ -5,6 +5,7 @@ import { paintChartPreview } from './chart-preview-paint.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
+  hwp5ChartCreateScatterStyle,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 
@@ -12,6 +13,7 @@ import {
   HWP5_CHART_LITERAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
   hwp5ChartLiteralKind,
+  hwp5ChartLiteralScatterStyle,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
 
 const fail = (name) => {
@@ -34,7 +36,8 @@ async function renderPreview(
   scope,
   payloadScope,
   expectedKind,
-  horizontalBar = false,
+  horizontalBar,
+  scatterStyle,
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
     fail('InvalidChartCreatePreview');
@@ -56,7 +59,10 @@ async function renderPreview(
   const data = validateChartDisplayData(preview.data);
   if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind)
     fail('UnsupportedChartCreatePreviewKind');
-  if (expectedKind === 'scatterChart' && data.plot_settings[0].scatter_style?.value !== 'marker')
+  if (
+    expectedKind === 'scatterChart' &&
+    data.plot_settings[0].scatter_style?.value !== scatterStyle
+  )
     fail('UnsupportedChartCreatePreviewKind');
   if (expectedKind === 'bubbleChart') {
     const settings = data.plot_settings[0];
@@ -192,6 +198,7 @@ export function renderHwp5ChartCreatePreview(
     'hwp5-chart-create-preview-payload',
     hwp5ChartCreateKind(profile),
     profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
+    hwp5ChartCreateScatterStyle(profile),
   );
 }
 export function renderHwp5ChartLiteralEditPreview(
@@ -212,5 +219,6 @@ export function renderHwp5ChartLiteralEditPreview(
     'hwp5-chart-literal-edit-preview-payload',
     hwp5ChartLiteralKind(profile),
     profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
+    hwp5ChartLiteralScatterStyle(profile),
   );
 }

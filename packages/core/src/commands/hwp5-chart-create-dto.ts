@@ -7,6 +7,10 @@ export type Hwp5ChartCreateProfile =
   | 'spec24-registered-png-presentation-doughnut-v1'
   | 'spec24-registered-png-presentation-area-v1'
   | 'spec24-registered-png-presentation-scatter-v1'
+  | 'spec24-registered-png-presentation-scatter-line-v1'
+  | 'spec24-registered-png-presentation-scatter-line-marker-v1'
+  | 'spec24-registered-png-presentation-scatter-smooth-v1'
+  | 'spec24-registered-png-presentation-scatter-smooth-marker-v1'
   | 'spec24-registered-png-presentation-bubble-v1'
   | 'spec24-registered-png-presentation-stock-hlc-v1'
   | 'spec24-registered-png-presentation-stock-ohlc-v1';

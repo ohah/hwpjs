@@ -6,6 +6,10 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_standard_doughnut_literals_v1'
   | 'spec24_standard_area_literals_v1'
   | 'spec24_marker_scatter_literals_v1'
+  | 'spec24_line_scatter_literals_v1'
+  | 'spec24_line_marker_scatter_literals_v1'
+  | 'spec24_smooth_scatter_literals_v1'
+  | 'spec24_smooth_marker_scatter_literals_v1'
   | 'spec24_standard_bubble_literals_v1'
   | 'spec24_stock_hlc_literals_v1'
   | 'spec24_stock_ohlc_literals_v1';
@@ -22,6 +26,13 @@ export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE: 'spec24_stock_ohlc_literals_
 export function hwp5StockLiteralRoles(
   profile: unknown,
 ): readonly ('open' | 'high' | 'low' | 'close')[] | null;
+export const HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE: 'spec24_line_scatter_literals_v1';
+export const HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE: 'spec24_line_marker_scatter_literals_v1';
+export const HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE: 'spec24_smooth_scatter_literals_v1';
+export const HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE: 'spec24_smooth_marker_scatter_literals_v1';
+
+type Hwp5ScatterStyle = 'marker' | 'line' | 'lineMarker' | 'smooth' | 'smoothMarker';
+export function hwp5ChartLiteralScatterStyle(profile: unknown): Hwp5ScatterStyle | null;
 export function isHwp5CoordinateLiteralProfile(profile: unknown): boolean;
 export function isHwp5CircularLiteralProfile(profile: unknown): boolean;
 export function hwp5ChartLiteralKind(

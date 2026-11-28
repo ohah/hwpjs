@@ -18,6 +18,27 @@ export const HWP5_STOCK_HLC_CHART_CREATE_PROFILE =
 export const HWP5_STOCK_OHLC_CHART_CREATE_PROFILE =
   'spec24-registered-png-presentation-stock-ohlc-v1';
 
+export const HWP5_SCATTER_LINE_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-scatter-line-v1';
+export const HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-scatter-line-marker-v1';
+export const HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-scatter-smooth-v1';
+export const HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-scatter-smooth-marker-v1';
+
+const scatterStyles = new Map([
+  [HWP5_SCATTER_CHART_CREATE_PROFILE, 'marker'],
+  [HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, 'line'],
+  [HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, 'lineMarker'],
+  [HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, 'smooth'],
+  [HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, 'smoothMarker'],
+]);
+
+export function hwp5ChartCreateScatterStyle(profile) {
+  return scatterStyles.get(profile) ?? null;
+}
+
 export function isHwp5ChartCreateProfileVersion(version) {
   return (
     version === 1 ||
@@ -28,11 +49,13 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 6 ||
     version === 7 ||
     version === 8 ||
-    version === 9
+    version === 9 ||
+    version === 10
   );
 }
 
 export function hwp5ChartCreateKind(profile) {
+  if (hwp5ChartCreateScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
     case HWP5_CHART_CREATE_PROFILE:
     case HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE:
@@ -45,8 +68,6 @@ export function hwp5ChartCreateKind(profile) {
       return 'doughnutChart';
     case HWP5_AREA_CHART_CREATE_PROFILE:
       return 'areaChart';
-    case HWP5_SCATTER_CHART_CREATE_PROFILE:
-      return 'scatterChart';
     case HWP5_BUBBLE_CHART_CREATE_PROFILE:
       return 'bubbleChart';
     case HWP5_STOCK_HLC_CHART_CREATE_PROFILE:
@@ -63,7 +84,8 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
-  if (profile === HWP5_SCATTER_CHART_CREATE_PROFILE) return version >= 7;
+  if (kind === 'scatterChart')
+    return version >= (profile === HWP5_SCATTER_CHART_CREATE_PROFILE ? 7 : 10);
   if (profile === HWP5_AREA_CHART_CREATE_PROFILE) return version >= 6;
   if (profile === HWP5_DOUGHNUT_CHART_CREATE_PROFILE) return version >= 5;
   if (profile === HWP5_PIE_CHART_CREATE_PROFILE) return version >= 4;

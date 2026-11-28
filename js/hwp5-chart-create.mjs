@@ -8,7 +8,7 @@ import { renderHwp5ChartCreatePreview } from '../web/preview/hwp5-chart-create-p
 import {
   hwp5ChartCreateKind,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
-  HWP5_SCATTER_CHART_CREATE_PROFILE,
+  hwp5ChartCreateScatterStyle,
   HWP5_BUBBLE_CHART_CREATE_PROFILE,
   HWP5_STOCK_HLC_CHART_CREATE_PROFILE,
   HWP5_STOCK_OHLC_CHART_CREATE_PROFILE,
@@ -18,10 +18,6 @@ import {
 
 export { HWP5_CHART_CREATE_PROFILE } from './hwp5-chart-create-profiles.mjs';
 const structuredChartProfiles = Object.freeze({
-  [HWP5_SCATTER_CHART_CREATE_PROFILE]: Object.freeze({
-    kind: 'scatterChart',
-    scatter_style: 'marker',
-  }),
   [HWP5_BUBBLE_CHART_CREATE_PROFILE]: Object.freeze({ kind: 'bubbleChart' }),
   [HWP5_STOCK_HLC_CHART_CREATE_PROFILE]: Object.freeze({
     kind: 'stockChart',
@@ -32,6 +28,10 @@ const structuredChartProfiles = Object.freeze({
     stock_layout: 'openHighLowClose',
   }),
 });
+function structuredChartProfile(profile) {
+  const scatter_style = hwp5ChartCreateScatterStyle(profile);
+  return scatter_style ? { kind: 'scatterChart', scatter_style } : structuredChartProfiles[profile];
+}
 const encoder = new TextEncoder();
 const integer = (value, min, max) => {
   if (!Number.isSafeInteger(value) || Object.is(value, -0) || value < min || value > max)
@@ -48,7 +48,7 @@ export function checkedHwp5ChartCreateOptions(input) {
     'preview',
   ]);
   const kind = hwp5ChartCreateKind(p.profile);
-  const chart = structuredChartProfiles[p.profile];
+  const chart = structuredChartProfile(p.profile);
   const xyChart = kind === 'scatterChart' || kind === 'bubbleChart';
   const circular = kind === 'pieChart' || kind === 'doughnutChart';
   const standard = kind === 'lineChart' || kind === 'areaChart';
@@ -159,7 +159,7 @@ export function createHwp5ChartCreateApi({
       throw Error('UnsupportedChartCreateProfile');
     const expected = copyCurrentText(reference).slice();
     if (expected.length > 1024 * 1024) throw Error('ChartCreateExpectedTextLimit');
-    const chart = structuredChartProfiles[options.profile];
+    const chart = structuredChartProfile(options.profile);
     const data = chartCreateWireData(chart ? { ...options, chart } : options);
     const request = bytesFor({ start: unit, profile: options.profile, data }, 4 * 1024 * 1024);
     const wire = memory.withBytes(referenceBytes, (refPtr, refSize) =>
