@@ -7,8 +7,17 @@ export const HWP5_PIE_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation
 
 export const HWP5_DOUGHNUT_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-doughnut-v1';
 
+export const HWP5_AREA_CHART_CREATE_PROFILE = 'spec24-registered-png-presentation-area-v1';
+
 export function isHwp5ChartCreateProfileVersion(version) {
-  return version === 1 || version === 2 || version === 3 || version === 4 || version === 5;
+  return (
+    version === 1 ||
+    version === 2 ||
+    version === 3 ||
+    version === 4 ||
+    version === 5 ||
+    version === 6
+  );
 }
 
 export function hwp5ChartCreateKind(profile) {
@@ -22,6 +31,8 @@ export function hwp5ChartCreateKind(profile) {
       return 'pieChart';
     case HWP5_DOUGHNUT_CHART_CREATE_PROFILE:
       return 'doughnutChart';
+    case HWP5_AREA_CHART_CREATE_PROFILE:
+      return 'areaChart';
     default:
       throw Error('UnsupportedChartCreateProfile');
   }
@@ -31,7 +42,8 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   hwp5ChartCreateKind(profile);
   if (!isHwp5ChartCreateProfileVersion(version)) return false;
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
-  if (profile === HWP5_DOUGHNUT_CHART_CREATE_PROFILE) return version === 5;
+  if (profile === HWP5_AREA_CHART_CREATE_PROFILE) return version === 6;
+  if (profile === HWP5_DOUGHNUT_CHART_CREATE_PROFILE) return version >= 5;
   if (profile === HWP5_PIE_CHART_CREATE_PROFILE) return version >= 4;
   if (profile === HWP5_LINE_CHART_CREATE_PROFILE) return version !== 1;
   return true;

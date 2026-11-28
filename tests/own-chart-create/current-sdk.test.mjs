@@ -8,6 +8,7 @@ import {
 } from '../../packages/core/src/commands/inline-object-insert.ts';
 import {
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
+  HWP5_AREA_CHART_CREATE_PROFILE,
   HWP5_PIE_CHART_CREATE_PROFILE,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 import { surfaceOperation } from '../../packages/core/src/commands/surface-protocol.ts';
@@ -206,7 +207,7 @@ test('version two admits the exact line profile in both readonly preview and mut
   const message = inlineObjectInsertMessage(f.payload, f.state, 'chart');
   assert.equal(message.request.profile, f.payload.options.profile);
   assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, message.request);
-  f.state.content.hwp5ChartCreateProfileVersion = 6;
+  f.state.content.hwp5ChartCreateProfileVersion = 7;
   assert.throws(
     () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
     /ChartCreateProfileUnavailable/,
@@ -227,6 +228,27 @@ test('capability five admits doughnut preview and mutation while retaining pie',
   );
   f.state.content.hwp5ChartCreateProfileVersion = 5;
   for (const profile of [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE]) {
+    f.payload.options.profile = profile;
+    const mutation = inlineObjectInsertMessage(f.payload, f.state, 'chart');
+    assert.equal(mutation.request.profile, profile);
+    assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, mutation.request);
+  }
+});
+
+test('capability six admits area in both Core requests and keeps earlier chart profiles', () => {
+  const f = fixture();
+  f.payload.options.profile = HWP5_AREA_CHART_CREATE_PROFILE;
+  f.state.content.hwp5ChartCreateProfileVersion = 5;
+  assert.throws(
+    () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
+    /ChartCreateProfileUnavailable/,
+  );
+  f.state.content.hwp5ChartCreateProfileVersion = 6;
+  for (const profile of [
+    HWP5_AREA_CHART_CREATE_PROFILE,
+    HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
+    HWP5_PIE_CHART_CREATE_PROFILE,
+  ]) {
     f.payload.options.profile = profile;
     const mutation = inlineObjectInsertMessage(f.payload, f.state, 'chart');
     assert.equal(mutation.request.profile, profile);

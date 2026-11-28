@@ -56,6 +56,15 @@ async function renderPreview(
   const data = validateChartDisplayData(preview.data);
   if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind)
     fail('UnsupportedChartCreatePreviewKind');
+  if (expectedKind === 'areaChart') {
+    const settings = data.plot_settings[0];
+    if (
+      settings.grouping?.value !== 'standard' ||
+      settings.spatial !== null ||
+      data.view_3d !== null
+    )
+      fail('UnsupportedChartCreatePreviewKind');
+  }
   if (horizontalBar) {
     const settings = data.plot_settings[0];
     if (settings?.direction?.value !== 'bar' || settings.grouping?.value !== 'clustered')

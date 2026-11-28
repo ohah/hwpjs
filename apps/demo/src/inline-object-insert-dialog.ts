@@ -8,6 +8,7 @@ import {
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
   HWP5_PIE_CHART_CREATE_PROFILE,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
+  HWP5_AREA_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
   supportsHwp5ChartCreateProfile,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
@@ -51,6 +52,7 @@ export function createInlineObjectInsertDialog(
     [HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, '가로 묶은 막대 차트'],
     [HWP5_PIE_CHART_CREATE_PROFILE, '기본 원형 차트'],
     [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
+    [HWP5_AREA_CHART_CREATE_PROFILE, '기본 영역 차트'],
   ] as const;
   const availableHwp5Profiles = hwp5Profiles.filter(([profile]) =>
     supportsHwp5ChartCreateProfile(callbacks.chartCreateProfileVersion, profile),
@@ -150,7 +152,7 @@ export function createInlineObjectInsertDialog(
       () => {
         if (!busy && !unavailable) status.textContent = '';
       },
-      { strictCircularInput: hwp5Chart },
+      { hwp5: hwp5Chart },
     );
   } else {
     field(
@@ -164,10 +166,11 @@ export function createInlineObjectInsertDialog(
   }
   const selectedHwp5Profile = () =>
     availableHwp5Profiles.find(([profile]) => profile === profileChoice?.value)?.[0];
-  const hwp5CircularGridProfile = () => {
+  const hwp5GridProfile = () => {
     const profile = selectedHwp5Profile();
     if (!profile) return undefined;
     const kind = hwp5ChartCreateKind(profile);
+    if (kind === 'areaChart') return { kind, grouping: 'standard' } as const;
     if (kind === 'pieChart' || kind === 'doughnutChart') return { kind } as const;
     return undefined;
   };
@@ -271,7 +274,7 @@ export function createInlineObjectInsertDialog(
     const size = { width: dimension('width'), height: dimension('height') };
     let options: EquationInsertOptions | ChartCreateOptions | Hwp5ChartCreateOptions;
     if (chart) {
-      const profile = hwp5Chart ? hwp5CircularGridProfile() : chartTypes?.read();
+      const profile = hwp5Chart ? hwp5GridProfile() : chartTypes?.read();
       const data = grid!.collect();
       try {
         options = checkedChartCreateOptions({
@@ -327,7 +330,11 @@ export function createInlineObjectInsertDialog(
     return options!;
   }
   const showError = (error: unknown) => {
-    status.textContent = (error as Error).message;
+    const message = (error as Error).message;
+    status.textContent =
+      message === 'InvalidChartAreaCategoryCount'
+        ? '영역 차트에는 범주가 두 개 이상 필요합니다.'
+        : message;
   };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -376,7 +383,7 @@ export function createInlineObjectInsertDialog(
     actions.append(previewButton);
   }
   profileChoice?.addEventListener('change', () => {
-    grid?.setProfile(hwp5CircularGridProfile());
+    grid?.setProfile(hwp5GridProfile());
     clearPreview();
     callbacks.onDraftChange?.();
     updateEnabled();

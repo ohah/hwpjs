@@ -5,6 +5,7 @@ import { createInlineObjectInsertDialog } from '../src/inline-object-insert-dial
 import {
   HWP5_PIE_CHART_CREATE_PROFILE as pie,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnut,
+  HWP5_AREA_CHART_CREATE_PROFILE as area,
   HWP5_CHART_CREATE_PROFILE as bar,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE as horizontal,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
@@ -170,5 +171,31 @@ test('H5 doughnut picker appears at capability five with one series and strict c
   assert.equal(f.outputs[0].profile, doughnut);
   assert.equal(f.outputs[0].series.length, 1);
   assert(!Object.hasOwn(f.outputs[0], 'chart'));
+  f.view.destroy();
+});
+
+test('H5 standard area picker requires capability six and supports two signed series', () => {
+  const old = dialog(5);
+  assert(!old.nodes((node) => node.tagName === 'OPTION').some((node) => node.value === area));
+  old.view.destroy();
+
+  const f = dialog(6);
+  const choices = f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  assert(choices.includes(area) && choices.includes(doughnut) && choices.includes(pie));
+  f.select('HWP5 차트 생성 방식', area);
+  fire(f.button('계열 열 추가'), 'click');
+  f.fill();
+  f.edit('범주 1, 계열 2 값', '-3');
+  fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, area);
+  assert.equal(f.outputs[0].categories.length, 2);
+  assert.deepEqual(
+    f.outputs[0].series.map((row) => row.values),
+    [
+      [5, 5],
+      [-3, 5],
+    ],
+  );
   f.view.destroy();
 });

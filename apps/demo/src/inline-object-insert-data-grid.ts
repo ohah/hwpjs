@@ -23,7 +23,7 @@ interface Grid {
 export function createInlineObjectInsertDataGrid(
   host: HTMLElement,
   onEdit: () => void,
-  { strictCircularInput = false }: { strictCircularInput?: boolean } = {},
+  { hwp5 = false }: { hwp5?: boolean } = {},
 ) {
   const drafts = new Map<string, { host: HTMLElement; grid: Grid }>();
   let active: Grid,
@@ -37,7 +37,7 @@ export function createInlineObjectInsertDataGrid(
       draft = {
         host: container,
         grid: profile
-          ? createTypedGrid(container, onEdit, profile, strictCircularInput)
+          ? createTypedGrid(container, onEdit, profile, hwp5)
           : createLegacyGrid(container, onEdit),
       };
       drafts.set(key, draft);
@@ -264,7 +264,7 @@ function createTypedGrid(
   host: HTMLElement,
   onEdit: () => void,
   profile: ChartCreateProfile,
-  strictCircularInput: boolean,
+  hwp5: boolean,
 ): Grid {
   const doc = host.ownerDocument;
   const kind = profile.kind;
@@ -272,7 +272,7 @@ function createTypedGrid(
     bubble = kind === 'bubbleChart';
   const stock = profile.kind === 'stockChart';
   const surface = kind === 'surfaceChart' || kind === 'surface3DChart';
-  const hwp5Circular = strictCircularInput && (kind === 'pieChart' || kind === 'doughnutChart');
+  const hwp5Circular = hwp5 && (kind === 'pieChart' || kind === 'doughnutChart');
   const single =
     hwp5Circular || kind === 'pieChart' || kind === 'pie3DChart' || kind === 'ofPieChart';
   const roles: readonly ChartStockRole[] = stock
@@ -359,7 +359,7 @@ function createTypedGrid(
     });
     return node;
   }
-  const minRows = surface ? 2 : 1,
+  const minRows = surface || (hwp5 && kind === 'areaChart') ? 2 : 1,
     minColumns = stock ? roles.length : surface ? 2 : 1;
   const maxColumns = stock ? roles.length : single ? 1 : 64;
   const factor = bubble ? 3 : 2;

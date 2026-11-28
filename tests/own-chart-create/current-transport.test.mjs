@@ -13,6 +13,7 @@ import {
   HWP5_LINE_CHART_CREATE_PROFILE as lineProfile,
   HWP5_PIE_CHART_CREATE_PROFILE as pieProfile,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnutProfile,
+  HWP5_AREA_CHART_CREATE_PROFILE as areaProfile,
 } from '../../js/hwp5-chart-create-profiles.mjs';
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
@@ -34,6 +35,8 @@ function harness({
   authoringProfile = profile,
   previewKind = 'barChart',
   direction = 'col',
+  grouping = previewKind === 'barChart' ? 'clustered' : 'standard',
+  series = options().series,
 } = {}) {
   let next = 64,
     closed = false,
@@ -67,14 +70,17 @@ function harness({
   };
   const parse = (ptr) => JSON.parse(decoder.decode(allocated.get(ptr)));
   const currentRef = { epoch, kind: 'original', section: 0, id: '0', row: 0, column: 0 };
-  const display = model(previewKind, [[10, 20, 30]]);
+  const display = model(
+    previewKind,
+    series.map((row) => row.values),
+  );
   delete display.host;
   delete display.pair;
   if (previewKind === 'barChart')
     display.plot_settings[0].direction = { node: 4, value: direction };
   display.plot_settings[0].grouping = {
     node: 5,
-    value: previewKind === 'barChart' ? 'clustered' : 'standard',
+    value: grouping,
   };
   if (previewKind === 'doughnutChart') {
     Object.assign(
@@ -132,7 +138,10 @@ function harness({
       const request = parse(p);
       assert.equal(request.profile, authoringProfile);
       assert.deepEqual(request.expected_text_utf16le, [13, 0]);
-      assert.deepEqual(request.data.series[0].values, ['10', '20', '30']);
+      assert.deepEqual(
+        request.data.series,
+        series.map(({ name, values }) => ({ name, values: values.map(String) })),
+      );
       assert.deepEqual(request.source_xml_sha256, Array(32).fill(7));
       assert.deepEqual(allocated.get(ip), png);
       cleanupOnce = true;
@@ -174,7 +183,7 @@ function harness({
     api,
     wasm,
     reference,
-    request: () => ({ reference, start: 0, ...options(), profile: authoringProfile }),
+    request: () => ({ reference, start: 0, ...options(), profile: authoringProfile, series }),
     renderer,
     record,
     display,
@@ -223,7 +232,7 @@ test('older ABI, wrong arity and wrong profile never advertise or execute creati
       h.wasm.hwp5_edit_create_chart_current = () => 1;
     },
     (h) => {
-      h.wasm.hwp5_edit_chart_create_profile_version = () => 6;
+      h.wasm.hwp5_edit_chart_create_profile_version = () => 7;
     },
   ]) {
     const h = harness();
@@ -416,7 +425,7 @@ test('new horizontal profile paints and commits only the matching native chart',
     [1, 'bar', /UnsupportedChartCreateProfile/],
     [2, 'bar', /UnsupportedChartCreateProfile/],
     [3, 'col', /UnsupportedChartCreatePreviewDirection/],
-    [6, 'bar', /InlineObjectInsertionUnavailable/],
+    [7, 'bar', /InlineObjectInsertionUnavailable/],
   ]) {
     const wrong = harness({ version, authoringProfile: horizontalProfile, direction });
     await assert.rejects(wrong.api.createChart(wrong.request(), wrong.renderer), reason);
@@ -513,4 +522,46 @@ test('HWP5 doughnut accepts one series and uses the pie amount admission', () =>
     });
   }
   assert.throws(() => checkedHwp5ChartCreateOptions({ ...input, holeSize: 50 }));
+});
+
+test('capability six creates standard 2D area through the shared painter with multiple series', async () => {
+  const config = {
+    authoringProfile: areaProfile,
+    previewKind: 'areaChart',
+    series: [...options().series, { name: 'Second', values: [-3, -2, -1] }],
+  };
+  for (const [version, grouping, error] of [
+    [5, 'standard', /UnsupportedChartCreateProfile/],
+    [6, 'stacked', /UnsupportedChartCreatePreviewKind/],
+  ]) {
+    const refused = harness({ ...config, version, grouping });
+    await assert.rejects(refused.api.createChart(refused.request(), refused.renderer), error);
+    assert.equal(refused.canvases(), 0);
+    assert.equal(refused.calls(), 0);
+  }
+  const h = harness({ ...config, version: 6 });
+  assert.equal((await h.api.createChart(h.request(), h.renderer)).application, 'applied');
+  assert.equal(h.canvases(), 1);
+  assert.equal(h.calls(), 1);
+  assert.equal(h.allocated.size, 0);
+  assert.equal(h.record.calls.filter(([name]) => name === 'fill').length, 4);
+});
+
+test('HWP5 area requires at least two categories and accepts signed series amounts', () => {
+  const input = {
+    ...options(),
+    profile: areaProfile,
+    categories: ['A', 'B'],
+    series: [{ name: 'Signed', values: [-3, 5] }],
+  };
+  assert.deepEqual(checkedHwp5ChartCreateOptions(input), input);
+  assert.throws(
+    () =>
+      checkedHwp5ChartCreateOptions({
+        ...input,
+        categories: ['A'],
+        series: [{ name: 'Signed', values: [-3] }],
+      }),
+    /InvalidChartAreaCategoryCount/,
+  );
 });

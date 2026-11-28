@@ -30,12 +30,13 @@ export function checkedHwp5ChartCreateOptions(input) {
   ]);
   const kind = hwp5ChartCreateKind(p.profile);
   const circular = kind === 'pieChart' || kind === 'doughnutChart';
+  const standard = kind === 'lineChart' || kind === 'areaChart';
   const values = checkedChartCreateOptions({
     width: p.width,
     height: p.height,
     categories: p.categories,
     series: p.series,
-    ...(kind === 'lineChart' ? { chart: { kind, grouping: 'standard' } } : {}),
+    ...(standard ? { chart: { kind, grouping: 'standard' } } : {}),
     ...(circular ? { chart: { kind } } : {}),
     ...(p.profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE
       ? { chart: { kind, bar_direction: 'bar', grouping: 'clustered' } }
@@ -47,6 +48,8 @@ export function checkedHwp5ChartCreateOptions(input) {
   }
   if (kind === 'lineChart' && values.categories.length < 2)
     throw Error('InvalidChartLineCategoryCount');
+  if (kind === 'areaChart' && values.categories.length < 2)
+    throw Error('InvalidChartAreaCategoryCount');
   const preview = inlineInsertRecord(p.preview, ['width', 'height']);
   const width = integer(preview.width, 64, 2048),
     height = integer(preview.height, 64, 2048);
