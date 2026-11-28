@@ -152,15 +152,19 @@ test(
   },
 );
 
-const sectionWasm = process.env.HWPJS_TEST_HWP5_NOTE_SECTION_WASM;
-test(
-  'Core edits independently restarted notes in the second HWP5 section',
-  { skip: !sectionWasm },
-  async () => {
+for (const [section, wasmPath, name] of [
+  [1, process.env.HWPJS_TEST_HWP5_NOTE_SECTION_WASM, 'second section with independent numbering'],
+  [
+    0,
+    process.env.HWPJS_TEST_HWP5_NOTE_DOCUMENT_START_WASM,
+    'first section before a numbering restart',
+  ],
+] as const) {
+  test('Core edits HWP5 notes in the ' + name, { skip: !wasmPath }, async () => {
     const source = await readFile(
       'legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp',
     );
-    const module = await WebAssembly.compile(await readFile(sectionWasm!));
+    const module = await WebAssembly.compile(await readFile(wasmPath!));
     const cfb = await createCfbReader(module);
     const editor = createEditor({
       runtimeFactory: createReaderRuntimeFactory({ wasmModule: module }),
@@ -193,18 +197,22 @@ test(
         position += length;
       }
       assert.equal(policies, 2);
-      first.content = deflateRawSync(blob);
-      original.nodes.push({ name: 'Section1', parent: body, content: first.content });
+      const restarted = deflateRawSync(blob);
+      if (section === 1) first.content = restarted;
+      original.nodes.push({ name: 'Section1', parent: body, content: restarted });
+      const untouchedName = 'Section' + (1 - section);
+      const untouched = original.nodes.find((item) => item.name === untouchedName);
+      assert.ok(untouched);
       const bytes = cfb.write(original);
 
       await editor.load(bytes, { format: 'hwp5', editable: true });
       const loaded = editor.getEditorState();
       const note = (loaded.content as any).hwp5Notes.find(
-        (item: any) => item.section === 1 && item.kind === 'endnote',
+        (item: any) => item.section === section && item.kind === 'endnote',
       );
       assert.ok(note);
       const caret = createParagraphSelection(loaded, {
-        section: 1,
+        section,
         paragraph: note.hostParagraph,
         startUnit: note.anchorUnit,
       });
@@ -215,20 +223,20 @@ test(
       const result = await editor.dispatchCommand(INSERT_ENDNOTE_COMMAND, {
         target,
         selectionVersion: before.stateVersion,
-        options: { body: '둘째 구역 😀', resources: { paragraph: 0, character: 0, style: 0 } },
+        options: { body: '새 미주 😀', resources: { paragraph: 0, character: 0, style: 0 } },
       });
       assert.equal(result.status, 'committed-with-snapshot', result.error);
       const save = async () => (await editor.save({ allowStaleLayout: true })).bytes;
       const verify = async (data: Uint8Array, numbers: number[]) => {
         cfb.parse(data, { strict: true });
         const raw = cfb.document();
-        const section0 = raw.nodes.find((item) => item.name === 'Section0');
-        assert.deepEqual(Buffer.from(section0?.content ?? []), Buffer.from(first.content));
+        const other = raw.nodes.find((item) => item.name === untouchedName);
+        assert.deepEqual(Buffer.from(other?.content ?? []), Buffer.from(untouched.content));
         const sdk = await createExperimentalHwp5Editor(module, data);
         try {
           assert.deepEqual(
             sdk
-              .noteSources(1)
+              .noteSources(section)
               .filter((item) => item.kind === 'endnote')
               .map((item) => item.number),
             numbers,
@@ -241,10 +249,10 @@ test(
 
       const inserted = editor.getEditorState();
       const second = (inserted.content as any).hwp5Notes.find(
-        (item: any) => item.section === 1 && item.kind === 'endnote',
+        (item: any) => item.section === section && item.kind === 'endnote',
       );
       const removal = createParagraphSelection(inserted, {
-        section: 1,
+        section,
         paragraph: second.hostParagraph,
         startUnit: second.anchorUnit,
       });
@@ -259,5 +267,5 @@ test(
       await editor.dispose();
       cfb.close();
     }
-  },
-);
+  });
+}
