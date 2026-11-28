@@ -38,7 +38,7 @@ function harness({
   previewKind = 'barChart',
   direction = 'col',
   grouping = ['barChart', 'bar3DChart'].includes(previewKind) ? 'clustered' : 'standard',
-  cameraRotation = 15,
+  cameraRotation = previewKind === 'pie3DChart' ? 30 : 15,
   series = options().series,
   scatterStyle = 'marker',
 } = {}) {
@@ -120,13 +120,21 @@ function harness({
     );
     proposed(display);
   }
-  if (previewKind === 'pieChart' || previewKind === 'doughnutChart') {
+  if (['pieChart', 'pie3DChart', 'doughnutChart'].includes(previewKind)) {
     display.axes = [];
     display.axis_links = [];
     display.plot_settings[0].axis_references = [];
     display.plot_settings[0].grouping = null;
     display.plot_settings[0].vary_colors = { node: 4, value: true };
-    display.plot_settings[0].first_slice_angle = { node: 5, value: 0 };
+    display.plot_settings[0].first_slice_angle =
+      previewKind === 'pie3DChart' ? null : { node: 5, value: 0 };
+    if (previewKind === 'pie3DChart') {
+      camera(display);
+      display.view_3d.rotation_x.value = cameraRotation;
+      display.view_3d.rotation_y.value = 0;
+      display.view_3d.right_angle_axes.value = false;
+      display.view_3d.perspective = { node: 956, value: 30 };
+    }
   }
   const categories = scatter || bubble ? [] : options().categories;
   const wireData = {
@@ -806,4 +814,26 @@ test('3D column and bar profiles bind exact direction and camera before drawing'
     );
     assert(good.record.calls.some(([name]) => name === 'fill'));
   }
+});
+
+test('3D pie requires an exact axis-free preview and canonical camera before raster', async () => {
+  const options = {
+    authoringProfile: 'spec24-registered-png-presentation-pie-3d-v1',
+    previewKind: 'pie3DChart',
+    version: 13,
+  };
+  for (const [patch, error] of [
+    [{ version: 12 }, /UnsupportedChartCreateProfile/],
+    [{ cameraRotation: 20 }, /UnsupportedChartCreatePreviewKind/],
+    [{ series: [{ name: 'S', values: [0, 0, 0] }] }, /EmptyPieMagnitude/],
+    [{ series: [{ name: 'S', values: [-1, 0, 4] }] }, /InvalidChartNumber/],
+  ]) {
+    const invalid = harness({ ...options, ...patch });
+    await assert.rejects(invalid.api.createChart(invalid.request(), invalid.renderer), error);
+    assert.equal(invalid.canvases(), 0);
+    assert.equal(invalid.calls(), 0);
+  }
+  const good = harness(options);
+  assert.equal((await good.api.createChart(good.request(), good.renderer)).application, 'applied');
+  assert(good.record.calls.some(([name]) => name === 'ellipse'));
 });
