@@ -8,6 +8,10 @@ pub fn prepare(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@im
 
 /// Shared actual eight-unit object token; admission stays with each command.
 pub fn prepareObject(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, control_id: u32) !model.Paragraph {
+    return prepareExtended(a, p, unit, ranges, char_count, limit, try @import("../body/object_anchor_write.zig").create(control_id));
+}
+
+pub fn prepareExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, marker: [16]u8) !model.Paragraph {
     const content = @import("plain_text_content.zig");
     const before = try content.editableTextBytes(a, p);
     defer a.free(before);
@@ -21,7 +25,6 @@ pub fn prepareObject(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges
     defer a.free(after);
     const at = @as(usize, unit) * 2;
     @memcpy(after[0..at], before[0..at]);
-    const marker = try @import("../body/object_anchor_write.zig").create(control_id);
     @memcpy(after[at..][0..16], &marker);
     @memcpy(after[at + 16 ..], before[at..]);
     var draft = try @import("../../model/clone.zig").paragraph(a, p);

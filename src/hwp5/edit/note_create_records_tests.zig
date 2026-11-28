@@ -67,3 +67,44 @@ test "HWP5 note fragment endnote numbering, invalid body, limits and allocation 
     opts.body = "한\n줄";
     try std.testing.expectError(error.InvalidNoteBody, records.create(a, modern, opts, 0, 4096));
 }
+
+test "HWP5 note fragment inserts into the actual section and preserves every unrelated record" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(bytes);
+    var source = try @import("../text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var document = try @import("../model_projection.zig").fromDecodedSections(a, modern, &.{raw});
+    defer document.deinit(a);
+    var before = try @import("source_tree.zig").parse(a, raw, modern, .{});
+    defer before.deinit(a);
+    const paragraph: usize = 0;
+    const unit: u32 = 20;
+    const owner = try document.sections[0].paragraphs[paragraph].originalNode();
+    const writer = @import("note_create_section.zig");
+    for ([_]@import("../body/note_control.zig").Kind{ .footnote, .endnote }) |kind| {
+        var opts = options();
+        opts.kind = kind;
+        opts.instance_id += 10;
+        opts.number = 3;
+        var result = try writer.write(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000);
+        defer result.deinit(a);
+        var after = try @import("source_tree.zig").parse(a, result.raw, modern, .{});
+        defer after.deinit(a);
+        try std.testing.expectEqual(@as(u32, 11), result.control_node);
+        try std.testing.expectEqual(before.nodes.len + records.record_count - 1, after.nodes.len);
+        try std.testing.expectEqual(@as(u32, 17), try result.map.get(12));
+        const shared = @import("../body/paragraph_children.zig");
+        const parts = try shared.collect(before, owner);
+        const new_parts = try shared.collect(after, try result.map.get(owner));
+        try std.testing.expectEqual(null, new_parts.line_node);
+        for (before.nodes, 0..) |node, index| {
+            if (index == owner or index == parts.text_node or index == parts.line_node or
+                (node.parent == owner and (node.record.framing.tag == 68 or node.record.framing.tag == 70))) continue;
+            const mapped = try result.map.get(@intCast(index));
+            try std.testing.expectEqualSlices(u8, node.record.framing.raw, after.nodes[mapped].record.framing.raw);
+        }
+    }
+    try std.testing.expectError(error.InvalidInlineCaret, writer.write(a, raw, modern, document.sections[0], paragraph, 0, options(), 128, 4_000_000));
+}

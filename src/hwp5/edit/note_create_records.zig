@@ -7,6 +7,8 @@ const Header = @import("../body/paragraph_header.zig").Header;
 const Version = @import("../version.zig").Version;
 const append = @import("../record_writer.zig").append;
 
+pub const record_count: u32 = 6;
+
 pub const Options = struct {
     kind: note.Kind,
     number: u16,

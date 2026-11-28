@@ -1,0 +1,33 @@
+//! Insert an already admitted note into one materialized top-level paragraph.
+const std = @import("std");
+const model = @import("../../model/document.zig");
+const Version = @import("../version.zig").Version;
+const records = @import("note_create_records.zig");
+const inline_section = @import("inline_create_section.zig");
+const note = @import("../body/note_control.zig");
+
+pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, paragraph: usize, unit: u32, options: records.Options, character_count: usize, limit: usize) !inline_section.Result {
+    var fragment = try records.create(a, version, options, 0, limit);
+    defer fragment.deinit();
+    var result = try inline_section.write(a, raw, version, current, paragraph, unit, .{
+        .anchor = fragment.anchor_bytes,
+        .records = fragment.records,
+        .record_count = records.record_count,
+    }, character_count, limit);
+    errdefer result.deinit(a);
+
+    var tree = try @import("source_tree.zig").parse(a, result.raw, version, .{});
+    defer tree.deinit(a);
+    var groups = try @import("../body/list_groups.zig").Groups.build(a, tree);
+    defer groups.deinit(a);
+    const node = tree.nodes[result.control_node].record.value.control_header;
+    const properties = (try note.Properties.parse(node.properties, .observed16)).observed orelse return error.InvalidCreatedNote;
+    if (note.kind(node.id) != options.kind or properties.number != options.number or properties.instance_id != options.instance_id)
+        return error.InvalidCreatedNote;
+    for (groups.items) |group| {
+        if (group.parent_node != result.control_node) continue;
+        if (group.paragraph_count != 1) return error.InvalidCreatedNote;
+        return result;
+    }
+    return error.InvalidCreatedNote;
+}
