@@ -33,6 +33,18 @@ const live = (current) => {
 const validSize = (n) => Number.isSafeInteger(n) && n >= 64 && n <= 2048;
 const signature = [137, 80, 78, 71, 13, 10, 26, 10];
 
+function validAuthoredRightAngleView(view) {
+  return (
+    view?.rotation_x?.value === 15 &&
+    view.rotation_y?.value === 20 &&
+    view.height_percent?.value === 100 &&
+    view.depth_percent?.value === 100 &&
+    view.right_angle_axes?.value === true &&
+    view.perspective === null &&
+    view.unparsed_children === false
+  );
+}
+
 /** Render authored Native preview values. Existing resource previewValue caches
  * and test fixture images are never accepted as inputs or used as a fallback.
  * This remains an approximate own preview, not a promise of source-style fidelity.
@@ -110,13 +122,7 @@ async function renderPreview(
             (series) => series.marker !== null || series.smooth !== null,
           )) ||
       settings.spatial?.gap_depth?.value !== 150 ||
-      view?.rotation_x?.value !== 15 ||
-      view.rotation_y?.value !== 20 ||
-      view.height_percent?.value !== 100 ||
-      view.depth_percent?.value !== 100 ||
-      view.right_angle_axes?.value !== true ||
-      view.perspective !== null ||
-      view.unparsed_children
+      !validAuthoredRightAngleView(view)
     )
       fail('UnsupportedChartCreatePreviewKind');
   }
@@ -129,15 +135,7 @@ async function renderPreview(
       settings.direction !== null ||
       settings.grouping !== null ||
       settings.spatial !== null ||
-      (expectedKind === 'surface3DChart'
-        ? view?.rotation_x?.value !== 15 ||
-          view.rotation_y?.value !== 20 ||
-          view.height_percent?.value !== 100 ||
-          view.depth_percent?.value !== 100 ||
-          view.right_angle_axes?.value !== true ||
-          view.perspective !== null ||
-          view.unparsed_children
-        : view !== null)
+      (expectedKind === 'surface3DChart' ? !validAuthoredRightAngleView(view) : view !== null)
     )
       fail('UnsupportedChartCreatePreviewKind');
   }
