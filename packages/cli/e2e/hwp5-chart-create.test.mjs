@@ -9,8 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
-const cli = fileURLToPath(new URL('../dist/cli.mjs', import.meta.url));
-const mcp = fileURLToPath(new URL('../dist/mcp.mjs', import.meta.url));
+const cli =
+  process.env.HWPJS_CHART_E2E_CLI ?? fileURLToPath(new URL('../dist/cli.mjs', import.meta.url));
+const mcp =
+  process.env.HWPJS_CHART_E2E_MCP ?? fileURLToPath(new URL('../dist/mcp.mjs', import.meta.url));
 const helpers = fileURLToPath(new URL('../../../tests/helpers', import.meta.url));
 const wasm = process.env.HWPJS_TEST_WASM;
 const expectedWasm = process.env.HWPJS_TEST_WASM_SHA256;
@@ -121,7 +123,7 @@ test('built CLI and MCP create an identical HWP5 chart with a Node-encoded PNG',
   assert.match(details.stdout, /hwp5_chart/u);
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [mcp, '--wasm', wasm],
+    args: [mcp, ...(mcp === cli ? ['mcp'] : []), '--wasm', wasm],
   });
   const client = new Client({ name: 'hwpjs-chart-e2e', version: '1' }, { capabilities: {} });
   try {

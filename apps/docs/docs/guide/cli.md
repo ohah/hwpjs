@@ -236,7 +236,7 @@ npx -y @ohah/hwpjs apply ./document.hwpx --patch ./changes.json \
 
 CLI에서는 작업을 배열로 넣어 `hwpjs apply INPUT --operations "$OPERATIONS" --expect-sha256 "$SOURCE_SHA" --output NEW.hwp --allow-stale-layout`로 실행합니다. MCP에는 같은 작업 배열과 `allowStaleLayout: true`를 전달합니다. 저장 후 `read --view structure`에서 얻은 개체 참조를 `hwpjs object INPUT --ref REFERENCE`로 확인할 수 있습니다.
 
-Node의 미리보기는 설치 시 제공되는 선택 의존성 `@napi-rs/canvas`를 사용합니다. 선택 의존성을 생략했거나 해당 플랫폼용 렌더러를 불러올 수 없으면 `Hwp5ChartCanvasBackendUnavailable`를 반환하고 출력 파일이 생기지 않습니다. 패키지 설치 없이 실행하는 Skill에서는 이 명령에 사용할 Canvas 렌더러가 별도로 필요합니다.
+Node는 설치된 선택 의존성 `@napi-rs/canvas`를 우선 사용합니다. 이를 생략한 설치나 독립 실행 Skill에서는 동봉된 CanvasKit WASM으로 미리보기를 그립니다. 동봉 글꼴은 한글·라틴 문자·숫자·차트 기호를 포함합니다. 글꼴 범위 밖 문자도 차트 데이터에는 보존됩니다. 렌더러 파일이 없거나 무결성 검사에 실패하면 새 파일은 생성되지 않습니다.
 
 ## 새 문서 생성
 

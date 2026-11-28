@@ -2,10 +2,13 @@
 import { createRequire } from "node:module";
 import process$1 from "node:process";
 import * as nodeFS from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, dirname, extname, join, parse, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomBytes } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+import { Buffer as Buffer$1 } from "node:buffer";
 import { spawn } from "node:child_process";
 // \0rolldown/runtime.js
 var __defProp$1 = Object.defineProperty;
@@ -3111,7 +3114,7 @@ function bucketFor(state, inst) {
 	return bucket;
 }
 let handoff;
-const open = [];
+const open$1 = [];
 const memo$2 = {
 	alloc(_inst, payload, empty) {
 		const bucket = handoff;
@@ -3122,7 +3125,7 @@ const memo$2 = {
 			issues: null
 		};
 		bucket.set(payload.value, entry);
-		open.push(entry);
+		open$1.push(entry);
 		return empty;
 	},
 	guard(inst) {
@@ -3188,10 +3191,10 @@ const memo$2 = {
 					return payload;
 				}
 				handoff = bucket;
-				const depth = open.length;
+				const depth = open$1.length;
 				const result = base(payload, ctx);
 				handoff = void 0;
-				const entry = open.length > depth ? open.pop() : void 0;
+				const entry = open$1.length > depth ? open$1.pop() : void 0;
 				if (result instanceof Promise) return result.then((r) => {
 					if (entry) entry.issues = r.issues.length ? cloneIssues(r.issues) : NO_ISSUES;
 					return r;
@@ -51030,6 +51033,131 @@ var render_exports = /* @__PURE__ */ __exportAll$1({
 var init_render = __esmMin((() => {
 	init_render$1();
 }));
+// src/hwp5-chart-canvaskit.ts
+/** Initialize once per host, then inject the synchronous factory into the existing painter. */
+async function createCanvasKitHwp5ChartCanvasProvider({ initialize, loadFont }) {
+	const fontBytes = await loadFont();
+	if (!fontBytes.byteLength) throw new Error("MissingChartCanvasKitAsset");
+	const kit = await initialize();
+	return { createCanvas(width, height) {
+		let canvas = kit.MakeCanvas(width, height);
+		if (!canvas) throw new Error("Hwp5ChartCanvasAllocationFailed");
+		try {
+			canvas.loadFont(fontBytes, { family: "sans-serif" });
+		} catch (error) {
+			canvas.dispose();
+			throw error;
+		}
+		function resize(value, original) {
+			if (value === 0) {
+				const released = canvas;
+				canvas = null;
+				released?.dispose();
+			} else if (!canvas || value !== original) throw new Error("UnsupportedChartCanvasKitResize");
+		}
+		return {
+			get width() {
+				return canvas ? width : 0;
+			},
+			set width(value) {
+				resize(value, width);
+			},
+			get height() {
+				return canvas ? height : 0;
+			},
+			set height(value) {
+				resize(value, height);
+			},
+			getContext: (kind) => canvas?.getContext(kind) ?? null,
+			async convertToBlob({ type }) {
+				if (!canvas) throw new Error("DisposedChartCanvasKitCanvas");
+				const url = canvas.toDataURL(type);
+				if (!url.startsWith(pngDataUrlPrefix)) throw new Error("InvalidChartCanvasKitDataUrl");
+				return new Blob([Buffer$1.from(url.slice(22), "base64")], { type });
+			}
+		};
+	} };
+}
+var pngDataUrlPrefix;
+var init_hwp5_chart_canvaskit = __esmMin((() => {
+	pngDataUrlPrefix = "data:image/png;base64,";
+}));
+// src/hwp5-chart-portable-pins.ts
+var PORTABLE_CHART_ASSETS;
+var init_hwp5_chart_portable_pins = __esmMin((() => {
+	PORTABLE_CHART_ASSETS = {
+		"chart-canvas.cjs": {
+			sha256: "443777592179808354031cf411d8d43cac9f6b98d1227123c5c22d401b0fbf7f",
+			bytes: 120877
+		},
+		"chart-canvas.wasm": {
+			sha256: "25ebed8e60158c5854f8dc807b936daca21354f8bfb6a2231266b0a93812f301",
+			bytes: 7317345
+		},
+		"chart-sans-kr.otf.gz": {
+			sha256: "64d6889565a508160b9ecee26239accbd782938045d296ceecb85da85845e114",
+			bytes: 967496,
+			expandedBytes: 1399960
+		},
+		"chart-canvas-NOTICES.txt": {
+			sha256: "d05f6d3760cf71c941898ebf835a41ad84350a1e1fd00f356bb2e42a0ad6b954",
+			bytes: 5981
+		}
+	};
+}));
+// src/hwp5-chart-portable-canvas.ts
+async function readAsset(name) {
+	const expected = PORTABLE_CHART_ASSETS[name];
+	let file;
+	try {
+		file = await open(assetUrl(name), constants.O_RDONLY | constants.O_NOFOLLOW);
+	} catch (cause) {
+		throw new Error("Hwp5ChartCanvasBackendUnavailable", { cause });
+	}
+	try {
+		const info = await file.stat();
+		if (!info.isFile() || info.size !== expected.bytes) throw new Error("Hwp5ChartCanvasAssetIntegrityMismatch");
+		const bytes = Buffer.alloc(expected.bytes);
+		let offset = 0;
+		while (offset < bytes.length) {
+			const chunk = await file.read(bytes, offset, bytes.length - offset, offset);
+			if (chunk.bytesRead === 0) throw new Error("Hwp5ChartCanvasAssetIntegrityMismatch");
+			offset += chunk.bytesRead;
+		}
+		if (createHash("sha256").update(bytes).digest("hex") !== expected.sha256) throw new Error("Hwp5ChartCanvasAssetIntegrityMismatch");
+		if (!("expandedBytes" in expected)) return bytes;
+		const expanded = gunzipSync(bytes, { maxOutputLength: expected.expandedBytes });
+		if (expanded.byteLength !== expected.expandedBytes) throw new Error("Hwp5ChartCanvasAssetIntegrityMismatch");
+		return expanded;
+	} finally {
+		await file.close();
+	}
+}
+async function loadPortableHwp5ChartCanvasProvider() {
+	const [, , fontBytes] = await Promise.all([
+		readAsset(moduleName),
+		readAsset("chart-canvas.wasm"),
+		readAsset("chart-sans-kr.otf.gz")
+	]);
+	const initialize = requireCanvas$1(fileURLToPath(assetUrl(moduleName)));
+	return createCanvasKitHwp5ChartCanvasProvider({
+		initialize: () => initialize({ locateFile(name) {
+			if (name !== "canvaskit.wasm") throw new Error("UnexpectedChartCanvasResource");
+			return fileURLToPath(assetUrl("chart-canvas.wasm"));
+		} }),
+		async loadFont() {
+			return fontBytes;
+		}
+	});
+}
+var moduleName, assetUrl, requireCanvas$1;
+var init_hwp5_chart_portable_canvas = __esmMin((() => {
+	init_hwp5_chart_canvaskit();
+	init_hwp5_chart_portable_pins();
+	moduleName = "chart-canvas.cjs";
+	assetUrl = (name) => new URL(name, import.meta.url);
+	requireCanvas$1 = createRequire(import.meta.url);
+}));
 // src/hwp5-chart-canvas.ts
 function loadNodeCanvas() {
 	if (createNodeCanvas) return createNodeCanvas;
@@ -51042,8 +51170,18 @@ function loadNodeCanvas() {
 		throw new Error("Hwp5ChartCanvasBackendUnavailable", { cause });
 	}
 }
-var requireCanvas, createNodeCanvas, nodeHwp5ChartCanvasProvider;
+async function loadHwp5ChartCanvasProvider() {
+	try {
+		loadNodeCanvas();
+		return nodeHwp5ChartCanvasProvider;
+	} catch {
+		portableProvider ??= loadPortableHwp5ChartCanvasProvider();
+		return portableProvider;
+	}
+}
+var requireCanvas, createNodeCanvas, nodeHwp5ChartCanvasProvider, portableProvider;
 var init_hwp5_chart_canvas = __esmMin((() => {
+	init_hwp5_chart_portable_canvas();
 	requireCanvas = createRequire(import.meta.url);
 	nodeHwp5ChartCanvasProvider = { createCanvas(width, height) {
 		const canvas = loadNodeCanvas()(width, height);
@@ -55198,9 +55336,9 @@ async function applyDocumentOperations(input = {}, dependencies = {}) {
 	if (typeof expectedSha256 !== "string" || !/^[a-f0-9]{64}$/u.test(expectedSha256)) throw new TypeError("InvalidExpectedSha256");
 	if (typeof allowStaleLayout !== "boolean") throw new TypeError("InvalidAllowStaleLayout");
 	const captured = validateDocumentOperations(operations);
-	const chartCanvasProvider = dependencies.hwp5ChartCanvasProvider;
-	if (captured.some((operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation))) {
-		if (typeof chartCanvasProvider?.createCanvas !== "function") throw new Error("Hwp5ChartCanvasProviderUnavailable");
+	const needsChartCanvas = captured.some((operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation));
+	if (needsChartCanvas) {
+		if (typeof dependencies.hwp5ChartCanvasProvider?.createCanvas !== "function" && typeof dependencies.loadHwp5ChartCanvasProvider !== "function") throw new Error("Hwp5ChartCanvasProviderUnavailable");
 		if (captured.some(hasCharacterExtensions)) throw new Error("Hwp5ChartCharacterExtensionMixUnavailable");
 	}
 	if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > 67108864) throw new RangeError("OperationInputLimitExceeded");
@@ -55214,6 +55352,7 @@ async function applyDocumentOperations(input = {}, dependencies = {}) {
 	let failed = false, failure, result;
 	try {
 		if (document.sourceSha256 !== expectedSha256) throw new Error("SourceSha256Mismatch");
+		const chartCanvasProvider = dependencies.hwp5ChartCanvasProvider ?? (needsChartCanvas && document.format === "hwp5" ? await dependencies.loadHwp5ChartCanvasProvider?.() : void 0);
 		prepareOperationSession(document, captured, chartCanvasProvider);
 		const forms = prepareFormOperations(document, captured);
 		const sourceSplits = await prepareSourceTableCellSplits(document, captured);
@@ -56778,7 +56917,7 @@ async function runExtendedCommand(options, { files, io, loadWasm, dependencies =
 			expectedSha256: source.sha256,
 			operations,
 			allowStaleLayout: options.allowStaleLayout
-		}, { hwp5ChartCanvasProvider: dependencies.hwp5ChartCanvasProvider ?? nodeHwp5ChartCanvasProvider });
+		}, dependencies.hwp5ChartCanvasProvider ? { hwp5ChartCanvasProvider: dependencies.hwp5ChartCanvasProvider } : { loadHwp5ChartCanvasProvider });
 		if (!record$3(result)) throw new Error("InvalidDocumentOperationResult");
 		const { sourceSha256, appliedOperations, changed, operationResults } = result;
 		if (sourceSha256 !== source.sha256 || appliedOperations !== operations.length || typeof changed !== "boolean" || !Array.isArray(operationResults)) throw new Error("InvalidDocumentOperationResult");

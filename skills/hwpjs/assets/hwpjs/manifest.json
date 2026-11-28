@@ -4,12 +4,12 @@
   "runtime": "node>=24.20.0",
   "files": {
     "cli.mjs": {
-      "sha256": "7ad8f630bf66e2c1e934c7edbd90789b02f0f0601482364929177ac465518b3d",
-      "bytes": 1369889
+      "sha256": "f4a95d74bc1eb9adac09bc46dca63190ed1dbfc97970898ed8666f33996d7728",
+      "bytes": 1374948
     },
     "mcp.mjs": {
-      "sha256": "ae15bec8406fec8acd0dd411a9eda5c648d540b4a9ef38a61dd51997949313d4",
-      "bytes": 2330844
+      "sha256": "e94026115d866b1f853d238e7d9d1478a305b44efad3b501d7b8c1510cbe74a8",
+      "bytes": 2335913
     },
     "hwpjs.wasm": {
       "sha256": "1cc8673115c6c85efb8918702d31396e81de0a0e923bc6b55c10bd5aa1e0fe9c",
@@ -22,7 +22,23 @@
     "THIRD_PARTY_NOTICES.md": {
       "sha256": "024b3016c3324a07900ea0a4f9b23641e39c40270c64f47cf8edabd513b2f138",
       "bytes": 32113
+    },
+    "chart-canvas.cjs": {
+      "sha256": "443777592179808354031cf411d8d43cac9f6b98d1227123c5c22d401b0fbf7f",
+      "bytes": 120877
+    },
+    "chart-canvas.wasm": {
+      "sha256": "25ebed8e60158c5854f8dc807b936daca21354f8bfb6a2231266b0a93812f301",
+      "bytes": 7317345
+    },
+    "chart-sans-kr.otf.gz": {
+      "sha256": "64d6889565a508160b9ecee26239accbd782938045d296ceecb85da85845e114",
+      "bytes": 967496
+    },
+    "chart-canvas-NOTICES.txt": {
+      "sha256": "d05f6d3760cf71c941898ebf835a41ad84350a1e1fd00f356bb2e42a0ad6b954",
+      "bytes": 5981
     }
   },
-  "sourceFingerprint": "305b9687ed8b58b7f62094b0ed9a1483199b062bb6c5ff85c8d291158e0adae7"
+  "sourceFingerprint": "e9b9870b70a0ee53bd27e91a86a5c053f5c28fa1647d7e01a206db468cc027f4"
 }

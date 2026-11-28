@@ -143,5 +143,6 @@ export interface Hwp5ChartCanvasProvider {
 
 export interface OperationDependencies {
   hwp5ChartCanvasProvider?: Hwp5ChartCanvasProvider;
+  loadHwp5ChartCanvasProvider?: () => Promise<Hwp5ChartCanvasProvider>;
   openDocument?: (input: DocumentOpenOptions) => Promise<OperationDocument>;
 }

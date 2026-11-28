@@ -1376,7 +1376,8 @@ jobs:
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import { readFile, readdir } from 'node:fs/promises';
-          const names = ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'cli.mjs', 'hwpjs.wasm', 'manifest.json', 'mcp.mjs'];
+          const { BASE_SKILL_ASSETS, CHART_CANVAS_ASSETS } = await import('./skills/hwpjs/scripts/hwpjs-asset-files.mjs');
+          const names = [...BASE_SKILL_ASSETS, ...CHART_CANVAS_ASSETS, 'manifest.json'];
           const shipped = 'skills/hwpjs/assets/hwpjs';
           const entries = await readdir(shipped, { withFileTypes: true });
           assert(entries.every((entry) => entry.isFile()), 'SkillAssetsMustBeRegularFiles');
@@ -1385,6 +1386,17 @@ jobs:
             assert((await readFile(`${shipped}/${name}`)).equals(await readFile(`zig-out/verification/ci-agent-skill/${name}`)), `SkillAssetOutOfDate:${name}`);
           }
           JS
+      - name: Test standalone Skill HWP5 chart creation without a native Canvas package
+        timeout-minutes: 2
+        run: |
+          skill="$(mktemp -d "$RUNNER_TEMP/hwpjs-portable-skill.XXXXXX")"
+          cp -R skills/hwpjs/. "$skill/"
+          entry="$skill/scripts/hwpjs.mjs"
+          node --input-type=module -e "import assert from 'node:assert/strict'; import { createRequire } from 'node:module'; assert.throws(() => createRequire(process.argv[1]).resolve('@napi-rs/canvas'), { code: 'MODULE_NOT_FOUND' });" "$entry"
+          HWPJS_TEST_WASM="$skill/assets/hwpjs/hwpjs.wasm" \
+          HWPJS_TEST_WASM_SHA256="$HWPJS_TEST_WASM_EXPECTED_SHA256" \
+          HWPJS_CHART_E2E_CLI="$entry" HWPJS_CHART_E2E_MCP="$entry" \
+            node --test --test-concurrency=1 packages/cli/e2e/hwp5-chart-create.test.mjs
       - name: Test public SDK picture editing and HWP5 vertical margins
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/image/public-image-insertion.test.mjs tests/image/public-hwp5-vertical-margins.test.mjs tests/image/public-picture-anchored-resize.test.mjs

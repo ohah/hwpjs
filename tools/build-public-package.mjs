@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 /** Build only the public umbrella; never writes internal package metadata/dist. */
 import assert from 'node:assert/strict';
+import { PORTABLE_CHART_ASSETS } from '../packages/cli/src/hwp5-chart-portable-pins.ts';
 import {
   isProductionSource,
   selectDeclarationInputs,
@@ -568,6 +569,15 @@ for (const rel of nativeFiles) {
   const target = join(dist, 'native/react-native', rel);
   await mkdir(dirname(target), { recursive: true });
   await copyFile(input, target);
+}
+for (const [name, expected] of Object.entries(PORTABLE_CHART_ASSETS)) {
+  const input = join(root, 'packages/cli/vendor/chart-canvas', name);
+  const value = await observe(input, 'portable-chart-canvas');
+  assert(
+    value.length === expected.bytes && sha(value) === expected.sha256,
+    'ChartCanvasAssetDrift',
+  );
+  await writeFile(join(dist, name), value);
 }
 const before = Object.fromEntries(
   [...observed].sort(([a], [b]) => a.localeCompare(b)).map(([path, info]) => [path, info.sha256]),

@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import type { Hwp5ChartCanvasProvider } from './types/native-document.ts';
+import { loadPortableHwp5ChartCanvasProvider } from './hwp5-chart-portable-canvas.ts';
 
 interface NodeCanvas {
   width: number;
@@ -23,7 +24,7 @@ function loadNodeCanvas() {
   }
 }
 
-export const nodeHwp5ChartCanvasProvider: Hwp5ChartCanvasProvider = {
+const nodeHwp5ChartCanvasProvider: Hwp5ChartCanvasProvider = {
   createCanvas(width, height) {
     const canvas = loadNodeCanvas()(width, height);
     return {
@@ -47,3 +48,14 @@ export const nodeHwp5ChartCanvasProvider: Hwp5ChartCanvasProvider = {
     };
   },
 };
+
+let portableProvider: Promise<Hwp5ChartCanvasProvider> | undefined;
+export async function loadHwp5ChartCanvasProvider(): Promise<Hwp5ChartCanvasProvider> {
+  try {
+    loadNodeCanvas();
+    return nodeHwp5ChartCanvasProvider;
+  } catch {
+    portableProvider ??= loadPortableHwp5ChartCanvasProvider();
+    return portableProvider;
+  }
+}

@@ -56,13 +56,14 @@ export async function applyDocumentOperations(
     throw new TypeError('InvalidExpectedSha256');
   if (typeof allowStaleLayout !== 'boolean') throw new TypeError('InvalidAllowStaleLayout');
   const captured = validateDocumentOperations(operations);
-  const chartCanvasProvider = dependencies.hwp5ChartCanvasProvider;
-  if (
-    captured.some(
-      (operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation),
+  const needsChartCanvas = captured.some(
+    (operation) => isInlineObjectOperation(operation) && isHwp5ChartOperation(operation),
+  );
+  if (needsChartCanvas) {
+    if (
+      typeof dependencies.hwp5ChartCanvasProvider?.createCanvas !== 'function' &&
+      typeof dependencies.loadHwp5ChartCanvasProvider !== 'function'
     )
-  ) {
-    if (typeof chartCanvasProvider?.createCanvas !== 'function')
       throw new Error('Hwp5ChartCanvasProviderUnavailable');
     // These prepared character operations only track synchronous formatting commits.
     if (captured.some(hasCharacterExtensions))
@@ -85,6 +86,11 @@ export async function applyDocumentOperations(
     result: DocumentOperationsResult | undefined;
   try {
     if (document.sourceSha256 !== expectedSha256) throw new Error('SourceSha256Mismatch');
+    const chartCanvasProvider =
+      dependencies.hwp5ChartCanvasProvider ??
+      (needsChartCanvas && document.format === 'hwp5'
+        ? await dependencies.loadHwp5ChartCanvasProvider?.()
+        : undefined);
     prepareOperationSession(document, captured, chartCanvasProvider);
     // Capture form provenance before the existing asynchronous split admission.
     const forms = prepareFormOperations(document, captured);

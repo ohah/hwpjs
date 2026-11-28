@@ -1,5 +1,5 @@
 import { MAX_DOCUMENT_BYTES } from './files.ts';
-import { nodeHwp5ChartCanvasProvider } from './hwp5-chart-canvas.ts';
+import { loadHwp5ChartCanvasProvider } from './hwp5-chart-canvas.ts';
 import type { InputSnapshot, OutputTarget } from './files.ts';
 import type { DocumentFormat, ExtendedCommandOptions } from './types/commands.ts';
 import type { ExtendedHostContext } from './types/host.ts';
@@ -275,10 +275,9 @@ export async function runExtendedCommand(
         operations,
         allowStaleLayout: options.allowStaleLayout,
       },
-      {
-        hwp5ChartCanvasProvider:
-          dependencies.hwp5ChartCanvasProvider ?? nodeHwp5ChartCanvasProvider,
-      },
+      dependencies.hwp5ChartCanvasProvider
+        ? { hwp5ChartCanvasProvider: dependencies.hwp5ChartCanvasProvider }
+        : { loadHwp5ChartCanvasProvider },
     );
     if (!record(result)) throw new Error('InvalidDocumentOperationResult');
     const { sourceSha256, appliedOperations, changed, operationResults } = result;

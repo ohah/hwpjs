@@ -7,7 +7,7 @@ export const BASE_SKILL_ASSETS = Object.freeze([
 ]);
 export const CHART_CANVAS_ASSETS = Object.freeze([
   'chart-canvas.cjs',
-  'chart-canvas.wasm.gz',
+  'chart-canvas.wasm',
   'chart-sans-kr.otf.gz',
   'chart-canvas-NOTICES.txt',
 ]);
