@@ -53,7 +53,7 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       for (const value of [undefined, null, 0, 1, '', 'true', {}, []])
         assert.equal(probe({ [key]: value }), false);
     }
-    for (const value of [0, 1, 2, 3, 4])
+    for (const value of [0, 1, 2, 3, 4, 5, 6])
       assert.equal(probe({ hwp5ChartCreateProfileVersion: value }), true);
     for (const value of [
       undefined,
@@ -62,13 +62,15 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       true,
       -0,
       -1,
-      5,
+      7,
       1.5,
       '0',
       '1',
       '2',
       '3',
       '4',
+      '5',
+      '6',
       {},
       [],
     ])
