@@ -6,6 +6,7 @@ const History = @import("../edit/history_v2.zig").History;
 const Request = @import("create_request.zig").Request;
 const profile = @import("create_profile.zig");
 const pie = profile.Profile.spec24_registered_png_presentation_pie_v1;
+const doughnut = profile.Profile.spec24_registered_png_presentation_doughnut_v1;
 const bar = profile.Profile.spec24_registered_png_presentation_v1;
 const png = @embedFile("test_fixtures/create-transport-bars-64.png");
 const data: @import("../../hwpx/chart_create_data.zig").Data = .{
@@ -36,8 +37,8 @@ const Fixture = struct {
         a.free(f.expected);
         a.free(f.input);
     }
-    fn request(f: Fixture) !Request {
-        const xml = try profile.create(a, data, pie);
+    fn request(f: Fixture, kind: profile.Profile) !Request {
+        const xml = try profile.create(a, data, kind);
         defer a.free(xml);
         return .{
             .target = .{ .section = 0, .binding = try f.session.historyTicket(), .anchor = .{ .host = .{ .original_node = (try f.session.paragraph(0, 0)).source_node.? }, .unit = 16 } },
@@ -45,7 +46,7 @@ const Fixture = struct {
             .box = .{ .width = 12000, .height = 12000 },
             .data = data,
             .rendered = .{ .source_xml_sha256 = digest(xml), .pixel_width = 64, .pixel_height = 64, .bytes = png },
-            .profile = pie,
+            .profile = kind,
         };
     }
 };
@@ -54,7 +55,7 @@ fn checkXML(xml: []const u8) !void {
     try std.testing.expectEqualStrings(@embedFile("test_fixtures/own-pie-standard.xml"), xml);
 }
 
-fn checkSaved(bytes: []const u8, expected_hash: [32]u8) !void {
+fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !void {
     const fresh = try edit.Session.open(a, bytes);
     defer fresh.close();
     const candidates = try fresh.hwp5ChartCandidatesWithLayout(a, .spec24);
@@ -64,7 +65,7 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8) !void {
     var display = try fresh.hwp5ChartDisplayWithLayout(a, row.section, row.owner.control_node, .spec24);
     defer display.deinit(a);
     try std.testing.expectEqual(@as(usize, 1), display.values.plots.plots.len);
-    try std.testing.expectEqual(@import("../../hwpx/chart_plot_kind.zig").Kind.pieChart, display.values.plots.plots[0].kind);
+    try std.testing.expectEqual(profile.chartProfile(kind).?.kind, display.values.plots.plots[0].kind);
     try std.testing.expectEqual(@as(usize, 1), display.values.plots.plots[0].series_nodes.len);
     try std.testing.expectEqual(@as(usize, 0), display.values.axes.items.len);
     try std.testing.expectEqual(@as(usize, 0), display.values.axis_links.len);
@@ -85,7 +86,11 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8) !void {
     defer ole.deinit();
     const chart = try ole.findExact("/OOXMLChartContents") orelse return error.MissingChartXML;
     const xml = ole.entries[chart].content;
-    try checkXML(xml);
+    if (kind == pie) {
+        try checkXML(xml);
+    } else {
+        try std.testing.expectEqualStrings(@embedFile("test_fixtures/own-doughnut-standard.xml"), xml);
+    }
     try std.testing.expectEqualSlices(u8, &expected_hash, &digest(xml));
     try std.testing.expectEqual(@as(?usize, null), try ole.findExact("/Contents"));
     const presentation = try ole.findExact("/\x02OlePres000") orelse return error.MissingChartPresentation;
@@ -98,7 +103,7 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8) !void {
     try std.testing.expectEqualSlices(u8, png, p[40..]);
 }
 test "H5 pie chart explicit profile preserves three earlier profiles and canonical axis-free XML" {
-    try std.testing.expectEqual(@as(u32, 4), profile.version);
+    try std.testing.expectEqual(@as(u32, 5), profile.version);
     try std.testing.expectEqual(pie, try profile.decode("spec24-registered-png-presentation-pie-v1"));
     const earlier = [_]profile.Profile{ bar, .spec24_registered_png_presentation_line_v1, .spec24_registered_png_presentation_horizontal_bar_v1 };
     const mappings = [_]?@import("../../hwpx/chart_create_profile.zig").Profile{ null, .{ .kind = .lineChart, .grouping = .standard }, .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered } };
@@ -118,6 +123,11 @@ test "H5 pie chart per type validation allows singleton and rejects ragged and X
     const singleton: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = &.{"Only"}, .series = &.{.{ .name = "One", .values = &.{"1"} }} };
     try profile.validate(singleton, bar);
     try profile.validate(singleton, pie);
+    try profile.validate(singleton, doughnut);
+    try std.testing.expectEqual(doughnut, try profile.decode("spec24-registered-png-presentation-doughnut-v1"));
+    const series = singleton.series[0];
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = singleton.categories, .series = &.{ series, series } }, doughnut));
+    try std.testing.expectError(error.InvalidChartNumericValue, profile.validate(.{ .categories = singleton.categories, .series = &.{.{ .name = "Negative", .values = &.{"-1"} }} }, doughnut));
     const ragged: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = data.categories, .series = &.{.{ .name = "Ragged", .values = &.{"1"} }} };
     try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(ragged, pie));
     const xy: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = data.categories, .series = &.{.{ .name = "XY", .values = &.{ "1", "2", "3" }, .x_values = &.{ "4", "5", "6" } }} };
@@ -143,22 +153,22 @@ test "H5 pie chart preview hash describes same typed XML with exact output cap" 
     try std.testing.expectEqualSlices(u8, wire, exact);
     try std.testing.expectError(error.LimitExceeded, @import("create_preview.zig").writeFor(a, data, pie, wire.len - 1));
 }
-test "H5 pie chart saved raw OOXML fresh disk reopen undo redo exact full bytes" {
+fn checkRoundTrip(kind: profile.Profile) !void {
     var f = try Fixture.open();
     defer f.deinit();
     const history = try History.create(a, f.session, .{});
     defer history.deinit();
-    const request = try f.request();
+    const request = try f.request(kind);
     try std.testing.expect(try history.applyBatch(f.session, &.{.{ .insert_chart = request }}));
     const saved = try f.session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
-    try checkSaved(saved.bytes, request.rendered.source_xml_sha256);
+    try checkSaved(saved.bytes, request.rendered.source_xml_sha256, kind);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "own-pie.hwp", .data = saved.bytes });
     const disk = try tmp.dir.readFileAlloc(std.testing.io, "own-pie.hwp", a, .limited(64 * 1024 * 1024));
     defer a.free(disk);
-    try checkSaved(disk, request.rendered.source_xml_sha256);
+    try checkSaved(disk, request.rendered.source_xml_sha256, kind);
     try std.testing.expectEqualSlices(u8, saved.bytes, disk);
     try std.testing.expect(try history.undo(f.session));
     const undo = try f.session.save(a, .{});
@@ -169,17 +179,21 @@ test "H5 pie chart saved raw OOXML fresh disk reopen undo redo exact full bytes"
     defer a.free(redo.bytes);
     try std.testing.expectEqualSlices(u8, saved.bytes, redo.bytes);
 }
+test "H5 pie chart and doughnut saved OOXML preserve fresh disk reopen and exact undo redo" {
+    try checkRoundTrip(pie);
+    try checkRoundTrip(doughnut);
+}
 fn refusesWithRedo(comptime wrong: enum { bar_hash, bar_profile, source }) !void {
     var f = try Fixture.open();
     defer f.deinit();
     const history = try History.create(a, f.session, .{});
     defer history.deinit();
-    const valid = try f.request();
+    const valid = try f.request(pie);
     try std.testing.expect(try history.applyBatch(f.session, &.{.{ .insert_chart = valid }}));
     const saved = try f.session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
     try std.testing.expect(try history.undo(f.session));
-    var bad = try f.request();
+    var bad = try f.request(pie);
     const text = try a.dupe(u8, f.expected);
     defer a.free(text);
     if (wrong == .bar_hash) {
@@ -213,7 +227,7 @@ test "H5 pie chart stale source witness preserves valid redo and original bytes"
 test "H5 pie chart rejects payload dimensions inconsistent with actual PNG" {
     var f = try Fixture.open();
     defer f.deinit();
-    var request = try f.request();
+    var request = try f.request(pie);
     request.rendered.pixel_width = 65;
     try std.testing.expectError(error.InvalidChartCreatePreviewPNG, @import("create_rendered_resources.zig").validateFor(a, data, pie, request.rendered, .{}));
 }
@@ -225,7 +239,7 @@ test "H5 pie chart detached resource allocation preserves previous chart and use
     const info = try source.decodeDocInfo(a, 1048576);
     defer a.free(info);
     const single = @import("create_single_asset.zig");
-    const request = try f.request();
+    const request = try f.request(pie);
     var first = try single.prepare(a, &source.file, .{}, info, source.header.version(), request, 1048576);
     defer first.deinit(a);
     var next = try single.prepare(a, &source.file, first.values, first.values.docinfo.?, source.header.version(), request, 1048576);
@@ -266,7 +280,7 @@ test "H5 pie chart retained click field nested host refuses without changing sou
     defer document.deinit(a);
     var f = try Fixture.open();
     defer f.deinit();
-    var request = try f.request();
+    var request = try f.request(pie);
     const paragraph = document.sections[0].paragraphs[1];
     request.target.anchor = .{ .host = .{ .original_node = paragraph.source_node.? }, .unit = 8 };
     const expected = try @import("../edit/plain_text_content.zig").textBytes(a, paragraph);

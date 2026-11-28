@@ -24,6 +24,12 @@ create 입력은 `{start,profile,width,height,expected_text_utf16le,data,source_
 
 표준 2D 원형 생성은 프로필 `spec24-registered-png-presentation-pie-v1`과 capability 4를 사용한다. 버전 4는 이전 세 가지 생성 방식을 함께 제공한다. 원형은 계열 하나와 같은 수의 범주·숫자를 받는다. Native는 표준 `pieChart` 한 개를 축 없이 기록한다. 정확한 음수, 전체 0, 양수가 binary64의 0으로 변하거나 정규화 뒤 양의 각도가 사라지는 경우를 거부한다. Worker는 같은 profile의 OOXML 구조를 확인한 뒤 공통 원형 painter를 사용한다. 기존 원형 차트 편집과 외부 한글 프로그램 호환은 추가 검증 범위다.
 
+## 표준 2D 도넛 생성
+
+프로필 `spec24-registered-png-presentation-doughnut-v1`은 생성 capability 5에서 기존 네 프로필과 함께 노출됩니다. 범주별 값 한 계열을 받으며 원형과 같은 양의 각도 표현 검사를 사용합니다. Native는 축이 없는 `doughnutChart`에 시작 각도 0도와 구멍 크기 50%를 기록합니다. 이번 생성 프로필은 구멍 크기 입력을 받지 않습니다.
+
+집중 ReleaseSafe 검사에서 생성 파일의 실제 OLE 내 OOXML을 고정 기대 XML과 비교하고, 새 Session과 디스크 재열기, 정확한 undo/redo 바이트를 확인했습니다. 이 Native 검사는 Worker가 만드는 PNG의 시각 검증과 구분합니다.
+
 ## JS와 현재 owner 수명
 
 createHwp5CurrentReferenceApi가 기존 encode/reference scope를 공유한다. 새 helper가 scoped reference를 다시 만들거나 scope를 제거하지 않는다. cell reference는 거부한다. 생성 전 실제 Native current UTF16 bytes를 소유 복사하고 PNG 인코딩 전후마다 같은 reference/epoch/text와 host current를 검사한다. 다른 editor·닫힌 editor·도중 epoch 변경이면 Native mutation에 도달하지 않는다.

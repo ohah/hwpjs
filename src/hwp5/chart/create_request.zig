@@ -14,7 +14,4 @@ pub fn validate(r: Request) !void {
     if (r.box.width == 0 or r.box.height == 0 or r.box.width > std.math.maxInt(i32) or r.box.height > std.math.maxInt(i32)) return error.InvalidChartCreateBox;
     if (r.expected_text_utf16le.len % 2 != 0) return error.InvalidChartCreateExpectedText;
     if (r.target.binding == null) return error.SourceBindingMismatch;
-    switch (r.profile) {
-        .spec24_registered_png_presentation_v1, .spec24_registered_png_presentation_line_v1, .spec24_registered_png_presentation_horizontal_bar_v1, .spec24_registered_png_presentation_pie_v1 => {},
-    }
 }
