@@ -1242,6 +1242,9 @@ jobs:
           test ! -e "$TABLE_INSERT_OUTPUT" || exit 1
           mkdir "$TABLE_INSERT_OUTPUT"
           bun test --no-install ./packages/core/integration/commands/table-insert.test.ts
+          export TABLE_INSERT_OUTPUT="$TABLE_INSERT_OUTPUT/default-grid"
+          mkdir "$TABLE_INSERT_OUTPUT"
+          TABLE_INSERT_DEFAULT_GRID=1 bun test --no-install ./packages/core/integration/commands/table-insert.test.ts
       - name: Test paragraph formatting dialogs
         run: |
           set -- \

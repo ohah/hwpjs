@@ -85,6 +85,13 @@ for (const [format, file, pin] of [
       assert.equal(table.height, 5400);
       assert.equal(table.cells.length, 1);
       assert.equal(table.cells[0].text, '');
+      if ('defaultGrid' in options) {
+        assert.equal(table.cells[0].createdCellAppearance?.effectsSupported, true);
+        assert.deepEqual(
+          table.cells[0].createdCellAppearance.value.edges.map((edge: any) => edge.style),
+          ['SOLID', 'SOLID', 'SOLID', 'SOLID'],
+        );
+      }
       for (const p of content.paragraphs.filter((p: any) => p.paragraph !== 0))
         assert.equal(
           observed.paragraphs.find(
