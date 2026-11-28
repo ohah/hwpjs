@@ -561,3 +561,87 @@ test "HWP5 note fragment carries exact paired footnote numbers into a continued 
     _ = try numbering.continueSequence(a, raw, modern, .footnote, .{ .before = 4, .after = 3 });
     try std.testing.expectEqualSlices(u8, original, raw);
 }
+
+test "HWP5 note fragment preserves policy prefix and suffix through insertion and removal" {
+    const fixture = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/footnote-endnote.hwp", a, .limited(4_000_000));
+    defer a.free(fixture);
+    var source = try @import("../text_source.zig").Source.open(a, fixture);
+    defer source.deinit();
+    const codes = @import("../body/control_rules.zig");
+    const Writer = @import("note_create_section.zig");
+    const Delete = @import("note_delete_section.zig");
+    for ([_]@import("../body/note_control.zig").Kind{ .footnote, .endnote }, [_]u16{ 0x3010, '[' }, [_]u16{ 0x3011, 0 }) |kind, prefix, suffix| {
+        const raw = try source.decodeSection(a, 0);
+        defer a.free(raw);
+        var it = RecordIterator.init(raw, .{});
+        const shape_index: usize = if (kind == .footnote) 0 else 1;
+        const control_id = if (kind == .footnote) codes.id("fn  ") else codes.id("en  ");
+        var shapes: usize = 0;
+        var references: usize = 0;
+        var numbers: usize = 0;
+        var mismatched_offset: usize = undefined;
+        while (try it.next()) |record| {
+            const offset = record.offset + record.raw.len - record.payload.len;
+            const at: ?usize = switch (record.tag) {
+                74 => blk: {
+                    defer shapes += 1;
+                    break :blk if (shapes == shape_index) offset + 6 else null;
+                },
+                71 => blk: {
+                    const id = std.mem.readInt(u32, raw[offset..][0..4], .little);
+                    if (id == control_id) {
+                        references += 1;
+                        break :blk offset + 8;
+                    }
+                    if (id == codes.id("atno") and raw[offset + 4] & 15 == shape_index + 1) {
+                        numbers += 1;
+                        mismatched_offset = offset + 12;
+                        break :blk mismatched_offset;
+                    }
+                    break :blk null;
+                },
+                else => null,
+            };
+            if (at) |position| {
+                std.mem.writeInt(u16, raw[position..][0..2], prefix, .little);
+                std.mem.writeInt(u16, raw[position + 2 ..][0..2], suffix, .little);
+            }
+        }
+        try std.testing.expectEqual(@as(usize, 2), shapes);
+        try std.testing.expectEqual(@as(usize, 2), references);
+        try std.testing.expectEqual(@as(usize, 2), numbers);
+        var document = try @import("../model_projection.zig").fromDecodedSections(a, modern, &.{raw});
+        defer document.deinit(a);
+        const paragraph: usize = if (kind == .footnote) 0 else 3;
+        const unit: u32 = if (kind == .footnote) 20 else 4;
+        var opts = options();
+        opts.kind = kind;
+        var changed = (try Writer.writeNumbered(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000, .document_start)).section;
+        defer changed.deinit(a);
+        var added = try @import("../model_projection.zig").fromDecodedSections(a, modern, &.{changed.raw});
+        defer added.deinit(a);
+        const sites = try @import("note_sources.zig").read(a, changed.raw, modern, added.sections[0].paragraphs);
+        defer a.free(sites);
+        var seen: u32 = 0;
+        for (sites) |site| {
+            if (site.kind != kind) continue;
+            seen += 1;
+            try std.testing.expectEqual(seen, site.number);
+            try std.testing.expectEqual(prefix, site.prefix);
+            try std.testing.expectEqual(suffix, site.suffix);
+        }
+        try std.testing.expectEqual(@as(u32, 3), seen);
+        var removed = (try Delete.write(a, changed.raw, modern, added.sections[0], paragraph, unit, 128, 4_000_000, &.{})).section;
+        defer removed.deinit(a);
+        var restored = try @import("../model_projection.zig").fromDecodedSections(a, modern, &.{removed.raw});
+        defer restored.deinit(a);
+        const after = try @import("note_sources.zig").read(a, removed.raw, modern, restored.sections[0].paragraphs);
+        defer a.free(after);
+        for (after) |site| if (site.kind == kind) {
+            try std.testing.expectEqual(prefix, site.prefix);
+            try std.testing.expectEqual(suffix, site.suffix);
+        };
+        std.mem.writeInt(u16, raw[mismatched_offset..][0..2], 0, .little);
+        try std.testing.expectError(error.UnsupportedNoteCreationNumbering, Writer.writeNumbered(a, raw, modern, document.sections[0], paragraph, unit, opts, 128, 4_000_000, .document_start));
+    }
+}

@@ -44,6 +44,7 @@ pub const Numbered = struct {
 pub fn writeNumbered(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, paragraph: usize, unit: u32, options: records.Options, character_count: usize, limit: usize, scope: numbering.Scope) !Numbered {
     var provisional = options;
     provisional.number = 1;
+    provisional.decorations = try numbering.decorations(a, raw, version, options.kind);
     var result = try write(a, raw, version, current, paragraph, unit, provisional, character_count, limit);
     errdefer result.deinit(a);
     const result_numbers = try numbering.renumber(a, result.raw, version, options.kind, result.control_node, scope);

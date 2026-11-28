@@ -4,12 +4,33 @@ const note = @import("../body/note_control.zig");
 const shapes = @import("../body/note_shape_attributes.zig");
 const rules = @import("../body/control_rules.zig");
 const groups_mod = @import("../body/list_groups.zig");
+const note_shapes = @import("note_shape_sources.zig");
 const Version = @import("../version.zig").Version;
 
 pub const Scope = union(enum) { document_start, independent_section, continued: u32 };
 
-pub fn sectionRestarts(policy: @import("note_shape_sources.zig").Source) bool {
+pub fn sectionRestarts(policy: note_shapes.Source) bool {
     return shapes.numberingRaw(policy.flags) == 1;
+}
+
+pub const Decorations = struct {
+    prefix: u16 = 0,
+    suffix: u16 = ')',
+};
+
+fn printableOrEmpty(value: u16) bool {
+    return value == 0 or (value >= 0x20 and !(value >= 0x7f and value <= 0x9f) and !(value >= 0xd800 and value <= 0xdfff));
+}
+
+fn fromPolicy(policy: note_shapes.Source) !Decorations {
+    if (!printableOrEmpty(policy.prefix) or !printableOrEmpty(policy.suffix))
+        return error.UnsupportedNoteCreationNumbering;
+    return .{ .prefix = policy.prefix, .suffix = policy.suffix };
+}
+
+pub fn decorations(a: std.mem.Allocator, raw: []const u8, version: Version, kind: note.Kind) !Decorations {
+    const policies = try note_shapes.read(a, raw, version);
+    return fromPolicy(policies[if (kind == .footnote) 0 else 1]);
 }
 
 const NumberPair = struct { control: usize, automatic: usize, number: u16 };
@@ -42,7 +63,7 @@ const Origin = union(enum) { local: Scope, continued: Sequence };
 pub const Rewritten = struct { assigned: ?u16, next: Sequence };
 
 fn rewrite(a: std.mem.Allocator, raw: []const u8, output: ?[]u8, version: Version, kind: note.Kind, edit: Edit, origin: Origin) !Rewritten {
-    const policies = try @import("note_shape_sources.zig").read(a, raw, version);
+    const policies = try note_shapes.read(a, raw, version);
     const policy = policies[if (kind == .footnote) 0 else 1];
     const shape_kind: shapes.Kind = if (kind == .footnote) .footnote else .endnote;
     const format = try shapes.decode(policy.flags, shape_kind);
@@ -55,8 +76,10 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, output: ?[]u8, version: Versio
         .continued => format.numbering == .continue_previous,
     };
     if (!numbering_supported or format.number_kind_raw != 0 or format.number_superscript == true or
-        format.uninterpreted_flags != 0 or policy.user_char != 0 or policy.prefix != 0 or policy.suffix != ')' or policy.start_number == 0 or policy.extra_nonzero)
+        format.uninterpreted_flags != 0 or policy.user_char != 0 or policy.start_number == 0 or policy.extra_nonzero)
         return error.UnsupportedNoteCreationNumbering;
+
+    const adornments = try fromPolicy(policy);
 
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -90,7 +113,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, output: ?[]u8, version: Versio
         if (tree.nodes[parent].parent != null) return error.UnsupportedNoteCreationNumbering;
         if (control.properties.len != 16) return error.UnsupportedNoteCreationNumbering;
         const stored = (try note.Properties.parse(control.properties, .observed16)).observed.?;
-        if (stored.prefix != 0 or stored.suffix != ')' or stored.number_shape != 0) return error.UnsupportedNoteCreationNumbering;
+        if (stored.prefix != adornments.prefix or stored.suffix != adornments.suffix or stored.number_shape != 0) return error.UnsupportedNoteCreationNumbering;
         const owned = owners.take(index);
         if (owned.len != 1 or owned[0].paragraph_count == 0) return error.UnsupportedNoteCreationNumbering;
         const group = owned[0];
@@ -107,7 +130,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, output: ?[]u8, version: Versio
                 if (automatic != null) return error.UnsupportedNoteCreationNumbering;
                 const value = try @import("../body/number_control.zig").Auto.parse(record.value.control_header.properties);
                 if (value.extra.len != 0 or value.header.attributes != number_kind or value.header.number != stored.number or
-                    value.symbol != 0 or value.prefix != 0 or value.suffix != ')') return error.UnsupportedNoteCreationNumbering;
+                    value.symbol != 0 or value.prefix != adornments.prefix or value.suffix != adornments.suffix) return error.UnsupportedNoteCreationNumbering;
                 automatic = record.framing.offset + record.framing.raw.len - record.framing.payload.len + 8;
             }
         }

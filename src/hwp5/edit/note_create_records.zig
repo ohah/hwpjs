@@ -17,6 +17,7 @@ pub const Options = struct {
     character_shape: u32,
     style: u8,
     body: []const u8,
+    decorations: @import("note_create_numbering.zig").Decorations = .{},
 };
 
 pub const Fragment = struct {
@@ -54,7 +55,8 @@ pub fn create(a: std.mem.Allocator, version: Version, options: Options, host_lev
     var control: [20]u8 = @splat(0);
     put(u32, &control, 0, id);
     put(u32, &control, 4, options.number);
-    put(u16, &control, 10, ')');
+    put(u16, &control, 8, options.decorations.prefix);
+    put(u16, &control, 10, options.decorations.suffix);
     put(u32, &control, 16, options.instance_id);
     var list: [16]u8 = @splat(0);
     put(u16, &list, 0, paragraph_count);
@@ -62,7 +64,8 @@ pub fn create(a: std.mem.Allocator, version: Version, options: Options, host_lev
     put(u32, &numbering, 0, number_id);
     put(u32, &numbering, 4, if (options.kind == .footnote) 1 else 2);
     put(u16, &numbering, 8, options.number);
-    put(u16, &numbering, 14, ')');
+    put(u16, &numbering, 12, options.decorations.prefix);
+    put(u16, &numbering, 14, options.decorations.suffix);
 
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
