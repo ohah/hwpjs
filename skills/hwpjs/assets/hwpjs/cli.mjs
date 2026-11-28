@@ -10463,11 +10463,15 @@ var init_hwp5_chart_create_profiles = __esmMin((() => {
 	HWP5_DOUGHNUT_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-doughnut-v1";
 }));
 // ../../js/hwp5-chart-literal-profiles.mjs
+function isHwp5CircularLiteralProfile(profile) {
+	return profile === "spec24_standard_pie_literals_v1" || profile === "spec24_standard_doughnut_literals_v1";
+}
 function hwp5ChartLiteralKind(profile) {
 	switch (profile) {
 		case HWP5_CHART_LITERAL_BAR_PROFILE:
 		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE: return "barChart";
 		case HWP5_CHART_LITERAL_PIE_PROFILE: return "pieChart";
+		case HWP5_CHART_LITERAL_DOUGHNUT_PROFILE: return "doughnutChart";
 		case HWP5_CHART_LITERAL_LINE_PROFILE: return "lineChart";
 		default: throw Error("UnsupportedChartLiteralEditProfile");
 	}
@@ -10478,18 +10482,21 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 		1,
 		2,
 		3,
-		4
+		4,
+		5
 	].includes(version)) return false;
-	if (profile === "spec24_standard_pie_literals_v1") return version === 4;
+	if (profile === "spec24_standard_doughnut_literals_v1") return version === 5;
+	if (profile === "spec24_standard_pie_literals_v1") return version >= 4;
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
 	HWP5_CHART_LITERAL_LINE_PROFILE = "spec24_standard_line_literals_v1";
 	HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE = "spec24_clustered_horizontal_bar_literals_v1";
 	HWP5_CHART_LITERAL_PIE_PROFILE = "spec24_standard_pie_literals_v1";
+	HWP5_CHART_LITERAL_DOUGHNUT_PROFILE = "spec24_standard_doughnut_literals_v1";
 }));
 // ../../web/preview/hwp5-chart-create-preview.mjs
 /** Render authored Native preview values. Existing resource previewValue caches
@@ -10640,12 +10647,12 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32 }) {
 	const captures = /* @__PURE__ */ new WeakMap();
 	const supported = () => {
 		check();
-		return Object.entries(HWP5_CHART_LITERAL_EDIT_ABI).every(([name, sig]) => typeof wasm[name] === "function" && wasm[name].length === sig.params.length) && supportsHwp5ChartLiteralProfile(wasm.hwp5_edit_chart_literal_edit_profile_version(), "spec24_clustered_column_literals_v1", "spec24_standard_pie_literals_v1");
+		return Object.entries(HWP5_CHART_LITERAL_EDIT_ABI).every(([name, sig]) => typeof wasm[name] === "function" && wasm[name].length === sig.params.length) && supportsHwp5ChartLiteralProfile(wasm.hwp5_edit_chart_literal_edit_profile_version(), "spec24_clustered_column_literals_v1");
 	};
 	const query = (section, controlNode) => {
 		if (!supported()) throw Error("Hwp5ChartLiteralEditUnavailable");
 		const lease = parse$5(output(() => wasm.hwp5_edit_chart_literal_edit_lease(u32(section, "section"), u32(controlNode, "controlNode"))).bytes);
-		if (lease.schemaVersion !== 1 || lease.scope !== "hwp5-chart-literal-edit-lease" || lease.executionAuthority !== false || !supportsHwp5ChartLiteralProfile(wasm.hwp5_edit_chart_literal_edit_profile_version(), lease.witness?.profile) || !lease.literals || !lease.limits) throw Error("InvalidChartLiteralLease");
+		if (lease.schemaVersion !== 1 || lease.scope !== "hwp5-chart-literal-edit-lease" || lease.executionAuthority !== false || !supportsHwp5ChartLiteralProfile(wasm.hwp5_edit_chart_literal_edit_profile_version(), lease.witness?.profile) || !lease.literals || isHwp5CircularLiteralProfile(lease.witness.profile) && (!Array.isArray(lease.literals.series) || lease.literals.series.length !== 1) || !lease.limits) throw Error("InvalidChartLiteralLease");
 		return lease;
 	};
 	const current = (capture) => {
@@ -10680,7 +10687,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32 }) {
 			const own = captures.get(capture);
 			if (!own || !current(capture)) throw Error("StaleChartLiteralCapture");
 			const changes = checkedHwp5LiteralEdits(edits);
-			if (own.witness.profile === "spec24_standard_pie_literals_v1") checkedHwp5PieLiteralEdits(capture.literals, changes);
+			if (isHwp5CircularLiteralProfile(own.witness.profile)) checkedHwp5PieLiteralEdits(capture.literals, changes);
 			if (!changes.length) return {
 				application: "unapplied",
 				nativeCode: 2,

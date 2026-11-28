@@ -31,7 +31,7 @@ function raster(width, height) {
   ]);
 }
 
-async function verifyCreate({ profile, values, kind, assertPreview, assertPaint }) {
+async function verifyCreate({ profile, values, kind, assertPreview, assertPaint, verifyEdit }) {
   const wasm = await readFile(new URL('../../packages/hwpjs/dist/hwpjs.wasm', import.meta.url));
   assert.match(process.env.HWPJS_TEST_WASM_EXPECTED_SHA256 ?? '', /^[a-f0-9]{64}$/);
   assert.equal(
@@ -127,6 +127,7 @@ async function verifyCreate({ profile, values, kind, assertPreview, assertPaint 
     });
     assert.deepEqual(JSON.parse(JSON.stringify(display.chart.data)), preview);
     assert.deepEqual(await save(false), edited);
+    await verifyEdit?.({ editor, load, save });
   } finally {
     await editor?.dispose();
     if (initialCanvas) Object.defineProperty(globalThis, 'OffscreenCanvas', initialCanvas);
@@ -167,7 +168,7 @@ test('public reader dispatch creates a 2D HWP5 pie chart and reopens the same da
     },
   }));
 
-test('public reader dispatch creates a 2D HWP5 doughnut and reopens its ring data', () =>
+test('public reader dispatch creates a 2D HWP5 doughnut and edits a saved gallery doughnut', () =>
   verifyCreate({
     profile: 'spec24-registered-png-presentation-doughnut-v1',
     values: [1, 2, 3],
@@ -176,6 +177,38 @@ test('public reader dispatch creates a 2D HWP5 doughnut and reopens its ring dat
       assert.deepEqual(preview.axes, []);
       assert.deepEqual(preview.axis_links, []);
       assert.equal(preview.plot_settings[0].hole_size.value, 50);
+    },
+    async verifyEdit({ editor, load, save }) {
+      const sample = new Uint8Array(
+        await readFile(
+          new URL(
+            '../../tools/pages-demo/fixtures/hwp5-chart-create-doughnut.hwp',
+            import.meta.url,
+          ),
+        ),
+      );
+      await load(sample);
+      const tool = core.createHwp5ChartDataEditor(editor);
+      assert.equal(tool.presentation().enabled, true);
+      const [target] = tool.targets();
+      const capture = await tool.capture(target);
+      assert.equal(capture.profile, 'spec24_standard_doughnut_literals_v1');
+      assert.deepEqual(capture.literals.series[0].values, ['1', '2', '3']);
+      const result = await tool.apply(capture, [
+        { value: { series: 0, category: 0, expected: '1', value: '8' } },
+        { category: { category: 1, expected: '분류 2', value: '새 범주' } },
+      ]);
+      assert.equal(result.status, 'committed-with-snapshot');
+      const edited = await save(true);
+      await editor.undo();
+      assert.deepEqual(await save(false), sample);
+      await editor.redo();
+      assert.deepEqual(await save(true), edited);
+      await load(edited);
+      const reopened = await tool.capture(tool.targets()[0]);
+      assert.equal(reopened.profile, 'spec24_standard_doughnut_literals_v1');
+      assert.deepEqual(reopened.literals.series[0].values, ['8', '2', '3']);
+      assert.deepEqual(reopened.literals.categories, ['분류 1', '새 범주', '분류 3']);
     },
     assertPaint({ arcs }) {
       assert.equal(arcs.length, 6);
