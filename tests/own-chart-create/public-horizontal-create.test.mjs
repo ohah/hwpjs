@@ -7,6 +7,7 @@ import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
 import { supportsHwp5ChartCreateProfile } from '../../js/hwp5-chart-create-profiles.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
+import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 
 // Controlled encoder for the public SDK transport test. Browser tests use
 // Chromium's native encoder to verify the actual image stored by the Worker.
@@ -446,3 +447,29 @@ test('public reader creates and edits a saved HWP5 bubble chart', () =>
       assert(radii[3] < radii[4]);
     },
   }));
+
+for (const openPrice of [false, true]) {
+  const type = openPrice ? 'ohlc' : 'hlc';
+  test(`public reader creates and reopens an HWP5 ${type} stock chart`, () =>
+    verifyCreate({
+      profile: `spec24-registered-png-presentation-stock-${type}-v1`,
+      kind: 'stockChart',
+      categories: ['월', '화'],
+      series: [
+        ...(openPrice ? [{ name: '시가', stock_role: 'open', values: [4, 7] }] : []),
+        { name: '고가', stock_role: 'high', values: [9, 10] },
+        { name: '저가', stock_role: 'low', values: [1, 2] },
+        { name: '종가', stock_role: 'close', values: [6, 5] },
+      ],
+      assertPreview(preview) {
+        const stock = chartPreviewPrimitives(preview);
+        assert.equal(stock.state, 'ready');
+        assert.equal(stock.lines.at(-1).marker.symbol, openPrice ? 'none' : 'dash');
+        assert.equal(preview.plot_settings[0].stock.up_down_node !== null, openPrice);
+        assert.equal(preview.plots[0].series_nodes.length, openPrice ? 4 : 3);
+      },
+      assertPaint({ arcs }) {
+        assert.equal(arcs.length, 0);
+      },
+    }));
+}
