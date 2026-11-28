@@ -6,6 +6,7 @@ const History = @import("../edit/history_v2.zig").History;
 const types = @import("literal_edit_request.zig");
 const wire = @import("../../wasm/hwp5_chart_literal_edit_wire.zig");
 const profile = @import("literal_edit_profile.zig");
+const doughnut = profile.Profile.spec24_standard_doughnut_literals_v1;
 const pie = profile.Profile.spec24_standard_pie_literals_v1;
 const data = @import("create_test_fixture.zig").data;
 const png = @embedFile("test_fixtures/create-own-lines-64.png");
@@ -21,7 +22,7 @@ fn digest(bytes: []const u8) [32]u8 {
 fn authored() ![]u8 {
     return @import("create_profile.zig").create(a, data, profile.createProfile(pie));
 }
-fn fixture() !*Session {
+fn fixture(kind: profile.Profile) !*Session {
     const blank = try @import("../../new_document/hwp5.zig").create(a);
     defer a.free(blank);
     const s = try Session.open(a, blank);
@@ -30,14 +31,14 @@ fn fixture() !*Session {
     const reference = try s.currentSourceParagraphReference(0, 0);
     const text = try s.copyCurrentParagraphTextUtf16(a, 0, reference);
     defer a.free(text);
-    const xml = try authored();
+    const xml = try @import("create_profile.zig").create(a, data, profile.createProfile(kind));
     defer a.free(xml);
     try s.apply(.{ .insert_chart = .{
         .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = reference.source.host, .unit = 16 } },
         .expected_text_utf16le = text,
         .box = .{ .width = 20000, .height = 12000 },
         .data = data,
-        .profile = profile.createProfile(pie),
+        .profile = profile.createProfile(kind),
         .rendered = .{ .source_xml_sha256 = digest(xml), .pixel_width = 64, .pixel_height = 64, .bytes = png },
     } });
     return s;
@@ -60,7 +61,7 @@ fn request(s: *Session, p: types.Plan, l: *const @import("literal_edit_lease.zig
     defer a.free(bytes);
     const parsed = try std.json.parseFromSlice(struct { profile: profile.Profile, changed: bool, xml_sha256: [32]u8 }, a, bytes, .{ .ignore_unknown_fields = true });
     defer parsed.deinit();
-    try std.testing.expectEqual(pie, parsed.value.profile);
+    try std.testing.expectEqual(p.profile, parsed.value.profile);
     return .{ .plan = p, .rendered = if (!parsed.value.changed) null else .{ .source_xml_sha256 = parsed.value.xml_sha256, .pixel_width = l.context.input.width, .pixel_height = l.context.input.height, .bytes = l.context.input.file.entries[l.context.input.presentation_entry].content[40..] } };
 }
 fn replaceOnce(source: []const u8, needle: []const u8, value: []const u8) ![]u8 {
@@ -86,7 +87,7 @@ test "H5 chart literal edit pie canonical spans and old profiles remain exact" {
     }
 }
 test "H5 chart literal edit pie domain rejects before history and retains prior redo" {
-    const s = try fixture();
+    const s = try fixture(pie);
     defer s.close();
     const history = try History.create(a, s, .{});
     defer history.deinit();
@@ -131,8 +132,8 @@ test "H5 chart literal edit pie all zero NaN and noncanonical styles reject" {
     defer a.free(bad);
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, bad, digest(bad), changes, 1048576));
 }
-test "H5 chart literal edit pie lease schema remains one capability four" {
-    const s = try fixture();
+test "H5 chart literal edit pie lease schema remains one with capability five" {
+    const s = try fixture(pie);
     defer s.close();
     var l = try lease(s);
     defer l.deinit(a);
@@ -142,7 +143,7 @@ test "H5 chart literal edit pie lease schema remains one capability four" {
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(pie, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 4), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 5), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
 }
 test "H5 chart literal edit pie actual f0419e COW save reopen undo redo" {
@@ -189,4 +190,42 @@ test "H5 chart literal edit pie actual f0419e COW save reopen undo redo" {
     const redo = try saved(s);
     defer a.free(redo);
     try std.testing.expectEqualSlices(u8, after, redo);
+}
+
+test "H5 chart literal edit doughnut COW preserves ring geometry and exact history bytes" {
+    const s = try fixture(doughnut);
+    defer s.close();
+    const history = try History.create(a, s, .{});
+    defer history.deinit();
+    var base = try lease(s);
+    defer base.deinit(a);
+    try std.testing.expectEqual(doughnut, base.context.patch.profile);
+    const before = try saved(s);
+    defer a.free(before);
+    const foreign = try replaceOnce(base.context.patch.xml, "<c:holeSize val=\"50\"/>", "<c:holeSize val=\"60\"/>");
+    defer a.free(foreign);
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, foreign, digest(foreign), changes, 1048576));
+    const negative: []const types.Edit = &.{.{ .value = .{ .series = 0, .category = 0, .expected = "10", .value = "-1" } }};
+    try std.testing.expectError(error.InvalidChartNumericValue, s.hwp5ChartLiteralEditPreview(a, plan(&base, negative)));
+    const req = try request(s, plan(&base, changes), &base);
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
+    const after = try saved(s);
+    defer a.free(after);
+    const fresh = try Session.open(a, after);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    var reopened = try lease(fresh);
+    defer reopened.deinit(a);
+    try std.testing.expectEqual(doughnut, reopened.context.patch.profile);
+    try std.testing.expectEqualStrings("99", reopened.context.patch.data.data.series[0].values[0]);
+    try std.testing.expectEqualStrings("둘 & <새>", reopened.context.patch.data.data.categories[1]);
+    try std.testing.expectEqualDeep(base.target.owner.geometry, reopened.target.owner.geometry);
+    try std.testing.expect(try history.undo(s));
+    const undone = try saved(s);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, before, undone);
+    try std.testing.expect(try history.redo(s));
+    const redone = try saved(s);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, after, redone);
 }
