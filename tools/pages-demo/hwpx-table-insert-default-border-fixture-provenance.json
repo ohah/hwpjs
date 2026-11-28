@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "chart-data-edit.hwpx",
+    "name": "chart-data-edit.hwpx",
+    "label": "[기능 예제] 차트 데이터 편집",
+    "path": "fixtures/chart-data-edit.hwpx",
+    "bytes": 16315,
+    "sha256": "37d006a817c5a15b4ff6cd3696e6e78511c353a5cd29f34939eceb7e854a90a2"
+  },
+  "method": "Vanilla editor table insertion, download, fresh reopen, and screenshot pixel and container checks.",
+  "grid": {
+    "rows": 5,
+    "columns": 5,
+    "widthPoints": 360,
+    "rowHeightPoints": 18
+  },
+  "cssPixelsAt100Percent": [
+    480,
+    120
+  ],
+  "wasmSHA256": "c07e0ae5aa5495137fbdac0c36ee3e9b18dc3a974ca947889687b6b266debea3"
+}

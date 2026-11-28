@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "467a209263aa191987b05ea067e010b919be780db269ae266e7255749f79e5af",
+  "policySHA256": "29f9c5c9e05c1b0e75af97ea28c42074029d6e8e7a392a685882bb77d7dfd89a",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -163,6 +163,8 @@
     "hwp5-chart-create-percent-stacked-bar.hwp": "tools/pages-demo/fixtures/hwp5-chart-create-percent-stacked-bar.hwp",
     "hwp5-continued-note-numbering.hwp": "tools/pages-demo/fixtures/hwp5-continued-note-numbering.hwp",
     "hwp5-note-number-characters.hwp": "tools/pages-demo/fixtures/hwp5-note-number-characters.hwp",
-    "hwpx-multiline-note.hwpx": "tools/pages-demo/fixtures/hwpx-multiline-note.hwpx"
+    "hwpx-multiline-note.hwpx": "tools/pages-demo/fixtures/hwpx-multiline-note.hwpx",
+    "hwp5-table-insert-default-border.hwp": "tools/pages-demo/fixtures/hwp5-table-insert-default-border.hwp",
+    "hwpx-table-insert-default-border.hwpx": "tools/pages-demo/fixtures/hwpx-table-insert-default-border.hwpx"
   }
 }

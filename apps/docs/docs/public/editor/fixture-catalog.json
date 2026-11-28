@@ -964,5 +964,17 @@
     "name": "hwpx-multiline-note.hwpx",
     "label": "[기능 예제] HWPX 여러 문단 각주",
     "available": true
+  },
+  {
+    "id": "hwp5-table-insert-default-border.hwp",
+    "name": "hwp5-table-insert-default-border.hwp",
+    "label": "[기능 예제] HWP5 표 만들기와 기본 테두리",
+    "available": true
+  },
+  {
+    "id": "hwpx-table-insert-default-border.hwpx",
+    "name": "hwpx-table-insert-default-border.hwpx",
+    "label": "[기능 예제] HWPX 표 만들기와 기본 테두리",
+    "available": true
   }
 ]

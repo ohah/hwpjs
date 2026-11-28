@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "b1af521ea6a7203c10c093a00eb314ba50ffbbbc4ea32841ef79957287d4ee85",
+  "catalogSHA256": "0a141f7ed522a7c808d0cb26e805a63a64dbfa37c3ded2e7edd0fc6cf54b273c",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1289,6 +1289,22 @@
       "path": "fixtures/hwpx-multiline-note.hwpx",
       "bytes": 20064,
       "sha256": "d7f844b1cf402c77007b454ea316188c2c8409733090daa8d05d394dce3139b8"
+    },
+    {
+      "id": "hwp5-table-insert-default-border.hwp",
+      "name": "hwp5-table-insert-default-border.hwp",
+      "label": "[기능 예제] HWP5 표 만들기와 기본 테두리",
+      "path": "fixtures/hwp5-table-insert-default-border.hwp",
+      "bytes": 27648,
+      "sha256": "3e0d0f88136a445dbc570b27f8a40fc112a17c3f7c0cf426848fd45fc513aa1f"
+    },
+    {
+      "id": "hwpx-table-insert-default-border.hwpx",
+      "name": "hwpx-table-insert-default-border.hwpx",
+      "label": "[기능 예제] HWPX 표 만들기와 기본 테두리",
+      "path": "fixtures/hwpx-table-insert-default-border.hwpx",
+      "bytes": 32503,
+      "sha256": "01c67714716b01941cb19a97157ae3112cfe6b7077289f379be5a9e3f9ac9507"
     }
   ]
 }

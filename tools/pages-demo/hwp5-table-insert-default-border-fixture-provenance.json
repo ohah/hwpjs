@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "hwp5-chart-data-edit.hwp",
+    "name": "hwp5-chart-data-edit.hwp",
+    "label": "[기능 예제] HWP5 차트 데이터 편집",
+    "path": "fixtures/hwp5-chart-data-edit.hwp",
+    "bytes": 25600,
+    "sha256": "18452e6f76a8c2eac726d836f11011295f58e2c3280a4e51022f3713c8708a24"
+  },
+  "method": "Vanilla editor table insertion, download, fresh reopen, and screenshot pixel and container checks.",
+  "grid": {
+    "rows": 5,
+    "columns": 5,
+    "widthPoints": 360,
+    "rowHeightPoints": 18
+  },
+  "cssPixelsAt100Percent": [
+    480,
+    120
+  ],
+  "wasmSHA256": "c07e0ae5aa5495137fbdac0c36ee3e9b18dc3a974ca947889687b6b266debea3"
+}

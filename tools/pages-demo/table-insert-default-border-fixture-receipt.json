@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "feature": "table-insert-default-border",
+  "baseCount": 161,
+  "targetCount": 163,
+  "baseManifestSHA256": "0a07c41a86269db8ee5d0fcaaa64fcdaffcff91c9ca9d1ab7c46db8ffb7e1253",
+  "basePolicySHA256": "467a209263aa191987b05ea067e010b919be780db269ae266e7255749f79e5af",
+  "baseCatalogSHA256": "b1af521ea6a7203c10c093a00eb314ba50ffbbbc4ea32841ef79957287d4ee85",
+  "targetPolicyPath": "tools/pages-demo/table-insert-default-border-fixture-policy.json",
+  "targetPolicySHA256": "29f9c5c9e05c1b0e75af97ea28c42074029d6e8e7a392a685882bb77d7dfd89a",
+  "targetCatalogSHA256": "0a141f7ed522a7c808d0cb26e805a63a64dbfa37c3ded2e7edd0fc6cf54b273c",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-table-insert-default-border.hwp",
+        "name": "hwp5-table-insert-default-border.hwp",
+        "label": "[기능 예제] HWP5 표 만들기와 기본 테두리",
+        "path": "fixtures/hwp5-table-insert-default-border.hwp",
+        "bytes": 27648,
+        "sha256": "3e0d0f88136a445dbc570b27f8a40fc112a17c3f7c0cf426848fd45fc513aa1f"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-table-insert-default-border.hwp",
+      "parentId": "hwp5-chart-data-edit.hwp",
+      "parentBytes": 25600,
+      "parentSHA256": "18452e6f76a8c2eac726d836f11011295f58e2c3280a4e51022f3713c8708a24",
+      "provenanceSHA256": "2878bfba33dab1013539a88b2916a0411e394ab9568077977dfe24277131f516"
+    },
+    {
+      "row": {
+        "id": "hwpx-table-insert-default-border.hwpx",
+        "name": "hwpx-table-insert-default-border.hwpx",
+        "label": "[기능 예제] HWPX 표 만들기와 기본 테두리",
+        "path": "fixtures/hwpx-table-insert-default-border.hwpx",
+        "bytes": 32503,
+        "sha256": "01c67714716b01941cb19a97157ae3112cfe6b7077289f379be5a9e3f9ac9507"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwpx-table-insert-default-border.hwpx",
+      "parentId": "chart-data-edit.hwpx",
+      "parentBytes": 16315,
+      "parentSHA256": "37d006a817c5a15b4ff6cd3696e6e78511c353a5cd29f34939eceb7e854a90a2",
+      "provenanceSHA256": "36c5c8a8654d56c7d5f6e196d12c3cd039183d0c737ae7ab0b7542e2dea33e8a"
+    }
+  ]
+}

@@ -69,7 +69,7 @@ test('archived131 appends the exact vertical-margin samples to the archived129',
   for (const item of receipt.additions)
     assert.equal(sha(await readFile(resolve(root, item.sourcePath))), item.row.sha256);
 });
-test('actual producer policy reader defaults to 161 and historical margin extension uses126 without touching the receipt', async () => {
+test('actual producer policy reader defaults to 163 and historical margin extension uses126 without touching the receipt', async () => {
   for (const extension of [undefined, resolve(root, HWP5_MARGIN_RECEIPT)]) {
     const reads = [];
     const data = await loadPublicFixtureBaselinePolicy({
@@ -86,7 +86,7 @@ test('actual producer policy reader defaults to 161 and historical margin extens
         extension === undefined ? CURRENT_PUBLIC_FIXTURE_POLICY : HWP5_MARGIN_BASE_POLICY,
       ),
     ]);
-    assert.equal(JSON.parse(data).files.length, extension === undefined ? 161 : 126);
+    assert.equal(JSON.parse(data).files.length, extension === undefined ? 163 : 126);
   }
   let extra = 0;
   assert.equal(
@@ -102,7 +102,7 @@ test('actual producer policy reader defaults to 161 and historical margin extens
   );
   assert.equal(extra, 0);
 });
-test('current161 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
+test('current163 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
   const [
     policyBytes,
     sourceBytes,
@@ -134,6 +134,7 @@ test('current161 source metadata covers every exact ID without rewriting histori
     continuedNoteReceiptBytes,
     noteNumberCharactersReceiptBytes,
     hwpxMultilineNoteReceiptBytes,
+    tableDefaultBorderReceiptBytes,
   ] = await Promise.all([
     bytes('public-gallery-fixtures.json'),
     bytes('public-gallery-current-sources.json'),
@@ -165,6 +166,7 @@ test('current161 source metadata covers every exact ID without rewriting histori
     bytes('hwp5-continued-note-numbering-fixture-receipt.json'),
     bytes('hwp5-note-number-characters-fixture-receipt.json'),
     bytes('hwpx-multiline-note-fixture-receipt.json'),
+    bytes('table-insert-default-border-fixture-receipt.json'),
   ]);
   const policy = JSON.parse(policyBytes),
     current = JSON.parse(sourceBytes),
@@ -177,7 +179,7 @@ test('current161 source metadata covers every exact ID without rewriting histori
     Object.keys(current.sourcePaths),
     policy.files.map((r) => r.id),
   );
-  assert.equal(Object.keys(current.sourcePaths).length, 161);
+  assert.equal(Object.keys(current.sourcePaths).length, 163);
   assert.equal('sourceHEAD' in current, false);
   assert.equal(historic.sourceHEAD, '8376bd004580d2429a52be544a1706210a21b0fd');
   for (const row of policy.files) {
@@ -209,6 +211,7 @@ test('current161 source metadata covers every exact ID without rewriting histori
       ...JSON.parse(continuedNoteReceiptBytes).additions,
       ...JSON.parse(noteNumberCharactersReceiptBytes).additions,
       ...JSON.parse(hwpxMultilineNoteReceiptBytes).additions,
+      ...JSON.parse(tableDefaultBorderReceiptBytes).additions,
     ].find((a) => a.row.id === row.id);
     assert.equal(
       current.sourcePaths[row.id],
@@ -883,7 +886,7 @@ for (const [feature, basePolicy, targetPolicy] of [
     'public-gallery-fixtures-159.json',
     'public-gallery-fixtures-160.json',
   ],
-  ['hwpx-multiline-note', 'public-gallery-fixtures-160.json', 'public-gallery-fixtures.json'],
+  ['hwpx-multiline-note', 'public-gallery-fixtures-160.json', 'public-gallery-fixtures-161.json'],
 ]) {
   test('fixture policy registers the exact ' + feature + ' example', async () => {
     const receiptPath = resolve(root, 'tools/pages-demo', feature + '-fixture-receipt.json');
@@ -902,3 +905,29 @@ for (const [feature, basePolicy, targetPolicy] of [
     assert.equal(sha(await bytes(feature + '-fixture-provenance.json')), provenanceSHA256);
   });
 }
+
+test('fixture policy registers both browser-saved table creation examples', async () => {
+  const feature = 'table-insert-default-border';
+  const receiptPath = resolve(root, 'tools/pages-demo', feature + '-fixture-receipt.json');
+  const before = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
+  const active = await bytes('public-gallery-fixtures.json');
+  const receipt = JSON.parse(await readFile(receiptPath));
+  assert.deepEqual(before, await bytes('public-gallery-fixtures-161.json'));
+  assert.equal(sha(before), receipt.basePolicySHA256);
+  assert.equal(sha(active), receipt.targetPolicySHA256);
+  assert.equal(receipt.additions.length, 2);
+  assert.deepEqual(JSON.parse(active).files, [
+    ...JSON.parse(before).files,
+    ...receipt.additions.map(({ row }) => row),
+  ]);
+  for (const [index, format] of ['hwp5', 'hwpx'].entries()) {
+    const { row, sourcePath, provenanceSHA256 } = receipt.additions[index];
+    const fixture = await readFile(resolve(root, sourcePath));
+    assert.equal(fixture.length, row.bytes);
+    assert.equal(sha(fixture), row.sha256);
+    assert.equal(
+      sha(await bytes(format + '-' + feature + '-fixture-provenance.json')),
+      provenanceSHA256,
+    );
+  }
+});
