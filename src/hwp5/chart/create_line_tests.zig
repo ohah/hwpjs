@@ -6,6 +6,7 @@ const History = @import("../edit/history_v2.zig").History;
 const Request = @import("create_request.zig").Request;
 const profile = @import("create_profile.zig");
 const line = profile.Profile.spec24_registered_png_presentation_line_v1;
+const scatter = profile.Profile.spec24_registered_png_presentation_scatter_v1;
 const area = profile.Profile.spec24_registered_png_presentation_area_v1;
 const bar = profile.Profile.spec24_registered_png_presentation_v1;
 const png = @embedFile("test_fixtures/create-own-lines-64.png");
@@ -14,6 +15,13 @@ const data: @import("../../hwpx/chart_create_data.zig").Data = .{
     .series = &.{
         .{ .name = "Own descending", .values = &.{ "10", "0", "-10" } },
         .{ .name = "Own alternating", .values = &.{ "-10", "10", "0" } },
+    },
+};
+const scatter_data: @import("../../hwpx/chart_create_data.zig").Data = .{
+    .categories = &.{},
+    .series = &.{
+        .{ .name = "First XY", .x_values = &.{ "-3", "0", "4.25" }, .values = &.{ "8", "-2", "6" } },
+        .{ .name = "Second XY", .x_values = &.{ "1", "5" }, .values = &.{ "-10", "3" } },
     },
 };
 fn digest(bytes: []const u8) [32]u8 {
@@ -40,13 +48,14 @@ const Fixture = struct {
         a.free(f.input);
     }
     fn request(f: Fixture, kind: profile.Profile) !Request {
-        const xml = try profile.create(a, data, kind);
+        const payload = if (kind == scatter) scatter_data else data;
+        const xml = try profile.create(a, payload, kind);
         defer a.free(xml);
         return .{
             .target = .{ .section = 0, .binding = try f.session.historyTicket(), .anchor = .{ .host = .{ .original_node = (try f.session.paragraph(0, 0)).source_node.? }, .unit = 16 } },
             .expected_text_utf16le = f.expected,
             .box = .{ .width = 12000, .height = 12000 },
-            .data = data,
+            .data = payload,
             .rendered = .{ .source_xml_sha256 = digest(xml), .pixel_width = 64, .pixel_height = 64, .bytes = png },
             .profile = kind,
         };
@@ -54,6 +63,14 @@ const Fixture = struct {
 };
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
+    if (kind == scatter) {
+        for ([_][]const u8{ "<c:scatterChart>", "<c:scatterStyle val=\"marker\"/>", "<c:v>-3</c:v>", "<c:v>4.25</c:v>", "<c:v>-10</c:v>", "<c:crossAx val=\"1\"/>", "<c:crossAx val=\"2\"/>" }) |token|
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        for ([_][]const u8{ "<c:ser>", "<c:xVal>", "<c:yVal>", "<c:valAx>", "<c:symbol val=\"circle\"/>" }) |token|
+            try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, token));
+        try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:catAx>"));
+        return;
+    }
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, if (kind == area) "<c:areaChart>" else "<c:lineChart>"));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:barChart>"));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:view3D>"));
@@ -244,4 +261,16 @@ test "H5 line chart nonfinite numbers and invalid Unicode never reach serializer
     }
     const invalid_text: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = &.{ "\xff", "Valid" }, .series = &.{.{ .name = "Invalid text", .values = &.{ "0", "1" } }} };
     try std.testing.expectError(error.InvalidUtf8, profile.validate(invalid_text, line));
+}
+
+test "H5 line chart probe verifies scatter XY admission and saved history" {
+    try std.testing.expectEqual(scatter, try profile.decode("spec24-registered-png-presentation-scatter-v1"));
+    const series = scatter_data.series[0];
+    var incomplete = series;
+    incomplete.x_values = null;
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = &.{}, .series = &.{incomplete} }, scatter));
+    incomplete.x_values = &.{"-3"};
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = &.{}, .series = &.{incomplete} }, scatter));
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = &.{"1"}, .series = &.{series} }, scatter));
+    try checkRoundTrip(scatter);
 }
