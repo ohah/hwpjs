@@ -369,3 +369,28 @@ test('H5 3D box choices are gated by the installed engine and keep signed values
   }
   f.view.destroy();
 });
+
+test('H5 3D pie is capability-gated and shares the one-series circular grid', () => {
+  const profile = 'spec24-registered-png-presentation-pie-3d-v1';
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  const old = dialog(12);
+  assert(!choices(old).includes(profile));
+  old.view.destroy();
+  const f = dialog(13);
+  assert(choices(f).includes(profile) && choices(f).includes(pie));
+  f.select('HWP5 차트 생성 방식', profile);
+  f.fill();
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  for (const value of ['-1', '0']) {
+    f.edit('범주 1, 계열 1 값', value);
+    submit();
+    assert.equal(f.outputs.length, 0);
+  }
+  f.edit('범주 1, 계열 1 값', '3.25');
+  submit();
+  assert.equal(f.outputs.length, 1);
+  assert.equal(f.outputs[0].profile, profile);
+  assert.deepEqual(f.outputs[0].series[0].values, [3.25]);
+  f.view.destroy();
+});
