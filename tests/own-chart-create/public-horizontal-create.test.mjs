@@ -506,3 +506,53 @@ for (const openPrice of [false, true]) {
       },
     }));
 }
+
+for (const [suffix, style] of [
+  ['line', 'line'],
+  ['line-marker', 'lineMarker'],
+  ['smooth', 'smooth'],
+  ['smooth-marker', 'smoothMarker'],
+]) {
+  test(`public reader creates and edits an HWP5 ${style} scatter chart`, () =>
+    verifyCreate({
+      profile: `spec24-registered-png-presentation-scatter-${suffix}-v1`,
+      kind: 'scatterChart',
+      categories: [],
+      series: [{ name: 'Signed XY', x_values: [4, -3, 0], values: [2, -1, 6] }],
+      assertPreview(preview) {
+        assert.equal(preview.plot_settings[0].scatter_style.value, style);
+      },
+      assertPaint({ arcs }) {
+        assert.equal(arcs.length, style.endsWith('Marker') ? 3 : 0);
+      },
+      async verifyEdit({ editor, load, save }) {
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const target = () => api.targets()[0];
+        const capture = await api.capture(target());
+        const profile = `spec24_${suffix.replace('-', '_')}_scatter_literals_v1`;
+        assert.equal(capture.profile, profile);
+        const outcome = await api.apply(capture, [
+          { coordinate: { axis: 'x', series: 0, point: 1, expected: '-3', value: '-4.25' } },
+        ]);
+        assert.equal(outcome.status, 'committed-with-snapshot');
+        const edited = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), edited);
+        await load(edited);
+        const reopened = await api.capture(target());
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(reopened.literals.series[0].x_values, ['4', '-4.25', '0']);
+        assert.deepEqual(reopened.literals.series[0].values, capture.literals.series[0].values);
+        const chart = target();
+        const display = await editor.readResource({
+          kind: 'hwp5-chart-display',
+          section: chart.section,
+          controlNode: chart.controlNode,
+        });
+        assert.equal(display.chart.data.plot_settings[0].scatter_style.value, style);
+      },
+    }));
+}
