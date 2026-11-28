@@ -454,7 +454,12 @@ test('H5 surface styles use a capability-gated two-by-two data grid', () => {
   const old = dialog(15);
   for (const profile of profiles) assert(!choices(old).includes(profile));
   old.view.destroy();
-  const f = dialog(16);
+  const flat = 'spec24-registered-png-presentation-surface-wireframe-v1';
+  const previous = dialog(16);
+  assert(!choices(previous).includes(flat));
+  previous.view.destroy();
+  const f = dialog(17);
+  profiles.push(flat);
   for (const [index, profile] of profiles.entries()) {
     assert(choices(f).includes(profile));
     f.select('HWP5 차트 생성 방식', profile);

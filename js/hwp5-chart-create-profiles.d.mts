@@ -34,6 +34,7 @@ export function hwp5ChartCreateOfPieType(profile: unknown): 'pie' | 'bar' | null
 export const HWP5_LINE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-line-3d-v1';
 export const HWP5_AREA_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-area-3d-v1';
 
+export const HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-wireframe-v1';
 export const HWP5_SURFACE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-v1';
 export const HWP5_SURFACE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-3d-v1';
 export const HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-surface-3d-wireframe-v1';
@@ -63,6 +64,7 @@ export function supportsHwp5ChartCreateProfile(
   version: unknown,
   profile:
     | typeof HWP5_CHART_CREATE_PROFILE
+    | typeof HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE
     | typeof HWP5_SURFACE_CHART_CREATE_PROFILE
     | typeof HWP5_SURFACE_3D_CHART_CREATE_PROFILE
     | typeof HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE

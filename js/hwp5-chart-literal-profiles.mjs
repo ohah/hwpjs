@@ -93,7 +93,13 @@ export const HWP5_CHART_LITERAL_SURFACE_3D_PROFILE = 'spec24_filled_surface_3d_l
 export const HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE =
   'spec24_wireframe_surface_3d_literals_v1';
 
+export const HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE = 'spec24_wireframe_surface_literals_v1';
+
 const surfaceProfiles = new Map([
+  [
+    HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE,
+    Object.freeze({ kind: 'surfaceChart', wireframe: true }),
+  ],
   [HWP5_CHART_LITERAL_SURFACE_PROFILE, Object.freeze({ kind: 'surfaceChart', wireframe: false })],
   [
     HWP5_CHART_LITERAL_SURFACE_3D_PROFILE,
@@ -148,9 +154,10 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(version)) return false;
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(version)) return false;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE) return version >= 8;
+  if (profile === HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE) return version >= 17;
   if (kind === 'surfaceChart' || kind === 'surface3DChart') return version >= 16;
   if (kind === 'line3DChart' || kind === 'area3DChart') return version >= 15;
   if (kind === 'ofPieChart') return version >= 14;

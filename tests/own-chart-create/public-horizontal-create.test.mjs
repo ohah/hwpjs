@@ -859,6 +859,7 @@ for (const [variant, kind, values] of [
 
 for (const [variant, kind, wireframe, witness] of [
   ['surface', 'surfaceChart', false, 'filled_surface'],
+  ['surface-wireframe', 'surfaceChart', true, 'wireframe_surface'],
   ['surface-3d', 'surface3DChart', false, 'filled_surface_3d'],
   ['surface-3d-wireframe', 'surface3DChart', true, 'wireframe_surface_3d'],
 ]) {
@@ -891,7 +892,13 @@ for (const [variant, kind, wireframe, witness] of [
           geometry.surface_cells.map(({ color_index }) => color_index),
           [2, 3],
         );
-        assert.equal(geometry.family_geometry.strokes.length, wireframe ? 8 : 0);
+        const strokes = geometry.family_geometry.strokes;
+        if (variant === 'surface-wireframe') {
+          assert.equal(strokes.length, 5);
+          assert.deepEqual([...new Set(strokes.map(({ color_index }) => color_index))], [0, 1, 2]);
+        } else {
+          assert.equal(strokes.length, wireframe ? 8 : 0);
+        }
       },
       assertPaint({ arcs, polygons }) {
         assert.equal(arcs.length, 0);

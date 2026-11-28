@@ -78,7 +78,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 13 ||
     version === 14 ||
     version === 15 ||
-    version === 16
+    version === 16 ||
+    version === 17
   );
 }
 
@@ -102,7 +103,14 @@ export const HWP5_SURFACE_3D_CHART_CREATE_PROFILE =
 export const HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE =
   'spec24-registered-png-presentation-surface-3d-wireframe-v1';
 
+export const HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE =
+  'spec24-registered-png-presentation-surface-wireframe-v1';
+
 const surfaceProfiles = new Map([
+  [
+    HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE,
+    Object.freeze({ kind: 'surfaceChart', wireframe: true }),
+  ],
   [HWP5_SURFACE_CHART_CREATE_PROFILE, Object.freeze({ kind: 'surfaceChart', wireframe: false })],
   [
     HWP5_SURFACE_3D_CHART_CREATE_PROFILE,
@@ -162,6 +170,7 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
   if (kind === 'stockChart') return version >= 9;
   if (profile === HWP5_BUBBLE_CHART_CREATE_PROFILE) return version >= 8;
+  if (profile === HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE) return version >= 17;
   if (kind === 'surfaceChart' || kind === 'surface3DChart') return version >= 16;
   if (kind === 'line3DChart' || kind === 'area3DChart') return version >= 15;
   if (kind === 'ofPieChart') return version >= 14;
