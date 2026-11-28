@@ -152,7 +152,7 @@ test(
   },
 );
 
-for (const [section, wasmPath, name, continues, multiline] of [
+for (const [section, wasmPath, name, continues, multiline, decorated] of [
   [
     1,
     process.env.HWPJS_TEST_HWP5_NOTE_SECTION_WASM,
@@ -176,6 +176,14 @@ for (const [section, wasmPath, name, continues, multiline] of [
     process.env.HWPJS_TEST_HWP5_NOTE_MULTILINE_WASM,
     'second section with a multi-paragraph note body',
     true,
+    true,
+  ],
+  [
+    1,
+    process.env.HWPJS_TEST_HWP5_NOTE_DECORATIONS_WASM,
+    'second section with custom note number characters',
+    true,
+    false,
     true,
   ],
 ] as const) {
@@ -214,14 +222,26 @@ for (const [section, wasmPath, name, continues, multiline] of [
         if (tag === 74) {
           const flags = blob.readUInt32LE(position) & ~(3 << 10);
           blob.writeUInt32LE((flags | (continues ? 0 : 1 << 10)) >>> 0, position);
+          if (decorated && policies === 1) {
+            blob.writeUInt16LE(0x3010, position + 6);
+            blob.writeUInt16LE(0x3011, position + 8);
+          }
           policies++;
         } else if (continues && tag === 71) {
           const id = blob.toString('ascii', position, position + 4);
           if (id === '  nf' || id === '  ne') {
             blob.writeUInt32LE(blob.readUInt32LE(position + 4) + 2, position + 4);
+            if (decorated && id === '  ne') {
+              blob.writeUInt16LE(0x3010, position + 8);
+              blob.writeUInt16LE(0x3011, position + 10);
+            }
             shifted++;
           } else if (id === 'onta' && [1, 2].includes(blob[position + 4]! & 15)) {
             blob.writeUInt16LE(blob.readUInt16LE(position + 8) + 2, position + 8);
+            if (decorated && (blob[position + 4]! & 15) === 2) {
+              blob.writeUInt16LE(0x3010, position + 12);
+              blob.writeUInt16LE(0x3011, position + 14);
+            }
             shifted++;
           }
         }
@@ -274,6 +294,11 @@ for (const [section, wasmPath, name, continues, multiline] of [
             notes.map((item) => item.number),
             numbers,
           );
+          if (decorated)
+            for (const note of notes) {
+              assert.equal(note.prefix, 0x3010);
+              assert.equal(note.suffix, 0x3011);
+            }
           if (multiline)
             assert.deepEqual(
               notes.map((item) => item.paragraph_count),
