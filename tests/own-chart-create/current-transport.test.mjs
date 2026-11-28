@@ -268,7 +268,7 @@ test('older ABI, wrong arity and wrong profile never advertise or execute creati
       h.wasm.hwp5_edit_create_chart_current = () => 1;
     },
     (h) => {
-      h.wasm.hwp5_edit_chart_create_profile_version = () => 9;
+      h.wasm.hwp5_edit_chart_create_profile_version = () => 10;
     },
   ]) {
     const h = harness();
@@ -461,7 +461,7 @@ test('new horizontal profile paints and commits only the matching native chart',
     [1, 'bar', /UnsupportedChartCreateProfile/],
     [2, 'bar', /UnsupportedChartCreateProfile/],
     [3, 'col', /UnsupportedChartCreatePreviewDirection/],
-    [9, 'bar', /InlineObjectInsertionUnavailable/],
+    [10, 'bar', /InlineObjectInsertionUnavailable/],
   ]) {
     const wrong = harness({ version, authoringProfile: horizontalProfile, direction });
     await assert.rejects(wrong.api.createChart(wrong.request(), wrong.renderer), reason);
