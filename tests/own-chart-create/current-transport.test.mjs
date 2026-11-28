@@ -7,7 +7,7 @@ import {
   checkedHwp5ChartCreateOptions,
 } from '../../js/hwp5-chart-create.mjs';
 import { chartFamilyFieldNames } from '../../js/chart-family-display-settings.mjs';
-import { model, proposed, context } from '../hwpx/chart-family-model.mjs';
+import { camera, model, proposed, context } from '../hwpx/chart-family-model.mjs';
 import {
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE as horizontalProfile,
   HWP5_LINE_CHART_CREATE_PROFILE as lineProfile,
@@ -37,7 +37,8 @@ function harness({
   authoringProfile = profile,
   previewKind = 'barChart',
   direction = 'col',
-  grouping = previewKind === 'barChart' ? 'clustered' : 'standard',
+  grouping = ['barChart', 'bar3DChart'].includes(previewKind) ? 'clustered' : 'standard',
+  cameraRotation = 15,
   series = options().series,
   scatterStyle = 'marker',
 } = {}) {
@@ -96,13 +97,22 @@ function harness({
   }
   delete display.host;
   delete display.pair;
-  if (previewKind === 'barChart')
+  if (['barChart', 'bar3DChart'].includes(previewKind))
     display.plot_settings[0].direction = { node: 4, value: direction };
   display.plot_settings[0].grouping = {
     node: 5,
     value: grouping,
   };
   if (scatter || bubble) display.plot_settings[0].grouping = null;
+  if (previewKind === 'bar3DChart') {
+    camera(display);
+    display.view_3d.rotation_x.value = cameraRotation;
+    display.view_3d.rotation_y.value = 20;
+    display.plot_settings[0].spatial = {
+      gap_depth: { node: 6, value: 150 },
+      shape: { node: 7, value: 'box' },
+    };
+  }
   if (bubble || previewKind === 'doughnutChart') {
     Object.assign(
       display.plot_settings[0],
@@ -765,5 +775,35 @@ test('HWP5 styled scatter profiles require exact Native style and preserve the o
     );
     assert.equal(calls.includes('bezierCurveTo'), scatterStyle.startsWith('smooth'));
     assert.equal(good.calls(), 1);
+  }
+});
+
+test('3D column and bar profiles bind exact direction and camera before drawing', async () => {
+  for (const [variant, direction] of [
+    ['column', 'col'],
+    ['bar', 'bar'],
+  ]) {
+    const options = {
+      authoringProfile: `spec24-registered-png-presentation-${variant}-3d-v1`,
+      previewKind: 'bar3DChart',
+      direction,
+      version: 12,
+    };
+    for (const [patch, error] of [
+      [{ version: 11 }, /UnsupportedChartCreateProfile/],
+      [{ direction: direction === 'bar' ? 'col' : 'bar' }, /UnsupportedChartCreatePreviewKind/],
+      [{ cameraRotation: 20 }, /UnsupportedChartCreatePreviewKind/],
+    ]) {
+      const invalid = harness({ ...options, ...patch });
+      await assert.rejects(invalid.api.createChart(invalid.request(), invalid.renderer), error);
+      assert.equal(invalid.canvases(), 0);
+      assert.equal(invalid.calls(), 0);
+    }
+    const good = harness(options);
+    assert.equal(
+      (await good.api.createChart(good.request(), good.renderer)).application,
+      'applied',
+    );
+    assert(good.record.calls.some(([name]) => name === 'fill'));
   }
 });
