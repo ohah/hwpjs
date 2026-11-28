@@ -24,6 +24,10 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
     x = item.x + plot.x,
     y = item.y + plot.y - scrollTop;
   const horizontal = layout.direction === 'bar';
+  const valueOnRight = layout.axis_positions?.value === 'r';
+  const categoryOnTop = layout.axis_positions?.category === 't';
+  const verticalAxis = valueOnRight ? x + plot.width : x;
+  const horizontalAxis = categoryOnTop ? y : y + plot.height;
   ctx.font = '12px sans-serif';
   ctx.lineWidth = 1;
   ctx.fillStyle = '#334155';
@@ -41,23 +45,27 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
   for (const tick of layout.ticks) {
     const px = x + tick.fraction * plot.width,
       py = y + (1 - tick.fraction) * plot.height;
-    ctx.textAlign = horizontal ? 'center' : 'right';
+    ctx.textAlign = horizontal ? 'center' : valueOnRight ? 'left' : 'right';
     ctx.textBaseline = horizontal ? 'top' : 'middle';
     ctx.fillText(
       tick.text,
-      horizontal ? px : x - 6,
+      horizontal ? px : verticalAxis + (valueOnRight ? 6 : -6),
       horizontal ? y + plot.height + 5 : py,
-      horizontal ? plot.width : Math.max(1, plot.x - 8),
+      horizontal
+        ? plot.width
+        : Math.max(1, (valueOnRight ? item.width - plot.x - plot.width : plot.x) - 8),
     );
   }
   for (const row of layout.categories)
     if (row.text !== null) {
       ctx.textAlign = horizontal ? 'right' : 'center';
-      ctx.textBaseline = horizontal ? 'middle' : 'top';
+      ctx.textBaseline = horizontal ? 'middle' : categoryOnTop ? 'bottom' : 'top';
       ctx.fillText(
         row.text,
         horizontal ? x - 6 : x + row.fraction * plot.width,
-        horizontal ? y + (1 - row.fraction) * plot.height : y + plot.height + 5,
+        horizontal
+          ? y + (1 - row.fraction) * plot.height
+          : horizontalAxis + (categoryOnTop ? -5 : 5),
         horizontal
           ? Math.max(1, plot.x - 8)
           : plot.width / Math.max(1, layout.category_count ?? item.primitives.categories.length),
@@ -67,14 +75,14 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
   ctx.strokeStyle = '#64748b';
   if (!(horizontal ? hidden.category : hidden.value)) {
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x, y + plot.height);
+    ctx.moveTo(verticalAxis, y);
+    ctx.lineTo(verticalAxis, y + plot.height);
     ctx.stroke();
   }
   if (!(horizontal ? hidden.value : hidden.category)) {
     ctx.beginPath();
-    ctx.moveTo(x, y + plot.height);
-    ctx.lineTo(x + plot.width, y + plot.height);
+    ctx.moveTo(x, horizontalAxis);
+    ctx.lineTo(x + plot.width, horizontalAxis);
     ctx.stroke();
   }
   for (const segment of layout.major_tick_segments ?? []) {

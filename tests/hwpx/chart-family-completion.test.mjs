@@ -253,6 +253,140 @@ test('proposed bubble: explicit X/size join, area/width scale, zero and negative
   assert(p.warnings.includes('PreviewBubbleSphereApproximation'));
   paint(p);
 });
+const bubbleBound = (value) => ({ value: { kind: 'finite', value } });
+function boundaryBubble() {
+  const d = proposed(model('bubbleChart', [[-20, 0, 30]]));
+  const xs = [-10, 0, 15];
+  for (const binding of d.bindings) {
+    const point = d.points[binding.point];
+    if (binding.role === 'x') point.value = String(xs[point.index]);
+    if (binding.role === 'bubble_size') point.value = ['8', '0', '2'][point.index];
+  }
+  d.plot_settings[0].bubble_scale.value = 300;
+  return d;
+}
+
+test('bubble auto bounds protect both corner radii and keep ticks aligned in wide and tall plot clips', () => {
+  const p = ready(boundaryBubble());
+  const [low, , high] = p.bubble_points;
+  assert.equal(low.radius, 0.27);
+  assert.equal(high.radius, 0.135);
+  assert.equal(low.x, p.category_ticks.find(({ value }) => value === -10).fraction);
+  assert(Math.abs(low.y - (1 - p.value_ticks.find(({ value }) => value === -20).fraction)) < 1e-12);
+  assert.equal(high.x, p.category_ticks.find(({ value }) => value === 15).fraction);
+  assert(Math.abs(high.y - (1 - p.value_ticks.find(({ value }) => value === 30).fraction)) < 1e-12);
+  assert.deepEqual(p.axes_hidden, { value: false, category: false });
+  for (const [width, height] of [
+    [550, 150],
+    [140, 550],
+  ]) {
+    const c = context();
+    assert(paintChartPreview(c.ctx, { x: 7, y: 16, width, height, primitives: p }, 4));
+    const [, [, x, y, plotWidth, plotHeight]] = c.calls.filter(([name]) => name === 'rect');
+    const arcs = c.calls.filter(([name]) => name === 'arc');
+    assert.equal(arcs.length, 2);
+    for (const [index, [, cx, cy, radius]] of arcs.entries()) {
+      assert.equal(radius, [low, high][index].radius * Math.min(plotWidth, plotHeight));
+      assert(cx - radius >= x - 1e-10 && cx + radius <= x + plotWidth + 1e-10);
+      assert(cy - radius >= y - 1e-10 && cy + radius <= y + plotHeight + 1e-10);
+    }
+    assert.equal(c.depth(), 0);
+  }
+});
+
+test('bubble explicit bounds retain clipping independently of opposite auto bounds and axis reversal', () => {
+  const d = boundaryBubble();
+  const x = d.axes.find((axis) => axis.position.value === 'b');
+  const y = d.axes.find((axis) => axis.position.value === 'l');
+  x.scaling = { minimum: bubbleBound(-10), orientation: { value: 'maxMin' } };
+  y.scaling = { minimum: bubbleBound(-20), maximum: bubbleBound(30) };
+  const p = ready(d);
+  const [low, , high] = p.bubble_points;
+  assert.equal(low.x, 1);
+  assert.equal(low.y, 1);
+  assert.equal(high.y, 0);
+  assert(high.x >= high.radius);
+  assert.equal(p.category_ticks.find(({ value }) => value === -10).fraction, 1);
+  assert.equal(p.value_ticks.find(({ value }) => value === 30).fraction, 1);
+  const calls = paint(p);
+  const [, [, plotX, plotY, width, height]] = calls.filter(([name]) => name === 'rect');
+  const [, cx, cy, radius] = calls.find(([name]) => name === 'arc');
+  assert.equal(cx, plotX + width);
+  assert.equal(cy, plotY + height);
+  assert(radius > 0);
+  assert(calls.filter(([name]) => name === 'clip').length >= 2);
+  x.scaling.minimum = null;
+  x.scaling.maximum = bubbleBound(15);
+  const swapped = ready(d);
+  assert.equal(swapped.bubble_points[2].x, 0);
+  assert(swapped.bubble_points[0].x + swapped.bubble_points[0].radius <= 1 + 1e-12);
+});
+
+test('bubble draws top/right numeric axes on their own sides and honors independent hidden flags', () => {
+  const d = boundaryBubble();
+  const xAxis = d.axes.find((axis) => axis.position.value === 'b');
+  const yAxis = d.axes.find((axis) => axis.position.value === 'l');
+  xAxis.position.value = 't';
+  yAxis.position.value = 'r';
+  const p = ready(d);
+  const calls = paint(p);
+  const [, [, x, y, width, height]] = calls.filter(([name]) => name === 'rect');
+  const label = (calls, value) =>
+    calls.find(([name, text]) => name === 'fillText' && text === value);
+  assert.equal(label(calls, '-10')[3], y - 5);
+  assert.equal(label(calls, '-20')[2], x + width + 6);
+  const line = (calls, from, to) =>
+    calls.some(
+      (call, i) =>
+        call[0] === 'moveTo' &&
+        call[1] === from[0] &&
+        call[2] === from[1] &&
+        calls[i + 1][0] === 'lineTo' &&
+        calls[i + 1][1] === to[0] &&
+        calls[i + 1][2] === to[1],
+    );
+  assert(line(calls, [x, y], [x + width, y]));
+  assert(line(calls, [x + width, y], [x + width, y + height]));
+  for (const [hidden, ownLabel, otherLabel] of [
+    [xAxis, '-10', '-20'],
+    [yAxis, '-20', '-10'],
+  ]) {
+    hidden.deleted = { value: true };
+    const next = paint(ready(d));
+    assert.equal(label(next, ownLabel), undefined);
+    assert(label(next, otherLabel));
+    hidden.deleted = null;
+  }
+});
+
+test('bubble log padding aligns projected ticks and skips invisible zero/negative radii', () => {
+  const d = boundaryBubble();
+  const xAxis = d.axes.find((axis) => axis.position.value === 'b');
+  xAxis.scaling = { log_base: bubbleBound(10) };
+  for (const binding of d.bindings) {
+    const point = d.points[binding.point];
+    if (binding.role === 'x') point.value = ['1', '10', '100'][point.index];
+  }
+  let p = ready(d);
+  assert(
+    Math.abs(
+      p.bubble_points[1].x -
+        p.category_ticks.find(({ value }) => Math.abs(value - 10) < 1e-10).fraction,
+    ) < 1e-12,
+  );
+  assert(p.bubble_points[0].x >= p.bubble_points[0].radius - 1e-12);
+  assert(p.bubble_points[2].x + p.bubble_points[2].radius <= 1 + 1e-12);
+  for (const binding of d.bindings) {
+    const point = d.points[binding.point];
+    if (binding.role === 'bubble_size') point.value = ['-4', '0', '0'][point.index];
+  }
+  p = ready(d);
+  assert.equal(p.family_geometry.circles.length, 0);
+  assert.equal(p.bubble_points[0].x, 0);
+  assert.equal(p.bubble_points[2].x, 1);
+  assert.equal(p.category_ticks[0].fraction, 0);
+});
+
 test('proposed bubble: missing triples omit points without invented category X or size', () => {
   const d = proposed(model('bubbleChart', [[1, 2, 3]]));
   let i = d.bindings.findIndex((b) => b.role === 'x');

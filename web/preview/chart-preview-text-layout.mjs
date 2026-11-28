@@ -98,22 +98,43 @@ function chartPreviewBodyTextLayout(item, measure) {
   for (const tick of ticks) widestTick = Math.max(widestTick, width(tick.text));
   for (const category of categories)
     if (category.text !== null) widestCategory = Math.max(widestCategory, width(category.text));
-  const left = 8 + Math.min(item.width * 0.35, p.direction === 'bar' ? widestCategory : widestTick);
-  const right = p.direction === 'bar' ? Math.min(widestTick / 2 + 4, item.width * 0.15) : 8;
+  const axisPositions = p.axis_positions;
+  const valueOnRight = axisPositions?.value === 'r';
+  const categoryOnTop = axisPositions?.category === 't' && !axesHidden.category;
+  const verticalLabelSpace = Math.min(
+    item.width * 0.35,
+    p.direction === 'bar' ? widestCategory : widestTick,
+  );
+  let left = 8 + (valueOnRight ? 0 : verticalLabelSpace);
+  let right = p.direction === 'bar' ? Math.min(widestTick / 2 + 4, item.width * 0.15) : 8;
+  if (valueOnRight) right += verticalLabelSpace;
+  if (axisPositions && !axesHidden.category) {
+    // Leave room for centered numeric X labels without taking the minimum plot width.
+    const inset = Math.min(widestCategory / 2, 8 + Math.max(0, item.width - left - right - 24) / 2);
+    left = Math.max(left, inset);
+    right = Math.max(right, inset);
+  }
   const available = item.width - left - right;
   const legendLayout = chartPreviewLegendLayout(p.legend, available, left, width);
   if (legendLayout.state !== 'ready') return legendLayout;
   const legend = legendLayout.legend,
     legendHeight = legendLayout.height;
   shortened += legendLayout.shortened;
-  const plot = { x: left, y: 10, width: available, height: item.height - 10 - 24 - legendHeight };
+  const plotTop = categoryOnTop ? 25 : 10;
+  const bottom = categoryOnTop ? 9 : 24;
+  const plot = {
+    x: left,
+    y: plotTop,
+    width: available,
+    height: item.height - plotTop - bottom - legendHeight,
+  };
   if (
     ![plot.x, plot.width, plot.height, widestTick, widestCategory].every(Number.isFinite) ||
     plot.width < 24 ||
     plot.height < 24
   )
     return { state: 'unavailable', reason: 'ChartPreviewTextSpaceUnavailable' };
-  for (const entry of legend) entry.y = plot.y + plot.height + 24 + entry.line * 18;
+  for (const entry of legend) entry.y = plot.y + plot.height + bottom + entry.line * 18;
   const categoryOmitted =
     axesHidden.category || numericCategories
       ? 0
@@ -127,6 +148,7 @@ function chartPreviewBodyTextLayout(item, measure) {
     legend,
     category_count: numericCategories?.length ?? p.categories.length,
     axes_hidden: axesHidden,
+    ...(axisPositions ? { axis_positions: axisPositions } : {}),
     fontHeight,
     direction: p.direction,
     summary: { categoryOmitted, legendOmitted, shortened },

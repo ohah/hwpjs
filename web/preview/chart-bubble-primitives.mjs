@@ -1,7 +1,28 @@
-import { chartPlotInput } from './chart-plot-input.mjs';
+import { chartAxisHidden, chartPlotInput } from './chart-plot-input.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 import { chartFamilySettings } from './chart-family-settings.mjs';
 import { unavailable, familyWarnings, familyGeometry } from './chart-family-geometry.mjs';
+// Pad in projected space so reversed and logarithmic scales retain their spacing.
+function bubbleFrame(circles, key, autoStart, autoEnd) {
+  if (!autoStart && !autoEnd) return (fraction) => fraction;
+  const radius = (circle) => circle.radius + (circle.size < 0 ? 0.75 / 24 : 0);
+  const maxRadius = circles.reduce((max, circle) => Math.max(max, radius(circle)), 0);
+  // The radius uses the shorter plot side, so this also bounds its fraction
+  // along the longer side. The extra allowance covers outlined negative bubbles
+  // (1.5 px stroke in a plot at least 24 px wide and high).
+  const maxSpan = 1 / (1 - (Number(autoStart) + Number(autoEnd)) * maxRadius);
+  let before = 0,
+    after = 0;
+  for (const circle of circles) {
+    const position = circle[key];
+    if (position < 0 || position > 1) continue;
+    const extent = radius(circle) * maxSpan;
+    if (autoStart) before = Math.max(before, extent - position);
+    if (autoEnd) after = Math.max(after, extent - (1 - position));
+  }
+  const span = 1 + before + after;
+  return (fraction) => (fraction + before) / span;
+}
 export function chartBubblePrimitives(display, node) {
   if (display.plots.find((p) => p.node === node)?.kind !== 'bubbleChart')
     return unavailable('UnsupportedBubblePlotKind');
@@ -77,18 +98,35 @@ export function chartBubblePrimitives(display, node) {
     if (p.size < 0 && !settings.show_negative_bubbles) continue;
     if (radius > 0) g.circles.push(point);
   }
+  const xFrame = bubbleFrame(
+    g.circles,
+    'x',
+    xs[0].scaling?.[sx.reversed ? 'maximum' : 'minimum'] == null,
+    xs[0].scaling?.[sx.reversed ? 'minimum' : 'maximum'] == null,
+  );
+  const yFrame = bubbleFrame(
+    g.circles,
+    'y',
+    ys[0].scaling?.[sy.reversed ? 'minimum' : 'maximum'] == null,
+    ys[0].scaling?.[sy.reversed ? 'maximum' : 'minimum'] == null,
+  );
+  for (const point of points) {
+    point.x = xFrame(point.x);
+    point.y = yFrame(point.y);
+  }
   return {
     state: 'ready',
     exact: false,
     direction: 'col',
-    minimum: 0,
-    maximum: 1,
-    value_ticks: [
-      { value: 0, fraction: 0 },
-      { value: 1, fraction: 1 },
-    ],
+    minimum: sy.minimum,
+    maximum: sy.maximum,
+    category_ticks:
+      sx.ticks()?.map((tick) => ({ ...tick, fraction: xFrame(tick.fraction) })) ?? null,
+    value_ticks:
+      sy.ticks()?.map((tick) => ({ ...tick, fraction: 1 - yFrame(1 - tick.fraction) })) ?? null,
     categories: [],
-    axes_hidden: { value: true, category: true },
+    axes_hidden: { value: chartAxisHidden(ys[0]), category: chartAxisHidden(xs[0]) },
+    axis_positions: { value: ys[0].position.value, category: xs[0].position.value },
     legend: input.legend,
     family_geometry: g,
     bubble_points: points,
@@ -98,7 +136,6 @@ export function chartBubblePrimitives(display, node) {
       'PreviewBubbleRelativeSize',
       'PreviewBubbleMissingTriplesOmitted',
       ...(settings.bubble_3d ? ['PreviewBubbleSphereApproximation'] : []),
-      'SourceBubbleAxesAndLabelsNotApplied',
     ],
   };
 }
