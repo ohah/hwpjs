@@ -5,6 +5,8 @@ import {
   type HeadlessEditor,
   type NoteKind,
   type NoteInsertOptions,
+  type InsertNotePayload,
+  type SelectionTarget,
 } from '@hwpjs/core';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 export function createNoteInsertTool(options: {
@@ -35,7 +37,10 @@ export function createNoteInsertTool(options: {
             : '문서 전체를 편집 가능한 상태로 열고 현재 입력 위치를 선택하세요.',
       };
     const content = editor.getEditorState().content as any;
-    if (!content?.tableCreationResources || !content?.noteShapes || content.noteShapesError)
+    if (
+      !content?.tableCreationResources ||
+      (content.format !== 'hwp5' && (!content.noteShapes || content.noteShapesError))
+    )
       return { enabled: false, reason: '주석의 문서 설정을 읽을 수 없습니다.' };
     return options.captureCaret()?.current() === true
       ? { enabled: true }
@@ -65,9 +70,12 @@ export function createNoteInsertTool(options: {
     const ticket = ++epoch;
     options.onPresentationChange();
     try {
-      const target = await editor.getInlineObjectInsertTarget(captured.selector, captured.unit, {
-        affinity: captured.affinity ?? 'forward',
-      });
+      const hwp5 = (captured.state.content as any)?.format === 'hwp5';
+      const placement = hwp5
+        ? undefined
+        : await editor.getInlineObjectInsertTarget(captured.selector, captured.unit, {
+            affinity: captured.affinity ?? 'forward',
+          });
       if (disposed || ticket !== epoch) return;
       const state = editor.getEditorState();
       if (state !== captured.state || !captured.current()) throw Error('StaleNoteInsertSelection');
@@ -156,7 +164,7 @@ export function createNoteInsertTool(options: {
           superscript: false,
         };
         const initial_policies: NonNullable<NoteInsertOptions['initial_policies']>[number][] = [];
-        for (let section = 0; section < policies.sections; section++) {
+        for (let section = 0; !hwp5 && section < policies.sections; section++) {
           if (!policies.notes.some((p: any) => p.section_ordinal === section && p.kind === kind))
             initial_policies.push({
               section,
@@ -175,27 +183,34 @@ export function createNoteInsertTool(options: {
               },
             });
         }
-        const value: NoteInsertOptions = {
-          body: body.value,
-          format,
-          resources: { ...observedResources },
-          initial_policies,
-        };
+        const common = { body: body.value, resources: { ...observedResources } };
+        const value: InsertNotePayload = placement
+          ? {
+              target: placement,
+              selectionVersion: state.stateVersion,
+              options: { ...common, format, initial_policies },
+            }
+          : {
+              target: state.selection as SelectionTarget,
+              selectionVersion: state.stateVersion,
+              options: common,
+            };
         pending = true;
         submit.disabled = true;
         cancel.disabled = true;
         options.onPresentationChange();
         void editor
-          .dispatchCommand(kind === 'foot' ? INSERT_FOOTNOTE_COMMAND : INSERT_ENDNOTE_COMMAND, {
-            target,
-            selectionVersion: state.stateVersion,
-            options: value,
-          })
+          .dispatchCommand(
+            kind === 'foot' ? INSERT_FOOTNOTE_COMMAND : INSERT_ENDNOTE_COMMAND,
+            value,
+          )
           .then((result) => {
             if (disposed) return;
             options.onStatus(
               result.status === 'committed-with-snapshot'
-                ? '주석을 넣었습니다. 주석 본문에 이어서 입력할 수 있습니다.'
+                ? hwp5
+                  ? '주석을 넣었습니다.'
+                  : '주석을 넣었습니다. 주석 본문에 이어서 입력할 수 있습니다.'
                 : result.status === 'committed-refresh-required'
                   ? '삽입 결과의 표시를 확인해야 합니다. 다시 넣지 마세요.'
                   : (result.error ?? '주석을 넣지 못했습니다.'),

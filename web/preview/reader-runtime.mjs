@@ -346,6 +346,13 @@ export function createReaderRuntime({
       !historyPoisoned &&
       editor?.historyStats?.()?.protocolVersion === 2 &&
       editor?.supportsEquationInsertionAbi?.() === true;
+    content.noteCreationAvailable =
+      historyEnabled &&
+      !historyPoisoned &&
+      editor?.historyStats?.()?.protocolVersion === 2 &&
+      editor?.supportsNoteCreationAbi?.() === true &&
+      editor.fileVersion() === 0x05010001 &&
+      editor.sectionCount() === 1;
     const chartProfileVersion = editor?.chartCreateProfileVersion?.();
     content.hwp5ChartCreateProfileVersion = isHwp5ChartCreateProfileVersion(chartProfileVersion)
       ? chartProfileVersion
@@ -2843,6 +2850,28 @@ export function createReaderRuntime({
         reader = await createHwpxReader(module);
         preview = reader.readTextEvents(editor.saveForDisplay());
         reply({ kind: message.kind, content: hwpxDisplay() });
+      } else if (
+        (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') &&
+        format === 'hwp5'
+      ) {
+        if (
+          !editor ||
+          !historyEnabled ||
+          editor.historyStats?.()?.protocolVersion !== 2 ||
+          editor.supportsNoteCreationAbi?.() !== true
+        )
+          throw Error('NoteCreationUnavailable');
+        if (historyPoisoned) throw Error('HistoryMutationUncertain');
+        if (message.request?.kind !== (message.kind === 'insert-footnote' ? 'footnote' : 'endnote'))
+          throw Error('InvalidNoteCreateKind');
+        atomicOutcome = editor.insertNote(message.request);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (!applied) throw Error('InvalidNoteCreateResult');
+        reply({ kind: message.kind, changed: true, content: hwp5Display() });
       } else if (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') {
         if (
           format !== 'hwpx' ||

@@ -1482,7 +1482,10 @@ export function createEditor(options: CreateEditorOptions) {
         let selection: SelectionTarget | null | undefined = preserveFormattingSelection
           ? formattingSelection(state, patch, reserved)
           : undefined;
-        if (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') {
+        if (
+          (message.kind === 'insert-footnote' || message.kind === 'insert-endnote') &&
+          (state.content as { format?: string } | undefined)?.format !== 'hwp5'
+        ) {
           const caret = checkedNoteCaret({ schemaVersion: 1, caret: reply.noteCaret });
           const provisional = new EditorState(
             {

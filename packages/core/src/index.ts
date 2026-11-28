@@ -366,6 +366,7 @@ export {
 export type {
   InsertNotePayload,
   NoteInsertOptions,
+  Hwp5NoteInsertOptions,
   NoteFormat,
   NotePolicyShape,
   NoteKind,

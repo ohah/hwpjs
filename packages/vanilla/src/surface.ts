@@ -2560,7 +2560,8 @@ export function createCanvasSurface({
                 content?.hwp5ChartCreateProfileVersion,
                 HWP5_CHART_CREATE_PROFILE,
               )) ||
-              content?.imageInsertionAvailable === true) &&
+              content?.imageInsertionAvailable === true ||
+              content?.noteCreationAvailable === true) &&
             state.nativeHistoryStats?.protocolVersion === 2)) &&
         content?.readOnly !== true &&
         (state.capabilities as any)?.readOnly !== true &&

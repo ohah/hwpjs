@@ -37,7 +37,21 @@ export type NoteInsertRequest = Required<NoteInsertOptions> & {
   target: InlineObjectOwnedAddress & { unit: number; expected_text: string };
   kind: NoteKind;
 };
+export interface Hwp5NoteInsertOptions {
+  readonly body: string;
+  readonly resources: {
+    readonly paragraph: number;
+    readonly character: number;
+    readonly style: number;
+  };
+}
 export type NoteInsertMessage = {
   kind: 'insert-footnote' | 'insert-endnote';
-  request: NoteInsertRequest;
+  request:
+    | NoteInsertRequest
+    | (Hwp5NoteInsertOptions & {
+        readonly reference: unknown;
+        readonly start: number;
+        readonly kind: 'footnote' | 'endnote';
+      });
 };
