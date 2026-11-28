@@ -15,6 +15,15 @@ export const HWP5_CHART_LITERAL_BUBBLE_PROFILE = 'spec24_standard_bubble_literal
 export const HWP5_CHART_LITERAL_STOCK_HLC_PROFILE = 'spec24_stock_hlc_literals_v1';
 export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE = 'spec24_stock_ohlc_literals_v1';
 
+const hlcRoles = Object.freeze(['high', 'low', 'close']);
+const ohlcRoles = Object.freeze(['open', ...hlcRoles]);
+
+export function hwp5StockLiteralRoles(profile) {
+  if (profile === HWP5_CHART_LITERAL_STOCK_HLC_PROFILE) return hlcRoles;
+  if (profile === HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE) return ohlcRoles;
+  return null;
+}
+
 export function isHwp5CoordinateLiteralProfile(profile) {
   return (
     profile === HWP5_CHART_LITERAL_SCATTER_PROFILE || profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE

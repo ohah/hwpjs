@@ -1,6 +1,7 @@
 import { checkedHwp5CoordinateLiterals } from '../../js/hwp5-chart-literal-edit.mjs';
 import {
   isHwp5CoordinateLiteralProfile,
+  hwp5StockLiteralRoles,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
 
@@ -11,6 +12,7 @@ export function createHwp5LiteralGridProjection(input, profile) {
     throw Error('InvalidHwp5LiteralGrid');
   };
   const coordinate = isHwp5CoordinateLiteralProfile(profile);
+  const stockRoles = hwp5StockLiteralRoles(profile);
   const data = coordinate ? checkedHwp5CoordinateLiterals(input, profile) : input;
   const categories = data?.categories,
     series = data?.series;
@@ -20,6 +22,7 @@ export function createHwp5LiteralGridProjection(input, profile) {
     (!coordinate && categories.length === 0) ||
     categories.length > 4096 ||
     series.length === 0 ||
+    (stockRoles !== null && series.length !== stockRoles.length) ||
     series.length > 64 ||
     categories.length * series.length > 16384
   )
@@ -41,13 +44,20 @@ export function createHwp5LiteralGridProjection(input, profile) {
     locations = new Map(),
     rows = [];
   const axes = profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE ? ['x', 'y', 'size'] : ['x', 'y'];
+  const stockLabels = { open: '시가', high: '고가', low: '저가', close: '종가' };
   const columns = coordinate
     ? sources.flatMap(({ name }) =>
         axes.map((axis) => ({
           label: name + ' ' + (axis === 'size' ? '크기' : axis.toUpperCase()),
         })),
       )
-    : [{ label: '범주' }, ...sources.map((item) => ({ label: item.name }))];
+    : [
+        { label: stockRoles ? '날짜' : '범주' },
+        ...sources.map((item, index) => {
+          const role = stockRoles ? stockLabels[stockRoles[index]] : null;
+          return { label: role && role !== item.name ? item.name + ' (' + role + ')' : item.name };
+        }),
+      ];
   const add = (value, address, row, column, cells) => {
     const id = points.length;
     points.push(

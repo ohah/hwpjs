@@ -19,6 +19,9 @@ export const HWP5_CHART_LITERAL_SCATTER_PROFILE: 'spec24_marker_scatter_literals
 export const HWP5_CHART_LITERAL_BUBBLE_PROFILE: 'spec24_standard_bubble_literals_v1';
 export const HWP5_CHART_LITERAL_STOCK_HLC_PROFILE: 'spec24_stock_hlc_literals_v1';
 export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE: 'spec24_stock_ohlc_literals_v1';
+export function hwp5StockLiteralRoles(
+  profile: unknown,
+): readonly ('open' | 'high' | 'low' | 'close')[] | null;
 export function isHwp5CoordinateLiteralProfile(profile: unknown): boolean;
 export function isHwp5CircularLiteralProfile(profile: unknown): boolean;
 export function hwp5ChartLiteralKind(
