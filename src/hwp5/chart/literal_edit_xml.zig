@@ -67,8 +67,13 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
             const settings = values.plot_settings[0];
             const direction = settings.direction orelse return error.UnsupportedChartLiteralEditProfile;
             const grouping = settings.grouping orelse return error.UnsupportedChartLiteralEditProfile;
+            const axis = direction.value orelse return error.UnsupportedChartLiteralEditProfile;
+            if (kind == .barChart and grouping.value == .stacked) break :blk switch (axis) {
+                .col => .spec24_stacked_column_literals_v1,
+                .bar => .spec24_stacked_bar_literals_v1,
+            };
             if (grouping.value != .clustered) return error.UnsupportedChartLiteralEditProfile;
-            break :blk switch (direction.value orelse return error.UnsupportedChartLiteralEditProfile) {
+            break :blk switch (axis) {
                 .col => if (kind == .bar3DChart) .spec24_clustered_column_3d_literals_v1 else .spec24_clustered_column_literals_v1,
                 .bar => if (kind == .bar3DChart) .spec24_clustered_bar_3d_literals_v1 else .spec24_clustered_horizontal_bar_literals_v1,
             };

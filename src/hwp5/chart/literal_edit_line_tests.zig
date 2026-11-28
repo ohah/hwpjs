@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 17), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 18), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -758,6 +758,84 @@ test "H5 chart literal edit surface witnesses preserve the mode and update a glo
         const undone = try saved(s);
         defer a.free(undone);
         try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+    }
+}
+
+test "H5 chart literal edit stacked columns and bars preserve signed values and history" {
+    const column: profile.Profile = .spec24_stacked_column_literals_v1;
+    const horizontal: profile.Profile = .spec24_stacked_bar_literals_v1;
+    const payload: ChartData = .{
+        .categories = &.{ "A", "B" },
+        .series = &.{
+            .{ .name = "First", .values = &.{ "1e308", "-0" } },
+            .{ .name = "Second", .values = &.{ "-1e308", "-5" } },
+        },
+    };
+    const changes_to_stack: []const types.Edit = &.{
+        .{ .category = .{ .category = 1, .expected = "B", .value = "새 범주" } },
+        .{ .value = .{ .series = 1, .category = 1, .expected = "-5", .value = "7" } },
+    };
+    for ([_]profile.Profile{ column, horizontal }) |kind| {
+        const s = try fixtureWithData(kind, payload);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        var base = try lease(s);
+        defer base.deinit(a);
+        const lease_bytes = try wire.lease(a, &base, 5, 0);
+        defer a.free(lease_bytes);
+        const decoded = try std.json.parseFromSlice(struct { witness: wire.Witness }, a, lease_bytes, .{ .ignore_unknown_fields = true });
+        defer decoded.deinit();
+        try std.testing.expectEqual(kind, decoded.value.witness.profile);
+
+        var wrong = plan(&base, changes_to_stack);
+        wrong.profile = if (kind == column) horizontal else column;
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+        const xml = base.context.patch.xml;
+        for ([_][2][]const u8{
+            .{ "<c:grouping val=\"stacked\"/>", "<c:grouping val=\"percentStacked\"/>" },
+            .{ "<c:overlap val=\"100\"/>", "<c:overlap val=\"99\"/>" },
+        }) |replacement| {
+            const donor = try replaceOnce(xml, replacement[0], replacement[1]);
+            defer a.free(donor);
+            try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, donor, digest(donor), &.{}, 1048576));
+        }
+
+        const before = try saved(s);
+        defer a.free(before);
+        const valid = try request(s, plan(&base, changes_to_stack));
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = valid }}));
+        const after = try saved(s);
+        defer a.free(after);
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        try std.testing.expectEqual(kind, reopened.context.patch.profile);
+        const result = reopened.context.patch.data.data;
+        try std.testing.expectEqualStrings("새 범주", result.categories[1]);
+        try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, reopened.context.patch.xml, "<c:v>새 범주</c:v>"));
+        try std.testing.expectEqualDeep(payload.series[0], result.series[0]);
+        try std.testing.expectEqualStrings("7", result.series[1].values[1]);
+
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        var current = try lease(s);
+        defer current.deinit(a);
+        const overflow: []const types.Edit = &.{.{ .value = .{ .series = 1, .category = 0, .expected = "-1e308", .value = "1e308" } }};
+        const ticket = try s.historyTicket();
+        try std.testing.expectError(error.ChartStackOverflow, history.applyBatch(s, &.{.{ .edit_chart_literals = .{
+            .plan = plan(&current, overflow),
+            .rendered = valid.rendered,
+        } }}));
+        try std.testing.expectEqualDeep(ticket, try s.historyTicket());
         try std.testing.expect(try history.redo(s));
         const redone = try saved(s);
         defer a.free(redone);

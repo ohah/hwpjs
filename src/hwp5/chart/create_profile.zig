@@ -31,8 +31,10 @@ pub const Profile = enum {
     spec24_registered_png_presentation_surface_3d_v1,
     spec24_registered_png_presentation_surface_3d_wireframe_v1,
     spec24_registered_png_presentation_surface_wireframe_v1,
+    spec24_registered_png_presentation_stacked_column_v1,
+    spec24_registered_png_presentation_stacked_bar_v1,
 };
-pub const version = 17;
+pub const version = 18;
 
 pub fn decode(name: []const u8) !Profile {
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-v1"))
@@ -91,6 +93,10 @@ pub fn decode(name: []const u8) !Profile {
         return .spec24_registered_png_presentation_surface_3d_wireframe_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-surface-wireframe-v1"))
         return .spec24_registered_png_presentation_surface_wireframe_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-column-v1"))
+        return .spec24_registered_png_presentation_stacked_column_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-bar-v1"))
+        return .spec24_registered_png_presentation_stacked_bar_v1;
     return error.UnsupportedChartCreateProfile;
 }
 
@@ -100,6 +106,8 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_surface_v1 => .{ .kind = .surfaceChart, .wireframe = false },
         .spec24_registered_png_presentation_surface_3d_v1 => .{ .kind = .surface3DChart, .wireframe = false },
         .spec24_registered_png_presentation_surface_3d_wireframe_v1 => .{ .kind = .surface3DChart, .wireframe = true },
+        .spec24_registered_png_presentation_stacked_column_v1 => .{ .kind = .barChart, .bar_direction = .col, .grouping = .stacked },
+        .spec24_registered_png_presentation_stacked_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .stacked },
         .spec24_registered_png_presentation_v1 => null,
         .spec24_registered_png_presentation_pie_v1 => .{ .kind = .pieChart },
         .spec24_registered_png_presentation_pie_3d_v1 => .{ .kind = .pie3DChart },
@@ -130,6 +138,7 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
     const typed = chartProfile(profile);
     try data_module.validateFor(data, typed);
     if (typed) |chart| {
+        if (chart.kind == .barChart and chart.grouping == .stacked) try validateSignedStacks(data);
         if (chart.kind == .ofPieChart) {
             if (data.series.len != 1 or data.categories.len < 2) return error.InvalidChartCreateShape;
             try @import("create_pie_admission.zig").validateAutomaticSplit(data.series[0].values);
@@ -156,4 +165,19 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
 pub fn create(a: std.mem.Allocator, data: data_module.Data, profile: Profile) ![]u8 {
     try validate(data, profile);
     return @import("../../hwpx/chart_create_xml.zig").createFor(a, data, chartProfile(profile));
+}
+
+// Match Canvas accumulation in source series order, with an independent baseline per sign.
+fn validateSignedStacks(data: data_module.Data) !void {
+    @setFloatMode(.strict);
+    for (0..data.categories.len) |category| {
+        var positive: f64 = 0;
+        var negative: f64 = 0;
+        for (data.series) |series| {
+            const value = std.fmt.parseFloat(f64, series.values[category]) catch return error.InvalidChartNumericValue;
+            const total = if (value < 0) &negative else &positive;
+            total.* += value;
+            if (!std.math.isFinite(total.*)) return error.ChartStackOverflow;
+        }
+    }
 }

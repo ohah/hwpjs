@@ -93,6 +93,23 @@ const Fixture = struct {
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
     const typed = profile.chartProfile(kind).?;
+    if (typed.kind == .barChart and typed.grouping == .stacked) {
+        const vertical = typed.bar_direction == .col;
+        for ([_][]const u8{
+            "<c:barChart>",
+            if (vertical) "<c:barDir val=\"col\"/>" else "<c:barDir val=\"bar\"/>",
+            "<c:grouping val=\"stacked\"/>",
+            "<c:gapWidth val=\"150\"/>",
+            "<c:overlap val=\"100\"/>",
+            if (vertical) "<c:axPos val=\"b\"/>" else "<c:axPos val=\"l\"/>",
+            "<c:catAx>",
+            "<c:valAx>",
+            "<c:v>-0</c:v>",
+        }) |token| try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        for ([_][]const u8{ "<c:view3D", "<c:serAx" }) |token|
+            try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, token));
+        return;
+    }
     if (typed.wireframe) |wireframe| {
         for ([_][]const u8{
             if (typed.kind == .surfaceChart) "<c:surfaceChart>" else "<c:surface3DChart>",
@@ -215,6 +232,12 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     defer display.deinit(a);
     try std.testing.expectEqual(@as(usize, 1), display.values.plots.plots.len);
     try std.testing.expectEqual(profile.chartProfile(kind).?.kind, display.values.plots.plots[0].kind);
+    if (profile.chartProfile(kind).?.grouping == .stacked) {
+        const vertical = profile.chartProfile(kind).?.bar_direction == .col;
+        const Position = @import("../../hwpx/chart_axis_values.zig").Position;
+        try std.testing.expectEqual(if (vertical) Position.b else Position.l, display.values.axes.items[0].position.?.value.?);
+        try std.testing.expectEqual(if (vertical) Position.l else Position.b, display.values.axes.items[1].position.?.value.?);
+    }
     // Resolve the saved ordinal/physical STORAGE through actual DocInfo and CFB.
     var source = try @import("../text_source.zig").Source.open(a, bytes);
     defer source.deinit();
@@ -419,7 +442,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 17), profile.version);
+    try std.testing.expectEqual(@as(u32, 18), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -618,4 +641,30 @@ test "H5 line chart probe creates four surface profiles with exact saved XML and
     const refused = try f.session.save(a, .{});
     defer a.free(refused.bytes);
     try std.testing.expectEqualSlices(u8, f.input, refused.bytes);
+}
+
+test "H5 line chart probe creates signed stacked columns and bars with exact saved XML" {
+    const signed: ChartData = .{
+        .categories = &.{ "A", "B", "C" },
+        .series = &.{
+            .{ .name = "First", .values = &.{ "1e308", "-10", "-0" } },
+            .{ .name = "Second", .values = &.{ "-1e308", "-20", "0" } },
+        },
+    };
+    const zeros: ChartData = .{ .categories = &.{"A"}, .series = &.{.{ .name = "Only", .values = &.{"-0"} }} };
+    for ([_]profile.Profile{ .spec24_registered_png_presentation_stacked_column_v1, .spec24_registered_png_presentation_stacked_bar_v1 }, [_][]const u8{
+        "spec24-registered-png-presentation-stacked-column-v1",
+        "spec24-registered-png-presentation-stacked-bar-v1",
+    }) |kind, name| {
+        try std.testing.expectEqual(kind, try profile.decode(name));
+        try checkRoundTripWithData(kind, signed);
+        try checkRoundTripWithData(kind, zeros);
+        for ([_][]const u8{ "1e308", "-1e308" }) |value| {
+            const row: @import("../../hwpx/chart_create_data.zig").Series = .{ .name = "Large", .values = &.{value} };
+            try std.testing.expectError(error.ChartStackOverflow, profile.validate(.{
+                .categories = &.{"A"},
+                .series = &.{ row, row },
+            }, kind));
+        }
+    }
 }
