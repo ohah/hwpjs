@@ -41,6 +41,18 @@ pub fn validate(a: std.mem.Allocator, t: *const trees.Tree, paragraph: usize) !v
         }
     }
 }
+/// Only used after the grid inspector validates every paragraph in this list.
+pub fn appendValidatedListRemovals(a: std.mem.Allocator, t: *const trees.Tree, list: usize, changes: *std.ArrayList(writer.Change)) !void {
+    var paragraph = t.elements[list].first_child;
+    while (paragraph) |p| : (paragraph = t.elements[p].next_sibling) {
+        var child = t.elements[p].first_child;
+        while (child) |node| : (child = t.elements[node].next_sibling) {
+            if (!fields.childIs(t, node, "linesegarray")) continue;
+            const e = t.elements[node];
+            try changes.append(a, .{ .start = e.start_tag.start, .end = e.end, .text = "", .serialized_xml = "" });
+        }
+    }
+}
 fn signed(a: std.mem.Allocator, t: *const trees.Tree, node: usize, name: []const u8) !i64 {
     const v = try t.attributeValue(a, node, "", name) orelse return error.UnsupportedSourceLineCache;
     return fields.margin(a, v, 4096);

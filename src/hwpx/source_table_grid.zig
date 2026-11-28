@@ -308,7 +308,7 @@ fn inspect(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: 
                 try rejectLocalNamespaces(a, t, cell);
                 try rejectLocalNamespaces(a, t, sub);
             }
-            const paragraphs = try inspectParagraphs(a, t, sub, merging, grid_edit, profile == .column_preserved);
+            const paragraphs = try inspectParagraphs(a, t, sub, merging, grid_edit or profile == .merge, profile == .column_preserved);
             inline for (.{ .{ addr, &.{ "rowAddr", "colAddr" } }, .{ span, &.{ "rowSpan", "colSpan" } }, .{ sz, &.{ "width", "height" } } }) |item| {
                 try attributes(a, t, item[0], item[1]);
                 try allowed(t, item[0], &.{});
@@ -556,6 +556,11 @@ pub const MergeRequest = struct {
     max_cells: usize = 4096,
 };
 
+fn appendMergeText(a: std.mem.Allocator, content: *std.ArrayList(u8), bytes: []const u8, limit: usize) !void {
+    if (bytes.len > limit -| content.items.len) return error.LimitExceeded;
+    try content.appendSlice(a, bytes);
+}
+
 pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: MergeRequest) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -594,18 +599,26 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     const width = x[rect.right] - x[rect.left];
     const height = y[rect.bottom] - y[rect.top];
 
+    const cache = @import("source_grid_line_cache.zig");
     var content: std.ArrayList(u8) = .empty;
     var changes: std.ArrayList(writer.Change) = .empty;
+    var donor_caches: std.ArrayList(writer.Change) = .empty;
     for (selected[1..]) |donor| {
         const list = tree.elements[donor.list];
         const end = list.end_tag orelse return error.UnsupportedSourceTableStructure;
-        const bytes = source[list.start_tag.end..end.start];
-        if (bytes.len > request.max_bytes -| content.items.len) return error.LimitExceeded;
-        try content.appendSlice(a, bytes);
+        donor_caches.clearRetainingCapacity();
+        try cache.appendValidatedListRemovals(a, &tree, donor.list, &donor_caches);
+        var cursor = list.start_tag.end;
+        for (donor_caches.items) |removal| {
+            try appendMergeText(a, &content, source[cursor..removal.start], request.max_bytes);
+            cursor = removal.end;
+        }
+        try appendMergeText(a, &content, source[cursor..end.start], request.max_bytes);
         const node = tree.elements[donor.node];
         try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = "" });
     }
     var anchor_changes: std.ArrayList(writer.Change) = .empty;
+    try cache.appendValidatedListRemovals(a, &tree, anchor.list, &anchor_changes);
     const append_at = (tree.elements[anchor.list].end_tag orelse return error.UnsupportedSourceTableStructure).start;
     try anchor_changes.append(a, .{ .start = append_at, .end = append_at, .text = "", .serialized_xml = content.items });
     try patch(a, &tree, &anchor_changes, anchor.span, &.{ "rowSpan", "colSpan" }, .{ rect.bottom - rect.top, rect.right - rect.left }, request.max_bytes);
