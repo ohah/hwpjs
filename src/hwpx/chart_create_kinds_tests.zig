@@ -250,3 +250,27 @@ test "HWPX chart kinds strict wire refuses auxiliary coercion missing data and n
         } else |err| try std.testing.expect(err != error.OutOfMemory);
     }
 }
+
+test "HWPX chart kinds stock preserves the closing price mark only for HLC" {
+    const xml = @import("chart_create_xml.zig");
+    const hlc = profileFor(.stockChart);
+    const data = dataFor(.stockChart);
+    const hlc_xml = try xml.createFor(a, data, hlc);
+    defer a.free(hlc_xml);
+    const dash = "<c:marker><c:symbol val=\"dash\"/></c:marker>";
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, hlc_xml, dash));
+    const close = std.mem.indexOf(u8, hlc_xml, "<c:order val=\"2\"/>") orelse return error.TestUnexpectedResult;
+    try std.testing.expect(std.mem.indexOf(u8, hlc_xml, dash).? > close);
+
+    var ohlc = hlc;
+    ohlc.stock_layout = .openHighLowClose;
+    const ohlc_xml = try xml.createFor(a, .{ .categories = data.categories, .series = &.{
+        .{ .name = "Open", .stock_role = .open, .values = data.series[2].values },
+        data.series[0],
+        data.series[1],
+        data.series[2],
+    } }, ohlc);
+    defer a.free(ohlc_xml);
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, ohlc_xml, dash));
+    try std.testing.expect(std.mem.indexOf(u8, ohlc_xml, "<c:upDownBars>") != null);
+}

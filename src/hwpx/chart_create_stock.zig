@@ -4,7 +4,11 @@ pub fn write(w: *Writer, data: @import("chart_create_data.zig").Data, p: @import
     try w.open("stockChart");
     for (data.series, 0..) |series, ordinal| {
         try w.startSeries(series, ordinal);
-        try w.add("<c:marker><c:symbol val=\"none\"/></c:marker>");
+        // HLC has no open/close body, so the closing price needs its own mark.
+        if (p.stock_layout == .highLowClose and series.stock_role == .close)
+            try w.add("<c:marker><c:symbol val=\"dash\"/></c:marker>")
+        else
+            try w.add("<c:marker><c:symbol val=\"none\"/></c:marker>");
         try w.categories(data, series);
         try w.close("ser");
     }
