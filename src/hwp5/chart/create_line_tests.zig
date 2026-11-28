@@ -6,6 +6,7 @@ const History = @import("../edit/history_v2.zig").History;
 const Request = @import("create_request.zig").Request;
 const profile = @import("create_profile.zig");
 const line = profile.Profile.spec24_registered_png_presentation_line_v1;
+const area = profile.Profile.spec24_registered_png_presentation_area_v1;
 const bar = profile.Profile.spec24_registered_png_presentation_v1;
 const png = @embedFile("test_fixtures/create-own-lines-64.png");
 const data: @import("../../hwpx/chart_create_data.zig").Data = .{
@@ -38,8 +39,8 @@ const Fixture = struct {
         a.free(f.expected);
         a.free(f.input);
     }
-    fn request(f: Fixture) !Request {
-        const xml = try profile.create(a, data, line);
+    fn request(f: Fixture, kind: profile.Profile) !Request {
+        const xml = try profile.create(a, data, kind);
         defer a.free(xml);
         return .{
             .target = .{ .section = 0, .binding = try f.session.historyTicket(), .anchor = .{ .host = .{ .original_node = (try f.session.paragraph(0, 0)).source_node.? }, .unit = 16 } },
@@ -47,13 +48,13 @@ const Fixture = struct {
             .box = .{ .width = 12000, .height = 12000 },
             .data = data,
             .rendered = .{ .source_xml_sha256 = digest(xml), .pixel_width = 64, .pixel_height = 64, .bytes = png },
-            .profile = line,
+            .profile = kind,
         };
     }
 };
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
-fn checkXML(xml: []const u8) !void {
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, "<c:lineChart>"));
+fn checkXML(xml: []const u8, kind: profile.Profile) !void {
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, if (kind == area) "<c:areaChart>" else "<c:lineChart>"));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:barChart>"));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:view3D>"));
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, "<c:grouping val=\"standard\"/>"));
@@ -66,7 +67,7 @@ fn checkXML(xml: []const u8) !void {
     for ([_][]const u8{ "<c:crossAx val=\"1\"/>", "<c:crossAx val=\"2\"/>" }) |token|
         try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
 }
-fn checkSaved(bytes: []const u8, expected_hash: [32]u8) !void {
+fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !void {
     const fresh = try edit.Session.open(a, bytes);
     defer fresh.close();
     const candidates = try fresh.hwp5ChartCandidatesWithLayout(a, .spec24);
@@ -76,7 +77,7 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8) !void {
     var display = try fresh.hwp5ChartDisplayWithLayout(a, row.section, row.owner.control_node, .spec24);
     defer display.deinit(a);
     try std.testing.expectEqual(@as(usize, 1), display.values.plots.plots.len);
-    try std.testing.expectEqual(@import("../../hwpx/chart_plot_kind.zig").Kind.lineChart, display.values.plots.plots[0].kind);
+    try std.testing.expectEqual(profile.chartProfile(kind).?.kind, display.values.plots.plots[0].kind);
     // Resolve the saved ordinal/physical STORAGE through actual DocInfo and CFB.
     var source = try @import("../text_source.zig").Source.open(a, bytes);
     defer source.deinit();
@@ -90,7 +91,7 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8) !void {
     defer ole.deinit();
     const chart = try ole.findExact("/OOXMLChartContents") orelse return error.MissingChartXML;
     const xml = ole.entries[chart].content;
-    try checkXML(xml);
+    try checkXML(xml, kind);
     try std.testing.expectEqualSlices(u8, &expected_hash, &digest(xml));
     try std.testing.expectEqual(@as(?usize, null), try ole.findExact("/Contents"));
     const presentation = try ole.findExact("/\x02OlePres000") orelse return error.MissingChartPresentation;
@@ -110,12 +111,13 @@ test "H5 line chart explicit standard profile preserves legacy bar XML bytes" {
     try std.testing.expectEqualSlices(u8, old, current);
     const xml = try profile.create(a, data, line);
     defer a.free(xml);
-    try checkXML(xml);
+    try checkXML(xml, line);
 }
 test "H5 line chart per type validation rejects singleton ragged and XY auxiliary data" {
     const singleton: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = &.{"Only"}, .series = &.{.{ .name = "One", .values = &.{"1"} }} };
     try profile.validate(singleton, bar);
     try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(singleton, line));
+    try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(singleton, area));
     const ragged: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = data.categories, .series = &.{.{ .name = "Ragged", .values = &.{"1"} }} };
     try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(ragged, line));
     const xy: @import("../../hwpx/chart_create_data.zig").Data = .{ .categories = data.categories, .series = &.{.{ .name = "XY", .values = &.{ "1", "2", "3" }, .x_values = &.{ "4", "5", "6" } }} };
@@ -137,22 +139,22 @@ test "H5 line chart preview hash describes same typed XML with exact output cap"
     try std.testing.expectEqualSlices(u8, wire, exact);
     try std.testing.expectError(error.LimitExceeded, @import("create_preview.zig").writeFor(a, data, line, wire.len - 1));
 }
-test "H5 line chart saved raw OOXML fresh disk reopen undo redo exact full bytes" {
+fn checkRoundTrip(kind: profile.Profile) !void {
     var f = try Fixture.open();
     defer f.deinit();
     const history = try History.create(a, f.session, .{});
     defer history.deinit();
-    const request = try f.request();
+    const request = try f.request(kind);
     try std.testing.expect(try history.applyBatch(f.session, &.{.{ .insert_chart = request }}));
     const saved = try f.session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
-    try checkSaved(saved.bytes, request.rendered.source_xml_sha256);
+    try checkSaved(saved.bytes, request.rendered.source_xml_sha256, kind);
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "own-line.hwp", .data = saved.bytes });
     const disk = try tmp.dir.readFileAlloc(std.testing.io, "own-line.hwp", a, .limited(64 * 1024 * 1024));
     defer a.free(disk);
-    try checkSaved(disk, request.rendered.source_xml_sha256);
+    try checkSaved(disk, request.rendered.source_xml_sha256, kind);
     try std.testing.expectEqualSlices(u8, saved.bytes, disk);
     try std.testing.expect(try history.undo(f.session));
     const undo = try f.session.save(a, .{});
@@ -163,17 +165,22 @@ test "H5 line chart saved raw OOXML fresh disk reopen undo redo exact full bytes
     defer a.free(redo.bytes);
     try std.testing.expectEqualSlices(u8, saved.bytes, redo.bytes);
 }
+test "H5 line chart and area preserve saved OOXML, fresh reopen and exact undo redo" {
+    try std.testing.expectEqual(area, try profile.decode("spec24-registered-png-presentation-area-v1"));
+    try checkRoundTrip(line);
+    try checkRoundTrip(area);
+}
 fn refusesWithRedo(comptime wrong: enum { bar_hash, bar_profile, source }) !void {
     var f = try Fixture.open();
     defer f.deinit();
     const history = try History.create(a, f.session, .{});
     defer history.deinit();
-    const valid = try f.request();
+    const valid = try f.request(line);
     try std.testing.expect(try history.applyBatch(f.session, &.{.{ .insert_chart = valid }}));
     const saved = try f.session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
     try std.testing.expect(try history.undo(f.session));
-    var bad = try f.request();
+    var bad = try f.request(line);
     const text = try a.dupe(u8, f.expected);
     defer a.free(text);
     if (wrong == .bar_hash) {
@@ -207,7 +214,7 @@ test "H5 line chart stale source witness preserves valid redo and original bytes
 test "H5 line chart rejects payload dimensions inconsistent with actual PNG" {
     var f = try Fixture.open();
     defer f.deinit();
-    var request = try f.request();
+    var request = try f.request(line);
     request.rendered.pixel_width = 65;
     try std.testing.expectError(error.InvalidChartCreatePreviewPNG, @import("create_rendered_resources.zig").validateFor(a, data, line, request.rendered, .{}));
 }
@@ -219,7 +226,7 @@ test "H5 line chart detached resource allocation preserves previous chart and us
     const info = try source.decodeDocInfo(a, 1048576);
     defer a.free(info);
     const single = @import("create_single_asset.zig");
-    const request = try f.request();
+    const request = try f.request(line);
     var first = try single.prepare(a, &source.file, .{}, info, source.header.version(), request, 1048576);
     defer first.deinit(a);
     var next = try single.prepare(a, &source.file, first.values, first.values.docinfo.?, source.header.version(), request, 1048576);

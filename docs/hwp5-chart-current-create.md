@@ -30,6 +30,10 @@ create 입력은 `{start,profile,width,height,expected_text_utf16le,data,source_
 
 집중 ReleaseSafe 검사에서 생성 파일의 실제 OLE 내 OOXML을 고정 기대 XML과 비교하고, 새 Session과 디스크 재열기, 정확한 undo/redo 바이트를 확인했습니다. 이 Native 검사는 Worker가 만드는 PNG의 시각 검증과 구분합니다.
 
+## 표준 2D 영역 차트 생성
+
+생성 capability 6의 `spec24-registered-png-presentation-area-v1`은 2개 이상의 범주와 같은 수의 값을 가진 한 개 이상의 계열을 받습니다. Native는 표준 그룹의 `areaChart`와 서로 연결된 범주·값 축을 기록합니다. 기존 꺾은선과 같은 저장 경로를 쓰며, 양수·음수가 섞인 두 계열의 생성·저장·재열기와 정확한 undo/redo 바이트를 집중 Native 검사에서 확인했습니다.
+
 ## JS와 현재 owner 수명
 
 createHwp5CurrentReferenceApi가 기존 encode/reference scope를 공유한다. 새 helper가 scoped reference를 다시 만들거나 scope를 제거하지 않는다. cell reference는 거부한다. 생성 전 실제 Native current UTF16 bytes를 소유 복사하고 PNG 인코딩 전후마다 같은 reference/epoch/text와 host current를 검사한다. 다른 editor·닫힌 editor·도중 epoch 변경이면 Native mutation에 도달하지 않는다.
