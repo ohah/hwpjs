@@ -7090,7 +7090,7 @@ function addFamilyStroke(g, a, b, series_node) {
 	return true;
 }
 function familyBudget(data) {
-	return data.series.length * data.indices.length <= 16384;
+	return data.series.length * data.indices.length <= chartFamilyCellBudget;
 }
 function requireFamilyFields(settings, names) {
 	const missing = names.filter((key) => !Object.hasOwn(settings ?? {}, key));
@@ -7100,7 +7100,7 @@ function requireFamilyFields(settings, names) {
 		required_fields: missing
 	} : null;
 }
-var unavailable$13, familyWarnings, finitePoint;
+var unavailable$13, familyWarnings, finitePoint, chartFamilyCellBudget;
 var init_chart_family_geometry = __esmMin((() => {
 	init_chart_line_clip();
 	unavailable$13 = (reason) => ({
@@ -7109,6 +7109,7 @@ var init_chart_family_geometry = __esmMin((() => {
 	});
 	familyWarnings = ["SourceStylesNotApplied", "PreviewFamilyGeometryApproximation"];
 	finitePoint = (p) => p && [p.x, p.y].every(Number.isFinite);
+	chartFamilyCellBudget = 16384;
 }));
 // ../../web/preview/chart-area-primitives.mjs
 function chartAreaPrimitives(display, plotNode) {
@@ -9347,13 +9348,25 @@ var init_chart_preview_primitives = __esmMin((() => {
 	Object.freeze([...projectors.keys()]);
 }));
 // ../../web/preview/chart-family-paint.mjs
+function validFamilyPolygons(g) {
+	let radarVerticesRemaining = chartFamilyCellBudget;
+	return g.polygons.every((polygon) => {
+		const points = polygon.points;
+		if (!colorIndex(polygon.color_index) || !Array.isArray(points) || points.length < 3) return false;
+		if (g.kind === "radarChart") {
+			radarVerticesRemaining -= points.length;
+			if (radarVerticesRemaining < 0) return false;
+		} else if (points.length > 12) return false;
+		return points.every(unitPoint);
+	});
+}
 function validChartFamily(g) {
 	return !!g && kinds$2.has(g.kind) && (g.disclosure === void 0 || typeof g.disclosure === "string" && g.disclosure.length <= 120) && [
 		"polygons",
 		"strokes",
 		"circles",
 		"sectors"
-	].every((k) => Array.isArray(g[k]) && g[k].length <= 65536) && g.polygons.every((p) => colorIndex(p.color_index) && Array.isArray(p.points) && p.points.length >= 3 && p.points.length <= 12 && p.points.every(unitPoint)) && g.strokes.every((s) => Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint)) && g.circles.every((c) => finitePoint(c) && Number.isFinite(c.radius) && c.radius >= 0 && c.radius <= .27 && typeof c.sphere === "boolean") && g.sectors.every((s) => colorIndex(s.color_index) && s.color_index !== void 0 && unitPoint(s) && [
+	].every((k) => Array.isArray(g[k]) && g[k].length <= 65536) && validFamilyPolygons(g) && g.strokes.every((s) => Array.isArray(s.points) && s.points.length === 2 && s.points.every(unitPoint)) && g.circles.every((c) => finitePoint(c) && Number.isFinite(c.radius) && c.radius >= 0 && c.radius <= .27 && typeof c.sphere === "boolean") && g.sectors.every((s) => colorIndex(s.color_index) && s.color_index !== void 0 && unitPoint(s) && [
 		s.inner_radius,
 		s.outer_radius,
 		s.start_angle,
@@ -9368,7 +9381,14 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 		x,
 		y
 	].every(Number.isFinite) || plot.width <= 0 || plot.height <= 0) return false;
-	const scale = Math.min(plot.width, plot.height), px = (p) => x + p.x * plot.width, py = (p) => y + p.y * plot.height;
+	const scale = Math.min(plot.width, plot.height);
+	const radar = g.kind === "radarChart";
+	const width = radar ? scale : plot.width;
+	const height = radar ? scale : plot.height;
+	const left = x + (plot.width - width) / 2;
+	const top = y + (plot.height - height) / 2;
+	const px = (p) => left + p.x * width;
+	const py = (p) => top + p.y * height;
 	ctx.save();
 	try {
 		ctx.beginPath();
@@ -10478,10 +10498,14 @@ var init_chart_preview_paint = __esmMin((() => {
 function hwp5ChartCreateScatterStyle(profile) {
 	return scatterStyles$1.get(profile) ?? null;
 }
+function hwp5ChartCreateRadarStyle(profile) {
+	return radarStyles$1.get(profile) ?? null;
+}
 function isHwp5ChartCreateProfileVersion(version) {
-	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10;
+	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === 11;
 }
 function hwp5ChartCreateKind(profile) {
+	if (hwp5ChartCreateRadarStyle(profile)) return "radarChart";
 	if (hwp5ChartCreateScatterStyle(profile)) return "scatterChart";
 	switch (profile) {
 		case HWP5_CHART_CREATE_PROFILE:
@@ -10502,6 +10526,7 @@ function supportsHwp5ChartCreateProfile(version, profile) {
 	if (profile === "spec24-registered-png-presentation-horizontal-bar-v1") return version >= 3;
 	if (kind === "stockChart") return version >= 9;
 	if (profile === "spec24-registered-png-presentation-bubble-v1") return version >= 8;
+	if (kind === "radarChart") return version >= 11;
 	if (kind === "scatterChart") return version >= (profile === "spec24-registered-png-presentation-scatter-v1" ? 7 : 10);
 	if (profile === "spec24-registered-png-presentation-area-v1") return version >= 6;
 	if (profile === "spec24-registered-png-presentation-doughnut-v1") return version >= 5;
@@ -10509,7 +10534,7 @@ function supportsHwp5ChartCreateProfile(version, profile) {
 	if (profile === "spec24-registered-png-presentation-line-v1") return version !== 1;
 	return true;
 }
-var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles$1;
+var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles$1, HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, radarStyles$1;
 var init_hwp5_chart_create_profiles = __esmMin((() => {
 	HWP5_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-v1";
 	HWP5_LINE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-line-v1";
@@ -10532,10 +10557,21 @@ var init_hwp5_chart_create_profiles = __esmMin((() => {
 		[HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, "smooth"],
 		[HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, "smoothMarker"]
 	]);
+	HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-radar-standard-v1";
+	HWP5_RADAR_MARKER_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-radar-marker-v1";
+	HWP5_RADAR_FILLED_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-radar-filled-v1";
+	radarStyles$1 = /* @__PURE__ */ new Map([
+		[HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, "standard"],
+		[HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, "marker"],
+		[HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, "filled"]
+	]);
 }));
 // ../../js/hwp5-chart-literal-profiles.mjs
 function hwp5ChartLiteralScatterStyle(profile) {
 	return scatterStyles.get(profile) ?? null;
+}
+function hwp5ChartLiteralRadarStyle(profile) {
+	return radarStyles.get(profile) ?? null;
 }
 function isHwp5CoordinateLiteralProfile(profile) {
 	return hwp5ChartLiteralScatterStyle(profile) !== null || profile === "spec24_standard_bubble_literals_v1";
@@ -10544,6 +10580,7 @@ function isHwp5CircularLiteralProfile(profile) {
 	return profile === "spec24_standard_pie_literals_v1" || profile === "spec24_standard_doughnut_literals_v1";
 }
 function hwp5ChartLiteralKind(profile) {
+	if (hwp5ChartLiteralRadarStyle(profile)) return "radarChart";
 	if (hwp5ChartLiteralScatterStyle(profile)) return "scatterChart";
 	switch (profile) {
 		case HWP5_CHART_LITERAL_BAR_PROFILE:
@@ -10570,10 +10607,12 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 		7,
 		8,
 		9,
-		10
+		10,
+		11
 	].includes(version)) return false;
 	if (kind === "stockChart") return version >= 9;
 	if (profile === "spec24_standard_bubble_literals_v1") return version >= 8;
+	if (kind === "radarChart") return version >= 11;
 	if (kind === "scatterChart") return version >= (profile === "spec24_marker_scatter_literals_v1" ? 7 : 10);
 	if (profile === "spec24_standard_area_literals_v1") return version >= 6;
 	if (profile === "spec24_standard_doughnut_literals_v1") return version >= 5;
@@ -10581,7 +10620,7 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
 	HWP5_CHART_LITERAL_LINE_PROFILE = "spec24_standard_line_literals_v1";
@@ -10610,13 +10649,21 @@ var init_hwp5_chart_literal_profiles = __esmMin((() => {
 		[HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, "smooth"],
 		[HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, "smoothMarker"]
 	]);
+	HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE = "spec24_standard_radar_literals_v1";
+	HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE = "spec24_marker_radar_literals_v1";
+	HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE = "spec24_filled_radar_literals_v1";
+	radarStyles = /* @__PURE__ */ new Map([
+		[HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, "standard"],
+		[HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, "marker"],
+		[HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, "filled"]
+	]);
 }));
 // ../../web/preview/hwp5-chart-create-preview.mjs
 /** Render authored Native preview values. Existing resource previewValue caches
 * and test fixture images are never accepted as inputs or used as a fallback.
 * This remains an approximate own preview, not a promise of source-style fidelity.
 */
-async function renderPreview(wire, { width, height }, { createCanvas, current }, scope, payloadScope, expectedKind, horizontalBar, scatterStyle) {
+async function renderPreview(wire, { width, height }, { createCanvas, current }, scope, payloadScope, expectedKind, horizontalBar, { scatterStyle, radarStyle }) {
 	if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16777216) fail$2("InvalidChartCreatePreview");
 	if (!validSize(width) || !validSize(height) || width * height > 4194304) fail$2("ChartCreatePreviewPixelLimit");
 	if (typeof createCanvas !== "function" || typeof current !== "function") fail$2("ChartCreatePreviewRendererUnavailable");
@@ -10626,6 +10673,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	const data = validateChartDisplayData(preview.data);
 	if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) fail$2("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "scatterChart" && data.plot_settings[0].scatter_style?.value !== scatterStyle) fail$2("UnsupportedChartCreatePreviewKind");
+	if (expectedKind === "radarChart" && data.plot_settings[0].radar_style?.value !== radarStyle) fail$2("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "bubbleChart") {
 		const settings = data.plot_settings[0];
 		if (settings.bubble_3d?.value !== false || settings.bubble_scale?.value !== 100 || settings.show_negative_bubbles?.value !== false || settings.size_represents?.value !== "area" || data.view_3d !== null) fail$2("UnsupportedChartCreatePreviewKind");
@@ -10691,7 +10739,10 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	}
 }
 function renderHwp5ChartCreatePreview(wire, size, host, profile = HWP5_CHART_CREATE_PROFILE) {
-	return renderPreview(wire, size, host, "hwp5-chart-create-preview", "hwp5-chart-create-preview-payload", hwp5ChartCreateKind(profile), profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, hwp5ChartCreateScatterStyle(profile));
+	return renderPreview(wire, size, host, "hwp5-chart-create-preview", "hwp5-chart-create-preview-payload", hwp5ChartCreateKind(profile), profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, {
+		scatterStyle: hwp5ChartCreateScatterStyle(profile),
+		radarStyle: hwp5ChartCreateRadarStyle(profile)
+	});
 }
 function renderHwp5ChartLiteralEditPreview(wire, host, profile = HWP5_CHART_LITERAL_BAR_PROFILE) {
 	if (!(wire instanceof Uint8Array) || !wire.byteLength || wire.byteLength > 16777216) throw Error("InvalidChartLiteralPreview");
@@ -10700,7 +10751,10 @@ function renderHwp5ChartLiteralEditPreview(wire, host, profile = HWP5_CHART_LITE
 	return renderPreview(wire, {
 		width: p.pixel_width,
 		height: p.pixel_height
-	}, host, "hwp5-chart-literal-edit-preview", "hwp5-chart-literal-edit-preview-payload", hwp5ChartLiteralKind(profile), profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, hwp5ChartLiteralScatterStyle(profile));
+	}, host, "hwp5-chart-literal-edit-preview", "hwp5-chart-literal-edit-preview-payload", hwp5ChartLiteralKind(profile), profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, {
+		scatterStyle: hwp5ChartLiteralScatterStyle(profile),
+		radarStyle: hwp5ChartLiteralRadarStyle(profile)
+	});
 }
 var fail$2, live, validSize, signature;
 var init_hwp5_chart_create_preview = __esmMin((() => {
@@ -16188,6 +16242,11 @@ var init_hwpx_inline_object_insert = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-create.mjs
 function structuredChartProfile(profile) {
+	const radar_style = hwp5ChartCreateRadarStyle(profile);
+	if (radar_style) return {
+		kind: "radarChart",
+		radar_style
+	};
 	const scatter_style = hwp5ChartCreateScatterStyle(profile);
 	return scatter_style ? {
 		kind: "scatterChart",
@@ -16226,6 +16285,7 @@ function checkedHwp5ChartCreateOptions(input) {
 		} } : {}
 	});
 	if ((chart?.scatter_style === "line" || chart?.scatter_style === "smooth") && values.series.some((series) => series.values.length < 2)) throw Error("InvalidChartScatterPointCount");
+	if (kind === "radarChart" && values.categories.length < 3) throw Error("InvalidChartRadarCategoryCount");
 	if (circular) {
 		if (values.series.length !== 1) throw Error("InvalidChartCreateShape");
 		checkedHwp5PieValues(values.series[0].values);
