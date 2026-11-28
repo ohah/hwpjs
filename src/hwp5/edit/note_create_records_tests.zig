@@ -222,9 +222,9 @@ test "HWP5 note fragment deletes the selected actual reference and body and renu
     defer document.deinit(a);
     const section = document.sections[0];
     const writer = @import("note_delete_section.zig");
-    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000, .document_start));
+    try std.testing.expectError(error.MissingNoteAnchor, writer.write(a, raw, modern, section, 0, 21, 128, 4_000_000, &.{}));
     for ([_]usize{ 0, 3 }, [_]u32{ 20, 4 }, [_]usize{ 12, 30 }) |paragraph, unit, expected_node| {
-        var changed = (try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000, .document_start)).section;
+        var changed = (try writer.write(a, raw, modern, section, paragraph, unit, 128, 4_000_000, &.{})).section;
         defer changed.deinit(a);
         try std.testing.expectEqual(expected_node, changed.control_node);
         for (expected_node..expected_node + 7) |node| try std.testing.expectEqual(null, changed.map.nodes[node]);
@@ -425,7 +425,32 @@ test "HWP5 note fragment manages independent numbering in actual two-section CFB
                     try std.testing.expectEqualSlices(u8, inserted, reinserted);
                     try std.testing.expect(try history.undo(session));
                 } else {
-                    try std.testing.expectError(error.UnsupportedNoteCreationNumbering, history.apply(session, remove));
+                    try std.testing.expect(try history.apply(session, remove));
+                    const remaining = try session.noteSources(a, 1);
+                    defer a.free(remaining);
+                    for (remaining, [_]u32{ 3, 3, 4 }) |entry, number|
+                        try std.testing.expectEqual(number, entry.number);
+                    try std.testing.expect(try history.undo(session));
+
+                    const caret = try session.currentSourceParagraphReference(section, 0);
+                    try std.testing.expect(try history.apply(session, .{ .insert_note = .{
+                        .section = section,
+                        .anchor = .{ .host = caret.source.host, .unit = 20 },
+                        .kind = .footnote,
+                        .body = "이어받은 각주",
+                        .paragraph_shape = 0,
+                        .character_shape = 0,
+                        .style = 0,
+                    } }));
+                    const bytes = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+                    defer a.free(bytes);
+                    const reopened = try Edit.Session.open(a, bytes);
+                    defer reopened.close();
+                    const notes = try reopened.noteSources(a, 1);
+                    defer a.free(notes);
+                    for (notes, [_]u32{ 3, 4, 5, 3, 4 }) |entry, number|
+                        try std.testing.expectEqual(number, entry.number);
+                    try std.testing.expect(try history.undo(session));
                 }
                 const unchanged = (try session.save(a, .{ .allow_stale_layout = true })).bytes;
                 defer a.free(unchanged);

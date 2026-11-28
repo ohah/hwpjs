@@ -6,6 +6,24 @@ const Version = @import("../version.zig").Version;
 const Kind = @import("../body/note_control.zig").Kind;
 const numbering = @import("note_create_numbering.zig");
 
+fn restarts(a: std.mem.Allocator, raw: []const u8, version: Version, kind: Kind) !bool {
+    const policies = try @import("note_shape_sources.zig").read(a, raw, version);
+    return numbering.sectionRestarts(policies[if (kind == .footnote) 0 else 1]);
+}
+
+pub fn scopeAt(a: std.mem.Allocator, preceding: []const []u8, target: []const u8, version: Version, kind: Kind) !numbering.Scope {
+    if (preceding.len == 0) return .document_start;
+    if (try restarts(a, target, version, kind)) return .independent_section;
+
+    var first = preceding.len - 1;
+    while (first > 0 and !(try restarts(a, preceding[first], version, kind))) first -= 1;
+    var next = try numbering.nextStored(a, preceding[first], version, kind, if (first == 0) .document_start else .independent_section);
+    for (preceding[first + 1 ..]) |raw| {
+        next = try numbering.nextStored(a, raw, version, kind, .{ .continued = next });
+    }
+    return .{ .continued = next };
+}
+
 const Change = struct { relative: usize, basis: Basis };
 
 pub const Prepared = struct {
@@ -36,8 +54,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, sections: []const mo
     errdefer prepared.deinit(a);
     var sequence = start;
     for (decoded[first..], sections[first..], 0..) |raw, section, relative| {
-        const policies = try @import("note_shape_sources.zig").read(a, raw, version);
-        if (numbering.sectionRestarts(policies[if (kind == .footnote) 0 else 1])) break;
+        if (try restarts(a, raw, version, kind)) break;
         const bytes = try a.dupe(u8, raw);
         errdefer a.free(bytes);
         const next = try numbering.continueSequence(a, bytes, version, kind, sequence);

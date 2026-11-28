@@ -12,7 +12,7 @@ pub const Numbered = struct {
     next: numbering.Sequence,
 };
 
-pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, character_count: usize, limit: usize, scope: numbering.Scope) !Numbered {
+pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, character_count: usize, limit: usize, preceding: []const []u8) !Numbered {
     if (version.raw != 0x05010001) return error.UnsupportedNoteDeletionProfile;
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const owner = try current.paragraphs[index].originalNode();
@@ -24,6 +24,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     for (links.items) |link| {
         if (link.paragraph_node != owner or link.start_unit != unit or link.code != 17 or link.identity != .exact) continue;
         const kind = note.kind(link.id) orelse continue;
+        const scope = try @import("note_continuation.zig").scopeAt(a, preceding, raw, version, kind);
         const end = tree.nodes[link.control_node].subtree_end;
         for (tree.nodes[link.control_node + 1 .. end]) |child| {
             switch (child.record.value) {

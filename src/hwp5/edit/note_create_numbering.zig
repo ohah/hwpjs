@@ -6,7 +6,7 @@ const rules = @import("../body/control_rules.zig");
 const groups_mod = @import("../body/list_groups.zig");
 const Version = @import("../version.zig").Version;
 
-pub const Scope = enum { document_start, independent_section };
+pub const Scope = union(enum) { document_start, independent_section, continued: u32 };
 
 pub fn sectionRestarts(policy: @import("note_shape_sources.zig").Source) bool {
     return shapes.numberingRaw(policy.flags) == 1;
@@ -17,11 +17,11 @@ const NumberPair = struct { control: usize, automatic: usize, number: u16 };
 /// Called on private section bytes after insertion. Checks the prior stored
 /// sequence while skipping the new reference, then writes both number fields.
 pub fn renumber(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, inserted: u32, scope: Scope) !Rewritten {
-    return rewrite(a, raw, version, kind, .{ .insert = inserted }, .{ .local = scope });
+    return rewrite(a, raw, raw, version, kind, .{ .insert = inserted }, .{ .local = scope });
 }
 
 pub fn remove(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, removed: u32, scope: Scope) !Rewritten {
-    return rewrite(a, raw, version, kind, .{ .remove = removed }, .{ .local = scope });
+    return rewrite(a, raw, raw, version, kind, .{ .remove = removed }, .{ .local = scope });
 }
 
 pub const Sequence = struct { before: u32, after: u32 };
@@ -30,14 +30,18 @@ pub const Sequence = struct { before: u32, after: u32 };
 /// start the next continued section. Empty sections pass the sequence through.
 pub fn continueSequence(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, start: Sequence) !Sequence {
     if (start.before == 0 or start.after == 0) return error.UnsupportedNoteCreationNumbering;
-    return (try rewrite(a, raw, version, kind, .carry, .{ .continued = start })).next;
+    return (try rewrite(a, raw, raw, version, kind, .carry, .{ .continued = start })).next;
+}
+
+pub fn nextStored(a: std.mem.Allocator, raw: []const u8, version: Version, kind: note.Kind, scope: Scope) !u32 {
+    return (try rewrite(a, raw, null, version, kind, .carry, .{ .local = scope })).next.before;
 }
 
 const Edit = union(enum) { insert: u32, remove: u32, carry };
 const Origin = union(enum) { local: Scope, continued: Sequence };
 pub const Rewritten = struct { assigned: ?u16, next: Sequence };
 
-fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, edit: Edit, origin: Origin) !Rewritten {
+fn rewrite(a: std.mem.Allocator, raw: []const u8, output: ?[]u8, version: Version, kind: note.Kind, edit: Edit, origin: Origin) !Rewritten {
     const policies = try @import("note_shape_sources.zig").read(a, raw, version);
     const policy = policies[if (kind == .footnote) 0 else 1];
     const shape_kind: shapes.Kind = if (kind == .footnote) .footnote else .endnote;
@@ -46,6 +50,7 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
         .local => |scope| switch (scope) {
             .document_start => format.numbering == .continue_previous or format.numbering == .restart_section,
             .independent_section => format.numbering == .restart_section,
+            .continued => format.numbering == .continue_previous,
         },
         .continued => format.numbering == .continue_previous,
     };
@@ -64,7 +69,10 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
     var owners: groups_mod.OwnerCursor = .{ .groups = groups.items };
     const number_kind: u4 = if (kind == .footnote) 1 else 2;
     const start: Sequence = switch (origin) {
-        .local => .{ .before = policy.start_number, .after = policy.start_number },
+        .local => |scope| blk: {
+            const first = if (scope == .continued) scope.continued else policy.start_number;
+            break :blk .{ .before = first, .after = first };
+        },
         .continued => |sequence| sequence,
     };
     var prior = start.before;
@@ -114,7 +122,7 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
         }
         const number = std.math.cast(u16, next) orelse return error.NoteNumberExhausted;
         if (edit == .insert and index == edit.insert) assigned = number;
-        try pairs.append(a, .{
+        if (output != null) try pairs.append(a, .{
             .control = node.record.framing.offset + node.record.framing.raw.len - node.record.framing.payload.len + 4,
             .automatic = auto_offset,
             .number = number,
@@ -122,9 +130,9 @@ fn rewrite(a: std.mem.Allocator, raw: []u8, version: Version, kind: note.Kind, e
         next += 1;
     }
     if (edit != .carry and assigned == null) return error.InvalidCreatedNote;
-    for (pairs.items) |pair| {
-        std.mem.writeInt(u32, raw[pair.control..][0..4], pair.number, .little);
-        std.mem.writeInt(u16, raw[pair.automatic..][0..2], pair.number, .little);
-    }
+    if (output) |bytes| for (pairs.items) |pair| {
+        std.mem.writeInt(u32, bytes[pair.control..][0..4], pair.number, .little);
+        std.mem.writeInt(u16, bytes[pair.automatic..][0..2], pair.number, .little);
+    };
     return .{ .assigned = assigned, .next = .{ .before = prior, .after = next } };
 }

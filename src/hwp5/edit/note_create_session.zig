@@ -5,7 +5,6 @@ const note = @import("../body/note_control.zig");
 const anchor = @import("created_table_anchor.zig");
 const mapping = @import("equation_create_map.zig");
 const shared = @import("equation_create_session.zig");
-const numbering = @import("note_create_numbering.zig");
 const continuation = @import("note_continuation.zig");
 
 pub const Prepared = struct {
@@ -60,7 +59,6 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         if (v.paragraph_shape >= resources.paragraphs.para_shapes or v.character_shape >= resources.paragraphs.char_shapes or v.style >= resources.paragraphs.styles)
             return error.InvalidNoteResources;
     }
-    const scope: numbering.Scope = if (req.section == 0) .document_start else .independent_section;
     const current = document.sections[req.section];
     const raw = decoded[req.section];
     const selected = try anchor.resolve(a, &current, req.anchor);
@@ -91,6 +89,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const char_count = resources.paragraphs.char_shapes;
     const changed_note: @import("note_delete_section.zig").Numbered = switch (edit) {
         .insert => |create| blk: {
+            const scope = try continuation.scopeAt(a, decoded[0..req.section], emitted, version, create.kind);
             const inserted = try @import("note_create_section.zig").writeNumbered(a, emitted, version, normalized, selected, req.anchor.unit, .{
                 .kind = create.kind,
                 .body = create.body,
@@ -102,7 +101,7 @@ fn prepareEdit(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
             }, char_count, limits.max_bytes, scope);
             break :blk .{ .section = inserted.section, .kind = create.kind, .next = inserted.next };
         },
-        .remove => try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, scope),
+        .remove => try @import("note_delete_section.zig").write(a, emitted, version, normalized, selected, req.anchor.unit, char_count, limits.max_bytes, decoded[0..req.section]),
     };
     var changed = changed_note.section;
     defer changed.deinit(a);
