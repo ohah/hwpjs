@@ -14,8 +14,11 @@ pub const Profile = enum {
     spec24_line_marker_scatter_literals_v1,
     spec24_smooth_scatter_literals_v1,
     spec24_smooth_marker_scatter_literals_v1,
+    spec24_standard_radar_literals_v1,
+    spec24_marker_radar_literals_v1,
+    spec24_filled_radar_literals_v1,
 };
-pub const capability_version: u32 = 10;
+pub const capability_version: u32 = 11;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);
@@ -33,6 +36,13 @@ pub fn fromScatterStyle(style: @import("../../hwpx/chart_plot_settings.zig").Sca
         .smoothMarker => .spec24_smooth_marker_scatter_literals_v1,
     };
 }
+pub fn fromRadarStyle(style: @import("../../hwpx/chart_family_settings.zig").RadarStyle) Profile {
+    return switch (style) {
+        .standard => .spec24_standard_radar_literals_v1,
+        .marker => .spec24_marker_radar_literals_v1,
+        .filled => .spec24_filled_radar_literals_v1,
+    };
+}
 pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
     return switch (profile) {
         .spec24_clustered_column_literals_v1 => .spec24_registered_png_presentation_v1,
@@ -48,6 +58,9 @@ pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
         .spec24_standard_bubble_literals_v1 => .spec24_registered_png_presentation_bubble_v1,
         .spec24_stock_hlc_literals_v1 => .spec24_registered_png_presentation_stock_hlc_v1,
         .spec24_stock_ohlc_literals_v1 => .spec24_registered_png_presentation_stock_ohlc_v1,
+        .spec24_standard_radar_literals_v1 => .spec24_registered_png_presentation_radar_standard_v1,
+        .spec24_marker_radar_literals_v1 => .spec24_registered_png_presentation_radar_marker_v1,
+        .spec24_filled_radar_literals_v1 => .spec24_registered_png_presentation_radar_filled_v1,
         .spec24_clustered_horizontal_bar_literals_v1 => .spec24_registered_png_presentation_horizontal_bar_v1,
     };
 }

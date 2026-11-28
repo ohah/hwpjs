@@ -5,6 +5,12 @@ pub const data: @import("../../hwpx/chart_create_data.zig").Data = .{
     .categories = &.{ "One", "Two", "Three" },
     .series = &.{.{ .name = "Own", .values = &.{ "10", "20", "30" } }},
 };
+pub const radar_categories = [_][]const u8{ "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M" };
+pub fn radarSeries(count: usize) [2]@import("../../hwpx/chart_create_data.zig").Series {
+    const first = &[_][]const u8{ "10", "20", "-3", "0", "15", "16", "7", "8", "9", "10", "11", "12", "13" };
+    const second = &[_][]const u8{ "4", "3", "2", "1", "0", "-1", "2", "3", "4", "5", "6", "7", "8" };
+    return .{ .{ .name = "First radar", .values = first[0..count] }, .{ .name = "Second radar", .values = second[0..count] } };
+}
 pub const version: @import("../version.zig").Version = .{ .raw = 0x05000302 };
 pub const names: []const []const u8 = &.{ "BıN0002.OLE", "bin0003.jpg" };
 pub fn docinfo(a: std.mem.Allocator) ![]u8 {

@@ -66,14 +66,6 @@ fn authored() ![]u8 {
     return @import("create_profile.zig").create(a, data, profile.createProfile(line));
 }
 fn fixture(kind: profile.Profile) !*Session {
-    const blank = try @import("../../new_document/hwp5.zig").create(a);
-    defer a.free(blank);
-    const s = try Session.open(a, blank);
-    errdefer s.close();
-    s.enableHistoryDelta();
-    const reference = try s.currentSourceParagraphReference(0, 0);
-    const text = try s.copyCurrentParagraphTextUtf16(a, 0, reference);
-    defer a.free(text);
     const fixture_data = switch (kind) {
         bubble => bubble_data,
         area => area_data,
@@ -82,6 +74,17 @@ fn fixture(kind: profile.Profile) !*Session {
         scatter => scatter_data,
         else => if (profile.isXY(kind)) connected_scatter_data else data,
     };
+    return fixtureWithData(kind, fixture_data);
+}
+fn fixtureWithData(kind: profile.Profile, fixture_data: ChartData) !*Session {
+    const blank = try @import("../../new_document/hwp5.zig").create(a);
+    defer a.free(blank);
+    const s = try Session.open(a, blank);
+    errdefer s.close();
+    s.enableHistoryDelta();
+    const reference = try s.currentSourceParagraphReference(0, 0);
+    const text = try s.copyCurrentParagraphTextUtf16(a, 0, reference);
+    defer a.free(text);
     const xml = try @import("create_profile.zig").create(a, fixture_data, profile.createProfile(kind));
     defer a.free(xml);
     try s.apply(.{ .insert_chart = .{
@@ -170,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 10), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 11), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -465,4 +468,72 @@ test "H5 chart literal edit styled scatter witnesses preserve X Y and reject alt
     const invisible = try @import("../../hwpx/chart_create_xml.zig").createFor(a, scatter_data, .{ .kind = .scatterChart, .scatter_style = .none });
     defer a.free(invisible);
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, invisible, digest(invisible), &.{}, 1048576));
+}
+
+test "H5 chart literal edit radar preserves all styles and history at 3 12 and 13 categories" {
+    const radar = @import("create_test_fixture.zig");
+    const styles = [_]@import("../../hwpx/chart_family_settings.zig").RadarStyle{ .standard, .marker, .filled };
+    const witnesses = [_]profile.Profile{ .spec24_standard_radar_literals_v1, .spec24_marker_radar_literals_v1, .spec24_filled_radar_literals_v1 };
+    for (styles, witnesses) |style, kind| {
+        try std.testing.expectEqual(kind, profile.fromRadarStyle(style));
+        for ([_]usize{ 3, 12, 13 }) |count| {
+            const series = radar.radarSeries(count);
+            const payload: ChartData = .{ .categories = radar.radar_categories[0..count], .series = &series };
+            const s = try fixtureWithData(kind, payload);
+            defer s.close();
+            const history = try History.create(a, s, .{});
+            defer history.deinit();
+            const before = try saved(s);
+            defer a.free(before);
+            var base = try lease(s);
+            defer base.deinit(a);
+            try std.testing.expectEqual(kind, base.context.patch.profile);
+            const last = count - 1;
+            const batch: []const types.Edit = &.{
+                .{ .category = .{ .category = @intCast(last), .expected = payload.categories[last], .value = "새 & <범주>" } },
+                .{ .value = .{ .series = 1, .category = @intCast(last), .expected = series[1].values[last], .value = "-9.5" } },
+            };
+            var wrong = plan(&base, batch);
+            wrong.profile = if (kind == .spec24_marker_radar_literals_v1) .spec24_filled_radar_literals_v1 else .spec24_marker_radar_literals_v1;
+            try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+            const req = try request(s, plan(&base, batch));
+            try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
+            const after = try saved(s);
+            defer a.free(after);
+            const fresh = try Session.open(a, after);
+            defer fresh.close();
+            fresh.enableHistoryDelta();
+            var reopened = try lease(fresh);
+            defer reopened.deinit(a);
+            try std.testing.expectEqual(kind, reopened.context.patch.profile);
+            const actual = reopened.context.patch.data.data;
+            try std.testing.expectEqual(count, actual.categories.len);
+            try std.testing.expectEqualStrings("새 & <범주>", actual.categories[last]);
+            try std.testing.expectEqualStrings("-9.5", actual.series[1].values[last]);
+            try std.testing.expectEqualStrings(series[0].values[last], actual.series[0].values[last]);
+            try std.testing.expect(try history.undo(s));
+            const undone = try saved(s);
+            defer a.free(undone);
+            try std.testing.expectEqualSlices(u8, before, undone);
+            try std.testing.expect(try history.redo(s));
+            const redone = try saved(s);
+            defer a.free(redone);
+            try std.testing.expectEqualSlices(u8, after, redone);
+        }
+    }
+}
+
+test "H5 chart literal edit radar rejects altered markers and canonical short HWPX charts" {
+    const radar = @import("create_test_fixture.zig");
+    const prepare = @import("literal_edit_xml.zig").prepare;
+    const series = radar.radarSeries(3);
+    const xml = try @import("create_profile.zig").create(a, .{ .categories = radar.radar_categories[0..3], .series = &series }, profile.createProfile(.spec24_marker_radar_literals_v1));
+    defer a.free(xml);
+    const altered = try replaceOnce(xml, "<c:symbol val=\"circle\"/>", "<c:symbol val=\"square\"/>");
+    defer a.free(altered);
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, altered, digest(altered), &.{}, 1048576));
+    const short = radar.radarSeries(2);
+    const short_xml = try @import("../../hwpx/chart_create_xml.zig").createFor(a, .{ .categories = radar.radar_categories[0..2], .series = &short }, .{ .kind = .radarChart, .radar_style = .filled });
+    defer a.free(short_xml);
+    try std.testing.expectError(error.InvalidChartCreateShape, prepare(a, short_xml, digest(short_xml), &.{}, 1048576));
 }

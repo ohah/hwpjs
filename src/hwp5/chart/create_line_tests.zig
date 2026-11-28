@@ -34,6 +34,7 @@ const bubble_data: @import("../../hwpx/chart_create_data.zig").Data = .{
         .{ .name = "Second", .x_values = &.{ "1", "5" }, .values = &.{ "-10", "3" }, .bubble_sizes = &.{ "12.5", "16" } },
     },
 };
+const radar_fixture = @import("create_test_fixture.zig");
 const ChartData = @import("../../hwpx/chart_create_data.zig").Data;
 const stock_series = [_]@import("../../hwpx/chart_create_data.zig").Series{
     .{ .name = "Open", .values = &.{ "2.25", "8.5" }, .stock_role = .open },
@@ -74,6 +75,9 @@ const Fixture = struct {
             stock_ohlc => stock_ohlc_data,
             else => if (chart_kind == .scatterChart) scatter_data else data,
         };
+        return f.requestWithData(kind, payload);
+    }
+    fn requestWithData(f: Fixture, kind: profile.Profile, payload: ChartData) !Request {
         const xml = try profile.create(a, payload, kind);
         defer a.free(xml);
         return .{
@@ -88,6 +92,15 @@ const Fixture = struct {
 };
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
+    if (profile.chartProfile(kind).?.radar_style) |style| {
+        const token = try std.fmt.allocPrint(a, "<c:radarStyle val=\"{s}\"/>", .{@tagName(style)});
+        defer a.free(token);
+        for ([_][]const u8{ "<c:radarChart>", token, "<c:catAx>", "<c:valAx>" }) |tag|
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, tag));
+        try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, "<c:ser>"));
+        try std.testing.expectEqual(@as(usize, if (style == .marker) 2 else 0), std.mem.count(u8, xml, "<c:symbol val=\"circle\"/>"));
+        return;
+    }
     if (kind == stock_hlc or kind == stock_ohlc) {
         const series = if (kind == stock_hlc) stock_hlc_data.series else stock_ohlc_data.series;
         try std.testing.expectEqual(series.len, std.mem.count(u8, xml, "<c:ser>"));
@@ -218,11 +231,14 @@ test "H5 line chart preview hash describes same typed XML with exact output cap"
     try std.testing.expectError(error.LimitExceeded, @import("create_preview.zig").writeFor(a, data, line, wire.len - 1));
 }
 fn checkRoundTrip(kind: profile.Profile) !void {
+    try checkRoundTripWithData(kind, null);
+}
+fn checkRoundTripWithData(kind: profile.Profile, payload: ?ChartData) !void {
     var f = try Fixture.open();
     defer f.deinit();
     const history = try History.create(a, f.session, .{});
     defer history.deinit();
-    const request = try f.request(kind);
+    const request = if (payload) |provided| try f.requestWithData(kind, provided) else try f.request(kind);
     try std.testing.expect(try history.applyBatch(f.session, &.{.{ .insert_chart = request }}));
     const saved = try f.session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
@@ -349,7 +365,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 10), profile.version);
+    try std.testing.expectEqual(@as(u32, 11), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -431,5 +447,31 @@ test "H5 line chart probe creates and saves the four explicit scatter styles" {
         const plot = parsed.value.object.get("data").?.object.get("plot_settings").?.array.items[0].object;
         try std.testing.expectEqualStrings(@tagName(style), plot.get("scatter_style").?.object.get("value").?.string);
         try checkRoundTrip(kind);
+    }
+}
+
+test "H5 line chart probe creates radar styles at 3 12 and 13 categories and refuses two" {
+    const styles = [_]@import("../../hwpx/chart_create_profile.zig").RadarStyle{ .standard, .marker, .filled };
+    for (styles) |style| {
+        const wire_name = try std.fmt.allocPrint(a, "spec24-registered-png-presentation-radar-{s}-v1", .{@tagName(style)});
+        defer a.free(wire_name);
+        const kind = try profile.decode(wire_name);
+        try std.testing.expectEqual(style, profile.chartProfile(kind).?.radar_style.?);
+        const short = radar_fixture.radarSeries(2);
+        try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(.{ .categories = radar_fixture.radar_categories[0..2], .series = &short }, kind));
+        for ([_]usize{ 3, 12, 13 }) |count| {
+            const series = radar_fixture.radarSeries(count);
+            const payload: ChartData = .{ .categories = radar_fixture.radar_categories[0..count], .series = &series };
+            const preview = try @import("create_preview.zig").writeFor(a, payload, kind, 1048576);
+            defer a.free(preview);
+            const parsed = try std.json.parseFromSlice(std.json.Value, a, preview, .{});
+            defer parsed.deinit();
+            const values = parsed.value.object.get("data").?.object;
+            const settings = values.get("plot_settings").?.array.items[0].object;
+            try std.testing.expectEqualStrings(@tagName(style), settings.get("radar_style").?.object.get("value").?.string);
+            try std.testing.expect(!settings.get("family_unparsed_children").?.bool);
+            try std.testing.expectEqual(count * 4, values.get("bindings").?.array.items.len);
+            try checkRoundTripWithData(kind, payload);
+        }
     }
 }

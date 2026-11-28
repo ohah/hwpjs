@@ -17,8 +17,11 @@ pub const Profile = enum {
     spec24_registered_png_presentation_scatter_line_marker_v1,
     spec24_registered_png_presentation_scatter_smooth_v1,
     spec24_registered_png_presentation_scatter_smooth_marker_v1,
+    spec24_registered_png_presentation_radar_standard_v1,
+    spec24_registered_png_presentation_radar_marker_v1,
+    spec24_registered_png_presentation_radar_filled_v1,
 };
-pub const version = 10;
+pub const version = 11;
 
 pub fn decode(name: []const u8) !Profile {
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-v1"))
@@ -49,6 +52,12 @@ pub fn decode(name: []const u8) !Profile {
         return .spec24_registered_png_presentation_scatter_smooth_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-scatter-smooth-marker-v1"))
         return .spec24_registered_png_presentation_scatter_smooth_marker_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-radar-standard-v1"))
+        return .spec24_registered_png_presentation_radar_standard_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-radar-marker-v1"))
+        return .spec24_registered_png_presentation_radar_marker_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-radar-filled-v1"))
+        return .spec24_registered_png_presentation_radar_filled_v1;
     return error.UnsupportedChartCreateProfile;
 }
 
@@ -65,6 +74,9 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_scatter_line_marker_v1 => .{ .kind = .scatterChart, .scatter_style = .lineMarker },
         .spec24_registered_png_presentation_scatter_smooth_v1 => .{ .kind = .scatterChart, .scatter_style = .smooth },
         .spec24_registered_png_presentation_scatter_smooth_marker_v1 => .{ .kind = .scatterChart, .scatter_style = .smoothMarker },
+        .spec24_registered_png_presentation_radar_standard_v1 => .{ .kind = .radarChart, .radar_style = .standard },
+        .spec24_registered_png_presentation_radar_marker_v1 => .{ .kind = .radarChart, .radar_style = .marker },
+        .spec24_registered_png_presentation_radar_filled_v1 => .{ .kind = .radarChart, .radar_style = .filled },
         .spec24_registered_png_presentation_area_v1 => .{ .kind = .areaChart, .grouping = .standard },
         .spec24_registered_png_presentation_horizontal_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered },
         .spec24_registered_png_presentation_line_v1 => .{ .kind = .lineChart, .grouping = .standard },
@@ -74,6 +86,7 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
     const typed = chartProfile(profile);
     try data_module.validateFor(data, typed);
     if (typed) |chart| {
+        if (chart.kind == .radarChart and data.categories.len < 3) return error.InvalidChartCreateShape;
         if (chart.scatter_style == .line or chart.scatter_style == .smooth) {
             for (data.series) |series| {
                 if (series.values.len < 2) return error.InvalidChartCreateShape;
