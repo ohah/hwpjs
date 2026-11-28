@@ -98,12 +98,15 @@ fn equal(a: std.mem.Allocator, value: @import("../xml/attribute_value.zig").Valu
 fn serialize(a: std.mem.Allocator, quote: u8, value: i64) ![]u8 {
     return std.fmt.allocPrint(a, "{c}{d}{c}", .{ quote, value, quote });
 }
+pub fn writeClipTag(a: std.mem.Allocator, tree: *const Tree, node: usize, value: Rect, limit: usize) ![]u8 {
+    return @import("xml_numeric_attributes_write.zig").write(a, tree, node, &.{ "left", "right", "top", "bottom" }, i64, .{ value.left, value.right, value.top, value.bottom }, equal, serialize, limit);
+}
 pub fn writeTree(a: std.mem.Allocator, tree: *const Tree, picture: usize, expected: raw_crop.Values, value: Rect, bounds: Bounds, limit: usize) ![]u8 {
     const current = try raw_crop.read(a, tree, picture);
     if (!std.meta.eql(current, expected)) return error.StalePictureCrop;
     try validateRect(value, bounds);
     const node = try clipNode(tree, picture);
-    const tag = try @import("xml_numeric_attributes_write.zig").write(a, tree, node, &.{ "left", "right", "top", "bottom" }, i64, .{ value.left, value.right, value.top, value.bottom }, equal, serialize, limit);
+    const tag = try writeClipTag(a, tree, node, value, limit);
     defer a.free(tag);
     const span = tree.elements[node].start_tag;
     return @import("xml_source_writer.zig").write(a, tree.source, &.{.{ .start = span.start, .end = span.end, .text = "", .serialized_xml = tag }}, limit);

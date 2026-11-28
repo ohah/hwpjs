@@ -195,3 +195,29 @@ test "picture resource replacement ABI outputs have independent ownership" {
     first.clear();
     try std.testing.expectEqual(before, sha(second.bytes.?));
 }
+
+test "picture resource replacement maps implicit crop from the old raster to actual new pixels" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapepict-scaled.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(bytes);
+    const png = @embedFile("../hwp5/chart/test_fixtures/create-transport-bars-64.png");
+    var original = try package.inspectDocument(a, bytes, .{});
+    defer original.deinit(a);
+    var tree = try original.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const links = @import("picture_image_links.zig");
+    var sites = try links.inspectSections(a, original.manifest, &.{tree}, .{});
+    defer sites.deinit(a);
+    try std.testing.expectEqual(@as(usize, 2), sites.sites.len);
+    const selected = sites.sites[0].picture_element_index;
+    const sibling = sites.sites[1].picture_element_index;
+    var result = try replacement.prepare(a, bytes, 0, selected, png, .{});
+    defer result.deinit(a);
+    var reopened = try package.inspectDocument(a, result.bytes, .{});
+    defer reopened.deinit(a);
+    var current = try reopened.readSectionTree(a, 0, .{});
+    defer current.deinit(a);
+    const crop = @import("picture_crop_values.zig");
+    try std.testing.expectEqualDeep([4]?i64{ 0, 37500, 0, 22500 }, (try crop.read(a, &tree, selected)).clip);
+    try std.testing.expectEqualDeep([4]?i64{ 0, 4800, 0, 4800 }, (try crop.read(a, &current, selected)).clip);
+    try std.testing.expectEqualDeep(try crop.read(a, &tree, sibling), try crop.read(a, &current, sibling));
+}

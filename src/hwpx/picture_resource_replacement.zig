@@ -43,6 +43,44 @@ fn serialize(a: std.mem.Allocator, quote: u8, value: []const u8) ![]u8 {
     return std.fmt.allocPrint(a, "{c}{s}{c}", .{ quote, value, quote });
 }
 
+const crop = @import("picture_crop_edit.zig");
+const CropEdit = struct { node: usize, rect: crop.Rect };
+
+fn mapEdge(value: i64, before: u32, after: u32) i64 {
+    const numerator: u64 = @as(u64, @intCast(value)) * @as(u64, after);
+    const divisor: u64 = before;
+    return @intCast(numerator / divisor + @intFromBool(numerator % divisor * 2 >= divisor));
+}
+
+fn replacementCrop(a: std.mem.Allocator, document: *const package.Document, tree: *const @import("xml_part_tree.zig").Tree, picture: usize, old_entry: usize, replacement: []const u8, limit: usize) !?CropEdit {
+    const fields = @import("table_xml_fields.zig");
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    if (fields.uniqueChild(tree, picture, "imgDim", &missing, &duplicate) != null or duplicate != 0) return null;
+    const node = fields.uniqueChild(tree, picture, "imgClip", &missing, &duplicate) orelse return null;
+    if (duplicate != 0) return null;
+    const source = document.archive.entries[old_entry];
+    if (source.uncompressed_size > limit) return null;
+    const old = try document.archive.decode(source, limit);
+    defer a.free(old);
+    const before = crop.mediaGeometry(old) catch return null;
+    const after = crop.mediaGeometry(replacement) catch return null;
+    if (std.meta.eql(before.pixels, after.pixels)) return null;
+    const raw = try @import("picture_crop_values.zig").read(a, tree, picture);
+    const old_bounds = crop.qualify(raw, before.pixels) catch return null;
+    const new_bounds = crop.qualify(raw, after.pixels) catch return null;
+    const original: crop.Rect = .{ .left = raw.clip[0].?, .right = raw.clip[1].?, .top = raw.clip[2].?, .bottom = raw.clip[3].? };
+    if (!original.fits(old_bounds.width, old_bounds.height)) return null;
+    const mapped: crop.Rect = .{
+        .left = mapEdge(original.left, old_bounds.width, new_bounds.width),
+        .right = mapEdge(original.right, old_bounds.width, new_bounds.width),
+        .top = mapEdge(original.top, old_bounds.height, new_bounds.height),
+        .bottom = mapEdge(original.bottom, old_bounds.height, new_bounds.height),
+    };
+    if (!mapped.fits(new_bounds.width, new_bounds.height)) return error.InvalidPictureCropRectangle;
+    return .{ .node = node, .rect = mapped };
+}
+
 /// 입력은 빌린 읽기 전용 바이트입니다. 모든 검사·할당이 끝난 새 ZIP만 반환합니다.
 /// 항상 새 리소스를 만들므로 다른 그림·브러시·미지 참조의 공유 여부를 추측하지 않습니다.
 pub fn prepare(a: std.mem.Allocator, input: []const u8, section: usize, picture: usize, replacement: []const u8, options: Options) !Result {
@@ -113,7 +151,20 @@ pub fn prepare(a: std.mem.Allocator, input: []const u8, section: usize, picture:
     const tag = try @import("xml_bound_attributes_write.zig").write(a, &tree, image_node, &.{"binaryItemIDRef"}, []const u8, .{id}, equal, serialize, options.max_xml_bytes);
     defer a.free(tag);
     const span = tree.elements[image_node].start_tag;
-    const section_xml = try xml_writer.write(a, tree.source, &.{.{ .start = span.start, .end = span.end, .text = "", .start_tag = tag }}, options.max_xml_bytes);
+    var changes: [2]xml_writer.Change = undefined;
+    changes[0] = .{ .start = span.start, .end = span.end, .text = "", .start_tag = tag };
+    var count: usize = 1;
+    var crop_tag: ?[]u8 = null;
+    defer if (crop_tag) |bytes| a.free(bytes);
+    const old_entry = document.manifest.items[target.item_index.?].entry_index.?;
+    if (try replacementCrop(a, &document, &tree, picture, old_entry, replacement, options.max_image_bytes)) |edit| {
+        crop_tag = try crop.writeClipTag(a, &tree, edit.node, edit.rect, options.max_xml_bytes);
+        const clip = tree.elements[edit.node].start_tag;
+        changes[1] = .{ .start = clip.start, .end = clip.end, .text = "", .start_tag = crop_tag };
+        if (clip.start < span.start) std.mem.swap(xml_writer.Change, &changes[0], &changes[1]);
+        count = 2;
+    }
+    const section_xml = try xml_writer.write(a, tree.source, changes[0..count], options.max_xml_bytes);
     defer a.free(section_xml);
     const opf_entry = document.archive.find(document.container.path) orelse return error.MissingContentManifest;
     const opf = try document.archive.decode(opf_entry, options.max_xml_bytes);

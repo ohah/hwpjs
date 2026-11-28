@@ -100,7 +100,7 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, request: Request, optio
     if (!std.mem.eql(u8, &old_digest, &request.owner.resourceSha256)) return error.StalePictureReplacementOwner;
     var output = try @import("picture_resource_replacement.zig").prepare(a, before, request.owner.section, node, request.image, .{});
     defer output.deinit(a);
-    // Existing writer only appends a resource and replaces binaryItemIDRef.
+    // The writer appends a resource and updates the selected picture link and implicit crop.
     // Candidate remains private until the existing parked History publishes it.
     return editor.open(a, output.bytes, options);
 }
