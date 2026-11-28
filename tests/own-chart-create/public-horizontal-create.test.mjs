@@ -788,3 +788,71 @@ for (const [variant, values, replacement] of [
       },
     }));
 }
+
+for (const [variant, kind, values] of [
+  ['line', 'line3DChart', [0, 0, 0]],
+  ['area', 'area3DChart', [2, -2, 0]],
+]) {
+  test(`public reader creates and edits an HWP5 3D ${variant} chart`, () =>
+    verifyCreate({
+      profile: `spec24-registered-png-presentation-${variant}-3d-v1`,
+      kind,
+      values,
+      assertPreview(preview) {
+        const settings = preview.plot_settings[0];
+        assert.equal(settings.direction, null);
+        assert.equal(settings.grouping.value, 'standard');
+        assert.equal(settings.spatial.shape, null);
+        assert.equal(settings.spatial.gap_depth.value, 150);
+        assert.equal(preview.view_3d.right_angle_axes.value, true);
+        assert.deepEqual(
+          preview.axes.map(({ kind }) => kind),
+          ['catAx', 'valAx', 'serAx'],
+        );
+        const { state, family_geometry } = chartPreviewPrimitives(preview);
+        assert.equal(state, 'ready');
+        if (variant === 'line') assert.equal(family_geometry.strokes.length, 2);
+        else assert(family_geometry.polygons.length >= 2);
+      },
+      assertPaint({ arcs, polygons }) {
+        assert.equal(arcs.length, 0);
+        assert.equal(polygons.length > 0, variant === 'area');
+      },
+      async verifyEdit({ editor, load, save }) {
+        const original = await save(false);
+        const api = core.createHwp5ChartDataEditor(editor);
+        const target = () => api.targets()[0];
+        const profile = `spec24_standard_${variant}_3d_literals_v1`;
+        const capture = await api.capture(target());
+        assert.equal(capture.profile, profile);
+        const replacement = variant === 'line' ? ['1.5', '0', '0'] : ['0', '0', '0'];
+        const edits = values.flatMap((value, category) =>
+          String(value) === replacement[category]
+            ? []
+            : [
+                {
+                  value: {
+                    series: 0,
+                    category,
+                    expected: String(value),
+                    value: replacement[category],
+                  },
+                },
+              ],
+        );
+        edits.push({ category: { category: 1, expected: '나', value: '새 범주' } });
+        const outcome = await api.apply(capture, edits);
+        assert.equal(outcome.status, 'committed-with-snapshot');
+        const updated = await save(true);
+        await editor.undo();
+        assert.deepEqual(await save(false), original);
+        await editor.redo();
+        assert.deepEqual(await save(true), updated);
+        await load(updated);
+        const reopened = await api.capture(target());
+        assert.equal(reopened.profile, profile);
+        assert.deepEqual(reopened.literals.categories, ['가', '새 범주', '다']);
+        assert.deepEqual(reopened.literals.series[0].values, replacement);
+      },
+    }));
+}
