@@ -36,6 +36,13 @@ const scatter_data: @import("../../hwpx/chart_create_data.zig").Data = .{
         .{ .name = "Second", .values = &.{"5"}, .x_values = &.{"-6"} },
     },
 };
+const connected_scatter_data: @import("../../hwpx/chart_create_data.zig").Data = .{
+    .categories = &.{},
+    .series = &.{
+        scatter_data.series[0],
+        .{ .name = "Second", .values = &.{ "5", "8" }, .x_values = &.{ "-6", "-5" } },
+    },
+};
 const area_data: @import("../../hwpx/chart_create_data.zig").Data = .{
     .categories = data.categories,
     .series = &.{ data.series[0], .{ .name = "Second", .values = &.{ "-3", "2", "6" } } },
@@ -69,11 +76,11 @@ fn fixture(kind: profile.Profile) !*Session {
     defer a.free(text);
     const fixture_data = switch (kind) {
         bubble => bubble_data,
-        scatter => scatter_data,
         area => area_data,
         stock_hlc => stock_hlc_data,
         stock_ohlc => stock_ohlc_data,
-        else => data,
+        scatter => scatter_data,
+        else => if (profile.isXY(kind)) connected_scatter_data else data,
     };
     const xml = try @import("create_profile.zig").create(a, fixture_data, profile.createProfile(kind));
     defer a.free(xml);
@@ -163,7 +170,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 9), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 10), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -303,6 +310,11 @@ fn checkXYHistory(kind: profile.Profile, edits: []const types.Edit) !void {
     var base = try lease(s);
     defer base.deinit(a);
     try std.testing.expectEqual(kind, base.context.patch.profile);
+    if (kind != scatter and kind != bubble) {
+        var wrong = plan(&base, edits);
+        wrong.profile = scatter;
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
+    }
     const req = try request(s, plan(&base, edits));
     try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = req }}));
     const after = try saved(s);
@@ -312,6 +324,7 @@ fn checkXYHistory(kind: profile.Profile, edits: []const types.Edit) !void {
     fresh.enableHistoryDelta();
     var reopened = try lease(fresh);
     defer reopened.deinit(a);
+    try std.testing.expectEqual(kind, reopened.context.patch.profile);
     try std.testing.expectEqualStrings("2.50", reopened.context.patch.data.data.series[0].x_values.?[1]);
     try std.testing.expectEqualStrings("-7", reopened.context.patch.data.data.series[0].values[1]);
     try std.testing.expectEqualStrings("8", reopened.context.patch.data.data.series[1].values[0]);
@@ -425,4 +438,31 @@ test "H5 chart literal edit stock rejects noncanonical markers and decimal low a
     defer a.free(ohlc);
     const open = [_]types.Edit{.{ .value = .{ .series = 0, .category = 0, .expected = "2.25", .value = "1.49999999999999999999" } }};
     try std.testing.expectError(error.InvalidChartStockValues, prepare(a, ohlc, digest(ohlc), &open, 1048576));
+}
+
+test "H5 chart literal edit styled scatter witnesses preserve X Y and reject altered XML" {
+    const create = @import("create_profile.zig").create;
+    const prepare = @import("literal_edit_xml.zig").prepare;
+    const styles = [_]@import("../../hwpx/chart_plot_settings.zig").ScatterStyle{ .line, .lineMarker, .smooth, .smoothMarker };
+    const witnesses = [_]profile.Profile{
+        .spec24_line_scatter_literals_v1,
+        .spec24_line_marker_scatter_literals_v1,
+        .spec24_smooth_scatter_literals_v1,
+        .spec24_smooth_marker_scatter_literals_v1,
+    };
+    for (styles, witnesses) |style, kind| {
+        try std.testing.expectEqual(kind, profile.fromScatterStyle(style).?);
+        const xml = try create(a, connected_scatter_data, profile.createProfile(kind));
+        defer a.free(xml);
+        const marker = if (style == .lineMarker or style == .smoothMarker) "circle" else "none";
+        const original = try std.fmt.allocPrint(a, "<c:symbol val=\"{s}\"/>", .{marker});
+        defer a.free(original);
+        const changed = try replaceOnce(xml, original, "<c:symbol val=\"square\"/>");
+        defer a.free(changed);
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, changed, digest(changed), scatter_changes, 1048576));
+        try checkXYHistory(kind, scatter_changes);
+    }
+    const invisible = try @import("../../hwpx/chart_create_xml.zig").createFor(a, scatter_data, .{ .kind = .scatterChart, .scatter_style = .none });
+    defer a.free(invisible);
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, prepare(a, invisible, digest(invisible), &.{}, 1048576));
 }

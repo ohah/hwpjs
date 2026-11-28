@@ -13,8 +13,12 @@ pub const Profile = enum {
     spec24_registered_png_presentation_bubble_v1,
     spec24_registered_png_presentation_stock_hlc_v1,
     spec24_registered_png_presentation_stock_ohlc_v1,
+    spec24_registered_png_presentation_scatter_line_v1,
+    spec24_registered_png_presentation_scatter_line_marker_v1,
+    spec24_registered_png_presentation_scatter_smooth_v1,
+    spec24_registered_png_presentation_scatter_smooth_marker_v1,
 };
-pub const version = 9;
+pub const version = 10;
 
 pub fn decode(name: []const u8) !Profile {
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-v1"))
@@ -37,6 +41,14 @@ pub fn decode(name: []const u8) !Profile {
         return .spec24_registered_png_presentation_stock_hlc_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stock-ohlc-v1"))
         return .spec24_registered_png_presentation_stock_ohlc_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-scatter-line-v1"))
+        return .spec24_registered_png_presentation_scatter_line_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-scatter-line-marker-v1"))
+        return .spec24_registered_png_presentation_scatter_line_marker_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-scatter-smooth-v1"))
+        return .spec24_registered_png_presentation_scatter_smooth_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-scatter-smooth-marker-v1"))
+        return .spec24_registered_png_presentation_scatter_smooth_marker_v1;
     return error.UnsupportedChartCreateProfile;
 }
 
@@ -49,13 +61,25 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_stock_hlc_v1 => .{ .kind = .stockChart, .stock_layout = .highLowClose },
         .spec24_registered_png_presentation_stock_ohlc_v1 => .{ .kind = .stockChart, .stock_layout = .openHighLowClose },
         .spec24_registered_png_presentation_scatter_v1 => .{ .kind = .scatterChart, .scatter_style = .marker },
+        .spec24_registered_png_presentation_scatter_line_v1 => .{ .kind = .scatterChart, .scatter_style = .line },
+        .spec24_registered_png_presentation_scatter_line_marker_v1 => .{ .kind = .scatterChart, .scatter_style = .lineMarker },
+        .spec24_registered_png_presentation_scatter_smooth_v1 => .{ .kind = .scatterChart, .scatter_style = .smooth },
+        .spec24_registered_png_presentation_scatter_smooth_marker_v1 => .{ .kind = .scatterChart, .scatter_style = .smoothMarker },
         .spec24_registered_png_presentation_area_v1 => .{ .kind = .areaChart, .grouping = .standard },
         .spec24_registered_png_presentation_horizontal_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered },
         .spec24_registered_png_presentation_line_v1 => .{ .kind = .lineChart, .grouping = .standard },
     };
 }
 pub fn validate(data: data_module.Data, profile: Profile) !void {
-    try data_module.validateFor(data, chartProfile(profile));
+    const typed = chartProfile(profile);
+    try data_module.validateFor(data, typed);
+    if (typed) |chart| {
+        if (chart.scatter_style == .line or chart.scatter_style == .smooth) {
+            for (data.series) |series| {
+                if (series.values.len < 2) return error.InvalidChartCreateShape;
+            }
+        }
+    }
     if (profile == .spec24_registered_png_presentation_pie_v1 or profile == .spec24_registered_png_presentation_doughnut_v1) {
         if (data.series.len != 1) return error.InvalidChartCreateShape;
         try @import("create_pie_admission.zig").validate(data.series[0].values);

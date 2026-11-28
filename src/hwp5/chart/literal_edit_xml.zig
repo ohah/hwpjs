@@ -74,7 +74,12 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
         },
         .lineChart => .spec24_standard_line_literals_v1,
         .areaChart => .spec24_standard_area_literals_v1,
-        .scatterChart => .spec24_marker_scatter_literals_v1,
+        .scatterChart => blk: {
+            if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
+            const style = values.plot_settings[0].scatter_style orelse return error.UnsupportedChartLiteralEditProfile;
+            break :blk profiles.fromScatterStyle(style.value orelse return error.UnsupportedChartLiteralEditProfile) orelse
+                return error.UnsupportedChartLiteralEditProfile;
+        },
         .bubbleChart => .spec24_standard_bubble_literals_v1,
         .stockChart => switch (series.len) {
             3 => .spec24_stock_hlc_literals_v1,

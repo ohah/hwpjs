@@ -10,13 +10,28 @@ pub const Profile = enum {
     spec24_standard_bubble_literals_v1,
     spec24_stock_hlc_literals_v1,
     spec24_stock_ohlc_literals_v1,
+    spec24_line_scatter_literals_v1,
+    spec24_line_marker_scatter_literals_v1,
+    spec24_smooth_scatter_literals_v1,
+    spec24_smooth_marker_scatter_literals_v1,
 };
-pub const capability_version: u32 = 9;
+pub const capability_version: u32 = 10;
 pub fn isXY(profile: Profile) bool {
-    return profile == .spec24_marker_scatter_literals_v1 or hasSize(profile);
+    const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
+    return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);
 }
 pub fn hasSize(profile: Profile) bool {
     return profile == .spec24_standard_bubble_literals_v1;
+}
+pub fn fromScatterStyle(style: @import("../../hwpx/chart_plot_settings.zig").ScatterStyle) ?Profile {
+    return switch (style) {
+        .none => null,
+        .marker => .spec24_marker_scatter_literals_v1,
+        .line => .spec24_line_scatter_literals_v1,
+        .lineMarker => .spec24_line_marker_scatter_literals_v1,
+        .smooth => .spec24_smooth_scatter_literals_v1,
+        .smoothMarker => .spec24_smooth_marker_scatter_literals_v1,
+    };
 }
 pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
     return switch (profile) {
@@ -26,6 +41,10 @@ pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
         .spec24_standard_doughnut_literals_v1 => .spec24_registered_png_presentation_doughnut_v1,
         .spec24_standard_area_literals_v1 => .spec24_registered_png_presentation_area_v1,
         .spec24_marker_scatter_literals_v1 => .spec24_registered_png_presentation_scatter_v1,
+        .spec24_line_scatter_literals_v1 => .spec24_registered_png_presentation_scatter_line_v1,
+        .spec24_line_marker_scatter_literals_v1 => .spec24_registered_png_presentation_scatter_line_marker_v1,
+        .spec24_smooth_scatter_literals_v1 => .spec24_registered_png_presentation_scatter_smooth_v1,
+        .spec24_smooth_marker_scatter_literals_v1 => .spec24_registered_png_presentation_scatter_smooth_marker_v1,
         .spec24_standard_bubble_literals_v1 => .spec24_registered_png_presentation_bubble_v1,
         .spec24_stock_hlc_literals_v1 => .spec24_registered_png_presentation_stock_hlc_v1,
         .spec24_stock_ohlc_literals_v1 => .spec24_registered_png_presentation_stock_ohlc_v1,

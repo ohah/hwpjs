@@ -67,12 +67,12 @@ const Fixture = struct {
         a.free(f.input);
     }
     fn request(f: Fixture, kind: profile.Profile) !Request {
+        const chart_kind = if (profile.chartProfile(kind)) |typed| typed.kind else .barChart;
         const payload = switch (kind) {
-            scatter => scatter_data,
             bubble => bubble_data,
             stock_hlc => stock_hlc_data,
             stock_ohlc => stock_ohlc_data,
-            else => data,
+            else => if (chart_kind == .scatterChart) scatter_data else data,
         };
         const xml = try profile.create(a, payload, kind);
         defer a.free(xml);
@@ -119,10 +119,15 @@ fn checkXML(xml: []const u8, kind: profile.Profile) !void {
         try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:catAx>"));
         return;
     }
-    if (kind == scatter) {
-        for ([_][]const u8{ "<c:scatterChart>", "<c:scatterStyle val=\"marker\"/>", "<c:v>-3</c:v>", "<c:v>4.25</c:v>", "<c:v>-10</c:v>", "<c:crossAx val=\"1\"/>", "<c:crossAx val=\"2\"/>" }) |token|
+    if (profile.chartProfile(kind).?.scatter_style) |style| {
+        const scatter_style = try std.fmt.allocPrint(a, "<c:scatterStyle val=\"{s}\"/>", .{@tagName(style)});
+        defer a.free(scatter_style);
+        try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, scatter_style));
+        for ([_][]const u8{ "<c:scatterChart>", "<c:v>-3</c:v>", "<c:v>4.25</c:v>", "<c:v>-10</c:v>", "<c:crossAx val=\"1\"/>", "<c:crossAx val=\"2\"/>" }) |token|
             try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
-        for ([_][]const u8{ "<c:ser>", "<c:xVal>", "<c:yVal>", "<c:valAx>", "<c:symbol val=\"circle\"/>" }) |token|
+        const marker = if (style == .marker or style == .lineMarker or style == .smoothMarker) "<c:symbol val=\"circle\"/>" else "<c:symbol val=\"none\"/>";
+        const smooth = if (style == .smooth or style == .smoothMarker) "<c:smooth val=\"1\"/>" else "<c:smooth val=\"0\"/>";
+        for ([_][]const u8{ "<c:ser>", "<c:xVal>", "<c:yVal>", "<c:valAx>", marker, smooth }) |token|
             try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, token));
         try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:catAx>"));
         return;
@@ -344,7 +349,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 9), profile.version);
+    try std.testing.expectEqual(@as(u32, 10), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -395,4 +400,36 @@ test "H5 line chart probe verifies Native stock wire roles, shapes and exact dec
     var ohlc = stock_series;
     ohlc[0].values = &.{ "2.25", "6.99" };
     try std.testing.expectError(error.InvalidChartStockValues, profile.validate(.{ .categories = stock_ohlc_data.categories, .series = &ohlc }, stock_ohlc));
+}
+
+test "H5 line chart probe creates and saves the four explicit scatter styles" {
+    const singleton: ChartData = .{ .categories = &.{}, .series = &.{ scatter_data.series[0], .{
+        .name = "Single",
+        .x_values = &.{"4"},
+        .values = &.{"2"},
+    } } };
+    try profile.validate(singleton, scatter);
+    const names = [_][]const u8{
+        "spec24-registered-png-presentation-scatter-line-v1",
+        "spec24-registered-png-presentation-scatter-line-marker-v1",
+        "spec24-registered-png-presentation-scatter-smooth-v1",
+        "spec24-registered-png-presentation-scatter-smooth-marker-v1",
+    };
+    const Style = @import("../../hwpx/chart_create_profile.zig").ScatterStyle;
+    for (names, [_]Style{ .line, .lineMarker, .smooth, .smoothMarker }) |wire_name, style| {
+        const kind = try profile.decode(wire_name);
+        try std.testing.expectEqual(style, profile.chartProfile(kind).?.scatter_style.?);
+        if (style == .line or style == .smooth) {
+            try std.testing.expectError(error.InvalidChartCreateShape, profile.validate(singleton, kind));
+        } else {
+            try profile.validate(singleton, kind);
+        }
+        const preview = try @import("create_preview.zig").writeFor(a, scatter_data, kind, 1048576);
+        defer a.free(preview);
+        const parsed = try std.json.parseFromSlice(std.json.Value, a, preview, .{});
+        defer parsed.deinit();
+        const plot = parsed.value.object.get("data").?.object.get("plot_settings").?.array.items[0].object;
+        try std.testing.expectEqualStrings(@tagName(style), plot.get("scatter_style").?.object.get("value").?.string);
+        try checkRoundTrip(kind);
+    }
 }
