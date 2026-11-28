@@ -946,7 +946,10 @@ export async function mountDemo(
     }
     if (action.command === 'edit-chart-data') {
       const target = host?.getSelectedObject?.()?.target;
-      if (target?.kind === 'chart' || target?.kind === 'hwp5-chart') chartData.open(target);
+      if (target?.kind === 'hwp5-chart')
+        chartData.open({ section: target.section, controlNode: target.controlNode });
+      else if (target?.kind === 'chart')
+        chartData.open({ section: target.section, wrapper: target.wrapper });
       else if (!fromContext) chartData.open();
       else note('선택한 차트가 바뀌었습니다. 다시 선택하세요.');
       return;
