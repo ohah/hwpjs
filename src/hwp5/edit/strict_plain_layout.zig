@@ -13,7 +13,8 @@ const patch = @import("line_layout_patch.zig");
 const epoch = @import("../../model/history_mutation_epoch.zig");
 pub const Line = struct { paragraph: u32, segment: codec.Segment };
 const inline_picture = @import("strict_inline_picture.zig");
-pub const Paragraph = struct { ordinal: usize, raw: []const u16, font: []const u8, size: i32, bold: bool, italic: bool, spacing_percent: i32, latin_word_wrap: bool = false, hangul_word_wrap: bool = false, page_break_before: bool = false, inline_pictures: []const inline_picture.Geometry = &.{} };
+pub const AbsoluteSpacing = struct { kind: u32, value: i32 };
+pub const Paragraph = struct { ordinal: usize, raw: []const u16, font: []const u8, size: i32, bold: bool, italic: bool, spacing_percent: i32, spacing_absolute: ?AbsoluteSpacing = null, latin_word_wrap: bool = false, hangul_word_wrap: bool = false, page_break_before: bool = false, inline_pictures: []const inline_picture.Geometry = &.{} };
 pub const Wire = struct { schema: u32 = 1, version: u32, width: i32, height: i32, paragraphs: []const Paragraph };
 /// Retained by every snapshot. A closed Session can never be revived by pointer reuse.
 /// Session and its snapshots are confined to the same serialized owner thread.
@@ -204,16 +205,17 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const char_id = try measuredStyle(style_units, start, runs, h.char_shape_count, chars);
     const c = chars[char_id];
     const p = paras[h.para_shape_id];
-    // Exact left alignment, percent spacing, no grid/keep/tab/heading/borders.
+    // Exact left alignment, no grid/keep/tab/heading/borders.
     // HWP 5.0 revision 1.3, table 44. Hyphenation needs a separate layout path.
     const page_break_before = @import("../docinfo/para_shape.zig").ParaShape.page_break_before_mask;
     const latin_break = (p.attributes >> 5) & 3;
-    if (latin_break == 1 or latin_break == 3 or (p.attributes & ~(@as(u32, 7 << 5) | page_break_before)) != 4 or (p.attributes2 orelse 0) != 0 or p.left != 0 or p.right != 0 or p.indent != 0 or p.before != 0 or p.after != 0 or p.head_id != 0 or p.tab_def_id != 0 or p.border_fill_id != 0 or (p.level orelse 0) != 0 or !std.mem.allEqual(i16, &p.border_spacing, 0) or p.extra.len != 0) return error.UnsupportedStrictParagraphStyle;
-    const spacing = if (p.modern_spacing) |modern| blk: {
-        if (modern.attributes != 0) return error.UnsupportedStrictParagraphStyle;
-        break :blk modern.value;
-    } else p.legacy_spacing;
-    if (spacing < 100 or spacing > 1000 or c.size <= 0 or c.size > 72000 or c.attributes & ~@as(u32, 3) != 0 or (c.border_fill_id orelse 0) != 0 or c.extra.len != 0 or c.unresolved_tail != null) return error.UnsupportedStrictCharacterStyle;
+    if (latin_break == 1 or latin_break == 3 or (p.attributes & ~(@as(u32, (7 << 5) | 3) | page_break_before)) != 4 or (p.attributes2 orelse 0) != 0 or p.left != 0 or p.right != 0 or p.indent != 0 or p.before != 0 or p.after != 0 or p.head_id != 0 or p.tab_def_id != 0 or p.border_fill_id != 0 or (p.level orelse 0) != 0 or !std.mem.allEqual(i16, &p.border_spacing, 0) or p.extra.len != 0) return error.UnsupportedStrictParagraphStyle;
+    const spacing_kind = if (p.modern_spacing) |modern| modern.attributes else p.attributes & 3;
+    const spacing_value = if (p.modern_spacing) |modern| modern.value else p.legacy_spacing;
+    if (spacing_kind > 3 or (p.modern_spacing == null and spacing_kind == 3)) return error.UnsupportedStrictParagraphStyle;
+    if (spacing_kind == 0 and (spacing_value < 100 or spacing_value > 1000 or p.attributes & 3 != 0)) return error.UnsupportedStrictParagraphStyle;
+    if (spacing_kind != 0 and (spacing_value < 0 or @mod(spacing_value, 2) != 0)) return error.UnsupportedStrictParagraphStyle;
+    if (c.size <= 0 or c.size > 72000 or c.attributes & ~@as(u32, 3) != 0 or (c.border_fill_id orelse 0) != 0 or c.extra.len != 0 or c.unresolved_tail != null) return error.UnsupportedStrictCharacterStyle;
     for (0..7) |i| if (c.ratios[i] != 100 or c.relative_sizes[i] != 100 or c.spacing[i] != 0 or c.offsets[i] != 0) return error.UnsupportedStrictCharacterStyle;
     for (0..runs.count()) |index| {
         const used = chars[runs.get(index).?.char_shape_id];
@@ -224,7 +226,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const hangul = names.get(c.font_ids[0]) orelse return error.MissingStrictFont;
     const latin = names.get((@as(u64, 1) << 32) | c.font_ids[1]) orelse return error.MissingStrictFont;
     if (hangul.len == 0 or !std.mem.eql(u8, hangul, latin)) return error.UnsupportedStrictFont;
-    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = spacing, .latin_word_wrap = latin_break == 0, .hangul_word_wrap = p.attributes & (1 << 7) == 0, .page_break_before = p.pageBreakBefore() or h.break_flags & page_flag != 0, .inline_pictures = geometries });
+    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = if (spacing_kind == 0) spacing_value else 100, .spacing_absolute = if (spacing_kind == 0) null else .{ .kind = spacing_kind, .value = spacing_value }, .latin_word_wrap = latin_break == 0, .hangul_word_wrap = p.attributes & (1 << 7) == 0, .page_break_before = p.pageBreakBefore() or h.break_flags & page_flag != 0, .inline_pictures = geometries });
 }
 
 /// Resolve measurement ownership from visible text, never from prefix run zero.
@@ -340,8 +342,16 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
             } else if (end != p.raw.len - 1) return error.IncompleteStrictLayout;
             const empty = end == raw_index;
             const plain_advance = @divTrunc(@as(i64, p.size) * p.spacing_percent + 50, 100);
-            const advance = if (picture_height == 0) plain_advance else @as(i64, line.height) + @divTrunc(@as(i64, @divTrunc(p.size, 4)) * (p.spacing_percent - 100) + 50, 100) * 4;
-            if (line.height < picture_height or line.height > @max(picture_height, plain_advance)) return error.InvalidStrictLayout;
+            const advance = if (p.spacing_absolute) |spacing| blk: {
+                const distance: i64 = @divTrunc(spacing.value, 2);
+                break :blk switch (spacing.kind) {
+                    1 => distance,
+                    2 => @as(i64, line.height) + distance,
+                    3 => @max(line.height, distance),
+                    else => unreachable,
+                };
+            } else if (picture_height == 0) plain_advance else @as(i64, line.height) + @divTrunc(@as(i64, @divTrunc(p.size, 4)) * (p.spacing_percent - 100) + 50, 100) * 4;
+            if (line.height < picture_height or (p.spacing_absolute == null and line.height > @max(picture_height, plain_advance))) return error.InvalidStrictLayout;
             if (advance > s.wire.height) return error.StrictLayoutPageOverflow;
             if (y + advance > s.wire.height) y = 0;
             const expected_flags: u32 = codec.line_ends | (if (y == 0) @as(u32, 3) else 0) | (if (empty) @as(u32, 1 << 16) else 0);

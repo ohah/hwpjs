@@ -671,3 +671,40 @@ test "strict save integration preserves inserted page break and rejects an inser
     try std.testing.expect(!flows[0].page_break);
     try std.testing.expect(flows[1].page_break);
 }
+
+test "strict save integration uses absolute paragraph spacing across save and reopen" {
+    for ([_]struct { kind: u32, value: i32, advance: i32 }{
+        .{ .kind = 1, .value = 4000, .advance = 2000 },
+        .{ .kind = 2, .value = 1200, .advance = 1700 },
+        .{ .kind = 3, .value = 4400, .advance = 2200 },
+    }) |spec| {
+        const bytes = try input();
+        defer a.free(bytes);
+        const s = try edit.Session.open(a, bytes);
+        defer s.close();
+        s.enableHistoryDelta();
+        var h = try History.initV2(a, s, .{});
+        defer h.deinit();
+        try std.testing.expect(try h.apply(s, text()));
+        try std.testing.expect(try h.apply(s, .{ .set_paragraph_spacing = .{ .section = 0, .paragraph = 0, .spacing = .{ .kind = spec.kind, .value = spec.value } } }));
+        var snapshot = try h.prepareStrictLayout(s, a);
+        defer snapshot.deinit();
+        try std.testing.expectEqual(spec.kind, snapshot.wire.paragraphs[0].spacing_absolute.?.kind);
+        try std.testing.expectEqual(spec.value, snapshot.wire.paragraphs[0].spacing_absolute.?.value);
+        const lines = try measurements(&snapshot);
+        defer a.free(lines);
+        try std.testing.expectEqual(@as(i32, 1100), lines[0].segment.height);
+        lines[0].segment.spacing = spec.advance - lines[0].segment.height + 1;
+        try std.testing.expectError(error.InvalidStrictLayout, h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines }));
+        lines[0].segment.spacing -= 1;
+        const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines });
+        defer a.free(saved.bytes);
+        const reopened = try edit.Session.open(a, saved.bytes);
+        defer reopened.close();
+        const reopened_shapes = try reopened.paragraphShapes(a);
+        defer a.free(reopened_shapes);
+        const id = try reopened.paragraphShapeId(0, 0);
+        try std.testing.expectEqual(spec.kind, reopened_shapes[id].modern_spacing.?.attributes);
+        try std.testing.expectEqual(spec.value, reopened_shapes[id].modern_spacing.?.value);
+    }
+}

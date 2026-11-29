@@ -480,3 +480,24 @@ test('strict measured layout starts a page at the marked paragraph once', () => 
     ],
   );
 });
+
+test('strict absolute spacing matches fixed, margin and minimum line advances', () => {
+  for (const [kind, value, advance] of [
+    [1, 4400, 2200],
+    [2, 1200, 1600],
+    [3, 4400, 2200],
+    [3, 1000, 1000],
+  ]) {
+    const s = snapshot('A\nB');
+    s.paragraphs[0].spacing_absolute = { kind, value };
+    const lines = prepareStrictPlainLines(s, measure);
+    assert.equal(lines[0].segment.spacing, advance - 1000);
+    assert.equal(lines[1].segment.y, advance);
+  }
+
+  const s = snapshot('A');
+  s.paragraphs[0].spacing_absolute = { kind: 1, value: 1400 };
+  assert.throws(() => prepareStrictPlainLines(s, measure), /StrictLayoutNeedsWrapOrLargerLineBox/);
+  s.paragraphs[0].spacing_absolute.value = 4401;
+  assert.throws(() => prepareStrictPlainLines(s, measure), /UnsupportedStrictParagraphStyle/);
+});

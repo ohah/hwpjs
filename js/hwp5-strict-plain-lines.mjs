@@ -144,6 +144,18 @@ export function prepareStrictPlainLines(snapshot, measure) {
       typeof p.italic !== 'boolean'
     )
       throw Error('UnsupportedStrictCharacterStyle');
+    const spacing = p.spacing_absolute;
+    if (
+      spacing != null &&
+      (!Number.isInteger(spacing.kind) ||
+        spacing.kind < 1 ||
+        spacing.kind > 3 ||
+        !Number.isInteger(spacing.value) ||
+        spacing.value < 0 ||
+        spacing.value > 0x7fffffff ||
+        spacing.value % 2 !== 0)
+    )
+      throw Error('UnsupportedStrictParagraphStyle');
     let visible = 0;
     if (p.raw[0] === 2) {
       if (
@@ -210,13 +222,15 @@ export function prepareStrictPlainLines(snapshot, measure) {
         const height = Math.max(p.size, Math.ceil((ascent + descent) * 75), pictureHeight);
         const baseline = Math.round(ascent * 75);
         const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
-        const advance = pictureHeight
-          ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance
-          : plainAdvance;
+        const advance = spacing
+          ? hwp5LineSpacing(spacing.kind, spacing.value, height)?.advance
+          : pictureHeight
+            ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance
+            : plainAdvance;
         if (
           !advance ||
           Math.ceil(width) > snapshot.width ||
-          height > Math.max(pictureHeight, plainAdvance) ||
+          (!spacing && height > Math.max(pictureHeight, plainAdvance)) ||
           height > advance ||
           baseline > height
         )
