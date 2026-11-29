@@ -438,6 +438,7 @@ test('strict soft wrap uses the paragraph word policy without losing raw offsets
     return prepareStrictPlainLines(s, measure).map(({ segment }) => segment.start);
   };
   assert.deepEqual(starts('AB CDEF', { latin_word_wrap: true }), [0, 3]);
+  assert.deepEqual(starts('AB CDEF', { latin_word_wrap: false, hangul_word_wrap: true }), [0, 6]);
   assert.deepEqual(starts('가나 다라마바', { hangul_word_wrap: true }), [0, 3]);
   assert.deepEqual(starts('가나 다라마바', { latin_word_wrap: true }), [0, 6]);
   assert.deepEqual(starts('AB CDEFGHIJ', { latin_word_wrap: true }), [0, 3, 9]);

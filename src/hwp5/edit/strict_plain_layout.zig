@@ -204,7 +204,9 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const c = chars[char_id];
     const p = paras[h.para_shape_id];
     // Exact left alignment, percent spacing, no grid/keep/tab/heading/borders.
-    if ((p.attributes & ~@as(u32, 1 << 7)) != 4 or (p.attributes2 orelse 0) != 0 or p.left != 0 or p.right != 0 or p.indent != 0 or p.before != 0 or p.after != 0 or p.head_id != 0 or p.tab_def_id != 0 or p.border_fill_id != 0 or (p.level orelse 0) != 0 or !std.mem.allEqual(i16, &p.border_spacing, 0) or p.extra.len != 0) return error.UnsupportedStrictParagraphStyle;
+    // HWP 5.0 revision 1.3, table 44. Hyphenation needs a separate layout path.
+    const latin_break = (p.attributes >> 5) & 3;
+    if (latin_break == 1 or latin_break == 3 or (p.attributes & ~@as(u32, 7 << 5)) != 4 or (p.attributes2 orelse 0) != 0 or p.left != 0 or p.right != 0 or p.indent != 0 or p.before != 0 or p.after != 0 or p.head_id != 0 or p.tab_def_id != 0 or p.border_fill_id != 0 or (p.level orelse 0) != 0 or !std.mem.allEqual(i16, &p.border_spacing, 0) or p.extra.len != 0) return error.UnsupportedStrictParagraphStyle;
     const spacing = if (p.modern_spacing) |modern| blk: {
         if (modern.attributes != 0) return error.UnsupportedStrictParagraphStyle;
         break :blk modern.value;
@@ -220,7 +222,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const hangul = names.get(c.font_ids[0]) orelse return error.MissingStrictFont;
     const latin = names.get((@as(u64, 1) << 32) | c.font_ids[1]) orelse return error.MissingStrictFont;
     if (hangul.len == 0 or !std.mem.eql(u8, hangul, latin)) return error.UnsupportedStrictFont;
-    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = spacing, .latin_word_wrap = true, .hangul_word_wrap = p.attributes & (1 << 7) == 0, .inline_pictures = geometries });
+    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = spacing, .latin_word_wrap = latin_break == 0, .hangul_word_wrap = p.attributes & (1 << 7) == 0, .inline_pictures = geometries });
 }
 
 /// Resolve measurement ownership from visible text, never from prefix run zero.
