@@ -386,3 +386,22 @@ test "strict save integration retained hidden metric mismatch remains guarded" {
     try std.testing.expectError(error.UnsupportedStrictHiddenStyle, h.prepareStrictLayout(s, a));
     try std.testing.expectError(error.LayoutReflowRequired, s.save(a, .{}));
 }
+
+test "strict save integration line codec preserves inline picture atomic span and visibility" {
+    const codec = @import("../body/line_segment_writer.zig");
+    const version: @import("../version.zig").Version = .{ .raw = 0x05000300 };
+    const anchor = @import("../body/object_anchor_write.zig").extended(11, @import("../body/control_rules.zig").drawing_id);
+    const raw = anchor ++ [_]u8{ 13, 0 };
+    const line: codec.Segment = .{ .start = 0, .y = 0, .height = 3600, .text_height = 1000, .baseline = 750, .spacing = 600, .x = 0, .width = 10000, .flags = codec.line_ends | 3 };
+    try std.testing.expectError(error.UnsupportedLayoutControl, codec.encode(a, &raw, version, &.{line}, 1000));
+    try std.testing.expectError(error.UnsupportedLayoutControl, codec.encodeWithInlinePictures(a, &raw, version, &.{line}, &.{ 0, 0 }, 1000));
+    var empty = line;
+    empty.flags |= 1 << 16;
+    try std.testing.expectError(error.WrongLayoutEmptyFlag, codec.encodeWithInlinePictures(a, &raw, version, &.{empty}, &.{0}, 1000));
+    var split = line;
+    split.start = 1;
+    try std.testing.expectError(error.InvalidLayoutTextCoverage, codec.encodeWithInlinePictures(a, &raw, version, &.{ line, split }, &.{0}, 1000));
+    const encoded = try codec.encodeWithInlinePictures(a, &raw, version, &.{line}, &.{0}, 1000);
+    defer a.free(encoded);
+    try std.testing.expectEqual(@as(usize, 36), encoded.len);
+}

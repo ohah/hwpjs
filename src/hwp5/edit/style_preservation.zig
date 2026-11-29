@@ -2850,7 +2850,16 @@ pub const Session = opaque {
         if (self.historyTransactionActive() or state.formatting_batch != null) return error.MutationInProgress;
         _ = try self.historyTicket();
         if (state.observed_docinfo != null or state.source.header.has(.distribution) or state.document.sections.len != 1 or state.created_tables[0].entries.len != 0) return error.UnsupportedStrictBody;
-        if (!state.chart_resources.empty() or state.document.bullet_resources.len != 0 or state.cell_backgrounds.entries.len != 0) return error.UnsupportedStrictResources;
+        if (state.document.bullet_resources.len != 0 or state.cell_backgrounds.entries.len != 0) return error.UnsupportedStrictResources;
+        if (!state.chart_resources.empty()) {
+            if (state.chart_resources.docinfo == null or state.chart_resources.entries.len == 0) return error.UnsupportedStrictResources;
+            for (state.chart_resources.entries) |entry| {
+                if (entry.raster_replacement or !std.mem.startsWith(u8, entry.path, "/BinData/BIN") or
+                    !(std.ascii.endsWithIgnoreCase(entry.path, ".png") or std.ascii.endsWithIgnoreCase(entry.path, ".jpg")))
+                    return error.UnsupportedStrictResources;
+                _ = @import("../../image/picture_input.zig").inspectRaster(entry.bytes, 8 * 1024 * 1024) catch return error.UnsupportedStrictResources;
+            }
+        }
         const section = state.document.sections[0];
         if (section.form_values != null or section.picture_current_sizes != null or section.table_cell_sizes != null) return error.UnsupportedStrictBody;
     }

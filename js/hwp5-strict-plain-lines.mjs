@@ -1,4 +1,6 @@
 // Pure geometry/coverage preparation. No measurement authority or save token.
+import { hwp5LineSpacing } from '../web/preview/hwp5-line-spacing.mjs';
+
 export function prepareStrictPlainLines(snapshot, measure) {
   if (snapshot?.schema !== 1 || snapshot.version < 0x05000107 || snapshot.version >= 0x05010000)
     throw Error('UnsupportedLayoutWriteVersion');
@@ -56,32 +58,79 @@ export function prepareStrictPlainLines(snapshot, measure) {
         throw Error('UnsupportedStrictBody');
       visible = 16;
     }
-    for (let i = visible; i < p.raw.length - 1; i++) {
-      const u = p.raw[i];
-      if (!(u === 10 || (u >= 32 && u <= 126) || (u >= 0xac00 && u <= 0xd7a3)))
-        throw Error('UnsupportedStrictScript');
-    }
+    // Native supplies sorted raw owners. The browser measures text around each
+    // anchor while preserving source coordinates for the emitted line cache.
+    const pictures = p.inline_pictures ?? [];
+    if (!Array.isArray(pictures) || pictures.length > Math.floor(p.raw.length / 8))
+      throw Error('InvalidStrictPictureGeometry');
+    let pictureIndex = 0;
     let start = 0;
     for (;;) {
       let end = visible;
-      while (end < p.raw.length - 1 && p.raw[end] !== 10) end++;
-      // Each unit occurs in exactly one measurement; no growing-prefix scans.
-      let text = '';
-      for (let i = visible; i < end; i += 4096)
-        text += String.fromCharCode(...p.raw.slice(i, Math.min(end, i + 4096)));
-      const m = measure(text, p);
+      let textStart = visible;
+      let width = 0,
+        ascent = 0,
+        descent = 0,
+        pictureHeight = 0;
+      const measureText = (from, to) => {
+        let text = '';
+        for (let i = from; i < to; i += 4096)
+          text += String.fromCharCode(...p.raw.slice(i, Math.min(to, i + 4096)));
+        const m = measure(text, p);
+        if (
+          !m ||
+          ![m.width, m.ascent, m.descent].every(Number.isFinite) ||
+          m.width < 0 ||
+          m.ascent <= 0 ||
+          m.descent < 0
+        )
+          throw Error('MissingActualFontMetrics');
+        width += m.width * 75;
+        ascent = Math.max(ascent, m.ascent);
+        descent = Math.max(descent, m.descent);
+      };
+      while (end < p.raw.length - 1 && p.raw[end] !== 10) {
+        const u = p.raw[end];
+        if (u === 11) {
+          const picture = pictures[pictureIndex++];
+          if (
+            !picture ||
+            picture.unit !== end ||
+            ![picture.width, picture.height].every(
+              (value) => Number.isSafeInteger(value) && value > 0 && value <= 0x7fffffff,
+            ) ||
+            end + 8 >= p.raw.length ||
+            p.raw[end + 1] !== 0x6f20 ||
+            p.raw[end + 2] !== 0x6773 ||
+            p.raw[end + 7] !== 11 ||
+            p.raw.slice(end + 3, end + 7).some((part) => part !== 0)
+          )
+            throw Error('InvalidStrictPictureGeometry');
+          if (textStart < end) measureText(textStart, end);
+          width += picture.width;
+          pictureHeight = Math.max(pictureHeight, picture.height);
+          end += 8;
+          textStart = end;
+        } else {
+          if (!((u >= 32 && u <= 126) || (u >= 0xac00 && u <= 0xd7a3)))
+            throw Error('UnsupportedStrictScript');
+          end++;
+        }
+      }
+      if (textStart < end || ascent === 0) measureText(textStart, end);
+      const height = Math.max(p.size, Math.ceil((ascent + descent) * 75), pictureHeight);
+      const baseline = Math.round(ascent * 75);
+      const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
+      const advance = pictureHeight
+        ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance
+        : plainAdvance;
       if (
-        !m ||
-        ![m.width, m.ascent, m.descent].every(Number.isFinite) ||
-        m.width < 0 ||
-        m.ascent <= 0 ||
-        m.descent < 0
+        !advance ||
+        Math.ceil(width) > snapshot.width ||
+        height > Math.max(pictureHeight, plainAdvance) ||
+        height > advance ||
+        baseline > height
       )
-        throw Error('MissingActualFontMetrics');
-      const height = Math.max(p.size, Math.ceil((m.ascent + m.descent) * 75));
-      const baseline = Math.round(m.ascent * 75);
-      const advance = Math.floor((p.size * p.spacing_percent + 50) / 100);
-      if (Math.ceil(m.width * 75) > snapshot.width || height > advance || baseline > height)
         throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
       if (y + advance > snapshot.height) throw Error('StrictLayoutPageOverflow');
       if (lines.length >= 262144) throw Error('LayoutLimitExceeded');
@@ -105,6 +154,7 @@ export function prepareStrictPlainLines(snapshot, measure) {
       visible = end + 1;
       start = visible;
     }
+    if (pictureIndex !== pictures.length) throw Error('InvalidStrictPictureGeometry');
   }
   return lines;
 }

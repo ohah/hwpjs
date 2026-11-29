@@ -11,7 +11,8 @@ const codec = @import("../body/line_segment_writer.zig");
 const patch = @import("line_layout_patch.zig");
 const epoch = @import("../../model/history_mutation_epoch.zig");
 pub const Line = struct { paragraph: u32, segment: codec.Segment };
-pub const Paragraph = struct { ordinal: usize, raw: []const u16, font: []const u8, size: i32, bold: bool, italic: bool, spacing_percent: i32 };
+const inline_picture = @import("strict_inline_picture.zig");
+pub const Paragraph = struct { ordinal: usize, raw: []const u16, font: []const u8, size: i32, bold: bool, italic: bool, spacing_percent: i32, inline_pictures: []const inline_picture.Geometry = &.{} };
 pub const Wire = struct { schema: u32 = 1, version: u32, width: i32, height: i32, paragraphs: []const Paragraph };
 /// Retained by every snapshot. A closed Session can never be revived by pointer reuse.
 /// Session and its snapshots are confined to the same serialized owner thread.
@@ -86,6 +87,21 @@ pub fn prepare(a: std.mem.Allocator, draft: []const u8, docinfo: []const u8, ver
     const columns = try @import("column_sources_snapshot.zig").read(scratch, bytes, version);
     if (columns.len != 1 or columns[0].count != 1 or columns[0].kind != 0 or columns[0].direction != 0 or columns[0].extra_bytes != 0) return error.UnsupportedStrictColumns;
     var it = framing.Iterator.init(bytes, .{ .max_payload_bytes = limit });
+    // Plain documents keep their existing admission path. A drawing leaf
+    // additionally requires a complete physical-owner proof.
+    var pictures: []const inline_picture.Owner = &.{};
+    while (try it.next()) |record| {
+        if (record.tag != 85) continue;
+        var tree = try @import("source_tree.zig").parse(scratch, bytes, version, .{});
+        defer tree.deinit(scratch);
+        pictures = try inline_picture.collect(scratch, tree, version);
+        break;
+    }
+    it = framing.Iterator.init(bytes, .{ .max_payload_bytes = limit });
+    var picture_cursor: usize = 0;
+    var drawing_cursor: usize = 0;
+    var drawing_end: usize = 0;
+
     var rows: std.ArrayList(Paragraph) = .empty;
     var header: ?Header = null;
     var ordinal: usize = 0;
@@ -94,9 +110,10 @@ pub fn prepare(a: std.mem.Allocator, draft: []const u8, docinfo: []const u8, ver
     var character_runs: ?Runs = null;
     var all_units: usize = 0;
     while (try it.next()) |r| : (ordinal += 1) {
+        if (ordinal < drawing_end) continue;
         if (r.tag == 66) {
             if (r.level != 0) return error.UnsupportedStrictBody;
-            if (header) |h| try appendParagraph(scratch, &rows, h, header_ordinal, raw, character_runs, chars.items, paras.items, &names, &all_units);
+            if (header) |h| try appendParagraph(scratch, &rows, h, header_ordinal, raw, character_runs, chars.items, paras.items, &names, &all_units, picturesForParagraph(pictures, &picture_cursor, header_ordinal));
             header = try Header.parse(r.payload, version);
             if (header.?.break_flags != 0 or header.?.range_tag_count != 0 or header.?.char_shape_count == 0 or header.?.extra.len != 0) return error.UnsupportedStrictBody;
             header_ordinal = ordinal;
@@ -115,6 +132,11 @@ pub fn prepare(a: std.mem.Allocator, draft: []const u8, docinfo: []const u8, ver
                 if (r.level != 1) return error.UnsupportedStrictBody;
             },
             71 => {
+                if (drawing_cursor < pictures.len and pictures[drawing_cursor].control_node == ordinal) {
+                    drawing_cursor += 1;
+                    drawing_end = ordinal + 3;
+                    continue;
+                }
                 if (rows.items.len != 0 or r.level != 1 or r.payload.len < 4) return error.UnsupportedStrictBody;
                 const id = std.mem.readInt(u32, r.payload[0..4], .little);
                 if (id != 0x73656364 and id != 0x636f6c64) return error.UnsupportedStrictBody;
@@ -126,14 +148,19 @@ pub fn prepare(a: std.mem.Allocator, draft: []const u8, docinfo: []const u8, ver
             else => return error.UnsupportedStrictBody,
         }
     }
-    if (header) |h| try appendParagraph(scratch, &rows, h, header_ordinal, raw, character_runs, chars.items, paras.items, &names, &all_units);
-    if (rows.items.len == 0) return error.UnsupportedStrictBody;
+    if (header) |h| try appendParagraph(scratch, &rows, h, header_ordinal, raw, character_runs, chars.items, paras.items, &names, &all_units, picturesForParagraph(pictures, &picture_cursor, header_ordinal));
+    if (rows.items.len == 0 or drawing_cursor != pictures.len or picture_cursor != pictures.len) return error.UnsupportedStrictBody;
     const info_copy = try scratch.dupe(u8, docinfo);
     const wire_rows = try rows.toOwnedSlice(scratch);
     try lease.retain();
     return .{ .lease = lease, .arena = arena, .owner = owner, .serial = serial, .ticket = ticket, .draft = bytes, .docinfo = info_copy, .wire = .{ .version = version.raw, .width = width, .height = height, .paragraphs = wire_rows } };
 }
-fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Header, ordinal: usize, text: ?[]const u8, character_runs: ?Runs, chars: []const CharShape, paras: []const @import("../docinfo/reader.zig").ParaShape, names: *const std.AutoHashMapUnmanaged(u64, []const u8), total: *usize) !void {
+fn picturesForParagraph(pictures: []const inline_picture.Owner, cursor: *usize, ordinal: usize) []const inline_picture.Owner {
+    const start = cursor.*;
+    while (cursor.* < pictures.len and pictures[cursor.*].paragraph_node == ordinal) cursor.* += 1;
+    return pictures[start..cursor.*];
+}
+fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Header, ordinal: usize, text: ?[]const u8, character_runs: ?Runs, chars: []const CharShape, paras: []const @import("../docinfo/reader.zig").ParaShape, names: *const std.AutoHashMapUnmanaged(u64, []const u8), total: *usize, pictures: []const inline_picture.Owner) !void {
     const raw = text orelse return error.UnsupportedStrictBody;
     if (raw.len % 2 != 0 or raw.len < 2 or raw.len / 2 != h.characterUnits() or h.para_shape_id >= paras.len) return error.UnsupportedStrictBody;
     total.* = try std.math.add(usize, total.*, raw.len / 2);
@@ -151,14 +178,28 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
         start = 16;
     }
     var expected_mask: u32 = (1 << 13) | (if (start == 16) @as(u32, 4) else 0);
-    for (units[start .. units.len - 1]) |u| if (u == 10) {
-        expected_mask |= 1 << 10;
-    };
-    if (h.control_mask != expected_mask or (h.merge_tracking orelse 0) != 0) return error.UnsupportedStrictBody;
     if (units[units.len - 1] != 13) return error.UnsupportedStrictBody;
-    for (units[start .. units.len - 1]) |u| if (!(u == 10 or (u >= 32 and u <= 126) or (u >= 0xac00 and u <= 0xd7a3))) return error.UnsupportedStrictScript;
+    const geometries = try a.alloc(inline_picture.Geometry, pictures.len);
+    const style_units = if (pictures.len == 0) units else try a.dupe(u16, units);
+    var cursor: usize = 0;
+    var at = start;
+    while (at < units.len - 1) {
+        if (cursor < pictures.len and pictures[cursor].geometry.unit == at) {
+            if (units.len - at <= 8) return error.UnsupportedStrictPicture;
+            geometries[cursor] = pictures[cursor].geometry;
+            cursor += 1;
+            expected_mask |= 1 << 11;
+            @memset(style_units[at..][0..8], 0);
+            at += 8;
+            continue;
+        }
+        const u = units[at];
+        if (u == 10) expected_mask |= 1 << 10 else if (!((u >= 32 and u <= 126) or (u >= 0xac00 and u <= 0xd7a3))) return error.UnsupportedStrictScript;
+        at += 1;
+    }
+    if (cursor != pictures.len or h.control_mask != expected_mask or (h.merge_tracking orelse 0) != 0) return error.UnsupportedStrictBody;
     const runs = character_runs orelse return error.UnsupportedStrictBody;
-    const char_id = try measuredStyle(units, start, runs, h.char_shape_count, chars);
+    const char_id = try measuredStyle(style_units, start, runs, h.char_shape_count, chars);
     const c = chars[char_id];
     const p = paras[h.para_shape_id];
     // Exact left alignment, percent spacing, no grid/keep/tab/heading/borders.
@@ -178,7 +219,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const hangul = names.get(c.font_ids[0]) orelse return error.MissingStrictFont;
     const latin = names.get((@as(u64, 1) << 32) | c.font_ids[1]) orelse return error.MissingStrictFont;
     if (hangul.len == 0 or !std.mem.eql(u8, hangul, latin)) return error.UnsupportedStrictFont;
-    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = spacing });
+    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = spacing, .inline_pictures = geometries });
 }
 
 /// Resolve measurement ownership from visible text, never from prefix run zero.
@@ -199,7 +240,7 @@ fn measuredStyle(units: []const u16, start: usize, runs: Runs, declared: u16, ch
     var selected: ?u32 = null;
     for (start..units.len - 1) |at| {
         while (cursor + 1 < runs.count() and runs.get(cursor + 1).?.start <= at) : (cursor += 1) {}
-        if (units[at] == 10) continue;
+        if (units[at] == 10 or units[at] == 0) continue;
         const id = runs.get(cursor).?.char_shape_id;
         if (selected) |old| {
             if (old != id) return error.UnsupportedStrictMixedVisibleStyle;
@@ -247,6 +288,8 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
     const texts = try a.alloc([]u8, patches.len);
     defer a.free(texts);
     var text_count: usize = 0;
+    var patch_count: usize = 0;
+    defer for (patches[0..patch_count]) |p| a.free(p.inline_picture_units);
     defer for (texts[0..text_count]) |text| a.free(text);
     var at: usize = 0;
     var y: i64 = 0;
@@ -254,15 +297,32 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
         const first = at;
         var expected_start: u32 = 0;
         var raw_index: usize = if (p.raw[0] == 2) 16 else 0;
+        const picture_units = try a.alloc(usize, p.inline_pictures.len);
+        errdefer a.free(picture_units);
+        var picture_index: usize = 0;
+        for (p.inline_pictures, picture_units) |picture, *unit| unit.* = picture.unit;
         while (true) {
             if (at >= request.lines.len or request.lines[at].paragraph != pi) return error.IncompleteStrictLayout;
             const line = request.lines[at].segment;
             var end = raw_index;
-            while (end < p.raw.len - 1 and p.raw[end] != 10) : (end += 1) {}
+            var picture_height: i64 = 0;
+            var picture_width: i64 = 0;
+            while (end < p.raw.len - 1 and p.raw[end] != 10) {
+                if (picture_index < p.inline_pictures.len and p.inline_pictures[picture_index].unit == end) {
+                    const picture = p.inline_pictures[picture_index];
+                    picture_index += 1;
+                    picture_height = @max(picture_height, picture.height);
+                    picture_width += picture.width;
+                    end += 8;
+                } else end += 1;
+            }
+            if (picture_width > s.wire.width) return error.InvalidStrictLayout;
             const hard_break = end < p.raw.len - 1;
             const empty = end == raw_index;
             const expected_flags: u32 = codec.line_ends | (if (at == 0) @as(u32, 3) else 0) | (if (empty) @as(u32, 1 << 16) else 0);
-            const advance = @divTrunc(@as(i64, p.size) * p.spacing_percent + 50, 100);
+            const plain_advance = @divTrunc(@as(i64, p.size) * p.spacing_percent + 50, 100);
+            const advance = if (picture_height == 0) plain_advance else @as(i64, line.height) + @divTrunc(@as(i64, @divTrunc(p.size, 4)) * (p.spacing_percent - 100) + 50, 100) * 4;
+            if (line.height < picture_height or line.height > @max(picture_height, plain_advance)) return error.InvalidStrictLayout;
             if (line.start != expected_start or line.y != y or line.x != 0 or line.width != s.wire.width or line.flags != expected_flags or line.height <= 0 or line.height > advance or line.text_height != p.size or line.baseline < 0 or line.baseline > line.height or @as(i64, line.height) + line.spacing != advance) return error.InvalidStrictLayout;
             if (y + advance > s.wire.height) return error.StrictLayoutPageOverflow;
             y += advance;
@@ -272,12 +332,14 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
             raw_index = end + 1;
             expected_start = @intCast(raw_index);
         }
+        if (picture_index != p.inline_pictures.len) return error.InvalidStrictLayout;
         const raw_bytes = try a.alloc(u8, p.raw.len * 2);
         // Scratch allocator is typically an arena; also release in general use.
         texts[text_count] = raw_bytes;
         text_count += 1;
         for (p.raw, 0..) |u, i| std.mem.writeInt(u16, raw_bytes[i * 2 ..][0..2], u, .little);
-        patches[pi] = .{ .header_ordinal = p.ordinal, .expected_text = raw_bytes, .segments = segments[first..at] };
+        patches[pi] = .{ .header_ordinal = p.ordinal, .expected_text = raw_bytes, .segments = segments[first..at], .inline_picture_units = picture_units };
+        patch_count += 1;
     }
     if (at != request.lines.len) return error.IncompleteStrictLayout;
     const prepared = try patch.prepare(a, current, version, patches, output_limit);

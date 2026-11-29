@@ -327,3 +327,47 @@ test('browser lifecycle preparation failure releases lock and owned resources', 
     r.restore();
   }
 });
+
+test('strict picture line measures its text runs independently and carries picture height forward', () => {
+  const s = snapshot('AB\nC');
+  const p = s.paragraphs[0];
+  p.inline_pictures = [{ unit: 1, width: 7200, height: 3600 }];
+  p.raw.splice(1, 0, 11, 0x6f20, 0x6773, 0, 0, 0, 0, 11);
+  const measured = [];
+  const lines = prepareStrictPlainLines(s, (text) => {
+    measured.push(text);
+    return measure(text);
+  });
+  assert.deepEqual(measured, ['A', 'B', 'C']);
+  assert.deepEqual(
+    lines.map(({ segment: x }) => [x.start, x.y, x.height, x.baseline, x.spacing]),
+    [
+      [0, 0, 3600, 750, 600],
+      [11, 4200, 1000, 750, 600],
+    ],
+  );
+  assert.throws(() => prepareStrictPlainLines({ ...s, width: 7799 }, measure), /NeedsWrap/);
+  assert.throws(() => prepareStrictPlainLines({ ...s, height: 5799 }, measure), /PageOverflow/);
+});
+
+test('strict picture line rejects missing, stale, malformed and extra anchor witnesses', () => {
+  const s = snapshot('');
+  const p = s.paragraphs[0];
+  const picture = { unit: 0, width: 7200, height: 3600 };
+  p.raw.unshift(11, 0x6f20, 0x6773, 0, 0, 0, 0, 11);
+  assert.throws(() => prepareStrictPlainLines(s, measure), /InvalidStrictPictureGeometry/);
+  for (const bad of [
+    { ...picture, unit: 1 },
+    { ...picture, width: 0 },
+    { ...picture, height: NaN },
+  ]) {
+    p.inline_pictures = [bad];
+    assert.throws(() => prepareStrictPlainLines(s, measure), /InvalidStrictPictureGeometry/);
+  }
+  p.inline_pictures = [picture];
+  assert.equal(prepareStrictPlainLines(s, measure)[0].segment.height, 3600);
+  p.raw[7] = 12;
+  assert.throws(() => prepareStrictPlainLines(s, measure), /InvalidStrictPictureGeometry/);
+  p.raw = [...Array(8).fill(65), 13];
+  assert.throws(() => prepareStrictPlainLines(s, measure), /InvalidStrictPictureGeometry/);
+});

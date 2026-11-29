@@ -10,6 +10,7 @@ pub const Patch = struct {
     header_ordinal: usize,
     expected_text: []const u8,
     segments: []const codec.Segment,
+    inline_picture_units: []const usize = &.{},
 };
 pub const Prepared = struct {
     bytes: []u8,
@@ -69,7 +70,7 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, patch
         if (runs == null) return error.MissingLayoutRuns;
         if ((cache == null and header.line_segment_count != 0) or raw_text.len % 2 != 0 or raw_text.len / 2 != header.characterUnits()) return error.OriginalLayoutCountMismatch;
         if (!std.mem.eql(u8, raw_text, patch.expected_text)) return error.LayoutSourceChanged;
-        const payload = try codec.encode(a, raw_text, version, patch.segments, limit);
+        const payload = try codec.encodeWithInlinePictures(a, raw_text, version, patch.segments, patch.inline_picture_units, limit);
         defer a.free(payload);
         for (all.items[cursor..patch.header_ordinal]) |record| try appendRaw(a, &out, record.raw, limit);
         const replacement = try a.dupe(u8, h.raw);

@@ -65,6 +65,61 @@ test "live image H5 own blank PNG actual save reopen and undo redo byte identity
     const saved = try f.session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
     try checkH5(saved.bytes);
+    var source = try @import("hwp5/text_source.zig").Source.open(a, saved.bytes);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    const version = source.header.version();
+    const proof = @import("hwp5/edit/strict_inline_picture.zig");
+    var tree = try @import("hwp5/edit/source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    const owners = try proof.collect(a, tree, version);
+    defer a.free(owners);
+    try t.expectEqual(@as(usize, 1), owners.len);
+    try t.expectEqual(@as(usize, 0), owners[0].paragraph_node);
+    try t.expectEqual(proof.Geometry{ .unit = 16, .width = 7200, .height = 3600 }, owners[0].geometry);
+
+    // Changing the control width alone leaves a conflicting component and
+    // rectangle. Such an object may never certify measured save geometry.
+    const modified = try a.dupe(u8, raw);
+    defer a.free(modified);
+    const control = tree.nodes[owners[0].control_node].record.framing.payload;
+    const offset = @intFromPtr(control.ptr) - @intFromPtr(raw.ptr);
+    std.mem.writeInt(u32, modified[offset + 16 ..][0..4], 7199, .little);
+    var inconsistent = try @import("hwp5/edit/source_tree.zig").parse(a, modified, version, .{});
+    defer inconsistent.deinit(a);
+    try t.expectError(error.UnsupportedStrictPicture, proof.collect(a, inconsistent, version));
+    var snapshot = try f.session.prepareStrictLayout(a);
+    defer snapshot.deinit();
+    const row = snapshot.wire.paragraphs[0];
+    try t.expectEqualSlices(proof.Geometry, &.{owners[0].geometry}, row.inline_pictures);
+    var measured: @import("hwp5/edit/strict_plain_layout.zig").Line = .{
+        .paragraph = 0,
+        .segment = .{
+            .start = 0,
+            .y = 0,
+            .height = 3600,
+            .text_height = row.size,
+            .baseline = row.size,
+            .spacing = @divTrunc(@divTrunc(row.size, 4) * (row.spacing_percent - 100) + 50, 100) * 4,
+            .x = 0,
+            .width = snapshot.wire.width,
+            .flags = (1 << 17) | (1 << 18) | 3,
+        },
+    };
+    measured.segment.height -= 1;
+    try t.expectError(error.InvalidStrictLayout, f.session.save(a, .{ .strict_layout = .{ .snapshot = &snapshot, .lines = &.{measured} } }));
+    measured.segment.height += 1;
+    const laid_out = try f.session.save(a, .{ .strict_layout = .{ .snapshot = &snapshot, .lines = &.{measured} } });
+    defer a.free(laid_out.bytes);
+    try t.expect(!laid_out.layout_requires_reflow);
+    try checkH5(laid_out.bytes);
+    const reopened = try edit.Session.open(a, laid_out.bytes);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    var reopened_snapshot = try reopened.prepareStrictLayout(a);
+    defer reopened_snapshot.deinit();
+    try t.expectEqualSlices(proof.Geometry, row.inline_pictures, reopened_snapshot.wire.paragraphs[0].inline_pictures);
     try t.expect(try history.undo(f.session));
     const undone = try f.session.save(a, .{});
     defer a.free(undone.bytes);

@@ -7,6 +7,12 @@ pub const known_flags: u32 = 3 | (0x3f << 16);
 pub const line_ends: u32 = (1 << 17) | (1 << 18);
 
 pub fn encode(a: std.mem.Allocator, text: []const u8, version: Version, segments: []const Segment, limit: usize) ![]u8 {
+    return encodeWithInlinePictures(a, text, version, segments, &.{}, limit);
+}
+
+/// Inline units come from the selected paragraph's independently validated
+/// physical picture owners. Offsets alone never certify placement or geometry.
+pub fn encodeWithInlinePictures(a: std.mem.Allocator, text: []const u8, version: Version, segments: []const Segment, inline_units: []const usize, limit: usize) ![]u8 {
     try version.requireSupported();
     if (version.raw < 0x05000107 or version.raw >= 0x05010000) return error.UnsupportedLayoutWriteVersion;
     if (text.len < 2 or text.len % 2 != 0) return error.InvalidLayoutText;
@@ -25,6 +31,9 @@ pub fn encode(a: std.mem.Allocator, text: []const u8, version: Version, segments
     breaks[0] = 0;
     visible[0] = 0;
     var at: usize = 0;
+    var picture_index: usize = 0;
+    const drawing_id = @import("control_rules.zig").drawing_id;
+    const anchor = @import("object_anchor_write.zig").extended(11, drawing_id);
     while (at < units) {
         const start = at;
         const value = unit(text, at);
@@ -34,6 +43,12 @@ pub fn encode(a: std.mem.Allocator, text: []const u8, version: Version, segments
             const id = std.mem.readInt(u32, text[(at + 1) * 2 ..][0..4], .little);
             const expected: u32 = if (at == 0) 0x73656364 else 0x636f6c64;
             if (id != expected or unit(text, at + 7) != 2) return error.UnsupportedLayoutControl;
+            at += 8;
+        } else if (value == 11) {
+            if (picture_index >= inline_units.len or inline_units[picture_index] != at or
+                units - at <= 8 or !std.mem.eql(u8, text[at * 2 ..][0..16], &anchor))
+                return error.UnsupportedLayoutControl;
+            picture_index += 1;
             at += 8;
         } else if (value >= 0xd800 and value <= 0xdbff) {
             if (at + 1 >= units or unit(text, at + 1) < 0xdc00 or unit(text, at + 1) > 0xdfff) return error.InvalidLayoutUnicode;
@@ -46,9 +61,10 @@ pub fn encode(a: std.mem.Allocator, text: []const u8, version: Version, segments
         }
         for (start..at) |index| {
             breaks[index + 1] = breaks[index] + @intFromBool(index == start and value == 10);
-            visible[index + 1] = visible[index] + @intFromBool(value >= 32);
+            visible[index + 1] = visible[index] + @intFromBool(value >= 32 or (index == start and value == 11));
         }
     }
+    if (picture_index != inline_units.len) return error.UnsupportedLayoutControl;
     boundary[units] = true;
     for (segments, 0..) |segment, index| {
         const end: usize = if (index + 1 < segments.len) segments[index + 1].start else units - 1;

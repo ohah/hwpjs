@@ -30227,6 +30227,48 @@ var transports;
 var init_hwp5_strict_layout_transport = __esmMin((() => {
 	transports = /* @__PURE__ */ new WeakMap();
 }));
+// ../../web/preview/integer-mul-div.mjs
+function roundedMulDiv(a, b, divisor) {
+	if (!isInt32(a) || !isInt32(b) || !isInt32(divisor) || divisor <= 0) return null;
+	const product = BigInt(a) * BigInt(b), half = BigInt(divisor) / 2n;
+	const result = Number((product + (product < 0n ? -half : half)) / BigInt(divisor));
+	return isInt32(result) ? result : null;
+}
+var isInt32;
+var init_integer_mul_div = __esmMin((() => {
+	isInt32 = (value) => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
+}));
+// ../../web/preview/hwp5-line-spacing.mjs
+function hwp5LineSpacing(kind, value, height, { basisHeight = height, relativeBase } = {}) {
+	if (![
+		kind,
+		value,
+		height,
+		basisHeight
+	].every(isInt32) || kind < 0 || kind > 3 || value < 0 || height < 0 || basisHeight < 0) return null;
+	let extra;
+	if (kind === 0) {
+		const rounded = roundedMulDiv(Math.trunc(basisHeight / 4), value - 100, 100);
+		if (rounded === null) return null;
+		extra = rounded * 4;
+	} else {
+		let distance = Math.trunc(value / 2);
+		if (value % 2) {
+			if (!isInt32(relativeBase) || relativeBase <= 0) return null;
+			distance = roundedMulDiv(distance, relativeBase, 100);
+			if (distance === null) return null;
+		}
+		extra = kind === 1 ? distance - height : kind === 2 ? distance : Math.max(0, distance - height);
+	}
+	const advance = height + extra;
+	return isInt32(extra) && isInt32(advance) ? {
+		extra,
+		advance
+	} : null;
+}
+var init_hwp5_line_spacing = __esmMin((() => {
+	init_integer_mul_div();
+}));
 // ../../js/hwp5-strict-plain-lines.mjs
 function prepareStrictPlainLines(snapshot, measure) {
 	if (snapshot?.schema !== 1 || snapshot.version < 83886343 || snapshot.version >= 83951616) throw Error("UnsupportedLayoutWriteVersion");
@@ -30244,26 +30286,48 @@ function prepareStrictPlainLines(snapshot, measure) {
 			if (paragraph !== 0 || p.raw.length < 17 || p.raw[7] !== 2 || p.raw[8] !== 2 || p.raw[15] !== 2 || p.raw[1] !== 25444 || p.raw[2] !== 29541 || p.raw[9] !== 27748 || p.raw[10] !== 25455) throw Error("UnsupportedStrictBody");
 			visible = 16;
 		}
-		for (let i = visible; i < p.raw.length - 1; i++) {
-			const u = p.raw[i];
-			if (!(u === 10 || u >= 32 && u <= 126 || u >= 44032 && u <= 55203)) throw Error("UnsupportedStrictScript");
-		}
+		const pictures = p.inline_pictures ?? [];
+		if (!Array.isArray(pictures) || pictures.length > Math.floor(p.raw.length / 8)) throw Error("InvalidStrictPictureGeometry");
+		let pictureIndex = 0;
 		let start = 0;
 		for (;;) {
 			let end = visible;
-			while (end < p.raw.length - 1 && p.raw[end] !== 10) end++;
-			let text = "";
-			for (let i = visible; i < end; i += 4096) text += String.fromCharCode(...p.raw.slice(i, Math.min(end, i + 4096)));
-			const m = measure(text, p);
-			if (!m || ![
-				m.width,
-				m.ascent,
-				m.descent
-			].every(Number.isFinite) || m.width < 0 || m.ascent <= 0 || m.descent < 0) throw Error("MissingActualFontMetrics");
-			const height = Math.max(p.size, Math.ceil((m.ascent + m.descent) * 75));
-			const baseline = Math.round(m.ascent * 75);
-			const advance = Math.floor((p.size * p.spacing_percent + 50) / 100);
-			if (Math.ceil(m.width * 75) > snapshot.width || height > advance || baseline > height) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
+			let textStart = visible;
+			let width = 0, ascent = 0, descent = 0, pictureHeight = 0;
+			const measureText = (from, to) => {
+				let text = "";
+				for (let i = from; i < to; i += 4096) text += String.fromCharCode(...p.raw.slice(i, Math.min(to, i + 4096)));
+				const m = measure(text, p);
+				if (!m || ![
+					m.width,
+					m.ascent,
+					m.descent
+				].every(Number.isFinite) || m.width < 0 || m.ascent <= 0 || m.descent < 0) throw Error("MissingActualFontMetrics");
+				width += m.width * 75;
+				ascent = Math.max(ascent, m.ascent);
+				descent = Math.max(descent, m.descent);
+			};
+			while (end < p.raw.length - 1 && p.raw[end] !== 10) {
+				const u = p.raw[end];
+				if (u === 11) {
+					const picture = pictures[pictureIndex++];
+					if (!picture || picture.unit !== end || ![picture.width, picture.height].every((value) => Number.isSafeInteger(value) && value > 0 && value <= 2147483647) || end + 8 >= p.raw.length || p.raw[end + 1] !== 28448 || p.raw[end + 2] !== 26483 || p.raw[end + 7] !== 11 || p.raw.slice(end + 3, end + 7).some((part) => part !== 0)) throw Error("InvalidStrictPictureGeometry");
+					if (textStart < end) measureText(textStart, end);
+					width += picture.width;
+					pictureHeight = Math.max(pictureHeight, picture.height);
+					end += 8;
+					textStart = end;
+				} else {
+					if (!(u >= 32 && u <= 126 || u >= 44032 && u <= 55203)) throw Error("UnsupportedStrictScript");
+					end++;
+				}
+			}
+			if (textStart < end || ascent === 0) measureText(textStart, end);
+			const height = Math.max(p.size, Math.ceil((ascent + descent) * 75), pictureHeight);
+			const baseline = Math.round(ascent * 75);
+			const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
+			const advance = pictureHeight ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance : plainAdvance;
+			if (!advance || Math.ceil(width) > snapshot.width || height > Math.max(pictureHeight, plainAdvance) || height > advance || baseline > height) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
 			if (y + advance > snapshot.height) throw Error("StrictLayoutPageOverflow");
 			if (lines.length >= 262144) throw Error("LayoutLimitExceeded");
 			lines.push({
@@ -30285,10 +30349,13 @@ function prepareStrictPlainLines(snapshot, measure) {
 			visible = end + 1;
 			start = visible;
 		}
+		if (pictureIndex !== pictures.length) throw Error("InvalidStrictPictureGeometry");
 	}
 	return lines;
 }
-var init_hwp5_strict_plain_lines = __esmMin((() => {}));
+var init_hwp5_strict_plain_lines = __esmMin((() => {
+	init_hwp5_line_spacing();
+}));
 // ../../js/hwp5-browser-strict-layout.mjs
 function createBrowserStrictLayoutSaver({ prepare, commit, cancel, check, publish }) {
 	let busy = false;
