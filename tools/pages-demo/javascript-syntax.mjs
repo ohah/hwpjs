@@ -36,3 +36,49 @@ export function checkJavaScriptModule(source) {
   });
   return executable;
 }
+
+const parseBatch = String.raw`
+  import { readFileSync } from 'node:fs';
+  import { SourceTextModule } from 'node:vm';
+  for (const [identifier, source] of JSON.parse(readFileSync(0, 'utf8'))) {
+    try {
+      new SourceTextModule(source, { identifier });
+    } catch (error) {
+      process.stderr.write(identifier + ': ' + error.message + '\n');
+      process.exitCode = 1;
+      break;
+    }
+  }
+`;
+
+/** Batch independent ESM parses without evaluating modules or resolving imports. */
+export function checkJavaScriptModules(modules) {
+  const limit = 16 * 1024 * 1024;
+  const executable = resolveNode();
+  let values = [],
+    bytes = 0;
+  const flush = () => {
+    if (!values.length) return;
+    execFileSync(
+      executable,
+      ['--experimental-vm-modules', '--input-type=module', '--eval', parseBatch],
+      {
+        input: '[' + values.join(',') + ']',
+        stdio: 'pipe',
+        env: { ...process.env, NODE_OPTIONS: '' },
+      },
+    );
+    values = [];
+    bytes = 0;
+  };
+  for (const [identifier, source] of modules) {
+    if (typeof identifier !== 'string' || typeof source !== 'string')
+      throw new TypeError('InvalidJavaScriptSource');
+    const value = JSON.stringify([identifier, source]);
+    const size = Buffer.byteLength(value) + 1;
+    if (bytes + size > limit) flush();
+    values.push(value);
+    bytes += size;
+  }
+  flush();
+}

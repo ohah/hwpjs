@@ -3,7 +3,7 @@ import { validateExplicitFixturePolicy } from './fixture-policy.mjs';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkJavaScriptModule } from './javascript-syntax.mjs';
+import { checkJavaScriptModules } from './javascript-syntax.mjs';
 import { validateBundle, digest } from './bundle-validation.mjs';
 
 const required = [
@@ -80,7 +80,7 @@ async function validateLicenses(root, files, manifest) {
     }
   }
 }
-function validateReferences(files) {
+function* validateReferences(files) {
   for (const [path, bytes] of files) {
     if (!/\.(js|css|html)$/.test(path)) continue;
     const source = bytes.toString(),
@@ -105,7 +105,7 @@ function validateReferences(files) {
         )
           throw Error('MissingStaticDependency:' + path + ':' + ref);
       }
-    if (path.endsWith('.js')) checkJavaScriptModule(source);
+    if (path.endsWith('.js')) yield [path, source];
   }
 }
 export async function validateProductionBundle(directory, { root, fixturePolicy }) {
@@ -121,6 +121,6 @@ export async function validateProductionBundle(directory, { root, fixturePolicy 
   if (fixturePolicy === undefined) validateFixtures(bundle.files);
   else validateExplicitFixturePolicy(bundle.files, fixturePolicy);
   await validateLicenses(root, bundle.files, bundle.manifest);
-  validateReferences(bundle.files);
+  checkJavaScriptModules(validateReferences(bundle.files));
   return bundle;
 }

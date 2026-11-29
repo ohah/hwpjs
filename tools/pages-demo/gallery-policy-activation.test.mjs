@@ -15,9 +15,24 @@ import {
   loadPublicFixtureExtension,
 } from './fixture-extension.mjs';
 import { publicFixtureModules } from './public-fixture-modules.mjs';
+import { checkJavaScriptModule, checkJavaScriptModules } from './javascript-syntax.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url)),
   bytes = (name) => readFile(new URL('./' + name, import.meta.url)),
   sha = (b) => createHash('sha256').update(b).digest('hex');
+test('batched syntax check parses independent modules without running or loading them', () => {
+  const good = [
+    ['a.js', 'import value from "./absent.js"; export default value;'],
+    ['b.js', 'throw new Error("not run"); export const x = await Promise.resolve(1);'],
+  ];
+  for (const [, source] of good) assert.doesNotThrow(() => checkJavaScriptModule(source));
+  assert.doesNotThrow(() => checkJavaScriptModules(good));
+  const bad = 'export const broken =;';
+  assert.throws(() => checkJavaScriptModule(bad));
+  assert.throws(
+    () => checkJavaScriptModules([...good, ['bad.js', bad]]),
+    (error) => error.status === 1 && error.stderr.toString().includes('bad.js:'),
+  );
+});
 test('archived128 is the exact approved margin target and archived126 remains the immutable receipt basis', async () => {
   const [current, old, target, receiptBytes] = await Promise.all([
     bytes('public-gallery-fixtures-128.json'),
