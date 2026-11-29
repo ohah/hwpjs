@@ -347,7 +347,16 @@ test('strict picture line measures its text runs independently and carries pictu
     ],
   );
   assert.throws(() => prepareStrictPlainLines({ ...s, width: 7799 }, measure), /NeedsWrap/);
-  assert.throws(() => prepareStrictPlainLines({ ...s, height: 5799 }, measure), /PageOverflow/);
+  assert.throws(() => prepareStrictPlainLines({ ...s, height: 4199 }, measure), /PageOverflow/);
+  const paged = prepareStrictPlainLines({ ...s, height: 4200 }, measure);
+  assert.deepEqual(
+    paged.map(({ segment }) => [segment.y, segment.flags & 3]),
+    [
+      [0, 3],
+      [0, 3],
+    ],
+  );
+  assert.equal(prepareStrictPlainLines({ ...s, height: 5800 }, measure)[1].segment.y, 4200);
 });
 
 test('strict picture line rejects missing, stale, malformed and extra anchor witnesses', () => {
@@ -381,4 +390,18 @@ test('strict measured lines admit the verified explicit HWP 5.1 versions', () =>
       () => prepareStrictPlainLines({ ...snapshot('A'), version }, measure),
       /UnsupportedLayoutWriteVersion/,
     );
+});
+
+test('strict measured page breaks preserve exact fits and paragraph offsets', () => {
+  const s = { ...snapshot('A\nB\nC', 'D'), height: 3200 };
+  const lines = prepareStrictPlainLines(s, measure);
+  assert.deepEqual(
+    lines.map(({ paragraph, segment }) => [paragraph, segment.start, segment.y, segment.flags & 3]),
+    [
+      [0, 0, 0, 3],
+      [0, 2, 1600, 0],
+      [0, 4, 0, 3],
+      [1, 0, 1600, 0],
+    ],
+  );
 });

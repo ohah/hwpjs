@@ -22,7 +22,8 @@ fn measurements(s: *const layout.Snapshot) ![]layout.Line {
             var end = raw_at;
             while (end < p.raw.len - 1 and p.raw[end] != 10) : (end += 1) {}
             const advance: i32 = @intCast(@divTrunc(@as(i64, p.size) * p.spacing_percent + 50, 100));
-            try lines.append(a, .{ .paragraph = @intCast(pi), .segment = .{ .start = start, .y = y, .height = p.size, .text_height = p.size, .baseline = @divTrunc(p.size * 3, 4), .spacing = advance - p.size, .x = 0, .width = s.wire.width, .flags = (1 << 17) | (1 << 18) | (if (lines.items.len == 0) @as(u32, 3) else 0) | (if (end == raw_at) @as(u32, 1 << 16) else 0) } });
+            if (y + advance > s.wire.height) y = 0;
+            try lines.append(a, .{ .paragraph = @intCast(pi), .segment = .{ .start = start, .y = y, .height = p.size, .text_height = p.size, .baseline = @divTrunc(p.size * 3, 4), .spacing = advance - p.size, .x = 0, .width = s.wire.width, .flags = (1 << 17) | (1 << 18) | (if (y == 0) @as(u32, 3) else 0) | (if (end == raw_at) @as(u32, 1 << 16) else 0) } });
             y += advance;
             if (end == p.raw.len - 1) break;
             raw_at = end + 1;
@@ -539,4 +540,63 @@ test "strict save integration omitted empty TEXT is measured and remains absent 
         if (paragraphs == 2) try second_tags.append(a, r.tag);
     }
     try std.testing.expectEqualSlices(u10, &.{ 66, 68, 69 }, second_tags.items);
+}
+
+test "strict save integration automatic page starts roundtrip and forged reset is refused" {
+    const original = try input();
+    defer a.free(original);
+    var source = try @import("../text_source.zig").Source.open(a, original);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var body: std.ArrayList(u8) = .empty;
+    defer body.deinit(a);
+    try body.appendSlice(a, raw);
+    const framing = @import("../record_writer.zig");
+    for (1..100) |index| {
+        var header: [22]u8 = @splat(0);
+        header[0] = 1;
+        header[12] = 1;
+        std.mem.writeInt(u32, header[18..22], @intCast(index), .little);
+        try framing.append(a, &body, 66, 0, &header, 65536);
+        try framing.append(a, &body, 68, 1, &@as([8]u8, @splat(0)), 65536);
+    }
+    const fixture = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", body.items, .{});
+    defer a.free(fixture);
+    const s = try edit.Session.open(a, fixture);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    var snap = try h.prepareStrictLayout(s, a);
+    defer snap.deinit();
+    const lines = try measurements(&snap);
+    defer a.free(lines);
+    try std.testing.expectEqual(@as(usize, 100), lines.len);
+    const advance = lines[0].segment.height + lines[0].segment.spacing;
+    const first_break = @as(usize, @intCast(@divTrunc(snap.wire.height, advance)));
+    try std.testing.expect(first_break > 1 and first_break < lines.len);
+    try std.testing.expectEqual(@as(i32, 0), lines[first_break].segment.y);
+    try std.testing.expectEqual(@as(u32, 3), lines[first_break].segment.flags & 3);
+    const genuine = lines[first_break].segment;
+    lines[first_break].segment.flags &= ~@as(u32, 3);
+    try std.testing.expectError(error.InvalidStrictLayout, h.saveStrictLayout(s, a, .{ .snapshot = &snap, .lines = lines }));
+    lines[first_break].segment = genuine;
+    const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snap, .lines = lines });
+    defer a.free(saved.bytes);
+    try std.testing.expect(!saved.layout_requires_reflow);
+    var reopened = try @import("../text_source.zig").Source.open(a, saved.bytes);
+    defer reopened.deinit();
+    const saved_raw = try reopened.decodeSection(a, 0);
+    defer a.free(saved_raw);
+    var records = @import("../record.zig").Iterator.init(saved_raw, .{});
+    var seen: usize = 0;
+    while (try records.next()) |r| {
+        if (r.tag != 69) continue;
+        var reader: @import("../../binary/reader.zig").Reader = .{ .bytes = r.payload };
+        const segment = try @import("../body/line_segments.zig").Segment.read(&reader);
+        try std.testing.expectEqual(lines[seen].segment, segment);
+        seen += 1;
+    }
+    try std.testing.expectEqual(lines.len, seen);
 }

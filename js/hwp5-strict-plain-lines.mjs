@@ -138,7 +138,8 @@ export function prepareStrictPlainLines(snapshot, measure) {
         baseline > height
       )
         throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
-      if (y + advance > snapshot.height) throw Error('StrictLayoutPageOverflow');
+      if (advance > snapshot.height) throw Error('StrictLayoutPageOverflow');
+      if (y + advance > snapshot.height) y = 0;
       if (lines.length >= 262144) throw Error('LayoutLimitExceeded');
       lines.push({
         paragraph,
@@ -151,8 +152,7 @@ export function prepareStrictPlainLines(snapshot, measure) {
           spacing: advance - height,
           x: 0,
           width: snapshot.width,
-          flags:
-            (1 << 17) | (1 << 18) | (lines.length === 0 ? 3 : 0) | (end === visible ? 1 << 16 : 0),
+          flags: (1 << 17) | (1 << 18) | (y === 0 ? 3 : 0) | (end === visible ? 1 << 16 : 0),
         },
       });
       y += advance;

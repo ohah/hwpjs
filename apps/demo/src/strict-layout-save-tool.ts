@@ -23,7 +23,7 @@ export function mountStrictLayoutSaveTool({
   summary.textContent = '글꼴 측정 후 HWP 저장';
   const description = doc.createElement('p');
   description.textContent =
-    '원문 글꼴 파일로 단일 쪽의 일반 본문을 측정합니다. 표·차트·각주·줄 자동 넘김은 지원하지 않습니다.';
+    '원문 글꼴로 단일 구역의 일반 본문을 측정하고 필요한 곳에서 쪽을 넘깁니다. 표·차트·각주와 자동 줄바꿈은 지원하지 않습니다.';
   const label = doc.createElement('label'),
     font = doc.createElement('input');
   font.type = 'file';

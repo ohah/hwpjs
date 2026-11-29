@@ -320,12 +320,13 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
             if (picture_width > s.wire.width) return error.InvalidStrictLayout;
             const hard_break = end < p.raw.len - 1;
             const empty = end == raw_index;
-            const expected_flags: u32 = codec.line_ends | (if (at == 0) @as(u32, 3) else 0) | (if (empty) @as(u32, 1 << 16) else 0);
             const plain_advance = @divTrunc(@as(i64, p.size) * p.spacing_percent + 50, 100);
             const advance = if (picture_height == 0) plain_advance else @as(i64, line.height) + @divTrunc(@as(i64, @divTrunc(p.size, 4)) * (p.spacing_percent - 100) + 50, 100) * 4;
             if (line.height < picture_height or line.height > @max(picture_height, plain_advance)) return error.InvalidStrictLayout;
+            if (advance > s.wire.height) return error.StrictLayoutPageOverflow;
+            if (y + advance > s.wire.height) y = 0;
+            const expected_flags: u32 = codec.line_ends | (if (y == 0) @as(u32, 3) else 0) | (if (empty) @as(u32, 1 << 16) else 0);
             if (line.start != expected_start or line.y != y or line.x != 0 or line.width != s.wire.width or line.flags != expected_flags or line.height <= 0 or line.height > advance or line.text_height != p.size or line.baseline < 0 or line.baseline > line.height or @as(i64, line.height) + line.spacing != advance) return error.InvalidStrictLayout;
-            if (y + advance > s.wire.height) return error.StrictLayoutPageOverflow;
             y += advance;
             segments[at] = line;
             at += 1;

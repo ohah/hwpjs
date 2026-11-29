@@ -6231,7 +6231,8 @@ function prepareStrictPlainLines(snapshot, measure) {
 			const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
 			const advance = pictureHeight ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance : plainAdvance;
 			if (!advance || Math.ceil(width) > snapshot.width || height > Math.max(pictureHeight, plainAdvance) || height > advance || baseline > height) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
-			if (y + advance > snapshot.height) throw Error("StrictLayoutPageOverflow");
+			if (advance > snapshot.height) throw Error("StrictLayoutPageOverflow");
+			if (y + advance > snapshot.height) y = 0;
 			if (lines.length >= 262144) throw Error("LayoutLimitExceeded");
 			lines.push({
 				paragraph,
@@ -6244,7 +6245,7 @@ function prepareStrictPlainLines(snapshot, measure) {
 					spacing: advance - height,
 					x: 0,
 					width: snapshot.width,
-					flags: 393216 | (lines.length === 0 ? 3 : 0) | (end === visible ? 65536 : 0)
+					flags: 393216 | (y === 0 ? 3 : 0) | (end === visible ? 65536 : 0)
 				}
 			});
 			y += advance;
