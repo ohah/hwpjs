@@ -29,6 +29,7 @@ export { EditorState } from './state/editor-state.ts';
 export type { StateToken, StateData, EditorStatus } from './state/editor-state.ts';
 export {
   createCommand,
+  INSERT_PAGE_BREAK_COMMAND,
   SPLICE_TEXT_COMMAND,
   SET_NAMED_FIELD_VALUE_COMMAND,
   RENAME_NAMED_FIELD_COMMAND,

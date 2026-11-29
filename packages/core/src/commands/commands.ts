@@ -46,6 +46,9 @@ export const RENAME_NAMED_FIELD_COMMAND =
   createCommand<RenameNamedFieldPayload>('rename-named-field');
 export const SET_NAMED_FIELD_VALUE_COMMAND =
   createCommand<SetNamedFieldValuePayload>('set-named-field-value');
+export const INSERT_PAGE_BREAK_COMMAND = createCommand<{ readonly target: SelectionTarget }>(
+  'insert-page-break',
+);
 export const SPLICE_TEXT_COMMAND = createCommand<SpliceTextPayload>('splice-text');
 export const UNDO_COMMAND = createCommand<HistoryPayload>('undo');
 export const REDO_COMMAND = createCommand<HistoryPayload>('redo');

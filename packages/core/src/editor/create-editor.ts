@@ -359,6 +359,7 @@ import { CancellationFence, interruptible } from '../scheduler/cancellation.ts';
 import { FifoScheduler } from '../scheduler/fifo.ts';
 import { CommandRegistry } from '../commands/registry.ts';
 import {
+  INSERT_PAGE_BREAK_COMMAND,
   SPLICE_TEXT_COMMAND,
   SET_NAMED_FIELD_VALUE_COMMAND,
   RENAME_NAMED_FIELD_COMMAND,
@@ -2572,6 +2573,29 @@ export function createEditor(options: CreateEditorOptions) {
             ...operation,
           },
           payload.token,
+          false,
+          guard,
+        );
+      }
+      if (pending.command.id === INSERT_PAGE_BREAK_COMMAND.id) {
+        const { target } = pending.payload as { target: SelectionTarget };
+        const guard = () => {
+          requireReady(target, true);
+          const row = validateSelection(target, state, true);
+          if (
+            target.owner !== `section:${target.section}:body` ||
+            row.tableCell ||
+            row.drawingText ||
+            row.drawingCaption ||
+            row.createdCell
+          )
+            throw Error('UnsupportedParagraphBreakOwner');
+        };
+        guard();
+        const { section, paragraph, startUnit: atUnit, endUnit } = selectionMessage(target, state);
+        return await mutate(
+          { kind: 'split', section, paragraph, atUnit, endUnit, breakBefore: 'page' },
+          target,
           false,
           guard,
         );
