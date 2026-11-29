@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createControlBridge } from '../src/core-bridge.ts';
 import { EditorState } from '../../core/src/state/editor-state.ts';
 
-function setup() {
+function setup(onAcknowledge?: (bridge: ReturnType<typeof createControlBridge>) => void) {
   let state = new EditorState({
     editorId: 'e',
     documentId: 'a',
@@ -34,7 +34,10 @@ function setup() {
         });
       },
     },
-    acknowledge: (r) => replies.push(r),
+    acknowledge: (r) => {
+      replies.push(r);
+      onAcknowledge?.(bridge);
+    },
     error: (e) => {
       throw e;
     },
@@ -98,4 +101,25 @@ test('surface import creates no DOM, Worker, or runtime', async () => {
   const module = await import('../src/surface.ts');
   assert.equal(typeof module.createCanvasSurface, 'function');
   assert.equal(typeof globalThis.document, 'undefined');
+});
+
+test('flushing waits for follow-up input submitted by the acknowledgement', async () => {
+  let acknowledged = 0;
+  const s = setup((bridge) => {
+    if (++acknowledged === 1) assert.equal(bridge.request({ kind: 'splice', text: 'B' }), true);
+  });
+  assert.equal(s.bridge.request({ kind: 'splice', text: 'A' }), true);
+  let flushed = false;
+  const wait = s.bridge.flush().then(() => {
+    flushed = true;
+  });
+  await Promise.resolve();
+  s.resolve({ kind: 'splice' });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(s.calls.length, 2);
+  assert.equal(flushed, false);
+  s.resolve({ kind: 'splice' });
+  await wait;
+  assert.equal(s.replies.length, 2);
+  assert.equal(s.bridge.busy(), false);
 });

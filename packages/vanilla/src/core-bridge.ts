@@ -126,7 +126,12 @@ export function createControlBridge(
       return true;
     },
     async flush() {
-      await task;
+      // Acknowledging one input can synchronously submit the next buffered input.
+      let observed: Promise<void>;
+      do {
+        observed = task;
+        await observed;
+      } while (!closed && observed !== task);
     },
     close() {
       closed = true;

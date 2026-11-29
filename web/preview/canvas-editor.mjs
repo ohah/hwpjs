@@ -4820,6 +4820,7 @@ export function createCanvasEditor({
     initializeCapabilities(value = {}) {
       this.message({ ...value, kind: 'enable', origin: 'surface-init' });
     },
+    compositionActive: () => composing,
     flushComposition() {
       if (composing || pending || historyPending || inputIntents.size || historyInputPending())
         return 'blocked';

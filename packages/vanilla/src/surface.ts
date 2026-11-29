@@ -1003,10 +1003,11 @@ export function createCanvasSurface({
     const nativeLease = editor.acquireInputSurface({
       commitComposition: async () => {
         objectSelection?.clear('external-admission');
-        const result = direct?.flushComposition() ?? 'unchanged';
-        if (result === 'blocked') return result;
+        if (direct?.compositionActive()) return 'blocked';
+        // Start any ready input, then drain the acknowledgements before admission.
+        direct?.flushComposition();
         await bridge?.flush();
-        return direct?.settled() ? 'unchanged' : 'blocked';
+        return !closed && direct?.settled() ? 'unchanged' : 'blocked';
       },
       isOutputInputSettled,
       cancelComposition: () => {
