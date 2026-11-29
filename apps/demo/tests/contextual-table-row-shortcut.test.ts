@@ -240,15 +240,17 @@ test('disabled paste permits reassignment of its former chord to contextual row 
     }
   }
 });
-test('body Ctrl+Enter retains its Canvas page-break path on every platform', () => {
+test('body Ctrl+Enter dispatches one page break without invoking the table or Canvas fallback', async () => {
   for (const platform of ['Win32', 'MacIntel', 'Linux']) {
     const h = setup('hwpx', 'source', platform);
     try {
       h.context('body');
       const event = h.key();
-      expect(event.defaultPrevented).toBe(false);
-      expect(h.fallback).toEqual(['page']);
-      expect(h.actions).toEqual([]);
+      await tick();
+      expect(event.defaultPrevented).toBe(true);
+      expect(h.fallback).toEqual([]);
+      expect(h.actions).toEqual(['insert-page-break']);
+      expect(h.f.calls).toEqual([]);
     } finally {
       h.dispose();
     }
