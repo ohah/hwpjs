@@ -17,3 +17,4 @@ export function createLiveImageInsertApi(options: {
   supportsImageInsertionAbi(): boolean;
   insertImage(input: unknown): NativeEditOutcome;
 };
+export function imageInsertProjectionAllowed(content?: Readonly<Record<string, unknown>>): boolean;

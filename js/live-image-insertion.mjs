@@ -95,3 +95,9 @@ export function createLiveImageInsertApi({ wasm, memory, check, encode }) {
     },
   };
 }
+
+// Native retains the full HWP5 document when only its display is clipped.
+// The caret and the native command still verify the exact paragraph binding.
+export function imageInsertProjectionAllowed(content) {
+  return !content?.window && (!content?.limited || content.format === 'hwp5');
+}

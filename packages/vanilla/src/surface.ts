@@ -1,3 +1,4 @@
+import { imageInsertProjectionAllowed } from '../../../js/live-image-insertion.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
   supportsHwp5ChartCreateProfile,
@@ -2532,7 +2533,7 @@ export function createCanvasSurface({
         },
       });
     },
-    captureInlineObjectInsertCaret() {
+    captureInlineObjectInsertCaret(purpose?: 'image') {
       const state = editor.getEditorState();
       const content = state.content as Record<string, unknown> | undefined;
       if (modalOpen()) return null;
@@ -2561,8 +2562,9 @@ export function createCanvasSurface({
             state.nativeHistoryStats?.protocolVersion === 2)) &&
         content?.readOnly !== true &&
         (state.capabilities as any)?.readOnly !== true &&
-        content?.limited !== true &&
-        !content?.window &&
+        (purpose === 'image'
+          ? imageInsertProjectionAllowed(content) && content?.imageInsertionAvailable === true
+          : content?.limited !== true && !content?.window) &&
         direct.settled() &&
         renderer.historyModelMatches(state);
       if (!current()) return null;

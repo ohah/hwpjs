@@ -116,9 +116,9 @@ export interface DemoHost
     DemoPageStatusHost,
     TableGridHost,
     CreatedCellPropertiesHost {
-  captureInlineObjectInsertCaret?():
-    | import('./inline-object-insert-port.ts').InlineObjectCaretCapture
-    | null;
+  captureInlineObjectInsertCaret?(
+    purpose?: 'image',
+  ): import('./inline-object-insert-port.ts').InlineObjectCaretCapture | null;
   selectDocumentText?: DocumentSearchSelectionPort;
   prepareDocumentTextReadView?: (
     current: () => boolean,
@@ -476,7 +476,7 @@ export async function mountDemo(
     root,
     editor,
     core: paragraphShapeCore,
-    captureCaret: () => host?.captureInlineObjectInsertCaret?.() ?? null,
+    captureCaret: () => host?.captureInlineObjectInsertCaret?.('image') ?? null,
     onStatus: note,
     onPresentationChange: () => shell.update(),
     onClose: () => {

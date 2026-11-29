@@ -7,7 +7,10 @@ import {
   type InlineObjectCreateTarget,
 } from './inline-object-owner.ts';
 import { selectionMessage } from './selection.ts';
-import { checkedImageInsertOptions } from '../../../../js/live-image-insertion.mjs';
+import {
+  checkedImageInsertOptions,
+  imageInsertProjectionAllowed,
+} from '../../../../js/live-image-insertion.mjs';
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 export interface ImageInsertOptions {
   readonly imageBytes: Uint8Array;
@@ -52,12 +55,8 @@ export function captureImageInsertPayload(input: unknown): InsertImagePayload {
     options: checkedImageInsertOptions(p.options) as ImageInsertOptions,
   };
 }
-// Native owns the full HWP5 document. A clipped display elsewhere does not
-// invalidate a complete, current paragraph binding. Explicit windows and
-// HWPX continue to require a full projection.
 export function requireImageInsertProjection(content?: Readonly<Record<string, unknown>>) {
-  if (content?.window || (content?.limited && content.format !== 'hwp5'))
-    throw Error('ImageInsertionRequiresFullDocument');
+  if (!imageInsertProjectionAllowed(content)) throw Error('ImageInsertionRequiresFullDocument');
 }
 export function imageInsertMessage(payload: InsertImagePayload, state: EditorState) {
   inlineInsertRecord(payload, ['target', 'selectionVersion', 'options']);

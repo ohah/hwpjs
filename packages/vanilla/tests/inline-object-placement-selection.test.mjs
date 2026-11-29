@@ -102,3 +102,34 @@ for (const version of [1, 2])
       await surface.dispose();
     }
   });
+
+test('limited HWP5 Canvas caret is available only to picture insertion', async () => {
+  const f = formattingFixture();
+  const base = {
+    ...f.state().content,
+    format: 'hwp5',
+    inlineObjectPlacementVersion: 0,
+    imageInsertionAvailable: true,
+    limited: true,
+  };
+  f.install({ nativeHistoryStats: { protocolVersion: 2 }, content: base });
+  const surface = createCanvasSurface({ root: f.root, editor: f.editor });
+  try {
+    f.pointer('pointerdown', 0, 1);
+    f.pointer('pointerup', 0, 1);
+    await tick();
+    assert.equal(surface.captureInlineObjectInsertCaret(), null);
+    const caret = surface.captureInlineObjectInsertCaret('image');
+    assert(caret);
+    assert.equal(caret.current(), true);
+    assert.equal(caret.unit, 1);
+
+    f.install({ content: { ...base, window: { offset: 0, count: 1 } } });
+    await tick();
+    assert.equal(caret.current(), false);
+    assert.equal(surface.captureInlineObjectInsertCaret('image'), null);
+  } finally {
+    while (f.waits.length) f.reject();
+    await surface.dispose();
+  }
+});
