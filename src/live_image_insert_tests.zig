@@ -266,3 +266,83 @@ test "live image H5 insert PNG into existing 5.1.0.1 and preserve source version
     defer a.free(redone.bytes);
     try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
 }
+
+test "live image H5 insert beside existing pictures and preserve original image resources across history" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapepict-scaled.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try H5History.create(a, session, .{});
+    defer history.deinit();
+    const baseline = try session.pictureSources(a, 0, .base73);
+    defer a.free(baseline);
+    try t.expectEqual(@as(usize, 2), baseline.len);
+    const text = try session.copyText(a, 0, 0);
+    defer a.free(text);
+    const p = try session.paragraph(0, 0);
+    const request: H5Request = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = @intCast(text.len / 2 - 1) } },
+        .expected_text_utf16le = text,
+        .box = .{ .width = 7200, .height = 3600 },
+        .image = png,
+    };
+    try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    const pictures = try reopened.pictureSources(a, 0, .base73);
+    defer a.free(pictures);
+    try t.expectEqual(@as(usize, 3), pictures.len);
+    for (baseline, [_]usize{ 0, 2 }) |before, index| {
+        const after = pictures[index];
+        try t.expectEqual(before.crop, after.crop);
+        try t.expectEqual(before.points, after.points);
+        try t.expectEqual(before.bin_data_id, after.bin_data_id);
+        const old = try session.binaryResource(a, before.bin_data_id, 1048576);
+        defer a.free(old);
+        const current = try reopened.binaryResource(a, after.bin_data_id, 1048576);
+        defer a.free(current);
+        try t.expectEqualSlices(u8, old, current);
+    }
+    const inserted = try reopened.binaryResource(a, pictures[1].bin_data_id, 1048576);
+    defer a.free(inserted);
+    try t.expectEqualSlices(u8, png, inserted);
+    try t.expectEqual([4]i32{ 0, 0, 4800, 4800 }, pictures[1].crop);
+    var source = try @import("hwp5/text_source.zig").Source.open(a, saved.bytes);
+    defer source.deinit();
+    try t.expectEqual(@as(u32, 0x05010001), source.header.version().raw);
+    try t.expect(try history.undo(session));
+    const undone = try session.save(a, .{});
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, input, undone.bytes);
+    try t.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+}
+
+test "live image H5 an existing line is not admitted as a direct picture" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapeline.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try H5History.create(a, session, .{});
+    defer history.deinit();
+    const text = try session.copyText(a, 0, 0);
+    defer a.free(text);
+    const p = try session.paragraph(0, 0);
+    const request: H5Request = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = @intCast(text.len / 2 - 1) } },
+        .expected_text_utf16le = text,
+        .box = .{ .width = 7200, .height = 3600 },
+        .image = png,
+    };
+    try t.expectError(error.UnsupportedPictureInsertionControl, history.applyBatch(session, &.{.{ .insert_image = request }}));
+    const saved = try session.save(a, .{});
+    defer a.free(saved.bytes);
+    try t.expectEqualSlices(u8, input, saved.bytes);
+    try t.expectEqual(@as(u32, 0), history.stack.current.revision);
+}

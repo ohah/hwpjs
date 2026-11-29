@@ -3,6 +3,32 @@ const std = @import("std");
 const Request = @import("image_create_request.zig").Request;
 const Version = @import("../version.zig").Version;
 const model = @import("../../model/document.zig");
+const rules = @import("../body/control_rules.zig");
+const Tree = @import("../body/tree.zig").Tree;
+
+fn requireDirectPictures(a: std.mem.Allocator, tree: Tree, owner: usize, expected: usize) !void {
+    var links = try @import("../body/control_links.zig").Links.build(a, tree);
+    defer links.deinit(a);
+    const owned = @import("../body/owned_record.zig");
+    const component_record = @import("../body/shape_component.zig");
+    const picture_record = @import("../body/shape_picture.zig");
+    var count: usize = 0;
+    for (links.items) |link| {
+        if (link.paragraph_node != owner or link.code != 11 or link.id != rules.drawing_id) continue;
+        if (link.identity != .exact) return error.UnsupportedPictureInsertionControl;
+        const root = link.control_node;
+        const component = (try owned.find(tree, root, component_record.tag)) orelse return error.UnsupportedPictureInsertionControl;
+        const picture = (try owned.componentChild(tree, component, rules.id("$pic"), picture_record.tag)) orelse return error.UnsupportedPictureInsertionControl;
+        // The original direct picture subtree is copied unchanged by writeWith.
+        if (component != root + 1 or picture != component + 1 or tree.nodes[picture].subtree_end != picture + 1 or
+            tree.nodes[root].subtree_end != picture + 1)
+            return error.UnsupportedPictureInsertionControl;
+        _ = try picture_record.Picture.parse(tree.nodes[picture].record.framing.payload, .interleaved, .base73);
+        count += 1;
+    }
+    if (count != expected) return error.UnsupportedPictureInsertionControl;
+}
+
 // Ephemeral author-only context. The file version is from the current source,
 // never an ABI/client field and never retained by History.
 const DrawingRequest = struct {
@@ -29,20 +55,25 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     try @import("control_boundaries.zig").validate(text, req.target.anchor.unit, req.target.anchor.unit);
     var it = try @import("../body/text.zig").Iterator.init(text);
     var prefix: usize = 0;
+    var drawings: usize = 0;
     while (try it.next()) |token| {
         if (token.value != .control) continue;
         const control = token.value.control;
         if (control.code == 13 and token.start_unit + 1 == text.len / 2) continue;
         if (control.code == 2 and token.start_unit == prefix) {
             const control_id = std.mem.readInt(u32, control.data[0..4], .little);
-            const rules = @import("../body/control_rules.zig");
             if (control_id == rules.section_id or control_id == rules.column_id) {
                 prefix = token.start_unit + 8;
                 continue;
             }
         }
+        if (control.code == 11 and std.mem.readInt(u32, control.data[0..4], .little) == rules.drawing_id) {
+            drawings += 1;
+            continue;
+        }
         return error.UnsupportedPictureInsertionControl;
     }
+    if (drawings != 0) try requireDirectPictures(a, tree, try p.originalNode(), drawings);
     if (req.target.anchor.unit < prefix) return error.InvalidPictureInsertionPosition;
     const drawing: DrawingRequest = .{ .target = req.target, .expected_text_utf16le = req.expected_text_utf16le, .box = req.box, .image = req.image, .version = version };
     return @import("../chart/create_section.zig").writeWith(a, raw, version, current, index, drawing, id, ordinal, char_count, limit, Author);
