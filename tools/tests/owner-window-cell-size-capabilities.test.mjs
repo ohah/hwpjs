@@ -122,6 +122,9 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       ({ equations: _equations, equationPaint: _equationPaint, ...row }) => row,
     );
     assert.equal(isPlainOwnerBaseline(ownObservation(legacy)(), 0, 15), true);
+    assert.equal(probe({ hwp5TextboxBodyFlowVersion: 1 }), true);
+    for (const value of [undefined, null, 0, -0, 2, '1', true, {}])
+      assert.equal(probe({ hwp5TextboxBodyFlowVersion: value }), false);
     assert.equal(probe({ futureEquationCapability: true }), false);
     assert.equal(editor.getEditorState(), state);
     assert.equal(state.nativeHistoryRevision, 0);
