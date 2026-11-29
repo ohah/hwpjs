@@ -41,6 +41,8 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
     const rectangle_record = @import("../body/shape_rectangle.zig");
     const ellipse_record = @import("../body/shape_ellipse.zig");
     const arc_record = @import("../body/shape_arc.zig");
+    const polygon_record = @import("../body/shape_polygon.zig");
+    const curve_record = @import("../body/shape_curve.zig");
     const ole_record = @import("../body/ole.zig");
     const tag = switch (identity) {
         rules.id("$pic") => picture_record.tag,
@@ -48,6 +50,8 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
         rules.id("$rec") => rectangle_record.tag,
         rules.id("$ell") => ellipse_record.tag,
         rules.id("$arc") => arc_record.tag,
+        rules.id("$pol") => polygon_record.tag,
+        rules.id("$cur") => curve_record.tag,
         rules.id("$ole") => ole_record.tag,
         else => return error.UnsupportedPictureInsertionControl,
     };
@@ -69,6 +73,14 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
         rules.id("$arc") => {
             const arc = arc_record.Arc.parse(payload, .specified_u32) catch return error.UnsupportedPictureInsertionControl;
             if (arc.extra.len != 0) return error.UnsupportedPictureInsertionControl;
+        },
+        rules.id("$pol") => {
+            const polygon = polygon_record.Polygon.parse(payload, .specified_i16_axes) catch return error.UnsupportedPictureInsertionControl;
+            if (polygon.points.count() < 3 or polygon.extra.len != 0) return error.UnsupportedPictureInsertionControl;
+        },
+        rules.id("$cur") => {
+            const curve = curve_record.Curve.parse(payload, .specified_i16_axes) catch return error.UnsupportedPictureInsertionControl;
+            if (curve.points.count() < 2 or curve.extra.len != 0) return error.UnsupportedPictureInsertionControl;
         },
         rules.id("$ole") => {
             const ole = try ole_record.Properties.parseKnown(payload);

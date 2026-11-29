@@ -1,13 +1,15 @@
 //! Derive standalone drawing test fixtures from the two standalone lines in shapeline.hwp.
 const std = @import("std");
 
-pub const Shape = enum { ellipse, specified_arc, alternate_arc };
+pub const Shape = enum { ellipse, specified_arc, alternate_arc, polygon, curve, truncated_curve };
 
 pub fn derive(a: std.mem.Allocator, input: []const u8, shape: Shape) ![]u8 {
-    const ellipse = @import("../body/shape_ellipse.zig");
-    const arc = @import("../body/shape_arc.zig");
-    const identity = if (shape == .ellipse) "lle$lle$" else "cra$cra$";
-    const tag = if (shape == .ellipse) ellipse.tag else arc.tag;
+    const identity, const tag = switch (shape) {
+        .ellipse => .{ "lle$lle$", @import("../body/shape_ellipse.zig").tag },
+        .specified_arc, .alternate_arc => .{ "cra$cra$", @import("../body/shape_arc.zig").tag },
+        .polygon => .{ "lop$lop$", @import("../body/shape_polygon.zig").tag },
+        .curve, .truncated_curve => .{ "ruc$ruc$", @import("../body/shape_curve.zig").tag },
+    };
     var source = try @import("../text_source.zig").Source.open(a, input);
     defer source.deinit();
     const raw = try source.decodeSection(a, 0);
@@ -30,10 +32,19 @@ pub fn derive(a: std.mem.Allocator, input: []const u8, shape: Shape) ![]u8 {
             var payload: [60]u8 = @splat(0);
             const words = [_]i32{ 0, 1000, 1000, 2000, 1000, 1000, 2000 };
             for (words, 0..) |value, i| std.mem.writeInt(i32, payload[4 * i ..][0..4], value, .little);
+            if (shape == .polygon or shape == .curve or shape == .truncated_curve) {
+                std.mem.writeInt(i16, payload[0..2], 3, .little);
+                const axes = [_]i32{ 250, 1250, 750, 500, 500, 1500 };
+                for (axes, 0..) |value, i| std.mem.writeInt(i32, payload[2 + 4 * i ..][0..4], value, .little);
+                payload[26..28].* = .{ 0, 1 };
+            }
             const drawing_payload = switch (shape) {
                 .ellipse => &payload,
                 .specified_arc => payload[0..28],
                 .alternate_arc => payload[3..28],
+                .polygon => payload[0..26],
+                .curve => payload[0..28],
+                .truncated_curve => payload[0..27],
             };
             try append(a, &next, tag, record.level, drawing_payload, max);
             drawings += 1;

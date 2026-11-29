@@ -433,3 +433,15 @@ test "live image H5 preserves a specified direct arc when inserting a picture be
 test "live image H5 refuses a noncanonical arc when inserting a picture beside it" {
     try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.alternate_arc, 81));
 }
+
+test "live image H5 preserves a specified polygon when inserting a picture beside it" {
+    try insertBesideDerivedShape(.polygon, @import("hwp5/body/shape_polygon.zig").tag);
+}
+
+test "live image H5 preserves a specified curve when inserting a picture beside it" {
+    try insertBesideDerivedShape(.curve, @import("hwp5/body/shape_curve.zig").tag);
+}
+
+test "live image H5 refuses a curve with missing segments when inserting a picture beside it" {
+    try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.truncated_curve, @import("hwp5/body/shape_curve.zig").tag));
+}
