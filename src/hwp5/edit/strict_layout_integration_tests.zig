@@ -600,3 +600,40 @@ test "strict save integration automatic page starts roundtrip and forged reset i
     }
     try std.testing.expectEqual(lines.len, seen);
 }
+
+test "strict save integration soft line starts consume each source unit once" {
+    const bytes = try input();
+    defer a.free(bytes);
+    const s = try edit.Session.open(a, bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    try std.testing.expect(try h.apply(s, text()));
+    var snap = try h.prepareStrictLayout(s, a);
+    defer snap.deinit();
+    const original = try measurements(&snap);
+    defer a.free(original);
+    var lines = [_]layout.Line{ original[0], original[0] };
+    lines[1].segment.start = 18;
+    lines[1].segment.y = lines[0].segment.height + lines[0].segment.spacing;
+    lines[1].segment.flags &= ~@as(u32, 3);
+    const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snap, .lines = &lines });
+    defer a.free(saved.bytes);
+    try std.testing.expect(!saved.layout_requires_reflow);
+    try checkCache(saved.bytes, 1);
+    var reopened = try @import("../text_source.zig").Source.open(a, saved.bytes);
+    defer reopened.deinit();
+    const raw = try reopened.decodeSection(a, 0);
+    defer a.free(raw);
+    var records = @import("../record.zig").Iterator.init(raw, .{});
+    while (try records.next()) |r| {
+        if (r.tag != 69) continue;
+        try std.testing.expectEqual(@as(usize, 72), r.payload.len);
+        try std.testing.expectEqual(@as(u32, 18), std.mem.readInt(u32, r.payload[36..40], .little));
+    }
+    for ([_]u32{ 8, 16, 20, 21 }) |bad| {
+        lines[1].segment.start = bad;
+        try std.testing.expectError(error.InvalidStrictLayout, h.saveStrictLayout(s, a, .{ .snapshot = &snap, .lines = &lines }));
+    }
+}

@@ -1,6 +1,79 @@
 // Pure geometry/coverage preparation. No measurement authority or save token.
 import { hwp5LineSpacing } from '../web/preview/hwp5-line-spacing.mjs';
 
+function measuredText(p, from, to, measure) {
+  let text = '';
+  for (let i = from; i < to; i += 4096)
+    text += String.fromCharCode(...p.raw.slice(i, Math.min(to, i + 4096)));
+  const m = measure(text, p);
+  if (
+    !m ||
+    ![m.width, m.ascent, m.descent].every(Number.isFinite) ||
+    m.width < 0 ||
+    m.ascent <= 0 ||
+    m.descent < 0
+  )
+    throw Error('MissingActualFontMetrics');
+  return m;
+}
+
+function fitRuns(p, runs, from, to, measure) {
+  let width = 0,
+    ascent = 0,
+    descent = 0,
+    pictureHeight = 0;
+  for (const run of runs) {
+    if (run.picture) {
+      width += run.picture.width;
+      pictureHeight = Math.max(pictureHeight, run.picture.height);
+    } else {
+      const m = measuredText(p, Math.max(from, run.start), Math.min(to, run.end), measure);
+      width += m.width * 75;
+      ascent = Math.max(ascent, m.ascent);
+      descent = Math.max(descent, m.descent);
+    }
+  }
+  if (ascent === 0) ({ ascent, descent } = measuredText(p, from, from, measure));
+  return { width, ascent, descent, pictureHeight };
+}
+
+function* wrappedRuns(p, runs, start, end, width, measure) {
+  const whole = fitRuns(p, runs, start, end, measure);
+  if (Math.ceil(whole.width) <= width) {
+    yield { start, end, ...whole };
+    return;
+  }
+  let left = start,
+    leftRun = 0,
+    advance = 0;
+  const widths = new Map();
+  for (const [index, run] of runs.entries()) {
+    for (let unit = run.start; unit < run.end; unit += run.picture ? 8 : 1) {
+      const code = p.raw[unit];
+      let ink = run.picture?.width;
+      if (ink === undefined) {
+        if (!widths.has(code))
+          widths.set(code, measuredText(p, unit, unit + 1, measure).width * 75);
+        ink = widths.get(code);
+      }
+      if (Math.ceil(ink) > width) throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
+      if (unit > left && Math.ceil(advance + ink) > width) {
+        const stop = unit === run.start ? index : index + 1;
+        yield {
+          start: left,
+          end: unit,
+          ...fitRuns(p, runs.slice(leftRun, stop), left, unit, measure),
+        };
+        left = unit;
+        leftRun = index;
+        advance = 0;
+      }
+      advance += ink;
+    }
+  }
+  yield { start: left, end, ...fitRuns(p, runs.slice(leftRun), left, end, measure) };
+}
+
 export function prepareStrictPlainLines(snapshot, measure) {
   const version = snapshot?.version;
   if (
@@ -74,27 +147,7 @@ export function prepareStrictPlainLines(snapshot, measure) {
     for (;;) {
       let end = visible;
       let textStart = visible;
-      let width = 0,
-        ascent = 0,
-        descent = 0,
-        pictureHeight = 0;
-      const measureText = (from, to) => {
-        let text = '';
-        for (let i = from; i < to; i += 4096)
-          text += String.fromCharCode(...p.raw.slice(i, Math.min(to, i + 4096)));
-        const m = measure(text, p);
-        if (
-          !m ||
-          ![m.width, m.ascent, m.descent].every(Number.isFinite) ||
-          m.width < 0 ||
-          m.ascent <= 0 ||
-          m.descent < 0
-        )
-          throw Error('MissingActualFontMetrics');
-        width += m.width * 75;
-        ascent = Math.max(ascent, m.ascent);
-        descent = Math.max(descent, m.descent);
-      };
+      const runs = [];
       while (end < p.raw.length - 1 && p.raw[end] !== 10) {
         const u = p.raw[end];
         if (u === 11) {
@@ -112,9 +165,8 @@ export function prepareStrictPlainLines(snapshot, measure) {
             p.raw.slice(end + 3, end + 7).some((part) => part !== 0)
           )
             throw Error('InvalidStrictPictureGeometry');
-          if (textStart < end) measureText(textStart, end);
-          width += picture.width;
-          pictureHeight = Math.max(pictureHeight, picture.height);
+          if (textStart < end) runs.push({ start: textStart, end });
+          runs.push({ start: end, end: end + 8, picture });
           end += 8;
           textStart = end;
         } else {
@@ -123,39 +175,49 @@ export function prepareStrictPlainLines(snapshot, measure) {
           end++;
         }
       }
-      if (textStart < end || ascent === 0) measureText(textStart, end);
-      const height = Math.max(p.size, Math.ceil((ascent + descent) * 75), pictureHeight);
-      const baseline = Math.round(ascent * 75);
-      const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
-      const advance = pictureHeight
-        ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance
-        : plainAdvance;
-      if (
-        !advance ||
-        Math.ceil(width) > snapshot.width ||
-        height > Math.max(pictureHeight, plainAdvance) ||
-        height > advance ||
-        baseline > height
-      )
-        throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
-      if (advance > snapshot.height) throw Error('StrictLayoutPageOverflow');
-      if (y + advance > snapshot.height) y = 0;
-      if (lines.length >= 262144) throw Error('LayoutLimitExceeded');
-      lines.push({
-        paragraph,
-        segment: {
-          start,
-          y,
-          height,
-          text_height: p.size,
-          baseline,
-          spacing: advance - height,
-          x: 0,
-          width: snapshot.width,
-          flags: (1 << 17) | (1 << 18) | (y === 0 ? 3 : 0) | (end === visible ? 1 << 16 : 0),
-        },
-      });
-      y += advance;
+      if (textStart < end) runs.push({ start: textStart, end });
+      for (const {
+        start: pieceStart,
+        end: pieceEnd,
+        width,
+        ascent,
+        descent,
+        pictureHeight,
+      } of wrappedRuns(p, runs, visible, end, snapshot.width, measure)) {
+        const height = Math.max(p.size, Math.ceil((ascent + descent) * 75), pictureHeight);
+        const baseline = Math.round(ascent * 75);
+        const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
+        const advance = pictureHeight
+          ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance
+          : plainAdvance;
+        if (
+          !advance ||
+          Math.ceil(width) > snapshot.width ||
+          height > Math.max(pictureHeight, plainAdvance) ||
+          height > advance ||
+          baseline > height
+        )
+          throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
+        if (advance > snapshot.height) throw Error('StrictLayoutPageOverflow');
+        if (y + advance > snapshot.height) y = 0;
+        if (lines.length >= 262144) throw Error('LayoutLimitExceeded');
+        lines.push({
+          paragraph,
+          segment: {
+            start: pieceStart === visible ? start : pieceStart,
+            y,
+            height,
+            text_height: p.size,
+            baseline,
+            spacing: advance - height,
+            x: 0,
+            width: snapshot.width,
+            flags:
+              (1 << 17) | (1 << 18) | (y === 0 ? 3 : 0) | (pieceEnd === pieceStart ? 1 << 16 : 0),
+          },
+        });
+        y += advance;
+      }
       if (end === p.raw.length - 1) break;
       visible = end + 1;
       start = visible;

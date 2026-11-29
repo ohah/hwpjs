@@ -305,10 +305,18 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
         while (true) {
             if (at >= request.lines.len or request.lines[at].paragraph != pi) return error.IncompleteStrictLayout;
             const line = request.lines[at].segment;
+            const next_start: ?usize = if (at + 1 < request.lines.len and request.lines[at + 1].paragraph == pi)
+                request.lines[at + 1].segment.start
+            else
+                null;
+            if (next_start) |next| {
+                if (next <= raw_index or next >= p.raw.len) return error.InvalidStrictLayout;
+            }
+            const stop = next_start orelse p.raw.len - 1;
             var end = raw_index;
             var picture_height: i64 = 0;
             var picture_width: i64 = 0;
-            while (end < p.raw.len - 1 and p.raw[end] != 10) {
+            while (end < stop and p.raw[end] != 10) {
                 if (picture_index < p.inline_pictures.len and p.inline_pictures[picture_index].unit == end) {
                     const picture = p.inline_pictures[picture_index];
                     picture_index += 1;
@@ -318,7 +326,13 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
                 } else end += 1;
             }
             if (picture_width > s.wire.width) return error.InvalidStrictLayout;
-            const hard_break = end < p.raw.len - 1;
+            if (end > stop) return error.InvalidStrictLayout;
+            const hard_break = p.raw[end] == 10;
+            if (next_start) |next| {
+                if (hard_break) {
+                    if (end + 1 != next) return error.InvalidStrictLayout;
+                } else if (end != next or end == p.raw.len - 1) return error.InvalidStrictLayout;
+            } else if (end != p.raw.len - 1) return error.IncompleteStrictLayout;
             const empty = end == raw_index;
             const plain_advance = @divTrunc(@as(i64, p.size) * p.spacing_percent + 50, 100);
             const advance = if (picture_height == 0) plain_advance else @as(i64, line.height) + @divTrunc(@as(i64, @divTrunc(p.size, 4)) * (p.spacing_percent - 100) + 50, 100) * 4;
@@ -330,8 +344,7 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
             y += advance;
             segments[at] = line;
             at += 1;
-            if (!hard_break) break;
-            raw_index = end + 1;
+            raw_index = next_start orelse break;
             expected_start = @intCast(raw_index);
         }
         if (picture_index != p.inline_pictures.len) return error.InvalidStrictLayout;

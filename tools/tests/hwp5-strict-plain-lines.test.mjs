@@ -346,7 +346,16 @@ test('strict picture line measures its text runs independently and carries pictu
       [11, 4200, 1000, 750, 600],
     ],
   );
-  assert.throws(() => prepareStrictPlainLines({ ...s, width: 7799 }, measure), /NeedsWrap/);
+  const wrapped = prepareStrictPlainLines({ ...s, width: 7799 }, measure);
+  assert.deepEqual(
+    wrapped.map(({ segment }) => [segment.start, segment.height]),
+    [
+      [0, 3600],
+      [9, 1000],
+      [11, 1000],
+    ],
+  );
+  assert.throws(() => prepareStrictPlainLines({ ...s, width: 7199 }, measure), /NeedsWrap/);
   assert.throws(() => prepareStrictPlainLines({ ...s, height: 4199 }, measure), /PageOverflow/);
   const paged = prepareStrictPlainLines({ ...s, height: 4200 }, measure);
   assert.deepEqual(
@@ -404,4 +413,20 @@ test('strict measured page breaks preserve exact fits and paragraph offsets', ()
       [1, 0, 1600, 0],
     ],
   );
+});
+
+test('strict soft wrap preserves section prefix and measures long text with linear work', () => {
+  const text = '한글'.repeat(10000);
+  const s = { ...snapshot(text), width: 600, height: 10000 };
+  s.paragraphs[0].raw.unshift(2, 0x6364, 0x7365, 0, 0, 0, 0, 2, 2, 0x6c64, 0x636f, 0, 0, 0, 0, 2);
+  let measuredUnits = 0;
+  const lines = prepareStrictPlainLines(s, (value) => {
+    measuredUnits += value.length;
+    return measure(value);
+  });
+  assert.equal(lines.length, 10000);
+  assert.equal(lines[0].segment.start, 0);
+  assert.equal(lines[1].segment.start, 18);
+  assert.equal(lines.at(-1).segment.start, 20014);
+  assert.equal(measuredUnits, 2 * text.length + 2);
 });
