@@ -1504,6 +1504,34 @@ export function createEditor(options: CreateEditorOptions) {
             startUnit: caret.unit,
           });
         }
+        if (message.kind === 'split' && message.breakBefore === 'page') {
+          const target = reply.splitTarget as { section?: unknown; paragraph?: unknown } | null;
+          if (
+            target &&
+            target.section === message.section &&
+            typeof target.section === 'number' &&
+            typeof target.paragraph === 'number' &&
+            Number.isSafeInteger(target.paragraph) &&
+            target.paragraph >= 0
+          ) {
+            const provisional = new EditorState(
+              {
+                ...state.token,
+                ...patch,
+                operationRevision: reserved,
+                stateVersion: state.stateVersion + 1,
+                status: 'ready',
+              },
+              runRead,
+            );
+            const caret = createParagraphSelection(provisional, {
+              section: target.section,
+              paragraph: target.paragraph,
+              startUnit: 0,
+            });
+            if (caret.owner === `section:${caret.section}:body`) selection = caret;
+          }
+        }
         if (message.kind === 'undo' || message.kind === 'redo') {
           const provisional = new EditorState(
             {
