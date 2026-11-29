@@ -114,3 +114,28 @@ test('repeated footer measurement is order independent across revisited pages', 
   }
   assert.deepEqual(area, before);
 });
+
+test('inline pictures index paragraph owners once across sections', () => {
+  const {
+    pictures: [sample],
+  } = fixture();
+  const size = 256;
+  let ownerReads = 0;
+  const paragraphs = Array.from({ length: size }, (_, section) => ({
+    get section() {
+      ownerReads++;
+      return section;
+    },
+    paragraph: sample.paragraph,
+    text: 'A\ufffcB',
+  }));
+  const pictures = paragraphs.map((_, section) => ({ ...sample, section }));
+  const indexed = inlinePictureIndex({ paragraphs, pictures });
+  assert.equal(indexed.size, size);
+  assert.equal(ownerReads, size);
+  assert.equal(indexed.get('255:3:1').picture, pictures.at(-1));
+
+  const decoy = { section: 0, paragraph: sample.paragraph, text: 'ABC' };
+  assert.equal(inlinePictureIndex({ paragraphs: [decoy, ...paragraphs], pictures }).size, size - 1);
+  assert.equal(inlinePictureIndex({ paragraphs, pictures: [sample, sample] }).get('0:3:1'), null);
+});

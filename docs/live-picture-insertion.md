@@ -28,7 +28,7 @@ HWPX는 기존 own XML 그림 serializer, ZIP/OPF 저장과 parked-document Hist
 
 read-only, 편집 창으로 좁힌 문서, HistoryV2 부재, 문서 교체·선택 변경·잘못된 UTF16 경계, 보호 문서, 지원 밖 버전은 거부한다. HWP5는 표시 한도에 걸렸어도 선택 문단이 온전히 표시되고 현재 본문 소유권이 검증되면 허용한다. 잘린 문단과 부분 HWPX 미리보기는 거부한다. UI의 settled/IME/caret 증거는 기존 Surface lease를 재사용한다. HWP5 Surface의 기존 차트 허용식에 그림 capability만 추가한다.
 
-삽입은 조판 변경이다. 기존 기본 저장의 `LayoutReflowRequired` 가드를 유지한다. Native 내부 후보 검증과 집중 시험의 명시적인 stale 직렬화는 일반 저장의 자동 허용이 아니다. 혼합 그림 본문의 엄격 재조판·기본 저장 성공은 아직 해결하지 않았다. 사용자의 명시적인 보존 저장 선택은 기존 정책을 따른다.
+삽입은 조판 변경이다. 기존 기본 저장의 `LayoutReflowRequired` 가드를 유지한다. Native 내부 후보 검증과 집중 시험의 명시적인 stale 직렬화는 일반 저장의 자동 허용이 아니다. 빈 HWP5 예제는 엄격 측정 준비에 성공하지만, PNG 한 장을 넣은 저장본을 새 세션에서 열면 같은 WASM의 측정 준비가 `UnsupportedStrictBody`를 반환한다. 현재 측정 준비는 구역·단 정의까지만 본문 제어 레코드로 받아들이며, 삽입한 그림 제어와 도형 하위 레코드를 줄 측정에 반영할 수 없다. 이 경우 일반 저장의 재조판 가드를 제거하려면 그림의 앵커와 가로·세로 점유량을 측정에 반영하고 저장된 LINE_SEG가 이를 포함하는지 검증해야 한다. 사용자의 명시적인 보존 저장 선택은 기존 정책을 따른다.
 
 새 focused8은 H5 PNG 저장·재열기·undo/redo와 기본 가드, 거부 후 redo, 원문·접두부 거부, 양방향 차트/그림 리소스 격리, HX 빈 본문 anchor 저장·재열기·undo/redo, HX 실패 후 redo, metadata wire 거부, PNG CRC 거부다. 같은 root에 기존 H5 차트 integrated5를 변경 없이 등록한다. `zig build test-live-image-insert` 또는 인계 계약의 직접 focused 명령으로 선택할 수 있다. 현재는 소스 등록만 확인했다.
 

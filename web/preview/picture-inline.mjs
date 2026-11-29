@@ -8,8 +8,19 @@ import { paintPictureBorder } from './picture-border-paint.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
 import { paintPictureShadow } from './picture-shadow-paint.mjs';
 export const picturePositionKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
+function firstParagraphsBySection(paragraphs) {
+  const sections = new Map();
+  for (const paragraph of paragraphs) {
+    const { section, paragraph: ordinal } = paragraph;
+    let byOrdinal = sections.get(section);
+    if (!byOrdinal) sections.set(section, (byOrdinal = new Map()));
+    if (!byOrdinal.has(ordinal)) byOrdinal.set(ordinal, paragraph);
+  }
+  return sections;
+}
 export function inlinePictureIndex(content) {
   const index = new Map();
+  let paragraphsBySection;
   for (const picture of content.pictures ?? []) {
     const geometry = picture.geometry;
     const paintPlan = picturePaintPlan(picture);
@@ -25,9 +36,8 @@ export function inlinePictureIndex(content) {
       !hasFinitePictureCrop(picture)
     )
       continue;
-    const paragraph = content.paragraphs.find(
-      (p) => p.section === picture.section && p.paragraph === picture.paragraph,
-    );
+    paragraphsBySection ??= firstParagraphsBySection(content.paragraphs);
+    const paragraph = paragraphsBySection.get(picture.section)?.get(picture.paragraph);
     if (paragraph?.text[picture.anchorUnit] !== '\ufffc') continue;
     const key = picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit);
     if (index.has(key)) {
