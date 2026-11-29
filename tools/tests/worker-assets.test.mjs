@@ -294,12 +294,12 @@ test('canonical plugin의 실제 변환 결과는 URL만 바꾸고 hash·custom 
     emitFile(asset) {
       assert.equal(emitted, undefined);
       emitted = asset;
-      return 'WORKER_FIXTURE';
+      return 'worker$fixture';
     },
   };
   assert.equal(plugin.transform.call(context, raw, runtimePath + '.other'), null);
   const transformed = plugin.transform.call(context, raw, runtimePath);
-  const marker = 'import.meta.ROLLUP_FILE_URL_WORKER_FIXTURE';
+  const marker = `import.meta.hwpjsWorkerURL_${workerSha256}`;
   assert.equal(
     transformed.code.replace(
       `new URL(${marker}, import.meta.url)`,
@@ -311,11 +311,19 @@ test('canonical plugin의 실제 변환 결과는 URL만 바꾸고 hash·custom 
   assert.equal(emitted.fileName, `runtime/worker-${workerSha256}.js`);
   assert.deepEqual(emitted.source, workerBytes);
   assert.equal(transformed.map, null);
+  assert.equal(plugin.renderChunk('export {};', { fileName: 'assets/other.js' }), null);
+  assert.throws(() => plugin.generateBundle(), /NotConsumed/);
+  const chunk = plugin.renderChunk(transformed.code, { fileName: 'assets/sub/runtime.js' });
+  const relative = '../../' + emitted.fileName;
+  assert.equal(chunk.code, transformed.code.replace(marker, JSON.stringify(relative)));
   plugin.generateBundle();
 
-  // bundler의 파일 URL 치환만 모의합니다. 생성된 함수는 실제 실행해 URL·hash 결과를 검사합니다.
+  // data: import requires an absolute base; use the same emitted relative path.
   const activeURL = 'https://static.invalid/editor/' + emitted.fileName;
-  const executable = transformed.code.replace(marker, JSON.stringify(activeURL));
+  const executable = chunk.code.replaceAll(
+    'import.meta.url',
+    '"https://static.invalid/editor/assets/sub/runtime.js"',
+  );
   const module = await import(
     'data:text/javascript;base64,' + Buffer.from(executable).toString('base64')
   );

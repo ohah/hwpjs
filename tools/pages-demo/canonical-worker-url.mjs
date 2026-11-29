@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const original = 'new URL("./worker.js", import.meta.url)';
 
@@ -18,7 +19,9 @@ export function canonicalWorkerURLPlugin({
     throw Error('InvalidCanonicalWorkerInput');
   const activeWorkerPath = `runtime/worker-${workerSha256}.js`;
   const workerSource = Buffer.from(workerBytes);
-  let consumed = false;
+  const marker = `import.meta.hwpjsWorkerURL_${workerSha256}`;
+  let consumed = false,
+    rendered = false;
   return {
     name: 'canonical-content-worker-url',
     enforce: 'pre',
@@ -32,23 +35,27 @@ export function canonicalWorkerURLPlugin({
         !code.includes(`var KNOWN_WORKER_CODE_SHA256 = "${workerSha256}";`)
       )
         throw Error('CanonicalRuntimeSourceDrift');
-      const reference = this.emitFile({
+      if (code.includes(marker)) throw Error('CanonicalRuntimeSourceDrift');
+      this.emitFile({
         type: 'asset',
         fileName: activeWorkerPath,
         source: workerSource,
       });
-      if (!/^[A-Za-z0-9_$]+$/.test(reference)) throw Error('InvalidWorkerAssetReference');
       consumed = true;
       return {
-        code: code.replace(
-          original,
-          `new URL(import.meta.ROLLUP_FILE_URL_${reference}, import.meta.url)`,
-        ),
+        code: code.replace(original, `new URL(${marker}, import.meta.url)`),
         map: null,
       };
     },
+    renderChunk(code, chunk) {
+      if (!code.includes(marker)) return null;
+      const path = posix.relative(posix.dirname(chunk.fileName), activeWorkerPath);
+      const url = path.startsWith('.') ? path : `./${path}`;
+      rendered = true;
+      return { code: code.replaceAll(marker, JSON.stringify(url)), map: null };
+    },
     generateBundle() {
-      if (!consumed) throw Error('CanonicalRuntimeNotConsumed');
+      if (!consumed || !rendered) throw Error('CanonicalRuntimeNotConsumed');
     },
   };
 }
