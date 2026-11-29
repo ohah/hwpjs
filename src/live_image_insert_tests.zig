@@ -412,10 +412,24 @@ test "live image H5 preserves a nested drawing group when inserting beside it" {
     try insertBesideShape("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", 76);
 }
 
-test "live image H5 preserves a direct ellipse when inserting a picture beside it" {
+const drawing_fixture = @import("hwp5/edit/image_insert_drawing_fixture.zig");
+
+fn insertBesideDerivedShape(shape: drawing_fixture.Shape, tag: u10) !void {
     const original = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapeline.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(original);
-    const input = try @import("hwp5/edit/image_insert_ellipse_fixture.zig").derive(a, original);
+    const input = try drawing_fixture.derive(a, original, shape);
     defer a.free(input);
-    try insertBesideShapeBytes(input, 80);
+    try insertBesideShapeBytes(input, tag);
+}
+
+test "live image H5 preserves a direct ellipse when inserting a picture beside it" {
+    try insertBesideDerivedShape(.ellipse, 80);
+}
+
+test "live image H5 preserves a specified direct arc when inserting a picture beside it" {
+    try insertBesideDerivedShape(.specified_arc, 81);
+}
+
+test "live image H5 refuses a noncanonical arc when inserting a picture beside it" {
+    try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.alternate_arc, 81));
 }
