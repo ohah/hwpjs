@@ -186,6 +186,20 @@
       "labelKey": "command.underline"
     },
     {
+      "id": "narrow-line-spacing",
+      "command": "narrow-line-spacing",
+      "code": "KeyA",
+      "modifiers": ["Alt", "Shift"],
+      "labelKey": "command.narrow-line-spacing"
+    },
+    {
+      "id": "widen-line-spacing",
+      "command": "widen-line-spacing",
+      "code": "KeyZ",
+      "modifiers": ["Alt", "Shift"],
+      "labelKey": "command.widen-line-spacing"
+    },
+    {
       "id": "redo-compat-y",
       "command": "redo",
       "code": "KeyY",
@@ -251,6 +265,8 @@
       "command.bold": "굵게",
       "command.italic": "기울임",
       "command.underline": "밑줄",
+      "command.narrow-line-spacing": "줄 간격 좁게",
+      "command.widen-line-spacing": "줄 간격 넓게",
       "command.new-document": "새 문서",
       "command.open-document": "열기",
       "command.insert-table": "표 만들기",
@@ -274,6 +290,8 @@
       "command.bold": "Bold",
       "command.italic": "Italic",
       "command.underline": "Underline",
+      "command.narrow-line-spacing": "Decrease line spacing",
+      "command.widen-line-spacing": "Increase line spacing",
       "command.new-document": "New document",
       "command.open-document": "Open",
       "command.insert-table": "Insert table",

@@ -4,6 +4,7 @@ import {
   supportsParagraphShapeApi,
   type ParagraphShapeCoreApi,
 } from './paragraph-shape-api.ts';
+import { createParagraphShapePort } from './paragraph-shape-port.ts';
 import { createParagraphShapeController } from './paragraph-shape-controller.ts';
 import { createParagraphShapeView } from './paragraph-shape-view.ts';
 interface Options {
@@ -25,9 +26,11 @@ export function createParagraphShapeTool(options: Options) {
   const modalOpen = () => options.root.ownerDocument.querySelector('dialog:modal') !== null;
   // API presence is not Native atomic support; open still checks actual capabilities.
   const available = supportsParagraphShapeApi(options.editor, options.core);
-  const controller = available
+  const api = available ? createParagraphShapeApi(options.editor, options.core) : null;
+  const spacing = api && createParagraphShapePort(api);
+  const controller = api
     ? createParagraphShapeController({
-        api: createParagraphShapeApi(options.editor, options.core),
+        api,
         getState: () => options.editor.getEditorState(),
         subscribe: (listener) => options.editor.registerStateListener(listener),
         createView: (callbacks) =>
@@ -61,6 +64,30 @@ export function createParagraphShapeTool(options: Options) {
                   ? 'FormattingDialogOpen'
                   : null;
       return { enabled: reason === null, reason };
+    },
+    async stepSpacing(direction: -1 | 1) {
+      if (!spacing || disposed || modalOpen()) throw Error('ParagraphSpacingUnavailable');
+      const current = () => options.editor.getEditorState();
+      const captured = await spacing.read(current(), current, [
+        'paragraph.spacing.kind',
+        'paragraph.spacing.value',
+      ]);
+      if (disposed || modalOpen()) throw Error('ParagraphSpacingUnavailable');
+      const observed = captured.result.observations.aggregate;
+      const kind = observed['paragraph.spacing.kind'];
+      const value = observed['paragraph.spacing.value'];
+      if (
+        kind?.state !== 'known' ||
+        kind.value !== 'percent' ||
+        value?.state !== 'known' ||
+        typeof value.value !== 'number' ||
+        !Number.isInteger(value.value) ||
+        value.value < 0 ||
+        value.value > 500
+      )
+        throw Error('ParagraphSpacingUnavailable');
+      const next = Math.min(500, Math.max(0, value.value + direction * 10));
+      return spacing.apply(captured, current(), new Map([['paragraph.spacing.value', next]]));
     },
     action(command: string) {
       if (command !== 'paragraph-properties' || !controller) return false;

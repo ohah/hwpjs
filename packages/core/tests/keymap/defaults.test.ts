@@ -41,6 +41,15 @@ for (const platform of ['mac', 'windows', 'linux'] as const)
       resolveKeyboardShortcut(compiled, { ...primary, code: 'KeyH', shiftKey: platform === 'mac' })
         ?.command,
     ).toBe('replace');
+    for (const [code, command] of [
+      ['KeyA', 'narrow-line-spacing'],
+      ['KeyZ', 'widen-line-spacing'],
+    ]) {
+      const event = { ...f3, code, altKey: true, shiftKey: true };
+      expect(resolveKeyboardShortcut(compiled, event)?.command).toBe(command);
+      expect(resolveKeyboardShortcut(compiled, { ...event, isComposing: true })).toBeNull();
+      expect(resolveKeyboardShortcut(compiled, { ...event, repeat: true })).toBeNull();
+    }
     const custom = mergeKeymap(DEFAULT_KEYMAP, {
       version: 1,
       bindings: [{ id: 'bold', command: 'bold', code: 'KeyB', modifiers: ['Mod'], enabled: false }],

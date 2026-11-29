@@ -62,7 +62,11 @@ export function createParagraphShapePort(api: ParagraphShapeApi) {
   if (api.command?.name !== 'apply-formatting-patch' || typeof api.command.id !== 'symbol')
     throw Error('AtomicFormattingApiRequired');
   return {
-    async read(state: ParagraphShapeState, current: () => ParagraphShapeState = () => state) {
+    async read(
+      state: ParagraphShapeState,
+      current: () => ParagraphShapeState = () => state,
+      fields = paragraphShapeFields,
+    ) {
       if (state.status !== 'ready') throw Error('EditorNotReady');
       const target = api.target(state);
       if (!target) throw Error('MissingSelection');
@@ -70,9 +74,7 @@ export function createParagraphShapePort(api: ParagraphShapeApi) {
       if (!capabilities.atomic) throw Error(capabilities.reason ?? 'AtomicFormattingUnavailable');
       if (current() !== state) throw Error('StaleParagraphShape');
       const result = await api.query(target, {
-        fields: paragraphShapeFields.filter(
-          (field) => capabilities.fields[field]?.readable === true,
-        ),
+        fields: fields.filter((field) => capabilities.fields[field]?.readable === true),
       });
       if (current() !== state) throw Error('StaleParagraphShape');
       if (

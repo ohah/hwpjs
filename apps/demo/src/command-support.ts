@@ -59,6 +59,8 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'insert-symbol': entry('기호', '삽입', true),
   'character-properties': entry('글자 속성', '서식', true),
   'paragraph-properties': entry('문단 속성', '서식', true),
+  'narrow-line-spacing': entry('줄 간격 좁게', '서식', true),
+  'widen-line-spacing': entry('줄 간격 넓게', '서식', true),
   'paragraph-bullets': entry('글머리표 적용/해제', '서식', true),
   'object-properties': entry('개체 속성', '서식'),
   'select-behind-text-object': entry('글 뒤 개체 선택', '개체'),

@@ -5,7 +5,7 @@ import { paragraphShapeFields } from '../src/paragraph-shape-port.ts';
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
-function fixture() {
+function fixture(beforeQuery?: () => void) {
   const target = {
     editorId: 'unit',
     documentId: 'doc',
@@ -39,7 +39,9 @@ function fixture() {
     issuer: [],
   };
   const command = { id: Symbol('apply-formatting-patch'), name: 'apply-formatting-patch' };
-  const fields = { 'paragraph.alignment': { state: 'known', value: 'LEFT', writable: true } };
+  const fields: Record<string, unknown> = {
+    'paragraph.alignment': { state: 'known', value: 'LEFT', writable: true },
+  };
   const editor: any = {
     getEditorState: () => state,
     registerStateListener: (fn: (s: any) => void) => {
@@ -53,7 +55,9 @@ function fixture() {
       calls.capability++;
       return {
         atomic: true,
-        fields: { 'paragraph.alignment': { readable: true, writable: true } },
+        fields: Object.fromEntries(
+          Object.keys(fields).map((field) => [field, { readable: true, writable: true }]),
+        ),
         selectionAdmissionFence: {
           version: 1,
           epoch: 'stateVersion',
@@ -65,6 +69,7 @@ function fixture() {
       expect(this).toBe(editor);
       expect(value).toBe(target);
       calls.query++;
+      beforeQuery?.();
       return { schemaVersion: 1, targets: [{}], observations: { aggregate: fields } };
     },
     async dispatchCommand(value: any, payload: any) {
@@ -103,6 +108,7 @@ function fixture() {
     editor,
     core,
     tool,
+    fields,
     calls,
     target,
     command,
@@ -232,4 +238,30 @@ test('문단 취소 시 다른 모달이 있으면 본문으로 focus를 돌리�
   expect(f.focusRestored()).toBe(0);
   expect(f.calls.dispatch).toHaveLength(0);
   f.tool.dispose();
+});
+
+test('line spacing shortcut applies one fenced percentage patch and refuses stale or fixed spacing', async () => {
+  let stale = false;
+  const { tool, calls, fields, publish, state } = fixture(() => {
+    if (stale) publish({ ...state(), stateVersion: 2 });
+  });
+  const kind = { state: 'known', value: 'percent', writable: true };
+  fields['paragraph.spacing.kind'] = kind;
+  fields['paragraph.spacing.value'] = { state: 'known', value: 160, writable: true };
+  try {
+    await tool.stepSpacing(-1);
+    expect(calls.dispatch).toHaveLength(1);
+    expect(calls.dispatch[0].selectionVersion).toBe(1);
+    expect(calls.dispatch[0].patch).toEqual({
+      paragraph: { spacing: { kind: 'percent', value: 150 } },
+    });
+    kind.value = 'fixed';
+    await expect(tool.stepSpacing(1)).rejects.toThrow('ParagraphSpacingUnavailable');
+    kind.value = 'percent';
+    stale = true;
+    await expect(tool.stepSpacing(1)).rejects.toThrow('StaleParagraphShape');
+    expect(calls.dispatch).toHaveLength(1);
+  } finally {
+    tool.dispose();
+  }
 });

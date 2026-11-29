@@ -46,6 +46,8 @@ export type DemoCommand =
   | 'insert-symbol'
   | 'character-properties'
   | 'paragraph-properties'
+  | 'narrow-line-spacing'
+  | 'widen-line-spacing'
   | 'page-settings'
   | 'insert-page-break'
   | 'insert-column-break'

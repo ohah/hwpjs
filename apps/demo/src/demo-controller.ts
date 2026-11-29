@@ -668,6 +668,8 @@ export async function mountDemo(
       'edit-page-restart': pageRestartTool.presentation(),
       ...(paragraphShape.available
         ? {
+            'narrow-line-spacing': { enabled: ready && paragraphShape.presentation().enabled },
+            'widen-line-spacing': { enabled: ready && paragraphShape.presentation().enabled },
             'paragraph-properties': {
               enabled: ready && paragraphShape.presentation().enabled,
               reason: paragraphShape.presentation().reason ?? undefined,
@@ -1009,6 +1011,18 @@ export async function mountDemo(
     }
     if (action.command === 'paragraph-bullets') {
       paragraphBullet.open();
+      return;
+    }
+    if (action.command === 'narrow-line-spacing' || action.command === 'widen-line-spacing') {
+      try {
+        const result = await paragraphShape.stepSpacing(
+          action.command === 'narrow-line-spacing' ? -1 : 1,
+        );
+        if (result?.status === 'rejected-unapplied')
+          note('현재 문단의 줄 간격을 바꿀 수 없습니다.');
+      } catch {
+        note('현재 문단의 줄 간격을 바꿀 수 없습니다.');
+      }
       return;
     }
     if (paragraphShape.action(action.command)) return;
