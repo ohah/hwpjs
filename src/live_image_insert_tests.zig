@@ -457,3 +457,16 @@ test "live image H5 preserves an observed curve when inserting a picture beside 
 test "live image H5 refuses an observed curve with a truncated tail" {
     try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.truncated_observed_curve, @import("hwp5/body/shape_curve.zig").tag));
 }
+
+test "live image H5 admits version 5.1.1.0 through the shared writer profile" {
+    const original = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapeline.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(original);
+    var source = try @import("hwp5/text_source.zig").Source.open(a, original);
+    defer source.deinit();
+    const header = try a.dupe(u8, try source.file.readStream(a, "/FileHeader"));
+    defer a.free(header);
+    std.mem.writeInt(u32, header[32..36], 0x05010100, .little);
+    const input = try @import("cfb/stream_replace.zig").rebuildExact(a, &source.file, "/FileHeader", header, .{ .max_output_bytes = 2 * 1024 * 1024 });
+    defer a.free(input);
+    try insertBesideShapeBytes(input, @import("hwp5/body/shape_line.zig").tag);
+}
