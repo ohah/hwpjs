@@ -19,6 +19,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'chartCreationAvailable',
   'hwp5ChartLiteralEditAvailable',
   'strictMeasuredSaveAvailable',
+  'paragraphBreakAvailable',
   'originalCellVerticalAlignmentBatchAvailable',
 ] as const;
 const ROOT_KEYS = new Set([
