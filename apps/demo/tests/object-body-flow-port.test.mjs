@@ -186,3 +186,54 @@ test('uncertain dispatch consumes target and cannot replay', async () => {
   await assert.rejects(h.port.apply(r.capture, h.flow));
   await assert.rejects(h.port.apply(r.capture, h.flow));
 });
+
+test('HWP5 options are captured by value and checked before dispatch', async () => {
+  const h = fixture();
+  h.state.content.format = 'hwp5';
+  h.read.observation.format = 'hwp5';
+  h.read.observation.options = { wraps: ['SQUARE'], sides: ['RIGHT_ONLY', 'LEFT_ONLY'] };
+  const port = createObjectBodyFlowPort(h.editor, () => true, 'hwp5');
+  const result = await port.read(selector);
+  assert.equal(result.available, true);
+  h.read.observation.options.wraps.push('TOP_AND_BOTTOM');
+  await assert.rejects(
+    port.apply(result.capture, { ...h.flow, textWrap: 'TOP_AND_BOTTOM' }),
+    /UnsupportedObjectBodyFlowOption/,
+  );
+  assert.equal(h.calls.filter((x) => x.kind === 'write').length, 0);
+  await port.apply(result.capture, { ...h.flow, textFlow: 'LEFT_ONLY' });
+  assert.deepEqual(h.calls.at(-1).payload, {
+    target: h.target,
+    flow: { textWrap: 'SQUARE', textFlow: 'LEFT_ONLY' },
+  });
+});
+
+test('HWP5 reads reject wrong selected format, missing options and ambiguous wrapping labels', async () => {
+  const h = fixture();
+  const port = createObjectBodyFlowPort(h.editor, () => true, 'hwp5');
+  assert.equal((await port.read(selector)).available, false);
+  assert.equal(h.calls.length, 0);
+  h.state.content.format = 'hwp5';
+  await assert.rejects(port.read(selector));
+  h.read.observation.format = 'hwp5';
+  await assert.rejects(port.read(selector));
+  for (const wrap of ['TIGHT', 'THROUGH', 'IN_FRONT_OF_TEXT']) {
+    h.read.observation.options = { wraps: ['SQUARE', wrap], sides: ['RIGHT_ONLY'] };
+    await assert.rejects(port.read(selector), /InvalidObjectBodyFlow/);
+  }
+  assert.equal(h.calls.filter((x) => x.kind === 'write').length, 0);
+});
+
+test('changing document while HWP5 read is pending cannot issue a target', async () => {
+  const h = fixture();
+  h.state.content.format = 'hwp5';
+  h.read.observation.format = 'hwp5';
+  h.read.observation.options = { wraps: ['SQUARE'], sides: ['RIGHT_ONLY'] };
+  const port = createObjectBodyFlowPort(h.editor, () => true, 'hwp5');
+  h.defer();
+  const pending = port.read(selector);
+  h.replace();
+  h.resolve();
+  await assert.rejects(pending);
+  assert.equal(h.calls.filter((x) => x.kind === 'write').length, 0);
+});

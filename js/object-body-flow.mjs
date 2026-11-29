@@ -13,13 +13,38 @@ const invalid = () => {
 };
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const scoped = new RegExp('^body-flow:' + uuid + ':', 'i');
+const flowWraps = Object.freeze(['SQUARE', 'TOP_AND_BOTTOM', 'BEHIND_TEXT', 'IN_FRONT_OF_TEXT']);
+const flowSides = Object.freeze(['BOTH_SIDES', 'LEFT_ONLY', 'RIGHT_ONLY', 'LARGEST_ONLY']);
+export const hwpxObjectBodyFlowOptions = Object.freeze({ wraps: flowWraps, sides: flowSides });
+
+export function checkedObjectBodyFlowOptions(value, format, current) {
+  const options = ownObjectGeometryRecord(value, ['wraps', 'sides']);
+  const wraps =
+    format === 'hwpx' ? flowWraps : format === 'hwp5' ? ['SQUARE', 'TOP_AND_BOTTOM'] : [];
+  function list(items, allowed) {
+    if (!Array.isArray(items) || items.length < 1 || items.length > allowed.length) invalid();
+    const owned = [];
+    for (let i = 0; i < items.length; i++) {
+      const entry = Object.getOwnPropertyDescriptor(items, String(i));
+      if (!entry || !Object.hasOwn(entry, 'value')) invalid();
+      owned.push(entry.value);
+    }
+    if (new Set(owned).size !== owned.length || !owned.every((item) => allowed.includes(item)))
+      invalid();
+    return Object.freeze(owned);
+  }
+  const result = Object.freeze({
+    wraps: list(options.wraps, wraps),
+    sides: list(options.sides, flowSides),
+  });
+  if (!result.wraps.includes(current.textWrap) || !result.sides.includes(current.textFlow))
+    invalid();
+  return result;
+}
+
 export function checkedObjectBodyFlow(value) {
   const flow = ownObjectGeometryRecord(value, ['textWrap', 'textFlow']);
-  if (
-    !['SQUARE', 'TOP_AND_BOTTOM', 'BEHIND_TEXT', 'IN_FRONT_OF_TEXT'].includes(flow.textWrap) ||
-    !['BOTH_SIDES', 'LEFT_ONLY', 'RIGHT_ONLY', 'LARGEST_ONLY'].includes(flow.textFlow)
-  )
-    invalid();
+  if (!flowWraps.includes(flow.textWrap) || !flowSides.includes(flow.textFlow)) invalid();
   return Object.freeze(flow);
 }
 function binding(value) {

@@ -15,6 +15,7 @@ export function createObjectBodyFlowForm(
   drawingCurrent: () => boolean,
   gate: ObjectPropertiesEditGate,
   onApplied: () => void,
+  format: 'hwpx' | 'hwp5' = 'hwpx',
 ) {
   const doc = root.ownerDocument,
     group = doc.createElement('fieldset'),
@@ -38,7 +39,7 @@ export function createObjectBodyFlowForm(
       },
     };
   }
-  const port = createObjectBodyFlowPort(editor, drawingCurrent),
+  const port = createObjectBodyFlowPort(editor, drawingCurrent, format),
     wrap = doc.createElement('select'),
     side = doc.createElement('select'),
     apply = doc.createElement('button');
@@ -101,7 +102,10 @@ export function createObjectBodyFlowForm(
     apply.disabled =
       disposed || busy || composing || !valid || !changed || !gate.allowed('bodyFlow');
     wrap.disabled = disposed || busy || !valid || gate.busy;
-    side.disabled = wrap.disabled || wrap.value !== 'SQUARE';
+    side.disabled =
+      wrap.disabled ||
+      wrap.value !== 'SQUARE' ||
+      capture?.read.observation.options?.sides.length === 1;
   };
   const unsubscribe = gate.subscribe(availability);
   const onChange = () => {
@@ -180,6 +184,15 @@ export function createObjectBodyFlowForm(
         return;
       }
       original = Object.freeze(checkedBodyFlow(result.capture.read.observation.flow));
+      const options = result.capture.read.observation.options;
+      if (options) {
+        for (const option of Array.from(wrap.children) as HTMLOptionElement[]) {
+          if (!options.wraps.some((value) => value === option.value)) option.remove();
+        }
+        for (const option of Array.from(side.children) as HTMLOptionElement[]) {
+          if (!options.sides.some((value) => value === option.value)) option.remove();
+        }
+      }
       capture = result.capture;
       wrap.value = original.textWrap;
       side.value = original.textFlow;

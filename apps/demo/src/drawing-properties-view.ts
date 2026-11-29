@@ -106,6 +106,7 @@ export function createDrawingPropertiesView(
     drawingCurrent,
     editGate,
     onDismiss,
+    capture.format,
   );
   let disposed = false;
   return {

@@ -404,6 +404,7 @@ export type {
 
 export { SET_OBJECT_OUTER_MARGINS_COMMAND } from './commands/object-outer-margins.ts';
 export { SET_OBJECT_BODY_FLOW_COMMAND } from './commands/object-body-flow.ts';
+export type { ObjectBodyFlowOptions } from './commands/object-body-flow-dto.ts';
 export type {
   ObjectBodyFlow,
   ObjectBodyFlowSelector,

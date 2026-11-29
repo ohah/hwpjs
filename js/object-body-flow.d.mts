@@ -1,10 +1,17 @@
 import type {
   ObjectBodyFlow,
+  ObjectBodyFlowOptions,
   ObjectBodyFlowSelector,
   NativeObjectBodyFlowObservation,
   NativeObjectBodyFlowRequest,
 } from '../packages/core/src/commands/object-body-flow-dto.ts';
 import type { NativeEditOutcome } from '../packages/core/src/contracts/native-edit-outcome.ts';
+export const hwpxObjectBodyFlowOptions: ObjectBodyFlowOptions;
+export function checkedObjectBodyFlowOptions(
+  value: unknown,
+  format: 'hwp5' | 'hwpx',
+  current: ObjectBodyFlow,
+): ObjectBodyFlowOptions;
 export function checkedObjectBodyFlow(value: unknown): ObjectBodyFlow;
 export function checkedObjectBodyFlowObservation(value: unknown): NativeObjectBodyFlowObservation;
 export function checkedObjectBodyFlowRequest(value: unknown): NativeObjectBodyFlowRequest;

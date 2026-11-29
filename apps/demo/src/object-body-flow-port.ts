@@ -1,3 +1,4 @@
+import { checkedObjectBodyFlowOptions } from '../../../js/object-body-flow.mjs';
 import { bodyFlowValues, checkedBodyFlow } from './object-body-flow-input.ts';
 import {
   SET_OBJECT_BODY_FLOW_COMMAND,
@@ -25,7 +26,7 @@ const tokenKeys = [
   'operationRevision',
   'viewRevision',
 ] as const;
-const editableState = (state: EditorState) => {
+const editableState = (state: EditorState, format: 'hwpx' | 'hwp5') => {
   const content = state.content;
   return (
     state.status === 'ready' &&
@@ -35,7 +36,9 @@ const editableState = (state: EditorState) => {
     content !== null &&
     typeof content === 'object' &&
     'format' in content &&
-    content.format === 'hwpx' &&
+    content.format === format &&
+    !('limited' in content && content.limited) &&
+    !('window' in content && content.window) &&
     !('readOnly' in content && content.readOnly === true)
   );
 };
@@ -43,6 +46,7 @@ const editableState = (state: EditorState) => {
 export function createObjectBodyFlowPort(
   editor: ObjectBodyFlowEditor,
   drawingCurrent: () => boolean,
+  format: 'hwpx' | 'hwp5' = 'hwpx',
 ) {
   const captures = new WeakMap<ObjectBodyFlowCapture, { used: boolean }>();
   const current = (capture: ObjectBodyFlowCapture) => {
@@ -51,7 +55,7 @@ export function createObjectBodyFlowPort(
         captures.get(capture)?.used === false &&
         drawingCurrent() &&
         editor.getEditorState() === capture.state &&
-        editableState(capture.state) &&
+        editableState(capture.state, format) &&
         capture.state.stateVersion === capture.stateVersion &&
         tokenKeys.every((key) => capture.state.token[key] === capture.token[key]) &&
         editor.getEditorState() === capture.state
@@ -63,19 +67,24 @@ export function createObjectBodyFlowPort(
   return {
     current,
     async read(selector: ObjectBodyFlowSelector) {
+      const selected = Object.freeze({
+        kind: selector.kind,
+        section: selector.section,
+        node: selector.node,
+      });
       const state = editor.getEditorState();
-      if (!drawingCurrent() || !editableState(state))
+      if (!drawingCurrent() || !editableState(state, format))
         return {
           available: false as const,
           reason: '현재 개체의 본문 배치는 변경할 수 없습니다.',
         };
       const token = Object.freeze({ ...state.token }),
         stateVersion = state.stateVersion;
-      const read = await editor.getObjectBodyFlow(selector, { token });
+      const read = await editor.getObjectBodyFlow(selected, { token });
       if (
         !drawingCurrent() ||
         editor.getEditorState() !== state ||
-        !editableState(state) ||
+        !editableState(state, format) ||
         state.stateVersion !== stateVersion ||
         !tokenKeys.every((key) => state.token[key] === token[key])
       )
@@ -86,21 +95,36 @@ export function createObjectBodyFlowPort(
           reason: read?.reason ?? '현재 개체의 본문 배치를 확인할 수 없습니다.',
         };
       if (
-        read.observation.format !== 'hwpx' ||
-        read.observation.section !== selector.section ||
-        read.observation.drawingNode !== selector.node
+        read.observation.format !== format ||
+        read.observation.section !== selected.section ||
+        read.observation.drawingNode !== selected.node
       )
         throw Error('선택한 개체의 본문 배치를 확인할 수 없습니다.');
-      const flow = Object.freeze(checkedBodyFlow(read.observation.flow));
-      const ownedRead = Object.freeze({
-        ...read,
-        observation: Object.freeze({ ...read.observation, flow }),
-      });
+      const observation = read.observation;
+      const flow = Object.freeze(checkedBodyFlow(observation.flow));
+      const checkedObservation: ObjectBodyFlowCapture['read']['observation'] =
+        observation.format === 'hwp5'
+          ? Object.freeze({
+              ...observation,
+              flow,
+              options: checkedObjectBodyFlowOptions(observation.options, observation.format, flow),
+            })
+          : Object.freeze({
+              ...observation,
+              flow,
+              ...(observation.options !== undefined && {
+                options: checkedObjectBodyFlowOptions(
+                  observation.options,
+                  observation.format,
+                  flow,
+                ),
+              }),
+            });
       const capture = Object.freeze({
         state,
         token,
         stateVersion,
-        read: ownedRead,
+        read: Object.freeze({ ...read, observation: checkedObservation }),
       });
       captures.set(capture, { used: false });
       if (!current(capture)) throw Error('개체 속성을 다시 열어주세요.');
@@ -110,6 +134,12 @@ export function createObjectBodyFlowPort(
       if (!current(capture)) throw Error('개체 속성을 다시 열어주세요.');
       const values = bodyFlowValues(flow, capture.read.observation.flow),
         dispatch = editor.dispatchCommand;
+      const options = capture.read.observation.options;
+      if (
+        options &&
+        (!options.wraps.includes(values.textWrap) || !options.sides.includes(values.textFlow))
+      )
+        throw Error('UnsupportedObjectBodyFlowOption');
       if (!current(capture)) throw Error('개체 속성을 다시 열어주세요.');
       const issued = captures.get(capture);
       if (!issued) throw Error('개체 속성을 다시 열어주세요.');

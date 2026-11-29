@@ -1,3 +1,4 @@
+import { createHwp5TextboxBodyFlowApi } from './hwp5-textbox-body-flow.mjs';
 import { createPictureCropEditApi } from './picture-crop-edit.mjs';
 import {
   createHwp5EquationScriptEditApi,
@@ -300,6 +301,7 @@ export async function createExperimentalHwp5Editor(
     ...createObjectGeometryApi({ wasm, memory, check: check, format: 'hwp5' }),
     ...createHwp5OuterMarginsApi({ wasm, memory, check }),
     ...createHwp5VerticalMarginsApi({ wasm, memory, check }),
+    ...createHwp5TextboxBodyFlowApi({ wasm, memory, check }),
     ...createPageSettingsEditApi({ wasm, memory, check, format: 'hwp5' }),
     ...createHwp5SourceTableCellSplitApi({ wasm, memory, check }),
     ...createAtomicFormattingApi({ wasm, memory, check: check, prefix: 'hwp5_edit' }),

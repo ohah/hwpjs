@@ -6,6 +6,9 @@ import { previewDrawingOutlineLayers } from '../../web/preview/drawing-outline-l
 import { paintDrawingOutline } from '../../web/preview/drawing-outline-paint.mjs';
 import { objectActivationTarget } from '../../web/preview/object-activation-target.mjs';
 import { drawingWrapPagePolicyError } from '../../web/preview/drawing-wrap-page-policy.mjs';
+import { projectHwp5RootContent } from '../../web/preview/hwp5-root-content-projection.mjs';
+import { intersectPictureLineRegions } from '../../web/preview/picture-line-intersections.mjs';
+import { drawingHasOwnWrap } from '../../web/preview/drawing-own-wrap.mjs';
 import { isFixedNoOverlapTextboxWrap } from '../../web/preview/fixed-textbox-wrap-policy.mjs';
 import { restrictDrawingLayout } from '../../web/preview/drawing-restricted-layout.mjs';
 import { resolveDrawingWrapReservations } from '../../web/preview/drawing-wrap-reservations.mjs';
@@ -305,4 +308,108 @@ test('fixed top-and-bottom reservation rejects a physical collision before wrapp
     resolveDrawingWrapReservations([f.d], f.paragraphs, f.body, f.content).error,
     'UnsupportedFixedDrawingCollision',
   );
+});
+
+test('canonical HWP5 raw 3 uses the full line reservation and preserves the source flag word', () => {
+  const c = content();
+  const { source } = c.hwp5Drawings[0];
+  source.flags = (source.flags & ~(7 << 21)) | (3 << 21);
+  source.offset_y = 1500;
+  source.outer_margins = [0, 0, 750, 1500];
+  const before = structuredClone(c);
+  const page = layout(c);
+  assert.equal(page.state, 'paginated', page.policyReason ?? page.error);
+  const [reservation] = page.drawingWrapReservations;
+  assert.deepEqual(reservation.rectangle, page.placedDrawings[0].rectangle);
+  assert.deepEqual(reservation.flow, {
+    textWrap: 1,
+    textFlow: 0,
+    outsideMargins: [0, 0, 750, 1500],
+  });
+  assert.deepEqual(
+    intersectPictureLineRegions(
+      { x: reservation.rectangle.x - 500, y: reservation.rectangle.y, width: 100, height: 10 },
+      [reservation],
+    ).regions,
+    [],
+  );
+  const bodyRows = page.rows.filter((row) => row.kind === 'text' && row.drawingNode === undefined);
+  for (const row of bodyRows.filter((row) => row.width > 0)) {
+    const line = { x: row.x, y: row.y, width: row.width, height: row.height };
+    assert.deepEqual(intersectPictureLineRegions(line, [reservation]).regions, [
+      { x: line.x, width: line.width },
+    ]);
+  }
+  const projected = projectHwp5RootContent(c);
+  const outlines = previewDrawingOutlineLayers(projected.content, page);
+  assert.equal(outlines.front.length, 1);
+  assert.deepEqual(outlines.front[0].origin, reservation.rectangle);
+  assert.equal(
+    previewDrawingOutlineLayers(projected.content, { ...page, drawingWrapReservations: [] }).front
+      .length,
+    0,
+  );
+  assert.deepEqual(c, before);
+});
+
+test('HWP5 projection preserves raw 0 directions, raw 1, non-textbox raw 3 and unproven raw 3 ownership', () => {
+  const project = (c) => {
+    const result = projectHwp5RootContent(c);
+    assert.equal(result.state, 'projected', result.error);
+    return result.content.drawings[0].source;
+  };
+  for (const [wrap, flow] of [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3],
+    [1, 0],
+  ]) {
+    const c = content();
+    const source = c.hwp5Drawings[0].source;
+    source.flags = (source.flags & ~((7 << 21) | (3 << 24))) | (wrap << 21) | (flow << 24);
+    const projected = project(c);
+    assert.equal(projected.flow.text_wrap, wrap);
+    assert.equal(projected.flow.text_flow, flow);
+    const reservation = {
+      rectangle: { x: 30, y: 0, width: 20, height: 20 },
+      flow: { textWrap: wrap, textFlow: flow, outsideMargins: [0, 0, 0, 0] },
+    };
+    const left = { x: 0, width: 30 },
+      right = { x: 50, width: 50 };
+    const expected = wrap === 1 ? [] : [[left, right], [left], [right], [right]][flow];
+    assert.deepEqual(
+      intersectPictureLineRegions({ x: 0, y: 0, width: 100, height: 10 }, [reservation]).regions,
+      expected,
+    );
+  }
+  for (const edit of [
+    (c) => {
+      c.hwp5DrawingBodies = [];
+      c.currentParagraphFlows = c.currentParagraphFlows.filter((p) => p.host !== 'drawing');
+      c.paragraphs = c.paragraphs.filter((p) => !p.drawingText);
+    },
+    (c) => {
+      c.currentParagraphFlows[0].top_level = false;
+    },
+    (c) => {
+      c.hwp5Drawings[0].source.flags |= 1 << 14;
+    },
+    (c) => {
+      c.hwp5Drawings[0].source.flags |= 1 << 24;
+    },
+  ]) {
+    const c = content();
+    c.hwp5Drawings[0].source.flags |= 3 << 21;
+    edit(c);
+    const source = project(c);
+    assert.equal(source.flow.text_wrap, 3);
+    assert.equal(drawingHasOwnWrap({ source }), false);
+    assert.deepEqual(
+      intersectPictureLineRegions({ x: 0, y: 0, width: 100, height: 10 }, [
+        { rectangle: { x: 30, y: 0, width: 20, height: 20 }, flow: { textWrap: 3 } },
+      ]).regions,
+      [{ x: 0, width: 100 }],
+    );
+  }
 });

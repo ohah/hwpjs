@@ -1,3 +1,7 @@
+import {
+  checkedHwp5TextboxBodyFlowRequest,
+  hwp5TextboxBodyFlowOptions,
+} from '../../js/hwp5-textbox-body-flow.mjs';
 import { createHwpxChartSeriesStructureCommands } from './hwpx-chart-series-structure-commands.mjs';
 import { createHwp5EquationScriptCommands } from './hwp5-equation-script-command.mjs';
 import { createPageRestartCommands } from './page-restart-command.mjs';
@@ -332,6 +336,19 @@ export function createReaderRuntime({
       editor?.historyStats?.()?.protocolVersion === 2 &&
       typeof globalThis.OffscreenCanvas === 'function',
   );
+  function hwp5TextboxBodyFlowAvailable() {
+    return (
+      historyEnabled &&
+      !historyPoisoned &&
+      !documentWindow &&
+      !readonlyTextReader &&
+      preview?.readOnly !== true &&
+      !preview?.limited &&
+      editor?.historyStats?.()?.protocolVersion === 2 &&
+      editor?.historyStats?.()?.poisoned !== true &&
+      editor?.supportsTextboxBodyFlow?.() === true
+    );
+  }
   function hwp5Display(projected = null) {
     refreshCurrentHwp5Preview();
     if (typeof projected === 'function') projected = projected();
@@ -355,6 +372,7 @@ export function createReaderRuntime({
     const content = projected ?? displayContent(hwp5DisplayProjection());
     content.paragraphBreakAvailable = editor?.supportsParagraphBreaks?.() === true;
     content.editorSessionAvailable = Boolean(editor);
+    if (hwp5TextboxBodyFlowAvailable()) content.hwp5TextboxBodyFlowVersion = 1;
     content.imageInsertionAvailable =
       historyEnabled &&
       !historyPoisoned &&
@@ -673,6 +691,27 @@ export function createReaderRuntime({
         }),
       ),
     );
+  }
+  function currentTextboxBodyFlowOptions(witness) {
+    if (!witness.editable || !witness.flow || witness.historyRevision !== editor.historyRevision())
+      return null;
+    const content = hwp5Display();
+    const { section, node } = witness.selector;
+    const { control_node: controlNode } = witness.owner;
+    const roots = (content.hwp5Drawings ?? []).filter(
+      (row) =>
+        row.section === section && row.componentNode === node && row.controlNode === controlNode,
+    );
+    const drawings = (content.drawings ?? []).filter(
+      (row) =>
+        row.section === section && row.drawingNode === node && row.controlNode === controlNode,
+    );
+    if (roots.length !== 1 || roots[0].source.flags !== witness.flags || drawings.length !== 1)
+      return null;
+    return hwp5TextboxBodyFlowOptions(witness.flags, {
+      squareSides: true,
+      topAndBottom: drawings[0].hwp5CanonicalTopBottom === true,
+    });
   }
   function anchorView(section, paragraph) {
     try {
@@ -1633,6 +1672,54 @@ export function createReaderRuntime({
         }
         displayResources.invalidate();
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
+        return;
+      }
+      if (
+        format === 'hwp5' &&
+        ['object-body-flow-query', 'object-body-flow-set'].includes(message.kind)
+      ) {
+        const available = hwp5TextboxBodyFlowAvailable();
+        if (historyPoisoned || editor?.historyStats?.()?.poisoned === true)
+          throw Error('HistoryMutationUncertain');
+        if (message.kind === 'object-body-flow-query') {
+          const selected = message.selector;
+          if (!available || selected?.kind !== 'drawing') {
+            reply({ kind: message.kind, hwp5BodyFlow: null, reason: 'ObjectBodyFlowUnavailable' });
+            return;
+          }
+          const witness = editor.textboxBodyFlow(selected.section, selected.node);
+          const options = currentTextboxBodyFlowOptions(witness);
+          reply({
+            kind: message.kind,
+            hwp5BodyFlow: options ? { witness, options } : null,
+            reason: options ? null : (witness.reason ?? 'ObjectBodyFlowUnavailable'),
+          });
+          return;
+        }
+        if (!available) throw Error('ObjectBodyFlowUnavailable');
+        const request = checkedHwp5TextboxBodyFlowRequest(message.request);
+        const options = currentTextboxBodyFlowOptions(request.witness);
+        if (
+          !options?.wraps.includes(request.flow.textWrap) ||
+          !options.sides.includes(request.flow.textFlow)
+        )
+          throw Error('UnsupportedObjectBodyFlowOption');
+        atomicOutcome = editor.setTextboxBodyFlow(request);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (mutationUncertain) throw Error('HistoryMutationUncertain');
+        if (!applied) {
+          reply({ kind: message.kind, changed: false });
+          return;
+        }
+        documentWindow = null;
+        hwp5PreviewDirty = true;
+        await refreshHwp5PreviewFallback();
+        displayResources.invalidate();
+        reply({ kind: message.kind, content: hwp5Display() });
         return;
       }
       if (message.kind === 'object-body-flow-query') {

@@ -25,7 +25,7 @@ function fixture(options = {}) {
       token,
       stateVersion: 1,
       status: 'ready',
-      content: { format: 'hwpx', readOnly: false },
+      content: { format: options.format ?? 'hwpx', readOnly: false },
     },
     live = true,
     closed = 0,
@@ -35,9 +35,10 @@ function fixture(options = {}) {
     state: 'available',
     target,
     observation: {
-      format: 'hwpx',
+      format: options.format ?? 'hwpx',
       section: 0,
       drawingNode: 12,
+      options: options.bodyFlowOptions,
       flow: options.flow ?? { textWrap: 'SQUARE', textFlow: 'RIGHT_ONLY' },
     },
   };
@@ -70,6 +71,7 @@ function fixture(options = {}) {
     () => live,
     gate,
     () => closed++,
+    options.format,
   );
   const find = (role) =>
     all(root, (n) => n.dataset.role === role)[0] ?? all(footer, (n) => n.dataset.role === role)[0];
@@ -373,4 +375,26 @@ test('disposing in-flight body flow retains lock until completion and never clos
   assert.equal(h.closed, 0);
   assert.equal(h.gate.allowed('geometry'), true);
   assert.equal(h.gate.allowed('margins'), true);
+});
+
+test('HWP5 form only offers current target options', async () => {
+  const h = fixture({
+    format: 'hwp5',
+    bodyFlowOptions: { wraps: ['SQUARE'], sides: ['RIGHT_ONLY', 'LEFT_ONLY'] },
+  });
+  await tick();
+  assert.deepEqual(
+    Array.from(h.wrap.children, (option) => option.value),
+    ['SQUARE'],
+  );
+  assert.deepEqual(
+    Array.from(h.side.children, (option) => option.value),
+    ['LEFT_ONLY', 'RIGHT_ONLY'],
+  );
+  h.change('side', 'LEFT_ONLY');
+  assert.equal(h.apply.disabled, false);
+  h.apply.dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(h.calls.filter((call) => call.kind === 'write').length, 1);
+  h.form.dispose();
 });

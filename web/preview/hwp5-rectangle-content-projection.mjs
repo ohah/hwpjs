@@ -1,5 +1,6 @@
 import { projectHwp5RectangleGeometry } from './hwp5-rectangle-geometry-projection.mjs';
 import { projectHwp5DrawingText } from './hwp5-drawing-text-projection.mjs';
+import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
 import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
 
 // Assemble common rectangle inputs without changing raw inventories or the editor model.
@@ -44,10 +45,67 @@ export function assembleHwp5RectangleContent(content, geometry, text) {
     drawing.source.stroke = paint.stroke;
     drawing.source.paint = { shadow_type: paint.shadowType };
     drawing.source.flow.outside_margins = [...drawing.source.out_margin];
-    drawings.push({ ...drawing, hwp5Style: structuredClone(styles[0]), fillPlan: paint.fill });
+    const source = projectRectangleWrap(content, drawing, bodies[0], text.paragraphs);
+    const prospective = {
+      ...drawing,
+      source: { ...drawing.source, text_wrap: 3, flow: { ...drawing.source.flow, text_wrap: 3 } },
+    };
+    const hwp5CanonicalTopBottom =
+      projectRectangleWrap(content, prospective, bodies[0], text.paragraphs) !== prospective.source;
+    drawings.push({
+      ...drawing,
+      source,
+      hwp5CanonicalTopBottom,
+      hwp5Style: structuredClone(styles[0]),
+      fillPlan: paint.fill,
+    });
   }
   return {
     state: 'projected',
     content: { ...content, paragraphs: text.paragraphs, drawings, containers: [] },
   };
+}
+
+// Canonical HWP5 raw 3 uses the shared top/bottom reservation in this owner scope.
+function projectRectangleWrap(content, drawing, body, paragraphs) {
+  const { source, section, hostParagraph, anchorUnit, controlNode } = drawing;
+  if (
+    content.format !== 'hwp5' ||
+    source.text_wrap !== 3 ||
+    source.flow.text_flow !== 0 ||
+    body?.controlNode !== controlNode ||
+    !paragraphs.some(
+      (paragraph) =>
+        paragraph.section === section &&
+        paragraph.drawingText?.drawingNode === drawing.drawingNode &&
+        paragraph.drawingText?.listNode === body.listNode,
+    )
+  )
+    return source;
+  const topBottom = {
+    ...source,
+    text_wrap: 1,
+    flow: { ...source.flow, text_wrap: 1 },
+  };
+  if (!isFixedNoOverlapTextboxWrap(topBottom)) return source;
+  const flows = (content.currentParagraphFlows ?? []).filter(
+    (flow) => flow.section === section && flow.paragraph === hostParagraph,
+  );
+  const host = paragraphs.find(
+    (paragraph) => paragraph.section === section && paragraph.paragraph === hostParagraph,
+  );
+  return flows.length === 1 &&
+    flows[0].top_level === true &&
+    flows[0].generated === false &&
+    flows[0].host === 'body' &&
+    flows[0].parent_node === null &&
+    flows[0].list_node === null &&
+    host &&
+    !host.clipped &&
+    !host.tableCell &&
+    !host.drawingText &&
+    !host.drawingCaption &&
+    host.text?.[anchorUnit] === '\ufffc'
+    ? topBottom
+    : source;
 }

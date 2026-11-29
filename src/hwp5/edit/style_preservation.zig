@@ -60,6 +60,7 @@ pub const Command = union(enum) {
     edit_object_geometry: *const @import("../../model/object_geometry.zig").Request,
     edit_object_outer_margins: @import("object_outer_margins.zig").Request,
     edit_object_vertical_margins: @import("object_outer_margins.zig").Request,
+    edit_textbox_body_flow: @import("textbox_body_flow.zig").Request,
     set_cell_vertical_alignment: @import("cell_vertical_alignment_plan.zig").Request,
     set_cell_vertical_alignment_block: @import("cell_vertical_alignment_batch_plan.zig").Request,
     edit_page_restart: @import("page_restart_history.zig").Request,
@@ -1116,6 +1117,14 @@ pub const Session = opaque {
         const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
         return @import("object_outer_margins.zig").readObservedVertical(state.allocator, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector, ticket, read_only);
     }
+    pub fn textboxBodyFlow(self: *const Session, selector: @import("object_outer_margins.zig").Selector) !@import("textbox_body_flow.zig").Observation {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        if (selector.section >= state.document.sections.len) return error.InvalidSection;
+        const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
+        return @import("textbox_body_flow.zig").read(state.allocator, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector, try self.historyTicket(), read_only);
+    }
     /// Caller transfers bytes/optional intent ownership only after this succeeds.
     /// The source topology, record offsets and all unrelated live model intents stay fixed.
     fn publishFixedSection(self: *Session, index: usize, bytes: []u8, sizes: union(enum) { keep, replace: ?[]model.PictureCurrentSize }) !void {
@@ -1938,13 +1947,13 @@ pub const Session = opaque {
 
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
-        if (command != .resize_picture_anchored and command != .set_picture_crop) return;
+        if (command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2398,6 +2407,18 @@ pub const Session = opaque {
                 const prepared = try self.originalInfo();
                 defer if (prepared.owned) state.allocator.free(prepared.bytes);
                 try @import("bullet_apply.zig").applyReference(state.allocator, &state.document, prepared.bytes, state.source.header.version(), state.para_count, state.char_count, value.section, value.paragraph, value.value, max_stream);
+            },
+            .edit_textbox_body_flow => |request| {
+                const state = self.getState();
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                const ticket = try self.historyTicket();
+                if (!std.meta.eql(ticket, request.target.ticket)) return error.StaleMutationEpoch;
+                const index = request.target.selector.section;
+                if (index >= state.document.sections.len) return error.InvalidSection;
+                const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
+                const bytes = (try @import("textbox_body_flow.zig").write(state.allocator, state.decoded[index], state.source.header.version(), state.document.sections[index], request, ticket, read_only)) orelse return;
+                errdefer state.allocator.free(bytes);
+                try self.publishFixedSection(index, bytes, .keep);
             },
             .edit_object_outer_margins, .edit_object_vertical_margins => |request| {
                 const state = self.getState();

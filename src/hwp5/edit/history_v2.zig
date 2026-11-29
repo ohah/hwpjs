@@ -150,6 +150,12 @@ pub const History = struct {
             if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
             if (!std.meta.eql(command.resize_picture_anchored.target.ticket, try s.historyTicket())) return error.StaleMutationEpoch;
         };
+        for (commands) |command| if (command == .edit_textbox_body_flow) {
+            if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
+            if (!std.meta.eql(command.edit_textbox_body_flow.target.ticket, try s.historyTicket())) return error.StaleMutationEpoch;
+            const request = command.edit_textbox_body_flow;
+            if (!try @import("textbox_body_flow.zig").validate(try s.textboxBodyFlow(request.target.selector), request)) return false;
+        };
         for (commands) |command| if (command == .edit_object_outer_margins or command == .edit_object_vertical_margins) {
             if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
             const target = if (command == .edit_object_vertical_margins) command.edit_object_vertical_margins.target else command.edit_object_outer_margins.target;

@@ -92,8 +92,18 @@ import {
   type ObjectBodyFlowSelector,
   type ObjectBodyFlowRead,
 } from '../commands/object-body-flow.ts';
+import {
+  checkedHwp5TextboxBodyFlow,
+  checkedHwp5TextboxBodyFlowRequest,
+  type Hwp5TextboxBodyFlowWitness,
+} from '../../../../js/hwp5-textbox-body-flow.mjs';
+import type { ObjectBodyFlowOptions } from '../commands/object-body-flow-dto.ts';
 import type { NativeObjectBodyFlowObservation } from '../commands/object-body-flow-dto.ts';
-import { checkedObjectBodyFlowObservation } from '../../../../js/object-body-flow.mjs';
+import {
+  checkedObjectBodyFlowObservation,
+  checkedObjectBodyFlowOptions,
+  hwpxObjectBodyFlowOptions,
+} from '../../../../js/object-body-flow.mjs';
 import {
   SET_OBJECT_OUTER_MARGINS_COMMAND,
   captureObjectOuterMarginsPayload,
@@ -194,6 +204,7 @@ import {
   checkedObjectGeometrySelector,
   checkedObjectGeometryObservation,
   objectGeometryMessage,
+  ownObjectGeometryRecord,
 } from '../../../../js/object-geometry-edit.mjs';
 import {
   INSERT_EQUATION_COMMAND,
@@ -1662,7 +1673,10 @@ export function createEditor(options: CreateEditorOptions) {
   >();
   const objectBodyFlowTargets = new WeakMap<
     ObjectBodyFlowTarget,
-    { state: EditorState; runtime: EditorRuntime; native: NativeObjectBodyFlowObservation }
+    { state: EditorState; runtime: EditorRuntime } & (
+      | { format: 'hwpx'; native: NativeObjectBodyFlowObservation }
+      | { format: 'hwp5'; native: Hwp5TextboxBodyFlowWitness; options: ObjectBodyFlowOptions }
+    )
   >();
   const pictureReplacementTargets = new WeakMap<
     PictureReplacementTarget,
@@ -2027,12 +2041,39 @@ export function createEditor(options: CreateEditorOptions) {
           requireReady(pending.token, true);
           if (state !== owned.state || active !== owned.runtime)
             throw Error('StaleObjectBodyFlowTarget');
-          if (state.nativeHistoryRevision !== owned.native.geometry.historyRevision)
+          const revision =
+            owned.format === 'hwpx'
+              ? owned.native.geometry.historyRevision
+              : owned.native.historyRevision;
+          if (
+            state.nativeHistoryRevision !== revision ||
+            (state.content as { format?: string } | undefined)?.format !== owned.format
+          )
             throw Error('StaleObjectBodyFlowBinding');
           if (!hasRuntimeAdmission(active, 'object-body-flow-set'))
             throw Error('UnsupportedObjectBodyFlowRuntime');
         };
         guard();
+        if (owned.format === 'hwp5') {
+          if (
+            !owned.options.wraps.includes(payload.flow.textWrap) ||
+            !owned.options.sides.includes(payload.flow.textFlow)
+          )
+            throw Error('UnsupportedObjectBodyFlowOption');
+          return await mutate(
+            {
+              kind: 'object-body-flow-set',
+              request: checkedHwp5TextboxBodyFlowRequest({
+                schemaVersion: 1,
+                witness: owned.native,
+                flow: payload.flow,
+              }),
+            },
+            pending.token,
+            false,
+            guard,
+          );
+        }
         return await mutate(
           objectBodyFlowMessage(owned.native, payload.flow),
           pending.token,
@@ -4010,8 +4051,15 @@ export function createEditor(options: CreateEditorOptions) {
       const capabilities = snapshot.capabilities as Record<string, unknown> | undefined;
       if (content?.readOnly === true || capabilities?.readOnly === true)
         return { state: 'unavailable', reason: 'ReadOnlyDocument' };
-      if (!content || content.format !== 'hwpx' || content.limited || content.window)
+      if (
+        !content ||
+        (content.format !== 'hwpx' && content.format !== 'hwp5') ||
+        content.limited ||
+        content.window
+      )
         return { state: 'unavailable', reason: 'ObjectBodyFlowRequiresFullDocument' };
+      if (content.format === 'hwp5' && content.hwp5TextboxBodyFlowVersion !== 1)
+        return { state: 'unavailable', reason: 'ObjectBodyFlowUnavailable' };
       if (
         snapshot.nativeHistoryStats?.protocolVersion !== 2 ||
         !Number.isSafeInteger(snapshot.nativeHistoryRevision) ||
@@ -4028,6 +4076,44 @@ export function createEditor(options: CreateEditorOptions) {
         true,
       );
       guard();
+      if (content.format === 'hwp5') {
+        if (reply.hwp5BodyFlow === null)
+          return {
+            state: 'unavailable',
+            reason: typeof reply.reason === 'string' ? reply.reason : 'ObjectBodyFlowUnavailable',
+          };
+        const value = ownObjectGeometryRecord(reply.hwp5BodyFlow, ['witness', 'options']);
+        const native = checkedHwp5TextboxBodyFlow(value.witness);
+        if (
+          !native.editable ||
+          !native.flow ||
+          native.selector.section !== selected.section ||
+          native.selector.node !== selected.node ||
+          native.historyRevision !== snapshot.nativeHistoryRevision
+        )
+          throw Error('ObjectBodyFlowBindingMismatch');
+        const options = checkedObjectBodyFlowOptions(value.options, 'hwp5', native.flow);
+        guard();
+        const target = Object.freeze({}) as ObjectBodyFlowTarget;
+        objectBodyFlowTargets.set(target, {
+          state: snapshot,
+          runtime,
+          format: 'hwp5',
+          native,
+          options,
+        });
+        return Object.freeze({
+          state: 'available',
+          target,
+          observation: Object.freeze({
+            format: 'hwp5',
+            section: selected.section,
+            drawingNode: selected.node,
+            flow: native.flow,
+            options,
+          }),
+        });
+      }
       if (reply.bodyFlow === null)
         return {
           state: 'unavailable',
@@ -4043,7 +4129,7 @@ export function createEditor(options: CreateEditorOptions) {
         throw Error('ObjectBodyFlowBindingMismatch');
       guard();
       const target = Object.freeze({}) as ObjectBodyFlowTarget;
-      objectBodyFlowTargets.set(target, { state: snapshot, runtime, native });
+      objectBodyFlowTargets.set(target, { state: snapshot, runtime, format: 'hwpx', native });
       return Object.freeze({
         state: 'available',
         target,
@@ -4052,6 +4138,7 @@ export function createEditor(options: CreateEditorOptions) {
           section: native.geometry.selector.section,
           drawingNode: native.geometry.selector.node,
           flow: native.flow,
+          options: hwpxObjectBodyFlowOptions,
         }),
       });
     });

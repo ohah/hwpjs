@@ -9,6 +9,10 @@ export type ObjectBodyFlow = Readonly<{
   textWrap: 'SQUARE' | 'TOP_AND_BOTTOM' | 'BEHIND_TEXT' | 'IN_FRONT_OF_TEXT';
   textFlow: 'BOTH_SIDES' | 'LEFT_ONLY' | 'RIGHT_ONLY' | 'LARGEST_ONLY';
 }>;
+export type ObjectBodyFlowOptions = Readonly<{
+  wraps: readonly ObjectBodyFlow['textWrap'][];
+  sides: readonly ObjectBodyFlow['textFlow'][];
+}>;
 export type ObjectBodyFlowSelector = Readonly<{
   kind: 'drawing';
   section: number;
@@ -47,11 +51,14 @@ export type ObjectBodyFlowRead =
       state: 'available';
       target: ObjectBodyFlowTarget;
       observation: Readonly<{
-        format: 'hwpx';
         section: number;
         drawingNode: number;
         flow: ObjectBodyFlow;
-      }>;
+      }> &
+        (
+          | Readonly<{ format: 'hwpx'; options?: ObjectBodyFlowOptions }>
+          | Readonly<{ format: 'hwp5'; options: ObjectBodyFlowOptions }>
+        );
     }>;
 export type SetObjectBodyFlowPayload = Readonly<{
   target: ObjectBodyFlowTarget;

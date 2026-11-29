@@ -2568,6 +2568,43 @@ export fn hwp5_edit_set_vertical_outer_margins(ptr: [*]const u8, len: usize) u32
     return if (before == h.revision()) 2 else 1;
 }
 
+// Optional fixed direct textbox body flow. Source raw1 remains read-only.
+export fn hwp5_edit_textbox_body_flow_version() u32 {
+    const h = if (history) |*v| v else return 0;
+    return if (h.owned != null and !h.stats().poisoned) @import("hwp5_textbox_body_flow_wire.zig").version else 0;
+}
+export fn hwp5_edit_textbox_body_flow(section: u32, node: u32) u32 {
+    hwp5_edit_output_free();
+    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const observation = s.textboxBodyFlow(.{ .section = section, .node = node, .kind = .textbox }) catch |err| return fail(err);
+    const wire = @import("hwp5_textbox_body_flow_wire.zig");
+    const value = wire.Observation.from(observation, view_epoch.current() catch |err| return fail(err), h.revision());
+    output = @import("../json/bounded_stringify.zig").encode(a, value, wire.max_bytes) catch |err| return fail(err);
+    return 1;
+}
+export fn hwp5_edit_set_textbox_body_flow(ptr: [*]const u8, len: usize) u32 {
+    defer hwp5_edit_output_free();
+    const h = chartLiteralEditHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    const s = session() catch |err| return fail(err);
+    const wire = @import("hwp5_textbox_body_flow_wire.zig");
+    if (len == 0 or len > wire.max_bytes) return fail(error.LimitExceeded);
+    var parsed = wire.parse(a, ptr[0..len]) catch |err| return fail(err);
+    defer parsed.deinit();
+    const request = parsed.value.validate(s.historyTicket() catch |err| return fail(err), view_epoch.current() catch |err| return fail(err), h.revision()) catch |err| return fail(err);
+    const observed = s.textboxBodyFlow(request.target.selector) catch |err| return fail(err);
+    if (observed.flags != parsed.value.witness.flags) return fail(error.StaleTextboxBodyFlow);
+    const before = h.revision();
+    apply(.{ .edit_textbox_body_flow = request }) catch |err| {
+        _ = fail(err);
+        return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    return if (before == h.revision()) 2 else 1;
+}
+
 // Optional original physical-cell alignment. This lease never accepts a caller witness.
 const original_cell_wire = @import("original_cell_vertical_alignment_wire.zig");
 var original_cell_lease_serial: u64 = 0;

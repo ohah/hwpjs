@@ -45,7 +45,7 @@ pub const Observation = struct {
 };
 pub const Request = struct { target: Target, expected: [4]i16, margins: [4]i16 };
 
-const Policy = enum { square_v1, observed_vertical_v1 };
+const Policy = enum { square_v1, observed_vertical_v1, textbox_body_flow_v1 };
 /// Legacy Square-v1 admission stays independent of the new negotiated policy.
 pub fn read(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool) !Observation {
     return readPolicy(a, raw, version, current, selector, ticket, read_only, .square_v1);
@@ -53,6 +53,11 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: Version, current: mo
 /// Observed compact raw1 whole-line exclusion. This is not official Tight support.
 pub fn readObservedVertical(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool) !Observation {
     return readPolicy(a, raw, version, current, selector, ticket, read_only, .observed_vertical_v1);
+}
+/// Shares direct textbox, bound anchor, field, transform and lock admission.
+pub fn readForTextboxBodyFlow(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool) !Observation {
+    if (selector.kind != .textbox) return error.InvalidTextboxBodyFlowTarget;
+    return readPolicy(a, raw, version, current, selector, ticket, read_only, .textbox_body_flow_v1);
 }
 fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool, policy: Policy) !Observation {
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
@@ -115,7 +120,11 @@ fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: 
     // This is the CURRENT compact renderer policy, not an encoding detector and
     // not the Table70 name above. Square-v1 admits raw0; the separate observed vertical policy admits raw1.
     const renderer_flags_supported = properties.flags & 0xc0000002 == 0 and ((properties.flags >> 3) & 3) <= 2 and ((properties.flags >> 5) & 7) <= 4 and ((properties.flags >> 10) & 7) <= 4 and ordinal <= 3;
-    const supported_wrap = renderer_flags_supported and !inline_object and ordinal == @as(u3, if (policy == .square_v1) 0 else 1);
+    const supported_wrap = renderer_flags_supported and !inline_object and switch (policy) {
+        .square_v1 => ordinal == 0,
+        .observed_vertical_v1 => ordinal == 1,
+        .textbox_body_flow_v1 => ordinal == 0 or ordinal == 3,
+    };
     const spans = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, current);
     defer a.free(spans);
     const end = try std.math.add(u32, anchor.current_unit, 8);
@@ -127,7 +136,11 @@ fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: 
     }
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
-    const reason: ?[]const u8 = if (read_only or protected) "OuterMarginsReadOnly" else if (!simple) "UnsupportedOuterMarginTransform" else if (!common.hasAbsoluteDimensions(properties.flags)) "UnsupportedOuterMarginRelativeSize" else if (!renderer_flags_supported) "UnsupportedOuterMarginRendererFlags" else if (inline_object) "OuterMarginsInlineEffectUnverified" else if (ordinal == 1 and policy == .square_v1) "OuterMarginsTopBottomFollowUpRequired" else if (!supported_wrap) (if (policy == .square_v1) "OuterMarginsNoCurrentExclusionEffect" else "VerticalMarginsRequiresObservedRaw1") else if (caption or properties.hasCaption()) "UnsupportedOuterMarginCaptionFlow" else null;
+    const reason: ?[]const u8 = if (read_only or protected) "OuterMarginsReadOnly" else if (!simple) "UnsupportedOuterMarginTransform" else if (!common.hasAbsoluteDimensions(properties.flags)) "UnsupportedOuterMarginRelativeSize" else if (!renderer_flags_supported) "UnsupportedOuterMarginRendererFlags" else if (inline_object) "OuterMarginsInlineEffectUnverified" else if (ordinal == 1 and policy == .square_v1) "OuterMarginsTopBottomFollowUpRequired" else if (!supported_wrap) (switch (policy) {
+        .square_v1 => "OuterMarginsNoCurrentExclusionEffect",
+        .observed_vertical_v1 => "VerticalMarginsRequiresObservedRaw1",
+        .textbox_body_flow_v1 => "UnsupportedTextboxBodyFlowMode",
+    }) else if (caption or properties.hasCaption()) "UnsupportedOuterMarginCaptionFlow" else null;
     return .{ .target = .{ .selector = selector, .control_node = @intCast(source.control_node), .component_node = @intCast(selected_component), .paragraph_node = @intCast(source.paragraph_node), .paragraph = @intCast(anchor.paragraph), .anchor_unit = anchor.current_unit, .instance_id = properties.instance_id, .source_sha256 = digest, .ticket = ticket }, .margins = properties.margins, .flags = properties.flags, .wrap_ordinal = ordinal, .table70_name = table70Name(ordinal), .current_renderer_margin_policy = if (!renderer_flags_supported) .unsupported else if (inline_object) .inline_unverified else switch (ordinal) {
         0 => .square_exclusion,
         1 => .compact_vertical_exclusion,

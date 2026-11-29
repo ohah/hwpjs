@@ -16,6 +16,7 @@ type Options = {
   noOp?: boolean;
   reply?: Partial<RuntimeReply>;
   wrongNode?: boolean;
+  hwp5V1?: boolean;
   admitted?: () => boolean;
 };
 // Private synthetic adapter only: this does not qualify an artifact or execute a Native engine.
@@ -25,6 +26,7 @@ async function setup(o: Options = {}) {
   const calls: { kind: string; [key: string]: unknown }[] = [];
   const content = () => ({
     format: o.format ?? 'hwpx',
+    hwp5TextboxBodyFlowVersion: o.hwp5V1 ? 1 : undefined,
     readOnly: !!o.readOnly,
     limited: !!o.limited,
     totalParagraphs: 1,
@@ -83,6 +85,36 @@ async function setup(o: Options = {}) {
         },
         meta: { context, application: 'unapplied', changed: false },
       };
+      if (message.kind === 'object-body-flow-query' && o.hwp5V1) {
+        const words = { lo: 1, hi: 0 };
+        return {
+          ...base,
+          hwp5BodyFlow: {
+            witness: {
+              schemaVersion: 1,
+              format: 'hwp5',
+              selector: { section: 0, kind: 'textbox', node: 17 },
+              owner: {
+                control_node: 16,
+                component_node: 17,
+                paragraph_node: 4,
+                paragraph: 0,
+                anchor_unit: 0,
+                instance_id: 1,
+                source_sha256: Array(32).fill(1),
+              },
+              ticket: { document: words, generation: words, owner: words, epoch: words },
+              viewEpoch: words,
+              historyRevision: revision,
+              flags: 0,
+              flow,
+              editable: true,
+              reason: null,
+            },
+            options: { wraps: ['SQUARE'], sides: ['BOTH_SIDES', 'LEFT_ONLY'] },
+          },
+        };
+      }
       if (message.kind === 'object-body-flow-query')
         return {
           ...base,
@@ -129,7 +161,17 @@ async function setup(o: Options = {}) {
 async function target(editor: ReturnType<typeof createEditor>) {
   const r = await editor.getObjectBodyFlow(selector);
   if (r.state !== 'available') throw Error(r.reason);
-  assert.deepEqual(Object.keys(r.observation).sort(), ['drawingNode', 'flow', 'format', 'section']);
+  assert.deepEqual(Object.keys(r.observation).sort(), [
+    'drawingNode',
+    'flow',
+    'format',
+    'options',
+    'section',
+  ]);
+  assert.deepEqual(r.observation.options, {
+    wraps: ['SQUARE', 'TOP_AND_BOTTOM', 'BEHIND_TEXT', 'IN_FRONT_OF_TEXT'],
+    sides: ['BOTH_SIDES', 'LEFT_ONLY', 'RIGHT_ONLY', 'LARGEST_ONLY'],
+  });
   return r.target;
 }
 test('body flow current target sends one transaction and owns caller values without a geometry patch', async () => {
@@ -324,6 +366,43 @@ test('body flow experimental wire cannot bypass typed owner admission', async ()
           ),
         /UseTyped/,
       );
+  } finally {
+    await h.editor.dispose();
+  }
+});
+
+test('HWP5 Core issues only a current witnessed target with the runtime option set', async () => {
+  const h = await setup({ format: 'hwp5', hwp5V1: true });
+  try {
+    const captured = await h.editor.getObjectBodyFlow(selector);
+    if (captured.state !== 'available') throw Error(captured.reason);
+    assert.equal(captured.observation.format, 'hwp5');
+    const refuse = await h.editor.dispatchCommand(SET_OBJECT_BODY_FLOW_COMMAND, {
+      target: captured.target,
+      flow: { textWrap: 'TOP_AND_BOTTOM', textFlow: 'BOTH_SIDES' },
+    });
+    assert.equal(refuse.status, 'rejected-unapplied');
+    assert.equal(h.writes().length, 0);
+    const change = { textWrap: 'SQUARE', textFlow: 'LEFT_ONLY' } as const;
+    const result = await h.editor.dispatchCommand(SET_OBJECT_BODY_FLOW_COMMAND, {
+      target: captured.target,
+      flow: change,
+    });
+    assert.equal(result.status, 'committed-with-snapshot');
+    assert.equal(h.writes().length, 1);
+    const sent = h.writes()[0].request as {
+      witness: { format: string; flags: number };
+      flow: typeof change;
+    };
+    assert.equal(sent.witness.format, 'hwp5');
+    assert.equal(sent.witness.flags, 0);
+    assert.deepEqual(sent.flow, change);
+    const stale = await h.editor.dispatchCommand(SET_OBJECT_BODY_FLOW_COMMAND, {
+      target: captured.target,
+      flow: change,
+    });
+    assert.equal(stale.status, 'rejected-unapplied');
+    assert.equal(h.writes().length, 1);
   } finally {
     await h.editor.dispose();
   }

@@ -19,10 +19,10 @@ pub const Ticket = struct {
     generation: Words,
     owner: Words,
     epoch: Words,
-    fn from(v: epoch.Ticket) Ticket {
+    pub fn from(v: epoch.Ticket) Ticket {
         return .{ .document = Words.from(v.binding.document), .generation = Words.from(v.binding.generation), .owner = Words.from(v.binding.owner), .epoch = Words.from(v.epoch) };
     }
-    fn value(v: Ticket) epoch.Ticket {
+    pub fn value(v: Ticket) epoch.Ticket {
         return .{ .binding = .{ .document = v.document.value(), .generation = v.generation.value(), .owner = v.owner.value() }, .epoch = v.epoch.value() };
     }
 };
