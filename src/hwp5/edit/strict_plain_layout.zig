@@ -210,10 +210,17 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const page_break_before = @import("../docinfo/para_shape.zig").ParaShape.page_break_before_mask;
     const latin_break = (p.attributes >> 5) & 3;
     if (latin_break == 1 or latin_break == 3 or (p.attributes & ~(@as(u32, (7 << 5) | 3) | page_break_before)) != 4 or (p.attributes2 orelse 0) != 0 or p.left != 0 or p.right != 0 or p.indent != 0 or p.before != 0 or p.after != 0 or p.head_id != 0 or p.tab_def_id != 0 or p.border_fill_id != 0 or (p.level orelse 0) != 0 or !std.mem.allEqual(i16, &p.border_spacing, 0) or p.extra.len != 0) return error.UnsupportedStrictParagraphStyle;
-    const spacing_kind = if (p.modern_spacing) |modern| modern.attributes else p.attributes & 3;
-    const spacing_value = if (p.modern_spacing) |modern| modern.value else p.legacy_spacing;
-    if (spacing_kind > 3 or (p.modern_spacing == null and spacing_kind == 3)) return error.UnsupportedStrictParagraphStyle;
-    if (spacing_kind == 0 and (spacing_value < 100 or spacing_value > 1000 or p.attributes & 3 != 0)) return error.UnsupportedStrictParagraphStyle;
+    const modern_kind = if (p.modern_spacing) |modern| modern.attributes else 0;
+    if (modern_kind > 3) return error.UnsupportedStrictParagraphStyle;
+    const spacing = @import("paragraph_spacing_values.zig").effective(.{
+        .modern_spacing = p.modern_spacing,
+        .legacy_spacing_kind = @as(u2, @truncate(p.attributes)),
+        .legacy_spacing = p.legacy_spacing,
+    });
+    const spacing_kind = spacing.kind;
+    const spacing_value = spacing.value;
+    if (modern_kind == 0 and spacing_kind == 3) return error.UnsupportedStrictParagraphStyle;
+    if (spacing_kind == 0 and (spacing_value < 100 or spacing_value > 1000)) return error.UnsupportedStrictParagraphStyle;
     if (spacing_kind != 0 and (spacing_value < 0 or @mod(spacing_value, 2) != 0)) return error.UnsupportedStrictParagraphStyle;
     if (c.size <= 0 or c.size > 72000 or c.attributes & ~@as(u32, 3) != 0 or (c.border_fill_id orelse 0) != 0 or c.extra.len != 0 or c.unresolved_tail != null) return error.UnsupportedStrictCharacterStyle;
     for (0..7) |i| if (c.ratios[i] != 100 or c.relative_sizes[i] != 100 or c.spacing[i] != 0 or c.offsets[i] != 0) return error.UnsupportedStrictCharacterStyle;

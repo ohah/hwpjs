@@ -708,3 +708,47 @@ test "strict save integration uses absolute paragraph spacing across save and re
         try std.testing.expectEqual(spec.value, reopened_shapes[id].modern_spacing.?.value);
     }
 }
+
+test "strict save integration percent spacing follows the legacy pair when modern kind is zero" {
+    const bytes = try input();
+    defer a.free(bytes);
+    var source = try @import("../text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    const info = try source.decodeDocInfo(a, 4_000_000);
+    defer a.free(info);
+    var it = @import("../record.zig").Iterator.init(info, .{});
+    var revised: bool = false;
+    while (try it.next()) |record| {
+        if (record.tag != 25) continue;
+        const at = @intFromPtr(record.payload.ptr) - @intFromPtr(info.ptr);
+        try std.testing.expect(record.payload.len >= 54);
+        std.mem.writeInt(i32, info[at + 24 ..][0..4], 140, .little);
+        std.mem.writeInt(i32, info[at + 50 ..][0..4], 220, .little);
+        revised = true;
+        break;
+    }
+    try std.testing.expect(revised);
+    const alternate = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/DocInfo", info, .{});
+    defer a.free(alternate);
+    const s = try edit.Session.open(a, alternate);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    try std.testing.expect(try h.apply(s, text()));
+    var snapshot = try h.prepareStrictLayout(s, a);
+    defer snapshot.deinit();
+    try std.testing.expectEqual(@as(i32, 140), snapshot.wire.paragraphs[0].spacing_percent);
+    const lines = try measurements(&snapshot);
+    defer a.free(lines);
+    try std.testing.expectEqual(@as(i32, 440), lines[0].segment.spacing);
+    const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines });
+    defer a.free(saved.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    const shapes = try reopened.paragraphShapes(a);
+    defer a.free(shapes);
+    const id = try reopened.paragraphShapeId(0, 0);
+    try std.testing.expectEqual(@as(i32, 140), shapes[id].legacy_spacing);
+    try std.testing.expectEqual(@as(i32, 220), shapes[id].modern_spacing.?.value);
+}
