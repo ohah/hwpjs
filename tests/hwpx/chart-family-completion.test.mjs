@@ -782,9 +782,11 @@ test('filled radar paints thirteen vertices at equal horizontal and vertical sca
     paintChartFamily(canvas.ctx, geometry, { width: 600, height: 200 }, 10, 20, () => '#000'),
     true,
   );
+  const fill = canvas.calls.findIndex(([name]) => name === 'fill');
+  const path = canvas.calls.slice(0, fill).findLastIndex(([name]) => name === 'beginPath');
   const vertices = canvas.calls
-    .filter(([name]) => name === 'moveTo' || name === 'lineTo')
-    .slice(0, 13);
+    .slice(path, fill)
+    .filter(([name]) => name === 'moveTo' || name === 'lineTo');
   assert.equal(vertices.length, 13);
   for (const [index, point] of geometry.polygons[0].points.entries()) {
     assert.deepEqual(vertices[index].slice(1), [210 + 200 * point.x, 20 + 200 * point.y]);

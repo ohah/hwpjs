@@ -116,6 +116,8 @@ SDK의 차트 wire 값은 검증된 유한 숫자 문자열이며 Core의 number
 | 주가형            | `stockChart`                                           | `stock_layout: 'highLowClose' 또는 'openHighLowClose'`, 정확한 HLC/OHLC 순서의 `stock_role` |
 | 2D·3D 표면        | `surfaceChart`, `surface3DChart`                       | `wireframe: boolean`, 최소 2계열 × 2범주의 직사각형 행렬                                    |
 
+HWPX 방사형 차트 미리보기의 축·눈금·범주명은 [공유 Canvas 방사형 계약](hwp5-chart-current-create.md#방사형-차트)을 따른다.
+
 `grouping`은 `standard`, `stacked`, `percentStacked`이며 막대형만 `clustered`도 허용한다. `scatter_style`은 `none`, `line`, `lineMarker`, `marker`, `smooth`, `smoothMarker` 중 하나다. 주가형은 low≤open/close≤high 관계를 검사한다. 종류에 불필요한 필드나 자동 생성한 X·버블 크기·주가 역할은 허용하지 않는다.
 
 Core의 `values`·`x_values`·`bubble_sizes`는 number 배열이고 소스 facade wire는 검증된 십진 문자열 배열이다. 명시적 차트 종류를 선택한 UI는 빈 문자열·16진수·공백을 숫자로 바꾸지 않으며 number 변환으로 십진값이 달라지면 거부한다. chart를 생략한 기존 기본 입력 경로는 종전 number 변환을 유지하므로 이 정밀도 검사와 구분한다. 명시 종류의 전체 점 예산은 보조 캐시도 포함하므로 기존 기본 막대형과 허용 최대값이 항상 같지는 않다.

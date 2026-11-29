@@ -15,9 +15,11 @@ export function chartPreviewTicks(source, percent = false) {
     return null;
   return source.map((tick) => {
     const number = percent ? tick.value * 100 : tick.value;
-    const text = Number.isFinite(number)
-      ? Number(number.toPrecision(4)).toString() + (percent ? '%' : '')
-      : tick.value.toExponential(3) + '×100%';
+    if (!Number.isFinite(number))
+      return { fraction: tick.fraction, text: tick.value.toExponential(3) + '×100%' };
+    const precision = number.toPrecision(4);
+    const rounded = Number(precision);
+    const text = (Number.isFinite(rounded) ? String(rounded) : precision) + (percent ? '%' : '');
     return { fraction: tick.fraction, text };
   });
 }

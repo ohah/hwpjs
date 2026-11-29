@@ -32362,6 +32362,74 @@ var init_chart_doughnut_primitives = __esmMin((() => {
 	init_chart_family_settings();
 	init_chart_family_geometry();
 }));
+// ../../web/preview/chart-preview-ticks.mjs
+function chartPreviewTicks(source, percent = false) {
+	if (!Array.isArray(source) || source.length < 2 || source.length > 5 || source.some((tick) => !tick || !Number.isFinite(tick.value) || !Number.isFinite(tick.fraction) || tick.fraction < 0 || tick.fraction > 1)) return null;
+	return source.map((tick) => {
+		const number = percent ? tick.value * 100 : tick.value;
+		if (!Number.isFinite(number)) return {
+			fraction: tick.fraction,
+			text: tick.value.toExponential(3) + "×100%"
+		};
+		const precision = number.toPrecision(4);
+		const rounded = Number(precision);
+		const text = (Number.isFinite(rounded) ? String(rounded) : precision) + (percent ? "%" : "");
+		return {
+			fraction: tick.fraction,
+			text
+		};
+	});
+}
+var init_chart_preview_ticks = __esmMin((() => {}));
+// ../../web/preview/chart-preview-legend-layout.mjs
+function shortChartLabel(value) {
+	let result = "", length = 0;
+	for (const character of value) {
+		if (length++ === 128) return result + "…";
+		result += character;
+	}
+	return result;
+}
+/** Shared preview budgets; source legend placement and typography remain separate. */
+function chartPreviewLegendLayout(rows, available, left, measure) {
+	if (![available, left].every(Number.isFinite) || available <= 0) return {
+		state: "unavailable",
+		reason: "ChartPreviewTextSpaceUnavailable"
+	};
+	const legend = [];
+	let cursor = 0, line = 0, shortened = 0;
+	for (const row of rows.slice(0, 64)) {
+		if (row.text === null) continue;
+		const text = shortChartLabel(row.text), measured = measure(text);
+		if (typeof measured !== "number" || !Number.isFinite(measured) || measured < 0) return {
+			state: "unavailable",
+			reason: "ChartPreviewTextSpaceUnavailable"
+		};
+		const size = Math.min(available, measured + 26);
+		if (cursor > 0 && cursor + size > available) {
+			line++;
+			cursor = 0;
+		}
+		if (line >= 3) break;
+		if (text !== row.text) shortened++;
+		legend.push({
+			...row,
+			text,
+			x: left + cursor,
+			line,
+			maxWidth: Math.max(0, size - 20)
+		});
+		cursor += size;
+	}
+	return {
+		state: "ready",
+		legend,
+		height: legend.length ? (line + 1) * 18 : 0,
+		omitted: rows.filter((row) => row.text !== null).length - legend.length,
+		shortened
+	};
+}
+var init_chart_preview_legend_layout = __esmMin((() => {}));
 // ../../web/preview/chart-radar-primitives.mjs
 function chartRadarPrimitives(display, node) {
 	if (display.plots.find((p) => p.node === node)?.kind !== "radarChart") return unavailable$10("UnsupportedRadarPlotKind");
@@ -32386,7 +32454,24 @@ function chartRadarPrimitives(display, node) {
 	if (fill.state !== "ready") return fill;
 	const scale = createChartValueScale(fill.series.flatMap((s) => s.points.filter((p) => p.value).map((p) => p.value.number?.kind === "finite" ? p.value.number.value : NaN)), data.valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
+	const directions = data.categories.map(({ text }, i) => {
+		const angle = (data.categoryReversed ? -1 : 1) * i * 2 * Math.PI / data.indices.length - Math.PI / 2;
+		return {
+			x: Math.cos(angle),
+			y: Math.sin(angle),
+			text: text === null ? null : shortChartLabel(text)
+		};
+	});
+	const ticks = data.axesHidden.value ? [] : chartPreviewTicks(scale.ticks());
+	if (!ticks) return unavailable$10("InvalidChartPreviewTicks");
 	const g = familyGeometry("radarChart"), rows = [];
+	g.radial_axes = {
+		directions,
+		ticks,
+		category_visible: !data.axesHidden.category,
+		tick_marks_visible: data.valueAxis.major_tick_mark?.value !== "none",
+		radius: .42
+	};
 	for (const series of fill.series) {
 		const byIndex = new Map(series.points.map((p) => [p.index, p]));
 		const points = data.indices.map((index, i) => {
@@ -32397,14 +32482,14 @@ function chartRadarPrimitives(display, node) {
 				x: NaN,
 				y: NaN
 			};
-			const angle = (data.categoryReversed ? -1 : 1) * i * 2 * Math.PI / data.indices.length - Math.PI / 2;
-			const radius = .42 * Math.max(0, Math.min(1, r));
+			const direction = directions[i];
+			const radius = g.radial_axes.radius * Math.max(0, Math.min(1, r));
 			return {
 				index,
 				ordinal: p.value.ordinal,
 				value: p.value.number.value,
-				x: .5 + radius * Math.cos(angle),
-				y: .5 + radius * Math.sin(angle)
+				x: .5 + radius * direction.x,
+				y: .5 + radius * direction.y
 			};
 		});
 		if (points.some((p) => p && ![p.x, p.y].every(Number.isFinite))) return unavailable$10("InvalidChartCoordinate");
@@ -32451,7 +32536,8 @@ function chartRadarPrimitives(display, node) {
 			...blanks.warnings,
 			"PreviewRadarRadialScale",
 			"PreviewRadarRadialClipping",
-			"SourceRadarAxesAndLabelsNotApplied",
+			"PreviewRadarAxisAndLabelLayout",
+			...data.categories.some(({ ambiguous }) => ambiguous) ? ["AmbiguousCategoryLabels"] : [],
 			...style.radar_style === "marker" || data.indices.length === 1 ? ["PreviewRadarMarkerDots"] : []
 		]
 	};
@@ -32459,6 +32545,8 @@ function chartRadarPrimitives(display, node) {
 var init_chart_radar_primitives = __esmMin((() => {
 	init_chart_cartesian_data();
 	init_chart_blank_policy();
+	init_chart_preview_ticks();
+	init_chart_preview_legend_layout();
 	init_chart_value_scale();
 	init_chart_family_settings();
 	init_chart_family_geometry();
@@ -33912,6 +34000,73 @@ var init_chart_preview_primitives = __esmMin((() => {
 	]);
 	Object.freeze([...projectors.keys()]);
 }));
+// ../../web/preview/chart-radar-axes-paint.mjs
+function validRadarAxes(axes) {
+	return !!axes && typeof axes.category_visible === "boolean" && typeof axes.tick_marks_visible === "boolean" && Number.isFinite(axes.radius) && axes.radius > 0 && axes.radius <= .5 && Array.isArray(axes.directions) && axes.directions.length > 0 && axes.directions.length <= 16384 && axes.directions.every((direction) => direction && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x, direction.y) - 1) < 1e-9 && (direction.text === null || typeof direction.text === "string" && direction.text.length <= 258 && direction.text.isWellFormed())) && Array.isArray(axes.ticks) && axes.ticks.length <= 5 && axes.ticks.every((tick) => tick && Number.isFinite(tick.fraction) && tick.fraction >= 0 && tick.fraction <= 1 && typeof tick.text === "string" && tick.text.length <= 32);
+}
+function paintRadarGrid(ctx, axes, { cx, cy, radius }) {
+	ctx.lineWidth = 1;
+	ctx.strokeStyle = "#dbe4eb";
+	for (const { fraction } of axes.ticks) {
+		if (fraction === 0) continue;
+		const r = radius * fraction;
+		ctx.beginPath();
+		if (axes.directions.length < 3) ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+		else {
+			for (const [i, { x, y }] of axes.directions.entries()) if (i === 0) ctx.moveTo(cx + x * r, cy + y * r);
+			else ctx.lineTo(cx + x * r, cy + y * r);
+			ctx.closePath();
+		}
+		ctx.stroke();
+	}
+	if (axes.category_visible || axes.ticks.length) {
+		ctx.strokeStyle = "#94a3b8";
+		ctx.beginPath();
+		const spokes = axes.category_visible ? axes.directions : axes.directions.slice(0, 1);
+		for (const { x, y } of spokes) {
+			ctx.moveTo(cx, cy);
+			ctx.lineTo(cx + x * radius, cy + y * radius);
+		}
+		ctx.stroke();
+	}
+}
+function paintRadarLabels(ctx, axes, { cx, cy, radius }, plot) {
+	ctx.font = "11px sans-serif";
+	ctx.fillStyle = "#334155";
+	ctx.textBaseline = "middle";
+	ctx.textAlign = "left";
+	ctx.strokeStyle = "#64748b";
+	ctx.lineWidth = 1;
+	let lastTickY = -Infinity;
+	for (const { fraction, text } of [...axes.ticks].sort((a, b) => b.fraction - a.fraction)) {
+		const y = cy - radius * fraction;
+		if (axes.tick_marks_visible) {
+			ctx.beginPath();
+			ctx.moveTo(cx - 3, y);
+			ctx.lineTo(cx + 3, y);
+			ctx.stroke();
+		}
+		if (y - lastTickY < 11) continue;
+		ctx.fillText(text, cx + 5, y, Math.max(1, plot.x + plot.width - cx - 5));
+		lastTickY = y;
+	}
+	if (!axes.category_visible) return;
+	const maximumLabels = Math.max(1, Math.min(200, Math.floor(2 * Math.PI * radius / 18)));
+	const step = Math.ceil(axes.directions.length / maximumLabels);
+	for (let i = 0; i < axes.directions.length; i += step) {
+		const { x, y, text } = axes.directions[i];
+		if (!text) continue;
+		const px = cx + x * (radius + 6);
+		const py = cy + y * (radius + 8);
+		const left = px - plot.x, right = plot.x + plot.width - px;
+		ctx.textAlign = x < -.35 ? "right" : x > .35 ? "left" : "center";
+		const available = ctx.textAlign === "right" ? left : ctx.textAlign === "left" ? right : 2 * Math.min(left, right);
+		if (available > 0) ctx.fillText(text, px, py, Math.min(available, plot.width * .35));
+	}
+}
+var init_chart_radar_axes_paint = __esmMin((() => {
+	init_chart_family_geometry();
+}));
 // ../../web/preview/chart-family-paint.mjs
 function validFamilyPolygons(g) {
 	let radarVerticesRemaining = chartFamilyCellBudget;
@@ -33926,7 +34081,7 @@ function validFamilyPolygons(g) {
 	});
 }
 function validChartFamily(g) {
-	return !!g && kinds$2.has(g.kind) && (g.disclosure === void 0 || typeof g.disclosure === "string" && g.disclosure.length <= 120) && [
+	return !!g && kinds$2.has(g.kind) && (g.radial_axes === void 0 || g.kind === "radarChart" && validRadarAxes(g.radial_axes)) && (g.disclosure === void 0 || typeof g.disclosure === "string" && g.disclosure.length <= 120) && [
 		"polygons",
 		"strokes",
 		"circles",
@@ -33946,19 +34101,27 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 		x,
 		y
 	].every(Number.isFinite) || plot.width <= 0 || plot.height <= 0) return false;
-	const scale = Math.min(plot.width, plot.height);
 	const radar = g.kind === "radarChart";
+	const axes = g.radial_axes;
+	const minimumDimension = Math.min(plot.width, plot.height);
+	const scale = axes?.category_visible && axes.directions.some(({ text }) => text) ? minimumDimension - Math.min(28, minimumDimension * .32) : minimumDimension;
 	const width = radar ? scale : plot.width;
 	const height = radar ? scale : plot.height;
 	const left = x + (plot.width - width) / 2;
 	const top = y + (plot.height - height) / 2;
 	const px = (p) => left + p.x * width;
 	const py = (p) => top + p.y * height;
+	const radial = axes && {
+		cx: left + width / 2,
+		cy: top + height / 2,
+		radius: axes.radius * scale
+	};
 	ctx.save();
 	try {
 		ctx.beginPath();
 		ctx.rect(x, y, plot.width, plot.height);
 		ctx.clip();
+		if (radial) paintRadarGrid(ctx, axes, radial);
 		ctx.lineWidth = 1.5;
 		for (const polygon of g.polygons) {
 			ctx.fillStyle = polygon.color_index === void 0 ? color(polygon.series_node) : indexColor(polygon.color_index);
@@ -34001,6 +34164,11 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 			ctx.closePath();
 			ctx.fill();
 		}
+		if (radial) paintRadarLabels(ctx, axes, radial, {
+			...plot,
+			x,
+			y
+		});
 		if (g.disclosure) {
 			ctx.fillStyle = "#334155";
 			ctx.font = "11px sans-serif";
@@ -34015,6 +34183,7 @@ function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
 }
 var kinds$2, colorIndex, unitPoint;
 var init_chart_family_paint = __esmMin((() => {
+	init_chart_radar_axes_paint();
 	init_chart_surface_contours();
 	init_chart_family_geometry();
 	kinds$2 = /* @__PURE__ */ new Set([
@@ -34124,68 +34293,6 @@ var init_chart_major_ticks = __esmMin((() => {
 		"out"
 	]);
 }));
-// ../../web/preview/chart-preview-ticks.mjs
-function chartPreviewTicks(source, percent = false) {
-	if (!Array.isArray(source) || source.length < 2 || source.length > 5 || source.some((tick) => !tick || !Number.isFinite(tick.value) || !Number.isFinite(tick.fraction) || tick.fraction < 0 || tick.fraction > 1)) return null;
-	return source.map((tick) => {
-		const number = percent ? tick.value * 100 : tick.value;
-		const text = Number.isFinite(number) ? Number(number.toPrecision(4)).toString() + (percent ? "%" : "") : tick.value.toExponential(3) + "×100%";
-		return {
-			fraction: tick.fraction,
-			text
-		};
-	});
-}
-var init_chart_preview_ticks = __esmMin((() => {}));
-// ../../web/preview/chart-preview-legend-layout.mjs
-function shortChartLabel(value) {
-	let result = "", length = 0;
-	for (const character of value) {
-		if (length++ === 128) return result + "…";
-		result += character;
-	}
-	return result;
-}
-/** Shared preview budgets; source legend placement and typography remain separate. */
-function chartPreviewLegendLayout(rows, available, left, measure) {
-	if (![available, left].every(Number.isFinite) || available <= 0) return {
-		state: "unavailable",
-		reason: "ChartPreviewTextSpaceUnavailable"
-	};
-	const legend = [];
-	let cursor = 0, line = 0, shortened = 0;
-	for (const row of rows.slice(0, 64)) {
-		if (row.text === null) continue;
-		const text = shortChartLabel(row.text), measured = measure(text);
-		if (typeof measured !== "number" || !Number.isFinite(measured) || measured < 0) return {
-			state: "unavailable",
-			reason: "ChartPreviewTextSpaceUnavailable"
-		};
-		const size = Math.min(available, measured + 26);
-		if (cursor > 0 && cursor + size > available) {
-			line++;
-			cursor = 0;
-		}
-		if (line >= 3) break;
-		if (text !== row.text) shortened++;
-		legend.push({
-			...row,
-			text,
-			x: left + cursor,
-			line,
-			maxWidth: Math.max(0, size - 20)
-		});
-		cursor += size;
-	}
-	return {
-		state: "ready",
-		legend,
-		height: legend.length ? (line + 1) * 18 : 0,
-		omitted: rows.filter((row) => row.text !== null).length - legend.length,
-		shortened
-	};
-}
-var init_chart_preview_legend_layout = __esmMin((() => {}));
 // ../../web/preview/chart-pie-text-layout.mjs
 /** Categories are pie legend entries, never fake Cartesian axes. */
 function chartPieTextLayout(item, measure) {

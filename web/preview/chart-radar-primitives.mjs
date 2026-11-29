@@ -1,5 +1,7 @@
 import { chartCartesianData } from './chart-cartesian-data.mjs';
 import { chartBlankPolicy, chartLineBlankSeries } from './chart-blank-policy.mjs';
+import { chartPreviewTicks } from './chart-preview-ticks.mjs';
+import { shortChartLabel } from './chart-preview-legend-layout.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 import { chartFamilySettings } from './chart-family-settings.mjs';
 import {
@@ -34,8 +36,26 @@ export function chartRadarPrimitives(display, node) {
   );
   const scale = createChartValueScale(values, data.valueAxis.scaling);
   if (scale.state !== 'ready') return scale;
+  const directions = data.categories.map(({ text }, i) => {
+    const angle =
+      ((data.categoryReversed ? -1 : 1) * i * 2 * Math.PI) / data.indices.length - Math.PI / 2;
+    return {
+      x: Math.cos(angle),
+      y: Math.sin(angle),
+      text: text === null ? null : shortChartLabel(text),
+    };
+  });
+  const ticks = data.axesHidden.value ? [] : chartPreviewTicks(scale.ticks());
+  if (!ticks) return unavailable('InvalidChartPreviewTicks');
   const g = familyGeometry('radarChart'),
     rows = [];
+  g.radial_axes = {
+    directions,
+    ticks,
+    category_visible: !data.axesHidden.category,
+    tick_marks_visible: data.valueAxis.major_tick_mark?.value !== 'none',
+    radius: 0.42,
+  };
   for (const series of fill.series) {
     const byIndex = new Map(series.points.map((p) => [p.index, p]));
     const points = data.indices.map((index, i) => {
@@ -43,15 +63,14 @@ export function chartRadarPrimitives(display, node) {
       if (!p?.value) return null;
       const r = scale.project(p.value.number?.value);
       if (!Number.isFinite(r)) return { x: NaN, y: NaN };
-      const angle =
-        ((data.categoryReversed ? -1 : 1) * i * 2 * Math.PI) / data.indices.length - Math.PI / 2;
-      const radius = 0.42 * Math.max(0, Math.min(1, r));
+      const direction = directions[i];
+      const radius = g.radial_axes.radius * Math.max(0, Math.min(1, r));
       return {
         index,
         ordinal: p.value.ordinal,
         value: p.value.number.value,
-        x: 0.5 + radius * Math.cos(angle),
-        y: 0.5 + radius * Math.sin(angle),
+        x: 0.5 + radius * direction.x,
+        y: 0.5 + radius * direction.y,
       };
     });
     if (points.some((p) => p && ![p.x, p.y].every(Number.isFinite)))
@@ -90,7 +109,8 @@ export function chartRadarPrimitives(display, node) {
       ...blanks.warnings,
       'PreviewRadarRadialScale',
       'PreviewRadarRadialClipping',
-      'SourceRadarAxesAndLabelsNotApplied',
+      'PreviewRadarAxisAndLabelLayout',
+      ...(data.categories.some(({ ambiguous }) => ambiguous) ? ['AmbiguousCategoryLabels'] : []),
       ...(style.radar_style === 'marker' || data.indices.length === 1
         ? ['PreviewRadarMarkerDots']
         : []),

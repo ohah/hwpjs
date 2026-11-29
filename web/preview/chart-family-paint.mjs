@@ -1,3 +1,4 @@
+import { validRadarAxes, paintRadarGrid, paintRadarLabels } from './chart-radar-axes-paint.mjs';
 import { surfaceContourStrokesPerCell } from './chart-surface-contours.mjs';
 import { chartFamilyCellBudget, finitePoint } from './chart-family-geometry.mjs';
 const kinds = new Set([
@@ -30,6 +31,7 @@ export function validChartFamily(g) {
   return (
     !!g &&
     kinds.has(g.kind) &&
+    (g.radial_axes === undefined || (g.kind === 'radarChart' && validRadarAxes(g.radial_axes))) &&
     (g.disclosure === undefined ||
       (typeof g.disclosure === 'string' && g.disclosure.length <= 120)) &&
     ['polygons', 'strokes', 'circles', 'sectors'].every(
@@ -79,19 +81,30 @@ export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
     plot.height <= 0
   )
     return false;
-  const scale = Math.min(plot.width, plot.height);
   const radar = g.kind === 'radarChart';
+  const axes = g.radial_axes;
+  const minimumDimension = Math.min(plot.width, plot.height);
+  const scale =
+    axes?.category_visible && axes.directions.some(({ text }) => text)
+      ? minimumDimension - Math.min(28, minimumDimension * 0.32)
+      : minimumDimension;
   const width = radar ? scale : plot.width;
   const height = radar ? scale : plot.height;
   const left = x + (plot.width - width) / 2;
   const top = y + (plot.height - height) / 2;
   const px = (p) => left + p.x * width;
   const py = (p) => top + p.y * height;
+  const radial = axes && {
+    cx: left + width / 2,
+    cy: top + height / 2,
+    radius: axes.radius * scale,
+  };
   ctx.save();
   try {
     ctx.beginPath();
     ctx.rect(x, y, plot.width, plot.height);
     ctx.clip();
+    if (radial) paintRadarGrid(ctx, axes, radial);
     ctx.lineWidth = 1.5;
     for (const polygon of g.polygons) {
       ctx.fillStyle =
@@ -149,6 +162,7 @@ export function paintChartFamily(ctx, g, plot, x, y, color, indexColor) {
       ctx.closePath();
       ctx.fill();
     }
+    if (radial) paintRadarLabels(ctx, axes, radial, { ...plot, x, y });
     if (g.disclosure) {
       ctx.fillStyle = '#334155';
       ctx.font = '11px sans-serif';
