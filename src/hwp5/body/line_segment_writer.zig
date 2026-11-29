@@ -18,6 +18,15 @@ pub fn encode(a: std.mem.Allocator, text: []const u8, version: Version, segments
 /// Inline units come from the selected paragraph's independently validated
 /// physical picture owners. Offsets alone never certify placement or geometry.
 pub fn encodeWithInlinePictures(a: std.mem.Allocator, text: []const u8, version: Version, segments: []const Segment, inline_units: []const usize, limit: usize) ![]u8 {
+    return encodeWithFlow(a, text, version, segments, inline_units, .normal, limit);
+}
+
+pub const Flow = enum { normal, compact, zero_percent };
+
+/// Compact flow is supplied by the strict layout validator after matching the
+/// measured lines to the paragraph's source spacing. Generic callers stay normal.
+pub fn encodeWithFlow(a: std.mem.Allocator, text: []const u8, version: Version, segments: []const Segment, inline_units: []const usize, flow: Flow, limit: usize) ![]u8 {
+    if (flow != .normal and inline_units.len != 0) return error.InvalidLayoutPageFlow;
     try version.requireSupported();
     if (!supportsVersion(version)) return error.UnsupportedLayoutWriteVersion;
     if (text.len < 2 or text.len % 2 != 0) return error.InvalidLayoutText;
@@ -80,12 +89,13 @@ pub fn encodeWithInlinePictures(a: std.mem.Allocator, text: []const u8, version:
         if (segment.flags & ~known_flags != 0 or segment.flags & line_ends != line_ends) return error.UnsupportedLayoutFlags;
         if ((segment.flags & (1 << 16) != 0) != (visible[end] == visible[segment.start])) return error.WrongLayoutEmptyFlag;
         const advance = @as(i64, segment.height) + segment.spacing;
-        if (segment.y < 0 or segment.height <= 0 or segment.text_height <= 0 or segment.text_height > segment.height or segment.baseline < 0 or segment.baseline > segment.height or advance <= 0 or advance > std.math.maxInt(i32) or segment.width <= 0) return error.InvalidLayoutGeometry;
+        if (segment.y < 0 or segment.height <= 0 or segment.text_height <= 0 or segment.text_height > segment.height or segment.baseline < 0 or segment.baseline > segment.height or advance < 0 or (advance == 0 and flow != .zero_percent) or advance > std.math.maxInt(i32) or segment.width <= 0) return error.InvalidLayoutGeometry;
         if (@as(i64, segment.y) + @max(@as(i64, segment.height), advance) > std.math.maxInt(i32) or @as(i64, segment.x) + segment.width > std.math.maxInt(i32)) return error.InvalidLayoutGeometry;
         if (segment.flags & 3 != 0 and segment.flags & 3 != 3) return error.InvalidLayoutPageFlow;
         if (index > 0 and segment.flags & 3 == 0) {
             const previous = segments[index - 1];
-            const occupied = @max(@as(i64, previous.height), @as(i64, previous.height) + previous.spacing);
+            const advance_before = @as(i64, previous.height) + previous.spacing;
+            const occupied = if (flow == .normal) @max(previous.height, advance_before) else advance_before;
             if (@as(i64, segment.y) < @as(i64, previous.y) + occupied) return error.InvalidLayoutPageFlow;
         }
     }

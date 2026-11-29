@@ -119,9 +119,13 @@ export function prepareStrictPlainLines(snapshot, measure) {
     throw Error('UnsupportedStrictBody');
   const lines = [];
   let y = 0,
+    pageStart = true,
     units = 0;
   for (const [paragraph, p] of snapshot.paragraphs.entries()) {
-    if (p.page_break_before === true) y = 0;
+    if (p.page_break_before === true) {
+      y = 0;
+      pageStart = true;
+    }
     if (
       !Array.isArray(p.raw) ||
       !p.raw.length ||
@@ -136,7 +140,7 @@ export function prepareStrictPlainLines(snapshot, measure) {
       p.size <= 0 ||
       p.size > 72000 ||
       !Number.isInteger(p.spacing_percent) ||
-      p.spacing_percent < 1 ||
+      p.spacing_percent < 0 ||
       p.spacing_percent > 1000 ||
       typeof p.font !== 'string' ||
       !p.font ||
@@ -228,9 +232,10 @@ export function prepareStrictPlainLines(snapshot, measure) {
             ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance
             : plainAdvance;
         const shortTextLine =
-          pictureHeight === 0 && (spacing?.kind === 1 || p.spacing_percent < 100);
+          pictures.length === 0 && (spacing?.kind === 1 || p.spacing_percent < 100);
         if (
-          !advance ||
+          advance == null ||
+          (advance === 0 && (spacing != null || p.spacing_percent !== 0)) ||
           Math.ceil(width) > snapshot.width ||
           (!spacing &&
             pictureHeight > 0 &&
@@ -241,7 +246,10 @@ export function prepareStrictPlainLines(snapshot, measure) {
           throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
         const pageExtent = Math.max(height, advance);
         if (pageExtent > snapshot.height) throw Error('StrictLayoutPageOverflow');
-        if (y + pageExtent > snapshot.height) y = 0;
+        if (y + pageExtent > snapshot.height) {
+          y = 0;
+          pageStart = true;
+        }
         if (lines.length >= 262144) throw Error('LayoutLimitExceeded');
         lines.push({
           paragraph,
@@ -255,10 +263,11 @@ export function prepareStrictPlainLines(snapshot, measure) {
             x: 0,
             width: snapshot.width,
             flags:
-              (1 << 17) | (1 << 18) | (y === 0 ? 3 : 0) | (pieceEnd === pieceStart ? 1 << 16 : 0),
+              (1 << 17) | (1 << 18) | (pageStart ? 3 : 0) | (pieceEnd === pieceStart ? 1 << 16 : 0),
           },
         });
         y += advance;
+        pageStart = false;
       }
       if (end === p.raw.length - 1) break;
       visible = end + 1;

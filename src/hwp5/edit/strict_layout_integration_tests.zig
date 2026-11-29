@@ -15,17 +15,25 @@ fn measurements(s: *const layout.Snapshot) ![]layout.Line {
     var lines: std.ArrayList(layout.Line) = .empty;
     errdefer lines.deinit(a);
     var y: i32 = 0;
+    var page_start = true;
     for (s.wire.paragraphs, 0..) |p, pi| {
-        if (p.page_break_before) y = 0;
+        if (p.page_break_before) {
+            y = 0;
+            page_start = true;
+        }
         var raw_at: usize = if (p.raw[0] == 2) 16 else 0;
         var start: u32 = 0;
         while (true) {
             var end = raw_at;
             while (end < p.raw.len - 1 and p.raw[end] != 10) : (end += 1) {}
             const advance: i32 = @intCast(@divTrunc(@as(i64, p.size) * p.spacing_percent + 50, 100));
-            if (y + advance > s.wire.height) y = 0;
-            try lines.append(a, .{ .paragraph = @intCast(pi), .segment = .{ .start = start, .y = y, .height = p.size, .text_height = p.size, .baseline = @divTrunc(p.size * 3, 4), .spacing = advance - p.size, .x = 0, .width = s.wire.width, .flags = (1 << 17) | (1 << 18) | (if (y == 0) @as(u32, 3) else 0) | (if (end == raw_at) @as(u32, 1 << 16) else 0) } });
+            if (y + @max(p.size, advance) > s.wire.height) {
+                y = 0;
+                page_start = true;
+            }
+            try lines.append(a, .{ .paragraph = @intCast(pi), .segment = .{ .start = start, .y = y, .height = p.size, .text_height = p.size, .baseline = @divTrunc(p.size * 3, 4), .spacing = advance - p.size, .x = 0, .width = s.wire.width, .flags = (1 << 17) | (1 << 18) | (if (page_start) @as(u32, 3) else 0) | (if (end == raw_at) @as(u32, 1 << 16) else 0) } });
             y += advance;
+            page_start = false;
             if (end == p.raw.len - 1) break;
             raw_at = end + 1;
             start = @intCast(raw_at);
@@ -777,4 +785,31 @@ test "strict save integration compact percent retains signed spacing across reop
     const shapes = try reopened.paragraphShapes(a);
     defer a.free(shapes);
     try std.testing.expectEqual(@as(i32, 65), shapes[try reopened.paragraphShapeId(0, 0)].legacy_spacing);
+}
+
+test "strict save integration zero percent only marks the first line as page start" {
+    const bytes = try input();
+    defer a.free(bytes);
+    const s = try edit.Session.open(a, bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    try std.testing.expect(try h.apply(s, text()));
+    try std.testing.expect(try h.apply(s, .{ .set_paragraph_spacing = .{ .section = 0, .paragraph = 0, .spacing = .{ .kind = 0, .value = 0 } } }));
+    try std.testing.expect(try h.apply(s, .{ .split_paragraph = .{ .section = 0, .paragraph = 0, .at_unit = 18 } }));
+    var snapshot = try h.prepareStrictLayout(s, a);
+    defer snapshot.deinit();
+    const lines = try measurements(&snapshot);
+    defer a.free(lines);
+    try std.testing.expectEqual(@as(usize, 2), lines.len);
+    try std.testing.expectEqual(@as(i32, 0), lines[1].segment.y);
+    try std.testing.expectEqual(@as(u32, 3), lines[0].segment.flags & 3);
+    try std.testing.expectEqual(@as(u32, 0), lines[1].segment.flags & 3);
+    lines[1].segment.flags |= 3;
+    try std.testing.expectError(error.InvalidStrictLayout, h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines }));
+    lines[1].segment.flags &= ~@as(u32, 3);
+    const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines });
+    defer a.free(saved.bytes);
+    try checkCache(saved.bytes, 2);
 }

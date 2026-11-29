@@ -524,5 +524,15 @@ test('strict positive compact percent advances text even when ink overlaps the n
     ],
   );
   s.paragraphs[0].spacing_percent = 0;
-  assert.throws(() => prepareStrictPlainLines(s, measure), /UnsupportedStrictCharacterStyle/);
+  assert.deepEqual(
+    prepareStrictPlainLines(s, measure).map(({ segment }) => [
+      segment.y,
+      segment.spacing,
+      segment.flags & 3,
+    ]),
+    [
+      [0, -1100, 3],
+      [0, -1100, 0],
+    ],
+  );
 });

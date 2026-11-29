@@ -220,7 +220,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const spacing_kind = spacing.kind;
     const spacing_value = spacing.value;
     if (modern_kind == 0 and spacing_kind == 3) return error.UnsupportedStrictParagraphStyle;
-    if (spacing_kind == 0 and (spacing_value < 1 or spacing_value > 1000)) return error.UnsupportedStrictParagraphStyle;
+    if (spacing_kind == 0 and (spacing_value < 0 or spacing_value > 1000)) return error.UnsupportedStrictParagraphStyle;
     if (spacing_kind != 0 and (spacing_value < 0 or @mod(spacing_value, 2) != 0)) return error.UnsupportedStrictParagraphStyle;
     if (c.size <= 0 or c.size > 72000 or c.attributes & ~@as(u32, 3) != 0 or (c.border_fill_id orelse 0) != 0 or c.extra.len != 0 or c.unresolved_tail != null) return error.UnsupportedStrictCharacterStyle;
     for (0..7) |i| if (c.ratios[i] != 100 or c.relative_sizes[i] != 100 or c.spacing[i] != 0 or c.offsets[i] != 0) return error.UnsupportedStrictCharacterStyle;
@@ -307,9 +307,23 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
     defer for (texts[0..text_count]) |text| a.free(text);
     var at: usize = 0;
     var y: i64 = 0;
+    var page_start = true;
     for (s.wire.paragraphs, 0..) |p, pi| {
-        if (p.page_break_before) y = 0;
+        if (p.page_break_before) {
+            y = 0;
+            page_start = true;
+        }
         const first = at;
+        const flow: codec.Flow = if (p.inline_pictures.len != 0)
+            .normal
+        else if (p.spacing_absolute) |spacing|
+            if (spacing.kind == 1) .compact else .normal
+        else if (p.spacing_percent == 0)
+            .zero_percent
+        else if (p.spacing_percent < 100)
+            .compact
+        else
+            .normal;
         var expected_start: u32 = 0;
         var raw_index: usize = if (p.raw[0] == 2) 16 else 0;
         const picture_units = try a.alloc(usize, p.inline_pictures.len);
@@ -359,13 +373,17 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
                 };
             } else if (picture_height == 0) plain_advance else @as(i64, line.height) + @divTrunc(@as(i64, @divTrunc(p.size, 4)) * (p.spacing_percent - 100) + 50, 100) * 4;
             if (line.height < picture_height or (p.spacing_absolute == null and picture_height > 0 and (p.spacing_percent < 100 or line.height > @max(picture_height, plain_advance)))) return error.InvalidStrictLayout;
-            const short_text_line = picture_height == 0 and (if (p.spacing_absolute) |spacing| spacing.kind == 1 else p.spacing_percent < 100);
+
             const extent = @max(advance, line.height);
             if (extent > s.wire.height) return error.StrictLayoutPageOverflow;
-            if (y + extent > s.wire.height) y = 0;
-            const expected_flags: u32 = codec.line_ends | (if (y == 0) @as(u32, 3) else 0) | (if (empty) @as(u32, 1 << 16) else 0);
-            if (line.start != expected_start or line.y != y or line.x != 0 or line.width != s.wire.width or line.flags != expected_flags or line.height <= 0 or advance <= 0 or (!short_text_line and line.height > advance) or line.text_height != p.size or line.baseline < 0 or line.baseline > line.height or @as(i64, line.height) + line.spacing != advance) return error.InvalidStrictLayout;
+            if (y + extent > s.wire.height) {
+                y = 0;
+                page_start = true;
+            }
+            const expected_flags: u32 = codec.line_ends | (if (page_start) @as(u32, 3) else 0) | (if (empty) @as(u32, 1 << 16) else 0);
+            if (line.start != expected_start or line.y != y or line.x != 0 or line.width != s.wire.width or line.flags != expected_flags or line.height <= 0 or (advance < 0 or (advance == 0 and flow != .zero_percent)) or (flow == .normal and line.height > advance) or line.text_height != p.size or line.baseline < 0 or line.baseline > line.height or @as(i64, line.height) + line.spacing != advance) return error.InvalidStrictLayout;
             y += advance;
+            page_start = false;
             segments[at] = line;
             at += 1;
             raw_index = next_start orelse break;
@@ -377,7 +395,7 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
         texts[text_count] = raw_bytes;
         text_count += 1;
         for (p.raw, 0..) |u, i| std.mem.writeInt(u16, raw_bytes[i * 2 ..][0..2], u, .little);
-        patches[pi] = .{ .header_ordinal = p.ordinal, .expected_text = raw_bytes, .segments = segments[first..at], .inline_picture_units = picture_units };
+        patches[pi] = .{ .header_ordinal = p.ordinal, .expected_text = raw_bytes, .segments = segments[first..at], .inline_picture_units = picture_units, .flow = flow };
         patch_count += 1;
     }
     if (at != request.lines.len) return error.IncompleteStrictLayout;
