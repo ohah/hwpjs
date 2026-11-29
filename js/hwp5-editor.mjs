@@ -499,6 +499,7 @@ export async function createExperimentalHwp5Editor(
       if (typeof wasm.hwp5_edit_paragraph_shapes !== 'function')
         throw new Error('Hwp5ParagraphShapesAbiUnavailable');
       const query =
+        wasm.hwp5_edit_paragraph_shapes_with_page_flow ??
         wasm.hwp5_edit_paragraph_shapes_with_marker_placement ??
         wasm.hwp5_edit_paragraph_shapes_with_heading ??
         wasm.hwp5_edit_paragraph_shapes;

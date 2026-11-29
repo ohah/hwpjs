@@ -5,6 +5,7 @@ const Bullet = struct { marker: u16, head: @import("../docinfo/paragraph_head.zi
 pub const Shape = struct {
     id: u32,
     alignment: u3,
+    page_break_before: bool = false,
     flags: @import("../../model/paragraph_flags.zig").Value = .{},
     left: i32,
     right: i32,
@@ -41,6 +42,7 @@ pub fn read(a: std.mem.Allocator, bytes: []const u8, version: @import("../versio
         if (count >= output.len) return error.ResourceCountMismatch;
         const shape = record.value.para_shape;
         output[count] = .{ .id = @intCast(count), .alignment = @truncate(shape.attributes >> 2), .left = shape.left, .right = shape.right, .indent = shape.indent, .before = shape.before, .after = shape.after, .legacy_spacing_kind = @truncate(shape.attributes), .legacy_spacing = shape.legacy_spacing, .modern_spacing = shape.modern_spacing };
+        output[count].page_break_before = shape.pageBreakBefore();
         output[count].flags = @import("paragraph_flags_payload.zig").read(shape.attributes);
         output[count].heading_kind = @truncate(shape.attributes >> 23);
         output[count].heading_id = shape.head_id;

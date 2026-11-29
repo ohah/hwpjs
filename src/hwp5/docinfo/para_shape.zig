@@ -2,6 +2,12 @@ const Reader = @import("../../binary/reader.zig").Reader;
 const Version = @import("../version.zig").Version;
 pub const ModernSpacing = struct { attributes: u32, value: i32 };
 pub const ParaShape = struct {
+    pub const page_break_before_mask: u32 = 1 << 19;
+
+    pub fn pageBreakBefore(self: ParaShape) bool {
+        return self.attributes & page_break_before_mask != 0;
+    }
+
     pub const base_size: usize = 42;
     pub const attributes2_offset: usize = 42;
     pub const modern_spacing_offset: usize = 46;

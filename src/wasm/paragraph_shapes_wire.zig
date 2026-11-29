@@ -1,12 +1,13 @@
-//! HPS2/HPS3/HPS4 scalar resources; no parsing or layout policy.
+//! HPS2/HPS3/HPS4/HPS5 scalar resources; no parsing or layout policy.
 const std = @import("std");
-pub const Version = enum { shapes, heading, placement };
+pub const Version = enum { shapes, heading, placement, page_flow };
 pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
     if (shapes.len > 100_000) return error.LimitExceeded;
     const stride: usize = switch (version) {
         .shapes => 72,
         .heading => 76,
         .placement => 92,
+        .page_flow => 96,
     };
     const bytes = try a.alloc(u8, 8 + shapes.len * stride);
     errdefer a.free(bytes);
@@ -14,6 +15,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         .shapes => "HPS2",
         .heading => "HPS3",
         .placement => "HPS4",
+        .page_flow => "HPS5",
     });
     std.mem.writeInt(u32, bytes[4..8], @intCast(shapes.len), .little);
     for (shapes, 0..) |shape, index| {
@@ -35,7 +37,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
         std.mem.writeInt(u32, row[64..68], shape.extended_heading_level orelse 0, .little);
         std.mem.writeInt(u32, row[68..72], shape.heading_level, .little);
         if (version != .shapes) std.mem.writeInt(u32, row[72..76], shape.heading_marker, .little);
-        if (version == .placement) {
+        if (version == .placement or version == .page_flow) {
             @memset(row[76..92], 0);
             if (shape.heading_head) |head| {
                 std.mem.writeInt(u32, row[76..80], head.attributes, .little);
@@ -44,6 +46,7 @@ pub fn encode(a: std.mem.Allocator, shapes: anytype, version: Version) ![]u8 {
                 std.mem.writeInt(u32, row[88..92], head.char_shape_id, .little);
             }
         }
+        if (version == .page_flow) std.mem.writeInt(u32, row[92..96], @intFromBool(shape.page_break_before), .little);
     }
     return bytes;
 }
