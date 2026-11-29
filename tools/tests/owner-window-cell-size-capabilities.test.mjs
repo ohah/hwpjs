@@ -43,6 +43,8 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       assert.equal(probe({ sourceTableCellSplitProfile: value }), false);
     for (const key of [
       'imageInsertionAvailable',
+      'hwp5HyperlinkInsertAvailable',
+      'hwp5HyperlinkDiscoveryAvailable',
       'hwp5ChartLiteralEditAvailable',
       'equationInsertionAvailable',
       'chartCreationAvailable',

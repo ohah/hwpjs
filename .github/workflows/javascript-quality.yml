@@ -145,6 +145,12 @@ jobs:
           grep -Eq '^# pass 2$' "$RUNNER_TEMP/forms-known-profile.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/forms-known-profile.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/forms-known-profile.tap"
+      - name: Test HWP5 and HWPX hyperlink editing with the committed WASM
+        env:
+          HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+        run: |
+          node --test --test-concurrency=1 tools/tests/hwpx-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-transport.test.mjs
+          bun test packages/core/tests/hyperlink-options.test.ts packages/core/tests/transport/hwpx-hyperlink-abi.test.mjs packages/core/tests/transport/object-body-flow-admission.test.ts
       - name: Test Native input provenance checks
         run: node --test tools/tests/known-native-profile-inputs.test.mjs
       - name: Test shortcut defaults, presentation and input boundaries

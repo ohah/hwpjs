@@ -1,4 +1,4 @@
-import { checkedHyperlinkUrl } from '../../../../js/hwpx-hyperlink-url.mjs';
+import { checkedHyperlinkUrl as validateHyperlinkUrl } from '../../../../js/hwpx-hyperlink-url.mjs';
 import type { EditorState } from '../state/editor-state.ts';
 import { getSelectionClipboard } from '../state/clipboard-state.ts';
 
@@ -22,7 +22,7 @@ export type HyperlinkOption =
   | { readonly operation: 'insert' }
   | { readonly operation: 'retarget'; readonly target: HyperlinkTarget };
 
-export { checkedHyperlinkUrl };
+export const checkedHyperlinkUrl: (value: string) => string = validateHyperlinkUrl;
 
 /** Admission must be supplied by the format-specific runtime. Recheck after any awaited read. */
 export function captureHyperlinkSelection(state: EditorState) {

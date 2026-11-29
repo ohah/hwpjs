@@ -10,7 +10,7 @@ export function checkedHyperlinkUrl(value) {
     name.length > 253 ||
     !name.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)) ||
     (port !== undefined && (!/^[0-9]{1,5}$/.test(port) || Number(port) > 65535)) ||
-    !/^(?:[A-Za-z0-9._~!$&'()*+,=:@/?#\[\]-]|%[0-9A-Fa-f]{2})*$/.test(suffix) ||
+    !/^(?:[A-Za-z0-9._~!$&'()*+,=:@/?#[\]-]|%[0-9A-Fa-f]{2})*$/.test(suffix) ||
     /[^\x21-\x7e]/.test(value)
   )
     throw Error('InvalidHyperlinkUrl');
