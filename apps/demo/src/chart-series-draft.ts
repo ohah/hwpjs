@@ -97,8 +97,8 @@ export function chartSeriesDisplayNames(
     // rewriting the source name, category ID or an authored Unicode name.
     const text =
       name
-        // eslint-disable-next-line no-control-regex
         ?.replace(
+          // eslint-disable-next-line no-control-regex
           /[\ud800-\udfff\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu,
           '�',
         )
