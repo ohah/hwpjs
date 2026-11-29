@@ -2,7 +2,13 @@
 import { hwp5LineSpacing } from '../web/preview/hwp5-line-spacing.mjs';
 
 export function prepareStrictPlainLines(snapshot, measure) {
-  if (snapshot?.schema !== 1 || snapshot.version < 0x05000107 || snapshot.version >= 0x05010000)
+  const version = snapshot?.version;
+  if (
+    snapshot?.schema !== 1 ||
+    !Number.isSafeInteger(version) ||
+    version < 0x05000107 ||
+    (version >= 0x05010000 && version !== 0x05010001 && version !== 0x05010100)
+  )
     throw Error('UnsupportedLayoutWriteVersion');
   if (
     ![snapshot.width, snapshot.height].every(

@@ -371,3 +371,14 @@ test('strict picture line rejects missing, stale, malformed and extra anchor wit
   p.raw = [...Array(8).fill(65), 13];
   assert.throws(() => prepareStrictPlainLines(s, measure), /InvalidStrictPictureGeometry/);
 });
+
+test('strict measured lines admit the verified explicit HWP 5.1 versions', () => {
+  const base = prepareStrictPlainLines(snapshot('A'), measure);
+  for (const version of [0x05010001, 0x05010100])
+    assert.deepEqual(prepareStrictPlainLines({ ...snapshot('A'), version }, measure), base);
+  for (const version of [0x05010000, 0x05010002, 0x05010101, NaN, 0x05010100 + 0.5])
+    assert.throws(
+      () => prepareStrictPlainLines({ ...snapshot('A'), version }, measure),
+      /UnsupportedLayoutWriteVersion/,
+    );
+});

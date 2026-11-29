@@ -6,6 +6,11 @@ pub const Segment = @import("line_segments.zig").Segment;
 pub const known_flags: u32 = 3 | (0x3f << 16);
 pub const line_ends: u32 = (1 << 17) | (1 << 18);
 
+pub fn supportsVersion(version: Version) bool {
+    return (version.raw >= 0x05000107 and version.raw < 0x05010000) or
+        version.raw == 0x05010001 or version.raw == 0x05010100;
+}
+
 pub fn encode(a: std.mem.Allocator, text: []const u8, version: Version, segments: []const Segment, limit: usize) ![]u8 {
     return encodeWithInlinePictures(a, text, version, segments, &.{}, limit);
 }
@@ -14,7 +19,7 @@ pub fn encode(a: std.mem.Allocator, text: []const u8, version: Version, segments
 /// physical picture owners. Offsets alone never certify placement or geometry.
 pub fn encodeWithInlinePictures(a: std.mem.Allocator, text: []const u8, version: Version, segments: []const Segment, inline_units: []const usize, limit: usize) ![]u8 {
     try version.requireSupported();
-    if (version.raw < 0x05000107 or version.raw >= 0x05010000) return error.UnsupportedLayoutWriteVersion;
+    if (!supportsVersion(version)) return error.UnsupportedLayoutWriteVersion;
     if (text.len < 2 or text.len % 2 != 0) return error.InvalidLayoutText;
     const units = text.len / 2;
     if (units > 4 * 1024 * 1024 or segments.len == 0 or segments.len > 65535) return error.LayoutLimitExceeded;

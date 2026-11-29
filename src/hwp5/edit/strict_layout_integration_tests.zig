@@ -405,3 +405,84 @@ test "strict save integration line codec preserves inline picture atomic span an
     defer a.free(encoded);
     try std.testing.expectEqual(@as(usize, 36), encoded.len);
 }
+
+test "strict save integration HWP 5.1 preserves the original version and paragraph header" {
+    const original = try input();
+    defer a.free(original);
+    var source = try @import("../text_source.zig").Source.open(a, original);
+    defer source.deinit();
+    const header = try a.dupe(u8, try source.file.readStream(a, "/FileHeader"));
+    defer a.free(header);
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    const writer = @import("../record_writer.zig");
+    var updated: std.ArrayList(u8) = .empty;
+    defer updated.deinit(a);
+    var it = @import("../record.zig").Iterator.init(raw, .{});
+    while (try it.next()) |r| {
+        if (r.tag == 66) {
+            const initial_header = r.payload[0..22].*;
+            try writer.append(a, &updated, 66, r.level, &(initial_header ++ [_]u8{ 0, 0 }), 65536);
+        } else try updated.appendSlice(a, r.raw);
+    }
+    for ([_]u32{ 0x05010001, 0x05010100 }) |version| {
+        std.mem.writeInt(u32, header[32..36], version, .little);
+        const revised = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/FileHeader", header, .{});
+        defer a.free(revised);
+        var with_version = try @import("../text_source.zig").Source.open(a, revised);
+        defer with_version.deinit();
+        const fixture = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &with_version.file, "/BodyText/Section0", updated.items, .{});
+        defer a.free(fixture);
+        const s = try edit.Session.open(a, fixture);
+        defer s.close();
+        s.enableHistoryDelta();
+        var h = try History.initV2(a, s, .{});
+        defer h.deinit();
+        try std.testing.expect(try h.apply(s, text()));
+        var snap = try h.prepareStrictLayout(s, a);
+        defer snap.deinit();
+        try std.testing.expectEqual(version, snap.wire.version);
+        const lines = try measurements(&snap);
+        defer a.free(lines);
+        const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snap, .lines = lines });
+        defer a.free(saved.bytes);
+        try std.testing.expect(!saved.layout_requires_reflow);
+        var reopened = try @import("../text_source.zig").Source.open(a, saved.bytes);
+        defer reopened.deinit();
+        try std.testing.expectEqual(version, reopened.header.version().raw);
+        const section = try reopened.decodeSection(a, 0);
+        defer a.free(section);
+        var output = @import("../record.zig").Iterator.init(section, .{});
+        const p = (try output.next()).?;
+        try std.testing.expectEqual(@as(usize, 24), p.payload.len);
+        try std.testing.expectEqualSlices(u8, &.{ 0, 0 }, p.payload[22..]);
+        try checkCache(saved.bytes, 1);
+
+        const content = try s.copyText(a, 0, 0);
+        defer a.free(content);
+        const paragraph = try s.paragraph(0, 0);
+        try std.testing.expect(try h.apply(s, .{ .insert_image = .{
+            .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = .{ .original_node = paragraph.source_node.? }, .unit = 16 } },
+            .expected_text_utf16le = content,
+            .box = .{ .width = 7200, .height = 3600 },
+            .image = @embedFile("../chart/test_fixtures/create-transport-bars-64.png"),
+        } }));
+        var with_picture = try h.prepareStrictLayout(s, a);
+        defer with_picture.deinit();
+        const geometry = with_picture.wire.paragraphs[0].inline_pictures;
+        try std.testing.expectEqual(@as(usize, 1), geometry.len);
+        try std.testing.expectEqual(@as(u32, 3600), geometry[0].height);
+        lines[0].segment.height = 3600;
+        lines[0].segment.spacing = @divTrunc(@divTrunc(with_picture.wire.paragraphs[0].size, 4) * (with_picture.wire.paragraphs[0].spacing_percent - 100) + 50, 100) * 4;
+        const final = try h.saveStrictLayout(s, a, .{ .snapshot = &with_picture, .lines = lines });
+        defer a.free(final.bytes);
+        try std.testing.expect(!final.layout_requires_reflow);
+        const reopened_picture = try edit.Session.open(a, final.bytes);
+        defer reopened_picture.close();
+        reopened_picture.enableHistoryDelta();
+        var picture_snapshot = try reopened_picture.prepareStrictLayout(a);
+        defer picture_snapshot.deinit();
+        try std.testing.expectEqual(version, picture_snapshot.wire.version);
+        try std.testing.expectEqualSlices(@import("strict_inline_picture.zig").Geometry, geometry, picture_snapshot.wire.paragraphs[0].inline_pictures);
+    }
+}

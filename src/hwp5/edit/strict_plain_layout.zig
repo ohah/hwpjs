@@ -57,7 +57,7 @@ pub const Request = struct { snapshot: *const Snapshot, lines: []const Line };
 const limit = 32 * 1024 * 1024;
 
 pub fn prepare(a: std.mem.Allocator, draft: []const u8, docinfo: []const u8, version: Version, owner: usize, serial: u64, ticket: epoch.Ticket, lease: *Lease) !Snapshot {
-    if (version.raw < 0x05000107 or version.raw >= 0x05010000) return error.UnsupportedLayoutWriteVersion;
+    if (!codec.supportsVersion(version)) return error.UnsupportedLayoutWriteVersion;
     var arena = std.heap.ArenaAllocator.init(a);
     errdefer arena.deinit();
     const scratch = arena.allocator();
@@ -203,7 +203,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const c = chars[char_id];
     const p = paras[h.para_shape_id];
     // Exact left alignment, percent spacing, no grid/keep/tab/heading/borders.
-    if ((p.attributes & ~@as(u32, 1 << 7)) != 4 or (p.attributes2 orelse 0) != 0 or p.left != 0 or p.right != 0 or p.indent != 0 or p.before != 0 or p.after != 0 or p.head_id != 0 or p.tab_def_id != 0 or p.border_fill_id != 0 or !std.mem.allEqual(i16, &p.border_spacing, 0) or p.extra.len != 0) return error.UnsupportedStrictParagraphStyle;
+    if ((p.attributes & ~@as(u32, 1 << 7)) != 4 or (p.attributes2 orelse 0) != 0 or p.left != 0 or p.right != 0 or p.indent != 0 or p.before != 0 or p.after != 0 or p.head_id != 0 or p.tab_def_id != 0 or p.border_fill_id != 0 or (p.level orelse 0) != 0 or !std.mem.allEqual(i16, &p.border_spacing, 0) or p.extra.len != 0) return error.UnsupportedStrictParagraphStyle;
     const spacing = if (p.modern_spacing) |modern| blk: {
         if (modern.attributes != 0) return error.UnsupportedStrictParagraphStyle;
         break :blk modern.value;

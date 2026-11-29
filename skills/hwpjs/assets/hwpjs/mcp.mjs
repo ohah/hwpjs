@@ -30271,7 +30271,8 @@ var init_hwp5_line_spacing = __esmMin((() => {
 }));
 // ../../js/hwp5-strict-plain-lines.mjs
 function prepareStrictPlainLines(snapshot, measure) {
-	if (snapshot?.schema !== 1 || snapshot.version < 83886343 || snapshot.version >= 83951616) throw Error("UnsupportedLayoutWriteVersion");
+	const version = snapshot?.version;
+	if (snapshot?.schema !== 1 || !Number.isSafeInteger(version) || version < 83886343 || version >= 83951616 && version !== 83951617 && version !== 83951872) throw Error("UnsupportedLayoutWriteVersion");
 	if (![snapshot.width, snapshot.height].every((n) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647)) throw Error("UnsupportedStrictPage");
 	if (!Array.isArray(snapshot.paragraphs) || !snapshot.paragraphs.length || snapshot.paragraphs.length > 65535) throw Error("UnsupportedStrictBody");
 	const lines = [];

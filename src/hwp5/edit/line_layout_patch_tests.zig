@@ -31,7 +31,7 @@ fn fixture(count: usize) ![]u8 {
 test "layout segment writer exact table62 field offsets signed values and supported versions" {
     var values = lines();
     values[0].x = -20;
-    for ([_]u32{ 0x05000107, 0x05000300, 0x05000304 }) |raw| {
+    for ([_]u32{ 0x05000107, 0x05000300, 0x05000304, 0x05010001, 0x05010100 }) |raw| {
         const bytes = try codec.encode(a, &text, .{ .raw = raw }, &values, 1000);
         defer a.free(bytes);
         try std.testing.expectEqual(@as(usize, 72), bytes.len);
