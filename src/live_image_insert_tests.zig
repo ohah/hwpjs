@@ -330,6 +330,10 @@ test "live image H5 insert beside existing pictures and preserve original image 
 fn insertBesideShape(path: []const u8, shape_tag: u10) !void {
     const input = try std.Io.Dir.cwd().readFileAlloc(t.io, path, a, .limited(2 * 1024 * 1024));
     defer a.free(input);
+    return insertBesideShapeBytes(input, shape_tag);
+}
+
+fn insertBesideShapeBytes(input: []const u8, shape_tag: u10) !void {
     const session = try edit.Session.open(a, input);
     defer session.close();
     session.enableHistoryDelta();
@@ -406,4 +410,12 @@ test "live image H5 preserves an embedded chart when inserting a picture beside 
 
 test "live image H5 preserves a nested drawing group when inserting beside it" {
     try insertBesideShape("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", 76);
+}
+
+test "live image H5 preserves a direct ellipse when inserting a picture beside it" {
+    const original = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapeline.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(original);
+    const input = try @import("hwp5/edit/image_insert_ellipse_fixture.zig").derive(a, original);
+    defer a.free(input);
+    try insertBesideShapeBytes(input, 80);
 }

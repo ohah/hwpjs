@@ -39,11 +39,13 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
     const picture_record = @import("../body/shape_picture.zig");
     const line_record = @import("../body/shape_line.zig");
     const rectangle_record = @import("../body/shape_rectangle.zig");
+    const ellipse_record = @import("../body/shape_ellipse.zig");
     const ole_record = @import("../body/ole.zig");
     const tag = switch (identity) {
         rules.id("$pic") => picture_record.tag,
         rules.id("$lin") => line_record.tag,
         rules.id("$rec") => rectangle_record.tag,
+        rules.id("$ell") => ellipse_record.tag,
         rules.id("$ole") => ole_record.tag,
         else => return error.UnsupportedPictureInsertionControl,
     };
@@ -61,6 +63,7 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
         rules.id("$pic") => _ = try picture_record.Picture.parse(payload, .interleaved, .base73),
         rules.id("$lin") => _ = try line_record.Line.parse(payload),
         rules.id("$rec") => _ = try rectangle_record.Rectangle.parse(payload, .observed_points),
+        rules.id("$ell") => _ = try ellipse_record.Ellipse.parse(payload),
         rules.id("$ole") => {
             const ole = try ole_record.Properties.parseKnown(payload);
             if (ole.layout != .spec24 or ole.hasMoniker() or ole.drawingAspect() != 1 or
