@@ -146,7 +146,10 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'align-distribute-space',
     ],
   ],
-  ['쪽', ['page-settings', 'edit-page-restart', 'insert-header', 'insert-footer']],
+  [
+    '쪽',
+    ['insert-page-break', 'page-settings', 'edit-page-restart', 'insert-header', 'insert-footer'],
+  ],
   [
     '표',
     [

@@ -1,3 +1,4 @@
+import { INSERT_PAGE_BREAK_COMMAND, type SelectionTarget } from '@hwpjs/core';
 import {
   behindTextObjectSelectionAvailability,
   requestBehindTextObjectSelection,
@@ -528,6 +529,18 @@ export async function mountDemo(
     },
   });
   const cellSplit = createTableCellSplitTool(root, editor, () => host, note);
+  function pageBreakTarget(state: ReturnType<HeadlessEditor['getEditorState']>) {
+    const selection = state.selection as SelectionTarget | null | undefined;
+    if (
+      state.status === 'ready' &&
+      (state.content as { paragraphBreakAvailable?: boolean })?.paragraphBreakAvailable === true &&
+      selection?.coordinateSpace === 'display' &&
+      selection.owner === `section:${selection.section}:body` &&
+      !host?.hasCellBlock?.() &&
+      !host?.getSelectedObject?.()
+    )
+      return selection;
+  }
   const presentation = (): DemoShellState => {
     const widthAvailability = host?.getSourceTableCellWidthAvailability?.();
     const sharedFormatting = captureFormattingPresentation(editor, () => host);
@@ -642,6 +655,10 @@ export async function mountDemo(
       ...formatDialogs.presentation(),
       'paragraph-bullets': paragraphBullet.presentation(),
       'page-settings': pageSettingsTool.presentation(),
+      'insert-page-break': {
+        enabled: !!pageBreakTarget(state),
+        reason: '편집 가능한 본문에 커서를 놓으세요.',
+      },
       'edit-page-restart': pageRestartTool.presentation(),
       ...(paragraphShape.available
         ? {
@@ -964,6 +981,16 @@ export async function mountDemo(
     }
     if (action.command === 'format-copy' && (await shapeCopy.action(action.command))) return;
     if (textColor.action(action.command)) return;
+    if (action.command === 'insert-page-break') {
+      const target = pageBreakTarget(editor.getEditorState());
+      if (!target) return;
+      const result = await editor.dispatchCommand(INSERT_PAGE_BREAK_COMMAND, { target });
+      if (result.status === 'committed-with-snapshot') {
+        note('쪽을 나눴습니다.');
+        host?.focus?.();
+      } else note('쪽을 나누지 못했습니다.');
+      return;
+    }
     if (action.command === 'edit-page-restart') {
       void pageRestartTool.open();
       return;

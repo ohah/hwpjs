@@ -335,6 +335,7 @@ export function createReaderRuntime({
             );
     }
     const content = projected ?? displayContent(hwp5DisplayProjection());
+    content.paragraphBreakAvailable = editor?.supportsParagraphBreaks?.() === true;
     content.editorSessionAvailable = Boolean(editor);
     content.imageInsertionAvailable =
       historyEnabled &&
@@ -688,6 +689,7 @@ export function createReaderRuntime({
       projected = projectHwpxWindow(editor, preview, { offset, count });
     }
     const content = projected ?? displayHwpxContent(preview);
+    content.paragraphBreakAvailable = editor?.supportsParagraphBreaks?.() === true;
     if (!content.window) attachHwpxFormulas(editor, content);
     content.formulaDefinitionAvailable = WebAssembly.Module.exports(module).some(
       (entry) => entry.name === 'hwpx_edit_set_formula_definition' && entry.kind === 'function',
