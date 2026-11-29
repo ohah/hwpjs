@@ -470,3 +470,35 @@ test "live image H5 admits version 5.1.1.0 through the shared writer profile" {
     defer a.free(input);
     try insertBesideShapeBytes(input, @import("hwp5/body/shape_line.zig").tag);
 }
+
+test "live image H5 inserts in an observed empty paragraph without a text record" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/strikethrough.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const p = try session.paragraph(0, 3);
+    const presence = try session.displayTextPresence(0, 3);
+    try t.expect(presence.observed_empty);
+    try t.expectEqual(@as(usize, 0), presence.token_count);
+    const history = try H5History.create(a, session, .{});
+    defer history.deinit();
+    const request: H5Request = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = 0 } },
+        .expected_text_utf16le = &.{},
+        .box = .{ .width = 7200, .height = 3600 },
+        .image = png,
+    };
+    try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try checkH5(saved.bytes);
+    try t.expect(try history.undo(session));
+    const undone = try session.save(a, .{});
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, input, undone.bytes);
+    try t.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+}

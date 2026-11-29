@@ -172,7 +172,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     const p = current.paragraphs[index];
     if (p.parent_node != null) return error.UnsupportedPictureInsertionHost;
     if (p.range_tags) |ranges| if (ranges.len != 0) return error.UnsupportedRangeSemantics;
-    const text = try @import("plain_text_content.zig").textBytes(a, p);
+    const text = try @import("plain_text_content.zig").editableTextBytes(a, p);
     defer a.free(text);
     try @import("control_boundaries.zig").validate(text, req.target.anchor.unit, req.target.anchor.unit);
     var it = try @import("../body/text.zig").Iterator.init(text);
