@@ -360,6 +360,7 @@ import { FifoScheduler } from '../scheduler/fifo.ts';
 import { CommandRegistry } from '../commands/registry.ts';
 import {
   INSERT_PAGE_BREAK_COMMAND,
+  INSERT_COLUMN_BREAK_COMMAND,
   SPLICE_TEXT_COMMAND,
   SET_NAMED_FIELD_VALUE_COMMAND,
   RENAME_NAMED_FIELD_COMMAND,
@@ -1504,7 +1505,10 @@ export function createEditor(options: CreateEditorOptions) {
             startUnit: caret.unit,
           });
         }
-        if (message.kind === 'split' && message.breakBefore === 'page') {
+        if (
+          message.kind === 'split' &&
+          (message.breakBefore === 'page' || message.breakBefore === 'column')
+        ) {
           const target = reply.splitTarget as { section?: unknown; paragraph?: unknown } | null;
           if (
             target &&
@@ -2605,7 +2609,10 @@ export function createEditor(options: CreateEditorOptions) {
           guard,
         );
       }
-      if (pending.command.id === INSERT_PAGE_BREAK_COMMAND.id) {
+      if (
+        pending.command.id === INSERT_PAGE_BREAK_COMMAND.id ||
+        pending.command.id === INSERT_COLUMN_BREAK_COMMAND.id
+      ) {
         const { target } = pending.payload as { target: SelectionTarget };
         const guard = () => {
           requireReady(target, true);
@@ -2622,7 +2629,14 @@ export function createEditor(options: CreateEditorOptions) {
         guard();
         const { section, paragraph, startUnit: atUnit, endUnit } = selectionMessage(target, state);
         return await mutate(
-          { kind: 'split', section, paragraph, atUnit, endUnit, breakBefore: 'page' },
+          {
+            kind: 'split',
+            section,
+            paragraph,
+            atUnit,
+            endUnit,
+            breakBefore: pending.command.id === INSERT_PAGE_BREAK_COMMAND.id ? 'page' : 'column',
+          },
           target,
           false,
           guard,

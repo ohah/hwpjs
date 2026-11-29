@@ -30,6 +30,7 @@ export type { StateToken, StateData, EditorStatus } from './state/editor-state.t
 export {
   createCommand,
   INSERT_PAGE_BREAK_COMMAND,
+  INSERT_COLUMN_BREAK_COMMAND,
   SPLICE_TEXT_COMMAND,
   SET_NAMED_FIELD_VALUE_COMMAND,
   RENAME_NAMED_FIELD_COMMAND,

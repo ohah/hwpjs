@@ -49,6 +49,9 @@ export const SET_NAMED_FIELD_VALUE_COMMAND =
 export const INSERT_PAGE_BREAK_COMMAND = createCommand<{ readonly target: SelectionTarget }>(
   'insert-page-break',
 );
+export const INSERT_COLUMN_BREAK_COMMAND = createCommand<{ readonly target: SelectionTarget }>(
+  'insert-column-break',
+);
 export const SPLICE_TEXT_COMMAND = createCommand<SpliceTextPayload>('splice-text');
 export const UNDO_COMMAND = createCommand<HistoryPayload>('undo');
 export const REDO_COMMAND = createCommand<HistoryPayload>('redo');
