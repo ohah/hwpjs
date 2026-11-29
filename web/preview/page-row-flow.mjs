@@ -6,6 +6,7 @@ import { isHardLineBreak } from './hard-line-break.mjs';
 import { pageFlowAnchorIdentity } from './page-flow-anchor-identity.mjs';
 import { positionedRowFragments, positionedRowOwnerMatches } from './positioned-row-fragments.mjs';
 import { isZeroAdvanceTextAnchor } from './row-geometry.mjs';
+import { hwp5ZeroAdvanceInkHeight } from './document-text-page-fit.mjs';
 import { pageRowFitHeight, pageRowRequiredHeight } from './page-row-extents.mjs';
 import { createPageRowSourceCursor } from './page-row-source-cursor.mjs';
 import { createExplicitPageBreakTerminalFit } from './explicit-page-break-terminal-fit.mjs';
@@ -56,7 +57,8 @@ export function paginateBodyRows(
     (row.kind === 'anchor'
       ? row.height === 0
       : isZeroAdvanceTextAnchor(row) ||
-        (row.height > 0 && fitHeight(row) <= initial.boxes.page.height));
+        ((row.height > 0 || hwp5ZeroAdvanceInkHeight(row) !== null) &&
+          fitHeight(row) <= initial.boxes.page.height));
   const invalidRow = (row, stage) => ({
     ...unavailable('UnsupportedPageRow'),
     section: row?.section,
@@ -471,10 +473,11 @@ export function paginateBodyRows(
         pageOrdinal: current.ordinal,
         referenceBoxes: { paper: current.paper, page: current.page, column },
       });
+    const zeroAdvanceInk = hwp5ZeroAdvanceInkHeight(row);
     cursor += row.height;
-    zoneBottom = Math.max(zoneBottom, cursor);
+    zoneBottom = Math.max(zoneBottom, cursor + (zeroAdvanceInk ?? 0));
     previous = key;
-    pageHasContent ||= row.height > 0;
+    pageHasContent ||= row.height > 0 || zeroAdvanceInk !== null;
     const terminalBreak =
       source.paragraphSource &&
       sourceEnd === source.paragraphSource.text.length &&
