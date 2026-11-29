@@ -301,6 +301,10 @@ function keyboard(config = {}) {
     let consumed = false;
     const e = {
       code,
+      target: {
+        matches: (selector) =>
+          selector === '[data-hwpjs-document-input], [data-hwpjs-surface] canvas',
+      },
       ctrlKey: false,
       preventDefault() {
         consumed = true;
@@ -356,7 +360,7 @@ test('IME·반복·AltGraph·UI 입력·사용자 prefix는 가로채지 않음'
     { altKey: true },
     { metaKey: true },
     { getModifierState: () => true },
-    { target: { closest: () => ({ matches: () => false }) } },
+    { target: { matches: () => false } },
   ]) {
     const k = keyboard();
     assert.equal(k.fire('KeyG', { ctrlKey: true, ...extra }), false);
