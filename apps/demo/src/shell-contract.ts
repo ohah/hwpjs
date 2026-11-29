@@ -48,6 +48,7 @@ export type DemoCommand =
   | 'paragraph-properties'
   | 'page-settings'
   | 'insert-page-break'
+  | 'insert-column-break'
   | 'edit-page-restart'
   | 'paragraph-bullets'
   | 'object-properties'

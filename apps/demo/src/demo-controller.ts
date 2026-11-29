@@ -1,4 +1,8 @@
-import { INSERT_PAGE_BREAK_COMMAND, type SelectionTarget } from '@hwpjs/core';
+import {
+  INSERT_PAGE_BREAK_COMMAND,
+  INSERT_COLUMN_BREAK_COMMAND,
+  type SelectionTarget,
+} from '@hwpjs/core';
 import {
   behindTextObjectSelectionAvailability,
   requestBehindTextObjectSelection,
@@ -529,7 +533,7 @@ export async function mountDemo(
     },
   });
   const cellSplit = createTableCellSplitTool(root, editor, () => host, note);
-  function pageBreakTarget(state: ReturnType<HeadlessEditor['getEditorState']>) {
+  function paragraphBreakTarget(state: ReturnType<HeadlessEditor['getEditorState']>) {
     const selection = state.selection as SelectionTarget | null | undefined;
     if (
       state.status === 'ready' &&
@@ -546,6 +550,10 @@ export async function mountDemo(
     const sharedFormatting = captureFormattingPresentation(editor, () => host);
     const state = sharedFormatting.state,
       ready = state.status === 'ready';
+    const paragraphBreakAvailability = {
+      enabled: !!paragraphBreakTarget(state),
+      reason: '편집 가능한 본문에 커서를 놓으세요.',
+    };
     const formatState = formatting.getPresentation(sharedFormatting),
       history = getHistoryAvailability(state),
       fontAvailability = fontName.presentation(sharedFormatting);
@@ -655,10 +663,8 @@ export async function mountDemo(
       ...formatDialogs.presentation(),
       'paragraph-bullets': paragraphBullet.presentation(),
       'page-settings': pageSettingsTool.presentation(),
-      'insert-page-break': {
-        enabled: !!pageBreakTarget(state),
-        reason: '편집 가능한 본문에 커서를 놓으세요.',
-      },
+      'insert-page-break': paragraphBreakAvailability,
+      'insert-column-break': paragraphBreakAvailability,
       'edit-page-restart': pageRestartTool.presentation(),
       ...(paragraphShape.available
         ? {
@@ -981,14 +987,16 @@ export async function mountDemo(
     }
     if (action.command === 'format-copy' && (await shapeCopy.action(action.command))) return;
     if (textColor.action(action.command)) return;
-    if (action.command === 'insert-page-break') {
-      const target = pageBreakTarget(editor.getEditorState());
+    if (action.command === 'insert-page-break' || action.command === 'insert-column-break') {
+      const target = paragraphBreakTarget(editor.getEditorState());
       if (!target) return;
-      const result = await editor.dispatchCommand(INSERT_PAGE_BREAK_COMMAND, { target });
+      const column = action.command === 'insert-column-break';
+      const command = column ? INSERT_COLUMN_BREAK_COMMAND : INSERT_PAGE_BREAK_COMMAND;
+      const result = await editor.dispatchCommand(command, { target });
       if (result.status === 'committed-with-snapshot') {
-        note('쪽을 나눴습니다.');
+        note(column ? '단을 나눴습니다.' : '쪽을 나눴습니다.');
         host?.focus?.();
-      } else note('쪽을 나누지 못했습니다.');
+      } else note(column ? '단을 나누지 못했습니다.' : '쪽을 나누지 못했습니다.');
       return;
     }
     if (action.command === 'edit-page-restart') {

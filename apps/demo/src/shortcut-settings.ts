@@ -90,10 +90,24 @@ export function mountShortcutSettings(options: {
           platform: 'mac',
           labelKey: 'command.insert-page-break',
         },
+        {
+          id: 'insert-column-break',
+          command: 'insert-column-break',
+          code: 'Enter',
+          modifiers: ['Mod', 'Shift'],
+          platform: 'all',
+          labelKey: 'command.insert-column-break',
+        },
       ],
       messages: {
-        ko: { 'command.insert-page-break': '쪽 나누기' },
-        en: { 'command.insert-page-break': 'Insert page break' },
+        ko: {
+          'command.insert-page-break': '쪽 나누기',
+          'command.insert-column-break': '단 나누기',
+        },
+        en: {
+          'command.insert-page-break': 'Insert page break',
+          'command.insert-column-break': 'Insert column break',
+        },
       },
     },
   );
@@ -221,8 +235,11 @@ export function mountShortcutSettings(options: {
       if (target?.closest?.('dialog,[role=dialog],iframe')) return false;
       if (shell?.querySelector('dialog[open][aria-modal=true]')) return false;
       const binding = resolveKeyboardShortcut(globalCompiled, event);
-      if (binding?.command === 'insert-page-break')
-        return !!target?.closest('[data-hwpjs-document-input]');
+      if (binding?.command === 'insert-page-break' || binding?.command === 'insert-column-break')
+        return (
+          !!target?.closest('[data-hwpjs-document-input]') &&
+          (options.tableRowContext?.() ?? 'body') === 'body'
+        );
       return true;
     },
     config: initialShortcuts.global,

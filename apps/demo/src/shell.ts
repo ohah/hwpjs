@@ -148,7 +148,14 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
   ],
   [
     '쪽',
-    ['insert-page-break', 'page-settings', 'edit-page-restart', 'insert-header', 'insert-footer'],
+    [
+      'insert-page-break',
+      'insert-column-break',
+      'page-settings',
+      'edit-page-restart',
+      'insert-header',
+      'insert-footer',
+    ],
   ],
   [
     '표',
@@ -177,6 +184,7 @@ const labels = new Map<DemoCommand, string>([
   ...commands.map(([id, label]) => [id, label] as [DemoCommand, string]),
   ['print-preview', DEMO_COMMAND_REGISTRY['print-preview'].label],
   ['insert-page-break', DEMO_COMMAND_REGISTRY['insert-page-break'].label],
+  ['insert-column-break', DEMO_COMMAND_REGISTRY['insert-column-break'].label],
   ['page-settings', DEMO_COMMAND_REGISTRY['page-settings'].label],
   ['table-cell-width-equal', '셀 너비를 같게'],
   ['paragraph-bullets', DEMO_COMMAND_REGISTRY['paragraph-bullets'].label],

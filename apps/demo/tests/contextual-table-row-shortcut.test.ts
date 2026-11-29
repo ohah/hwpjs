@@ -256,6 +256,25 @@ test('body Ctrl+Enter dispatches one page break without invoking the table or Ca
     }
   }
 });
+test('body platform Mod+Shift+Enter dispatches one column break', async () => {
+  for (const platform of ['Win32', 'MacIntel', 'Linux']) {
+    const h = setup('hwpx', 'source', platform);
+    try {
+      h.context('body');
+      const event = h.key({
+        ctrlKey: platform !== 'MacIntel',
+        metaKey: platform === 'MacIntel',
+        shiftKey: true,
+      });
+      await tick();
+      expect(event.defaultPrevented).toBe(true);
+      expect(h.actions).toEqual(['insert-column-break']);
+      expect(h.f.calls).toEqual([]);
+    } finally {
+      h.dispose();
+    }
+  }
+});
 test('implicit default is exported, can be disabled or reassigned, and reset restores it', async () => {
   const h = setup();
   try {
