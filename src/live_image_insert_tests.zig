@@ -327,30 +327,6 @@ test "live image H5 insert beside existing pictures and preserve original image 
     try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
 }
 
-test "live image H5 an existing group remains outside direct drawing admission" {
-    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(2 * 1024 * 1024));
-    defer a.free(input);
-    const session = try edit.Session.open(a, input);
-    defer session.close();
-    session.enableHistoryDelta();
-    const history = try H5History.create(a, session, .{});
-    defer history.deinit();
-    const text = try session.copyText(a, 0, 0);
-    defer a.free(text);
-    const p = try session.paragraph(0, 0);
-    const request: H5Request = .{
-        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = @intCast(text.len / 2 - 1) } },
-        .expected_text_utf16le = text,
-        .box = .{ .width = 7200, .height = 3600 },
-        .image = png,
-    };
-    try t.expectError(error.UnsupportedPictureInsertionControl, history.applyBatch(session, &.{.{ .insert_image = request }}));
-    const saved = try session.save(a, .{});
-    defer a.free(saved.bytes);
-    try t.expectEqualSlices(u8, input, saved.bytes);
-    try t.expectEqual(@as(u32, 0), history.stack.current.revision);
-}
-
 fn insertBesideShape(path: []const u8, shape_tag: u10) !void {
     const input = try std.Io.Dir.cwd().readFileAlloc(t.io, path, a, .limited(2 * 1024 * 1024));
     defer a.free(input);
@@ -371,7 +347,17 @@ fn insertBesideShape(path: []const u8, shape_tag: u10) !void {
     try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
     const saved = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
-    try checkH5PicturesAndCharts(saved.bytes, if (shape_tag == 84) 1 else 0);
+    if (shape_tag != 76) try checkH5PicturesAndCharts(saved.bytes, if (shape_tag == 84) 1 else 0);
+    if (shape_tag == 76) {
+        const fresh = try edit.Session.open(a, saved.bytes);
+        defer fresh.close();
+        const pictures = try fresh.pictureSources(a, 0, .base73);
+        defer a.free(pictures);
+        try t.expectEqual(@as(usize, 2), pictures.len);
+        const inserted = try fresh.binaryResource(a, pictures[1].bin_data_id, 1048576);
+        defer a.free(inserted);
+        try t.expectEqualSlices(u8, png, inserted);
+    }
     const source = @import("hwp5/text_source.zig").Source;
     var before = try source.open(a, input);
     defer before.deinit();
@@ -395,7 +381,7 @@ fn insertBesideShape(path: []const u8, shape_tag: u10) !void {
         count += 1;
     }
     try t.expect(count > 0);
-    while (try new_records.next()) |new_record| try t.expect(new_record.tag != shape_tag);
+    if (shape_tag != 76) while (try new_records.next()) |new_record| try t.expect(new_record.tag != shape_tag);
     try t.expect(try history.undo(session));
     const undone = try session.save(a, .{});
     defer a.free(undone.bytes);
@@ -416,4 +402,8 @@ test "live image H5 preserves a direct rectangle when inserting a picture beside
 
 test "live image H5 preserves an embedded chart when inserting a picture beside it" {
     try insertBesideShape("apps/docs/docs/public/editor/fixtures/hwp5-chart-create-pie.hwp", 84);
+}
+
+test "live image H5 preserves a nested drawing group when inserting beside it" {
+    try insertBesideShape("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", 76);
 }

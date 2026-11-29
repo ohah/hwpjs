@@ -34,50 +34,83 @@ fn requireRectangleBody(tree: Tree, component: usize, shape: usize) !void {
     if (count == 0 or count != header.count_raw) return error.UnsupportedPictureInsertionControl;
 }
 
+fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
+    const owned = @import("../body/owned_record.zig");
+    const picture_record = @import("../body/shape_picture.zig");
+    const line_record = @import("../body/shape_line.zig");
+    const rectangle_record = @import("../body/shape_rectangle.zig");
+    const ole_record = @import("../body/ole.zig");
+    const tag = switch (identity) {
+        rules.id("$pic") => picture_record.tag,
+        rules.id("$lin") => line_record.tag,
+        rules.id("$rec") => rectangle_record.tag,
+        rules.id("$ole") => ole_record.tag,
+        else => return error.UnsupportedPictureInsertionControl,
+    };
+    const child = (try owned.find(tree, component, tag)) orelse return error.UnsupportedPictureInsertionControl;
+    // The original direct drawing subtree is copied unchanged by writeWith.
+    if (tree.nodes[child].subtree_end != child + 1 or
+        tree.nodes[component].subtree_end != child + 1)
+        return error.UnsupportedPictureInsertionControl;
+    if (child != component + 1) {
+        if (identity != rules.id("$rec")) return error.UnsupportedPictureInsertionControl;
+        try requireRectangleBody(tree, component, child);
+    }
+    const payload = tree.nodes[child].record.framing.payload;
+    switch (identity) {
+        rules.id("$pic") => _ = try picture_record.Picture.parse(payload, .interleaved, .base73),
+        rules.id("$lin") => _ = try line_record.Line.parse(payload),
+        rules.id("$rec") => _ = try rectangle_record.Rectangle.parse(payload, .observed_points),
+        rules.id("$ole") => {
+            const ole = try ole_record.Properties.parseKnown(payload);
+            if (ole.layout != .spec24 or ole.hasMoniker() or ole.drawingAspect() != 1 or
+                ole.bin_data_id == 0 or ole.extent_x <= 0 or ole.extent_y <= 0)
+                return error.UnsupportedPictureInsertionControl;
+        },
+        else => unreachable,
+    }
+}
+
+fn requireGroupDrawing(tree: Tree, root: usize) !void {
+    const component_record = @import("../body/shape_component.zig");
+    const validation = @import("../body/shape_validation.zig");
+    var report: @import("../body/group_validation.zig").Report = .{};
+    for (root..tree.nodes[root].subtree_end) |index| {
+        const node = tree.nodes[index];
+        if (node.record.framing.tag != component_record.tag) continue;
+        const component = try component_record.Component.parse(node.record.framing.payload, try validation.componentLayout(tree, index));
+        if (component.id != rules.id("$con")) {
+            try requireDrawingLeaf(tree, index, component.id);
+            continue;
+        }
+        try report.add(tree, index, component);
+        var child = index + 1;
+        while (child < node.subtree_end) : (child = tree.nodes[child].subtree_end) {
+            if (tree.nodes[child].record.framing.tag != component_record.tag)
+                return error.UnsupportedPictureInsertionControl;
+        }
+    }
+    if (report.empty_groups != 0) return error.UnsupportedPictureInsertionControl;
+}
+
 fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expected: usize) !void {
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
     defer links.deinit(a);
     const owned = @import("../body/owned_record.zig");
     const component_record = @import("../body/shape_component.zig");
-    const picture_record = @import("../body/shape_picture.zig");
-    const line_record = @import("../body/shape_line.zig");
-    const rectangle_record = @import("../body/shape_rectangle.zig");
-    const ole_record = @import("../body/ole.zig");
     var count: usize = 0;
     for (links.items) |link| {
         if (link.paragraph_node != owner or link.code != 11 or link.id != rules.drawing_id) continue;
         if (link.identity != .exact) return error.UnsupportedPictureInsertionControl;
         const root = link.control_node;
         const component = (try owned.find(tree, root, component_record.tag)) orelse return error.UnsupportedPictureInsertionControl;
-        const identity = try component_record.identity(tree.nodes[component].record.framing.payload);
-        const tag = switch (identity) {
-            rules.id("$pic") => picture_record.tag,
-            rules.id("$lin") => line_record.tag,
-            rules.id("$rec") => rectangle_record.tag,
-            rules.id("$ole") => ole_record.tag,
-            else => return error.UnsupportedPictureInsertionControl,
-        };
-        const child = (try owned.find(tree, component, tag)) orelse return error.UnsupportedPictureInsertionControl;
-        // The original direct drawing subtree is copied unchanged by writeWith.
-        if (component != root + 1 or tree.nodes[child].subtree_end != child + 1 or
-            tree.nodes[root].subtree_end != child + 1)
+        if (component != root + 1 or tree.nodes[root].subtree_end != tree.nodes[component].subtree_end)
             return error.UnsupportedPictureInsertionControl;
-        if (child != component + 1) {
-            if (identity != rules.id("$rec")) return error.UnsupportedPictureInsertionControl;
-            try requireRectangleBody(tree, component, child);
-        }
-        const payload = tree.nodes[child].record.framing.payload;
-        switch (identity) {
-            rules.id("$pic") => _ = try picture_record.Picture.parse(payload, .interleaved, .base73),
-            rules.id("$lin") => _ = try line_record.Line.parse(payload),
-            rules.id("$rec") => _ = try rectangle_record.Rectangle.parse(payload, .observed_points),
-            rules.id("$ole") => {
-                const ole = try ole_record.Properties.parseKnown(payload);
-                if (ole.layout != .spec24 or ole.hasMoniker() or ole.drawingAspect() != 1 or
-                    ole.bin_data_id == 0 or ole.extent_x <= 0 or ole.extent_y <= 0)
-                    return error.UnsupportedPictureInsertionControl;
-            },
-            else => unreachable,
+        const identity = try component_record.identity(tree.nodes[component].record.framing.payload);
+        if (identity == rules.id("$con")) {
+            try requireGroupDrawing(tree, component);
+        } else {
+            try requireDrawingLeaf(tree, component, identity);
         }
         count += 1;
     }
