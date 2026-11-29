@@ -7,6 +7,7 @@ const Version = @import("../version.zig").Version;
 const Header = @import("../body/paragraph_header.zig").Header;
 const Runs = @import("../body/char_runs.zig").Runs;
 const CharShape = @import("../docinfo/reader.zig").CharShape;
+const page_flag = @import("paragraph_breaks.zig").page_flag;
 const codec = @import("../body/line_segment_writer.zig");
 const patch = @import("line_layout_patch.zig");
 const epoch = @import("../../model/history_mutation_epoch.zig");
@@ -115,7 +116,7 @@ pub fn prepare(a: std.mem.Allocator, draft: []const u8, docinfo: []const u8, ver
             if (r.level != 0) return error.UnsupportedStrictBody;
             if (header) |h| try appendParagraph(scratch, &rows, h, header_ordinal, raw, character_runs, chars.items, paras.items, &names, &all_units, picturesForParagraph(pictures, &picture_cursor, header_ordinal));
             header = try Header.parse(r.payload, version);
-            if (header.?.break_flags != 0 or header.?.range_tag_count != 0 or header.?.char_shape_count == 0 or header.?.extra.len != 0) return error.UnsupportedStrictBody;
+            if (header.?.break_flags & ~page_flag != 0 or header.?.range_tag_count != 0 or header.?.char_shape_count == 0 or header.?.extra.len != 0) return error.UnsupportedStrictBody;
             header_ordinal = ordinal;
             raw = null;
             character_runs = null;
@@ -223,7 +224,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const hangul = names.get(c.font_ids[0]) orelse return error.MissingStrictFont;
     const latin = names.get((@as(u64, 1) << 32) | c.font_ids[1]) orelse return error.MissingStrictFont;
     if (hangul.len == 0 or !std.mem.eql(u8, hangul, latin)) return error.UnsupportedStrictFont;
-    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = spacing, .latin_word_wrap = latin_break == 0, .hangul_word_wrap = p.attributes & (1 << 7) == 0, .page_break_before = p.pageBreakBefore(), .inline_pictures = geometries });
+    try rows.append(a, .{ .ordinal = ordinal, .raw = units, .font = hangul, .size = c.size, .bold = c.attributes & 2 != 0, .italic = c.attributes & 1 != 0, .spacing_percent = spacing, .latin_word_wrap = latin_break == 0, .hangul_word_wrap = p.attributes & (1 << 7) == 0, .page_break_before = p.pageBreakBefore() or h.break_flags & page_flag != 0, .inline_pictures = geometries });
 }
 
 /// Resolve measurement ownership from visible text, never from prefix run zero.

@@ -1,4 +1,6 @@
 //! Generated continuations never duplicate source section/page/column breaks.
+pub const page_flag: u8 = 0x04;
+
 pub fn effective(generated: bool, source_flags: u8) u8 {
     return if (generated) 0 else source_flags;
 }
@@ -7,7 +9,7 @@ pub fn current(generated: bool, source_flags: u8, intent: ?@import("../../model/
     const kind = intent orelse return effective(generated, source_flags);
     if (!generated) return error.SourceBindingMismatch;
     return switch (kind) {
-        .page => 0x04,
+        .page => page_flag,
         .column => 0x08,
     };
 }

@@ -16,6 +16,7 @@ fn measurements(s: *const layout.Snapshot) ![]layout.Line {
     errdefer lines.deinit(a);
     var y: i32 = 0;
     for (s.wire.paragraphs, 0..) |p, pi| {
+        if (p.page_break_before) y = 0;
         var raw_at: usize = if (p.raw[0] == 2) 16 else 0;
         var start: u32 = 0;
         while (true) {
@@ -636,4 +637,37 @@ test "strict save integration soft line starts consume each source unit once" {
         lines[1].segment.start = bad;
         try std.testing.expectError(error.InvalidStrictLayout, h.saveStrictLayout(s, a, .{ .snapshot = &snap, .lines = &lines }));
     }
+}
+
+test "strict save integration preserves inserted page break and rejects an inserted column break" {
+    const bytes = try input();
+    defer a.free(bytes);
+    const s = try edit.Session.open(a, bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    try std.testing.expect(try h.apply(s, text()));
+    try std.testing.expect(try h.apply(s, .{ .split_paragraph = .{ .section = 0, .paragraph = 0, .at_unit = 18, .break_before = .column } }));
+    try std.testing.expectError(error.UnsupportedStrictBody, h.prepareStrictLayout(s, a));
+    _ = try h.undo(s);
+    try std.testing.expect(try h.apply(s, .{ .split_paragraph = .{ .section = 0, .paragraph = 0, .at_unit = 18, .break_before = .page } }));
+    var snapshot = try h.prepareStrictLayout(s, a);
+    defer snapshot.deinit();
+    try std.testing.expectEqual(@as(usize, 2), snapshot.wire.paragraphs.len);
+    try std.testing.expect(!snapshot.wire.paragraphs[0].page_break_before);
+    try std.testing.expect(snapshot.wire.paragraphs[1].page_break_before);
+    const lines = try measurements(&snapshot);
+    defer a.free(lines);
+    try std.testing.expectEqual(@as(i32, 0), lines[1].segment.y);
+    const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines });
+    defer a.free(saved.bytes);
+    try checkCache(saved.bytes, 2);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    const flows = try reopened.paragraphFlow(a, 0);
+    defer a.free(flows);
+    try std.testing.expectEqual(@as(usize, 2), flows.len);
+    try std.testing.expect(!flows[0].page_break);
+    try std.testing.expect(flows[1].page_break);
 }
