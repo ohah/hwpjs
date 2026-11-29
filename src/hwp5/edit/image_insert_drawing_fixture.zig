@@ -1,14 +1,14 @@
 //! Derive standalone drawing test fixtures from the two standalone lines in shapeline.hwp.
 const std = @import("std");
 
-pub const Shape = enum { ellipse, specified_arc, alternate_arc, polygon, curve, truncated_curve };
+pub const Shape = enum { ellipse, specified_arc, alternate_arc, polygon, curve, truncated_curve, observed_polygon, observed_curve, truncated_observed_curve };
 
 pub fn derive(a: std.mem.Allocator, input: []const u8, shape: Shape) ![]u8 {
     const identity, const tag = switch (shape) {
         .ellipse => .{ "lle$lle$", @import("../body/shape_ellipse.zig").tag },
         .specified_arc, .alternate_arc => .{ "cra$cra$", @import("../body/shape_arc.zig").tag },
-        .polygon => .{ "lop$lop$", @import("../body/shape_polygon.zig").tag },
-        .curve, .truncated_curve => .{ "ruc$ruc$", @import("../body/shape_curve.zig").tag },
+        .polygon, .observed_polygon => .{ "lop$lop$", @import("../body/shape_polygon.zig").tag },
+        .curve, .truncated_curve, .observed_curve, .truncated_observed_curve => .{ "ruc$ruc$", @import("../body/shape_curve.zig").tag },
     };
     var source = try @import("../text_source.zig").Source.open(a, input);
     defer source.deinit();
@@ -38,6 +38,9 @@ pub fn derive(a: std.mem.Allocator, input: []const u8, shape: Shape) ![]u8 {
                 for (axes, 0..) |value, i| std.mem.writeInt(i32, payload[2 + 4 * i ..][0..4], value, .little);
                 payload[26..28].* = .{ 0, 1 };
             }
+            // Raw layouts from sampled HWP5 polygon and curve leaves.
+            const observed_polygon = "\x04\x00\x00\x00\xf6\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xf6\x05\x00\x00\xf6\x05\x00\x00\xf6\x05\x00\x00\xf6\x05\x00\x00\x00\x00\x00\x00\x0d\x00\x10\x00";
+            const observed_curve = "\x03\x00\x00\x00\x92\x06\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x56\x15\x00\x00\xc1\x08\x00\x00\x66\x2b\x00\x00\x01\x01\x00\x00\x00\x00";
             const drawing_payload = switch (shape) {
                 .ellipse => &payload,
                 .specified_arc => payload[0..28],
@@ -45,6 +48,9 @@ pub fn derive(a: std.mem.Allocator, input: []const u8, shape: Shape) ![]u8 {
                 .polygon => payload[0..26],
                 .curve => payload[0..28],
                 .truncated_curve => payload[0..27],
+                .observed_polygon => observed_polygon,
+                .observed_curve => observed_curve,
+                .truncated_observed_curve => observed_curve[0 .. observed_curve.len - 1],
             };
             try append(a, &next, tag, record.level, drawing_payload, max);
             drawings += 1;

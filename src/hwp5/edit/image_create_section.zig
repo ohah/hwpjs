@@ -75,12 +75,25 @@ fn requireDrawingLeaf(tree: Tree, component: usize, identity: u32) !void {
             if (arc.extra.len != 0) return error.UnsupportedPictureInsertionControl;
         },
         rules.id("$pol") => {
-            const polygon = polygon_record.Polygon.parse(payload, .specified_i16_axes) catch return error.UnsupportedPictureInsertionControl;
-            if (polygon.points.count() < 3 or polygon.extra.len != 0) return error.UnsupportedPictureInsertionControl;
+            // Exact framing distinguishes the specified 2-byte count from
+            // the observed 4-byte count plus a 4-byte opaque suffix.
+            const layout: polygon_record.Layout, const tail: usize = switch (payload.len % 8) {
+                2 => .{ .specified_i16_axes, 0 },
+                0 => .{ .observed_i32_points, 4 },
+                else => return error.UnsupportedPictureInsertionControl,
+            };
+            const polygon = polygon_record.Polygon.parse(payload, layout) catch return error.UnsupportedPictureInsertionControl;
+            if (polygon.points.count() < 3 or polygon.extra.len != tail) return error.UnsupportedPictureInsertionControl;
         },
         rules.id("$cur") => {
-            const curve = curve_record.Curve.parse(payload, .specified_i16_axes) catch return error.UnsupportedPictureInsertionControl;
-            if (curve.points.count() < 2 or curve.extra.len != 0) return error.UnsupportedPictureInsertionControl;
+            // There is one segment byte per adjacent pair of points.
+            const layout: curve_record.Layout, const tail: usize = switch (payload.len % 9) {
+                1 => .{ .specified_i16_axes, 0 },
+                7 => .{ .observed_i32_points, 4 },
+                else => return error.UnsupportedPictureInsertionControl,
+            };
+            const curve = curve_record.Curve.parse(payload, layout) catch return error.UnsupportedPictureInsertionControl;
+            if (curve.points.count() < 2 or curve.extra.len != tail) return error.UnsupportedPictureInsertionControl;
         },
         rules.id("$ole") => {
             const ole = try ole_record.Properties.parseKnown(payload);

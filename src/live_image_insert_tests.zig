@@ -445,3 +445,15 @@ test "live image H5 preserves a specified curve when inserting a picture beside 
 test "live image H5 refuses a curve with missing segments when inserting a picture beside it" {
     try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.truncated_curve, @import("hwp5/body/shape_curve.zig").tag));
 }
+
+test "live image H5 preserves an observed polygon when inserting a picture beside it" {
+    try insertBesideDerivedShape(.observed_polygon, @import("hwp5/body/shape_polygon.zig").tag);
+}
+
+test "live image H5 preserves an observed curve when inserting a picture beside it" {
+    try insertBesideDerivedShape(.observed_curve, @import("hwp5/body/shape_curve.zig").tag);
+}
+
+test "live image H5 refuses an observed curve with a truncated tail" {
+    try t.expectError(error.UnsupportedPictureInsertionControl, insertBesideDerivedShape(.truncated_observed_curve, @import("hwp5/body/shape_curve.zig").tag));
+}
