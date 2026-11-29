@@ -29,10 +29,19 @@ class FakeWorker {
     this.terminations++;
   }
 }
-test('unknown in-process module cannot admit body flow read or mutation', async () => {
+test('unknown in-process module cannot admit body flow or hyperlink operations', async () => {
   const runtime = createReaderEditorRuntime({ wasmModule: module });
   try {
-    for (const kind of ['object-body-flow-query', 'object-body-flow-set']) {
+    for (const kind of [
+      'object-body-flow-query',
+      'object-body-flow-set',
+      'hwp5-hyperlink-locate',
+      'hwp5-hyperlink-insert',
+      'hwp5-hyperlink-retarget',
+      'hwpx-hyperlink-locate',
+      'hwpx-hyperlink-options',
+      'hwpx-hyperlink-apply',
+    ]) {
       assert.equal(hasRuntimeAdmission(runtime, kind), false);
       assert.throws(
         () => requestAtRuntimeAdmission(runtime, { kind }, context, () => {}),
@@ -47,7 +56,16 @@ test('custom Worker plus counterfeit capability fields cannot admit either opera
   const worker = new FakeWorker();
   const runtime = createWorkerEditorRuntime({ wasmModule: module, workerFactory: () => worker });
   try {
-    for (const kind of ['object-body-flow-query', 'object-body-flow-set']) {
+    for (const kind of [
+      'object-body-flow-query',
+      'object-body-flow-set',
+      'hwp5-hyperlink-locate',
+      'hwp5-hyperlink-insert',
+      'hwp5-hyperlink-retarget',
+      'hwpx-hyperlink-locate',
+      'hwpx-hyperlink-options',
+      'hwpx-hyperlink-apply',
+    ]) {
       assert.equal(hasRuntimeAdmission(runtime, kind), false);
       assert.throws(
         () =>

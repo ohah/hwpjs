@@ -1,3 +1,12 @@
+import {
+  captureHyperlinkOption,
+  captureHyperlinkSelection,
+  checkedHyperlinkUrl,
+  hyperlinkSelector,
+  type HyperlinkEditTarget,
+  type HyperlinkOption,
+  type HyperlinkTarget,
+} from '../commands/hyperlink-options.ts';
 import { SET_PICTURE_CROP_COMMAND, capturePictureCropPayload } from '../commands/picture-crop.ts';
 import type {
   PictureCropSelector,
@@ -3421,6 +3430,12 @@ export function createEditor(options: CreateEditorOptions) {
         'object-outer-margins-set',
         'hwp5-vertical-object-margins-query',
         'hwp5-vertical-object-margins-set',
+        'hwp5-hyperlink-locate',
+        'hwpx-hyperlink-locate',
+        'hwpx-hyperlink-options',
+        'hwp5-hyperlink-retarget',
+        'hwp5-hyperlink-insert',
+        'hwpx-hyperlink-apply',
         'object-body-flow-query',
         'object-body-flow-set',
         'picture-crop-query',
@@ -4020,6 +4035,265 @@ export function createEditor(options: CreateEditorOptions) {
       });
     });
   }
+  const hyperlinkTargets = new WeakMap<
+    HyperlinkEditTarget,
+    { snapshot: EditorState; runtime: EditorRuntime; witness: unknown }
+  >();
+  function canEditHyperlink(option: HyperlinkOption): boolean {
+    const content = state.content as
+      | { format?: string; hwpxHyperlinkEditVersion?: number }
+      | undefined;
+    if (
+      !active ||
+      content?.format !== 'hwpx' ||
+      content.hwpxHyperlinkEditVersion !== 1 ||
+      !hasRuntimeAdmission(active, 'hwpx-hyperlink-options') ||
+      !hasRuntimeAdmission(active, 'hwpx-hyperlink-apply')
+    )
+      return false;
+    try {
+      captureHyperlinkOption(state, option);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function hwp5HyperlinkInsertBasis(snapshot: EditorState) {
+    const content = snapshot.content as
+      | { format?: string; hwp5HyperlinkInsertAvailable?: boolean }
+      | undefined;
+    if (
+      !active ||
+      content?.format !== 'hwp5' ||
+      content.hwp5HyperlinkInsertAvailable !== true ||
+      !hasRuntimeAdmission(active, 'hwp5-hyperlink-insert')
+    )
+      throw Error('HyperlinkAbiUnavailable');
+    const { basis, text, editReason } = captureHyperlinkSelection(snapshot);
+    if (editReason) throw Error('UnsupportedHyperlinkInsertionSelection');
+    const selected = selectionMessage(basis.selection, snapshot);
+    const reference = selected.reference as { kind?: string } | undefined;
+    if (reference?.kind !== 'original') throw Error('UnsupportedHyperlinkInsertionSelection');
+    return { ...selected, reference, revision: basis.revision, label: text };
+  }
+
+  function canInsertHwp5Hyperlink(): boolean {
+    try {
+      hwp5HyperlinkInsertBasis(state);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function insertHwp5Hyperlink(value: string): Promise<CommandResult> {
+    assertPublicMutation();
+    const snapshot = state;
+    const runtime = active;
+    const offer = hwp5HyperlinkInsertBasis(snapshot);
+    const address = checkedHyperlinkUrl(value);
+    const guard = () => {
+      requireReady(snapshot.token, true);
+      if (state !== snapshot || active !== runtime) throw Error('StaleHyperlinkTarget');
+    };
+    return enqueue(async () => {
+      guard();
+      return mutate(
+        { ...offer, kind: 'hwp5-hyperlink-insert', address },
+        snapshot.token,
+        false,
+        guard,
+      );
+    });
+  }
+
+  function hwp5HyperlinkDiscoveryBasis(snapshot: EditorState) {
+    const { content, basis } = captureHyperlinkSelection(snapshot);
+    if (
+      !active ||
+      content?.format !== 'hwp5' ||
+      !content.hwp5HyperlinkDiscoveryAvailable ||
+      !hasRuntimeAdmission(active, 'hwp5-hyperlink-locate') ||
+      !hasRuntimeAdmission(active, 'hwp5-hyperlink-retarget')
+    )
+      throw Error('HyperlinkDiscoveryUnavailable');
+    const { section, paragraph, startUnit, endUnit } = basis.selection;
+    const row = validateSelection(basis.selection, snapshot);
+    const reference = row.currentReference as { kind?: string } | undefined;
+    if (reference?.kind !== 'original') throw Error('UnsupportedHyperlinkTarget');
+    return { section, paragraph, startUnit, endUnit, reference, revision: basis.revision };
+  }
+
+  function canDiscoverHyperlink(): boolean {
+    try {
+      const { content } = captureHyperlinkSelection(state);
+      if (content?.format === 'hwp5') return Boolean(hwp5HyperlinkDiscoveryBasis(state));
+      return Boolean(
+        active &&
+        content?.format === 'hwpx' &&
+        content.hwpxHyperlinkDiscoveryAvailable &&
+        hasRuntimeAdmission(active, 'hwpx-hyperlink-locate') &&
+        hasRuntimeAdmission(active, 'hwpx-hyperlink-options') &&
+        hasRuntimeAdmission(active, 'hwpx-hyperlink-apply'),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function retargetHwp5Hyperlink(target: HyperlinkTarget, value: string): Promise<CommandResult> {
+    assertPublicMutation();
+    const snapshot = state;
+    const runtime = active;
+    const capture = captureHyperlinkOption(snapshot, { operation: 'retarget', target });
+    if (capture.operation !== 'retarget' || !('controlNode' in capture.target))
+      throw Error('UnsupportedHyperlinkTarget');
+    const { controlNode, url } = capture.target;
+    const basis = hwp5HyperlinkDiscoveryBasis(snapshot);
+    const address = checkedHyperlinkUrl(value);
+    const guard = () => {
+      requireReady(snapshot.token, true);
+      if (state !== snapshot || active !== runtime) throw Error('StaleHyperlinkTarget');
+    };
+    return enqueue(async () => {
+      guard();
+      return mutate(
+        { kind: 'hwp5-hyperlink-retarget', ...basis, controlNode, expectedAddress: url, address },
+        snapshot.token,
+        false,
+        guard,
+      );
+    });
+  }
+
+  function discoverHyperlink(): Promise<HyperlinkTarget | null> {
+    assertPublicMutation();
+    const snapshot = state;
+    const runtime = active;
+    if (!canDiscoverHyperlink()) throw Error('HyperlinkDiscoveryUnavailable');
+    const {
+      basis: {
+        selection: { section, paragraph, startUnit, endUnit },
+      },
+      content,
+    } = captureHyperlinkSelection(snapshot);
+    const hwp5 = content?.format === 'hwp5' ? hwp5HyperlinkDiscoveryBasis(snapshot) : null;
+    return enqueue(async () => {
+      const guard = () => {
+        requireReady(snapshot.token, true);
+        if (state !== snapshot || active !== runtime) throw Error('StaleHyperlinkTarget');
+      };
+      guard();
+      const reply = await readRequest(
+        hwp5
+          ? { kind: 'hwp5-hyperlink-locate', ...hwp5 }
+          : {
+              kind: 'hwpx-hyperlink-locate',
+              selection: { section, paragraph: paragraph + 1, start: startUnit, end: endUnit },
+            },
+        snapshot.token,
+        guard,
+        true,
+      );
+      guard();
+      if (reply.hyperlinkLocation === null) return null;
+      const location = reply.hyperlinkLocation as
+        | {
+            beginElement: number;
+            endElement: number;
+            beginId: number;
+            controlNode: number;
+            url: string;
+          }
+        | undefined;
+      if (!location) throw Error('HyperlinkBindingMismatch');
+      const result = captureHyperlinkOption(snapshot, {
+        operation: 'retarget',
+        target: hwp5
+          ? { section, paragraph, controlNode: location.controlNode, url: location.url }
+          : {
+              section,
+              paragraph,
+              beginNode: location.beginElement,
+              endNode: location.endElement,
+              beginId: location.beginId,
+              url: location.url,
+            },
+      });
+      if (result.operation !== 'retarget') throw Error('HyperlinkBindingMismatch');
+      return result.target;
+    });
+  }
+
+  function getHyperlinkEditTarget(option: HyperlinkOption): Promise<HyperlinkEditTarget> {
+    assertPublicMutation();
+    const snapshot = state;
+    const captured = captureHyperlinkOption(snapshot, copyOwned(option));
+    const selector = hyperlinkSelector(captured);
+    return enqueue(async () => {
+      const runtime = active;
+      const guard = () => {
+        requireReady(snapshot.token, true);
+        if (state !== snapshot || active !== runtime) throw Error('StaleHyperlinkTarget');
+        if (!hasRuntimeAdmission(runtime, 'hwpx-hyperlink-options'))
+          throw Error('HyperlinkAbiUnavailable');
+      };
+      guard();
+      const reply = await readRequest(
+        { kind: 'hwpx-hyperlink-options', selector },
+        snapshot.token,
+        guard,
+        true,
+      );
+      guard();
+      const witness = copyOwned(reply.hyperlinkWitness) as
+        | {
+            selector?: unknown;
+            historyRevision?: number;
+            expectedText?: string | null;
+            expectedUrl?: string | null;
+          }
+        | undefined;
+      if (
+        !runtime ||
+        !witness ||
+        witness.historyRevision !== captured.revision ||
+        JSON.stringify(witness.selector) !== JSON.stringify(selector) ||
+        (captured.operation === 'insert'
+          ? witness.expectedText !== captured.expectedText
+          : witness.expectedUrl !== captured.target.url)
+      )
+        throw Error('HyperlinkBindingMismatch');
+      const target = Object.freeze({}) as HyperlinkEditTarget;
+      hyperlinkTargets.set(target, { snapshot, runtime, witness });
+      return target;
+    });
+  }
+  function applyHyperlinkEdit(target: HyperlinkEditTarget, value: string): Promise<CommandResult> {
+    assertPublicMutation();
+    const owned = hyperlinkTargets.get(target);
+    if (!owned) throw Error('ForeignHyperlinkTarget');
+    if (typeof value !== 'string') throw Error('InvalidHyperlinkUrl');
+    const url = checkedHyperlinkUrl(value);
+    const { snapshot, runtime, witness } = owned;
+    const guard = () => {
+      requireReady(snapshot.token, true);
+      if (state !== snapshot || active !== runtime) throw Error('StaleHyperlinkTarget');
+      if (!hasRuntimeAdmission(runtime, 'hwpx-hyperlink-apply'))
+        throw Error('HyperlinkAbiUnavailable');
+    };
+    return enqueue(async () => {
+      guard();
+      return await mutate(
+        { kind: 'hwpx-hyperlink-apply', request: { witness, url } },
+        snapshot.token,
+        false,
+        guard,
+      );
+    });
+  }
+
   function getObjectBodyFlow(
     selector: ObjectBodyFlowSelector,
     options: { token?: StateToken } = {},
@@ -5837,6 +6111,14 @@ export function createEditor(options: CreateEditorOptions) {
     getObjectOuterMargins: geometryGuard(getObjectOuterMargins),
     getHwp5VerticalMargins: geometryGuard(getHwp5VerticalMargins),
     getObjectBodyFlow: geometryGuard(getObjectBodyFlow),
+    canEditHyperlink: geometryGuard(canEditHyperlink),
+    canInsertHwp5Hyperlink: geometryGuard(canInsertHwp5Hyperlink),
+    insertHwp5Hyperlink: geometryGuard(insertHwp5Hyperlink),
+    retargetHwp5Hyperlink: geometryGuard(retargetHwp5Hyperlink),
+    canDiscoverHyperlink: geometryGuard(canDiscoverHyperlink),
+    discoverHyperlink: geometryGuard(discoverHyperlink),
+    getHyperlinkEditTarget: geometryGuard(getHyperlinkEditTarget),
+    applyHyperlinkEdit: geometryGuard(applyHyperlinkEdit),
     getPictureReplacement: geometryGuard(getPictureReplacement),
     getPictureCrop: geometryGuard(getPictureCrop),
     releasePictureCrop: geometryGuard(releasePictureCrop),

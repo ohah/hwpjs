@@ -71,6 +71,8 @@ pub const Command = union(enum) {
     set_paragraph_flags: struct { section: usize, paragraph: usize, flags: @import("../../model/paragraph_flags.zig").Patch },
     set_paragraph_margins: struct { section: usize, paragraph: usize, margins: model.ParagraphMarginPatch },
     set_paragraph_spacing: struct { section: usize, paragraph: usize, spacing: model.ParagraphSpacing },
+    insert_web_hyperlink: @import("hyperlink_insert.zig").Request,
+    retarget_web_hyperlink: @import("hyperlink_retarget.zig").Request,
     set_formula_definition: @import("formula_definition.zig").Edit,
     set_form_text: @import("form_text_apply.zig").Edit,
     set_form_choice: @import("form_choice_apply.zig").Edit,
@@ -1124,6 +1126,25 @@ pub const Session = opaque {
         if (selector.section >= state.document.sections.len) return error.InvalidSection;
         const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
         return @import("textbox_body_flow.zig").read(state.allocator, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector, try self.historyTicket(), read_only);
+    }
+    pub fn webHyperlinkAtSelection(self: *const Session, a: std.mem.Allocator, ref: @import("created_table_paragraphs.zig").Reference, start: u32, end: u32) !?@import("hyperlink_discovery.zig").Match {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        if (ref != .source or ref.source.host != .original_node) return error.UnsupportedWebHyperlinkReference;
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        const index = ref.source.section;
+        if (index >= state.document.sections.len) return error.InvalidSection;
+        const section = state.document.sections[index];
+        const paragraph_index = try @import("created_table_anchor.zig").resolve(a, &section, .{ .host = ref.source.host, .unit = 0 });
+        return @import("hyperlink_discovery.zig").read(a, state.decoded[index], state.source.header.version(), section, paragraph_index, start, end);
+    }
+
+    pub fn webHyperlinkAddress(self: *const Session, a: std.mem.Allocator, selector: @import("hyperlink_retarget.zig").Selector) ![]u8 {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (selector.section >= state.document.sections.len) return error.InvalidSection;
+        return @import("hyperlink_retarget.zig").read(a, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector.control_node);
     }
     /// Caller transfers bytes/optional intent ownership only after this succeeds.
     /// The source topology, record offsets and all unrelated live model intents stay fixed.
@@ -2407,6 +2428,38 @@ pub const Session = opaque {
                 const prepared = try self.originalInfo();
                 defer if (prepared.owned) state.allocator.free(prepared.bytes);
                 try @import("bullet_apply.zig").applyReference(state.allocator, &state.document, prepared.bytes, state.source.header.version(), state.para_count, state.char_count, value.section, value.paragraph, value.value, max_stream);
+            },
+            .insert_web_hyperlink => |request| {
+                const state = self.getState();
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                if (!std.meta.eql(try self.historyTicket(), request.ticket)) return error.StaleMutationEpoch;
+                if (request.section >= state.document.sections.len) return error.InvalidSection;
+                if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedHyperlinkSaveFeatures;
+                if (state.created_tables[request.section].entries.len != 0) return error.UnsupportedCreatedTableHostEdit;
+                for (state.cell_backgrounds.entries) |entry| if (entry.edit.section == request.section) return error.UnsupportedHyperlinkFieldHost;
+                const section = &state.document.sections[request.section];
+                var candidate = try @import("hyperlink_insert.zig").prepare(state.allocator, state.decoded, section.*, state.source.header.version(), request, self.characterShapeCount(), state.style_count, max_stream);
+                defer candidate.deinit(state.allocator);
+                std.mem.swap(model.Section, section, &candidate);
+                state.refreshSourceViews();
+            },
+            .retarget_web_hyperlink => |request| {
+                const state = self.getState();
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                if (!std.meta.eql(try self.historyTicket(), request.ticket)) return error.StaleMutationEpoch;
+                const index = request.selector.section;
+                if (index >= state.document.sections.len) return error.InvalidSection;
+                if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedHyperlinkSaveFeatures;
+                const a = state.allocator;
+                const section = &state.document.sections[index];
+                const version = state.source.header.version();
+                const bytes = (try @import("hyperlink_retarget.zig").write(a, state.decoded[index], version, section.*, request, max_stream)) orelse return;
+                errdefer a.free(bytes);
+                const offsets = try @import("equation_create_session.zig").styleOffsets(a, bytes, version, section.*, state.style_count);
+                var previous = section.rebased_source;
+                section.rebased_source = .{ .bytes = bytes, .style_offsets = offsets, .original_record_count = if (previous) |basis| basis.original_record_count else section.source_record_count };
+                state.refreshSourceViews();
+                if (previous) |*basis| basis.deinit(a);
             },
             .edit_textbox_body_flow => |request| {
                 const state = self.getState();

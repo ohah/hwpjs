@@ -160,6 +160,12 @@ pub const hwpx_object_body_flow_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_object_body_flow", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_set_object_body_flow", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_hyperlink_edit_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_hyperlink_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_locate_hyperlink", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_hyperlink_options", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_apply_hyperlink", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_object_outer_margins_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_object_outer_margins_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_object_outer_margins", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
@@ -169,6 +175,13 @@ pub const hwp5_textbox_body_flow_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_textbox_body_flow_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_textbox_body_flow", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_set_textbox_body_flow", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
+pub const hwp5_web_hyperlink_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_web_hyperlink_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_web_hyperlink", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_web_hyperlink_at_selection", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_retarget_web_hyperlink", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_insert_web_hyperlink", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
 pub const hwp5_object_outer_margins_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_object_outer_margins_version", .params = &.{}, .results = &.{"i32"} },

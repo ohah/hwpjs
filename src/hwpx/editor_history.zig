@@ -5,7 +5,7 @@ const checkpoints = @import("editor_checkpoint.zig");
 const Stacks = @import("../model/history_stack.zig").Stack(checkpoints.Checkpoint, release);
 
 pub const Command = struct {
-    kind: enum { plain, anchored, field, named_field_rename, named_field_create, named_field_parameters, split, merge, format, character_properties, character_font_name, cell_size, cell_vertical_alignment, cell_vertical_alignment_block, cell_background, cell_border, cell_borders, cell_fills, cell_styles, paragraph_format, paragraph_alignment, paragraph_bullet, bullet_definition, page_settings, object_geometry, object_outer_margins, object_body_flow, paragraph_flags, paragraph_border_fill, paragraph_margins, paragraph_spacing, split_anchored, formula_definition, picture_dimensions, picture_resize, check_box_state, form_radio_select, form_text, created_table_stage, created_table_grid, created_cell_properties, source_table_grid, source_table_cell_merge, source_table_cell_split, created_cell_text, splice_created_cell, formula_result_override, chart_numeric_point, chart_point, chart_points, chart_series_text, chart_rich_text, dutmal_text, equation_script, formula_result_splice, independent_text, document_text, insert_document, equation_insert, chart_create, chart_series_structure, image_insert, picture_replace, picture_crop, note_delete, note_create, page_restart, original_cell_insets } = .plain,
+    kind: enum { plain, anchored, field, named_field_rename, named_field_create, named_field_parameters, hyperlink_insert, hyperlink_retarget, split, merge, format, character_properties, character_font_name, cell_size, cell_vertical_alignment, cell_vertical_alignment_block, cell_background, cell_border, cell_borders, cell_fills, cell_styles, paragraph_format, paragraph_alignment, paragraph_bullet, bullet_definition, page_settings, object_geometry, object_outer_margins, object_body_flow, paragraph_flags, paragraph_border_fill, paragraph_margins, paragraph_spacing, split_anchored, formula_definition, picture_dimensions, picture_resize, check_box_state, form_radio_select, form_text, created_table_stage, created_table_grid, created_cell_properties, source_table_grid, source_table_cell_merge, source_table_cell_split, created_cell_text, splice_created_cell, formula_result_override, chart_numeric_point, chart_point, chart_points, chart_series_text, chart_rich_text, dutmal_text, equation_script, formula_result_splice, independent_text, document_text, insert_document, equation_insert, chart_create, chart_series_structure, image_insert, picture_replace, picture_crop, note_delete, note_create, page_restart, original_cell_insets } = .plain,
     document_text_intent: ?*const @import("document_replace_all.zig").Intent = null,
     independent_text_edits: []const @import("../model/independent_text_edits.zig").Edit = &.{},
     /// Borrowed only for the owned independent-text batch.
@@ -65,6 +65,7 @@ pub const Command = struct {
     expected_field_name: []const u8 = "",
     source_split_options: ?@import("source_table_grid_session.zig").SplitOptions = null,
     source_merge_rectangle: ?@import("source_table_grid_session.zig").Rectangle = null,
+    hyperlink_target: ?@import("hyperlink_edit.zig").Target = null,
     field_parameters: ?*const @import("named_field_parameters.zig").Update = null,
     expected_field_creation_text: []const u8 = "",
     field_creation_parameters: @import("named_field_create.zig").Parameters = .{},
@@ -174,7 +175,7 @@ pub const History = struct {
         try self.bind(session);
         for (commands) |command| {
             if (command.picture_resize_anchor != null) return error.HistoryProtocol2Required;
-            if (command.kind == .note_delete or command.kind == .note_create or command.kind == .document_text or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .named_field_create or command.kind == .named_field_parameters or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block)
+            if (command.kind == .note_delete or command.kind == .note_create or command.kind == .document_text or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .named_field_create or command.kind == .hyperlink_insert or command.kind == .hyperlink_retarget or command.kind == .named_field_parameters or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block)
                 return error.HistoryProtocol2Required;
         }
         for (commands) |command| if (command.break_before != null and command.kind != .split) return error.InvalidStructureCommand;
@@ -445,6 +446,22 @@ pub const History = struct {
                 (command.field_parameters orelse return error.InvalidNamedFieldParametersCommand).*,
             ),
             .bullet_definition, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow => return error.HistoryProtocol2Required,
+            .hyperlink_insert => try @import("named_field_create.zig").applyField(
+                session,
+                command.section,
+                command.paragraph,
+                command.start,
+                std.math.add(u32, command.start, command.deleted) catch return error.InvalidTextPosition,
+                command.expected_field_creation_text,
+                .{ .hyperlink = command.inserted },
+            ),
+            .hyperlink_retarget => try @import("hyperlink_edit.zig").retarget(
+                session,
+                command.section,
+                command.paragraph,
+                command.hyperlink_target orelse return error.InvalidHyperlinkTarget,
+                command.inserted,
+            ),
             .named_field_create => try @import("named_field_create.zig").apply(
                 session,
                 command.section,

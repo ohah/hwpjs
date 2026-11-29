@@ -746,6 +746,10 @@ export function createReaderRuntime({
       projected = projectHwpxWindow(editor, preview, { offset, count });
     }
     const content = projected ?? displayHwpxContent(preview);
+    if (!content.window && editor?.supportsHyperlinkEdit?.() === true)
+      content.hwpxHyperlinkEditVersion = 1;
+    if (!content.window && editor?.supportsHyperlinkDiscovery?.() === true)
+      content.hwpxHyperlinkDiscoveryAvailable = true;
     content.paragraphBreakAvailable = editor?.supportsParagraphBreaks?.() === true;
     if (!content.window) attachHwpxFormulas(editor, content);
     content.formulaDefinitionAvailable = WebAssembly.Module.exports(module).some(
@@ -1341,6 +1345,21 @@ export function createReaderRuntime({
             content: {
               ...value.content,
               originalCellVerticalAlignmentBatchAvailable,
+              ...(format === 'hwp5' && {
+                hwp5HyperlinkDiscoveryAvailable:
+                  !value.content.window &&
+                  !historyPoisoned &&
+                  historyEnabled &&
+                  historyStats?.protocolVersion === 2 &&
+                  editor?.supportsWebHyperlinkDiscovery?.() === true,
+                hwp5HyperlinkInsertAvailable:
+                  !value.content.window &&
+                  !historyPoisoned &&
+                  historyEnabled &&
+                  historyStats?.protocolVersion === 2 &&
+                  editor?.supportsWebHyperlink?.() === true &&
+                  editor.fileVersion() === 0x05010001,
+              }),
               strictMeasuredSaveAvailable: strictLayout.available(),
               createdCellTypingScope:
                 historyEnabled &&
@@ -1720,6 +1739,124 @@ export function createReaderRuntime({
         await refreshHwp5PreviewFallback();
         displayResources.invalidate();
         reply({ kind: message.kind, content: hwp5Display() });
+        return;
+      }
+      if (
+        ['hwp5-hyperlink-locate', 'hwp5-hyperlink-insert', 'hwp5-hyperlink-retarget'].includes(
+          message.kind,
+        )
+      ) {
+        const inserting = message.kind === 'hwp5-hyperlink-insert';
+        if (
+          format !== 'hwp5' ||
+          documentWindow ||
+          !historyEnabled ||
+          historyPoisoned ||
+          !editor?.supportsWebHyperlink?.() ||
+          (inserting
+            ? editor.fileVersion() !== 0x05010001
+            : !editor.supportsWebHyperlinkDiscovery())
+        )
+          throw Error('HyperlinkAbiUnavailable');
+        const stats = editor.historyStats();
+        if (
+          stats.poisoned ||
+          stats.protocolVersion !== 2 ||
+          message.revision !== editor.historyRevision()
+        )
+          throw Error('StaleHyperlinkTarget');
+        if (message.reference?.kind !== 'original')
+          throw Error('UnsupportedHyperlinkInsertionSelection');
+        validateHwp5CurrentBodyReference(
+          editor,
+          message,
+          'InvalidHyperlinkReference',
+          'UnsupportedHyperlinkOwner',
+        );
+        const { reference, startUnit, endUnit, label, address } = message;
+        if (inserting) {
+          atomicOutcome = editor.insertWebHyperlink({
+            reference,
+            startUnit,
+            endUnit,
+            label,
+            address,
+          });
+        } else {
+          const witness = editor.webHyperlinkAtSelection({ reference, startUnit, endUnit });
+          if (message.kind === 'hwp5-hyperlink-locate') {
+            reply({
+              kind: message.kind,
+              hyperlinkLocation: witness
+                ? { controlNode: witness.controlNode, url: witness.address }
+                : null,
+            });
+            return;
+          }
+          if (
+            !witness ||
+            witness.controlNode !== message.controlNode ||
+            witness.address !== message.expectedAddress
+          )
+            throw Error('HyperlinkBindingMismatch');
+          atomicOutcome = editor.retargetWebHyperlink({ witness, address });
+        }
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (mutationUncertain) throw Error('HistoryMutationUncertain');
+        if (!applied) {
+          reply({ kind: message.kind, changed: false });
+          return;
+        }
+        hwp5PreviewDirty = true;
+        await refreshHwp5PreviewFallback();
+        displayResources.invalidate();
+        reply({ kind: message.kind, content: hwp5Display() });
+        return;
+      }
+      if (
+        ['hwpx-hyperlink-locate', 'hwpx-hyperlink-options', 'hwpx-hyperlink-apply'].includes(
+          message.kind,
+        )
+      ) {
+        if (format !== 'hwpx' || !historyEnabled || !editor?.supportsHyperlinkEdit?.())
+          throw Error('HyperlinkAbiUnavailable');
+        const stats = editor.historyStats?.();
+        if (historyPoisoned || stats?.poisoned === true) throw Error('HistoryMutationUncertain');
+        if (stats?.protocolVersion !== 2) throw Error('HistoryProtocol2Required');
+        if (message.kind === 'hwpx-hyperlink-locate') {
+          reply({
+            kind: message.kind,
+            hyperlinkLocation: editor.locateHyperlink(message.selection),
+          });
+          return;
+        }
+        if (message.kind === 'hwpx-hyperlink-options') {
+          reply({
+            kind: message.kind,
+            hyperlinkWitness: editor.hyperlinkOptions(message.selector),
+          });
+          return;
+        }
+        atomicOutcome = editor.applyHyperlink(message.request);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (mutationUncertain) throw Error('HistoryMutationUncertain');
+        if (!applied) {
+          reply({ kind: message.kind, changed: false });
+          return;
+        }
+        documentWindow = null;
+        reader = await createHwpxReader(module);
+        preview = reader.readTextEvents(editor.saveForDisplay());
+        displayResources.invalidate();
+        reply({ kind: message.kind, content: hwpxDisplay() });
         return;
       }
       if (message.kind === 'object-body-flow-query') {

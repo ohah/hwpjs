@@ -2605,6 +2605,90 @@ export fn hwp5_edit_set_textbox_body_flow(ptr: [*]const u8, len: usize) u32 {
     return if (before == h.revision()) 2 else 1;
 }
 
+const web_hyperlink_wire = @import("hwp5_web_hyperlink_wire.zig");
+
+export fn hwp5_edit_web_hyperlink_version() u32 {
+    _ = chartLiteralEditHistory() catch return 0;
+    return web_hyperlink_wire.version;
+}
+export fn hwp5_edit_web_hyperlink(section: u32, control: u32) u32 {
+    hwp5_edit_output_free();
+    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const address = s.webHyperlinkAddress(a, .{ .section = section, .control_node = control }) catch |err| return fail(err);
+    defer a.free(address);
+    const value: web_hyperlink_wire.Observation = .{
+        .section = section,
+        .controlNode = control,
+        .address = address,
+        .viewEpoch = web_hyperlink_wire.Words.from(epoch),
+        .historyRevision = h.revision(),
+    };
+    output = @import("../json/bounded_stringify.zig").encode(a, value, web_hyperlink_wire.max_bytes) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwp5_edit_web_hyperlink_at_selection(ptr: [*]const u8, len: usize) u32 {
+    const h = chartLiteralEditHistory() catch |err| {
+        hwp5_edit_output_free();
+        return fail(err);
+    };
+    if (len == 0 or len > web_hyperlink_wire.max_bytes) {
+        hwp5_edit_output_free();
+        return fail(error.LimitExceeded);
+    }
+    var parsed = web_hyperlink_wire.parse(web_hyperlink_wire.Selection, a, ptr[0..len]) catch |err| {
+        hwp5_edit_output_free();
+        return fail(err);
+    };
+    defer parsed.deinit();
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const request = parsed.value;
+    const ref = request.resolve(epoch) catch |err| return fail(err);
+    const match = s.webHyperlinkAtSelection(a, ref, request.startUnit, request.endUnit) catch |err| return fail(err);
+    var value: ?web_hyperlink_wire.Observation = null;
+    defer if (match) |hit| a.free(hit.address);
+    if (match) |hit| value = .{
+        .section = request.reference.section,
+        .controlNode = hit.control_node,
+        .address = hit.address,
+        .viewEpoch = web_hyperlink_wire.Words.from(epoch),
+        .historyRevision = h.revision(),
+    };
+    output = @import("../json/bounded_stringify.zig").encode(a, value, web_hyperlink_wire.max_bytes) catch |err| return fail(err);
+    return 1;
+}
+
+fn writeWebHyperlink(comptime Request: type, ptr: [*]const u8, len: usize) u32 {
+    defer hwp5_edit_output_free();
+    const h = chartLiteralEditHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    if (len == 0 or len > web_hyperlink_wire.max_bytes) return fail(error.LimitExceeded);
+    const s = session() catch |err| return fail(err);
+    const ticket = s.historyTicket() catch |err| return fail(err);
+    const epoch = view_epoch.current() catch |err| return fail(err);
+    const revision = h.revision();
+    var parsed = web_hyperlink_wire.parse(Request, a, ptr[0..len]) catch |err| return fail(err);
+    defer parsed.deinit();
+    const command = parsed.value.command(ticket, epoch, revision) catch |err| return fail(err);
+    apply(command) catch |err| {
+        _ = fail(err);
+        return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    return if (revision == h.revision()) 2 else 1;
+}
+export fn hwp5_edit_retarget_web_hyperlink(ptr: [*]const u8, len: usize) u32 {
+    return writeWebHyperlink(web_hyperlink_wire.Retarget, ptr, len);
+}
+export fn hwp5_edit_insert_web_hyperlink(ptr: [*]const u8, len: usize) u32 {
+    return writeWebHyperlink(web_hyperlink_wire.Insert, ptr, len);
+}
+
 // Optional original physical-cell alignment. This lease never accepts a caller witness.
 const original_cell_wire = @import("original_cell_vertical_alignment_wire.zig");
 var original_cell_lease_serial: u64 = 0;

@@ -263,6 +263,13 @@ export const HWPX_OBJECT_BODY_FLOW_ABI = Object.freeze({
   hwpx_edit_set_object_body_flow: { params: ['i32', 'i32'], results: ['i32'] },
 });
 
+export const HWPX_HYPERLINK_EDIT_ABI = Object.freeze({
+  hwpx_edit_hyperlink_version: { params: [], results: ['i32'] },
+  hwpx_edit_locate_hyperlink: { params: ['i32', 'i32'], results: ['i32'] },
+  hwpx_edit_hyperlink_options: { params: ['i32', 'i32'], results: ['i32'] },
+  hwpx_edit_apply_hyperlink: { params: ['i32', 'i32'], results: ['i32'] },
+});
+
 export const HWPX_OBJECT_OUTER_MARGINS_ABI = Object.freeze({
   hwpx_edit_object_outer_margins_version: { params: [], results: ['i32'] },
   hwpx_edit_object_outer_margins: { params: ['i32', 'i32'], results: ['i32'] },
@@ -270,6 +277,13 @@ export const HWPX_OBJECT_OUTER_MARGINS_ABI = Object.freeze({
 });
 
 // Optional H5-only transport; never part of the required engine profile.
+export const HWP5_WEB_HYPERLINK_ABI = Object.freeze({
+  hwp5_edit_web_hyperlink_version: Object.freeze({ params: [], results: ['i32'] }),
+  hwp5_edit_web_hyperlink: Object.freeze({ params: ['i32', 'i32'], results: ['i32'] }),
+  hwp5_edit_web_hyperlink_at_selection: Object.freeze({ params: ['i32', 'i32'], results: ['i32'] }),
+  hwp5_edit_retarget_web_hyperlink: Object.freeze({ params: ['i32', 'i32'], results: ['i32'] }),
+  hwp5_edit_insert_web_hyperlink: Object.freeze({ params: ['i32', 'i32'], results: ['i32'] }),
+});
 export const HWP5_TEXTBOX_BODY_FLOW_ABI = Object.freeze({
   hwp5_edit_textbox_body_flow_version: Object.freeze({ params: [], results: ['i32'] }),
   hwp5_edit_textbox_body_flow: Object.freeze({ params: ['i32', 'i32'], results: ['i32'] }),

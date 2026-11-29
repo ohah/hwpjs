@@ -1,3 +1,4 @@
+import { createHwpxHyperlinkApi } from './hwpx-hyperlink-api.mjs';
 import { createHwpxChartSeriesStructureApi } from './hwpx-chart-series-structure.mjs';
 import { createPictureCropEditApi } from './picture-crop-edit.mjs';
 import { createPageRestartApi } from './page-restart-api.mjs';
@@ -261,6 +262,7 @@ export async function createHwpxEditor(source) {
     ...createCreatedCellPropertiesApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createObjectGeometryApi({ wasm, memory, check: ready, format: 'hwpx' }),
     ...createObjectOuterMarginsApi({ wasm, memory, check: ready }),
+    ...createHwpxHyperlinkApi({ wasm, memory, check: ready }),
     ...createObjectBodyFlowApi({ wasm, memory, check: ready }),
     ...createLivePictureReplacementApi({
       format: 'hwpx',

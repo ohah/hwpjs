@@ -484,3 +484,12 @@ export type {
   ChartSeriesStructureTarget,
   HwpxChartSeriesStructureCapture,
 } from './commands/hwpx-chart-series-structure.ts';
+
+export {
+  captureHyperlinkOption,
+  checkedHyperlinkUrl,
+  type HyperlinkCapture,
+  type HyperlinkOption,
+  type HyperlinkOperation,
+  type HyperlinkTarget,
+} from './commands/hyperlink-options.ts';

@@ -16,8 +16,10 @@ import {
   PAGE_RESTART_EDIT_ABI,
   HWP5_VERTICAL_OUTER_MARGINS_ABI,
   HWPX_OBJECT_BODY_FLOW_ABI,
+  HWPX_HYPERLINK_EDIT_ABI,
   HWP5_OBJECT_OUTER_MARGINS_ABI,
   HWP5_TEXTBOX_BODY_FLOW_ABI,
+  HWP5_WEB_HYPERLINK_ABI,
   HWPX_OBJECT_OUTER_MARGINS_ABI,
   LIVE_IMAGE_INSERT_ABI,
   CREATED_CELL_PROPERTIES_ABI,
@@ -180,6 +182,14 @@ const generated =
     )
     .join('') +
   '};\n' +
+  'pub const hwpx_hyperlink_edit_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_HYPERLINK_EDIT_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
   'pub const hwpx_object_outer_margins_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_OBJECT_OUTER_MARGINS_ABI)
     .map(
@@ -190,6 +200,14 @@ const generated =
   '};\n' +
   'pub const hwp5_textbox_body_flow_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWP5_TEXTBOX_BODY_FLOW_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwp5_web_hyperlink_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWP5_WEB_HYPERLINK_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

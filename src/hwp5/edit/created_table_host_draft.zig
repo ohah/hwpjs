@@ -12,15 +12,34 @@ pub fn prepareObject(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges
 }
 
 pub fn prepareExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, marker: [16]u8) !model.Paragraph {
-    return replaceExtended(a, p, unit, ranges, char_count, limit, .{ .insert = marker });
+    return replaceExtended(a, p, unit, ranges, char_count, limit, .{ .insert = marker }, true);
 }
 
 pub fn removeExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, marker: [16]u8) !model.Paragraph {
-    return replaceExtended(a, p, unit, ranges, char_count, limit, .{ .remove = marker });
+    return replaceExtended(a, p, unit, ranges, char_count, limit, .{ .remove = marker }, true);
+}
+
+/// Prepare paired markers on a private draft. The intermediate unmatched end
+/// is never exposed to callers or the serializer.
+pub fn wrapWebField(a: std.mem.Allocator, p: model.Paragraph, start: u32, end: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize) !model.Paragraph {
+    const before = try @import("plain_text_content.zig").editableTextBytes(a, p);
+    defer a.free(before);
+    try @import("control_boundaries.zig").validate(before, start, end);
+    try @import("../body/field_span.zig").protectFormulaLabels(before, start, end);
+    const id = @import("hyperlink_web.zig").id;
+    const markers = @import("../body/object_anchor_write.zig");
+    var with_end = try replaceExtended(a, p, end, ranges, char_count, limit, .{ .insert = markers.extended(4, id & 0x00ffffff) }, false);
+    defer with_end.deinit(a);
+    var result = try replaceExtended(a, with_end, start, ranges, char_count, limit, .{ .insert = markers.extended(3, id) }, false);
+    errdefer result.deinit(a);
+    const after = try @import("plain_text_content.zig").textBytes(a, result);
+    defer a.free(after);
+    try @import("../body/field_span.zig").validateLocal(after);
+    return result;
 }
 
 const ExtendedEdit = union(enum) { insert: [16]u8, remove: [16]u8 };
-fn replaceExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, edit: ExtendedEdit) !model.Paragraph {
+fn replaceExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: ?@import("../body/reader.zig").Ranges, char_count: usize, limit: usize, edit: ExtendedEdit, check_fields: bool) !model.Paragraph {
     const content = @import("plain_text_content.zig");
     const before = try content.editableTextBytes(a, p);
     defer a.free(before);
@@ -28,7 +47,7 @@ fn replaceExtended(a: std.mem.Allocator, p: model.Paragraph, unit: u32, ranges: 
     const end = if (edit == .remove) std.math.add(u32, unit, 8) catch return error.InvalidTextPosition else unit;
     try @import("control_boundaries.zig").validate(before, unit, unit);
     if (end != unit) try @import("control_boundaries.zig").validate(before, end, end);
-    try @import("../body/field_span.zig").protectFormulaLabels(before, unit, end);
+    if (check_fields) try @import("../body/field_span.zig").protectFormulaLabels(before, unit, end);
     try @import("character_runs.zig").validate(p.character_runs, before, char_count);
     const added: u32 = if (edit == .insert) 8 else 0;
     const at = @as(usize, unit) * 2;

@@ -1,3 +1,4 @@
+import { createHyperlinkTool, type HyperlinkCommands } from './hyperlink-tool.ts';
 import {
   INSERT_PAGE_BREAK_COMMAND,
   INSERT_COLUMN_BREAK_COMMAND,
@@ -216,7 +217,7 @@ export async function mountDemo(
   root: HTMLElement,
   framework: DemoFramework,
   mountHost?: MountDemoHost,
-  options: { fetch?: typeof globalThis.fetch } = {},
+  options: { fetch?: typeof globalThis.fetch; hyperlinkCommands?: HyperlinkCommands } = {},
 ) {
   let closed = false,
     busy = false,
@@ -499,6 +500,40 @@ export async function mountDemo(
       host?.focus?.();
     },
   });
+  const hyperlink = createHyperlinkTool({
+    root,
+    state: () => editor.getEditorState(),
+    commands: options.hyperlinkCommands ?? {
+      canDiscover: () => editor.canDiscoverHyperlink(),
+      discover: async () => {
+        const target = await editor.discoverHyperlink();
+        return target ? { operation: 'retarget', target } : null;
+      },
+      option: () => {
+        const option = { operation: 'insert' } as const;
+        return editor.canEditHyperlink(option) || editor.canInsertHwp5Hyperlink() ? option : null;
+      },
+      apply: async (capture, url) => {
+        const result =
+          capture.operation === 'insert' && capture.selection.format === 'hwp5'
+            ? await editor.insertHwp5Hyperlink(url)
+            : capture.operation === 'retarget' && 'controlNode' in capture.target
+              ? await editor.retargetHwp5Hyperlink(capture.target, url)
+              : await editor.applyHyperlinkEdit(
+                  await editor.getHyperlinkEditTarget(
+                    capture.operation === 'insert'
+                      ? { operation: 'insert' }
+                      : { operation: 'retarget', target: capture.target },
+                  ),
+                  url,
+                );
+        if (result.status !== 'committed-with-snapshot' && result.status !== 'known-no-op')
+          throw Error('HyperlinkApplyFailed');
+      },
+    },
+    onStatus: note,
+    onClose: () => host?.focus?.(),
+  });
   const noteDelete = createNoteDeleteTool({
     editor,
     captureCaret: () => host?.captureInlineObjectInsertCaret?.() ?? null,
@@ -592,6 +627,7 @@ export async function mountDemo(
       ...textTools.presentation(),
       'insert-table': tableInsert.presentation(),
       'insert-image': imageInsert.presentation(),
+      'insert-link': hyperlink.presentation(),
       'insert-chart': inlineObjectInsert.presentation('chart'),
       'insert-equation': inlineObjectInsert.presentation('equation'),
       'delete-note': noteDelete.presentation(),
@@ -957,6 +993,10 @@ export async function mountDemo(
       void imageInsert.open();
       return;
     }
+    if (action.command === 'insert-link') {
+      void hyperlink.open();
+      return;
+    }
     if (action.command === 'insert-chart' || action.command === 'insert-equation') {
       inlineObjectInsert.open(action.command === 'insert-chart' ? 'chart' : 'equation');
       return;
@@ -1300,6 +1340,7 @@ export async function mountDemo(
     closed = true;
     cellSplit.dispose();
     inlineObjectInsert.dispose();
+    hyperlink.dispose();
     imageInsert.dispose();
     noteInsert.dispose();
     noteDelete.dispose();
@@ -1360,6 +1401,7 @@ export async function mountDemo(
       closed = true;
       cellSplit.dispose();
       inlineObjectInsert.dispose();
+      hyperlink.dispose();
       imageInsert.dispose();
       noteInsert.dispose();
       noteDelete.dispose();

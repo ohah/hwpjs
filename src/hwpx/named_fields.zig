@@ -138,6 +138,16 @@ pub fn creationId(session: *const Session, name: []const u8) !u32 {
     for (inventory.rows.items) |row| {
         if (std.mem.eql(u8, row.name orelse continue, name)) return error.DuplicateNamedFieldName;
     }
+    return nextMarkerId(report);
+}
+
+pub fn nextLinkId(session: *const Session) !u32 {
+    var lease = try @import("source_field_analysis.zig").leaseForExterior(session);
+    defer lease.deinit(session.allocator);
+    return nextMarkerId(&lease.source.report);
+}
+
+fn nextMarkerId(report: *const @import("field_markers.zig").Report) !u32 {
     var id: u32 = 0;
     for (report.markers) |marker| {
         if (marker.begin) |begin| id = @max(id, begin.id orelse 0);

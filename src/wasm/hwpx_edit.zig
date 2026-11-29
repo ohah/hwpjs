@@ -1179,7 +1179,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -3462,4 +3462,87 @@ export fn hwpx_edit_chart_series_structure_release(key_ptr: [*]const u8, key_len
     const context = chartSeriesStructureContext() catch |err| return fail(err);
     chart_series_structure.release(lease, context) catch |err| return fail(err);
     return 1;
+}
+
+const hyperlink_wire = @import("hwpx_hyperlink_wire.zig");
+
+export fn hwpx_edit_hyperlink_version() u32 {
+    return hyperlink_wire.version;
+}
+
+export fn hwpx_edit_locate_hyperlink(ptr: [*]const u8, len: usize) u32 {
+    hwpx_edit_output_free();
+    if (len == 0 or len > hyperlink_wire.max_request_bytes) return fail(error.LimitExceeded);
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    if (session.history_transaction_active) return fail(error.MutationInProgress);
+    _ = requireManagedHistory() catch |err| return fail(err);
+    const parsed = std.json.parseFromSlice(hyperlink_wire.Selection, a, ptr[0..len], .{
+        .ignore_unknown_fields = false,
+    }) catch |err| return fail(err);
+    defer parsed.deinit();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const located = hyperlink_wire.locate(arena.allocator(), session, parsed.value) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, located, .{}) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwpx_edit_hyperlink_options(ptr: [*]const u8, len: usize) u32 {
+    hwpx_edit_output_free();
+    if (len == 0 or len > hyperlink_wire.max_request_bytes) return fail(error.LimitExceeded);
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    if (session.history_transaction_active) return fail(error.MutationInProgress);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    const parsed = std.json.parseFromSlice(hyperlink_wire.Selector, a, ptr[0..len], .{
+        .allocate = .alloc_always,
+        .ignore_unknown_fields = false,
+    }) catch |err| return fail(err);
+    defer parsed.deinit();
+    const epoch = formatting_lifetime.session(a) catch |err| return fail(err);
+    defer a.free(epoch);
+    var serial_buffer: [20]u8 = undefined;
+    const serial = std.fmt.bufPrint(&serial_buffer, "{d}", .{session.mutation_serial}) catch unreachable;
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const witness = hyperlink_wire.observe(arena.allocator(), session, parsed.value, h.revision(), .{
+        .session = epoch,
+        .serial = serial,
+    }) catch |err| return fail(err);
+    output = std.json.Stringify.valueAlloc(a, witness, .{}) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwpx_edit_apply_hyperlink(ptr: [*]const u8, len: usize) u32 {
+    hwpx_edit_output_free();
+    if (len == 0 or len > hyperlink_wire.max_request_bytes) return fail(error.LimitExceeded);
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    if (session.history_transaction_active) return fail(error.MutationInProgress);
+    const h = requireManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    const parsed = std.json.parseFromSlice(hyperlink_wire.Request, a, ptr[0..len], .{
+        .allocate = .alloc_always,
+        .ignore_unknown_fields = false,
+    }) catch |err| return fail(err);
+    defer parsed.deinit();
+    const epoch = formatting_lifetime.session(a) catch |err| return fail(err);
+    defer a.free(epoch);
+    var serial_buffer: [20]u8 = undefined;
+    const serial = std.fmt.bufPrint(&serial_buffer, "{d}", .{session.mutation_serial}) catch unreachable;
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const command = hyperlink_wire.command(arena.allocator(), session, parsed.value, h.revision(), .{
+        .session = epoch,
+        .serial = serial,
+    }) catch |err| return fail(err);
+    document_text_generation.enterMutation() catch |err| return fail(err);
+    const changed = @import("../hwpx/display_resource_generation.zig").applyOwned(h, session, &.{command}) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (changed) 1 else 2;
 }

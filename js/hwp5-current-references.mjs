@@ -1,3 +1,4 @@
+import { createHwp5WebHyperlinkApi } from './hwp5-web-hyperlink.mjs';
 import { createLivePictureReplacementApi } from './live-picture-replacement.mjs';
 import { createLiveImageInsertApi } from './live-image-insertion.mjs';
 import { createHwp5ChartCreateApi } from './hwp5-chart-create.mjs';
@@ -89,7 +90,7 @@ export function createHwp5CurrentReferenceApi({
     check();
     if (!available()) throw new Error('Hwp5CurrentReferenceAbiUnavailable');
   };
-  const encode = (reference) => {
+  const referenceWire = (reference) => {
     if (
       !reference ||
       reference.scope !== scope ||
@@ -97,9 +98,9 @@ export function createHwp5CurrentReferenceApi({
     )
       throw new Error('InvalidCurrentReferenceScope');
     const wire = Object.fromEntries(fields.map((key) => [key, reference[key]]));
-    validate(wire);
-    return encoder.encode(JSON.stringify(wire));
+    return validate(wire);
   };
+  const encode = (reference) => encoder.encode(JSON.stringify(referenceWire(reference)));
   const copyCurrentText = (reference) => {
     ready();
     return memory.withBytes(
@@ -141,6 +142,7 @@ export function createHwp5CurrentReferenceApi({
   });
   return {
     ...exclusive,
+    ...createHwp5WebHyperlinkApi({ wasm, memory, check, output, referenceWire }),
     ...createLivePictureReplacementApi({ format: 'hwp5', wasm, memory, check: ready, output }),
     ...createLiveImageInsertApi({ wasm, memory, check: ready, encode }),
     ...createHwp5ChartCreateApi({

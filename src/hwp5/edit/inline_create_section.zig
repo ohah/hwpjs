@@ -7,6 +7,7 @@ pub const Fragment = struct {
     anchor: [16]u8,
     records: []const u8,
     record_count: u32,
+    field_end: ?u32 = null,
 };
 const Version = @import("../version.zig").Version;
 pub const Result = struct {
@@ -73,6 +74,11 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
             id = std.mem.readInt(u32, fragment.anchor[2..6], .little);
             if (code >= 32 or rules.expectedCode(id) != code or fragment.record_count == 0) return error.InvalidInlineFragment;
             mask |= @as(u32, 1) << @intCast(code);
+            if (fragment.field_end) |end| {
+                if (code != 3 or id != @import("hyperlink_web.zig").id or end <= unit) return error.InvalidInlineFragment;
+                mask |= 1 << 4;
+                break :blk try draft_mod.wrapWebField(a, p, unit, end, parts.metadata.ranges, char_count, limit);
+            }
             break :blk try draft_mod.prepareExtended(a, p, unit, parts.metadata.ranges, char_count, limit, fragment.anchor);
         },
         .remove_note => blk: {

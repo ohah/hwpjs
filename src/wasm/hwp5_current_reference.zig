@@ -54,7 +54,10 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8, epoch: u64) !Reference {
         else => return error.InvalidCurrentReference,
     };
     defer parsed.deinit();
-    const wire = parsed.value;
+    return resolve(parsed.value, epoch);
+}
+
+pub fn resolve(wire: Wire, epoch: u64) !Reference {
     const generation = try unsigned(wire.epoch);
     if (generation == 0 or generation != epoch) return error.StaleCurrentReference;
     const id = try unsigned(wire.id);

@@ -13,15 +13,67 @@ pub const Parameters = struct {
 };
 
 pub fn apply(session: *editor.Session, section: usize, paragraph: usize, start: u32, end: u32, expected: []const u8, name: []const u8, parameters: Parameters) !bool {
+    return applyField(session, section, paragraph, start, end, expected, .{ .named = .{ .name = name, .parameters = parameters } });
+}
+
+pub const Definition = union(enum) {
+    named: struct { name: []const u8, parameters: Parameters },
+    hyperlink: []const u8,
+};
+
+pub fn applyField(session: *editor.Session, section: usize, paragraph: usize, start: u32, end: u32, expected: []const u8, definition: Definition) !bool {
     if (!session.history_delta_managed or !session.history_transaction_active) return error.HistoryProtocol2Required;
-    if (std.mem.trim(u8, name, " \t\r\n").len == 0) return error.InvalidNamedFieldName;
-    if (name.len > max_name_bytes or expected.len > session.options.max_text_bytes or
-        parameters.direction.len > max_parameter_bytes or parameters.memo.len > max_parameter_bytes) return error.LimitExceeded;
+    if (expected.len > session.options.max_text_bytes) return error.LimitExceeded;
+    switch (definition) {
+        .named => |named| {
+            if (std.mem.trim(u8, named.name, " \t\r\n").len == 0) return error.InvalidNamedFieldName;
+            if (named.name.len > max_name_bytes or named.parameters.direction.len > max_parameter_bytes or
+                named.parameters.memo.len > max_parameter_bytes) return error.LimitExceeded;
+        },
+        .hyperlink => |url| {
+            if (start == end) return error.InvalidTextPosition;
+            try @import("hyperlink_edit.zig").validateUrl(url);
+        },
+    }
+    const selection = try inspectSelection(session, section, paragraph, start, end);
+    const a = session.allocator;
+    const old = &session.sections[section];
+    const tree = &old.tree;
+    const text = old.sites.items[selection.site_index].text;
+    const first = selection.first;
+    const last = selection.last;
+    if (!std.mem.eql(u8, expected, selection.label)) return error.NamedFieldValueMismatch;
+    const fields = @import("named_fields.zig");
+    const id = switch (definition) {
+        .named => |named| try fields.creationId(session, named.name),
+        .hyperlink => try fields.nextLinkId(session),
+    };
+    const replacement = try serialize(a, selection.qname, id, definition, text[0..first], selection.label, text[last..], session.options.max_xml_bytes);
+    defer a.free(replacement);
+    const xml = try @import("text_sites_save.zig").writeReplacingSite(a, tree, &old.sites, editor.siteOptions(session.options), old.field_dirty.items, selection.site_index, replacement, session.options.max_xml_bytes);
+    defer a.free(xml);
+    var staged = try @import("field_section_rebase.zig").prepare(session, section, xml);
+    errdefer staged.deinitCurrent(a);
+    try validateStagedField(session, section, paragraph, start, end, id, &staged);
+    try session.installSectionSourceBasis(section, &staged);
+    return true;
+}
+
+pub const Selection = struct {
+    owner: usize,
+    element: usize,
+    site_index: usize,
+    first: usize,
+    last: usize,
+    label: []const u8,
+    qname: []const u8,
+};
+
+pub fn inspectSelection(session: *const editor.Session, section: usize, paragraph: usize, start: u32, end: u32) !Selection {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     if (end < start) return error.InvalidTextPosition;
     const old = &session.sections[section];
     try old.validateSourceBasis();
-    const original = old.original_basis orelse return error.SourceBindingMismatch;
     if (@import("created_table_host_splice.zig").hasPending(session) or
         !rename.supportsFlatSection(session, section, old))
         return error.UnsupportedNamedFieldCreateSection;
@@ -61,29 +113,7 @@ pub fn apply(session: *editor.Session, section: usize, paragraph: usize, start: 
     const bytePosition = @import("text_site_edit.zig").bytePosition;
     const first = try bytePosition(site.text, @intCast(start - segment.start_unit));
     const last = try bytePosition(site.text, @intCast(end - segment.start_unit));
-    if (!std.mem.eql(u8, expected, site.text[first..last])) return error.NamedFieldValueMismatch;
-    const id = try @import("named_fields.zig").creationId(session, name);
-    const replacement = try serialize(a, tag.name.raw, id, name, site.text[0..first], site.text[first..last], site.text[last..], parameters, session.options.max_xml_bytes);
-    defer a.free(replacement);
-    const xml = try @import("text_sites_save.zig").writeReplacingSite(a, tree, &old.sites, editor.siteOptions(session.options), old.field_dirty.items, segment.index, replacement, session.options.max_xml_bytes);
-    defer a.free(xml);
-    const next = try @import("section_source_basis.zig").prepare(a, xml, section, tree.item_index, old.first_paragraph, session.options);
-    var staged: editor.Section = .{
-        .original_basis = original,
-        .owned_rebased_basis = next.basis,
-        .tree = next.basis.tree,
-        .sites = next.sites,
-        .locations = next.basis.locations,
-        .entry_index = old.entry_index,
-        .first_paragraph = old.first_paragraph,
-        .source_first_paragraph = old.first_paragraph,
-        .last_paragraph = next.basis.last_paragraph,
-    };
-    errdefer staged.deinitCurrent(a);
-    if (staged.last_paragraph != old.last_paragraph) return error.SourceBindingMismatch;
-    try validateStagedField(session, section, paragraph, start, end, id, &staged);
-    try session.installSectionSourceBasis(section, &staged);
-    return true;
+    return .{ .owner = owner, .element = site.element_index, .site_index = segment.index, .first = first, .last = last, .label = site.text[first..last], .qname = tag.name.raw };
 }
 
 fn validateStagedField(session: *const editor.Session, section: usize, paragraph: usize, start: u32, end: u32, id: u32, staged: *const editor.Section) !void {
@@ -131,10 +161,14 @@ fn selectSite(section: *const editor.Section, segments: []const projection.Segme
     return candidate orelse error.UnsupportedNamedFieldCreateSite;
 }
 
-fn serialize(a: std.mem.Allocator, qname: []const u8, id: u32, name: []const u8, before: []const u8, value: []const u8, after: []const u8, parameters: Parameters, limit: usize) ![]u8 {
+fn serialize(a: std.mem.Allocator, qname: []const u8, id: u32, definition: Definition, before: []const u8, value: []const u8, after: []const u8, limit: usize) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
+    const kind, const name, const editable, const field_id = switch (definition) {
+        .named => |named| .{ "CLICK_HERE", named.name, @as(u8, 1), click_here_control_id },
+        .hyperlink => .{ "HYPERLINK", "", @as(u8, 0), @import("hyperlink_edit.zig").control_id },
+    };
     const attr = try @import("../xml/attribute_writer.zig").encode(scratch, name, limit);
     const encode = @import("../xml/text_writer.zig").encode;
     const left = try encode(scratch, before, limit);
@@ -146,8 +180,11 @@ fn serialize(a: std.mem.Allocator, qname: []const u8, id: u32, name: []const u8,
     const left_node = if (left.len == 0) "" else try textNode(scratch, qname, left);
     const right_node = if (right.len == 0) "" else try textNode(scratch, qname, right);
     const body_node = try textNode(scratch, qname, body);
-    const parameter_xml = try serializeParameters(scratch, prefix, parameters, limit);
-    return std.fmt.allocPrint(a, "{s}<{s}ctrl><{s}fieldBegin id=\"{d}\" type=\"CLICK_HERE\" name=\"{s}\" editable=\"1\" dirty=\"{d}\" zorder=\"-1\" fieldid=\"{d}\">{s}</{s}fieldBegin></{s}ctrl>{s}<{s}ctrl><{s}fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></{s}ctrl>{s}", .{ left_node, prefix, prefix, id, attr, @intFromBool(value.len != 0), click_here_control_id, parameter_xml, prefix, prefix, body_node, prefix, prefix, id, click_here_control_id, prefix, right_node });
+    const parameter_xml = switch (definition) {
+        .named => |named| try serializeParameters(scratch, prefix, named.parameters, limit),
+        .hyperlink => |url| try @import("hyperlink_edit.zig").parametersXml(scratch, prefix, url, limit),
+    };
+    return std.fmt.allocPrint(a, "{s}<{s}ctrl><{s}fieldBegin id=\"{d}\" type=\"{s}\" name=\"{s}\" editable=\"{d}\" dirty=\"{d}\" zorder=\"-1\" fieldid=\"{d}\">{s}</{s}fieldBegin></{s}ctrl>{s}<{s}ctrl><{s}fieldEnd beginIDRef=\"{d}\" fieldid=\"{d}\"/></{s}ctrl>{s}", .{ left_node, prefix, prefix, id, kind, attr, editable, @intFromBool(value.len != 0), field_id, parameter_xml, prefix, prefix, body_node, prefix, prefix, id, field_id, prefix, right_node });
 }
 
 fn serializeParameters(a: std.mem.Allocator, prefix: []const u8, parameters: Parameters, limit: usize) ![]u8 {
