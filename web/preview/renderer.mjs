@@ -1349,7 +1349,11 @@ export function createRenderer(
           }
           if (
             (displayOptions.paragraphMarks || displayOptions.formattingMarks) &&
-            paintParagraphMark(ctx, paragraphMarkPlan(row, i, paragraph), viewport.scrollTop)
+            paintParagraphMark(
+              ctx,
+              paragraphMarkPlan(row, i, paragraph, formattingMarkCellScope),
+              viewport.scrollTop,
+            )
           )
             paintedParagraphMarks++;
           if (displayOptions.formattingMarks)

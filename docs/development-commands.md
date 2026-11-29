@@ -1349,16 +1349,16 @@ nice -n 19 mise exec -- node --experimental-transform-types --max-old-space-size
 
 ## 조판 부호 일부 표시 순수 검사
 
-[표시 옵션·부분 지원 범위](canvas-formatting-marks.md)를 따릅니다. 선택 소스·시험을 반영한 환경에서 Node의 TypeScript 타입 제거 지원이 필요합니다. ignored 후보 자동 수집·SDK 배포물·Native 입력 없이 두 entry를 명시합니다.
+[표시 옵션·부분 지원 범위](canvas-formatting-marks.md)를 따릅니다. 선택 소스·시험을 반영한 환경에서 Node의 TypeScript 타입 제거 지원이 필요합니다. ignored 후보 자동 수집·SDK 배포물·Native 입력 없이 세 entry를 명시합니다.
 
 ```sh
-for entry in ./tests/hwpx/canvas-display-options.test.mjs ./tests/hwpx/formatting-marks.test.mjs; do
+for entry in ./tests/hwpx/canvas-display-options.test.mjs ./tests/hwpx/formatting-marks.test.mjs tests/hwpx/formatting-marks-original-cells.test.mjs; do
   test -f "$entry" || exit 1
 done
-nice -n 19 mise exec -- node --max-old-space-size=256 --test --test-concurrency=1 --test-timeout=30000 tests/hwpx/canvas-display-options.test.mjs tests/hwpx/formatting-marks.test.mjs
+nice -n 19 mise exec -- node --max-old-space-size=256 --test --test-concurrency=1 --test-timeout=30000 tests/hwpx/canvas-display-options.test.mjs tests/hwpx/formatting-marks.test.mjs tests/hwpx/formatting-marks-original-cells.test.mjs
 ```
 
-명시27개(기존 표시 옵션6+조판 부호21)이며 탭 색인의256/512/1024접근 계수와 기존 표시·단축키 계약을 포함합니다. 행 계획의 Map 평균 조회 O(B+T+원문 길이)는 전체 renderer 선형화나 실제 지연 개선 주장이 아닙니다. 개별 test timeout과 별도 총wall/RSS/출력 감독 예산을 구분하며 실제 Canvas/Native·저장·인쇄 검증은 포함하지 않습니다.
+명시39개(기존 표시 옵션6+조판 부호21+원본 셀12)이며 탭 색인의256/512/1024접근 계수와 기존 표시·단축키 계약을 포함합니다. 행 계획의 Map 평균 조회 O(B+T+원문 길이)는 전체 renderer 선형화나 실제 지연 개선 주장이 아닙니다. 개별 test timeout과 별도 총wall/RSS/출력 감독 예산을 구분하며 실제 Canvas/Native·저장·인쇄 검증은 포함하지 않습니다.
 
 <a id="object-properties-ui-tests"></a>
 

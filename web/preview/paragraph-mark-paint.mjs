@@ -1,7 +1,7 @@
 import { rowLeft, rowTop, rowTextTop, rowTextHeight } from './row-geometry.mjs';
 import { paragraphSelectionOwner } from './paragraph-selection.mjs';
-/** A complete observed body paragraph end; not the last visible row of a fragment. */
-export function paragraphMarkPlan(row, index, paragraph) {
+/** A complete observed source paragraph end. Original cells require a current paint scope. */
+export function paragraphMarkPlan(row, index, paragraph, cellRowIsCurrent = null) {
   if (
     !row ||
     row.kind !== 'text' ||
@@ -13,8 +13,9 @@ export function paragraphMarkPlan(row, index, paragraph) {
   )
     return null;
   if (
-    paragraphSelectionOwner(paragraph) !== `section:${paragraph.section}:body` ||
-    paragraph.tableCell ||
+    (paragraph.tableCell
+      ? typeof cellRowIsCurrent !== 'function' || row.repeatedTableHeader === true
+      : paragraphSelectionOwner(paragraph) !== `section:${paragraph.section}:body`) ||
     paragraph.drawingText ||
     paragraph.drawingCaption ||
     paragraph.createdCell ||
@@ -43,6 +44,13 @@ export function paragraphMarkPlan(row, index, paragraph) {
     x = rowLeft(row) + last.x + 2,
     y = rowTop(row, index) + rowTextTop(row) + rowTextHeight(row) * 0.2;
   if (![x, y, size].every(Number.isFinite) || size <= 0) return null;
+  if (
+    paragraph.tableCell &&
+    (row.boundaries[0]?.unit !== row.startUnit ||
+      (row.startUnit > 0 && /^[\udc00-\udfff]/u.test(row.text)) ||
+      !cellRowIsCurrent(row, paragraph))
+  )
+    return null;
   return Object.freeze({
     x,
     y,

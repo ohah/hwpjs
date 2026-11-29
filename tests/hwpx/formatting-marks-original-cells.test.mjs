@@ -4,7 +4,9 @@ import { formattingMarkPlans } from '../../web/preview/formatting-mark-plan.mjs'
 import { createFormattingMarkCellScope } from '../../web/preview/formatting-mark-cell-scope.mjs';
 import { measureTableCells } from '../../web/preview/table-cell-measurement.mjs';
 import { projectTablePageFragments } from '../../web/preview/table-page-fragments.mjs';
-import { paragraphMarkPlan } from '../../web/preview/paragraph-mark-paint.mjs';
+import { tablePaintScene } from '../../web/preview/table-text-paint-order.mjs';
+import { caretGeometry } from '../../web/preview/text-geometry.mjs';
+import { paragraphMarkPlan, paintParagraphMark } from '../../web/preview/paragraph-mark-paint.mjs';
 const fixture = () => {
   const p = {
     section: 0,
@@ -401,4 +403,141 @@ test('셀의 surrogate 중간 경계는 공백까지 포함한 행 전체를 거
     ],
   });
   assert.deepEqual(run(f), []);
+});
+
+test('여러 문단이 있는 원본 셀 모형을 다단 조판하면 문단 끝에만 부호가 생긴다', () => {
+  const { p } = fixture();
+  p.text = '가나다라 '.repeat(42);
+  p.editable = true;
+  const empty = { ...p, paragraph: 16, text: '' };
+  const paragraphs = [p, empty];
+  const table = {
+    section: 0,
+    tableNode: 81,
+    rows: 1,
+    columns: 1,
+    cells: [
+      {
+        listNode: 82,
+        row: 0,
+        column: 0,
+        rowSpan: 1,
+        columnSpan: 1,
+        width: 7200,
+        height: 1000,
+        paragraphs: [15, 16],
+      },
+    ],
+  };
+  const declaration = {
+    count: 2,
+    same_size: true,
+    gap: 360,
+    direction: 'left',
+    kind: 'newspaper',
+    ambiguous: false,
+  };
+  const paragraphFlows = paragraphs.map(({ section, paragraph }) => ({
+    section,
+    paragraph,
+    top_level: false,
+    column_declaration: declaration,
+  }));
+  const options = { origin: { x: 0, y: 0 }, padding: 4, paragraphFlows };
+  const measured = measureTableCells(
+    table,
+    paragraphs,
+    (text) => ({ width: text.length * 10, height: 20 }),
+    options,
+  );
+  assert.equal(measured.state, 'measured');
+  const layout = projectTablePageFragments(
+    table,
+    measured.grid,
+    measured.flows,
+    {
+      state: 'planned',
+      fragments: [{ cells: [0], x: 100, y: 80, offset: 0, startRow: 0, endRow: 1, pageOrdinal: 0 }],
+    },
+    options,
+  );
+  assert.equal(layout.state, 'placed');
+  assert.deepEqual(new Set(layout.rows.map((r) => r.cellColumnOrdinal)), new Set([0, 1]));
+  assert(layout.rows.some((r) => !r.lastLine && r.cellColumnOrdinal === 1));
+  const content = { paragraphs, tables: [table] };
+  const sceneBefore = tablePaintScene(layout.boxes, layout.rows);
+  const point = { section: 0, paragraph: 15, unit: p.text.length };
+  const caretBefore = caretGeometry(layout, point);
+  assert(caretBefore);
+  const snapshot = structuredClone({ content, layout, measured });
+  const scope = createFormattingMarkCellScope(content, layout.rows);
+  const marks = layout.rows.flatMap((row, i) => {
+    const paragraph = paragraphs.find((item) => item.paragraph === row.paragraph);
+    assert.equal(paragraphMarkPlan(row, i, paragraph), null);
+    const plan = paragraphMarkPlan(row, i, paragraph, scope);
+    assert.equal(plan !== null, row.lastLine === true);
+    if (!plan) return [];
+    assert.equal(plan.x, row.x + row.boundaries.at(-1).x + 2);
+    return [plan];
+  });
+  assert.deepEqual(
+    marks.map(({ paragraph, unit }) => [paragraph, unit]),
+    [
+      [15, p.text.length],
+      [16, 0],
+    ],
+  );
+  let strokes = 0;
+  const ctx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {
+      strokes++;
+    },
+  };
+  for (const mark of marks) assert(paintParagraphMark(ctx, mark, 0));
+  assert.equal(strokes, 2);
+  assert.deepEqual({ content, layout, measured }, snapshot);
+  assert.deepEqual(tablePaintScene(layout.boxes, layout.rows), sceneBefore);
+  assert.deepEqual(caretGeometry(layout, point), caretBefore);
+});
+
+test('겹치거나 중첩된 표에서도 실제 list 소유자만 사용하고 불완전한 끝을 그리지 않는다', () => {
+  const { p, row, content } = fixture();
+  p.text = '가';
+  Object.assign(row, {
+    lastLine: true,
+    text: p.text,
+    endUnit: 1,
+    boundaries: row.boundaries.slice(0, 2),
+  });
+  const inner = { ...p, paragraph: 16, tableCell: { tableNode: 91, listNode: 92 } };
+  const innerRow = { ...row, paragraph: 16, tableNode: 91, listNode: 92, x: 40 };
+  const copiedHeader = { ...row, repeatedTableHeader: true };
+  const clipped = { ...row, clipped: true };
+  const short = { ...row, endUnit: 0, text: '', boundaries: [row.boundaries[0]] };
+  const wrongOwner = { ...innerRow, listNode: 82 };
+  content.paragraphs.push(inner);
+  const outer = content.tables[0];
+  const innerTable = {
+    section: 0,
+    tableNode: 91,
+    parentTableNode: 81,
+    parentListNode: 82,
+    cells: [{ listNode: 92, paragraphs: [16] }],
+  };
+  content.tables.push(innerTable);
+  const rows = [row, innerRow, clipped, short, wrongOwner];
+  const scope = createFormattingMarkCellScope(content, rows, [copiedHeader]);
+  assert(paragraphMarkPlan(row, 0, p, scope));
+  assert(paragraphMarkPlan(innerRow, 1, inner, scope));
+  for (const rejected of [copiedHeader, clipped, short, { ...row }])
+    assert.equal(paragraphMarkPlan(rejected, 0, p, scope), null);
+  assert.equal(paragraphMarkPlan(wrongOwner, 4, inner, scope), null);
+  outer.cells[0].paragraphs.push(16);
+  const ambiguous = createFormattingMarkCellScope(content, rows);
+  assert.equal(paragraphMarkPlan(innerRow, 1, inner, ambiguous), null);
 });
