@@ -213,6 +213,18 @@ pub const page_restart_edit_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_page_restart_capabilities", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_write_page_restart", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_chart_series_structure_exports = [_][]const u8{
+    "hwpx_edit_chart_series_structure_version",
+    "hwpx_edit_chart_series_structure_capture",
+    "hwpx_edit_chart_series_structure_apply",
+    "hwpx_edit_chart_series_structure_release",
+};
+pub const hwpx_chart_series_structure_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_chart_series_structure_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_series_structure_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_series_structure_apply", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_series_structure_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_picture_crop_edit_exports = [_][]const u8{
     "hwpx_edit_picture_crop_edit_version",
     "hwpx_edit_picture_crop_edit_capture",

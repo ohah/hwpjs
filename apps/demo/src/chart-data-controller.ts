@@ -1,5 +1,20 @@
 import type { ChartCapture, ChartDataPort, ChartTarget } from './chart-data-port.ts';
 
+import {
+  editableChartSeriesPlot,
+  chartSeriesAddBudgetError,
+  chartSeriesAddInputError,
+  matchesChartSeriesCategories,
+  type ChartSeriesCapture,
+  type ChartSeriesDraft,
+} from './chart-series-draft.ts';
+export interface ChartSeriesPort {
+  capture(chart: ChartCapture): Promise<ChartSeriesCapture | null>;
+  current(capture: ChartSeriesCapture): boolean;
+  apply(capture: ChartSeriesCapture, draft: ChartSeriesDraft): ReturnType<ChartDataPort['apply']>;
+  release?(capture: ChartSeriesCapture): Promise<void>;
+}
+
 export interface ChartDataView {
   focus(): void;
   destroy(): void;
@@ -7,6 +22,7 @@ export interface ChartDataView {
   setStatus(text: string): void;
   showCapture(capture: ChartCapture | null): void;
   invalidate(): void;
+  showSeriesDraft?(capture: ChartSeriesCapture | null, draft: ChartSeriesDraft | null): void;
 }
 export type ChartDataViewFactory = (
   targets: readonly ChartTarget[],
@@ -14,11 +30,14 @@ export type ChartDataViewFactory = (
     onSelect(target: ChartTarget): void;
     onApply(values: readonly string[]): void;
     onDismiss(): void;
+    onSeriesDraft?(capture: ChartSeriesCapture, draft: ChartSeriesDraft | null): void;
+    onComposition?(active: boolean): void;
   },
 ) => ChartDataView;
 
 export function createChartDataController(options: {
   port: ChartDataPort;
+  seriesPort?: ChartSeriesPort;
   createView: ChartDataViewFactory;
   onStatus(text: string): void;
   onClose(): void;
@@ -27,17 +46,63 @@ export function createChartDataController(options: {
   let disposed = false,
     pending = false,
     epoch = 0;
-  let session:
-    | {
-        view: ChartDataView;
-        capture: ChartCapture | null;
-        state: ReturnType<ChartDataPort['getState']>;
-      }
-    | undefined;
-  const sameDocument = (
-    a: ReturnType<ChartDataPort['getState']>,
-    b: ReturnType<ChartDataPort['getState']>,
-  ) => a.editorId === b.editorId && a.documentId === b.documentId && a.generation === b.generation;
+  type State = ReturnType<ChartDataPort['getState']>;
+  type Session = {
+    view: ChartDataView;
+    capture: ChartCapture | null;
+    state: State;
+    series: ChartSeriesCapture | null;
+    draft: ChartSeriesDraft | null;
+    composing: boolean;
+  };
+  let session: Session | undefined;
+  type DocumentIdentity = Pick<State, 'editorId' | 'documentId' | 'generation'>;
+  let uncertainSeriesDocument: DocumentIdentity | undefined;
+  const sameDocument = (a: DocumentIdentity, b: DocumentIdentity) =>
+    a.editorId === b.editorId && a.documentId === b.documentId && a.generation === b.generation;
+  function rememberUncertainSeries({ editorId, documentId, generation }: DocumentIdentity) {
+    uncertainSeriesDocument = { editorId, documentId, generation };
+  }
+  const seriesPort = options.seriesPort;
+  let releasing = Promise.resolve();
+  function releaseSeries(capture: ChartSeriesCapture | null | undefined) {
+    const release = seriesPort?.release;
+    if (capture && release)
+      releasing = releasing.then(() => release.call(seriesPort, capture)).catch(() => {});
+    return releasing;
+  }
+  function sameSeriesAddresses(before: ChartSeriesCapture, after: ChartSeriesCapture) {
+    const a = editableChartSeriesPlot(before);
+    const b = editableChartSeriesPlot(after);
+    return (
+      !!a &&
+      !!b &&
+      a.kind === b.kind &&
+      a.canAdd === b.canAdd &&
+      a.categories.length === b.categories.length &&
+      a.categories.every(
+        ({ id, name }, i) => id === b.categories[i].id && name === b.categories[i].name,
+      ) &&
+      a.series.length === b.series.length &&
+      a.series.every(
+        ({ id, name, canRemove }, i) =>
+          id === b.series[i].id && name === b.series[i].name && canRemove === b.series[i].canRemove,
+      )
+    );
+  }
+  function invalidate(current: Session) {
+    void releaseSeries(current.series);
+    current.capture = current.series = current.draft = null;
+    current.view.invalidate();
+  }
+  function blocked() {
+    return (
+      uncertainSeriesDocument !== undefined &&
+      sameDocument(uncertainSeriesDocument, options.port.getState())
+    );
+  }
+  const uncertainMessage =
+    '차트 계열 편집 결과를 확인할 수 없습니다. 문서를 다시 열기 전에는 다시 적용하지 마세요.';
   const notify = (callback: () => void) => {
     try {
       callback();
@@ -50,6 +115,7 @@ export function createChartDataController(options: {
     epoch++;
     const old = session;
     session = undefined;
+    void releaseSeries(old?.series);
     old?.view.destroy();
     const latest = options.port.getState();
     if (
@@ -64,11 +130,15 @@ export function createChartDataController(options: {
   }
   async function select(target: ChartTarget) {
     const current = session;
-    if (!current || disposed || pending) return;
+    if (!current || disposed || pending || current.composing || blocked()) return;
     const ticket = ++epoch;
     pending = true;
+    void releaseSeries(current.series);
     current.capture = null;
+    current.series = null;
+    current.draft = null;
     current.view.showCapture(null);
+    current.view.showSeriesDraft?.(null, null);
     current.view.setBusy(true);
     changed();
     try {
@@ -79,6 +149,28 @@ export function createChartDataController(options: {
       current.capture = capture;
       current.view.showCapture(capture);
       current.view.setStatus('수정한 값을 한 번에 적용합니다.');
+      if (seriesPort) {
+        await releasing;
+        if (disposed || current !== session || ticket !== epoch) return;
+        if (!options.port.current(capture)) {
+          invalidate(current);
+          return;
+        }
+        const series = await seriesPort.capture(capture);
+        if (disposed || current !== session || ticket !== epoch) {
+          await releaseSeries(series);
+          return;
+        }
+        if (!options.port.current(capture)) {
+          invalidate(current);
+          await releaseSeries(series);
+          return;
+        }
+        if (series && editableChartSeriesPlot(series) && seriesPort.current(series)) {
+          current.series = series;
+          current.view.showSeriesDraft?.(series, null);
+        } else await releaseSeries(series);
+      }
     } catch (error) {
       if (!disposed && current === session && ticket === epoch)
         current.view.setStatus((error as Error).message);
@@ -88,16 +180,131 @@ export function createChartDataController(options: {
       if (!disposed) changed();
     }
   }
+  function stageSeries(
+    current: Session,
+    capture: ChartSeriesCapture,
+    draft: ChartSeriesDraft | null,
+  ) {
+    if (
+      !seriesPort ||
+      disposed ||
+      pending ||
+      blocked() ||
+      current !== session ||
+      !current.capture ||
+      current.series !== capture ||
+      !options.port.current(current.capture) ||
+      !seriesPort.current(capture)
+    )
+      return;
+    const plot = editableChartSeriesPlot(capture);
+    if (!plot) return;
+    // IME updates may update a staged field, but cannot start or replace a draft.
+    if (current.composing && !(draft?.kind === 'add' && current.draft?.kind === 'add')) return;
+    if (draft?.kind === 'add') {
+      if (!plot.canAdd || !matchesChartSeriesCategories(plot, draft.values)) {
+        current.view.setStatus('새 계열의 값은 현재 범주 순서와 일치해야 합니다.');
+        return;
+      }
+      const budgetError = chartSeriesAddBudgetError(plot);
+      if (budgetError) {
+        current.view.setStatus(budgetError);
+        return;
+      }
+      current.draft = Object.freeze({
+        kind: 'add',
+        name: draft.name,
+        values: Object.freeze(
+          draft.values.map(({ categoryId, value }) => Object.freeze({ categoryId, value })),
+        ),
+      });
+    } else if (draft?.kind === 'remove') {
+      if (!plot.series.some(({ id, canRemove }) => id === draft.seriesId && canRemove)) return;
+      current.draft = Object.freeze({ kind: 'remove', seriesId: draft.seriesId });
+    } else current.draft = null;
+    current.view.showSeriesDraft?.(capture, current.draft);
+  }
+  async function recaptureRejectedSeries(
+    current: Session,
+    capture: ChartCapture,
+    series: ChartSeriesCapture,
+    draft: ChartSeriesDraft,
+  ) {
+    if (!seriesPort) return;
+    let freshSeries: ChartSeriesCapture | null = null;
+    try {
+      const fresh = await options.port.capture(capture.target);
+      if (disposed || current !== session) return;
+      if (!options.port.sameSource(capture, fresh) || !options.port.current(fresh))
+        throw Error('StaleChartValueCapture');
+      freshSeries = await seriesPort.capture(fresh);
+      if (disposed || current !== session) return;
+      if (
+        !freshSeries ||
+        !options.port.current(fresh) ||
+        !seriesPort.current(freshSeries) ||
+        !sameSeriesAddresses(series, freshSeries)
+      )
+        throw Error('StaleChartSeriesCapture');
+      current.capture = fresh;
+      current.series = freshSeries;
+      freshSeries = null; // Dialog now owns this lease.
+      current.view.showSeriesDraft?.(current.series, draft);
+    } catch {
+      if (!disposed && current === session) invalidate(current);
+    } finally {
+      await releaseSeries(freshSeries);
+    }
+  }
   async function apply(values: readonly string[]) {
     const current = session;
-    if (!current?.capture || disposed || pending) return;
-    const capture = current.capture;
+    if (!current?.capture || disposed || pending || current.composing || blocked()) return;
+    const { capture, draft, series } = current;
+    if (draft) {
+      if (!seriesPort || !series || !options.port.current(capture) || !seriesPort.current(series)) {
+        invalidate(current);
+        return;
+      }
+      if (
+        values.length !== capture.points.length ||
+        values.some((value, i) => value !== capture.points[i].value)
+      ) {
+        current.view.setStatus('차트 값 변경과 계열 변경은 따로 적용하세요.');
+        return;
+      }
+      const plot = editableChartSeriesPlot(series);
+      if (draft.kind === 'add') {
+        if (!plot?.canAdd || !matchesChartSeriesCategories(plot, draft.values)) {
+          current.view.setStatus('새 계열의 값은 현재 범주 순서와 일치해야 합니다.');
+          return;
+        }
+        const error = chartSeriesAddBudgetError(plot) ?? chartSeriesAddInputError(draft);
+        if (error) {
+          current.view.setStatus(error);
+          return;
+        }
+      } else if (!plot?.series.some(({ id, canRemove }) => id === draft.seriesId && canRemove)) {
+        current.view.setStatus('현재 계열을 삭제할 수 없습니다.');
+        return;
+      }
+    }
     pending = true;
     current.view.setBusy(true);
     changed();
     try {
       if (disposed || current !== session) return;
-      const result = await options.port.apply(capture, values);
+      let result;
+      if (draft && series && seriesPort) {
+        if (!options.port.current(capture) || !seriesPort.current(series)) return;
+        result = await seriesPort.apply(series, draft);
+      } else {
+        result = await options.port.apply(capture, values);
+      }
+      if (
+        draft &&
+        !['rejected-unapplied', 'known-no-op', 'committed-with-snapshot'].includes(result.status)
+      )
+        rememberUncertainSeries(capture.state);
       if (disposed || current !== session) return;
       const latest = options.port.getState();
       if (
@@ -111,21 +318,32 @@ export function createChartDataController(options: {
       if (
         result.status === 'rejected-unapplied' ||
         (result.status === 'known-no-op' && result.error)
-      )
-        current.view.setStatus(result.error ?? '변경을 적용하지 못했습니다.');
-      else {
+      ) {
+        if (
+          draft &&
+          series &&
+          seriesPort &&
+          (!seriesPort.current(series) || !options.port.current(capture))
+        )
+          await recaptureRejectedSeries(current, capture, series, draft);
+        if (!disposed && current === session && current.capture)
+          current.view.setStatus(result.error ?? '변경을 적용하지 못했습니다.');
+      } else {
         close();
         notify(() =>
           options.onStatus(
             result.status === 'known-no-op'
               ? '차트 값이 같습니다. 변경하지 않았습니다.'
               : result.status === 'committed-with-snapshot'
-                ? '기존 차트 데이터를 수정했습니다.'
+                ? draft
+                  ? '차트 계열을 변경했습니다.'
+                  : '기존 차트 데이터를 수정했습니다.'
                 : '차트 편집이 반영됐을 수 있습니다. 문서와 표시를 확인하세요. 다시 적용하지 마세요.',
           ),
         );
       }
     } catch (error) {
+      if (draft) rememberUncertainSeries(capture.state);
       if (!disposed && current === session) {
         close();
         notify(() =>
@@ -139,7 +357,12 @@ export function createChartDataController(options: {
       pending = false;
       if (!disposed && current === session) {
         current.view.setBusy(false);
-        if (!options.port.current(capture)) current.view.invalidate();
+        if (
+          current.capture &&
+          (!options.port.current(current.capture) ||
+            (current.series && !seriesPort?.current(current.series)))
+        )
+          invalidate(current);
       }
       if (!disposed) changed();
     }
@@ -156,13 +379,17 @@ export function createChartDataController(options: {
       return;
     }
     if (pending) return;
-    if (current.capture && !options.port.current(current.capture)) {
-      current.capture = null;
-      current.view.invalidate();
+    if (
+      current.capture &&
+      (!options.port.current(current.capture) ||
+        (current.series && !seriesPort?.current(current.series)))
+    ) {
+      invalidate(current);
     }
   });
   return {
     presentation() {
+      if (blocked()) return { enabled: false, reason: uncertainMessage };
       if (disposed || pending)
         return {
           enabled: false,
@@ -172,6 +399,10 @@ export function createChartDataController(options: {
     },
     open(initial?: ChartTarget) {
       if (disposed || pending) return;
+      if (blocked()) {
+        notify(() => options.onStatus(uncertainMessage));
+        return;
+      }
       if (session) {
         session.view.focus();
         return;
@@ -190,20 +421,41 @@ export function createChartDataController(options: {
           : targets[0];
         if (!selected) throw Error('선택한 차트를 확인할 수 없습니다. 다시 선택하세요.');
         const state = options.port.getState();
+        let owner: Session | undefined;
+        const active = () => owner !== undefined && session === owner;
         const view = options.createView(targets, {
           onSelect: (target) => {
-            void select(target);
+            if (active()) void select(target);
           },
           onApply: (values) => {
-            void apply(values);
+            if (active()) void apply(values);
           },
-          onDismiss: () => close(true),
+          onDismiss: () => {
+            if (active() && !owner?.composing) close(true);
+          },
+          ...(seriesPort
+            ? {
+                onSeriesDraft: (capture: ChartSeriesCapture, draft: ChartSeriesDraft | null) => {
+                  if (owner) stageSeries(owner, capture, draft);
+                },
+                onComposition: (composing: boolean) => {
+                  if (owner && active()) owner.composing = composing;
+                },
+              }
+            : {}),
         });
         if (disposed || !sameDocument(state, options.port.getState())) {
           view.destroy();
           return;
         }
-        session = { view, capture: null, state };
+        session = owner = {
+          view,
+          capture: null,
+          state,
+          series: null,
+          draft: null,
+          composing: false,
+        };
         void select(selected);
       } catch (error) {
         notify(() => options.onStatus(String(error)));

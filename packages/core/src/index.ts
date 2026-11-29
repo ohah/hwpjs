@@ -476,3 +476,10 @@ export type {
   PictureCropRead,
   SetPictureCropPayload,
 } from './commands/picture-crop.ts';
+
+export { createHwpxChartSeriesStructureEditor } from './commands/hwpx-chart-series-structure.ts';
+export type {
+  ChartSeriesStructureChange,
+  ChartSeriesStructureTarget,
+  HwpxChartSeriesStructureCapture,
+} from './commands/hwpx-chart-series-structure.ts';

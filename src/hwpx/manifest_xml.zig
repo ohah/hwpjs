@@ -30,6 +30,10 @@ pub const Report = struct {
 /// Checks XML syntax and namespaces for every embedded OPF item whose exact
 /// media-type is application/xml, regardless of spine selection or path.
 pub fn inspect(a: std.mem.Allocator, archive: zip.Archive, items: []const manifest.Item, options: Options) !Report {
+    return inspectWithVisitor(a, archive, items, options, null);
+}
+
+pub fn inspectWithVisitor(a: std.mem.Allocator, archive: zip.Archive, items: []const manifest.Item, options: Options, visitor: ?@import("../xml/root.zig").document.Visitor) !Report {
     const seen = try a.alloc(bool, archive.entries.len);
     defer a.free(seen);
     @memset(seen, false);
@@ -60,7 +64,7 @@ pub fn inspect(a: std.mem.Allocator, archive: zip.Archive, items: []const manife
         defer archive.allocator.free(bytes);
         var xml_options = options.xml;
         xml_options.max_elements = @min(xml_options.max_elements, remaining_elements);
-        const result = try document_xml.visitBytes(a, bytes, bytes.len, xml_options, null);
+        const result = try document_xml.visitBytes(a, bytes, bytes.len, xml_options, visitor);
         remaining_bytes -= bytes.len;
         remaining_elements -= result.elements;
         seen[index] = true;

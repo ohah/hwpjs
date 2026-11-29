@@ -36,7 +36,10 @@ const stale = () => Error('차트 또는 문서 상태가 바뀌었습니다. �
 /** Only existing, source-owned HWPX charts. No chart creation or synthetic targets. */
 export function createChartDataPort(editor: Editor) {
   let busy = false;
-  const captures = new WeakMap<ChartCapture, { pair: unknown; revision: number; limits: Limits }>();
+  const captures = new WeakMap<
+    ChartCapture,
+    { pair: Record<string, unknown>; revision: number; limits: Limits }
+  >();
   function inspect() {
     const state = editor.getEditorState();
     const content = state.content as Record<string, any> | undefined;
@@ -104,6 +107,34 @@ export function createChartDataPort(editor: Editor) {
       } catch {
         return false;
       }
+    },
+    // A confirmed refusal may publish a fresh EditorState without changing the chart.
+    // Match the original value owners before retaining a dialog draft.
+    sameSource(previous: ChartCapture, next: ChartCapture) {
+      const a = captures.get(previous);
+      const b = captures.get(next);
+      return (
+        !!a &&
+        !!b &&
+        previous.state.editorId === next.state.editorId &&
+        previous.state.documentId === next.state.documentId &&
+        previous.state.generation === next.state.generation &&
+        previous.state.operationRevision === next.state.operationRevision &&
+        a.revision === b.revision &&
+        ['chart_path', 'ole_path', 'wrapper_node', 'section_ordinal', 'declared_external'].every(
+          (key) => a.pair[key] === b.pair[key],
+        ) &&
+        Array.isArray(a.pair.section_sha256) &&
+        Array.isArray(b.pair.section_sha256) &&
+        a.pair.section_sha256.every(
+          (byte, i) => byte === (b.pair.section_sha256 as unknown[])[i],
+        ) &&
+        previous.points.length === next.points.length &&
+        previous.points.every((point, i) => {
+          const row = next.points[i];
+          return point.kind === row.kind && point.index === row.index && point.value === row.value;
+        })
+      );
     },
     async capture(target: ChartTarget): Promise<ChartCapture> {
       if (busy) throw Error('차트 데이터를 처리하고 있습니다.');

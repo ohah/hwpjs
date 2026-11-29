@@ -41,6 +41,8 @@ var history: ?histories.History = null;
 var output: ?[]u8 = null;
 const picture_crop_edit = @import("hwpx_picture_crop_edit_bridge.zig");
 var picture_crop_edit_leases: picture_crop_edit.Store = .{};
+const chart_series_structure = @import("hwpx_chart_series_structure_bridge.zig");
+var chart_series_structure_leases: chart_series_structure.Store = .{};
 const page_restart_capabilities = @import("page_restart_capabilities.zig");
 const page_restart_wire = @import("page_restart_wire.zig");
 var page_restart_leases: page_restart_capabilities.HXStore = .{};
@@ -81,6 +83,7 @@ export fn hwpx_edit_table_creation_resources() u32 {
     return 1;
 }
 export fn hwpx_edit_close() void {
+    chart_series_structure_leases.clear();
     picture_crop_edit_leases.clear(a);
     clearOriginalCellInsetsLease();
     page_restart_leases.clear(a);
@@ -1176,7 +1179,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -3408,5 +3411,55 @@ export fn hwpx_edit_picture_crop_edit_release(ptr: [*]const u8, len: usize) u32 
     if (len == 0 or len > limit) return fail(error.LimitExceeded);
     const released = picture_crop_edit.release(a, &picture_crop_edit_leases, ptr[0..len]) catch |err| return fail(err);
     if (!released) return fail(error.StalePictureCropLease);
+    return 1;
+}
+
+fn chartSeriesStructureContext() !chart_series_structure.Context {
+    const current = if (active) |*value| value else return error.EditorNotOpen;
+    if (!formatting_lifetime.opened) return error.EditorNotOpen;
+    return .{
+        .session = current,
+        .history = try requireManagedHistory(),
+        .generation = &document_text_generation,
+        .instance_epoch = formatting_lifetime.epoch,
+        .read_scope_active = read_scope != null,
+    };
+}
+
+export fn hwpx_edit_chart_series_structure_version() u32 {
+    return chart_series_structure.version;
+}
+
+export fn hwpx_edit_chart_series_structure_capture(section: u32, wrapper: u32) u32 {
+    hwpx_edit_output_free();
+    chart_series_structure_leases.clear();
+    const context = chartSeriesStructureContext() catch |err| return fail(err);
+    output = chart_series_structure.capture(a, &chart_series_structure_leases, context, section, wrapper) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwpx_edit_chart_series_structure_apply(key_ptr: [*]const u8, key_len: usize, body_ptr: [*]const u8, body_len: usize) u32 {
+    defer hwpx_edit_output_free();
+    if (key_len == 0 or key_len > chart_series_structure.max_key_bytes) return fail(error.InvalidChartSeriesCapture);
+    const lease = chart_series_structure_leases.take(key_ptr[0..key_len]) catch |err| return fail(err);
+    const context = chartSeriesStructureContext() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    if (body_len == 0 or body_len > @import("../hwpx/chart_series_structure_wire.zig").max_body_bytes)
+        return fail(error.LimitExceeded);
+    chart_series_structure.apply(a, lease, context, body_ptr[0..body_len]) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or context.history.stats().poisoned) 3 else 0;
+    };
+    return 1;
+}
+
+export fn hwpx_edit_chart_series_structure_release(key_ptr: [*]const u8, key_len: usize) u32 {
+    defer hwpx_edit_output_free();
+    if (key_len == 0 or key_len > chart_series_structure.max_key_bytes) return fail(error.InvalidChartSeriesCapture);
+    const lease = chart_series_structure_leases.take(key_ptr[0..key_len]) catch |err| return fail(err);
+    const context = chartSeriesStructureContext() catch |err| return fail(err);
+    chart_series_structure.release(lease, context) catch |err| return fail(err);
     return 1;
 }

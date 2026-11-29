@@ -1,0 +1,142 @@
+//! The optional exports and focused ABI probe share this portable bridge.
+const std = @import("std");
+const editor = @import("../hwpx/editor_session.zig");
+const histories = @import("../hwpx/editor_history.zig");
+const structure_history = @import("../hwpx/chart_series_structure_history.zig");
+const wire = @import("../hwpx/chart_series_structure_wire.zig");
+const Generation = @import("../model/document_text_read_generation.zig").State;
+
+pub const version = wire.schema_version;
+pub const max_key_bytes = 20; // canonical decimal u64
+
+const Frame = struct { instance_epoch: u64, view_epoch: u64 };
+pub const Lease = struct { id: u64, frame: Frame, binding: structure_history.Binding };
+
+pub const Store = struct {
+    serial: u64 = 0,
+    lease: ?Lease = null,
+
+    pub fn clear(self: *Store) void {
+        // Keep the serial across document close/reopen. The slot contains only
+        // value copies, with no references into capture or output allocations.
+        self.lease = null;
+    }
+
+    fn publish(self: *Store, a: std.mem.Allocator, observed: *const structure_history.Capture, frame: Frame, id: u64) ![]u8 {
+        const Row = struct { idx: u32, name: []const u8 };
+        const rows = try a.alloc(Row, observed.series.len);
+        defer a.free(rows);
+        for (observed.series, rows) |series, *row| row.* = .{ .idx = series.index, .name = series.name };
+        var key_buffer: [max_key_bytes]u8 = undefined;
+        const key = try std.fmt.bufPrint(&key_buffer, "{d}", .{id});
+        const bytes = try std.json.Stringify.valueAlloc(a, .{
+            .schemaVersion = version,
+            .leaseKey = key,
+            .plotKind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart",
+            .categories = observed.categories,
+            .series = rows,
+        }, .{});
+        self.serial = id;
+        self.lease = .{ .id = id, .frame = frame, .binding = observed.binding };
+        return bytes;
+    }
+
+    pub fn take(self: *Store, bytes: []const u8) !Lease {
+        const token = try wire.CaptureToken.borrow(bytes);
+        if (token.bytes.len > max_key_bytes or token.bytes[0] == '0')
+            return error.InvalidChartSeriesCapture;
+        for (token.bytes) |byte| if (!std.ascii.isDigit(byte)) return error.InvalidChartSeriesCapture;
+        const id = std.fmt.parseInt(u64, token.bytes, 10) catch return error.InvalidChartSeriesCapture;
+        const lease = self.lease orelse return error.StaleChartSeriesCapture;
+        if (lease.id != id) return error.StaleChartSeriesCapture;
+        self.clear();
+        return lease;
+    }
+};
+
+pub const Context = struct {
+    session: *editor.Session,
+    history: *histories.History,
+    generation: *Generation,
+    instance_epoch: u64,
+    read_scope_active: bool = false,
+
+    fn frame(self: Context) !Frame {
+        if (self.read_scope_active) return error.ReadObservationScopeActive;
+        if (self.instance_epoch == 0) return error.EditorNotOpen;
+        const managed = self.history.owned orelse return error.HistoryProtocol2Required;
+        if (!managed.managed) return error.HistoryProtocol2Required;
+        if (managed.poisoned) return error.HistoryMutationUncertain;
+        if (!self.history.ownsSession(self.session)) return error.SourceBindingMismatch;
+        return .{ .instance_epoch = self.instance_epoch, .view_epoch = try self.generation.current() };
+    }
+
+    fn validate(self: Context, lease: Lease) !void {
+        if (!std.meta.eql(lease.frame, try self.frame()) or
+            lease.binding.revision != self.history.revision() or
+            lease.binding.mutation_serial != self.session.mutation_serial)
+            return error.StaleChartSeriesCapture;
+    }
+};
+
+pub fn capture(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+    store.clear();
+    const frame = try context.frame();
+    const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
+    var observed = try context.history.captureChartSeries(context.session, a, section, wrapper);
+    defer observed.deinit();
+    return store.publish(a, &observed, frame, id);
+}
+
+pub fn release(lease: Lease, context: Context) !void {
+    return context.validate(lease);
+}
+
+/// The export takes the matching lease before checking the body or context.
+pub fn apply(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8) !void {
+    try context.validate(lease);
+    var parsed = try wire.parse(a, bytes);
+    defer parsed.deinit();
+    const request: structure_history.Request = .{
+        .binding = lease.binding,
+        .change = switch (parsed.change) {
+            .add => |add| .{ .append = .{ .name = add.name, .values = add.values } },
+            .remove => |idx| .{ .remove = idx },
+        },
+    };
+    const command: histories.Command = .{
+        .kind = .chart_series_structure,
+        .section = lease.binding.section,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .chart_series_structure = &request,
+    };
+    try context.generation.enterMutation();
+    if (!try @import("../hwpx/display_resource_generation.zig").applyOwned(context.history, context.session, &.{command}))
+        return error.ChartSeriesStructureUnchanged;
+}
+
+test "HX series structure ABI allocation failure leaves capture unpublished" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, struct {
+        fn run(a: std.mem.Allocator) !void {
+            var store: Store = .{};
+            var observed: structure_history.Capture = .{
+                .arena = std.heap.ArenaAllocator.init(a),
+                .binding = std.mem.zeroes(structure_history.Binding),
+                .profile = null,
+                .categories = &.{"한<&"},
+                .series = &.{.{ .index = 8, .name = "계열😀" }},
+            };
+            defer observed.deinit();
+            const bytes = store.publish(a, &observed, .{ .instance_epoch = 1, .view_epoch = 0 }, 1) catch |err| {
+                try std.testing.expect(store.lease == null);
+                try std.testing.expectEqual(@as(u64, 0), store.serial);
+                return err;
+            };
+            a.free(bytes);
+            try std.testing.expectEqual(@as(u64, 1), (try store.take("1")).id);
+        }
+    }.run, .{});
+}

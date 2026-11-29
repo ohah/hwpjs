@@ -1,5 +1,15 @@
 # HWPX 차트 편집의 이중 표현
 
+## 기존 차트의 계열 구조 편집
+
+Core의 `createHwpxChartSeriesStructureEditor(editor)`는 편집기마다 하나를 사용합니다. `available()`은 계열 구조 ABI v1과 관리 이력이 제공되는 HWPX 세션을 확인합니다. 이후 `capture({ section, wrapper })`가 Native의 단일 canonical 막대·꺾은선·도넛 구조 및 대상 자원 소유권 검사를 거쳐 범주와 계열을 반환합니다. 혼합 차트와 공유 자원은 이 범위에서 제외합니다. HWP5는 별도 형식 경로입니다.
+
+- `apply(capture, { add: { name, values } })`는 이름과 기존 범주 순서의 숫자 문자열을 받습니다. 범주마다 값 하나가 필요합니다.
+- `apply(capture, { remove: idx })`는 캡처에서 조회한 안정적인 OOXML `c:idx`를 사용합니다. 목록 순번과 별개이며 마지막 계열 삭제는 거부합니다.
+- 현재 문서와 이력 revision에서 유효한 캡처를 한 번 사용합니다. 취소할 때는 `release(capture)`를 호출하고, 문서 또는 이력이 바뀌면 다시 조회합니다. 적용 한 건은 관리 이력 한 단계이며 HWPX 저장과 새 세션 재열기를 지원합니다.
+
+검증한 후보의 ReleaseSmall WASM SHA-256은 `eda3516bb7895cd7709ffc1da1a306e4bd6ace27b44dc99aa3e857247314a8fa`입니다. 막대·꺾은선 추가와 도넛 삭제를 직접 SDK 3건과 Node `worker_threads`의 실제 제품 Worker 진입점을 경유한 Core 3건에서 실행했습니다. 저장 전후 undo/redo 바이트와 재열기 후 범주·계열·값을 대조했습니다. 별도 wire·계약 검사 6건도 통과했습니다. Vanilla 브라우저에서 같은 세 예제의 적용·다운로드·실행 취소·다시 실행·재열기를 확인했으며, 독립 ZIP·CFB 검사에서 XML과 내장 OLE의 일치 및 비대상 ZIP 항목 보존을 확인했습니다.
+
 ## 2026-10-16 포인트 밖 계열명·제목의 누락 조사
 
 독립 census에 cache 포인트와 별도로 직접 `c:ser/c:tx/c:v` 계열명과 `c:tx/c:rich` 아래 DrawingML `a:t` 개수를 추가했습니다. namespace와 직접 소유자를 구분하며 cache 범주 값을 직접 계열명으로 세지 않습니다. normal/-O 반례는 수정 전 함수 부재로 실패했고, 수정 후 작업 트리1/1·140.619625ms·격리 후보1/1·129.548459ms·exit0입니다. 새 테스트는 HWPX 정규 목록에 등록했지만 기존62파일194개 실행 이후의 추가이므로 그 실행에 포함됐다고 보지 않습니다.

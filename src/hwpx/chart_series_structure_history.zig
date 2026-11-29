@@ -1,0 +1,121 @@
+//! Capture and apply a source-bound series change against the current HWPX save.
+const std = @import("std");
+const editor = @import("editor_session.zig");
+const transaction = @import("chart_series_structure_package.zig");
+const structure = @import("chart_series_structure.zig");
+const Pair = @import("chart_pair_target.zig").Pair;
+const Sha256 = std.crypto.hash.sha2.Sha256;
+
+/// Native-owned binding. An adapter should retain this value behind an opaque
+/// handle rather than deserialize the fields from an untrusted request.
+pub const Binding = struct {
+    scope: u64,
+    revision: u32,
+    mutation_serial: u64,
+    section: usize,
+    live_wrapper: usize,
+    saved_wrapper: usize,
+    package_sha256: [32]u8,
+    pair_sha256: [32]u8,
+    chart_sha256: [32]u8,
+};
+pub const Request = struct { binding: Binding, change: structure.Change };
+pub const Series = struct { index: u32, name: []const u8 };
+
+pub const Capture = struct {
+    arena: std.heap.ArenaAllocator,
+    binding: Binding,
+    profile: ?@import("chart_create_profile.zig").Profile,
+    categories: []const []const u8,
+    series: []const Series,
+
+    pub fn deinit(self: *Capture) void {
+        self.arena.deinit();
+        self.* = undefined;
+    }
+};
+
+fn hash(bytes: []const u8) [32]u8 {
+    var result: [32]u8 = undefined;
+    Sha256.hash(bytes, &result, .{});
+    return result;
+}
+
+fn pairHash(pair: *const Pair) [32]u8 {
+    var sha = Sha256.init(.{});
+    sha.update(pair.chart_path);
+    sha.update(&.{0});
+    sha.update(pair.ole_path);
+    return sha.finalResult();
+}
+
+fn livePair(a: std.mem.Allocator, session: *const editor.Session, section: usize, wrapper: usize) !Pair {
+    if (section >= session.sections.len) return error.InvalidSectionIndex;
+    var document = try @import("package.zig").inspectDocument(a, session.source, .{});
+    defer document.deinit(a);
+    return @import("chart_pair_target.zig").resolve(a, &document, &session.sections[section].tree, wrapper);
+}
+
+pub fn capture(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
+    var live = try livePair(a, session, section, wrapper);
+    defer live.deinit(a);
+    const bytes = try session.save();
+    defer session.allocator.free(bytes);
+    var source = try transaction.load(a, bytes, section, .{ .live = &live }, session.options.max_output_bytes);
+    defer source.deinit(a);
+
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const current = try structure.readCurrent(scratch.allocator(), source.xml);
+
+    var arena = std.heap.ArenaAllocator.init(a);
+    errdefer arena.deinit();
+    const owned = arena.allocator();
+    const series = try owned.alloc(Series, current.data.series.len);
+    for (series, current.data.series, current.identities) |*row, data, identity| {
+        row.* = .{ .index = identity.index, .name = try owned.dupe(u8, data.name) };
+    }
+    const categories = try owned.alloc([]const u8, current.data.categories.len);
+    for (categories, current.data.categories) |*label, value| label.* = try owned.dupe(u8, value);
+    return .{
+        .arena = arena,
+        .binding = .{
+            .scope = scope,
+            .revision = revision,
+            .mutation_serial = session.mutation_serial,
+            .section = section,
+            .live_wrapper = wrapper,
+            .saved_wrapper = source.pair.wrapper_node,
+            .package_sha256 = hash(bytes),
+            .pair_sha256 = pairHash(&source.pair),
+            .chart_sha256 = hash(source.xml),
+        },
+        .profile = current.profile,
+        .categories = categories,
+        .series = series,
+    };
+}
+
+pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []const u8, request: Request) !editor.Session {
+    const binding = request.binding;
+    if (!std.mem.eql(u8, &hash(before), &binding.package_sha256)) return error.SourceBindingMismatch;
+    var pair = try livePair(a, live, binding.section, binding.live_wrapper);
+    defer pair.deinit(a);
+    var source = try transaction.load(a, before, binding.section, .{ .live = &pair }, live.options.max_output_bytes);
+    defer source.deinit(a);
+    if (source.pair.wrapper_node != binding.saved_wrapper or
+        !std.mem.eql(u8, &pairHash(&source.pair), &binding.pair_sha256) or
+        !std.mem.eql(u8, &hash(source.xml), &binding.chart_sha256))
+        return error.SourceBindingMismatch;
+
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const current = try structure.readCurrent(scratch.allocator(), source.xml);
+    const candidate = try transaction.build(a, before, &source, current.data, .{
+        .expected_xml_sha256 = binding.chart_sha256,
+        .profile = current.profile,
+        .change = request.change,
+    }, live.options.max_output_bytes);
+    defer a.free(candidate.bytes);
+    return editor.open(a, candidate.bytes, live.options);
+}

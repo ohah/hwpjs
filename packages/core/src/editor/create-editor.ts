@@ -1266,6 +1266,7 @@ export function createEditor(options: CreateEditorOptions) {
         verifyReply(reply, ctx);
         if (
           [
+            'hwpx-chart-series-structure-apply',
             'picture-crop-set',
             'picture-anchored-resize-set',
             'insert-image',

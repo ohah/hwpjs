@@ -40,10 +40,13 @@ pub const Writer = struct {
         try w.add("\"/>");
     }
     pub fn startSeries(w: *Writer, series: model.Series, ordinal: usize) !void {
+        try w.startSeriesWithIdentity(series, ordinal, ordinal);
+    }
+    pub fn startSeriesWithIdentity(w: *Writer, series: model.Series, index: usize, order: usize) !void {
         try w.add("<c:ser><c:idx val=\"");
-        try w.number(ordinal);
+        try w.number(index);
         try w.add("\"/><c:order val=\"");
-        try w.number(ordinal);
+        try w.number(order);
         try w.add("\"/><c:tx><c:v>");
         try w.escaped(series.name);
         try w.add("</c:v></c:tx>");

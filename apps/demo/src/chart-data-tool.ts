@@ -1,7 +1,8 @@
 import { createHwp5ChartDataTool } from './hwp5-chart-data-tool.ts';
-import type { HeadlessEditor } from '@hwpjs/core';
+import { createHwpxChartSeriesStructureEditor, type HeadlessEditor } from '@hwpjs/core';
 import { createChartDataPort } from './chart-data-port.ts';
 import { createChartDataController } from './chart-data-controller.ts';
+import { createChartSeriesStructurePort } from './chart-series-structure-port.ts';
 import { chartDataViewFactory } from './chart-data-view.ts';
 
 export function createChartDataTool(options: {
@@ -14,6 +15,9 @@ export function createChartDataTool(options: {
   const hwpx = createChartDataController({
     ...options,
     port: createChartDataPort(options.editor),
+    seriesPort: createChartSeriesStructurePort(
+      createHwpxChartSeriesStructureEditor(options.editor),
+    ),
     createView: chartDataViewFactory(options.root),
   });
   const hwp5 = createHwp5ChartDataTool(options);
