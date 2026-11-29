@@ -198,7 +198,7 @@ test('HWP5 creation and literal edit paint radar labels into real PNGs accepted 
     assert.equal(created.application, 'applied', created.error);
     assert.ok(painted.includes('방사 범주'));
     assert.ok(painted.includes('6'));
-    assert.deepEqual([...raster.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.deepEqual(raster.subarray(0, 8), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
     const saved = fresh.save({ allowStaleLayout: true });
     const restored = await openDocument({ bytes: saved.bytes, wasm: binary });
     try {
@@ -230,7 +230,7 @@ test('HWP5 creation and literal edit paint radar labels into real PNGs accepted 
     assert.equal(outcome.changed, true);
     assert.ok(painted.includes('방사축 새 범주'));
     assert.ok(painted.includes('14'));
-    assert.deepEqual([...raster.slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.deepEqual(raster.subarray(0, 8), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
     result = document.save({ allowStaleLayout: true });
   } finally {
     document.close();
