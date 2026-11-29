@@ -78,8 +78,24 @@ export function mountShortcutSettings(options: {
     return config;
   };
   const defaults = mergeKeymap(
-    mergeKeymap(DEFAULT_KEYMAP, TABLE_ROW_KEYMAP),
-    OBJECT_PROPERTIES_KEYMAP,
+    mergeKeymap(mergeKeymap(DEFAULT_KEYMAP, TABLE_ROW_KEYMAP), OBJECT_PROPERTIES_KEYMAP),
+    {
+      version: 1,
+      bindings: [
+        {
+          id: 'insert-page-break',
+          command: 'insert-page-break',
+          code: 'Enter',
+          modifiers: ['Meta'],
+          platform: 'mac',
+          labelKey: 'command.insert-page-break',
+        },
+      ],
+      messages: {
+        ko: { 'command.insert-page-break': '쪽 나누기' },
+        en: { 'command.insert-page-break': 'Insert page break' },
+      },
+    },
   );
   const mergeConfig = (input: KeymapConfig) => {
     // Preserve valid older user settings that already assigned bare P elsewhere.
@@ -168,6 +184,10 @@ export function mountShortcutSettings(options: {
     context: options.tableRowContext ?? (() => 'body'),
     available: () => available(TABLE_ROW_COMMAND),
     execute: () => options.execute({ command: TABLE_ROW_COMMAND }),
+    pageBreak: () => {
+      if (available('insert-page-break')) return options.execute({ command: 'insert-page-break' });
+      options.onStatus('현재 선택에서는 쪽을 나눌 수 없습니다.');
+    },
     onUnavailable: () => options.onStatus('현재 선택에서는 아래에 행을 삽입할 수 없습니다.'),
     onError: (error) => options.onStatus(error instanceof Error ? error.message : String(error)),
   });
@@ -200,7 +220,9 @@ export function mountShortcutSettings(options: {
       const target = event.target as Element | null;
       if (target?.closest?.('dialog,[role=dialog],iframe')) return false;
       if (shell?.querySelector('dialog[open][aria-modal=true]')) return false;
-      // Selection-sensitive commands still require the actual document input path.
+      const binding = resolveKeyboardShortcut(globalCompiled, event);
+      if (binding?.command === 'insert-page-break')
+        return !!target?.closest('[data-hwpjs-document-input]');
       return true;
     },
     config: initialShortcuts.global,

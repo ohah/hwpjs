@@ -43,6 +43,7 @@ export function mountContextualTableRowShortcut(options: {
   available: () => boolean;
   execute: () => void | Promise<void>;
   onUnavailable: () => void;
+  pageBreak?: () => void | Promise<void>;
   onError: (error: unknown) => void;
 }) {
   const compile = (binding: KeymapBinding | undefined) =>
@@ -79,18 +80,19 @@ export function mountContextualTableRowShortcut(options: {
     } catch {
       context = 'blocked';
     }
-    if (context === 'body') return;
+    const pageBreak = context === 'body' && originalChord && options.pageBreak;
+    if (context === 'body' && !pageBreak) return;
     // Disabled/remapped defaults and denied table targets must not leak into page split.
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.repeat || pending) return;
     try {
-      if (context !== 'table' || !mapped || !options.available()) {
+      if (!pageBreak && (context !== 'table' || !mapped || !options.available())) {
         options.onUnavailable();
         return;
       }
       pending = true;
-      Promise.resolve(options.execute())
+      Promise.resolve(pageBreak ? pageBreak() : options.execute())
         .catch((error) => {
           if (!closed) options.onError(error);
         })
