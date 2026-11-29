@@ -30300,6 +30300,10 @@ function fitRuns(p, runs, from, to, measure) {
 		pictureHeight
 	};
 }
+function wordScript(p, code) {
+	if (code >= 44032 && code <= 55203) return p.hangul_word_wrap ? 2 : 0;
+	return p.latin_word_wrap && code > 32 && code <= 126 ? 1 : 0;
+}
 function* wrappedRuns(p, runs, start, end, width, measure) {
 	const whole = fitRuns(p, runs, start, end, measure);
 	if (Math.ceil(whole.width) <= width) {
@@ -30310,7 +30314,20 @@ function* wrappedRuns(p, runs, start, end, width, measure) {
 		};
 		return;
 	}
-	let left = start, leftRun = 0, advance = 0;
+	let left = start, leftRun = 0, advance = 0, boundary, previousScript = 0;
+	function takeLine(unit, index, stop, consumed) {
+		const line = {
+			start: left,
+			end: unit,
+			...fitRuns(p, runs.slice(leftRun, stop), left, unit, measure)
+		};
+		left = unit;
+		leftRun = index;
+		advance -= consumed;
+		boundary = void 0;
+		return line;
+	}
+	const wordWrap = p.latin_word_wrap || p.hangul_word_wrap;
 	const widths = /* @__PURE__ */ new Map();
 	for (const [index, run] of runs.entries()) for (let unit = run.start; unit < run.end; unit += run.picture ? 8 : 1) {
 		const code = p.raw[unit];
@@ -30320,16 +30337,20 @@ function* wrappedRuns(p, runs, start, end, width, measure) {
 			ink = widths.get(code);
 		}
 		if (Math.ceil(ink) > width) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
-		if (unit > left && Math.ceil(advance + ink) > width) {
-			const stop = unit === run.start ? index : index + 1;
-			yield {
-				start: left,
-				end: unit,
-				...fitRuns(p, runs.slice(leftRun, stop), left, unit, measure)
+		const stop = unit === run.start ? index : index + 1;
+		if (wordWrap) {
+			const script = run.picture ? 0 : wordScript(p, code);
+			if (code !== 32 && (script !== previousScript || script === 0)) boundary = {
+				unit,
+				index,
+				stop,
+				advance
 			};
-			left = unit;
-			leftRun = index;
-			advance = 0;
+			previousScript = script;
+		}
+		if (unit > left && Math.ceil(advance + ink) > width) {
+			if (boundary && boundary.unit > left) yield takeLine(boundary.unit, boundary.index, boundary.stop, boundary.advance);
+			if (unit > left && Math.ceil(advance + ink) > width) yield takeLine(unit, index, stop, advance);
 		}
 		advance += ink;
 	}
@@ -30347,10 +30368,13 @@ function prepareStrictPlainLines(snapshot, measure) {
 	const lines = [];
 	let y = 0, units = 0;
 	for (const [paragraph, p] of snapshot.paragraphs.entries()) {
+		if (p.page_break_before === true) y = 0;
 		if (!Array.isArray(p.raw) || !p.raw.length || p.raw.at(-1) !== 13 || !p.raw.every((u) => Number.isInteger(u) && u >= 0 && u <= 65535)) throw Error("InvalidStrictText");
 		units += p.raw.length;
 		if (units > 4194304) throw Error("LayoutLimitExceeded");
-		if (!Number.isInteger(p.size) || p.size <= 0 || p.size > 72e3 || !Number.isInteger(p.spacing_percent) || p.spacing_percent < 100 || p.spacing_percent > 1e3 || typeof p.font !== "string" || !p.font || typeof p.bold !== "boolean" || typeof p.italic !== "boolean") throw Error("UnsupportedStrictCharacterStyle");
+		if (!Number.isInteger(p.size) || p.size <= 0 || p.size > 72e3 || !Number.isInteger(p.spacing_percent) || p.spacing_percent < 1 || p.spacing_percent > 1e3 || typeof p.font !== "string" || !p.font || typeof p.bold !== "boolean" || typeof p.italic !== "boolean") throw Error("UnsupportedStrictCharacterStyle");
+		const spacing = p.spacing_absolute;
+		if (spacing != null && (!Number.isInteger(spacing.kind) || spacing.kind < 1 || spacing.kind > 3 || !Number.isInteger(spacing.value) || spacing.value < 0 || spacing.value > 2147483647 || spacing.value % 2 !== 0)) throw Error("UnsupportedStrictParagraphStyle");
 		let visible = 0;
 		if (p.raw[0] === 2) {
 			if (paragraph !== 0 || p.raw.length < 17 || p.raw[7] !== 2 || p.raw[8] !== 2 || p.raw[15] !== 2 || p.raw[1] !== 25444 || p.raw[2] !== 29541 || p.raw[9] !== 27748 || p.raw[10] !== 25455) throw Error("UnsupportedStrictBody");
@@ -30393,10 +30417,12 @@ function prepareStrictPlainLines(snapshot, measure) {
 				const height = Math.max(p.size, Math.ceil((ascent + descent) * 75), pictureHeight);
 				const baseline = Math.round(ascent * 75);
 				const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
-				const advance = pictureHeight ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance : plainAdvance;
-				if (!advance || Math.ceil(width) > snapshot.width || height > Math.max(pictureHeight, plainAdvance) || height > advance || baseline > height) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
-				if (advance > snapshot.height) throw Error("StrictLayoutPageOverflow");
-				if (y + advance > snapshot.height) y = 0;
+				const advance = spacing ? hwp5LineSpacing(spacing.kind, spacing.value, height)?.advance : pictureHeight ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance : plainAdvance;
+				const shortTextLine = pictureHeight === 0 && (spacing?.kind === 1 || p.spacing_percent < 100);
+				if (!advance || Math.ceil(width) > snapshot.width || !spacing && pictureHeight > 0 && (p.spacing_percent < 100 || height > Math.max(pictureHeight, plainAdvance)) || height > advance && !shortTextLine || baseline > height) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
+				const pageExtent = Math.max(height, advance);
+				if (pageExtent > snapshot.height) throw Error("StrictLayoutPageOverflow");
+				if (y + pageExtent > snapshot.height) y = 0;
 				if (lines.length >= 262144) throw Error("LayoutLimitExceeded");
 				lines.push({
 					paragraph,
@@ -39436,7 +39462,7 @@ function decodeTablePlacements(bytes, format = "hwpx") {
 }
 var init_table_placements_wire = __esmMin((() => {}));
 // ../../js/paragraph-shapes-wire.mjs
-/** HPS1/HPS2/HPS3/HPS4 resources; raw absence and effective heading levels stay distinct. */
+/** HPS1/HPS2/HPS3/HPS4/HPS5 resources; raw absence and effective heading levels stay distinct. */
 function decodeParagraphShapes(bytes) {
 	const fail = () => {
 		throw new Error("InvalidParagraphShapes");
@@ -39445,7 +39471,7 @@ function decodeParagraphShapes(bytes) {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const count = view.getUint32(4, true);
 	const magic = view.getUint32(0, true);
-	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : 0;
+	const stride = magic === 827543624 ? 48 : magic === 844320840 ? 72 : magic === 861098056 ? 76 : magic === 877875272 ? 92 : magic === 894652488 ? 96 : 0;
 	if (!stride || count > 1e5 || bytes.length !== 8 + count * stride) return fail();
 	return Array.from({ length: count }, (_, index) => {
 		const at = 8 + index * stride, uint = (offset) => view.getUint32(at + offset, true), int = (offset) => view.getInt32(at + offset, true);
@@ -39480,7 +39506,7 @@ function decodeParagraphShapes(bytes) {
 			if (marker > 65535 || marker > 0 && (shape.headingKind !== 3 || shape.headingId === 0 || marker <= 32 || marker >= 127 && marker <= 159 || marker >= 55296 && marker <= 57343)) return fail();
 			shape.headingMarker = marker || null;
 		}
-		if (stride === 92 && shape.headingMarker) {
+		if (stride >= 92 && shape.headingMarker) {
 			const width = int(80), distance = int(84);
 			if (width < -32768 || width > 32767 || distance < -32768 || distance > 32767) return fail();
 			shape.headingPlacement = {
@@ -39489,6 +39515,11 @@ function decodeParagraphShapes(bytes) {
 				text_distance: distance,
 				char_shape_id: uint(88)
 			};
+		}
+		if (stride === 96) {
+			const pageBreakBefore = uint(92);
+			if (pageBreakBefore > 1) return fail();
+			shape.page_break_before = pageBreakBefore === 1;
 		}
 		return shape;
 	});
@@ -42218,7 +42249,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 		paragraphShapes() {
 			check();
 			if (typeof wasm.hwp5_edit_paragraph_shapes !== "function") throw new Error("Hwp5ParagraphShapesAbiUnavailable");
-			const query = wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
+			const query = wasm.hwp5_edit_paragraph_shapes_with_page_flow ?? wasm.hwp5_edit_paragraph_shapes_with_marker_placement ?? wasm.hwp5_edit_paragraph_shapes_with_heading ?? wasm.hwp5_edit_paragraph_shapes;
 			return decodeParagraphShapes(output(query).bytes);
 		},
 		paragraphNumberingSource() {
