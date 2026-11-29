@@ -220,7 +220,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
     const spacing_kind = spacing.kind;
     const spacing_value = spacing.value;
     if (modern_kind == 0 and spacing_kind == 3) return error.UnsupportedStrictParagraphStyle;
-    if (spacing_kind == 0 and (spacing_value < 100 or spacing_value > 1000)) return error.UnsupportedStrictParagraphStyle;
+    if (spacing_kind == 0 and (spacing_value < 1 or spacing_value > 1000)) return error.UnsupportedStrictParagraphStyle;
     if (spacing_kind != 0 and (spacing_value < 0 or @mod(spacing_value, 2) != 0)) return error.UnsupportedStrictParagraphStyle;
     if (c.size <= 0 or c.size > 72000 or c.attributes & ~@as(u32, 3) != 0 or (c.border_fill_id orelse 0) != 0 or c.extra.len != 0 or c.unresolved_tail != null) return error.UnsupportedStrictCharacterStyle;
     for (0..7) |i| if (c.ratios[i] != 100 or c.relative_sizes[i] != 100 or c.spacing[i] != 0 or c.offsets[i] != 0) return error.UnsupportedStrictCharacterStyle;
@@ -358,13 +358,13 @@ pub fn apply(a: std.mem.Allocator, request: Request, current: []const u8, versio
                     else => unreachable,
                 };
             } else if (picture_height == 0) plain_advance else @as(i64, line.height) + @divTrunc(@as(i64, @divTrunc(p.size, 4)) * (p.spacing_percent - 100) + 50, 100) * 4;
-            if (line.height < picture_height or (p.spacing_absolute == null and line.height > @max(picture_height, plain_advance))) return error.InvalidStrictLayout;
-            const fixed_text = picture_height == 0 and p.spacing_absolute != null and p.spacing_absolute.?.kind == 1;
+            if (line.height < picture_height or (p.spacing_absolute == null and picture_height > 0 and (p.spacing_percent < 100 or line.height > @max(picture_height, plain_advance)))) return error.InvalidStrictLayout;
+            const short_text_line = picture_height == 0 and (if (p.spacing_absolute) |spacing| spacing.kind == 1 else p.spacing_percent < 100);
             const extent = @max(advance, line.height);
             if (extent > s.wire.height) return error.StrictLayoutPageOverflow;
             if (y + extent > s.wire.height) y = 0;
             const expected_flags: u32 = codec.line_ends | (if (y == 0) @as(u32, 3) else 0) | (if (empty) @as(u32, 1 << 16) else 0);
-            if (line.start != expected_start or line.y != y or line.x != 0 or line.width != s.wire.width or line.flags != expected_flags or line.height <= 0 or advance <= 0 or (!fixed_text and line.height > advance) or line.text_height != p.size or line.baseline < 0 or line.baseline > line.height or @as(i64, line.height) + line.spacing != advance) return error.InvalidStrictLayout;
+            if (line.start != expected_start or line.y != y or line.x != 0 or line.width != s.wire.width or line.flags != expected_flags or line.height <= 0 or advance <= 0 or (!short_text_line and line.height > advance) or line.text_height != p.size or line.baseline < 0 or line.baseline > line.height or @as(i64, line.height) + line.spacing != advance) return error.InvalidStrictLayout;
             y += advance;
             segments[at] = line;
             at += 1;

@@ -753,3 +753,28 @@ test "strict save integration percent spacing follows the legacy pair when moder
     try std.testing.expectEqual(@as(i32, 140), shapes[id].legacy_spacing);
     try std.testing.expectEqual(@as(i32, 220), shapes[id].modern_spacing.?.value);
 }
+
+test "strict save integration compact percent retains signed spacing across reopen" {
+    const bytes = try input();
+    defer a.free(bytes);
+    const s = try edit.Session.open(a, bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    try std.testing.expect(try h.apply(s, text()));
+    try std.testing.expect(try h.apply(s, .{ .set_paragraph_spacing = .{ .section = 0, .paragraph = 0, .spacing = .{ .kind = 0, .value = 65 } } }));
+    var snapshot = try h.prepareStrictLayout(s, a);
+    defer snapshot.deinit();
+    try std.testing.expectEqual(@as(i32, 65), snapshot.wire.paragraphs[0].spacing_percent);
+    const lines = try measurements(&snapshot);
+    defer a.free(lines);
+    try std.testing.expectEqual(@as(i32, -385), lines[0].segment.spacing);
+    const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines });
+    defer a.free(saved.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    const shapes = try reopened.paragraphShapes(a);
+    defer a.free(shapes);
+    try std.testing.expectEqual(@as(i32, 65), shapes[try reopened.paragraphShapeId(0, 0)].legacy_spacing);
+}

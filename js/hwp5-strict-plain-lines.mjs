@@ -136,7 +136,7 @@ export function prepareStrictPlainLines(snapshot, measure) {
       p.size <= 0 ||
       p.size > 72000 ||
       !Number.isInteger(p.spacing_percent) ||
-      p.spacing_percent < 100 ||
+      p.spacing_percent < 1 ||
       p.spacing_percent > 1000 ||
       typeof p.font !== 'string' ||
       !p.font ||
@@ -227,11 +227,15 @@ export function prepareStrictPlainLines(snapshot, measure) {
           : pictureHeight
             ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance
             : plainAdvance;
+        const shortTextLine =
+          pictureHeight === 0 && (spacing?.kind === 1 || p.spacing_percent < 100);
         if (
           !advance ||
           Math.ceil(width) > snapshot.width ||
-          (!spacing && height > Math.max(pictureHeight, plainAdvance)) ||
-          (height > advance && (spacing?.kind !== 1 || pictureHeight > 0)) ||
+          (!spacing &&
+            pictureHeight > 0 &&
+            (p.spacing_percent < 100 || height > Math.max(pictureHeight, plainAdvance))) ||
+          (height > advance && !shortTextLine) ||
           baseline > height
         )
           throw Error('StrictLayoutNeedsWrapOrLargerLineBox');

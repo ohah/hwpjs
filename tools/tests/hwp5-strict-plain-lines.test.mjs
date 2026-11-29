@@ -510,3 +510,19 @@ test('strict absolute spacing matches fixed, margin and minimum line advances', 
   s.paragraphs[0].spacing_absolute.value = 4401;
   assert.throws(() => prepareStrictPlainLines(s, measure), /UnsupportedStrictParagraphStyle/);
 });
+
+test('strict positive compact percent advances text even when ink overlaps the next line', () => {
+  const s = snapshot('A\nB');
+  s.paragraphs[0].size = 1100;
+  s.paragraphs[0].spacing_percent = 65;
+  const lines = prepareStrictPlainLines(s, measure);
+  assert.deepEqual(
+    lines.map(({ segment }) => [segment.y, segment.height, segment.spacing]),
+    [
+      [0, 1100, -385],
+      [715, 1100, -385],
+    ],
+  );
+  s.paragraphs[0].spacing_percent = 0;
+  assert.throws(() => prepareStrictPlainLines(s, measure), /UnsupportedStrictCharacterStyle/);
+});
