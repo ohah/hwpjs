@@ -37,6 +37,11 @@ function fitRuns(p, runs, from, to, measure) {
   return { width, ascent, descent, pictureHeight };
 }
 
+function wordScript(p, code) {
+  if (code >= 0xac00 && code <= 0xd7a3) return p.hangul_word_wrap ? 2 : 0;
+  return p.latin_word_wrap && code > 32 && code <= 126 ? 1 : 0;
+}
+
 function* wrappedRuns(p, runs, start, end, width, measure) {
   const whole = fitRuns(p, runs, start, end, measure);
   if (Math.ceil(whole.width) <= width) {
@@ -45,7 +50,22 @@ function* wrappedRuns(p, runs, start, end, width, measure) {
   }
   let left = start,
     leftRun = 0,
-    advance = 0;
+    advance = 0,
+    boundary,
+    previousScript = 0;
+  function takeLine(unit, index, stop, consumed) {
+    const line = {
+      start: left,
+      end: unit,
+      ...fitRuns(p, runs.slice(leftRun, stop), left, unit, measure),
+    };
+    left = unit;
+    leftRun = index;
+    advance -= consumed;
+    boundary = undefined;
+    return line;
+  }
+  const wordWrap = p.latin_word_wrap || p.hangul_word_wrap;
   const widths = new Map();
   for (const [index, run] of runs.entries()) {
     for (let unit = run.start; unit < run.end; unit += run.picture ? 8 : 1) {
@@ -57,16 +77,18 @@ function* wrappedRuns(p, runs, start, end, width, measure) {
         ink = widths.get(code);
       }
       if (Math.ceil(ink) > width) throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
+      const stop = unit === run.start ? index : index + 1;
+      if (wordWrap) {
+        const script = run.picture ? 0 : wordScript(p, code);
+        if (code !== 32 && (script !== previousScript || script === 0))
+          boundary = { unit, index, stop, advance };
+        previousScript = script;
+      }
       if (unit > left && Math.ceil(advance + ink) > width) {
-        const stop = unit === run.start ? index : index + 1;
-        yield {
-          start: left,
-          end: unit,
-          ...fitRuns(p, runs.slice(leftRun, stop), left, unit, measure),
-        };
-        left = unit;
-        leftRun = index;
-        advance = 0;
+        if (boundary && boundary.unit > left)
+          yield takeLine(boundary.unit, boundary.index, boundary.stop, boundary.advance);
+        if (unit > left && Math.ceil(advance + ink) > width)
+          yield takeLine(unit, index, stop, advance);
       }
       advance += ink;
     }

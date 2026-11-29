@@ -430,3 +430,32 @@ test('strict soft wrap preserves section prefix and measures long text with line
   assert.equal(lines.at(-1).segment.start, 20014);
   assert.equal(measuredUnits, 2 * text.length + 2);
 });
+
+test('strict soft wrap uses the paragraph word policy without losing raw offsets', () => {
+  const starts = (value, style) => {
+    const s = { ...snapshot(value), width: 1800 };
+    Object.assign(s.paragraphs[0], style);
+    return prepareStrictPlainLines(s, measure).map(({ segment }) => segment.start);
+  };
+  assert.deepEqual(starts('AB CDEF', { latin_word_wrap: true }), [0, 3]);
+  assert.deepEqual(starts('가나 다라마바', { hangul_word_wrap: true }), [0, 3]);
+  assert.deepEqual(starts('가나 다라마바', { latin_word_wrap: true }), [0, 6]);
+  assert.deepEqual(starts('AB CDEFGHIJ', { latin_word_wrap: true }), [0, 3, 9]);
+  assert.deepEqual(starts('가나 ABCD', { latin_word_wrap: true }), [0, 3]);
+});
+
+test('strict word wrap carries a whole inline picture to the next line', () => {
+  const s = { ...snapshot('AA BBBB'), width: 1800 };
+  const p = s.paragraphs[0];
+  p.latin_word_wrap = true;
+  p.inline_pictures = [{ unit: 3, width: 1200, height: 2000 }];
+  p.raw.splice(3, 0, 11, 0x6f20, 0x6773, 0, 0, 0, 0, 11);
+  assert.deepEqual(
+    prepareStrictPlainLines(s, measure).map(({ segment }) => [segment.start, segment.height]),
+    [
+      [0, 1000],
+      [3, 2000],
+      [11, 1000],
+    ],
+  );
+});

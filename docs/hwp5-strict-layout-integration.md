@@ -8,7 +8,7 @@
 
 문자는 printable ASCII와 완성형 한글 음절, 기존 원문 LF hard break 및 마지막 CR이다. 첫 문단 secd/cold16단위를 원시 범위로 보존한다. 여러 문단과 원래 LF에 따른 마지막 빈 줄을 포함한다. 일반 splice의 새로운 LF/C0 입력 허용은 추가하지 않는다. 입력 정책과 기존 LF 보존은 별도 계약이다.
 
-soft wrap, 쪽 넘침, 결합/보조 평면/방향 문자, 중첩·표·필드·그림·수식·메모 본문, 복합단, grid/keep/번호/미해석 속성은 거부한다. pending chart 자원도 strict plain 경로에서 거부한다. 기존 문서의 버전을 올리거나 explicit legacy factory 정책을 바꾸지 않는다. 원본 보존 작성부와 table62 필드는 [하위 계약](hwp5-layout-save-contract.md)을 따른다.
+지원하는 본문은 실측 너비에 따라 자동 줄바꿈과 쪽 넘김을 처리한다. 문단 모양에 따라 영문 단어와 한글 어절 경계를 우선하거나 한글 글자 단위로 나누며, 한 줄보다 긴 단어는 글자 단위로 나눈다. 검증된 인라인 그림의 원본 앵커는 통째로 유지한다. 결합/보조 평면/방향 문자, 중첩·표·필드·기타 그림·수식·메모 본문, 복합단, grid/keep/번호/미해석 속성은 거부한다. pending chart 자원도 strict plain 경로에서 거부한다. 기존 문서의 버전을 올리거나 explicit legacy factory 정책을 바꾸지 않는다. 원본 보존 작성부와 table62 필드는 [하위 계약](hwp5-layout-save-contract.md)을 따른다.
 
 ## 소유권과 정상 저장
 
