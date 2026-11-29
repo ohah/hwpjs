@@ -72,7 +72,7 @@ export function chartSeriesAddInputError(
   if (typeof name !== 'string' || !name.trim()) return '계열 이름을 입력하세요.';
   // XML 1.0, preserving legal tabs, line breaks, and Unicode scalars.
   // eslint-disable-next-line no-control-regex
-  if (!name.isWellFormed() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(name))
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(name))
     return '계열 이름에 XML에서 사용할 수 없는 문자가 있습니다.';
   if (name.length > maxNameBytes || encoder.encode(name).length > maxNameBytes)
     return '계열 이름은 UTF-8 4,096바이트 이하여야 합니다.';
@@ -97,9 +97,11 @@ export function chartSeriesDisplayNames(
     // rewriting the source name, category ID or an authored Unicode name.
     const text =
       name
-        ?.toWellFormed()
         // eslint-disable-next-line no-control-regex
-        .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu, '�')
+        ?.replace(
+          /[\ud800-\udfff\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu,
+          '�',
+        )
         .trim() ?? '';
     const characters = [...text];
     return characters.length > 80 ? characters.slice(0, 80).join('') + '…' : text;
