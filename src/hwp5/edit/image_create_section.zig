@@ -6,24 +6,71 @@ const model = @import("../../model/document.zig");
 const rules = @import("../body/control_rules.zig");
 const Tree = @import("../body/tree.zig").Tree;
 
-fn requireDirectPictures(a: std.mem.Allocator, tree: Tree, owner: usize, expected: usize) !void {
+fn requireRectangleBody(tree: Tree, component: usize, shape: usize) !void {
+    const list = component + 1;
+    const node = tree.nodes[list];
+    if (node.record.value != .list_header or node.subtree_end != list + 1) return error.UnsupportedPictureInsertionControl;
+    const header = node.record.value.list_header;
+    const view = try header.view(.observed8);
+    _ = try @import("../body/drawing_text_properties.zig").Properties.parse(view.extra);
+    var paragraph = node.subtree_end;
+    var count: usize = 0;
+    while (paragraph < shape) {
+        const owner = tree.nodes[paragraph];
+        if (owner.parent != component or owner.record.value != .header or owner.subtree_end > shape)
+            return error.UnsupportedPictureInsertionControl;
+        var child = paragraph + 1;
+        while (child < owner.subtree_end) : (child += 1) {
+            const item = tree.nodes[child];
+            if (item.subtree_end != child + 1) return error.UnsupportedPictureInsertionControl;
+            switch (item.record.value) {
+                .text, .char_runs, .line_segments => {},
+                else => return error.UnsupportedPictureInsertionControl,
+            }
+        }
+        count += 1;
+        paragraph = owner.subtree_end;
+    }
+    if (count == 0 or count != header.count_raw) return error.UnsupportedPictureInsertionControl;
+}
+
+fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expected: usize) !void {
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
     defer links.deinit(a);
     const owned = @import("../body/owned_record.zig");
     const component_record = @import("../body/shape_component.zig");
     const picture_record = @import("../body/shape_picture.zig");
+    const line_record = @import("../body/shape_line.zig");
+    const rectangle_record = @import("../body/shape_rectangle.zig");
     var count: usize = 0;
     for (links.items) |link| {
         if (link.paragraph_node != owner or link.code != 11 or link.id != rules.drawing_id) continue;
         if (link.identity != .exact) return error.UnsupportedPictureInsertionControl;
         const root = link.control_node;
         const component = (try owned.find(tree, root, component_record.tag)) orelse return error.UnsupportedPictureInsertionControl;
-        const picture = (try owned.componentChild(tree, component, rules.id("$pic"), picture_record.tag)) orelse return error.UnsupportedPictureInsertionControl;
-        // The original direct picture subtree is copied unchanged by writeWith.
-        if (component != root + 1 or picture != component + 1 or tree.nodes[picture].subtree_end != picture + 1 or
-            tree.nodes[root].subtree_end != picture + 1)
+        const identity = try component_record.identity(tree.nodes[component].record.framing.payload);
+        const tag = switch (identity) {
+            rules.id("$pic") => picture_record.tag,
+            rules.id("$lin") => line_record.tag,
+            rules.id("$rec") => rectangle_record.tag,
+            else => return error.UnsupportedPictureInsertionControl,
+        };
+        const child = (try owned.find(tree, component, tag)) orelse return error.UnsupportedPictureInsertionControl;
+        // The original direct drawing subtree is copied unchanged by writeWith.
+        if (component != root + 1 or tree.nodes[child].subtree_end != child + 1 or
+            tree.nodes[root].subtree_end != child + 1)
             return error.UnsupportedPictureInsertionControl;
-        _ = try picture_record.Picture.parse(tree.nodes[picture].record.framing.payload, .interleaved, .base73);
+        if (child != component + 1) {
+            if (identity != rules.id("$rec")) return error.UnsupportedPictureInsertionControl;
+            try requireRectangleBody(tree, component, child);
+        }
+        const payload = tree.nodes[child].record.framing.payload;
+        switch (identity) {
+            rules.id("$pic") => _ = try picture_record.Picture.parse(payload, .interleaved, .base73),
+            rules.id("$lin") => _ = try line_record.Line.parse(payload),
+            rules.id("$rec") => _ = try rectangle_record.Rectangle.parse(payload, .observed_points),
+            else => unreachable,
+        }
         count += 1;
     }
     if (count != expected) return error.UnsupportedPictureInsertionControl;
@@ -73,7 +120,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
         }
         return error.UnsupportedPictureInsertionControl;
     }
-    if (drawings != 0) try requireDirectPictures(a, tree, try p.originalNode(), drawings);
+    if (drawings != 0) try requireDirectDrawings(a, tree, try p.originalNode(), drawings);
     if (req.target.anchor.unit < prefix) return error.InvalidPictureInsertionPosition;
     const drawing: DrawingRequest = .{ .target = req.target, .expected_text_utf16le = req.expected_text_utf16le, .box = req.box, .image = req.image, .version = version };
     return @import("../chart/create_section.zig").writeWith(a, raw, version, current, index, drawing, id, ordinal, char_count, limit, Author);

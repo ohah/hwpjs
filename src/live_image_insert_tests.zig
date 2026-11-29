@@ -323,8 +323,8 @@ test "live image H5 insert beside existing pictures and preserve original image 
     try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
 }
 
-test "live image H5 an existing line is not admitted as a direct picture" {
-    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapeline.hwp", a, .limited(2 * 1024 * 1024));
+test "live image H5 an existing group remains outside direct drawing admission" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const session = try edit.Session.open(a, input);
     defer session.close();
@@ -345,4 +345,67 @@ test "live image H5 an existing line is not admitted as a direct picture" {
     defer a.free(saved.bytes);
     try t.expectEqualSlices(u8, input, saved.bytes);
     try t.expectEqual(@as(u32, 0), history.stack.current.revision);
+}
+
+fn insertBesideShape(path: []const u8, shape_tag: u10) !void {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, path, a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try H5History.create(a, session, .{});
+    defer history.deinit();
+    const text = try session.copyText(a, 0, 0);
+    defer a.free(text);
+    const p = try session.paragraph(0, 0);
+    const request: H5Request = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = @intCast(text.len / 2 - 1) } },
+        .expected_text_utf16le = text,
+        .box = .{ .width = 7200, .height = 3600 },
+        .image = png,
+    };
+    try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try checkH5(saved.bytes);
+    const source = @import("hwp5/text_source.zig").Source;
+    var before = try source.open(a, input);
+    defer before.deinit();
+    var after = try source.open(a, saved.bytes);
+    defer after.deinit();
+    const old = try before.decodeSection(a, 0);
+    defer a.free(old);
+    const new = try after.decodeSection(a, 0);
+    defer a.free(new);
+    const Iterator = @import("hwp5/record.zig").Iterator;
+    var old_records = Iterator.init(old, .{});
+    var new_records = Iterator.init(new, .{});
+    var count: usize = 0;
+    while (try old_records.next()) |old_record| {
+        if (old_record.tag != shape_tag) continue;
+        while (try new_records.next()) |new_record| {
+            if (new_record.tag != shape_tag) continue;
+            try t.expectEqualSlices(u8, old_record.raw, new_record.raw);
+            break;
+        } else return error.MissingPreservedShape;
+        count += 1;
+    }
+    try t.expect(count > 0);
+    while (try new_records.next()) |new_record| try t.expect(new_record.tag != shape_tag);
+    try t.expect(try history.undo(session));
+    const undone = try session.save(a, .{});
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, input, undone.bytes);
+    try t.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+}
+
+test "live image H5 preserves a direct line when inserting a picture beside it" {
+    try insertBesideShape("apps/docs/docs/public/editor/fixtures/shapeline.hwp", 78);
+}
+
+test "live image H5 preserves a direct rectangle when inserting a picture beside it" {
+    try insertBesideShape("apps/docs/docs/public/editor/fixtures/shaperect.hwp", 79);
 }

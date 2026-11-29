@@ -9,6 +9,7 @@ export function withHwp5LineOverlayAnchors(content) {
     [
       content.hwp5Drawings ?? [],
       content.tables ?? [],
+      content.pictures ?? [],
       content.paragraphs,
       content.hwp5DrawingBodies ?? [],
       content.floatingDrawingAnchors ?? [],
@@ -20,16 +21,17 @@ export function withHwp5LineOverlayAnchors(content) {
   )
     throw new Error('InvalidHwp5TableLineSources');
   const anchors = [];
+  const hosts = new Set();
+  for (const table of content.tables ?? []) {
+    if (table.sourceGeometry?.geometry?.treat_as_character === true)
+      hosts.add(`${table.section}:${table.hostParagraph}`);
+  }
+  for (const picture of content.pictures ?? []) {
+    if (picture.geometry?.treatAsCharacter === true && !picture.caption)
+      hosts.add(`${picture.section}:${picture.paragraph}`);
+  }
   for (const line of content.hwp5Drawings ?? []) {
-    if (
-      line.source?.kind_id !== 0x246c696e ||
-      !(content.tables ?? []).some(
-        (table) =>
-          table.section === line.section &&
-          table.hostParagraph === line.hostParagraph &&
-          table.sourceGeometry?.geometry?.treat_as_character === true,
-      )
-    )
+    if (line.source?.kind_id !== 0x246c696e || !hosts.has(`${line.section}:${line.hostParagraph}`))
       continue;
     const source = hwp5DrawingGeometry(line.source);
     if (

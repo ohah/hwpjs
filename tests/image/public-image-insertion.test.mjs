@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
+import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
+import { previewLineLayers } from '../../web/preview/line-layers.mjs';
 
 const fixtures = new URL('../../apps/docs/docs/public/editor/fixtures/', import.meta.url);
 const images = new URL('../../src/testing/fixtures/image-source-crop/', import.meta.url);
@@ -76,3 +78,44 @@ for (const [format, extension, expected] of savedFiles) {
     }
   });
 }
+
+test('public SDK inserts beside source lines and paginates both the image and line overlays', async () => {
+  const input = await readFile(new URL('shapeline.hwp', fixtures));
+  const image = await readFile(new URL('own-quadrants.png', images));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const state = () => editor.getEditorState();
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+  try {
+    await load(input);
+    const first = state().content.paragraphs[0];
+    await editor.setSelection(
+      core.createParagraphSelection(state(), {
+        section: first.section,
+        paragraph: first.paragraph,
+        startUnit: first.text.length,
+      }),
+    );
+    const { selection, stateVersion } = state();
+    const result = await editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+      target: selection,
+      selectionVersion: stateVersion,
+      options: { imageBytes: new Uint8Array(image), width: 7200, height: 3600 },
+    });
+    assert.equal(result.status, 'committed-with-snapshot');
+    const saved = await editor.save({ allowStaleLayout: true });
+    await load(saved.bytes);
+    const content = state().content;
+    assert.equal(content.pictures.length, 1);
+    assert.equal(content.lines.length, 2);
+    const layout = layoutHwp5PageContent(content, (text) => text.length * 8);
+    assert.equal(layout.state, 'paginated', layout.error);
+    assert.equal(layout.pages.length, 1);
+    const lines = previewLineLayers(content, layout, layout.width);
+    assert.equal(lines.unavailable.length, 0);
+    assert.equal(lines.behind.length + lines.front.length, 2);
+  } finally {
+    await editor.dispose();
+  }
+});

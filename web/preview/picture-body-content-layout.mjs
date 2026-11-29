@@ -11,6 +11,22 @@ import { paginatePictureDocumentFlow } from './picture-document-flow.mjs';
 import { layoutCaptionedPictureBody } from './captioned-picture-body-layout.mjs';
 import { hasPictureSourceErrors, hasFinitePictureCrop } from './picture-source-validation.mjs';
 
+function hasUnsupportedLines(content) {
+  if (!content.lines?.length) return false;
+  if (content.format !== 'hwp5' || content.lineErrors?.length) return true;
+  const anchors = new Set(
+    (content.floatingDrawingAnchors ?? []).map(
+      (row) => `${row.section}:${row.paragraph}:${row.anchorUnit}:${row.node}`,
+    ),
+  );
+  return content.lines.some(
+    (line) =>
+      line.state !== 'located' ||
+      line.groupContext ||
+      !anchors.has(`${line.section}:${line.paragraph}:${line.anchorUnit}:${line.anchorNode}`),
+  );
+}
+
 export function layoutPictureBodyContent(
   content,
   measure,
@@ -43,7 +59,7 @@ export function layoutPictureBodyContent(
     content.pageSettings?.length !== 1 ||
     content.tables?.length ||
     content.drawings?.length ||
-    content.lines?.length ||
+    hasUnsupportedLines(content) ||
     content.paragraphs.some((p) => p.tableCell || p.clipped)
   )
     return unavailable('UnsupportedPicturePageObjects');
