@@ -52,6 +52,13 @@ export function captureImageInsertPayload(input: unknown): InsertImagePayload {
     options: checkedImageInsertOptions(p.options) as ImageInsertOptions,
   };
 }
+// Native owns the full HWP5 document. A clipped display elsewhere does not
+// invalidate a complete, current paragraph binding. Explicit windows and
+// HWPX continue to require a full projection.
+export function requireImageInsertProjection(content?: Readonly<Record<string, unknown>>) {
+  if (content?.window || (content?.limited && content.format !== 'hwp5'))
+    throw Error('ImageInsertionRequiresFullDocument');
+}
 export function imageInsertMessage(payload: InsertImagePayload, state: EditorState) {
   inlineInsertRecord(payload, ['target', 'selectionVersion', 'options']);
   const content = state.content as Record<string, unknown> | undefined;
@@ -59,7 +66,7 @@ export function imageInsertMessage(payload: InsertImagePayload, state: EditorSta
   if (state.historyRecoveryRequired) throw Error('HistoryRecoveryRequired');
   if (content?.readOnly || (state.capabilities as { readOnly?: boolean })?.readOnly)
     throw Error('ReadOnlyDocument');
-  if (content?.limited || content?.window) throw Error('ImageInsertionRequiresFullDocument');
+  requireImageInsertProjection(content);
   if (
     state.nativeHistoryStats?.protocolVersion !== 2 ||
     !Number.isSafeInteger(state.nativeHistoryRevision) ||

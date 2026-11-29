@@ -5,6 +5,7 @@ import type {
   SelectionTarget,
   CommandResult,
 } from '@hwpjs/core';
+import { requireImageInsertProjection } from '../../../packages/core/src/commands/image-insert.ts';
 import { validateCurrentCaret } from '../../../packages/core/src/commands/current-caret.ts';
 import {
   captureInlineObjectCreateTarget,
@@ -50,7 +51,7 @@ export function createImageInsertPort(
     if (state.status !== 'ready') throw Error('EditorNotReady');
     if (state.historyRecoveryRequired) throw Error('HistoryRecoveryRequired');
     if (content?.readOnly || (state.capabilities as any)?.readOnly) throw Error('ReadOnlyDocument');
-    if (content?.limited || content?.window) throw Error('ImageInsertionRequiresFullDocument');
+    requireImageInsertProjection(content);
     if (
       state.nativeHistoryStats?.protocolVersion !== 2 ||
       !Number.isSafeInteger(state.nativeHistoryRevision) ||

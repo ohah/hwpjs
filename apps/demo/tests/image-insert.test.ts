@@ -2,6 +2,7 @@ import { resolveCommandSupport } from '../src/command-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '../../../packages/core/src/state/editor-state.ts';
+import { imageInsertMessage } from '../../../packages/core/src/commands/image-insert.ts';
 import { createCommand } from '../../../packages/core/src/commands/commands.ts';
 import { createImageInsertPort } from '../src/image-insert-port.ts';
 import { createImageInsertTool } from '../src/image-insert-tool.ts';
@@ -286,7 +287,8 @@ for (const extra of [
   { content: { format: 'hwp5', imageInsertionAvailable: true, readOnly: true } },
   { historyRecoveryRequired: true },
   { nativeHistoryStats: { protocolVersion: 1 } },
-  { content: { format: 'hwp5', imageInsertionAvailable: true, limited: true } },
+  { content: { format: 'hwpx', imageInsertionAvailable: true, limited: true } },
+  { content: { format: 'hwp5', imageInsertionAvailable: true, window: { offset: 0, count: 1 } } },
 ])
   test('구형 엔진 또는 보호 상태의 포트 거부 ' + JSON.stringify(extra), async () => {
     const h = fixture();
@@ -295,6 +297,38 @@ for (const extra of [
     await assert.rejects(h.port.capture());
     assert.equal(h.writes.length, 0);
   });
+test('HWP5 표시 한도에 걸린 문서에서 완전한 문단만 그림 삽입 가능', async () => {
+  const h = fixture();
+  const content = h.makeState().content as any;
+  h.setState(h.makeState({ content: { ...content, limited: true } }));
+  assert.equal(h.port.presentation().enabled, true);
+  const capture = await h.port.capture();
+  await h.port.insert(capture, payload());
+  assert.equal(h.writes.length, 1);
+  const request = h.writes[0].payload;
+  assert.equal(imageInsertMessage(request, capture.state).kind, 'insert-image');
+
+  h.setState(
+    h.makeState({
+      content: {
+        ...content,
+        limited: true,
+        paragraphs: [{ ...content.paragraphs[0], clipped: true }],
+      },
+    }),
+  );
+  assert.equal(h.port.presentation().enabled, false);
+  await assert.rejects(h.port.capture());
+  const clipped = h.makeState({
+    content: {
+      ...content,
+      limited: true,
+      paragraphs: [{ ...content.paragraphs[0], clipped: true }],
+    },
+  });
+  assert.throws(() => imageInsertMessage(request, clipped), /InvalidSelectionOwner/);
+  assert.equal(h.writes.length, 1);
+});
 test('실제 파일 선택 초안과 크기 입력에서 단일 명령까지', async () => {
   const h = ui();
   await h.tool.open();
