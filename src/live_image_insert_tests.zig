@@ -229,3 +229,40 @@ test "live image PNG corruption refuses before Session resource publication" {
     corrupt[29] ^= 1;
     try t.expectError(error.InvalidChecksum, @import("image/picture_input.zig").inspectImage(corrupt, 8 * 1024 * 1024));
 }
+
+test "live image H5 insert PNG into existing 5.1.0.1 and preserve source version across history" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/charstyle.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try H5History.create(a, session, .{});
+    defer history.deinit();
+    const baseline = try session.pictureSources(a, 0, .base73);
+    defer a.free(baseline);
+    try t.expectEqual(@as(usize, 0), baseline.len);
+    const text = try session.copyText(a, 0, 0);
+    defer a.free(text);
+    const p = try session.paragraph(0, 0);
+    const request: H5Request = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = @intCast(text.len / 2 - 1) } },
+        .expected_text_utf16le = text,
+        .box = .{ .width = 7200, .height = 3600 },
+        .image = png,
+    };
+    try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try checkH5(saved.bytes);
+    var source = try @import("hwp5/text_source.zig").Source.open(a, saved.bytes);
+    defer source.deinit();
+    try t.expectEqual(@as(u32, 0x05010001), source.header.version().raw);
+    try t.expect(try history.undo(session));
+    const undone = try session.save(a, .{});
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, input, undone.bytes);
+    try t.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+}

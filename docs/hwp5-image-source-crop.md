@@ -26,7 +26,7 @@ PNG는 기존 IHDR 검사 결과, JPEG는 기존 frame/DNL 구조 검사 결과�
 | 5.0.3.4,5.0.5.0 | 90바이트/dimensions8  | 원본4800×2400HWPUNIT,alpha 부재   |
 | 5.1.0.1,5.1.1.0 | 91바이트/with_alpha9  | 원본4800×2400HWPUNIT,명시 투명도0 |
 
-모든 경우 crop은 독립 source 사각형이다. 원본 크기가 있으면 기존 reader가 명시 reference로 전체 bitmap에 대응시키고, 없으면 기존75 기준을 사용한다. 미지/인접 버전은 새 작성에서 거부한다. 파일 버전을 올리거나 추가 필드 부재를0으로 채우지 않는다. 현재 live Session의5.1 이상 거부는 그대로이므로 표의5.1 행은 기존 독립 파일 변환 writer에만 적용될 수 있다. 이것은 live 지원 확대나 모든 기존5.1 문서의 생성 검증이 아니다. 승인 Noori의 header는5.0.3.0임을 독립 메타데이터로 확인했다.
+모든 경우 crop은 독립 source 사각형이다. 원본 크기가 있으면 기존 reader가 명시 reference로 전체 bitmap에 대응시키고, 없으면 기존75 기준을 사용한다. 미지/인접 버전은 새 작성에서 거부한다. 파일 버전을 올리거나 추가 필드 부재를0으로 채우지 않는다. 열린 문서의 그림 삽입에서도 5.1.0.1은 이 꼬리 레이아웃을 사용한다. 5.1.1.0은 독립 파일 변환 작성기의 지원 범위다. 승인 Noori의 header는5.0.3.0임을 독립 메타데이터로 확인했다.
 
 현재 Session/History와 독립 파일 변환 모두 같은 inspector와 writer에 연결한다. live request/ABI에 pixel·version 입력을 추가하지 않는다. 파일 버전은 Source가 소유한 author 내부 문맥으로 전달한다. 공통 차트 writer와 parser는 변경하지 않는다. 파일 저장 후 verifier도 새 crop·tail과 요청 display geometry를 기존 raw reader로 대조하도록 강화한다.
 

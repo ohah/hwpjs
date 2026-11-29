@@ -2086,7 +2086,7 @@ pub const Session = opaque {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedPictureInsertionSaveFeatures;
-                if (state.source.header.version().raw < 0x05000300 or state.source.header.version().raw >= 0x05010000) return error.UnsupportedPictureInsertionVersion;
+                if (state.source.header.version().raw >= 0x05010000 and state.source.header.version().raw != 0x05010001) return error.UnsupportedPictureInsertionVersion;
                 _ = try @import("image_insertion_profile.zig").layout(state.source.header.version());
                 try @import("image_create_request.zig").validate(request);
                 const ticket = try self.historyTicket();
