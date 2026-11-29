@@ -149,3 +149,17 @@ test "layout section patch identical layout retains original extended header and
     defer repeated.deinit(a);
     try std.testing.expectEqualSlices(u8, extended.items, repeated.bytes);
 }
+
+test "layout measurement treats only owner-proven empty text as a virtual CR" {
+    const Header = @import("../body/paragraph_header.zig").Header;
+    var raw: [22]u8 = @splat(0);
+    raw[0] = 1;
+    const empty = try Header.parse(&raw, version);
+    try std.testing.expectEqualSlices(u8, &.{ 13, 0 }, try patcher.measurementText(empty, null));
+    try std.testing.expectEqualSlices(u8, &.{ 13, 0 }, try patcher.measurementText(empty, &.{}));
+    raw[0] = 2;
+    try std.testing.expectError(error.MissingLayoutText, patcher.measurementText(try Header.parse(&raw, version), null));
+    raw[0] = 1;
+    raw[4] = 4;
+    try std.testing.expectError(error.MissingLayoutText, patcher.measurementText(try Header.parse(&raw, version), null));
+}

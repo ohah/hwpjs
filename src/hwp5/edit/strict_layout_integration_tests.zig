@@ -486,3 +486,57 @@ test "strict save integration HWP 5.1 preserves the original version and paragra
         try std.testing.expectEqualSlices(@import("strict_inline_picture.zig").Geometry, geometry, picture_snapshot.wire.paragraphs[0].inline_pictures);
     }
 }
+
+test "strict save integration omitted empty TEXT is measured and remains absent after save" {
+    const original = try input();
+    defer a.free(original);
+    var source = try @import("../text_source.zig").Source.open(a, original);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var body: std.ArrayList(u8) = .empty;
+    defer body.deinit(a);
+    try body.appendSlice(a, raw);
+    var header: [22]u8 = @splat(0);
+    std.mem.writeInt(u32, header[0..4], 1, .little);
+    std.mem.writeInt(u16, header[12..14], 1, .little);
+    std.mem.writeInt(u32, header[18..22], 1, .little);
+    const framing = @import("../record_writer.zig");
+    try framing.append(a, &body, 66, 0, &header, 65536);
+    try framing.append(a, &body, 68, 1, &@as([8]u8, @splat(0)), 65536);
+    const fixture = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", body.items, .{});
+    defer a.free(fixture);
+    const s = try edit.Session.open(a, fixture);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    try std.testing.expect((try s.displayTextPresence(0, 1)).observed_empty);
+    var snapshot = try h.prepareStrictLayout(s, a);
+    defer snapshot.deinit();
+    try std.testing.expectEqualSlices(u16, &.{13}, snapshot.wire.paragraphs[1].raw);
+    const lines = try measurements(&snapshot);
+    defer a.free(lines);
+    const saved = try h.saveStrictLayout(s, a, .{ .snapshot = &snapshot, .lines = lines });
+    defer a.free(saved.bytes);
+    try std.testing.expect(!saved.layout_requires_reflow);
+    try checkCache(saved.bytes, 2);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    const presence = try reopened.displayTextPresence(0, 1);
+    try std.testing.expect(presence.observed_empty);
+    try std.testing.expectEqual(@as(usize, 0), presence.token_count);
+    var saved_source = try @import("../text_source.zig").Source.open(a, saved.bytes);
+    defer saved_source.deinit();
+    const saved_body = try saved_source.decodeSection(a, 0);
+    defer a.free(saved_body);
+    var saved_records = @import("../record.zig").Iterator.init(saved_body, .{});
+    var paragraphs: usize = 0;
+    var second_tags: std.ArrayList(u10) = .empty;
+    defer second_tags.deinit(a);
+    while (try saved_records.next()) |r| {
+        if (r.tag == 66 and r.level == 0) paragraphs += 1;
+        if (paragraphs == 2) try second_tags.append(a, r.tag);
+    }
+    try std.testing.expectEqualSlices(u10, &.{ 66, 68, 69 }, second_tags.items);
+}

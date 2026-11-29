@@ -21,6 +21,16 @@ pub const Prepared = struct {
     }
 };
 
+/// An empty direct TEXT slot has a virtual CR for measurement only.
+pub fn measurementText(header: Header, text: ?[]const u8) ![]const u8 {
+    if (text) |raw| if (raw.len != 0) {
+        if (raw.len % 2 != 0 or raw.len / 2 != header.characterUnits()) return error.OriginalLayoutCountMismatch;
+        return raw;
+    };
+    if (header.characterUnits() > 1 or header.control_mask != 0) return error.MissingLayoutText;
+    return &.{ 13, 0 };
+}
+
 /// Full framing pass plus disjoint selected ranges: O(records + text + lines).
 /// Preserves every original byte except selected count2 and direct tag69.
 pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, patches: []const Patch, limit: usize) !Prepared {
@@ -66,9 +76,9 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, patch
                 cache = end;
             }
         }
-        const raw_text = text orelse return error.MissingLayoutText;
+        const raw_text = try measurementText(header, text);
         if (runs == null) return error.MissingLayoutRuns;
-        if ((cache == null and header.line_segment_count != 0) or raw_text.len % 2 != 0 or raw_text.len / 2 != header.characterUnits()) return error.OriginalLayoutCountMismatch;
+        if (cache == null and header.line_segment_count != 0) return error.OriginalLayoutCountMismatch;
         if (!std.mem.eql(u8, raw_text, patch.expected_text)) return error.LayoutSourceChanged;
         const payload = try codec.encodeWithInlinePictures(a, raw_text, version, patch.segments, patch.inline_picture_units, limit);
         defer a.free(payload);

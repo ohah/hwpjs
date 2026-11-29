@@ -161,8 +161,9 @@ fn picturesForParagraph(pictures: []const inline_picture.Owner, cursor: *usize, 
     return pictures[start..cursor.*];
 }
 fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Header, ordinal: usize, text: ?[]const u8, character_runs: ?Runs, chars: []const CharShape, paras: []const @import("../docinfo/reader.zig").ParaShape, names: *const std.AutoHashMapUnmanaged(u64, []const u8), total: *usize, pictures: []const inline_picture.Owner) !void {
-    const raw = text orelse return error.UnsupportedStrictBody;
-    if (raw.len % 2 != 0 or raw.len < 2 or raw.len / 2 != h.characterUnits() or h.para_shape_id >= paras.len) return error.UnsupportedStrictBody;
+    const implicit_empty = text == null or text.?.len == 0;
+    const raw = patch.measurementText(h, text) catch return error.UnsupportedStrictBody;
+    if (raw.len < 2 or h.para_shape_id >= paras.len) return error.UnsupportedStrictBody;
     total.* = try std.math.add(usize, total.*, raw.len / 2);
     if (total.* > 4 * 1024 * 1024 or rows.items.len >= 65535) return error.LayoutLimitExceeded;
     const units = try a.alloc(u16, raw.len / 2);
@@ -177,7 +178,7 @@ fn appendParagraph(a: std.mem.Allocator, rows: *std.ArrayList(Paragraph), h: Hea
         }
         start = 16;
     }
-    var expected_mask: u32 = (1 << 13) | (if (start == 16) @as(u32, 4) else 0);
+    var expected_mask: u32 = (if (implicit_empty) @as(u32, 0) else 1 << 13) | (if (start == 16) @as(u32, 4) else 0);
     if (units[units.len - 1] != 13) return error.UnsupportedStrictBody;
     const geometries = try a.alloc(inline_picture.Geometry, pictures.len);
     const style_units = if (pictures.len == 0) units else try a.dupe(u16, units);
