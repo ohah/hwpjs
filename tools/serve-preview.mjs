@@ -19,10 +19,13 @@ if (experimentalWasm) {
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('InvalidPort');
 const mime = {
   '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
 };
+// The preview import map uses the built Core ESM entry and its sibling chunks.
+const coreModule = /^\/packages\/core\/dist\/[A-Za-z0-9_-]+\.js$/u;
 const server = createServer(async (request, response) => {
   try {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -36,6 +39,7 @@ const server = createServer(async (request, response) => {
       !(
         path.startsWith('/web/preview/') ||
         path.startsWith('/js/') ||
+        coreModule.test(path) ||
         path === '/zig-out/bin/hwpjs.wasm'
       )
     ) {
@@ -50,6 +54,7 @@ const server = createServer(async (request, response) => {
       !override &&
       (!file.startsWith(root) ||
         (!allowed.some((prefix) => file.startsWith(prefix)) &&
+          !(coreModule.test(path) && file === resolve(root, `.${path}`)) &&
           file !== resolve(root, 'zig-out/bin/hwpjs.wasm')))
     ) {
       response.writeHead(404);
