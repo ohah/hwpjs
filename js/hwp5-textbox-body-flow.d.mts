@@ -1,3 +1,5 @@
+import type { NativeEditMemory, NativeEditOutcome } from './native-edit-outcome.mjs';
+
 import type { ObjectBodyFlow } from '../packages/core/src/commands/object-body-flow-dto.ts';
 export interface Hwp5TextboxBodyFlowWitness {
   readonly schemaVersion: 1;
@@ -28,3 +30,15 @@ export function checkedHwp5TextboxBodyFlowRequest(value: unknown): Readonly<{
   witness: Hwp5TextboxBodyFlowWitness;
   flow: ObjectBodyFlow;
 }>;
+
+export function createHwp5TextboxBodyFlowApi(options: {
+  wasm: unknown;
+  memory: NativeEditMemory & { copy(pointer: number, length: number): Uint8Array };
+  check(): void;
+}): {
+  supportsTextboxBodyFlow(): boolean;
+  textboxBodyFlow(section: number, componentNode: number): Hwp5TextboxBodyFlowWitness;
+  setTextboxBodyFlow(
+    value: ReturnType<typeof checkedHwp5TextboxBodyFlowRequest>,
+  ): NativeEditOutcome;
+};
