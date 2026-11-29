@@ -30366,13 +30366,16 @@ function prepareStrictPlainLines(snapshot, measure) {
 	if (![snapshot.width, snapshot.height].every((n) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647)) throw Error("UnsupportedStrictPage");
 	if (!Array.isArray(snapshot.paragraphs) || !snapshot.paragraphs.length || snapshot.paragraphs.length > 65535) throw Error("UnsupportedStrictBody");
 	const lines = [];
-	let y = 0, units = 0;
+	let y = 0, pageStart = true, units = 0;
 	for (const [paragraph, p] of snapshot.paragraphs.entries()) {
-		if (p.page_break_before === true) y = 0;
+		if (p.page_break_before === true) {
+			y = 0;
+			pageStart = true;
+		}
 		if (!Array.isArray(p.raw) || !p.raw.length || p.raw.at(-1) !== 13 || !p.raw.every((u) => Number.isInteger(u) && u >= 0 && u <= 65535)) throw Error("InvalidStrictText");
 		units += p.raw.length;
 		if (units > 4194304) throw Error("LayoutLimitExceeded");
-		if (!Number.isInteger(p.size) || p.size <= 0 || p.size > 72e3 || !Number.isInteger(p.spacing_percent) || p.spacing_percent < 1 || p.spacing_percent > 1e3 || typeof p.font !== "string" || !p.font || typeof p.bold !== "boolean" || typeof p.italic !== "boolean") throw Error("UnsupportedStrictCharacterStyle");
+		if (!Number.isInteger(p.size) || p.size <= 0 || p.size > 72e3 || !Number.isInteger(p.spacing_percent) || p.spacing_percent < 0 || p.spacing_percent > 1e3 || typeof p.font !== "string" || !p.font || typeof p.bold !== "boolean" || typeof p.italic !== "boolean") throw Error("UnsupportedStrictCharacterStyle");
 		const spacing = p.spacing_absolute;
 		if (spacing != null && (!Number.isInteger(spacing.kind) || spacing.kind < 1 || spacing.kind > 3 || !Number.isInteger(spacing.value) || spacing.value < 0 || spacing.value > 2147483647 || spacing.value % 2 !== 0)) throw Error("UnsupportedStrictParagraphStyle");
 		let visible = 0;
@@ -30418,11 +30421,14 @@ function prepareStrictPlainLines(snapshot, measure) {
 				const baseline = Math.round(ascent * 75);
 				const plainAdvance = Math.floor((p.size * p.spacing_percent + 50) / 100);
 				const advance = spacing ? hwp5LineSpacing(spacing.kind, spacing.value, height)?.advance : pictureHeight ? hwp5LineSpacing(0, p.spacing_percent, height, { basisHeight: p.size })?.advance : plainAdvance;
-				const shortTextLine = pictureHeight === 0 && (spacing?.kind === 1 || p.spacing_percent < 100);
-				if (!advance || Math.ceil(width) > snapshot.width || !spacing && pictureHeight > 0 && (p.spacing_percent < 100 || height > Math.max(pictureHeight, plainAdvance)) || height > advance && !shortTextLine || baseline > height) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
+				const shortTextLine = pictures.length === 0 && (spacing?.kind === 1 || p.spacing_percent < 100);
+				if (advance == null || advance === 0 && (spacing != null || p.spacing_percent !== 0) || Math.ceil(width) > snapshot.width || !spacing && pictureHeight > 0 && (p.spacing_percent < 100 || height > Math.max(pictureHeight, plainAdvance)) || height > advance && !shortTextLine || baseline > height) throw Error("StrictLayoutNeedsWrapOrLargerLineBox");
 				const pageExtent = Math.max(height, advance);
 				if (pageExtent > snapshot.height) throw Error("StrictLayoutPageOverflow");
-				if (y + pageExtent > snapshot.height) y = 0;
+				if (y + pageExtent > snapshot.height) {
+					y = 0;
+					pageStart = true;
+				}
 				if (lines.length >= 262144) throw Error("LayoutLimitExceeded");
 				lines.push({
 					paragraph,
@@ -30435,10 +30441,11 @@ function prepareStrictPlainLines(snapshot, measure) {
 						spacing: advance - height,
 						x: 0,
 						width: snapshot.width,
-						flags: 393216 | (y === 0 ? 3 : 0) | (pieceEnd === pieceStart ? 65536 : 0)
+						flags: 393216 | (pageStart ? 3 : 0) | (pieceEnd === pieceStart ? 65536 : 0)
 					}
 				});
 				y += advance;
+				pageStart = false;
 			}
 			if (end === p.raw.length - 1) break;
 			visible = end + 1;
