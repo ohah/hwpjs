@@ -42,6 +42,7 @@ fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expecte
     const picture_record = @import("../body/shape_picture.zig");
     const line_record = @import("../body/shape_line.zig");
     const rectangle_record = @import("../body/shape_rectangle.zig");
+    const ole_record = @import("../body/ole.zig");
     var count: usize = 0;
     for (links.items) |link| {
         if (link.paragraph_node != owner or link.code != 11 or link.id != rules.drawing_id) continue;
@@ -53,6 +54,7 @@ fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expecte
             rules.id("$pic") => picture_record.tag,
             rules.id("$lin") => line_record.tag,
             rules.id("$rec") => rectangle_record.tag,
+            rules.id("$ole") => ole_record.tag,
             else => return error.UnsupportedPictureInsertionControl,
         };
         const child = (try owned.find(tree, component, tag)) orelse return error.UnsupportedPictureInsertionControl;
@@ -69,6 +71,12 @@ fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expecte
             rules.id("$pic") => _ = try picture_record.Picture.parse(payload, .interleaved, .base73),
             rules.id("$lin") => _ = try line_record.Line.parse(payload),
             rules.id("$rec") => _ = try rectangle_record.Rectangle.parse(payload, .observed_points),
+            rules.id("$ole") => {
+                const ole = try ole_record.Properties.parseKnown(payload);
+                if (ole.layout != .spec24 or ole.hasMoniker() or ole.drawingAspect() != 1 or
+                    ole.bin_data_id == 0 or ole.extent_x <= 0 or ole.extent_y <= 0)
+                    return error.UnsupportedPictureInsertionControl;
+            },
             else => unreachable,
         }
         count += 1;

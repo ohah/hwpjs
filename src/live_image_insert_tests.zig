@@ -34,6 +34,10 @@ const H5 = struct {
     }
 };
 fn checkH5(bytes: []const u8) !void {
+    return checkH5PicturesAndCharts(bytes, 0);
+}
+
+fn checkH5PicturesAndCharts(bytes: []const u8, chart_count: usize) !void {
     var source = try @import("hwp5/text_source.zig").Source.open(a, bytes);
     defer source.deinit();
     const raw = try source.decodeSection(a, 0);
@@ -48,7 +52,7 @@ fn checkH5(bytes: []const u8) !void {
     try t.expectEqualSlices(u8, png, binary);
     const report = try fresh.hwp5ChartCandidatesWithLayout(a, .spec24);
     defer a.free(report);
-    try t.expectEqual(@as(usize, 0), report.len);
+    try t.expectEqual(chart_count, report.len);
 }
 test "live image H5 own blank PNG actual save reopen and undo redo byte identity with default guard" {
     var f = try H5.open();
@@ -367,7 +371,7 @@ fn insertBesideShape(path: []const u8, shape_tag: u10) !void {
     try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
     const saved = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
-    try checkH5(saved.bytes);
+    try checkH5PicturesAndCharts(saved.bytes, if (shape_tag == 84) 1 else 0);
     const source = @import("hwp5/text_source.zig").Source;
     var before = try source.open(a, input);
     defer before.deinit();
@@ -408,4 +412,8 @@ test "live image H5 preserves a direct line when inserting a picture beside it" 
 
 test "live image H5 preserves a direct rectangle when inserting a picture beside it" {
     try insertBesideShape("apps/docs/docs/public/editor/fixtures/shaperect.hwp", 79);
+}
+
+test "live image H5 preserves an embedded chart when inserting a picture beside it" {
+    try insertBesideShape("apps/docs/docs/public/editor/fixtures/hwp5-chart-create-pie.hwp", 84);
 }
