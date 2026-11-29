@@ -484,6 +484,7 @@ test('strict measured layout starts a page at the marked paragraph once', () => 
 test('strict absolute spacing matches fixed, margin and minimum line advances', () => {
   for (const [kind, value, advance] of [
     [1, 4400, 2200],
+    [1, 1400, 700],
     [2, 1200, 1600],
     [3, 4400, 2200],
     [3, 1000, 1000],
@@ -495,8 +496,16 @@ test('strict absolute spacing matches fixed, margin and minimum line advances', 
     assert.equal(lines[1].segment.y, advance);
   }
 
+  const page = snapshot('A\nB');
+  page.height = 1500;
+  page.paragraphs[0].spacing_absolute = { kind: 1, value: 1400 };
+  assert.deepEqual(
+    prepareStrictPlainLines(page, measure).map(({ segment }) => segment.y),
+    [0, 0],
+  );
+
   const s = snapshot('A');
-  s.paragraphs[0].spacing_absolute = { kind: 1, value: 1400 };
+  s.paragraphs[0].spacing_absolute = { kind: 1, value: 0 };
   assert.throws(() => prepareStrictPlainLines(s, measure), /StrictLayoutNeedsWrapOrLargerLineBox/);
   s.paragraphs[0].spacing_absolute.value = 4401;
   assert.throws(() => prepareStrictPlainLines(s, measure), /UnsupportedStrictParagraphStyle/);

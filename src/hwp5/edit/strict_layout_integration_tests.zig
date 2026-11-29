@@ -675,6 +675,7 @@ test "strict save integration preserves inserted page break and rejects an inser
 test "strict save integration uses absolute paragraph spacing across save and reopen" {
     for ([_]struct { kind: u32, value: i32, advance: i32 }{
         .{ .kind = 1, .value = 4000, .advance = 2000 },
+        .{ .kind = 1, .value = 2000, .advance = 1000 },
         .{ .kind = 2, .value = 1200, .advance = 1700 },
         .{ .kind = 3, .value = 4400, .advance = 2200 },
     }) |spec| {

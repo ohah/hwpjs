@@ -231,12 +231,13 @@ export function prepareStrictPlainLines(snapshot, measure) {
           !advance ||
           Math.ceil(width) > snapshot.width ||
           (!spacing && height > Math.max(pictureHeight, plainAdvance)) ||
-          height > advance ||
+          (height > advance && (spacing?.kind !== 1 || pictureHeight > 0)) ||
           baseline > height
         )
           throw Error('StrictLayoutNeedsWrapOrLargerLineBox');
-        if (advance > snapshot.height) throw Error('StrictLayoutPageOverflow');
-        if (y + advance > snapshot.height) y = 0;
+        const pageExtent = Math.max(height, advance);
+        if (pageExtent > snapshot.height) throw Error('StrictLayoutPageOverflow');
+        if (y + pageExtent > snapshot.height) y = 0;
         if (lines.length >= 262144) throw Error('LayoutLimitExceeded');
         lines.push({
           paragraph,
