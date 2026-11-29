@@ -460,3 +460,23 @@ test('strict word wrap carries a whole inline picture to the next line', () => {
     ],
   );
 });
+
+test('strict measured layout starts a page at the marked paragraph once', () => {
+  const s = snapshot('A', 'B\nC', 'D');
+  s.paragraphs[0].page_break_before = true;
+  s.paragraphs[1].page_break_before = true;
+  assert.deepEqual(
+    prepareStrictPlainLines(s, measure).map(({ paragraph, segment }) => [
+      paragraph,
+      segment.start,
+      segment.y,
+      segment.flags & 3,
+    ]),
+    [
+      [0, 0, 0, 3],
+      [1, 0, 0, 3],
+      [1, 2, 1600, 0],
+      [2, 0, 3200, 0],
+    ],
+  );
+});

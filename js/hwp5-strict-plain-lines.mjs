@@ -121,6 +121,7 @@ export function prepareStrictPlainLines(snapshot, measure) {
   let y = 0,
     units = 0;
   for (const [paragraph, p] of snapshot.paragraphs.entries()) {
+    if (p.page_break_before === true) y = 0;
     if (
       !Array.isArray(p.raw) ||
       !p.raw.length ||
