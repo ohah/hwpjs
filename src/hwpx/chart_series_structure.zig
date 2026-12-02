@@ -145,7 +145,7 @@ fn matchesSeriesSource(expected: []const u8, actual: []const u8, allow_empty_tag
 
 fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, allow_empty_tag_space: bool, profile: ?Profile) !void {
     const exact_series = if (profile) |p|
-        profiles.isXY(p.kind) or p.kind == .radarChart or profiles.isSurface(p.kind) or profiles.is3D(p.kind)
+        profiles.isXY(p.kind) or p.kind == .radarChart or profiles.isSurface(p.kind) or profiles.is3D(p.kind) or p.kind == .pieChart or p.kind == .ofPieChart
     else
         false;
     const xml = tree.source;
@@ -318,14 +318,19 @@ fn option(a: std.mem.Allocator, tree: *const Tree, plot: usize, name: []const u8
 
 /// The caller provides a scoped allocator for the returned strings and arrays.
 pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
-    return readSingle(a, xml, false);
+    return readSingle(a, xml, .series);
 }
 
 pub fn readXY(a: std.mem.Allocator, xml: []const u8) !Current {
-    return readSingle(a, xml, true);
+    return readSingle(a, xml, .xy);
 }
 
-fn readSingle(a: std.mem.Allocator, xml: []const u8, xy: bool) !Current {
+pub fn readCategories(a: std.mem.Allocator, xml: []const u8) !Current {
+    return readSingle(a, xml, .categories);
+}
+
+fn readSingle(a: std.mem.Allocator, xml: []const u8, mode: enum { series, xy, categories }) !Current {
+    const xy = mode == .xy;
     const plot_kind = @import("chart_plot_kind.zig");
     var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     defer tree.deinit(a);
@@ -344,6 +349,11 @@ fn readSingle(a: std.mem.Allocator, xml: []const u8, xy: bool) !Current {
             .lineChart, .areaChart, .line3DChart, .area3DChart => .{ .kind = kind, .grouping = try option(a, &tree, node, "grouping", profiles.Grouping) },
             .radarChart => .{ .kind = kind, .radar_style = try option(a, &tree, node, "radarStyle", profiles.RadarStyle) },
             .surfaceChart, .surface3DChart => .{ .kind = kind, .wireframe = (try option(a, &tree, node, "wireframe", enum { @"0", @"1" })) == .@"1" },
+            .pieChart, .pie3DChart => if (mode == .categories) .{ .kind = kind } else return error.UnsupportedChartSeriesStructure,
+            .ofPieChart => if (mode == .categories) .{
+                .kind = kind,
+                .of_pie_type = try option(a, &tree, node, "ofPieType", profiles.OfPieType),
+            } else return error.UnsupportedChartSeriesStructure,
             .doughnutChart, .bubbleChart => .{ .kind = kind },
             .scatterChart => .{ .kind = kind, .scatter_style = try option(a, &tree, node, "scatterStyle", profiles.ScatterStyle) },
             else => return error.UnsupportedChartSeriesStructure,

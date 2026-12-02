@@ -189,8 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-activation-target.test.mjs tests/canvas/drawing-observation.test.mjs tests/canvas/drawing-observation-body-completeness.test.mjs packages/vanilla/tests/object-activation.test.mjs apps/demo/tests/object-activation-relay.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/drawing-properties.test.mjs apps/demo/tests/drawing-properties-view.test.mjs apps/demo/tests/chart-properties.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-activation.tap"
-          # Include 2 HWPX chart-series rename cases from the shared chart view suite.
-          object_expected_tests=106
+          object_expected_tests=109
           grep -Eq "^# tests ${object_expected_tests}$" "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-activation.tap"
@@ -363,7 +362,7 @@ jobs:
           node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
           HWPJS_SERIES_WASM="$HWPJS_TEST_WASM" HWPJS_SERIES_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_SERIES_FIXTURES="$PWD/apps/docs/docs/public/editor/fixtures" \
             node --experimental-transform-types --test --test-name-pattern='ReleaseSmall (SDK|Core UI port|HWPX area|HWPX XY|HWPX categorical|HWPX category)' --test-reporter=tap tests/hwpx/chart-series-structure-release-wasm.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwpx-single-series.tap"
-          grep -Eq '^# tests 19$' "$RUNNER_TEMP/hwpx-single-series.tap"
+          grep -Eq '^# tests 22$' "$RUNNER_TEMP/hwpx-single-series.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpx-single-series.tap"
           node --test tests/hwpx/chart-series-structure-wire.test.mjs tests/hwpx/chart-category-structure-wire.test.mjs
           node --experimental-transform-types --test tools/tests/hwpx-chart-category-structure-sdk.test.mjs

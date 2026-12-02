@@ -420,6 +420,68 @@ for (const axis of ['shared', 'dual']) {
   );
 }
 
+for (const kind of ['pieChart', 'pie3DChart', 'ofPieChart']) {
+  test(
+    `ReleaseSmall HWPX category ${kind} retains circular placement and exact history`,
+    { skip: !enabled },
+    async () => {
+      const editor = await createHwpxEditor(await module());
+      const source = await fixture(kind);
+      try {
+        editor.open(source);
+        editor.enableHistoryDefault();
+        const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+        const before = editor.captureChartCategoryStructure(target);
+        const [series] = before.series;
+        assert.equal(before.series.length, 1);
+        const label = '추가 조각 📊';
+        const value = '6.25';
+        const add = editor.applyChartCategoryStructure(before.leaseKey, {
+          add: { label, values: [{ idx: series.idx, value }] },
+        });
+        assert.equal(add.nativeCode, 1, add.error);
+        const added = editor.save();
+        const grown = editor.captureChartCategoryStructure(target);
+        assert.deepEqual(grown.categories, [...before.categories, label]);
+        const remove = editor.applyChartCategoryStructure(grown.leaseKey, {
+          remove: { ordinal: 1, expectedLabel: before.categories[1] },
+        });
+        assert.equal(remove.nativeCode, 1, remove.error);
+        const edited = editor.save();
+        for (const expected of [added, source]) {
+          assert.equal(editor.undo(), true);
+          assert.deepEqual(editor.save(), expected);
+        }
+        for (const expected of [added, edited]) {
+          assert.equal(editor.redo(), true);
+          assert.deepEqual(editor.save(), expected);
+        }
+
+        editor.open(edited);
+        editor.enableHistoryDefault();
+        const wrapper = editor.chartNodes(0)[0];
+        const final = editor.captureChartCategoryStructure({ section: 0, wrapper });
+        assert.deepEqual(final.categories, [
+          before.categories[0],
+          ...before.categories.slice(2),
+          label,
+        ]);
+        assert.deepEqual(final.series, before.series);
+        const display = editor.chartDisplay(0, wrapper);
+        assert.equal(display.plots[0].kind, kind);
+        const values = display.points
+          .filter(({ kind: type }) => type === 'numeric_literal')
+          .map((point) => point.value);
+        assert.deepEqual(values, ['1.50', '0', value]);
+        editor.releaseChartCategoryStructure(final.leaseKey);
+        assert.deepEqual(editor.save(), edited);
+      } finally {
+        editor.close();
+      }
+    },
+  );
+}
+
 const comboFixtures = process.env.HWPJS_SERIES_COMBO_FIXTURES;
 const comboEnabled = enabled && Boolean(comboFixtures);
 const discoverKind = 'hwpx-chart-series-plot-discover';

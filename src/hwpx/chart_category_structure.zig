@@ -37,14 +37,14 @@ pub const View = struct {
 
     pub fn canRemove(self: View) bool {
         const profile = self.plots[0].profile;
-        const minimum: usize = if (profile != null and profiles.isSurface(profile.?.kind)) 2 else 1;
+        const minimum: usize = if (profile != null and (profiles.isSurface(profile.?.kind) or profile.?.kind == .ofPieChart)) 2 else 1;
         return self.categories.len > minimum;
     }
 };
 
 /// The caller owns a scoped allocator for the reconstructed categories and plots.
 pub fn read(a: std.mem.Allocator, xml: []const u8) !View {
-    if (series.readCurrent(a, xml)) |plot| {
+    if (series.readCategories(a, xml)) |plot| {
         const plots = try a.alloc(series.Current, 1);
         plots[0] = plot;
         return .{ .categories = plot.data.categories, .plots = plots };
@@ -176,6 +176,10 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, change: Change) ![]u8 {
             try editCache(arena, &tree, try directChild(&tree, node, "val"), view.categories.len, false, change, addition, &edits);
         }
         try model.validateFor(.{ .categories = next_categories, .series = next_series }, plot.profile);
+        if (plot.profile) |profile| switch (profile.kind) {
+            .pieChart, .pie3DChart, .ofPieChart => try @import("chart_category_circular.zig").validate(arena, next_series[0].values, profile.kind == .ofPieChart),
+            else => {},
+        };
     }
     const output = try source_writer.write(a, xml, edits.items, model.max_xml_bytes);
     errdefer a.free(output);
@@ -238,4 +242,24 @@ test "category structure refuses removing the last category or shrinking a surfa
     }, .{ .kind = .surfaceChart, .wireframe = false });
     try t.expect(!(try read(a, surface)).canRemove());
     try t.expectError(error.MinimumChartCategories, write(a, surface, change));
+}
+
+test "category structure recognizes exact own circular rows and automatic split only" {
+    const t = std.testing;
+    var scratch = std.heap.ArenaAllocator.init(t.allocator);
+    defer scratch.deinit();
+    const a = scratch.allocator();
+    const data: model.Data = .{
+        .categories = &.{ "A", "B" },
+        .series = &.{.{ .name = "S", .values = &.{ "1", "2" } }},
+    };
+    const create = @import("chart_create_xml.zig");
+    const pie = try create.createFor(a, data, .{ .kind = .pieChart });
+    try t.expectError(error.UnsupportedChartSeriesStructure, series.readCurrent(a, pie));
+    const styled = try std.mem.replaceOwned(u8, a, pie, "<c:cat>", "<c:dPt><c:idx val=\"0\"/></c:dPt><c:cat>");
+    try t.expectError(error.SourceBindingMismatch, read(a, styled));
+    const split = try create.createFor(a, data, .{ .kind = .ofPieChart, .of_pie_type = .pie });
+    try t.expect(!(try read(a, split)).canRemove());
+    const custom = try std.mem.replaceOwned(u8, a, split, "<c:splitType val=\"auto\"/>", "<c:splitType val=\"cust\"/><c:custSplit><c:secondPiePt val=\"1\"/></c:custSplit>");
+    try t.expectError(error.UnsupportedChartSeriesStructure, read(a, custom));
 }
