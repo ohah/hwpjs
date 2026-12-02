@@ -92,19 +92,13 @@ fn index(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) 
             const direction = settings.direction orelse return error.UnsupportedChartLiteralEditProfile;
             const grouping = settings.grouping orelse return error.UnsupportedChartLiteralEditProfile;
             const axis = direction.value orelse return error.UnsupportedChartLiteralEditProfile;
-            if (kind == .barChart and grouping.value == .stacked) break :blk switch (axis) {
-                .col => .spec24_stacked_column_literals_v1,
-                .bar => .spec24_stacked_bar_literals_v1,
+            const group: @import("literal_edit_request.zig").BarGrouping = switch (grouping.value orelse return error.UnsupportedChartLiteralEditProfile) {
+                .clustered => .clustered,
+                .stacked => .stacked,
+                .percentStacked => .percentStacked,
+                .standard => return error.UnsupportedChartLiteralEditProfile,
             };
-            if (kind == .barChart and grouping.value == .percentStacked) break :blk switch (axis) {
-                .col => .spec24_percent_stacked_column_literals_v1,
-                .bar => .spec24_percent_stacked_bar_literals_v1,
-            };
-            if (grouping.value != .clustered) return error.UnsupportedChartLiteralEditProfile;
-            break :blk switch (axis) {
-                .col => if (kind == .bar3DChart) .spec24_clustered_column_3d_literals_v1 else .spec24_clustered_column_literals_v1,
-                .bar => if (kind == .bar3DChart) .spec24_clustered_bar_3d_literals_v1 else .spec24_clustered_horizontal_bar_literals_v1,
-            };
+            break :blk group.profile(axis, kind == .bar3DChart);
         },
         .lineChart, .areaChart, .line3DChart, .area3DChart => blk: {
             if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
@@ -475,7 +469,7 @@ fn writeBarGrouping(
     var changes: [3]writer.Change = undefined;
     changes[0] = .{ .start = group_start, .end = group_end, .text = @tagName(edit.value) };
     var count: usize = 1;
-    if ((edit.expected == .clustered) != (edit.value == .clustered)) {
+    if (values.plots.plots[0].kind == .barChart and (edit.expected == .clustered) != (edit.value == .clustered)) {
         const overlap = settings.overlap orelse return error.SourceBindingMismatch;
         changes[count] = .{
             .start = tree.elements[overlap.node].start_tag.start + "<c:overlap val=\"".len,
@@ -576,11 +570,15 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
             break :blk try writeLineAreaGrouping(a, &tree, values.plot_settings[0], edit, bound);
         },
         .bar_grouping => |edit| blk: {
-            if (values.plots.plots.len != 1 or values.plots.plots[0].kind != .barChart)
-                return error.UnsupportedChartLiteralEditProfile;
+            if (values.plots.plots.len != 1) return error.UnsupportedChartLiteralEditProfile;
+            const spatial = switch (values.plots.plots[0].kind) {
+                .barChart => false,
+                .bar3DChart => true,
+                else => return error.UnsupportedChartLiteralEditProfile,
+            };
             const direction = (values.plot_settings[0].direction orelse return error.SourceBindingMismatch).value orelse return error.SourceBindingMismatch;
-            if (lookup.profile != edit.expected.profile(direction)) return error.SourceBindingMismatch;
-            target_profile = edit.value.profile(direction);
+            if (lookup.profile != edit.expected.profile(direction, spatial)) return error.SourceBindingMismatch;
+            target_profile = edit.value.profile(direction, spatial);
             break :blk try writeBarGrouping(a, &tree, &values, lookup.profile, target_profile, edit, bound);
         },
         .bar_direction => |edit| blk: {

@@ -26,7 +26,10 @@ export interface Hwp5ChartLiteralSourceCapture {
 export function hwp5LineAreaGroupingForProfile(
   profile: unknown,
 ): Hwp5ChartLineAreaGrouping | undefined;
-export function hwp5BarGroupingForProfile(profile: unknown): Hwp5ChartBarGrouping | undefined;
+export function hwp5BarGroupingForProfile(
+  profile: unknown,
+  version?: number,
+): Hwp5ChartBarGrouping | undefined;
 export function hwp5BarDirectionForProfile(profile: unknown): Hwp5ChartBarDirection | undefined;
 export function hwp5ChartKindForProfile(
   profile: unknown,

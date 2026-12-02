@@ -38,7 +38,12 @@ pub const BarGrouping = enum {
     stacked,
     percentStacked,
 
-    pub fn profile(self: BarGrouping, direction: BarDirection) @import("literal_edit_profile.zig").Profile {
+    pub fn profile(self: BarGrouping, direction: BarDirection, spatial: bool) @import("literal_edit_profile.zig").Profile {
+        if (spatial) return switch (self) {
+            .clustered => if (direction == .col) .spec24_clustered_column_3d_literals_v1 else .spec24_clustered_bar_3d_literals_v1,
+            .stacked => if (direction == .col) .spec24_stacked_column_3d_literals_v1 else .spec24_stacked_bar_3d_literals_v1,
+            .percentStacked => if (direction == .col) .spec24_percent_stacked_column_3d_literals_v1 else .spec24_percent_stacked_bar_3d_literals_v1,
+        };
         return switch (self) {
             .clustered => if (direction == .col) .spec24_clustered_column_literals_v1 else .spec24_clustered_horizontal_bar_literals_v1,
             .stacked => if (direction == .col) .spec24_stacked_column_literals_v1 else .spec24_stacked_bar_literals_v1,

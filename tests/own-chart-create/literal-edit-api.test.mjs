@@ -1216,7 +1216,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 30, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 31, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });
@@ -1724,4 +1724,101 @@ test('v29 line/area grouping binds exact family, dimension and requested groupin
     rightValueAxisBounds: null,
   });
   assert.throws(() => impossible.api.captureHwp5ChartData(0, 9), /InvalidChartLiteralLease/);
+});
+
+test('v30 retains 3D dimension and the untouched bar grouping or orientation', async () => {
+  const profiles = {
+    clustered: {
+      col: 'spec24_clustered_column_3d_literals_v1',
+      bar: 'spec24_clustered_bar_3d_literals_v1',
+    },
+    stacked: {
+      col: 'spec24_stacked_column_3d_literals_v1',
+      bar: 'spec24_stacked_bar_3d_literals_v1',
+    },
+    percentStacked: {
+      col: 'spec24_percent_stacked_column_3d_literals_v1',
+      bar: 'spec24_percent_stacked_bar_3d_literals_v1',
+    },
+  };
+  const options = {
+    version: 30,
+    chartTitle: null,
+    rightValueAxisBounds: null,
+    kind: 'bar3DChart',
+    seriesCount: 2,
+  };
+  function configured(data, direction, grouping) {
+    const settings = data.plot_settings[0];
+    settings.direction = { node: 4, value: direction };
+    settings.grouping = { node: 5, value: grouping };
+    settings.spatial = { gap_depth: { node: 6, value: 150 }, shape: { node: 7, value: 'box' } };
+    camera(data);
+    data.view_3d.rotation_x.value = 15;
+    data.view_3d.rotation_y.value = 20;
+    assert.ok(data.points.some(({ value }) => value === '-5'));
+  }
+  for (const [grouping, choices] of Object.entries(profiles))
+    for (const [direction, profile] of Object.entries(choices)) {
+      const opposite = direction === 'col' ? 'bar' : 'col';
+      const cases = Object.keys(profiles).map((group) => ({
+        change: { bar_grouping: { expected: grouping, value: group } },
+        nextGroup: group,
+        nextDirection: direction,
+        previewProfile: profiles[group][direction],
+      }));
+      cases.push({
+        change: { bar_direction: { expected: direction, value: opposite } },
+        nextGroup: grouping,
+        nextDirection: opposite,
+        previewProfile: choices[opposite],
+      });
+      for (const { change, nextGroup, nextDirection, previewProfile } of cases) {
+        const changed = previewProfile !== profile;
+        const opts = { ...options, profile, previewProfile, changed, code: changed ? 1 : 2 };
+        const f = fixture({
+          ...opts,
+          mutateData: (data) => configured(data, nextDirection, nextGroup),
+        });
+        const capture = f.api.captureHwp5ChartData(0, 9);
+        assert.equal(capture.barGrouping, grouping);
+        assert.equal(capture.barDirection, direction);
+        await withCanvas(f, async () =>
+          assert.equal(
+            (await f.api.editHwp5ChartData(capture, [change])).nativeCode,
+            changed ? 1 : 2,
+          ),
+        );
+        assert.equal(f.stats().finalBody.witness.profile, profile);
+        assert.equal(f.stats().painted, Number(changed));
+        if (!changed) continue;
+        const bad = fixture({
+          ...opts,
+          mutateData: (data) =>
+            configured(data, nextDirection === 'col' ? 'bar' : 'col', nextGroup),
+        });
+        await withCanvas(bad, () =>
+          assert.rejects(
+            bad.api.editHwp5ChartData(bad.api.captureHwp5ChartData(0, 9), [change]),
+            /UnsupportedChartCreatePreviewKind/,
+          ),
+        );
+        assert.equal(bad.canvases.length, 0);
+      }
+    }
+  const legacy = fixture({
+    ...options,
+    profile: profiles.clustered.col,
+    version: 29,
+  }).api.captureHwp5ChartData(0, 9);
+  assert.equal(legacy.barDirection, 'col');
+  assert.equal(Object.hasOwn(legacy, 'barGrouping'), false);
+  assert.throws(
+    () =>
+      fixture({ ...options, profile: profiles.stacked.bar, version: 29 }).api.captureHwp5ChartData(
+        0,
+        9,
+      ),
+    /InvalidChartLiteralLease/,
+  );
 });

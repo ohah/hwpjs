@@ -40,6 +40,10 @@ pub const Profile = enum {
     spec24_percent_stacked_area_literals_v1,
     spec24_percent_stacked_line_3d_literals_v1,
     spec24_percent_stacked_area_3d_literals_v1,
+    spec24_stacked_column_3d_literals_v1,
+    spec24_stacked_bar_3d_literals_v1,
+    spec24_percent_stacked_column_3d_literals_v1,
+    spec24_percent_stacked_bar_3d_literals_v1,
     spec24_column_line_combo_literals_v1,
 };
 pub const BarDirectionProfiles = struct {
@@ -64,6 +68,14 @@ pub fn barDirectionProfiles(profile: Profile) ?BarDirectionProfiles {
         .spec24_clustered_column_3d_literals_v1, .spec24_clustered_bar_3d_literals_v1 => .{
             .col = .spec24_clustered_column_3d_literals_v1,
             .bar = .spec24_clustered_bar_3d_literals_v1,
+        },
+        .spec24_stacked_column_3d_literals_v1, .spec24_stacked_bar_3d_literals_v1 => .{
+            .col = .spec24_stacked_column_3d_literals_v1,
+            .bar = .spec24_stacked_bar_3d_literals_v1,
+        },
+        .spec24_percent_stacked_column_3d_literals_v1, .spec24_percent_stacked_bar_3d_literals_v1 => .{
+            .col = .spec24_percent_stacked_column_3d_literals_v1,
+            .bar = .spec24_percent_stacked_bar_3d_literals_v1,
         },
         else => null,
     };
@@ -101,7 +113,7 @@ pub const LineAreaGrouping = enum {
     }
 };
 
-pub const capability_version: u32 = 29;
+pub const capability_version: u32 = 30;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);
@@ -146,6 +158,10 @@ pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
         .spec24_percent_stacked_area_literals_v1 => .spec24_registered_png_presentation_percent_stacked_area_v1,
         .spec24_percent_stacked_line_3d_literals_v1 => .spec24_registered_png_presentation_percent_stacked_line_3d_v1,
         .spec24_percent_stacked_area_3d_literals_v1 => .spec24_registered_png_presentation_percent_stacked_area_3d_v1,
+        .spec24_stacked_column_3d_literals_v1 => .spec24_registered_png_presentation_stacked_column_3d_v1,
+        .spec24_stacked_bar_3d_literals_v1 => .spec24_registered_png_presentation_stacked_bar_3d_v1,
+        .spec24_percent_stacked_column_3d_literals_v1 => .spec24_registered_png_presentation_percent_stacked_column_3d_v1,
+        .spec24_percent_stacked_bar_3d_literals_v1 => .spec24_registered_png_presentation_percent_stacked_bar_3d_v1,
         .spec24_standard_line_3d_literals_v1 => .spec24_registered_png_presentation_line_3d_v1,
         .spec24_standard_line_literals_v1 => .spec24_registered_png_presentation_line_v1,
         .spec24_standard_pie_literals_v1 => .spec24_registered_png_presentation_pie_v1,

@@ -28574,6 +28574,7 @@ var init_hwpx_chart_series_structure = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-literal-profiles.mjs
 function hwp5ChartSeriesSingletonKind(profile) {
+	if (hwp5ChartLiteralBar3DProfile(profile)) return "bar3DChart";
 	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
 	if (lineArea) return lineArea.kind;
 	if (hwp5ChartLiteralStackedBarProfile(profile)) return "barChart";
@@ -28583,9 +28584,7 @@ function hwp5ChartSeriesSingletonKind(profile) {
 	if (surface) return surface.kind;
 	switch (profile) {
 		case HWP5_CHART_LITERAL_BAR_PROFILE:
-		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
-		case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
-		case HWP5_CHART_LITERAL_BAR_3D_PROFILE: return hwp5ChartLiteralKind(profile);
+		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE: return hwp5ChartLiteralKind(profile);
 		default: return null;
 	}
 }
@@ -28594,6 +28593,9 @@ function hwp5ChartLiteralScatterStyle(profile) {
 }
 function hwp5ChartLiteralRadarStyle(profile) {
 	return radarStyles$1.get(profile) ?? null;
+}
+function hwp5ChartLiteralBar3DProfile(profile) {
+	return bar3DProfiles.get(profile) ?? null;
 }
 function isHwp5CoordinateLiteralProfile(profile) {
 	return hwp5ChartLiteralScatterStyle(profile) !== null || profile === "spec24_standard_bubble_literals_v1";
@@ -28616,6 +28618,7 @@ function hwp5ChartLiteralSurfaceProfile(profile) {
 	return surfaceProfiles$1.get(profile) ?? null;
 }
 function hwp5ChartLiteralKind(profile) {
+	if (hwp5ChartLiteralBar3DProfile(profile)) return "bar3DChart";
 	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
 	if (lineArea) return lineArea.kind;
 	if (hwp5ChartLiteralStackedBarProfile(profile)) return "barChart";
@@ -28627,8 +28630,6 @@ function hwp5ChartLiteralKind(profile) {
 	switch (profile) {
 		case HWP5_CHART_LITERAL_COMBO_PROFILE: return "comboChart";
 		case HWP5_CHART_LITERAL_PIE_3D_PROFILE: return "pie3DChart";
-		case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
-		case HWP5_CHART_LITERAL_BAR_3D_PROFILE: return "bar3DChart";
 		case HWP5_CHART_LITERAL_BAR_PROFILE:
 		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE: return "barChart";
 		case HWP5_CHART_LITERAL_PIE_PROFILE: return "pieChart";
@@ -28641,7 +28642,9 @@ function hwp5ChartLiteralKind(profile) {
 }
 function supportsHwp5ChartLiteralProfile(version, profile) {
 	const kind = hwp5ChartLiteralKind(profile);
-	if (!Number.isInteger(version) || version < 1 || version > 29) return false;
+	if (!Number.isInteger(version) || version < 1 || version > 30) return false;
+	const bar3D = hwp5ChartLiteralBar3DProfile(profile);
+	if (bar3D && bar3D.grouping !== "clustered") return version >= 30;
 	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
 	if (lineArea && lineArea.grouping !== "standard") return version >= 29;
 	if (kind === "comboChart") return version >= 20;
@@ -28663,7 +28666,7 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_COMBO_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, lineAreaProfiles, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_STACKED_BAR_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE, stackedBarProfiles$1, surfaceProfiles$1;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_COMBO_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, bar3DByGrouping, bar3DProfiles, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, lineAreaProfiles, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_STACKED_BAR_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE, stackedBarProfiles$1, surfaceProfiles$1;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
 	HWP5_CHART_LITERAL_COMBO_PROFILE = "spec24_column_line_combo_literals_v1";
@@ -28704,6 +28707,27 @@ var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	]);
 	HWP5_CHART_LITERAL_COLUMN_3D_PROFILE = "spec24_clustered_column_3d_literals_v1";
 	HWP5_CHART_LITERAL_BAR_3D_PROFILE = "spec24_clustered_bar_3d_literals_v1";
+	bar3DByGrouping = Object.freeze({
+		clustered: Object.freeze({
+			col: HWP5_CHART_LITERAL_COLUMN_3D_PROFILE,
+			bar: HWP5_CHART_LITERAL_BAR_3D_PROFILE
+		}),
+		stacked: Object.freeze({
+			col: "spec24_stacked_column_3d_literals_v1",
+			bar: "spec24_stacked_bar_3d_literals_v1"
+		}),
+		percentStacked: Object.freeze({
+			col: "spec24_percent_stacked_column_3d_literals_v1",
+			bar: "spec24_percent_stacked_bar_3d_literals_v1"
+		})
+	});
+	bar3DProfiles = /* @__PURE__ */ new Map();
+	for (const [grouping, pair] of Object.entries(bar3DByGrouping)) for (const [direction, profile] of Object.entries(pair)) bar3DProfiles.set(profile, Object.freeze({
+		grouping,
+		direction,
+		pair,
+		profiles: bar3DByGrouping
+	}));
 	HWP5_CHART_LITERAL_LINE_3D_PROFILE = "spec24_standard_line_3d_literals_v1";
 	HWP5_CHART_LITERAL_AREA_3D_PROFILE = "spec24_standard_area_3d_literals_v1";
 	lineAreaProfiles = /* @__PURE__ */ new Map();
@@ -34252,7 +34276,7 @@ function validAuthoredRightAngleView(view) {
 * and test fixture images are never accepted as inputs or used as a fallback.
 * This remains an approximate own preview, not a promise of source-style fidelity.
 */
-async function renderPreview(wire, { width, height }, { createCanvas, current }, scope, payloadScope, expectedKind, horizontalBar, { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile, expectedTitle, expectedSeriesProfile, expectedLineAreaGrouping = hwp5ChartLiteralLineAreaProfile(expectedSeriesProfile)?.grouping ?? "standard", expectedRightValueAxisBounds }) {
+async function renderPreview(wire, { width, height }, { createCanvas, current }, scope, payloadScope, expectedKind, horizontalBar, { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile, expectedTitle, expectedSeriesProfile, expectedBar3D = hwp5ChartLiteralBar3DProfile(expectedSeriesProfile), expectedLineAreaGrouping = hwp5ChartLiteralLineAreaProfile(expectedSeriesProfile)?.grouping ?? "standard", expectedRightValueAxisBounds }) {
 	if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16777216) fail$6("InvalidChartCreatePreview");
 	if (!validSize(width) || !validSize(height) || width * height > 4194304) fail$6("ChartCreatePreviewPixelLimit");
 	if (typeof createCanvas !== "function" || typeof current !== "function") fail$6("ChartCreatePreviewRendererUnavailable");
@@ -34299,8 +34323,8 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 			"radarChart",
 			"scatterChart",
 			"bubbleChart"
-		].includes(expectedKind) ? null : stackedBarProfile?.grouping ?? (bar ? "clustered" : expectedLineAreaGrouping);
-		if (Object.hasOwn(data, "combo_between_category_axes") || Object.hasOwn(data, "combo_distinct_value_axes") || (grouping === null ? settings.grouping !== null : settings.grouping?.value !== grouping) || (bar ? settings.direction?.value !== (stackedBarProfile?.bar_direction ?? (horizontalBar ? "bar" : "col")) : settings.direction !== null) || !spatial && (settings.spatial !== null || data.view_3d !== null)) fail$6("UnsupportedChartCreatePreviewKind");
+		].includes(expectedKind) ? null : expectedBar3D?.grouping ?? stackedBarProfile?.grouping ?? (bar ? "clustered" : expectedLineAreaGrouping);
+		if (Object.hasOwn(data, "combo_between_category_axes") || Object.hasOwn(data, "combo_distinct_value_axes") || (grouping === null ? settings.grouping !== null : settings.grouping?.value !== grouping) || (bar ? settings.direction?.value !== (expectedBar3D?.direction ?? stackedBarProfile?.bar_direction ?? (horizontalBar ? "bar" : "col")) : settings.direction !== null) || !spatial && (settings.spatial !== null || data.view_3d !== null)) fail$6("UnsupportedChartCreatePreviewKind");
 	}
 	if (expectedKind === "scatterChart" && data.plot_settings[0].scatter_style?.value !== scatterStyle) fail$6("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "radarChart" && data.plot_settings[0].radar_style?.value !== radarStyle) fail$6("UnsupportedChartCreatePreviewKind");
@@ -34319,14 +34343,14 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	].includes(expectedKind)) {
 		const settings = data.plot_settings[0];
 		const view = data.view_3d;
-		if ((expectedKind === "bar3DChart" ? settings.direction?.value !== (horizontalBar ? "bar" : "col") || settings.grouping?.value !== "clustered" || settings.spatial?.shape?.value !== "box" : settings.direction !== null || settings.grouping?.value !== expectedLineAreaGrouping || settings.spatial?.shape !== null || data.series_settings.some((series) => series.marker !== null || series.smooth !== null)) || settings.spatial?.gap_depth?.value !== 150 || !validAuthoredRightAngleView(view)) fail$6("UnsupportedChartCreatePreviewKind");
+		if ((expectedKind === "bar3DChart" ? settings.direction?.value !== (expectedBar3D?.direction ?? (horizontalBar ? "bar" : "col")) || settings.grouping?.value !== (expectedBar3D?.grouping ?? "clustered") || settings.spatial?.shape?.value !== "box" : settings.direction !== null || settings.grouping?.value !== expectedLineAreaGrouping || settings.spatial?.shape !== null || data.series_settings.some((series) => series.marker !== null || series.smooth !== null)) || settings.spatial?.gap_depth?.value !== 150 || !validAuthoredRightAngleView(view)) fail$6("UnsupportedChartCreatePreviewKind");
 	}
 	if (surfaceProfile) {
 		const settings = data.plot_settings[0];
 		const view = data.view_3d;
 		if (settings.wireframe?.value !== surfaceProfile.wireframe || settings.family_unparsed_children !== false || settings.direction !== null || settings.grouping !== null || settings.spatial !== null || (expectedKind === "surface3DChart" ? !validAuthoredRightAngleView(view) : view !== null)) fail$6("UnsupportedChartCreatePreviewKind");
 	}
-	if (horizontalBar) {
+	if (horizontalBar && expectedKind !== "bar3DChart") {
 		const settings = data.plot_settings[0];
 		if (settings?.direction?.value !== "bar" || settings.grouping?.value !== "clustered") fail$6("UnsupportedChartCreatePreviewDirection");
 	}
@@ -34409,6 +34433,7 @@ function renderHwp5ChartLiteralEditPreview(wire, host, profile = HWP5_CHART_LITE
 		surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
 		stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
 		expectedTitle,
+		expectedBar3D: hwp5ChartLiteralBar3DProfile(profile),
 		expectedLineAreaGrouping: hwp5ChartLiteralLineAreaProfile(profile)?.grouping,
 		expectedRightValueAxisBounds
 	});
@@ -38914,10 +38939,13 @@ function hwp5ChartKindForProfile(profile, version = 28) {
 	const kind = chartKindsByProfile.get(profile);
 	return kind && version >= chartKindProfiles[kind].version ? kind : void 0;
 }
-function hwp5BarGroupingForProfile(profile) {
-	return barGroupings.get(profile);
+function hwp5BarGroupingForProfile(profile, version = 30) {
+	if (version < 27) return void 0;
+	return barGroupings.get(profile) ?? (version >= 30 ? hwp5ChartLiteralBar3DProfile(profile)?.grouping : void 0);
 }
 function hwp5BarDirectionForProfile(profile) {
+	const bar3D = hwp5ChartLiteralBar3DProfile(profile);
+	if (bar3D) return bar3D.direction;
 	const pair = barDirectionProfiles.get(profile);
 	return pair && (profile === pair.col ? "col" : "bar");
 }
@@ -39068,7 +39096,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const lease = query(capture.section, capture.controlNode);
 			const version = wasm.hwp5_edit_chart_literal_edit_profile_version();
 			const presence = version >= 23;
-			return JSON.stringify(lease.witness) === own.stamp && capture.lineAreaGrouping === (version >= 29 ? hwp5LineAreaGroupingForProfile(lease.witness.profile) : void 0) && capture.barGrouping === (version >= 27 ? hwp5BarGroupingForProfile(lease.witness.profile) : void 0) && capture.barDirection === (version >= 26 ? hwp5BarDirectionForProfile(lease.witness.profile) : void 0) && capture.chartKind === hwp5ChartKindForProfile(lease.witness.profile, version) && (!Object.hasOwn(capture, "chartTitle") || version >= 22 && presence === (capture.chartTitleCanChangePresence === true) && lease.chartTitle === capture.chartTitle) && (!Object.hasOwn(capture, "rightValueAxisBounds") || version >= 24 && (lease.rightValueAxisBounds === null || capture.rightValueAxisBounds === null ? lease.rightValueAxisBounds === capture.rightValueAxisBounds : lease.rightValueAxisBounds.min === capture.rightValueAxisBounds.min && lease.rightValueAxisBounds.max === capture.rightValueAxisBounds.max));
+			return JSON.stringify(lease.witness) === own.stamp && capture.lineAreaGrouping === (version >= 29 ? hwp5LineAreaGroupingForProfile(lease.witness.profile) : void 0) && capture.barGrouping === hwp5BarGroupingForProfile(lease.witness.profile, version) && capture.barDirection === (version >= 26 ? hwp5BarDirectionForProfile(lease.witness.profile) : void 0) && capture.chartKind === hwp5ChartKindForProfile(lease.witness.profile, version) && (!Object.hasOwn(capture, "chartTitle") || version >= 22 && presence === (capture.chartTitleCanChangePresence === true) && lease.chartTitle === capture.chartTitle) && (!Object.hasOwn(capture, "rightValueAxisBounds") || version >= 24 && (lease.rightValueAxisBounds === null || capture.rightValueAxisBounds === null ? lease.rightValueAxisBounds === capture.rightValueAxisBounds : lease.rightValueAxisBounds.min === capture.rightValueAxisBounds.min && lease.rightValueAxisBounds.max === capture.rightValueAxisBounds.max));
 		} catch {
 			return false;
 		}
@@ -39080,7 +39108,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const version = wasm.hwp5_edit_chart_literal_edit_profile_version();
 			const chartKind = hwp5ChartKindForProfile(lease.witness.profile, version);
 			const barDirection = version >= 26 ? hwp5BarDirectionForProfile(lease.witness.profile) : void 0;
-			const barGrouping = version >= 27 ? hwp5BarGroupingForProfile(lease.witness.profile) : void 0;
+			const barGrouping = hwp5BarGroupingForProfile(lease.witness.profile, version);
 			const lineAreaGrouping = version >= 29 ? hwp5LineAreaGroupingForProfile(lease.witness.profile) : void 0;
 			const titleSupported = version >= 22;
 			if (titleSupported && !Object.hasOwn(lease, "chartTitle")) throw Error("InvalidChartLiteralLease");
@@ -39118,7 +39146,8 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const groupingChange = changes[0]?.bar_grouping;
 			const lineAreaGroupingChange = changes[0]?.line_area_grouping;
 			const structuralChange = kindChange ?? directionChange ?? groupingChange ?? lineAreaGroupingChange;
-			const targetProfile = kindChange ? chartKindProfiles[kindChange.value].profile : directionChange ? barDirectionProfiles.get(own.witness.profile)[directionChange.value] : groupingChange ? barGroupingProfiles[groupingChange.value][hwp5BarDirectionForProfile(own.witness.profile)] : lineAreaGroupingChange ? hwp5ChartLiteralLineAreaProfile(own.witness.profile).profiles[lineAreaGroupingChange.value] : own.witness.profile;
+			const sourceBar3D = hwp5ChartLiteralBar3DProfile(own.witness.profile);
+			const targetProfile = kindChange ? chartKindProfiles[kindChange.value].profile : directionChange ? (sourceBar3D?.pair ?? barDirectionProfiles.get(own.witness.profile))[directionChange.value] : groupingChange ? (sourceBar3D?.profiles ?? barGroupingProfiles)[groupingChange.value][hwp5BarDirectionForProfile(own.witness.profile)] : lineAreaGroupingChange ? hwp5ChartLiteralLineAreaProfile(own.witness.profile).profiles[lineAreaGroupingChange.value] : own.witness.profile;
 			if (!titleChange && isHwp5CircularLiteralProfile(own.witness.profile)) checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
 			if (!changes.length) return {
 				application: "unapplied",
@@ -39168,7 +39197,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 		}
 	};
 }
-var encoder$21, maxWire, jsonBytes, parse$5, freeze, chartKindProfiles, chartKindsByProfile, barGroupingProfiles, barGroupings, barDirectionProfiles, bar3DPair, editIndices;
+var encoder$21, maxWire, jsonBytes, parse$5, freeze, chartKindProfiles, chartKindsByProfile, barGroupingProfiles, barGroupings, barDirectionProfiles, editIndices;
 var init_hwp5_chart_literal_edit = __esmMin((() => {
 	init_hwpx_inline_object_insert();
 	init_hwp5_chart_right_value_axis();
@@ -39242,12 +39271,6 @@ var init_hwp5_chart_literal_edit = __esmMin((() => {
 		barDirectionProfiles.set(pair.col, pair);
 		barDirectionProfiles.set(pair.bar, pair);
 	}
-	bar3DPair = {
-		col: HWP5_CHART_LITERAL_COLUMN_3D_PROFILE,
-		bar: HWP5_CHART_LITERAL_BAR_3D_PROFILE
-	};
-	barDirectionProfiles.set(bar3DPair.col, bar3DPair);
-	barDirectionProfiles.set(bar3DPair.bar, bar3DPair);
 	editIndices = {
 		line_area_grouping: [],
 		bar_direction: [],

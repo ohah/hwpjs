@@ -770,3 +770,22 @@ test('grouped line/area series preview accepts only the witnessed profile groupi
     assert.equal(bad.canvases(), 0);
   }
 });
+
+test('grouped 3D bar series preview requires exact grouping and direction', async () => {
+  const profile = 'spec24_percent_stacked_bar_3d_literals_v1';
+  const request = { kind: 'append', name: 'new', values: ['1', '-2', '3'] };
+  for (const [direction, grouping, allowed] of [
+    ['bar', 'percentStacked', true],
+    ['col', 'percentStacked', false],
+    ['bar', 'clustered', false],
+  ]) {
+    const f = setup(profile, 'bar3DChart', { direction, grouping });
+    const reply = f.worker.apply({
+      kind: 'hwp5-chart-series-apply',
+      key: f.capture.key,
+      change: request,
+    });
+    if (allowed) assert.equal((await reply).application, 'applied');
+    else await assert.rejects(reply, /UnsupportedChartCreatePreviewKind/);
+  }
+});

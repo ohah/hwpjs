@@ -21,8 +21,8 @@ import {
   hwp5ChartLineAreaGroupingEditVersion,
   hwp5ChartLiteralLineAreaProfile,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
-  HWP5_CHART_LITERAL_COLUMN_3D_PROFILE,
-  HWP5_CHART_LITERAL_BAR_3D_PROFILE,
+  hwp5ChartLiteralBar3DProfile,
+  hwp5ChartBar3DGroupingEditVersion,
   HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE,
   HWP5_CHART_LITERAL_STACKED_BAR_PROFILE,
   HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE,
@@ -162,17 +162,18 @@ for (const [grouping, pair] of Object.entries(barGroupingProfiles)) {
   barDirectionProfiles.set(pair.col, pair);
   barDirectionProfiles.set(pair.bar, pair);
 }
-const bar3DPair = {
-  col: HWP5_CHART_LITERAL_COLUMN_3D_PROFILE,
-  bar: HWP5_CHART_LITERAL_BAR_3D_PROFILE,
-};
-barDirectionProfiles.set(bar3DPair.col, bar3DPair);
-barDirectionProfiles.set(bar3DPair.bar, bar3DPair);
-
-export function hwp5BarGroupingForProfile(profile) {
-  return barGroupings.get(profile);
+export function hwp5BarGroupingForProfile(profile, version = hwp5ChartBar3DGroupingEditVersion) {
+  if (version < hwp5ChartBarGroupingEditVersion) return undefined;
+  return (
+    barGroupings.get(profile) ??
+    (version >= hwp5ChartBar3DGroupingEditVersion
+      ? hwp5ChartLiteralBar3DProfile(profile)?.grouping
+      : undefined)
+  );
 }
 export function hwp5BarDirectionForProfile(profile) {
+  const bar3D = hwp5ChartLiteralBar3DProfile(profile);
+  if (bar3D) return bar3D.direction;
   const pair = barDirectionProfiles.get(profile);
   return pair && (profile === pair.col ? 'col' : 'bar');
 }
@@ -433,10 +434,7 @@ export function createHwp5ChartLiteralEditApi({
           (version >= hwp5ChartLineAreaGroupingEditVersion
             ? hwp5LineAreaGroupingForProfile(lease.witness.profile)
             : undefined) &&
-        capture.barGrouping ===
-          (version >= hwp5ChartBarGroupingEditVersion
-            ? hwp5BarGroupingForProfile(lease.witness.profile)
-            : undefined) &&
+        capture.barGrouping === hwp5BarGroupingForProfile(lease.witness.profile, version) &&
         capture.barDirection ===
           (version >= hwp5ChartBarDirectionEditVersion
             ? hwp5BarDirectionForProfile(lease.witness.profile)
@@ -467,10 +465,7 @@ export function createHwp5ChartLiteralEditApi({
         version >= hwp5ChartBarDirectionEditVersion
           ? hwp5BarDirectionForProfile(lease.witness.profile)
           : undefined;
-      const barGrouping =
-        version >= hwp5ChartBarGroupingEditVersion
-          ? hwp5BarGroupingForProfile(lease.witness.profile)
-          : undefined;
+      const barGrouping = hwp5BarGroupingForProfile(lease.witness.profile, version);
       const lineAreaGrouping =
         version >= hwp5ChartLineAreaGroupingEditVersion
           ? hwp5LineAreaGroupingForProfile(lease.witness.profile)
@@ -530,12 +525,15 @@ export function createHwp5ChartLiteralEditApi({
       const lineAreaGroupingChange = changes[0]?.line_area_grouping;
       const structuralChange =
         kindChange ?? directionChange ?? groupingChange ?? lineAreaGroupingChange;
+      const sourceBar3D = hwp5ChartLiteralBar3DProfile(own.witness.profile);
       const targetProfile = kindChange
         ? chartKindProfiles[kindChange.value].profile
         : directionChange
-          ? barDirectionProfiles.get(own.witness.profile)[directionChange.value]
+          ? (sourceBar3D?.pair ?? barDirectionProfiles.get(own.witness.profile))[
+              directionChange.value
+            ]
           : groupingChange
-            ? barGroupingProfiles[groupingChange.value][
+            ? (sourceBar3D?.profiles ?? barGroupingProfiles)[groupingChange.value][
                 hwp5BarDirectionForProfile(own.witness.profile)
               ]
             : lineAreaGroupingChange

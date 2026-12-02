@@ -133,7 +133,7 @@ test "H5 chart literal edit horizontal lease carries actual profile while wire s
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(horizontal, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 29), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 30), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -274,6 +274,8 @@ test "H5 bar direction conversion for all canonical orientation pairs preserves 
         .spec24_stacked_column_literals_v1,
         .spec24_percent_stacked_column_literals_v1,
         .spec24_clustered_column_3d_literals_v1,
+        .spec24_stacked_column_3d_literals_v1,
+        .spec24_percent_stacked_column_3d_literals_v1,
     }) |column| {
         const pair = profile.barDirectionProfiles(column).?;
         for ([_]types.BarDirection{ .col, .bar }) |direction| {
@@ -336,6 +338,24 @@ test "H5 bar direction conversion for all canonical orientation pairs preserves 
             defer fresh.deinit(a);
             try std.testing.expectEqual(target, fresh.context.patch.profile);
             try std.testing.expectEqualStrings(expected, fresh.context.input.xml());
+            if (target == .spec24_stacked_bar_3d_literals_v1 or target == .spec24_percent_stacked_bar_3d_literals_v1) {
+                const section = fresh.target.section;
+                const control = fresh.target.owner.control_node;
+                var inventory = try reopened.hwp5ChartSeriesStructureDiscover(a, section, control);
+                defer inventory.deinit();
+                try std.testing.expectEqual(target, inventory.single_profile.?);
+                const binding = try reopened.hwp5ChartSeriesStructureCapture(a, section, control, inventory.plots[0].plotNode);
+                const append: @import("series_structure.zig").Change = .{ .append = .{ .name = "Another", .values = &.{ "2", "-3", "0" } } };
+                const append_preview = try reopened.hwp5ChartSeriesStructurePreview(a, binding, append, 1048576);
+                defer a.free(append_preview);
+                var categories = try reopened.hwp5ChartCategoryStructureCapture(a, section, control);
+                defer categories.deinit();
+                try std.testing.expectEqual(target, categories.profile);
+                const remove: @import("category_structure.zig").Change = .{ .remove_category = .{ .categoryIndex = 0, .expectedLabel = categories.categories[0] } };
+                const remove_preview = try reopened.hwp5ChartCategoryStructurePreview(a, categories.binding, remove, 1048576);
+                defer a.free(remove_preview);
+            }
+
             const retained = try reopened.binaryResource(a, current.target.owner.ordinal, 1048576);
             defer a.free(retained);
             try std.testing.expectEqual(current.target.resource_sha256, digest(retained));
@@ -362,21 +382,23 @@ test "H5 bar grouping conversion proves all canonical target pairs and signed ov
             .{ .name = "Second", .values = &.{ "4.0", "5e0", "0" } },
         },
     };
-    for ([_]types.BarDirection{ .col, .bar }) |direction| {
-        for (std.enums.values(types.BarGrouping)) |source| {
-            const before = try writer.createWithTitle(a, mixed, profile.createProfile(source.profile(direction)), title);
-            defer a.free(before);
-            for (std.enums.values(types.BarGrouping)) |target| {
-                const after = try writer.createWithTitle(a, mixed, profile.createProfile(target.profile(direction)), title);
-                defer a.free(after);
-                const edit: types.Edit = .{ .bar_grouping = .{ .expected = source, .value = target } };
-                var prepared = try xml_edit.prepare(a, before, digest(before), &.{edit}, 1048576);
-                defer prepared.deinit(a);
-                try std.testing.expectEqualStrings(after, prepared.xml);
-                try std.testing.expectEqual(source.profile(direction), prepared.source_profile);
-                try std.testing.expectEqual(target.profile(direction), prepared.profile);
-                try std.testing.expectEqual(source != target, prepared.changed);
-                try std.testing.expectEqualStrings(title, (try xml_edit.authoredTitle(&prepared.values)).?);
+    for ([_]bool{ false, true }) |spatial| {
+        for ([_]types.BarDirection{ .col, .bar }) |direction| {
+            for (std.enums.values(types.BarGrouping)) |source| {
+                const before = try writer.createWithTitle(a, mixed, profile.createProfile(source.profile(direction, spatial)), title);
+                defer a.free(before);
+                for (std.enums.values(types.BarGrouping)) |target| {
+                    const after = try writer.createWithTitle(a, mixed, profile.createProfile(target.profile(direction, spatial)), title);
+                    defer a.free(after);
+                    const edit: types.Edit = .{ .bar_grouping = .{ .expected = source, .value = target } };
+                    var prepared = try xml_edit.prepare(a, before, digest(before), &.{edit}, 1048576);
+                    defer prepared.deinit(a);
+                    try std.testing.expectEqualStrings(after, prepared.xml);
+                    try std.testing.expectEqual(source.profile(direction, spatial), prepared.source_profile);
+                    try std.testing.expectEqual(target.profile(direction, spatial), prepared.profile);
+                    try std.testing.expectEqual(source != target, prepared.changed);
+                    try std.testing.expectEqualStrings(title, (try xml_edit.authoredTitle(&prepared.values)).?);
+                }
             }
         }
     }
@@ -388,19 +410,21 @@ test "H5 bar grouping conversion proves all canonical target pairs and signed ov
             .{ .name = "Second", .values = &.{ "1e308", "-1e308" } },
         },
     };
-    const clustered = try writer.create(a, large, profile.createProfile(horizontal));
-    defer a.free(clustered);
-    const overflow: types.Edit = .{ .bar_grouping = .{ .expected = .clustered, .value = .stacked } };
-    try std.testing.expectError(error.ChartStackOverflow, xml_edit.prepare(a, clustered, digest(clustered), &.{overflow}, 1048576));
     const percent: types.Edit = .{ .bar_grouping = .{ .expected = .clustered, .value = .percentStacked } };
-    var normalized = try xml_edit.prepare(a, clustered, digest(clustered), &.{percent}, 1048576);
-    defer normalized.deinit(a);
-    try std.testing.expectEqualStrings("1e308", normalized.data.data.series[1].values[0]);
-    try std.testing.expectEqualStrings("-1e308", normalized.data.data.series[1].values[1]);
+    for ([_]profile.Profile{ horizontal, .spec24_clustered_bar_3d_literals_v1 }) |clustered_profile| {
+        const clustered = try writer.create(a, large, profile.createProfile(clustered_profile));
+        defer a.free(clustered);
+        const overflow: types.Edit = .{ .bar_grouping = .{ .expected = .clustered, .value = .stacked } };
+        try std.testing.expectError(error.ChartStackOverflow, xml_edit.prepare(a, clustered, digest(clustered), &.{overflow}, 1048576));
+        var normalized = try xml_edit.prepare(a, clustered, digest(clustered), &.{percent}, 1048576);
+        defer normalized.deinit(a);
+        try std.testing.expectEqualStrings("1e308", normalized.data.data.series[1].values[0]);
+        try std.testing.expectEqualStrings("-1e308", normalized.data.data.series[1].values[1]);
+    }
 
-    const bar_3d = try writer.create(a, mixed, .spec24_registered_png_presentation_bar_3d_v1);
-    defer a.free(bar_3d);
-    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, xml_edit.prepare(a, bar_3d, digest(bar_3d), &.{percent}, 1048576));
+    const line_3d = try writer.create(a, mixed, .spec24_registered_png_presentation_line_3d_v1);
+    defer a.free(line_3d);
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, xml_edit.prepare(a, line_3d, digest(line_3d), &.{percent}, 1048576));
 }
 
 test "H5 bar grouping conversion saves exact target and fences History" {

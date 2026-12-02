@@ -43,6 +43,10 @@ pub const Profile = enum {
     spec24_registered_png_presentation_percent_stacked_area_v1,
     spec24_registered_png_presentation_percent_stacked_line_3d_v1,
     spec24_registered_png_presentation_percent_stacked_area_3d_v1,
+    spec24_registered_png_presentation_stacked_column_3d_v1,
+    spec24_registered_png_presentation_stacked_bar_3d_v1,
+    spec24_registered_png_presentation_percent_stacked_column_3d_v1,
+    spec24_registered_png_presentation_percent_stacked_bar_3d_v1,
     // Native-only until the HWP5 wire and painter negotiate this profile.
     native_spec24_registered_png_column_line_combo,
 };
@@ -149,6 +153,10 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_radar_filled_v1 => .{ .kind = .radarChart, .radar_style = .filled },
         .spec24_registered_png_presentation_area_3d_v1 => .{ .kind = .area3DChart, .grouping = .standard },
         .spec24_registered_png_presentation_area_v1 => .{ .kind = .areaChart, .grouping = .standard },
+        .spec24_registered_png_presentation_stacked_column_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .col, .grouping = .stacked },
+        .spec24_registered_png_presentation_stacked_bar_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .bar, .grouping = .stacked },
+        .spec24_registered_png_presentation_percent_stacked_column_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .col, .grouping = .percentStacked },
+        .spec24_registered_png_presentation_percent_stacked_bar_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .bar, .grouping = .percentStacked },
         .spec24_registered_png_presentation_column_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .col, .grouping = .clustered },
         .spec24_registered_png_presentation_bar_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .bar, .grouping = .clustered },
         .spec24_registered_png_presentation_horizontal_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered },
@@ -177,7 +185,7 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
     const typed = chartProfile(profile);
     try data_module.validateFor(data, typed);
     if (typed) |chart| {
-        if (chart.kind == .barChart and chart.grouping == .stacked) try validateSignedStacks(data);
+        if (chart_profiles.isBar(chart.kind) and chart.grouping == .stacked) try validateSignedStacks(data);
         if (chart.kind == .ofPieChart) {
             if (data.series.len != 1 or data.categories.len < 2) return error.InvalidChartCreateShape;
             try @import("create_pie_admission.zig").validateAutomaticSplit(data.series[0].values);

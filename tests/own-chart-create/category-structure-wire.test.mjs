@@ -8,7 +8,7 @@ import {
 import { createHwp5ChartCategoryCommands } from '../../web/preview/hwp5-chart-category-command.mjs';
 import { createHwp5ChartCategoryStructureEditor } from '../../packages/core/src/commands/hwp5-chart-category-structure.ts';
 import { surfaceOperation } from '../../packages/core/src/commands/surface-protocol.ts';
-import { context, model } from '../hwpx/chart-family-model.mjs';
+import { context, model, camera } from '../hwpx/chart-family-model.mjs';
 
 const prefix = 'hwp5_edit_chart_category_structure_';
 const target = { section: 1, controlNode: 9 };
@@ -45,6 +45,17 @@ function setup({
   ]);
   if (kind === 'barChart') data.plot_settings[0].direction = { node: 4, value: 'col' };
   data.plot_settings[0].grouping = { node: 5, value: grouping };
+  if (kind === 'bar3DChart') {
+    data.plot_settings[0].direction = { node: 4, value: 'bar' };
+    data.plot_settings[0].spatial = {
+      gap_depth: { node: 6, value: 150 },
+      shape: { node: 7, value: 'box' },
+    };
+    camera(data);
+    data.view_3d.rotation_x.value = 15;
+    data.view_3d.rotation_y.value = 20;
+  }
+
   const hash = Array(32).fill(9);
   const pixels = 192;
   const packet = {
@@ -277,4 +288,15 @@ test('grouped category preview keeps the grouping from the capture profile', asy
     /UnsupportedChartCreatePreviewKind/,
   );
   assert.equal(bad.canvases(), 0);
+});
+
+test('grouped 3D bar category preview keeps its observed grouping', async () => {
+  const observed = { ...capture, profile: 'spec24_stacked_bar_3d_literals_v1' };
+  for (const grouping of ['stacked', 'clustered']) {
+    const f = setup({ observed, kind: 'bar3DChart', grouping });
+    const { key } = f.begin();
+    const pending = f.worker.apply({ kind: 'hwp5-chart-category-apply', key, change: append });
+    if (grouping === 'stacked') assert.equal((await pending).application, 'applied');
+    else await assert.rejects(pending, /UnsupportedChartCreatePreviewKind/);
+  }
 });

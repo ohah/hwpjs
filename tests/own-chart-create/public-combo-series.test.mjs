@@ -789,3 +789,68 @@ for (const [suffix, kind, targetGrouping] of [
     }
   });
 }
+
+test('public HWP5 SDK edits 3D bar grouping and direction with exact history', async () => {
+  const source = Uint8Array.from(
+    await readFile(
+      new URL(
+        '../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create-3d-bar.hwp',
+        import.meta.url,
+      ),
+    ),
+  );
+  const options = { chartLiteralCanvasProvider: provider };
+  const capture = (editor) => {
+    const [chart] = editor.hwp5ChartCandidates().candidates;
+    return editor.captureHwp5ChartData(chart.section, chart.owner.control_node);
+  };
+  const save = (editor) => editor.save({ allowStaleLayout: true }).bytes;
+  const steps = [
+    [{ bar_grouping: { expected: 'clustered', value: 'stacked' } }, 'stacked', 'bar'],
+    [{ bar_direction: { expected: 'bar', value: 'col' } }, 'stacked', 'col'],
+    [{ bar_grouping: { expected: 'stacked', value: 'percentStacked' } }, 'percentStacked', 'col'],
+    [{ bar_direction: { expected: 'col', value: 'bar' } }, 'percentStacked', 'bar'],
+  ];
+  const editor = await createExperimentalHwp5Editor(module, source, options);
+  try {
+    editor.enableHistoryV2();
+    const before = capture(editor);
+    assert.equal(before.barGrouping, 'clustered');
+    assert.equal(before.barDirection, 'bar');
+    const saved = [source];
+    for (const [edit, grouping, direction] of steps) {
+      const result = await editor.editHwp5ChartData(capture(editor), [edit]);
+      assert.equal(result.application, 'applied', result.error);
+      const after = capture(editor);
+      assert.equal(after.barGrouping, grouping);
+      assert.equal(after.barDirection, direction);
+      assert.deepEqual(after.literals, before.literals);
+      assert.equal(after.chartTitle, before.chartTitle);
+      const bytes = save(editor);
+      assert.notDeepEqual(bytes, saved.at(-1));
+      saved.push(bytes);
+    }
+    for (const bytes of saved.slice(0, -1).reverse()) {
+      assert.equal(await editor.undo(), true);
+      assert.deepEqual(save(editor), bytes);
+    }
+    for (const bytes of saved.slice(1)) {
+      assert.equal(await editor.redo(), true);
+      assert.deepEqual(save(editor), bytes);
+    }
+
+    const reopened = await createExperimentalHwp5Editor(module, saved.at(-1), options);
+    try {
+      reopened.enableHistoryV2();
+      const after = capture(reopened);
+      assert.equal(after.barGrouping, 'percentStacked');
+      assert.equal(after.barDirection, 'bar');
+      assert.deepEqual(after.literals, before.literals);
+      assert.equal(after.chartTitle, before.chartTitle);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    editor.close();
+  }
+});

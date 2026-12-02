@@ -28,6 +28,7 @@ import {
   hwp5ChartLiteralKind,
   hwp5ChartLiteralSurfaceProfile,
   hwp5ChartLiteralStackedBarProfile,
+  hwp5ChartLiteralBar3DProfile,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartLiteralRadarStyle,
   hwp5ChartLiteralOfPieType,
@@ -74,6 +75,7 @@ async function renderPreview(
     stackedBarProfile,
     expectedTitle,
     expectedSeriesProfile,
+    expectedBar3D = hwp5ChartLiteralBar3DProfile(expectedSeriesProfile),
     expectedLineAreaGrouping = hwp5ChartLiteralLineAreaProfile(expectedSeriesProfile)?.grouping ??
       'standard',
     expectedRightValueAxisBounds,
@@ -177,14 +179,18 @@ async function renderPreview(
     const grouping =
       surfaceProfile || ['radarChart', 'scatterChart', 'bubbleChart'].includes(expectedKind)
         ? null
-        : (stackedBarProfile?.grouping ?? (bar ? 'clustered' : expectedLineAreaGrouping));
+        : (expectedBar3D?.grouping ??
+          stackedBarProfile?.grouping ??
+          (bar ? 'clustered' : expectedLineAreaGrouping));
     if (
       Object.hasOwn(data, 'combo_between_category_axes') ||
       Object.hasOwn(data, 'combo_distinct_value_axes') ||
       (grouping === null ? settings.grouping !== null : settings.grouping?.value !== grouping) ||
       (bar
         ? settings.direction?.value !==
-          (stackedBarProfile?.bar_direction ?? (horizontalBar ? 'bar' : 'col'))
+          (expectedBar3D?.direction ??
+            stackedBarProfile?.bar_direction ??
+            (horizontalBar ? 'bar' : 'col'))
         : settings.direction !== null) ||
       (!spatial && (settings.spatial !== null || data.view_3d !== null))
     )
@@ -223,8 +229,9 @@ async function renderPreview(
     const bar = expectedKind === 'bar3DChart';
     if (
       (bar
-        ? settings.direction?.value !== (horizontalBar ? 'bar' : 'col') ||
-          settings.grouping?.value !== 'clustered' ||
+        ? settings.direction?.value !==
+            (expectedBar3D?.direction ?? (horizontalBar ? 'bar' : 'col')) ||
+          settings.grouping?.value !== (expectedBar3D?.grouping ?? 'clustered') ||
           settings.spatial?.shape?.value !== 'box'
         : settings.direction !== null ||
           settings.grouping?.value !== expectedLineAreaGrouping ||
@@ -250,7 +257,7 @@ async function renderPreview(
     )
       fail('UnsupportedChartCreatePreviewKind');
   }
-  if (horizontalBar) {
+  if (horizontalBar && expectedKind !== 'bar3DChart') {
     const settings = data.plot_settings[0];
     if (settings?.direction?.value !== 'bar' || settings.grouping?.value !== 'clustered')
       fail('UnsupportedChartCreatePreviewDirection');
@@ -411,6 +418,7 @@ export function renderHwp5ChartLiteralEditPreview(
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
       expectedTitle,
+      expectedBar3D: hwp5ChartLiteralBar3DProfile(profile),
       expectedLineAreaGrouping: hwp5ChartLiteralLineAreaProfile(profile)?.grouping,
       expectedRightValueAxisBounds,
     },
