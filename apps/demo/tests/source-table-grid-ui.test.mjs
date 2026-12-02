@@ -82,7 +82,7 @@ for (const format of ['hwp5', 'hwpx']) {
     };
     try {
       await select();
-      const availableCommands = format === 'hwpx' ? commands : commands.slice(0, 4);
+      const availableCommands = commands;
       const presentation = tool.presentation();
       assert.deepEqual(
         commands.filter((command) => presentation[command].enabled),
@@ -101,8 +101,20 @@ for (const format of ['hwp5', 'hwpx']) {
           'delete-row',
           'insert-column',
           'delete-column',
-          ...(format === 'hwpx' ? ['insert-row', 'insert-column'] : []),
+          'insert-row',
+          'insert-column',
         ],
+      );
+      assert.deepEqual(
+        calls.slice(-2).map(({ payload }) => payload.index),
+        [0, 0],
+      );
+      assert(
+        calls
+          .slice(-2)
+          .every(({ payload }) =>
+            format === 'hwp5' ? payload.layout === 'observed8' : !Object.hasOwn(payload, 'layout'),
+          ),
       );
       assert(
         calls.every((c) => c.payload.tableNode === 10 && !Object.hasOwn(c.payload, 'identity')),
@@ -256,7 +268,9 @@ test('actual source context menu inserts before the selected row and rejects a s
         h.move();
         h.move();
       }
-      const button = popup.children.find((n) => n.dataset.commandId === 'generated-table-insert-row-before');
+      const button = popup.children.find(
+        (n) => n.dataset.commandId === 'generated-table-insert-row-before',
+      );
       const click = new Event('click', { cancelable: true });
       Object.defineProperty(click, 'target', { value: button });
       popup.dispatchEvent(click);

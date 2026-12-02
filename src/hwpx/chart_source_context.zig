@@ -9,10 +9,22 @@ pub const Context = struct {
     }
 };
 pub fn load(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, section: usize, wrapper: usize) !Context {
+    return loadForPurpose(a, session, section, wrapper, .strict);
+}
+
+pub fn loadDisplay(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, section: usize, wrapper: usize) !Context {
+    return loadForPurpose(a, session, section, wrapper, .display);
+}
+
+fn loadForPurpose(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, section: usize, wrapper: usize, purpose: enum { strict, display }) !Context {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     var document = try @import("package.zig").inspectDocument(a, session.source, .{});
     defer document.deinit(a);
-    var pair = try @import("chart_pair_target.zig").resolve(a, &document, &session.sections[section].tree, wrapper);
+    const target = @import("chart_pair_target.zig");
+    var pair = if (purpose == .display)
+        try target.resolveDisplay(a, &document, &session.sections[section], wrapper)
+    else
+        try target.resolve(a, &document, &session.sections[section].tree, wrapper);
     errdefer pair.deinit(a);
     const entry = document.archive.find(pair.chart_path) orelse return error.MissingChartEntry;
     const xml = try document.archive.decode(entry, session.options.max_xml_bytes);

@@ -82,3 +82,29 @@ pub fn resolve(a: std.mem.Allocator, document: *const Document, tree: *const Tre
     std.crypto.hash.sha2.Sha256.hash(tree.source, &hash, .{});
     return .{ .chart_path = chart_path, .ole_path = ole_path, .wrapper_node = wrapper, .section_ordinal = tree.section_ordinal.?, .section_sha256 = hash, .declared_external = item.embedded == false };
 }
+
+/// A managed section rewrite can shift the current chart node without altering
+/// the switch or its package resources. Prove that relation for display only.
+pub fn resolveDisplay(a: std.mem.Allocator, document: *const Document, section: *const @import("editor_session.zig").Section, wrapper: usize) !Pair {
+    const current = &section.tree;
+    if (section.owned_rebased_basis == null) return resolve(a, document, current, wrapper);
+    try section.validateSourceBasis();
+    _ = try objects(current, wrapper);
+    const original = &section.original_basis.?.tree;
+    const ordinal = current.section_ordinal orelse return error.SourceBindingMismatch;
+    if (original.section_ordinal != ordinal or original.item_index != current.item_index) return error.SourceBindingMismatch;
+
+    const raw = current.sourceOf(wrapper);
+    var prior: ?usize = null;
+    for (original.elements, 0..) |element, index| {
+        if (!element.is(uri, "switch") or
+            !@import("run_switch_anchor.zig").supported(original, index) or
+            !std.mem.eql(u8, original.sourceOf(index), raw)) continue;
+        if (prior != null) return error.AmbiguousChartPair;
+        prior = index;
+    }
+    var pair = try resolve(a, document, original, prior orelse return error.SourceBindingMismatch);
+    pair.wrapper_node = wrapper;
+    std.crypto.hash.sha2.Sha256.hash(current.source, &pair.section_sha256, .{});
+    return pair;
+}

@@ -13,6 +13,7 @@ test {
     _ = @import("hwpx/chart_host_geometry_tests.zig");
     _ = @import("hwpx/chart_plot_tests.zig");
     _ = @import("hwpx/chart_display_snapshot_tests.zig");
+    _ = @import("hwpx/chart_source_context_tests.zig");
     _ = @import("hwpx/chart_plot_settings_tests.zig");
     _ = @import("hwpx/chart_axis_tests.zig");
     _ = @import("hwpx/chart_axis_scaling_tests.zig");

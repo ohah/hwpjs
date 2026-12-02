@@ -57,3 +57,64 @@ test "chart source context owns package results under allocation failures" {
     try std.testing.expectEqualSlices(u8, input, session.source);
     try std.testing.expectEqual(@as(usize, 0), session.chart_resources.entries.items.len);
 }
+
+test "chart display binds the current wrapper after a managed source table grid rewrite" {
+    const a = std.testing.allocator;
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwpx-table-insert-default-border.hwpx", a, .limited(4_000_000));
+    defer a.free(input);
+    var session = try @import("editor_session.zig").open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try @import("editor_history.zig").History.initV2(&session, .{});
+    defer history.deinit();
+    const snapshot = @import("chart_display_snapshot.zig");
+    const sites = @import("chart_display_sites.zig");
+    const before_sites = try sites.read(a, &session, 0);
+    defer a.free(before_sites);
+    try std.testing.expectEqual(@as(usize, 1), before_sites.len);
+    const before_wrapper = before_sites[0].wrapper;
+    var before = try snapshot.read(a, &session, 0, before_wrapper);
+    defer before.deinit(a);
+
+    var table: ?usize = null;
+    for (session.sections[0].tree.elements, 0..) |element, index| {
+        if (!element.is(@import("document_xml.zig").paragraph_uri, "tbl")) continue;
+        try std.testing.expect(table == null);
+        table = index;
+    }
+    try std.testing.expect(try history.apply(&session, .{
+        .kind = .source_table_grid,
+        .section = 0,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .source_grid_node = table orelse return error.MissingTestTable,
+        .source_grid_expected_rows = 5,
+        .source_grid_expected_columns = 5,
+        .source_grid_action = .{ .insert_column = 0 },
+    }));
+    const after_sites = try sites.read(a, &session, 0);
+    defer a.free(after_sites);
+    try std.testing.expectEqual(@as(usize, 1), after_sites.len);
+    const after_wrapper = after_sites[0].wrapper;
+    try std.testing.expect(before_wrapper != after_wrapper);
+    try std.testing.expectError(error.InvalidChartPair, snapshot.read(a, &session, 0, before_wrapper));
+
+    var after = try snapshot.read(a, &session, 0, after_wrapper);
+    defer after.deinit(a);
+    try std.testing.expectEqual(after_wrapper, after.pair.wrapper_node);
+    try after.pair.validateSource(&session.sections[0].tree);
+    try std.testing.expectEqualStrings(before.pair.chart_path, after.pair.chart_path);
+    try std.testing.expectEqualStrings(before.pair.ole_path, after.pair.ole_path);
+    try std.testing.expectError(error.SourceBindingMismatch, @import("chart_source_context.zig").load(a, &session, 0, after_wrapper));
+
+    try std.testing.expect(try history.undo(&session));
+    var undone = try snapshot.read(a, &session, 0, before_wrapper);
+    defer undone.deinit(a);
+    try std.testing.expectEqualStrings(before.pair.chart_path, undone.pair.chart_path);
+    try std.testing.expect(try history.redo(&session));
+    var redone = try snapshot.read(a, &session, 0, after_wrapper);
+    defer redone.deinit(a);
+    try std.testing.expectEqualStrings(before.pair.chart_path, redone.pair.chart_path);
+}

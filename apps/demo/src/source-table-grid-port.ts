@@ -7,8 +7,6 @@ import type {
 
 import {
   generatedTableGridCommands as sourceTableGridCommands,
-  generatedTableGridReason,
-  tableGridDirectionAvailable,
   tableGridIntent,
   type GeneratedTableGridCommand as SourceTableGridCommand,
 } from './generated-table-grid-port.ts';
@@ -58,7 +56,6 @@ const uint = (value: unknown): value is number =>
   value >= 0 &&
   value <= 0xffffffff;
 export function sourceTableGridReason(code: string) {
-  if (code === 'TableGridDirectionUnavailable') return generatedTableGridReason(code);
   const messages: Record<string, string> = {
     SourceTableGridUnavailable: '현재 엔진은 원본 표의 행·열 변경을 제공하지 않습니다.',
     AmbiguousSourceTableTracks: '병합 셀의 줄 높이·칸 너비를 원본에서 확정할 수 없습니다.',
@@ -172,7 +169,6 @@ export function createSourceTableGridPort(
     if (!sourceTableGridCommands.includes(command)) return 'InvalidSourceTableGridCommand';
     if (lease.reason) return lease.reason;
     if (!isCurrent(lease)) return 'StaleSourceTableCell';
-    if (!tableGridDirectionAvailable(command, lease.state)) return 'TableGridDirectionUnavailable';
     if (command === 'generated-table-delete-row' && lease.cell!.rows === 1) return 'FinalTableRow';
     if (command === 'generated-table-delete-column' && lease.cell!.columns === 1)
       return 'FinalTableColumn';

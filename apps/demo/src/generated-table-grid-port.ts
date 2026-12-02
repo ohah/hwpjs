@@ -35,16 +35,6 @@ export function tableGridIntent(
   return { action, index: (action.endsWith('row') ? cell.row : cell.column) + offset };
 }
 
-export function tableGridDirectionAvailable(
-  command: GeneratedTableGridCommand,
-  state: EditorState,
-) {
-  return (
-    !command.endsWith('-before') ||
-    (state.content as { format?: string } | undefined)?.format === 'hwpx'
-  );
-}
-
 /** Surface owns generated-cell selection, including composition and A→B→A fences. */
 export interface GeneratedTableGridSelection {
   readonly state: EditorState;
@@ -83,7 +73,6 @@ const identity = (value: unknown): value is string =>
   BigInt(value) <= 18446744073709551615n;
 export function generatedTableGridReason(code: string) {
   const messages: Record<string, string> = {
-    TableGridDirectionUnavailable: '위쪽·왼쪽 삽입은 HWPX 표에서 사용할 수 있습니다.',
     GeneratedTableGridUnavailable: '현재 엔진은 생성 표의 행·열 변경을 제공하지 않습니다.',
     SelectGeneratedTableCell: '이 세션에서 만든 표의 셀을 선택하세요.',
     GeneratedTableGridPending: '표의 행·열 변경을 반영하고 있습니다.',
@@ -206,7 +195,6 @@ export function createGeneratedTableGridPort(
     if (!generatedTableGridCommands.includes(command)) return 'InvalidGeneratedTableGridCommand';
     if (lease.reason) return lease.reason;
     if (!isCurrent(lease)) return 'StaleGeneratedTableCell';
-    if (!tableGridDirectionAvailable(command, lease.state)) return 'TableGridDirectionUnavailable';
     if (command === 'generated-table-delete-row' && lease.cell!.rows === 1) return 'FinalTableRow';
     if (command === 'generated-table-delete-column' && lease.cell!.columns === 1)
       return 'FinalTableColumn';

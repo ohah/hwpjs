@@ -33,7 +33,7 @@ pub const Snapshot = struct {
 };
 
 pub fn read(a: std.mem.Allocator, session: *@import("editor_session.zig").Session, section: usize, wrapper: usize) !Snapshot {
-    var source = try @import("chart_source_context.zig").load(a, session, section, wrapper);
+    var source = try @import("chart_source_context.zig").loadDisplay(a, session, section, wrapper);
     defer source.tree.deinit(a);
     errdefer source.pair.deinit(a);
     const host = try @import("chart_host_geometry.zig").read(a, &session.sections[section].tree, wrapper);
