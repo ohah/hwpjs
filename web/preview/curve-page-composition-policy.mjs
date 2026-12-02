@@ -3,7 +3,6 @@ export function curvePageCompositionConnected(content, overrides = []) {
   if (
     content.pageSettings?.length !== 1 ||
     content.createdTables?.length ||
-    content.ellipses?.length ||
     content.oles?.length ||
     content.hwp5PageNumberSource ||
     overrides.some((value) => value !== undefined)
@@ -15,6 +14,23 @@ export function curvePageCompositionConnected(content, overrides = []) {
     new Set(roots.map((root) => `${root.section}:${root.containerNode}`)).size !== roots.length
   )
     return false;
+  if (
+    roots.every(
+      (root) =>
+        root.source.geometry?.treat_as_character === false &&
+        [0, 1].includes(root.source.flow?.text_wrap) &&
+        (content.paragraphFlows ?? []).filter(
+          (flow) =>
+            flow.section === root.section &&
+            flow.paragraph === root.hostParagraph &&
+            flow.host === 'body' &&
+            flow.top_level === true,
+        ).length === 1,
+    ) &&
+    content.paragraphFlows?.every((flow) => ['body', 'drawing', 'caption'].includes(flow.host))
+  )
+    return true;
+  if (content.ellipses?.length) return false;
   if (
     roots.every(
       (root) =>
