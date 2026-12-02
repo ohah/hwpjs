@@ -106,7 +106,7 @@ fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []co
     const canonical = if (profile) |p|
         try create.createFor(a, current, p)
     else
-        try create.legacyBar(a, current, try option(a, tree, plot, "barDir", profiles.Direction));
+        try create.legacyBar(a, current, try option(a, tree, plot, "barDir", profiles.Direction), try option(a, tree, plot, "grouping", profiles.Grouping));
     defer a.free(canonical);
     var generated = try @import("chart_tree.zig").parse(a, canonical, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     defer generated.deinit(a);
@@ -384,7 +384,7 @@ fn readSingle(a: std.mem.Allocator, xml: []const u8, mode: enum { series, xy, ca
         data.series = stock;
     }
     // The original three-field creation wire used its own exact XML shell.
-    if (p.kind == .barChart and p.grouping == .clustered) {
+    if (p.kind == .barChart and p.grouping != .standard) {
         if (prove(a, &tree, rows, @tagName(p.kind), data, null)) |_| {
             return .{ .data = data, .profile = null, .identities = identities };
         } else |err| if (err != error.UnsupportedChartSeriesStructure) return err;

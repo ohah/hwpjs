@@ -13,11 +13,16 @@ pub const Kind = enum { barChart, bar3DChart };
 pub const Change = struct { expected: Direction, value: Direction };
 pub const Observation = struct { direction: Direction, grouping: Grouping, plot_kind: Kind };
 
-const Site = struct {
+pub const Site = struct {
     observation: Observation,
     direction: Span,
     category: Span,
     value: Span,
+    grouping: Span,
+    overlap: ?Span,
+    after_gap: usize,
+    observed: bool,
+    data: @import("chart_create_data.zig").Data,
 };
 
 fn child(tree: *const Tree, node: usize, name: []const u8) !usize {
@@ -36,16 +41,16 @@ fn leaf(tree: *const Tree, node: usize, comptime tag: []const u8) !Span {
     return .{ .start = offset + prefix.len, .end = tree.elements[node].end - "\"/>".len };
 }
 
-fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
+pub fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
     const plot = for (tree.elements, 0..) |_, node| {
         const candidate = @import("chart_plot_kind.zig").selected(tree, node) orelse continue;
         if (candidate != .barChart and candidate != .bar3DChart) return unsupported;
         break node;
     } else return unsupported;
-    const profile = if (std.mem.startsWith(u8, tree.source, observed_prefix)) blk: {
-        try observedProof(a, tree, plot);
-        break :blk null;
-    } else blk: {
+    const grouping_span = try leaf(tree, try child(tree, plot, "grouping"), "grouping");
+    const grouping = std.meta.stringToEnum(Grouping, tree.source[grouping_span.start..grouping_span.end]) orelse return unsupported;
+    const observed = std.mem.startsWith(u8, tree.source, observed_prefix);
+    const current = if (observed) try observedProof(a, tree, plot, grouping) else blk: {
         var plot_child = tree.elements[plot].first_child;
         while (plot_child) |row| : (plot_child = tree.elements[row].next_sibling) {
             if (!tree.elements[row].is(uri, "ser")) continue;
@@ -54,14 +59,8 @@ fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
                 if (tree.elements[i].is(uri, "spPr")) return unsupported;
             }
         }
-        break :blk (try structure.readCurrent(a, tree.source)).profile;
+        break :blk try structure.readCurrent(a, tree.source);
     };
-    const grouping: Grouping = if (profile) |p| switch (p.grouping orelse return unsupported) {
-        .clustered => .clustered,
-        .stacked => .stacked,
-        .percentStacked => .percentStacked,
-        .standard => return unsupported,
-    } else .clustered;
     const plot_kind: Kind = if (tree.elements[plot].is(uri, "bar3DChart")) .bar3DChart else .barChart;
     const direction_span = try leaf(tree, try child(tree, plot, "barDir"), "barDir");
     const direction = std.meta.stringToEnum(Direction, tree.source[direction_span.start..direction_span.end]) orelse return unsupported;
@@ -71,11 +70,20 @@ fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
     const area = tree.elements[plot].parent orelse return unsupported;
     const category = try leaf(tree, try child(tree, try child(tree, area, "catAx"), "axPos"), "axPos");
     const value = try leaf(tree, try child(tree, try child(tree, area, "valAx"), "axPos"), "axPos");
+    const overlap = if (plot_kind == .barChart and (!observed or grouping != .clustered))
+        try leaf(tree, try child(tree, plot, "overlap"), "overlap")
+    else
+        null;
     return .{
         .observation = .{ .direction = direction, .grouping = grouping, .plot_kind = plot_kind },
         .direction = direction_span,
         .category = category,
         .value = value,
+        .grouping = grouping_span,
+        .overlap = overlap,
+        .after_gap = tree.elements[try child(tree, plot, "gapWidth")].end,
+        .observed = observed,
+        .data = current.data,
     };
 }
 
@@ -116,7 +124,7 @@ const title_suffix = "</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></
 const fill_prefix = "<c:spPr><a:solidFill><a:srgbClr val=\"";
 const fill_suffix = "\"/></a:solidFill></c:spPr>";
 
-fn observedProof(a: std.mem.Allocator, tree: *const Tree, plot: usize) !void {
+fn observedProof(a: std.mem.Allocator, tree: *const Tree, plot: usize, grouping: Grouping) !structure.Current {
     const edits_module = @import("xml_source_writer.zig");
     const limits = @import("chart_create_data.zig");
     if (!tree.elements[plot].is(uri, "barChart")) return unsupported;
@@ -162,7 +170,8 @@ fn observedProof(a: std.mem.Allocator, tree: *const Tree, plot: usize) !void {
     }
     const gap = try child(tree, plot, "gapWidth");
     const after_gap = tree.elements[gap].end;
-    try edits.append(a, .{ .start = after_gap, .end = after_gap, .text = "", .serialized_xml = "<c:overlap val=\"0\"/>" });
+    if (grouping == .clustered)
+        try edits.append(a, .{ .start = after_gap, .end = after_gap, .text = "", .serialized_xml = "<c:overlap val=\"0\"/>" });
     for ([_][]const u8{ "catAx", "valAx" }) |axis_name| {
         const axis = try child(tree, area, axis_name);
         const deletion = try child(tree, axis, "delete");
@@ -180,6 +189,7 @@ fn observedProof(a: std.mem.Allocator, tree: *const Tree, plot: usize) !void {
     defer a.free(proof);
     const current = try structure.readCurrent(a, proof);
     if (current.profile != null) return unsupported;
+    return current;
 }
 
 test "HWPX bar direction exactly transposes typed and legacy authoring shells" {
@@ -212,7 +222,7 @@ test "HWPX bar direction exactly transposes typed and legacy authoring shells" {
         try t.expectError(unsupported, observe(a, &tree));
     }
     const legacy_col = try create.create(a, data);
-    const legacy_bar = try create.legacyBar(a, data, .bar);
+    const legacy_bar = try create.legacyBar(a, data, .bar, .clustered);
     const old = try parse(a, legacy_col, 0, .{});
     const next = try parse(a, legacy_bar, 0, .{});
     try t.expectEqualStrings(legacy_bar, try write(a, &old, .{ .expected = .col, .value = .bar }, limit));

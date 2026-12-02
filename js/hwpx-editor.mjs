@@ -9,6 +9,7 @@ import { createHwpxHyperlinkApi } from './hwpx-hyperlink-api.mjs';
 import { createCreatedCellInsetsApi } from './created-cell-insets-api.mjs';
 import { createHwpxChartSeriesRenameApi } from './hwpx-chart-series-rename.mjs';
 import { createHwpxChartTitleEditApi } from './hwpx-chart-title-edit.mjs';
+import { createHwpxChartBarGroupingApi } from './hwpx-chart-bar-grouping.mjs';
 import { createHwpxChartBarDirectionApi } from './hwpx-chart-bar-direction.mjs';
 import { createHwpxChartKindApi } from './hwpx-chart-kind.mjs';
 import { createHwpxChartRightAxisBoundsApi } from './hwpx-chart-right-axis-bounds.mjs';
@@ -267,6 +268,7 @@ export async function createHwpxEditor(source) {
     ...createCreatedTableDefaultInsetsApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createOriginalCellVerticalAlignmentApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createPictureCropEditApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
+    ...createHwpxChartBarGroupingApi({ wasm, memory, check: ready }),
     ...createHwpxChartBarDirectionApi({ wasm, memory, check: ready }),
     ...createHwpxChartKindApi({ wasm, memory, check: ready }),
     ...createHwpxChartRightAxisBoundsApi({ wasm, memory, check: ready }),

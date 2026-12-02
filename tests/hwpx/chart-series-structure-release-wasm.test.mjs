@@ -1053,3 +1053,52 @@ for (const [plotKind, grouping, expected, value, filename] of [
     },
   );
 }
+
+for (const [plotKind, direction, expected, value, filename] of [
+  ['barChart', 'bar', 'percentStacked', 'clustered'],
+  ['bar3DChart', 'col', 'stacked', 'percentStacked'],
+  ['barChart', 'col', 'clustered', 'stacked', 'chart-data-edit.hwpx'],
+]) {
+  test(
+    `ReleaseSmall HWPX bar grouping changes ${plotKind} from ${expected} to ${value}`,
+    { skip: !enabled },
+    async () => {
+      const editor = await createHwpxEditor(await module());
+      const source = filename
+        ? Uint8Array.from(await readFile(join(fixtures, filename)))
+        : await fixture(plotKind);
+      try {
+        editor.open(source);
+        editor.enableHistoryDefault();
+        assert.equal(editor.chartBarGroupingVersion(), 1);
+        const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+        const points = editor.chartPoints(target.section, target.wrapper).values.points;
+        const before = editor.captureChartBarGrouping(target);
+        assert.equal(before.direction, direction);
+        assert.equal(before.grouping, expected);
+        assert.equal(before.plotKind, plotKind);
+        const result = editor.applyChartBarGrouping(before.leaseKey, { expected, value });
+        assert.equal(result.nativeCode, 1, result.error);
+        const saved = editor.save();
+        assert.notDeepEqual(saved, source);
+        assert.equal(editor.undo(), true);
+        assert.deepEqual(editor.save(), source);
+        assert.equal(editor.redo(), true);
+        assert.deepEqual(editor.save(), saved);
+        editor.open(saved);
+        editor.enableHistoryDefault();
+        const wrapper = editor.chartNodes(0)[0];
+        const current = editor.captureChartBarGrouping({ section: 0, wrapper });
+        assert.equal(current.direction, direction);
+        assert.equal(current.grouping, value);
+        assert.equal(current.plotKind, plotKind);
+        assert.deepEqual(editor.chartPoints(0, wrapper).values.points, points);
+        const noop = editor.applyChartBarGrouping(current.leaseKey, { expected: value, value });
+        assert.equal(noop.nativeCode, 2, noop.error);
+        assert.deepEqual(editor.save(), saved);
+      } finally {
+        editor.close();
+      }
+    },
+  );
+}

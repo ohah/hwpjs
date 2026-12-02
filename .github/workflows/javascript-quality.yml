@@ -189,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-activation-target.test.mjs tests/canvas/drawing-observation.test.mjs tests/canvas/drawing-observation-body-completeness.test.mjs packages/vanilla/tests/object-activation.test.mjs apps/demo/tests/object-activation-relay.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/drawing-properties.test.mjs apps/demo/tests/drawing-properties-view.test.mjs apps/demo/tests/chart-properties.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-activation.tap"
-          object_expected_tests=113
+          object_expected_tests=114
           grep -Eq "^# tests ${object_expected_tests}$" "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-activation.tap"
@@ -239,8 +239,8 @@ jobs:
           set -euo pipefail
           node node_modules/typescript/bin/tsc --noEmit -p tools/tests/tsconfig.hwp5-chart-data.json
           node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/own-chart-create/literal-edit-api.test.mjs tests/own-chart-create/preview-payload.test.mjs apps/demo/tests/hwp5-chart-data.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/chart-data-port.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs packages/core/tests/state/native-read-source-lifecycle.test.ts 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# tests 186$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# pass 186$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# tests 187$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# pass 187$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
       - name: HWPX combination chart data edit and persistence
@@ -361,10 +361,10 @@ jobs:
           export HWPJS_TEST_RIGHT_SHA256="$(sha256sum "$HWPJS_TEST_RIGHT" | cut -d' ' -f1)"
           node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
           HWPJS_SERIES_WASM="$HWPJS_TEST_WASM" HWPJS_SERIES_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_SERIES_FIXTURES="$PWD/apps/docs/docs/public/editor/fixtures" \
-            node --experimental-transform-types --test --test-name-pattern='ReleaseSmall (SDK|Core UI port|HWPX area|HWPX XY|HWPX categorical|HWPX category|HWPX individual XY points|HWPX right-axis bounds|HWPX chart kind|HWPX bar direction)' --test-reporter=tap tests/hwpx/chart-series-structure-release-wasm.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwpx-single-series.tap"
-          grep -Eq '^# tests 31$' "$RUNNER_TEMP/hwpx-single-series.tap"
+            node --experimental-transform-types --test --test-name-pattern='ReleaseSmall (SDK|Core UI port|HWPX area|HWPX XY|HWPX categorical|HWPX category|HWPX individual XY points|HWPX right-axis bounds|HWPX chart kind|HWPX bar direction|HWPX bar grouping)' --test-reporter=tap tests/hwpx/chart-series-structure-release-wasm.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwpx-single-series.tap"
+          grep -Eq '^# tests 34$' "$RUNNER_TEMP/hwpx-single-series.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpx-single-series.tap"
-          node --test tests/hwpx/chart-series-structure-wire.test.mjs tests/hwpx/chart-category-structure-wire.test.mjs tests/hwpx/chart-xy-point-wire.test.mjs tests/hwpx/chart-right-axis-bounds-wire.test.mjs tests/hwpx/chart-kind-wire.test.mjs tests/hwpx/chart-bar-direction-wire.test.mjs
+          node --test tests/hwpx/chart-series-structure-wire.test.mjs tests/hwpx/chart-category-structure-wire.test.mjs tests/hwpx/chart-xy-point-wire.test.mjs tests/hwpx/chart-right-axis-bounds-wire.test.mjs tests/hwpx/chart-kind-wire.test.mjs tests/hwpx/chart-bar-direction-wire.test.mjs tests/hwpx/chart-bar-grouping-wire.test.mjs
           node --experimental-transform-types --test tools/tests/hwpx-chart-category-structure-sdk.test.mjs
           HWPJS_RENAME_WASM="$HWPJS_TEST_WASM" HWPJS_RENAME_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_RENAME_COMBO="$HWPJS_TEST_RIGHT" \
             node --experimental-transform-types --test tests/hwpx/chart-series-rename-wasm.test.mjs

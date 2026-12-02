@@ -38,10 +38,15 @@ import {
 
 import type {
   BarDirection,
+  BarGrouping,
   ChartChoiceChange,
   ChartKindChange,
   ConvertibleKind,
 } from './chart-kind-change-view.ts';
+import type {
+  HwpxChartBarGroupingUiCapture,
+  HwpxChartBarGroupingUiPort,
+} from './hwpx-chart-bar-grouping-ui-port.ts';
 import type {
   HwpxChartBarDirectionUiCapture,
   HwpxChartBarDirectionUiPort,
@@ -84,6 +89,7 @@ export interface ChartDataView {
   invalidate(): void;
   showRenameChoices?(discovery: RenameDiscovery | null): void;
   showRenameCapture?(capture: RenameCapture | null): void;
+  showBarGrouping?(grouping: BarGrouping | null): void;
   showBarDirection?(direction: BarDirection | null): void;
   showChartKind?(kind: ConvertibleKind | null): void;
   showRightAxisBounds?(bounds: RightAxisBoundsViewValue | null): void;
@@ -107,6 +113,7 @@ export type ChartDataViewFactory = (
       bounds?: RightAxisBoundsViewValue,
       kind?: ChartKindChange,
       direction?: ChartChoiceChange<BarDirection>,
+      grouping?: ChartChoiceChange<BarGrouping>,
     ): void;
     onCategoryOpen?(): void;
     onPointOpen?(): void;
@@ -130,6 +137,7 @@ export function createChartDataController(options: {
   rightAxisPort?: HwpxChartRightAxisUiPort;
   kindPort?: HwpxChartKindUiPort;
   directionPort?: HwpxChartBarDirectionUiPort;
+  groupingPort?: HwpxChartBarGroupingUiPort;
   renamePort?: HwpxChartSeriesRenamePort;
   createView: ChartDataViewFactory;
   onStatus(text: string): void;
@@ -150,6 +158,7 @@ export function createChartDataController(options: {
     rightAxis: HwpxChartRightAxisUiCapture | null;
     kind: HwpxChartKindUiCapture | null;
     direction: HwpxChartBarDirectionUiCapture | null;
+    grouping: HwpxChartBarGroupingUiCapture | null;
     draft: ChartSeriesEditDraft | null;
     discovery: HwpxChartSeriesPlotDiscovery | null;
     plot: ChartSeriesPlotOffer | null;
@@ -596,6 +605,47 @@ export function createChartDataController(options: {
     current.direction = owner;
     current.view.showBarDirection?.(owner.direction);
   }
+  const groupingPort = options.groupingPort;
+  let groupingWork = Promise.resolve();
+  async function releaseGrouping(owner: HwpxChartBarGroupingUiCapture) {
+    try {
+      await groupingPort?.release(owner);
+    } catch {
+      // The dialog has already cleared this owner.
+    }
+  }
+  function clearGrouping(current: Session) {
+    const owner = current.grouping;
+    current.grouping = null;
+    if (owner) groupingWork = groupingWork.then(() => releaseGrouping(owner));
+    current.view.showBarGrouping?.(null);
+  }
+  async function captureGrouping(current: Session, chart: ChartCapture) {
+    if (!groupingPort) return;
+    const live = () =>
+      !disposed && session === current && current.capture === chart && options.port.current(chart);
+    await groupingWork;
+    if (!live() || !groupingPort.available()) return;
+    let owner: HwpxChartBarGroupingUiCapture;
+    try {
+      owner = await groupingPort.capture(chart.target);
+    } catch {
+      // Readable charts can lack a supported bar grouping.
+      return;
+    }
+    if (
+      !live() ||
+      !groupingPort.current(owner) ||
+      owner.schemaVersion !== 1 ||
+      owner.target.section !== chart.target.section ||
+      owner.target.wrapper !== chart.target.wrapper
+    ) {
+      await releaseGrouping(owner);
+      return;
+    }
+    current.grouping = owner;
+    current.view.showBarGrouping?.(owner.grouping);
+  }
   function invalidate(current: Session) {
     clearRename(current);
     clearSeries(current);
@@ -603,6 +653,7 @@ export function createChartDataController(options: {
     clearRightAxis(current);
     clearKind(current);
     clearDirection(current);
+    clearGrouping(current);
     current.capture = null;
     current.view.setCategoryAvailable?.(false);
     current.view.invalidate();
@@ -635,6 +686,7 @@ export function createChartDataController(options: {
       clearRightAxis(old);
       clearKind(old);
       clearDirection(old);
+      clearGrouping(old);
     }
     old?.view.destroy();
     const latest = options.port.getState();
@@ -659,6 +711,7 @@ export function createChartDataController(options: {
     clearRightAxis(current);
     clearKind(current);
     clearDirection(current);
+    clearGrouping(current);
     current.capture = null;
     current.view.showCapture(null);
     current.view.setCategoryAvailable?.(false);
@@ -690,6 +743,14 @@ export function createChartDataController(options: {
       }
       if (directionPort) {
         await captureDirection(current, capture);
+        if (disposed || current !== session || ticket !== epoch) return;
+        if (!options.port.current(capture)) {
+          invalidate(current);
+          return;
+        }
+      }
+      if (groupingPort) {
+        await captureGrouping(current, capture);
         if (disposed || current !== session || ticket !== epoch) return;
         if (!options.port.current(capture)) {
           invalidate(current);
@@ -919,6 +980,7 @@ export function createChartDataController(options: {
     bounds?: RightAxisBoundsViewValue,
     kind?: ChartKindChange,
     direction?: ChartChoiceChange<BarDirection>,
+    grouping?: ChartChoiceChange<BarGrouping>,
   ) {
     const current = session;
     if (!current?.capture || disposed || pending || current.composing || blocked()) return;
@@ -931,10 +993,31 @@ export function createChartDataController(options: {
       rightAxis,
       kind: kindOwner,
       direction: directionOwner,
+      grouping: groupingOwner,
     } = current;
     const changedPoints = () =>
       values.length !== capture.points.length ||
       values.some((value, i) => value !== capture.points[i].value);
+    if (grouping) {
+      if (draft || category || point || rename || bounds || kind || direction || changedPoints()) {
+        current.view.setStatus('막대 그룹 방식은 다른 차트 변경과 따로 적용하세요.');
+        return;
+      }
+      if (
+        !groupingOwner ||
+        !groupingPort?.current(groupingOwner) ||
+        !options.port.current(capture)
+      ) {
+        clearGrouping(current);
+        return;
+      }
+      if (
+        grouping.expected !== groupingOwner.grouping ||
+        grouping.value === grouping.expected ||
+        !['clustered', 'stacked', 'percentStacked'].includes(grouping.value)
+      )
+        return;
+    }
     if (direction) {
       if (draft || category || point || rename || bounds || kind || changedPoints()) {
         current.view.setStatus('막대 방향은 다른 차트 변경과 따로 적용하세요.');
@@ -1108,7 +1191,10 @@ export function createChartDataController(options: {
     try {
       if (disposed || current !== session) return;
       let result;
-      if (direction && directionOwner && directionPort) {
+      if (grouping && groupingOwner && groupingPort) {
+        if (!options.port.current(capture) || !groupingPort.current(groupingOwner)) return;
+        result = await groupingPort.apply(groupingOwner, grouping);
+      } else if (direction && directionOwner && directionPort) {
         if (!options.port.current(capture) || !directionPort.current(directionOwner)) return;
         result = await directionPort.apply(directionOwner, direction);
       } else if (kind && kindOwner && kindPort) {
@@ -1146,7 +1232,14 @@ export function createChartDataController(options: {
         result = await options.port.apply(capture, values);
       }
       if (
-        (draft || rename || categoryChange || pointChange || boundsValue || kind || direction) &&
+        (draft ||
+          rename ||
+          categoryChange ||
+          pointChange ||
+          boundsValue ||
+          kind ||
+          direction ||
+          grouping) &&
         !['rejected-unapplied', 'known-no-op', 'committed-with-snapshot'].includes(result.status)
       )
         rememberUncertainSeries(capture.state);
@@ -1183,6 +1276,10 @@ export function createChartDataController(options: {
           clearDirection(current);
           await captureDirection(current, capture);
         }
+        if (grouping && !disposed && session === current && options.port.current(capture)) {
+          clearGrouping(current);
+          await captureGrouping(current, capture);
+        }
         if (!disposed && current === session && current.capture)
           current.view.setStatus(result.error ?? '변경을 적용하지 못했습니다.');
       } else {
@@ -1192,27 +1289,38 @@ export function createChartDataController(options: {
             result.status === 'known-no-op'
               ? '차트 값이 같습니다. 변경하지 않았습니다.'
               : result.status === 'committed-with-snapshot'
-                ? direction
-                  ? '막대 방향을 변경했습니다.'
-                  : kind
-                    ? '차트 종류를 변경했습니다.'
-                    : boundsValue
-                      ? '오른쪽 값 축 범위를 변경했습니다.'
-                      : pointChange
-                        ? '차트 점을 변경했습니다.'
-                        : categoryChange
-                          ? '차트 범주를 변경했습니다.'
-                          : draft
-                            ? '차트 계열을 변경했습니다.'
-                            : rename
-                              ? '차트 계열 이름을 변경했습니다.'
-                              : '기존 차트 데이터를 수정했습니다.'
+                ? grouping
+                  ? '막대 그룹 방식을 변경했습니다.'
+                  : direction
+                    ? '막대 방향을 변경했습니다.'
+                    : kind
+                      ? '차트 종류를 변경했습니다.'
+                      : boundsValue
+                        ? '오른쪽 값 축 범위를 변경했습니다.'
+                        : pointChange
+                          ? '차트 점을 변경했습니다.'
+                          : categoryChange
+                            ? '차트 범주를 변경했습니다.'
+                            : draft
+                              ? '차트 계열을 변경했습니다.'
+                              : rename
+                                ? '차트 계열 이름을 변경했습니다.'
+                                : '기존 차트 데이터를 수정했습니다.'
                 : '차트 편집이 반영됐을 수 있습니다. 문서와 표시를 확인하세요. 다시 적용하지 마세요.',
           ),
         );
       }
     } catch (error) {
-      if (draft || rename || categoryChange || pointChange || boundsValue || kind || direction)
+      if (
+        draft ||
+        rename ||
+        categoryChange ||
+        pointChange ||
+        boundsValue ||
+        kind ||
+        direction ||
+        grouping
+      )
         rememberUncertainSeries(capture.state);
       if (!disposed && current === session) {
         close();
@@ -1280,6 +1388,7 @@ export function createChartDataController(options: {
     if (current.rightAxis && !rightAxisPort?.current(current.rightAxis)) clearRightAxis(current);
     if (current.kind && !kindPort?.current(current.kind)) clearKind(current);
     if (current.direction && !directionPort?.current(current.direction)) clearDirection(current);
+    if (current.grouping && !groupingPort?.current(current.grouping)) clearGrouping(current);
     if (current.renameDiscovery && !renamePort?.discoveryCurrent(current.renameDiscovery))
       clearRename(current);
     else if (current.renameCapture && !renamePort?.current(current.renameCapture))
@@ -1339,8 +1448,9 @@ export function createChartDataController(options: {
           onSelect: (target) => {
             if (active()) void select(target);
           },
-          onApply: (values, rename, category, point, bounds, kind, direction) => {
-            if (active()) void apply(values, rename, category, point, bounds, kind, direction);
+          onApply: (values, rename, category, point, bounds, kind, direction, grouping) => {
+            if (active())
+              void apply(values, rename, category, point, bounds, kind, direction, grouping);
           },
           ...(pointPort
             ? {
@@ -1372,7 +1482,8 @@ export function createChartDataController(options: {
           pointPort ||
           rightAxisPort ||
           kindPort ||
-          directionPort
+          directionPort ||
+          groupingPort
             ? {
                 onComposition: (composing: boolean) => {
                   if (owner && active()) owner.composing = composing;
@@ -1413,6 +1524,7 @@ export function createChartDataController(options: {
           rightAxis: null,
           kind: null,
           direction: null,
+          grouping: null,
           draft: null,
           discovery: null,
           plot: null,

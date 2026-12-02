@@ -15,18 +15,20 @@ pub fn create(a: std.mem.Allocator, data: model.Data) ![]u8 {
         try model.validate(data);
         return @import("chart_create_combination.zig").create(a, data, combo);
     }
-    return legacyBar(a, data, .col);
+    return legacyBar(a, data, .col, .clustered);
 }
 
 /// Canonical legacy envelope for source proof after an explicit orientation edit.
-pub fn legacyBar(a: std.mem.Allocator, data: model.Data, direction: @import("chart_create_profile.zig").Direction) ![]u8 {
+pub fn legacyBar(a: std.mem.Allocator, data: model.Data, direction: @import("chart_create_profile.zig").Direction, grouping: @import("chart_create_profile.zig").Grouping) ![]u8 {
     try model.validate(data);
     if (data.combo != null) return error.InvalidChartCombination;
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     try add(a, &out, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val=\"");
     try add(a, &out, @tagName(direction));
-    try add(a, &out, "\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>");
+    try add(a, &out, "\"/><c:grouping val=\"");
+    try add(a, &out, @tagName(grouping));
+    try add(a, &out, "\"/><c:varyColors val=\"0\"/>");
     for (data.series, 0..) |series, ordinal| {
         try add(a, &out, "<c:ser><c:idx val=\"");
         try number(a, &out, ordinal);
@@ -45,7 +47,9 @@ pub fn legacyBar(a: std.mem.Allocator, data: model.Data, direction: @import("cha
         try add(a, &out, "</c:numLit></c:val></c:ser>");
     }
     // Axis IDs are chart-part-local and reciprocal; unrelated to HWPX object IDs.
-    try add(a, &out, "<c:gapWidth val=\"150\"/><c:overlap val=\"0\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>" ++
+    try add(a, &out, "<c:gapWidth val=\"150\"/><c:overlap val=\"");
+    try add(a, &out, if (grouping == .stacked or grouping == .percentStacked) "100" else "0");
+    try add(a, &out, "\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>" ++
         "<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:axPos val=\"");
     try add(a, &out, if (direction == .col) "b" else "l");
     try add(a, &out, "\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"2\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/></c:catAx>" ++

@@ -1336,6 +1336,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-chart-right-axis-bounds-apply',
             'hwpx-chart-kind-apply',
             'hwpx-chart-bar-direction-apply',
+            'hwpx-chart-bar-grouping-apply',
             'hwpx-chart-series-structure-apply',
             'hwp5-chart-category-apply',
             'hwp5-chart-point-apply',

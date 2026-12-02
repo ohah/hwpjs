@@ -256,6 +256,10 @@ pub const History = struct {
         try self.admitChartSeriesCapture(session);
         return @import("chart_series_structure_history.zig").captureCategories(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
     }
+    pub fn captureChartGrouping(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
+        try self.admitChartSeriesCapture(session);
+        return @import("chart_series_structure_history.zig").captureGrouping(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
+    }
     pub fn captureChartDirection(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
         try self.admitChartSeriesCapture(session);
         return @import("chart_series_structure_history.zig").captureDirection(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
@@ -324,6 +328,18 @@ pub const History = struct {
             if (self.chart_series_structure_scope == 0 or request.binding.scope != self.chart_series_structure_scope or
                 request.binding.revision != self.stack.current.revision or request.binding.mutation_serial != s.mutation_serial)
                 return error.StaleChartSeriesStructure;
+            if (request.grouping_change) |change| {
+                if (!request.isGrouping()) return error.InvalidChartSeriesStructureCommand;
+                if (change.expected == change.value) {
+                    const section = std.math.cast(u32, request.binding.section) orelse return error.SourceBindingMismatch;
+                    const wrapper = std.math.cast(u32, request.binding.live_wrapper) orelse return error.SourceBindingMismatch;
+                    var fresh = try self.captureChartGrouping(s, s.allocator, section, wrapper);
+                    defer fresh.deinit();
+                    if (!std.meta.eql(fresh.binding, request.binding) or fresh.direction_observation.?.grouping != change.expected)
+                        return error.StaleChartBarGrouping;
+                    return false;
+                }
+            }
             if (request.direction_change) |change| {
                 if (!request.isDirection()) return error.InvalidChartSeriesStructureCommand;
                 if (change.expected == change.value) {
@@ -350,7 +366,7 @@ pub const History = struct {
             }
             if (request.right_axis_change) |change| {
                 const axis = @import("chart_right_axis_bounds.zig");
-                if (!request.binding.right_axis_mode or request.binding.direction_mode or request.direction_change != null or request.change != null or request.category_change != null or request.xy_point_change != null or
+                if (!request.binding.right_axis_mode or request.binding.grouping_mode or request.grouping_change != null or request.binding.direction_mode or request.direction_change != null or request.change != null or request.category_change != null or request.xy_point_change != null or
                     request.binding.category_mode or request.binding.plot_node != null or request.binding.point_series_idx != null or request.binding.xy_kind != null)
                     return error.InvalidChartSeriesStructureCommand;
                 if (axis.same(change.expected, change.value)) {

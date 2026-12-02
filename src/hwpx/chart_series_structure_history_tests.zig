@@ -617,3 +617,50 @@ test "HWPX bar direction observed profile managed redo survives verified no-op" 
     defer captured.deinit();
     try t.expectEqualDeep(direction.Observation{ .direction = .bar, .grouping = .clustered, .plot_kind = .barChart }, captured.direction_observation.?);
 }
+
+test "HWPX bar grouping observed overlap roundtrips through one managed history per edit" {
+    const t = std.testing;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/chart-data-edit.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    const node: u32 = @intCast(try wrapper(&session));
+    var first = try history.captureChartGrouping(&session, a, 0, node);
+    defer first.deinit();
+    try t.expectEqual(.clustered, first.direction_observation.?.grouping);
+    var request: Request = .{ .binding = first.binding, .grouping_change = .{ .expected = .clustered, .value = .stacked } };
+    try t.expect(try history.apply(&session, structureCommand(&request)));
+    const stacked = try session.save();
+    defer a.free(stacked);
+    try t.expect(try history.undo(&session));
+    try expectSave(&session, input);
+    var fresh = try history.captureChartGrouping(&session, a, 0, node);
+    defer fresh.deinit();
+    request = .{ .binding = fresh.binding, .grouping_change = .{ .expected = .clustered, .value = .clustered } };
+    try t.expect(!try history.apply(&session, structureCommand(&request)));
+    try t.expect(try history.redo(&session));
+    try expectSave(&session, stacked);
+    var reopened = try editor.open(a, stacked, .{});
+    defer reopened.deinit();
+    reopened.history_delta_managed = true;
+    var fresh_history = try histories.History.initV2(&reopened, .{});
+    defer fresh_history.deinit();
+    var after = try fresh_history.captureChartGrouping(&reopened, a, 0, node);
+    defer after.deinit();
+    try t.expectEqual(.stacked, after.direction_observation.?.grouping);
+    var dir = try fresh_history.captureChartDirection(&reopened, a, 0, node);
+    defer dir.deinit();
+    try t.expectEqual(.stacked, dir.direction_observation.?.grouping);
+    request = .{ .binding = after.binding, .grouping_change = .{ .expected = .stacked, .value = .clustered } };
+    try t.expect(try fresh_history.apply(&reopened, structureCommand(&request)));
+    var reverse_pair = try @import("chart_source_context.zig").load(a, &reopened, 0, node);
+    defer reverse_pair.deinit(a);
+    var original = try editor.open(a, input, .{});
+    defer original.deinit();
+    var original_chart = try @import("chart_source_context.zig").load(a, &original, 0, node);
+    defer original_chart.deinit(a);
+    try t.expectEqualStrings(original_chart.tree.source, reverse_pair.tree.source);
+}

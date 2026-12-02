@@ -2,6 +2,7 @@
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const transaction = @import("chart_series_structure_package.zig");
+const bar_grouping = @import("chart_bar_grouping_edit.zig");
 const bar_direction = @import("chart_bar_direction_edit.zig");
 const chart_kind = @import("chart_kind_edit.zig");
 const right_axis = @import("chart_right_axis_bounds.zig");
@@ -24,6 +25,7 @@ pub const Binding = struct {
     package_sha256: [32]u8,
     pair_sha256: [32]u8,
     chart_sha256: [32]u8,
+    grouping_mode: bool = false,
     direction_mode: bool = false,
     kind_mode: bool = false,
     right_axis_mode: bool = false,
@@ -40,17 +42,24 @@ pub const Request = struct {
     right_axis_change: ?right_axis.Change = null,
     kind_change: ?chart_kind.Change = null,
     direction_change: ?bar_direction.Change = null,
+    grouping_change: ?bar_grouping.Change = null,
+
+    pub fn isGrouping(self: Request) bool {
+        const b = self.binding;
+        return b.grouping_mode and !b.direction_mode and !b.kind_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+            self.grouping_change != null and self.direction_change == null and self.kind_change == null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null;
+    }
 
     pub fn isDirection(self: Request) bool {
         const b = self.binding;
-        return b.direction_mode and !b.kind_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
-            self.direction_change != null and self.kind_change == null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null;
+        return b.direction_mode and !b.grouping_mode and !b.kind_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+            self.direction_change != null and self.kind_change == null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null and self.grouping_change == null;
     }
 
     pub fn isKind(self: Request) bool {
         const b = self.binding;
-        return b.kind_mode and !b.direction_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
-            self.kind_change != null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null and self.direction_change == null;
+        return b.kind_mode and !b.grouping_mode and !b.direction_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+            self.kind_change != null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null and self.direction_change == null and self.grouping_change == null;
     }
 };
 pub const Series = struct { index: u32, name: []const u8, point_count: usize };
@@ -223,6 +232,44 @@ fn prepareKind(a: std.mem.Allocator, live: *editor.Session, before: []const u8, 
     return openWithBoundXml(a, live, before, &bound.saved, xml, .created);
 }
 
+pub fn captureGrouping(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: u32, wrapper: u32) !Capture {
+    var bound = try bindGuarded(a, session, section, wrapper, error.ProtectedChartBarGroupingOwner, .authored_title);
+    defer bound.deinit(a, session);
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const observed = try bar_grouping.observe(scratch.allocator(), &bound.current);
+    return .{
+        .arena = std.heap.ArenaAllocator.init(a),
+        .binding = .{
+            .scope = scope,
+            .revision = revision,
+            .mutation_serial = session.mutation_serial,
+            .section = section,
+            .live_wrapper = wrapper,
+            .saved_wrapper = bound.saved.pair.wrapper_node,
+            .package_sha256 = hash(bound.bytes),
+            .pair_sha256 = pairHash(&bound.saved.pair),
+            .chart_sha256 = hash(bound.saved.xml),
+            .grouping_mode = true,
+        },
+        .profile = null,
+        .categories = &.{},
+        .series = &.{},
+        .direction_observation = observed,
+    };
+}
+
+fn prepareGrouping(a: std.mem.Allocator, live: *editor.Session, before: []const u8, binding: Binding, change: bar_grouping.Change) !editor.Session {
+    const section = std.math.cast(u32, binding.section) orelse return error.SourceBindingMismatch;
+    const wrapper = std.math.cast(u32, binding.live_wrapper) orelse return error.SourceBindingMismatch;
+    var bound = try bindGuarded(a, live, section, wrapper, error.ProtectedChartBarGroupingOwner, .authored_title);
+    defer bound.deinit(a, live);
+    try verifyGuardedBinding(before, &bound, binding);
+    const xml = try bar_grouping.write(a, &bound.current, change, live.options.max_xml_bytes);
+    defer a.free(xml);
+    return openWithBoundXml(a, live, before, &bound.saved, xml, .authored_title);
+}
+
 pub fn captureDirection(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: u32, wrapper: u32) !Capture {
     var bound = try bindGuarded(a, session, section, wrapper, error.ProtectedChartBarDirectionOwner, .authored_title);
     defer bound.deinit(a, session);
@@ -379,6 +426,11 @@ fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
 pub fn prepare(a: std.mem.Allocator, live: *editor.Session, before: []const u8, request: Request) !editor.Session {
     const binding = request.binding;
     if (!std.mem.eql(u8, &hash(before), &binding.package_sha256)) return error.SourceBindingMismatch;
+    if (binding.grouping_mode) {
+        if (!request.isGrouping()) return error.InvalidChartSeriesStructureCommand;
+        return prepareGrouping(a, live, before, binding, request.grouping_change.?);
+    }
+    if (request.grouping_change != null) return error.InvalidChartSeriesStructureCommand;
     if (binding.direction_mode) {
         if (!request.isDirection()) return error.InvalidChartSeriesStructureCommand;
         return prepareDirection(a, live, before, binding, request.direction_change.?);
