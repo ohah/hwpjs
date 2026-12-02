@@ -197,18 +197,51 @@ fn boundText(a: std.mem.Allocator, tree: *const Tree, node: usize) ![]const u8 {
     return raw.toUtf8(a, 128);
 }
 
-fn secondaryBounds(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) !chart.AxisBounds {
+fn secondaryBoundNodes(values: *const common.Values) !struct { min: usize, max: usize } {
     for (values.axes.items) |axis| {
         if (axis.kind != .valAx or axis.position == null or axis.position.?.value != .r) continue;
         const scaling = axis.scaling orelse return error.UnsupportedChartLiteralEditProfile;
-        const minimum = try boundText(a, tree, (scaling.minimum orelse return error.UnsupportedChartLiteralEditProfile).node);
-        errdefer a.free(minimum);
         return .{
-            .minimum = minimum,
-            .maximum = try boundText(a, tree, (scaling.maximum orelse return error.UnsupportedChartLiteralEditProfile).node),
+            .min = (scaling.minimum orelse return error.UnsupportedChartLiteralEditProfile).node,
+            .max = (scaling.maximum orelse return error.UnsupportedChartLiteralEditProfile).node,
         };
     }
     return error.UnsupportedChartLiteralEditProfile;
+}
+
+fn secondaryBounds(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) !chart.AxisBounds {
+    const nodes = try secondaryBoundNodes(values);
+    const minimum = try boundText(a, tree, nodes.min);
+    errdefer a.free(minimum);
+    return .{ .minimum = minimum, .maximum = try boundText(a, tree, nodes.max) };
+}
+
+fn axisValueSpan(tree: *const Tree, node: usize, comptime role: []const u8, expected: []const u8, value: []const u8) !@import("../../hwpx/xml_source_writer.zig").Change {
+    const prefix = "<c:" ++ role ++ " val=\"";
+    const suffix = "\"/>";
+    const raw = tree.sourceOf(node);
+    if (!std.mem.startsWith(u8, raw, prefix) or !std.mem.endsWith(u8, raw, suffix) or raw.len < prefix.len + suffix.len)
+        return error.SourceBindingMismatch;
+    if (!std.mem.eql(u8, raw[prefix.len .. raw.len - suffix.len], expected)) return error.SourceBindingMismatch;
+    const element = tree.elements[node];
+    return .{ .start = element.start_tag.start + prefix.len, .end = element.end - suffix.len, .text = value };
+}
+
+fn writeRightValueAxisBounds(
+    a: std.mem.Allocator,
+    tree: *const Tree,
+    values: *const common.Values,
+    placement: ?AxisPlacement.Placement,
+    edit: @import("literal_edit_request.zig").RightValueAxisBoundsEdit,
+    limit: usize,
+) ![]u8 {
+    if (placement != .distinct) return error.UnsupportedChartRightValueAxisBounds;
+    try @import("literal_edit_request.zig").validateAxisRange(edit.value);
+    const nodes = try secondaryBoundNodes(values);
+    const high = try axisValueSpan(tree, nodes.max, "max", edit.expected.max, edit.value.max);
+    const low = try axisValueSpan(tree, nodes.min, "min", edit.expected.min, edit.value.min);
+    // Exact authored XML places max before min. The writer checks span order.
+    return @import("../../hwpx/xml_source_writer.zig").write(a, tree.source, &.{ high, low }, limit);
 }
 
 /// The full canonical comparison in ownedData proves the title's direct
@@ -355,6 +388,7 @@ fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Va
     for (edits) |edit| {
         const series, const ci, const expected, const value, const role: Role = switch (edit) {
             .chart_title => return error.InvalidChartTitleBatch,
+            .right_value_axis_bounds => return error.InvalidChartRightValueAxisBoundsBatch,
             .series_name => return error.InvalidChartSeriesNameBatch,
             .category => |v| .{ @as(usize, 0), v.category, v.expected, v.value, .category },
             .value => |v| .{ @as(usize, v.series), v.category, v.expected, v.value, .value },
@@ -392,6 +426,7 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     const bound = @min(limit, chart.max_xml_bytes);
     const xml = if (edits.len == 1) switch (edits[0]) {
         .chart_title => |edit| try writeChartTitle(a, &tree, &values, edit, bound),
+        .right_value_axis_bounds => |edit| try writeRightValueAxisBounds(a, &tree, &values, lookup.combo_placement, edit, bound),
         .series_name => |edit| try writeSeriesName(a, &tree, &values.series_text, &lookup, edit, bound),
         else => try writePoints(a, &tree, &values, &lookup, edits, bound),
     } else try writePoints(a, &tree, &values, &lookup, edits, bound);

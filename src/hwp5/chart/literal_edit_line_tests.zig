@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 23), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 24), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -1062,4 +1062,96 @@ fn currentResourceDigest(s: *Session, ordinal: u16) ![32]u8 {
     const resource = try s.binaryResource(a, ordinal, 8 * 1024 * 1024);
     defer a.free(resource);
     return digest(resource);
+}
+
+test "H5 chart literal edit right axis bounds preserve raw chart and managed history" {
+    const xml_edit = @import("literal_edit_xml.zig");
+    const expected: types.RightValueAxisBounds = .{ .min = "900", .max = "1700" };
+    const replacement: types.RightValueAxisBounds = .{ .min = "8e2", .max = "1800.00" };
+    const change: types.Edit = .{ .right_value_axis_bounds = .{ .expected = expected, .value = replacement } };
+    for ([_][]const u8{ "shared", "dual" }) |mode| {
+        const path = try std.fmt.allocPrint(a, "tools/pages-demo/fixtures/hwp5-editable-{s}-axis-combo.hwp", .{mode});
+        defer a.free(path);
+        const raw = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8 * 1024 * 1024));
+        defer a.free(raw);
+        const s = try Session.open(a, raw);
+        defer s.close();
+        s.enableHistoryDelta();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        const before = try saved(s);
+        defer a.free(before);
+        var current = try lease(s);
+        defer current.deinit(a);
+        const edit_plan = plan(&current, &.{change});
+        const capture = try wire.lease(a, &current, 1, 0);
+        defer a.free(capture);
+        const parsed_capture = try std.json.parseFromSlice(struct { rightValueAxisBounds: ?types.RightValueAxisBounds }, a, capture, .{ .ignore_unknown_fields = true });
+        defer parsed_capture.deinit();
+        if (std.mem.eql(u8, mode, "shared")) {
+            try std.testing.expectEqual(@as(?types.RightValueAxisBounds, null), parsed_capture.value.rightValueAxisBounds);
+            try std.testing.expectError(error.UnsupportedChartRightValueAxisBounds, s.hwp5ChartLiteralEditPreview(a, edit_plan));
+            continue;
+        }
+        try std.testing.expectEqualDeep(expected, parsed_capture.value.rightValueAxisBounds.?);
+        var bad = change;
+        bad.right_value_axis_bounds.expected.min = "900.0";
+        try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{bad})));
+        for ([_]types.RightValueAxisBounds{
+            .{ .min = "1600", .max = "1400" },
+            .{ .min = "1001", .max = "1800" },
+            .{ .min = "800", .max = "1499" },
+            .{ .min = "-1e308", .max = "1e308" },
+        }) |bounds| {
+            bad = change;
+            bad.right_value_axis_bounds.value = bounds;
+            try std.testing.expectError(error.InvalidChartCombinationBounds, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{bad})));
+        }
+        try std.testing.expectError(error.InvalidChartRightValueAxisBoundsBatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{ change, change })));
+
+        const original = current.context.input.xml();
+        const titled = try @import("../../hwpx/chart_create_title.zig").insert(a, original, "  범위 😀 &  ");
+        defer a.free(titled);
+        var titled_edit = try xml_edit.prepare(a, titled, digest(titled), &.{change}, 8 * 1024 * 1024);
+        defer titled_edit.deinit(a);
+        try std.testing.expectEqualStrings("  범위 😀 &  ", (try xml_edit.authoredTitle(&titled_edit.values)).?);
+
+        const noop: types.Edit = .{ .right_value_axis_bounds = .{ .expected = expected, .value = expected } };
+        try std.testing.expect(!try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan(&current, &.{noop}) } }}));
+        const output = try s.hwp5ChartLiteralEditPreview(a, edit_plan);
+        defer a.free(output);
+        const reply = try std.json.parseFromSlice(struct { xml_sha256: [32]u8, changed: bool }, a, output, .{ .ignore_unknown_fields = true });
+        defer reply.deinit();
+        try std.testing.expect(reply.value.changed);
+        const input = current.context.input;
+        const raster = @import("create_rendered_resources.zig").Payload{
+            .source_xml_sha256 = reply.value.xml_sha256,
+            .pixel_width = input.width,
+            .pixel_height = input.height,
+            .bytes = input.file.entries[input.presentation_entry].content[40..],
+        };
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = edit_plan, .rendered = raster } }}));
+        try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, edit_plan));
+        const changed = try saved(s);
+        defer a.free(changed);
+        const reopened = try Session.open(a, changed);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        var fresh = try lease(reopened);
+        defer fresh.deinit(a);
+        const high = try replaceOnce(original, "<c:max val=\"1700\"/>", "<c:max val=\"1800.00\"/>");
+        defer a.free(high);
+        const exact = try replaceOnce(high, "<c:min val=\"900\"/>", "<c:min val=\"8e2\"/>");
+        defer a.free(exact);
+        try std.testing.expectEqualStrings(exact, fresh.context.input.xml());
+        try std.testing.expectEqual(current.target.resource_sha256, try currentResourceDigest(reopened, current.target.owner.ordinal));
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, changed, redone);
+    }
 }

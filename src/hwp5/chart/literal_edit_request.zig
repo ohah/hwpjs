@@ -9,7 +9,10 @@ pub const Axis = enum { x, y, size };
 pub const SeriesName = struct { series: u32, expected: []const u8, value: []const u8 };
 // Both fields are required on the wire. Null is an explicit absent title.
 pub const ChartTitle = struct { expected: ?[]const u8, value: ?[]const u8 };
+pub const RightValueAxisBounds = struct { min: []const u8, max: []const u8 };
+pub const RightValueAxisBoundsEdit = struct { expected: RightValueAxisBounds, value: RightValueAxisBounds };
 pub const Edit = union(enum) {
+    right_value_axis_bounds: RightValueAxisBoundsEdit,
     chart_title: ChartTitle,
     series_name: SeriesName,
     category: Leaf,
@@ -34,6 +37,12 @@ pub fn validate(plan: Plan) !void {
     }
     for (plan.edits) |edit| {
         const expected, const value, const numeric = switch (edit) {
+            .right_value_axis_bounds => |v| {
+                if (plan.edits.len != 1) return error.InvalidChartRightValueAxisBoundsBatch;
+                try validateAxisNumbers(v.expected);
+                try validateAxisRange(v.value);
+                continue;
+            },
             .chart_title => |v| blk: {
                 if (plan.edits.len != 1) return error.InvalidChartTitleBatch;
                 const title = @import("../../hwpx/chart_create_title.zig");
@@ -58,4 +67,18 @@ pub fn validate(plan: Plan) !void {
             remaining -= length;
         }
     }
+}
+
+fn validateAxisNumbers(bounds: RightValueAxisBounds) !void {
+    for ([2][]const u8{ bounds.min, bounds.max }) |text| {
+        if (text.len > 128) return error.LimitExceeded;
+        try @import("../../hwpx/chart_point_write.zig").validateNumeric(text);
+    }
+}
+
+pub fn validateAxisRange(bounds: RightValueAxisBounds) !void {
+    try validateAxisNumbers(bounds);
+    const low = try std.fmt.parseFloat(f64, bounds.min);
+    const high = try std.fmt.parseFloat(f64, bounds.max);
+    if (low >= high or !std.math.isFinite(high - low)) return error.InvalidChartCombinationBounds;
 }

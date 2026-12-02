@@ -1,4 +1,5 @@
 import { checkedHwpxChartCreateTitle } from './hwpx-inline-object-insert.mjs';
+import { checkedHwp5RightValueAxisBounds } from './hwp5-chart-right-value-axis.mjs';
 import { parseChartDecimal } from './chart-create-decimal.mjs';
 import { checkedHwp5PieLiteralEdits } from './hwp5-chart-pie-literal.mjs';
 import { HWP5_CHART_LITERAL_EDIT_ABI } from './abi-schema.mjs';
@@ -10,7 +11,9 @@ import {
   hwp5ChartSeriesRenameVersion,
   hwp5ChartTitleReplaceVersion,
   hwp5ChartTitlePresenceVersion,
+  hwp5ChartRightValueAxisBoundsVersion,
   HWP5_CHART_LITERAL_BAR_PROFILE,
+  HWP5_CHART_LITERAL_COMBO_PROFILE,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
   isHwp5CoordinateLiteralProfile,
   isHwp5CircularLiteralProfile,
@@ -97,6 +100,7 @@ const editIndices = {
   series_name: ['series'],
   coordinate: ['series', 'point'],
   chart_title: [],
+  right_value_axis_bounds: [],
 };
 export function captureHwp5LiteralEdits(input) {
   return captureLiteralEdits(input);
@@ -108,6 +112,7 @@ export function checkedHwp5LiteralEdits(
   seriesRenameAvailable = false,
   chartTitle,
   chartTitleCanChangePresence = false,
+  rightValueAxisBounds,
 ) {
   return captureLiteralEdits(input, {
     profile,
@@ -115,6 +120,7 @@ export function checkedHwp5LiteralEdits(
     seriesRenameAvailable,
     chartTitle,
     chartTitleCanChangePresence,
+    rightValueAxisBounds,
   });
 }
 function captureLiteralEdits(input, target) {
@@ -127,11 +133,12 @@ function captureLiteralEdits(input, target) {
     const coordinate = kind === 'coordinate';
     const rename = kind === 'series_name';
     const title = kind === 'chart_title';
+    const axisBounds = kind === 'right_value_axis_bounds';
     const { profile, literals } = target ?? {};
     if (
       Object.keys(e).length !== 1 ||
       !Object.hasOwn(editIndices, kind) ||
-      (title
+      (title || axisBounds
         ? !target || input.length !== 1
         : rename
           ? input.length !== 1 || (target && !target.seriesRenameAvailable)
@@ -145,6 +152,16 @@ function captureLiteralEdits(input, target) {
       'value',
       ...(coordinate ? ['axis'] : []),
     ]);
+    if (axisBounds) {
+      const before = target.rightValueAxisBounds;
+      if (!before || profile !== HWP5_CHART_LITERAL_COMBO_PROFILE)
+        throw Error('UnsupportedChartRightValueAxisBounds');
+      const expected = checkedHwp5RightValueAxisBounds(raw.expected);
+      const value = checkedHwp5RightValueAxisBounds(raw.value);
+      if (expected.min !== before.min || expected.max !== before.max)
+        throw Error('ChartRightValueAxisBoundsExpectedMismatch');
+      return { right_value_axis_bounds: { expected, value } };
+    }
     if (title) {
       const supportsPresence = target.chartTitleCanChangePresence === true;
       if (raw.expected !== null || !supportsPresence) checkedHwpxChartCreateTitle(raw.expected);
@@ -220,6 +237,7 @@ export function createHwp5ChartLiteralEditApi({
       supportsHwp5ChartLiteralProfile(
         wasm.hwp5_edit_chart_literal_edit_profile_version(),
         HWP5_CHART_LITERAL_BAR_PROFILE,
+        HWP5_CHART_LITERAL_COMBO_PROFILE,
       )
     );
   };
@@ -249,6 +267,16 @@ export function createHwp5ChartLiteralEditApi({
       throw Error('InvalidChartLiteralLease');
     if (isHwp5CoordinateLiteralProfile(lease.witness.profile))
       lease.literals = checkedHwp5CoordinateLiterals(lease.literals, lease.witness.profile);
+    if (
+      wasm.hwp5_edit_chart_literal_edit_profile_version() >= hwp5ChartRightValueAxisBoundsVersion
+    ) {
+      if (!Object.hasOwn(lease, 'rightValueAxisBounds')) throw Error('InvalidChartLiteralLease');
+      if (lease.rightValueAxisBounds !== null) {
+        if (lease.witness.profile !== HWP5_CHART_LITERAL_COMBO_PROFILE)
+          throw Error('InvalidChartLiteralLease');
+        lease.rightValueAxisBounds = checkedHwp5RightValueAxisBounds(lease.rightValueAxisBounds);
+      }
+    }
     return lease;
   };
   const current = (capture) => {
@@ -263,7 +291,13 @@ export function createHwp5ChartLiteralEditApi({
         (!Object.hasOwn(capture, 'chartTitle') ||
           (version >= hwp5ChartTitleReplaceVersion &&
             presence === (capture.chartTitleCanChangePresence === true) &&
-            lease.chartTitle === capture.chartTitle))
+            lease.chartTitle === capture.chartTitle)) &&
+        (!Object.hasOwn(capture, 'rightValueAxisBounds') ||
+          (version >= hwp5ChartRightValueAxisBoundsVersion &&
+            (lease.rightValueAxisBounds === null || capture.rightValueAxisBounds === null
+              ? lease.rightValueAxisBounds === capture.rightValueAxisBounds
+              : lease.rightValueAxisBounds.min === capture.rightValueAxisBounds.min &&
+                lease.rightValueAxisBounds.max === capture.rightValueAxisBounds.max)))
       );
     } catch {
       return false;
@@ -288,6 +322,9 @@ export function createHwp5ChartLiteralEditApi({
         historyRevision: lease.witness.historyRevision,
         profile: lease.witness.profile,
         ...(titleSupported ? { chartTitle } : {}),
+        ...(version >= hwp5ChartRightValueAxisBoundsVersion
+          ? { rightValueAxisBounds: lease.rightValueAxisBounds }
+          : {}),
         ...(version >= hwp5ChartTitlePresenceVersion ? { chartTitleCanChangePresence: true } : {}),
         ...(version >= hwp5ChartSeriesRenameVersion ? { seriesRenameAvailable: true } : {}),
       });
@@ -309,6 +346,7 @@ export function createHwp5ChartLiteralEditApi({
         capture.seriesRenameAvailable,
         capture.chartTitle,
         capture.chartTitleCanChangePresence,
+        capture.rightValueAxisBounds,
       );
       const titleChange = changes[0]?.chart_title;
       if (!titleChange && isHwp5CircularLiteralProfile(own.witness.profile))
@@ -343,6 +381,7 @@ export function createHwp5ChartLiteralEditApi({
           },
           own.witness.profile,
           titleChange?.value,
+          changes[0]?.right_value_axis_bounds?.value,
         );
       }
       if (!current(capture)) throw Error('StaleChartLiteralCapture');

@@ -32,6 +32,8 @@ import type {
 } from './hwp5-chart-category-ui-port.ts';
 import { createChartPointStructureView } from './chart-point-structure-view.ts';
 import type { Hwp5ChartPointUiCapture, Hwp5ChartPointUiPort } from './hwp5-chart-point-ui-port.ts';
+import { createChartRightValueAxisBoundsView } from './chart-right-value-axis-bounds-view.ts';
+import { checkedHwp5RightValueAxisBounds } from '../../../js/hwp5-chart-right-value-axis.mjs';
 import { createChartSeriesView } from './chart-series-view.ts';
 import {
   chartSeriesAddInputError,
@@ -500,6 +502,17 @@ export function createHwp5ChartDataTool(options: {
               },
             })
           : null;
+        const rightBounds =
+          capture.profile === HWP5_CHART_LITERAL_COMBO_PROFILE
+            ? capture.rightValueAxisBounds
+            : null;
+        const rightBoundsView = rightBounds
+          ? createChartRightValueAxisBoundsView({
+              body: layer.body,
+              bounds: rightBounds,
+              onInput: () => update(),
+            })
+          : null;
         current.destroyGrid = () => {
           seriesTicket++;
           clearSeries();
@@ -508,6 +521,7 @@ export function createHwp5ChartDataTool(options: {
           categoryView?.destroy();
           clearPoint();
           pointView?.destroy();
+          rightBoundsView?.destroy();
           renameView?.destroy();
           grid.close();
         };
@@ -550,6 +564,23 @@ export function createHwp5ChartDataTool(options: {
             return '계열 이름에 사용할 수 있는 문자와 UTF-8 4,096바이트 한도를 확인하세요.';
           }
         };
+        const rightBoundsError = () => {
+          const bounds = rightBoundsView?.change();
+          if (!bounds) return undefined;
+          if (
+            drafts.size ||
+            rename ||
+            seriesDraft ||
+            categoryView?.hasDraft() ||
+            pointView?.change()
+          )
+            return '오른쪽 값 축 범위는 다른 차트 변경과 따로 적용하세요.';
+          try {
+            checkedHwp5RightValueAxisBounds(bounds.value);
+          } catch {
+            return '오른쪽 값 축의 최솟값과 최댓값을 오름차순의 유한한 숫자로 입력하세요.';
+          }
+        };
         const update = () => {
           const live = ready();
           input.disabled =
@@ -572,16 +603,20 @@ export function createHwp5ChartDataTool(options: {
           }
           input.setAttribute('aria-invalid', String(!valid));
           const invalidRename = renameError();
+          const invalidBounds = rightBoundsError();
+          rightBoundsView?.refresh(input.disabled, invalidBounds);
           renameView?.refresh(!live, input.disabled, invalidRename);
           apply.disabled =
             !live ||
             !valid ||
             !!invalidRename ||
+            !!invalidBounds ||
             (!drafts.size &&
               !seriesDraft &&
               !rename &&
               !categoryView?.hasDraft() &&
-              !pointView?.change());
+              !pointView?.change() &&
+              !rightBoundsView?.change());
           grid.refresh();
           seriesView?.refresh();
           categoryView?.refresh(input.disabled, !live);
@@ -622,6 +657,8 @@ export function createHwp5ChartDataTool(options: {
         apply.addEventListener('click', () => {
           void (async () => {
             if (!ready()) return;
+            const boundsChange = rightBoundsView?.change();
+            if (boundsChange && rightBoundsError()) return;
             const categoryChange = categoryView?.change();
             const categoryCapture = categoryOwner;
             const pointChange = pointView?.change();
@@ -664,7 +701,8 @@ export function createHwp5ChartDataTool(options: {
                 status.textContent = error;
                 return;
               }
-            } else if (renameError() || (!drafts.size && !seriesDraft && !rename)) return;
+            } else if (renameError() || (!boundsChange && !drafts.size && !seriesDraft && !rename))
+              return;
             const renameEdit = rename;
             let change: Hwp5SeriesChange | null = null;
             const owner = structure;
@@ -720,9 +758,11 @@ export function createHwp5ChartDataTool(options: {
                 };
               }
             }
-            const edits: Hwp5ChartLiteralEdit[] = renameEdit
-              ? [{ series_name: renameEdit }]
-              : draftEdits();
+            const edits: Hwp5ChartLiteralEdit[] = boundsChange
+              ? [{ right_value_axis_bounds: boundsChange }]
+              : renameEdit
+                ? [{ series_name: renameEdit }]
+                : draftEdits();
             if (!renameEdit && (circular || coordinate)) {
               try {
                 validateDraft(edits);
@@ -747,15 +787,17 @@ export function createHwp5ChartDataTool(options: {
               close();
               options.onStatus(
                 result.status === 'committed-with-snapshot'
-                  ? pointChange
-                    ? '차트 점을 변경했습니다.'
-                    : categoryChange
-                      ? '차트 범주를 변경했습니다.'
-                      : change
-                        ? '차트 계열을 변경했습니다.'
-                        : renameEdit
-                          ? '차트 계열 이름을 변경했습니다.'
-                          : '기존 HWP5 차트 데이터를 수정했습니다.'
+                  ? boundsChange
+                    ? '오른쪽 값 축 범위를 변경했습니다.'
+                    : pointChange
+                      ? '차트 점을 변경했습니다.'
+                      : categoryChange
+                        ? '차트 범주를 변경했습니다.'
+                        : change
+                          ? '차트 계열을 변경했습니다.'
+                          : renameEdit
+                            ? '차트 계열 이름을 변경했습니다.'
+                            : '기존 HWP5 차트 데이터를 수정했습니다.'
                   : result.status === 'known-no-op'
                     ? '차트 값이 같습니다. 변경하지 않았습니다.'
                     : result.status === 'rejected-unapplied'

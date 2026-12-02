@@ -1,5 +1,6 @@
 import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
 import test from 'node:test';
+import { HWP5_CHART_LITERAL_COMBO_PROFILE } from '../../js/hwp5-chart-literal-profiles.mjs';
 import assert from 'node:assert/strict';
 import {
   createHwp5ChartLiteralEditApi,
@@ -37,6 +38,7 @@ function fixture({
   seriesCount = 1,
   scatterStyle = 'marker',
   chartTitle,
+  rightValueAxisBounds,
   previewTitle,
 } = {}) {
   let epoch = 1,
@@ -91,6 +93,7 @@ function fixture({
     executionAuthority: false,
     witness: witness(),
     ...(chartTitle === undefined ? {} : { chartTitle }),
+    ...(rightValueAxisBounds === undefined ? {} : { rightValueAxisBounds }),
     literals:
       scatter || bubble
         ? scatterLiterals
@@ -1213,7 +1216,82 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 24, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 25, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
+  );
+});
+
+test('v24 right bounds retain exact strings, are standalone, and stay out of legacy CLI parsing', async () => {
+  const rightValueAxisBounds = { min: '0.00', max: '30e0' };
+  const change = {
+    right_value_axis_bounds: { expected: rightValueAxisBounds, value: rightValueAxisBounds },
+  };
+  const profile = HWP5_CHART_LITERAL_COMBO_PROFILE;
+  const options = {
+    profile,
+    version: 24,
+    chartTitle: null,
+    rightValueAxisBounds,
+    changed: false,
+    code: 2,
+  };
+  const f = fixture(options);
+  const capture = f.api.captureHwp5ChartData(0, 9);
+  assert.deepEqual(capture.rightValueAxisBounds, rightValueAxisBounds);
+  assert.ok(Object.isFrozen(capture.rightValueAxisBounds));
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [change, ...edits]),
+    /InvalidChartLiteralEdits/,
+  );
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [
+      {
+        right_value_axis_bounds: {
+          ...change.right_value_axis_bounds,
+          expected: { min: '0', max: '30e0' },
+        },
+      },
+    ]),
+    /ChartRightValueAxisBoundsExpectedMismatch/,
+  );
+  for (const value of [
+    { min: '1', max: '1.00000000000000001' },
+    { min: '15', max: '10' },
+    { min: '0', max: 'Infinity' },
+  ]) {
+    await assert.rejects(
+      f.api.editHwp5ChartData(capture, [
+        {
+          right_value_axis_bounds: {
+            ...change.right_value_axis_bounds,
+            value,
+          },
+        },
+      ]),
+      /InvalidChartCombinationBounds/,
+    );
+  }
+  assert.throws(() => captureHwp5LiteralEdits([change]), /InvalidChartLiteralEdits/);
+  assert.equal(f.requests.length, 0);
+  assert.equal((await f.api.editHwp5ChartData(capture, [change])).nativeCode, 2);
+  assert.deepEqual(f.requests[0].edits, [change]);
+
+  const old = fixture({ ...options, version: 23 });
+  const oldCapture = old.api.captureHwp5ChartData(0, 9);
+  assert.equal(Object.hasOwn(oldCapture, 'rightValueAxisBounds'), false);
+  await assert.rejects(
+    old.api.editHwp5ChartData(oldCapture, [change]),
+    /UnsupportedChartRightValueAxisBounds/,
+  );
+  const unsupported = fixture({ ...options, rightValueAxisBounds: null });
+  const unavailable = unsupported.api.captureHwp5ChartData(0, 9);
+  assert.equal(unavailable.rightValueAxisBounds, null);
+  await assert.rejects(
+    unsupported.api.editHwp5ChartData(unavailable, [change]),
+    /UnsupportedChartRightValueAxisBounds/,
+  );
+  assert.throws(
+    () => fixture({ ...options, profile: BAR }).api.captureHwp5ChartData(0, 9),
+    /InvalidChartLiteralLease/,
   );
 });

@@ -431,3 +431,61 @@ for (const kind of ['scatter', 'scatter-curve', 'bubble']) {
     }
   });
 }
+
+test('public HWP5 SDK changes explicit right-axis bounds and preserves chart data and history', async () => {
+  const readFixture = async (axis) =>
+    Uint8Array.from(
+      await readFile(
+        new URL(
+          `../../tools/pages-demo/fixtures/hwp5-editable-${axis}-axis-combo.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+  const source = await readFixture('dual');
+  const options = { chartLiteralCanvasProvider: provider };
+  const capture = (document) => {
+    const [chart] = document.hwp5ChartCandidates().candidates;
+    return document.captureHwp5ChartData(chart.section, chart.owner.control_node);
+  };
+  const editor = await createExperimentalHwp5Editor(module, source, options);
+  try {
+    editor.enableHistoryV2();
+    const before = capture(editor);
+    const expected = { min: '900', max: '1700' };
+    const value = { min: '800', max: '1800' };
+    assert.deepEqual(before.rightValueAxisBounds, expected);
+    const result = await editor.editHwp5ChartData(before, [
+      { right_value_axis_bounds: { expected, value } },
+    ]);
+    assert.equal(result.application, 'applied', result.error);
+    const edited = editor.save({ allowStaleLayout: true }).bytes;
+    assert.notDeepEqual(edited, source);
+    assert.equal(await editor.undo(), true);
+    assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, source);
+    assert.equal(await editor.redo(), true);
+    assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, edited);
+
+    const reopened = await createExperimentalHwp5Editor(module, edited, options);
+    try {
+      reopened.enableHistoryV2();
+      const after = capture(reopened);
+      assert.deepEqual(after.rightValueAxisBounds, value);
+      assert.deepEqual(after.literals, before.literals);
+      assert.equal(after.chartTitle, before.chartTitle);
+      assert.equal(after.profile, before.profile);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    editor.close();
+  }
+
+  const shared = await createExperimentalHwp5Editor(module, await readFixture('shared'), options);
+  try {
+    shared.enableHistoryV2();
+    assert.equal(capture(shared).rightValueAxisBounds, null);
+  } finally {
+    shared.close();
+  }
+});

@@ -43,7 +43,10 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
       const encoder = new TextEncoder();
       const bytes =
         encoder.encode(JSON.stringify(capture.literals)).length +
-        (typeof capture.chartTitle === 'string' ? encoder.encode(capture.chartTitle).length : 0);
+        (typeof capture.chartTitle === 'string' ? encoder.encode(capture.chartTitle).length : 0) +
+        (capture.rightValueAxisBounds
+          ? capture.rightValueAxisBounds.min.length + capture.rightValueAxisBounds.max.length
+          : 0);
       if (bytes > 16 * 1024 * 1024) throw Error('ChartLiteralLeaseLimit');
       while (leases.size && (leases.size >= 128 || retainedBytes + bytes > 16 * 1024 * 1024))
         drop(leases.keys().next().value);
@@ -59,6 +62,9 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         literals: capture.literals,
         profile: capture.profile,
         ...(Object.hasOwn(capture, 'chartTitle') ? { chartTitle: capture.chartTitle } : {}),
+        ...(Object.hasOwn(capture, 'rightValueAxisBounds')
+          ? { rightValueAxisBounds: capture.rightValueAxisBounds }
+          : {}),
         ...(capture.chartTitleCanChangePresence === true
           ? { chartTitleCanChangePresence: true }
           : {}),
@@ -79,6 +85,7 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         own.capture.seriesRenameAvailable,
         own.capture.chartTitle,
         own.capture.chartTitleCanChangePresence,
+        own.capture.rightValueAxisBounds,
       );
       drop(m.leaseKey);
       return editor.editHwp5ChartData(own.capture, edits);

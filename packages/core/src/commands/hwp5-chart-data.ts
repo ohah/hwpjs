@@ -1,3 +1,4 @@
+import { checkedHwp5RightValueAxisBounds } from '../../../../js/hwp5-chart-right-value-axis.mjs';
 import { checkedHwpxChartCreateTitle } from '../../../../js/hwpx-inline-object-insert.mjs';
 import type { HeadlessEditor } from '../editor/create-editor.ts';
 import type { EditorState } from '../state/editor-state.ts';
@@ -8,6 +9,7 @@ import { readNativeReadSourceEvidence } from '../internal/native-read-source-evi
 import { currentHwp5ChartTarget } from '../../../../web/preview/hwp5-chart-resources.mjs';
 import {
   hwp5ChartLiteralKind,
+  HWP5_CHART_LITERAL_COMBO_PROFILE,
   hwp5StockLiteralRoles,
   isHwp5CoordinateLiteralProfile,
   isHwp5CircularLiteralProfile,
@@ -27,7 +29,14 @@ export type Hwp5ChartLiterals = Readonly<{
     bubble_sizes?: readonly string[];
   }[];
 }>;
+export type Hwp5ChartRightValueAxisBounds = Readonly<{ min: string; max: string }>;
 export type Hwp5ChartLiteralEdit =
+  | Readonly<{
+      right_value_axis_bounds: Readonly<{
+        expected: Hwp5ChartRightValueAxisBounds;
+        value: Hwp5ChartRightValueAxisBounds;
+      }>;
+    }>
   | Readonly<{ chart_title: { expected: string | null; value: string | null } }>
   | Readonly<{ series_name: { series: number; expected: string; value: string } }>
   | Readonly<{ category: { category: number; expected: string; value: string } }>
@@ -49,6 +58,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   seriesRenameAvailable?: boolean;
   chartTitle?: string | null;
   chartTitleCanChangePresence?: true;
+  rightValueAxisBounds?: Hwp5ChartRightValueAxisBounds | null;
 }>;
 type Editor = Pick<
   HeadlessEditor,
@@ -243,10 +253,25 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         const hasTitle = Object.hasOwn(reply, 'chartTitle');
         if (reply.chartTitleCanChangePresence === true && !hasTitle)
           throw Error('InvalidChartLiteralData');
+        const hasBounds = Object.hasOwn(reply, 'rightValueAxisBounds');
+        if (
+          hasBounds &&
+          reply.rightValueAxisBounds !== null &&
+          profile !== HWP5_CHART_LITERAL_COMBO_PROFILE
+        )
+          throw Error('InvalidChartLiteralData');
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
           literals,
+          ...(hasBounds
+            ? {
+                rightValueAxisBounds:
+                  reply.rightValueAxisBounds === null
+                    ? null
+                    : checkedHwp5RightValueAxisBounds(reply.rightValueAxisBounds),
+              }
+            : {}),
           ...(hasTitle
             ? {
                 chartTitle:
@@ -274,6 +299,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         capture.seriesRenameAvailable,
         capture.chartTitle,
         capture.chartTitleCanChangePresence,
+        capture.rightValueAxisBounds,
       );
       if (
         !(changes[0] && 'chart_title' in changes[0]) &&

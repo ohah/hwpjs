@@ -400,6 +400,7 @@ export type {
   Hwp5ChartDataTarget,
   Hwp5ChartLiterals,
   Hwp5ChartLiteralEdit,
+  Hwp5ChartRightValueAxisBounds,
   Hwp5ChartDataCapture,
   Hwp5ChartDataEditor,
 } from './commands/hwp5-chart-data.ts';

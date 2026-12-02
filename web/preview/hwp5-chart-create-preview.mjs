@@ -1,3 +1,4 @@
+import { compareChartDecimals } from '../../js/chart-create-decimal.mjs';
 import { checkedHwpxChartCreateTitle } from '../../js/hwpx-inline-object-insert.mjs';
 import { checkedHwp5PiePreviewData } from '../../js/hwp5-chart-pie-create.mjs';
 import { validateChartDisplayData } from '../../js/chart-display-data.mjs';
@@ -72,6 +73,7 @@ async function renderPreview(
     stackedBarProfile,
     expectedTitle,
     expectedSeriesProfile,
+    expectedRightValueAxisBounds,
   },
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
@@ -102,6 +104,31 @@ async function renderPreview(
   )
     fail('InvalidChartCreatePreview');
   const data = validateChartDisplayData(preview.data);
+  if (expectedRightValueAxisBounds) {
+    const right = data.axes.filter((axis) => axis.kind === 'valAx' && axis.position?.value === 'r');
+    const min = right[0]?.scaling?.minimum?.value;
+    const max = right[0]?.scaling?.maximum?.value;
+    if (
+      data.combo_distinct_value_axes !== true ||
+      right.length !== 1 ||
+      min?.kind !== 'finite' ||
+      min.value !== Number(expectedRightValueAxisBounds.min) ||
+      max?.kind !== 'finite' ||
+      max.value !== Number(expectedRightValueAxisBounds.max)
+    )
+      fail('ChartRightValueAxisBoundsPreviewMismatch');
+    const line = data.plots[1];
+    for (const binding of data.bindings) {
+      if (binding.plot_node !== line?.node || binding.role !== 'value') continue;
+      const value = data.points[binding.point]?.value;
+      if (
+        typeof value !== 'string' ||
+        compareChartDecimals(value, expectedRightValueAxisBounds.min) < 0 ||
+        compareChartDecimals(value, expectedRightValueAxisBounds.max) > 0
+      )
+        fail('ChartRightValueAxisBoundsPreviewMismatch');
+    }
+  }
   const titled = data.rich_text.length !== 0;
   if (expectedTitle === null) {
     if (titled) fail('ChartCreatePreviewTitleMismatch');
@@ -358,6 +385,7 @@ export function renderHwp5ChartLiteralEditPreview(
   host,
   profile = HWP5_CHART_LITERAL_BAR_PROFILE,
   expectedTitle,
+  expectedRightValueAxisBounds,
 ) {
   if (!(wire instanceof Uint8Array) || !wire.byteLength || wire.byteLength > 16 * 1024 * 1024)
     throw Error('InvalidChartLiteralPreview');
@@ -380,6 +408,7 @@ export function renderHwp5ChartLiteralEditPreview(
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
       expectedTitle,
+      expectedRightValueAxisBounds,
     },
   );
 }

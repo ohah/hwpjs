@@ -82,6 +82,10 @@ const LiteralSeries = struct {
 
 pub fn lease(a: std.mem.Allocator, value: *const @import("../hwp5/chart/literal_edit_lease.zig").Lease, view: u64, revision: u32) ![]u8 {
     const data = value.context.patch.data.data;
+    const axis: ?types.RightValueAxisBounds = if (data.combo) |combo|
+        if (combo.secondary_axis) |bounds| .{ .min = bounds.minimum, .max = bounds.maximum } else null
+    else
+        null;
     var series: [ChartData.max_series]LiteralSeries = undefined;
     if (data.series.len > series.len) return error.LimitExceeded;
     for (data.series, series[0..data.series.len]) |source, *target| {
@@ -100,6 +104,7 @@ pub fn lease(a: std.mem.Allocator, value: *const @import("../hwp5/chart/literal_
         .witness = Witness{ .profile = value.context.patch.profile, .ticket = Ticket.from(value.binding), .viewEpoch = Words.from(view), .historyRevision = revision, .owners = &.{value.target}, .source_xml_sha256 = value.source_xml_sha256, .pixel_width = value.context.input.width, .pixel_height = value.context.input.height },
         .literals = .{ .categories = data.categories, .series = series[0..data.series.len] },
         .chartTitle = try @import("../hwp5/chart/literal_edit_xml.zig").authoredTitle(&value.context.patch.values),
+        .rightValueAxisBounds = axis,
         .limits = .{ .owners = types.max_owners, .logicalEdits = types.max_edits, .inputValueBytes = types.max_input_bytes, .requestBytes = max_request_bytes, .replyBytes = max_reply_bytes, .pngBytes = max_png_bytes },
     }, max_reply_bytes);
 }

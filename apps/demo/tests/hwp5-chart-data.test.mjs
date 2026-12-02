@@ -22,6 +22,7 @@ function fixture(
   suppliedLiterals = null,
   profile = undefined,
   renameAvailable = false,
+  rightValueAxisBounds = undefined,
 ) {
   const target = { section: 0, controlNode: 17 };
   const owner = {
@@ -116,6 +117,7 @@ function fixture(
         literals,
         ...(profile === undefined ? {} : { profile }),
         ...(renameAvailable ? { seriesRenameAvailable: true } : {}),
+        ...(rightValueAxisBounds === undefined ? {} : { rightValueAxisBounds }),
       };
     },
     async requestExperimental(message, settings) {
@@ -1233,4 +1235,76 @@ test('H5 XY point edits target a captured series and occurrence with standalone 
     expected: { x: '7', y: '8', size: '9' },
   });
   assert.equal(released.length, 2);
+});
+
+test('H5 right bounds use the captured lexical endpoints and a standalone edit only', async (t) => {
+  const literals = {
+    categories: ['A', 'B'],
+    series: [
+      { name: 'Bars', values: ['10', '20'] },
+      { name: 'Line', values: ['1000', '1500'] },
+    ],
+  };
+  async function open(bounds) {
+    const f = fixture(true, literals, COMBO, false, bounds);
+    const dom = domFixture();
+    const tool = createHwp5ChartDataTool({
+      root: dom.root,
+      editor: f.editor,
+      onStatus() {},
+      onClose() {},
+    });
+    t.after(() => tool.dispose());
+    await tool.open(f.target);
+    return {
+      f,
+      dom,
+      input: (label) => all(dom.root).find((n) => n.getAttribute('aria-label') === label),
+      apply: all(dom.root).find((n) => n.textContent === '변경 일괄 적용'),
+    };
+  }
+  const minLabel = '오른쪽 값 축 최소';
+  const maxLabel = '오른쪽 값 축 최대';
+  for (const unsupported of [undefined, null]) {
+    const f = await open(unsupported);
+    assert.equal(f.input(minLabel), undefined);
+  }
+  const h = await open({ min: '9e2', max: '1700' });
+  const fill = (label, value) => {
+    const field = h.input(label);
+    field.value = value;
+    fire(field, 'input');
+  };
+  const writes = () => h.f.calls.filter(([kind]) => kind === 'write');
+  assert.equal(h.input(minLabel).value, '9e2');
+  assert.equal(h.input(maxLabel).value, '1700');
+  assert.equal(h.apply.disabled, true);
+  fill(minLabel, '1800');
+  assert.equal(h.apply.disabled, true);
+  fire(h.apply, 'click');
+  assert.equal(writes().length, 0);
+  fill(minLabel, '800');
+  fill(maxLabel, '1.80e3');
+  const old = h.input('선택한 차트 값').value;
+  fill('선택한 차트 값', '42');
+  assert.equal(h.apply.disabled, true);
+  fire(h.apply, 'click');
+  fill('선택한 차트 값', old);
+  const dialog = h.dom.role('hwp5-chart-data');
+  fire(dialog, 'compositionstart');
+  fire(h.apply, 'click');
+  assert.equal(writes().length, 0);
+  fire(dialog, 'compositionend');
+  fire(h.apply, 'click');
+  fire(h.apply, 'click');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(writes().length, 1);
+  assert.deepEqual(writes()[0][1].edits, [
+    {
+      right_value_axis_bounds: {
+        expected: { min: '9e2', max: '1700' },
+        value: { min: '800', max: '1.80e3' },
+      },
+    },
+  ]);
 });
