@@ -51,7 +51,11 @@ fn validateText(a: std.mem.Allocator, tree: *const Tree, text: usize) !void {
             list = node;
         } else return unsupported;
     }
-    const owner = list orelse return unsupported;
+    try validatePlainList(a, tree, text, list orelse return unsupported);
+}
+
+fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner: usize) !void {
+    const gaps = @import("element_whitespace_gaps.zig");
     if (!gaps.empty(tree, owner)) return unsupported;
     if (try tree.attributeValue(a, owner, "", "id")) |raw| {
         const id = try raw.toUtf8(a, 4096);
@@ -90,6 +94,18 @@ fn validateText(a: std.mem.Allocator, tree: *const Tree, text: usize) !void {
             }
         }
     }
+}
+
+fn validateGroupCaption(a: std.mem.Allocator, tree: *const Tree, container: usize, caption: usize) !void {
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    const direct = fields.uniqueChild(tree, container, "caption", &missing, &duplicate);
+    if (duplicate != 0) return error.DuplicateTableCaptionChild;
+    const list = tree.elements[caption].first_child orelse return unsupported;
+    if (direct != caption or !tree.elements[list].is(xml.paragraph_uri, "subList") or
+        tree.elements[list].next_sibling != null or !@import("element_whitespace_gaps.zig").empty(tree, caption) or
+        tree.elements[list].first_child == null) return unsupported;
+    try validatePlainList(a, tree, caption, list);
 }
 
 fn corePoints(shape: Shape) []const []const u8 {
@@ -235,6 +251,10 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
     while (next) |child| : (next = tree.elements[child].next_sibling) {
         const element = tree.elements[child];
         if (shape == .container) {
+            if (element.is(xml.paragraph_uri, "caption")) {
+                try validateGroupCaption(a, tree, node, child);
+                continue;
+            }
             if (groupMember(element)) |kind| {
                 try validatePayload(a, tree, child, kind, depth + 1);
                 members += 1;

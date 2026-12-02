@@ -489,3 +489,78 @@ test "HWPX standalone drawing deletion qualifies grouped curve source and owned 
         try expectSave(&reopened, edited);
     }
 }
+
+fn attachGroupCaption(input: []const u8, node: usize, caption: []const u8) ![]u8 {
+    var doc = try package.inspectDocument(a, input, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const raw = tree.sourceOf(node);
+    const end = std.mem.lastIndexOf(u8, raw, "</hp:container>") orelse return error.ExpectedGroupFixture;
+    const successor = try std.mem.concat(a, u8, &.{ raw[0..end], caption, raw[end..] });
+    defer a.free(successor);
+    return replaceDrawing(input, node, successor);
+}
+
+test "HWPX standalone drawing deletion admits root and nested owned plain group captions" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    const caption = "<hp:caption side='BOTTOM' fullSz='0' width='8504' gap='850' lastWidth='8504'>";
+    const list = " id='' textDirection='HORIZONTAL' lineWrap='BREAK' vertAlign='TOP' hasTextRef='0' hasNumRef='0'>";
+    const text = "<hp:p id='19321' paraPrIDRef='12' styleIDRef='0'><hp:run charPrIDRef='5'><hp:t>캡션검증</hp:t>";
+    const close = "</hp:run></hp:p></hp:subList></hp:caption>";
+    const plain = caption ++ "<hp:subList" ++ list ++ text ++ close;
+    const root = try attachGroupCaption(input, 31, plain);
+    defer a.free(root);
+    const nested = try attachGroupCaption(input, 82, plain);
+    defer a.free(nested);
+    const vertical = try attachGroupCaption(input, 82, caption ++ "<hp:subList id='' textDirection='VERTICAL' lineWrap='BREAK' vertAlign='TOP'>" ++ text ++ close);
+    defer a.free(vertical);
+    const linked = try attachGroupCaption(input, 82, caption ++ "<hp:subList linkListNextIDRef='6'" ++ list ++ text ++ close);
+    defer a.free(linked);
+    const field = try attachGroupCaption(input, 82, caption ++ "<hp:subList" ++ list ++ text ++ "<hp:ctrl><hp:fieldBegin type='CLICK_HERE' id='42'/></hp:ctrl>" ++ close);
+    defer a.free(field);
+    const autonumber = try attachGroupCaption(input, 82, caption ++ "<hp:subList" ++ list ++ text ++ "<hp:ctrl><hp:autoNum num='1' numType='PICTURE'/></hp:ctrl>" ++ close);
+    defer a.free(autonumber);
+    const locked = try attachGroupCaption(input, 82, "<hp:caption lock='1' side='BOTTOM' fullSz='0' width='8504' gap='850' lastWidth='8504'><hp:subList" ++ list ++ text ++ close);
+    defer a.free(locked);
+    const duplicate = try attachGroupCaption(input, 82, plain ++ plain);
+    defer a.free(duplicate);
+    for ([_][]const u8{ root, nested, vertical, linked, field, autonumber, locked, duplicate }, [_]?anyerror{
+        null,
+        null,
+        null,
+        error.UnsupportedDrawingDeleteOwner,
+        error.UnsupportedDrawingDeleteOwner,
+        error.UnsupportedDrawingDeleteOwner,
+        error.ProtectedDrawingDeleteOwner,
+        error.DuplicateTableCaptionChild,
+    }) |bytes, refusal| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        if (refusal) |err| {
+            try std.testing.expectError(err, history.captureDrawingDelete(&session, a, 0, 31));
+            try expectSave(&session, bytes);
+            continue;
+        }
+        const bindings = try @import("hwpx/container_caption_bindings.zig").read(a, &session, 0);
+        defer a.free(bindings);
+        try std.testing.expectEqual(@as(usize, 1), bindings.len);
+        try std.testing.expectEqual(@as(usize, if (bytes.ptr == root.ptr) 31 else 82), bindings[0].owner.container_node);
+        const lease = try history.captureDrawingDelete(&session, a, 0, 31);
+        try std.testing.expect(try history.apply(&session, command(&lease)));
+        const edited = try session.save();
+        defer a.free(edited);
+        for (session.sections[0].tree.elements) |element| try std.testing.expect(!element.is(uri, "caption"));
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, bytes);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        try expectSave(&reopened, edited);
+    }
+}
