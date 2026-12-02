@@ -133,12 +133,23 @@ test('public right-axis combo resizes and edits the earlier bar plot in separate
       add: { name: '새 막대', values: initial.categories.map(() => '12') },
     });
     assert.equal(added.status, 'committed-with-snapshot', added.error);
+    const addedBytes = await save();
+    const updated = await port.discoverPlots(site);
+    const barWithAddition = await port.capturePlot(updated, updated.plots[0]);
+    assert.equal(barWithAddition.series.length, 2);
+    const removed = await port.apply(barWithAddition, { remove: barWithAddition.series[0].idx });
+    assert.equal(removed.status, 'committed-with-snapshot', removed.error);
     const edited = await save();
+    assert.equal((await editor.undo()).status, 'committed-with-snapshot');
+    assert.deepEqual(await save(), addedBytes);
     assert.equal((await editor.undo()).status, 'committed-with-snapshot');
     assert.deepEqual(await save(), resizedBytes);
     assert.equal((await editor.undo()).status, 'committed-with-snapshot');
     assert.deepEqual(await save(), original);
     assert.equal((await editor.redo()).status, 'committed-with-snapshot');
+    assert.deepEqual(await save(), resizedBytes);
+    assert.equal((await editor.redo()).status, 'committed-with-snapshot');
+    assert.deepEqual(await save(), addedBytes);
     assert.equal((await editor.redo()).status, 'committed-with-snapshot');
     assert.deepEqual(await save(), edited);
     await editor.load(edited, { format: 'hwpx' });
@@ -148,7 +159,10 @@ test('public right-axis combo resizes and edits the earlier bar plot in separate
     assert.equal(reopened.observation.frame.height, height + 750);
     const next = await port.discoverPlots(site);
     const current = await port.capturePlot(next, next.plots[0]);
-    assert.equal(current.series.at(-1).name, '새 막대');
+    assert.deepEqual(
+      current.series.map(({ name }) => name),
+      ['새 막대'],
+    );
     assert.equal(await port.release(current), true);
     assert.deepEqual(await save(), edited);
   } finally {
