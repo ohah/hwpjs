@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "0a141f7ed522a7c808d0cb26e805a63a64dbfa37c3ded2e7edd0fc6cf54b273c",
+  "catalogSHA256": "b3a60425df2f8d817fc362288e3901a307a43b5eae4e9d053da0d7e1bba44974",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1305,6 +1305,14 @@
       "path": "fixtures/hwpx-table-insert-default-border.hwpx",
       "bytes": 32503,
       "sha256": "01c67714716b01941cb19a97157ae3112cfe6b7077289f379be5a9e3f9ac9507"
+    },
+    {
+      "id": "hwpx-same-axis-combo.hwpx",
+      "name": "hwpx-same-axis-combo.hwpx",
+      "label": "[기능 예제] HWPX 같은 축 세로 막대·꺾은선 차트",
+      "path": "fixtures/hwpx-same-axis-combo.hwpx",
+      "bytes": 14679,
+      "sha256": "8b672eefcc3ac018c3f2a24bf2745d49d1334c8201f7aab76b6adbe918b21cd8"
     }
   ]
 }

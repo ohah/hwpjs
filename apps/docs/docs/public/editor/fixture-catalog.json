@@ -976,5 +976,11 @@
     "name": "hwpx-table-insert-default-border.hwpx",
     "label": "[기능 예제] HWPX 표 만들기와 기본 테두리",
     "available": true
+  },
+  {
+    "id": "hwpx-same-axis-combo.hwpx",
+    "name": "hwpx-same-axis-combo.hwpx",
+    "label": "[기능 예제] HWPX 같은 축 세로 막대·꺾은선 차트",
+    "available": true
   }
 ]
