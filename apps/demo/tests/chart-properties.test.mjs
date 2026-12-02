@@ -638,3 +638,151 @@ test('availability changes while destroying modal or reenters state cannot autho
   assert.equal(dom.root.children.length, 0);
   other.dispose();
 });
+
+function titleFixture(titlePort) {
+  const f = fixture();
+  const dom = domFixture();
+  const messages = [];
+  const handoffs = [];
+  const tool = createChartPropertiesTool({
+    root: dom.root,
+    editor: f.editor,
+    titlePort,
+    onStatus: (text) => messages.push(text),
+    onClose() {},
+    onEditData: (next) => handoffs.push(next),
+    getDataEditAvailability: () => ({ enabled: true }),
+  });
+  tool.open(target());
+  return { f, dom, tool, messages, handoffs };
+}
+
+test('chart properties apply exact HWPX title once and retain its capture through commit', async () => {
+  const result = deferred();
+  const captured = Object.freeze({ title: '  기존 제목\n ', maxBytes: 64 });
+  const calls = [];
+  const releases = [];
+  const { f, dom, tool, messages, handoffs } = titleFixture({
+    async capture(chart) {
+      assert.deepEqual(chart.target, target());
+      return captured;
+    },
+    current: (value) => value === captured,
+    apply: (...args) => {
+      calls.push(args);
+      return result.promise;
+    },
+    release: (value) => releases.push(value),
+  });
+  await tick();
+  const field = dom.role('chart-properties-title');
+  const apply = dom.role('chart-properties-apply-title');
+  const data = dom.role('chart-properties-edit-data');
+  assert.equal(field.value, captured.title);
+  assert.equal(apply.disabled, true);
+  fire(field, 'compositionstart');
+  field.value = '  새 😀 & <제목>\n ';
+  fire(field, 'input');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  fire(field, 'compositionend');
+  assert.equal(apply.disabled, false);
+  fire(data, 'click');
+  assert.deepEqual(handoffs, []);
+  fire(apply, 'click');
+  fire(apply, 'click');
+  fire(dom.role('chart-properties-close'), 'click');
+  assert.deepEqual(calls, [[captured, { expected: captured.title, value: field.value }]]);
+  assert.deepEqual(releases, []);
+  f.replace({ token: { operationRevision: 3 } });
+  result.resolve({ status: 'committed-with-snapshot' });
+  await tick();
+  assert.deepEqual(messages, ['차트 제목을 변경했습니다.']);
+  assert.deepEqual(releases, [captured]);
+  assert.equal(dom.root.children.length, 0);
+  tool.dispose();
+});
+
+test('chart title enforces exact UTF-8 bytes and rejects characters that cannot round trip', async () => {
+  const calls = [];
+  const capture = { title: 'old', maxBytes: 6 };
+  const { dom, tool } = titleFixture({
+    async capture() {
+      return capture;
+    },
+    current: () => true,
+    async apply(...args) {
+      calls.push(args);
+      return { status: 'committed-with-snapshot' };
+    },
+  });
+  await tick();
+  const field = dom.role('chart-properties-title');
+  const apply = dom.role('chart-properties-apply-title');
+  for (const invalid of ['😀😀', 'bad\r', 'x\u0000', 'x\uffff', '\ud800']) {
+    field.value = invalid;
+    fire(field, 'input');
+    assert.equal(apply.disabled, true);
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    fire(apply, 'click');
+  }
+  assert.deepEqual(calls, []);
+  field.value = ' 😀 ';
+  fire(field, 'input');
+  assert.equal(apply.disabled, false);
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(calls, [[capture, { expected: 'old', value: ' 😀 ' }]]);
+  tool.dispose();
+});
+
+test('old or CR-containing chart title captures retain the read-only projection', async () => {
+  for (const capture of [null, { title: 'raw\rvalue', maxBytes: 1024 }]) {
+    const released = [];
+    const { dom, tool } = titleFixture({
+      capture: async () => capture,
+      current: () => true,
+      apply: () => assert.fail('unsupported title cannot write'),
+      release: (value) => released.push(value),
+    });
+    await tick();
+    assert.match(dom.text(), /Native title/);
+    assert.equal(dom.role('chart-properties-apply-title').hidden, true);
+    assert.equal(dom.role('chart-properties-edit-data').disabled, false);
+    assert.deepEqual(released, capture ? [capture] : []);
+    tool.dispose();
+  }
+});
+
+test('chart title releases a late capture after replacement and refuses expired apply', async () => {
+  const pending = deferred();
+  const capture = { title: 'old', maxBytes: 20 };
+  const released = [];
+  let current = true;
+  const titlePort = {
+    capture: () => pending.promise,
+    current: () => current,
+    apply: () => assert.fail('stale title cannot write'),
+    release: (value) => released.push(value),
+  };
+  const first = titleFixture(titlePort);
+  await tick();
+  first.f.replace({ token: { documentId: 'other' } });
+  pending.resolve(capture);
+  await tick();
+  assert.equal(first.dom.root.children.length, 0);
+  assert.deepEqual(released, [capture]);
+  first.tool.dispose();
+
+  const second = titleFixture(titlePort);
+  await tick();
+  const field = second.dom.role('chart-properties-title');
+  field.value = 'new';
+  fire(field, 'input');
+  current = false;
+  fire(second.dom.role('chart-properties-apply-title'), 'click');
+  await tick();
+  assert.deepEqual(released, [capture, capture]);
+  assert.equal(second.dom.root.children.length, 0);
+  second.tool.dispose();
+});

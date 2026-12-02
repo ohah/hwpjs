@@ -113,6 +113,7 @@ export function createChartPropertiesPort(editor: Editor) {
     return { observation, ole: owners[0], content };
   }
   return {
+    getState: () => editor.getEditorState(),
     subscribe: (listener: () => void) => editor.registerStateListener(listener),
     observe(target: ChartPropertiesTarget) {
       return inspect(targetCopy(target)).observation;

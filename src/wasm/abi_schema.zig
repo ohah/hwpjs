@@ -299,6 +299,16 @@ pub const hwpx_chart_series_rename_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_series_rename_capture", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_series_rename_apply", .params = &.{ "i32", "i32", "i32", "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_chart_title_edit_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_chart_title_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_title_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_title_apply", .params = &.{ "i32", "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
+};
+pub const hwp5_table_delete_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_table_delete_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_table_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_delete_table", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwp5_chart_delete_exports = [_][]const u8{
     "hwp5_edit_chart_delete_version",
     "hwp5_edit_chart_delete_capture",

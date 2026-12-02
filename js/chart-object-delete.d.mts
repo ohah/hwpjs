@@ -9,3 +9,10 @@ export function createChartObjectDeleteApi(options: {
   supportsChartDeletionAbi(): boolean;
   deleteChartObject(section: number, objectNode: number): NativeEditOutcome;
 };
+
+export function createHwp5TableDeleteApi(
+  options: Omit<Parameters<typeof createChartObjectDeleteApi>[0], 'format'>,
+): {
+  supportsHwp5TableDeletionAbi(): boolean;
+  deleteHwp5Table(section: number, tableNode: number): NativeEditOutcome;
+};

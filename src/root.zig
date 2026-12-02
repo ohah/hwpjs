@@ -809,6 +809,7 @@ test {
     _ = @import("hwpx/chart_point_values_tests.zig");
     _ = @import("hwpx/chart_series_text_tests.zig");
     _ = @import("hwpx/chart_rich_text_tests.zig");
+    _ = @import("hwpx/chart_title_edit.zig");
     _ = @import("hwpx/chart_rich_session_tests.zig");
     _ = @import("hwpx/chart_rich_failure_tests.zig");
     _ = @import("hwpx/chart_plot_tests.zig");

@@ -1,3 +1,4 @@
+import { utf8ByteLength } from '../internal/utf8-byte-length.ts';
 import type { EditorState, StateToken } from '../state/editor-state.ts';
 import type { SelectionTarget } from './commands.ts';
 import { copyOwned, freezeDTO, ownObservation } from '../state/owned.ts';
@@ -97,15 +98,6 @@ function add(total: number, amount: number, limit: number) {
     throw Error('ReplaceAllPlanLimitExceeded');
   return total + amount;
 }
-function utf8Bytes(text: string) {
-  let bytes = 0;
-  for (const scalar of text) {
-    const code = scalar.codePointAt(0)!;
-    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-  }
-  return bytes;
-}
-
 /** Pure owned planning only. Even complete display counts do not establish Native
  * coverage, writable owners, source text, newline semantics or transaction authority.
  * No match is silently omitted because its owner is protected/unsupported. */
@@ -146,7 +138,7 @@ export function planReplaceAll(state: EditorState, input: ReplaceAllPlanRequest)
   }
   add(0, request.query.length, limits.queryUnits);
   add(0, request.replacement.length, limits.replacementUnits);
-  const insertedBytesPerMatch = utf8Bytes(request.replacement);
+  const insertedBytesPerMatch = utf8ByteLength(request.replacement);
   const content = state.content as Record<string, any>;
   if (!content || !['hwp5', 'hwpx'].includes(content.format))
     throw Error('InvalidDocumentTextSnapshot');

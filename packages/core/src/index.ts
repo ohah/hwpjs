@@ -502,6 +502,11 @@ export {
   type HwpxChartSeriesRenameOffer,
   type HwpxChartSeriesRenamePlot,
 } from './commands/hwpx-chart-series-rename.ts';
+export {
+  createHwpxChartTitleEditor,
+  type HwpxChartTitleCapture,
+  type HwpxChartTitleChange,
+} from './commands/hwpx-chart-title-edit.ts';
 export { createHwpxChartSeriesStructureEditor } from './commands/hwpx-chart-series-structure.ts';
 export type {
   ChartSeriesStructureChange,
@@ -540,3 +545,8 @@ export type {
   CreatedTableDefaultInsetsRead,
   SetCreatedTableDefaultInsetsPayload,
 } from './commands/created-table-default-insets.ts';
+
+export {
+  DELETE_HWP5_TABLE_COMMAND,
+  type DeleteHwp5TablePayload,
+} from './commands/hwp5-table-delete.ts';

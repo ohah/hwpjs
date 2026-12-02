@@ -74,49 +74,16 @@ fn ordinalFor(values: names.Values, series: usize, label: Site) !usize {
     return error.SourceBindingMismatch;
 }
 
-fn validateOverlay(entry: *const resources.Entry, chart_path: []const u8, ole_path: []const u8) !void {
-    if (!std.mem.eql(u8, entry.chart_path, chart_path) or
-        !std.mem.eql(u8, entry.ole_path, ole_path)) return error.AmbiguousChartPair;
-    // The resource group includes its seed. Only different path pairs imply
-    // additional destinations. The archive proof checks physical owners.
-    for (entry.aliases) |alias| {
-        if (!std.mem.eql(u8, alias.chart_path, chart_path) or
-            !std.mem.eql(u8, alias.ole_path, ole_path)) return error.AmbiguousChartPair;
-    }
-}
+const guarded_source = @import("chart_guarded_text_source.zig");
 
 pub fn observe(a: std.mem.Allocator, session: *Session, frame: Frame, target: Target) !Observation {
-    var live = try @import("chart_source_context.zig").load(a, session, target.section, target.wrapper);
-    defer live.deinit(a);
-    const live_tree = &session.sections[target.section].tree;
-    const objects = try @import("chart_pair_target.zig").objects(live_tree, target.wrapper);
-    for ([_]usize{ objects.chart, objects.ole }) |node| {
-        if ((try @import("object_geometry_owner.zig").protection(a, live_tree, node)).locked)
-            return error.ProtectedChartSeriesRenameOwner;
-    }
-
+    var bound = try guarded_source.load(a, session, target.section, target.wrapper, error.ProtectedChartSeriesRenameOwner, .created);
+    defer bound.deinit(a, session);
+    const live = &bound.live;
+    const current = &bound.current;
     const resource = try session.chart_resources.find(live.pair.chart_path, live.pair.ole_path);
-    if (resource) |entry| try validateOverlay(entry, live.pair.chart_path, live.pair.ole_path);
-
-    const bytes = try session.save();
-    defer session.allocator.free(bytes);
-    const pair_source = @import("chart_series_structure_package.zig");
-    if (!std.mem.eql(u8, session.source, bytes)) {
-        var original_pair = try pair_source.load(a, session.source, target.section, .{ .wrapper = target.wrapper }, session.options.max_output_bytes);
-        defer original_pair.deinit(a);
-        if (!std.mem.eql(u8, original_pair.xml, live.tree.source)) return error.SourceBindingMismatch;
-    }
-    var source = try pair_source.load(a, bytes, target.section, .{ .live = &live.pair }, session.options.max_output_bytes);
-    defer source.deinit(a);
-    try @import("file_transform_security.zig").validate(a, &source.document, session.options.max_xml_bytes);
-    if (session.original_header) |*header| try @import("file_transform_security.zig").validateTree(header);
-    for (session.sections) |part| try @import("file_transform_security.zig").validateTree(&part.tree);
-
-    var current = try @import("chart_tree.zig").parse(a, source.xml, source.chart_index, .{ .max_xml_bytes = session.options.max_xml_bytes });
-    defer current.deinit(a);
-    try @import("file_transform_security.zig").validateTree(&current);
-    const current_site = try site(&current, target.plot, target.series);
-    var values = try names.collect(a, &current, .{});
+    const current_site = try site(current, target.plot, target.series);
+    var values = try names.collect(a, current, .{});
     defer values.deinit(a);
     const ordinal = try ordinalFor(values, target.series, current_site);
 
@@ -136,14 +103,14 @@ pub fn observe(a: std.mem.Allocator, session: *Session, frame: Frame, target: Ta
         !std.mem.eql(u8, setter_values.items[ordinal].text, current_name)) return error.SourceBindingMismatch;
 
     const binding = [_]u64{
-        frame.instance,           frame.view,        frame.revision,     session.mutation_serial,
-        target.section,           target.wrapper,    target.plot,        target.series,
-        source.pair.wrapper_node, current_site.text, current_site.value,
+        frame.instance,                frame.view,        frame.revision,     session.mutation_serial,
+        target.section,                target.wrapper,    target.plot,        target.series,
+        bound.saved.pair.wrapper_node, current_site.text, current_site.value,
     };
     var hash = Sha256.init(.{});
     hash.update("hwpjs hwpx series rename v1");
     hash.update(std.mem.asBytes(&binding));
-    hash.update(bytes);
+    hash.update(bound.bytes);
     var digest: [digest_bytes]u8 = undefined;
     hash.final(&digest);
     return .{ .ordinal = ordinal, .name = try a.dupe(u8, current_name), .digest = digest };
@@ -248,15 +215,15 @@ test "guarded chart rename allows the overlay seed and rejects different destina
     var other_ole = "BinData/other.ole".*;
     var aliases = [_]resources.Alias{.{ .chart_path = &chart, .ole_path = &ole }};
     var entry: resources.Entry = .{ .chart_path = &chart, .ole_path = &ole, .points = undefined, .aliases = &aliases };
-    try validateOverlay(&entry, &chart, &ole);
+    try guarded_source.validateOverlay(&entry, &chart, &ole);
 
     aliases[0].chart_path = &other_chart;
-    try std.testing.expectError(error.AmbiguousChartPair, validateOverlay(&entry, &chart, &ole));
+    try std.testing.expectError(error.AmbiguousChartPair, guarded_source.validateOverlay(&entry, &chart, &ole));
     aliases[0] = .{ .chart_path = &chart, .ole_path = &other_ole };
-    try std.testing.expectError(error.AmbiguousChartPair, validateOverlay(&entry, &chart, &ole));
+    try std.testing.expectError(error.AmbiguousChartPair, guarded_source.validateOverlay(&entry, &chart, &ole));
 
     // Values.find can return an entry through a matching alias.
     aliases[0] = .{ .chart_path = &chart, .ole_path = &ole };
     entry.ole_path = &other_ole;
-    try std.testing.expectError(error.AmbiguousChartPair, validateOverlay(&entry, &chart, &ole));
+    try std.testing.expectError(error.AmbiguousChartPair, guarded_source.validateOverlay(&entry, &chart, &ole));
 }

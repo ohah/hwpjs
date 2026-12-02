@@ -14,15 +14,22 @@ pub const Target = struct {
 };
 pub const Result = struct { bytes: []u8, identity: structure.Identity };
 
-fn itemFor(document: *const package.Document, path: []const u8, media: []const u8) !@import("content_manifest.zig").Item {
+fn itemForProfile(document: *const package.Document, path: []const u8, media: []const u8, profile: ChartProfile) !@import("content_manifest.zig").Item {
     var selected: ?@import("content_manifest.zig").Item = null;
     for (document.manifest.items) |item| {
         if (!std.mem.eql(u8, item.href, path)) continue;
-        if (selected != null or item.embedded != true or item.entry_index == null or !std.mem.eql(u8, item.media_type, media))
+        const observed_chart = profile == .authored_title and std.mem.eql(u8, media, "application/xml") and
+            std.mem.eql(u8, item.media_type, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml") and item.embedded != false;
+        const created_item = item.embedded == true and std.mem.eql(u8, item.media_type, media);
+        if (selected != null or item.entry_index == null or !(created_item or observed_chart))
             return error.UnsupportedChartSeriesOwner;
         selected = item;
     }
     return selected orelse error.UnsupportedChartSeriesOwner;
+}
+
+fn itemFor(document: *const package.Document, path: []const u8, media: []const u8) !@import("content_manifest.zig").Item {
+    return itemForProfile(document, path, media, .created);
 }
 
 fn matches(a: std.mem.Allocator, tree: *const tree_module.Tree, node: usize, attribute: []const u8, expected: []const u8) !bool {
@@ -114,6 +121,12 @@ fn savedWrapper(a: std.mem.Allocator, document: *const package.Document, tree: *
 }
 
 pub fn load(a: std.mem.Allocator, input: []const u8, section_index: usize, selector: Selector, max_output_bytes: usize) !Source {
+    return loadForProfile(a, input, section_index, selector, max_output_bytes, .created);
+}
+
+pub const ChartProfile = enum { created, authored_title };
+
+pub fn loadForProfile(a: std.mem.Allocator, input: []const u8, section_index: usize, selector: Selector, max_output_bytes: usize, profile: ChartProfile) !Source {
     if (input.len > max_output_bytes) return error.LimitExceeded;
     var document = try package.inspectDocument(a, input, .{});
     errdefer document.deinit(a);
@@ -129,7 +142,7 @@ pub fn load(a: std.mem.Allocator, input: []const u8, section_index: usize, selec
         !std.mem.eql(u8, pair.chart_path, selector.live.chart_path) or !std.mem.eql(u8, pair.ole_path, selector.live.ole_path)))
         return error.SourceBindingMismatch;
     const owners = try pair_target.objects(&section, wrapper);
-    const chart = try itemFor(&document, pair.chart_path, "application/xml");
+    const chart = try itemForProfile(&document, pair.chart_path, "application/xml", profile);
     const ole = try itemFor(&document, pair.ole_path, "application/ole");
     if (pair.declared_external or !try matches(a, &section, owners.ole, "objectType", "EMBEDDED"))
         return error.UnsupportedChartSeriesOwner;

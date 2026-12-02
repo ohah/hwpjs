@@ -4,6 +4,7 @@ import { createChartObjectDeleteApi } from './chart-object-delete.mjs';
 import { createHwpxHyperlinkApi } from './hwpx-hyperlink-api.mjs';
 import { createCreatedCellInsetsApi } from './created-cell-insets-api.mjs';
 import { createHwpxChartSeriesRenameApi } from './hwpx-chart-series-rename.mjs';
+import { createHwpxChartTitleEditApi } from './hwpx-chart-title-edit.mjs';
 import { createHwpxChartSeriesStructureApi } from './hwpx-chart-series-structure.mjs';
 import { createPictureCropEditApi } from './picture-crop-edit.mjs';
 import { createPageRestartApi } from './page-restart-api.mjs';
@@ -259,6 +260,7 @@ export async function createHwpxEditor(source) {
     ...createPictureCropEditApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createHwpxChartSeriesStructureApi({ wasm, memory, check: ready }),
     ...createHwpxChartSeriesRenameApi({ wasm, memory, ready, uint, encodedText }),
+    ...createHwpxChartTitleEditApi({ wasm, memory, ready, uint, encodedText }),
     ...createCreatedCellInsetsApi({ wasm, memory, ready, prefix: 'hwpx_edit' }),
     ...createChartObjectDeleteApi({ format: 'hwpx', wasm, memory, check: ready }),
     ...createPictureAnchoredResizeApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),

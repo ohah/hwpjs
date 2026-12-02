@@ -572,6 +572,23 @@ export const HWPX_CHART_SERIES_RENAME_FUNCTIONS = Object.freeze(
   Object.keys(HWPX_CHART_SERIES_RENAME_ABI),
 );
 
+// Optional deletion of one current original HWP5 table.
+export const HWP5_TABLE_DELETE_ABI = Object.freeze({
+  hwp5_edit_table_delete_version: { params: [], results: ['i32'] },
+  hwp5_edit_table_delete_capture: { params: ['i32', 'i32'], results: ['i32'] },
+  hwp5_edit_delete_table: { params: ['i32', 'i32'], results: ['i32'] },
+});
+
+// Optional HWPX direct chart title edit with a current Native witness.
+export const HWPX_CHART_TITLE_EDIT_ABI = Object.freeze({
+  hwpx_edit_chart_title_version: { params: [], results: ['i32'] },
+  hwpx_edit_chart_title_capture: { params: ['i32', 'i32'], results: ['i32'] },
+  hwpx_edit_chart_title_apply: {
+    params: ['i32', 'i32', 'i32', 'i32', 'i32', 'i32'],
+    results: ['i32'],
+  },
+});
+
 // Optional HWPX source-picture crop: one private Native-retained observation.
 export const HWPX_PICTURE_CROP_EDIT_ABI = Object.freeze({
   hwpx_edit_picture_crop_edit_version: Object.freeze({

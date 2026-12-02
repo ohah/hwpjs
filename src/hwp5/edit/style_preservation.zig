@@ -17,6 +17,7 @@ const created_table_limits: @import("created_table_records.zig").Limits = .{ .ma
 pub const ParagraphInfo = struct { source_node: ?u32, parent_node: ?u32, style_id: u8 };
 pub const Command = union(enum) {
     edit_equation_script: @import("equation_script_edit.zig").Request,
+    delete_table: @import("table_delete_session.zig").Observation,
     delete_chart: @import("../chart/delete_request.zig").Request,
     edit_chart_series_structure: @import("../chart/series_structure.zig").Request,
     edit_chart_literals: @import("../chart/literal_edit_request.zig").Request,
@@ -1495,6 +1496,27 @@ pub const Session = opaque {
         return self.observeChartDeletion(a, section, control);
     }
 
+    pub fn observeTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, table_node: u32) !@import("table_delete_session.zig").Observation {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        try self.materializeLiveText();
+        return self.observeTableDeletionCurrent(a, section, table_node);
+    }
+
+    fn observeTableDeletionCurrent(self: *const Session, a: std.mem.Allocator, section: u32, table_node: u32) !@import("table_delete_session.zig").Observation {
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        const header = state.source.header;
+        inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
+            if (header.has(flag)) return error.UnsupportedTableDeletionSaveFeatures;
+        }
+        if (state.created_tables[section].entries.len != 0 or state.chart_resources.entries.len != 0)
+            return error.UnsupportedTableDeletionPendingObjects;
+        for (state.cell_backgrounds.entries) |entry|
+            if (entry.edit.section == section) return error.UnsupportedTableDeletionPendingCellStyle;
+        return @import("table_delete_session.zig").observe(a, state.decoded[section], header.version(), section, table_node, try self.historyTicket());
+    }
+
     fn observeChartDeletion(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
         try self.materializeLiveText();
         const state = self.stateConst();
@@ -2224,13 +2246,13 @@ pub const Session = opaque {
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
         const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
-        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .edit_chart_series_structure) return;
+        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_table and command != .edit_chart_series_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .edit_chart_series_structure) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_table or command == .edit_chart_series_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2317,6 +2339,50 @@ pub const Session = opaque {
                         return @import("created_cell_text.zig").applySplice(state.allocator, state.decoded, &state.document, state.created_tables, state.source.header.version(), .{ .point = point, .start = edit.start_unit, .end = edit.end_unit, .utf8 = edit.utf8 }, self.createdTableResources(), created_table_limits);
                     },
                 }
+            },
+            .delete_table => |request| {
+                const a = self.getState().allocator;
+                const ticket = try self.historyTicket();
+                if (!std.meta.eql(ticket.binding, request.binding.binding)) return error.SourceBindingMismatch;
+                if (ticket.epoch != request.binding.epoch) return error.StaleMutationEpoch;
+                const section = request.target.section;
+                const actual = try self.observeTableDeletionCurrent(a, section, request.target.table_node);
+                if (!std.meta.eql(actual.target, request.target)) return error.SourceBindingMismatch;
+                const state = self.getState();
+                const raw = state.decoded[section];
+                const before = try self.save(a, .{ .allow_stale_layout = true });
+                defer a.free(before.bytes);
+                var saved_source = try Source.open(a, before.bytes);
+                defer saved_source.deinit();
+                const serialized = try saved_source.decodeSection(a, section);
+                defer a.free(serialized);
+                // A structural removal moves node addresses. Do not guess how to
+                // remap pending edits in the selected section.
+                if (!std.mem.eql(u8, serialized, raw)) return error.UnsupportedTableDeletionPendingSectionEdits;
+                const current = state.document.sections[section];
+                const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
+                var candidate = try @import("table_delete_session.zig").prepare(a, raw, state.source.header.version(), actual.target, state.char_count, state.style_count, count, max_stream);
+                defer candidate.deinit(a);
+
+                var prospective = state.*;
+                const sections = try a.dupe(model.Section, state.document.sections);
+                defer a.free(sections);
+                sections[section] = candidate;
+                prospective.document.sections = sections;
+                prospective.decoded = try a.dupe([]u8, state.decoded);
+                defer a.free(prospective.decoded);
+                prospective.style_offsets = try a.dupe([]usize, state.style_offsets);
+                defer a.free(prospective.style_offsets);
+                prospective.refreshSourceViews();
+                const draft: *const Session = @ptrCast(&prospective);
+                const after = try draft.save(a, .{ .allow_stale_layout = true });
+                defer a.free(after.bytes);
+                @import("../chart/delete_verify.zig").verify(a, before.bytes, after.bytes, section) catch |err| switch (err) {
+                    error.ChartDeletionVerificationFailed => return error.TableDeletionVerificationFailed,
+                    else => return err,
+                };
+                std.mem.swap(model.Section, &state.document.sections[section], &candidate);
+                state.refreshSourceViews();
             },
             .delete_chart => |request| {
                 const state = self.getState();

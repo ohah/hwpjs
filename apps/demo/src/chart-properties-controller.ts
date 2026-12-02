@@ -6,9 +6,16 @@ import type {
   ChartPropertiesTarget,
 } from './chart-properties-port.ts';
 
+import {
+  isChartTitleValue,
+  type ChartTitleCapture,
+  type HwpxChartTitlePort,
+} from './hwpx-chart-title-port.ts';
+
 export interface ChartPropertiesView {
   focus(): void;
   destroy(): void;
+  showTitle?(capture: ChartTitleCapture): void;
   showCapture(
     capture: ChartPropertiesCapture | null,
     availability: ChartDataEditAvailability,
@@ -17,10 +24,12 @@ export interface ChartPropertiesView {
 export type ChartPropertiesViewFactory = (callbacks: {
   onDismiss(): void;
   onEditData(): void;
+  onApplyTitle?(value: string): Promise<void>;
 }) => ChartPropertiesView;
 
 export function createChartPropertiesController(options: {
   port: ChartPropertiesPort;
+  titlePort?: HwpxChartTitlePort;
   createView: ChartPropertiesViewFactory;
   onStatus(text: string): void;
   onClose(): void;
@@ -31,9 +40,11 @@ export function createChartPropertiesController(options: {
     observation: ChartPropertiesObservation;
     view: ChartPropertiesView | null;
     capture: ChartPropertiesCapture | null;
+    title: ChartTitleCapture | null;
   };
   let session: Session | null = null,
     pending = false,
+    applyingTitle: Session | null = null,
     disposed = false;
   const notify = (callback: () => void) => {
     try {
@@ -56,15 +67,111 @@ export function createChartPropertiesController(options: {
       return unavailable;
     }
   }
+  const titlePort = options.titlePort;
+  async function releaseTitle(capture: ChartTitleCapture) {
+    try {
+      await titlePort?.release?.(capture);
+    } catch {
+      /* Release does not change the persisted outcome. */
+    }
+  }
+  function sameDocument(observation: ChartPropertiesObservation) {
+    const state = options.port.getState();
+    return (
+      state.status === 'ready' &&
+      state.editorId === observation.state.editorId &&
+      state.documentId === observation.state.documentId &&
+      state.generation === observation.state.generation
+    );
+  }
+  async function loadTitle(current: Session, chart: ChartPropertiesCapture) {
+    if (!titlePort) return;
+    let title: ChartTitleCapture | null = null;
+    try {
+      title = await titlePort.capture(chart);
+      if (
+        !title ||
+        disposed ||
+        session !== current ||
+        !options.port.isCaptureCurrent(chart) ||
+        !isChartTitleValue(title.title, title.maxBytes) ||
+        !titlePort.current(title)
+      )
+        return;
+      if (disposed || session !== current || !options.port.isCaptureCurrent(chart)) return;
+      current.view?.showTitle?.(title);
+      current.title = title;
+      title = null;
+    } catch {
+      /* Keep the existing plain-title observation available. */
+    } finally {
+      if (title) void releaseTitle(title);
+    }
+  }
+  async function applyTitle(current: Session, value: string) {
+    const { capture: chart, title } = current;
+    if (
+      !titlePort ||
+      !title ||
+      !chart ||
+      disposed ||
+      session !== current ||
+      applyingTitle ||
+      value === title.title ||
+      !isChartTitleValue(value, title.maxBytes) ||
+      !options.port.isCaptureCurrent(chart)
+    )
+      return;
+    try {
+      if (!titlePort.current(title)) {
+        close(true);
+        return;
+      }
+    } catch {
+      close(true);
+      return;
+    }
+    if (disposed || session !== current || !options.port.isCaptureCurrent(chart)) return;
+    current.title = null;
+    applyingTitle = current;
+    try {
+      const result = await titlePort.apply(title, { expected: title.title, value });
+      if (disposed || session !== current || !sameDocument(chart)) return;
+      close(result.status === 'known-no-op' || result.status === 'rejected-unapplied');
+      notify(() =>
+        options.onStatus(
+          result.status === 'committed-with-snapshot'
+            ? '차트 제목을 변경했습니다.'
+            : result.status === 'known-no-op'
+              ? (result.error ?? '차트 제목이 같습니다. 변경하지 않았습니다.')
+              : result.status === 'rejected-unapplied'
+                ? (result.error ?? '차트 제목을 변경할 수 없습니다. 개체 속성을 다시 열어주세요.')
+                : '차트 제목이 반영됐을 수 있습니다. 문서와 표시를 확인하세요.',
+        ),
+      );
+    } catch {
+      if (!disposed && session === current) {
+        close();
+        notify(() =>
+          options.onStatus('차트 제목 변경 결과를 확인할 수 없습니다. 문서를 확인하세요.'),
+        );
+      }
+    } finally {
+      applyingTitle = null;
+      if (session === current && !options.port.isCaptureCurrent(chart)) close();
+      void releaseTitle(title);
+    }
+  }
   function close(restore = false) {
     const old = session;
     session = null;
     old?.view?.destroy();
+    if (old?.title) void releaseTitle(old.title);
     if (restore && old && !session && !disposed && options.port.current(old.observation))
       notify(options.onClose);
   }
   function handoff(current: Session) {
-    if (disposed || session !== current || pending || !current.capture) return;
+    if (disposed || session !== current || pending || applyingTitle || !current.capture) return;
     const capture = current.capture;
     const allowed = availability(capture);
     if (disposed || session !== current || !options.port.isCaptureCurrent(capture)) return;
@@ -85,11 +192,16 @@ export function createChartPropertiesController(options: {
       notify(() => options.onEditData(capture.target));
   }
   const unsubscribe = options.port.subscribe(() => {
-    if (session && !options.port.current(session.observation)) close();
+    if (
+      session &&
+      !options.port.current(session.observation) &&
+      (applyingTitle !== session || !sameDocument(session.observation))
+    )
+      close();
   });
   return {
     open(target: ChartPropertiesTarget): void {
-      if (disposed) return;
+      if (disposed || applyingTitle) return;
       let observation: ChartPropertiesObservation;
       try {
         observation = options.port.observe(target);
@@ -111,15 +223,21 @@ export function createChartPropertiesController(options: {
         return;
       }
       close();
-      const current: Session = { observation, view: null, capture: null };
+      const current: Session = {
+        observation,
+        view: null,
+        capture: null,
+        title: null,
+      };
       session = current;
       pending = true;
       try {
         const view = options.createView({
           onDismiss: () => {
-            if (session === current) close(true);
+            if (session === current && applyingTitle !== current) close(true);
           },
           onEditData: () => handoff(current),
+          onApplyTitle: (value) => applyTitle(current, value),
         });
         if (disposed || session !== current || !options.port.current(observation)) {
           view.destroy();
@@ -143,6 +261,7 @@ export function createChartPropertiesController(options: {
           if (disposed || session !== current || !options.port.isCaptureCurrent(capture)) return;
           current.capture = capture;
           current.view!.showCapture(capture, allowed);
+          void loadTitle(current, capture);
         } catch (error) {
           if (!disposed && session === current) {
             close();

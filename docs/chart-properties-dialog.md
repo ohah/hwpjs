@@ -1,6 +1,6 @@
 # 차트 개체 속성
 
-`createChartPropertiesTool`은 기존 HWPX 차트의 **개체 속성**을 읽기 전용 모달로 표시합니다. 차트 더블클릭의 기본 진입점으로 연결하며, 차트 데이터 편집은 별도 버튼으로 기존 편집기에 넘깁니다. 이 모듈은 개체 선택/event bridge를 소유하지 않습니다.
+`createChartPropertiesTool`은 기존 HWPX 차트의 **개체 속성**을 표시합니다. 차트 더블클릭의 기본 진입점으로 연결하며, 차트 데이터 편집은 별도 버튼으로 기존 편집기에 넘깁니다. 이 모듈은 개체 선택/event bridge를 소유하지 않습니다.
 
 ```ts
 const properties = createChartPropertiesTool({
@@ -23,7 +23,7 @@ Port는 ready HWPX 상태에서 유일한 chart target·현재 OLE owner·U+FFFC
 
 너비는 Native `width_relative === 4`, 높이는 `height_relative === 2`인 경우에만 기존 `pictureMillimeters`로 표시합니다. 상대 크기·누락 값은 명확히 표시하며 절대 mm를 추정하지 않습니다. 위치 간격은 확인된 원본 offset만 같은 단위 변환으로 표시합니다. 제목은 기존 ownership-complete Native title 투영 helper가 입증하는 텍스트만 표시하고, 축약 시 ‘제목 (일부)’로 구분합니다. UI에는 section/node ID, 원시 enum 정수, 내부 단위 값이 노출되지 않습니다.
 
-크기·위치·제목은 편집할 수 없습니다. chart resize/write, 문서 저장, 새 데이터 편집 구현은 포함하지 않습니다.
+제목 입력은 원본의 단일 텍스트 런을 확인한 HWPX 차트에서 활성화됩니다. 적용 전 현재 차트와 제목을 다시 확인하고, 제목 텍스트와 내장 OLE의 같은 값을 한 이력 단계로 업데이트합니다. 제목의 런 서식과 축·계열 데이터는 유지합니다.
 
 ## 수명과 데이터 편집 전환
 

@@ -2141,17 +2141,22 @@ export fn hwpx_edit_set_chart_series_text(section: u32, wrapper: u32, ordinal: u
 }
 const chart_series_rename = @import("../hwpx/chart_series_rename.zig");
 
-fn observeChartSeriesRename(target: chart_series_rename.Target) !chart_series_rename.Observation {
+fn guardedChartTextFrame() !chart_series_rename.Frame {
     try requireNoReadScope();
     const session = if (active) |*value| value else return error.EditorNotOpen;
     if (!formatting_lifetime.opened) return error.EditorNotOpen;
     const h = try requireManagedHistory();
     if (!h.ownsSession(session)) return error.SourceBindingMismatch;
-    return chart_series_rename.observe(a, session, .{
+    return .{
         .instance = formatting_lifetime.epoch,
         .view = try document_text_generation.current(),
         .revision = h.revision(),
-    }, target);
+    };
+}
+
+fn observeChartSeriesRename(target: chart_series_rename.Target) !chart_series_rename.Observation {
+    const frame = try guardedChartTextFrame();
+    return chart_series_rename.observe(a, &active.?, frame, target);
 }
 
 export fn hwpx_edit_chart_series_rename_version() u32 {
@@ -2185,6 +2190,59 @@ export fn hwpx_edit_chart_series_rename_apply(section: u32, wrapper: u32, plot: 
     if (std.mem.eql(u8, observed.name, value)) return 2;
     apply(.{
         .kind = .chart_series_text,
+        .section = section,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .chart_node = wrapper,
+        .chart_text = observed.ordinal,
+        .inserted = value,
+    }) catch |err| {
+        _ = fail(err);
+        const h = if (history) |*current| current else return 0;
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return 1;
+}
+
+const chart_title_edit = @import("../hwpx/chart_title_edit.zig");
+
+export fn hwpx_edit_chart_title_version() u32 {
+    return chart_title_edit.version;
+}
+
+fn observeChartTitle(section: u32, wrapper: u32) !chart_title_edit.Observation {
+    const frame = try guardedChartTextFrame();
+    return chart_title_edit.observe(a, &active.?, frame, section, wrapper);
+}
+
+export fn hwpx_edit_chart_title_capture(section: u32, wrapper: u32) u32 {
+    hwpx_edit_output_free();
+    const observed = observeChartTitle(section, wrapper) catch |err| return fail(err);
+    defer observed.deinit(a);
+    var witness: [chart_title_edit.digest_bytes]u32 = undefined;
+    for (&witness, observed.digest) |*word, byte| word.* = byte;
+    output = @import("../json/bounded_stringify.zig").encode(a, .{
+        .schemaVersion = chart_title_edit.version,
+        .title = observed.title,
+        .witness = witness,
+    }, 6 * chart_title_edit.max_title_bytes + 512) catch |err| return fail(err);
+    return 1;
+}
+
+/// 0 refused, 1 changed, 2 validated unchanged, 3 publication uncertain.
+export fn hwpx_edit_chart_title_apply(section: u32, wrapper: u32, witness: [*]const u8, witness_len: usize, text: [*]const u8, text_len: usize) u32 {
+    hwpx_edit_output_free();
+    if (witness_len != chart_title_edit.digest_bytes) return fail(error.InvalidChartTitleWitness);
+    if (text_len > chart_title_edit.max_title_bytes) return fail(error.LimitExceeded);
+    const value = text[0..text_len];
+    if (!std.unicode.utf8ValidateSlice(value)) return fail(error.InvalidUtf8);
+    const observed = observeChartTitle(section, wrapper) catch |err| return fail(err);
+    defer observed.deinit(a);
+    if (!std.mem.eql(u8, &observed.digest, witness[0..witness_len])) return fail(error.StaleChartTitle);
+    if (std.mem.eql(u8, observed.title, value)) return 2;
+    apply(.{
+        .kind = .chart_rich_text,
         .section = section,
         .paragraph = 0,
         .start = 0,

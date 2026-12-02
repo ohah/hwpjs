@@ -190,7 +190,7 @@ jobs:
           set -euo pipefail
           node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-activation-target.test.mjs tests/canvas/drawing-observation.test.mjs tests/canvas/drawing-observation-body-completeness.test.mjs packages/vanilla/tests/object-activation.test.mjs apps/demo/tests/object-activation-relay.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/drawing-properties.test.mjs apps/demo/tests/drawing-properties-view.test.mjs apps/demo/tests/chart-properties.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-activation.tap"
           # Include 2 HWPX chart-series rename cases from the shared chart view suite.
-          object_expected_tests=99
+          object_expected_tests=103
           grep -Eq "^# tests ${object_expected_tests}$" "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-activation.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-activation.tap"
@@ -363,6 +363,8 @@ jobs:
           node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
           HWPJS_RENAME_WASM="$HWPJS_TEST_WASM" HWPJS_RENAME_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_RENAME_COMBO="$HWPJS_TEST_RIGHT" \
             node --experimental-transform-types --test tests/hwpx/chart-series-rename-wasm.test.mjs
+          HWPJS_CHART_TITLE_WASM="$HWPJS_TEST_WASM" HWPJS_CHART_TITLE_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" \
+            node --experimental-transform-types --test tests/hwpx/chart-title-wasm.test.mjs tests/hwpx/chart-title-edit-api.test.mjs packages/core/tests/commands/hwpx-chart-title-wire.test.mjs packages/core/tests/commands/hwpx-chart-title-edit.test.ts packages/core/tests/commands/hwp5-table-delete.test.ts
           export HWPJS_TEST_BASELINE_WASM="$HWPJS_TEST_OLD_WASM"
           node --experimental-transform-types --test tests/own-chart-create/public-combo-create.test.mjs tests/own-chart-create/public-combo-series.test.mjs tests/own-chart-create/combo-literal-preview.test.mjs apps/demo/tests/hwp5-chart-create-preview-port.test.mjs
 
@@ -1479,7 +1481,7 @@ jobs:
           HWPJS_TEST_WASM: apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
           HWPJS_TEST_WASM_SHA256="$HWPJS_TEST_WASM_EXPECTED_SHA256" \
-            node --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs
+            node --experimental-transform-types --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs tests/hwp5/live-table-delete-wasm.test.mjs
       - name: Test public SDK HWP5 horizontal chart creation
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/own-chart-create/public-horizontal-create.test.mjs

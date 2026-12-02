@@ -6,24 +6,34 @@ const encoder = new TextEncoder();
 const maxCaptureBytes = 256;
 const maxLeaseKey = '18446744073709551615';
 
-function checkedIndex(value) {
+function checkedIndex(value, label) {
   if (!Number.isInteger(value) || value < 0 || value > 0xffffffff || Object.is(value, -0))
-    throw Error('InvalidChartDeletionTarget');
+    throw Error(`Invalid${label}DeletionTarget`);
   return value;
 }
 
-export function createChartObjectDeleteApi({ format, wasm, memory, check }) {
+export function createChartObjectDeleteApi(input) {
+  const api = createObjectDeleteApi(input, 'chart', 'Chart');
+  return { supportsChartDeletionAbi: api.supported, deleteChartObject: api.remove };
+}
+
+export function createHwp5TableDeleteApi(input) {
+  const api = createObjectDeleteApi({ ...input, format: 'hwp5' }, 'table', 'Table');
+  return { supportsHwp5TableDeletionAbi: api.supported, deleteHwp5Table: api.remove };
+}
+
+function createObjectDeleteApi({ format, wasm, memory, check }, kind, label) {
   const prefix = format + '_edit_';
-  const version = prefix + 'chart_delete_version';
-  const capture = prefix + 'chart_delete_capture';
-  const apply = prefix + 'delete_chart';
+  const version = prefix + `${kind}_delete_version`;
+  const capture = prefix + `${kind}_delete_capture`;
+  const apply = prefix + `delete_${kind}`;
   const outputPtr = prefix + 'output_ptr';
   const outputLen = prefix + 'output_len';
   const outputFree = prefix + 'output_free';
   const signature = (name, length) =>
     typeof wasm[name] === 'function' && wasm[name].length === length;
 
-  function supportsChartDeletionAbi() {
+  function supported() {
     check();
     return (
       signature(version, 0) &&
@@ -37,17 +47,17 @@ export function createChartObjectDeleteApi({ format, wasm, memory, check }) {
   }
 
   return {
-    supportsChartDeletionAbi,
-    deleteChartObject(section, objectNode) {
-      if (!supportsChartDeletionAbi()) throw Error('ChartDeletionUnavailable');
-      const sectionIndex = checkedIndex(section);
-      const nodeIndex = checkedIndex(objectNode);
+    supported,
+    remove(section, objectNode) {
+      if (!supported()) throw Error(`${label}DeletionUnavailable`);
+      const sectionIndex = checkedIndex(section, label);
+      const nodeIndex = checkedIndex(objectNode, label);
       let leaseKey;
       try {
         if (wasm[capture](sectionIndex, nodeIndex) !== 1) throw memory.error();
         const length = wasm[outputLen]();
         if (!Number.isInteger(length) || length <= 0 || length > maxCaptureBytes)
-          throw Error('InvalidChartDeletionCapture');
+          throw Error(`Invalid${label}DeletionCapture`);
         const reply = ownObjectGeometryRecord(
           JSON.parse(decoder.decode(memory.copy(wasm[outputPtr](), length))),
           ['schemaVersion', 'leaseKey'],
@@ -60,7 +70,7 @@ export function createChartObjectDeleteApi({ format, wasm, memory, check }) {
           /\s/u.test(leaseKey) ||
           (leaseKey.length === 20 && leaseKey > maxLeaseKey)
         )
-          throw Error('InvalidChartDeletionCapture');
+          throw Error(`Invalid${label}DeletionCapture`);
       } finally {
         wasm[outputFree]();
       }
@@ -68,7 +78,7 @@ export function createChartObjectDeleteApi({ format, wasm, memory, check }) {
         memory,
         encoder.encode(JSON.stringify({ schemaVersion: 1, leaseKey })),
         (ptr, length) => wasm[apply](ptr, length),
-        'InvalidChartDeletionResult',
+        `Invalid${label}DeletionResult`,
       );
     },
   };

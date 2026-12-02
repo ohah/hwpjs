@@ -1,3 +1,4 @@
+import type { HwpxChartTitlePort } from './hwpx-chart-title-port.ts';
 import type { HeadlessEditor } from '@hwpjs/core';
 import {
   createChartPropertiesPort,
@@ -12,6 +13,7 @@ export function createChartPropertiesTool(options: {
   editor: HeadlessEditor;
   onStatus(text: string): void;
   onClose(): void;
+  titlePort?: HwpxChartTitlePort;
   onEditData(target: ChartPropertiesTarget): void;
   getDataEditAvailability?(): ChartDataEditAvailability;
 }): { open(target: ChartPropertiesTarget): void; dispose(): void } {
