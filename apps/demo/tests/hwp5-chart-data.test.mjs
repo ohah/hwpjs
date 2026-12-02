@@ -998,3 +998,114 @@ test('H5 rename hides on old capability and refuses invalid or expired names whi
     { series_name: { series: 0, expected: 'Bar', value: '' } },
   ]);
 });
+
+test('H5 chart-wide categories preserve captured series order and refuse mixed or composing drafts', async (t) => {
+  const categories = ['duplicate', 'duplicate', 'third'];
+  const f = fixture(
+    true,
+    {
+      categories,
+      series: [
+        { name: 'Bar', values: ['1', '2', '3'] },
+        { name: 'Line', values: ['4', '5', '6'] },
+      ],
+    },
+    COMBO,
+    true,
+  );
+  const dom = domFixture();
+  let captures = 0;
+  let owner;
+  const writes = [],
+    released = [];
+  const tool = createHwp5ChartDataTool({
+    root: dom.root,
+    editor: f.editor,
+    onStatus() {},
+    onClose() {},
+    categoryPort: {
+      available: () => true,
+      async capture(literal) {
+        assert.equal(literal.profile, COMBO);
+        captures++;
+        return (owner = {
+          profile: COMBO,
+          categories,
+          series: [
+            { seriesNode: 90, plotNode: 70, name: 'Bar' },
+            { seriesNode: 5, plotNode: 84, name: 'Line' },
+          ],
+          minCategories: 2,
+          maxCategories: 4,
+        });
+      },
+      current: (capture) => owner === capture,
+      async apply(capture, change) {
+        assert.equal(capture, owner);
+        writes.push(change);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(capture) {
+        released.push(capture);
+      },
+    },
+  });
+  t.after(() => tool.dispose());
+  const nodes = () => all(dom.root);
+  const button = (text) => nodes().find((n) => n.tagName === 'BUTTON' && n.textContent === text);
+  const input = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
+  const fill = (label, value) => {
+    const field = input(label);
+    field.value = value;
+    fire(field, 'input');
+  };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const openCategory = async () => {
+    await tool.open(f.target);
+    fire(button('차트 범주 변경'), 'click');
+    await tick();
+  };
+  await openCategory();
+  assert.equal(captures, 1);
+  fire(button('범주 추가'), 'click');
+  fill('새 범주 이름', '  한<&😀_x0041_  ');
+  fill('1. Bar 새 범주 값', '-1.50');
+  fill('2. Line 새 범주 값', '2e1');
+  const apply = button('변경 일괄 적용');
+  const old = input('선택한 차트 값').value;
+  fill('선택한 차트 값', '9');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fill('선택한 차트 값', old);
+  const dialog = dom.role('hwp5-chart-data');
+  fire(dialog, 'compositionstart');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fire(dialog, 'compositionend');
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(writes, [
+    {
+      kind: 'append_category',
+      label: '  한<&😀_x0041_  ',
+      values: [
+        { seriesNode: 90, value: '-1.50' },
+        { seriesNode: 5, value: '2e1' },
+      ],
+    },
+  ]);
+  assert.equal(released.length, 1);
+  await openCategory();
+  input('삭제할 범주').value = '1';
+  fire(button('선택 범주 삭제'), 'click');
+  input('삭제할 범주').value = '0';
+  fire(button('변경 일괄 적용'), 'click');
+  await tick();
+  assert.deepEqual(writes[1], {
+    kind: 'remove_category',
+    categoryIndex: 1,
+    expectedLabel: 'duplicate',
+  });
+  assert.equal(released.length, 2);
+});

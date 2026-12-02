@@ -1,5 +1,6 @@
 import {
   createHwp5ChartDataEditor,
+  createHwp5ChartCategoryStructureEditor,
   createHwp5ChartSeriesStructureEditor,
   DELETE_ORIGINAL_TABLE_COMMAND,
   DELETE_CREATED_TABLE_COMMAND,
@@ -599,6 +600,7 @@ export async function mountDemo(
   });
   const chartData = createChartDataTool({
     hwp5SeriesPort: createHwp5ChartSeriesStructureEditor(editor),
+    hwp5CategoryPort: createHwp5ChartCategoryStructureEditor(editor),
     hwpxRenamePort: createHwpxChartSeriesRenameEditor(editor),
     root,
     editor,

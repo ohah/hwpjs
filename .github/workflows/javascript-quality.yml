@@ -240,8 +240,8 @@ jobs:
           set -euo pipefail
           node node_modules/typescript/bin/tsc --noEmit -p tools/tests/tsconfig.hwp5-chart-data.json
           node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/own-chart-create/literal-edit-api.test.mjs tests/own-chart-create/preview-payload.test.mjs apps/demo/tests/hwp5-chart-data.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/chart-data-port.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs packages/core/tests/state/native-read-source-lifecycle.test.ts 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# tests 171$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# pass 171$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# tests 172$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# pass 172$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
       - name: HWPX combination chart data edit and persistence
@@ -371,7 +371,7 @@ jobs:
           HWPJS_CHART_TITLE_WASM="$HWPJS_TEST_WASM" HWPJS_CHART_TITLE_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" \
             node --experimental-transform-types --test tests/hwpx/chart-title-wasm.test.mjs tests/hwpx/chart-title-edit-api.test.mjs packages/core/tests/commands/hwpx-chart-title-wire.test.mjs packages/core/tests/commands/hwpx-chart-title-edit.test.ts packages/core/tests/commands/hwp5-table-delete.test.ts packages/core/tests/commands/created-table-delete.test.ts
           export HWPJS_TEST_BASELINE_WASM="$HWPJS_TEST_OLD_WASM"
-          node --experimental-transform-types --test tests/own-chart-create/public-combo-create.test.mjs tests/own-chart-create/public-combo-series.test.mjs tests/own-chart-create/series-structure-wire.test.mjs tests/own-chart-create/combo-literal-preview.test.mjs apps/demo/tests/hwp5-chart-create-preview-port.test.mjs
+          node --experimental-transform-types --test tests/own-chart-create/public-combo-create.test.mjs tests/own-chart-create/public-combo-series.test.mjs tests/own-chart-create/series-structure-wire.test.mjs tests/own-chart-create/category-structure-wire.test.mjs tests/own-chart-create/combo-literal-preview.test.mjs apps/demo/tests/hwp5-chart-create-preview-port.test.mjs
 
       - name: Test chart typing display continuity
         run: node --test tests/hwpx/chart-display-continuity.test.mjs

@@ -382,6 +382,11 @@ export {
   listChartObjectDeletionTargets,
   type ChartObjectDeletionTarget,
 } from './commands/chart-object-deletion.ts';
+export {
+  createHwp5ChartCategoryStructureEditor,
+  type Hwp5ChartCategoryCapture,
+  type Hwp5ChartCategoryChange,
+} from './commands/hwp5-chart-category-structure.ts';
 export { createHwp5ChartDataEditor } from './commands/hwp5-chart-data.ts';
 export {
   createHwp5ChartSeriesStructureEditor,

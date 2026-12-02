@@ -92,8 +92,10 @@ async function renderPreview(
   )
     fail('InvalidChartCreatePreview');
   if (
-    scope === 'hwp5-chart-series-structure-preview' &&
-    (preview.pixel_width !== width ||
+    (scope === 'hwp5-chart-series-structure-preview' ||
+      scope === 'hwp5-chart-category-structure-preview') &&
+    ((scope === 'hwp5-chart-category-structure-preview' && preview.changed !== true) ||
+      preview.pixel_width !== width ||
       preview.pixel_height !== height ||
       preview.profile !== expectedSeriesProfile)
   )
@@ -129,7 +131,12 @@ async function renderPreview(
   } else if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) {
     fail('UnsupportedChartCreatePreviewKind');
   }
-  if (scope === 'hwp5-chart-series-structure-preview' && expectedKind !== 'comboChart') {
+  if (
+    (scope === 'hwp5-chart-series-structure-preview' ||
+      scope === 'hwp5-chart-category-structure-preview') &&
+    expectedKind !== 'comboChart' &&
+    hwp5ChartSeriesSingletonKind(expectedSeriesProfile)
+  ) {
     const settings = data.plot_settings[0];
     const bar = expectedKind === 'barChart' || expectedKind === 'bar3DChart';
     const spatial = ['bar3DChart', 'line3DChart', 'area3DChart', 'surface3DChart'].includes(
@@ -401,6 +408,26 @@ export function renderHwp5ChartSeriesStructurePreview(
       radarStyle: hwp5ChartLiteralRadarStyle(expectedSeriesProfile),
       scatterStyle: hwp5ChartLiteralScatterStyle(expectedSeriesProfile),
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(expectedSeriesProfile),
+    },
+  );
+}
+
+export function renderHwp5ChartCategoryStructurePreview(wire, size, host, profile) {
+  return renderPreview(
+    wire,
+    size,
+    host,
+    'hwp5-chart-category-structure-preview',
+    'hwp5-chart-category-structure-preview-payload',
+    hwp5ChartLiteralKind(profile),
+    profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE ||
+      profile === HWP5_CHART_LITERAL_BAR_3D_PROFILE,
+    {
+      expectedSeriesProfile: profile,
+      radarStyle: hwp5ChartLiteralRadarStyle(profile),
+      ofPieType: hwp5ChartLiteralOfPieType(profile),
+      surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
+      stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
     },
   );
 }

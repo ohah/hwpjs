@@ -530,3 +530,157 @@ test "H5 XY series structure discovery measures retained caches and line-only mi
         }
     }
 }
+
+const category = @import("hwp5/chart/category_structure.zig");
+
+fn categoryRequest(session: *Session, source: *const LiteralLease, binding: category.Binding, change: category.Change) !category.Request {
+    const output = try session.hwp5ChartCategoryStructurePreview(a, binding, change, 8 * 1024 * 1024);
+    defer a.free(output);
+    const preview = try std.json.parseFromSlice(struct { scope: []const u8, xml_sha256: [32]u8, changed: bool }, a, output, .{ .ignore_unknown_fields = true });
+    defer preview.deinit();
+    try std.testing.expectEqualStrings("hwp5-chart-category-structure-preview", preview.value.scope);
+    try std.testing.expect(preview.value.changed);
+    const original = source.context.input;
+    return .{
+        .binding = binding,
+        .change = change,
+        .rendered = .{
+            .source_xml_sha256 = preview.value.xml_sha256,
+            .pixel_width = binding.pixel_width,
+            .pixel_height = binding.pixel_height,
+            .bytes = original.file.entries[original.presentation_entry].content[40..],
+        },
+    };
+}
+
+test "H5 category structure shared and right combos edit every mirror and persist exact history" {
+    for ([_][]const u8{ "shared", "dual" }) |axis| {
+        const path = try std.fmt.allocPrint(a, "tools/pages-demo/fixtures/hwp5-editable-{s}-axis-combo.hwp", .{axis});
+        defer a.free(path);
+        const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8 * 1024 * 1024));
+        defer a.free(input);
+        const session = try Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        const before = try saved(session);
+        defer a.free(before);
+        var original = try lease(session);
+        defer original.deinit(a);
+        const section = original.target.section;
+        const control = original.target.owner.control_node;
+        var captured = try session.hwp5ChartCategoryStructureCapture(a, section, control);
+        defer captured.deinit();
+        try std.testing.expectEqual(@as(usize, 2), captured.min_categories);
+        try std.testing.expectEqual(@as(usize, 4096), captured.max_categories);
+        try std.testing.expectEqual(@as(usize, 2), captured.series.len);
+        try std.testing.expect(captured.series[0].plotNode != captured.series[1].plotNode);
+        const label = "  새 😀 _x0041_ <&>  ";
+        const high = std.mem.eql(u8, axis, "dual");
+        var cells = [_]category.Value{
+            .{ .seriesNode = captured.series[0].seriesNode, .value = "-7.25" },
+            .{ .seriesNode = captured.series[1].seriesNode, .value = if (high) "1250" else "21" },
+        };
+        const append: category.Change = .{ .append_category = .{ .label = label, .values = &cells } };
+        std.mem.swap(category.Value, &cells[0], &cells[1]);
+        try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartCategoryStructurePreview(a, captured.binding, append, 8192));
+        std.mem.swap(category.Value, &cells[0], &cells[1]);
+        if (high) {
+            cells[1].value = "1";
+            try std.testing.expectError(error.InvalidChartCombinationBounds, session.hwp5ChartCategoryStructurePreview(a, captured.binding, append, 8192));
+            cells[1].value = "1250";
+        }
+        const add = try categoryRequest(session, &original, captured.binding, append);
+        try std.testing.expectError(error.HistoryProtocol2Required, session.apply(.{ .edit_chart_category_structure = add }));
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_category_structure = add }}));
+        try std.testing.expectError(error.StaleMutationEpoch, session.hwp5ChartCategoryStructurePreview(a, captured.binding, append, 8192));
+        const added = try saved(session);
+        defer a.free(added);
+        var active = try lease(session);
+        defer active.deinit(a);
+        const next = active.context.patch.data.data;
+        try std.testing.expectEqualStrings(label, next.categories[next.categories.len - 1]);
+        try std.testing.expectEqualStrings(cells[0].value, next.series[0].values[next.categories.len - 1]);
+        try std.testing.expectEqualStrings(cells[1].value, next.series[1].values[next.categories.len - 1]);
+        try std.testing.expectEqual(active.context.patch.combo_placement, original.context.patch.combo_placement);
+
+        var second = try session.hwp5ChartCategoryStructureCapture(a, section, control);
+        defer second.deinit();
+        const remove: category.Change = .{ .remove_category = .{ .categoryIndex = 1, .expectedLabel = second.categories[1] } };
+        try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartCategoryStructurePreview(a, second.binding, .{ .remove_category = .{ .categoryIndex = 1, .expectedLabel = "forged" } }, 8192));
+        const drop = try categoryRequest(session, &active, second.binding, remove);
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_category_structure = drop }}));
+        const removed = try saved(session);
+        defer a.free(removed);
+        const reopened = try Session.open(a, removed);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        var fresh = try lease(reopened);
+        defer fresh.deinit(a);
+        const final = fresh.context.patch.data.data;
+        try std.testing.expectEqualDeep(@as([]const []const u8, &.{ next.categories[0], next.categories[2], label }), final.categories);
+        for (final.series, next.series) |current, old|
+            try std.testing.expectEqualDeep(@as([]const []const u8, &.{ old.values[0], old.values[2], old.values[3] }), current.values);
+        try std.testing.expectEqualSlices(u8, &original.target.resource_sha256, &(try retainedDigest(reopened, original.target.owner.ordinal)));
+        try std.testing.expect(try history.undo(session));
+        const undone = try saved(session);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, added, undone);
+        try std.testing.expect(try history.undo(session));
+        const initial = try saved(session);
+        defer a.free(initial);
+        try std.testing.expectEqualSlices(u8, before, initial);
+        try std.testing.expect(try history.redo(session));
+        try std.testing.expect(try history.redo(session));
+        const redone = try saved(session);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, removed, redone);
+    }
+}
+
+test "H5 category structure retains family category floors and post-change numeric admission" {
+    const creator = @import("hwp5/chart/create_profile.zig");
+    const model = @import("hwpx/chart_create_data.zig");
+    const literal = @import("hwp5/chart/literal_edit_xml.zig");
+    const two: []const []const u8 = &.{ "1", "0" };
+    for ([_]struct { profile: creator.Profile, source: model.Data, failure: anyerror }{
+        .{ .profile = .spec24_registered_png_presentation_pie_v1, .source = .{ .categories = &.{ "A", "B" }, .series = &.{.{ .name = "Slice", .values = two }} }, .failure = error.EmptyPieMagnitude },
+        .{ .profile = .spec24_registered_png_presentation_pie_of_pie_v1, .source = .{ .categories = &.{ "A", "B" }, .series = &.{.{ .name = "Slice", .values = two }} }, .failure = error.CannotRemoveBelowChartCategoryMinimum },
+        .{ .profile = .spec24_registered_png_presentation_radar_marker_v1, .source = .{ .categories = &.{ "A", "B", "C" }, .series = &.{.{ .name = "Radar", .values = &.{ "1", "2", "3" } }} }, .failure = error.CannotRemoveBelowChartCategoryMinimum },
+    }) |case| {
+        const xml = try creator.create(a, case.source, case.profile);
+        defer a.free(xml);
+        var binding: category.Binding = undefined;
+        binding.source_xml_sha256 = xyDigest(xml);
+        try std.testing.expectError(case.failure, category.prepare(a, xml, binding, .{ .remove_category = .{ .categoryIndex = 0, .expectedLabel = "A" } }, model.max_xml_bytes));
+    }
+
+    const source: model.Data = .{
+        .categories = &.{"A"},
+        .series = &.{
+            .{ .name = "High", .values = &.{"10"}, .stock_role = .high },
+            .{ .name = "Low", .values = &.{"1"}, .stock_role = .low },
+            .{ .name = "Close", .values = &.{"5"}, .stock_role = .close },
+        },
+    };
+    const xml = try creator.create(a, source, .spec24_registered_png_presentation_stock_hlc_v1);
+    defer a.free(xml);
+    var binding: category.Binding = undefined;
+    binding.source_xml_sha256 = xyDigest(xml);
+    var before = try literal.prepare(a, xml, binding.source_xml_sha256, &.{}, model.max_xml_bytes);
+    defer before.deinit(a);
+    const nodes = before.values.plots.plots[0].series_nodes;
+    var values = [_]category.Value{
+        .{ .seriesNode = nodes[0], .value = "9" },
+        .{ .seriesNode = nodes[1], .value = "0" },
+        .{ .seriesNode = nodes[2], .value = "10" },
+    };
+    const append: category.Change = .{ .append_category = .{ .label = "B", .values = &values } };
+    try std.testing.expectError(error.InvalidChartStockValues, category.prepare(a, xml, binding, append, model.max_xml_bytes));
+    values[2].value = "5";
+    var after = try category.prepare(a, xml, binding, append, model.max_xml_bytes);
+    defer after.deinit(a);
+    try std.testing.expectEqualStrings("B", after.data.data.categories[1]);
+    for (after.data.data.series, source.series) |current, prior| try std.testing.expectEqual(prior.stock_role, current.stock_role);
+}

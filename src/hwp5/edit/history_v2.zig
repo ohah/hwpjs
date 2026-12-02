@@ -144,7 +144,7 @@ pub const History = struct {
             if (!std.meta.eql(current.binding, binding.binding)) return error.SourceBindingMismatch;
             if (current.epoch != binding.epoch) return error.StaleMutationEpoch;
         };
-        for (commands) |command| if (command == .edit_chart_series_structure) {
+        for (commands) |command| if (command == .edit_chart_series_structure or command == .edit_chart_category_structure) {
             if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
         };
         for (commands) |command| if (command == .edit_page_restart) {

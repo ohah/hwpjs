@@ -22,6 +22,14 @@ import { createDialogLayer } from './dialog-layer.ts';
 import { createHwp5LiteralGridProjection } from '../../../web/preview/hwp5-literal-grid-projection.mjs';
 // @ts-ignore Existing shared DOM grid keeps its HWPX defaults.
 import { createChartPointGrid } from '../../../web/preview/chart-point-grid.mjs';
+import {
+  chartCategoryChangeError,
+  createChartCategoryStructureView,
+} from './chart-category-structure-view.ts';
+import type {
+  Hwp5ChartCategoryUiCapture,
+  Hwp5ChartCategoryUiPort,
+} from './hwp5-chart-category-ui-port.ts';
 import { createChartSeriesView } from './chart-series-view.ts';
 import {
   chartSeriesAddInputError,
@@ -49,12 +57,14 @@ export function createHwp5ChartDataTool(options: {
   onClose(): void;
   onPresentationChange?(): void;
   seriesPort?: Hwp5ChartSeriesUiPort;
+  categoryPort?: Hwp5ChartCategoryUiPort;
 }) {
   const api = createHwp5ChartDataEditor(options.editor);
   let disposed = false,
     busy = false,
     epoch = 0;
   let seriesWork = Promise.resolve();
+  let categoryWork = Promise.resolve();
   type Session = {
     capture: Hwp5ChartDataCapture | null;
     layer: ReturnType<typeof createDialogLayer>;
@@ -178,10 +188,12 @@ export function createHwp5ChartDataTool(options: {
           structure = seriesDisplay = seriesDraft = null;
           seriesView?.showSeriesDraft(null, null);
         };
+        let categoryLoading = false;
         const ready = () =>
           !disposed &&
           session === current &&
           !busy &&
+          !categoryLoading &&
           !composing &&
           !key229 &&
           api.current(capture);
@@ -357,10 +369,69 @@ export function createHwp5ChartDataTool(options: {
               onXySeriesDraft: stageSeriesDraft,
             })
           : null;
+        const categoryPort =
+          !coordinate && options.categoryPort?.available() ? options.categoryPort : undefined;
+        let categoryOwner: Hwp5ChartCategoryUiCapture | null = null;
+        const releaseCategory = async (owner: Hwp5ChartCategoryUiCapture) => {
+          try {
+            await categoryPort?.release(owner);
+          } catch {
+            // Closing the dialog retires the UI owner even if cleanup fails.
+          }
+        };
+        const clearCategory = () => {
+          const owner = categoryOwner;
+          categoryOwner = null;
+          if (owner) categoryWork = categoryWork.then(() => releaseCategory(owner));
+        };
+        const categoryView = categoryPort
+          ? createChartCategoryStructureView({
+              body: layer.body,
+              onOpen() {
+                if (!ready() || !categoryPort.available()) return;
+                categoryLoading = true;
+                update();
+                categoryWork = categoryWork.then(async () => {
+                  let failed = false;
+                  try {
+                    if (disposed || session !== current || !api.current(capture)) return;
+                    const owner = await categoryPort.capture(capture);
+                    if (
+                      disposed ||
+                      session !== current ||
+                      !api.current(capture) ||
+                      !categoryPort.current(owner) ||
+                      owner.profile !== capture.profile
+                    ) {
+                      await releaseCategory(owner);
+                      return;
+                    }
+                    categoryOwner = owner;
+                    categoryView?.show(owner);
+                  } catch {
+                    failed = true;
+                  } finally {
+                    categoryLoading = false;
+                    if (session === current) {
+                      update();
+                      if (failed)
+                        status.textContent = '이 차트의 범주를 추가하거나 삭제할 수 없습니다.';
+                      else if (categoryOwner) categoryView?.focusAction();
+                    }
+                  }
+                });
+              },
+              onChange() {
+                update();
+              },
+            })
+          : null;
         current.destroyGrid = () => {
           seriesTicket++;
           clearSeries();
           seriesView?.destroy();
+          clearCategory();
+          categoryView?.destroy();
           renameView?.destroy();
           grid.close();
         };
@@ -405,7 +476,8 @@ export function createHwp5ChartDataTool(options: {
         };
         const update = () => {
           const live = ready();
-          input.disabled = disposed || session !== current || busy || !api.current(capture);
+          input.disabled =
+            disposed || session !== current || busy || categoryLoading || !api.current(capture);
           cancel.disabled = busy;
           let valid = true;
           if (circular || coordinate) {
@@ -426,9 +498,13 @@ export function createHwp5ChartDataTool(options: {
           const invalidRename = renameError();
           renameView?.refresh(!live, input.disabled, invalidRename);
           apply.disabled =
-            !live || !valid || !!invalidRename || (!drafts.size && !seriesDraft && !rename);
+            !live ||
+            !valid ||
+            !!invalidRename ||
+            (!drafts.size && !seriesDraft && !rename && !categoryView?.hasDraft());
           grid.refresh();
           seriesView?.refresh();
+          categoryView?.refresh(input.disabled, !live);
         };
         input.value = projection.chart.values.points[selected].value;
         input.addEventListener('input', () => {
@@ -464,7 +540,28 @@ export function createHwp5ChartDataTool(options: {
         });
         apply.addEventListener('click', () => {
           void (async () => {
-            if (!ready() || renameError() || (!drafts.size && !seriesDraft && !rename)) return;
+            if (!ready()) return;
+            const categoryChange = categoryView?.change();
+            const categoryCapture = categoryOwner;
+            if (categoryChange) {
+              if (drafts.size || seriesDraft || rename) {
+                status.textContent =
+                  '차트 범주 구조 변경은 값·이름 또는 계열 변경과 따로 적용하세요.';
+                return;
+              }
+              if (!categoryPort || !categoryCapture || !categoryPort.current(categoryCapture)) {
+                clearCategory();
+                categoryView?.show(null);
+                update();
+                status.textContent = '차트 범주가 바뀌었습니다. 다시 선택하세요.';
+                return;
+              }
+              const error = chartCategoryChangeError(categoryChange);
+              if (error) {
+                status.textContent = error;
+                return;
+              }
+            } else if (renameError() || (!drafts.size && !seriesDraft && !rename)) return;
             const renameEdit = rename;
             let change: Hwp5SeriesChange | null = null;
             const owner = structure;
@@ -536,18 +633,22 @@ export function createHwp5ChartDataTool(options: {
             options.onPresentationChange?.();
             try {
               const result =
-                change && owner && seriesPort
-                  ? await seriesPort.apply(owner, change)
-                  : await api.apply(capture, edits);
+                categoryChange && categoryCapture && categoryPort
+                  ? await categoryPort.apply(categoryCapture, categoryChange)
+                  : change && owner && seriesPort
+                    ? await seriesPort.apply(owner, change)
+                    : await api.apply(capture, edits);
               if (disposed || session !== current) return;
               close();
               options.onStatus(
                 result.status === 'committed-with-snapshot'
-                  ? change
-                    ? '차트 계열을 변경했습니다.'
-                    : renameEdit
-                      ? '차트 계열 이름을 변경했습니다.'
-                      : '기존 HWP5 차트 데이터를 수정했습니다.'
+                  ? categoryChange
+                    ? '차트 범주를 변경했습니다.'
+                    : change
+                      ? '차트 계열을 변경했습니다.'
+                      : renameEdit
+                        ? '차트 계열 이름을 변경했습니다.'
+                        : '기존 HWP5 차트 데이터를 수정했습니다.'
                   : result.status === 'known-no-op'
                     ? '차트 값이 같습니다. 변경하지 않았습니다.'
                     : result.status === 'rejected-unapplied'

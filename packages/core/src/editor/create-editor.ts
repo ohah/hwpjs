@@ -1332,6 +1332,7 @@ export function createEditor(options: CreateEditorOptions) {
         if (
           [
             'hwpx-chart-series-structure-apply',
+            'hwp5-chart-category-apply',
             'hwpx-chart-title-apply',
             'picture-crop-set',
             'picture-anchored-resize-set',

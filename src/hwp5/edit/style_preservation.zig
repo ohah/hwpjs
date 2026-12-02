@@ -21,6 +21,7 @@ pub const Command = union(enum) {
     delete_table: @import("table_delete_session.zig").Observation,
     delete_chart: @import("../chart/delete_request.zig").Request,
     edit_chart_series_structure: @import("../chart/series_structure.zig").Request,
+    edit_chart_category_structure: @import("../chart/category_structure.zig").Request,
     edit_chart_literals: @import("../chart/literal_edit_request.zig").Request,
     insert_image: @import("image_create_request.zig").Request,
     replace_picture: @import("picture_replacement_current.zig").Request,
@@ -1749,18 +1750,43 @@ pub const Session = opaque {
         return @import("../chart/literal_edit_preview.zig").writeWithScope(a, &context.patch, binding.pixel_width, binding.pixel_height, output_limit, "hwp5-chart-series-structure-preview");
     }
 
+    pub fn hwp5ChartCategoryStructureCapture(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/category_structure.zig").Capture {
+        var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
+        defer lease.deinit(a);
+        return @import("../chart/category_structure.zig").capture(a, &lease);
+    }
+
+    pub fn hwp5ChartCategoryStructurePreview(self: *const Session, a: std.mem.Allocator, binding: @import("../chart/category_structure.zig").Binding, change: @import("../chart/category_structure.zig").Change, output_limit: usize) ![]u8 {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        var context = try self.prepareChartCategoryStructure(a, binding, change);
+        defer context.deinit(a);
+        return @import("../chart/literal_edit_preview.zig").writeWithScope(a, &context.patch, binding.pixel_width, binding.pixel_height, output_limit, "hwp5-chart-category-structure-preview");
+    }
+
+    fn prepareChartCategoryStructure(self: *const Session, a: std.mem.Allocator, binding: @import("../chart/category_structure.zig").Binding, change: @import("../chart/category_structure.zig").Change) !@import("../chart/literal_edit_context.zig").Prepared {
+        var input = try self.openChartStructureInput(a, binding.ticket, binding.target, binding.pixel_width, binding.pixel_height);
+        errdefer input.deinit();
+        return .{ .input = input, .patch = try @import("../chart/category_structure.zig").prepare(a, input.xml(), binding, change, max_stream) };
+    }
+
     fn prepareChartSeriesStructure(self: *const Session, a: std.mem.Allocator, binding: @import("../chart/series_structure.zig").Binding, change: @import("../chart/series_structure.zig").Change) !@import("../chart/literal_edit_context.zig").Prepared {
+        var input = try self.openChartStructureInput(a, binding.ticket, binding.target, binding.pixel_width, binding.pixel_height);
+        errdefer input.deinit();
+        return .{ .input = input, .patch = try @import("../chart/series_structure.zig").prepare(a, input.xml(), binding, change, max_stream) };
+    }
+
+    fn openChartStructureInput(self: *const Session, a: std.mem.Allocator, ticket: @import("../../model/history_mutation_epoch.zig").Ticket, target: @import("../chart/literal_edit_request.zig").Target, width: u32, height: u32) !@import("../chart/literal_edit_resource.zig").Input {
         try self.requireChartResourceEditPolicy();
-        const owner = binding.target.owner;
+        const owner = target.owner;
         if (owner.ole_layout != .spec24 or owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
             owner.ordinal == 0 or owner.geometry.instance_id == 0) return error.UnsupportedChartLiteralEditOwner;
-        try self.admitChartLiteralOwners(a, binding.ticket, &.{binding.target});
-        const bytes = try self.binaryResource(a, binding.target.owner.ordinal, max_stream);
+        try self.admitChartLiteralOwners(a, ticket, &.{target});
+        const bytes = try self.binaryResource(a, owner.ordinal, max_stream);
         defer a.free(bytes);
-        var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, binding.target.resource_sha256, max_stream);
+        var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, target.resource_sha256, max_stream);
         errdefer input.deinit();
-        if (input.width != binding.pixel_width or input.height != binding.pixel_height) return error.SourceBindingMismatch;
-        return .{ .input = input, .patch = try @import("../chart/series_structure.zig").prepare(a, input.xml(), binding, change, max_stream) };
+        if (input.width != width or input.height != height) return error.SourceBindingMismatch;
+        return input;
     }
 
     pub fn hwp5ChartDisplayWithLayout(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, layout: @import("../body/ole.zig").Layout) !@import("../chart/display_snapshot.zig").Snapshot {
@@ -2282,13 +2308,13 @@ pub const Session = opaque {
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
         const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
-        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure) return;
+        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure and command != .edit_chart_category_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure or command == .edit_chart_category_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2483,6 +2509,12 @@ pub const Session = opaque {
                 }
                 const rendered = request.rendered orelse return error.MissingChartLiteralEditRaster;
                 try self.publishChartResourceChange(&context, request.plan.owners, rendered);
+            },
+            .edit_chart_category_structure => |request| {
+                const a = self.getState().allocator;
+                var context = try self.prepareChartCategoryStructure(a, request.binding, request.change);
+                defer context.deinit(a);
+                try self.publishChartResourceChange(&context, &.{request.binding.target}, request.rendered);
             },
             .edit_chart_series_structure => |request| {
                 const a = self.getState().allocator;
