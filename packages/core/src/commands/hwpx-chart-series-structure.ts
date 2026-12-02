@@ -6,7 +6,7 @@ import {
   checkedChartSeriesXYChange,
   checkedChartSeriesPlotCapture,
   checkedChartSeriesPlotDiscovery,
-  checkedChartSeriesStructureChange,
+  checkedChartSeriesStructureChangeForCapture,
   checkedChartSeriesStructureTarget,
 } from '../../../../js/hwpx-chart-series-structure.mjs';
 import type {
@@ -247,7 +247,7 @@ export function createHwpxChartSeriesStructureEditor(
       const change =
         'maxAdditionalPoints' in capture
           ? checkedChartSeriesXYChange(input, capture)
-          : checkedChartSeriesStructureChange(input);
+          : checkedChartSeriesStructureChangeForCapture(input, capture);
       if (
         capture.plot &&
         ('add' in change

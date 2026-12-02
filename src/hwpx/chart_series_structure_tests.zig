@@ -373,3 +373,71 @@ test "series structure owned XY profiles preserve title, axes, exact peers and s
         try std.testing.expectError(error.SourceBindingMismatch, writer.readXY(scratch, disguised));
     }
 }
+
+test "series structure categorical parity matches exact authored synthetic profiles" {
+    const category = [_][]const u8{ "A", "B", "C" };
+    const peers = [_]model.Series{
+        .{ .name = "A", .values = &.{ "1", "-2", "3" } },
+        .{ .name = "B", .values = &.{ "4", "5", "6" } },
+        .{ .name = "C😀", .values = &.{ "7", "8", "-9" } },
+    };
+    for ([_]Profile{
+        .{ .kind = .radarChart, .radar_style = .standard },
+        .{ .kind = .radarChart, .radar_style = .marker },
+        .{ .kind = .radarChart, .radar_style = .filled },
+        .{ .kind = .surfaceChart, .wireframe = false },
+        .{ .kind = .surfaceChart, .wireframe = true },
+        .{ .kind = .surface3DChart, .wireframe = false },
+        .{ .kind = .surface3DChart, .wireframe = true },
+        .{ .kind = .bar3DChart, .bar_direction = .col, .grouping = .clustered },
+        .{ .kind = .bar3DChart, .bar_direction = .bar, .grouping = .stacked },
+        .{ .kind = .line3DChart, .grouping = .stacked },
+        .{ .kind = .area3DChart, .grouping = .percentStacked },
+    }) |profile| {
+        var arena = std.heap.ArenaAllocator.init(a);
+        defer arena.deinit();
+        const base = try create.createFor(a, .{ .categories = &category, .series = peers[0..2] }, profile);
+        defer a.free(base);
+        const xml = try @import("chart_create_title.zig").insert(a, base, " 좌표 😀 <&> ");
+        defer a.free(xml);
+        const current = try writer.readCurrent(arena.allocator(), xml);
+        try std.testing.expectEqualDeep(@as(?Profile, profile), current.profile);
+        const added = try writer.write(a, xml, current.data, .{
+            .expected_xml_sha256 = hash(xml),
+            .profile = profile,
+            .change = .{ .append = peers[2] },
+        });
+        defer a.free(added.xml);
+        const added_base = try create.createFor(a, .{ .categories = &category, .series = &peers }, profile);
+        defer a.free(added_base);
+        const expected = try @import("chart_create_title.zig").insert(a, added_base, " 좌표 😀 <&> ");
+        defer a.free(expected);
+        try std.testing.expectEqualStrings(expected, added.xml);
+        const more = try writer.readCurrent(arena.allocator(), added.xml);
+        const removed = try writer.write(a, added.xml, more.data, .{
+            .expected_xml_sha256 = hash(added.xml),
+            .profile = profile,
+            .change = .{ .remove = 0 },
+        });
+        defer a.free(removed.xml);
+        const less = try writer.readCurrent(arena.allocator(), removed.xml);
+        try std.testing.expectEqualSlices(writer.Identity, &.{ .{ .index = 1, .order = 0 }, .{ .index = 2, .order = 1 } }, less.identities);
+        if (profile.kind == .surfaceChart or profile.kind == .surface3DChart) {
+            try std.testing.expectError(error.CannotRemoveBelowChartSurfaceSeriesMinimum, writer.write(a, removed.xml, less.data, .{
+                .expected_xml_sha256 = hash(removed.xml),
+                .profile = profile,
+                .change = .{ .remove = 1 },
+            }));
+        }
+        if (profile.kind == .radarChart and profile.radar_style == .marker) {
+            const styled = try replace(xml, "<c:symbol val=\"circle\"/>", "<c:symbol val=\"square\"/>");
+            defer a.free(styled);
+            try std.testing.expectError(error.SourceBindingMismatch, writer.readCurrent(arena.allocator(), styled));
+        }
+        if (profile.kind == .bar3DChart) {
+            const tilted = try replace(xml, "<c:rotX val=\"15\"/>", "<c:rotX val=\"16\"/>");
+            defer a.free(tilted);
+            try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(arena.allocator(), tilted));
+        }
+    }
+}

@@ -14,6 +14,9 @@ export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort 
   const captures = new WeakMap<ChartSeriesCapture, CoreCapture>();
   function displayCapture(owner: CoreCapture) {
     const coordinate = 'maxAdditionalPoints' in owner;
+    const minSeries = ['surfaceChart', 'surface3DChart'].includes(owner.plotKind) ? 2 : 1;
+    const canRemove =
+      (coordinate || (owner.plot?.canRemove ?? true)) && owner.series.length > minSeries;
     const xy = coordinate
       ? Object.freeze({
           bubble: owner.plotKind === 'bubbleChart',
@@ -39,8 +42,7 @@ export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort 
                 id: String(row.idx),
                 name: row.name,
                 ...('pointCount' in row ? { pointCount: row.pointCount } : {}),
-                canRemove:
-                  (coordinate || (owner.plot?.canRemove ?? true)) && owner.series.length > 1,
+                canRemove,
               }),
             ),
           ),

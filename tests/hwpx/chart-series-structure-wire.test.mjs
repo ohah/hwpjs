@@ -381,7 +381,7 @@ test('area capture uses the same unscoped v1 SDK, Worker lease, and Core append/
   });
 });
 
-test('the combo plot APIs continue to reject area and 3D stays out of unscoped capture', () => {
+test('the combo plot APIs continue to reject area and stock stays out of unscoped capture', () => {
   const digest = Array(32).fill(1);
   const plot = 'hwpx_edit_chart_series_plot_';
   const fake = native({ capture: { ...observation, plotKind: 'areaChart', plotNode: 57 } });
@@ -396,7 +396,7 @@ test('the combo plot APIs continue to reject area and 3D stays out of unscoped c
   assert.throws(
     () =>
       native({
-        capture: { ...observation, plotKind: 'area3DChart' },
+        capture: { ...observation, plotKind: 'stockChart' },
       }).api.captureChartSeriesStructure(target),
     /InvalidChartSeriesStructureWire/,
   );
@@ -509,4 +509,74 @@ test('XY Core gates by its own capability and hides the retained mutation key', 
     leaseKey: xyObservation.leaseKey,
     change: xyAdd,
   });
+});
+
+const extendedKinds = [
+  ['radarChart', 1, 1],
+  ['surfaceChart', 2, 2],
+  ['surface3DChart', 2, 2],
+  ['bar3DChart', 1, 1],
+  ['line3DChart', 1, 1],
+  ['area3DChart', 1, 1],
+];
+
+function family(plotKind, categoryCount, seriesCount) {
+  return {
+    ...observation,
+    plotKind,
+    categories: Array.from({ length: categoryCount }, (_, index) => '범주 ' + index),
+    series: Array.from({ length: seriesCount }, (_, index) => ({
+      idx: 4 + index,
+      name: '계열 ' + index,
+    })),
+  };
+}
+
+for (const [kind, minCategories, minSeries] of extendedKinds) {
+  test(`unscoped v1 ${kind} keeps exact wire and protects required series`, async () => {
+    const observed = family(kind, minCategories, minSeries);
+    const f = native({ capture: observed });
+    const exact = f.api.captureChartSeriesStructure(target);
+    assert.deepEqual(exact, observed);
+    assert.throws(
+      () => f.api.applyChartSeriesStructure(exact.leaseKey, { remove: 4 }),
+      /InvalidChartSeriesStructureWire/,
+    );
+    const change = { add: { name: '추가', values: observed.categories.map(() => '1.50') } };
+    assert.equal(f.api.applyChartSeriesStructure(exact.leaseKey, change).application, 'applied');
+    assert.deepEqual(f.calls.at(-1), ['apply', exact.leaseKey, { schemaVersion: 1, ...change }]);
+
+    const surplus = family(kind, minCategories, minSeries + 1);
+    const { adapter, calls } = port(surplus);
+    const capture = await adapter.capture(target);
+    assert.throws(
+      () =>
+        native({
+          capture: family(kind, minCategories - 1, minSeries),
+        }).api.captureChartSeriesStructure(target),
+      /InvalidChartSeriesStructureWire/,
+    );
+    await assert.rejects(adapter.apply(capture, { remove: 99 }), /InvalidChartSeriesStructureWire/);
+    assert.equal((await adapter.apply(capture, { remove: 4 })).status, 'committed-with-snapshot');
+    assert.deepEqual(calls.at(-1)[0].change, { remove: 4 });
+  });
+}
+
+test('extended unscoped kinds do not widen combo plot or XY decoders', () => {
+  const digest = Array(32).fill(1);
+  const prefix = 'hwpx_edit_chart_series_plot_';
+  const f = native({ capture: { ...family('bar3DChart', 1, 1), plotNode: 57 } });
+  f.wasm[prefix + 'version'] = () => 1;
+  f.wasm[prefix + 'discover'] = () => 1;
+  f.wasm[prefix + 'capture'] = () => 1;
+  assert.throws(
+    () => f.api.captureChartSeriesPlot({ ...target, plotNode: 57, chartSha256: digest }),
+    /InvalidChartSeriesStructureWire/,
+  );
+  const malformed = native({ capture: family('surface3DChart', 2, 1) });
+  assert.throws(
+    () => malformed.api.captureChartSeriesStructure(target),
+    /InvalidChartSeriesStructureWire/,
+  );
+  assert.deepEqual(malformed.calls.at(-1), ['release', observation.leaseKey]);
 });

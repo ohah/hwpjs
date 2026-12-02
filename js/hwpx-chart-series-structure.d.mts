@@ -27,6 +27,10 @@ export function checkedChartSeriesXYChange(
   input: unknown,
   capture: Pick<ChartSeriesXYCapture, 'plotKind' | 'series' | 'maxAdditionalPoints'>,
 ): ChartSeriesXYChange;
+export function checkedChartSeriesStructureChangeForCapture(
+  input: unknown,
+  capture: Pick<ChartSeriesStructureCapture, 'plotKind' | 'categories' | 'series'>,
+): ChartSeriesStructureChange;
 export function checkedChartSeriesStructureCapture(input: unknown): ChartSeriesStructureCapture;
 
 export function checkedChartSeriesPlotDiscovery(input: unknown): ChartSeriesPlotDiscovery;

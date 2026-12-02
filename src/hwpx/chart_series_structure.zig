@@ -2,7 +2,8 @@
 const std = @import("std");
 const create = @import("chart_create_xml.zig");
 const model = @import("chart_create_data.zig");
-const Profile = @import("chart_create_profile.zig").Profile;
+const profiles = @import("chart_create_profile.zig");
+const Profile = profiles.Profile;
 const Tree = @import("chart_tree.zig").Tree;
 const uri = @import("chart_namespace.zig").uri;
 const source_writer = @import("xml_source_writer.zig");
@@ -21,11 +22,9 @@ pub const Result = struct { xml: []u8, identity: Identity };
 const Site = struct { node: usize, order_node: usize, identity: Identity, style: ?usize };
 
 fn seriesXml(w: *Writer, data: model.Data, series: model.Series, id: Identity, profile: ?Profile) !void {
-    if (profile) |p| if (@import("chart_create_profile.zig").isXY(p.kind))
+    if (profile) |p| if (profiles.isXY(p.kind))
         return @import("chart_create_xy.zig").writeSeries(w, series, p, id.index, id.order);
-    try w.startSeriesWithIdentity(series, id.index, id.order);
-    try w.categories(data, series);
-    try w.close("ser");
+    return @import("chart_create_category.zig").writeSeries(w, data, series, profile, id.index, id.order);
 }
 
 fn scalar(a: std.mem.Allocator, tree: *const Tree, node: usize) !u32 {
@@ -145,7 +144,10 @@ fn matchesSeriesSource(expected: []const u8, actual: []const u8, allow_empty_tag
 }
 
 fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, allow_empty_tag_space: bool, profile: ?Profile) !void {
-    const xy = if (profile) |p| @import("chart_create_profile.zig").isXY(p.kind) else false;
+    const exact_series = if (profile) |p|
+        profiles.isXY(p.kind) or p.kind == .radarChart or profiles.isSurface(p.kind) or profiles.is3D(p.kind)
+    else
+        false;
     const xml = tree.source;
     var expected: Writer = .{ .a = a };
     defer expected.deinit();
@@ -153,7 +155,7 @@ fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, curr
         expected.out.clearRetainingCapacity();
         try seriesXml(&expected, current, series, site.identity, profile);
         const element = tree.elements[site.node];
-        if (xy) {
+        if (exact_series) {
             if (!same(expected.out.items, tree.sourceOf(site.node))) return error.SourceBindingMismatch;
         } else if (site.style) |style| {
             try validateStyle(tree, style);
@@ -181,7 +183,19 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
     if (!std.mem.eql(u8, &hash, &request.expected_xml_sha256)) return error.SourceBindingMismatch;
     const kind = if (request.profile) |p| p.kind else .barChart;
     switch (kind) {
-        .barChart, .lineChart, .areaChart, .doughnutChart, .scatterChart, .bubbleChart => {},
+        .barChart,
+        .lineChart,
+        .areaChart,
+        .doughnutChart,
+        .scatterChart,
+        .bubbleChart,
+        .radarChart,
+        .surfaceChart,
+        .surface3DChart,
+        .bar3DChart,
+        .line3DChart,
+        .area3DChart,
+        => {},
         else => return error.UnsupportedChartSeriesStructure,
     }
     var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
@@ -247,6 +261,11 @@ fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, order_i
             for (rows, 0..) |site, i| {
                 if (site.identity.index != index) continue;
                 if (len == 1) return error.LastChartSeries;
+                if (len == 2) {
+                    if (request.profile) |profile| {
+                        if (profiles.isSurface(profile.kind)) return error.CannotRemoveBelowChartSurfaceSeriesMinimum;
+                    }
+                }
                 len -= 1;
                 std.mem.copyForwards(model.Series, next[i..len], next[i + 1 .. len + 1]);
                 const element = tree.elements[site.node];
@@ -307,7 +326,6 @@ pub fn readXY(a: std.mem.Allocator, xml: []const u8) !Current {
 }
 
 fn readSingle(a: std.mem.Allocator, xml: []const u8, xy: bool) !Current {
-    const profiles = @import("chart_create_profile.zig");
     const plot_kind = @import("chart_plot_kind.zig");
     var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     defer tree.deinit(a);
@@ -318,12 +336,14 @@ fn readSingle(a: std.mem.Allocator, xml: []const u8, xy: bool) !Current {
         if (plot != null or profiles.isXY(kind) != xy) return error.UnsupportedChartSeriesStructure;
         plot = node;
         p = switch (kind) {
-            .barChart => .{
+            .barChart, .bar3DChart => .{
                 .kind = kind,
                 .bar_direction = try option(a, &tree, node, "barDir", profiles.Direction),
                 .grouping = try option(a, &tree, node, "grouping", profiles.Grouping),
             },
-            .lineChart, .areaChart => .{ .kind = kind, .grouping = try option(a, &tree, node, "grouping", profiles.Grouping) },
+            .lineChart, .areaChart, .line3DChart, .area3DChart => .{ .kind = kind, .grouping = try option(a, &tree, node, "grouping", profiles.Grouping) },
+            .radarChart => .{ .kind = kind, .radar_style = try option(a, &tree, node, "radarStyle", profiles.RadarStyle) },
+            .surfaceChart, .surface3DChart => .{ .kind = kind, .wireframe = (try option(a, &tree, node, "wireframe", enum { @"0", @"1" })) == .@"1" },
             .doughnutChart, .bubbleChart => .{ .kind = kind },
             .scatterChart => .{ .kind = kind, .scatter_style = try option(a, &tree, node, "scatterStyle", profiles.ScatterStyle) },
             else => return error.UnsupportedChartSeriesStructure,

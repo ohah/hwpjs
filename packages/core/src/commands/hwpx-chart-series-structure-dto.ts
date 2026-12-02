@@ -5,7 +5,17 @@ export type ChartSeriesStructureChange =
 export type ChartSeriesStructureCapture = Readonly<{
   schemaVersion: 1;
   leaseKey: string;
-  plotKind: 'barChart' | 'lineChart' | 'areaChart' | 'doughnutChart';
+  plotKind:
+    | 'barChart'
+    | 'lineChart'
+    | 'areaChart'
+    | 'doughnutChart'
+    | 'radarChart'
+    | 'surfaceChart'
+    | 'surface3DChart'
+    | 'bar3DChart'
+    | 'line3DChart'
+    | 'area3DChart';
   categories: readonly string[];
   series: readonly Readonly<{ idx: number; name: string }>[];
 }>;

@@ -425,3 +425,57 @@ test('HWPX XY series reuses the current captured point format and applies one st
   await tick();
   assert.deepEqual(writes[1], { remove: 9 });
 });
+
+test('HWPX categorical surface requires two series and preserves the exact captured deletion ID', async () => {
+  const target = { section: 0, wrapper: 7 };
+  const base = {
+    categories: ['Winter', 'Summer'],
+    series: [
+      { idx: 4, name: 'A' },
+      { idx: 23, name: 'B' },
+    ],
+  };
+  let capture, issued;
+  const writes = [];
+  const port = createChartSeriesStructurePort({
+    available: () => true,
+    async capture(targetArg) {
+      assert.deepEqual(targetArg, target);
+      return (issued = capture);
+    },
+    current: (owner) => owner === issued,
+    async apply(owner, change) {
+      assert.equal(owner, issued);
+      writes.push(change);
+      return { status: 'committed-with-snapshot' };
+    },
+  });
+  for (const [kind, removable] of [
+    ['surfaceChart', false],
+    ['surface3DChart', false],
+    ['radarChart', true],
+    ['bar3DChart', true],
+  ]) {
+    capture = { ...base, plotKind: kind };
+    const display = await port.capture({ target });
+    assert.equal(display.plots[0].canAdd, true);
+    assert.deepEqual(
+      display.plots[0].series.map(({ canRemove }) => canRemove),
+      [removable, removable],
+    );
+    if (!removable) {
+      const refusal = await port.apply(display, { kind: 'remove', seriesId: '4' });
+      assert.equal(refusal.status, 'rejected-unapplied');
+    }
+  }
+  assert.deepEqual(writes, []);
+  capture = {
+    ...base,
+    plotKind: 'surface3DChart',
+    series: [...base.series, { idx: 42, name: 'C' }],
+  };
+  const display = await port.capture({ target });
+  assert(display.plots[0].series.every(({ canRemove }) => canRemove));
+  await port.apply(display, { kind: 'remove', seriesId: '23' });
+  assert.deepEqual(writes, [{ remove: 23 }]);
+});

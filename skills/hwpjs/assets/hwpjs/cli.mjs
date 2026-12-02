@@ -4442,6 +4442,11 @@ function checkedChartSeriesXYChange(input, capture) {
 		})
 	}) });
 }
+function checkedChartSeriesStructureChangeForCapture(input, capture) {
+	const change = checkedChartSeriesStructureChange(input);
+	if (isExtendedCategorical(capture.plotKind) && ("add" in change ? change.add.values.length !== capture.categories.length : capture.series.length <= minSeries(capture.plotKind) || !capture.series.some((row) => row.idx === change.remove))) invalid$16();
+	return change;
+}
 function checkedCapture(input, plotScoped) {
 	const capture = ownObjectGeometryRecord(input, [
 		"schemaVersion",
@@ -4451,29 +4456,32 @@ function checkedCapture(input, plotScoped) {
 		"series",
 		...plotScoped ? ["plotNode"] : []
 	]);
-	if (capture.schemaVersion !== 1 || !(plotScoped ? ["barChart", "lineChart"] : [
+	if (capture.schemaVersion !== 1 || !(plotScoped ? ["barChart", "lineChart"].includes(capture.plotKind) : [
 		"barChart",
 		"lineChart",
 		"areaChart",
 		"doughnutChart"
-	]).includes(capture.plotKind)) invalid$16();
+	].includes(capture.plotKind) || isExtendedCategorical(capture.plotKind))) invalid$16();
+	const categories = list$2(capture.categories, 4096, text$4);
 	const seen = /* @__PURE__ */ new Set();
+	const series = list$2(capture.series, 64, (entry) => {
+		const { idx, name } = ownObjectGeometryRecord(entry, ["idx", "name"]);
+		uint$67(idx);
+		if (seen.has(idx)) invalid$16();
+		seen.add(idx);
+		return Object.freeze({
+			idx,
+			name: text$4(name)
+		});
+	});
+	if (isExtendedCategorical(capture.plotKind) && (categories.length < extendedCategoryMinimum[capture.plotKind] || series.length < minSeries(capture.plotKind))) invalid$16();
 	return Object.freeze({
 		schemaVersion: 1,
 		leaseKey: leaseKey(capture.leaseKey),
 		plotKind: capture.plotKind,
 		...plotScoped ? { plotNode: uint$67(capture.plotNode) } : {},
-		categories: list$2(capture.categories, 4096, text$4),
-		series: list$2(capture.series, 64, (entry) => {
-			const { idx, name } = ownObjectGeometryRecord(entry, ["idx", "name"]);
-			uint$67(idx);
-			if (seen.has(idx)) invalid$16();
-			seen.add(idx);
-			return Object.freeze({
-				idx,
-				name: text$4(name)
-			});
-		})
+		categories,
+		series
 	});
 }
 function digest$5(value) {
@@ -4535,11 +4543,11 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		requireAbi();
 		return memory.withBytes(encoder$33.encode(leaseKey(key)), (ptr, len) => {
 			if (wasm[prefix$1 + "release"](ptr, len) !== 1) throw memory.error();
-			if (xyCapture?.leaseKey === key) xyCapture = void 0;
+			if (boundCapture?.leaseKey === key) boundCapture = void 0;
 			return true;
 		});
 	}
-	let xyCapture;
+	let boundCapture;
 	function xySupported() {
 		try {
 			return supported() && typeof wasm[prefix$1 + "xy_version"] === "function" && wasm[prefix$1 + "xy_version"].length === 0 && typeof wasm[prefix$1 + "xy_capture"] === "function" && wasm[prefix$1 + "xy_capture"].length === 2 && wasm[prefix$1 + "xy_version"]() === 1;
@@ -4600,9 +4608,9 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 			check();
 			if (!xySupported()) throw Error("ChartSeriesStructureXYUnavailable");
 			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
-			xyCapture = void 0;
-			xyCapture = capture(() => wasm[prefix$1 + "xy_capture"](section, wrapper), checkedChartSeriesXYCapture);
-			return xyCapture;
+			boundCapture = void 0;
+			boundCapture = capture(() => wasm[prefix$1 + "xy_capture"](section, wrapper), checkedChartSeriesXYCapture);
+			return boundCapture;
 		},
 		chartSeriesPlotVersion() {
 			check();
@@ -4616,7 +4624,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		captureChartSeriesPlot(input) {
 			requirePlotAbi();
 			const { section, wrapper, plotNode, chartSha256 } = checkedChartSeriesPlotTarget(input);
-			xyCapture = void 0;
+			boundCapture = void 0;
 			return capture(() => memory.withBytes(Uint8Array.from(chartSha256), (ptr, len) => wasm[plotPrefix + "capture"](section, wrapper, plotNode, ptr, len)), (decoded) => {
 				const result = checkedChartSeriesPlotCapture(decoded);
 				if (result.plotNode !== plotNode) invalid$16();
@@ -4626,15 +4634,18 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		captureChartSeriesStructure(target) {
 			requireAbi();
 			const { section, wrapper } = checkedChartSeriesStructureTarget(target);
-			xyCapture = void 0;
-			return capture(() => wasm[prefix$1 + "capture"](section, wrapper), checkedChartSeriesStructureCapture);
+			boundCapture = void 0;
+			const result = capture(() => wasm[prefix$1 + "capture"](section, wrapper), checkedChartSeriesStructureCapture);
+			if (isExtendedCategorical(result.plotKind)) boundCapture = result;
+			return result;
 		},
 		applyChartSeriesStructure(key, input) {
 			requireAbi();
 			const keyBytes = encoder$33.encode(leaseKey(key));
-			const xy = xyCapture?.leaseKey === key ? xyCapture : void 0;
+			const current = boundCapture?.leaseKey === key ? boundCapture : void 0;
+			const xy = current && "maxAdditionalPoints" in current;
 			if (xy && !xySupported()) throw Error("ChartSeriesStructureXYUnavailable");
-			const change = xy ? checkedChartSeriesXYChange(input, xy) : checkedChartSeriesStructureChange(input);
+			const change = xy ? checkedChartSeriesXYChange(input, current) : current ? checkedChartSeriesStructureChangeForCapture(input, current) : checkedChartSeriesStructureChange(input);
 			const bytes = encoder$33.encode(JSON.stringify({
 				schemaVersion: 1,
 				...change
@@ -4651,7 +4662,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 					});
 				}
 			}, bytes, (ptr, len) => {
-				if (xy) xyCapture = void 0;
+				if (current) boundCapture = void 0;
 				const code = wasm[prefix$1 + "apply"](keyPtr, keyLen, ptr, len);
 				return code === 2 ? -1 : code;
 			}, "InvalidChartSeriesStructureOutcome");
@@ -4659,7 +4670,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		releaseChartSeriesStructure: release
 	};
 }
-var prefix$1, encoder$33, maxWire$2, maxCapture, invalid$16, checkedChartSeriesStructureCapture, checkedChartSeriesPlotCapture;
+var prefix$1, encoder$33, maxWire$2, maxCapture, invalid$16, extendedCategoryMinimum, isExtendedCategorical, minSeries, checkedChartSeriesStructureCapture, checkedChartSeriesPlotCapture;
 var init_hwpx_chart_series_structure = __esmMin((() => {
 	init_chart_create_decimal();
 	init_object_geometry_edit();
@@ -4671,6 +4682,16 @@ var init_hwpx_chart_series_structure = __esmMin((() => {
 	invalid$16 = () => {
 		throw Error("InvalidChartSeriesStructureWire");
 	};
+	extendedCategoryMinimum = Object.freeze({
+		radarChart: 1,
+		surfaceChart: 2,
+		surface3DChart: 2,
+		bar3DChart: 1,
+		line3DChart: 1,
+		area3DChart: 1
+	});
+	isExtendedCategorical = (kind) => typeof kind === "string" && Object.hasOwn(extendedCategoryMinimum, kind);
+	minSeries = (kind) => kind === "surfaceChart" || kind === "surface3DChart" ? 2 : 1;
 	checkedChartSeriesStructureCapture = (input) => checkedCapture(input, false);
 	checkedChartSeriesPlotCapture = (input) => checkedCapture(input, true);
 }));

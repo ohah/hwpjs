@@ -290,6 +290,65 @@ test(
   },
 );
 
+for (const kind of [
+  'radarChart',
+  'surfaceChart',
+  'surface3DChart',
+  'bar3DChart',
+  'line3DChart',
+  'area3DChart',
+]) {
+  test(
+    `ReleaseSmall HWPX categorical ${kind} retains authored series and exact history`,
+    { skip: !enabled },
+    async () => {
+      const editor = await createHwpxEditor(await module());
+      const source = await fixture(kind);
+      try {
+        editor.open(source);
+        editor.enableHistoryDefault();
+        const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+        const before = editor.captureChartSeriesStructure(target);
+        assert.equal(before.plotKind, kind);
+        const values = before.categories.map((_, index) => String(index + 1));
+        const name = '추가 계열 📊';
+        const count = before.series.length;
+        const nextIdx = Math.max(...before.series.map(({ idx }) => idx)) + 1;
+        const append = editor.applyChartSeriesStructure(before.leaseKey, { add: { name, values } });
+        assert.equal(append.nativeCode, 1, append.error);
+        const added = editor.save();
+        const grown = editor.captureChartSeriesStructure(target);
+        assert.equal(grown.series.length, count + 1);
+        const remove = editor.applyChartSeriesStructure(grown.leaseKey, {
+          remove: before.series[0].idx,
+        });
+        assert.equal(remove.nativeCode, 1, remove.error);
+        const edited = editor.save();
+        for (const expected of [added, source]) {
+          assert.equal(editor.undo(), true);
+          assert.deepEqual(editor.save(), expected);
+        }
+        for (const expected of [added, edited]) {
+          assert.equal(editor.redo(), true);
+          assert.deepEqual(editor.save(), expected);
+        }
+
+        editor.open(edited);
+        editor.enableHistoryDefault();
+        const finalWrapper = editor.chartNodes(0)[0];
+        const final = editor.captureChartSeriesStructure({ section: 0, wrapper: finalWrapper });
+        assert.equal(final.plotKind, kind);
+        assert.deepEqual(final.categories, before.categories);
+        assert.deepEqual(final.series, [...before.series.slice(1), { idx: nextIdx, name }]);
+        editor.releaseChartSeriesStructure(final.leaseKey);
+        assert.deepEqual(editor.save(), edited);
+      } finally {
+        editor.close();
+      }
+    },
+  );
+}
+
 const comboFixtures = process.env.HWPJS_SERIES_COMBO_FIXTURES;
 const comboEnabled = enabled && Boolean(comboFixtures);
 const discoverKind = 'hwpx-chart-series-plot-discover';

@@ -364,3 +364,73 @@ test "combo series structure managed archive edits selected terminal bar" {
     defer a.free(xml);
     try exerciseCombo(xml, 0);
 }
+
+test "series structure categorical parity public radar surface and 3D files save history and reopen" {
+    for ([_]struct { fixture: []const u8, profile: Profile }{
+        .{ .fixture = "radarChart", .profile = .{ .kind = .radarChart, .radar_style = .marker } },
+        .{ .fixture = "surfaceChart", .profile = .{ .kind = .surfaceChart, .wireframe = false } },
+        .{ .fixture = "surface3DChart", .profile = .{ .kind = .surface3DChart, .wireframe = true } },
+        .{ .fixture = "bar3DChart", .profile = .{ .kind = .bar3DChart, .bar_direction = .col, .grouping = .stacked } },
+        .{ .fixture = "line3DChart", .profile = .{ .kind = .line3DChart, .grouping = .standard } },
+        .{ .fixture = "area3DChart", .profile = .{ .kind = .area3DChart, .grouping = .standard } },
+    }) |case| {
+        const path = try std.fmt.allocPrint(a, "apps/docs/docs/public/editor/fixtures/chart-create-{s}.hwpx", .{case.fixture});
+        defer a.free(path);
+        const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(1024 * 1024));
+        defer a.free(input);
+        var session = try editor.open(a, input, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        const before = try session.save();
+        defer a.free(before);
+        var first = try history.captureChartSeries(&session, a, 0, try wrapper(&session));
+        defer first.deinit();
+        try std.testing.expectEqualDeep(@as(?Profile, case.profile), first.profile);
+        try std.testing.expectEqual(appended.values.len, first.categories.len);
+        const add: Request = .{ .binding = first.binding, .change = .{ .append = appended } };
+        try std.testing.expect(try history.apply(&session, structureCommand(&add)));
+        const added = try session.save();
+        defer a.free(added);
+        try std.testing.expectError(error.StaleChartSeriesStructure, history.apply(&session, structureCommand(&add)));
+        var second = try history.captureChartSeries(&session, a, 0, try wrapper(&session));
+        defer second.deinit();
+        try std.testing.expectEqual(first.series.len + 1, second.series.len);
+        try std.testing.expectEqualStrings(appended.name, second.series[second.series.len - 1].name);
+        const remove: Request = .{ .binding = second.binding, .change = .{ .remove = first.series[0].index } };
+        try std.testing.expect(try history.apply(&session, structureCommand(&remove)));
+        const removed = try session.save();
+        defer a.free(removed);
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, added);
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, before);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, added);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, removed);
+
+        var reopened = try editor.open(a, removed, .{});
+        defer reopened.deinit();
+        reopened.history_delta_managed = true;
+        var fresh_history = try histories.History.initV2(&reopened, .{});
+        defer fresh_history.deinit();
+        var fresh = try fresh_history.captureChartSeries(&reopened, a, 0, try wrapper(&reopened));
+        defer fresh.deinit();
+        try std.testing.expectEqualDeep(first.profile, fresh.profile);
+        try std.testing.expectEqual(first.series.len, fresh.series.len);
+        try std.testing.expectEqual(second.series[second.series.len - 1].index, fresh.series[fresh.series.len - 1].index);
+        try expectSave(&reopened, removed);
+
+        if (try @import("../testing/evidence_output.zig").Sink.fromEnviron(a, std.testing.io, std.testing.environ, "HWPJS_HX_CATEGORICAL_PARITY_OUTPUT")) |value| {
+            var sink = value;
+            defer sink.deinit();
+            for ([_][]const u8{ before, added, removed }, [_][]const u8{ "before", "added", "removed" }) |bytes, label| {
+                const evidence = try std.fmt.allocPrint(a, "{s}-{s}.hwpx", .{ case.fixture, label });
+                defer a.free(evidence);
+                try sink.writeFile(evidence, bytes);
+            }
+        }
+    }
+}
