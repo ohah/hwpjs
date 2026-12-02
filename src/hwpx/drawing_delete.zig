@@ -51,10 +51,10 @@ fn validateText(a: std.mem.Allocator, tree: *const Tree, text: usize) !void {
             list = node;
         } else return unsupported;
     }
-    try validatePlainList(a, tree, text, list orelse return unsupported);
+    try validatePlainList(a, tree, text, list orelse return unsupported, false);
 }
 
-fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner: usize) !void {
+fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner: usize, numbered_caption: bool) !void {
     const gaps = @import("element_whitespace_gaps.zig");
     if (!gaps.empty(tree, owner)) return unsupported;
     if (try tree.attributeValue(a, owner, "", "id")) |raw| {
@@ -65,6 +65,7 @@ fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner
     for ([_][]const u8{ "linkListIDRef", "linkListNextIDRef", "hasTextRef", "hasNumRef" }) |key| {
         if (((try fields.optionalUnsigned(a, tree, owner, key, 4096)) orelse 0) != 0) return unsupported;
     }
+    var has_label = false;
     var paragraphs = tree.elements[owner].first_child;
     while (paragraphs) |paragraph| : (paragraphs = tree.elements[paragraph].next_sibling) {
         if (!namedIn(tree.elements[paragraph], xml.paragraph_uri, &.{"p"}) or !gaps.empty(tree, paragraph)) return unsupported;
@@ -81,6 +82,11 @@ fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner
             if (!namedIn(tree.elements[child], xml.paragraph_uri, &.{"run"}) or !gaps.empty(tree, child)) return unsupported;
             var runs = tree.elements[child].first_child;
             while (runs) |run_child| : (runs = tree.elements[run_child].next_sibling) {
+                if (numbered_caption and !has_label and @import("run_anchor.zig").kind(tree, run_child) == .automatic_number) {
+                    try validateCaptionNumber(a, tree, run_child);
+                    has_label = true;
+                    continue;
+                }
                 if (!namedIn(tree.elements[run_child], xml.paragraph_uri, &.{"t"}) or tree.elements[run_child].first_child != null) return unsupported;
             }
         }
@@ -96,6 +102,61 @@ fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner
     }
 }
 
+fn validateCaptionNumber(a: std.mem.Allocator, tree: *const Tree, control: usize) !void {
+    var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, control);
+    defer tag.deinit(a);
+    for (tag.attributes) |attribute| {
+        if (!try @import("../xml/root.zig").namespaces.isDeclaration(attribute.name)) return unsupported;
+    }
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const number = @import("number_controls.zig").retainedAutoAt(a, arena.allocator(), tree, tree.elements[control].first_child.?) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return unsupported,
+    };
+    if (number.values.other_attributes != 0 or number.format.other_attributes != 0 or
+        (number.values.num orelse 0) <= 0 or !std.mem.eql(u8, number.values.get(.num_type) orelse "", "PICTURE") or
+        !std.mem.eql(u8, number.format.get(.type) orelse "", "DIGIT") or
+        number.format.get(.prefix_char) == null or number.format.get(.suffix_char) == null or
+        number.format.supscript == null) return unsupported;
+}
+
+fn groupHasCaptionNumber(tree: *const Tree, node: usize) bool {
+    const end = tree.elements[node].end;
+    for (tree.elements[node + 1 ..]) |element| {
+        if (element.start_tag.start >= end) break;
+        if (element.is(xml.paragraph_uri, "autoNum")) return true;
+    }
+    return false;
+}
+
+fn rejectCrossReferences(a: std.mem.Allocator, tree: *const Tree) !void {
+    for (tree.elements, 0..) |element, node| {
+        if (!element.is(xml.paragraph_uri, "fieldBegin")) continue;
+        const raw = try tree.attributeValue(a, node, "", "type") orelse continue;
+        const value = try raw.toUtf8(a, 4096);
+        defer a.free(value);
+        if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, value, " \t\r\n"), "CROSSREF"))
+            return error.ReferencedDrawingDeleteOwner;
+    }
+}
+
+fn validateCaptionNumberReferences(a: std.mem.Allocator, session: *const editor.Session, document: *const package.Document) !void {
+    // HWPX renders the stored label and does not resolve CROSSREF targets.
+    // A cross-reference elsewhere could target the numbered object.
+    for (session.sections) |part| try rejectCrossReferences(a, &part.tree);
+    if (session.original_header) |*header| try rejectCrossReferences(a, header);
+    for (document.manifest.items, 0..) |item, index| {
+        if (!@import("masterpage_parts.zig").isPartHref(item.href)) continue;
+        const entry = item.entry_index orelse return error.ReferencedDrawingDeleteOwner;
+        const bytes = try document.archive.decode(document.archive.entries[entry], session.options.max_xml_bytes);
+        defer a.free(bytes);
+        var tree = try @import("xml_part_tree.zig").parse(a, bytes, .master_page, null, index, .{ .max_xml_bytes = session.options.max_xml_bytes });
+        defer tree.deinit(a);
+        try rejectCrossReferences(a, &tree);
+    }
+}
+
 fn validateGroupCaption(a: std.mem.Allocator, tree: *const Tree, container: usize, caption: usize) !void {
     var missing: usize = 0;
     var duplicate: usize = 0;
@@ -105,7 +166,7 @@ fn validateGroupCaption(a: std.mem.Allocator, tree: *const Tree, container: usiz
     if (direct != caption or !tree.elements[list].is(xml.paragraph_uri, "subList") or
         tree.elements[list].next_sibling != null or !@import("element_whitespace_gaps.zig").empty(tree, caption) or
         tree.elements[list].first_child == null) return unsupported;
-    try validatePlainList(a, tree, caption, list);
+    try validatePlainList(a, tree, caption, list, true);
 }
 
 fn corePoints(shape: Shape) []const []const u8 {
@@ -377,6 +438,8 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     const tree = &session.sections[section].tree;
     const owner = try validateOwner(a, tree, node);
     errdefer a.free(owner.id);
+    if (owner.shape == .container and groupHasCaptionNumber(tree, node))
+        try validateCaptionNumberReferences(a, session, &document);
     const anchor = switch (owner.shape) {
         .rect => try @import("rectangle_display_host.zig").read(a, session, section, node),
         .line => blk: {

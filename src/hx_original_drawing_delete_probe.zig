@@ -564,3 +564,71 @@ test "HWPX standalone drawing deletion admits root and nested owned plain group 
         try expectSave(&reopened, edited);
     }
 }
+
+fn appendTestSectionParagraph(input: []const u8, paragraph: []const u8) ![]u8 {
+    var doc = try package.inspectDocument(a, input, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const at = tree.elements[0].end_tag.?.start;
+    const xml = try std.mem.concat(a, u8, &.{ tree.source[0..at], paragraph, tree.source[at..] });
+    defer a.free(xml);
+    const entry = try publication.sectionEntry(&doc, &tree, error.AmbiguousDrawingDeleteOwner);
+    return @import("zip/replace_writer.zig").write(a, input, &.{.{ .entry_index = entry, .bytes = xml }}, .{});
+}
+
+test "HWPX standalone drawing deletion preserves explicit peer numbers and fences numbered caption references" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    const caption = "<hp:caption side='BOTTOM' fullSz='0' width='8504' gap='850' lastWidth='8504'><hp:subList id='' textDirection='HORIZONTAL' lineWrap='BREAK' vertAlign='TOP'><hp:p id='19321' paraPrIDRef='12' styleIDRef='0'><hp:run charPrIDRef='5'>";
+    const format = "<hp:autoNumFormat type='DIGIT' userChar='' prefixChar='' suffixChar='.' supscript='0'/>";
+    const start = "<hp:ctrl><hp:autoNum num='1' numType='PICTURE'>";
+    const end = "</hp:autoNum></hp:ctrl>";
+    const close = "<hp:t>그룹</hp:t></hp:run></hp:p></hp:subList></hp:caption>";
+    const with_caption = try attachGroupCaption(input, 82, caption ++ start ++ format ++ end ++ close);
+    defer a.free(with_caption);
+    const peer = "<hp:p id='19322' paraPrIDRef='12' styleIDRef='0'><hp:run charPrIDRef='5'><hp:ctrl><hp:autoNum num='2' numType='PICTURE'>" ++ format ++ end ++ "<hp:t>남은 번호</hp:t></hp:run></hp:p>";
+    const numbered = try appendTestSectionParagraph(with_caption, peer);
+    defer a.free(numbered);
+    const crossref = "<hp:p id='19323' paraPrIDRef='12' styleIDRef='0'><hp:run charPrIDRef='5'><hp:ctrl><hp:fieldBegin id='551' type=' cr&#111;sSrEf ' editable='0' fieldid='552'/></hp:ctrl><hp:t>1.</hp:t><hp:ctrl><hp:fieldEnd beginIDRef='551' fieldid='552'/></hp:ctrl></hp:run></hp:p>";
+    const referenced = try appendTestSectionParagraph(numbered, crossref);
+    defer a.free(referenced);
+    const plain_referenced = try appendTestSectionParagraph(input, crossref);
+    defer a.free(plain_referenced);
+    const wrong_kind = try attachGroupCaption(input, 82, caption ++ "<hp:ctrl><hp:autoNum num='1' numType='TABLE'>" ++ format ++ end ++ close);
+    defer a.free(wrong_kind);
+    const unknown = try attachGroupCaption(input, 82, caption ++ "<hp:ctrl><hp:autoNum num='1' numType='PICTURE' future='yes'>" ++ format ++ end ++ close);
+    defer a.free(unknown);
+    const restart = try attachGroupCaption(input, 82, caption ++ "<hp:ctrl><hp:newNum num='1' numType='PICTURE'/></hp:ctrl>" ++ close);
+    defer a.free(restart);
+    for ([_][]const u8{ numbered, referenced, plain_referenced, wrong_kind, unknown, restart }, [_]?anyerror{
+        null, error.ReferencedDrawingDeleteOwner, null, error.UnsupportedDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner,
+    }) |bytes, refusal| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        if (refusal) |err| {
+            try std.testing.expectError(err, history.captureDrawingDelete(&session, a, 0, 31));
+            try expectSave(&session, bytes);
+            continue;
+        }
+        const lease = try history.captureDrawingDelete(&session, a, 0, 31);
+        try std.testing.expect(try history.apply(&session, command(&lease)));
+        const edited = try session.save();
+        defer a.free(edited);
+        if (bytes.ptr == numbered.ptr) {
+            const source = session.sections[0].tree.source;
+            try std.testing.expect(std.mem.indexOf(u8, source, peer) != null);
+            try std.testing.expect(std.mem.indexOf(u8, source, start) == null);
+        }
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, bytes);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        try expectSave(&reopened, edited);
+    }
+}

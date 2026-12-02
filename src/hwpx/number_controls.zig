@@ -90,6 +90,19 @@ pub fn restartAt(a: std.mem.Allocator, owned: std.mem.Allocator, tree: *const tr
     return fields.readAuto(a, owned, tree, node, 4096, &budget);
 }
 
+pub const RetainedAuto = struct { values: fields.Auto, format: fields.Format };
+
+/// Read one proven retained automatic number and its exact format child.
+pub fn retainedAutoAt(a: std.mem.Allocator, owned: std.mem.Allocator, tree: *const tree_mod.Tree, node: usize) !RetainedAuto {
+    if (!@import("retained_auto_number.zig").supported(tree, node)) return error.InvalidNumberControl;
+    const format = tree.elements[node].first_child orelse return error.InvalidNumberControl;
+    var budget: Budget = .{ .max = 7 * 4096 };
+    return .{
+        .values = try fields.readAuto(a, owned, tree, node, 4096, &budget),
+        .format = try fields.readFormat(a, owned, tree, format, 4096, &budget),
+    };
+}
+
 /// Inspects exact selected-section number controls without calculating their rendered sequence.
 pub fn inspect(a: std.mem.Allocator, sections: []const tree_mod.Tree, options: Options) !Report {
     return inspectMode(a, sections, options, false);
