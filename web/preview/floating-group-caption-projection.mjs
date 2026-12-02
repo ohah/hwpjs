@@ -5,8 +5,10 @@ export function projectFloatingGroupCaption(root, placement, paragraphs, measure
   const fail = (error) => ({ state: 'unavailable', error });
   if (
     !root ||
-    root.source?.group_context !== null ||
-    root.source.geometry?.treat_as_character !== false ||
+    (root.source?.group_context === null
+      ? root.source.geometry?.treat_as_character !== false
+      : !root.source?.group_context ||
+        root.source.group_context.root_anchor !== placement?.rootNode) ||
     root.source.container_node !== root.containerNode ||
     placement?.section !== root.section ||
     placement.containerNode !== root.containerNode ||

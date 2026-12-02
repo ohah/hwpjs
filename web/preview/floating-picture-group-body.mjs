@@ -12,6 +12,7 @@ import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
+import { projectNestedGroupCaptions } from './nested-group-caption-projection.mjs';
 import { projectFloatingGroupCaption } from './floating-group-caption-projection.mjs';
 import { groupRootCollisionFootprint } from './group-root-collision-footprint.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
@@ -54,11 +55,12 @@ export function layoutFloatingPictureGroupBody(
     )
   )
     return fail('UnsupportedFloatingPictureGroups');
-  const captionKeys = groupCaptionParagraphKeys(roots, content.paragraphs);
+  const captionKeys = groupCaptionParagraphKeys(containers, content.paragraphs);
   if (!captionKeys) return fail('IncompleteFloatingGroupCaptionOwnership');
   const childIds = new Set(),
     rectangleIds = new Set(),
     rectanglesByRoot = new Map(),
+    descendantsByRoot = new Map(),
     textDrawings = new Map(),
     rootIds = new Set(),
     nestedIds = new Set(),
@@ -84,6 +86,7 @@ export function layoutFloatingPictureGroupBody(
     } catch (error) {
       return fail(error.message);
     }
+    descendantsByRoot.set(id, children);
     const rectangles = [];
     let leaves = 0;
     for (const child of children) {
@@ -91,7 +94,7 @@ export function layoutFloatingPictureGroupBody(
         nestedIds.add(key(root.section, child.node));
         continue;
       }
-      if (child.kind === 'caption' && child.parent === root.containerNode) continue;
+      if (child.kind === 'caption') continue;
       if (!['rectangle', 'picture'].includes(child.kind))
         return fail('UnsupportedFloatingPictureGroupChildren');
       leaves++;
@@ -323,6 +326,18 @@ export function layoutFloatingPictureGroupBody(
             },
           ]
         : [];
+      const nested = projectNestedGroupCaptions(
+        root,
+        descendantsByRoot.get(key(root.section, root.containerNode)),
+        containers,
+        placement,
+        members,
+        content.paragraphs,
+        measure,
+        maxRows - rows.length - textRows.length - captionRows.length - caption.rows.length,
+      );
+      if (nested.state !== 'positioned') return nested;
+      captions.push(...nested.captions);
       const footprint = groupRootCollisionFootprint(root, containers, placement, members, captions);
       if (footprint.state !== 'collected') return footprint;
       const pages = layout.pages.filter((page) => page.ordinal === placement.pageOrdinal);
@@ -344,7 +359,7 @@ export function layoutFloatingPictureGroupBody(
       });
       footprints.push(footprint.footprint);
       placedContainers.push({ ...placement, outerRectangle: footprint.footprint.rectangle });
-      captionRows.push(...caption.rows);
+      captionRows.push(...caption.rows, ...nested.rows);
     }
     if (wrappedPolygons.length) {
       const polygons = resolveDrawingWrapReservations(
