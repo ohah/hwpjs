@@ -8,7 +8,7 @@
 - `apps/demo/src/equation-port.ts`는 현재 Core token으로 목록·script 조회와 수정 요청을 연결합니다. `equation-view.ts`는 기존 `web/preview/equation-controls.mjs`와 `equation-edit-state.mjs`의 목록·초안·revision 검사를 재사용합니다. 별도의 수식 편집 모델을 만들지 않습니다.
 - `demo-controller.ts`는 공개 메뉴와 도구의 가용성·포커스 복귀·종료를 연결합니다. 텍스트 선택은 필요하지 않으며 현재 문서와 엔진의 명시적 기능 관측이 필요합니다. 읽기 전용·오래된 문서 상태·미지원 형식을 임의로 활성화하지 않습니다.
 
-차트는 기존 지원 값의 숫자·문자열 편집만 제공합니다. 차트 생성·종류 변경·축·범례·색상 설정, HWP5 차트 데이터 편집은 이 도구의 범위가 아닙니다. 수식은 기존 script 수정이며 새 수식 삽입이나 한컴과 동일한 수식 조판을 보장하지 않습니다.
+HWPX 차트 데이터 도구는 기존 값의 숫자·문자열 편집과 지원되는 단일 플롯의 계열 편집을 제공합니다. 새 차트는 [생성 명령](hwpx-inline-object-creation.md)에서 다루며, HWP5의 값 편집 범위는 [HWP5 차트 계약](hwp5-chart-current-create.md)을 따릅니다. 수식 도구는 기존 수식의 script를 수정합니다.
 
 HWPX 묶은 세로 막대＋꺾은선 조합의 기존 숫자 값은 공유 값 축과 좌우 독립 값 축 모두 기존 일괄 편집을 사용합니다. 값의 원본 소유권은 포인트 ordinal과 현재 차트 쌍·revision으로 확인합니다. 계열 추가·삭제에 대한 `UnsupportedChartSeriesStructure`는 해당 동작만 숨기며 숫자 편집 상태는 계속 표시합니다. 차트 XML과 OLE 스트림이 처음부터 일치하지 않는 경우에는 저장 가능한 편집으로 승격하지 않습니다.
 
