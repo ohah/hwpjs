@@ -14,6 +14,7 @@ import {
   hwp5ChartRightValueAxisBoundsVersion,
   hwp5ChartKindEditVersion,
   hwp5ChartKind3DEditVersion,
+  hwp5ChartGroupedKindEditVersion,
   HWP5_CHART_LITERAL_LINE_3D_PROFILE,
   HWP5_CHART_LITERAL_AREA_3D_PROFILE,
   hwp5ChartBarDirectionEditVersion,
@@ -133,12 +134,14 @@ const chartKindProfiles = Object.freeze({
     dimension: 3,
   },
 });
-const chartKindsByProfile = new Map(
-  Object.entries(chartKindProfiles).map(([kind, { profile }]) => [profile, kind]),
-);
-export function hwp5ChartKindForProfile(profile, version = hwp5ChartKind3DEditVersion) {
-  const kind = chartKindsByProfile.get(profile);
-  return kind && version >= chartKindProfiles[kind].version ? kind : undefined;
+export function hwp5ChartKindForProfile(profile, version = hwp5ChartGroupedKindEditVersion) {
+  const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+  if (!lineArea) return undefined;
+  const minimum =
+    lineArea.grouping === 'standard'
+      ? chartKindProfiles[lineArea.kind].version
+      : hwp5ChartGroupedKindEditVersion;
+  return version >= minimum ? lineArea.kind : undefined;
 }
 const barGroupingProfiles = Object.freeze({
   clustered: {
@@ -527,7 +530,9 @@ export function createHwp5ChartLiteralEditApi({
         kindChange ?? directionChange ?? groupingChange ?? lineAreaGroupingChange;
       const sourceBar3D = hwp5ChartLiteralBar3DProfile(own.witness.profile);
       const targetProfile = kindChange
-        ? chartKindProfiles[kindChange.value].profile
+        ? hwp5ChartLiteralLineAreaProfile(chartKindProfiles[kindChange.value].profile).profiles[
+            hwp5ChartLiteralLineAreaProfile(own.witness.profile).grouping
+          ]
         : directionChange
           ? (sourceBar3D?.pair ?? barDirectionProfiles.get(own.witness.profile))[
               directionChange.value

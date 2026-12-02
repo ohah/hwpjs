@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 30), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 31), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -1388,8 +1388,8 @@ test "H5 line area grouping retains literal and structure edits after save and r
     defer fresh.deinit(a);
     const target = profile.Profile.spec24_percent_stacked_area_literals_v1;
     try std.testing.expectEqual(target, fresh.context.patch.profile);
-    const prohibited: types.Edit = .{ .chart_kind = .{ .expected = .areaChart, .value = .lineChart } };
-    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, reopened.hwp5ChartLiteralEditPreview(a, plan(&fresh, &.{prohibited})));
+    const cross_dimension: types.Edit = .{ .chart_kind = .{ .expected = .areaChart, .value = .line3DChart } };
+    try std.testing.expectError(error.InvalidChartKindDimension, reopened.hwp5ChartLiteralEditPreview(a, plan(&fresh, &.{cross_dimension})));
     try std.testing.expect(try history2.applyBatch(reopened, &.{.{ .edit_chart_literals = try request(reopened, plan(&fresh, area_changes)) }}));
 
     const section = fresh.target.section;
@@ -1424,4 +1424,92 @@ test "H5 line area grouping retains literal and structure edits after save and r
     try std.testing.expectEqual(target, latest.context.patch.profile);
     try std.testing.expectEqual(@as(usize, 2), latest.context.patch.data.data.categories.len);
     try std.testing.expectEqual(@as(usize, 3), latest.context.patch.data.data.series.len);
+}
+
+test "H5 grouped chart kind preserves exact source group and scoped History across dimensions" {
+    const xml_edit = @import("literal_edit_xml.zig");
+    const title_writer = @import("../../hwpx/chart_create_title.zig");
+    const title = "  형식 😀 & _x0041_  ";
+    const kinds = [_]types.ChartKind{ .lineChart, .areaChart, .line3DChart, .area3DChart };
+    const targets = [_]types.ChartKind{ .areaChart, .lineChart, .area3DChart, .line3DChart };
+    for (kinds, targets) |kind, target| {
+        for (std.enums.values(types.LineAreaGrouping)) |group| {
+            const source_profile = try group.profileFor(kind.plotKind());
+            const target_profile = try group.profileFor(target.plotKind());
+            const s = try fixtureWithData(source_profile, area_data);
+            defer s.close();
+            const history = try History.create(a, s, .{});
+            defer history.deinit();
+            const before = try saved(s);
+            defer a.free(before);
+            var current = try lease(s);
+            defer current.deinit(a);
+            const change: types.Edit = .{ .chart_kind = .{ .expected = kind, .value = target } };
+            const noop: types.Edit = .{ .chart_kind = .{ .expected = kind, .value = kind } };
+            const wrong: types.Edit = .{ .chart_kind = .{ .expected = target, .value = kind } };
+            const cross: types.Edit = .{ .chart_kind = .{ .expected = kind, .value = if (kind.is3D()) .lineChart else .line3DChart } };
+            try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{wrong})));
+            try std.testing.expectError(error.InvalidChartKindDimension, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{cross})));
+            try std.testing.expect(!try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan(&current, &.{noop}) } }}));
+
+            const xml = current.context.input.xml();
+            const old_open = switch (kind) {
+                inline else => |tag| "<c:" ++ @tagName(tag) ++ ">",
+            };
+            const new_open = switch (target) {
+                inline else => |tag| "<c:" ++ @tagName(tag) ++ ">",
+            };
+            const old_close = switch (kind) {
+                inline else => |tag| "</c:" ++ @tagName(tag) ++ ">",
+            };
+            const new_close = switch (target) {
+                inline else => |tag| "</c:" ++ @tagName(tag) ++ ">",
+            };
+            const open_replaced = try replaceOnce(xml, old_open, new_open);
+            defer a.free(open_replaced);
+            const exact = try replaceOnce(open_replaced, old_close, new_close);
+            defer a.free(exact);
+            const titled = try title_writer.insert(a, xml, title);
+            defer a.free(titled);
+            const exact_titled = try title_writer.insert(a, exact, title);
+            defer a.free(exact_titled);
+            var converted = try xml_edit.prepare(a, titled, digest(titled), &.{change}, 1048576);
+            defer converted.deinit(a);
+            try std.testing.expectEqual(source_profile, converted.source_profile);
+            try std.testing.expectEqual(target_profile, converted.profile);
+            try std.testing.expectEqualStrings(exact_titled, converted.xml);
+            const custom = try replaceOnce(titled, "<c:varyColors val=\"0\"/>", "<c:varyColors val=\"1\"/>");
+            defer a.free(custom);
+            try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, xml_edit.prepare(a, custom, digest(custom), &.{change}, 1048576));
+
+            const conversion = plan(&current, &.{change});
+            const output = try s.hwp5ChartLiteralEditPreview(a, conversion);
+            defer a.free(output);
+            var raster = try groupingRaster(output, 64, 64, png);
+            try std.testing.expectEqual(digest(exact), raster.source_xml_sha256);
+            raster.source_xml_sha256 = digest(xml);
+            try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = conversion, .rendered = raster } }}));
+            raster.source_xml_sha256 = digest(exact);
+            try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = conversion, .rendered = raster } }}));
+            try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, conversion));
+            const after = try saved(s);
+            defer a.free(after);
+            const reopened = try Session.open(a, after);
+            defer reopened.close();
+            reopened.enableHistoryDelta();
+            var fresh = try lease(reopened);
+            defer fresh.deinit(a);
+            try std.testing.expectEqual(target_profile, fresh.context.patch.profile);
+            try std.testing.expectEqualStrings(exact, fresh.context.input.xml());
+            try std.testing.expectEqual(current.target.resource_sha256, try currentResourceDigest(reopened, current.target.owner.ordinal));
+            try std.testing.expect(try history.undo(s));
+            const undone = try saved(s);
+            defer a.free(undone);
+            try std.testing.expectEqualSlices(u8, before, undone);
+            try std.testing.expect(try history.redo(s));
+            const redone = try saved(s);
+            defer a.free(redone);
+            try std.testing.expectEqualSlices(u8, after, redone);
+        }
+    }
 }

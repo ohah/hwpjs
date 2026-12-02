@@ -28642,7 +28642,7 @@ function hwp5ChartLiteralKind(profile) {
 }
 function supportsHwp5ChartLiteralProfile(version, profile) {
 	const kind = hwp5ChartLiteralKind(profile);
-	if (!Number.isInteger(version) || version < 1 || version > 30) return false;
+	if (!Number.isInteger(version) || version < 1 || version > 31) return false;
 	const bar3D = hwp5ChartLiteralBar3DProfile(profile);
 	if (bar3D && bar3D.grouping !== "clustered") return version >= 30;
 	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
@@ -38935,9 +38935,10 @@ function checkedHwp5CoordinateLiterals(input, profile) {
 		series: Object.freeze(series)
 	});
 }
-function hwp5ChartKindForProfile(profile, version = 28) {
-	const kind = chartKindsByProfile.get(profile);
-	return kind && version >= chartKindProfiles[kind].version ? kind : void 0;
+function hwp5ChartKindForProfile(profile, version = 31) {
+	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+	if (!lineArea) return void 0;
+	return version >= (lineArea.grouping === "standard" ? chartKindProfiles[lineArea.kind].version : 31) ? lineArea.kind : void 0;
 }
 function hwp5BarGroupingForProfile(profile, version = 30) {
 	if (version < 27) return void 0;
@@ -39147,7 +39148,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const lineAreaGroupingChange = changes[0]?.line_area_grouping;
 			const structuralChange = kindChange ?? directionChange ?? groupingChange ?? lineAreaGroupingChange;
 			const sourceBar3D = hwp5ChartLiteralBar3DProfile(own.witness.profile);
-			const targetProfile = kindChange ? chartKindProfiles[kindChange.value].profile : directionChange ? (sourceBar3D?.pair ?? barDirectionProfiles.get(own.witness.profile))[directionChange.value] : groupingChange ? (sourceBar3D?.profiles ?? barGroupingProfiles)[groupingChange.value][hwp5BarDirectionForProfile(own.witness.profile)] : lineAreaGroupingChange ? hwp5ChartLiteralLineAreaProfile(own.witness.profile).profiles[lineAreaGroupingChange.value] : own.witness.profile;
+			const targetProfile = kindChange ? hwp5ChartLiteralLineAreaProfile(chartKindProfiles[kindChange.value].profile).profiles[hwp5ChartLiteralLineAreaProfile(own.witness.profile).grouping] : directionChange ? (sourceBar3D?.pair ?? barDirectionProfiles.get(own.witness.profile))[directionChange.value] : groupingChange ? (sourceBar3D?.profiles ?? barGroupingProfiles)[groupingChange.value][hwp5BarDirectionForProfile(own.witness.profile)] : lineAreaGroupingChange ? hwp5ChartLiteralLineAreaProfile(own.witness.profile).profiles[lineAreaGroupingChange.value] : own.witness.profile;
 			if (!titleChange && isHwp5CircularLiteralProfile(own.witness.profile)) checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
 			if (!changes.length) return {
 				application: "unapplied",
@@ -39197,7 +39198,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 		}
 	};
 }
-var encoder$21, maxWire, jsonBytes, parse$5, freeze, chartKindProfiles, chartKindsByProfile, barGroupingProfiles, barGroupings, barDirectionProfiles, editIndices;
+var encoder$21, maxWire, jsonBytes, parse$5, freeze, chartKindProfiles, barGroupingProfiles, barGroupings, barDirectionProfiles, editIndices;
 var init_hwp5_chart_literal_edit = __esmMin((() => {
 	init_hwpx_inline_object_insert();
 	init_hwp5_chart_right_value_axis();
@@ -39248,7 +39249,6 @@ var init_hwp5_chart_literal_edit = __esmMin((() => {
 			dimension: 3
 		}
 	});
-	chartKindsByProfile = new Map(Object.entries(chartKindProfiles).map(([kind, { profile }]) => [profile, kind]));
 	barGroupingProfiles = Object.freeze({
 		clustered: {
 			col: HWP5_CHART_LITERAL_BAR_PROFILE,

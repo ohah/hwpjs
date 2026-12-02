@@ -21,6 +21,12 @@ pub const ChartKind = enum {
         return self == .line3DChart or self == .area3DChart;
     }
 
+    pub fn plotKind(self: ChartKind) @import("../../hwpx/chart_plot_values.zig").Kind {
+        return switch (self) {
+            inline else => |kind| @field(@import("../../hwpx/chart_plot_values.zig").Kind, @tagName(kind)),
+        };
+    }
+
     pub fn profile(self: ChartKind) @import("literal_edit_profile.zig").Profile {
         return switch (self) {
             .lineChart => .spec24_standard_line_literals_v1,

@@ -1345,11 +1345,18 @@ test('H5 line and area convert through one standalone owned kind request', async
   assert.equal((await open(LINE)).input('차트 종류'), undefined);
   assert.equal((await open(AREA_3D)).input('차트 종류'), undefined);
   assert.equal((await open(AREA_3D, 'line3DChart')).input('차트 종류'), undefined);
+  assert.equal((await open('spec24_stacked_line_literals_v1')).input('차트 종류'), undefined);
+  assert.equal(
+    (await open('spec24_stacked_line_literals_v1', 'areaChart')).input('차트 종류'),
+    undefined,
+  );
   for (const [profile, expected, value] of [
     [LINE, 'lineChart', 'areaChart'],
     [AREA, 'areaChart', 'lineChart'],
     [LINE_3D, 'line3DChart', 'area3DChart'],
     [AREA_3D, 'area3DChart', 'line3DChart'],
+    ['spec24_stacked_line_literals_v1', 'lineChart', 'areaChart'],
+    ['spec24_percent_stacked_area_3d_literals_v1', 'area3DChart', 'line3DChart'],
   ]) {
     const h = await open(profile, expected);
     const select = h.input('차트 종류');

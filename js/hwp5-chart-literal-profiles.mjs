@@ -243,7 +243,7 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartBar3DGroupingEditVersion)
+  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartGroupedKindEditVersion)
     return false;
   const bar3D = hwp5ChartLiteralBar3DProfile(profile);
   if (bar3D && bar3D.grouping !== 'clustered') return version >= hwp5ChartBar3DGroupingEditVersion;
@@ -290,3 +290,5 @@ export const hwp5ChartKind3DEditVersion = 28;
 export const hwp5ChartLineAreaGroupingEditVersion = 29;
 
 export const hwp5ChartBar3DGroupingEditVersion = 30;
+
+export const hwp5ChartGroupedKindEditVersion = 31;

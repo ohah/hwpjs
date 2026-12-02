@@ -854,3 +854,66 @@ test('public HWP5 SDK edits 3D bar grouping and direction with exact history', a
     editor.close();
   }
 });
+
+for (const [suffix, from, to, grouping] of [
+  ['line', 'lineChart', 'areaChart', 'stacked'],
+  ['area-3d', 'area3DChart', 'line3DChart', 'percentStacked'],
+]) {
+  test(`public HWP5 SDK switches grouped ${from} to ${to} with exact history`, async () => {
+    const source = Uint8Array.from(
+      await readFile(
+        new URL(
+          `../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create-${suffix}.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+    const options = { chartLiteralCanvasProvider: provider };
+    const save = (editor) => editor.save({ allowStaleLayout: true }).bytes;
+    const capture = (editor) => {
+      const [chart] = editor.hwp5ChartCandidates().candidates;
+      return editor.captureHwp5ChartData(chart.section, chart.owner.control_node);
+    };
+    const editor = await createExperimentalHwp5Editor(module, source, options);
+    try {
+      editor.enableHistoryV2();
+      const grouped = await editor.editHwp5ChartData(capture(editor), [
+        { line_area_grouping: { expected: 'standard', value: grouping } },
+      ]);
+      assert.equal(grouped.application, 'applied', grouped.error);
+      const before = capture(editor);
+      assert.equal(before.chartKind, from);
+      assert.equal(before.lineAreaGrouping, grouping);
+      const input = save(editor);
+      const converted = await editor.editHwp5ChartData(before, [
+        { chart_kind: { expected: from, value: to } },
+      ]);
+      assert.equal(converted.application, 'applied', converted.error);
+      const output = save(editor);
+      assert.notDeepEqual(output, input);
+      assert.equal(await editor.undo(), true);
+      assert.deepEqual(save(editor), input);
+      assert.equal(await editor.redo(), true);
+      assert.deepEqual(save(editor), output);
+
+      const reopened = await createExperimentalHwp5Editor(module, output, options);
+      try {
+        reopened.enableHistoryV2();
+        const after = capture(reopened);
+        assert.equal(after.chartKind, to);
+        assert.equal(after.lineAreaGrouping, grouping);
+        assert.deepEqual(after.literals, before.literals);
+        assert.equal(after.chartTitle, before.chartTitle);
+        const noop = await reopened.editHwp5ChartData(after, [
+          { chart_kind: { expected: to, value: to } },
+        ]);
+        assert.equal(noop.nativeCode, 2, noop.error);
+        assert.deepEqual(save(reopened), output);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

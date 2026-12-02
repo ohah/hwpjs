@@ -67,6 +67,16 @@ const Index = struct {
         if (self.owned_series_nodes) |owned| a.free(owned);
     }
 };
+fn lineAreaGrouping(settings: @import("../../hwpx/chart_plot_settings.zig").Settings) !profiles.LineAreaGrouping {
+    const field = settings.grouping orelse return error.UnsupportedChartLiteralEditProfile;
+    return switch (field.value orelse return error.UnsupportedChartLiteralEditProfile) {
+        .standard => .standard,
+        .stacked => .stacked,
+        .percentStacked => .percentStacked,
+        .clustered => error.UnsupportedChartLiteralEditProfile,
+    };
+}
+
 fn index(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) !Index {
     if (values.bindings.len != values.points.points.len)
         return error.UnsupportedChartLiteralEditProfile;
@@ -102,13 +112,7 @@ fn index(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) 
         },
         .lineChart, .areaChart, .line3DChart, .area3DChart => blk: {
             if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
-            const field = values.plot_settings[0].grouping orelse return error.UnsupportedChartLiteralEditProfile;
-            const grouping: profiles.LineAreaGrouping = switch (field.value orelse return error.UnsupportedChartLiteralEditProfile) {
-                .standard => .standard,
-                .stacked => .stacked,
-                .percentStacked => .percentStacked,
-                .clustered => return error.UnsupportedChartLiteralEditProfile,
-            };
+            const grouping = try lineAreaGrouping(values.plot_settings[0]);
             break :blk try grouping.profileFor(kind);
         },
         .scatterChart => blk: {
@@ -589,18 +593,16 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
             break :blk try writeBarDirection(a, &tree, &values, edit, pair.col == .spec24_clustered_column_literals_v1, bound);
         },
         .chart_kind => |edit| blk: {
-            switch (lookup.profile) {
-                .spec24_standard_line_literals_v1,
-                .spec24_standard_area_literals_v1,
-                .spec24_standard_line_3d_literals_v1,
-                .spec24_standard_area_3d_literals_v1,
-                => {},
-                else => return error.UnsupportedChartLiteralEditProfile,
-            }
-            if (lookup.profile != edit.expected.profile()) return error.SourceBindingMismatch;
+            if (values.plots.plots.len != 1 or values.plot_settings.len != 1)
+                return error.UnsupportedChartLiteralEditProfile;
+            const plot = values.plots.plots[0];
+            const grouping = try lineAreaGrouping(values.plot_settings[0]);
+            if (lookup.profile != try grouping.profileFor(plot.kind))
+                return error.UnsupportedChartLiteralEditProfile;
+            if (plot.kind != edit.expected.plotKind()) return error.SourceBindingMismatch;
             if (edit.expected.is3D() != edit.value.is3D()) return error.InvalidChartKindDimension;
-            target_profile = edit.value.profile();
-            break :blk try writeChartKind(a, &tree, values.plots.plots[0], edit, bound);
+            target_profile = try grouping.profileFor(edit.value.plotKind());
+            break :blk try writeChartKind(a, &tree, plot, edit, bound);
         },
         .chart_title => |edit| try writeChartTitle(a, &tree, &values, edit, bound),
         .right_value_axis_bounds => |edit| try writeRightValueAxisBounds(a, &tree, &values, lookup.combo_placement, edit, bound),

@@ -1216,7 +1216,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 31, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 32, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });
@@ -1821,4 +1821,90 @@ test('v30 retains 3D dimension and the untouched bar grouping or orientation', a
       ),
     /InvalidChartLiteralLease/,
   );
+});
+
+test('v31 converts grouped line/area without changing grouping or dimension', async () => {
+  for (const [grouping, prefix] of [
+    ['stacked', 'stacked'],
+    ['percentStacked', 'percent_stacked'],
+  ])
+    for (const spatial of [false, true])
+      for (const source of ['line', 'area']) {
+        const target = source === 'line' ? 'area' : 'line';
+        const suffix = spatial ? '_3d' : '';
+        const profile = 'spec24_' + prefix + '_' + source + suffix + '_literals_v1';
+        const previewProfile = 'spec24_' + prefix + '_' + target + suffix + '_literals_v1';
+        const expected = hwp5ChartLiteralKind(profile);
+        const value = hwp5ChartLiteralKind(previewProfile);
+        const change = { chart_kind: { expected, value } };
+        const opts = {
+          profile,
+          previewProfile,
+          kind: value,
+          version: 31,
+          chartTitle: null,
+          rightValueAxisBounds: null,
+          seriesCount: 2,
+        };
+        const configure = (data, group) => {
+          data.plot_settings[0].grouping.value = group;
+          if (spatial) {
+            camera(data);
+            data.view_3d.rotation_x.value = 15;
+            data.view_3d.rotation_y.value = 20;
+            data.plot_settings[0].spatial = { gap_depth: { node: 6, value: 150 }, shape: null };
+          }
+        };
+        const f = fixture({ ...opts, mutateData: (data) => configure(data, grouping) });
+        const capture = f.api.captureHwp5ChartData(0, 9);
+        assert.equal(capture.chartKind, expected);
+        assert.equal(capture.lineAreaGrouping, grouping);
+        await assert.rejects(
+          f.api.editHwp5ChartData(capture, [
+            { chart_kind: { expected, value: spatial ? 'lineChart' : 'line3DChart' } },
+          ]),
+          /InvalidChartKindDimension/,
+        );
+        await withCanvas(f, async () =>
+          assert.equal((await f.api.editHwp5ChartData(capture, [change])).nativeCode, 1),
+        );
+        assert.equal(f.stats().finalBody.witness.profile, profile);
+        assert.deepEqual(f.stats().finalBody.rendered.source_xml_sha256, Array(32).fill(7));
+        const bad = fixture({ ...opts, mutateData: (data) => configure(data, 'standard') });
+        await withCanvas(bad, () =>
+          assert.rejects(
+            bad.api.editHwp5ChartData(bad.api.captureHwp5ChartData(0, 9), [change]),
+            /UnsupportedChart/,
+          ),
+        );
+        assert.equal(bad.canvases.length, 0);
+        const wrongProfile = fixture({
+          ...opts,
+          previewProfile: 'spec24_standard_' + target + suffix + '_literals_v1',
+        });
+        await assert.rejects(
+          wrongProfile.api.editHwp5ChartData(wrongProfile.api.captureHwp5ChartData(0, 9), [change]),
+          /InvalidChartLiteralPreview/,
+        );
+        const noop = fixture({ ...opts, previewProfile: profile, changed: false, code: 2 });
+        assert.equal(
+          (
+            await noop.api.editHwp5ChartData(noop.api.captureHwp5ChartData(0, 9), [
+              { chart_kind: { expected, value: expected } },
+            ])
+          ).nativeCode,
+          2,
+        );
+        assert.equal(noop.stats().finalImage, null);
+        for (const version of [29, 30]) {
+          const old = fixture({ ...opts, version });
+          const observed = old.api.captureHwp5ChartData(0, 9);
+          assert.equal(observed.lineAreaGrouping, grouping);
+          assert.equal(Object.hasOwn(observed, 'chartKind'), false);
+          await assert.rejects(
+            old.api.editHwp5ChartData(observed, [change]),
+            /UnsupportedChartKindEdit/,
+          );
+        }
+      }
 });

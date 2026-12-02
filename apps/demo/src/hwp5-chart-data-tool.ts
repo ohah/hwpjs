@@ -16,10 +16,6 @@ import {
 import {
   isHwp5CircularLiteralProfile,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
-  HWP5_CHART_LITERAL_AREA_PROFILE,
-  HWP5_CHART_LITERAL_AREA_3D_PROFILE,
-  HWP5_CHART_LITERAL_LINE_PROFILE,
-  HWP5_CHART_LITERAL_LINE_3D_PROFILE,
   HWP5_CHART_LITERAL_COMBO_PROFILE,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartSeriesSingletonKind,
@@ -526,11 +522,9 @@ export function createHwp5ChartDataTool(options: {
           : null;
         const kind = capture.chartKind;
         const kindView =
-          (kind === 'lineChart' && capture.profile === HWP5_CHART_LITERAL_LINE_PROFILE) ||
-          (kind === 'areaChart' && capture.profile === HWP5_CHART_LITERAL_AREA_PROFILE)
+          kind === 'lineChart' || kind === 'areaChart'
             ? createChartKindChangeView({ body: layer.body, kind, onChange: () => update() })
-            : (kind === 'line3DChart' && capture.profile === HWP5_CHART_LITERAL_LINE_3D_PROFILE) ||
-                (kind === 'area3DChart' && capture.profile === HWP5_CHART_LITERAL_AREA_3D_PROFILE)
+            : kind === 'line3DChart' || kind === 'area3DChart'
               ? createChart3DKindChangeView({ body: layer.body, kind, onChange: () => update() })
               : null;
         const direction = capture.barDirection;
