@@ -1895,6 +1895,10 @@ var init_abi_schema = __esmMin((() => {
 		params: Object.freeze([]),
 		results: Object.freeze(["i32"])
 	}) });
+	Object.freeze({ hwpx_edit_chart_create_title_version: Object.freeze({
+		params: Object.freeze([]),
+		results: Object.freeze(["i32"])
+	}) });
 	HWP5_CHART_CREATE_ABI = Object.freeze({
 		hwp5_edit_chart_create_profile_version: Object.freeze({
 			params: Object.freeze([]),
@@ -18543,7 +18547,30 @@ function comboData(input, strings) {
 		series: p.series
 	}, void 0, strings, combo);
 }
+function checkedHwpxChartCreateTitle(value) {
+	if (typeof value !== "string" || value.length > 256 || /[\t\n\r]/u.test(value)) throw Error("InvalidChartCreateTitle");
+	try {
+		text$2(value, 512);
+	} catch {
+		throw Error("InvalidChartCreateTitle");
+	}
+	if ([...value].length > 128) throw Error("InvalidChartCreateTitle");
+	return value;
+}
+function withChartCreateTitle(input, check) {
+	if (!Object.hasOwn(input ?? {}, "title")) return check(input);
+	const { title, ...fields } = Object.getOwnPropertyDescriptors(input);
+	if (!title.enumerable || !Object.hasOwn(title, "value")) throw Error("InvalidChartCreateTitle");
+	const value = checkedHwpxChartCreateTitle(title.value);
+	return {
+		...check(Object.create(Object.getPrototypeOf(input), fields)),
+		title: value
+	};
+}
 function checkedChartCreateOptions(input) {
+	return withChartCreateTitle(input, checkedChartCreateOptionsWithoutTitle);
+}
+function checkedChartCreateOptionsWithoutTitle(input) {
 	if (Object.hasOwn(input ?? {}, "combo")) {
 		const p = inlineInsertRecord(input, [
 			"width",
@@ -18582,6 +18609,9 @@ function checkedChartCreateOptions(input) {
 	};
 }
 function checkedChartCreateRequest(input) {
+	return withChartCreateTitle(input, checkedChartCreateRequestWithoutTitle);
+}
+function checkedChartCreateRequestWithoutTitle(input) {
 	if (!hasChart(input) && !hasComboData(input)) return legacyChartCreateRequest(input);
 	const p = inlineInsertRecord(input, [
 		"target",
@@ -18662,16 +18692,17 @@ function chartCreateWireData(options) {
 	};
 }
 function createHwpxInlineObjectInsertApi({ wasm, memory, check }) {
-	const chartVersion = (name) => {
+	const chartVersion = (name, exact = false) => {
 		check();
 		try {
-			return typeof wasm.hwpx_edit_create_chart === "function" && typeof wasm[name] === "function" && wasm[name]() === 1 ? 1 : 0;
+			return typeof wasm.hwpx_edit_create_chart === "function" && typeof wasm[name] === "function" && (!exact || wasm[name].length === 0) && wasm[name]() === 1 ? 1 : 0;
 		} catch {
 			return 0;
 		}
 	};
 	const profileVersion = () => chartVersion("hwpx_edit_chart_create_profile_version");
 	const comboVersion = () => chartVersion("hwpx_edit_chart_create_combo_version");
+	const titleVersion = () => chartVersion("hwpx_edit_chart_create_title_version", true);
 	const insert = (name, request) => {
 		check();
 		if (typeof wasm[name] !== "function") throw Error("InlineObjectInsertionUnavailable");
@@ -18703,9 +18734,11 @@ function createHwpxInlineObjectInsertApi({ wasm, memory, check }) {
 		insertEquation: (input) => insert("hwpx_edit_insert_equation", checkedEquationInsertRequest(input)),
 		chartCreateProfileVersion: () => profileVersion(),
 		chartCreateComboVersion: () => comboVersion(),
+		chartCreateTitleVersion: () => titleVersion(),
 		supportsChartCreateProfileAbi: () => profileVersion() === 1,
 		createChart: (input) => {
 			const request = checkedChartCreateRequest(input);
+			if (Object.hasOwn(request, "title") && titleVersion() !== 1) throw Error("ChartCreateTitleUnavailable");
 			if (request.data.combo && comboVersion() !== 1) throw Error("ChartCreateComboUnavailable");
 			if (request.chart) {
 				if (profileVersion() !== 1) throw Error("ChartCreateProfileUnavailable");

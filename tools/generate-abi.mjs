@@ -53,6 +53,7 @@ import {
   HWPX_CONTROL_TEXT_READ_FUNCTIONS,
   HWPX_CHART_CREATE_PROFILE_FUNCTIONS,
   HWPX_CHART_CREATE_COMBO_ABI,
+  HWPX_CHART_CREATE_TITLE_ABI,
   FIELD,
   VALUE,
   DOCUMENT,
@@ -171,6 +172,14 @@ const generated =
   '};\n' +
   'pub const hwpx_chart_create_combo_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_CHART_CREATE_COMBO_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_chart_create_title_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_CHART_CREATE_TITLE_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

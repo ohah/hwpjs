@@ -145,3 +145,41 @@ test('admission capture owns arrays and rejects accessors without invoking them'
     captureInlineObjectInsertPayload({ ...payload, selectionVersion: -1 }, 'equation'),
   );
 });
+
+test('Core sends the title only with the title capability and preserves the captured text', () => {
+  const title = '  <_x0041_> 가😀  ';
+  const single = { width: 1, height: 1, categories: ['A'], series: [{ name: 'S', values: [3] }] };
+  const combo = {
+    ...single,
+    combo: {},
+    series: [
+      { ...single.series[0], family: 'column', value_axis: 'primary' },
+      { ...single.series[0], family: 'line', value_axis: 'primary' },
+    ],
+  };
+  for (const source of [single, combo]) {
+    const options = { ...source, title };
+    const captured = captureInlineObjectInsertPayload({ ...payload, options }, 'chart');
+    options.title = 'different after enqueue';
+    const status = { ...content, chartCreateComboVersion: 1 };
+    assert.throws(
+      () => inlineObjectInsertMessage(captured, state({ content: status }), 'chart'),
+      /ChartCreateTitleUnavailable/,
+    );
+    const titled = inlineObjectInsertMessage(
+      captured,
+      state({
+        content: { ...status, chartCreateTitleVersion: 1 },
+      }),
+      'chart',
+    );
+    const untitled = inlineObjectInsertMessage(
+      captureInlineObjectInsertPayload({ ...payload, options: source }, 'chart'),
+      state({ content: status }),
+      'chart',
+    );
+    assert.equal(Object.hasOwn(untitled.request, 'title'), false);
+    assert.deepEqual(titled.request, { ...untitled.request, title });
+    assert.equal(Object.hasOwn(titled.request.data, 'title'), false);
+  }
+});

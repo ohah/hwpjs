@@ -29,6 +29,7 @@ pub fn prepare(a: std.mem.Allocator, input: []const u8, request: api.Request) !a
     _ = try @import("../image/image_insertion.zig").byteOffset(request.target.expected_text, request.target.unit);
     try @import("chart_create_data.zig").validateFor(request.data, request.chart);
     try @import("chart_create_host.zig").validateSize(request.size);
+    if (request.title) |title| try @import("chart_create_title.zig").validate(title);
     var doc = try package.inspectDocument(a, input, .{});
     defer doc.deinit(a);
     try security.validate(a, &doc, xml_limit);
@@ -90,8 +91,10 @@ pub fn prepare(a: std.mem.Allocator, input: []const u8, request: api.Request) !a
     defer a.free(ole_path);
     defer a.free(chart_id);
     defer a.free(ole_id);
-    const chart = try @import("chart_create_xml.zig").createFor(a, request.data, request.chart);
-    defer a.free(chart);
+    const untitled = try @import("chart_create_xml.zig").createFor(a, request.data, request.chart);
+    defer a.free(untitled);
+    const chart = if (request.title) |title| try @import("chart_create_title.zig").insert(a, untitled, title) else untitled;
+    defer if (request.title != null) a.free(chart);
     const ole = try @import("chart_create_ole.zig").create(a, chart);
     defer a.free(ole);
     const host = try @import("chart_create_host.zig").create(a, request.size, ids, chart_path, ole_id);

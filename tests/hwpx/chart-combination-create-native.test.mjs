@@ -152,3 +152,55 @@ for (const dual of [false, true]) {
     }
   });
 }
+
+for (const kind of ['column', 'combo']) {
+  test(`Native ${kind} chart creation persists an optional exact title`, async () => {
+    assert.equal(native('chart_create_title_version'), 1);
+    const input = await createNewDocumentBytes(module, 'hwpx');
+    memory.withBytes(input, (ptr, len) => ok('open', ptr, len));
+    try {
+      assert.equal(json('history_enable_options', {}), 1, memory.error().message);
+      const before = save();
+      const revision = native('history_revision');
+      const options = request(false);
+      if (kind === 'column') {
+        options.data = {
+          categories,
+          series: [{ name: '실적', values: ['1', '2', '3'] }],
+        };
+        options.chart = { kind: 'barChart', bar_direction: 'col', grouping: 'clustered' };
+      }
+
+      for (const title of ['', null, 'line\nbreak', 'bad\0', '😀'.repeat(129)]) {
+        assert.equal(json('create_chart', { ...options, title }), 0);
+        assert.equal(native('history_revision'), revision);
+        assert.deepEqual(save(), before);
+      }
+
+      const title = '  실적 😀 <&> _x0041_  ';
+      assert.equal(json('create_chart', { ...options, title }), 1, memory.error().message);
+      const check = () => {
+        const [wrapper] = query('chart_nodes', 0);
+        const chart = query('chart_display', 0, wrapper);
+        assert.deepEqual(
+          chart.rich_text.filter((row) => row.owner_role === 'chart_title').map((row) => row.text),
+          [title],
+        );
+        assert.equal(query('chart_title_capture', 0, wrapper).title, title);
+      };
+      check();
+      const created = save();
+      ok('undo');
+      assert.deepEqual(save(), before);
+      ok('redo');
+      assert.deepEqual(save(), created);
+      native('close');
+      memory.withBytes(created, (ptr, len) => ok('open', ptr, len));
+      assert.equal(json('history_enable_options', {}), 1, memory.error().message);
+      check();
+      assert.deepEqual(save(), created);
+    } finally {
+      native('close');
+    }
+  });
+}

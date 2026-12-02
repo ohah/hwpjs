@@ -7,6 +7,7 @@ const Wire = struct {
     size: @import("chart_create_host.zig").Size,
     data: api.Data,
     chart: ?api.Profile = null,
+    title: ?[]const u8 = null,
 };
 pub const ParsedRequest = struct {
     json: std.json.Parsed(Wire),
@@ -24,7 +25,12 @@ pub fn parseRequest(a: std.mem.Allocator, bytes: []const u8, before_sha256: [32]
     defer kinds.deinit();
     const root = kinds.value;
     const chart = if (root == .object) root.object.get("chart") else null;
-    try object(root, if (chart != null) 4 else 3);
+    const title = if (root == .object) root.object.get("title") else null;
+    try object(root, 3 + @as(usize, @intFromBool(chart != null)) + @as(usize, @intFromBool(title != null)));
+    if (title) |value| {
+        try string(value);
+        try @import("chart_create_title.zig").validate(value.string);
+    }
     if (chart) |value| try @import("chart_create_wire.zig").profile(value);
     const target = try field(root, "target");
     const owner_kind = @import("inline_object_placement.zig").wireAddress(target) catch return error.InvalidChartCreateRequest;
@@ -59,7 +65,7 @@ pub fn parseRequest(a: std.mem.Allocator, bytes: []const u8, before_sha256: [32]
     _ = try @import("../image/image_insertion.zig").byteOffset(wire.target.expected_text, wire.target.unit);
     try @import("chart_create_host.zig").validateSize(wire.size);
     try @import("chart_create_data.zig").validateFor(wire.data, wire.chart);
-    return .{ .json = parsed, .request = .{ .expected_source_sha256 = before_sha256, .target = wire.target, .size = wire.size, .data = wire.data, .chart = wire.chart } };
+    return .{ .json = parsed, .request = .{ .expected_source_sha256 = before_sha256, .target = wire.target, .size = wire.size, .data = wire.data, .chart = wire.chart, .title = wire.title } };
 }
 
 fn object(value: std.json.Value, count: usize) !void {

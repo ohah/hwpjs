@@ -30,6 +30,19 @@ export function requireChartCreateProfile(
   poisoned,
 ) {
   if (
+    request &&
+    Object.hasOwn(request, 'title') &&
+    observedChartCreateProfileVersion(
+      editor,
+      format,
+      historyEnabled,
+      historyStats,
+      poisoned,
+      'chartCreateTitleVersion',
+    ) !== 1
+  )
+    throw Error('ChartCreateTitleUnavailable');
+  if (
     request?.data &&
     Object.hasOwn(request.data, 'combo') &&
     observedChartCreateProfileVersion(

@@ -86,7 +86,7 @@ export interface ChartCreateCombination {
   /** Omit for a shared value axis. Supply both bounds for the right value axis. */
   readonly secondary_axis?: { readonly minimum: number; readonly maximum: number };
 }
-type ChartGeometry = { readonly width: number; readonly height: number };
+type ChartGeometry = { readonly width: number; readonly height: number; readonly title?: string };
 /** No chart preserves the exact legacy wire. Explicit profiles require v1 capability. */
 export type ChartCreateOptions = ChartGeometry &
   (
@@ -170,6 +170,7 @@ export type InlineObjectInsertMessage =
         readonly size: Pick<ChartCreateOptions, 'width' | 'height'>;
         readonly data: ChartCreateWireData;
         readonly chart?: ChartCreateProfile;
+        readonly title?: string;
       };
     }
   | {
@@ -416,6 +417,11 @@ export function inlineObjectInsertMessage(
       },
     };
   const options = checkedChartCreateOptions(payload.options) as ChartCreateOptions;
+  if (
+    options.title !== undefined &&
+    (state.content as Record<string, unknown>)?.chartCreateTitleVersion !== 1
+  )
+    throw Error('ChartCreateTitleUnavailable');
   if (options.combo && (state.content as Record<string, unknown>)?.chartCreateComboVersion !== 1)
     throw Error('ChartCreateComboUnavailable');
   if (options.chart && (state.content as Record<string, unknown>)?.chartCreateProfileVersion !== 1)
@@ -427,6 +433,7 @@ export function inlineObjectInsertMessage(
       size: { width: options.width, height: options.height },
       data: chartCreateWireData(options),
       ...(options.chart ? { chart: options.chart } : {}),
+      ...(options.title === undefined ? {} : { title: options.title }),
     },
   };
 }

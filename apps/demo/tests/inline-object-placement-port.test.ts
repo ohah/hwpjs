@@ -96,3 +96,44 @@ test('UI lease captures Native-issued generated owner; selection movement revoke
   assert.equal(writes.length, 1);
   assert.deepEqual((writes[0] as any).target, target);
 });
+
+test('title creation requires exact HWPX capability before the single-use dispatch', async () => {
+  const writes: unknown[] = [];
+  const state = (version?: number) =>
+    new EditorState({
+      ...token,
+      status: 'ready',
+      stateVersion: 8,
+      content: { format: 'hwpx', chartCreateTitleVersion: version },
+    });
+  let current = state();
+  const title = '  차트 😀  ';
+  const port = createInlineObjectInsertPort(
+    {
+      getEditorState: () => current,
+      registerStateListener: () => () => {},
+      async dispatchCommand(_command: unknown, payload: unknown) {
+        writes.push(payload);
+        return { status: 'committed-with-snapshot' as const };
+      },
+    } as any,
+    {
+      CREATE_CHART_COMMAND: core.CREATE_CHART_COMMAND,
+      getInlineObjectInsertAvailability: () => ({ enabled: true }),
+    },
+  );
+  const legacy = port.capture('chart');
+  assert.equal(port.chartCreateTitleVersion(), 0);
+  await assert.rejects(port.insert(legacy, { ...options, title }), /ChartCreateTitleUnavailable/);
+  assert.equal(writes.length, 0);
+  await port.insert(legacy, options);
+  assert.equal(writes.length, 1);
+
+  current = state(1);
+  const fresh = port.capture('chart');
+  assert.equal(port.chartCreateTitleVersion(), 1);
+  await port.insert(fresh, { ...options, title });
+  assert.equal((writes[1] as any).options.title, title);
+  await assert.rejects(port.insert(fresh, { ...options, title }), /StaleInlineObjectInsert/);
+  assert.equal(writes.length, 2);
+});

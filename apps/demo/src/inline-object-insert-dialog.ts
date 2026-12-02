@@ -57,6 +57,7 @@ import type {
 import {
   checkedEquationInsertOptions,
   checkedChartCreateOptions,
+  checkedHwpxChartCreateTitle,
 } from '../../../js/hwpx-inline-object-insert.mjs';
 
 /** 문서 모델이 아닌, 삽입 요청 한 건의 임시 입력 폼입니다. */
@@ -70,6 +71,7 @@ export function createInlineObjectInsertDialog(
     onDismiss(): void;
     chartCreateProfileVersion?: unknown;
     chartCreateComboVersion?: unknown;
+    chartCreateTitleVersion?: unknown;
     format?: string;
   },
 ) {
@@ -78,6 +80,7 @@ export function createInlineObjectInsertDialog(
   const chart = kind === 'chart';
   const hwp5 = callbacks.format === 'hwp5',
     hwp5Chart = hwp5 && chart;
+  const hwpxChart = chart && callbacks.format === 'hwpx';
   const hwp5Profiles = [
     [HWP5_CHART_CREATE_PROFILE, '기본 막대 차트'],
     [HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE, '세로 누적 막대 차트'],
@@ -200,6 +203,23 @@ export function createInlineObjectInsertDialog(
     if (hwp5ComboAvailable) profileChoice.append(comboChoice);
     label.append(profileChoice);
     data.append(label);
+  }
+  let titleVersion = callbacks.chartCreateTitleVersion;
+  let titleComposing = false;
+  const titleAvailable = () => hwpxChart && titleVersion === 1;
+  const titleInput = hwpxChart ? field(data, 'title', '차트 제목 (선택)', '', true) : undefined;
+  if (titleInput) {
+    (titleInput as HTMLTextAreaElement).rows = 1;
+    titleInput.required = false;
+    titleInput.setAttribute('aria-label', '차트 제목 (선택)');
+    titleInput.addEventListener('compositionstart', () => {
+      titleComposing = true;
+      updateEnabled();
+    });
+    titleInput.addEventListener('compositionend', () => {
+      titleComposing = false;
+      updateEnabled();
+    });
   }
   let grid: ReturnType<typeof createInlineObjectInsertDataGrid> | undefined;
   let chartTypes: ReturnType<typeof createChartTypeOptions> | undefined;
@@ -360,16 +380,25 @@ export function createInlineObjectInsertDialog(
     let options: EquationInsertOptions | ChartCreateOptions | Hwp5ChartCreateOptions;
     if (chart) {
       const profile = hwp5Chart ? hwp5GridProfile() : chartTypes?.read();
+      let title = titleAvailable() ? titleInput?.value : undefined;
+      if (title) {
+        try {
+          title = checkedHwpxChartCreateTitle(title);
+        } catch {
+          invalid('title', '차트 제목은 줄바꿈이나 탭 없이 128자, UTF-8 512바이트까지 입력하세요.');
+        }
+      }
       const data = grid!.collect();
       try {
         options = checkedChartCreateOptions({
           ...size,
           ...data,
           ...(profile && profile !== 'combo' ? { chart: profile } : {}),
+          ...(title ? { title } : {}),
         });
       } catch (error) {
-        grid!.focus();
         const message = (error as Error).message;
+        grid!.focus();
         throw Error(
           message === 'InvalidChartCombination'
             ? '세로 막대 계열과 꺾은선 계열을 각각 하나 이상 순서대로 입력하세요.'
@@ -439,7 +468,7 @@ export function createInlineObjectInsertDialog(
   };
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (busy || previewBusy || unavailable) return;
+    if (busy || previewBusy || unavailable || (titleAvailable() && titleComposing)) return;
     try {
       const options = collect();
       callbacks.onInsert(options);
@@ -462,11 +491,15 @@ export function createInlineObjectInsertDialog(
   const updateEnabled = () => {
     const blocked = busy || previewBusy || unavailable;
     const chosen = !hwp5Chart || selectedHwp5Profile() !== undefined;
-    submit.disabled = blocked || !chosen;
+    submit.disabled = blocked || !chosen || (titleAvailable() && titleComposing);
     if (previewButton) previewButton.disabled = blocked || !chosen;
     if (profileChoice) profileChoice.disabled = blocked;
     cancel.disabled = busy;
     for (const input of fields.values()) input.disabled = blocked;
+    if (titleInput) {
+      titleInput.disabled = blocked || !titleAvailable();
+      if (titleInput.parentElement) titleInput.parentElement.hidden = !titleAvailable();
+    }
     grid?.setDisabled(blocked);
     chartTypes?.setDisabled(blocked);
   };
@@ -544,6 +577,11 @@ export function createInlineObjectInsertDialog(
       grid?.setDisabled(true);
       chartTypes?.setDisabled(true);
       clearPreview();
+      updateEnabled();
+    },
+    setChartTitleVersion(version: unknown) {
+      if (titleVersion === version) return;
+      titleVersion = version;
       updateEnabled();
     },
     setChartProfileVersion(version: unknown, comboVersion?: unknown) {

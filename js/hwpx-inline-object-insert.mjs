@@ -325,7 +325,30 @@ function comboData(input, strings) {
   );
   return profileData({ categories: p.categories, series: p.series }, undefined, strings, combo);
 }
+export function checkedHwpxChartCreateTitle(value) {
+  if (typeof value !== 'string' || value.length > 256 || /[\t\n\r]/u.test(value))
+    throw Error('InvalidChartCreateTitle');
+  try {
+    text(value, 512);
+  } catch {
+    throw Error('InvalidChartCreateTitle');
+  }
+  if ([...value].length > 128) throw Error('InvalidChartCreateTitle');
+  return value;
+}
+
+function withChartCreateTitle(input, check) {
+  if (!Object.hasOwn(input ?? {}, 'title')) return check(input);
+  const { title, ...fields } = Object.getOwnPropertyDescriptors(input);
+  if (!title.enumerable || !Object.hasOwn(title, 'value')) throw Error('InvalidChartCreateTitle');
+  const value = checkedHwpxChartCreateTitle(title.value);
+  return { ...check(Object.create(Object.getPrototypeOf(input), fields)), title: value };
+}
+
 export function checkedChartCreateOptions(input) {
+  return withChartCreateTitle(input, checkedChartCreateOptionsWithoutTitle);
+}
+function checkedChartCreateOptionsWithoutTitle(input) {
   if (Object.hasOwn(input ?? {}, 'combo')) {
     const p = inlineInsertRecord(input, ['width', 'height', 'categories', 'series', 'combo']);
     return {
@@ -345,6 +368,9 @@ export function checkedChartCreateOptions(input) {
   };
 }
 export function checkedChartCreateRequest(input) {
+  return withChartCreateTitle(input, checkedChartCreateRequestWithoutTitle);
+}
+function checkedChartCreateRequestWithoutTitle(input) {
   if (!hasChart(input) && !hasComboData(input)) return legacyChartCreateRequest(input);
   const p = inlineInsertRecord(input, [
     'target',
@@ -424,11 +450,12 @@ export function chartCreateWireData(options) {
   };
 }
 export function createHwpxInlineObjectInsertApi({ wasm, memory, check }) {
-  const chartVersion = (name) => {
+  const chartVersion = (name, exact = false) => {
     check();
     try {
       return typeof wasm.hwpx_edit_create_chart === 'function' &&
         typeof wasm[name] === 'function' &&
+        (!exact || wasm[name].length === 0) &&
         wasm[name]() === 1
         ? 1
         : 0;
@@ -438,6 +465,7 @@ export function createHwpxInlineObjectInsertApi({ wasm, memory, check }) {
   };
   const profileVersion = () => chartVersion('hwpx_edit_chart_create_profile_version');
   const comboVersion = () => chartVersion('hwpx_edit_chart_create_combo_version');
+  const titleVersion = () => chartVersion('hwpx_edit_chart_create_title_version', true);
   const insert = (name, request) => {
     check();
     if (typeof wasm[name] !== 'function') throw Error('InlineObjectInsertionUnavailable');
@@ -483,9 +511,12 @@ export function createHwpxInlineObjectInsertApi({ wasm, memory, check }) {
       insert('hwpx_edit_insert_equation', checkedEquationInsertRequest(input)),
     chartCreateProfileVersion: () => profileVersion(),
     chartCreateComboVersion: () => comboVersion(),
+    chartCreateTitleVersion: () => titleVersion(),
     supportsChartCreateProfileAbi: () => profileVersion() === 1,
     createChart: (input) => {
       const request = checkedChartCreateRequest(input);
+      if (Object.hasOwn(request, 'title') && titleVersion() !== 1)
+        throw Error('ChartCreateTitleUnavailable');
       if (request.data.combo && comboVersion() !== 1) throw Error('ChartCreateComboUnavailable');
       if (request.chart) {
         if (profileVersion() !== 1) throw Error('ChartCreateProfileUnavailable');

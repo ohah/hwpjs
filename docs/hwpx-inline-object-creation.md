@@ -15,6 +15,10 @@
 
 차트·수식 생성은 첫 구역 본문의 text가 빈 문자열이고 anchorEditable=true이며 caret0인 행도 허용한다. plainEditable 값을 바꾸거나 가짜 state를 만들지 않는다. 비어 있지 않은 anchored 문단·셀·미편집/제한 행은 계속 거부한다. 이 예외가 INSERT_DOCUMENT_COMMAND의 허용 범위를 넓히지 않는다. saved/live의 빈 두 번째 본문, 기존 문서 삽입 거부 및 이력 보존은 별도 r9 실제7개와 shared4/empty6 합성으로 구분한다.
 
+## 차트 제목
+
+제목을 지원하는 엔진은 `chartCreateTitleVersion` 1을 제공합니다. `options.title`을 지정하면 생성 명령이 차트 XML과 OLE 안의 차트에 같은 제목을 기록합니다. 생성 제목은 유니코드 스칼라 1~128개, UTF-8 512바이트 이하이며 탭과 개행을 허용하지 않습니다. 앞뒤 공백과 `_x0041_` 같은 문자 자체는 보존합니다. 제목을 생략한 요청은 기존 차트 생성 경로를 사용합니다.
+
 ## Core API
 
 문서가 열린 뒤 `createParagraphSelection()` 또는 Surface가 만든 현재 선택을 사용한다. 다음 예시는 새 HWPX의 첫 일반 본문 커서에 차트 한 개를 생성한다. 이후 다른 개체를 만들 때는 최신 상태와 지원되는 별도 커서를 다시 관측한다.

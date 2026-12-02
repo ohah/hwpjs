@@ -333,7 +333,7 @@ jobs:
         run: |
           set -euo pipefail
           NO_COLOR=1 FORCE_COLOR=0 bun test --no-install ./apps/demo/tests/chart-integration-tool.test.ts ./apps/demo/tests/inline-object-chart-kinds.test.ts ./packages/core/tests/commands/inline-object-chart-kinds.test.ts ./tests/hwpx/chart-combination-create-transport.test.mjs 2>&1 | tee "$RUNNER_TEMP/chart-family-source-bun.log"
-          grep -Eq '^[[:space:]]*24 pass$' "$RUNNER_TEMP/chart-family-source-bun.log"
+          grep -Eq '^[[:space:]]*27 pass$' "$RUNNER_TEMP/chart-family-source-bun.log"
           grep -Eq '^[[:space:]]*0 fail$' "$RUNNER_TEMP/chart-family-source-bun.log"
           ! grep -Eq '[1-9][0-9]* skip' "$RUNNER_TEMP/chart-family-source-bun.log"
           node --test --test-concurrency=1 --test-reporter=tap tests/hwpx/chart-capability-runtime.test.mjs tests/hwpx/chart-create-decimal.test.mjs tests/hwpx/chart-family-completion.test.mjs tests/hwpx/chart-family-display-contract.test.mjs tests/hwpx/chart-kinds-js-contract.test.mjs tests/hwpx/chart-native-family-bridge.test.mjs tests/hwpx/chart-profile-abi.test.mjs tests/hwpx/chart-scatter-none.test.mjs tests/hwpx/chart-family-3d-linear.test.mjs 2>&1 | tee "$RUNNER_TEMP/chart-family-source-node.tap"
@@ -355,7 +355,7 @@ jobs:
           export HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm"
           export HWPJS_TEST_WASM_SHA256="$(node tools/tests/helpers/native-wasm-pin.mjs --manifest packages/core/dist/build-manifest.json)"
           export HWPJS_COMBO_SHARED_SAMPLE_OUT="$RUNNER_TEMP/hwpjs-shared-axis-combo.hwpx"
-          node --experimental-transform-types --test tests/hwpx/chart-combination-create-native.test.mjs tools/tests/chart-combination-create-sdk.test.mts
+          node --experimental-transform-types --test tests/hwpx/chart-combination-create-native.test.mjs tools/tests/chart-combination-create-sdk.test.mts tests/hwpx/chart-create-title-transport.test.mjs
           export HWPJS_TEST_SHARED="$HWPJS_COMBO_SHARED_SAMPLE_OUT"
           export HWPJS_TEST_RIGHT="$PWD/apps/docs/docs/public/editor/fixtures/hwpx-editable-dual-axis-combo.hwpx"
           export HWPJS_TEST_SHARED_SHA256="$(sha256sum "$HWPJS_TEST_SHARED" | cut -d' ' -f1)"
@@ -382,7 +382,7 @@ jobs:
         run: |
           set -euo pipefail
           NO_COLOR=1 FORCE_COLOR=0 bun test --no-install ./tests/hwpx/inline-object-js-core-queued.test.ts ./tests/hwpx/inline-object-js-facade.test.mjs ./tests/hwpx/inline-object-insert-sdk-newonly.test.mjs ./tests/hwpx/inline-object-js-core-guards.test.mjs 2>&1 | tee "$RUNNER_TEMP/inline-object-synthetic.log"
-          grep -Eq '^[[:space:]]*27 pass$' "$RUNNER_TEMP/inline-object-synthetic.log"
+          grep -Eq '^[[:space:]]*28 pass$' "$RUNNER_TEMP/inline-object-synthetic.log"
           grep -Eq '^[[:space:]]*0 fail$' "$RUNNER_TEMP/inline-object-synthetic.log"
           ! grep -Eq '[1-9][0-9]* skip' "$RUNNER_TEMP/inline-object-synthetic.log"
           bunx --no-install tsc --noEmit -p ./tools/tests/tsconfig.inline-object-creation.json

@@ -13,6 +13,7 @@ pub const Request = struct {
     size: host.Size,
     data: Data,
     chart: ?Profile = null,
+    title: ?[]const u8 = null,
 };
 pub const Result = struct {
     bytes: []u8,

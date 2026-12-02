@@ -185,3 +185,38 @@ test('public SDK creates with combo v1 and rejects the same wire on the baseline
     current.close();
   }
 });
+
+test('public Core creates a titled combination and the reopened SDK reads the exact title', async () => {
+  const editor = createEditor({
+    runtimeFactory: createReaderRuntimeFactory({ wasmModule: candidate }),
+  });
+  const title = '  실적과 추세 😀 <&> _x0041_  ';
+  try {
+    await editor.load(seed, { format: 'hwpx', editable: true });
+    const coordinates = { section: 0, paragraph: 1, startUnit: 0 };
+    await editor.setSelection(createParagraphSelection(editor.getEditorState(), coordinates));
+    const state = editor.getEditorState();
+    assert.equal(
+      (state.content as { chartCreateTitleVersion?: number }).chartCreateTitleVersion,
+      1,
+    );
+    const result = await editor.dispatchCommand(CREATE_CHART_COMMAND, {
+      target: createParagraphSelection(state, coordinates),
+      selectionVersion: state.stateVersion,
+      options: { ...options(true), title },
+    });
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    const saved = (await editor.save()).bytes;
+    const reopened = await sdk(candidate, saved);
+    try {
+      verifyChart(reopened, true);
+      reopened.enableHistoryDefault();
+      const wrapper = reopened.chartNodes(0).at(-1)!;
+      assert.equal(reopened.captureHwpxChartTitle(0, wrapper).title, title);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    await editor.dispose();
+  }
+});

@@ -151,6 +151,7 @@ export function createInlineObjectInsertTool(options: {
       }
     }
     view?.setChartProfileVersion(port.chartCreateProfileVersion(), port.chartCreateComboVersion());
+    view?.setChartTitleVersion(port.chartCreateTitleVersion());
     options.onPresentationChange?.();
   });
   function show(captured: InlineObjectInsertCapture, kind: InlineObjectKind) {
@@ -184,6 +185,7 @@ export function createInlineObjectInsertTool(options: {
       format,
       chartCreateProfileVersion: port.chartCreateProfileVersion(),
       chartCreateComboVersion: port.chartCreateComboVersion(),
+      chartCreateTitleVersion: port.chartCreateTitleVersion(),
       onInsert: (draft) => {
         void submit(draft);
       },

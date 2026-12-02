@@ -2946,6 +2946,10 @@ export fn hwpx_edit_chart_create_profile_version() u32 {
 export fn hwpx_edit_chart_create_combo_version() u32 {
     return @import("../hwpx/chart_create_combination.zig").wire_version;
 }
+// Optional pure capability for a title on the existing create request.
+export fn hwpx_edit_chart_create_title_version() u32 {
+    return @import("../hwpx/chart_create_title.zig").version;
+}
 export fn hwpx_edit_create_chart(ptr: [*]const u8, size: u32) u32 {
     hwpx_edit_output_free();
     if (size == 0 or size > 8 * 1024 * 1024) return fail(error.LimitExceeded);

@@ -181,6 +181,14 @@ export const HWPX_CHART_CREATE_COMBO_ABI = Object.freeze({
   }),
 });
 
+// Optional title when creating an HWPX chart.
+export const HWPX_CHART_CREATE_TITLE_ABI = Object.freeze({
+  hwpx_edit_chart_create_title_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 // Optional explicit HWP5 authoring profile. ABI6 required exports are unchanged.
 export const HWP5_CHART_CREATE_ABI = Object.freeze({
   hwp5_edit_chart_create_profile_version: Object.freeze({

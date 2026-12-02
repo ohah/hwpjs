@@ -107,8 +107,18 @@ fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []co
     const generated_rows = try sites(a, &generated, kind, &generated_buffer);
     const expected_shell = try shell(&generated, generated_rows);
     const actual_shell = try shell(tree, rows);
-    if (!same(expected_shell.before, actual_shell.before) or !same(expected_shell.after, actual_shell.after))
-        return error.UnsupportedChartSeriesStructure;
+    const plot = tree.elements[rows[0].node].parent orelse return error.UnsupportedChartSeriesStructure;
+    const area = tree.elements[plot].parent orelse return error.UnsupportedChartSeriesStructure;
+    const chart = tree.elements[area].parent orelse return error.UnsupportedChartSeriesStructure;
+    const title = try @import("chart_create_title.zig").canonicalNode(a, tree, chart);
+    const before_matches = if (title) |node| blk: {
+        const element = tree.elements[node];
+        const start = element.start_tag.start;
+        if (start > expected_shell.before.len or element.end > actual_shell.before.len) break :blk false;
+        break :blk same(expected_shell.before[0..start], actual_shell.before[0..start]) and
+            same(expected_shell.before[start..], actual_shell.before[element.end..]);
+    } else same(expected_shell.before, actual_shell.before);
+    if (!before_matches or !same(expected_shell.after, actual_shell.after)) return error.UnsupportedChartSeriesStructure;
 
     try proveSeries(a, tree, rows, current, false);
 }
@@ -451,7 +461,8 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
     const chart = tree.elements[bar.area_node].parent orelse return unsupported;
     const root = tree.elements[chart].parent orelse return unsupported;
     try childrenAllowed(tree, root, .{"chart"});
-    try childrenAllowed(tree, chart, .{ "plotArea", "legend", "plotVisOnly", "dispBlanksAs", "showDLblsOverMax" });
+    try childrenAllowed(tree, chart, .{ "title", "plotArea", "legend", "plotVisOnly", "dispBlanksAs", "showDLblsOverMax" });
+    _ = try @import("chart_create_title.zig").canonicalNode(a, tree, chart);
     try childrenAllowed(tree, bar.area_node, .{ "layout", "barChart", "lineChart", "catAx", "valAx" });
     try childrenAllowed(tree, bar.node, .{ "barDir", "grouping", "varyColors", "ser", "dLbls", "gapWidth", "overlap", "axId" });
     try childrenAllowed(tree, line.node, .{ "grouping", "varyColors", "ser", "dLbls", "axId" });

@@ -57,6 +57,7 @@ export type ChartCreateRequest = {
     readonly unit: number;
     readonly expected_text: string;
   };
+  readonly title?: string;
   readonly size: Pick<ChartCreateOptions, 'width' | 'height'>;
 } & (
   | { readonly chart?: never; readonly data: ChartWireData }
@@ -73,10 +74,11 @@ export type ChartCreateRequest = {
   | { readonly chart: ChartStockProfile; readonly data: ChartWireData<ChartCreateStockWireSeries> }
 );
 export function checkedEquationInsertRequest(input: unknown): EquationInsertRequest;
+export function checkedHwpxChartCreateTitle(input: unknown): string;
 export function checkedChartCreateRequest(input: unknown): ChartCreateRequest;
 export type ChartCreatePayload = ChartCreateRequest extends infer R
   ? R extends ChartCreateRequest
-    ? Omit<R, 'target'>
+    ? Omit<R, 'target' | 'title'>
     : never
   : never;
 export function checkedChartCreatePayload(input: unknown): ChartCreatePayload;
@@ -90,6 +92,7 @@ export function createHwpxInlineObjectInsertApi(options: {
   supportsChartCreateProfileAbi(): boolean;
   chartCreateProfileVersion(): 0 | 1;
   chartCreateComboVersion(): 0 | 1;
+  chartCreateTitleVersion(): 0 | 1;
   inlineObjectPlacementVersion(): 0 | 1;
   inlineObjectOwner(selector: InlineObjectSelector): InlineObjectObservation;
   insertEquation(input: unknown): NativeEditOutcome;

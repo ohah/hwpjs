@@ -23,6 +23,11 @@ function fixture() {
         }
         return child;
       },
+      closest(tag: string) {
+        for (let n: typeof node | undefined = node; n; n = n.parentElement)
+          if (n.tagName === tag.toUpperCase()) return n;
+        return null;
+      },
       showModal() {
         node.open = true;
       },
@@ -342,4 +347,86 @@ test('HWP5 v19 keeps legacy options and exposes the shared combo grid only for c
   submit();
   assert.equal(outputs.length, 1);
   dialog.destroy();
+});
+
+test('HWPX create title is optional, preserves edge spaces, and follows only the exact version', () => {
+  const f = fixture();
+  const outputs: any[] = [];
+  const dialog = createInlineObjectInsertDialog(f.root, 'chart', {
+    format: 'hwpx',
+    chartCreateTitleVersion: 1,
+    onInsert: (o) => outputs.push(o),
+    onDismiss() {},
+  });
+  const submit = () => fire(f.nodes((n) => n.tagName === 'FORM')[0], 'submit');
+  const label = '차트 제목 (선택)';
+  assert.equal(f.input(label).tagName, 'TEXTAREA');
+  assert.equal(f.input(label).required, false);
+  submit();
+  assert.equal(outputs.length, 1);
+  assert.equal(Object.hasOwn(outputs[0], 'title'), false);
+  const title = '  새 차트 😀<&>  ';
+  f.edit(label, title);
+  submit();
+  assert.equal(outputs[1].title, title);
+  f.edit(label, ' ');
+  submit();
+  assert.equal(outputs[2].title, ' ');
+  dialog.setChartTitleVersion(2);
+  assert.equal(f.nodes((n) => n.getAttribute('aria-label') === label).length, 0);
+  submit();
+  assert.equal(Object.hasOwn(outputs[3], 'title'), false);
+  dialog.destroy();
+});
+
+test('HWPX create title rejects line breaks, invalid scalars and over-limit UTF-8; IME stays pending', () => {
+  const f = fixture();
+  const outputs: any[] = [];
+  const label = '차트 제목 (선택)';
+  createInlineObjectInsertDialog(f.root, 'chart', {
+    format: 'hwpx',
+    chartCreateTitleVersion: 1,
+    onInsert: (o) => outputs.push(o),
+    onDismiss() {},
+  });
+  const submit = () => fire(f.nodes((n) => n.tagName === 'FORM')[0], 'submit');
+  for (const value of [
+    'a\nb',
+    'a\tb',
+    'a\rb',
+    '\u0000',
+    '\ud800',
+    'x'.repeat(129),
+    '😀'.repeat(129),
+  ]) {
+    const input = f.edit(label, value);
+    submit();
+    assert.equal(outputs.length, 0);
+    assert.equal(input.getAttribute('aria-invalid'), 'true');
+    assert.equal(f.doc.activeElement, input);
+  }
+  const max = '😀'.repeat(128);
+  const input = f.edit(label, max);
+  fire(input, 'compositionstart');
+  submit();
+  assert.equal(outputs.length, 0);
+  fire(input, 'compositionend');
+  submit();
+  assert.equal(outputs[0].title, max);
+});
+
+test('HWP5 and old HWPX chart dialogs expose no optional title field', () => {
+  for (const [format, version] of [
+    ['hwp5', 1],
+    ['hwpx', undefined],
+  ] as const) {
+    const f = fixture();
+    createInlineObjectInsertDialog(f.root, 'chart', {
+      format,
+      chartCreateTitleVersion: version,
+      onInsert() {},
+      onDismiss() {},
+    });
+    assert.equal(f.nodes((n) => n.getAttribute('aria-label') === '차트 제목 (선택)').length, 0);
+  }
 });
