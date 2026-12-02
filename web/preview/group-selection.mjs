@@ -1,3 +1,4 @@
+import { paintedLineHitGeometry } from './drawing-stroke-selection.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
@@ -19,7 +20,7 @@ export function directGroupOwner(content, section, node) {
     row.error ||
     row.sourceError ||
     row.error_name ||
-    groupedPaintLayer(row.source) !== 'front' ||
+    groupedPaintLayer(row.source, !h5) !== 'front' ||
     !uint(row.hostParagraph) ||
     !uint(row.anchorUnit)
   )
@@ -74,7 +75,7 @@ function matchesHwp5GroupRoot(content, row) {
   );
 }
 
-export function paintedGroupFrames(content, layout, rectangles, pictures) {
+export function paintedGroupFrames(content, layout, rectangles, pictures, lines = []) {
   if (!['hwp5', 'hwpx'].includes(content.format)) return [];
   const groups = new Map();
   const add = (section, node, child, field) => {
@@ -82,7 +83,11 @@ export function paintedGroupFrames(content, layout, rectangles, pictures) {
     if (!groups.has(key)) {
       const root = directGroupOwner(content, section, node);
       const selected = drawingPageAnchor(root, content.paragraphs, layout.rows);
-      if (selected.state !== 'selected') return;
+      if (
+        selected.state !== 'selected' ||
+        groupedPaintLayer(root.source, selected.host.reservedGroupRoot === node) !== 'front'
+      )
+        return;
       const { source, hostParagraph, anchorUnit } = root;
       const placed = placeGroupedRoot(source, selected.host.referenceBoxes, selected.host, {
         section,
@@ -97,6 +102,7 @@ export function paintedGroupFrames(content, layout, rectangles, pictures) {
         pageOrdinal: selected.host.pageOrdinal,
         rectangles: [],
         pictures: [],
+        lines: [],
       });
     }
     const frame = groups.get(key);
@@ -112,7 +118,16 @@ export function paintedGroupFrames(content, layout, rectangles, pictures) {
     const root = picture.owner?.anchorNode;
     if (uint(root) && root !== picture.pictureNode) add(picture.section, root, item, 'pictures');
   }
-  return [...groups.values()].filter((frame) => frame.rectangles.length || frame.pictures.length);
+  for (const item of lines) {
+    const line = item.line;
+    if (content.format !== 'hwpx' || !uint(line.anchorNode) || line.anchorNode === line.lineNode)
+      continue;
+    const geometry = paintedLineHitGeometry(item);
+    if (geometry) add(line.section, line.anchorNode, { ...item, ...geometry }, 'lines');
+  }
+  return [...groups.values()].filter(
+    (frame) => frame.rectangles.length || frame.pictures.length || frame.lines.length,
+  );
 }
 
 export function groupAtPaintedChild(frames, pictures, paintOrder, x, y, tolerance) {
@@ -120,12 +135,15 @@ export function groupAtPaintedChild(frames, pictures, paintOrder, x, y, toleranc
   const picture = hitPictureLayers(pictures, x, y, () => true, { paintOrder });
   const hits = frames.filter((frame) => {
     if (picture) return frame.pictures.includes(picture);
-    return frame.rectangles.some(({ rectangle: r, filled }) => {
-      if (x < r.x || y < r.y || x > r.x + r.width || y > r.y + r.height) return false;
-      return (
-        filled || Math.min(x - r.x, y - r.y, r.x + r.width - x, r.y + r.height - y) <= tolerance
-      );
-    });
+    return (
+      frame.lines?.some((line) => line.hit(x, y, tolerance)) ||
+      frame.rectangles.some(({ rectangle: r, filled }) => {
+        if (x < r.x || y < r.y || x > r.x + r.width || y > r.y + r.height) return false;
+        return (
+          filled || Math.min(x - r.x, y - r.y, r.x + r.width - x, r.y + r.height - y) <= tolerance
+        );
+      })
+    );
   });
   return hits.length === 1 ? hits[0].target : null;
 }

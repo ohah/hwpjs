@@ -138,6 +138,11 @@ export function paintedPolygonSelectionFrame(item, row, filled, outlined) {
 
 export function paintedLineSelectionFrame(item, row) {
   if (row?.primitive !== 'line' || row.source !== item.line) return null;
+  const geometry = paintedLineHitGeometry(item);
+  return geometry ? { drawing: row, source: row.source, ...geometry } : null;
+}
+
+export function paintedLineHitGeometry(item) {
   const { line, origin } = item;
   const reference = line.state === 'reference_located' ? line.referencePlan : null;
   const points = reference
@@ -149,8 +154,6 @@ export function paintedLineSelectionFrame(item, row) {
   const extent = Math.max(halfWidth, 1);
   const [[ax, ay], [bx, by]] = points;
   return {
-    drawing: row,
-    source: row.source,
     rectangle: {
       x: Math.min(ax, bx) - extent,
       y: Math.min(ay, by) - extent,

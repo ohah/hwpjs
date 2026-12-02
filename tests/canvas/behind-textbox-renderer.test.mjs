@@ -4,6 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { sameGroupedCurveTextOwner } from '../../web/preview/grouped-curve-text-owner.mjs';
+import { groupAtPaintedChild } from '../../web/preview/group-selection.mjs';
+import { paintedLineHitGeometry } from '../../web/preview/drawing-stroke-selection.mjs';
 import { groupedPaintOrder } from '../../web/preview/grouped-paint-order.mjs';
 import { projectNestedGroupCaptions } from '../../web/preview/nested-group-caption-projection.mjs';
 import { previewRectangleLayers } from '../../web/preview/rectangle-layers.mjs';
@@ -480,4 +482,33 @@ test('grouped curve text binds independent snapshots and rejects a different tex
   copied.source.text.list_node--;
   copied.anchorUnit++;
   assert.equal(sameGroupedCurveTextOwner(item, copied), false);
+});
+
+test('a painted line selects its group along the segment and refuses ambiguous overlap', () => {
+  const line = {
+    line: {
+      endpoints: [
+        [0, 0],
+        [750, 750],
+      ],
+      stroke: { color: 0, width: 75, style: 1 },
+    },
+    origin: { x: 10, y: 10 },
+  };
+  const geometry = paintedLineHitGeometry(line);
+  assert(geometry);
+  const frame = {
+    target: { kind: 'drawing', section: 0, drawingNode: 17 },
+    lines: [geometry],
+    rectangles: [],
+    pictures: [],
+  };
+  const pick = (frames, x, y) =>
+    groupAtPaintedChild(frames, { front: [], behind: [] }, [], x, y, 2);
+  assert.deepEqual(pick([frame], 15, 15), frame.target);
+  assert.equal(pick([frame], 10, 20), null);
+  assert.equal(
+    pick([frame, { ...frame, target: { ...frame.target, drawingNode: 19 } }], 15, 15),
+    null,
+  );
 });

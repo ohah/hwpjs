@@ -759,6 +759,7 @@ export function createRenderer(
       }
     };
     const paintedGroupRectangles = [];
+    const paintedGroupLines = [];
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
@@ -1503,9 +1504,10 @@ export function createRenderer(
     for (const command of groupCommands) {
       if (command.kind === 'rectangle') paintRectangles([command.item], true);
       else if (command.kind === 'picture') paintPictures([command.item]);
-      else if (command.kind === 'line')
-        paintLine(ctx, command.item.line, command.item.origin, viewport.scrollTop);
-      else if (command.kind === 'ellipse') paintEllipse(ctx, command.item, viewport.scrollTop);
+      else if (command.kind === 'line') {
+        if (paintLine(ctx, command.item.line, command.item.origin, viewport.scrollTop))
+          paintedGroupLines.push(command.item);
+      } else if (command.kind === 'ellipse') paintEllipse(ctx, command.item, viewport.scrollTop);
       else if (command.kind === 'curve') {
         paintCurve(ctx, command.item, viewport.scrollTop);
         for (const [i, row] of layout.rows.entries())
@@ -1612,6 +1614,7 @@ export function createRenderer(
       layout,
       paintedGroupRectangles,
       paintedPictures.front,
+      paintedGroupLines,
     );
     if (
       !output &&
