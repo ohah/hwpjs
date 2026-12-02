@@ -429,3 +429,63 @@ test "HWPX standalone drawing deletion guards grouped polygon contours and exter
         try expectSave(&session, bytes);
     }
 }
+
+test "HWPX standalone drawing deletion qualifies grouped curve source and owned plain text" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    const open = "<hp:curve id='9300' instid='9301' groupLevel='1' lock='0'>";
+    const segs = "<hp:seg type='CURVE' x1='0' y1='0' x2='720' y2='700'/><hp:seg type='CURVE' x1='720' y1='700' x2='0' y2='1400'/>";
+    const text_open = "<hp:drawText><hp:subList";
+    const text_tail = "><hp:p id='3000' paraPrIDRef='1' styleIDRef='0'><hp:run charPrIDRef='0'><hp:t>곡선 글</hp:t>";
+    const text_close = "</hp:run></hp:p></hp:subList></hp:drawText>";
+    const close = "</hp:curve>";
+    const positive = try replaceDrawing(input, 41, open ++ segs ++ text_open ++ text_tail ++ text_close ++ close);
+    defer a.free(positive);
+    const linked = try replaceDrawing(input, 41, open ++ segs ++ text_open ++ " linkListNextIDRef='9'" ++ text_tail ++ text_close ++ close);
+    defer a.free(linked);
+    const field = try replaceDrawing(input, 41, open ++ segs ++ text_open ++ text_tail ++ "<hp:ctrl><hp:fieldBegin type='CLICK_HERE' id='44'/></hp:ctrl>" ++ text_close ++ close);
+    defer a.free(field);
+    const bad_kind = try replaceDrawing(input, 41, open ++ "<hp:seg type='OPAQUE' x1='0' y1='0' x2='50' y2='20'/>" ++ close);
+    defer a.free(bad_kind);
+    const discontinuous = try replaceDrawing(input, 41, open ++ segs ++ "<hp:seg type='CURVE' x1='42' y1='0' x2='50' y2='20'/>" ++ close);
+    defer a.free(discontinuous);
+    const incomplete = try replaceDrawing(input, 41, open ++ "<hp:seg type='LINE' x1='0' y1='0' x2='50'/>" ++ close);
+    defer a.free(incomplete);
+    var doc = try package.inspectDocument(a, positive, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const external = try std.mem.concat(a, u8, &.{ tree.sourceOf(31), "<hp:connectLine><hp:endPt subjectIDRef='+0009301'/></hp:connectLine>" });
+    defer a.free(external);
+    const referenced = try replaceDrawing(positive, 31, external);
+    defer a.free(referenced);
+
+    for ([_][]const u8{ positive, linked, field, bad_kind, discontinuous, incomplete, referenced }, [_]?anyerror{
+        null,                                error.UnsupportedDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner,
+        error.UnsupportedDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner, error.ReferencedDrawingDeleteOwner,
+    }) |bytes, refusal| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 41));
+        if (refusal) |err| {
+            try std.testing.expectError(err, history.captureDrawingDelete(&session, a, 0, 31));
+            try expectSave(&session, bytes);
+            continue;
+        }
+        const lease = try history.captureDrawingDelete(&session, a, 0, 31);
+        try std.testing.expect(try history.apply(&session, command(&lease)));
+        const edited = try session.save();
+        defer a.free(edited);
+        for (session.sections[0].tree.elements) |element| try std.testing.expect(!element.is(uri, "curve"));
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, bytes);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        try expectSave(&reopened, edited);
+    }
+}

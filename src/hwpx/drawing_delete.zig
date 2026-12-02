@@ -22,7 +22,7 @@ pub const Binding = struct {
     package_sha256: [32]u8,
 };
 
-const Shape = enum { rect, line, ellipse, polygon, container, pic };
+const Shape = enum { rect, line, ellipse, polygon, curve, container, pic };
 const Owner = struct { paragraph: usize, id: []const u8, shape: Shape };
 const Saved = struct { node: usize, paragraph: usize, entry: usize };
 
@@ -98,7 +98,7 @@ fn corePoints(shape: Shape) []const []const u8 {
         .line => &.{ "startPt", "endPt" },
         .polygon => &.{"pt"},
         .ellipse => &.{ "center", "ax1", "ax2", "start1", "end1", "start2", "end2" },
-        .container, .pic => &.{},
+        .curve, .container, .pic => &.{},
     };
 }
 
@@ -150,12 +150,42 @@ pub fn validateConnectorSubjects(a: std.mem.Allocator, tree: *const Tree, node: 
     }
 }
 
+fn validateCurve(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
+    var path = try @import("curve_geometry_values.zig").read(a, tree, node, .{});
+    defer path.deinit();
+    if (path.segments.len == 0) return unsupported;
+
+    var spline = true;
+    var continuous = true;
+    var previous: ?[2]i64 = null;
+    var first: [2]i64 = undefined;
+    for (path.segments) |segment| {
+        const kind = segment.kind orelse return unsupported;
+        if (std.mem.eql(u8, kind, "LINE")) {
+            spline = false;
+        } else if (!std.mem.eql(u8, kind, "CURVE")) return unsupported;
+        const from = [2]i64{ segment.x1 orelse return unsupported, segment.y1 orelse return unsupported };
+        const to = [2]i64{ segment.x2 orelse return unsupported, segment.y2 orelse return unsupported };
+        if (previous) |point| {
+            continuous = continuous and std.meta.eql(point, from);
+        } else {
+            first = from;
+        }
+        previous = to;
+    }
+    // Mixed LINE/CURVE paths can start separate sampled subpaths. The renderer
+    // interprets an all-CURVE source as one continuous Catmull-Rom path.
+    if (spline and (!continuous or (std.meta.eql(first, previous.?) and path.segments.len < 3)))
+        return unsupported;
+}
+
 fn groupMember(element: @import("xml_part_tree.zig").Element) ?Shape {
     if (element.is(xml.paragraph_uri, "rect")) return .rect;
     if (element.is(xml.paragraph_uri, "pic")) return .pic;
     if (element.is(xml.paragraph_uri, "line")) return .line;
     if (element.is(xml.paragraph_uri, "ellipse")) return .ellipse;
     if (element.is(xml.paragraph_uri, "polygon")) return .polygon;
+    if (element.is(xml.paragraph_uri, "curve")) return .curve;
     if (element.is(xml.paragraph_uri, "container")) return .container;
     return null;
 }
@@ -212,12 +242,13 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
             }
         }
         if (namedIn(tree.elements[child], xml.paragraph_uri, &.{"drawText"})) {
-            if (shape != .rect or text != null) return unsupported;
+            if ((shape != .rect and shape != .curve) or text != null) return unsupported;
             text = child;
             try validateText(a, tree, child);
             continue;
         }
-        const fill = (shape == .rect or shape == .ellipse or shape == .polygon) and element.is(xml.core_uri, "fillBrush");
+        const fill = (shape == .rect or shape == .ellipse or shape == .polygon or shape == .curve) and element.is(xml.core_uri, "fillBrush");
+        const curve_segment = shape == .curve and element.is(xml.paragraph_uri, "seg");
         const rendering = element.is(xml.paragraph_uri, "renderingInfo");
         const image_rect = shape == .pic and element.is(xml.paragraph_uri, "imgRect");
         const picture_leaf = shape == .pic and (element.is(xml.core_uri, "img") or namedIn(element, xml.paragraph_uri, &.{ "imgClip", "inMargin", "effects" }));
@@ -228,7 +259,7 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
             if (value.len == 0) return unsupported;
             images += 1;
         }
-        if (!fill and !rendering and !image_rect and !picture_leaf and !namedIn(element, xml.core_uri, corePoints(shape)) and !namedIn(element, xml.paragraph_uri, &.{ "offset", "orgSz", "curSz", "flip", "rotationInfo", "lineShape", "shadow", "sz", "pos", "outMargin" })) return unsupported;
+        if (!fill and !curve_segment and !rendering and !image_rect and !picture_leaf and !namedIn(element, xml.core_uri, corePoints(shape)) and !namedIn(element, xml.paragraph_uri, &.{ "offset", "orgSz", "curSz", "flip", "rotationInfo", "lineShape", "shadow", "sz", "pos", "outMargin" })) return unsupported;
         if (!@import("element_whitespace_gaps.zig").empty(tree, child)) return unsupported;
         for (tree.elements[child + 1 ..], child + 1..) |descendant, index| {
             if (descendant.start_tag.start >= element.end) break;
@@ -253,6 +284,7 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
             if (std.meta.eql(endpoints[0], endpoints[1])) return unsupported;
         },
         .ellipse => try ellipseFull(a, tree, node),
+        .curve => try validateCurve(a, tree, node),
         .polygon => {
             const points = try @import("polygon_geometry_values.zig").read(a, tree, node, 4096);
             defer a.free(points);
@@ -306,7 +338,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
         .container => try validateGroupSubjects(a, tree, node),
         .ellipse, .line, .polygon => try validateConnectorSubjects(a, tree, node, id),
         .rect => {},
-        .pic => unreachable,
+        .pic, .curve => unreachable,
     }
     try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
     return .{ .paragraph = paragraph, .id = id, .shape = shape };
@@ -332,7 +364,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
             break :blk @import("rectangle_display_host.zig").Host{ .paragraph = line.paragraph, .anchor_unit = line.anchor_unit, .anchor_node = line.anchor_node };
         },
         .ellipse, .polygon, .container => try shapeHost(a, session, section, node, owner.shape),
-        .pic => unreachable,
+        .pic, .curve => unreachable,
     };
     if (anchor.anchor_node != node) return unsupported;
     const unit = std.math.cast(u32, anchor.anchor_unit) orelse return error.LimitExceeded;

@@ -1,3 +1,4 @@
+import { paintedCurveChild } from '../../web/preview/curve-paint.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -582,4 +583,87 @@ test('HWP5 and HWPX grouped open polygons require successful outline and only hi
       assert.equal(frame.hit(0, 60, 3), false);
     }
   }
+});
+
+test('grouped curve hit delegates the painted cubic and exact fill/stroke policy to Canvas', () => {
+  const operations = [];
+  const outer = { width: 18, dash: [2] };
+  let builds = 0;
+  class Path {
+    constructor() {
+      builds++;
+      this.commands = [];
+    }
+    moveTo(...args) {
+      this.commands.push(['moveTo', ...args]);
+    }
+    bezierCurveTo(...args) {
+      this.commands.push(['bezierCurveTo', ...args]);
+    }
+  }
+  const ctx = {
+    lineWidth: outer.width,
+    save() {
+      operations.push('save');
+    },
+    setTransform(...matrix) {
+      operations.push(matrix);
+    },
+    setLineDash(dash) {
+      operations.push(dash);
+    },
+    restore() {
+      operations.push('restore');
+      this.lineWidth = outer.width;
+    },
+    isPointInPath() {
+      throw Error('Unpainted fill');
+    },
+    isPointInStroke(path, x, y) {
+      assert.deepEqual(path.commands, [
+        ['moveTo', 0, 0],
+        ['bezierCurveTo', 0, 100, 100, 100, 100, 0],
+      ]);
+      assert.equal(this.lineWidth, 12);
+      assert.equal(this.lineCap, 'butt');
+      assert.equal(this.lineJoin, 'miter');
+      return x === 50 && y === 75;
+    },
+  };
+  const item = {
+    paintPlan: {
+      fill: { state: 'none' },
+      strokeEnabled: true,
+      strokeColor: '#123456',
+      dash: [8, 4],
+      lineWidth: 2,
+    },
+    commands: [
+      { kind: 'moveTo', x: 0, y: 0 },
+      { kind: 'bezierCurveTo', cp1x: 0, cp1y: 100, cp2x: 100, cp2y: 100, x: 100, y: 0 },
+    ],
+  };
+  const frame = paintedCurveChild(ctx, item, Path);
+  assert.equal(frame.hit(50, 75, 5), true);
+  assert.equal(frame.hit(50, 25, 5), false);
+  assert.equal(builds, 1);
+  assert.equal(ctx.lineWidth, outer.width);
+  assert.deepEqual(operations, [
+    'save',
+    [1, 0, 0, 1, 0, 0],
+    [8, 4],
+    'restore',
+    'save',
+    [1, 0, 0, 1, 0, 0],
+    [8, 4],
+    'restore',
+  ]);
+  assert.equal(
+    paintedCurveChild(
+      ctx,
+      { ...item, paintPlan: { ...item.paintPlan, strokeEnabled: false } },
+      Path,
+    ),
+    null,
+  );
 });

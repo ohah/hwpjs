@@ -36,9 +36,13 @@ export function groupedPaintOrder(content, layout, rectangles, pictures, lines =
         item.picture.pictureNode,
         item.picture.owner.anchorNode,
       );
-  for (const item of lines.front)
-    if (content.format === 'hwpx' && item.line.anchorNode !== item.line.lineNode)
-      add('line', item, item.line.section, item.line.lineNode, item.line.anchorNode);
+  for (const item of lines.front) {
+    const line = item.line;
+    if (content.format === 'hwpx' && line.anchorNode !== line.lineNode)
+      add('line', item, line.section, line.lineNode, line.anchorNode);
+    if (content.format === 'hwp5' && line.groupContext)
+      add('line', item, line.section, line.anchorNode, line.groupContext.rootAnchor);
+  }
   for (const item of layout.placedDrawings ?? []) {
     const drawing = content.drawings?.find(
       (d) => d.section === item.section && d.drawingNode === item.drawingNode,

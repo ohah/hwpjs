@@ -466,6 +466,25 @@ test('floating group orders ellipse strokes with its sibling rectangles on the r
       ['rectangle', rectangle],
     ],
   );
+  const groupedLine = {
+    pageOrdinal: 1,
+    line: { section: 0, lineNode: 13, anchorNode: 12, groupContext: { rootAnchor: 10 } },
+  };
+  const standaloneLine = { ...groupedLine, line: { ...groupedLine.line, groupContext: null } };
+  const h5Order = groupedPaintOrder(
+    { ...content, format: 'hwp5' },
+    { ...layout, placedEllipses: [] },
+    { front: [rectangle] },
+    { front: [] },
+    { front: [standaloneLine, groupedLine] },
+  );
+  assert.deepEqual(
+    h5Order.map(({ kind, item }) => [kind, item]),
+    [
+      ['line', groupedLine],
+      ['rectangle', rectangle],
+    ],
+  );
   layout.rows[0].pageOrdinal = 0;
   assert.deepEqual(order(), []);
 });

@@ -277,7 +277,7 @@ test "H5 drawing deletion removes the exact public nested group and keeps BinDat
     try std.testing.expectEqualSlices(u8, after, replayed);
 }
 
-test "H5 drawing deletion accepts proved open and closed polygon children" {
+test "H5 drawing deletion accepts proved polygon and ordinary line children" {
     const original = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(8 * 1024 * 1024));
     defer a.free(original);
     const Source = @import("hwp5/text_source.zig").Source;
@@ -300,18 +300,22 @@ test "H5 drawing deletion accepts proved open and closed polygon children" {
     try std.testing.expectEqualStrings("cer$", root_payload[declaration_offset + 2 ..][0..4]);
     try std.testing.expectEqualStrings("cer$", child_payload[0..4]);
     try std.testing.expectEqual(@as(u10, 79), leaf.tag);
-    @memcpy(root_payload[declaration_offset + 2 ..][0..4], "lop$");
-    @memcpy(child_payload[0..4], "lop$");
-
-    const cases = [_]struct { words: []const i32, supported: bool }{
+    const cases = [_]struct { words: []const i32, supported: bool, tag: u10 = 82 }{
         .{ .words = &.{ 4, 0, 0, 7200, 0, 0, 5400, 0, 0 }, .supported = true },
         .{ .words = &.{ 3, 0, 0, 7200, 0, 0, 5400 }, .supported = true },
         .{ .words = &.{ 2, 0, 0, 7200, 0 }, .supported = true },
         .{ .words = &.{ 2, 0, 0, 0, 0 }, .supported = false },
         .{ .words = &.{ 1, 0, 0 }, .supported = false },
         .{ .words = &.{ 2, 0, 0, 7200 }, .supported = false },
+        .{ .words = &.{ 0, 0, 7200, 5400, 0 }, .supported = true, .tag = 78 },
+        .{ .words = &.{ 0, 0, 7200, 5400, 1 }, .supported = true, .tag = 78 },
+        .{ .words = &.{ 0, 0, 7200, 5400, 2 }, .supported = false, .tag = 78 },
+        .{ .words = &.{ 0, 0, 7200, 5400, 0x10000 }, .supported = false, .tag = 78 },
     };
     for (cases) |case| {
+        const id = if (case.tag == 78) "nil$" else "lop$";
+        @memcpy(root_payload[declaration_offset + 2 ..][0..4], id);
+        @memcpy(child_payload[0..4], id);
         var payload: [36]u8 = undefined;
         const words = case.words;
         for (words, 0..) |value, i| std.mem.writeInt(i32, payload[4 * i ..][0..4], value, .little);
@@ -321,7 +325,7 @@ test "H5 drawing deletion accepts proved open and closed polygon children" {
         const write = @import("hwp5/record_writer.zig").append;
         try write(a, &records, root.tag, root.level, root_payload, 1048576);
         try write(a, &records, child.tag, child.level, child_payload, 1048576);
-        try write(a, &records, 82, leaf.level, payload[0 .. 4 * words.len], 1048576);
+        try write(a, &records, case.tag, leaf.level, payload[0 .. 4 * words.len], 1048576);
         try records.appendSlice(a, raw[leaf.offset + leaf.raw.len ..]);
         const encoded = try @import("compression/raw_deflate.zig").encodeStored(a, records.items, 1048576);
         defer a.free(encoded);

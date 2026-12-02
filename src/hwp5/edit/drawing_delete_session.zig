@@ -54,10 +54,8 @@ pub fn shape(tree: Tree, control: usize) !Shape {
     switch (kind) {
         .rectangle => if (payload.len != 33) return error.UnsupportedDrawingDeletionOwner,
         .line => {
-            const parsed = try line.Line.parse(payload);
-            if (leaf != comp + 1 or parsed.attributes > 1 or
-                (parsed.extra.len != 0 and !std.mem.eql(u8, parsed.extra, &.{ 0, 0 })))
-                return error.UnsupportedDrawingDeletionOwner;
+            if (leaf != comp + 1) return error.UnsupportedDrawingDeletionOwner;
+            try ordinaryLine(payload);
         },
         .polygon => {
             const parsed = try polygon.Polygon.parse(payload, .observed_i32_points);
@@ -76,6 +74,12 @@ pub fn shape(tree: Tree, control: usize) !Shape {
 
     const body = try plainBody(tree, comp, leaf);
     return .{ .component = comp, .body = body, .instance = common.instance_id };
+}
+
+fn ordinaryLine(payload: []const u8) !void {
+    const parsed = try line.Line.parse(payload);
+    if (parsed.attributes > 1 or (parsed.extra.len != 0 and !std.mem.eql(u8, parsed.extra, &.{ 0, 0 })))
+        return error.UnsupportedDrawingDeletionOwner;
 }
 
 fn plainBody(tree: Tree, comp: usize, leaf: usize) !usize {
@@ -154,6 +158,13 @@ fn groupBodyCount(tree: Tree, root: usize) !usize {
                     return error.UnsupportedDrawingDeletionOwner;
                 const parsed = try picture.Picture.parse(tree.nodes[leaf].record.framing.payload, .interleaved, .base73);
                 if (parsed.image.bin_data_id == 0) return error.UnsupportedDrawingDeletionOwner;
+            },
+            rules.id("$lin") => {
+                const leaf = index + 1;
+                if (node.subtree_end != index + 2 or tree.nodes[leaf].parent != index or
+                    tree.nodes[leaf].record.framing.tag != line.tag)
+                    return error.UnsupportedDrawingDeletionOwner;
+                try ordinaryLine(tree.nodes[leaf].record.framing.payload);
             },
             rules.id("$pol") => {
                 const leaf = index + 1;

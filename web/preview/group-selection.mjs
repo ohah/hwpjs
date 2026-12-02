@@ -82,6 +82,7 @@ export function paintedGroupFrames(
   pictures,
   lines = [],
   ellipses = [],
+  curves = [],
 ) {
   if (!['hwp5', 'hwpx'].includes(content.format)) return [];
   const groups = new Map();
@@ -111,6 +112,7 @@ export function paintedGroupFrames(
         pictures: [],
         lines: [],
         ellipses: [],
+        curves: [],
       });
     }
     const frame = groups.get(key);
@@ -128,22 +130,33 @@ export function paintedGroupFrames(
   }
   for (const item of lines) {
     const line = item.line;
-    if (content.format !== 'hwpx' || !uint(line.anchorNode) || line.anchorNode === line.lineNode)
+    const root = content.format === 'hwp5' ? line.groupContext?.rootAnchor : line.anchorNode;
+    if (
+      !uint(root) ||
+      root === line.lineNode ||
+      (content.format === 'hwp5' && root === line.anchorNode)
+    )
       continue;
     const geometry = paintedLineHitGeometry(item);
-    if (geometry) add(line.section, line.anchorNode, { ...item, ...geometry }, 'lines');
+    if (geometry) add(line.section, root, { ...item, ...geometry }, 'lines');
   }
   for (const item of ellipses) {
     if (content.format !== 'hwpx' || !uint(item.rootNode) || item.node === item.rootNode) continue;
     const geometry = paintedEllipseHitGeometry(item);
     if (geometry) add(item.section, item.rootNode, { ...item, ...geometry }, 'ellipses');
   }
+  for (const item of curves) {
+    if (content.format !== 'hwpx' || !uint(item.rootNode) || item.curveNode === item.rootNode)
+      continue;
+    add(item.section, item.rootNode, item, 'curves');
+  }
   return [...groups.values()].filter(
     (frame) =>
       frame.rectangles.length ||
       frame.pictures.length ||
       frame.lines.length ||
-      frame.ellipses.length,
+      frame.ellipses.length ||
+      frame.curves.length,
   );
 }
 
@@ -153,6 +166,7 @@ export function groupAtPaintedChild(frames, pictures, paintOrder, x, y, toleranc
   const hits = frames.filter((frame) => {
     if (picture) return frame.pictures.includes(picture);
     return (
+      frame.curves?.some((curve) => curve.hit(x, y, tolerance)) ||
       frame.ellipses?.some((ellipse) => ellipse.hit(x, y, tolerance)) ||
       frame.lines?.some((line) => line.hit(x, y, tolerance)) ||
       frame.rectangles.some(({ rectangle: r, filled, hit }) => {

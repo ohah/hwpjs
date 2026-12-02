@@ -182,7 +182,7 @@ import { paintDrawingFill } from './drawing-fill-paint.mjs';
 import { drawingFillOccluder } from './drawing-fill-occluder.mjs';
 import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { paintEllipse } from './ellipse-paint.mjs';
-import { paintCurve } from './curve-paint.mjs';
+import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
@@ -762,6 +762,7 @@ export function createRenderer(
     const paintedGroupRectangles = [];
     const paintedGroupLines = [];
     const paintedGroupEllipses = [];
+    const paintedGroupCurves = [];
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
@@ -1520,7 +1521,10 @@ export function createRenderer(
         if (paintEllipse(ctx, command.item, viewport.scrollTop))
           paintedGroupEllipses.push(command.item);
       } else if (command.kind === 'curve') {
-        paintCurve(ctx, command.item, viewport.scrollTop);
+        if (paintCurve(ctx, command.item, viewport.scrollTop) && display.format === 'hwpx') {
+          const curve = paintedCurveChild(ctx, command.item);
+          if (curve) paintedGroupCurves.push(curve);
+        }
         for (const [i, row] of layout.rows.entries())
           if (row.section === command.section && row.drawingNode === command.node)
             paintTextRow(row, i);
@@ -1627,6 +1631,7 @@ export function createRenderer(
       paintedPictures.front,
       paintedGroupLines,
       paintedGroupEllipses,
+      paintedGroupCurves,
     );
     if (
       !output &&
