@@ -92,3 +92,24 @@ export type ChartWireRetentionAssertions = [
   NativeAcceptsDerived,
   DerivedAcceptsNative,
 ];
+
+type ComboWire = Extract<ChartCreateWireData, { readonly combo: unknown }>;
+const validCombo: ComboWire = {
+  categories: ['A'],
+  combo: { secondary_axis: { minimum: '0', maximum: '10' } },
+  series: [{ name: 'L', values: ['2'], family: 'line', value_axis: 'secondary' }],
+};
+// @ts-expect-error Explicit single-family profiles cannot be combined with combo data.
+const mixedWire: ChartCreateRequest = {
+  target,
+  size,
+  chart: { kind: 'pieChart' },
+  data: validCombo,
+};
+const missingAxis: ComboWire = {
+  categories: ['A'],
+  combo: {},
+  // @ts-expect-error Every combo wire series needs a family and a value axis.
+  series: [{ name: 'L', values: ['2'], family: 'line' }],
+};
+void [validCombo, mixedWire, missingAxis];

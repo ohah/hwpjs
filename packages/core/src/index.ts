@@ -311,6 +311,8 @@ export type {
   ChartCreateOptions,
   Hwp5ChartCreateOptions,
   ChartCreateProfile,
+  ChartCreateCombination,
+  ChartCombinationSeries,
   ChartCategoryProfile,
   ChartScatterProfile,
   ChartBubbleProfile,

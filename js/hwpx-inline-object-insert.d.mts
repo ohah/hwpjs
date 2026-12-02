@@ -43,10 +43,12 @@ export type EquationInsertRequest = EquationInsertOptions &
     readonly expectedText: string;
   };
 type ChartWireData<S extends ChartCreateWireSeries = ChartCreateWireSeries> = {
+  readonly combo?: never;
   readonly categories: readonly string[];
   readonly series: readonly S[];
 };
 type ChartXYWireData<S extends ChartCreateXYWireSeries> = {
+  readonly combo?: never;
   readonly categories: readonly [];
   readonly series: readonly S[];
 };
@@ -58,6 +60,10 @@ export type ChartCreateRequest = {
   readonly size: Pick<ChartCreateOptions, 'width' | 'height'>;
 } & (
   | { readonly chart?: never; readonly data: ChartWireData }
+  | {
+      readonly chart?: never;
+      readonly data: Extract<ChartCreateWireData, { readonly combo: unknown }>;
+    }
   | { readonly chart: ChartCategoryProfile; readonly data: ChartWireData }
   | { readonly chart: ChartScatterProfile; readonly data: ChartXYWireData<ChartCreateXYWireSeries> }
   | {
@@ -83,6 +89,7 @@ export function createHwpxInlineObjectInsertApi(options: {
   supportsChartCreationAbi(): boolean;
   supportsChartCreateProfileAbi(): boolean;
   chartCreateProfileVersion(): 0 | 1;
+  chartCreateComboVersion(): 0 | 1;
   inlineObjectPlacementVersion(): 0 | 1;
   inlineObjectOwner(selector: InlineObjectSelector): InlineObjectObservation;
   insertEquation(input: unknown): NativeEditOutcome;

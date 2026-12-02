@@ -150,7 +150,7 @@ export function createInlineObjectInsertTool(options: {
         view?.setUnavailable('선택이 바뀌었습니다. 창을 다시 열어주세요.');
       }
     }
-    view?.setChartProfileVersion(port.chartCreateProfileVersion());
+    view?.setChartProfileVersion(port.chartCreateProfileVersion(), port.chartCreateComboVersion());
     options.onPresentationChange?.();
   });
   function show(captured: InlineObjectInsertCapture, kind: InlineObjectKind) {
@@ -183,6 +183,7 @@ export function createInlineObjectInsertTool(options: {
     view = createInlineObjectInsertDialog(options.root, kind, {
       format,
       chartCreateProfileVersion: port.chartCreateProfileVersion(),
+      chartCreateComboVersion: port.chartCreateComboVersion(),
       onInsert: (draft) => {
         void submit(draft);
       },

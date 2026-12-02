@@ -77,32 +77,51 @@ export interface ChartBubbleSeries extends ChartXYSeries {
 export interface ChartStockSeries extends ChartCreateSeries {
   readonly stock_role: ChartStockRole;
 }
+export interface ChartCombinationSeries extends ChartCreateSeries {
+  readonly family: 'column' | 'line';
+  readonly value_axis: 'primary' | 'secondary';
+}
+export interface ChartCreateCombination {
+  /** Omit for a shared value axis. Supply both bounds for the right value axis. */
+  readonly secondary_axis?: { readonly minimum: number; readonly maximum: number };
+}
 type ChartGeometry = { readonly width: number; readonly height: number };
 /** No chart preserves the exact legacy wire. Explicit profiles require v1 capability. */
 export type ChartCreateOptions = ChartGeometry &
   (
     | {
         readonly chart?: never;
+        readonly combo?: never;
         readonly categories: readonly string[];
         readonly series: readonly ChartCreateSeries[];
       }
     | {
+        readonly chart?: never;
+        readonly combo: ChartCreateCombination;
+        readonly categories: readonly string[];
+        readonly series: readonly ChartCombinationSeries[];
+      }
+    | {
         readonly chart: ChartCategoryProfile;
+        readonly combo?: never;
         readonly categories: readonly string[];
         readonly series: readonly ChartCreateSeries[];
       }
     | {
         readonly chart: ChartScatterProfile;
+        readonly combo?: never;
         readonly categories: readonly [];
         readonly series: readonly ChartXYSeries[];
       }
     | {
         readonly chart: ChartBubbleProfile;
+        readonly combo?: never;
         readonly categories: readonly [];
         readonly series: readonly ChartBubbleSeries[];
       }
     | {
         readonly chart: ChartStockProfile;
+        readonly combo?: never;
         readonly categories: readonly string[];
         readonly series: readonly ChartStockSeries[];
       }
@@ -117,7 +136,13 @@ type ChartWireDataFor<O extends ChartCreateOptions> = O extends ChartCreateOptio
   ? {
       readonly categories: O['categories'];
       readonly series: readonly ChartWireSeriesFor<O['series'][number]>[];
-    }
+    } & (O extends { readonly combo: ChartCreateCombination }
+      ? {
+          readonly combo: {
+            readonly secondary_axis?: { readonly minimum: string; readonly maximum: string };
+          };
+        }
+      : { readonly combo?: never })
   : never;
 export type ChartCreateWireData = ChartWireDataFor<ChartCreateOptions>;
 export type InlineObjectKind = 'equation' | 'chart';
@@ -287,7 +312,7 @@ function admit(
 export function getInlineObjectInsertAvailability(
   state: EditorState,
   kind: InlineObjectKind,
-  chart?: ChartCreateProfile,
+  chart?: ChartCreateProfile | 'combo',
   placementTarget?: InlineObjectCreateTarget,
 ) {
   try {
@@ -304,8 +329,16 @@ export function getInlineObjectInsertAvailability(
       throw Error('ChartCreateProfileUnavailable');
     if (
       kind === 'chart' &&
+      chart === 'combo' &&
+      (target.format !== 'hwpx' ||
+        (state.content as Record<string, unknown>)?.chartCreateComboVersion !== 1)
+    )
+      throw Error('ChartCreateComboUnavailable');
+    if (
+      kind === 'chart' &&
       target.format === 'hwpx' &&
       chart &&
+      chart !== 'combo' &&
       (state.content as Record<string, unknown>)?.chartCreateProfileVersion !== 1
     )
       throw Error('ChartCreateProfileUnavailable');
@@ -377,6 +410,8 @@ export function inlineObjectInsertMessage(
       },
     };
   const options = checkedChartCreateOptions(payload.options) as ChartCreateOptions;
+  if (options.combo && (state.content as Record<string, unknown>)?.chartCreateComboVersion !== 1)
+    throw Error('ChartCreateComboUnavailable');
   if (options.chart && (state.content as Record<string, unknown>)?.chartCreateProfileVersion !== 1)
     throw Error('ChartCreateProfileUnavailable');
   return {

@@ -1,5 +1,7 @@
 import type {
   ChartCreateProfile,
+  ChartCreateCombination,
+  ChartCombinationSeries,
   ChartStockRole,
 } from '../../../packages/core/src/commands/inline-object-insert.ts';
 import { checkedChartInputNumber } from './inline-object-insert-number.ts';
@@ -9,8 +11,11 @@ interface GridSeries {
   x_values?: number[];
   bubble_sizes?: number[];
   stock_role?: ChartStockRole;
+  family?: ChartCombinationSeries['family'];
+  value_axis?: ChartCombinationSeries['value_axis'];
 }
 interface GridData {
+  combo?: ChartCreateCombination;
   categories: string[];
   series: GridSeries[];
 }
@@ -28,7 +33,7 @@ export function createInlineObjectInsertDataGrid(
   const drafts = new Map<string, { host: HTMLElement; grid: Grid }>();
   let active: Grid,
     disabled = false;
-  function setProfile(profile?: ChartCreateProfile) {
+  function setProfile(profile?: ChartCreateProfile | 'combo') {
     const key = JSON.stringify(profile ?? null);
     let draft = drafts.get(key);
     if (!draft) {
@@ -36,9 +41,12 @@ export function createInlineObjectInsertDataGrid(
       host.append(container);
       draft = {
         host: container,
-        grid: profile
-          ? createTypedGrid(container, onEdit, profile, hwp5)
-          : createLegacyGrid(container, onEdit),
+        grid:
+          profile === 'combo'
+            ? createLegacyGrid(container, onEdit, true)
+            : profile
+              ? createTypedGrid(container, onEdit, profile, hwp5)
+              : createLegacyGrid(container, onEdit),
       };
       drafts.set(key, draft);
     }
@@ -60,7 +68,7 @@ export function createInlineObjectInsertDataGrid(
   };
 }
 /** 삽입 전까지 입력 노드만 보유하는 임시 표. 문서·저장 모델을 만들지 않는다. */
-function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
+function createLegacyGrid(host: HTMLElement, onEdit: () => void, combo = false) {
   const doc = host.ownerDocument;
   const scroller = doc.createElement('div');
   scroller.className = 'inline-object-insert-grid-scroll';
@@ -84,10 +92,18 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
   const controls = doc.createElement('div');
   controls.className = 'inline-object-insert-grid-actions';
   const note = doc.createElement('small');
-  note.textContent = '범주 최대 4,096개 · 계열 최대 64개 · 전체 값 최대 16,384개';
+  const pointLimit = combo ? 8192 : 16384;
+  note.textContent = combo
+    ? '세로 막대 계열 다음에 꺾은선 계열을 배치하세요. 전체 값 최대 8,192개'
+    : '범주 최대 4,096개 · 계열 최대 64개 · 전체 값 최대 16,384개';
   scroller.append(table);
   host.append(scroller, controls, note);
-  type Column = { cell: HTMLTableCellElement; name: HTMLInputElement; remove: HTMLButtonElement };
+  type Column = {
+    cell: HTMLTableCellElement;
+    name: HTMLInputElement;
+    remove: HTMLButtonElement;
+    family?: HTMLSelectElement;
+  };
   type Row = {
     element: HTMLTableRowElement;
     category: HTMLInputElement;
@@ -120,9 +136,47 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
     });
     return node;
   }
+  const axis = combo
+    ? select('값 축', [
+        ['shared', '공유 값 축'],
+        ['right', '오른쪽 값 축'],
+      ])
+    : null;
+  const minimum = combo ? input('오른쪽 값 축 최소', '0') : null;
+  const maximum = combo ? input('오른쪽 값 축 최대', '100') : null;
+  if (axis && minimum && maximum) {
+    const bounds = doc.createElement('div');
+    for (const node of [axis, minimum, maximum]) {
+      const label = doc.createElement('label');
+      label.textContent = node.getAttribute('aria-label');
+      label.append(node);
+      bounds.append(label);
+    }
+    host.insertBefore(bounds, scroller);
+  }
+  function select(label: string, choices: string[][]) {
+    const node = doc.createElement('select');
+    node.setAttribute('aria-label', label);
+    for (const [value, name] of choices) {
+      const option = doc.createElement('option');
+      option.value = value;
+      option.textContent = name;
+      node.append(option);
+    }
+    node.addEventListener('change', () => {
+      refresh();
+      onEdit();
+    });
+    return node;
+  }
   function refresh() {
-    addRow.disabled = disabled || rows.size >= 4096 || (rows.size + 1) * columns.size > 16384;
-    addSeries.disabled = disabled || columns.size >= 64 || rows.size * (columns.size + 1) > 16384;
+    if (axis && minimum && maximum) {
+      axis.disabled = disabled;
+      minimum.disabled = maximum.disabled = disabled || axis.value !== 'right';
+    }
+    addRow.disabled = disabled || rows.size >= 4096 || (rows.size + 1) * columns.size > pointLimit;
+    addSeries.disabled =
+      disabled || columns.size >= 64 || rows.size * (columns.size + 1) > pointLimit;
     let r = 0;
     for (const row of rows.values()) {
       ++r;
@@ -141,7 +195,11 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
     for (const column of columns.values()) {
       column.name.disabled = disabled;
       column.name.setAttribute('aria-label', `계열 ${++c} 이름`);
-      column.remove.disabled = disabled || columns.size <= 1;
+      if (column.family) {
+        column.family.disabled = disabled;
+        column.family.setAttribute('aria-label', `계열 ${c} 종류`);
+      }
+      column.remove.disabled = disabled || columns.size <= (combo ? 2 : 1);
       column.remove.setAttribute('aria-label', `계열 ${c} 삭제`);
     }
   }
@@ -154,7 +212,7 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
     row.values.set(id, node);
   }
   function appendRow(values?: string[]) {
-    if (disabled || rows.size >= 4096 || (rows.size + 1) * columns.size > 16384) return;
+    if (disabled || rows.size >= 4096 || (rows.size + 1) * columns.size > pointLimit) return;
     const id = ++nextRow,
       element = doc.createElement('tr'),
       first = doc.createElement('th');
@@ -182,14 +240,14 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
     category.focus();
     onEdit();
   }
-  function appendSeries() {
-    if (disabled || columns.size >= 64 || rows.size * (columns.size + 1) > 16384) return;
+  function appendSeries(initialFamily = 'column') {
+    if (disabled || columns.size >= 64 || rows.size * (columns.size + 1) > pointLimit) return;
     const id = ++nextColumn,
       cell = doc.createElement('th');
     cell.scope = 'col';
     const name = input('계열 이름', `계열 ${id}`);
     const remove = button('계열 삭제', () => {
-      if (columns.size <= 1) return;
+      if (columns.size <= (combo ? 2 : 1)) return;
       cell.remove();
       columns.delete(id);
       for (const row of rows.values()) {
@@ -200,18 +258,30 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
       columns.values().next().value!.name.focus();
       onEdit();
     });
-    cell.append(name, remove);
+    cell.append(name);
+    const family = combo
+      ? select('계열 종류', [
+          ['column', '세로 막대'],
+          ['line', '꺾은선'],
+        ])
+      : undefined;
+    if (family) {
+      family.value = initialFamily;
+      cell.append(family);
+    }
+    cell.append(remove);
     header.insertBefore(cell, actionHead);
-    columns.set(id, { cell, name, remove });
+    columns.set(id, { cell, name, remove, family });
     for (const row of rows.values()) valueCell(row, id, '0');
     refresh();
     name.focus();
     onEdit();
   }
   const addRow = button('범주 행 추가', () => appendRow()),
-    addSeries = button('계열 열 추가', appendSeries);
+    addSeries = button('계열 열 추가', () => appendSeries(combo ? 'line' : 'column'));
   controls.append(addRow, addSeries);
   appendSeries();
+  if (combo) appendSeries('line');
   for (const value of ['10', '20', '30']) appendRow([value]);
   function invalid(node: HTMLInputElement, message: string): never {
     node.setAttribute('aria-invalid', 'true');
@@ -222,11 +292,19 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
     collect() {
       // 각 노드를 한 번 읽고, 최종 DTO 한 건만 기존 SDK 검증기에 전달한다.
       const categories: string[] = [],
-        series = new Map<number, { name: string; values: number[] }>();
+        series = new Map<number, GridSeries>();
+      const right = axis?.value === 'right';
       for (const [id, column] of columns) {
         const name = column.name.value.trim();
         if (!name) invalid(column.name, '계열 이름을 입력하세요.');
-        series.set(id, { name, values: [] });
+        const family = column.family?.value as GridSeries['family'];
+        series.set(id, {
+          name,
+          values: [],
+          ...(family
+            ? { family, value_axis: right && family === 'line' ? 'secondary' : 'primary' }
+            : {}),
+        });
       }
       let r = 0;
       for (const row of rows.values()) {
@@ -244,10 +322,32 @@ function createLegacyGrid(host: HTMLElement, onEdit: () => void) {
             !Number.isFinite(value)
           )
             invalid(node, `${r}번째 범주의 ${c}번째 계열 값을 유한한 숫자로 입력하세요.`);
-          series.get(id)!.values.push(value);
+          let checked = value;
+          if (combo) {
+            try {
+              checked = checkedChartInputNumber(raw);
+            } catch {
+              invalid(node, '정밀도를 보존할 수 있는 숫자를 입력하세요.');
+            }
+          }
+          series.get(id)!.values.push(checked);
         }
       }
-      return { categories, series: Array.from(series.values()) };
+      const data = { categories, series: Array.from(series.values()) };
+      if (!combo) return data;
+      const bound = (node: HTMLInputElement) => {
+        try {
+          return checkedChartInputNumber(node.value.trim());
+        } catch {
+          return invalid(node, '오른쪽 값 축의 경계를 숫자로 입력하세요.');
+        }
+      };
+      return {
+        ...data,
+        combo: right
+          ? { secondary_axis: { minimum: bound(minimum!), maximum: bound(maximum!) } }
+          : {},
+      };
     },
     setDisabled(next: boolean) {
       disabled = next;

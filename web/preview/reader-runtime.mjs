@@ -1326,6 +1326,14 @@ export function createReaderRuntime({
                 historyStats,
                 historyPoisoned,
               ),
+              chartCreateComboVersion: observedChartCreateProfileVersion(
+                editor,
+                format,
+                historyEnabled,
+                historyStats,
+                historyPoisoned,
+                'chartCreateComboVersion',
+              ),
               chartCreationAvailable:
                 historyEnabled &&
                 historyStats?.protocolVersion === 2 &&

@@ -5,6 +5,7 @@ export function observedChartCreateProfileVersion(
   historyEnabled,
   historyStats,
   poisoned,
+  capability = 'chartCreateProfileVersion',
 ) {
   if (
     format !== 'hwpx' ||
@@ -15,10 +16,7 @@ export function observedChartCreateProfileVersion(
   )
     return 0;
   try {
-    return editor?.supportsChartCreationAbi?.() === true &&
-      editor?.chartCreateProfileVersion?.() === 1
-      ? 1
-      : 0;
+    return editor?.supportsChartCreationAbi?.() === true && editor?.[capability]?.() === 1 ? 1 : 0;
   } catch {
     return 0;
   }
@@ -31,6 +29,19 @@ export function requireChartCreateProfile(
   historyStats,
   poisoned,
 ) {
+  if (
+    request?.data &&
+    Object.hasOwn(request.data, 'combo') &&
+    observedChartCreateProfileVersion(
+      editor,
+      format,
+      historyEnabled,
+      historyStats,
+      poisoned,
+      'chartCreateComboVersion',
+    ) !== 1
+  )
+    throw Error('ChartCreateComboUnavailable');
   if (
     request &&
     Object.hasOwn(request, 'chart') &&

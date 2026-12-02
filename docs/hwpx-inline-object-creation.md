@@ -81,6 +81,15 @@ SDK의 차트 wire 값은 검증된 유한 숫자 문자열이며 Core의 number
 
 생성 ABI는 `hwpx_edit_insert_equation`·`hwpx_edit_create_chart` 두 개다. old879는 history v2가 있어도 이 ABI가 없으며 SDK는 `InlineObjectInsertionUnavailable`, Core는 `rejected-unapplied`로 거부한다. 기존 bytes·history가 보존되는지 실제 구 엔진 회귀로 확인한다. export 이름만으로 전체 생성 지원을 선언하지 않는다.
 
+## 조합 차트 공개 생성
+
+HWPX에서 기존 `CREATE_CHART_COMMAND` 옵션에 `combo`를 지정합니다. `chart`는 단일 유형용이므로 함께 지정할 수 없습니다. 기존 생성 대상, 원문 증인, 선택 버전과 history v2 계약을 적용합니다. `getInlineObjectInsertAvailability(state, 'chart', 'combo')`로 현재 위치의 가용성을 확인합니다.
+
+- `combo: {}`는 공유 값 축입니다. `combo: { secondary_axis: { minimum, maximum } }`는 오른쪽 값 축을 생성합니다.
+- 모든 계열에 `family: 'column' | 'line'`과 `value_axis: 'primary' | 'secondary'`가 필요합니다. 세로 막대 계열과 꺾은선 계열을 각각 하나 이상 순서대로 입력합니다. 막대는 항상 기본 축을 사용하고 꺾은선은 오른쪽 축이 있을 때만 보조 축을 사용합니다.
+- 오른쪽 축의 최솟값은 최댓값보다 작아야 하고 모든 꺾은선 값은 경계를 포함한 범위에 있어야 합니다. Core는 수를 받고, SDK `createChart()` 요청의 `data.combo` 경계와 계열의 `values`는 숫자 문자열입니다.
+- SDK `chartCreateComboVersion()`과 Core content의 같은 필드는 별도 optional Native capability의 정확한 값 1을 요구합니다. 기존 단일 유형 profile v1만 있는 엔진에서는 조합을 보내지 않습니다. 데모 차트 종류에서 조합을 고른 뒤 각 계열 종류와 값 축을 지정합니다.
+
 ## 현재 입력 메뉴
 
 데모 `입력 → 차트`와 `입력 → 수식`, 추가 도구의 차트·수식 버튼은 같은 생성 경로를 사용한다. 기존 `도구 → 기존 차트 데이터 편집`·`기존 수식 편집`과 구별한다. 차트 창은 종류·종류별 옵션과 범주·계열·숫자 grid를 제공한다. 분산형·버블은 X·Y를, 버블은 크기도 직접 입력한다. 주가형은 HLC/OHLC 역할 순서를 입력한다. 값을 다른 종류로 자동 추정하지 않는다. 수식 창은 script와 명시 크기, 고급 metadata를 받는다. UI 크기 입력은 mm, baseUnit 입력은 pt를 기존 단위 helper로 변환한다.

@@ -259,3 +259,41 @@ test('actual dialog legacy submission has no chart opt-in and OHLC enforces real
   fire(f.nodes((n) => n.tagName === 'FORM')[0], 'submit');
   assert.equal(outputs.length, 2);
 });
+
+test('combo dialog gates by its own version and submits explicit family and axis assignments', () => {
+  const f = fixture();
+  const outputs: ReturnType<typeof checkedChartCreateOptions>[] = [];
+  const dialog = createInlineObjectInsertDialog(f.root, 'chart', {
+    onInsert: (options) => outputs.push(checkedChartCreateOptions(options)),
+    onDismiss() {},
+    chartCreateProfileVersion: 1,
+  });
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  f.select('차트 종류', 'combo');
+  submit();
+  assert.equal(outputs.length, 0);
+  dialog.setChartProfileVersion(0, 1);
+  submit();
+  assert.equal(outputs.length, 1);
+  assert.deepEqual(outputs[0].combo, {});
+  assert.deepEqual(
+    outputs[0].series.map((s) => 'family' in s && [s.family, s.value_axis]),
+    [
+      ['column', 'primary'],
+      ['line', 'primary'],
+    ],
+  );
+  f.select('값 축', 'right');
+  f.edit('오른쪽 값 축 최소', '-10');
+  f.edit('오른쪽 값 축 최대', '55');
+  submit();
+  assert.deepEqual(outputs[1].combo, { secondary_axis: { minimum: -10, maximum: 55 } });
+  assert.deepEqual(
+    outputs[1].series.map((s) => 'value_axis' in s && s.value_axis),
+    ['primary', 'secondary'],
+  );
+  f.select('계열 1 종류', 'line');
+  submit();
+  assert.equal(outputs.length, 2);
+  dialog.destroy();
+});

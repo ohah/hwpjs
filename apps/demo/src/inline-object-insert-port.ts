@@ -39,7 +39,7 @@ export interface InlineObjectInsertCore {
   getInlineObjectInsertAvailability(
     state: EditorState,
     kind: InlineObjectKind,
-    chart?: undefined,
+    chart?: 'combo',
     target?: InlineObjectCreateTarget,
   ): { enabled: boolean; reason?: string };
 }
@@ -155,6 +155,16 @@ export function createInlineObjectInsertPort(
       }
       return content?.chartCreateProfileVersion === 1 ? 1 : 0;
     },
+    chartCreateComboVersion() {
+      const state = editor.getEditorState();
+      if (
+        !(activeCapture?.state === state && activeCapture.caretCurrent?.() === true) &&
+        !inspect('chart').enabled
+      )
+        return 0;
+      const content = state.content as Record<string, unknown> | undefined;
+      return content?.format === 'hwpx' && content.chartCreateComboVersion === 1 ? 1 : 0;
+    },
     capture(kind: InlineObjectKind): InlineObjectInsertCapture {
       const initial = editor.getEditorState();
       const availability = inspect(kind);
@@ -261,6 +271,16 @@ export function createInlineObjectInsertPort(
     ): Promise<CommandResult> {
       if (busy || !captures.has(capture) || capture.state !== editor.getEditorState())
         throw Error('StaleInlineObjectInsert');
+      if ('combo' in options) {
+        const combination = core.getInlineObjectInsertAvailability?.(
+          capture.state,
+          'chart',
+          'combo',
+          capture.target,
+        );
+        if (!combination?.enabled)
+          throw Error(combination?.reason ?? 'ChartCreateComboUnavailable');
+      }
       const availability = capture.target
         ? core.getInlineObjectInsertAvailability?.(
             capture.state,

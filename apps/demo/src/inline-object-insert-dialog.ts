@@ -68,6 +68,7 @@ export function createInlineObjectInsertDialog(
     onDraftChange?(): void;
     onDismiss(): void;
     chartCreateProfileVersion?: unknown;
+    chartCreateComboVersion?: unknown;
     format?: string;
   },
 ) {
@@ -202,6 +203,7 @@ export function createInlineObjectInsertDialog(
         if (!busy && !unavailable) status.textContent = '';
       });
       chartTypes.setProfileVersion(callbacks.chartCreateProfileVersion);
+      chartTypes.setComboVersion(callbacks.chartCreateComboVersion);
     }
     grid = createInlineObjectInsertDataGrid(
       data,
@@ -353,17 +355,21 @@ export function createInlineObjectInsertDialog(
         options = checkedChartCreateOptions({
           ...size,
           ...data,
-          ...(profile ? { chart: profile } : {}),
+          ...(profile && profile !== 'combo' ? { chart: profile } : {}),
         });
       } catch (error) {
         grid!.focus();
         const message = (error as Error).message;
         throw Error(
-          message === 'InvalidChartStockValues'
-            ? '주가 값은 저가 ≤ 시가·종가 ≤ 고가 순서를 지켜야 합니다.'
-            : message === 'InvalidChartNumber'
-              ? '숫자를 확인하세요. 원형 값과 버블 크기는 0 이상이어야 합니다.'
-              : '범주·계열 이름과 데이터 크기를 확인하세요. 이름은 UTF-8 4,096바이트 이하이며 차트별 배열 크기와 역할이 일치해야 합니다.',
+          message === 'InvalidChartCombination'
+            ? '세로 막대 계열과 꺾은선 계열을 각각 하나 이상 순서대로 입력하세요.'
+            : message === 'InvalidChartCombinationBounds'
+              ? '오른쪽 값 축의 최솟값은 최댓값보다 작아야 하며 모든 꺾은선 값이 범위 안에 있어야 합니다.'
+              : message === 'InvalidChartStockValues'
+                ? '주가 값은 저가 ≤ 시가·종가 ≤ 고가 순서를 지켜야 합니다.'
+                : message === 'InvalidChartNumber'
+                  ? '숫자를 확인하세요. 원형 값과 버블 크기는 0 이상이어야 합니다.'
+                  : '범주·계열 이름과 데이터 크기를 확인하세요. 이름은 UTF-8 4,096바이트 이하이며 차트별 배열 크기와 역할이 일치해야 합니다.',
         );
       }
       if (hwp5Chart) {
@@ -530,8 +536,9 @@ export function createInlineObjectInsertDialog(
       clearPreview();
       updateEnabled();
     },
-    setChartProfileVersion(version: unknown) {
+    setChartProfileVersion(version: unknown, comboVersion?: unknown) {
       chartTypes?.setProfileVersion(version);
+      chartTypes?.setComboVersion(comboVersion);
     },
     destroy() {
       clearPreview();
