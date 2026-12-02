@@ -16,6 +16,7 @@ import {
 import { inlineHwp5ChartIndex, previewHwp5ChartLayers } from './hwp5-chart-layers.mjs';
 import {
   filledRectangleSelectionFrame,
+  outlinedRectangleSelectionFrame,
   objectSelectionRectangle,
   paintObjectSelection,
   sameObjectSelection,
@@ -585,9 +586,9 @@ export function createRenderer(
         strokeFrames.push(frame);
       }
     };
-    const paintDrawingOutline = (ctx, source, origin, scrollTop) => {
+    const paintDrawingOutline = (ctx, source, origin, scrollTop, selectionFrame = origin) => {
       const painted = paintSourceDrawingOutline(ctx, source, origin, scrollTop);
-      if (painted) paintedDrawingFrames.push({ source, rectangle: origin });
+      if (painted) paintedDrawingFrames.push({ source, rectangle: selectionFrame });
       return painted;
     };
     if (closed) return;
@@ -760,8 +761,15 @@ export function createRenderer(
           item.drawing.source,
           item.origin,
           viewport.scrollTop,
+          display.format === 'hwpx' && item.drawing.anchorNode === item.drawing.drawingNode
+            ? item.rectangle
+            : item.origin,
         );
         if (!outlined) recordFilledRectangle(item, filled);
+        else {
+          const frame = outlinedRectangleSelectionFrame(item, outlined, display.format);
+          if (frame) filledRectangles.push(frame);
+        }
         if (group && (filled || outlined)) paintedGroupRectangles.push({ ...item, filled });
       }
     };

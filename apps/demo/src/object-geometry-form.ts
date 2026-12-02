@@ -127,7 +127,9 @@ export function createObjectGeometryForm(
       size = editable.size;
       position = editable.position;
       hwp5Chart = format === 'hwp5' && selector.kind === 'chart';
-      inlinePlacement = hwp5Chart ? editable.inlinePlacement === true : position;
+      inlinePlacement = hwp5Chart
+        ? editable.inlinePlacement === true
+        : position && editable.inlinePlacement !== false;
       const draft = objectGeometryDraft(original);
       for (const field of Object.keys(inputs) as ObjectGeometryField[])
         inputs[field].value = draft[field];

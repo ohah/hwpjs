@@ -1,7 +1,9 @@
-import { createDrawingObservationQuery } from '../../../web/preview/drawing-observation.mjs';
+import { createDrawingPropertiesObservationQuery } from '../../../web/preview/drawing-observation.mjs';
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
 import type { CanvasObjectActivation, CanvasObjectPropertiesRequest } from '@hwpjs/vanilla';
 import type { HeadlessEditor } from '@hwpjs/core';
+
+import type { DrawingPropertiesTarget } from './drawing-properties-port.ts';
 
 type Host = {
   registerObjectPropertiesRequest?(
@@ -16,7 +18,7 @@ export function connectObjectActivation(
     picture: { open(): void };
     hwp5Chart?: { open(target: { section: number; controlNode: number }): void };
     chart: { open(target: { section: number; wrapper: number }): void };
-    drawing: { open(target: { section: number; drawingNode: number }): void };
+    drawing: { open(target: DrawingPropertiesTarget): void };
   },
 ) {
   const dispatch = (event: CanvasObjectActivation | CanvasObjectPropertiesRequest) => {
@@ -32,14 +34,16 @@ export function connectObjectActivation(
     )
       return;
     const content = state.content as any;
+    let rectangleToken: DrawingPropertiesTarget['token'];
     if (target.kind === 'hwp5-chart') {
       if (!currentHwp5ChartTarget(content, target)) return;
     } else if (target.kind === 'drawing') {
-      const observed = createDrawingObservationQuery(content).get(
+      const observed = createDrawingPropertiesObservationQuery(content).get(
         target.section,
         target.drawingNode,
       );
       if (!observed?.activationSafe) return;
+      if (observed.geometryOnly === true) rectangleToken = token;
     } else {
       const [rows, field] =
         target.kind === 'chart'
@@ -60,7 +64,11 @@ export function connectObjectActivation(
       tools.chart.open({ section: target.section, wrapper: target.wrapper });
     else if (target.kind === 'picture') tools.picture.open();
     else if (target.kind === 'drawing')
-      tools.drawing.open({ section: target.section, drawingNode: target.drawingNode });
+      tools.drawing.open({
+        section: target.section,
+        drawingNode: target.drawingNode,
+        ...(rectangleToken ? { token: rectangleToken } : {}),
+      });
   };
   const stop = host?.registerObjectActivation?.((event) => {
     if (event.type === 'double-click') dispatch(event);

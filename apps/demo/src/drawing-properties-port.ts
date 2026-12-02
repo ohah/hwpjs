@@ -1,4 +1,4 @@
-import { createDrawingObservationQuery } from '../../../web/preview/drawing-observation.mjs';
+import { createDrawingPropertiesObservationQuery } from '../../../web/preview/drawing-observation.mjs';
 import type { HeadlessEditor } from '@hwpjs/core';
 import { pictureMillimeters } from './object-properties-input.ts';
 
@@ -21,6 +21,7 @@ export interface DrawingPropertiesCapture {
   readonly fields: readonly Readonly<{ label: string; value: string }>[];
   readonly text: string | null;
   readonly textTruncated: boolean;
+  readonly geometryOnly?: true;
 }
 export interface DrawingPropertiesPort {
   capture(target: DrawingPropertiesTarget): {
@@ -60,7 +61,7 @@ function tokenFor(state: State): DrawingPropertiesToken | null {
 const sameToken = (a: DrawingPropertiesToken, b: DrawingPropertiesToken) =>
   keys.every((key) => a[key] === b[key]);
 
-/** Exact current Native content.drawings owner only; no renderer rectangles or raw runtime queries. */
+/** Current Native drawing or bare HWPX rectangle ownership; no raw runtime queries. */
 export function createDrawingPropertiesPort(
   editor: DrawingPropertiesEditor,
 ): DrawingPropertiesPort {
@@ -116,8 +117,9 @@ export function createDrawingPropertiesPort(
         !Array.isArray(content.drawings)
       )
         return refuse('현재 문서에서 이 개체의 정보를 불러올 수 없습니다.');
-      const observed = createDrawingObservationQuery(content).get(section, drawingNode);
-      if (!observed) return refuse('선택한 개체를 확인할 수 없습니다. 다시 선택해 주세요.');
+      const observed = createDrawingPropertiesObservationQuery(content).get(section, drawingNode);
+      if (!observed || (observed.geometryOnly === true && !expected))
+        return refuse('선택한 개체를 확인할 수 없습니다. 다시 선택해 주세요.');
       const fields: { label: string; value: string }[] = [];
       const geometry = object(observed.geometry);
       // Native absolute size bases are width=4 and height=2. Other bases cannot
@@ -138,9 +140,9 @@ export function createDrawingPropertiesPort(
       // Alignment/wrap code-to-label mappings are not owned by this UI. Do not
       // surface unproven enum translations or diagnostic numbers to the user.
       const textObservation = observed.readText();
-      if (textObservation.state !== 'available')
+      if (observed.geometryOnly !== true && textObservation.state !== 'available')
         return refuse('이 개체의 내용을 불러올 수 없습니다.');
-      const paragraphs = textObservation.paragraphs;
+      const paragraphs = textObservation.state === 'available' ? textObservation.paragraphs : [];
       let text: string | null = null,
         textTruncated = false;
       if (paragraphs.length) {
@@ -166,6 +168,7 @@ export function createDrawingPropertiesPort(
         fields: Object.freeze(fields.map((field) => Object.freeze(field))),
         text,
         textTruncated,
+        ...(observed.geometryOnly === true ? { geometryOnly: true as const } : {}),
       });
       issued.set(capture, { state, version, token });
       if (!current(capture)) return refuse('문서가 바뀌었습니다. 개체를 다시 선택해 주세요.');

@@ -130,7 +130,7 @@ fn normalizedSubjectId(raw: []const u8) ?[]const u8 {
     return std.mem.trimStart(u8, std.mem.trim(u8, raw, " \t\r\n"), "+0");
 }
 
-fn validateConnectorSubjects(a: std.mem.Allocator, tree: *const Tree, node: usize, id: []const u8) !void {
+pub fn validateConnectorSubjects(a: std.mem.Allocator, tree: *const Tree, node: usize, id: []const u8) !void {
     const instance = if (try tree.attributeValue(a, node, "", "instid")) |raw| try raw.toUtf8(a, 4096) else null;
     defer if (instance) |value| a.free(value);
     const selected = normalizedSubjectId(id);
@@ -244,6 +244,10 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
         },
         .ellipse => try ellipseFull(a, tree, node),
     }
+}
+
+pub fn validateRectanglePayload(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
+    try validatePayload(a, tree, node, .rect, 0);
 }
 
 fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {

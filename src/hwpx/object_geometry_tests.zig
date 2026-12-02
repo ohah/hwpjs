@@ -267,3 +267,39 @@ test "object geometry HX scalar chart refuses partial transform, fallback skew a
         );
     }
 }
+
+test "object geometry HX bare rectangle reuses scoped resize and move through managed history" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shaperect.hwpx", a, .limited(8_000_000));
+    defer a.free(bytes);
+    var s = try editor.open(a, bytes, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    const selector: t.Selector = .{ .kind = .drawing, .section = 0, .node = 31 };
+    const binding: t.Binding = .{ .session = "native-test", .serial = "0" };
+    var before = try owners.observe(a, &s, selector, h.revision(), binding);
+    defer before.deinit(a);
+    try std.testing.expect(before.editable.size and before.editable.position and before.editable.inlinePlacement == false);
+    const inline_change = request(before, .{ .treatAsCharacter = true });
+    try std.testing.expectError(error.ObjectGeometryReadOnly, owners.validate(a, &s, inline_change));
+    const r = request(before, .{ .width = 12000, .height = 8400, .horizontalOffset = 12054, .verticalOffset = 11968 });
+    try std.testing.expect(try h.apply(&s, .{ .kind = .object_geometry, .object_geometry = &r, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }));
+    try std.testing.expectEqual(@as(u32, 1), h.revision());
+    const edited = try s.save();
+    defer a.free(edited);
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    var after = try owners.observe(a, &reopened, selector, 0, binding);
+    defer after.deinit(a);
+    try std.testing.expectEqualDeep(try t.after(before.frame, r.patch), after.frame);
+    try std.testing.expect(after.editable.size and after.editable.position and after.editable.inlinePlacement == false);
+    try std.testing.expect(try h.undo(&s));
+    const undo = try s.save();
+    defer a.free(undo);
+    try std.testing.expectEqualSlices(u8, bytes, undo);
+    try std.testing.expect(try h.redo(&s));
+    const redo = try s.save();
+    defer a.free(redo);
+    try std.testing.expectEqualSlices(u8, edited, redo);
+}

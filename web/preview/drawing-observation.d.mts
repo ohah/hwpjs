@@ -22,3 +22,11 @@ export function createDrawingObservationQuery(content: unknown): Readonly<{
 
 /** Selection-path lookup includes canonical standalone HWPX rectangles, lines and full ellipses. */
 export const createDrawingSelectionObservationQuery: typeof createDrawingObservationQuery;
+
+/** Properties lookup admits validated bare HWPX rectangles for geometry alone. */
+export function createDrawingPropertiesObservationQuery(content: unknown): Readonly<{
+  get(
+    section: unknown,
+    drawingNode: unknown,
+  ): (DrawingObservation & { readonly geometryOnly?: true }) | null;
+}>;

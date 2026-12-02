@@ -240,3 +240,29 @@ test('HWP5 chart writer combines placement with size and enforces fresh field au
   h.source.editable.inlinePlacement = 'true';
   assert.throws(() => h.api.objectGeometry(h.source.selector), /InvalidObjectGeometryObservation/);
 });
+
+test('explicit placement opt-out blocks inline toggles but preserves size and offsets', () => {
+  const h = harness();
+  h.source = { ...h.source, selector: { kind: 'drawing', section: 0, node: 31 } };
+  const legacy = h.api.objectGeometry(h.source.selector);
+  const toggle = objectGeometryMessage(legacy, { treatAsCharacter: false }).request;
+  h.source.editable.inlinePlacement = false;
+  const before = h.api.objectGeometry(h.source.selector);
+  assert.throws(
+    () => objectGeometryMessage(before, { treatAsCharacter: false }),
+    /ObjectGeometryWriteUnavailable/,
+  );
+  assert.equal(h.api.setObjectGeometry(toggle).error, 'ObjectGeometryReadOnly');
+  assert.equal(h.writes.length, 0);
+  const patch = { width: 40000, verticalOffset: -5 };
+  assert.equal(
+    h.api.setObjectGeometry(objectGeometryMessage(before, patch).request).application,
+    'applied',
+  );
+  delete h.source.editable.inlinePlacement;
+  assert.equal(h.api.setObjectGeometry(toggle).application, 'applied');
+  assert.deepEqual(
+    h.writes.map((write) => write.patch),
+    [patch, { treatAsCharacter: false }],
+  );
+});

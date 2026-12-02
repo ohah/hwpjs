@@ -91,3 +91,20 @@ export function filledRectangleSelectionFrame(item, filled, format) {
     return null;
   return { source, rectangle: item.rectangle, drawing: item.drawing };
 }
+
+/** Outlined direct HWPX rectangles can enter selection only after the outline paints. */
+export function outlinedRectangleSelectionFrame(item, outlined, format) {
+  const drawing = item?.drawing;
+  const source = drawing?.source;
+  if (
+    outlined !== true ||
+    format !== 'hwpx' ||
+    !drawing ||
+    drawing.anchorNode !== drawing.drawingNode ||
+    source?.group_context !== null ||
+    source.flow?.text_wrap !== 3 ||
+    !rectangle(item.rectangle)
+  )
+    return null;
+  return { drawing, source, rectangle: item.rectangle };
+}

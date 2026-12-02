@@ -140,7 +140,9 @@ export function objectGeometryPatchRefusal(before, patch) {
       !before.editable.position &&
       !(explicitlyFloating && before.frame.treatAsCharacter)) ||
     (changesPlacement &&
-      !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position))
+      !(hwp5Chart
+        ? before.editable.inlinePlacement === true
+        : before.editable.position && before.editable.inlinePlacement !== false))
   )
     return 'ObjectGeometryWriteUnavailable';
   return null;

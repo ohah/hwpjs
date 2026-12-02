@@ -188,6 +188,9 @@ pub fn rebindSaved(a: std.mem.Allocator, current: *const editor.Session, request
     var observed = try owners.observe(a, current, selector, request.historyRevision, request.binding);
     defer observed.deinit(a);
     if (!std.meta.eql(observed.frame, request.expected) or observed.owner.paragraph != request.owner.paragraph or observed.owner.anchorUnit != request.owner.anchorUnit) return error.StaleObjectGeometryOwner;
+    if (request.patch.treatAsCharacter) |value| {
+        if (observed.editable.inlinePlacement == false and value != observed.frame.treatAsCharacter) return error.ObjectGeometryReadOnly;
+    }
     if ((request.patch.width != null or request.patch.height != null) and !observed.editable.size) return error.ObjectGeometryReadOnly;
     if ((request.patch.horizontalOffset != null or request.patch.verticalOffset != null or request.patch.treatAsCharacter != null) and !observed.editable.position) return error.ObjectGeometryReadOnly;
     return selector;

@@ -440,3 +440,46 @@ test('a large source-ordered collection is scanned by actual entries and keeps t
   assert(c.textTruncated);
   assert(textReads <= 12000, `text reads bounded by two passes over actual entries: ${textReads}`);
 });
+
+test('a current painted-target token admits a bare HWPX rectangle for geometry alone', () => {
+  const f = fixture();
+  const row = {
+    ...address,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    anchorNode: address.drawingNode,
+    source: {
+      geometry: f.source.geometry,
+      stroke: { style: 3 },
+      flow: { text_wrap: 3 },
+      group_context: null,
+      transform_identity: true,
+      rendering: { angle: 0 },
+    },
+  };
+  const content = {
+    ...f.state.content,
+    drawings: [],
+    rectangles: [row],
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }],
+  };
+  f.state = { ...f.state, content };
+  const token = f.state.token;
+  assert.equal(f.port.capture(address).capture, null);
+  assert.equal(f.port.capture({ ...address, token: { ...token, generation: 999 } }).capture, null);
+  const result = f.port.capture({ ...address, token });
+  assert.equal(result.reason, null);
+  assert.equal(result.capture.geometryOnly, true);
+  assert.equal(result.capture.text, null);
+  for (const changes of [
+    { rectangles: [row, row] },
+    { rectangles: [{ ...row, anchorNode: 11 }] },
+    { drawingTextBindingErrors: [{ section: 0 }] },
+    { drawingTextSnapshotErrors: [{ ...address }] },
+    { paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc', tableCell: {} }] },
+  ]) {
+    f.state = { ...f.state, content: { ...content, ...changes } };
+    assert.equal(f.port.capture({ ...address, token }).capture, null);
+    assert.equal(f.port.current(result.capture), false);
+  }
+});

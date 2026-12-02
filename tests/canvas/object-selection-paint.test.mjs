@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   filledRectangleSelectionFrame,
+  outlinedRectangleSelectionFrame,
   objectSelectionRectangle,
   paintObjectSelection,
 } from '../../web/preview/object-selection-paint.mjs';
@@ -487,4 +488,36 @@ test('HWP5 painted line selects the owning component, not its physical endpoint 
     { ...content, lines: [{ ...line, groupContext: { parentContainer: 12 } }] },
   ])
     assert.equal(objectActivationTarget({ ...scene, content: altered }, 50, 50), null);
+});
+
+test('only a completed outline exposes a direct HWPX rectangle border', () => {
+  const outlined = {
+    ...source,
+    stroke: { style: 3 },
+    flow: { text_wrap: 3 },
+  };
+  const row = {
+    section: 0,
+    drawingNode: 4,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    anchorNode: 4,
+    source: outlined,
+  };
+  const item = { drawing: row, rectangle: rect };
+  const content = {
+    format: 'hwpx',
+    drawings: [],
+    rectangles: [row],
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }],
+  };
+  const frame = outlinedRectangleSelectionFrame(item, true, 'hwpx');
+  assert.ok(frame);
+  assert.equal(outlinedRectangleSelectionFrame(item, false, 'hwpx'), null);
+  assert.equal(outlinedRectangleSelectionFrame(item, true, 'hwp5'), null);
+  const scene = { content, layout: {}, filledRectangles: [frame] };
+  assert.deepEqual(objectActivationTarget(scene, 11, 22), drawing);
+  assert.equal(objectActivationTarget(scene, 50, 40), null);
+  assert.equal(objectActivationTarget({ ...scene, filledRectangles: [] }, 11, 22), null);
+  assert.equal(objectSelectionRectangle(drawing, content, [], [frame]), rect);
 });

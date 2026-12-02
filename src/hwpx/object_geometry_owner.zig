@@ -96,6 +96,39 @@ fn scalarChartFallback(a: std.mem.Allocator, tree: *const Tree, chart: usize, ol
     return true;
 }
 
+fn standalonePlainRectangle(a: std.mem.Allocator, tree: *const Tree, node: usize) !bool {
+    const xml = @import("document_xml.zig");
+    if (@import("run_anchor.zig").kind(tree, node) != .rectangle) return error.InvalidObjectGeometryTarget;
+    const run = tree.elements[node].parent.?;
+    const paragraph = tree.elements[run].parent.?;
+    const section = tree.elements[paragraph].parent orelse return error.InvalidObjectGeometryTarget;
+    if (!tree.elements[section].is(xml.section_uri, "sec") or tree.elements[section].parent != null or
+        ((try fields.optionalUnsigned(a, tree, node, "groupLevel", 4096)) orelse 0) != 0)
+        return error.InvalidObjectGeometryTarget;
+    const id = try attribute(a, tree, node, "id");
+    defer a.free(id);
+    const support = @import("drawing_delete.zig");
+    support.validateRectanglePayload(a, tree, node) catch |err| switch (err) {
+        error.UnsupportedDrawingDeleteOwner => return error.InvalidObjectGeometryTarget,
+        else => return err,
+    };
+    for (tree.elements, 0..) |element, candidate| {
+        if (candidate == node or !element.is(xml.paragraph_uri, "rect")) continue;
+        const raw = try tree.attributeValue(a, candidate, "", "id") orelse continue;
+        const value = try raw.toUtf8(a, 4096);
+        defer a.free(value);
+        if (std.mem.eql(u8, id, value)) return error.AmbiguousObjectGeometryOwner;
+    }
+    support.validateConnectorSubjects(a, tree, node, id) catch |err| switch (err) {
+        error.ReferencedDrawingDeleteOwner => return error.ObjectGeometryReadOnly,
+        else => return err,
+    };
+    for ([_]usize{ run, paragraph, section }) |ancestor| {
+        if ((try protection(a, tree, ancestor)).locked) return false;
+    }
+    return true;
+}
+
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t.Selector, revision: u64, binding: t.Binding) !t.Observation {
     if (selector.section >= session.sections.len) return error.InvalidSectionIndex;
     const tree = &session.sections[selector.section].tree;
@@ -109,6 +142,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
     var safe = true;
     var size_protected = false;
     var locked = false;
+    var plain_rectangle = false;
     if (selector.kind == .chart) {
         // Validate actual OPF/archive association as well as XML wrapper shape.
         var document = try @import("package.zig").inspectDocument(a, session.source, .{});
@@ -157,8 +191,21 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
         var transform = try @import("picture_transform_values.zig").readRectangle(a, tree, selector.node, 1024);
         defer transform.deinit(a);
         safe = source.group_context == null and try supportedTransform(&transform);
-        // This path is for a real text container, including an empty textbox.
-        _ = try @import("drawing_text_values.zig").read(a, tree, selector.node) orelse return error.MissingDrawingText;
+        plain_rectangle = (try @import("drawing_text_values.zig").read(a, tree, selector.node)) == null;
+        if (plain_rectangle) {
+            if (host.anchor_node != selector.node or current.treatAsCharacter) return error.InvalidObjectGeometryTarget;
+            if (source.rendering_corners) |points| {
+                const left = points[0][0];
+                const top = points[0][1];
+                const right = points[2][0];
+                const bottom = points[2][1];
+                safe = safe and right > left and bottom > top and
+                    std.meta.eql(points[1], [2]f64{ right, top }) and
+                    std.meta.eql(points[3], [2]f64{ left, bottom });
+            } else safe = false;
+            const ancestors_writable = try standalonePlainRectangle(a, tree, selector.node);
+            locked = locked or !ancestors_writable;
+        }
     }
     // Native protection policy remains authoritative, independently of UI state.
     const exterior = @import("field_source_outside_positions.zig").prepareAction(session, selector.section, paragraph, @intCast(unit), @intCast(try std.math.add(usize, unit, 1)), .splice) catch |err| switch (err) {
@@ -172,7 +219,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
     const serial_binding = try a.dupe(u8, binding.serial);
-    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected, .position = editable }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
+    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected, .position = editable, .inlinePlacement = if (plain_rectangle) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
 }
 /// Known non-grouped, non-rotated transforms use the existing affine resize math.
 /// Unknown rotation/group is never treated as identity or granted write authority.
@@ -185,6 +232,9 @@ pub fn validate(a: std.mem.Allocator, session: *const editor.Session, request: t
     var current = try observe(a, session, request.selector, request.historyRevision, request.binding);
     defer current.deinit(a);
     if (!std.meta.eql(current.frame, request.expected) or current.owner.ownerNode != request.owner.ownerNode or current.owner.componentNode != request.owner.componentNode or current.owner.paragraph != request.owner.paragraph or current.owner.anchorUnit != request.owner.anchorUnit or !std.mem.eql(u8, &current.owner.sourceSha256, &request.owner.sourceSha256) or !std.mem.eql(u8, current.owner.link, request.owner.link)) return error.StaleObjectGeometryOwner;
+    if (request.patch.treatAsCharacter) |value| {
+        if (current.editable.inlinePlacement == false and value != current.frame.treatAsCharacter) return error.ObjectGeometryReadOnly;
+    }
     if ((request.patch.width != null or request.patch.height != null) and !current.editable.size) return error.ObjectGeometryReadOnly;
     if ((request.patch.horizontalOffset != null or request.patch.verticalOffset != null or request.patch.treatAsCharacter != null) and !current.editable.position) return error.ObjectGeometryReadOnly;
 }

@@ -26,8 +26,9 @@ export function createDrawingPropertiesView(
     onDismiss,
   });
   const scope = doc.createElement('p');
-  scope.textContent =
-    '아래 내용은 현재 문서에서 조회한 정보입니다. 크기와 위치, 바깥 여백, 본문 배치는 편집 가능한 경우 하나씩 적용할 수 있습니다.';
+  scope.textContent = capture.geometryOnly
+    ? '현재 사각형의 크기와 위치를 확인하거나 변경할 수 있습니다.'
+    : '아래 내용은 현재 문서에서 조회한 정보입니다. 크기와 위치, 바깥 여백, 본문 배치는 편집 가능한 경우 하나씩 적용할 수 있습니다.';
   const values = doc.createElement('dl');
   for (const field of capture.fields) {
     const term = doc.createElement('dt'),
@@ -52,8 +53,10 @@ export function createDrawingPropertiesView(
   text.style.whiteSpace = 'pre-wrap';
   text.style.overflowWrap = 'anywhere';
   text.textContent = capture.text === '' ? '내용이 없습니다.' : (capture.text ?? '');
-  layer.body.append(textLabel);
-  if (capture.text !== null) layer.body.append(text);
+  if (!capture.geometryOnly) {
+    layer.body.append(textLabel);
+    if (capture.text !== null) layer.body.append(text);
+  }
   const dismiss = doc.createElement('button');
   dismiss.type = 'button';
   dismiss.textContent = '닫기';
@@ -81,33 +84,37 @@ export function createDrawingPropertiesView(
     onDismiss,
     editGate,
   );
-  const margins = createObjectOuterMarginsForm(
-    layer.body,
-    layer.footer,
-    marginsEditor,
-    capture.format === 'hwp5'
-      ? { kind: 'textbox', section: capture.target.section, node: capture.target.drawingNode }
-      : capture.format === 'hwpx'
-        ? { kind: 'drawing', section: capture.target.section, node: capture.target.drawingNode }
-        : undefined,
-    drawingCurrent,
-    editGate,
-    onDismiss,
-  );
-  const bodyFlow = createObjectBodyFlowForm(
-    layer.body,
-    layer.footer,
-    bodyFlowEditor,
-    {
-      kind: 'drawing',
-      section: capture.target.section,
-      node: capture.target.drawingNode,
-    },
-    drawingCurrent,
-    editGate,
-    onDismiss,
-    capture.format,
-  );
+  const margins = capture.geometryOnly
+    ? undefined
+    : createObjectOuterMarginsForm(
+        layer.body,
+        layer.footer,
+        marginsEditor,
+        capture.format === 'hwp5'
+          ? { kind: 'textbox', section: capture.target.section, node: capture.target.drawingNode }
+          : capture.format === 'hwpx'
+            ? { kind: 'drawing', section: capture.target.section, node: capture.target.drawingNode }
+            : undefined,
+        drawingCurrent,
+        editGate,
+        onDismiss,
+      );
+  const bodyFlow = capture.geometryOnly
+    ? undefined
+    : createObjectBodyFlowForm(
+        layer.body,
+        layer.footer,
+        bodyFlowEditor,
+        {
+          kind: 'drawing',
+          section: capture.target.section,
+          node: capture.target.drawingNode,
+        },
+        drawingCurrent,
+        editGate,
+        onDismiss,
+        capture.format,
+      );
   let disposed = false;
   return {
     show() {
@@ -119,8 +126,8 @@ export function createDrawingPropertiesView(
       dismiss.removeEventListener('click', onDismiss);
       unsubscribeGate();
       geometry.dispose();
-      margins.dispose();
-      bodyFlow.dispose();
+      margins?.dispose();
+      bodyFlow?.dispose();
       layer.destroy();
     },
   };

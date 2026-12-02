@@ -1,3 +1,4 @@
+import { strokeDashPattern } from './stroke-dash-pattern.mjs';
 import { directGroupOwner } from './group-selection.mjs';
 import { createDirectStrokeDrawingQuery } from './drawing-stroke-selection.mjs';
 import { createProjectionPairIndex, isProjectionDataOnly } from './projection-pair-index.mjs';
@@ -350,30 +351,12 @@ export function createDrawingObservationQuery(content) {
   };
 }
 
-/** Selection only. Fill-only body rectangles have a separate Native inventory. */
-export function createDrawingSelectionObservationQuery(content) {
-  const drawings = createDrawingObservationQuery(content);
-  if (
-    !['hwp5', 'hwpx'].includes(content?.format) ||
-    content.limited === true ||
-    content.window ||
-    (content.format === 'hwpx' && !Array.isArray(content.drawings))
-  )
-    return drawings;
-  const drawingOwners = pair(content.drawings ?? [], 'section', 'drawingNode');
+function createBareHwpxRectangleQuery(content) {
   const rectangleOwners = pair(content.rectangles, 'section', 'drawingNode');
   const paragraphs = pair(content.paragraphs ?? [], 'section', 'paragraph');
-  const strokes = createDirectStrokeDrawingQuery(content);
   return {
     get(section, drawingNode) {
-      if (drawingOwners.find(section, drawingNode).count !== 0)
-        return drawings.get(section, drawingNode);
-      const group = directGroupOwner(content, section, drawingNode);
-      if (group)
-        return { row: group, activationSafe: true, geometry: null, readText: () => noText };
-      if (content.format === 'hwp5') return strokes.get(section, drawingNode);
       const rectangle = rectangleOwners.find(section, drawingNode);
-      if (rectangle.count === 0) return strokes.get(section, drawingNode);
       const row = rectangle.count === 1 ? rectangle.first : null;
       const source = row?.source;
       if (
@@ -388,7 +371,8 @@ export function createDrawingSelectionObservationQuery(content) {
         row.error ||
         row.sourceError ||
         row.error_name ||
-        source?.stroke?.style !== 0 ||
+        !source ||
+        (source.stroke?.style !== 0 && !strokeDashPattern(source.stroke?.style)) ||
         source.flow?.text_wrap !== 3 ||
         source.group_context !== null ||
         source.rendering?.angle !== 0 ||
@@ -396,7 +380,14 @@ export function createDrawingSelectionObservationQuery(content) {
       )
         return null;
       const host = unique(paragraphs, section, row.hostParagraph);
-      if (host?.clipped === true || host?.text?.[row.anchorUnit] !== '\ufffc') return null;
+      if (
+        host?.clipped === true ||
+        host?.tableCell ||
+        host?.drawingText ||
+        host?.drawingCaption ||
+        host?.text?.[row.anchorUnit] !== '\ufffc'
+      )
+        return null;
       // Rectangle inventory carries the anchor in the canonical row. Its
       // rendering source intentionally has no textbox owner aliases.
       return Object.freeze({
@@ -405,6 +396,69 @@ export function createDrawingSelectionObservationQuery(content) {
         activationSafe: true,
         readText: () => noText,
       });
+    },
+  };
+}
+
+/** Shared Properties membership, without granting geometry mutation authority. */
+export function createDrawingPropertiesObservationQuery(content) {
+  const drawings = createDrawingObservationQuery(content);
+  if (
+    content?.format !== 'hwpx' ||
+    content.limited === true ||
+    content.window ||
+    !Array.isArray(content.drawings)
+  )
+    return drawings;
+  const drawingOwners = pair(content.drawings, 'section', 'drawingNode');
+  const bareRectangles = createBareHwpxRectangleQuery(content);
+  return {
+    get(section, node) {
+      if (drawingOwners.find(section, node).count !== 0) return drawings.get(section, node);
+      const affected = (rows) =>
+        rows?.some((row) => row.section === section && (row.drawingNode ?? node) === node);
+      if (
+        affected(content.drawingTextBindingErrors) ||
+        affected(content.drawingTextSnapshotErrors) ||
+        affected(content.rectangleSourceErrors) ||
+        content.paragraphs?.some(
+          (row) =>
+            row.section === section &&
+            (row.drawingText?.drawingNode === node || row.drawingCaption?.drawingNode === node),
+        )
+      )
+        return null;
+      const rectangle = bareRectangles.get(section, node);
+      return rectangle ? { ...rectangle, geometryOnly: true } : null;
+    },
+  };
+}
+
+/** Selection only. Fill-only body rectangles have a separate Native inventory. */
+export function createDrawingSelectionObservationQuery(content) {
+  const drawings = createDrawingObservationQuery(content);
+  if (
+    !['hwp5', 'hwpx'].includes(content?.format) ||
+    content.limited === true ||
+    content.window ||
+    (content.format === 'hwpx' && !Array.isArray(content.drawings))
+  )
+    return drawings;
+  const drawingOwners = pair(content.drawings ?? [], 'section', 'drawingNode');
+  const rectangleOwners = pair(content.rectangles, 'section', 'drawingNode');
+  const bareRectangles = createBareHwpxRectangleQuery(content);
+  const strokes = createDirectStrokeDrawingQuery(content);
+  return {
+    get(section, drawingNode) {
+      if (drawingOwners.find(section, drawingNode).count !== 0)
+        return drawings.get(section, drawingNode);
+      const group = directGroupOwner(content, section, drawingNode);
+      if (group)
+        return { row: group, activationSafe: true, geometry: null, readText: () => noText };
+      if (content.format === 'hwp5') return strokes.get(section, drawingNode);
+      if (rectangleOwners.find(section, drawingNode).count !== 0)
+        return bareRectangles.get(section, drawingNode);
+      return strokes.get(section, drawingNode);
     },
   };
 }

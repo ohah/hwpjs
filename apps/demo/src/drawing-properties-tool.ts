@@ -4,6 +4,7 @@ import type { ObjectGeometryEditor } from './object-geometry-form.ts';
 import {
   createDrawingPropertiesPort,
   type DrawingPropertiesEditor,
+  type DrawingPropertiesTarget,
 } from './drawing-properties-port.ts';
 import { createDrawingPropertiesController } from './drawing-properties-controller.ts';
 import { createDrawingPropertiesView } from './drawing-properties-view.ts';
@@ -19,7 +20,7 @@ export interface DrawingPropertiesToolOptions {
 }
 
 export interface DrawingPropertiesTool {
-  open(target: { section: number; drawingNode: number }): void;
+  open(target: DrawingPropertiesTarget): void;
   dispose(): void;
 }
 

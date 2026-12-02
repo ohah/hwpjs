@@ -4077,7 +4077,7 @@ function objectGeometryPatchRefusal(before, patch) {
 	const changesOffset = Object.hasOwn(patch, "horizontalOffset") || Object.hasOwn(patch, "verticalOffset");
 	const explicitlyFloating = hwp5Chart && changesPlacement && patch.treatAsCharacter === false;
 	if (hwp5Chart && changesPlacement && changesOffset && !explicitlyFloating) return "ObjectGeometryPlacementMustBeStandalone";
-	if ((Object.hasOwn(patch, "width") || Object.hasOwn(patch, "height")) && !before.editable.size || changesOffset && !before.editable.position && !(explicitlyFloating && before.frame.treatAsCharacter) || changesPlacement && !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position)) return "ObjectGeometryWriteUnavailable";
+	if ((Object.hasOwn(patch, "width") || Object.hasOwn(patch, "height")) && !before.editable.size || changesOffset && !before.editable.position && !(explicitlyFloating && before.frame.treatAsCharacter) || changesPlacement && !(hwp5Chart ? before.editable.inlinePlacement === true : before.editable.position && before.editable.inlinePlacement !== false)) return "ObjectGeometryWriteUnavailable";
 	return null;
 }
 var fields$9, uint$76, signed$2;
