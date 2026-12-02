@@ -1,9 +1,24 @@
-import type { HeadlessEditor } from '@hwpjs/core';
+import type { CellInsetsPatch, CellInsetsValue, HeadlessEditor } from '@hwpjs/core';
 import {
   createCreatedCellPropertiesPort,
   type CreatedCellPropertiesHost,
 } from './created-cell-properties-port.ts';
 import { createCreatedCellPropertiesView } from './created-cell-properties-view.ts';
+type PropertiesPort = ReturnType<typeof createCreatedCellPropertiesPort>;
+type PropertiesCapture = ReturnType<PropertiesPort['capture']>;
+export type CreatedCellInsetsObservation = Readonly<{
+  observation: CellInsetsValue;
+  expected: Readonly<{ useCell: boolean; cell: readonly [number, number, number, number] }>;
+  writable: boolean;
+}>;
+type InsetsPort = {
+  readInsets?(capture: PropertiesCapture): Promise<CreatedCellInsetsObservation | null>;
+  applyInsets?(
+    capture: PropertiesCapture,
+    inset: CreatedCellInsetsObservation,
+    patch: CellInsetsPatch,
+  ): ReturnType<PropertiesPort['apply']>;
+};
 /** Generated owners never enter the original-cell controller's three-node comparison. */
 export function createCreatedCellPropertiesTool(options: {
   root: HTMLElement;
@@ -12,7 +27,10 @@ export function createCreatedCellPropertiesTool(options: {
   onStatus(value: string): void;
   onClose(): void;
 }) {
-  const port = createCreatedCellPropertiesPort(options.editor, options.getHost);
+  const port: PropertiesPort & InsetsPort = createCreatedCellPropertiesPort(
+    options.editor,
+    options.getHost,
+  );
   let view: ReturnType<typeof createCreatedCellPropertiesView> | undefined,
     selected: ReturnType<typeof port.capture> | undefined;
   let pending = false,
@@ -56,60 +74,99 @@ export function createCreatedCellPropertiesTool(options: {
       const available =
         (captured.state.capabilities as any)?.createdCellPropertiesAvailable === true &&
         (captured.state.content as any)?.createdCellPropertiesAvailable === true;
-      view = createCreatedCellPropertiesView(
-        options.root,
-        captured.expected,
-        {
-          dismiss() {
-            close();
-            options.onClose();
+      const mount = (inset?: CreatedCellInsetsObservation) => {
+        if (
+          disposed ||
+          selected !== captured ||
+          ticket !== epoch ||
+          !port.isCurrent(captured) ||
+          options.root.querySelector('dialog:modal')
+        )
+          return;
+        view = createCreatedCellPropertiesView(
+          options.root,
+          captured.expected,
+          {
+            dismiss() {
+              close();
+              options.onClose();
+            },
+            async apply(patch) {
+              if (pending || ticket !== epoch || selected !== captured || !view) return;
+              let submit;
+              if ('insets' in patch) {
+                const applyInsets = port.applyInsets;
+                if (!inset?.writable || !applyInsets || !port.isCurrent(captured)) return;
+                submit = () => applyInsets.call(port, captured, inset, patch.insets);
+              } else submit = () => port.apply(captured, patch);
+              pending = true;
+              view.setBusy(true);
+              try {
+                const result = await submit();
+                if (disposed || ticket !== epoch) return;
+                if (result.status === 'known-no-op' || result.status.startsWith('committed')) {
+                  close();
+                  options.onStatus(
+                    result.status === 'committed-refresh-required'
+                      ? '셀 변경이 반영됐습니다. 표시를 확인한 뒤 계속하세요.'
+                      : '셀 속성 요청을 처리했습니다.',
+                  );
+                } else
+                  view?.setStatus(
+                    'error' in result ? String(result.error) : '셀 속성을 적용하지 못했습니다.',
+                  );
+              } catch (cause) {
+                if (!disposed && ticket === epoch)
+                  view?.setStatus(
+                    cause instanceof Error
+                      ? cause.message
+                      : '결과를 확인한 뒤 계속하세요. 같은 요청을 다시 적용하지 마세요.',
+                  );
+              } finally {
+                pending = false;
+                if (!disposed && ticket === epoch) view?.setBusy(false);
+              }
+            },
           },
-          async apply(patch) {
-            if (pending || ticket !== epoch || selected !== captured || !view) return;
-            pending = true;
-            view.setBusy(true);
-            try {
-              const result = await port.apply(captured, patch);
-              if (disposed || ticket !== epoch) return;
-              if (result.status === 'known-no-op' || result.status.startsWith('committed')) {
-                close();
-                options.onStatus(
-                  result.status === 'committed-refresh-required'
-                    ? '셀 변경이 반영됐습니다. 표시를 확인한 뒤 계속하세요.'
-                    : '셀 속성 요청을 처리했습니다.',
-                );
-              } else
-                view?.setStatus(
-                  'error' in result ? String(result.error) : '셀 속성을 적용하지 못했습니다.',
-                );
-            } catch (cause) {
-              if (!disposed && ticket === epoch)
-                view?.setStatus(
-                  cause instanceof Error
-                    ? cause.message
-                    : '결과를 확인한 뒤 계속하세요. 같은 요청을 다시 적용하지 마세요.',
-                );
-            } finally {
-              pending = false;
-              if (!disposed && ticket === epoch) view?.setBusy(false);
-            }
+          available
+            ? null
+            : '현재 엔진에는 생성 셀 크기·테두리·채우기 쓰기가 아직 연결되지 않았습니다.',
+          {
+            value: captured.verticalAlignment,
+            writable:
+              available &&
+              (captured.state.capabilities as any)?.createdCellVerticalAlignmentAvailable ===
+                true &&
+              (captured.state.content as any)?.createdCellVerticalAlignmentAvailable === true,
           },
-        },
-        available
-          ? null
-          : '현재 엔진에는 생성 셀 크기·테두리·채우기 쓰기가 아직 연결되지 않았습니다.',
-        {
-          value: captured.verticalAlignment,
-          writable:
-            available &&
-            (captured.state.capabilities as any)?.createdCellVerticalAlignmentAvailable === true &&
-            (captured.state.content as any)?.createdCellVerticalAlignmentAvailable === true,
-        },
-      );
-      if (!port.bindDialog(captured, view.element)) {
-        close();
-        options.onStatus('생성 셀의 대화상자 소유권을 확인하지 못했습니다. 셀을 다시 선택하세요.');
-      }
+          inset
+            ? { observation: inset.observation, writable: inset.writable && !!port.applyInsets }
+            : undefined,
+        );
+        if (!port.bindDialog(captured, view.element)) {
+          close();
+          options.onStatus(
+            '생성 셀의 대화상자 소유권을 확인하지 못했습니다. 셀을 다시 선택하세요.',
+          );
+        }
+      };
+      const content = captured.state.content as
+        | { format?: string; createdCellInsetsAvailable?: boolean }
+        | undefined;
+      if (
+        content?.format === 'hwpx' &&
+        content.createdCellInsetsAvailable === true &&
+        port.readInsets
+      ) {
+        pending = true;
+        void port
+          .readInsets(captured)
+          .catch(() => null)
+          .then((inset) => {
+            pending = false;
+            mount(inset ?? undefined);
+          });
+      } else mount();
     },
     dispose() {
       disposed = true;

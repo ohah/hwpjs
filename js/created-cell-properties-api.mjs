@@ -63,6 +63,7 @@ export function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) 
     wasm[version]() === 1;
   const projection = `${prefix}_created_cell_properties_projection`,
     alignmentProjection = `${prefix}_created_cell_vertical_alignment_projection`,
+    insetsProjection = `${prefix}_created_cell_insets_projection`,
     alignmentWriteVersion = `${prefix}_created_cell_vertical_alignment_write_version`;
   const alignmentWritable = () =>
     supported() &&
@@ -119,6 +120,9 @@ export function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) 
           projectionBytes,
           prefix === 'hwp5_edit' ? 'hwp5' : 'hwpx',
           alignmentBytes,
+          prefix === 'hwpx_edit' && typeof wasm[insetsProjection] === 'function'
+            ? readProjection(insetsProjection)
+            : undefined,
         );
         if (JSON.stringify(readWitness()) !== key) throw Error('StaleCreatedCellProjection');
         cached = { key, sections };

@@ -72,7 +72,7 @@ export function validateCreatedCellAppearance(value) {
   }
   return value;
 }
-export function decodeCreatedCellDocumentProjection(bytes, format, alignmentBytes) {
+export function decodeCreatedCellDocumentProjection(bytes, format, alignmentBytes, insetBytes) {
   const value = JSON.parse(decoder.decode(bytes));
   exact(value, ['schemaVersion', 'format', 'sections', 'styles']);
   if (
@@ -183,8 +183,49 @@ export function decodeCreatedCellDocumentProjection(bytes, format, alignmentByte
       cell.verticalAlignment = entry.value;
     }
   }
+  if (insetBytes !== undefined) attachInsets(insetBytes, format, owners);
   return sections;
 }
+function attachInsets(bytes, format, owners) {
+  const value = JSON.parse(decoder.decode(bytes));
+  exact(value, ['schemaVersion', 'format', 'insets']);
+  if (
+    format !== 'hwpx' ||
+    value.format !== format ||
+    value.schemaVersion !== 1 ||
+    !Array.isArray(value.insets) ||
+    value.insets.length !== owners.size
+  )
+    throw Error('InvalidCreatedCellProjection');
+  const axes = (items) =>
+    Array.isArray(items) &&
+    items.length === 4 &&
+    items.every((n) => uint(n, 32767) && !Object.is(n, -0));
+  const seen = new Set();
+  for (const entry of value.insets) {
+    exact(entry, ['section', 'identity', 'row', 'column', 'source', 'effective']);
+    exact(entry.source, ['use_cell', 'cell']);
+    if (
+      typeof entry.identity !== 'string' ||
+      ![entry.section, entry.row, entry.column].every(
+        (n) => uint(n, 0xffffffff) && !Object.is(n, -0),
+      ) ||
+      typeof entry.source.use_cell !== 'boolean' ||
+      !axes(entry.source.cell) ||
+      !axes(entry.effective) ||
+      entry.effective.some((side, i) => side !== (entry.source.use_cell ? entry.source.cell[i] : 0))
+    )
+      throw Error('InvalidCreatedCellProjection');
+    const key = `${entry.section}:${entry.identity}:${entry.row}:${entry.column}`,
+      cell = owners.get(key);
+    const [left, right, top, bottom] = entry.effective;
+    if (!cell || seen.has(key) || left + right >= cell.width || top + bottom >= cell.height)
+      throw Error('InvalidCreatedCellProjection');
+    seen.add(key);
+    cell.createdCellInsets = { source: entry.source, effective: entry.effective };
+  }
+}
+
 export function decodeCreatedCellProjection(bytes, format, section = 0) {
   const sections = decodeCreatedCellDocumentProjection(bytes, format);
   if (!uint(section, 0xffffffff) || section >= sections.length) throw Error('InvalidSection');

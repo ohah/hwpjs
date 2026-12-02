@@ -3,24 +3,54 @@ const std = @import("std");
 const editor = @import("editor_session.zig");
 const p = @import("../model/border_fill_patch.zig");
 const Request = @import("../model/created_cell_properties_values.zig").Request;
-pub fn apply(session: *editor.Session, request: Request) !bool {
-    const a = session.allocator;
-    const section = request.address.section;
-    if (section >= session.sections.len) return error.InvalidSectionIndex;
+const Address = @import("../model/created_cell_properties_values.zig").Address;
+const Insets = @import("../model/created_cell_insets.zig").State;
+
+fn resolve(session: *const editor.Session, address: Address) !usize {
+    if (address.section >= session.sections.len) return error.InvalidSectionIndex;
     var found: ?usize = null;
-    for (session.sections, 0..) |part, ordinal| for (part.created_tables.entries.items, 0..) |entry, i| if (entry.table.identity == request.address.identity) {
-        if (found != null or ordinal != section or request.address.identity == 0) return error.InvalidCreatedTableIdentity;
+    for (session.sections, 0..) |part, ordinal| for (part.created_tables.entries.items, 0..) |entry, i| if (entry.table.identity == address.identity) {
+        if (found != null or ordinal != address.section or address.identity == 0) return error.InvalidCreatedTableIdentity;
         found = i;
     };
     const index = found orelse return error.InvalidCreatedTableIdentity;
+    const entry = session.sections[address.section].created_tables.entries.items[index];
+    _ = try @import("created_table_anchor.zig").resolve(session.allocator, session, entry.anchor);
+    return index;
+}
+
+pub const InsetsObservation = struct {
+    ticket: @import("../model/history_mutation_epoch.zig").Ticket,
+    frame: @import("../model/created_cell_properties_values.zig").Frame,
+    source: Insets,
+    effective: [4]u32,
+};
+
+pub fn observeInsets(session: *const editor.Session, address: Address) !InsetsObservation {
+    if (session.history_transaction_active or session.formatting_batch != null) return error.MutationInProgress;
+    const ticket = try session.createdCellPropertiesTicket();
+    const index = try resolve(session, address);
+    const table = &session.sections[address.section].created_tables.entries.items[index].table;
+    const frame = try table.cell(address.row, address.column);
+    const source = try table.cellInsets(address.row, address.column);
+    return .{
+        .ticket = ticket,
+        .frame = .{ .width = frame.width, .height = frame.height },
+        .source = source,
+        .effective = try source.effective(.{ .width = frame.width, .height = frame.height }),
+    };
+}
+
+pub fn apply(session: *editor.Session, request: Request) !bool {
+    const a = session.allocator;
+    const section = request.address.section;
+    const index = try resolve(session, request.address);
     const live = &session.sections[section].created_tables;
     const entry = live.entries.items[index];
-    // Re-resolve the current native host using the same source boundary authority.
-    _ = try @import("created_table_anchor.zig").resolve(a, session, entry.anchor);
-    var replacement = (try @import("../model/created_cell_properties_table.zig").prepareWithAlignmentBase(a, &entry.table, section, try session.createdCellPropertiesTicket(), request, session.options.max_xml_bytes, .top)) orelse return false;
+    var replacement = (try @import("../model/created_cell_properties_table.zig").prepareHwpX(a, &entry.table, section, try session.createdCellPropertiesTicket(), request, session.options.max_xml_bytes)) orelse return false;
     defer replacement.deinit(a);
     const property = &replacement.cell_properties[@as(usize, request.address.row) * replacement.plan.columns + request.address.column];
-    if (p.has(property.appearance)) {
+    if (request.insets == null and p.has(property.appearance)) {
         var document = try @import("package.zig").inspectDocument(a, session.source, .{});
         defer document.deinit(a);
         var header = try document.readHeaderTree(a, .{});

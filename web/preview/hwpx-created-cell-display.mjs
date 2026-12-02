@@ -1,8 +1,8 @@
 import { hwpxParagraphGeometry } from './hwpx-paragraph-geometry.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 
-// HWPX created_table_xml writes hasMargin=0 and zero table inMargin.
-// The independent saved-XML test guards this fixed authoring contract.
+// Older engines omit the supplemental projection. Their authored HWPX tables
+// have zero inherited insets.
 export function hwpxCreatedCellDisplay(table, shapes) {
   const shape = shapes?.find((shape) => shape.id === table.resources.paragraph);
   if (!shape) return {};
@@ -14,5 +14,16 @@ export function hwpxCreatedCellDisplay(table, shapes) {
     displayFormat: 'hwpx',
     displayParagraphShape: hwpxParagraphGeometry(shape),
     displayInsets: insets,
+  };
+}
+
+export function hwpxCreatedCellInsets(cell) {
+  const insets = cell.createdCellInsets;
+  if (insets === undefined) return {};
+  return {
+    displayInsets: sourceTableCellInsets(
+      { sourceGeometry: { in_margin: insets.effective } },
+      { sourceMargin: { has_margin: false } },
+    ),
   };
 }

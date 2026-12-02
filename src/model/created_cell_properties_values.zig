@@ -4,6 +4,7 @@ const std = @import("std");
 const Table = @import("created_table.zig").Table;
 const Ticket = @import("history_mutation_epoch.zig").Ticket;
 const style = @import("border_fill_patch.zig");
+const cell_insets = @import("created_cell_insets.zig");
 pub const Address = struct { section: usize, identity: u64, row: u32, column: u32 };
 pub const Frame = struct { width: u32, height: u32 };
 pub const Size = struct { width: ?u32 = null, height: ?u32 = null };
@@ -11,11 +12,12 @@ pub const Request = struct {
     address: Address,
     expected_ticket: Ticket,
     expected: Frame,
+    insets: ?cell_insets.Edit = null,
     vertical_alignment: ?@import("cell_vertical_alignment.zig").Alignment = null,
     size: Size = .{},
     appearance: style.Patch = .{},
 };
-pub const Entry = struct { address: Address, frame: Frame, appearance: style.Patch, vertical_alignment: ?@import("cell_vertical_alignment.zig").Alignment = null };
+pub const Entry = struct { address: Address, frame: Frame, appearance: style.Patch, insets: cell_insets.State = .{}, vertical_alignment: ?@import("cell_vertical_alignment.zig").Alignment = null };
 pub const Values = struct {
     entries: []Entry = &.{},
     pub fn deinit(self: *Values, a: std.mem.Allocator) void {
@@ -58,12 +60,23 @@ pub fn prepare(a: std.mem.Allocator, before: Values, table: *const Table, sectio
 
 /// Base is supplied by the format owner, not inferred from an absent override.
 pub fn prepareWithAlignmentBase(a: std.mem.Allocator, before: Values, table: *const Table, section: usize, current: Ticket, request: Request, max_bytes: usize, alignment_base: ?@import("cell_vertical_alignment.zig").Alignment) !Prepared {
+    return prepareWithInsetPolicy(a, before, table, section, current, request, max_bytes, alignment_base, false);
+}
+
+pub fn prepareWithInsetPolicy(a: std.mem.Allocator, before: Values, table: *const Table, section: usize, current: Ticket, request: Request, max_bytes: usize, alignment_base: ?@import("cell_vertical_alignment.zig").Alignment, allow_insets: bool) !Prepared {
     if (!std.meta.eql(current.binding, request.expected_ticket.binding)) return error.SourceBindingMismatch;
     if (current.epoch != request.expected_ticket.epoch) return error.StaleMutationEpoch;
     if (section != request.address.section) return error.InvalidSection;
     const old = try before.observe(table, request.address);
     if (!std.meta.eql(old.frame, request.expected)) return error.StaleCreatedCellProperties;
-    if (request.vertical_alignment == null and request.size.width == null and request.size.height == null and !style.has(request.appearance)) return error.EmptyCreatedCellProperties;
+    const has_other = request.vertical_alignment != null or request.size.width != null or request.size.height != null or style.has(request.appearance);
+    if (!has_other and request.insets == null) return error.EmptyCreatedCellProperties;
+    var margins = old.insets;
+    if (request.insets) |edit| {
+        if (!allow_insets) return error.UnsupportedCreatedCellInsets;
+        if (has_other) return error.InvalidCreatedCellInsetsBatch;
+        margins = try margins.prepare(.{ .width = old.frame.width, .height = old.frame.height }, edit);
+    }
     const frame: Frame = .{ .width = request.size.width orelse old.frame.width, .height = request.size.height orelse old.frame.height };
     if (frame.width == 0 or frame.height == 0) return error.InvalidCreatedCellPropertiesSize;
     try style.validate(request.appearance);
@@ -75,7 +88,7 @@ pub fn prepareWithAlignmentBase(a: std.mem.Allocator, before: Values, table: *co
             alignment = if (alignment_base != null and alignment_base.? == desired) null else desired;
         }
     }
-    const edited: Entry = .{ .address = request.address, .frame = frame, .appearance = appearance, .vertical_alignment = alignment };
+    const edited: Entry = .{ .address = request.address, .frame = frame, .appearance = appearance, .insets = margins, .vertical_alignment = alignment };
     var index: ?usize = null;
     for (before.entries, 0..) |entry, i| if (std.meta.eql(entry.address, request.address)) {
         index = i;

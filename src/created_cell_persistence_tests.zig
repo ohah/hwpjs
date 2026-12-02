@@ -416,3 +416,143 @@ test "created cell persistence default grid retains explicit NONE over the effec
     try std.testing.expectEqual(.NONE, merged.border.edges[0].?.style.?);
     try std.testing.expectEqual(.SOLID, merged.border.edges[1].?.style.?);
 }
+
+fn hxInsetArchives(before: []const u8, after: []const u8) !void {
+    var source = try hx.open(a, before, .{});
+    defer source.deinit();
+    var candidate = try hx.open(a, after, .{});
+    defer candidate.deinit();
+    const left = &source.sections[0].tree;
+    const right = &candidate.sections[0].tree;
+    const uri = @import("hwpx/document_xml.zig").paragraph_uri;
+    var cells: usize = 0;
+    for (left.elements, right.elements, 0..) |old, new, index| {
+        if (!old.is(uri, "tc")) continue;
+        try std.testing.expect(new.is(uri, "tc"));
+        const value = try @import("hwpx/table_display_cell.zig").read(a, right, index);
+        if (value.row == 0 and value.column == 1) {
+            const owner = try std.mem.replaceOwned(u8, a, left.sourceOf(index), "hasMargin=\"0\"", "hasMargin=\"1\"");
+            defer a.free(owner);
+            const expected = try std.mem.replaceOwned(u8, a, owner, "<hp:cellMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/>", "<hp:cellMargin left=\"5\" right=\"6\" top=\"3\" bottom=\"4\"/>");
+            defer a.free(expected);
+            try std.testing.expectEqualStrings(expected, right.sourceOf(index));
+            try std.testing.expectEqualStrings(left.source[0..old.start_tag.start], right.source[0..new.start_tag.start]);
+            try std.testing.expectEqualStrings(left.source[old.end..], right.source[new.end..]);
+        } else {
+            try std.testing.expectEqualStrings(left.sourceOf(index), right.sourceOf(index));
+        }
+        cells += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 4), cells);
+    const zip = @import("zip/archive.zig");
+    var old_zip = try zip.open(a, before, .{});
+    defer old_zip.deinit();
+    var new_zip = try zip.open(a, after, .{});
+    defer new_zip.deinit();
+    try std.testing.expectEqual(old_zip.entries.len, new_zip.entries.len);
+    for (old_zip.entries, new_zip.entries, 0..) |old, new, index| {
+        try std.testing.expectEqualStrings(old.name, new.name);
+        if (index != source.sections[0].entry_index) {
+            try std.testing.expectEqual(old.method, new.method);
+            try std.testing.expectEqualSlices(u8, old.compressed, new.compressed);
+        }
+    }
+}
+
+test "created cell persistence HX insets only selected cell, undo redo and dormant inheritance" {
+    const input = try @import("new_document/root.zig").hwpx(a);
+    defer a.free(input);
+    var session = try hx.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try HxHistory.initV2(&session, .{});
+    defer history.deinit();
+    const id = try hxStage(&session, &history);
+    const address = @import("model/created_cell_properties_values.zig").Address{ .section = 0, .identity = id, .row = 0, .column = 1 };
+    const observe = @import("hwpx/created_cell_properties_session.zig").observeInsets;
+    const baseline = try observe(&session, address);
+    try std.testing.expect(!baseline.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 0, 0, 0, 0 }, baseline.effective);
+    const before = try session.save();
+    defer a.free(before);
+
+    var request: @import("model/created_cell_properties_values.zig").Request = .{
+        .address = address,
+        .expected_ticket = baseline.ticket,
+        .expected = baseline.frame,
+        .insets = .{ .expected = baseline.source, .patch = .{ .custom = .{ 5, 6, 3, 4 } } },
+    };
+    var command: @import("hwpx/editor_history.zig").Command = .{ .kind = .created_cell_properties, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .created_cell_properties = &request };
+    const revision = history.revision();
+    var same = request;
+    same.insets.?.patch = .inherit;
+    command.created_cell_properties = &same;
+    try std.testing.expect(!try history.apply(&session, command));
+    const table = &session.sections[0].created_tables.entries.items[0].table;
+    try std.testing.expectError(error.UnsupportedCreatedCellInsets, @import("model/created_cell_properties_table.zig").prepareWithAlignmentBase(a, table, 0, baseline.ticket, request, 1024 * 1024, .top));
+    var invalid = request;
+    invalid.insets.?.patch = .{ .custom = .{ 50, 50, 0, 0 } };
+    command.created_cell_properties = &invalid;
+    try std.testing.expectError(error.InvalidCellInsetsInnerBox, history.apply(&session, command));
+    invalid.insets.?.patch = .{ .custom = .{ 32768, null, null, null } };
+    try std.testing.expectError(error.UnsupportedCellInsets, history.apply(&session, command));
+    const unchanged = try session.save();
+    defer a.free(unchanged);
+    try std.testing.expectEqualSlices(u8, before, unchanged);
+    try std.testing.expectEqual(revision, history.revision());
+
+    command.created_cell_properties = &request;
+    try std.testing.expect(try history.apply(&session, command));
+    try std.testing.expectEqual(revision + 1, history.revision());
+    try std.testing.expectError(error.StaleMutationEpoch, history.apply(&session, command));
+    const custom = try observe(&session, address);
+    try std.testing.expect(custom.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 5, 6, 3, 4 }, custom.effective);
+    const after = try session.save();
+    defer a.free(after);
+    try hxInsetArchives(before, after);
+
+    var shrink = request;
+    shrink.expected_ticket = custom.ticket;
+    shrink.insets = null;
+    shrink.size.width = 11;
+    command.created_cell_properties = &shrink;
+    try std.testing.expectError(error.InvalidCellInsetsInnerBox, history.apply(&session, command));
+    const still_after = try session.save();
+    defer a.free(still_after);
+    try std.testing.expectEqualSlices(u8, after, still_after);
+    try std.testing.expectEqual(revision + 1, history.revision());
+    command.created_cell_properties = &request;
+
+    try std.testing.expect(try history.undo(&session));
+    const undone = try session.save();
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, before, undone);
+    try std.testing.expect(try history.redo(&session));
+    const redone = try session.save();
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, after, redone);
+
+    const current = try observe(&session, address);
+    request.expected_ticket = current.ticket;
+    request.insets.?.patch = .inherit;
+    try std.testing.expectError(error.StaleCreatedCellInsets, history.apply(&session, command));
+    request.insets.?.expected = current.source;
+    try std.testing.expect(try history.apply(&session, command));
+    const inherited = try observe(&session, address);
+    try std.testing.expect(!inherited.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 5, 6, 3, 4 }, inherited.source.cell);
+    try std.testing.expectEqualDeep([4]u32{ 0, 0, 0, 0 }, inherited.effective);
+    const retained = try session.save();
+    defer a.free(retained);
+    var reopened = try hx.open(a, retained, .{});
+    defer reopened.deinit();
+    for (reopened.sections[0].tree.elements, 0..) |element, node| {
+        if (!element.is(@import("hwpx/document_xml.zig").paragraph_uri, "tc")) continue;
+        const value = try @import("hwpx/table_display_cell.zig").read(a, &reopened.sections[0].tree, node);
+        if (value.row == 0 and value.column == 1) {
+            return;
+        }
+    }
+    return error.MissingCreatedCell;
+}

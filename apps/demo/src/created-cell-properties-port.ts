@@ -1,6 +1,9 @@
 import {
   EDIT_CREATED_CELL_PROPERTIES_COMMAND,
   type CreatedCellPropertiesPayload,
+  type CellInsetsPatch,
+  type CellInsetsValue,
+  type CommandResult,
   type HeadlessEditor,
 } from '@hwpjs/core';
 // @ts-ignore Canonical shared request admission; no Native authority is minted here.
@@ -8,6 +11,7 @@ import {
   createdCellPropertiesMessage,
   captureCreatedCellPropertiesPatch,
 } from '../../../js/created-cell-properties.mjs';
+import { checkedCellInsetsPatch } from '../../../js/original-cell-insets.mjs';
 import type {
   GeneratedTableGridHost,
   GeneratedTableGridSelection,
@@ -21,6 +25,17 @@ export interface CreatedCellPropertiesHost extends GeneratedTableGridHost {
     | (GeneratedTableGridSelection & { bindDialog(element: HTMLDialogElement): boolean })
     | null;
 }
+type InsetAxes = readonly [number, number, number, number];
+export type CreatedCellInsetsCapture = Readonly<{
+  observation: CellInsetsValue;
+  expected: Readonly<{ useCell: boolean; cell: InsetAxes }>;
+  writable: boolean;
+}>;
+const insetAxes = (input: unknown): input is InsetAxes =>
+  Array.isArray(input) &&
+  input.length === 4 &&
+  input.every((axis) => Number.isInteger(axis) && axis >= 0 && axis <= 32767);
+
 /** Uses the existing generated-cell lease; never issues an original-cell selection. */
 export function createCreatedCellPropertiesPort(
   editor: HeadlessEditor,
@@ -38,6 +53,7 @@ export function createCreatedCellPropertiesPort(
       version: number;
     }
   >();
+  const insetReceipts = new WeakMap<CreatedCellInsetsCapture, { cell: object; key: string }>();
   const tokenOf = (state: any) =>
     ['editorId', 'documentId', 'generation', 'operationRevision', 'viewRevision'].map(
       (key) => state.token[key],
@@ -118,6 +134,86 @@ export function createCreatedCellPropertiesPort(
     bindDialog(value: ReturnType<typeof capture>, element: HTMLDialogElement) {
       const lease = issued.get(value);
       return !!lease?.bindDialog && lease.bindDialog(element) === true;
+    },
+    async readInsets(value: ReturnType<typeof capture>): Promise<CreatedCellInsetsCapture | null> {
+      current(value);
+      const content = value.state.content as
+        | { format?: string; createdCellInsetsAvailable?: boolean }
+        | undefined;
+      if (content?.format !== 'hwpx' || content.createdCellInsetsAvailable !== true) return null;
+      const { section, identity, row, column } = value;
+      const reply = await editor.readResource(
+        { kind: 'created-cell-insets', target: { section, identity, row, column } },
+        { token: value.state.token },
+      );
+      current(value);
+      if (reply.error || reply.kind !== 'created-cell-insets') return null;
+      const raw = reply.capture as
+        | {
+            address?: { section: number; identity: string; row: number; column: number };
+            expected?: { useCell: boolean; cell: InsetAxes };
+            effective?: InsetAxes;
+            frame?: { width: number; height: number };
+          }
+        | undefined;
+      if (
+        !raw ||
+        raw.address?.section !== section ||
+        raw.address.identity !== identity ||
+        raw.address.row !== row ||
+        raw.address.column !== column ||
+        reply.historyRevision !== value.state.nativeHistoryRevision ||
+        raw.frame?.width !== value.expected.width ||
+        raw.frame.height !== value.expected.height ||
+        typeof raw.expected?.useCell !== 'boolean' ||
+        !insetAxes(raw.expected.cell) ||
+        !insetAxes(raw.effective) ||
+        !raw.effective.every((n, i) => n === (raw.expected!.useCell ? raw.expected!.cell[i] : 0)) ||
+        typeof reply.key !== 'string' ||
+        !/^[1-9][0-9]{0,19}$/u.test(reply.key) ||
+        /\s/u.test(reply.key)
+      )
+        throw Error('InvalidCreatedCellInsetsReply');
+      const inset: CreatedCellInsetsCapture = Object.freeze({
+        observation: Object.freeze({
+          mode: raw.expected.useCell ? 'custom' : 'inherit',
+          effective: Object.freeze(raw.effective),
+          tableDefaults: Object.freeze([0, 0, 0, 0] as const),
+          frame: value.expected,
+        }),
+        expected: Object.freeze({
+          useCell: raw.expected.useCell,
+          cell: Object.freeze(raw.expected.cell),
+        }),
+        writable: true,
+      });
+      insetReceipts.set(inset, { cell: value, key: reply.key });
+      return inset;
+    },
+    async applyInsets(
+      value: ReturnType<typeof capture>,
+      inset: CreatedCellInsetsCapture,
+      patch: CellInsetsPatch,
+    ) {
+      if (pending) throw Error('CreatedCellPropertiesPending');
+      current(value);
+      const receipt = insetReceipts.get(inset);
+      if (!receipt || receipt.cell !== value) throw Error('StaleCreatedCellInsets');
+      const checked = checkedCellInsetsPatch(patch);
+      insetReceipts.delete(inset);
+      issued.delete(value);
+      pending = true;
+      try {
+        const result = await editor.requestExperimental(
+          { kind: 'created-cell-insets-apply', key: receipt.key, patch: checked },
+          { mutation: true, token: value.state.token },
+        );
+        if (!('status' in result) || !('state' in result))
+          throw Error('InvalidCreatedCellInsetsResult');
+        return result as CommandResult;
+      } finally {
+        pending = false;
+      }
     },
     async apply(value: ReturnType<typeof capture>, patch: CreatedCellPropertiesPatch) {
       if (pending) throw Error('CreatedCellPropertiesPending');

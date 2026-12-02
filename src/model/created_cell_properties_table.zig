@@ -9,12 +9,20 @@ pub fn prepare(a: std.mem.Allocator, source: *const Table, section: usize, curre
 }
 
 pub fn prepareWithAlignmentBase(a: std.mem.Allocator, source: *const Table, section: usize, current: Ticket, request: values.Request, max_bytes: usize, alignment_base: ?@import("cell_vertical_alignment.zig").Alignment) !?Table {
+    return prepareWithInsetPolicy(a, source, section, current, request, max_bytes, alignment_base, false);
+}
+
+pub fn prepareHwpX(a: std.mem.Allocator, source: *const Table, section: usize, current: Ticket, request: values.Request, max_bytes: usize) !?Table {
+    return prepareWithInsetPolicy(a, source, section, current, request, max_bytes, .top, true);
+}
+
+fn prepareWithInsetPolicy(a: std.mem.Allocator, source: *const Table, section: usize, current: Ticket, request: values.Request, max_bytes: usize, alignment_base: ?@import("cell_vertical_alignment.zig").Alignment, allow_insets: bool) !?Table {
     const geometry = try source.cell(request.address.row, request.address.column);
     const count = try std.math.mul(usize, source.plan.rows, source.plan.columns);
     if (source.cells.len != count or (source.cell_properties.len != 0 and source.cell_properties.len != count)) return error.InvalidTableCell;
     const index = @as(usize, request.address.row) * source.plan.columns + request.address.column;
-    var current_entries = [_]values.Entry{.{ .address = request.address, .frame = .{ .width = geometry.width, .height = geometry.height }, .appearance = if (source.cell_properties.len == 0) .{} else source.cell_properties[index].appearance, .vertical_alignment = if (source.cell_properties.len == 0) null else source.cell_properties[index].vertical_alignment }};
-    var prepared = try values.prepareWithAlignmentBase(a, .{ .entries = &current_entries }, source, section, current, request, max_bytes, alignment_base);
+    var current_entries = [_]values.Entry{.{ .address = request.address, .frame = .{ .width = geometry.width, .height = geometry.height }, .insets = try source.cellInsets(request.address.row, request.address.column), .appearance = if (source.cell_properties.len == 0) .{} else source.cell_properties[index].appearance, .vertical_alignment = if (source.cell_properties.len == 0) null else source.cell_properties[index].vertical_alignment }};
+    var prepared = try values.prepareWithInsetPolicy(a, .{ .entries = &current_entries }, source, section, current, request, max_bytes, alignment_base, allow_insets);
     defer prepared.deinit(a);
     if (!prepared.changed) return null;
     const bytes = std.math.mul(usize, count, @sizeOf(Property)) catch return error.LimitExceeded;
@@ -34,6 +42,7 @@ pub fn prepareWithAlignmentBase(a: std.mem.Allocator, source: *const Table, sect
     result.cell_properties[index].geometry.width = selected.frame.width;
     result.cell_properties[index].geometry.height = selected.frame.height;
     result.cell_properties[index].appearance = selected.appearance;
+    result.cell_properties[index].insets = selected.insets;
     result.cell_properties[index].vertical_alignment = selected.vertical_alignment;
     result.cell_properties[index].materialized_border_fill = null;
     try result.reflowProperties();

@@ -1,17 +1,26 @@
+import type { CellInsetsPatch, CellInsetsValue } from '@hwpjs/core';
+import { createCellInsetsFields } from './table-cell-insets-fields.ts';
 import './table-cell-properties.css';
 import { createDialogLayer } from './dialog-layer.ts';
 import { createCellSizeUnitDraft, type CellSizeUnit } from './table-cell-size-units.ts';
 import { tableCellDimensions } from './table-cell-properties-port.ts';
 import type { CreatedCellPropertiesPatch } from './created-cell-properties-port.ts';
+export type CreatedCellPropertiesUiPatch =
+  | CreatedCellPropertiesPatch
+  | {
+      insets: CellInsetsPatch;
+    };
+
 export function createCreatedCellPropertiesView(
   root: HTMLElement,
   expected: { width: number; height: number },
   callbacks: {
-    apply(patch: CreatedCellPropertiesPatch): void;
+    apply(patch: CreatedCellPropertiesUiPatch): void;
     dismiss(): void;
   },
   writeReason: string | null,
   alignment?: { value: 0 | 1 | 2 | null; writable: boolean },
+  insets?: { observation: CellInsetsValue; writable: boolean },
 ) {
   const layer = createDialogLayer(root, {
     role: 'created-cell-properties-dialog',
@@ -82,6 +91,8 @@ export function createCreatedCellPropertiesView(
     '500',
   ]);
   const borderColor = add('border-color', '바깥 테두리 RGB (변경할 때만 6자리 입력)');
+  const insetFields = insets ? createCellInsetsFields(doc, insets.observation, refresh) : undefined;
+  if (insetFields) layer.body.append(insetFields.element);
   const note = doc.createElement('p');
   note.textContent =
     '변경은 실행 취소 한 단계로 기록됩니다. HWP 저장 시 조판 갱신 안내를 확인하세요.';
@@ -104,7 +115,7 @@ export function createCreatedCellPropertiesView(
     if (!/^[\da-fA-F]{6}$/.test(value)) throw Error('색상은 RGB 6자리로 입력하세요.');
     return Number.parseInt(value, 16);
   };
-  const patch = () => {
+  const patch = (): CreatedCellPropertiesUiPatch => {
     const dimensions = tableCellDimensions({ ...sizes.points(), mode: 'cell' }, expected),
       dirty = sizes.points().dirty;
     const size = {
@@ -137,12 +148,19 @@ export function createCreatedCellPropertiesView(
       const current = Number(vertical.value) as 0 | 1 | 2;
       if (current !== alignment.value) verticalAlignment = current;
     }
-    if (
-      !Object.keys(size).length &&
-      !Object.keys(appearance).length &&
-      verticalAlignment === undefined
-    )
-      throw Error('변경한 값이 없습니다.');
+    const legacyChanged =
+      Object.keys(size).length > 0 ||
+      Object.keys(appearance).length > 0 ||
+      verticalAlignment !== undefined;
+    if (insets?.writable && insetFields?.changed()) {
+      if (legacyChanged) throw Error('안쪽 여백과 다른 셀 속성은 따로 적용하세요.');
+      try {
+        return { insets: insetFields.patch() };
+      } catch {
+        throw Error('안쪽 여백은 0 이상 허용 범위로 입력하고 내용 영역을 남겨주세요.');
+      }
+    }
+    if (!legacyChanged) throw Error('변경한 값이 없습니다.');
     return {
       ...(Object.keys(size).length ? { size } : {}),
       ...(verticalAlignment === undefined ? {} : { verticalAlignment }),
@@ -150,17 +168,24 @@ export function createCreatedCellPropertiesView(
     };
   };
   function refresh() {
-    let error = writeReason;
+    const blocked = disposed || busy || stale || !!writeReason;
+    const insetChanged = insets?.writable === true && insetFields?.changed() === true;
+    let error = insetChanged ? null : writeReason;
     try {
       patch();
     } catch (cause) {
       error ||= cause instanceof Error ? cause.message : String(cause);
     }
-    const blocked = disposed || busy || stale || !!writeReason;
     for (const input of Object.values(fields)) input.disabled = blocked;
+    insetFields?.setControls(
+      disposed || busy || stale || composing || insets?.writable !== true,
+      insets?.writable
+        ? '현재 생성 셀 하나에 적용합니다. 다른 속성과 따로 적용하세요.'
+        : '현재 셀의 안쪽 여백을 변경할 수 없습니다.',
+    );
     fill.disabled = blocked || fillMode.value === 'none';
     vertical.disabled = blocked || !alignmentAvailable;
-    apply.disabled = blocked || composing || !!error;
+    apply.disabled = disposed || busy || stale || composing || !!error;
     status.textContent = stale ? '선택이나 문서가 바뀌었습니다. 창을 다시 여세요.' : (error ?? '');
   }
   for (const [axis, input] of [

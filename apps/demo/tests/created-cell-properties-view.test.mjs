@@ -232,3 +232,83 @@ test('generated alignment is independently disabled for old/unknown observations
     view.destroy();
   }
 });
+
+const insetObservation = {
+  mode: 'inherit',
+  effective: [1, 288, 432, 576],
+  tableDefaults: [1, 288, 432, 576],
+  frame: { width: 10000, height: 4000 },
+};
+
+test('generated inset observation supports independent writes, exact sparse axes and zero', () => {
+  const dom = documentFixture();
+  const calls = [];
+  const view = createCreatedCellPropertiesView(
+    dom.root,
+    insetObservation.frame,
+    { apply: (patch) => calls.push(patch), dismiss() {} },
+    'Legacy writes unavailable',
+    undefined,
+    { observation: insetObservation, writable: true },
+  );
+  const mode = dom.role('cell-insets-mode');
+  const unit = dom.role('cell-insets-unit');
+  const left = dom.role('cell-insets-left');
+  const apply = dom.role('created-cell-apply');
+  assert.equal(dom.role('created-cell-width').disabled, true);
+  assert.equal(left.disabled, true);
+  mode.value = 'custom';
+  fire(mode, 'change');
+  unit.value = 'pt';
+  fire(unit, 'change');
+  fire(apply, 'click');
+  left.value = '0';
+  fire(left, 'input');
+  fire(apply, 'click');
+  assert.deepEqual(calls, [
+    { insets: { mode: 'custom' } },
+    { insets: { mode: 'custom', left: 0 } },
+  ]);
+  view.destroy();
+});
+
+test('generated insets refuse mixed, empty-inner-box, composing and stale submissions', () => {
+  const dom = documentFixture();
+  const calls = [];
+  const view = createCreatedCellPropertiesView(
+    dom.root,
+    insetObservation.frame,
+    { apply: (patch) => calls.push(patch), dismiss() {} },
+    null,
+    undefined,
+    { observation: { ...insetObservation, mode: 'custom' }, writable: true },
+  );
+  const mode = dom.role('cell-insets-mode');
+  const unit = dom.role('cell-insets-unit');
+  const top = dom.role('cell-insets-top');
+  const fillMode = dom.role('created-cell-fill-mode');
+  const apply = dom.role('created-cell-apply');
+  unit.value = 'pt';
+  fire(unit, 'change');
+  top.value = '99';
+  fire(top, 'input');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  mode.value = 'inherit';
+  fire(mode, 'change');
+  fillMode.value = 'none';
+  fire(fillMode, 'change');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  fillMode.value = '';
+  fire(fillMode, 'change');
+  fire(view.element, 'compositionstart');
+  fire(apply, 'click');
+  fire(view.element, 'compositionend');
+  assert.deepEqual(calls, []);
+  fire(apply, 'click');
+  view.setStale();
+  fire(apply, 'click');
+  assert.deepEqual(calls, [{ insets: { mode: 'inherit' } }]);
+  view.destroy();
+});

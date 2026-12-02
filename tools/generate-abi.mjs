@@ -32,6 +32,7 @@ import {
   HWPX_OBJECT_OUTER_MARGINS_ABI,
   LIVE_IMAGE_INSERT_ABI,
   CREATED_CELL_PROPERTIES_ABI,
+  HWPX_CREATED_CELL_INSETS_ABI,
   CREATED_CELL_VERTICAL_ALIGNMENT_ABI,
   LIVE_PICTURE_REPLACEMENT_ABI,
   HWP5_DOCUMENT_TEXT_READ_FUNCTIONS,
@@ -187,6 +188,14 @@ const generated =
   '};\n' +
   'pub const created_cell_properties_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(CREATED_CELL_PROPERTIES_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_created_cell_insets_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_CREATED_CELL_INSETS_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

@@ -270,6 +270,14 @@ export const CREATED_CELL_VERTICAL_ALIGNMENT_ABI = Object.freeze(
   ),
 );
 
+// Optional HWPX generated cell insets. Selection and history remain Native-owned.
+export const HWPX_CREATED_CELL_INSETS_ABI = Object.freeze({
+  hwpx_edit_created_cell_insets_version: { params: [], results: ['i32'] },
+  hwpx_edit_created_cell_insets_observe: { params: ['i32', 'i32'], results: ['i32'] },
+  hwpx_edit_created_cell_insets_projection: { params: [], results: ['i32'] },
+  hwpx_edit_set_created_cell_insets: { params: ['i32', 'i32'], results: ['i32'] },
+});
+
 // Optional HWPX existing-node margins; no expansion of required ABI6 or geometry V1.
 export const HWPX_OBJECT_BODY_FLOW_ABI = Object.freeze({
   hwpx_edit_object_body_flow_version: { params: [], results: ['i32'] },

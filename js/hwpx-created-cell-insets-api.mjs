@@ -1,0 +1,96 @@
+import { HWPX_CREATED_CELL_INSETS_ABI } from './abi-schema.mjs';
+import { ownObjectGeometryRecord } from './object-geometry-edit.mjs';
+import { checkedCellInsetsPatch } from './original-cell-insets.mjs';
+import { applyNativeEdit } from './native-edit-outcome.mjs';
+
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const encoder = new TextEncoder();
+const uint = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff && !Object.is(n, -0);
+const axes = (values) =>
+  Array.isArray(values) && values.length === 4 && values.every((n) => uint(n) && n <= 32767);
+const packed = (value) => encoder.encode(JSON.stringify(value));
+
+export function createHwpxCreatedCellInsetsApi({ wasm, memory, ready }) {
+  const captures = new WeakMap();
+  const supported = () => {
+    ready();
+    return (
+      Object.entries(HWPX_CREATED_CELL_INSETS_ABI).every(
+        ([name, { params }]) =>
+          typeof wasm[name] === 'function' && wasm[name].length === params.length,
+      ) && wasm.hwpx_edit_created_cell_insets_version() === 1
+    );
+  };
+  return {
+    supportsCreatedCellInsets: supported,
+    observeCreatedCellInsets(input) {
+      if (!supported()) throw Error('CreatedCellInsetsUnavailable');
+      const address = ownObjectGeometryRecord(input, ['section', 'identity', 'row', 'column']);
+      const { section, identity, row, column } = address;
+      if (
+        ![section, row, column].every(uint) ||
+        typeof identity !== 'string' ||
+        !/^[1-9][0-9]{0,19}$/u.test(identity) ||
+        /\s/u.test(identity) ||
+        BigInt(identity) > 0xffffffffffffffffn
+      )
+        throw Error('InvalidCreatedCellInsetsTarget');
+      const raw = memory.withBytes(packed(address), (ptr, len) => {
+        try {
+          if (wasm.hwpx_edit_created_cell_insets_observe(ptr, len) !== 1) throw memory.error();
+          const size = wasm.hwpx_edit_output_len();
+          if (!uint(size) || size === 0 || size > 1024)
+            throw Error('InvalidCreatedCellInsetsReply');
+          return JSON.parse(decoder.decode(memory.copy(wasm.hwpx_edit_output_ptr(), size)));
+        } finally {
+          wasm.hwpx_edit_output_free();
+        }
+      });
+      const { witness, frame, source, effective } = raw;
+      if (
+        !witness ||
+        !frame ||
+        !source ||
+        typeof source.use_cell !== 'boolean' ||
+        !axes(source.cell) ||
+        !axes(effective) ||
+        !effective.every((value, index) => value === (source.use_cell ? source.cell[index] : 0)) ||
+        !uint(frame.width) ||
+        !uint(frame.height) ||
+        frame.width <= effective[0] + effective[1] ||
+        frame.height <= effective[2] + effective[3]
+      )
+        throw Error('InvalidCreatedCellInsetsReply');
+      const capture = Object.freeze({
+        address: Object.freeze(address),
+        frame: Object.freeze(frame),
+        expected: Object.freeze({ useCell: source.use_cell, cell: Object.freeze(source.cell) }),
+        effective: Object.freeze(effective),
+      });
+      captures.set(capture, witness);
+      return capture;
+    },
+    editCreatedCellInsets(capture, input) {
+      if (!supported()) throw Error('CreatedCellInsetsUnavailable');
+      const witness = captures.get(capture);
+      if (!witness) throw Error('StaleCreatedCellInsets');
+      const patch = checkedCellInsetsPatch(input);
+      const bytes = packed({
+        ...capture.address,
+        witness,
+        expected: capture.frame,
+        insets: {
+          expected: { use_cell: capture.expected.useCell, cell: capture.expected.cell },
+          patch,
+        },
+      });
+      captures.delete(capture);
+      return applyNativeEdit(
+        memory,
+        bytes,
+        wasm.hwpx_edit_set_created_cell_insets,
+        'InvalidCreatedCellInsetsResult',
+      );
+    },
+  };
+}

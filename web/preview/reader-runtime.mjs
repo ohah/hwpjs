@@ -17,6 +17,7 @@ import {
   commitHwp5VerticalMargins,
 } from './hwp5-vertical-margins-command.mjs';
 import { hwp5VerticalMarginsBackendQualified } from '../../js/hwp5-vertical-margins-qualification.mjs';
+import { createCreatedCellInsetsCommands } from './created-cell-insets-command.mjs';
 import { applyCreatedCellPropertiesCommand } from './created-cell-properties-command.mjs';
 import { createHwp5ChartDataCommands } from './hwp5-chart-data-command.mjs';
 import { createStrictLayoutWorker, strictLayoutKinds } from './strict-layout-worker.mjs';
@@ -337,6 +338,17 @@ export function createReaderRuntime({
   const chartSeriesStructure = createHwpxChartSeriesStructureCommands(
     () => editor,
     chartSeriesStructureAvailable,
+  );
+  const createdCellInsetsAvailable = () =>
+    format === 'hwpx' &&
+    historyEnabled &&
+    !historyPoisoned &&
+    !documentWindow &&
+    preview?.readOnly !== true &&
+    editor?.supportsCreatedCellInsets?.() === true;
+  const createdCellInsets = createCreatedCellInsetsCommands(
+    () => editor,
+    createdCellInsetsAvailable,
   );
   const chartSeriesRenameAvailable = () => {
     if (
@@ -1318,6 +1330,7 @@ export function createReaderRuntime({
               ...value.content,
               chartSeriesStructureVersion: chartSeriesStructureAvailable() ? 1 : 0,
               ...(chartSeriesRenameAvailable() && { chartSeriesRenameAvailable: true }),
+              ...(createdCellInsetsAvailable() && { createdCellInsetsAvailable: true }),
               chartSeriesPlotVersion:
                 chartSeriesStructureAvailable() && editor.chartSeriesPlotVersion?.() === 1 ? 1 : 0,
               noteDeletionAvailable:
@@ -2588,6 +2601,24 @@ export function createReaderRuntime({
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
       }
+      if (message.kind === 'created-cell-insets') {
+        reply({ kind: message.kind, ...createdCellInsets.read(message.target) });
+        return;
+      }
+      if (message.kind === 'created-cell-insets-apply') {
+        atomicOutcome = createdCellInsets.apply(message.key, message.patch);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
+        return;
+      }
       if (message.kind === 'created-cell-properties') {
         atomicOutcome = applyCreatedCellPropertiesCommand(
           editor,
@@ -2846,6 +2877,7 @@ export function createReaderRuntime({
         hwp5ChartData.reset();
         chartSeriesStructure.reset();
         chartSeriesRename.reset();
+        createdCellInsets.reset();
         pageRestarts.reset();
         hwp5EquationScripts.reset();
         const availableSectionsOnly = availableSectionsRequest(message);
@@ -4947,6 +4979,7 @@ export function createReaderRuntime({
     hwp5ChartData.reset();
     chartSeriesStructure.reset();
     chartSeriesRename.reset();
+    createdCellInsets.reset();
     pageRestarts.reset();
     hwp5EquationScripts.reset();
     hwp5PreviewDirty = false;

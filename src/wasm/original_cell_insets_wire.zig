@@ -23,12 +23,15 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8) !Request {
     if (raw.len == 0 or raw.len > 20 or raw[0] == '0') return error.InvalidOriginalCellLease;
     for (raw) |c| if (c < '0' or c > '9') return error.InvalidOriginalCellLease;
     const lease = std.fmt.parseInt(u64, raw, 10) catch return error.InvalidOriginalCellLease;
-    const patch = try field(root, "patch");
+    return .{ .lease = lease, .patch = try decodePatch(try field(root, "patch")) };
+}
+
+pub fn decodePatch(patch: std.json.Value) !model.Patch {
     if (patch != .object) return error.InvalidOriginalCellInsetsRequest;
     const mode = try text(try field(patch.object, "mode"));
     if (std.mem.eql(u8, mode, "inherit")) {
         _ = try object(patch, 1);
-        return .{ .lease = lease, .patch = .inherit };
+        return .inherit;
     }
     if (!std.mem.eql(u8, mode, "custom")) return error.InvalidOriginalCellInsetsRequest;
     const values = patch.object;
@@ -48,7 +51,7 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8) !Request {
             else => return error.InvalidOriginalCellInsetsRequest,
         };
     }
-    return .{ .lease = lease, .patch = .{ .custom = axes } };
+    return .{ .custom = axes };
 }
 pub fn observation(a: std.mem.Allocator, format: []const u8, section: u32, paragraph: u32, table: u32, list: u32, lease: ?u64, revision: u32, source: model.Source, frame: model.Frame, read_only: bool) ![]u8 {
     const effective = try model.effective(source, frame);

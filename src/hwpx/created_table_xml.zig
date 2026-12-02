@@ -38,7 +38,9 @@ pub fn write(a: std.mem.Allocator, table: *const model.Table, max_bytes: usize) 
             const geometry = try table.cell(@intCast(row), @intCast(column));
             const cell = table.cells[row * table.plan.columns + column];
             const alignment = (try table.cellVerticalAlignment(@intCast(row), @intCast(column), .top)).?;
-            try output.print("<hp:tc name=\"\" header=\"0\" hasMargin=\"0\" protect=\"0\" editable=\"0\" dirty=\"0\" borderFillIDRef=\"{d}\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"{s}\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\"><hp:p id=\"{d}\" paraPrIDRef=\"{d}\" styleIDRef=\"{d}\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\">", .{ try table.cellBorderFill(@intCast(row), @intCast(column)), @import("../model/cell_vertical_alignment.zig").text(alignment), cell.paragraph_id, table.resources.paragraph, table.resources.style });
+            const margins = try table.cellInsets(@intCast(row), @intCast(column));
+            _ = try margins.effective(.{ .width = geometry.width, .height = geometry.height });
+            try output.print("<hp:tc name=\"\" header=\"0\" hasMargin=\"{d}\" protect=\"0\" editable=\"0\" dirty=\"0\" borderFillIDRef=\"{d}\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"{s}\" linkListIDRef=\"0\" linkListNextIDRef=\"0\" textWidth=\"0\" textHeight=\"0\" hasTextRef=\"0\" hasNumRef=\"0\"><hp:p id=\"{d}\" paraPrIDRef=\"{d}\" styleIDRef=\"{d}\" pageBreak=\"0\" columnBreak=\"0\" merged=\"0\">", .{ @intFromBool(margins.use_cell), try table.cellBorderFill(@intCast(row), @intCast(column)), @import("../model/cell_vertical_alignment.zig").text(alignment), cell.paragraph_id, table.resources.paragraph, table.resources.style });
             var run_scratch: [1]@import("../model/document.zig").CharacterRun = undefined;
             var spans = try cell.spans(table.resources.character, &run_scratch);
             while (try spans.next()) |span| {
@@ -48,7 +50,7 @@ pub fn write(a: std.mem.Allocator, table: *const model.Table, max_bytes: usize) 
                 try output.append(encoded);
                 try output.append("</hp:t></hp:run>");
             }
-            try output.print("</hp:p></hp:subList><hp:cellAddr colAddr=\"{d}\" rowAddr=\"{d}\"/><hp:cellSpan colSpan=\"1\" rowSpan=\"1\"/><hp:cellSz width=\"{d}\" height=\"{d}\"/><hp:cellMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/></hp:tc>", .{ column, row, geometry.width, geometry.height });
+            try output.print("</hp:p></hp:subList><hp:cellAddr colAddr=\"{d}\" rowAddr=\"{d}\"/><hp:cellSpan colSpan=\"1\" rowSpan=\"1\"/><hp:cellSz width=\"{d}\" height=\"{d}\"/><hp:cellMargin left=\"{d}\" right=\"{d}\" top=\"{d}\" bottom=\"{d}\"/></hp:tc>", .{ column, row, geometry.width, geometry.height, margins.cell[0], margins.cell[1], margins.cell[2], margins.cell[3] });
         }
         try output.append("</hp:tr>");
     }

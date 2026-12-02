@@ -1,3 +1,4 @@
+import { attachCreatedTables } from '../web/preview/created-table-content.mjs';
 import { createCreatedCellPropertiesApi } from '../js/created-cell-properties-api.mjs';
 import { layoutCreatedTable } from '../web/preview/created-table-layout.mjs';
 import test from 'node:test';
@@ -415,3 +416,141 @@ for (const format of ['hwp5', 'hwpx']) {
     }
   });
 }
+
+function fixtureWithInsets() {
+  const base = fixture('hwpx');
+  return {
+    base,
+    supplemental: {
+      schemaVersion: 1,
+      format: 'hwpx',
+      insets: base.styles
+        .map(({ section, identity, row, column }, index) => ({
+          section,
+          identity,
+          row,
+          column,
+          source: { use_cell: index === 1, cell: index ? [5, 6, 3, 4] : [0, 0, 0, 0] },
+          effective: index === 1 ? [5, 6, 3, 4] : [0, 0, 0, 0],
+        }))
+        .reverse(),
+    },
+  };
+}
+
+test('HWPX generated cell inset projection joins exact owners and rejects inconsistent effective values', () => {
+  const { base, supplemental } = fixtureWithInsets();
+  const read = (v) =>
+    decodeCreatedCellDocumentProjection(bytes(base), 'hwpx', undefined, v && bytes(v))[0][0].cells;
+  assert.equal(read()[1].createdCellInsets, undefined);
+  assert.deepEqual(read(supplemental)[1].createdCellInsets, {
+    source: { use_cell: true, cell: [5, 6, 3, 4] },
+    effective: [5, 6, 3, 4],
+  });
+  assert.deepEqual(read(supplemental)[2].createdCellInsets, {
+    source: { use_cell: false, cell: [5, 6, 3, 4] },
+    effective: [0, 0, 0, 0],
+  });
+  for (const mutate of [
+    (v) => v.insets.pop(),
+    (v) => (v.insets[1] = v.insets[0]),
+    (v) => (v.insets[0].identity = '2'),
+    (v) => (v.insets[0].effective[0] = 1),
+    (v) => (v.insets[0].source.cell[0] = 32768),
+    (v) => {
+      v.insets[2].effective = v.insets[2].source.cell = [100, 10, 0, 0];
+    },
+  ]) {
+    const bad = structuredClone(supplemental);
+    mutate(bad);
+    assert.throws(() => read(bad), /InvalidCreatedCellProjection/);
+  }
+});
+
+test('HWPX generated inset projection reaches the selected cell Canvas flow only', () => {
+  const { base, supplemental } = fixtureWithInsets();
+  const [table] = base.sections[0].tables;
+  table.width *= 100;
+  table.height *= 100;
+  for (const cell of table.cells) {
+    for (const field of ['width', 'height', 'x', 'y']) cell[field] *= 100;
+    cell.text = 'aaa aaa aaa';
+  }
+  const selected = supplemental.insets.find((cell) => cell.row === 0 && cell.column === 1);
+  selected.effective = selected.source.cell = [1800, 1800, 225, 450];
+  function view(insets) {
+    const [rows] = decodeCreatedCellDocumentProjection(
+      bytes(base),
+      'hwpx',
+      undefined,
+      insets && bytes(insets),
+    );
+    const content = { paragraphs: [{ section: 0, paragraph: 0 }], limited: false };
+    attachCreatedTables(
+      { createdTables: () => rows, paragraphShapes: () => [{ id: 0, margins: [] }] },
+      content,
+      true,
+      1000,
+      1,
+    );
+    return layoutCreatedTable(content.createdTables[0], (text) => ({
+      width: text.length * 10,
+      height: 10,
+    }));
+  }
+  const plain = view();
+  const custom = view(supplemental);
+  const first = (layout, row, column) =>
+    layout.rows.find((item) => item.createdCell.row === row && item.createdCell.column === column);
+  assert.equal(first(plain, 0, 0).x, first(custom, 0, 0).x);
+  assert.equal(first(plain, 0, 0).y, first(custom, 0, 0).y);
+  const delta = 96 / 7200;
+  assert(Math.abs(first(custom, 0, 1).x - first(plain, 0, 1).x - 1800 * delta) < 1e-9);
+  assert(Math.abs(first(custom, 0, 1).y - first(plain, 0, 1).y - 225 * delta) < 1e-9);
+  const selectedRows = (layout) =>
+    layout.rows.filter((row) => row.createdCell.row === 0 && row.createdCell.column === 1);
+  assert.equal(selectedRows(plain).length, 1);
+  assert(selectedRows(custom).length > selectedRows(plain).length);
+});
+
+test('HWPX inset output is released and rejected if the full projection ticket changes', () => {
+  const { base, supplemental } = fixtureWithInsets();
+  let output;
+  let epoch = '0';
+  let mutate = true;
+  let frees = 0;
+  const wasm = {
+    hwpx_edit_created_cell_properties_version: () => 1,
+    hwpx_edit_created_cell_properties_ticket() {
+      output = { document: '1', generation: '1', owner: '2', epoch };
+      return 1;
+    },
+    hwpx_edit_created_cell_properties_projection() {
+      output = base;
+      return 1;
+    },
+    hwpx_edit_created_cell_insets_projection() {
+      output = supplemental;
+      if (mutate) epoch = '1';
+      return 1;
+    },
+    hwpx_edit_set_created_cell_properties: () => 1,
+    hwpx_edit_output_ptr: () => 0,
+    hwpx_edit_output_len: () => 1,
+    hwpx_edit_output_free: () => frees++,
+  };
+  const api = createCreatedCellPropertiesApi({
+    wasm,
+    prefix: 'hwpx_edit',
+    check() {},
+    memory: { copy: () => bytes(output) },
+  });
+  assert.throws(() => api.createdCellPropertiesProjection(0), /StaleCreatedCellProjection/);
+  assert.equal(frees, 4);
+  mutate = false;
+  assert.deepEqual(
+    api.createdCellPropertiesProjection(0)[0].cells[1].createdCellInsets.effective,
+    [5, 6, 3, 4],
+  );
+  assert.equal(frees, 8);
+});
