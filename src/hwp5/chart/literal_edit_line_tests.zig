@@ -141,11 +141,20 @@ test "H5 chart literal edit line typed standard serializer keeps bar exact witne
     try std.testing.expectEqual(profile.Profile.spec24_clustered_column_literals_v1, bar.profile);
     try std.testing.expectEqualSlices(u8, legacy, bar.xml);
 }
-test "H5 chart literal edit line refuses stacked style marker mixed plots and external workbook" {
+test "H5 chart literal edit line admits stacked and rejects style marker mixed plots and external workbook" {
     const xml = try authored();
     defer a.free(xml);
+    const stacked = try replaceOnce(xml, "<c:grouping val=\"standard\"/>", "<c:grouping val=\"stacked\"/>");
+    defer a.free(stacked);
+    var prepared = try @import("literal_edit_xml.zig").prepare(a, stacked, digest(stacked), changes, 1048576);
+    defer prepared.deinit(a);
+    try std.testing.expectEqual(profile.Profile.spec24_stacked_line_literals_v1, prepared.source_profile);
+    try std.testing.expectEqual(prepared.source_profile, prepared.profile);
+    try std.testing.expect(prepared.changed);
+    try std.testing.expect(std.mem.indexOf(u8, prepared.xml, "<c:grouping val=\"stacked\"/>") != null);
+    try std.testing.expectEqualStrings("둘 & <새>", prepared.data.data.categories[1]);
+    try std.testing.expectEqualStrings("-99", prepared.data.data.series[0].values[0]);
     const bad_values = [_][]const u8{
-        "<c:grouping val=\"stacked\"/>",
         "<c:grouping val=\"standard\"/><c:marker val=\"1\"/>",
         "<c:grouping val=\"standard\"/><c:spPr/>",
     };
@@ -262,7 +271,15 @@ test "H5 chart literal edit line and area retain History and original resources"
     defer a.free(xml);
     const stacked = try replaceOnce(xml, "<c:grouping val=\"standard\"/>", "<c:grouping val=\"stacked\"/>");
     defer a.free(stacked);
-    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, stacked, digest(stacked), area_changes, 1048576));
+    var prepared = try @import("literal_edit_xml.zig").prepare(a, stacked, digest(stacked), area_changes, 1048576);
+    defer prepared.deinit(a);
+    try std.testing.expectEqual(profile.Profile.spec24_stacked_area_literals_v1, prepared.source_profile);
+    try std.testing.expectEqual(prepared.source_profile, prepared.profile);
+    try std.testing.expect(prepared.changed);
+    try std.testing.expect(std.mem.indexOf(u8, prepared.xml, "<c:grouping val=\"stacked\"/>") != null);
+    try std.testing.expectEqualStrings("둘 & <새>", prepared.data.data.categories[1]);
+    try std.testing.expectEqualStrings("-99", prepared.data.data.series[0].values[0]);
+    try std.testing.expectEqualStrings("7", prepared.data.data.series[1].values[0]);
 }
 
 const scatter_changes: []const types.Edit = &.{
@@ -588,16 +605,27 @@ test "H5 chart literal edit clustered 3D column and horizontal bar preserve zero
     }
 }
 
-test "H5 chart literal edit clustered 3D rejects noncanonical shape camera and grouping" {
+fn checkStackedNoOp(xml: []const u8, expected: profile.Profile) !void {
+    var prepared = try @import("literal_edit_xml.zig").prepare(a, xml, digest(xml), &.{}, 1048576);
+    defer prepared.deinit(a);
+    try std.testing.expectEqual(expected, prepared.source_profile);
+    try std.testing.expectEqual(expected, prepared.profile);
+    try std.testing.expect(!prepared.changed);
+    try std.testing.expectEqualSlices(u8, xml, prepared.xml);
+}
+
+test "H5 chart literal edit clustered 3D retains stacked grouping and rejects noncanonical shape and camera" {
     const prepare = @import("literal_edit_xml.zig").prepare;
     const kind = profile.Profile.spec24_clustered_bar_3d_literals_v1;
     const xml = try @import("create_profile.zig").create(a, data, profile.createProfile(kind));
     defer a.free(xml);
+    const stacked = try replaceOnce(xml, "<c:grouping val=\"clustered\"/>", "<c:grouping val=\"stacked\"/>");
+    defer a.free(stacked);
+    try checkStackedNoOp(stacked, .spec24_stacked_bar_3d_literals_v1);
     const pairs = [_][2][]const u8{
         .{ "<c:shape val=\"box\"/>", "<c:shape val=\"cone\"/>" },
         .{ "<c:rotX val=\"15\"/>", "<c:rotX val=\"30\"/>" },
         .{ "<c:gapDepth val=\"150\"/>", "<c:gapDepth val=\"200\"/>" },
-        .{ "<c:grouping val=\"clustered\"/>", "<c:grouping val=\"stacked\"/>" },
     };
     for (pairs) |pair| {
         const altered = try replaceOnce(xml, pair[0], pair[1]);
@@ -636,10 +664,12 @@ test "H5 chart literal edit standard 3D line and area preserve category value an
         try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong));
 
         const xml = base.context.patch.xml;
+        const stacked = try replaceOnce(xml, "<c:grouping val=\"standard\"/>", "<c:grouping val=\"stacked\"/>");
+        defer a.free(stacked);
+        try checkStackedNoOp(stacked, if (kind == line_3d) .spec24_stacked_line_3d_literals_v1 else .spec24_stacked_area_3d_literals_v1);
         const pairs = [_][2][]const u8{
             .{ "<c:rotX val=\"15\"/>", "<c:rotX val=\"30\"/>" },
             .{ "<c:gapDepth val=\"150\"/>", "<c:gapDepth val=\"200\"/>" },
-            .{ "<c:grouping val=\"standard\"/>", "<c:grouping val=\"stacked\"/>" },
             .{ "<c:crossAx val=\"2\"/>", "<c:crossAx val=\"3\"/>" },
         };
         for (pairs) |pair| {
