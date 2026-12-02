@@ -303,6 +303,28 @@ test('real renderer projects direct behind textbox and paints its complete layer
         row.endUnit > automatic.length,
     ),
   );
+  const prefixOnSameLine = '\ufffc앞😀 ';
+  sameHost.paragraphs[0].text = prefixOnSameLine + '\ufffc둘째 쪽';
+  sameHost.polygons[0].anchorUnit = prefixOnSameLine.length;
+  for (const text_wrap of [0, 1]) {
+    sameHost.polygons[0].source.flow.text_wrap = text_wrap;
+    const sameLine = layoutPageContent(sameHost, (text) => ({
+      width: text.length * 8,
+      height: 18,
+    }));
+    assert.equal(sameLine.state, 'paginated', JSON.stringify(sameLine));
+    assert.equal(sameLine.placedDrawings[0].pageOrdinal, 0);
+    assert.equal(sameLine.drawingWrapReservations[0].pageOrdinal, 1);
+    const rows = sameLine.rows.filter((row) => row.kind === 'text' && row.paragraph === 0);
+    assert.deepEqual(
+      rows.map(({ text, pageOrdinal }) => [text, pageOrdinal]),
+      [
+        [prefixOnSameLine, 0],
+        ['\ufffc둘째 쪽', 1],
+      ],
+    );
+  }
+  sameHost.polygons[0].source.flow.text_wrap = 0;
   const prefix = '\ufffcbefore the break\n';
   sameHost.paragraphs[0].text = prefix + '\ufffcnext page';
   sameHost.drawings[0].anchorUnit = 0;

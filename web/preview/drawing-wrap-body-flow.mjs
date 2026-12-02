@@ -78,17 +78,22 @@ export function layoutDrawingWrapBody(
         row.startUnit <= owner.anchorUnit &&
         owner.anchorUnit < row.endUnit,
     );
-    const split = anchorRows.length === 1 ? anchorRows[0].startUnit : 0;
-    if (
-      split > 0 &&
+    const anchorRow = anchorRows.length === 1 ? anchorRows[0] : null;
+    const hasEarlierPeer = (unit) =>
       drawings.some(
         (peer) =>
           peer.section === owner.section &&
           peer.hostParagraph === owner.hostParagraph &&
           peer.drawingNode !== owner.drawingNode &&
-          peer.anchorUnit < split,
-      )
-    ) {
+          peer.anchorUnit < unit,
+      );
+    const split =
+      anchorRow && hasEarlierPeer(anchorRow.startUnit)
+        ? anchorRow.startUnit
+        : anchorRow && typeof measure === 'function' && hasEarlierPeer(owner.anchorUnit)
+          ? owner.anchorUnit
+          : 0;
+    if (split > 0) {
       suffixPages.set(key, { unit: split, page: failure.pageOrdinal + 1 });
     } else anchorPages.set(key, failure.pageOrdinal + 1);
     return true;
@@ -112,7 +117,7 @@ export function layoutDrawingWrapBody(
     }
     let failure;
     body = layoutBody({
-      ...(square
+      ...(square || (suffixPages.size && typeof measure === 'function')
         ? {
             paginateRows: (rows, setting, flows, options, paginate) =>
               paginateReservedBodyRows(
@@ -124,7 +129,9 @@ export function layoutDrawingWrapBody(
                 measure,
                 {
                   ...options,
-                  splitUnit: (row) => suffixPages.get(`${row.section}:${row.paragraph}`)?.unit,
+                  splitUnit: suffixPages.size
+                    ? (row) => suffixPages.get(`${row.section}:${row.paragraph}`)?.unit
+                    : undefined,
                 },
                 paginate,
               ),
