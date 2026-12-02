@@ -1,3 +1,4 @@
+import { createChartObjectDeleteApi } from './chart-object-delete.mjs';
 import { createHwpxHyperlinkApi } from './hwpx-hyperlink-api.mjs';
 import { createHwpxChartSeriesStructureApi } from './hwpx-chart-series-structure.mjs';
 import { createPictureCropEditApi } from './picture-crop-edit.mjs';
@@ -251,6 +252,7 @@ export async function createHwpxEditor(source) {
     ...createOriginalCellVerticalAlignmentApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createPictureCropEditApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createHwpxChartSeriesStructureApi({ wasm, memory, check: ready }),
+    ...createChartObjectDeleteApi({ format: 'hwpx', wasm, memory, check: ready }),
     ...createPictureAnchoredResizeApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createPageRestartApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createOriginalCellVerticalAlignmentBatchApi({

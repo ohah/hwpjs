@@ -1356,6 +1356,15 @@ export function createReaderRuntime({
             content: {
               ...value.content,
               originalCellVerticalAlignmentBatchAvailable,
+              ...(!documentWindow &&
+                !value.content.readOnly &&
+                historyEnabled &&
+                !historyPoisoned &&
+                historyStats?.protocolVersion === 2 &&
+                historyStats.poisoned !== true &&
+                editor?.supportsChartDeletionAbi?.() === true && {
+                  chartObjectDeletionAvailable: true,
+                }),
               ...(format === 'hwp5' && {
                 hwp5HyperlinkDiscoveryAvailable:
                   !value.content.window &&
@@ -3848,6 +3857,34 @@ export function createReaderRuntime({
         preview = reader.readTextEvents(editor.saveForDisplay());
         displayResources.invalidate();
         reply({ kind: message.kind, changed: applied, content: hwpxDisplay() });
+      } else if (message.kind === 'delete-chart-object') {
+        if (
+          !editor ||
+          documentWindow ||
+          !historyEnabled ||
+          historyPoisoned ||
+          editor.supportsChartDeletionAbi?.() !== true
+        )
+          throw Error('ChartDeletionUnavailable');
+        const history = editor.historyStats();
+        if (history.protocolVersion !== 2 || history.poisoned === true)
+          throw Error('ChartDeletionUnavailable');
+        atomicOutcome = editor.deleteChartObject(message.section, message.objectNode);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        displayResources.invalidate();
+        if (format === 'hwpx') {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+        }
+        reply({
+          kind: message.kind,
+          changed: applied,
+          content: format === 'hwp5' ? hwp5Display() : hwpxDisplay(),
+        });
       } else if (message.kind === 'hwp5-chart-data-capture') {
         reply(hwp5ChartData.capture(message));
       } else if (message.kind === 'hwp5-chart-data-apply') {

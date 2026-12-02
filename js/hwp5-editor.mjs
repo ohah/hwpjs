@@ -1,3 +1,4 @@
+import { createChartObjectDeleteApi } from './chart-object-delete.mjs';
 import { createHwp5TextboxBodyFlowApi } from './hwp5-textbox-body-flow.mjs';
 import { createPictureCropEditApi } from './picture-crop-edit.mjs';
 import {
@@ -380,6 +381,7 @@ export async function createExperimentalHwp5Editor(
     }),
     ...createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u32, referenceScope }),
     ...createHwp5ChartDisplayApi({ wasm, check, output, u32 }),
+    ...createChartObjectDeleteApi({ format: 'hwp5', wasm, memory, check }),
     ...createHwp5ChartLiteralEditApi({
       wasm,
       memory,

@@ -109,6 +109,7 @@ export const SURFACE_MUTATION_KINDS = Object.freeze([
   'chart-points-set',
   'hwpx-chart-series-structure-apply',
   'hwp5-chart-data-apply',
+  'delete-chart-object',
   'chart-numeric-point',
   'chart-point',
   'chart-series-text-set',
