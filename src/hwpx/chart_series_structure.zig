@@ -110,10 +110,29 @@ fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []co
     if (!same(expected_shell.before, actual_shell.before) or !same(expected_shell.after, actual_shell.after))
         return error.UnsupportedChartSeriesStructure;
 
-    try proveSeries(a, tree, rows, current);
+    try proveSeries(a, tree, rows, current, false);
 }
 
-fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data) !void {
+// The canonical writer escapes text, and emits only numeric attributes in
+// series markup. Accept one space before an empty tag's slash without
+// normalizing source or admitting changes to attribute/text content.
+fn matchesSeriesSource(expected: []const u8, actual: []const u8, allow_empty_tag_space: bool) bool {
+    if (!allow_empty_tag_space) return same(expected, actual);
+    var offset: usize = 0;
+    var in_tag = false;
+    for (expected, 0..) |byte, index| {
+        if (offset >= actual.len) return false;
+        if (in_tag and byte == '/' and index + 1 < expected.len and expected[index + 1] == '>' and actual[offset] == ' ')
+            offset += 1;
+        if (offset >= actual.len or actual[offset] != byte) return false;
+        offset += 1;
+        if (byte == '<') in_tag = true;
+        if (byte == '>') in_tag = false;
+    }
+    return offset == actual.len;
+}
+
+fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, allow_empty_tag_space: bool) !void {
     const xml = tree.source;
     var expected: Writer = .{ .a = a };
     defer expected.deinit();
@@ -126,11 +145,14 @@ fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, curr
             const decoration = tree.elements[style];
             const prefix = xml[element.start_tag.start..decoration.start_tag.start];
             const suffix = xml[decoration.end..element.end];
-            if (!std.mem.endsWith(u8, prefix, "</c:tx>") or
+            const title_close = "</c:tx>";
+            const title_end = (std.mem.indexOf(u8, expected.out.items, title_close) orelse return error.SourceBindingMismatch) + title_close.len;
+            if (!std.mem.endsWith(u8, prefix, title_close) or
                 !std.mem.startsWith(u8, suffix, "<c:cat>") or
-                !std.mem.startsWith(u8, expected.out.items, prefix) or !same(expected.out.items[prefix.len..], suffix))
+                !matchesSeriesSource(expected.out.items[0..title_end], prefix, allow_empty_tag_space) or
+                !matchesSeriesSource(expected.out.items[title_end..], suffix, allow_empty_tag_space))
                 return error.SourceBindingMismatch;
-        } else if (!same(tree.sourceOf(site.node), expected.out.items)) return error.SourceBindingMismatch;
+        } else if (!matchesSeriesSource(expected.out.items, tree.sourceOf(site.node), allow_empty_tag_space)) return error.SourceBindingMismatch;
     }
 }
 
@@ -173,7 +195,7 @@ fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current
     var len = rows.len;
     var id: Identity = undefined;
     var changes: [model.max_series]source_writer.Change = undefined;
-    var order_tags: [model.max_series][32]u8 = undefined;
+    var order_values: [model.max_series][10]u8 = undefined;
     var count: usize = 1;
     switch (request.change) {
         .append => |series| {
@@ -198,8 +220,16 @@ fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current
                 changes[0] = .{ .start = element.start_tag.start, .end = element.end, .text = "" };
                 for (rows[i + 1 ..], i..) |later, ordinal| {
                     const order = tree.elements[later.order_node];
-                    const tag = try std.fmt.bufPrint(&order_tags[count], "<c:order val=\"{d}\"/>", .{order_base + @as(u32, @intCast(ordinal))});
-                    changes[count] = .{ .start = order.start_tag.start, .end = order.end, .text = "", .serialized_xml = tag };
+                    const source = tree.sourceOf(later.order_node);
+                    const prefix = "<c:order val=\"";
+                    if (!std.mem.startsWith(u8, source, prefix)) return error.SourceBindingMismatch;
+                    const closing_quote = std.mem.indexOfScalarPos(u8, source, prefix.len, '"') orelse return error.SourceBindingMismatch;
+                    const value = try std.fmt.bufPrint(&order_values[count], "{d}", .{order_base + @as(u32, @intCast(ordinal))});
+                    changes[count] = .{
+                        .start = order.start_tag.start + prefix.len,
+                        .end = order.start_tag.start + closing_quote,
+                        .text = value,
+                    };
                     count += 1;
                 }
 
@@ -459,7 +489,7 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
         }
         _ = try shell(tree, rows);
         const data = try readRows(a, tree, rows, plot.node);
-        try proveSeries(a, tree, rows, data.data);
+        try proveSeries(a, tree, rows, data.data, true);
         if (common_categories) |expected| {
             if (expected.len != data.data.categories.len) return unsupported;
             for (expected, data.data.categories) |x, y| if (!same(x, y)) return unsupported;
@@ -544,4 +574,17 @@ pub fn writeCombo(a: std.mem.Allocator, xml: []const u8, selection: PlotSelectio
     const reopened = try inspectCombo(arena, &checked, selection.node);
     if (!reopened.terminal) return error.SourceBindingMismatch;
     return result;
+}
+
+test "combo lexical proof accepts only the observed empty-tag space" {
+    const expected = "<c:idx val=\"1\"/><c:v>data /&gt;</c:v>";
+    const observed = "<c:idx val=\"1\" /><c:v>data /&gt;</c:v>";
+    try std.testing.expect(matchesSeriesSource(expected, observed, true));
+    try std.testing.expect(!matchesSeriesSource(expected, observed, false));
+    for ([_][]const u8{
+        "<c:idx val=\"1\"  /><c:v>data /&gt;</c:v>",
+        "<c:idx val=\"2\" /><c:v>data /&gt;</c:v>",
+        "<c:idx val=\"1\" /><c:v>data  /&gt;</c:v>",
+        "<c:idx val=\"1\" /><c:v>data /&gt;</c:v> ",
+    }) |invalid| try std.testing.expect(!matchesSeriesSource(expected, invalid, true));
 }
