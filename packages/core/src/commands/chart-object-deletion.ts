@@ -30,6 +30,38 @@ export function isChartObjectDeletionAvailable(state: EditorState): boolean {
   );
 }
 
+type ChartDeletionContent =
+  | { format: 'hwp5'; hwp5ChartTargets?: readonly { section: number; controlNode: number }[] }
+  | { format: 'hwpx'; chartTargets?: readonly { section: number; wrapper: number }[] };
+
+/** Addresses are scoped to this snapshot and may still be refused by Native protection checks. */
+export function listChartObjectDeletionTargets(
+  state: EditorState,
+): readonly ChartObjectDeletionTarget[] {
+  if (!isChartObjectDeletionAvailable(state)) return [];
+  const content = state.content as ChartDeletionContent;
+  const candidates: ChartObjectDeletionTarget[] =
+    content.format === 'hwp5'
+      ? (content.hwp5ChartTargets ?? []).map(({ section, controlNode }) => ({
+          kind: 'hwp5-chart',
+          section,
+          controlNode,
+        }))
+      : (content.chartTargets ?? []).map(({ section, wrapper }) => ({
+          kind: 'chart',
+          section,
+          wrapper,
+        }));
+  const targets = new Map<string, ChartObjectDeletionTarget | null>();
+  for (const target of candidates) {
+    const node = target.kind === 'hwp5-chart' ? target.controlNode : target.wrapper;
+    if (!uint32(target.section) || !uint32(node)) continue;
+    const key = target.section + ':' + node;
+    targets.set(key, targets.has(key) ? null : Object.freeze(target));
+  }
+  return Object.freeze(Array.from(targets.values()).filter((target) => target !== null));
+}
+
 /** Removes one currently observed chart. Native independently verifies the structural owner. */
 export async function deleteChartObject(
   editor: Pick<HeadlessEditor, 'getEditorState' | 'requestExperimental'>,
@@ -50,11 +82,7 @@ export async function deleteChartObject(
     throw Error('StaleChartDeleteTarget');
   if (!target) throw Error('InvalidChartDeletionTarget');
   const { kind, section } = target;
-  const content = state.content as {
-    format: string;
-    hwp5ChartTargets?: readonly { section: number; controlNode: number }[];
-    chartTargets?: readonly { section: number; wrapper: number }[];
-  };
+  const content = state.content as ChartDeletionContent;
   const node =
     kind === 'hwp5-chart' && content.format === 'hwp5'
       ? target.controlNode
@@ -63,7 +91,7 @@ export async function deleteChartObject(
         : undefined;
   if (!uint32(section) || !uint32(node)) throw Error('InvalidChartDeletionTarget');
   const owners =
-    kind === 'hwp5-chart'
+    content.format === 'hwp5'
       ? content.hwp5ChartTargets?.filter(
           (row) => row.section === section && row.controlNode === node,
         )

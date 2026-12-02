@@ -332,7 +332,7 @@ HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categ
 
 ## 차트 개체 삭제
 
-`isChartObjectDeletionAvailable(editor.getEditorState())`로 현재 문서의 지원 여부를 확인합니다. 같은 상태에서 조회한 차트 주소와 `state.token`을 `deleteChartObject(editor, target, state.token)`에 전달합니다. HWP5 주소는 `{ kind: 'hwp5-chart', section, controlNode }`, HWPX 주소는 `{ kind: 'chart', section, wrapper }`입니다.
+`isChartObjectDeletionAvailable(editor.getEditorState())`로 현재 문서의 지원 여부를 확인합니다. `listChartObjectDeletionTargets(state)`로 얻은 차트 주소와 같은 `state.token`을 `deleteChartObject(editor, target, state.token)`에 전달합니다. HWP5 주소는 `{ kind: 'hwp5-chart', section, controlNode }`, HWPX 주소는 `{ kind: 'chart', section, wrapper }`입니다.
 
 `committed-with-snapshot` 결과는 삭제가 적용된 새 상태를 반환합니다. 변경되기 전 상태의 토큰이나 최신 상태에서 확인되지 않는 주소는 거부됩니다. 성공한 삭제는 실행 취소 한 단계로 복원할 수 있습니다.
 

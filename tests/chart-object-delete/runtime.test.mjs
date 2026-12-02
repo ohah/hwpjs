@@ -6,6 +6,7 @@ import {
   createEditor,
   deleteChartObject,
   isChartObjectDeletionAvailable,
+  listChartObjectDeletionTargets,
 } from '../../packages/core/dist/index.js';
 import { createReaderRuntimeFactory } from '../../packages/core/dist/runtime.js';
 
@@ -45,11 +46,13 @@ for (const { format, fixture, targetKey, nodeKey } of [
         assert(chart);
         const original = await save();
         assert.equal(isChartObjectDeletionAvailable(before), true);
-        const target = {
+        const [target] = listChartObjectDeletionTargets(before);
+        assert.deepEqual(target, {
           kind: format === 'hwp5' ? 'hwp5-chart' : 'chart',
           section: chart.section,
           [nodeKey]: chart[nodeKey],
-        };
+        });
+        assert(Object.isFrozen(target));
         await assert.rejects(
           deleteChartObject(editor, target, {
             ...before.token,
@@ -65,6 +68,7 @@ for (const { format, fixture, targetKey, nodeKey } of [
         const result = await deleteChartObject(editor, target, before.token);
         assert.equal(result.status, 'committed-with-snapshot', result.error);
         assert.equal(result.state.content[targetKey]?.length ?? 0, 0);
+        assert.deepEqual(listChartObjectDeletionTargets(result.state), []);
         const removed = await save();
         assert.notDeepEqual(removed, original);
         assert.equal((await editor.undo()).status, 'committed-with-snapshot');
