@@ -40,8 +40,13 @@ export function chartBarLayout(display, plotNode, sharedProjection) {
       slots.get(segment.index) / indices.length +
       spacing.inset +
       segment.seriesOrdinal * spacing.advance;
-    if (sharedProjection) category = sharedProjection.categoryCenters.get(segment.index) - band / 2;
-    else if (categoryReversed) category = 1 - category - band;
+    if (sharedProjection) {
+      const offset = (segment.seriesOrdinal - (series.length - 1) / 2) * spacing.advance;
+      category =
+        sharedProjection.categoryCenters.get(segment.index) +
+        (categoryReversed ? -offset : offset) -
+        band / 2;
+    } else if (categoryReversed) category = 1 - category - band;
     const low = Math.min(baseline, end),
       span = Math.abs(end - baseline);
     bars.push({

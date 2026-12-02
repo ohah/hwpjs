@@ -43,8 +43,6 @@ export function chartColumnLinePrimitives(display) {
     return unavailable('UnsupportedComboChartAxes');
 
   if (
-    columns.series.length !== 1 ||
-    trend.series.length !== 1 ||
     columns.indices.length < 2 ||
     columns.indices.length !== trend.indices.length ||
     columns.categories.some(
@@ -55,16 +53,22 @@ export function chartColumnLinePrimitives(display) {
     return unavailable('UnsupportedComboChartCategories');
 
   const domain = [];
-  for (const [series] of [columns.series, trend.series]) {
+  for (const series of [...columns.series, ...trend.series]) {
+    if (series.points.length !== columns.indices.length)
+      return unavailable('UnsupportedComboChartValues');
     for (const { value } of series.points) {
-      if (value?.number?.kind !== 'finite' || value.number.value < 0)
+      if (value?.number?.kind !== 'finite' || !Number.isFinite(value.number.value))
         return unavailable('UnsupportedComboChartValues');
       domain.push(value.number.value);
     }
   }
   const scale = createChartValueScale(domain, valueAxis.scaling);
   if (scale.state !== 'ready') return scale;
-  if (scale.minimum !== 0 || domain.some((value) => value > scale.maximum))
+  if (
+    scale.minimum > 0 ||
+    scale.maximum < 0 ||
+    domain.some((value) => value < scale.minimum || value > scale.maximum)
+  )
     return unavailable('UnsupportedComboChartRange');
 
   const categoryCenters = new Map(
@@ -79,6 +83,7 @@ export function chartColumnLinePrimitives(display) {
   if (lines.state !== 'ready') return lines;
   return {
     ...bars,
+    ...(scale.minimum < 0 ? { category_axis_fraction: scale.project(0) } : {}),
     lines: lines.lines,
     legend: [...bars.legend, ...lines.legend],
     warnings: [...new Set([...bars.warnings, ...lines.warnings])],

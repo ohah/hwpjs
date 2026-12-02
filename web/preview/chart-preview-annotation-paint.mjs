@@ -28,6 +28,7 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
   const categoryOnTop = layout.axis_positions?.category === 't';
   const verticalAxis = valueOnRight ? x + plot.width : x;
   const horizontalAxis = categoryOnTop ? y : y + plot.height;
+  const axisY = horizontalAxis - (item.primitives.category_axis_fraction ?? 0) * plot.height;
   ctx.font = '12px sans-serif';
   ctx.lineWidth = 1;
   ctx.fillStyle = '#334155';
@@ -81,8 +82,8 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
   }
   if (!(horizontal ? hidden.value : hidden.category)) {
     ctx.beginPath();
-    ctx.moveTo(x, horizontalAxis);
-    ctx.lineTo(x + plot.width, horizontalAxis);
+    ctx.moveTo(x, axisY);
+    ctx.lineTo(x + plot.width, axisY);
     ctx.stroke();
   }
   for (const segment of layout.major_tick_segments ?? []) {

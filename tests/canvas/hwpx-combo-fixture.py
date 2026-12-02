@@ -16,6 +16,24 @@ def tag(name):
     return f"{{{NS}}}{name}"
 
 
+def set_series(series, index, name, values):
+    for field in ("idx", "order"):
+        series.find(tag(field)).set("val", str(index))
+    series.find(f"{tag('tx')}/{tag('v')}").text = name
+    points = list(series.find(tag("val")).iter(tag("v")))
+    if len(points) != len(values):
+        raise ValueError("Unexpected source series length")
+    for point, value in zip(points, values):
+        point.text = str(value)
+
+
+def append_series(plot, sample, index, name, values):
+    series = copy.deepcopy(sample)
+    set_series(series, index, name, values)
+    plot.insert(list(plot).index(sample) + 1, series)
+    return series
+
+
 with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
     with ZipFile(FIXTURES / "chart-create-lineChart.hwpx") as line_zip:
         bar_root = ET.fromstring(bar_zip.read(PART))
@@ -28,14 +46,7 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
         bar.find(tag(name)).set("val", value)
     line.find(tag("grouping")).set("val", "standard")
     line_series = line.find(tag("ser"))
-    for name in ("idx", "order"):
-        line_series.find(tag(name)).set("val", "1")
-    line_series.find(f"{tag('tx')}/{tag('v')}").text = "Trend"
-    line_values = list(line_series.find(tag("val")).iter(tag("v")))
-    if len(line_values) != 3:
-        raise ValueError("Expected three source line values")
-    for point, value in zip(line_values, ("10", "40", "5")):
-        point.text = value
+    set_series(line_series, 1, "Trend", (10, 40, 5))
     # Reverse physical axis definitions and line reference order independently of slot direction.
     refs = line.findall(tag("axId"))
     for ref in reversed(refs):
@@ -68,6 +79,30 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
                    ET.Element(tag("crossesAt"), {"val": "1"}))
     elif variant == "bounded":
         ET.SubElement(val.find(tag("scaling")), tag("max"), {"val": "50"})
+    elif variant in ("signed", "negative", "multi", "multi-reversed", "multi-missing",
+                     "signed-clipped"):
+        cat.insert(list(cat).index(cat.find(tag("tickLblPos"))),
+                   ET.Element(tag("majorTickMark"), {"val": "cross"}))
+        bar_series = bar.find(tag("ser"))
+        if variant == "negative":
+            set_series(bar_series, 0, "Bar A", (-8, -20, -3))
+            set_series(line_series, 1, "Line A", (-30, -6, -2))
+        else:
+            set_series(bar_series, 0, "Bar A", (-8, 20, 0))
+            set_series(line_series, 1, "Line A", (-30, 40, 5))
+        if variant.startswith("multi"):
+            set_series(line_series, 2, "Line A", (-30, 40, 5))
+            extra = append_series(bar, bar_series, 1, "Bar B", (12, -10, 5))
+            append_series(line, line_series, 3, "Line B", (50, 5, -50))
+            bar.find(tag("overlap")).set("val", "-20")
+            if variant == "multi-missing":
+                cache = next(extra.find(tag("val")).iter(tag("numLit")))
+                cache.remove(cache.findall(tag("pt"))[-1])
+                cache.find(tag("ptCount")).set("val", "2")
+        if variant == "multi-reversed":
+            cat.find(f"{tag('scaling')}/{tag('orientation')}").set("val", "maxMin")
+        if variant == "signed-clipped":
+            ET.SubElement(val.find(tag("scaling")), tag("min"), {"val": "-20"})
     elif variant != "same":
         raise ValueError(variant)
 

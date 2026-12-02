@@ -18,7 +18,7 @@ export function chartMajorTickPolicy(field) {
 /** O(V+C) visits/output; no history cache or input mutation. Hash membership is fixed four values. */
 export function chartMajorTickSegments(layout, primitives, length = 4) {
   const unavailable = (reason) => ({ state: 'unavailable', reason });
-  // Only the existing 2D bar projection opts in. Other chart dispatch remains unchanged.
+  // 2D bars and column/line combinations opt in.
   if (primitives.major_tick_marks === undefined)
     return { state: 'ready', segments: [], policies: null };
   const p = layout.plot;
@@ -44,6 +44,13 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
   const segments = [],
     hidden = layout.axes_hidden ?? { value: false, category: false };
   const horizontal = primitives.direction === 'bar';
+  const categoryAxisFraction = primitives.category_axis_fraction ?? 0;
+  if (
+    !Number.isFinite(categoryAxisFraction) ||
+    categoryAxisFraction < 0 ||
+    categoryAxisFraction > 1
+  )
+    return unavailable('InvalidChartTickGeometry');
   for (const [axis, points] of [
     ['value', layout.ticks],
     ['category', layout.categories],
@@ -64,9 +71,10 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
       if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1)
         return unavailable('InvalidChartTickPositions');
       const position = fraction * (bottom ? p.width : p.height);
+      const baseline = axis === 'category' ? p.height * (1 - categoryAxisFraction) : p.height;
       segments.push(
         bottom
-          ? { axis, x1: position, y1: p.height - inside, x2: position, y2: p.height + outside }
+          ? { axis, x1: position, y1: baseline - inside, x2: position, y2: baseline + outside }
           : {
               axis,
               x1: outside === 0 ? 0 : -outside,

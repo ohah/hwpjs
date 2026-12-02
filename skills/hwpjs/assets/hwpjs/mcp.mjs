@@ -33371,8 +33371,10 @@ function chartBarLayout(display, plotNode, sharedProjection) {
 		const baseline = project(segment.start), end = project(segment.end);
 		if (!Number.isFinite(end) || !Number.isFinite(baseline)) return unavailable$9("InvalidChartCoordinate");
 		let category = slots.get(segment.index) / indices.length + spacing.inset + segment.seriesOrdinal * spacing.advance;
-		if (sharedProjection) category = sharedProjection.categoryCenters.get(segment.index) - band / 2;
-		else if (categoryReversed) category = 1 - category - band;
+		if (sharedProjection) {
+			const offset = (segment.seriesOrdinal - (series.length - 1) / 2) * spacing.advance;
+			category = sharedProjection.categoryCenters.get(segment.index) + (categoryReversed ? -offset : offset) - band / 2;
+		} else if (categoryReversed) category = 1 - category - band;
 		const low = Math.min(baseline, end), span = Math.abs(end - baseline);
 		bars.push({
 			kind: "bar",
@@ -34347,15 +34349,18 @@ function chartColumnLinePrimitives(display) {
 	if (trend.state !== "ready") return trend;
 	const { categoryAxis, valueAxis } = columns;
 	if (categoryAxis.node !== trend.categoryAxis.node || valueAxis.node !== trend.valueAxis.node || categoryAxis.area_node !== bar.area_node || valueAxis.area_node !== bar.area_node || categoryAxis.cross_axis?.value !== valueAxis.id?.value || valueAxis.cross_axis?.value !== categoryAxis.id?.value || categoryAxis.position?.value !== "b" || valueAxis.position?.value !== "l" || columns.axesHidden.category || columns.axesHidden.value || valueAxis.scaling?.log_base != null || valueAxis.scaling?.orientation?.value === "maxMin") return unavailable("UnsupportedComboChartAxes");
-	if (columns.series.length !== 1 || trend.series.length !== 1 || columns.indices.length < 2 || columns.indices.length !== trend.indices.length || columns.categories.some(({ index, text }, i) => text === null || index !== trend.categories[i].index || text !== trend.categories[i].text)) return unavailable("UnsupportedComboChartCategories");
+	if (columns.indices.length < 2 || columns.indices.length !== trend.indices.length || columns.categories.some(({ index, text }, i) => text === null || index !== trend.categories[i].index || text !== trend.categories[i].text)) return unavailable("UnsupportedComboChartCategories");
 	const domain = [];
-	for (const [series] of [columns.series, trend.series]) for (const { value } of series.points) {
-		if (value?.number?.kind !== "finite" || value.number.value < 0) return unavailable("UnsupportedComboChartValues");
-		domain.push(value.number.value);
+	for (const series of [...columns.series, ...trend.series]) {
+		if (series.points.length !== columns.indices.length) return unavailable("UnsupportedComboChartValues");
+		for (const { value } of series.points) {
+			if (value?.number?.kind !== "finite" || !Number.isFinite(value.number.value)) return unavailable("UnsupportedComboChartValues");
+			domain.push(value.number.value);
+		}
 	}
 	const scale = createChartValueScale(domain, valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
-	if (scale.minimum !== 0 || domain.some((value) => value > scale.maximum)) return unavailable("UnsupportedComboChartRange");
+	if (scale.minimum > 0 || scale.maximum < 0 || domain.some((value) => value < scale.minimum || value > scale.maximum)) return unavailable("UnsupportedComboChartRange");
 	const categoryCenters = new Map(columns.indices.map((index, slot) => {
 		const center = (slot + .5) / columns.indices.length;
 		return [index, columns.categoryReversed ? 1 - center : center];
@@ -34374,6 +34379,7 @@ function chartColumnLinePrimitives(display) {
 	if (lines.state !== "ready") return lines;
 	return {
 		...bars,
+		...scale.minimum < 0 ? { category_axis_fraction: scale.project(0) } : {},
 		lines: lines.lines,
 		legend: [...bars.legend, ...lines.legend],
 		warnings: [.../* @__PURE__ */ new Set([...bars.warnings, ...lines.warnings])]
@@ -34705,6 +34711,8 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 		category: false
 	};
 	const horizontal = primitives.direction === "bar";
+	const categoryAxisFraction = primitives.category_axis_fraction ?? 0;
+	if (!Number.isFinite(categoryAxisFraction) || categoryAxisFraction < 0 || categoryAxisFraction > 1) return unavailable("InvalidChartTickGeometry");
 	for (const [axis, points] of [["value", layout.ticks], ["category", layout.categories]]) {
 		const policy = policies[axis];
 		if (hidden[axis] || policy.state !== "explicit" || policy.kind === "none") continue;
@@ -34725,12 +34733,13 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 			const fraction = point?.fraction;
 			if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) return unavailable("InvalidChartTickPositions");
 			const position = fraction * (bottom ? p.width : p.height);
+			const baseline = axis === "category" ? p.height * (1 - categoryAxisFraction) : p.height;
 			segments.push(bottom ? {
 				axis,
 				x1: position,
-				y1: p.height - inside,
+				y1: baseline - inside,
 				x2: position,
-				y2: p.height + outside
+				y2: baseline + outside
 			} : {
 				axis,
 				x1: outside === 0 ? 0 : -outside,
@@ -34991,6 +35000,7 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	const categoryOnTop = layout.axis_positions?.category === "t";
 	const verticalAxis = valueOnRight ? x + plot.width : x;
 	const horizontalAxis = categoryOnTop ? y : y + plot.height;
+	const axisY = horizontalAxis - (item.primitives.category_axis_fraction ?? 0) * plot.height;
 	ctx.font = "12px sans-serif";
 	ctx.lineWidth = 1;
 	ctx.fillStyle = "#334155";
@@ -35023,8 +35033,8 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	}
 	if (!(horizontal ? hidden.value : hidden.category)) {
 		ctx.beginPath();
-		ctx.moveTo(x, horizontalAxis);
-		ctx.lineTo(x + plot.width, horizontalAxis);
+		ctx.moveTo(x, axisY);
+		ctx.lineTo(x + plot.width, axisY);
 		ctx.stroke();
 	}
 	for (const segment of layout.major_tick_segments ?? []) {

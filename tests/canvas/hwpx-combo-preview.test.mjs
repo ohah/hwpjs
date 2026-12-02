@@ -13,7 +13,7 @@ async function render(t, variant) {
   const h = await workerCanvasHarness(t, { paintFrames: true });
   const ctx = h.canvas.getContext();
   const calls = [];
-  for (const name of ['beginPath', 'fillRect', 'moveTo', 'lineTo', 'stroke', 'fillText'])
+  for (const name of ['beginPath', 'fillRect', 'moveTo', 'lineTo', 'stroke', 'fill', 'fillText'])
     ctx[name] = (...args) =>
       calls.push({ name, args, color: ctx.fillStyle, stroke: ctx.strokeStyle });
   assert.equal((await h.send({ kind: 'load', format: 'hwpx', bytes })).error, undefined);
@@ -111,5 +111,137 @@ for (const [variant, reason] of [
     assert.equal(chart, undefined);
     assert.equal(chartPreviewPrimitives(observed).reason, reason);
     assert.deepEqual(geometryCalls(calls), { columns: [], line: [] });
+  });
+}
+
+const colors = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000'];
+const center = ([left, , width]) => left + width / 2;
+const close = (actual, expected) =>
+  assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
+
+for (const [variant, range, barValues, lineValues] of [
+  ['signed', [-30, 40], [[-8, 20, 0]], [[-30, 40, 5]]],
+  ['negative', [-30, 0], [[-8, -20, -3]], [[-30, -6, -2]]],
+  [
+    'multi',
+    [-50, 50],
+    [
+      [-8, 20, 0],
+      [12, -10, 5],
+    ],
+    [
+      [-30, 40, 5],
+      [50, 5, -50],
+    ],
+  ],
+  [
+    'multi-reversed',
+    [-50, 50],
+    [
+      [-8, 20, 0],
+      [12, -10, 5],
+    ],
+    [
+      [-30, 40, 5],
+      [50, 5, -50],
+    ],
+  ],
+]) {
+  test(`signed/multi combo paints shared geometry and ordered colors (${variant})`, async (t) => {
+    const { chart, calls, observed } = await render(t, variant);
+    assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
+    assert.deepEqual([chart.primitives.minimum, chart.primitives.maximum], range);
+
+    const barCalls = barValues.map((_, i) =>
+      calls.filter(({ name, color }) => name === 'fillRect' && color === colors[i]),
+    );
+    const lineCalls = lineValues.map((_, i) =>
+      calls.filter(
+        ({ name, stroke }) =>
+          ['moveTo', 'lineTo'].includes(name) && stroke === colors[barValues.length + i],
+      ),
+    );
+    const legendNames = [
+      ...barValues.map((_, i) => `Bar ${i === 0 ? 'A' : 'B'}`),
+      ...lineValues.map((_, i) => `Line ${i === 0 ? 'A' : 'B'}`),
+    ];
+    const labels = calls.filter(
+      ({ name, args }) => name === 'fillText' && legendNames.includes(args[0]),
+    );
+    assert.deepEqual(
+      labels.map(({ args }) => args[0]),
+      legendNames,
+    );
+    for (const [i, label] of labels.entries()) {
+      const swatch = calls[calls.indexOf(label) - 1];
+      assert.equal(swatch.name, 'fill');
+      assert.equal(swatch.color, colors[i]);
+    }
+
+    const [first, second] = barCalls[0];
+    const zero = first.args[1];
+    const unit = second.args[3] / 20;
+    assert.ok(unit > 0);
+    for (const [i, series] of barCalls.entries()) {
+      assert.equal(series.length, 3);
+      for (const [j, { args }] of series.entries()) {
+        const value = barValues[i][j];
+        close(args[1], zero - Math.max(0, value) * unit);
+        close(args[3], Math.abs(value) * unit);
+      }
+    }
+    for (const [i, series] of lineCalls.entries()) {
+      assert.deepEqual(
+        series.map(({ name }) => name),
+        ['moveTo', 'lineTo', 'moveTo', 'lineTo'],
+      );
+      for (const [event, category] of [0, 1, 1, 2].entries()) {
+        const [x, y] = series[event].args;
+        const centers = barCalls.map((row) => center(row[category].args));
+        close(x, centers.reduce((a, b) => a + b, 0) / centers.length);
+        close(y, zero - lineValues[i][category] * unit);
+      }
+    }
+    const reversed = variant === 'multi-reversed';
+    assert.equal(center(barCalls[0][0].args) > center(barCalls[0][2].args), reversed);
+    if (barCalls.length === 2) {
+      assert.equal(center(barCalls[0][0].args) > center(barCalls[1][0].args), reversed);
+      close(
+        Math.abs(center(barCalls[0][0].args) - center(barCalls[1][0].args)),
+        barCalls[0][0].args[2] * 1.2,
+      );
+    }
+    assert.ok(calls.indexOf(barCalls.at(-1).at(-1)) < calls.indexOf(lineCalls[0][0]));
+    const zeroAxis = calls.some(
+      ({ name, args, stroke }, i) =>
+        name === 'moveTo' &&
+        stroke === '#64748b' &&
+        Math.abs(args[1] - zero) < 1e-8 &&
+        calls[i + 1]?.name === 'lineTo' &&
+        Math.abs(calls[i + 1].args[1] - zero) < 1e-8,
+    );
+    assert.ok(zeroAxis, 'category axis crosses the value axis at zero');
+    const crossingTicks = calls.filter(
+      ({ name, args, stroke }, i) =>
+        name === 'moveTo' &&
+        stroke === '#64748b' &&
+        Math.abs(args[1] - (zero - 4)) < 1e-8 &&
+        calls[i + 1]?.name === 'lineTo' &&
+        Math.abs(calls[i + 1].args[1] - (zero + 4)) < 1e-8,
+    );
+    assert.equal(crossingTicks.length, 3);
+    for (const [i, tick] of crossingTicks.entries())
+      close(tick.args[0], lineCalls[0][[0, 1, 3][i]].args[0]);
+  });
+}
+
+for (const [variant, reason] of [
+  ['multi-missing', 'UnsupportedComboChartValues'],
+  ['signed-clipped', 'UnsupportedComboChartRange'],
+]) {
+  test(`signed/multi combo refuses ${variant}`, async (t) => {
+    const { chart, observed } = await render(t, variant);
+    assert.equal(chart, undefined);
+    assert.equal(chartPreviewPrimitives(observed).reason, reason);
   });
 }
