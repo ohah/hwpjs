@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Verification-only producer. Never writes source, dist, published assets or Git. */
-import { readFile, writeFile, mkdir, lstat, readdir, rename } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { readFile, writeFile, mkdir, lstat, readdir, rename, unlink } from 'node:fs/promises';
 import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, minify } from 'vite';
@@ -297,7 +298,16 @@ const manifest = {
 files.set('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2) + '\n'));
 const stage = output + '.assembling';
 await mkdir(stage, { recursive: false });
+const clonedBaseline = process.platform === 'darwin';
+if (clonedBaseline) {
+  // macOS cp uses clonefile for same-volume copies. The verified baseline is
+  // duplicated into the private stage, then the full result is validated again.
+  execFileSync('/bin/cp', ['-cR', baseline.directory + '/.', stage]);
+  for (const path of baseline.files.keys())
+    if (!files.has(path)) await unlink(resolve(stage, path));
+}
 for (const [path, bytes] of files) {
+  if (clonedBaseline && baseline.files.get(path)?.equals(bytes)) continue;
   const dest = resolve(stage, path);
   await mkdir(dirname(dest), { recursive: true });
   await writeFile(dest, bytes);
