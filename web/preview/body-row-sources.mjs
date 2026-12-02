@@ -3,7 +3,7 @@ import { graphemeUnits } from './text-input.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 
 // 기존 줄 나눔만 합칩니다. 표·간격·단 선언과 원본에서 빠진 구간은 합성하지 않습니다.
-export function bodyRowSources(rows, paragraphs, { maxRows = 20000 } = {}) {
+export function bodyRowSources(rows, paragraphs, { maxRows = 20000, splitUnit } = {}) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
     !Array.isArray(rows) ||
@@ -122,5 +122,21 @@ export function bodyRowSources(rows, paragraphs, { maxRows = 20000 } = {}) {
       delete carrier[field];
     result.push(carrier);
   }
-  return { state: 'prepared', rows: result };
+  if (!splitUnit) return { state: 'prepared', rows: result };
+  const split = [];
+  for (const row of result) {
+    const unit = row.paragraphSource && splitUnit(row);
+    if (!(row.startUnit < unit && unit < row.endUnit)) {
+      split.push(row);
+      continue;
+    }
+    const key = `${row.section}:${row.paragraph}`;
+    if (!bounds.get(key)?.has(unit)) return fail('InvalidBodyRowSourceRange');
+    const text = row.paragraphSource.text;
+    split.push(
+      { ...row, endUnit: unit, text: text.slice(row.startUnit, unit) },
+      { ...row, startUnit: unit, text: text.slice(unit, row.endUnit) },
+    );
+  }
+  return split.length > maxRows ? fail('BodyRowSourceLimit') : { state: 'prepared', rows: split };
 }

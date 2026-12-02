@@ -69,10 +69,16 @@ export function layoutDrawingWrapBody(
     const key = `${owner.section}:${owner.hostParagraph}`;
     if (deferred.has(key) || (anchorPages.get(key) ?? 0) > failure.pageOrdinal) return false;
     deferred.add(key);
-    const paragraph = paragraphs.find(
-      (item) => item.section === owner.section && item.paragraph === owner.hostParagraph,
+    const anchorRows = body.rows.filter(
+      (row) =>
+        row.kind === 'text' &&
+        row.section === owner.section &&
+        row.paragraph === owner.hostParagraph &&
+        row.pageOrdinal === failure.pageOrdinal &&
+        row.startUnit <= owner.anchorUnit &&
+        owner.anchorUnit < row.endUnit,
     );
-    const split = paragraph?.text.lastIndexOf('\n', owner.anchorUnit - 1) + 1;
+    const split = anchorRows.length === 1 ? anchorRows[0].startUnit : 0;
     if (
       split > 0 &&
       drawings.some(
@@ -81,14 +87,6 @@ export function layoutDrawingWrapBody(
           peer.hostParagraph === owner.hostParagraph &&
           peer.drawingNode !== owner.drawingNode &&
           peer.anchorUnit < split,
-      ) &&
-      body.rows.some(
-        (row) =>
-          row.kind === 'text' &&
-          row.section === owner.section &&
-          row.paragraph === owner.hostParagraph &&
-          row.startUnit === split &&
-          row.pageOrdinal === failure.pageOrdinal,
       )
     ) {
       suffixPages.set(key, { unit: split, page: failure.pageOrdinal + 1 });
@@ -124,7 +122,10 @@ export function layoutDrawingWrapBody(
                 paragraphs,
                 reserved.reservations,
                 measure,
-                options,
+                {
+                  ...options,
+                  splitUnit: (row) => suffixPages.get(`${row.section}:${row.paragraph}`)?.unit,
+                },
                 paginate,
               ),
           }

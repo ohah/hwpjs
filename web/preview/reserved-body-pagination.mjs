@@ -10,12 +10,12 @@ export function paginateReservedBodyRows(
   paragraphs,
   reservations,
   measure,
-  options = {},
+  { splitUnit, ...options } = {},
   paginate = paginateBodyRows,
 ) {
   if (typeof paginate !== 'function' || options.measurePositionedRow !== undefined)
     return { state: 'unavailable', error: 'InvalidReservedBodyPaginator' };
-  const sources = bodyRowSources(rows, paragraphs, { maxRows: options.maxRows });
+  const sources = bodyRowSources(rows, paragraphs, { maxRows: options.maxRows, splitUnit });
   if (sources.state !== 'prepared') return sources;
   const callbacks = createReservedBodyCallbacks(reservations, measure, { rowY: options.rowY });
   if (callbacks.state !== 'ready') return callbacks;
