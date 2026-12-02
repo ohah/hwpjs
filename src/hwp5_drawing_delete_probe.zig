@@ -276,3 +276,64 @@ test "H5 drawing deletion removes the exact public nested group and keeps BinDat
     defer a.free(replayed);
     try std.testing.expectEqualSlices(u8, after, replayed);
 }
+
+test "H5 drawing deletion accepts closed polygon children and refuses open ones" {
+    const original = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(8 * 1024 * 1024));
+    defer a.free(original);
+    const Source = @import("hwp5/text_source.zig").Source;
+    var source = try Source.open(a, original);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var tree = try @import("hwp5/edit/source_tree.zig").parse(a, raw, source.header.version(), .{});
+    defer tree.deinit(a);
+    const root = tree.nodes[13].record.framing;
+    const child = tree.nodes[14].record.framing;
+    const leaf = tree.nodes[15].record.framing;
+    const components = @import("hwp5/body/shape_component.zig");
+    const component = try components.Component.parse(root.payload, .double_id);
+    const declaration_offset = root.payload.len - component.extra.len;
+    const root_payload = try a.dupe(u8, root.payload);
+    defer a.free(root_payload);
+    const child_payload = try a.dupe(u8, child.payload);
+    defer a.free(child_payload);
+    try std.testing.expectEqualStrings("cer$", root_payload[declaration_offset + 2 ..][0..4]);
+    try std.testing.expectEqualStrings("cer$", child_payload[0..4]);
+    try std.testing.expectEqual(@as(u10, 79), leaf.tag);
+    @memcpy(root_payload[declaration_offset + 2 ..][0..4], "lop$");
+    @memcpy(child_payload[0..4], "lop$");
+
+    for ([_]i32{ 1600, 0 }) |last_x| {
+        var payload: [36]u8 = undefined;
+        const words = [_]i32{ 4, 0, 0, 7200, 0, 0, 5400, last_x, 0 };
+        for (words, 0..) |value, i| std.mem.writeInt(i32, payload[4 * i ..][0..4], value, .little);
+        var records: std.ArrayList(u8) = .empty;
+        defer records.deinit(a);
+        try records.appendSlice(a, raw[0..root.offset]);
+        const write = @import("hwp5/record_writer.zig").append;
+        try write(a, &records, root.tag, root.level, root_payload, 1048576);
+        try write(a, &records, child.tag, child.level, child_payload, 1048576);
+        try write(a, &records, 82, leaf.level, &payload, 1048576);
+        try records.appendSlice(a, raw[leaf.offset + leaf.raw.len ..]);
+        const encoded = try @import("compression/raw_deflate.zig").encodeStored(a, records.items, 1048576);
+        defer a.free(encoded);
+        const input = try @import("cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", encoded, .{});
+        defer a.free(input);
+        const session = try edit.Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, session.hwp5DrawingDeletionTarget(a, 0, 14));
+        if (last_x == 0) {
+            const history = try History.create(a, session, .{});
+            defer history.deinit();
+            const target = try session.hwp5DrawingDeletionTarget(a, 0, 13);
+            try std.testing.expectEqual(@as(usize, 2), target.owner.group_body_count);
+            try std.testing.expect(try history.applyBatch(session, &.{.{ .delete_drawing = target }}));
+            const after = try save(session);
+            defer a.free(after);
+            try @import("hwp5/chart/delete_verify.zig").verify(a, input, after, 0);
+        } else {
+            try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, session.hwp5DrawingDeletionTarget(a, 0, 13));
+        }
+    }
+}

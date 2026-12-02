@@ -11,6 +11,7 @@ import { createDrawingSelectionObservationQuery } from '../../web/preview/drawin
 import {
   paintedEllipseSelectionFrame,
   paintedLineSelectionFrame,
+  paintedGroupedPolygonFrame,
 } from '../../web/preview/drawing-stroke-selection.mjs';
 const chart = { kind: 'chart', section: 0, wrapper: 3 },
   drawing = { kind: 'drawing', section: 0, drawingNode: 4 };
@@ -520,4 +521,38 @@ test('only a completed outline exposes a direct HWPX rectangle border', () => {
   assert.equal(objectActivationTarget(scene, 50, 40), null);
   assert.equal(objectActivationTarget({ ...scene, filledRectangles: [] }, 11, 22), null);
   assert.equal(objectSelectionRectangle(drawing, content, [], [frame]), rect);
+});
+
+test('HWP5 grouped closed polygon certifies the painted path and has no rectangle fallback', () => {
+  const source = {
+    hwp5Polygon: true,
+    polygon_closed: true,
+    group_context: { root_anchor: 13, parent_container: 13 },
+    stroke: { width: 50 },
+    rendering_polygon: [
+      [0, 0],
+      [7500, 0],
+      [0, 7500],
+      [0, 0],
+    ],
+  };
+  const item = {
+    drawing: { drawingNode: 14, section: 0, source },
+    origin: { x: 0, y: 0 },
+    rectangle: { x: 0, y: 0, width: 100, height: 100 },
+    pageOrdinal: 0,
+  };
+  const frame = paintedGroupedPolygonFrame(item, true, true);
+  assert.equal(frame.hit(55, 45, 3), true);
+  assert.equal(frame.hit(95, 95, 3), false);
+  assert.equal(frame.hit(20, 20, 3), false);
+  assert.equal(paintedGroupedPolygonFrame(item, false, false), null);
+  assert.equal(
+    paintedGroupedPolygonFrame(
+      { ...item, drawing: { ...item.drawing, source: { ...source, polygon_closed: false } } },
+      false,
+      true,
+    ),
+    null,
+  );
 });

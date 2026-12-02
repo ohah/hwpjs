@@ -45,6 +45,11 @@ export function projectHwp5GroupPolygonGeometry(content, component, local) {
   if (corners.some((point) => point === null)) return fail('InvalidHwp5GroupPolygonBounds');
   return {
     state: 'projected',
-    source: { ...path.source, rendering_corners: corners, component: structuredClone(component) },
+    source: {
+      ...path.source,
+      hwp5Polygon: true,
+      rendering_corners: corners,
+      component: structuredClone(component),
+    },
   };
 }

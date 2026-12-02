@@ -155,6 +155,18 @@ fn groupBodyCount(tree: Tree, root: usize) !usize {
                 const parsed = try picture.Picture.parse(tree.nodes[leaf].record.framing.payload, .interleaved, .base73);
                 if (parsed.image.bin_data_id == 0) return error.UnsupportedDrawingDeletionOwner;
             },
+            rules.id("$pol") => {
+                const leaf = index + 1;
+                if (node.subtree_end != index + 2 or tree.nodes[leaf].parent != index or
+                    tree.nodes[leaf].record.framing.tag != polygon.tag)
+                    return error.UnsupportedDrawingDeletionOwner;
+                const parsed = polygon.Polygon.parse(tree.nodes[leaf].record.framing.payload, .observed_i32_points) catch
+                    return error.UnsupportedDrawingDeletionOwner;
+                const count = parsed.points.count();
+                if (count < 4 or (parsed.extra.len != 0 and parsed.extra.len != 4) or
+                    !std.meta.eql(parsed.points.get(0).?, parsed.points.get(count - 1).?))
+                    return error.UnsupportedDrawingDeletionOwner;
+            },
             else => return error.UnsupportedDrawingDeletionOwner,
         }
     }

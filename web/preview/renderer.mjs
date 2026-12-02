@@ -4,6 +4,7 @@ import {
   paintedEllipseSelectionFrame,
   paintedLineSelectionFrame,
   paintedPolygonSelectionFrame,
+  paintedGroupedPolygonFrame,
   lineDrawingNode,
 } from './drawing-stroke-selection.mjs';
 import { paintChartResize } from './chart-resize-geometry.mjs';
@@ -774,7 +775,9 @@ export function createRenderer(
             ? item.rectangle
             : item.origin,
         );
-        if (item.drawing.source.hwpxPolygon === true || item.drawing.source.hwp5Polygon === true) {
+        const source = item.drawing.source;
+        const polygon = source.hwpxPolygon === true || source.hwp5Polygon === true;
+        if (polygon) {
           recordStrokeFrame(
             paintedPolygonSelectionFrame(
               item,
@@ -789,9 +792,9 @@ export function createRenderer(
           if (frame) filledRectangles.push(frame);
         }
         if (group && (filled || outlined)) {
-          if (item.drawing.source.hwpxPolygon === true) {
-            const polygon = paintedPolygonSelectionFrame(item, item.drawing, filled, outlined);
-            if (polygon) paintedGroupRectangles.push({ ...item, hit: polygon.hit });
+          if (polygon) {
+            const frame = paintedGroupedPolygonFrame(item, filled, outlined);
+            if (frame) paintedGroupRectangles.push(frame);
           } else paintedGroupRectangles.push({ ...item, filled });
         }
       }

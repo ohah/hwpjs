@@ -127,13 +127,21 @@ export function paintedPolygonSelectionFrame(item, row, filled, outlined) {
     drawing: row,
     source,
     rectangle: item.rectangle,
-    polygonBehind: source.flow.text_wrap === 2,
+    polygonBehind: source.flow?.text_wrap === 2,
     hit(x, y, tolerance) {
       for (let i = 1; i < points.length; i++)
         if (segmentContains([points[i - 1], points[i]], x, y, tolerance + halfWidth)) return true;
       return close && segmentContains([points.at(-1), points[0]], x, y, tolerance + halfWidth);
     },
   };
+}
+
+export function paintedGroupedPolygonFrame(item, filled, outlined) {
+  const source = item.drawing.source;
+  if (!source.group_context || (source.hwp5Polygon === true && source.polygon_closed !== true))
+    return null;
+  const polygon = paintedPolygonSelectionFrame(item, item.drawing, filled, outlined);
+  return polygon ? { ...item, hit: polygon.hit } : null;
 }
 
 export function paintedLineSelectionFrame(item, row) {
