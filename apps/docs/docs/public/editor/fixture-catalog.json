@@ -988,5 +988,11 @@
     "name": "hwpx-dual-axis-combo.hwpx",
     "label": "[기능 예제] HWPX 좌우 값 축 세로 막대·꺾은선 차트",
     "available": true
+  },
+  {
+    "id": "hwpx-editable-dual-axis-combo.hwpx",
+    "name": "hwpx-editable-dual-axis-combo.hwpx",
+    "label": "[기능 예제] HWPX 좌우 값 축 차트 데이터 편집",
+    "available": true
   }
 ]

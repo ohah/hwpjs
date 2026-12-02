@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "1fca242e83300b654b145583d4e3ad9a8a45a551",
+  "parent": {
+    "id": "hwpx-dual-axis-combo.hwpx",
+    "name": "hwpx-dual-axis-combo.hwpx",
+    "label": "[기능 예제] HWPX 좌우 값 축 세로 막대·꺾은선 차트",
+    "path": "fixtures/hwpx-dual-axis-combo.hwpx",
+    "bytes": 14968,
+    "sha256": "46d6b013cf2bd1ca632c36f3db0cec88030c4d61f484d0f57bfd9c39491c7b88"
+  },
+  "generator": {
+    "path": "tests/canvas/hwpx-editable-combo-fixture.mjs",
+    "sha256": "215f3a2428c0eba982ac115b690f82746d9fc37664f48531e1b1c323bc69446f"
+  },
+  "details": {
+    "path": "fixtures/newcharts/hwpx-editable-dual-axis-combo.provenance.md",
+    "sha256": "32021304c92c181fc01c22538c1d011e0736fc851c5654b5db3bedde37e4a54e"
+  },
+  "output": {
+    "id": "hwpx-editable-dual-axis-combo.hwpx",
+    "name": "hwpx-editable-dual-axis-combo.hwpx",
+    "label": "[기능 예제] HWPX 좌우 값 축 차트 데이터 편집",
+    "path": "fixtures/hwpx-editable-dual-axis-combo.hwpx",
+    "bytes": 16031,
+    "sha256": "4e0618ff7402777334b8a1b04ae2962aaa4b9c88efa2d0e59bd79c7ee547e05b"
+  },
+  "verification": {
+    "chartXmlAndOleStreamSHA256": "9aaff1edcddcf623ec48fe5bcc9ebefe6ec9055c5c27ac17a6ca3408029dbb35",
+    "columnValues": [
+      1.5,
+      20,
+      0
+    ],
+    "lineValues": [
+      1000,
+      1500,
+      1300
+    ]
+  }
+}

@@ -247,7 +247,10 @@ jobs:
       - name: HWPX combination chart data edit and persistence
         timeout-minutes: 2
         run: |
-          HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm" \
+          python3 -m venv "$RUNNER_TEMP/hwpjs-chart-oracle"
+          "$RUNNER_TEMP/hwpjs-chart-oracle/bin/python" -m pip install --disable-pip-version-check olefile==0.47
+          PATH="$RUNNER_TEMP/hwpjs-chart-oracle/bin:$PATH" \
+            HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm" \
             bun test --no-install ./apps/demo/tests/hwpx-combo-data.test.mjs
       - name: HWP5 chart anchor source and current owner boundaries
         timeout-minutes: 2

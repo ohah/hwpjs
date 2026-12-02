@@ -174,4 +174,18 @@ WASM으로 실제 HWPX를 열어 구역 하나를 확인했습니다.
 `tools/pages-demo/hwpx-dual-axis-combo-fixture-receipt.json`을 전달하고,
 Pages 조립에 `tools/pages-demo/hwpx-dual-axis-combo-fixture-policy.json`을
 사용합니다. 기준은 `620bdc6d0`의 `combo-dual-gallery`입니다.
-활성 정책과 source map은 165개 기준이며 공개 가이드에서 예제를 내려받을 수 있습니다.
+공개 가이드에서 예제를 내려받을 수 있습니다.
+
+## HWPX 좌우 값 축 차트 데이터 편집
+
+165→166 확장은 **[기능 예제] HWPX 좌우 값 축 차트 데이터 편집**을
+추가합니다. 세로 막대와 꺾은선의 기존 숫자 값을 편집할 수 있도록
+Chart XML과 OLE의 `OOXMLChartContents`를 같은 바이트로 구성했습니다.
+
+`b17be8ef2`의 `combo-data-gallery`를 기준으로 공식 producer에
+`--fixture-extension tools/pages-demo/hwpx-editable-dual-axis-combo-fixture-receipt.json`을
+전달합니다. Pages 조립에는
+`tools/pages-demo/hwpx-editable-dual-axis-combo-fixture-policy.json`을 사용합니다.
+활성 정책과 공개 다운로드 목록은 166개 산출물 채택 시 함께 갱신합니다.
+
+활성 정책과 source map은 166개 기준이며 공개 가이드에서 편집 예제를 내려받을 수 있습니다.

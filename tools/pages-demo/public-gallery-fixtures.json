@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "1e678f569d41941a7ce9bd7dcae5b94d51f0bfe251ae6832e583b9c0b7663b48",
+  "catalogSHA256": "359ca94675481f33e7335ba51ef702cd2ea64080a1da96d8bdeadf52d237160b",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1321,6 +1321,14 @@
       "path": "fixtures/hwpx-dual-axis-combo.hwpx",
       "bytes": 14968,
       "sha256": "46d6b013cf2bd1ca632c36f3db0cec88030c4d61f484d0f57bfd9c39491c7b88"
+    },
+    {
+      "id": "hwpx-editable-dual-axis-combo.hwpx",
+      "name": "hwpx-editable-dual-axis-combo.hwpx",
+      "label": "[기능 예제] HWPX 좌우 값 축 차트 데이터 편집",
+      "path": "fixtures/hwpx-editable-dual-axis-combo.hwpx",
+      "bytes": 16031,
+      "sha256": "4e0618ff7402777334b8a1b04ae2962aaa4b9c88efa2d0e59bd79c7ee547e05b"
     }
   ]
 }

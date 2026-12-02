@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwpx-editable-dual-axis-combo",
+  "baseCount": 165,
+  "targetCount": 166,
+  "baseManifestSHA256": "127633c2658649fdf863d2564b968ee91dc39aac548fe69e92d58c37887b1731",
+  "basePolicySHA256": "31dfbc87b8dbdbab1dad81bf9debf882651c5102c0e210aad5c54a4ea8214c7b",
+  "baseCatalogSHA256": "1e678f569d41941a7ce9bd7dcae5b94d51f0bfe251ae6832e583b9c0b7663b48",
+  "targetPolicyPath": "tools/pages-demo/hwpx-editable-dual-axis-combo-fixture-policy.json",
+  "targetPolicySHA256": "6049f8d293e0f99a0fe4dfdb36dea0c4d95803002245f3220681feb6afa1372d",
+  "targetCatalogSHA256": "359ca94675481f33e7335ba51ef702cd2ea64080a1da96d8bdeadf52d237160b",
+  "additions": [
+    {
+      "row": {
+        "id": "hwpx-editable-dual-axis-combo.hwpx",
+        "name": "hwpx-editable-dual-axis-combo.hwpx",
+        "label": "[기능 예제] HWPX 좌우 값 축 차트 데이터 편집",
+        "path": "fixtures/hwpx-editable-dual-axis-combo.hwpx",
+        "bytes": 16031,
+        "sha256": "4e0618ff7402777334b8a1b04ae2962aaa4b9c88efa2d0e59bd79c7ee547e05b"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwpx-editable-dual-axis-combo.hwpx",
+      "parentId": "hwpx-dual-axis-combo.hwpx",
+      "parentBytes": 14968,
+      "parentSHA256": "46d6b013cf2bd1ca632c36f3db0cec88030c4d61f484d0f57bfd9c39491c7b88",
+      "provenanceSHA256": "33a15c713c26a6ed45d75cdd847a7121fb93a32c0403a6f224821b155eba0dd6"
+    }
+  ]
+}
