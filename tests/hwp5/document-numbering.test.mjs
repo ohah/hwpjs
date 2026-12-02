@@ -4,6 +4,7 @@ import {
   hwp5EffectivePageNumberSource,
   attachHwp5DocumentProperties,
 } from '../../web/preview/hwp5-document-numbering.mjs';
+import { planHwp5PageControls } from '../../web/preview/hwp5-page-control-plan.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
 const properties = {
   source_record: 0,
@@ -147,4 +148,36 @@ test('stored body numbers participate in anchor coverage independently of page c
   assert.throws(() => hwp5EffectivePageNumberSource(value), {
     message: 'UnsupportedHwp5PageNumberControls',
   });
+});
+
+test('figure restarts do not restart or suppress page numbering', () => {
+  const paragraph = { section: 0, paragraph: 0, text: '\ufffc' };
+  const row = { ...paragraph, kind: 'text', pageOrdinal: 0, startUnit: 0, endUnit: 1 };
+  const control = {
+    kind: 'restart',
+    section: 0,
+    paragraph: 0,
+    unit: 0,
+    control_node: 2,
+    source_unit: 0,
+    current_unit: 0,
+    attributes: 3,
+    extra_bytes: 0,
+    extra_nonzero: false,
+    number: 42,
+    symbol: null,
+    prefix: null,
+    suffix: null,
+    dash: null,
+  };
+  const plan = (patch) =>
+    planHwp5PageControls([{ ...control, ...patch }], [paragraph], [row], [{ ordinal: 0 }], 7);
+  const figure = plan({});
+  assert.equal(figure.state, 'planned');
+  assert.equal(figure.pages[0].number, 7);
+  assert.equal(figure.pages[0].pageNumberRestarted, false);
+  assert.equal(figure.pages[0].hidePageNumber, false);
+  assert.equal(plan({ attributes: 0 }).pages[0].number, 42);
+  assert.equal(plan({ attributes: 0x13 }).error, 'UnsupportedHwp5PageRestart');
+  assert.equal(plan({ number: 0 }).error, 'UnsupportedHwp5PageRestart');
 });

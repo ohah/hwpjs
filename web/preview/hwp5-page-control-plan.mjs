@@ -58,8 +58,12 @@ export function planHwp5PageControls(controls, paragraphs, rows, pages, startPag
       if (!members.length || end !== owners[0].text.length || members[0].pageOrdinal < 0)
         return fail('MissingHwp5PageControlPage');
       if (control.kind === 'parity') return fail('UnsupportedHwp5PageParityControl');
-      if (control.kind === 'restart' && (control.attributes !== 0 || control.number < 1))
-        return fail('UnsupportedHwp5PageRestart');
+      if (control.kind === 'restart') {
+        if (control.number < 1 || (control.attributes !== 0 && control.attributes !== 3))
+          return fail('UnsupportedHwp5PageRestart');
+        // Figure labels render their stored values. A figure restart has no page-counter effect.
+        if (control.attributes === 3) continue;
+      }
       if (control.kind === 'hide' && (control.attributes & ~63) !== 0)
         return fail('UnsupportedHwp5PageHide');
       if (
