@@ -209,6 +209,7 @@ export function fixture() {
     tableBackgroundReader() {},
     chartReader() {},
     hwp5ChartReader() {},
+    chartResizeSelection() {},
     select() {},
     // This fixture has no selectable chart/drawing scene; only clearing is supported.
     selectObject(value) {
