@@ -113,12 +113,14 @@ test('table default patch rejects sparse arrays, getters, extra fields and inval
       return 0;
     },
   });
+  const sparse = [0, null, null, 1];
+  delete sparse[0];
   for (const invalid of [
     [null, null, null, null],
     [-0, null, null, null],
     [32768, null, null, null],
     [undefined, null, null, 1],
-    [, null, null, 1],
+    sparse,
     getter,
     Object.assign([0, null, null, null], { extra: true }),
   ])

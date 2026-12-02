@@ -84,6 +84,7 @@ export fn hwp5_edit_close() void {
     picture_crop_leases.clear();
     clearOriginalCellInsetsLease();
     original_table_default_insets_lease = null;
+    created_table_default_insets_lease = null;
     page_restart_leases.clear(a);
     clearOriginalCellLease();
     clearOriginalCellBlockLease();
@@ -2563,6 +2564,57 @@ export fn hwp5_edit_created_cell_insets_version() u32 {
     if (hwp5_edit_created_cell_properties_version() != 1) return 0;
     const current = session() catch return 0;
     return if (current.supportsHwp5CreatedCellInsets()) 1 else 0;
+}
+
+const generated_defaults_wire = @import("created_table_default_insets_wire.zig");
+var created_table_default_insets_serial: u64 = 0;
+var created_table_default_insets_lease: ?struct {
+    id: u64,
+    revision: u32,
+    target: generated_defaults_wire.Address,
+    ticket: @import("../model/history_mutation_epoch.zig").Ticket,
+    margins: [4]u32,
+} = null;
+
+export fn hwp5_edit_created_table_default_insets_version() u32 {
+    return hwp5_edit_created_cell_insets_version();
+}
+
+export fn hwp5_edit_created_table_default_insets(ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    created_table_default_insets_lease = null;
+    if (hwp5_edit_created_table_default_insets_version() != 1) return fail(error.CreatedTableDefaultInsetsUnavailable);
+    const current = session() catch |err| return fail(err);
+    const target = generated_defaults_wire.address(a, ptr[0..size]) catch |err| return fail(err);
+    const before = current.hwp5CreatedTableDefaultInsets(.{ .section = target.section, .identity = target.identity }) catch |err| return fail(err);
+    const revision = history.?.revision();
+    const id = std.math.add(u64, created_table_default_insets_serial, 1) catch return fail(error.CreatedTableDefaultInsetsScopeExhausted);
+    output = generated_defaults_wire.observation(a, "hwp5", target, before, id, revision) catch |err| return fail(err);
+    created_table_default_insets_serial = id;
+    created_table_default_insets_lease = .{ .id = id, .revision = revision, .target = target, .ticket = before.ticket, .margins = before.margins };
+    return 1;
+}
+
+export fn hwp5_edit_set_created_table_default_insets(ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    if (hwp5_edit_created_table_default_insets_version() != 1) return fail(error.CreatedTableDefaultInsetsUnavailable);
+    const request = generated_defaults_wire.decode(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = created_table_default_insets_lease orelse return fail(error.StaleCreatedTableDefaultInsetsLease);
+    if (lease.id != request.lease) return fail(error.StaleCreatedTableDefaultInsetsLease);
+    created_table_default_insets_lease = null;
+    const h = &history.?;
+    const revision = h.revision();
+    if (lease.revision != revision) return fail(error.StaleCreatedTableDefaultInsetsLease);
+    apply(.{ .set_created_table_default_insets = .{
+        .address = .{ .section = lease.target.section, .identity = lease.target.identity },
+        .expected_ticket = lease.ticket,
+        .expected = lease.margins,
+        .patch = request.patch,
+    } }) catch |err| {
+        _ = fail(err);
+        return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    return if (h.revision() != revision) 1 else 2;
 }
 
 export fn hwp5_edit_created_cell_insets_observe(ptr: [*]const u8, size: usize) u32 {

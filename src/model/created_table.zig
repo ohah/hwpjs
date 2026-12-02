@@ -2,6 +2,7 @@
 const std = @import("std");
 const creation = @import("table_creation_plan.zig");
 const appearance = @import("border_fill_patch.zig");
+const defaults = @import("original_table_default_insets.zig");
 pub const Resources = struct { paragraph: u32, character: u32, style: u32, border_fill: u32 };
 pub const Cell = @import("authored_paragraph.zig").Paragraph;
 pub const Table = struct {
@@ -11,6 +12,7 @@ pub const Table = struct {
     resources: Resources,
     cells: []Cell,
     default_grid: bool = false,
+    default_insets: defaults.Margins = @splat(0),
     cell_properties: []@import("created_cell_property.zig").Property = &.{},
 
     pub fn deinit(self: *Table, a: std.mem.Allocator) void {
@@ -78,6 +80,28 @@ pub const Table = struct {
             y = try std.math.add(u32, y, height);
         }
     }
+    pub fn validateCellInsets(self: *const Table, margins: defaults.Margins) !void {
+        for (0..self.plan.rows) |row| {
+            for (0..self.plan.columns) |column| {
+                const geometry = try self.cell(@intCast(row), @intCast(column));
+                const state: @import("created_cell_insets.zig").State = if (self.cell_properties.len == 0)
+                    .{}
+                else
+                    self.cell_properties[row * self.plan.columns + column].insets;
+                _ = try state.effective(.{ .width = geometry.width, .height = geometry.height }, margins);
+            }
+        }
+    }
+
+    pub fn prepareDefaultInsets(self: *const Table, expected: defaults.Margins, patch: defaults.Patch) !?defaults.Margins {
+        if (!std.meta.eql(self.default_insets, expected)) return error.StaleCreatedTableDefaultInsets;
+        const after = try defaults.merge(expected, patch);
+        try self.validateCellInsets(expected);
+        if (std.meta.eql(expected, after)) return null;
+        try self.validateCellInsets(after);
+        return after;
+    }
+
     pub fn cellInsets(self: *const Table, row: u32, column: u32) !@import("created_cell_insets.zig").State {
         _ = try self.cell(row, column);
         if (self.cell_properties.len == 0) return .{};
@@ -195,4 +219,30 @@ test "created table failed replacement and clone preserve prior values and alias
     }
     _ = try table.replaceText(a, 0, 0, table.cells[0].text[0..3], 100);
     try std.testing.expectEqualStrings("셀", table.cells[0].text);
+}
+
+test "created table defaults validate inheritors and preserve explicit cell insets" {
+    const a = std.testing.allocator;
+    const resources: Resources = .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 1 };
+    var table = try create(a, 1, 1, try creation.create(1, 2, 200, 100, 2), &.{ 1, 2 }, resources, 2);
+    defer table.deinit(a);
+    table.cell_properties = try a.alloc(@import("created_cell_property.zig").Property, 2);
+    table.cell_properties[0] = .{ .geometry = try table.plan.cell(0, 0) };
+    table.cell_properties[1] = .{
+        .geometry = try table.plan.cell(0, 1),
+        .insets = .{ .use_cell = true, .cell = .{ 5, 6, 7, 8 } },
+    };
+
+    const zero: defaults.Margins = @splat(0);
+    const after = (try table.prepareDefaultInsets(zero, .{ 30, null, 20, null })).?;
+    try std.testing.expectEqualDeep(defaults.Margins{ 30, 0, 20, 0 }, after);
+    try std.testing.expectEqualDeep(zero, table.default_insets);
+    try std.testing.expectError(error.InvalidCellInsetsInnerBox, table.prepareDefaultInsets(zero, .{ 100, null, null, null }));
+
+    const frame = @import("original_cell_insets.zig").Frame{ .width = 100, .height = 100 };
+    try std.testing.expectEqualDeep(after, try (try table.cellInsets(0, 0)).effective(frame, after));
+    try std.testing.expectEqualDeep(defaults.Margins{ 5, 6, 7, 8 }, try (try table.cellInsets(0, 1)).effective(frame, after));
+    table.default_insets = after;
+    try std.testing.expectError(error.StaleCreatedTableDefaultInsets, table.prepareDefaultInsets(zero, .{ 30, null, null, null }));
+    try std.testing.expectEqual(null, try table.prepareDefaultInsets(after, .{ 30, null, null, null }));
 }

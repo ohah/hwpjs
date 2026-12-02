@@ -105,10 +105,12 @@ pub fn ticketJSON(a: std.mem.Allocator, ticket: Ticket) ![]u8 {
 
 pub fn insetsObservation(a: std.mem.Allocator, result: anytype) ![]u8 {
     var buffers: [4][20]u8 = undefined;
+    const defaults: ?[4]u32 = if (@hasField(@TypeOf(result), "table_defaults")) result.table_defaults else null;
     return std.json.Stringify.valueAlloc(a, .{
         .witness = try witness(result.ticket, &buffers),
         .frame = result.frame,
         .source = result.source,
         .effective = result.effective,
-    }, .{});
+        .table_defaults = defaults,
+    }, .{ .emit_null_optional_fields = false });
 }

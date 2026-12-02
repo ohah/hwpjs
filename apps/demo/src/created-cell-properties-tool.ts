@@ -1,5 +1,10 @@
 import { createdDiagonalObservation } from './created-cell-diagonal-view.ts';
-import type { CellInsetsPatch, CellInsetsValue, HeadlessEditor } from '@hwpjs/core';
+import type {
+  CellInsetsPatch,
+  CellInsetsValue,
+  HeadlessEditor,
+  OriginalTableDefaultInsetsPatch,
+} from '@hwpjs/core';
 import {
   createCreatedCellPropertiesPort,
   type CreatedCellPropertiesHost,
@@ -12,7 +17,17 @@ export type CreatedCellInsetsObservation = Readonly<{
   expected: Readonly<{ useCell: boolean; cell: readonly [number, number, number, number] }>;
   writable: boolean;
 }>;
+type TableDefaultInsetsCapture = Readonly<{
+  margins: CellInsetsValue['effective'];
+  writable: boolean;
+}>;
 type InsetsPort = {
+  readTableDefaults?(capture: PropertiesCapture): Promise<TableDefaultInsetsCapture | null>;
+  applyTableDefaults?(
+    capture: PropertiesCapture,
+    tableDefaults: TableDefaultInsetsCapture,
+    patch: OriginalTableDefaultInsetsPatch,
+  ): ReturnType<PropertiesPort['apply']>;
   readInsets?(capture: PropertiesCapture): Promise<CreatedCellInsetsObservation | null>;
   applyInsets?(
     capture: PropertiesCapture,
@@ -99,7 +114,10 @@ export function createCreatedCellPropertiesTool(options: {
             return { observation: createdDiagonalObservation(cell?.createdCellAppearance) };
           })()
         : undefined;
-      const mount = (inset?: CreatedCellInsetsObservation) => {
+      const mount = (
+        inset?: CreatedCellInsetsObservation,
+        tableDefaults?: TableDefaultInsetsCapture,
+      ) => {
         if (
           disposed ||
           selected !== captured ||
@@ -119,7 +137,13 @@ export function createCreatedCellPropertiesTool(options: {
             async apply(patch) {
               if (pending || ticket !== epoch || selected !== captured || !view) return;
               let submit;
-              if ('insets' in patch) {
+              if ('tableDefaults' in patch) {
+                const applyTableDefaults = port.applyTableDefaults;
+                if (!tableDefaults?.writable || !applyTableDefaults || !port.isCurrent(captured))
+                  return;
+                submit = () =>
+                  applyTableDefaults.call(port, captured, tableDefaults, patch.tableDefaults);
+              } else if ('insets' in patch) {
                 const applyInsets = port.applyInsets;
                 if (!inset?.writable || !applyInsets || !port.isCurrent(captured)) return;
                 submit = () => applyInsets.call(port, captured, inset, patch.insets);
@@ -168,6 +192,12 @@ export function createCreatedCellPropertiesTool(options: {
             ? { observation: inset.observation, writable: inset.writable && !!port.applyInsets }
             : undefined,
           diagonal,
+          tableDefaults
+            ? {
+                margins: tableDefaults.margins,
+                writable: tableDefaults.writable && !!port.applyTableDefaults,
+              }
+            : undefined,
         );
         if (!port.bindDialog(captured, view.element)) {
           close();
@@ -179,15 +209,17 @@ export function createCreatedCellPropertiesTool(options: {
       const content = captured.state.content as
         | { createdCellInsetsAvailable?: boolean }
         | undefined;
-      if (content?.createdCellInsetsAvailable === true && port.readInsets) {
+      const insetsRead =
+        content?.createdCellInsetsAvailable === true
+          ? port.readInsets?.(captured).catch(() => null)
+          : undefined;
+      const tableDefaultsRead = port.readTableDefaults?.(captured).catch(() => null);
+      if (insetsRead || tableDefaultsRead) {
         pending = true;
-        void port
-          .readInsets(captured)
-          .catch(() => null)
-          .then((inset) => {
-            pending = false;
-            mount(inset ?? undefined);
-          });
+        void Promise.all([insetsRead, tableDefaultsRead]).then(([inset, tableDefaults]) => {
+          pending = false;
+          mount(inset ?? undefined, tableDefaults ?? undefined);
+        });
       } else mount();
     },
     dispose() {

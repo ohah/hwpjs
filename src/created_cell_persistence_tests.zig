@@ -844,3 +844,100 @@ test "created cell persistence H5 diagonal owns one selected resource and exact 
         try std.testing.expectEqualSlices(u8, after, saved);
     }
 }
+
+test "created cell persistence H5 table defaults preserve custom and dormant LIST bytes" {
+    const input = try @import("new_document/root.zig").hwp5(a);
+    defer a.free(input);
+    const session = try h5.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    var history = try H5History.initV2(a, session, .{});
+    defer history.deinit();
+    const identity = try h5Stage(session, &history);
+    const Address = @import("model/created_cell_properties_values.zig").Address;
+    const inherited: Address = .{ .section = 0, .identity = identity, .row = 0, .column = 0 };
+    const custom: Address = .{ .section = 0, .identity = identity, .row = 0, .column = 1 };
+    const override = try session.hwp5CreatedCellInsets(custom);
+    try std.testing.expect(try history.apply(session, .{ .edit_created_cell_properties = .{
+        .address = custom,
+        .expected_ticket = override.ticket,
+        .expected = override.frame,
+        .insets = .{ .expected = override.source, .patch = .{ .custom = .{ 5, 6, 3, 4 } } },
+    } }));
+    const address: h5.Session.CreatedTableDefaultInsetsAddress = .{ .section = 0, .identity = identity };
+    const before = try session.hwp5CreatedTableDefaultInsets(address);
+    try std.testing.expectEqualDeep([4]u32{ 0, 0, 0, 0 }, before.margins);
+    const saved_before = try h5Saved(session);
+    defer a.free(saved_before);
+    var request: h5.Session.CreatedTableDefaultInsetsRequest = .{
+        .address = address,
+        .expected_ticket = before.ticket,
+        .expected = before.margins,
+        .patch = .{ 5, null, 20, null },
+    };
+    try std.testing.expectError(error.HistoryProtocol2Required, session.apply(.{ .set_created_table_default_insets = request }));
+    const revision = history.revision();
+    try std.testing.expectError(error.InvalidCellInsetsInnerBox, history.apply(session, .{ .set_created_table_default_insets = request }));
+    try std.testing.expectEqual(revision, history.revision());
+
+    request.expected_ticket = try session.historyTicket();
+    request.patch[2] = 2;
+    try std.testing.expect(try history.apply(session, .{ .set_created_table_default_insets = request }));
+    try std.testing.expectEqual(revision + 1, history.revision());
+    try std.testing.expectError(error.StaleMutationEpoch, history.apply(session, .{ .set_created_table_default_insets = request }));
+    const live = try session.hwp5CreatedCellInsets(inherited);
+    try std.testing.expect(!live.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 0, 0, 0, 0 }, live.source.cell);
+    try std.testing.expectEqualDeep([4]u32{ 5, 0, 2, 0 }, live.effective);
+    try std.testing.expectEqualDeep(live.effective, live.table_defaults);
+    const retained = try session.hwp5CreatedCellInsets(custom);
+    try std.testing.expect(retained.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 5, 6, 3, 4 }, retained.effective);
+
+    const saved_after = try h5Saved(session);
+    defer a.free(saved_after);
+    const old_section = try h5InsetSection(saved_before);
+    defer a.free(old_section);
+    const new_section = try h5InsetSection(saved_after);
+    defer a.free(new_section);
+    var records = @import("hwp5/record.zig").Iterator.init(old_section, .{});
+    var table_offset: ?usize = null;
+    while (try records.next()) |record| {
+        if (record.tag != 77) continue;
+        try std.testing.expect(table_offset == null);
+        table_offset = @intFromPtr(record.payload.ptr) - @intFromPtr(old_section.ptr);
+    }
+    const offset = table_offset orelse return error.MissingTestTable;
+    std.mem.writeInt(i16, old_section[offset + 10 ..][0..2], 5, .little);
+    std.mem.writeInt(i16, old_section[offset + 14 ..][0..2], 2, .little);
+    try std.testing.expectEqualSlices(u8, old_section, new_section);
+
+    const json = try session.hwp5CreatedCellInsetsProjection(a);
+    defer a.free(json);
+    const projection = try std.json.parseFromSlice(std.json.Value, a, json, .{});
+    defer projection.deinit();
+    const rows = projection.value.object.get("insets").?.array.items;
+    try std.testing.expectEqual(@as(usize, 4), rows.len);
+    try std.testing.expectEqual(@as(i64, 5), rows[0].object.get("table_defaults").?.array.items[0].integer);
+
+    const fresh = try session.hwp5CreatedTableDefaultInsets(address);
+    request.expected_ticket = fresh.ticket;
+    request.expected = fresh.margins;
+    try std.testing.expect(!try history.apply(session, .{ .set_created_table_default_insets = request }));
+    try std.testing.expectEqual(revision + 1, history.revision());
+    try std.testing.expect(try history.undo(session));
+    const undone = try h5Saved(session);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, saved_before, undone);
+    try std.testing.expect(try history.redo(session));
+    const redone = try h5Saved(session);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, saved_after, redone);
+    const reopened = try h5.Session.open(a, saved_after);
+    defer reopened.close();
+    const layouts = try reopened.cellLayoutSources(a, 0);
+    defer a.free(layouts);
+    try std.testing.expectEqual(@as(usize, 4), layouts.len);
+    try std.testing.expect(!layouts[0].has_margin);
+    try std.testing.expect(layouts[1].has_margin);
+}

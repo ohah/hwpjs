@@ -30,6 +30,7 @@ pub const Command = union(enum) {
     set_created_cell_text: @import("created_cell_text.zig").Edit,
     splice_created_cell: @import("../../model/created_cell_typing.zig").Edit,
     edit_created_table_grid: @import("created_table_grid_session.zig").Edit,
+    set_created_table_default_insets: Session.CreatedTableDefaultInsetsRequest,
     edit_created_cell_properties: @import("../../model/created_cell_properties_values.zig").Request,
     split_source_table_cell: @import("source_table_cell_split_service.zig").Edit,
     edit_source_table_grid: @import("source_table_grid_session.zig").Edit,
@@ -677,7 +678,7 @@ pub const Session = opaque {
 
     pub fn applyBatchCheckpointed(self: *Session, checkpoint: *Checkpoint, limit: usize, commands: []const Command) !bool {
         for (commands) |command| if (command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null and commands.len != 1) return error.InvalidCreatedCellInsetsBatch;
-        for (commands) |command| if ((command == .set_cell_insets or command == .set_table_default_insets or command == .set_picture_crop) and commands.len != 1) return error.HistoryProtocol2Required;
+        for (commands) |command| if ((command == .set_cell_insets or command == .set_table_default_insets or command == .set_created_table_default_insets or command == .set_picture_crop) and commands.len != 1) return error.HistoryProtocol2Required;
         for (commands) |command| if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) try self.requireManagedCellBlock();
         for (commands) |command| try self.requireManagedAnchoredDispatch(command);
         try self.materializeLiveText();
@@ -1009,6 +1010,7 @@ pub const Session = opaque {
         frame: @import("../../model/created_cell_properties_values.zig").Frame,
         source: @import("../../model/created_cell_insets.zig").State,
         effective: [4]u32,
+        table_defaults: [4]u32,
     };
 
     pub fn hwp5CreatedCellInsets(self: *const Session, address: CreatedInsetAddress) !CreatedInsetsObservation {
@@ -1025,7 +1027,8 @@ pub const Session = opaque {
             .ticket = ticket,
             .frame = .{ .width = frame.width, .height = frame.height },
             .source = source,
-            .effective = try source.effective(.{ .width = frame.width, .height = frame.height }),
+            .effective = try source.effective(.{ .width = frame.width, .height = frame.height }, table.default_insets),
+            .table_defaults = table.default_insets,
         };
     }
 
@@ -1036,6 +1039,49 @@ pub const Session = opaque {
         if (!self.supportsHwp5CreatedCellInsets()) return error.UnsupportedCreatedCellInsets;
         _ = try self.historyTicket();
         return @import("created_cell_insets_projection.zig").read(a, state.document.sections, state.created_tables, max_stream);
+    }
+
+    pub const CreatedTableDefaultInsetsAddress = struct { section: u32, identity: u64 };
+    pub const CreatedTableDefaultInsetsObservation = struct {
+        ticket: @import("../../model/history_mutation_epoch.zig").Ticket,
+        rows: u32,
+        columns: u32,
+        margins: [4]u32,
+    };
+    pub const CreatedTableDefaultInsetsRequest = struct {
+        address: CreatedTableDefaultInsetsAddress,
+        expected_ticket: @import("../../model/history_mutation_epoch.zig").Ticket,
+        expected: [4]u32,
+        patch: [4]?u32,
+    };
+
+    fn hwp5CreatedTableDefaultInsetsOwner(self: *const Session, address: CreatedTableDefaultInsetsAddress) !usize {
+        if (self.stateConst().formatting_batch != null) return error.MutationInProgress;
+        if (!self.supportsHwp5CreatedCellInsets()) return error.UnsupportedCreatedTableDefaultInsets;
+        return self.createdCellPropertyOwner(.{ .section = address.section, .identity = address.identity, .row = 0, .column = 0 });
+    }
+
+    pub fn hwp5CreatedTableDefaultInsets(self: *const Session, address: CreatedTableDefaultInsetsAddress) !CreatedTableDefaultInsetsObservation {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        try self.materializeLiveText();
+        const owner = try self.hwp5CreatedTableDefaultInsetsOwner(address);
+        const table = &self.stateConst().created_tables[address.section].entries[owner].value.table;
+        return .{ .ticket = try self.historyTicket(), .rows = table.plan.rows, .columns = table.plan.columns, .margins = table.default_insets };
+    }
+
+    fn prepareHwp5CreatedTableDefaultInsets(self: *const Session, request: CreatedTableDefaultInsetsRequest) !?struct { owner: usize, margins: [4]u32 } {
+        const ticket = try self.historyTicket();
+        if (!std.meta.eql(ticket.binding, request.expected_ticket.binding)) return error.SourceBindingMismatch;
+        if (ticket.epoch != request.expected_ticket.epoch) return error.StaleMutationEpoch;
+        const owner = try self.hwp5CreatedTableDefaultInsetsOwner(request.address);
+        const table = &self.stateConst().created_tables[request.address.section].entries[owner].value.table;
+        const margins = (try table.prepareDefaultInsets(request.expected, request.patch)) orelse return null;
+        return .{ .owner = owner, .margins = margins };
+    }
+
+    pub fn validateHwp5CreatedTableDefaultInsets(self: *const Session, request: CreatedTableDefaultInsetsRequest) !bool {
+        try self.materializeLiveText();
+        return (try self.prepareHwp5CreatedTableDefaultInsets(request)) != null;
     }
 
     fn createdCellPropertyOwner(self: *const Session, address: CreatedInsetAddress) !usize {
@@ -2178,7 +2224,7 @@ pub const Session = opaque {
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
         const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
-        if (!generated_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .edit_chart_series_structure) return;
+        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .edit_chart_series_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
@@ -2530,6 +2576,15 @@ pub const Session = opaque {
                 try @import("created_cell_text.zig").apply(state.allocator, state.decoded, &state.document, state.created_tables, state.source.header.version(), edit, self.createdTableResources(), created_table_limits);
             },
             .splice_created_cell => |edit| try self.applyCreatedCellTyping(edit),
+            .set_created_table_default_insets => |request| {
+                const prepared = (try self.prepareHwp5CreatedTableDefaultInsets(request)) orelse return;
+                const state = self.getState();
+                const section = request.address.section;
+                var candidate = try state.created_tables[section].clone(state.allocator, max_stream);
+                defer candidate.deinit(state.allocator);
+                candidate.entries[prepared.owner].value.table.default_insets = prepared.margins;
+                _ = try self.commitCreatedTableCandidate(section, &candidate);
+            },
             .edit_created_cell_properties => |request| {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;

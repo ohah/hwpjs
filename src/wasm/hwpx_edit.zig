@@ -93,6 +93,7 @@ export fn hwpx_edit_close() void {
     picture_crop_edit_leases.clear(a);
     clearOriginalCellInsetsLease();
     original_table_default_insets_lease = null;
+    created_table_default_insets_lease = null;
     page_restart_leases.clear(a);
     clearOriginalCellLease();
     clearOriginalCellBlockLease();
@@ -1186,7 +1187,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -3160,6 +3161,60 @@ export fn hwpx_edit_created_cell_properties_ticket() u32 {
 }
 export fn hwpx_edit_created_cell_insets_version() u32 {
     return hwpx_edit_created_cell_properties_version();
+}
+
+const generated_defaults_session = @import("../hwpx/created_cell_properties_session.zig");
+const generated_defaults_wire = @import("created_table_default_insets_wire.zig");
+var created_table_default_insets_serial: u64 = 0;
+var created_table_default_insets_lease: ?struct {
+    id: u64,
+    revision: u32,
+    target: generated_defaults_wire.Address,
+    ticket: @import("../model/history_mutation_epoch.zig").Ticket,
+    margins: [4]u32,
+} = null;
+
+export fn hwpx_edit_created_table_default_insets_version() u32 {
+    return hwpx_edit_created_cell_insets_version();
+}
+
+export fn hwpx_edit_created_table_default_insets(ptr: [*]const u8, size: usize) u32 {
+    hwpx_edit_output_free();
+    created_table_default_insets_lease = null;
+    if (hwpx_edit_created_table_default_insets_version() != 1) return fail(error.CreatedTableDefaultInsetsUnavailable);
+    const current = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const target = generated_defaults_wire.address(a, ptr[0..size]) catch |err| return fail(err);
+    const before = generated_defaults_session.observeTableDefaults(current, target.section, target.identity) catch |err| return fail(err);
+    const revision = history.?.revision();
+    const id = std.math.add(u64, created_table_default_insets_serial, 1) catch return fail(error.CreatedTableDefaultInsetsScopeExhausted);
+    output = generated_defaults_wire.observation(a, "hwpx", target, before, id, revision) catch |err| return fail(err);
+    created_table_default_insets_serial = id;
+    created_table_default_insets_lease = .{ .id = id, .revision = revision, .target = target, .ticket = before.ticket, .margins = before.margins };
+    return 1;
+}
+
+export fn hwpx_edit_set_created_table_default_insets(ptr: [*]const u8, size: usize) u32 {
+    hwpx_edit_output_free();
+    if (hwpx_edit_created_table_default_insets_version() != 1) return fail(error.CreatedTableDefaultInsetsUnavailable);
+    const request = generated_defaults_wire.decode(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = created_table_default_insets_lease orelse return fail(error.StaleCreatedTableDefaultInsetsLease);
+    if (lease.id != request.lease) return fail(error.StaleCreatedTableDefaultInsetsLease);
+    created_table_default_insets_lease = null;
+    const h = &history.?;
+    const revision = h.revision();
+    if (lease.revision != revision) return fail(error.StaleCreatedTableDefaultInsetsLease);
+    const change: generated_defaults_session.TableDefaultsRequest = .{
+        .section = lease.target.section,
+        .identity = lease.target.identity,
+        .expected_ticket = lease.ticket,
+        .expected = lease.margins,
+        .patch = request.patch,
+    };
+    apply(.{ .kind = .created_table_default_insets, .section = lease.target.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .created_table_default_insets = &change }) catch |err| {
+        _ = fail(err);
+        return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    return if (h.revision() != revision) 1 else 2;
 }
 
 export fn hwpx_edit_created_cell_insets_observe(ptr: [*]const u8, size: usize) u32 {

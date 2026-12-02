@@ -4,8 +4,15 @@ import {
   createCreatedCellDiagonalView,
   type CreatedDiagonalPatch,
 } from './created-cell-diagonal-view.ts';
-import type { CellInsetsPatch, CellInsetsValue } from '@hwpjs/core';
-import { createCellInsetsFields } from './table-cell-insets-fields.ts';
+import type {
+  CellInsetsPatch,
+  CellInsetsValue,
+  OriginalTableDefaultInsetsPatch,
+} from '@hwpjs/core';
+import {
+  createCellInsetsFields,
+  createTableDefaultInsetsFields,
+} from './table-cell-insets-fields.ts';
 import './table-cell-properties.css';
 import { createDialogLayer } from './dialog-layer.ts';
 import { createCellSizeUnitDraft, type CellSizeUnit } from './table-cell-size-units.ts';
@@ -20,6 +27,9 @@ export type CreatedCellPropertiesUiPatch =
   | LegacyPatch
   | {
       insets: CellInsetsPatch;
+    }
+  | {
+      tableDefaults: OriginalTableDefaultInsetsPatch;
     };
 
 export function createCreatedCellPropertiesView(
@@ -33,6 +43,7 @@ export function createCreatedCellPropertiesView(
   alignment?: { value: 0 | 1 | 2 | null; writable: boolean },
   insets?: { observation: CellInsetsValue; writable: boolean },
   diagonal?: { observation?: CreatedDiagonalPatch },
+  tableDefaults?: { margins: CellInsetsValue['effective']; writable: boolean },
 ) {
   const layer = createDialogLayer(root, {
     role: 'created-cell-properties-dialog',
@@ -121,6 +132,10 @@ export function createCreatedCellPropertiesView(
   const borderColor = add('border-color', '바깥 테두리 RGB (변경할 때만 6자리 입력)');
   const insetFields = insets ? createCellInsetsFields(doc, insets.observation, refresh) : undefined;
   if (insetFields) layer.body.append(insetFields.element);
+  const tableDefaultFields = tableDefaults
+    ? createTableDefaultInsetsFields(doc, tableDefaults.margins, refresh)
+    : undefined;
+  if (tableDefaultFields) layer.body.append(tableDefaultFields.element);
   const diagonalFields = diagonal
     ? createCreatedCellDiagonalView(doc, diagonal.observation, refresh)
     : undefined;
@@ -147,6 +162,9 @@ export function createCreatedCellPropertiesView(
     if (!/^[\da-fA-F]{6}$/.test(value)) throw Error('색상은 RGB 6자리로 입력하세요.');
     return Number.parseInt(value, 16);
   };
+  const insetChanged = () => insets?.writable === true && insetFields?.changed() === true;
+  const tableDefaultChanged = () =>
+    tableDefaults?.writable === true && tableDefaultFields?.changed() === true;
   const patch = (): CreatedCellPropertiesUiPatch => {
     const dimensions = tableCellDimensions({ ...sizes.points(), mode: 'cell' }, expected),
       dirty = sizes.points().dirty;
@@ -218,6 +236,15 @@ export function createCreatedCellPropertiesView(
       Object.keys(size).length > 0 ||
       Object.keys(appearance).length > 0 ||
       verticalAlignment !== undefined;
+    if (tableDefaultChanged() && tableDefaultFields) {
+      if (legacyChanged || insetChanged() || diagonalFields?.changed())
+        throw Error('표 기본 안쪽 여백은 다른 속성과 따로 적용하세요.');
+      try {
+        return { tableDefaults: tableDefaultFields.patch() };
+      } catch {
+        throw Error('표 기본 안쪽 여백은 0 이상 허용 범위로 입력하세요.');
+      }
+    }
     if (diagonalFields?.changed()) {
       if (legacyChanged || (insets?.writable && insetFields?.changed()))
         throw Error('대각선과 다른 셀 속성은 따로 적용하세요.');
@@ -240,8 +267,8 @@ export function createCreatedCellPropertiesView(
   };
   function refresh() {
     const blocked = disposed || busy || stale || !!writeReason;
-    const insetChanged = insets?.writable === true && insetFields?.changed() === true;
-    let error = insetChanged || diagonalFields?.changed() ? null : writeReason;
+    let error =
+      insetChanged() || tableDefaultChanged() || diagonalFields?.changed() ? null : writeReason;
     try {
       patch();
     } catch (cause) {
@@ -253,6 +280,12 @@ export function createCreatedCellPropertiesView(
       insets?.writable
         ? '현재 생성 셀 하나에 적용합니다. 다른 속성과 따로 적용하세요.'
         : '현재 셀의 안쪽 여백을 변경할 수 없습니다.',
+    );
+    tableDefaultFields?.setControls(
+      disposed || busy || stale || tableDefaults?.writable !== true,
+      tableDefaults?.writable
+        ? '이 표에서 기본값을 사용하는 셀에 적용합니다.'
+        : '이 표의 기본 안쪽 여백을 변경할 수 없습니다.',
     );
     diagonalFields?.setDisabled(disposed || busy || stale || composing);
     fill.disabled = blocked || fillMode.value === 'none';

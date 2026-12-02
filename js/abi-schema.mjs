@@ -412,6 +412,16 @@ export const ORIGINAL_TABLE_DEFAULT_INSETS_ABI = Object.freeze(
   ),
 );
 
+export const CREATED_TABLE_DEFAULT_INSETS_ABI = Object.freeze(
+  Object.fromEntries(
+    ['hwp5_edit', 'hwpx_edit'].flatMap((prefix) => [
+      [`${prefix}_created_table_default_insets_version`, { params: [], results: ['i32'] }],
+      [`${prefix}_created_table_default_insets`, { params: ['i32', 'i32'], results: ['i32'] }],
+      [`${prefix}_set_created_table_default_insets`, { params: ['i32', 'i32'], results: ['i32'] }],
+    ]),
+  ),
+);
+
 // Optional existing PAGE restart edit, schema1; no insertion or old ABI change.
 export const PAGE_RESTART_EDIT_ABI = Object.freeze(
   Object.fromEntries(

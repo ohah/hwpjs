@@ -75,10 +75,11 @@ pub fn prepareWithInsetPolicy(a: std.mem.Allocator, before: Values, table: *cons
     if (request.insets) |edit| {
         if (!allow_insets) return error.UnsupportedCreatedCellInsets;
         if (has_other) return error.InvalidCreatedCellInsetsBatch;
-        margins = try margins.prepare(.{ .width = old.frame.width, .height = old.frame.height }, edit);
+        margins = try margins.prepare(.{ .width = old.frame.width, .height = old.frame.height }, edit, table.default_insets);
     }
     const frame: Frame = .{ .width = request.size.width orelse old.frame.width, .height = request.size.height orelse old.frame.height };
     if (frame.width == 0 or frame.height == 0) return error.InvalidCreatedCellPropertiesSize;
+    _ = try margins.effective(.{ .width = frame.width, .height = frame.height }, table.default_insets);
     try style.validate(request.appearance);
     const appearance = style.merge(old.appearance, request.appearance);
     var alignment = old.vertical_alignment;

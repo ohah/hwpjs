@@ -2758,10 +2758,34 @@ export function createCanvasSurface({
         invalid = true;
         return false;
       };
+      function uniqueGeneratedTableDefaultsSelection() {
+        const tables = (state.content as any)?.createdTables?.filter(
+          (table: any) =>
+            table.section === captured.section && table.identity === captured.createdCell.identity,
+        );
+        if (tables?.length !== 1 || tables[0].partial) return null;
+        return (
+          lease?.captureCreatedTableDefaultInsets?.(
+            {
+              section: captured.section,
+              ...captured.createdCell,
+              rows: tables[0].rows,
+              columns: tables[0].columns,
+            },
+            current,
+          ) ?? null
+        );
+      }
+      const tableDefaultInsets =
+        (state.capabilities as any)?.createdTableDefaultInsetsAvailable === true
+          ? uniqueGeneratedTableDefaultsSelection()
+          : null;
+      if (!current()) return null;
       return Object.freeze({
         state,
         section: captured.section,
         createdCell: captured.createdCell,
+        tableDefaultInsets,
         current,
         bindDialog(element: HTMLDialogElement) {
           return modal.bind(element, current);

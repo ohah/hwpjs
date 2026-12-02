@@ -52,7 +52,13 @@ export function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
           wasm[exportName('output_free')]();
         }
       });
-      const { witness, frame, source, effective } = raw;
+      const {
+        witness,
+        frame,
+        source,
+        effective,
+        table_defaults: tableDefaults = [0, 0, 0, 0],
+      } = raw;
       if (
         !witness ||
         !frame ||
@@ -60,7 +66,10 @@ export function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
         typeof source.use_cell !== 'boolean' ||
         !axes(source.cell) ||
         !axes(effective) ||
-        !effective.every((value, index) => value === (source.use_cell ? source.cell[index] : 0)) ||
+        !axes(tableDefaults) ||
+        !effective.every(
+          (value, index) => value === (source.use_cell ? source.cell[index] : tableDefaults[index]),
+        ) ||
         !uint(frame.width) ||
         !uint(frame.height) ||
         frame.width <= effective[0] + effective[1] ||
@@ -72,6 +81,9 @@ export function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
         frame: Object.freeze(frame),
         expected: Object.freeze({ useCell: source.use_cell, cell: Object.freeze(source.cell) }),
         effective: Object.freeze(effective),
+        ...(Object.hasOwn(raw, 'table_defaults')
+          ? { tableDefaults: Object.freeze(tableDefaults) }
+          : {}),
       });
       captures.set(capture, witness);
       return capture;

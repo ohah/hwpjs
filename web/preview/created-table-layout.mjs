@@ -27,9 +27,7 @@ export function layoutCreatedTable(
     throw new Error('InvalidCreatedTableLayout');
   const cells = table.cells.map((cell) => ({ ...cell, rowSpan: 1, columnSpan: 1 }));
   const cellPadding = cells.map((cell) =>
-    table.displayFormat === 'hwpx' && cell.displayInsets !== undefined
-      ? tableInsets(cell.displayInsets)
-      : tablePadding,
+    native && cell.displayInsets !== undefined ? tableInsets(cell.displayInsets) : tablePadding,
   );
   if (cellPadding.some((padding) => !padding)) throw new Error('InvalidCreatedTableLayout');
   const columnWidths = cells.slice(0, table.columns).map((cell) => hwpUnitsToPixels(cell.width));

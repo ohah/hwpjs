@@ -98,5 +98,6 @@ pub fn edit(a: std.mem.Allocator, source: *const Table, command: Command, new_pa
     result.cells = cells;
     result.cell_properties = properties;
     try result.reflowProperties();
+    try result.validateCellInsets(result.default_insets);
     return result;
 }

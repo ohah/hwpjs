@@ -10,6 +10,23 @@ const Row = struct {
     column: u32,
     source: State,
     effective: [4]u32,
+    table_defaults: ?[4]u32,
+
+    pub fn jsonStringify(self: @This(), writer: anytype) !void {
+        try writer.beginObject();
+        inline for (@typeInfo(Row).@"struct".field_names) |field| {
+            if (comptime std.mem.eql(u8, field, "table_defaults")) {
+                if (self.table_defaults) |value| {
+                    try writer.objectField(field);
+                    try writer.write(value);
+                }
+            } else {
+                try writer.objectField(field);
+                try writer.write(@field(self, field));
+            }
+        }
+        try writer.endObject();
+    }
 };
 
 pub fn read(a: std.mem.Allocator, session: *const Session) ![]u8 {
@@ -31,6 +48,8 @@ pub fn read(a: std.mem.Allocator, session: *const Session) ![]u8 {
         const ordinal = std.math.cast(u32, section) orelse return error.LimitExceeded;
         const identity = try std.fmt.allocPrint(own, "{d}", .{table.identity});
         try rows.ensureUnusedCapacity(own, count);
+        const defaults = table.default_insets;
+        const table_defaults = if (std.mem.allEqual(u32, &defaults, 0)) null else defaults;
         for (0..table.plan.rows) |row| for (0..table.plan.columns) |column| {
             const frame = try table.cell(@intCast(row), @intCast(column));
             const source = try table.cellInsets(@intCast(row), @intCast(column));
@@ -40,7 +59,8 @@ pub fn read(a: std.mem.Allocator, session: *const Session) ![]u8 {
                 .row = @intCast(row),
                 .column = @intCast(column),
                 .source = source,
-                .effective = try source.effective(.{ .width = frame.width, .height = frame.height }),
+                .effective = try source.effective(.{ .width = frame.width, .height = frame.height }, defaults),
+                .table_defaults = table_defaults,
             });
         };
     };

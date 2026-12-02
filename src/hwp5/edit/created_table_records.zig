@@ -27,13 +27,20 @@ pub fn write(a: std.mem.Allocator, table: *const Model, version: Version, option
     if (control_level > std.math.maxInt(u10) - 2) return error.LimitExceeded;
     if (table.identity == 0 or table.instance_id == 0) return error.InvalidCreatedTableIdentity;
     _ = try @import("../../model/table_creation_plan.zig").create(table.plan.rows, table.plan.columns, table.plan.width, table.plan.row_height, limits.max_cells);
+    const default_override = !std.mem.allEqual(u32, &table.default_insets, 0);
     if (!@import("created_cell_insets_profile.zig").supports(version, options)) {
+        if (default_override) return error.UnsupportedCreatedTableDefaultInsets;
         for (table.cell_properties) |property| {
             if (!std.meta.eql(property.insets, @as(@TypeOf(property.insets), .{})))
                 return error.UnsupportedCreatedCellInsets;
         }
     }
-    const body = try payloads.writeTable(a, table, version, options.table, limits.max_bytes);
+    var table_options = options.table;
+    if (default_override) {
+        for (table.default_insets, &table_options.margins) |axis, *value|
+            value.* = std.math.cast(i16, axis) orelse return error.UnsupportedCellInsets;
+    }
+    const body = try payloads.writeTable(a, table, version, table_options, limits.max_bytes);
     defer a.free(body);
     if (@import("../docinfo/reference_rules.zig").resolve(.optional_one_based, table.resources.border_fill, resources.border_count) == .invalid) return error.InvalidBorderFillReference;
     for (0..table.plan.rows) |row| for (0..table.plan.columns) |column| {

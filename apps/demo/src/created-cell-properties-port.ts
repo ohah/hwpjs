@@ -1,5 +1,9 @@
 import {
   EDIT_CREATED_CELL_PROPERTIES_COMMAND,
+  SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND,
+  type CreatedTableDefaultInsetsSelection,
+  type CreatedTableDefaultInsetsTarget,
+  type OriginalTableDefaultInsetsPatch,
   type CreatedCellPropertiesPayload,
   type CellInsetsPatch,
   type CellInsetsValue,
@@ -22,7 +26,10 @@ export type CreatedCellPropertiesPatch = Pick<
 >;
 export interface CreatedCellPropertiesHost extends GeneratedTableGridHost {
   captureCreatedCellPropertiesSelection?():
-    | (GeneratedTableGridSelection & { bindDialog(element: HTMLDialogElement): boolean })
+    | (GeneratedTableGridSelection & {
+        tableDefaultInsets?: CreatedTableDefaultInsetsSelection | null;
+        bindDialog(element: HTMLDialogElement): boolean;
+      })
     | null;
 }
 type InsetAxes = readonly [number, number, number, number];
@@ -31,6 +38,7 @@ export type CreatedCellInsetsCapture = Readonly<{
   expected: Readonly<{ useCell: boolean; cell: InsetAxes }>;
   writable: boolean;
 }>;
+export type CreatedTableDefaultInsetsCapture = Readonly<{ margins: InsetAxes; writable: boolean }>;
 const insetAxes = (input: unknown): input is InsetAxes =>
   Array.isArray(input) &&
   input.length === 4 &&
@@ -49,11 +57,16 @@ export function createCreatedCellPropertiesPort(
       current(): boolean;
       state: unknown;
       bindDialog?: (element: HTMLDialogElement) => boolean;
+      tableDefaults?: CreatedTableDefaultInsetsSelection | null;
       token: readonly unknown[];
       version: number;
     }
   >();
   const insetReceipts = new WeakMap<CreatedCellInsetsCapture, { cell: object; key: string }>();
+  const tableReceipts = new WeakMap<
+    CreatedTableDefaultInsetsCapture,
+    { cell: object; target: CreatedTableDefaultInsetsTarget }
+  >();
   const tokenOf = (state: any) =>
     ['editorId', 'documentId', 'generation', 'operationRevision', 'viewRevision'].map(
       (key) => state.token[key],
@@ -103,6 +116,7 @@ export function createCreatedCellPropertiesPort(
           ? selected.bindDialog.bind(selected)
           : undefined,
       current: selected.current.bind(selected),
+      tableDefaults: 'tableDefaultInsets' in selected ? selected.tableDefaultInsets : undefined,
       token: tokenOf(state),
       version: state.stateVersion,
     });
@@ -151,9 +165,12 @@ export function createCreatedCellPropertiesPort(
             address?: { section: number; identity: string; row: number; column: number };
             expected?: { useCell: boolean; cell: InsetAxes };
             effective?: InsetAxes;
+            tableDefaults?: InsetAxes;
             frame?: { width: number; height: number };
           }
         | undefined;
+      const tableDefaults =
+        raw?.tableDefaults === undefined ? ([0, 0, 0, 0] as const) : raw.tableDefaults;
       if (
         !raw ||
         raw.address?.section !== section ||
@@ -167,7 +184,10 @@ export function createCreatedCellPropertiesPort(
         typeof raw.expected?.useCell !== 'boolean' ||
         !insetAxes(raw.expected.cell) ||
         !insetAxes(raw.effective) ||
-        !raw.effective.every((n, i) => n === (raw.expected!.useCell ? raw.expected!.cell[i] : 0)) ||
+        !insetAxes(tableDefaults) ||
+        !raw.effective.every(
+          (n, i) => n === (raw.expected!.useCell ? raw.expected!.cell[i] : tableDefaults[i]),
+        ) ||
         typeof reply.key !== 'string' ||
         !/^[1-9][0-9]{0,19}$/u.test(reply.key) ||
         /\s/u.test(reply.key)
@@ -177,7 +197,7 @@ export function createCreatedCellPropertiesPort(
         observation: Object.freeze({
           mode: raw.expected.useCell ? 'custom' : 'inherit',
           effective: Object.freeze(raw.effective),
-          tableDefaults: Object.freeze([0, 0, 0, 0] as const),
+          tableDefaults: Object.freeze(tableDefaults),
           frame: value.expected,
         }),
         expected: Object.freeze({
@@ -188,6 +208,43 @@ export function createCreatedCellPropertiesPort(
       });
       insetReceipts.set(inset, { cell: value, key: reply.key });
       return inset;
+    },
+    async readTableDefaults(
+      value: ReturnType<typeof capture>,
+    ): Promise<CreatedTableDefaultInsetsCapture | null> {
+      current(value);
+      const selected = issued.get(value)?.tableDefaults;
+      if (!selected) return null;
+      const reply = await editor.getCreatedTableDefaultInsets(selected);
+      current(value);
+      if (reply.state !== 'available') return null;
+      const capture = Object.freeze({
+        margins: reply.observation.margins,
+        writable: !reply.observation.readOnly,
+      });
+      tableReceipts.set(capture, { cell: value, target: reply.target });
+      return capture;
+    },
+    async applyTableDefaults(
+      value: ReturnType<typeof capture>,
+      defaults: CreatedTableDefaultInsetsCapture,
+      patch: OriginalTableDefaultInsetsPatch,
+    ) {
+      if (pending) throw Error('CreatedCellPropertiesPending');
+      current(value);
+      const receipt = tableReceipts.get(defaults);
+      if (!receipt || receipt.cell !== value) throw Error('StaleCreatedTableDefaultInsets');
+      tableReceipts.delete(defaults);
+      issued.delete(value);
+      pending = true;
+      try {
+        return await editor.dispatchCommand(SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND, {
+          target: receipt.target,
+          patch,
+        });
+      } finally {
+        pending = false;
+      }
     },
     async applyInsets(
       value: ReturnType<typeof capture>,

@@ -1484,6 +1484,12 @@ export function createReaderRuntime({
             !historyPoisoned &&
             !documentWindow &&
             editor?.supportsOriginalTableDefaultInsets?.() === true,
+          createdTableDefaultInsetsAvailable:
+            historyEnabled &&
+            historyStats?.protocolVersion === 2 &&
+            !historyPoisoned &&
+            !documentWindow &&
+            editor?.supportsCreatedTableDefaultInsets?.() === true,
           createdCellPropertiesAvailable,
           createdCellDiagonalAvailable:
             createdCellPropertiesAvailable && editor?.supportsCreatedCellDiagonal?.() === true,
@@ -1634,6 +1640,28 @@ export function createReaderRuntime({
         });
         return;
       }
+      if (message.kind === 'created-table-default-insets-query') {
+        if (
+          !['hwp5', 'hwpx'].includes(format) ||
+          !historyEnabled ||
+          editor?.historyStats?.()?.protocolVersion !== 2 ||
+          historyPoisoned ||
+          documentWindow ||
+          editor?.supportsCreatedTableDefaultInsets?.() !== true
+        ) {
+          reply({
+            kind: message.kind,
+            createdTableDefaultInsets: null,
+            reason: 'CreatedTableDefaultInsetsUnavailable',
+          });
+          return;
+        }
+        reply({
+          kind: message.kind,
+          createdTableDefaultInsets: editor.createdTableDefaultInsets(message.selector),
+        });
+        return;
+      }
       if (message.kind === 'original-cell-insets-query') {
         if (
           !['hwp5', 'hwpx'].includes(format) ||
@@ -1699,10 +1727,12 @@ export function createReaderRuntime({
       }
       if (
         message.kind === 'original-table-default-insets-set' ||
+        message.kind === 'created-table-default-insets-set' ||
         message.kind === 'original-cell-insets-set' ||
         message.kind === 'original-cell-vertical-alignment-set' ||
         message.kind === 'original-cell-vertical-alignment-batch-set'
       ) {
+        const createdDefaults = message.kind === 'created-table-default-insets-set';
         const tableDefaults = message.kind === 'original-table-default-insets-set';
         const insets = message.kind === 'original-cell-insets-set';
         const batch = message.kind === 'original-cell-vertical-alignment-batch-set';
@@ -1711,26 +1741,33 @@ export function createReaderRuntime({
           !historyEnabled ||
           historyPoisoned ||
           documentWindow ||
-          (tableDefaults
-            ? editor?.supportsOriginalTableDefaultInsets?.() !== true
-            : insets
-              ? editor?.supportsOriginalCellInsets?.() !== true
-              : batch
-                ? editor?.supportsOriginalCellVerticalAlignmentBatch?.() !== true
-                : editor?.supportsOriginalCellVerticalAlignment?.() !== true)
+          (createdDefaults
+            ? editor?.historyStats?.()?.protocolVersion !== 2 ||
+              editor?.supportsCreatedTableDefaultInsets?.() !== true
+            : tableDefaults
+              ? editor?.supportsOriginalTableDefaultInsets?.() !== true
+              : insets
+                ? editor?.supportsOriginalCellInsets?.() !== true
+                : batch
+                  ? editor?.supportsOriginalCellVerticalAlignmentBatch?.() !== true
+                  : editor?.supportsOriginalCellVerticalAlignment?.() !== true)
         )
           throw Error(
-            tableDefaults
-              ? 'OriginalTableDefaultInsetsUnavailable'
-              : 'OriginalCellVerticalAlignmentUnavailable',
+            createdDefaults
+              ? 'CreatedTableDefaultInsetsUnavailable'
+              : tableDefaults
+                ? 'OriginalTableDefaultInsetsUnavailable'
+                : 'OriginalCellVerticalAlignmentUnavailable',
           );
-        atomicOutcome = tableDefaults
-          ? editor.setOriginalTableDefaultInsets(message.request)
-          : insets
-            ? editor.setOriginalCellInsets(message.request)
-            : batch
-              ? editor.setOriginalCellVerticalAlignmentBatch(message.request)
-              : editor.setOriginalCellVerticalAlignment(message.request);
+        atomicOutcome = createdDefaults
+          ? editor.setCreatedTableDefaultInsets(message.request)
+          : tableDefaults
+            ? editor.setOriginalTableDefaultInsets(message.request)
+            : insets
+              ? editor.setOriginalCellInsets(message.request)
+              : batch
+                ? editor.setOriginalCellVerticalAlignmentBatch(message.request)
+                : editor.setOriginalCellVerticalAlignment(message.request);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

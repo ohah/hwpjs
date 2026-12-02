@@ -28,9 +28,12 @@ pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), table: *const Table
     if (inset_override) {
         if (!@import("created_cell_insets_profile.zig").supportsCell(version, options))
             return error.UnsupportedCreatedCellInsets;
+        for (insets.cell, &margins) |side, *raw|
+            raw.* = std.math.cast(i16, side) orelse return error.UnsupportedCellInsets;
+    }
+    if (inset_override or !std.mem.allEqual(u32, &table.default_insets, 0)) {
         const frame = try table.cell(row, column);
-        _ = try insets.effective(.{ .width = frame.width, .height = frame.height });
-        for (insets.cell, &margins) |side, *raw| raw.* = @intCast(side);
+        _ = try insets.effective(.{ .width = frame.width, .height = frame.height }, table.default_insets);
     }
     const geometry = try @import("created_table_payloads.zig").writeCell(table, row, column, margins);
     const cell = table.cells[@as(usize, row) * table.plan.columns + column];

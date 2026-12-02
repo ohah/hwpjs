@@ -20,6 +20,7 @@ import {
   HWP5_EQUATION_SCRIPT_EDIT_FUNCTIONS,
   ORIGINAL_CELL_INSETS_ABI,
   ORIGINAL_TABLE_DEFAULT_INSETS_ABI,
+  CREATED_TABLE_DEFAULT_INSETS_ABI,
   ORIGINAL_CELL_VERTICAL_ALIGNMENT_ABI,
   ORIGINAL_CELL_VERTICAL_ALIGNMENT_BATCH_ABI,
   PICTURE_ANCHORED_RESIZE_ABI,
@@ -286,6 +287,14 @@ const generated =
   '};\n' +
   'pub const original_table_default_insets_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(ORIGINAL_TABLE_DEFAULT_INSETS_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const created_table_default_insets_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(CREATED_TABLE_DEFAULT_INSETS_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

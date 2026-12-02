@@ -201,8 +201,12 @@ function attachInsets(bytes, format, owners) {
     items.length === 4 &&
     items.every((n) => uint(n, 32767) && !Object.is(n, -0));
   const seen = new Set();
+  const defaultsByTable = new Map();
   for (const entry of value.insets) {
-    exact(entry, ['section', 'identity', 'row', 'column', 'source', 'effective']);
+    const keys = ['section', 'identity', 'row', 'column', 'source', 'effective'];
+    if (Object.hasOwn(entry ?? {}, 'table_defaults')) keys.push('table_defaults');
+    exact(entry, keys);
+    const { table_defaults: defaults = [0, 0, 0, 0] } = entry;
     exact(entry.source, ['use_cell', 'cell']);
     if (
       typeof entry.identity !== 'string' ||
@@ -212,10 +216,18 @@ function attachInsets(bytes, format, owners) {
       typeof entry.source.use_cell !== 'boolean' ||
       !axes(entry.source.cell) ||
       !axes(entry.effective) ||
-      entry.effective.some((side, i) => side !== (entry.source.use_cell ? entry.source.cell[i] : 0))
+      !axes(defaults) ||
+      entry.effective.some(
+        (side, i) => side !== (entry.source.use_cell ? entry.source.cell[i] : defaults[i]),
+      )
     )
       throw Error('InvalidCreatedCellProjection');
-    const key = `${entry.section}:${entry.identity}:${entry.row}:${entry.column}`,
+    const tableKey = `${entry.section}:${entry.identity}`;
+    const previousDefaults = defaultsByTable.get(tableKey);
+    if (previousDefaults?.some((side, i) => side !== defaults[i]))
+      throw Error('InvalidCreatedCellProjection');
+    defaultsByTable.set(tableKey, defaults);
+    const key = `${tableKey}:${entry.row}:${entry.column}`,
       cell = owners.get(key);
     const [left, right, top, bottom] = entry.effective;
     if (!cell || seen.has(key) || left + right >= cell.width || top + bottom >= cell.height)

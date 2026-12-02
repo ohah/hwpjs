@@ -10,6 +10,23 @@ const Row = struct {
     column: u32,
     source: @import("../../model/created_cell_insets.zig").State,
     effective: [4]u32,
+    table_defaults: [4]u32,
+
+    pub fn jsonStringify(self: Row, writer: anytype) !void {
+        try writer.beginObject();
+        inline for (@typeInfo(Row).@"struct".field_names) |field| {
+            if (comptime std.mem.eql(u8, field, "table_defaults")) {
+                if (!std.mem.allEqual(u32, &self.table_defaults, 0)) {
+                    try writer.objectField(field);
+                    try writer.write(self.table_defaults);
+                }
+            } else {
+                try writer.objectField(field);
+                try writer.write(@field(self, field));
+            }
+        }
+        try writer.endObject();
+    }
 };
 
 pub fn read(a: std.mem.Allocator, sections: []const Section, tables: []const Values, limit: usize) ![]u8 {
@@ -40,7 +57,8 @@ pub fn read(a: std.mem.Allocator, sections: []const Section, tables: []const Val
                 .row = @intCast(row),
                 .column = @intCast(column),
                 .source = source,
-                .effective = try source.effective(.{ .width = frame.width, .height = frame.height }),
+                .effective = try source.effective(.{ .width = frame.width, .height = frame.height }, table.default_insets),
+                .table_defaults = table.default_insets,
             });
         };
     };

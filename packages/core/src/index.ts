@@ -530,3 +530,13 @@ export type {
   OriginalTableDefaultInsetsRead,
   SetOriginalTableDefaultInsetsPayload,
 } from './commands/original-table-default-insets.ts';
+export { SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND } from './commands/created-table-default-insets.ts';
+export type {
+  CreatedTableDefaultInsetsPatch,
+  CreatedTableDefaultInsetsSelector,
+  CreatedTableDefaultInsetsSelection,
+  CreatedTableDefaultInsetsTarget,
+  CreatedTableDefaultInsetsValue,
+  CreatedTableDefaultInsetsRead,
+  SetCreatedTableDefaultInsetsPayload,
+} from './commands/created-table-default-insets.ts';

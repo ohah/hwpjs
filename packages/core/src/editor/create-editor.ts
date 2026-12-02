@@ -14,6 +14,21 @@ import {
   type OriginalTableDefaultInsetsObservation,
 } from '../../../../js/original-table-default-insets.mjs';
 import {
+  SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND,
+  captureCreatedTableDefaultInsetsPayload,
+  createdTableDefaultInsetsOwner,
+  type SetCreatedTableDefaultInsetsPayload,
+  type CreatedTableDefaultInsetsSelector,
+  type CreatedTableDefaultInsetsSelection,
+  type CreatedTableDefaultInsetsTarget,
+  type CreatedTableDefaultInsetsRead,
+} from '../commands/created-table-default-insets.ts';
+import {
+  checkedCreatedTableDefaultInsetsObservation,
+  checkedCreatedTableDefaultInsetsRequest,
+  type CreatedTableDefaultInsetsObservation,
+} from '../../../../js/created-table-default-insets.mjs';
+import {
   captureHyperlinkOption,
   captureHyperlinkSelection,
   checkedHyperlinkUrl,
@@ -1657,6 +1672,20 @@ export function createEditor(options: CreateEditorOptions) {
       current: () => boolean;
     }
   >();
+  const createdTableDefaultInsetsSelections = new WeakMap<
+    CreatedTableDefaultInsetsSelection,
+    { state: EditorState; selector: CreatedTableDefaultInsetsSelector; current: () => boolean }
+  >();
+  const createdTableDefaultInsetsTargets = new WeakMap<
+    CreatedTableDefaultInsetsTarget,
+    {
+      state: EditorState;
+      runtime: EditorRuntime;
+      selector: CreatedTableDefaultInsetsSelector;
+      native: CreatedTableDefaultInsetsObservation;
+      current: () => boolean;
+    }
+  >();
   const originalCellInsetsTargets = new WeakMap<
     OriginalCellInsetsTarget,
     {
@@ -1768,6 +1797,7 @@ export function createEditor(options: CreateEditorOptions) {
   ): PendingCommand {
     if (!command || typeof command.id !== 'symbol') throw Error('InvalidCommand');
     const originalTableDefaultInsets = command.id === SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND.id;
+    const createdTableDefaultInsets = command.id === SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND.id;
     const originalCellInsets = command.id === SET_ORIGINAL_CELL_INSETS_COMMAND.id;
     const originalCellAlignment = command.id === SET_ORIGINAL_CELL_VERTICAL_ALIGNMENT_COMMAND.id;
     const originalCellBlock = command.id === SET_ORIGINAL_CELL_ALIGNMENT_BLOCK_COMMAND.id;
@@ -1787,6 +1817,7 @@ export function createEditor(options: CreateEditorOptions) {
     const pictureReplacement = command.id === REPLACE_PICTURE_COMMAND.id;
     const tableCell =
       originalTableDefaultInsets ||
+      createdTableDefaultInsets ||
       originalCellInsets ||
       originalCellAlignment ||
       originalCellBlock ||
@@ -1824,10 +1855,12 @@ export function createEditor(options: CreateEditorOptions) {
           : undefined;
     const owned = pictureCrop
       ? capturePictureCropPayload(payload)
-      : originalCellInsets || originalTableDefaultInsets
+      : originalCellInsets || originalTableDefaultInsets || createdTableDefaultInsets
         ? originalTableDefaultInsets
           ? captureOriginalTableDefaultInsetsPayload(payload)
-          : captureOriginalCellInsetsPayload(payload)
+          : createdTableDefaultInsets
+            ? captureCreatedTableDefaultInsetsPayload(payload)
+            : captureOriginalCellInsetsPayload(payload)
         : anchoredPicture
           ? captureResizePictureAnchoredPayload(payload)
           : originalCellBlock
@@ -2000,6 +2033,36 @@ export function createEditor(options: CreateEditorOptions) {
         originalTableDefaultInsetsTargets.delete(payload.target);
         return await mutate(
           { kind: 'original-table-default-insets-set', request },
+          pending.token,
+          false,
+          guard,
+        );
+      }
+      if (pending.command.id === SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND.id) {
+        const payload = pending.payload as SetCreatedTableDefaultInsetsPayload;
+        const owned = createdTableDefaultInsetsTargets.get(payload.target);
+        if (!owned) throw Error('ForeignCreatedTableDefaultInsetsTarget');
+        const guard = () => {
+          requireReady(pending.token, true);
+          if (
+            state !== owned.state ||
+            active !== owned.runtime ||
+            !owned.current() ||
+            state.nativeHistoryRevision !== owned.native.historyRevision
+          )
+            throw Error('StaleCreatedTableDefaultInsetsTarget');
+          createdTableDefaultInsetsOwner(state, owned.selector);
+          if (!hasRuntimeAdmission(active, 'created-table-default-insets-set'))
+            throw Error('CreatedTableDefaultInsetsUnavailable');
+        };
+        guard();
+        const request = checkedCreatedTableDefaultInsetsRequest({
+          before: owned.native,
+          patch: payload.patch,
+        });
+        createdTableDefaultInsetsTargets.delete(payload.target);
+        return await mutate(
+          { kind: 'created-table-default-insets-set', request },
           pending.token,
           false,
           guard,
@@ -3471,7 +3534,9 @@ export function createEditor(options: CreateEditorOptions) {
     if (
       [
         'original-table-default-insets-query',
+        'created-table-default-insets-query',
         'original-table-default-insets-set',
+        'created-table-default-insets-set',
         'original-cell-insets-query',
         'original-cell-vertical-alignment-query',
         'original-cell-insets-set',
@@ -3930,6 +3995,65 @@ export function createEditor(options: CreateEditorOptions) {
       originalTableDefaultInsetsTargets.set(target, {
         state: snapshot,
         runtime,
+        native,
+        current: captured.current,
+      });
+      return Object.freeze({
+        state: 'available' as const,
+        target,
+        selector: captured.selector,
+        observation,
+      });
+    });
+  }
+  function getCreatedTableDefaultInsets(
+    selection: CreatedTableDefaultInsetsSelection,
+  ): Promise<CreatedTableDefaultInsetsRead> {
+    assertPublicMutation();
+    const captured = createdTableDefaultInsetsSelections.get(selection);
+    const snapshot = state;
+    if (!captured || captured.state !== snapshot || !captured.current())
+      throw Error('ForeignOrStaleCreatedTableDefaultInsetsSelection');
+    const token = snapshot.token;
+    return enqueue(async () => {
+      const runtime = active;
+      const guard = () => {
+        requireReady(token, true);
+        if (state !== snapshot || !captured.current() || active !== runtime)
+          throw Error('StaleCreatedTableDefaultInsetsSelection');
+        createdTableDefaultInsetsOwner(state, captured.selector);
+      };
+      guard();
+      if (!runtime || !hasRuntimeAdmission(runtime, 'created-table-default-insets-query'))
+        throw Error('CreatedTableDefaultInsetsUnavailable');
+      const { section, identity, rows, columns } = captured.selector;
+      const table = { section, identity, rows, columns };
+      const reply = await readRequest(
+        { kind: 'created-table-default-insets-query', selector: table },
+        token,
+        guard,
+        true,
+      );
+      guard();
+      if (reply.createdTableDefaultInsets === null)
+        return Object.freeze({
+          state: 'unavailable' as const,
+          reason: String(reply.reason ?? 'CreatedTableDefaultInsetsUnavailable'),
+        });
+      const native = checkedCreatedTableDefaultInsetsObservation(reply.createdTableDefaultInsets);
+      if (
+        native.format !== (snapshot.content as { format?: string } | undefined)?.format ||
+        native.historyRevision !== snapshot.nativeHistoryRevision ||
+        !native.scope ||
+        !Object.entries(table).every(([key, value]) => native[key as keyof typeof table] === value)
+      )
+        throw Error('CreatedTableDefaultInsetsOwnerMismatch');
+      const observation = Object.freeze({ margins: native.margins, readOnly: native.readOnly });
+      const target = Object.freeze({}) as CreatedTableDefaultInsetsTarget;
+      createdTableDefaultInsetsTargets.set(target, {
+        state: snapshot,
+        runtime,
+        selector: captured.selector,
         native,
         current: captured.current,
       });
@@ -5773,7 +5897,9 @@ export function createEditor(options: CreateEditorOptions) {
         'page-restarts-query',
         'edit-page-restart',
         'original-table-default-insets-query',
+        'created-table-default-insets-query',
         'original-table-default-insets-set',
+        'created-table-default-insets-set',
         'original-cell-insets-query',
         'original-cell-vertical-alignment-query',
         'original-cell-insets-set',
@@ -5867,7 +5993,9 @@ export function createEditor(options: CreateEditorOptions) {
           if (
             [
               'original-table-default-insets-query',
+              'created-table-default-insets-query',
               'original-table-default-insets-set',
+              'created-table-default-insets-set',
               'original-cell-insets-query',
               'original-cell-vertical-alignment-query',
               'original-cell-insets-set',
@@ -5975,6 +6103,39 @@ export function createEditor(options: CreateEditorOptions) {
           if (!live()) return null;
           const selected = Object.freeze({}) as OriginalTableDefaultInsetsSelection;
           originalTableDefaultInsetsSelections.set(selected, {
+            state: snapshot,
+            selector: owner,
+            current: live,
+          });
+          return selected;
+        } catch {
+          return null;
+        }
+      },
+      captureCreatedTableDefaultInsets(
+        selector: CreatedTableDefaultInsetsSelector,
+        current: () => boolean,
+      ) {
+        const snapshot = state;
+        let invalid = false;
+        const live = () => {
+          if (invalid) return false;
+          try {
+            assertSurface(record);
+            if (snapshot === state && current() === true && snapshot === state) return true;
+          } catch {
+            /* Lost input lease never revives. */
+          }
+          invalid = true;
+          return false;
+        };
+        if (!hasRuntimeAdmission(active, 'created-table-default-insets-query') || !live())
+          return null;
+        try {
+          const owner = createdTableDefaultInsetsOwner(snapshot, copyOwned(selector));
+          if (!live()) return null;
+          const selected = Object.freeze({}) as CreatedTableDefaultInsetsSelection;
+          createdTableDefaultInsetsSelections.set(selected, {
             state: snapshot,
             selector: owner,
             current: live,
@@ -6275,6 +6436,7 @@ export function createEditor(options: CreateEditorOptions) {
     getOriginalCellAlignmentBlock: geometryGuard(getOriginalCellAlignmentBlock),
     getOriginalCellInsets: geometryGuard(getOriginalCellInsets),
     getOriginalTableDefaultInsets: geometryGuard(getOriginalTableDefaultInsets),
+    getCreatedTableDefaultInsets: geometryGuard(getCreatedTableDefaultInsets),
     getOriginalCellVerticalAlignment: geometryGuard(getOriginalCellVerticalAlignment),
     getObjectOuterMargins: geometryGuard(getObjectOuterMargins),
     getHwp5VerticalMargins: geometryGuard(getHwp5VerticalMargins),

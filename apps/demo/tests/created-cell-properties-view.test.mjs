@@ -528,3 +528,112 @@ test('generated linear fill validates authored bounds and ignores parked fields 
   assert.equal(calls.length, 3);
   view.destroy();
 });
+
+test('generated table default insets use sparse axes and an independent unit and write path', () => {
+  const dom = documentFixture();
+  const calls = [];
+  const view = createCreatedCellPropertiesView(
+    dom.root,
+    insetObservation.frame,
+    { apply: (patch) => calls.push(patch), dismiss() {} },
+    'Legacy writes unavailable',
+    undefined,
+    { observation: insetObservation, writable: true },
+    undefined,
+    { margins: [1, 288, 432, 576], writable: true },
+  );
+  const apply = dom.role('created-cell-apply');
+  const unit = dom.role('table-default-insets-unit');
+  const top = dom.role('table-default-insets-top');
+  assert.equal(dom.role('table-default-insets-left').value, '0.00');
+  assert.equal(dom.role('table-default-insets-mode'), undefined);
+  for (const value of ['pt', 'mm', 'pt']) {
+    unit.value = value;
+    fire(unit, 'change');
+    assert.equal(apply.disabled, true);
+  }
+  assert.equal(dom.role('cell-insets-unit').value, 'mm');
+  fire(view.element, 'compositionstart');
+  top.value = '5.00';
+  fire(top, 'input');
+  fire(apply, 'click');
+  assert.deepEqual(calls, []);
+  fire(view.element, 'compositionend');
+  fire(apply, 'click');
+  assert.deepEqual(calls, [{ tableDefaults: [null, null, 500, null] }]);
+  view.setBusy(true);
+  assert.equal(top.disabled, true);
+  view.setBusy(false);
+  view.setStale();
+  assert.equal(top.disabled, true);
+  assert.equal(apply.disabled, true);
+  view.destroy();
+});
+
+test('generated table default insets reject mixed cell drafts and out-of-range values', () => {
+  const dom = documentFixture();
+  const calls = [];
+  const view = createCreatedCellPropertiesView(
+    dom.root,
+    insetObservation.frame,
+    { apply: (patch) => calls.push(patch), dismiss() {} },
+    null,
+    { value: 0, writable: true },
+    { observation: insetObservation, writable: true },
+    undefined,
+    { margins: [144, 144, 144, 144], writable: true },
+  );
+  const apply = dom.role('created-cell-apply');
+  const top = dom.role('table-default-insets-top');
+  const unit = dom.role('table-default-insets-unit');
+  unit.value = 'pt';
+  fire(unit, 'change');
+  top.value = '327.68';
+  fire(top, 'input');
+  assert.equal(apply.disabled, true);
+  top.value = '2.50';
+  fire(top, 'input');
+  assert.equal(apply.disabled, false);
+  for (const [role, mixed, original, event] of [
+    ['cell-insets-mode', 'custom', 'inherit', 'change'],
+    ['created-cell-vertical-alignment', '2', '0', 'change'],
+    ['created-cell-fill-mode', 'none', '', 'change'],
+  ]) {
+    const field = dom.role(role);
+    field.value = mixed;
+    fire(field, event);
+    assert.equal(apply.disabled, true);
+    fire(apply, 'click');
+    field.value = original;
+    fire(field, event);
+    assert.equal(apply.disabled, false);
+  }
+  assert.deepEqual(calls, []);
+  fire(apply, 'click');
+  assert.deepEqual(calls, [{ tableDefaults: [null, null, 250, null] }]);
+  view.destroy();
+});
+
+test('generated default insets render only observed values without enabling a read-only write', () => {
+  for (const tableDefaults of [undefined, { margins: [144, 288, 432, 576], writable: false }]) {
+    const dom = documentFixture();
+    const view = createCreatedCellPropertiesView(
+      dom.root,
+      insetObservation.frame,
+      { apply: () => assert.fail('read-only table defaults'), dismiss() {} },
+      null,
+      undefined,
+      undefined,
+      undefined,
+      tableDefaults,
+    );
+    const left = dom.role('table-default-insets-left');
+    if (tableDefaults) {
+      assert.equal(left.value, '0.51');
+      assert.equal(left.disabled, true);
+      assert.equal(dom.role('table-default-insets-unit').disabled, true);
+    } else assert.equal(left, undefined);
+    assert.equal(dom.role('created-cell-apply').disabled, true);
+    view.destroy();
+  }
+});

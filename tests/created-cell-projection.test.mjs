@@ -467,6 +467,24 @@ test('HWPX generated cell inset projection joins exact owners and rejects incons
   }
 });
 
+test('generated table defaults agree across owner rows and preserve custom insets', () => {
+  const { base, supplemental } = fixtureWithInsets();
+  const axes = [2, 3, 4, 5];
+  for (const row of supplemental.insets) {
+    row.table_defaults = [...axes];
+    if (!row.source.use_cell) row.effective = [...axes];
+  }
+  const read = () =>
+    decodeCreatedCellDocumentProjection(bytes(base), 'hwpx', undefined, bytes(supplemental))[0][0]
+      .cells;
+  const cells = read();
+  assert.deepEqual(cells[0].createdCellInsets.effective, axes);
+  assert.deepEqual(cells[1].createdCellInsets.effective, [5, 6, 3, 4]);
+  const custom = supplemental.insets.find(({ source }) => source.use_cell);
+  custom.table_defaults[0] = 8;
+  assert.throws(read, /InvalidCreatedCellProjection/);
+});
+
 test('HWPX generated inset projection reaches the selected cell Canvas flow only', () => {
   const { base, supplemental } = fixtureWithInsets();
   const [table] = base.sections[0].tables;

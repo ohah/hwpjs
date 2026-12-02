@@ -2,6 +2,10 @@ import type {
   OriginalTableDefaultInsetsSelection,
   OriginalTableDefaultInsetsSelector,
 } from './commands/original-table-default-insets.ts';
+import type {
+  CreatedTableDefaultInsetsSelection,
+  CreatedTableDefaultInsetsSelector,
+} from './commands/created-table-default-insets.ts';
 import type { OriginalCellAlignmentBlockSelection } from './commands/original-cell-vertical-alignment-batch.ts';
 import type {
   OriginalCellSelectionTarget,
@@ -49,6 +53,10 @@ export interface InputSurfaceLease {
     selector: OriginalTableDefaultInsetsSelector,
     current: () => boolean,
   ): OriginalTableDefaultInsetsSelection | null;
+  captureCreatedTableDefaultInsets?(
+    selector: CreatedTableDefaultInsetsSelector,
+    current: () => boolean,
+  ): CreatedTableDefaultInsetsSelection | null;
   captureOriginalCellProperties?(
     selector: OriginalCellSelector,
     current: () => boolean,

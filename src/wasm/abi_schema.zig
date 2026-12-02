@@ -229,6 +229,14 @@ pub const original_table_default_insets_signatures = [_]OptionalFunctionSignatur
     .{ .name = "hwpx_edit_original_table_default_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_set_original_table_default_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const created_table_default_insets_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_created_table_default_insets_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_created_table_default_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_set_created_table_default_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_created_table_default_insets_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_created_table_default_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_set_created_table_default_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const original_cell_vertical_alignment_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_original_cell_vertical_alignment_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_original_cell_vertical_alignment", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
