@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { previewRectangleLayers } from '../../web/preview/rectangle-layers.mjs';
 import { createRenderer } from '../../web/preview/renderer.mjs';
 test('real renderer projects direct behind textbox and paints its complete layer before body', (t) => {
   const calls = [],
@@ -209,4 +211,41 @@ test('real renderer projects direct behind textbox and paints its complete layer
   r.setViewScale(1.25);
   while (frames.length) frames.shift()();
   assert.equal(r.canAcknowledgeObjectSelectionMode(f, r.paintedFrame()), false);
+  const mixed = structuredClone(content);
+  mixed.paragraphs[0].text = '\ufffc\ufffc' + 'body text '.repeat(32);
+  mixed.drawings[0].source.flow.text_wrap = 0;
+  mixed.polygons = [
+    {
+      section: 0,
+      drawingNode: 13,
+      anchorNode: 13,
+      hostParagraph: 0,
+      anchorUnit: 1,
+      source: {
+        ...source,
+        hwpxPolygon: true,
+        geometry: { ...source.geometry, horizontal_offset: 6000 },
+        flow: { ...source.flow, text_wrap: 0, z_order: 1 },
+        rendering_polygon: [
+          [0, 0],
+          [3000, 0],
+          [1500, 1500],
+        ],
+        polygon_closed: false,
+        paint: { shadow_type: 0, fill_node: null },
+      },
+    },
+  ];
+  const page = layoutPageContent(mixed, (text) => ({ width: text.length * 8, height: 18 }));
+  assert.equal(page.state, 'paginated', JSON.stringify(page));
+  assert.deepEqual(
+    page.drawingWrapReservations.map((entry) => entry.drawingNode),
+    [9, 13],
+  );
+  assert.deepEqual(page.placedDrawings[0].rectangle, page.drawingWrapReservations[0].rectangle);
+  assert.deepEqual(
+    previewRectangleLayers(mixed, page).front[0].rectangle,
+    page.drawingWrapReservations[1].rectangle,
+  );
+  assert(page.rows.some((row) => row.drawingNode === 9 && row.text === 'BOX'));
 });

@@ -32,7 +32,7 @@ export function layoutDrawingBodyContent(
   measure,
   maxRows,
   layoutBody,
-  { retainedDrawings = [], retainedContainers = [] } = {},
+  { retainedDrawings = [], retainedContainers = [], wrappedPolygons = [] } = {},
 ) {
   return layoutWithCellHeightRetries((minimumCellHeight) =>
     layoutDrawingBodyAttempt(
@@ -43,6 +43,7 @@ export function layoutDrawingBodyContent(
         layoutBody(body, bodyMeasure, budget, { minimumCellHeight, ...flowOptions }),
       retainedDrawings,
       retainedContainers,
+      wrappedPolygons,
     ),
   );
 }
@@ -54,6 +55,7 @@ function layoutDrawingBodyAttempt(
   layoutBody,
   retainedDrawings,
   retainedContainers,
+  wrappedPolygons,
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   const retained = retainedGroupDrawingOwnership(content, retainedDrawings, retainedContainers);
@@ -169,9 +171,9 @@ function layoutDrawingBodyAttempt(
       ? { width: 0, height: textMeasurement(measure('', paragraph, unit, kind)).height }
       : measure(text, paragraph, unit, kind);
   const flowAnchors = new Map();
-  for (const drawing of drawings) {
+  for (const drawing of [...drawings, ...wrappedPolygons]) {
     const root = roots.get(drawing);
-    const node = root.grouped ? drawing.source.group_context.root_anchor : drawing.drawingNode;
+    const node = root?.grouped ? drawing.source.group_context.root_anchor : drawing.drawingNode;
     const key = `${drawing.section}:${node}`;
     const previous = flowAnchors.get(key);
     if (
@@ -191,7 +193,14 @@ function layoutDrawingBodyAttempt(
       (p) => p.section === d.section && p.paragraph === d.hostParagraph && p.tableCell,
     ),
   );
-  const bodyDrawings = drawings.filter((d) => !cellDrawings.includes(d));
+  const bodyDrawings = [...drawings.filter((d) => !cellDrawings.includes(d)), ...wrappedPolygons];
+  const collisionSource = wrappedPolygons.length
+    ? { ...content, drawings: [...content.drawings, ...wrappedPolygons] }
+    : content;
+  const isPolygonReservation = (entry) =>
+    wrappedPolygons.some(
+      (polygon) => polygon.section === entry.section && polygon.drawingNode === entry.drawingNode,
+    );
   const bodyContent = {
     ...content,
     cellFloatingDrawingSources: cellDrawings.filter((d) =>
@@ -212,7 +221,7 @@ function layoutDrawingBodyAttempt(
     {
       measure: bodyMeasure,
       resolveReservations: (layout) =>
-        resolveDrawingWrapReservations(bodyDrawings, bodyParagraphs, layout, content),
+        resolveDrawingWrapReservations(bodyDrawings, bodyParagraphs, layout, collisionSource),
     },
   );
   if (body.state !== 'paginated') return { ...body, layoutStage: 'drawing-body' };
@@ -331,13 +340,17 @@ function layoutDrawingBodyAttempt(
   }
   if (preparedDrawings.some((item) => drawingNeedsCollision(item.drawing.source))) {
     const collisionContent = withInlineDrawingCollisionSources(
-      { ...content, drawings: [...content.drawings, ...retainedDrawings] },
+      { ...collisionSource, drawings: [...collisionSource.drawings, ...retainedDrawings] },
       body,
     );
     const inventory = drawingCollisionInventory(collisionContent, {
       ...body,
       rows,
-      placedDrawings: [...(body.placedDrawings ?? []), ...placedDrawings],
+      placedDrawings: [
+        ...(body.placedDrawings ?? []),
+        ...placedDrawings,
+        ...(body.drawingWrapReservations ?? []).filter(isPolygonReservation),
+      ],
       flowPictures: [...(body.flowPictures ?? []), ...flowPictures],
     });
     if (inventory.state !== 'collected') return inventory;
@@ -393,6 +406,7 @@ function layoutDrawingBodyAttempt(
   }
   const bottoms = [];
   for (const reserved of body.drawingWrapReservations ?? []) {
+    if (isPolygonReservation(reserved)) continue;
     const placed = placedDrawings.filter(
       (d) => d.section === reserved.section && d.drawingNode === reserved.drawingNode,
     );

@@ -107,8 +107,8 @@ export function layoutPageContent(
   );
   if (wrappedPolygons.length) {
     if (
-      content.drawings?.length ||
       content.containers?.length ||
+      content.drawings?.some((drawing) => drawing.source?.geometry?.treat_as_character !== false) ||
       [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
     )
       return unavailable('UnsupportedPolygonWrapComposition');
@@ -139,17 +139,20 @@ export function layoutPageContent(
       anchors.has(`${paragraph.section}:${paragraph.paragraph}:${unit}`)
         ? { width: 0, height: textMeasurement(measure('', paragraph, unit, kind)).height }
         : measure(text, paragraph, unit, kind);
+    const layout = (source, measureBody, budget, flowOptions) =>
+      layoutPageContent(source, measureBody, budget, {
+        chartDisplay,
+        pageNumbers,
+        minimumCellHeight,
+        oversizeInlineTablePreview,
+        ...flowOptions,
+      });
+    if (body.drawings?.length)
+      return layoutDrawingBodyContent(body, bodyMeasure, maxRows, layout, { wrappedPolygons });
     return layoutDrawingWrapBody(
       wrappedPolygons,
       content.paragraphs,
-      (flowOptions) =>
-        layoutPageContent(body, bodyMeasure, maxRows, {
-          chartDisplay,
-          pageNumbers,
-          minimumCellHeight,
-          oversizeInlineTablePreview,
-          ...flowOptions,
-        }),
+      (flowOptions) => layout(body, bodyMeasure, maxRows, flowOptions),
       { measure: bodyMeasure },
     );
   }
