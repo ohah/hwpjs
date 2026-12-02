@@ -37,14 +37,16 @@ pub fn parseRequest(a: std.mem.Allocator, bytes: []const u8, before_sha256: [32]
     try unsigned(try field(size, "width"), std.math.maxInt(i32));
     try unsigned(try field(size, "height"), std.math.maxInt(i32));
     const data = try field(root, "data");
-    try object(data, 2);
+    const combo = if (data == .object) data.object.get("combo") else null;
+    try object(data, if (combo == null) 2 else 3);
+    if (combo) |value| try @import("chart_create_wire.zig").combination(value);
     const categories = try field(data, "categories");
     if (categories != .array or categories.array.items.len > @import("chart_create_data.zig").max_categories) return error.InvalidChartCreateRequest;
     for (categories.array.items) |value| try string(value);
     const series = try field(data, "series");
     if (series != .array or series.array.items.len == 0 or series.array.items.len > @import("chart_create_data.zig").max_series) return error.InvalidChartCreateRequest;
     for (series.array.items) |item| {
-        try @import("chart_create_wire.zig").series(item, chart != null);
+        try @import("chart_create_wire.zig").series(item, chart != null, combo != null);
         try string(try field(item, "name"));
         const values = try field(item, "values");
         if (values != .array) return error.InvalidChartCreateRequest;

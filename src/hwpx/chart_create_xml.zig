@@ -10,6 +10,7 @@ pub fn createFor(a: std.mem.Allocator, data: model.Data, chart: ?@import("chart_
 
 pub fn create(a: std.mem.Allocator, data: model.Data) ![]u8 {
     try model.validate(data);
+    if (data.combo) |combo| return @import("chart_create_combination.zig").create(a, data, combo);
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     try add(a, &out, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>");

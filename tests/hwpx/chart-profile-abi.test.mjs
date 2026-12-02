@@ -6,6 +6,7 @@ import {
   REQUIRED_FUNCTIONS,
   EXPERIMENTAL_EDITOR_FUNCTIONS,
   HWPX_CHART_CREATE_PROFILE_FUNCTIONS,
+  HWPX_CHART_CREATE_COMBO_ABI,
 } from '../../js/abi-schema.mjs';
 const before = JSON.parse(
   readFileSync(new URL('./fixtures/chart-profile-abi-baseline-4e99.json', import.meta.url), 'utf8'),
@@ -34,6 +35,16 @@ test('profile query is optional ABI6 with identical current37f required/experime
   // This test owns the ABI contract and the pure query, not every unrelated
   // bridge implementation byte. Geometry/history behavior has its own Native,
   // normal SDK and persisted-document regression tests.
+});
+test('combination creation uses a separate optional ABI6 signature', () => {
+  const name = 'hwpx_edit_chart_create_combo_version';
+  assert.deepEqual(HWPX_CHART_CREATE_COMBO_ABI, { [name]: { params: [], results: ['i32'] } });
+  for (const functions of [
+    REQUIRED_FUNCTIONS,
+    EXPERIMENTAL_EDITOR_FUNCTIONS,
+    HWPX_CHART_CREATE_PROFILE_FUNCTIONS,
+  ])
+    assert.equal(functions.includes(name), false);
 });
 test('public facade observes exact optional query and revocation without instantiating Native', async () => {
   const original = WebAssembly.instantiate;

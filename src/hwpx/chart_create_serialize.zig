@@ -22,6 +22,10 @@ pub fn create(a: std.mem.Allocator, data: model.Data, p: profiles.Profile) ![]u8
         .surfaceChart, .surface3DChart => try @import("chart_create_surface.zig").write(&w, data, p),
     }
     try @import("chart_create_axes.zig").write(&w, p);
-    try w.add("</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:layout/></c:legend><c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/><c:showDLblsOverMax val=\"0\"/></c:chart></c:chartSpace>");
+    try finish(&w);
     return w.out.toOwnedSlice(a);
+}
+
+pub fn finish(w: *@import("chart_create_writer.zig").Writer) !void {
+    try w.add("</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:layout/></c:legend><c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/><c:showDLblsOverMax val=\"0\"/></c:chart></c:chartSpace>");
 }

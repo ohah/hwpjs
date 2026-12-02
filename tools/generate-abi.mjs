@@ -34,6 +34,7 @@ import {
   HWP5_CHART_READ_FUNCTIONS,
   HWPX_CONTROL_TEXT_READ_FUNCTIONS,
   HWPX_CHART_CREATE_PROFILE_FUNCTIONS,
+  HWPX_CHART_CREATE_COMBO_ABI,
   FIELD,
   VALUE,
   DOCUMENT,
@@ -141,6 +142,14 @@ const generated =
   '};\n' +
   'pub const hwpx_chart_create_profile_exports = [_][]const u8{\n' +
   HWPX_CHART_CREATE_PROFILE_FUNCTIONS.map((name) => `    ${JSON.stringify(name)},\n`).join('') +
+  '};\n' +
+  'pub const hwpx_chart_create_combo_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_CHART_CREATE_COMBO_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
   '};\n' +
   'pub const live_image_insert_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(LIVE_IMAGE_INSERT_ABI)
