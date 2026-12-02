@@ -479,3 +479,105 @@ test('HWPX categorical surface requires two series and preserves the exact captu
   await port.apply(display, { kind: 'remove', seriesId: '23' });
   assert.deepEqual(writes, [{ remove: 23 }]);
 });
+
+test('HWPX chart-wide categories use captured stable IDs, occurrence ordinals, and one standalone apply', async (t) => {
+  const f = fixture();
+  const dom = documentFixture();
+  const create = dom.doc.createElement;
+  dom.doc.createElement = (tag) => {
+    const element = create(tag);
+    element.replaceChildren = (...nodes) => {
+      for (const child of element.children) child.remove();
+      element.append(...nodes);
+    };
+    return element;
+  };
+  const writes = [],
+    releases = [];
+  let current;
+  const controller = createChartDataController({
+    port: f.port,
+    categoryPort: {
+      available: () => true,
+      async capture(target) {
+        assert.deepEqual(target, { section: 0, wrapper: 7 });
+        return (current = {
+          schemaVersion: 1,
+          target,
+          categories: ['same', 'same', 'third'],
+          series: [
+            { idx: 12, name: 'Bars' },
+            { idx: 4, name: 'Trend' },
+          ],
+          canAdd: true,
+          canRemove: true,
+        });
+      },
+      current: (owner) => owner === current,
+      async apply(owner, change) {
+        assert.equal(owner, current);
+        writes.push(change);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(owner) {
+        releases.push(owner);
+      },
+    },
+    createView: chartDataViewFactory(dom.root),
+    onStatus() {},
+    onClose() {},
+  });
+  t.after(() => controller.dispose());
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const nodes = () => all(dom.root);
+  const button = (text) => nodes().find((n) => n.tagName === 'BUTTON' && n.textContent === text);
+  const input = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
+  const fill = (label, value) => {
+    const field = input(label);
+    field.value = value;
+    fire(field, 'input');
+  };
+  async function open() {
+    controller.open();
+    await tick();
+    fire(button('차트 범주 변경'), 'click');
+    await tick();
+  }
+  await open();
+  fire(button('범주 추가'), 'click');
+  fill('새 범주 이름', '  한<&😀  ');
+  fill('1. Bars 새 범주 값', '0');
+  fill('2. Trend 새 범주 값', '-0.25');
+  const apply = button('변경 일괄 적용');
+  fill('값 1', '9');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fill('값 1', '1');
+  fire(dom.role('chart-data'), 'compositionstart');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fire(dom.role('chart-data'), 'compositionend');
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(writes, [
+    {
+      add: {
+        label: '  한<&😀  ',
+        values: [
+          { idx: 12, value: '0' },
+          { idx: 4, value: '-0.25' },
+        ],
+      },
+    },
+  ]);
+  assert.equal(releases.length, 1);
+  await open();
+  input('삭제할 범주').value = '1';
+  fire(button('선택 범주 삭제'), 'click');
+  input('삭제할 범주').value = '0';
+  fire(button('변경 일괄 적용'), 'click');
+  await tick();
+  assert.deepEqual(writes[1], { remove: { ordinal: 1, expectedLabel: 'same' } });
+  assert.equal(releases.length, 2);
+});

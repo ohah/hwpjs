@@ -15,6 +15,7 @@ import {
   type ChartSeriesEditDraft,
 } from './chart-series-draft.ts';
 import { createChartSeriesView } from './chart-series-view.ts';
+import { createChartCategoryStructureView } from './chart-category-structure-view.ts';
 
 export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
   return (targets, callbacks) => {
@@ -93,16 +94,28 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
           },
         })
       : null;
+    const categoryView = callbacks.onCategoryOpen
+      ? createChartCategoryStructureView({
+          body: layer.body,
+          onOpen: callbacks.onCategoryOpen,
+          onChange: () => update(),
+        })
+      : null;
+    categoryView?.setAvailable(false);
     layer.footer.append(apply, cancel);
     const update = () => {
       select.disabled = busy || composing || key229;
       apply.disabled =
         busy ||
-        (!valid && !renameDraft) ||
-        (!draft && !renameDraft && !fields.some((input) => input.dataset.editable === 'true')) ||
+        (!valid && !renameDraft && !categoryView?.hasDraft()) ||
+        (!draft &&
+          !renameDraft &&
+          !categoryView?.hasDraft() &&
+          !fields.some((input) => input.dataset.editable === 'true')) ||
         composing ||
         key229;
       seriesView.refresh();
+      categoryView?.refresh(busy || !chartShown, busy || !chartShown || composing || key229);
       renameView?.refresh(busy || !chartShown || composing || key229, busy || !chartShown);
       for (const input of fields)
         input.disabled = busy || !valid || input.dataset.editable !== 'true';
@@ -125,7 +138,9 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
     listen(apply, 'click', () => {
       if (apply.disabled || disposed) return;
       const values = fields.map((input) => input.value);
-      if (renameDraft) callbacks.onApply(values, renameDraft);
+      const category = categoryView?.change();
+      if (category) callbacks.onApply(values, renameDraft, category);
+      else if (renameDraft) callbacks.onApply(values, renameDraft);
       else callbacks.onApply(values);
     });
     listen(cancel, 'click', dismiss);
@@ -216,6 +231,12 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         renameView?.showName(capture?.name ?? null);
         update();
       },
+      setCategoryAvailable: categoryView?.setAvailable,
+      showCategoryCapture(capture) {
+        categoryView?.show(capture);
+        update();
+        if (capture) categoryView?.focusAction();
+      },
       showPlotChoices: seriesView.showPlotChoices,
       showSeriesDraft(capture, next) {
         if (!callbacks.onSeriesDraft) return;
@@ -235,6 +256,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         for (const remove of removals) remove();
         renameView?.destroy();
         seriesView.destroy();
+        categoryView?.destroy();
         layer.destroy();
       },
     };

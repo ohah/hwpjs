@@ -252,6 +252,10 @@ pub const History = struct {
         try self.admitChartSeriesCapture(session);
         return @import("chart_series_structure_history.zig").captureSelected(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper, selection);
     }
+    pub fn captureChartCategories(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
+        try self.admitChartSeriesCapture(session);
+        return @import("chart_series_structure_history.zig").captureCategories(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
+    }
     pub fn captureChartSeriesXY(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
         try self.admitChartSeriesCapture(session);
         return @import("chart_series_structure_history.zig").captureXY(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);

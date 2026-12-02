@@ -6,6 +6,7 @@ import {
 } from '../../js/hwp5-textbox-body-flow.mjs';
 import { createHwpxChartSeriesRenameCommands } from './hwpx-chart-series-rename-commands.mjs';
 import { createHwpxChartTitleCommands } from './hwpx-chart-title-commands.mjs';
+import { createHwpxChartCategoryStructureCommands } from './hwpx-chart-category-structure-commands.mjs';
 import { createHwpxChartSeriesStructureCommands } from './hwpx-chart-series-structure-commands.mjs';
 import { createHwp5EquationScriptCommands } from './hwp5-equation-script-command.mjs';
 import { createPageRestartCommands } from './page-restart-command.mjs';
@@ -327,19 +328,27 @@ export function createReaderRuntime({
     () =>
       ['hwp5', 'hwpx'].includes(format) && historyEnabled && !historyPoisoned && !documentWindow,
   );
-  const chartSeriesStructureAvailable = () => {
+  const hwpxChartHistoryAvailable = (capability) => {
     if (
       format !== 'hwpx' ||
       !historyEnabled ||
       historyPoisoned ||
       documentWindow ||
       preview?.readOnly === true ||
-      editor?.chartSeriesStructureVersion?.() !== 1
+      editor?.[capability]?.() !== 1
     )
       return false;
     const stats = editor.historyStats?.();
     return stats?.protocolVersion === 2 && stats.poisoned !== true;
   };
+  const chartSeriesStructureAvailable = () =>
+    hwpxChartHistoryAvailable('chartSeriesStructureVersion');
+  const chartCategoryStructureAvailable = () =>
+    hwpxChartHistoryAvailable('chartCategoryStructureVersion');
+  const chartCategoryStructure = createHwpxChartCategoryStructureCommands(
+    () => editor,
+    chartCategoryStructureAvailable,
+  );
   const chartSeriesStructure = createHwpxChartSeriesStructureCommands(
     () => editor,
     chartSeriesStructureAvailable,
@@ -1372,6 +1381,7 @@ export function createReaderRuntime({
             ...value,
             content: {
               ...value.content,
+              chartCategoryStructureVersion: chartCategoryStructureAvailable() ? 1 : 0,
               chartSeriesStructureVersion: chartSeriesStructureAvailable() ? 1 : 0,
               chartSeriesStructureXYVersion:
                 chartSeriesStructureAvailable() && editor.chartSeriesStructureXYVersion?.() === 1
@@ -3058,6 +3068,7 @@ export function createReaderRuntime({
       if (message.kind === 'load') {
         hwp5ChartData.reset();
         hwp5ChartCategory.reset();
+        chartCategoryStructure.reset();
         chartSeriesStructure.reset();
         chartSeriesRename.reset();
         chartTitleEdit.reset();
@@ -4125,8 +4136,20 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwpx-chart-series-structure-release') {
         chartSeriesStructure.release(message.leaseKey);
         reply({ kind: message.kind });
-      } else if (message.kind === 'hwpx-chart-series-structure-apply') {
-        atomicOutcome = chartSeriesStructure.apply(message.leaseKey, message.change);
+      } else if (message.kind === 'hwpx-chart-category-structure-capture') {
+        reply({ kind: message.kind, ...chartCategoryStructure.capture(message.target) });
+      } else if (message.kind === 'hwpx-chart-category-structure-release') {
+        chartCategoryStructure.release(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (
+        message.kind === 'hwpx-chart-series-structure-apply' ||
+        message.kind === 'hwpx-chart-category-structure-apply'
+      ) {
+        const command =
+          message.kind === 'hwpx-chart-category-structure-apply'
+            ? chartCategoryStructure
+            : chartSeriesStructure;
+        atomicOutcome = command.apply(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
@@ -5186,6 +5209,7 @@ export function createReaderRuntime({
   function clear() {
     hwp5ChartData.reset();
     hwp5ChartCategory.reset();
+    chartCategoryStructure.reset();
     chartSeriesStructure.reset();
     chartSeriesRename.reset();
     chartTitleEdit.reset();

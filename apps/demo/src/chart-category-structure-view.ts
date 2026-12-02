@@ -3,8 +3,8 @@ import { chartSeriesDisplayNames } from './chart-series-draft.ts';
 export interface ChartCategoryObservation {
   readonly categories: readonly string[];
   readonly series: readonly { readonly seriesNode: number; readonly name: string }[];
-  readonly minCategories: number;
-  readonly maxCategories: number;
+  readonly canAdd: boolean;
+  readonly canRemove: boolean;
 }
 
 export type ChartCategoryChange =
@@ -82,10 +82,8 @@ export function createChartCategoryStructureView(options: {
     open.hidden = capture !== null;
     open.disabled = actionsDisabled;
     append.hidden = category.hidden = remove.hidden = !capture;
-    append.disabled =
-      actionsDisabled || !capture || capture.categories.length >= capture.maxCategories;
-    category.disabled = remove.disabled =
-      actionsDisabled || !capture || capture.categories.length <= capture.minCategories;
+    append.disabled = actionsDisabled || !capture?.canAdd;
+    category.disabled = remove.disabled = actionsDisabled || !capture?.canRemove;
     label.hidden = fieldList.hidden = mode !== 'append';
     clear.hidden = !mode;
     clear.disabled = actionsDisabled;
@@ -120,6 +118,9 @@ export function createChartCategoryStructureView(options: {
     options.onChange();
   });
   return {
+    setAvailable(available: boolean) {
+      panel.hidden = !available;
+    },
     show(next: ChartCategoryObservation | null) {
       capture = next;
       mode = null;

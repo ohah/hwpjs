@@ -500,6 +500,25 @@ export const HWPX_CHART_SERIES_STRUCTURE_XY_ABI = Object.freeze({
   }),
 });
 
+export const HWPX_CHART_CATEGORY_STRUCTURE_ABI = Object.freeze({
+  hwpx_edit_chart_category_structure_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_category_structure_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_category_structure_apply: Object.freeze({
+    params: Object.freeze(['i32', 'i32', 'i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_category_structure_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 // Optional, source-bound chart series editing.
 export const HWP5_CHART_SERIES_STRUCTURE_ABI = Object.freeze({
   hwp5_edit_chart_series_structure_version: Object.freeze({

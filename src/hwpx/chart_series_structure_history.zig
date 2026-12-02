@@ -2,6 +2,7 @@
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const transaction = @import("chart_series_structure_package.zig");
+const category = @import("chart_category_structure.zig");
 const structure = @import("chart_series_structure.zig");
 const Pair = @import("chart_pair_target.zig").Pair;
 const Sha256 = std.crypto.hash.sha2.Sha256;
@@ -18,10 +19,11 @@ pub const Binding = struct {
     package_sha256: [32]u8,
     pair_sha256: [32]u8,
     chart_sha256: [32]u8,
+    category_mode: bool = false,
     plot_node: ?usize = null,
     xy_kind: ?@import("chart_plot_kind.zig").Kind = null,
 };
-pub const Request = struct { binding: Binding, change: structure.Change };
+pub const Request = struct { binding: Binding, change: ?structure.Change = null, category_change: ?category.Change = null };
 pub const Series = struct { index: u32, name: []const u8, point_count: usize };
 
 pub const Capture = struct {
@@ -31,6 +33,8 @@ pub const Capture = struct {
     categories: []const []const u8,
     max_additional_points: usize = 0,
     series: []const Series,
+    can_add_category: bool = false,
+    can_remove_category: bool = false,
 
     pub fn deinit(self: *Capture) void {
         self.arena.deinit();
@@ -79,6 +83,48 @@ pub fn captureSelected(a: std.mem.Allocator, session: *editor.Session, scope: u6
 
 pub fn captureXY(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
     return captureMode(a, session, scope, revision, section, wrapper, null, true);
+}
+
+pub fn captureCategories(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
+    var live = try livePair(a, session, section, wrapper);
+    defer live.deinit(a);
+    const bytes = try session.save();
+    defer session.allocator.free(bytes);
+    var source = try transaction.load(a, bytes, section, .{ .live = &live }, session.options.max_output_bytes);
+    defer source.deinit(a);
+
+    var arena = std.heap.ArenaAllocator.init(a);
+    errdefer arena.deinit();
+    const owned = arena.allocator();
+    const view = try category.read(owned, source.xml);
+    const rows = try owned.alloc(Series, view.seriesCount());
+    var offset: usize = 0;
+    for (view.plots) |plot| {
+        for (plot.data.series, plot.identities) |row, identity| {
+            rows[offset] = .{ .index = identity.index, .name = row.name, .point_count = row.values.len };
+            offset += 1;
+        }
+    }
+    return .{
+        .arena = arena,
+        .binding = .{
+            .scope = scope,
+            .revision = revision,
+            .mutation_serial = session.mutation_serial,
+            .section = section,
+            .live_wrapper = wrapper,
+            .saved_wrapper = source.pair.wrapper_node,
+            .package_sha256 = hash(bytes),
+            .pair_sha256 = pairHash(&source.pair),
+            .chart_sha256 = hash(source.xml),
+            .category_mode = true,
+        },
+        .profile = null,
+        .categories = view.categories,
+        .series = rows,
+        .can_add_category = view.canAdd(),
+        .can_remove_category = view.canRemove(),
+    };
 }
 
 fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, selection: ?structure.PlotSelection, xy: bool) !Capture {
@@ -147,8 +193,19 @@ pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []cons
         !std.mem.eql(u8, &hash(source.xml), &binding.chart_sha256))
         return error.SourceBindingMismatch;
 
+    if (binding.category_mode) {
+        if (request.change != null or binding.plot_node != null or binding.xy_kind != null)
+            return error.InvalidChartSeriesStructureCommand;
+        const xml = try category.write(a, source.xml, request.category_change orelse return error.InvalidChartSeriesStructureCommand);
+        defer a.free(xml);
+        const candidate = try transaction.replaceBoundXml(a, before, &source, xml, live.options.max_output_bytes, .created);
+        defer a.free(candidate);
+        return editor.open(a, candidate, live.options);
+    }
+    if (request.category_change != null) return error.InvalidChartSeriesStructureCommand;
+    const change = request.change orelse return error.InvalidChartSeriesStructureCommand;
     const candidate = if (binding.plot_node) |node|
-        try transaction.buildCombo(a, before, &source, .{ .node = node, .chart_sha256 = binding.chart_sha256 }, request.change, live.options.max_output_bytes)
+        try transaction.buildCombo(a, before, &source, .{ .node = node, .chart_sha256 = binding.chart_sha256 }, change, live.options.max_output_bytes)
     else blk: {
         var scratch = std.heap.ArenaAllocator.init(a);
         defer scratch.deinit();
@@ -160,7 +217,7 @@ pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []cons
         break :blk try transaction.build(a, before, &source, current.data, .{
             .expected_xml_sha256 = binding.chart_sha256,
             .profile = current.profile,
-            .change = request.change,
+            .change = change,
         }, live.options.max_output_bytes);
     };
     defer a.free(candidate.bytes);

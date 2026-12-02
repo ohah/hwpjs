@@ -8,6 +8,7 @@ import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitiv
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { createEditor } from '../../packages/core/src/editor/create-editor.ts';
 import { createWorkerEditorRuntime } from '../../packages/core/src/worker-runtime.ts';
+import { createHwpxChartCategoryStructureEditor } from '../../packages/core/src/commands/hwpx-chart-category-structure.ts';
 import { createHwpxChartSeriesStructureEditor } from '../../packages/core/src/commands/hwpx-chart-series-structure.ts';
 
 const wasmPath = process.env.HWPJS_SERIES_WASM;
@@ -344,6 +345,76 @@ for (const kind of [
         assert.deepEqual(editor.save(), edited);
       } finally {
         editor.close();
+      }
+    },
+  );
+}
+
+for (const axis of ['shared', 'dual']) {
+  test(
+    `ReleaseSmall HWPX category ${axis} applies both plots through a real Worker`,
+    { skip: !enabled },
+    async () => {
+      const wasmModule = await module();
+      const editor = createEditor({
+        runtimeFactory: () => createWorkerEditorRuntime({ wasmModule, workerFactory: nodeWorker }),
+      });
+      const reopened = await createHwpxEditor(wasmModule);
+      const filename =
+        axis === 'shared' ? 'hwpx-editable-chart-title.hwpx' : 'hwpx-editable-dual-axis-combo.hwpx';
+      const source = Uint8Array.from(await readFile(join(fixtures, filename)));
+      try {
+        const state = await editor.load(source, { format: 'hwpx', editable: true });
+        assert.equal(state.content.chartCategoryStructureVersion, 1);
+        const [{ section, wrapper }] = state.content.chartTargets;
+        const target = { section, wrapper };
+        const port = createHwpxChartCategoryStructureEditor(editor);
+        assert.equal(port.available(), true);
+        const before = await port.capture(target);
+        assert.equal(before.canAdd, true);
+        assert.equal(before.canRemove, true);
+        assert.equal(before.series.length, 2);
+        assert.equal(Object.hasOwn(before, 'leaseKey'), false);
+        const label = '새 범주 <&> 📊';
+        const values = axis === 'dual' ? ['12.5', '1600'] : ['12.5', '30'];
+        const append = await port.apply(before, {
+          add: {
+            label,
+            values: before.series.map(({ idx }, index) => ({ idx, value: values[index] })),
+          },
+        });
+        assert.equal(append.status, 'committed-with-snapshot', append.error);
+        const added = (await editor.save()).bytes;
+        const grown = await port.capture(target);
+        assert.deepEqual(grown.categories, [...before.categories, label]);
+        const remove = await port.apply(grown, {
+          remove: { ordinal: 1, expectedLabel: before.categories[1] },
+        });
+        assert.equal(remove.status, 'committed-with-snapshot', remove.error);
+        const edited = (await editor.save()).bytes;
+        for (const expected of [added, source]) {
+          assert.equal((await editor.undo()).status, 'committed-with-snapshot');
+          assert.deepEqual((await editor.save()).bytes, expected);
+        }
+        for (const expected of [added, edited]) {
+          assert.equal((await editor.redo()).status, 'committed-with-snapshot');
+          assert.deepEqual((await editor.save()).bytes, expected);
+        }
+        reopened.open(edited);
+        reopened.enableHistoryDefault();
+        const finalWrapper = reopened.chartNodes(0)[0];
+        const final = reopened.captureChartCategoryStructure({ section: 0, wrapper: finalWrapper });
+        assert.deepEqual(final.categories, [
+          before.categories[0],
+          ...before.categories.slice(2),
+          label,
+        ]);
+        assert.deepEqual(final.series, before.series);
+        reopened.releaseChartCategoryStructure(final.leaseKey);
+        assert.deepEqual(reopened.save(), edited);
+      } finally {
+        await editor.dispose();
+        reopened.close();
       }
     },
   );

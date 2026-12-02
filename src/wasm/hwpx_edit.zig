@@ -61,6 +61,7 @@ var created_table_delete_lease: ?struct {
     binding: created_table_delete_session.Binding,
 } = null;
 const chart_series_structure = @import("hwpx_chart_series_structure_bridge.zig");
+var chart_category_structure_leases: chart_series_structure.Store = .{};
 var chart_series_structure_leases: chart_series_structure.Store = .{};
 const page_restart_capabilities = @import("page_restart_capabilities.zig");
 const page_restart_wire = @import("page_restart_wire.zig");
@@ -106,6 +107,7 @@ export fn hwpx_edit_close() void {
     table_delete_lease = null;
     created_table_delete_lease = null;
     chart_series_structure_leases.clear();
+    chart_category_structure_leases.clear();
     picture_crop_edit_leases.clear(a);
     clearOriginalCellInsetsLease();
     original_table_default_insets_lease = null;
@@ -3987,6 +3989,44 @@ export fn hwpx_edit_chart_series_structure_release(key_ptr: [*]const u8, key_len
     defer hwpx_edit_output_free();
     if (key_len == 0 or key_len > chart_series_structure.max_key_bytes) return fail(error.InvalidChartSeriesCapture);
     const lease = chart_series_structure_leases.take(key_ptr[0..key_len]) catch |err| return fail(err);
+    const context = chartSeriesStructureContext() catch |err| return fail(err);
+    chart_series_structure.release(lease, context) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwpx_edit_chart_category_structure_version() u32 {
+    return chart_series_structure.category_version;
+}
+
+export fn hwpx_edit_chart_category_structure_capture(section: u32, wrapper: u32) u32 {
+    hwpx_edit_output_free();
+    chart_category_structure_leases.clear();
+    const context = chartSeriesStructureContext() catch |err| return fail(err);
+    output = chart_series_structure.captureCategories(a, &chart_category_structure_leases, context, section, wrapper) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwpx_edit_chart_category_structure_apply(key_ptr: [*]const u8, key_len: usize, body_ptr: [*]const u8, body_len: usize) u32 {
+    defer hwpx_edit_output_free();
+    if (key_len == 0 or key_len > chart_series_structure.max_key_bytes) return fail(error.InvalidChartSeriesCapture);
+    const lease = chart_category_structure_leases.take(key_ptr[0..key_len]) catch |err| return fail(err);
+    const context = chartSeriesStructureContext() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    if (body_len == 0 or body_len > @import("../hwpx/chart_series_structure_wire.zig").max_body_bytes)
+        return fail(error.LimitExceeded);
+    chart_series_structure.applyCategory(a, lease, context, body_ptr[0..body_len]) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or context.history.stats().poisoned) 3 else 0;
+    };
+    return 1;
+}
+
+export fn hwpx_edit_chart_category_structure_release(key_ptr: [*]const u8, key_len: usize) u32 {
+    defer hwpx_edit_output_free();
+    if (key_len == 0 or key_len > chart_series_structure.max_key_bytes) return fail(error.InvalidChartSeriesCapture);
+    const lease = chart_category_structure_leases.take(key_ptr[0..key_len]) catch |err| return fail(err);
     const context = chartSeriesStructureContext() catch |err| return fail(err);
     chart_series_structure.release(lease, context) catch |err| return fail(err);
     return 1;

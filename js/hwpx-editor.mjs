@@ -9,6 +9,7 @@ import { createHwpxHyperlinkApi } from './hwpx-hyperlink-api.mjs';
 import { createCreatedCellInsetsApi } from './created-cell-insets-api.mjs';
 import { createHwpxChartSeriesRenameApi } from './hwpx-chart-series-rename.mjs';
 import { createHwpxChartTitleEditApi } from './hwpx-chart-title-edit.mjs';
+import { createHwpxChartCategoryStructureApi } from './hwpx-chart-category-structure.mjs';
 import { createHwpxChartSeriesStructureApi } from './hwpx-chart-series-structure.mjs';
 import { createPictureCropEditApi } from './picture-crop-edit.mjs';
 import { createPageRestartApi } from './page-restart-api.mjs';
@@ -262,6 +263,7 @@ export async function createHwpxEditor(source) {
     ...createCreatedTableDefaultInsetsApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createOriginalCellVerticalAlignmentApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createPictureCropEditApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
+    ...createHwpxChartCategoryStructureApi({ wasm, memory, check: ready }),
     ...createHwpxChartSeriesStructureApi({ wasm, memory, check: ready }),
     ...createHwpxChartSeriesRenameApi({ wasm, memory, ready, uint, encodedText }),
     ...createHwpxChartTitleEditApi({ wasm, memory, ready, uint, encodedText }),

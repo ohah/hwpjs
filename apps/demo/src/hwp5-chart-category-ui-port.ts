@@ -4,8 +4,10 @@ import type {
   ChartCategoryObservation,
 } from './chart-category-structure-view.ts';
 
-export interface Hwp5ChartCategoryUiCapture extends ChartCategoryObservation {
+export interface Hwp5ChartCategoryUiCapture extends Pick<ChartCategoryObservation, 'categories'> {
   readonly profile: string;
+  readonly minCategories: number;
+  readonly maxCategories: number;
   readonly series: readonly {
     readonly seriesNode: number;
     readonly plotNode: number;

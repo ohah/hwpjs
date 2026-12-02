@@ -31,7 +31,16 @@ pub const Store = struct {
         var key_buffer: [max_key_bytes]u8 = undefined;
         const key = try std.fmt.bufPrint(&key_buffer, "{d}", .{id});
         const kind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart";
-        const bytes = if (observed.binding.xy_kind != null) blk: {
+        const bytes = if (observed.binding.category_mode)
+            try std.json.Stringify.valueAlloc(a, .{
+                .schemaVersion = category_version,
+                .leaseKey = key,
+                .categories = observed.categories,
+                .series = rows,
+                .canAdd = observed.can_add_category,
+                .canRemove = observed.can_remove_category,
+            }, .{})
+        else if (observed.binding.xy_kind != null) blk: {
             const XYRow = struct { idx: u32, name: []const u8, pointCount: usize };
             const xy_rows = try a.alloc(XYRow, observed.series.len);
             defer a.free(xy_rows);
@@ -113,6 +122,17 @@ pub fn capture(a: std.mem.Allocator, store: *Store, context: Context, section: u
     return store.publish(a, &observed, frame, id);
 }
 
+pub const category_version: u32 = 1;
+
+pub fn captureCategories(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+    store.clear();
+    const frame = try context.frame();
+    const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
+    var observed = try context.history.captureChartCategories(context.session, a, section, wrapper);
+    defer observed.deinit();
+    return store.publish(a, &observed, frame, id);
+}
+
 pub const xy_version: u32 = 1;
 
 pub fn captureXY(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
@@ -155,14 +175,26 @@ pub fn apply(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []cons
             .remove => |idx| .{ .remove = idx },
         },
     };
+    try applyRequest(context, &request);
+}
+
+pub fn applyCategory(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8) !void {
+    try context.validate(lease);
+    var parsed = try wire.parseCategory(a, bytes);
+    defer parsed.deinit();
+    const request: structure_history.Request = .{ .binding = lease.binding, .category_change = parsed.change };
+    try applyRequest(context, &request);
+}
+
+fn applyRequest(context: Context, request: *const structure_history.Request) !void {
     const command: histories.Command = .{
         .kind = .chart_series_structure,
-        .section = lease.binding.section,
+        .section = request.binding.section,
         .paragraph = 0,
         .start = 0,
         .deleted = 0,
         .inserted = "",
-        .chart_series_structure = &request,
+        .chart_series_structure = request,
     };
     try context.generation.enterMutation();
     if (!try @import("../hwpx/display_resource_generation.zig").applyOwned(context.history, context.session, &.{command}))

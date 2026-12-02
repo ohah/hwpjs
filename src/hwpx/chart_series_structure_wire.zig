@@ -238,3 +238,58 @@ test "chart series structure wire keeps XY append distinct and preserves signed 
     try t.expectEqualStrings("-0", parsed.change.add.bubble_sizes.?[0]);
     try t.expectError(error.InvalidChartNumericValue, parseXY(t.allocator, "{\"schemaVersion\":1,\"add\":{\"name\":\"S\",\"points\":[{\"x\":\"0\",\"y\":\"1\",\"size\":\"-1\"}]}}", true));
 }
+
+const category = @import("chart_category_structure.zig");
+const category_invalid = error.InvalidChartCategoryStructureWire;
+
+pub const ParsedCategory = struct {
+    owned: std.json.Parsed(std.json.Value),
+    change: category.Change,
+
+    pub fn deinit(self: *ParsedCategory) void {
+        self.owned.deinit();
+        self.* = undefined;
+    }
+};
+
+fn categoryField(value: std.json.Value, count: usize, name: []const u8) !std.json.Value {
+    if (value != .object or value.object.count() != count) return category_invalid;
+    return value.object.get(name) orelse category_invalid;
+}
+
+fn categoryLabel(value: std.json.Value) ![]const u8 {
+    if (value != .string) return category_invalid;
+    if (value.string.len > data.max_text_bytes) return error.LimitExceeded;
+    try validateName(value.string);
+    return value.string;
+}
+
+pub fn parseCategory(a: std.mem.Allocator, bytes: []const u8) !ParsedCategory {
+    if (bytes.len == 0 or bytes.len > max_body_bytes) return error.LimitExceeded;
+    const owned = try std.json.parseFromSlice(std.json.Value, a, bytes, .{
+        .allocate = .alloc_always,
+        .duplicate_field_behavior = .@"error",
+    });
+    errdefer owned.deinit();
+    const root = owned.value;
+    const version = try categoryField(root, 2, "schemaVersion");
+    if (version != .integer or version.integer != schema_version) return error.UnsupportedChartCategoryStructureWire;
+    const change: category.Change = if (root.object.get("add")) |add| blk: {
+        const label = try categoryLabel(try categoryField(add, 2, "label"));
+        const values = try categoryField(add, 2, "values");
+        if (values != .array or values.array.items.len == 0 or values.array.items.len > 2 * data.max_series)
+            return category_invalid;
+        const parsed = try owned.arena.allocator().alloc(category.Value, values.array.items.len);
+        for (values.array.items, parsed) |row, *value| {
+            value.* = .{
+                .idx = parseIndex(try categoryField(row, 2, "idx")) catch return category_invalid,
+                .value = try numeric(try categoryField(row, 2, "value")),
+            };
+        }
+        break :blk .{ .add = .{ .label = label, .values = parsed } };
+    } else if (root.object.get("remove")) |remove| .{ .remove = .{
+        .ordinal = parseIndex(try categoryField(remove, 2, "ordinal")) catch return category_invalid,
+        .expected_label = try categoryLabel(try categoryField(remove, 2, "expectedLabel")),
+    } } else return category_invalid;
+    return .{ .owned = owned, .change = change };
+}

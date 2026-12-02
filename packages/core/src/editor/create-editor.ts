@@ -1331,6 +1331,7 @@ export function createEditor(options: CreateEditorOptions) {
         verifyReply(reply, ctx);
         if (
           [
+            'hwpx-chart-category-structure-apply',
             'hwpx-chart-series-structure-apply',
             'hwp5-chart-category-apply',
             'hwpx-chart-title-apply',

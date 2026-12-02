@@ -7,6 +7,17 @@ import type {
 } from './hwpx-chart-series-rename-port.ts';
 import type { ChartSeriesPlotOffer, HwpxChartSeriesPlotDiscovery } from '@hwpjs/core';
 import type { ChartCapture, ChartDataPort, ChartTarget } from './chart-data-port.ts';
+import {
+  chartCategoryChangeError,
+  type ChartCategoryChange,
+  type ChartCategoryObservation,
+} from './chart-category-structure-view.ts';
+import {
+  hwpxChartCategoryChange,
+  projectHwpxChartCategories,
+  type HwpxChartCategoryUiCapture,
+  type HwpxChartCategoryUiPort,
+} from './hwpx-chart-category-ui-port.ts';
 
 import {
   editableChartSeriesPlot,
@@ -43,6 +54,8 @@ export interface ChartDataView {
   invalidate(): void;
   showRenameChoices?(discovery: RenameDiscovery | null): void;
   showRenameCapture?(capture: RenameCapture | null): void;
+  setCategoryAvailable?(available: boolean): void;
+  showCategoryCapture?(capture: ChartCategoryObservation | null): void;
   showPlotChoices?(discovery: HwpxChartSeriesPlotDiscovery | null): void;
   showSeriesDraft?(capture: ChartSeriesCapture | null, draft: ChartSeriesEditDraft | null): void;
 }
@@ -50,7 +63,8 @@ export type ChartDataViewFactory = (
   targets: readonly ChartTarget[],
   callbacks: {
     onSelect(target: ChartTarget): void;
-    onApply(values: readonly string[], rename?: RenameDraft): void;
+    onApply(values: readonly string[], rename?: RenameDraft, category?: ChartCategoryChange): void;
+    onCategoryOpen?(): void;
     onRenameSelect?(discovery: RenameDiscovery, choice: RenameChoice | null): void;
     onDismiss(): void;
     onPlotSelect?(
@@ -65,6 +79,7 @@ export type ChartDataViewFactory = (
 export function createChartDataController(options: {
   port: ChartDataPort;
   seriesPort?: ChartSeriesPort;
+  categoryPort?: HwpxChartCategoryUiPort;
   renamePort?: HwpxChartSeriesRenamePort;
   createView: ChartDataViewFactory;
   onStatus(text: string): void;
@@ -80,6 +95,7 @@ export function createChartDataController(options: {
     capture: ChartCapture | null;
     state: State;
     series: ChartSeriesCapture | null;
+    category: HwpxChartCategoryUiCapture | null;
     draft: ChartSeriesEditDraft | null;
     discovery: HwpxChartSeriesPlotDiscovery | null;
     plot: ChartSeriesPlotOffer | null;
@@ -222,10 +238,77 @@ export function createChartDataController(options: {
     current.view.showPlotChoices?.(null);
     current.view.showSeriesDraft?.(null, null);
   }
+  const categoryPort = options.categoryPort;
+  let categoryWork = Promise.resolve();
+  async function releaseCategory(capture: HwpxChartCategoryUiCapture) {
+    try {
+      await categoryPort?.release(capture);
+    } catch {
+      // The dialog has retired this owner.
+    }
+  }
+  function clearCategory(current: Session) {
+    const owner = current.category;
+    current.category = null;
+    if (owner) categoryWork = categoryWork.then(() => releaseCategory(owner));
+    current.view.showCategoryCapture?.(null);
+  }
+  function openCategory(current: Session) {
+    const chart = current.capture;
+    if (
+      disposed ||
+      current !== session ||
+      pending ||
+      blocked() ||
+      current.composing ||
+      !categoryPort?.available() ||
+      !chart ||
+      !options.port.current(chart) ||
+      current.category
+    )
+      return;
+    pending = true;
+    current.view.setBusy(true);
+    changed();
+    const live = () =>
+      !disposed && current === session && current.capture === chart && options.port.current(chart);
+    categoryWork = categoryWork.then(async () => {
+      let captured = false;
+      try {
+        if (!live()) return;
+        const owner = await categoryPort.capture(chart.target);
+        if (
+          !live() ||
+          !categoryPort.current(owner) ||
+          owner.schemaVersion !== 1 ||
+          owner.target.section !== chart.target.section ||
+          owner.target.wrapper !== chart.target.wrapper
+        ) {
+          await releaseCategory(owner);
+          return;
+        }
+        current.category = owner;
+        captured = true;
+      } catch {
+        if (live()) current.view.setStatus('이 차트의 범주를 추가하거나 삭제할 수 없습니다.');
+      } finally {
+        pending = false;
+        if (!disposed && current === session) {
+          current.view.setBusy(false);
+          reconcile(current);
+          if (captured && current.category)
+            current.view.showCategoryCapture?.(projectHwpxChartCategories(current.category));
+        }
+        if (!disposed) changed();
+      }
+    });
+  }
   function invalidate(current: Session) {
     clearRename(current);
     clearSeries(current);
+    clearCategory(current);
     current.capture = null;
+    current.view.setCategoryAvailable?.(false);
     current.view.invalidate();
   }
   function blocked() {
@@ -249,7 +332,10 @@ export function createChartDataController(options: {
     const old = session;
     session = undefined;
     void releaseSeries(old?.series);
-    if (old) clearRename(old);
+    if (old) {
+      clearRename(old);
+      clearCategory(old);
+    }
     old?.view.destroy();
     const latest = options.port.getState();
     if (
@@ -269,8 +355,10 @@ export function createChartDataController(options: {
     pending = true;
     clearRename(current);
     clearSeries(current);
+    clearCategory(current);
     current.capture = null;
     current.view.showCapture(null);
+    current.view.setCategoryAvailable?.(false);
     current.view.setBusy(true);
     changed();
     try {
@@ -281,6 +369,13 @@ export function createChartDataController(options: {
       current.capture = capture;
       current.view.showCapture(capture);
       current.view.setStatus('수정한 값을 한 번에 적용합니다.');
+      if (categoryPort) {
+        await categoryWork;
+        if (disposed || current !== session || ticket !== epoch) return;
+        current.view.setCategoryAvailable?.(
+          options.port.current(capture) && categoryPort.available(),
+        );
+      }
       if (seriesPort) {
         await releasing;
         if (disposed || current !== session || ticket !== epoch) return;
@@ -482,10 +577,38 @@ export function createChartDataController(options: {
       await releaseSeries(freshSeries);
     }
   }
-  async function apply(values: readonly string[], rename?: RenameDraft) {
+  async function apply(
+    values: readonly string[],
+    rename?: RenameDraft,
+    category?: ChartCategoryChange,
+  ) {
     const current = session;
     if (!current?.capture || disposed || pending || current.composing || blocked()) return;
-    const { capture, draft, series } = current;
+    const { capture, draft, series, category: categoryOwner } = current;
+    const changedPoints = () =>
+      values.length !== capture.points.length ||
+      values.some((value, i) => value !== capture.points[i].value);
+    const categoryChange =
+      category && categoryOwner ? hwpxChartCategoryChange(categoryOwner, category) : null;
+    if (category) {
+      if (draft || rename || changedPoints()) {
+        current.view.setStatus('차트 범주 구조 변경은 값·이름 또는 계열 변경과 따로 적용하세요.');
+        return;
+      }
+      if (
+        !options.port.current(capture) ||
+        !categoryOwner ||
+        !categoryPort?.current(categoryOwner)
+      ) {
+        clearCategory(current);
+        return;
+      }
+      const error = chartCategoryChangeError(category);
+      if (!categoryChange || error) {
+        current.view.setStatus(error ?? '현재 범주와 계열 순서를 다시 확인하세요.');
+        return;
+      }
+    }
     if (rename) {
       if (
         !renamePort ||
@@ -497,11 +620,7 @@ export function createChartDataController(options: {
         rename.value === rename.capture.name
       )
         return;
-      if (
-        draft ||
-        values.length !== capture.points.length ||
-        values.some((value, i) => value !== capture.points[i].value)
-      ) {
+      if (draft || changedPoints()) {
         current.view.setStatus('계열 이름 변경은 값·범주 또는 계열 구조 변경과 따로 적용하세요.');
         return;
       }
@@ -515,10 +634,7 @@ export function createChartDataController(options: {
         clearSeries(current);
         return;
       }
-      if (
-        values.length !== capture.points.length ||
-        values.some((value, i) => value !== capture.points[i].value)
-      ) {
+      if (changedPoints()) {
         current.view.setStatus('차트 값 변경과 계열 변경은 따로 적용하세요.');
         return;
       }
@@ -554,7 +670,10 @@ export function createChartDataController(options: {
     try {
       if (disposed || current !== session) return;
       let result;
-      if (rename && renamePort) {
+      if (categoryChange && categoryOwner && categoryPort) {
+        if (!options.port.current(capture) || !categoryPort.current(categoryOwner)) return;
+        result = await categoryPort.apply(categoryOwner, categoryChange);
+      } else if (rename && renamePort) {
         if (
           current.renameCapture !== rename.capture ||
           !current.renameDiscovery ||
@@ -574,7 +693,7 @@ export function createChartDataController(options: {
         result = await options.port.apply(capture, values);
       }
       if (
-        (draft || rename) &&
+        (draft || rename || categoryChange) &&
         !['rejected-unapplied', 'known-no-op', 'committed-with-snapshot'].includes(result.status)
       )
         rememberUncertainSeries(capture.state);
@@ -608,17 +727,19 @@ export function createChartDataController(options: {
             result.status === 'known-no-op'
               ? '차트 값이 같습니다. 변경하지 않았습니다.'
               : result.status === 'committed-with-snapshot'
-                ? draft
-                  ? '차트 계열을 변경했습니다.'
-                  : rename
-                    ? '차트 계열 이름을 변경했습니다.'
-                    : '기존 차트 데이터를 수정했습니다.'
+                ? categoryChange
+                  ? '차트 범주를 변경했습니다.'
+                  : draft
+                    ? '차트 계열을 변경했습니다.'
+                    : rename
+                      ? '차트 계열 이름을 변경했습니다.'
+                      : '기존 차트 데이터를 수정했습니다.'
                 : '차트 편집이 반영됐을 수 있습니다. 문서와 표시를 확인하세요. 다시 적용하지 마세요.',
           ),
         );
       }
     } catch (error) {
-      if (draft || rename) rememberUncertainSeries(capture.state);
+      if (draft || rename || categoryChange) rememberUncertainSeries(capture.state);
       if (!disposed && current === session) {
         close();
         notify(() =>
@@ -680,6 +801,7 @@ export function createChartDataController(options: {
         void rebindPoints(current, capture);
       } else invalidate(current);
     } else if (revoked) clearSeries(current);
+    if (current.category && !categoryPort?.current(current.category)) clearCategory(current);
     if (current.renameDiscovery && !renamePort?.discoveryCurrent(current.renameDiscovery))
       clearRename(current);
     else if (current.renameCapture && !renamePort?.current(current.renameCapture))
@@ -739,9 +861,16 @@ export function createChartDataController(options: {
           onSelect: (target) => {
             if (active()) void select(target);
           },
-          onApply: (values, rename) => {
-            if (active()) void apply(values, rename);
+          onApply: (values, rename, category) => {
+            if (active()) void apply(values, rename, category);
           },
+          ...(categoryPort
+            ? {
+                onCategoryOpen: () => {
+                  if (owner) openCategory(owner);
+                },
+              }
+            : {}),
           ...(renamePort
             ? {
                 onRenameSelect: (discovery: RenameDiscovery, choice: RenameChoice | null) => {
@@ -749,7 +878,7 @@ export function createChartDataController(options: {
                 },
               }
             : {}),
-          ...(seriesPort || renamePort
+          ...(seriesPort || renamePort || categoryPort
             ? {
                 onComposition: (composing: boolean) => {
                   if (owner && active()) owner.composing = composing;
@@ -785,6 +914,7 @@ export function createChartDataController(options: {
           capture: null,
           state,
           series: null,
+          category: null,
           draft: null,
           discovery: null,
           plot: null,

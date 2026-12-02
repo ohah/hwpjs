@@ -407,7 +407,12 @@ export function createHwp5ChartDataTool(options: {
                       return;
                     }
                     categoryOwner = owner;
-                    categoryView?.show(owner);
+                    categoryView?.show({
+                      categories: owner.categories,
+                      series: owner.series,
+                      canAdd: owner.categories.length < owner.maxCategories,
+                      canRemove: owner.categories.length > owner.minCategories,
+                    });
                   } catch {
                     failed = true;
                   } finally {
