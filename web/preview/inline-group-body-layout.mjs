@@ -49,13 +49,16 @@ export function layoutInlineGroupBody(
     additionalZeroWidthUnits,
     rowY,
     minimumRowPage,
+    paginateRows,
   } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
     (rowY !== undefined && typeof rowY !== 'function') ||
     (minimumRowPage !== undefined && typeof minimumRowPage !== 'function') ||
-    (paginateSourceBody && (rowY !== undefined || minimumRowPage !== undefined))
+    (paginateRows !== undefined && typeof paginateRows !== 'function') ||
+    (paginateSourceBody &&
+      (rowY !== undefined || minimumRowPage !== undefined || paginateRows !== undefined))
   )
     return fail('InvalidInlineGroupCallbacks');
   if (
@@ -321,6 +324,7 @@ export function layoutInlineGroupBody(
           )?.tableCell,
         })),
     };
+  const paginationOptions = { columnZones: true, maxRows, rowY, minimumRowPage };
   let page = paginateSourceBody
     ? paginateSourceBody({
         rows,
@@ -333,12 +337,11 @@ export function layoutInlineGroupBody(
           paragraph: root.hostParagraph,
         })),
       })
-    : paginateSplitInlineTables(rows, setting, flows, splitTables, {
-        columnZones: true,
-        maxRows,
-        rowY,
-        minimumRowPage,
-      });
+    : paginateRows
+      ? paginateRows(rows, setting, flows, paginationOptions, (rows, setting, flows, options) =>
+          paginateSplitInlineTables(rows, setting, flows, splitTables, options),
+        )
+      : paginateSplitInlineTables(rows, setting, flows, splitTables, paginationOptions);
   if (page.state !== 'paginated' || page.limited) return page;
   if (completeBody) {
     page = completeBody(page);

@@ -221,7 +221,10 @@ function layoutDrawingBodyAttempt(
     {
       measure: bodyMeasure,
       resolveReservations: (layout) =>
-        resolveDrawingWrapReservations(bodyDrawings, bodyParagraphs, layout, collisionSource),
+        resolveDrawingWrapReservations(bodyDrawings, bodyParagraphs, layout, {
+          ...collisionSource,
+          drawings: [...collisionSource.drawings, ...retainedDrawings],
+        }),
     },
   );
   if (body.state !== 'paginated') return { ...body, layoutStage: 'drawing-body' };

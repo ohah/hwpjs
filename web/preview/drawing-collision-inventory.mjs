@@ -262,7 +262,10 @@ export function drawingCollisionInventory(content, layout) {
         });
       }
     }
-    return combineDrawingPictureFootprints(footprints, localPictureBindings);
+    const combined = combineDrawingPictureFootprints(footprints, localPictureBindings);
+    return combined.state === 'collected' && groups.covered.size
+      ? { ...combined, groupNodes: groups.covered }
+      : combined;
   } catch (error) {
     return { ...fail(error.message), ...diagnostic };
   }

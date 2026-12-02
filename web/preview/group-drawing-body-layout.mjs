@@ -1,7 +1,13 @@
 import { layoutDrawingBodyContent } from './drawing-body-content-layout.mjs';
 
 // The outer compositor owns standalone drawings; the inner group keeps its children.
-export function layoutGroupDrawingBody(content, measure, maxRows, layoutBody) {
+export function layoutGroupDrawingBody(
+  content,
+  measure,
+  maxRows,
+  layoutBody,
+  wrappedPolygons = [],
+) {
   const active = (content.drawings ?? []).filter((d) => d.source?.group_context === null);
   const retainedDrawings = (content.drawings ?? []).filter((d) => d.source?.group_context !== null);
   const retainedContainers = (content.containers ?? []).filter(
@@ -11,5 +17,6 @@ export function layoutGroupDrawingBody(content, measure, maxRows, layoutBody) {
   return layoutDrawingBodyContent({ ...content, drawings: active }, measure, maxRows, layoutBody, {
     retainedDrawings,
     retainedContainers,
+    wrappedPolygons,
   });
 }

@@ -1,6 +1,8 @@
 import { groupShapeChildren } from './group-shape-children.mjs';
 import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
 
+import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
+
 const key = (section, node) => `${section}:${node}`;
 const boxValid = (b) =>
   b &&
@@ -74,9 +76,26 @@ export function inlineGroupCollisionFootprints(content, layout) {
             const matches = (layout.placedDrawings ?? []).filter(
               (d) => d.section === root.section && d.drawingNode === child.node,
             );
-            if (sources.length !== 1 || matches.length !== 1)
-              throw Error('IncompleteGroupCollisionChildren');
-            projected = matches[0];
+            if (!sources.length && !matches.length) {
+              const rectangles = (content.rectangles ?? []).filter(
+                (r) =>
+                  r.section === root.section &&
+                  r.drawingNode === child.node &&
+                  r.source?.group_context?.root_anchor === root.containerNode,
+              );
+              if (rectangles.length !== 1) throw Error('IncompleteGroupCollisionChildren');
+              projected = projectGroupedRectangle(
+                rectangles[0],
+                root.source,
+                content.paragraphs,
+                layout.rows,
+              );
+              if (projected.state !== 'placed') throw Error(projected.error);
+            } else {
+              if (sources.length !== 1 || matches.length !== 1)
+                throw Error('IncompleteGroupCollisionChildren');
+              projected = matches[0];
+            }
           } else if (child.kind === 'picture') {
             pictureIds.add(key(root.section, child.node));
             const sources = (content.pictures ?? []).filter(

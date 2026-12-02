@@ -38,6 +38,8 @@ export function resolveDrawingWrapReservations(drawings, paragraphs, body, conte
   if (restricted) {
     const layout = { ...body, placedDrawings: [...(body.placedDrawings ?? []), ...placements] };
     const collisionContent = withInlineDrawingCollisionSources(content, body);
+    const inventory = drawingCollisionInventory(collisionContent, layout);
+    if (inventory.state !== 'collected') return inventory;
     if (
       selected.some((drawing) => drawing.source.hwpxPolygon === true && needsRestriction(drawing))
     ) {
@@ -51,13 +53,13 @@ export function resolveDrawingWrapReservations(drawings, paragraphs, body, conte
         content.curveTextSourceErrors?.length ||
         content.oles?.length ||
         [...(content.rectangles ?? []), ...(content.polygons ?? [])].some(
-          (item) => !located.has(`${item.section}:${item.drawingNode}`),
+          (item) =>
+            !located.has(`${item.section}:${item.drawingNode}`) &&
+            !inventory.groupNodes?.has(`${item.section}:${item.drawingNode}`),
         )
       )
         return fail('IncompletePolygonCollisionInventory');
     }
-    const inventory = drawingCollisionInventory(collisionContent, layout);
-    if (inventory.state !== 'collected') return inventory;
     for (const [index, item] of prepared.entries()) {
       if (!needsRestriction(item.drawing)) continue;
       const scope = drawingCellCollisionScope(item.drawing, collisionContent, layout, inventory);

@@ -108,8 +108,15 @@ export function layoutPageContent(
   );
   if (wrappedPolygons.length) {
     if (
-      content.containers?.length ||
-      content.drawings?.some((drawing) => drawing.source?.geometry?.treat_as_character !== false) ||
+      content.containers?.some(
+        (root) =>
+          root.source?.group_context === null && root.source.geometry?.treat_as_character !== true,
+      ) ||
+      content.drawings?.some(
+        (drawing) =>
+          drawing.source?.group_context === null &&
+          drawing.source.geometry?.treat_as_character !== false,
+      ) ||
       [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
     )
       return unavailable('UnsupportedPolygonWrapComposition');
@@ -133,6 +140,15 @@ export function layoutPageContent(
     const body = {
       ...content,
       polygons: content.polygons.filter((p) => !wrappedPolygons.includes(p)),
+      floatingDrawingAnchors: [
+        ...(content.floatingDrawingAnchors ?? []),
+        ...wrappedPolygons.map((polygon) => ({
+          section: polygon.section,
+          paragraph: polygon.hostParagraph,
+          anchorUnit: polygon.anchorUnit,
+          node: polygon.drawingNode,
+        })),
+      ],
     };
     const bodyMeasure = (text, paragraph, unit, kind) =>
       kind === 'text' &&
@@ -148,8 +164,10 @@ export function layoutPageContent(
         oversizeInlineTablePreview,
         ...flowOptions,
       });
-    if (body.drawings?.length)
-      return layoutDrawingBodyContent(body, bodyMeasure, maxRows, layout, { wrappedPolygons });
+    if (body.drawings?.some((drawing) => drawing.source?.group_context === null))
+      return body.containers?.length
+        ? layoutGroupDrawingBody(body, bodyMeasure, maxRows, layout, wrappedPolygons)
+        : layoutDrawingBodyContent(body, bodyMeasure, maxRows, layout, { wrappedPolygons });
     return layoutDrawingWrapBody(
       wrappedPolygons,
       content.paragraphs,
@@ -159,7 +177,7 @@ export function layoutPageContent(
         resolveReservations: (page) =>
           resolveDrawingWrapReservations(wrappedPolygons, content.paragraphs, page, {
             ...content,
-            drawings: wrappedPolygons,
+            drawings: [...(content.drawings ?? []), ...wrappedPolygons],
           }),
       },
     );
@@ -304,7 +322,7 @@ export function layoutPageContent(
       return [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
         ? unavailable('UnsupportedNestedGroupDrawingReservations')
         : layoutGroupDrawingBody(content, measure, maxRows, layoutBody);
-    return columnBottom !== undefined || paginateRows !== undefined
+    return columnBottom !== undefined
       ? unavailable('UnsupportedPageColumnReservation')
       : content.containers
             .filter((row) => row.source?.group_context === null)
@@ -314,10 +332,10 @@ export function layoutPageContent(
                   p.section === root.section && p.paragraph === root.hostParagraph && p.tableCell,
               ),
             )
-        ? rowY !== undefined || minimumRowPage !== undefined
+        ? rowY !== undefined || minimumRowPage !== undefined || paginateRows !== undefined
           ? unavailable('UnsupportedCellGroupReservations')
           : layoutInlineGroupTableCells(content, measure, maxRows)
-        : layoutInlineGroupBody(content, measure, maxRows, { rowY, minimumRowPage });
+        : layoutInlineGroupBody(content, measure, maxRows, { rowY, minimumRowPage, paginateRows });
   }
   if (
     !content.drawings?.length &&
