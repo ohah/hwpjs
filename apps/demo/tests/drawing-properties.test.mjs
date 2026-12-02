@@ -560,6 +560,33 @@ test('direct HWPX line and full ellipse Properties use the selected physical own
   };
   const f = fixture({ content });
   const token = f.state.token;
+  const h5Line = {
+    ...line,
+    lineNode: 12,
+    rawSource: { component_node: 10, owner_node: 9, line_node: 12 },
+  };
+  const h5 = fixture({
+    content: {
+      format: 'hwp5',
+      paragraphs: content.paragraphs,
+      lines: [h5Line],
+      hwp5Drawings: [
+        {
+          section: 0,
+          componentNode: 10,
+          controlNode: 9,
+          hostParagraph: 0,
+          anchorUnit: 0,
+          source: { kind_id: 0x246c696e },
+        },
+      ],
+    },
+  });
+  assert.equal(h5.port.capture({ section: 0, drawingNode: 10 }).capture, null);
+  assert.equal(
+    h5.port.capture({ section: 0, drawingNode: 10, token: h5.state.token }).capture.geometryOnly,
+    true,
+  );
   for (const drawingNode of [10, 11]) {
     assert.equal(f.port.capture({ section: 0, drawingNode }).capture, null);
     const capture = f.port.capture({ section: 0, drawingNode, token }).capture;

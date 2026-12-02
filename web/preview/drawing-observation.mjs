@@ -401,12 +401,36 @@ function createBareHwpxRectangleQuery(content) {
 }
 
 /** Shared Properties membership, without granting geometry mutation authority. */
+function strokeProperties(stroke) {
+  const { primitive, source } = stroke.row;
+  if (primitive === 'ellipse')
+    return { ...stroke, geometry: source.common?.geometry, geometryOnly: true };
+  const geometry = source.placement?.geometry;
+  if (!geometry || source.placementError) return null;
+  return {
+    ...stroke,
+    geometry: {
+      width: geometry.width,
+      height: geometry.height,
+      width_relative: geometry.widthRelative,
+      height_relative: geometry.heightRelative,
+      treat_as_character: geometry.treatAsCharacter,
+    },
+    geometryOnly: true,
+  };
+}
+
 export function createDrawingPropertiesObservationQuery(content) {
   const drawings = createDrawingObservationQuery(content);
-  if (content?.format === 'hwp5')
+  if (content?.format === 'hwp5') {
+    const strokes = createDirectStrokeDrawingQuery(content);
     return {
       get(section, node) {
         const observed = drawings.get(section, node);
+        if (!observed && content.limited !== true && !content.window) {
+          const stroke = strokes.get(section, node);
+          return stroke ? strokeProperties(stroke) : null;
+        }
         const source = observed?.row.source;
         if (
           observed?.activationSafe &&
@@ -422,6 +446,7 @@ export function createDrawingPropertiesObservationQuery(content) {
         return observed;
       },
     };
+  }
 
   if (
     content?.format !== 'hwpx' ||
@@ -456,25 +481,9 @@ export function createDrawingPropertiesObservationQuery(content) {
         return rectangle && !stroke ? { ...rectangle, geometryOnly: true } : null;
       }
       if (!stroke) return null;
-      const { primitive, source } = stroke.row;
-      if (primitive === 'ellipse') {
-        if (affected(content.ellipseSourceErrors)) return null;
-        return { ...stroke, geometry: source.common?.geometry, geometryOnly: true };
-      }
-      if (affected(content.lineErrors) || source.placementError) return null;
-      const geometry = source.placement?.geometry;
-      if (!geometry) return null;
-      return {
-        ...stroke,
-        geometry: {
-          width: geometry.width,
-          height: geometry.height,
-          width_relative: geometry.widthRelative,
-          height_relative: geometry.heightRelative,
-          treat_as_character: geometry.treatAsCharacter,
-        },
-        geometryOnly: true,
-      };
+      const errors =
+        stroke.row.primitive === 'ellipse' ? content.ellipseSourceErrors : content.lineErrors;
+      return affected(errors) ? null : strokeProperties(stroke);
     },
   };
 }

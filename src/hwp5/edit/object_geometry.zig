@@ -5,6 +5,16 @@ const Version = @import("../version.zig").Version;
 const Section = @import("../../model/document.zig").Section;
 const component = @import("../body/shape_component.zig");
 const affine = @import("../../geometry/affine_row.zig");
+const strokes = @import("object_stroke_geometry.zig");
+
+fn strokeKind(id: u32) ?strokes.Kind {
+    return switch (id) {
+        0x246c696e => .line,
+        0x24656c6c => .ellipse,
+        else => null,
+    };
+}
+
 pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, part: Section, selector: t.Selector, revision: u64, binding: t.Binding, read_only: bool) !t.Observation {
     if (selector.section >= decoded.len) return error.InvalidSection;
     const raw = decoded[selector.section];
@@ -19,14 +29,15 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
         selected = source;
     };
     const source = selected orelse return error.InvalidObjectGeometryTarget;
-    if (source.kind_id != 0x24726563) return error.UnsupportedObjectGeometryKind;
+    const stroke = strokeKind(source.kind_id);
+    if (source.kind_id != 0x24726563 and stroke == null) return error.UnsupportedObjectGeometryKind;
     const bodies = try @import("drawing_list_sources.zig").read(a, raw, version);
     defer a.free(bodies);
     var body_count: usize = 0;
     for (bodies) |body| if (body.kind == .body and body.owner_node == selector.node and body.control_node == source.control_node) {
         body_count += 1;
     };
-    if (body_count > 1) return error.MissingObjectGeometryTextOwner;
+    if (body_count > 1 or (stroke != null and body_count != 0)) return error.MissingObjectGeometryTextOwner;
     const bare = body_count == 0;
     const anchors = try @import("drawing_anchor_positions.zig").read(a, raw, version, paragraphs);
     defer a.free(anchors);
@@ -44,12 +55,16 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const shape = try component.Component.parse(tree.nodes[source.component_node].record.framing.payload, .double_id);
     const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
     const safe = shape.group_count == 0 and shape.rotation_angle == 0 and !shape.horizontalFlip() and !shape.verticalFlip() and
-        shape.offset_x == 0 and shape.offset_y == 0 and matrix[0] > 0 and matrix[4] > 0 and matrix[1] == 0 and matrix[2] == 0 and matrix[3] == 0 and matrix[5] == 0;
+        shape.offset_x == 0 and shape.offset_y == 0 and matrix[0] > 0 and matrix[4] > 0 and matrix[1] == 0 and matrix[3] == 0 and (stroke != null or (matrix[2] == 0 and matrix[5] == 0));
     const common = try @import("../body/object_common.zig").parseControl(tree.nodes[source.control_node].record.value.control_header);
     if (bare) {
         const drawing = @import("drawing_delete_session.zig");
         const owner = try drawing.shape(tree, source.control_node);
-        if (owner.component != selector.node or owner.kind != .rectangle or owner.body != null or shape.second_id != shape.id or
+        const expected_kind: @TypeOf(owner.kind) = if (stroke) |kind| switch (kind) {
+            .line => .line,
+            .ellipse => .ellipse,
+        } else .rectangle;
+        if (owner.component != selector.node or owner.kind != expected_kind or owner.body != null or shape.second_id != shape.id or
             frame.treatAsCharacter or source.paragraph_node >= tree.nodes.len or tree.nodes[source.paragraph_node].parent != null or
             host.paragraph >= paragraphs.len or paragraphs[host.paragraph].parent_node != null or
             try paragraphs[host.paragraph].originalNode() != source.paragraph_node)
@@ -73,8 +88,14 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             error.UnsupportedDrawingDeletionConnectorDependency => return error.UnsupportedObjectGeometryConnectorDependency,
             else => return err,
         };
-        if (!safe or shape.rendering.pairs.count() == 0 or !try exactBareFrame(tree.nodes[owner.component + 1].record.framing.payload, shape, matrix, frame))
-            return error.UnsupportedObjectGeometryTransform;
+        if (!safe or shape.rendering.pairs.count() == 0) return error.UnsupportedObjectGeometryTransform;
+        const leaf = tree.nodes[owner.component + 1].record.framing.payload;
+        if (stroke) |kind| {
+            if ((common.flags >> 5) & 7 != 0 or (common.flags >> 10) & 7 != 0 or
+                (common.flags >> 21) & 7 != 3 or (common.flags >> 3) & 3 > 2)
+                return error.UnsupportedObjectGeometryOwner;
+            _ = try strokes.project(shape, try strokes.bounds(kind, leaf), frame);
+        } else if (!try exactBareFrame(leaf, shape, matrix, frame)) return error.UnsupportedObjectGeometryTransform;
     }
     const spans = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, .{ .paragraphs = @constCast(paragraphs), .source_record_count = tree.nodes.len });
     defer a.free(spans);
@@ -88,7 +109,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const editable = safe and !read_only and !protected_field;
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
-    const link = try std.fmt.allocPrint(a, "gso:{d}:rect:{d}", .{ source.instance_id, source.component_node });
+    const link = try std.fmt.allocPrint(a, "gso:{d}:{s}:{d}", .{ source.instance_id, if (stroke) |kind| @tagName(kind) else "rect", source.component_node });
     errdefer a.free(link);
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
@@ -153,7 +174,8 @@ pub fn write(a: std.mem.Allocator, decoded: []const []u8, version: Version, part
     defer tree.deinit(a);
     const control = tree.nodes[current.owner.ownerNode].record.framing;
     const shape = tree.nodes[request.selector.node].record.framing;
-    const rectangle_node = (try @import("../body/owned_record.zig").find(tree, request.selector.node, @import("../body/shape_rectangle.zig").tag)) orelse return error.MissingObjectGeometryPoint;
+    const stroke = strokeKind((try component.Component.parse(shape.payload, .double_id)).id);
+    const leaf_node = if (stroke != null) request.selector.node + 1 else (try @import("../body/owned_record.zig").find(tree, request.selector.node, @import("../body/shape_rectangle.zig").tag)) orelse return error.MissingObjectGeometryPoint;
     const output = try a.dupe(u8, raw);
     errdefer a.free(output);
     const control_offset = control.offset + control.raw.len - control.payload.len;
@@ -161,7 +183,11 @@ pub fn write(a: std.mem.Allocator, decoded: []const []u8, version: Version, part
         const sized = try @import("object_size_payload.zig").write(a, control.payload, .{ after.width, after.height }, control.payload.len);
         defer a.free(sized);
         @memcpy(output[control_offset..][0..sized.len], sized);
-        const resized = try resize(a, shape.payload, tree.nodes[rectangle_node].record.framing.payload, .{ after.width, after.height });
+        const leaf = tree.nodes[leaf_node].record.framing.payload;
+        const resized = if (stroke) |kind|
+            try strokes.resize(a, shape.payload, try strokes.bounds(kind, leaf), current.frame, after)
+        else
+            try resize(a, shape.payload, leaf, .{ after.width, after.height });
         defer a.free(resized);
         const offset = shape.offset + shape.raw.len - shape.payload.len;
         @memcpy(output[offset..][0..resized.len], resized);

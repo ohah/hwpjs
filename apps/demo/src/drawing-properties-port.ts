@@ -114,7 +114,7 @@ export function createDrawingPropertiesPort(
         !['hwp5', 'hwpx'].includes(content.format) ||
         content.limited === true ||
         content.window ||
-        !Array.isArray(content.drawings)
+        (content.format === 'hwpx' && !Array.isArray(content.drawings))
       )
         return refuse('현재 문서에서 이 개체의 정보를 불러올 수 없습니다.');
       const observed = createDrawingPropertiesObservationQuery(content).get(section, drawingNode);
