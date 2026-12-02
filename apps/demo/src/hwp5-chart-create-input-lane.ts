@@ -55,11 +55,7 @@ export function createHwp5ChartCreateInputLane<Capture extends Hwp5ChartInputCap
   const live = (capture: Capture, ticket: number) =>
     !disposed && ticket === epoch && capture.current() === true;
   return {
-    async prepare(
-      capture: Capture,
-      input: ChartCreateOptions,
-      pixels: ChartRasterPixels,
-    ): Promise<Prepared> {
+    async prepare(capture: Capture, input: unknown, pixels: ChartRasterPixels): Promise<Prepared> {
       if (disposed || busy || used.has(capture) || capture.current() !== true)
         throw Error('StaleChartCreateInput');
       const draft = freeze(checkedChartCreateOptions(input) as ChartCreateOptions);

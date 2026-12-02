@@ -9,10 +9,7 @@ import {
   HWP5_COMBO_CHART_CREATE_PROFILE,
   supportsHwp5ChartCreateProfile,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
-import type {
-  ChartCreateOptions,
-  CreateChartPayload,
-} from '../../../packages/core/src/commands/inline-object-insert.ts';
+import type { CreateChartPayload } from '../../../packages/core/src/commands/inline-object-insert.ts';
 import type { InlineObjectInsertCapture } from './inline-object-insert-port.ts';
 import {
   createHwp5ChartCreateInputLane,
@@ -22,6 +19,7 @@ import {
 import { hwp5ChartRasterSize } from './hwp5-chart-raster-size.mjs';
 
 type Capture = InlineObjectInsertCapture;
+type PreviewDraft = Omit<Hwp5ChartCreateOptions, 'profile' | 'preview'>;
 type Payload = {
   target: CreateChartPayload['target'];
   selectionVersion: number;
@@ -82,7 +80,7 @@ export function createHwp5ChartCreatePreviewPort(options: {
       return false;
     }
   };
-  const makeOptions = (draft: ChartCreateOptions, profile: string) => {
+  const makeOptions = (draft: PreviewDraft, profile: string) => {
     // Reject an explicit HWPX chart family instead of silently dropping it.
     if (Object.hasOwn(draft, 'chart')) throw Error('UnsupportedChartCreateProfile');
     return checkedHwp5ChartCreateOptions({
@@ -120,7 +118,7 @@ export function createHwp5ChartCreatePreviewPort(options: {
   type Prepared = Awaited<ReturnType<typeof lane.prepare>>;
   const issued = new WeakSet<Prepared>();
   return {
-    async prepare(capture: Capture, draft: ChartCreateOptions, profile: string): Promise<Prepared> {
+    async prepare(capture: Capture, draft: PreviewDraft, profile: string): Promise<Prepared> {
       if (!current(capture)) throw Error('StaleChartCreateInput');
       const checked = makeOptions(draft, profile);
       if (!current(capture, checked.profile)) throw Error('UnsupportedChartCreateProfile');
