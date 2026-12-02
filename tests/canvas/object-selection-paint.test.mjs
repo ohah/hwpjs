@@ -440,3 +440,51 @@ test('only exact painted HWPX foreground strokes hit standalone line and full el
   assert.equal(objectSelectionRectangle(lineTarget, content, [], [lineFrame]), lineFrame.rectangle);
   assert.equal(objectSelectionRectangle(lineTarget, content, [], []), null);
 });
+
+test('HWP5 painted line selects the owning component, not its physical endpoint leaf', () => {
+  const line = {
+    section: 0,
+    lineNode: 14,
+    anchorNode: 13,
+    paragraph: 0,
+    anchorUnit: 0,
+    state: 'located',
+    rawSource: { line_node: 14, component_node: 13, owner_node: 12 },
+    stroke: { color: 0, width: 33, style: 1 },
+    endpoints: [
+      [0, 0],
+      [7500, 7500],
+    ],
+    placement: { flow: { textWrap: 3 } },
+  };
+  const root = {
+    section: 0,
+    controlNode: 12,
+    componentNode: 13,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    source: { kind_id: 0x246c696e },
+  };
+  const content = {
+    format: 'hwp5',
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }],
+    lines: [line],
+    hwp5Drawings: [root],
+  };
+  const lookup = createDrawingSelectionObservationQuery(content);
+  assert.equal(lookup.get(0, 14), null);
+  const frame = paintedLineSelectionFrame({ line, origin: { x: 0, y: 0 } }, lookup.get(0, 13).row);
+  const scene = { content, layout: {}, strokeFrames: [frame] };
+  assert.deepEqual(objectActivationTarget(scene, 50, 50), {
+    kind: 'drawing',
+    section: 0,
+    drawingNode: 13,
+  });
+  assert.equal(objectActivationTarget(scene, 50, 80), null);
+  for (const altered of [
+    { ...content, hwp5Drawings: [root, root] },
+    { ...content, lines: [{ ...line, rawSource: { ...line.rawSource, owner_node: 7 } }] },
+    { ...content, lines: [{ ...line, groupContext: { parentContainer: 12 } }] },
+  ])
+    assert.equal(objectActivationTarget({ ...scene, content: altered }, 50, 50), null);
+});

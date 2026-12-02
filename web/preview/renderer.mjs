@@ -2,6 +2,7 @@ import { createDrawingSelectionObservationQuery } from './drawing-observation.mj
 import {
   paintedEllipseSelectionFrame,
   paintedLineSelectionFrame,
+  lineDrawingNode,
 } from './drawing-stroke-selection.mjs';
 import { paintChartResize } from './chart-resize-geometry.mjs';
 import { isInlineTableHostUnit } from './inline-table-host-run.mjs';
@@ -1470,7 +1471,7 @@ export function createRenderer(
     for (const item of (layout.placedEllipses ?? [])
       .filter((p) => p.layer === 'front')
       .toSorted((a, b) => a.zOrder - b.zOrder))
-      if (paintEllipse(ctx, item, viewport.scrollTop) && content.format === 'hwpx')
+      if (paintEllipse(ctx, item, viewport.scrollTop))
         recordStrokeFrame(paintedEllipseSelectionFrame(item, strokeOwner(item.section, item.node)));
     for (const command of groupCommands) {
       if (command.kind === 'rectangle') paintRectangles([command.item]);
@@ -1491,9 +1492,12 @@ export function createRenderer(
       }
     }
     for (const item of lineLayers.front)
-      if (paintLine(ctx, item.line, item.origin, viewport.scrollTop) && content.format === 'hwpx')
+      if (paintLine(ctx, item.line, item.origin, viewport.scrollTop))
         recordStrokeFrame(
-          paintedLineSelectionFrame(item, strokeOwner(item.line.section, item.line.lineNode)),
+          paintedLineSelectionFrame(
+            item,
+            strokeOwner(item.line.section, lineDrawingNode(item.line, content.format)),
+          ),
         );
     for (const item of drawingOutlineLayers.front)
       if (!groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`))

@@ -141,6 +141,7 @@ import { attachHwpxPictureCaptions } from './hwpx-picture-captions.mjs';
 import { attachHwpxLines } from './hwpx-line-content.mjs';
 import { attachHwpxConnectors } from './hwpx-connector-content.mjs';
 import { attachHwp5Lines } from './hwp5-line-content.mjs';
+import { attachHwp5Ellipses } from './hwp5-ellipse-content.mjs';
 import { attachHwpxPageSettings } from './hwpx-page-content.mjs';
 import { attachHwp5PageSources } from './hwp5-page-content.mjs';
 import { displayContent } from './content.mjs';
@@ -835,6 +836,7 @@ export function createReaderRuntime({
     prepared.hwp5UnnamedRadioSelectAvailable =
       prepared.hwp5RadioSelectAvailable && editor?.supportsUnnamedRadioSelect?.() === true;
     attachHwp5Lines(editor, prepared);
+    attachHwp5Ellipses(editor, prepared);
     if (prepared.hwp5Pictures?.length) {
       const pictures = projectHwp5PictureGeometry(prepared);
       if (pictures.state === 'projected') prepared.pictures = pictures.pictures;

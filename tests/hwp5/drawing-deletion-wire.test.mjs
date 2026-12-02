@@ -161,3 +161,65 @@ test('HWP5 drawing projection requires one current $rec root and its rendered co
     false,
   );
 });
+
+test('HWP5 line and ellipse deletion bind standalone component records to the root', () => {
+  const { section, drawingNode } = target;
+  const control = drawingNode - 1;
+  const root = (kind_id) => ({
+    section,
+    componentNode: drawingNode,
+    controlNode: control,
+    source: { kind_id, component_node: drawingNode, control_node: control },
+    anchor: { component_node: drawingNode, control_node: control },
+  });
+  const lineNode = drawingNode + 1;
+  const line = {
+    section,
+    anchorNode: drawingNode,
+    lineNode,
+    state: 'located',
+    rawSource: { component_node: drawingNode, owner_node: control, line_node: lineNode },
+  };
+  const lineRoot = root(0x246c696e);
+  assert.equal(
+    matchesHwp5DrawingDeletionProjection(undefined, [lineRoot], target, { lines: [line] }),
+    true,
+  );
+  for (const lines of [
+    [line, line],
+    [{ ...line, groupContext: {} }],
+    [{ ...line, rawSource: { ...line.rawSource, owner_node: control - 1 } }],
+  ]) {
+    assert.equal(
+      matchesHwp5DrawingDeletionProjection(undefined, [lineRoot], target, { lines }),
+      false,
+    );
+  }
+  const ellipseRoot = root(0x24656c6c);
+  const component = {
+    section,
+    component_node: drawingNode,
+    owner_node: control,
+    kind_id: 0x24656c6c,
+    second_id: 0x24656c6c,
+  };
+  assert.equal(
+    matchesHwp5DrawingDeletionProjection(undefined, [ellipseRoot], target, {
+      hwp5DrawingComponents: [component],
+    }),
+    true,
+  );
+  for (const hwp5DrawingComponents of [
+    [],
+    [component, component],
+    [{ ...component, second_id: null }],
+    [{ ...component, owner_node: control - 1 }],
+  ]) {
+    assert.equal(
+      matchesHwp5DrawingDeletionProjection(undefined, [ellipseRoot], target, {
+        hwp5DrawingComponents,
+      }),
+      false,
+    );
+  }
+});

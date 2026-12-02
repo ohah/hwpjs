@@ -40,6 +40,8 @@ async function open(source) {
     w,
     ok,
     enable: () => ok(send({}, w.hwp5_edit_history_enable_options)),
+    lines: () =>
+      JSON.parse(new TextDecoder().decode(output(w.hwp5_edit_drawing_line_endpoints(0)))),
     capture(componentNode) {
       const lease = JSON.parse(
         new TextDecoder().decode(output(w.hwp5_edit_drawing_delete_capture(0, componentNode))),
@@ -114,3 +116,39 @@ for (const [description, name, hash, component] of [
     }
   });
 }
+
+test('HWP5 line deletion preserves the peer and exact history', async () => {
+  const source = await fixture(
+    'shapeline',
+    '3de8278a5598d9b8bb883d2fe4159784f1bb200edbf060ce1f6b8522c91ecd60',
+  );
+  const editor = await open(source);
+  try {
+    const before = editor.lines();
+    assert.deepEqual(
+      before.map(({ component_node }) => component_node),
+      [13, 16],
+    );
+    editor.enable();
+    const revision = editor.w.hwp5_edit_history_revision();
+    editor.ok(editor.remove(editor.capture(13)));
+    assert.equal(editor.w.hwp5_edit_history_revision(), revision + 1);
+    const saved = editor.save(1);
+    editor.ok(editor.w.hwp5_edit_undo());
+    assert.deepEqual(editor.save(), source);
+    editor.ok(editor.w.hwp5_edit_redo());
+    assert.deepEqual(editor.save(1), saved);
+    const reopened = await open(saved);
+    try {
+      const nodes = reopened.lines();
+      assert.equal(nodes.length, 1);
+      assert.deepEqual(nodes[0].raw_points, before[1].raw_points);
+      assert.deepEqual(nodes[0].points, before[1].points);
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwp5_edit_close();
+    }
+  } finally {
+    editor.w.hwp5_edit_close();
+  }
+});

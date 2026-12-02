@@ -29,7 +29,7 @@ pub fn removeNote(a: std.mem.Allocator, raw: []const u8, version: Version, curre
     return rewrite(a, raw, version, current, index, unit, .remove_note, char_count, limit);
 }
 
-pub const DrawingKind = enum { chart, picture, rectangle, textbox };
+pub const DrawingKind = enum { chart, picture, shape, textbox };
 pub fn removeDrawing(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, control: usize, kind: DrawingKind, char_count: usize, limit: usize) !Result {
     return rewrite(a, raw, version, current, index, unit, .{ .remove_drawing = .{ .control = control, .kind = kind } }, char_count, limit);
 }
@@ -83,7 +83,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     if (edit == .remove_drawing) {
         const kind = edit.remove_drawing.kind;
         switch (kind) {
-            .rectangle, .textbox => {
+            .shape, .textbox => {
                 const shape = try @import("drawing_delete_session.zig").shape(tree, remove_begin);
                 if ((shape.body != null) != (kind == .textbox)) return error.SourceBindingMismatch;
             },

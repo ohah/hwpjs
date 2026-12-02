@@ -6,14 +6,20 @@ import { createProjectionPairIndex } from './projection-pair-index.mjs';
 const uint = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff;
 const index = (rows, field) => createProjectionPairIndex(rows ?? [], 'section', field);
 
+export function lineDrawingNode(line, format) {
+  return format === 'hwp5' ? line.anchorNode : line.lineNode;
+}
+
 export function createDirectStrokeDrawingQuery(content) {
+  const h5 = content.format === 'hwp5';
+  const roots = h5 ? index(content.hwp5Drawings, 'componentNode') : null;
   const lines = index(
     (content.lines ?? []).map((source) => ({
       section: source.section,
-      lineNode: source.lineNode,
+      drawingNode: lineDrawingNode(source, content.format),
       source,
     })),
-    'lineNode',
+    'drawingNode',
   );
   const ellipses = index(
     (content.ellipses ?? []).map((item) => ({ ...item, ellipseNode: item.source?.node })),
@@ -42,10 +48,31 @@ export function createDirectStrokeDrawingQuery(content) {
             source.sourceOnly !== true ||
             source.common?.group_context !== null ||
             source.common?.flow?.text_wrap !== 3 ||
-            source.geometry?.has_arc_properties !== '0' ||
-            source.geometry?.arc_type !== 'NORMAL')
+            (h5
+              ? source.hwp5?.paintPlan?.state !== 'planned'
+              : source.geometry?.has_arc_properties !== '0' ||
+                source.geometry?.arc_type !== 'NORMAL'))
       )
         return null;
+      if (h5 && line.count) {
+        const root = roots.find(section, drawingNode);
+        const raw = source.rawSource;
+        if (
+          root.count !== 1 ||
+          root.first.hostParagraph !== hostParagraph ||
+          root.first.anchorUnit !== anchorUnit ||
+          root.first.source?.kind_id !== 0x246c696e ||
+          !uint(root.first.controlNode) ||
+          root.first.controlNode >= drawingNode ||
+          source.state !== 'located' ||
+          !uint(source.lineNode) ||
+          source.lineNode <= drawingNode ||
+          raw?.line_node !== source.lineNode ||
+          raw.component_node !== drawingNode ||
+          raw.owner_node !== root.first.controlNode
+        )
+          return null;
+      }
       const host = paragraphs.find(section, hostParagraph);
       if (
         host.count !== 1 ||

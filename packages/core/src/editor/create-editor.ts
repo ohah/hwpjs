@@ -4,6 +4,7 @@ import {
   isHwp5DrawingDeletionAvailable,
   matchesHwp5DrawingDeletionProjection,
   type Hwp5DrawingProjectionRow,
+  type Hwp5DrawingDeletionProjection,
   type Hwp5DrawingRootRow,
   matchesHwpxDrawingDeletionProjection,
   type HwpxDrawingDeletionProjection,
@@ -4998,23 +4999,28 @@ export function createEditor(options: CreateEditorOptions) {
     const snapshot = state;
     const runtime = active;
     const content = snapshot.content as
-      | (HwpxDrawingDeletionProjection & {
-          drawings?: readonly Hwp5DrawingProjectionRow[];
-          hwp5Drawings?: readonly Hwp5DrawingRootRow[];
-          pictures?: readonly {
-            section?: number;
-            pictureNode?: number;
-            recordNode?: number;
-            source?: { picture_node?: number; component_node?: number };
-          }[];
-        })
+      | (HwpxDrawingDeletionProjection &
+          Hwp5DrawingDeletionProjection & {
+            drawings?: readonly Hwp5DrawingProjectionRow[];
+            hwp5Drawings?: readonly Hwp5DrawingRootRow[];
+            pictures?: readonly {
+              section?: number;
+              pictureNode?: number;
+              recordNode?: number;
+              source?: { picture_node?: number; component_node?: number };
+            }[];
+          })
       | undefined;
     const matches =
       target.kind === 'drawing'
         ? lane === 'hwp5-drawing'
-          ? Array.isArray(content?.drawings) &&
-            Array.isArray(content?.hwp5Drawings) &&
-            matchesHwp5DrawingDeletionProjection(content.drawings, content.hwp5Drawings, target)
+          ? Array.isArray(content?.hwp5Drawings) &&
+            matchesHwp5DrawingDeletionProjection(
+              content.drawings,
+              content.hwp5Drawings,
+              target,
+              content,
+            )
           : matchesHwpxDrawingDeletionProjection(content, target)
         : Array.isArray(content?.pictures) &&
           (lane === 'hwp5-picture'

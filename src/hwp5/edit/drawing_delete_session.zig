@@ -1,4 +1,4 @@
-//! Source proof for a bare rectangle or single plain text-box body.
+//! Source proof for a standalone shape or single plain text-box body.
 const std = @import("std");
 const Tree = @import("../body/tree.zig").Tree;
 const model = @import("../../model/document.zig");
@@ -6,9 +6,13 @@ const Version = @import("../version.zig").Version;
 const Ticket = @import("../../model/history_mutation_epoch.zig").Ticket;
 const rules = @import("../body/control_rules.zig");
 const rectangle = @import("../body/shape_rectangle.zig");
+const line = @import("../body/shape_line.zig");
+const ellipse = @import("../body/shape_ellipse.zig");
+const components = @import("../body/shape_component.zig");
 
 pub const Shape = struct {
     component: usize,
+    kind: enum { rectangle, line, ellipse } = .rectangle,
     body: ?usize = null,
     instance: u32,
 };
@@ -22,17 +26,39 @@ pub fn shape(tree: Tree, control: usize) !Shape {
     if (comp >= owner.subtree_end or tree.nodes[comp].parent != control or
         tree.nodes[comp].subtree_end != owner.subtree_end or tree.nodes[comp].record.framing.tag != 76)
         return error.UnsupportedDrawingDeletionOwner;
-    const leaf = try @import("../body/owned_record.zig").componentChild(tree, comp, rules.id("$rec"), rectangle.tag) orelse
-        return error.UnsupportedDrawingDeletionOwner;
-    if (leaf + 1 != owner.subtree_end or tree.nodes[leaf].subtree_end != leaf + 1 or
-        tree.nodes[leaf].record.framing.payload.len != 33)
-        return error.UnsupportedDrawingDeletionOwner;
-    const component = try @import("../body/shape_component.zig").Component.parse(tree.nodes[comp].record.framing.payload, .double_id);
+    const component = try components.Component.parse(tree.nodes[comp].record.framing.payload, .double_id);
     const common = try @import("../body/object_common.zig").parseControl(owner.record.value.control_header);
     if (component.group_count != 0 or common.hasCaption() or common.instance_id == 0)
         return error.UnsupportedDrawingDeletionOwner;
     if (common.sizeProtected()) return error.UnsupportedDrawingProtectedHost;
-    if (leaf == comp + 1) return .{ .component = comp, .instance = common.instance_id };
+    const kind: @FieldType(Shape, "kind"), const leaf_tag: u10 = switch (component.id) {
+        rules.id("$rec") => .{ .rectangle, rectangle.tag },
+        rules.id("$lin") => .{ .line, line.tag },
+        rules.id("$ell") => .{ .ellipse, ellipse.tag },
+        else => return error.UnsupportedDrawingDeletionOwner,
+    };
+    if (kind != .rectangle and component.second_id != component.id)
+        return error.UnsupportedDrawingDeletionOwner;
+    const leaf = try @import("../body/owned_record.zig").componentChild(tree, comp, component.id, leaf_tag) orelse
+        return error.UnsupportedDrawingDeletionOwner;
+    if (leaf + 1 != owner.subtree_end or tree.nodes[leaf].subtree_end != leaf + 1)
+        return error.UnsupportedDrawingDeletionOwner;
+    const payload = tree.nodes[leaf].record.framing.payload;
+    switch (kind) {
+        .rectangle => if (payload.len != 33) return error.UnsupportedDrawingDeletionOwner,
+        .line => {
+            const parsed = try line.Line.parse(payload);
+            if (leaf != comp + 1 or parsed.attributes > 1 or
+                (parsed.extra.len != 0 and !std.mem.eql(u8, parsed.extra, &.{ 0, 0 })))
+                return error.UnsupportedDrawingDeletionOwner;
+        },
+        .ellipse => {
+            const parsed = try ellipse.Ellipse.parse(payload);
+            if (leaf != comp + 1 or parsed.attributes != 0 or parsed.extra.len != 0)
+                return error.UnsupportedDrawingDeletionOwner;
+        },
+    }
+    if (leaf == comp + 1) return .{ .component = comp, .kind = kind, .instance = common.instance_id };
 
     // Admit exactly one direct body list and one plain sibling paragraph.
     const list = comp + 1;
@@ -69,6 +95,18 @@ pub fn shape(tree: Tree, control: usize) !Shape {
     return .{ .component = comp, .body = body, .instance = common.instance_id };
 }
 
+// Connector subject IDs and indices have no proved target relation. Without
+// that relation even a zero slot cannot certify that a new deletion is safe.
+fn refuseUnprovedConnectorDependencies(decoded: []const []u8) !void {
+    for (decoded) |raw| {
+        var records = @import("../record.zig").Iterator.init(raw, .{});
+        while (try records.next()) |record| {
+            if (record.tag == components.tag and try components.identity(record.payload) == rules.id("$col"))
+                return error.UnsupportedDrawingDeletionConnectorDependency;
+        }
+    }
+}
+
 pub const Observation = struct {
     binding: Ticket,
     section: usize,
@@ -91,6 +129,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     if (owner.component != selector or tree.nodes[paragraph_node].parent != null or
         tree.nodes[paragraph_node].record.value != .header)
         return error.UnsupportedDrawingDeletionOwner;
+    if (owner.kind != .rectangle) try refuseUnprovedConnectorDependencies(decoded);
     const drawings = try @import("drawing_sources.zig").read(a, raw, version);
     defer a.free(drawings);
     for (drawings) |row| {

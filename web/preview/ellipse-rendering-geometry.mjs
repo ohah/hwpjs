@@ -4,6 +4,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 // A transformed ellipse is a center plus two radius vectors, not a rectangle.
 export function ellipseRenderingGeometry(row) {
   const fail = (error) => ({ state: 'unavailable', error });
+  if (row?.hwp5) return ellipseAxes(row.hwp5.points);
   const local = row?.geometry,
     rendering = row?.common?.rendering;
   if (local?.has_arc_properties !== '0' || local.arc_type !== 'NORMAL')
@@ -31,7 +32,21 @@ export function ellipseRenderingGeometry(row) {
   const matrix = hwpRenderingMatrix(rendering.matrix);
   const mapped = points.map((p) => affinePoint(matrix, [p.x, p.y]));
   if (mapped.some((p) => !p)) return fail('InvalidEllipseRendering');
-  const [center, axis1, axis2] = mapped.map((p) => p.map(hwpUnitPixels));
+  return ellipseAxes(mapped);
+}
+
+function ellipseAxes(points) {
+  const fail = (error) => ({ state: 'unavailable', error });
+  if (
+    !Array.isArray(points) ||
+    points.length !== 3 ||
+    !Array.from(points).every(
+      (point) =>
+        Array.isArray(point) && point.length === 2 && Array.from(point).every(Number.isFinite),
+    )
+  )
+    return fail('MissingEllipseAxes');
+  const [center, axis1, axis2] = points.map((p) => p.map(hwpUnitPixels));
   const u = [axis2[0] - center[0], axis2[1] - center[1]],
     v = [center[0] - axis1[0], center[1] - axis1[1]];
   const determinant = u[0] * v[1] - u[1] * v[0];

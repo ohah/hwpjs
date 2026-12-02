@@ -121,7 +121,7 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
         const body = observed.body orelse return error.SourceBindingMismatch;
         for (normalized.paragraphs, 0..) |paragraph, index| {
             if (try paragraph.originalNode() != body) continue;
-            if (index <= target or paragraph.parent_node != observed.component) return error.SourceBindingMismatch;
+            if (index <= target or @as(usize, paragraph.parent_node orelse return error.SourceBindingMismatch) != observed.component) return error.SourceBindingMismatch;
             break :blk .{ .first = index, .end = index + 1 };
         }
         return error.SourceBindingMismatch;

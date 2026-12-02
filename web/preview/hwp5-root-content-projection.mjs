@@ -27,6 +27,20 @@ export function projectHwp5RootContent(content) {
       : projected;
   }
 
+  const ellipseKeys = new Set(
+    (content.ellipses ?? []).map(({ section, source }) => `${section}:${source.node}`),
+  );
+  const otherRoots = roots.filter(
+    (row) =>
+      row.source.kind_id !== 0x24656c6c || !ellipseKeys.has(`${row.section}:${row.componentNode}`),
+  );
+  if (otherRoots.length !== roots.length) {
+    const projected = projectHwp5RootContent({ ...content, hwp5Drawings: otherRoots });
+    return projected.state === 'projected'
+      ? { ...projected, content: { ...projected.content, hwp5Drawings: roots } }
+      : projected;
+  }
+
   if (!roots.length)
     return content.currentParagraphFlows?.some((row) => row.host === 'drawing')
       ? { state: 'unavailable', error: 'IncompleteHwp5RootSources' }

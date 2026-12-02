@@ -2,6 +2,7 @@ import { curvedShapePaintPlan } from './curved-shape-paint-plan.mjs';
 import { ellipsePrincipalAxes } from './ellipse-principal-axes.mjs';
 
 export function ellipsePaintPlan(content, item) {
+  if (content.format === 'hwp5' && item.source?.hwp5) return item.source.hwp5.paintPlan;
   return curvedShapePaintPlan(content, item, 'Ellipse');
 }
 

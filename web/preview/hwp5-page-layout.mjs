@@ -225,6 +225,16 @@ export function layoutHwp5PageContent(content, measure, maxRows = 20000, options
           ).length !== 1,
       );
     }
+    if (layout.state === 'paginated' && layout.placedEllipses?.length) {
+      const painted = new Set(
+        layout.placedEllipses
+          .filter((row) => row.paintPlan.state === 'planned')
+          .map((row) => `${row.section}:${row.node}`),
+      );
+      unrenderedObjects = unrenderedObjects.filter(
+        (row) => row.kindId !== 0x24656c6c || !painted.has(`${row.section}:${row.componentNode}`),
+      );
+    }
     if (layout.state === 'paginated' && opaque.unverified.length) {
       layout.sourceCoverage = 'incomplete';
       layout.unverifiedTableSources = [

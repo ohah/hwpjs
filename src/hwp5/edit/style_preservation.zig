@@ -1467,6 +1467,14 @@ pub const Session = opaque {
         defer if (current) |bytes| a.free(bytes);
         return @import("drawing_line_endpoints.zig").read(a, current orelse state.decoded[section], state.source.header.version());
     }
+    pub fn drawingEllipsePoints(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("drawing_ellipse_points.zig").Points {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const current = try self.currentDrawingSection(a, section);
+        defer if (current) |bytes| a.free(bytes);
+        return @import("drawing_ellipse_points.zig").read(a, current orelse state.decoded[section], state.source.header.version());
+    }
     /// Owned, per-object observations. One DocInfo/name/resource index for all sections.
     pub fn hwp5ChartCandidates(self: *const Session, a: std.mem.Allocator) ![]@import("../chart/candidate_snapshot.zig").Candidate {
         return self.hwp5ChartCandidatesSelected(a, .structural);
@@ -2589,7 +2597,7 @@ pub const Session = opaque {
                 if (!std.meta.eql(actual, request)) return error.SourceBindingMismatch;
                 const before = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer a.free(before.bytes);
-                var prepared = try @import("../chart/create_session.zig").prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, if (actual.owner.body == null) .rectangle else .textbox, self.createdTableResources(), created_table_limits);
+                var prepared = try @import("../chart/create_session.zig").prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, if (actual.owner.body == null) .shape else .textbox, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(a);
                 self.publishDrawingDeletion(a, section, before.bytes, &prepared) catch |err| switch (err) {
                     error.ChartDeletionVerificationFailed => return error.DrawingDeletionVerificationFailed,

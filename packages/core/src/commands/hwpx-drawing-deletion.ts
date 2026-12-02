@@ -51,34 +51,97 @@ export type Hwp5DrawingRootRow = Readonly<{
   anchor?: { component_node?: number; control_node?: number };
 }>;
 
+export interface Hwp5DrawingDeletionProjection {
+  readonly lines?: readonly {
+    section?: number;
+    anchorNode?: number;
+    lineNode?: number;
+    state?: string;
+    groupContext?: unknown;
+    rawSource?: { component_node?: number; owner_node?: number; line_node?: number };
+  }[];
+  readonly hwp5DrawingComponents?: readonly {
+    section?: number;
+    component_node?: number;
+    owner_node?: number;
+    kind_id?: number;
+    second_id?: number | null;
+  }[];
+}
+
 export function matchesHwp5DrawingDeletionProjection(
-  drawings: readonly Hwp5DrawingProjectionRow[],
+  drawings: readonly Hwp5DrawingProjectionRow[] | undefined,
   roots: readonly Hwp5DrawingRootRow[],
   target: Hwp5DrawingDeletionTarget,
+  content?: Hwp5DrawingDeletionProjection,
 ): boolean {
-  const candidates = drawings.filter(
-    (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
-  );
   const rootCandidates = roots.filter(
     (row) => row?.section === target.section && row.componentNode === target.drawingNode,
   );
-  if (candidates.length !== 1 || rootCandidates.length !== 1) return false;
-  const [drawing] = candidates;
+  if (rootCandidates.length !== 1) return false;
   const [root] = rootCandidates;
-  return (
-    drawing.source?.group_context === null &&
-    root.source?.kind_id === 0x24726563 &&
-    typeof root.controlNode === 'number' &&
-    Number.isInteger(root.controlNode) &&
-    root.controlNode >= 0 &&
-    root.controlNode <= 0xffffffff &&
-    root.controlNode !== target.drawingNode &&
-    drawing.controlNode === root.controlNode &&
-    root.source.component_node === target.drawingNode &&
-    root.source.control_node === root.controlNode &&
-    root.anchor?.component_node === target.drawingNode &&
-    root.anchor.control_node === root.controlNode
-  );
+  const control = root.controlNode;
+  if (
+    typeof control !== 'number' ||
+    !Number.isInteger(control) ||
+    control < 0 ||
+    control > 0xffffffff ||
+    control === target.drawingNode ||
+    root.source?.component_node !== target.drawingNode ||
+    root.source.control_node !== control ||
+    root.anchor?.component_node !== target.drawingNode ||
+    root.anchor.control_node !== control
+  )
+    return false;
+
+  switch (root.source.kind_id) {
+    case 0x24726563: {
+      if (!Array.isArray(drawings)) return false;
+      const candidates = drawings.filter(
+        (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
+      );
+      return (
+        candidates.length === 1 &&
+        candidates[0].source?.group_context === null &&
+        candidates[0].controlNode === control
+      );
+    }
+    case 0x246c696e: {
+      const lines = content?.lines;
+      if (!Array.isArray(lines)) return false;
+      const candidates = lines.filter(
+        (row) => row?.section === target.section && row.anchorNode === target.drawingNode,
+      );
+      const line = candidates[0];
+      return (
+        candidates.length === 1 &&
+        line.state === 'located' &&
+        line.groupContext == null &&
+        Number.isInteger(line.lineNode) &&
+        line.lineNode > target.drawingNode &&
+        line.lineNode <= 0xffffffff &&
+        line.rawSource?.line_node === line.lineNode &&
+        line.rawSource.component_node === target.drawingNode &&
+        line.rawSource.owner_node === control
+      );
+    }
+    case 0x24656c6c: {
+      const components = content?.hwp5DrawingComponents;
+      if (!Array.isArray(components)) return false;
+      const candidates = components.filter(
+        (row) => row?.section === target.section && row.component_node === target.drawingNode,
+      );
+      // Native checks the ellipse leaf and rejects arcs and unsupported payloads.
+      return (
+        candidates.length === 1 &&
+        candidates[0].owner_node === control &&
+        candidates[0].kind_id === root.source.kind_id &&
+        candidates[0].second_id === root.source.kind_id
+      );
+    }
+    default:
+      return false;
+  }
 }
 
 export interface HwpxDrawingDeletionProjection {

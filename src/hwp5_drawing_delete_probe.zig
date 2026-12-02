@@ -81,3 +81,154 @@ test "H5 drawing deletion refuses captioned textbox and noncomponent selectors" 
     defer rectangle.close();
     try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, rectangle.hwp5DrawingDeletionTarget(a, 0, 14));
 }
+
+fn deriveDrawing(source_bytes: []const u8, comptime kind: *const [4]u8, tag: u10, payload: []const u8) ![]u8 {
+    const Source = @import("hwp5/text_source.zig").Source;
+    var source = try Source.open(a, source_bytes);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var tree = try @import("hwp5/edit/source_tree.zig").parse(a, raw, source.header.version(), .{});
+    defer tree.deinit(a);
+    const component = tree.nodes[16].record.framing;
+    const leaf = tree.nodes[17].record.framing;
+    try std.testing.expectEqual(@as(u10, 76), component.tag);
+    try std.testing.expectEqual(@as(u10, 78), leaf.tag);
+    const new_component = try a.dupe(u8, component.payload);
+    defer a.free(new_component);
+    const id = @import("hwp5/body/control_rules.zig").id(kind);
+    std.mem.writeInt(u32, new_component[0..4], id, .little);
+    std.mem.writeInt(u32, new_component[4..8], id, .little);
+    var records: std.ArrayList(u8) = .empty;
+    defer records.deinit(a);
+    try records.appendSlice(a, raw[0..component.offset]);
+    const write = @import("hwp5/record_writer.zig").append;
+    try write(a, &records, component.tag, component.level, new_component, 1048576);
+    try write(a, &records, tag, leaf.level, payload, 1048576);
+    try records.appendSlice(a, raw[leaf.offset + leaf.raw.len ..]);
+    const encoded = if (source.header.has(.compressed))
+        try @import("compression/raw_deflate.zig").encodeStored(a, records.items, 1048576)
+    else
+        try a.dupe(u8, records.items);
+    defer a.free(encoded);
+    return @import("cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", encoded, .{});
+}
+
+fn ordinaryLineInput() ![]u8 {
+    return std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapeline.hwp", a, .limited(8 * 1024 * 1024));
+}
+
+// The source is public shapeline. Only its second visual leaf and doubled
+// component ID are replaced to author an independently specified test ellipse.
+fn ellipsePayload(flags: u32) [60]u8 {
+    var payload: [60]u8 = @splat(0);
+    std.mem.writeInt(u32, payload[0..4], flags, .little);
+    const coordinates = [_]i32{ 3000, 2000, 5000, 2000, 3000, 3000 };
+    for (coordinates, 0..) |value, i|
+        std.mem.writeInt(i32, payload[4 + 4 * i ..][0..4], value, .little);
+    return payload;
+}
+
+test "H5 drawing deletion preserves original ordinary line peers and an authored full ellipse" {
+    const line_bytes = try ordinaryLineInput();
+    defer a.free(line_bytes);
+    const ellipse = ellipsePayload(0);
+    const ellipse_bytes = try deriveDrawing(line_bytes, "$ell", 80, &ellipse);
+    defer a.free(ellipse_bytes);
+    const sections = [_][]const u8{ line_bytes, ellipse_bytes };
+    for (sections, [_]usize{ 13, 16 }, [_]u32{ 16, 24 }) |bytes, selector, unit| {
+        const s = try edit.Session.open(a, bytes);
+        defer s.close();
+        s.enableHistoryDelta();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        const before = try save(s);
+        defer a.free(before);
+        const request = try s.hwp5DrawingDeletionTarget(a, 0, selector);
+        try std.testing.expectEqual(unit, request.current_unit);
+        try std.testing.expectEqual(selector == 16, request.owner.kind == .ellipse);
+        try std.testing.expectEqual(@as(?usize, null), request.owner.body);
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .delete_drawing = request }}));
+        try std.testing.expectError(error.LayoutReflowRequired, s.save(a, .{}));
+        try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(s, &.{.{ .delete_drawing = request }}));
+        const after = try save(s);
+        defer a.free(after);
+        try @import("hwp5/chart/delete_verify.zig").verify(a, before, after, 0);
+        const reopened = try edit.Session.open(a, after);
+        defer reopened.close();
+        const peers = try reopened.drawingAnchors(a, 0);
+        defer a.free(peers);
+        try std.testing.expectEqual(@as(usize, 1), peers.len);
+        try std.testing.expectEqual(@as(u32, 16), peers[0].current_unit);
+        try std.testing.expectEqual(try s.paragraphCount(0), try reopened.paragraphCount(0));
+        try std.testing.expect(try history.undo(s));
+        const restored = try save(s);
+        defer a.free(restored);
+        try std.testing.expectEqualSlices(u8, before, restored);
+        try std.testing.expect(try history.redo(s));
+        const replayed = try save(s);
+        defer a.free(replayed);
+        try std.testing.expectEqualSlices(u8, after, replayed);
+    }
+}
+
+test "H5 drawing deletion refuses arc and unresolved connector backlink" {
+    const line_bytes = try ordinaryLineInput();
+    defer a.free(line_bytes);
+    const arc = ellipsePayload(2);
+    const arc_bytes = try deriveDrawing(line_bytes, "$ell", 80, &arc);
+    defer a.free(arc_bytes);
+    const s = try edit.Session.open(a, arc_bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, s.hwp5DrawingDeletionTarget(a, 0, 16));
+
+    const plain = try edit.Session.open(a, line_bytes);
+    defer plain.close();
+    plain.enableHistoryDelta();
+    const target = try plain.hwp5DrawingDeletionTarget(a, 0, 13);
+    var connector: [40]u8 = @splat(0);
+    std.mem.writeInt(u32, connector[20..24], target.owner.instance, .little);
+    const connector_bytes = try deriveDrawing(line_bytes, "$col", 78, &connector);
+    defer a.free(connector_bytes);
+    const linked = try edit.Session.open(a, connector_bytes);
+    defer linked.close();
+    linked.enableHistoryDelta();
+    try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, linked.hwp5DrawingDeletionTarget(a, 0, 16));
+    try std.testing.expectError(error.UnsupportedDrawingDeletionConnectorDependency, linked.hwp5DrawingDeletionTarget(a, 0, 13));
+}
+
+test "H5 drawing deletion ellipse query publishes affine-local axes only for the full direct source" {
+    const raw = try ordinaryLineInput();
+    defer a.free(raw);
+    const full = ellipsePayload(0);
+    const bytes = try deriveDrawing(raw, "$ell", 80, &full);
+    defer a.free(bytes);
+    const session = try edit.Session.open(a, bytes);
+    defer session.close();
+    const rows = try session.drawingEllipsePoints(a, 0);
+    defer a.free(rows);
+    try std.testing.expectEqual(@as(usize, 1), rows.len);
+    try std.testing.expectEqual(@as(usize, 15), rows[0].owner_node);
+    try std.testing.expectEqual(@as(usize, 16), rows[0].component_node);
+    try std.testing.expectEqual(@as(usize, 17), rows[0].ellipse_node);
+    try std.testing.expectEqualDeep([3][2]i32{ .{ 3000, 2000 }, .{ 5000, 2000 }, .{ 3000, 3000 } }, rows[0].raw_points);
+    // Existing component wire has identity translation/rotation and X/Y
+    // scales 37/6 and 43/47 respectively, with no page offset in this query.
+    const exact = [3][2]f64{ .{ 18500, 2000.0 * 43 / 47 }, .{ 5000.0 * 37 / 6, 2000.0 * 43 / 47 }, .{ 18500, 3000.0 * 43 / 47 } };
+    for (rows[0].points, exact) |got, want| {
+        for (got, want) |g, w| try std.testing.expectApproxEqAbs(w, g, 0.000001);
+    }
+
+    var degenerate = full;
+    @memcpy(degenerate[20..28], full[4..12]);
+    for ([_][60]u8{ ellipsePayload(2), degenerate }) |unsupported| {
+        const unsupported_bytes = try deriveDrawing(raw, "$ell", 80, &unsupported);
+        defer a.free(unsupported_bytes);
+        const other = try edit.Session.open(a, unsupported_bytes);
+        defer other.close();
+        const excluded = try other.drawingEllipsePoints(a, 0);
+        defer a.free(excluded);
+        try std.testing.expectEqual(@as(usize, 0), excluded.len);
+    }
+}

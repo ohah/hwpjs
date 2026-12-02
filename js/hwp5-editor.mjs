@@ -79,6 +79,7 @@ import {
   polygonLayoutArg,
 } from './hwp5-drawing-polygon-points.mjs';
 import { decodeHwp5DrawingCurvePoints, curveLayoutArg } from './hwp5-drawing-curve-points.mjs';
+import { decodeHwp5DrawingEllipsePoints } from './hwp5-drawing-ellipse-points.mjs';
 import { decodeHwp5DrawingLineEndpoints } from './hwp5-drawing-line-endpoints.mjs';
 import {
   decodeHwp5DrawingStyleSources,
@@ -1049,6 +1050,15 @@ export async function createExperimentalHwp5Editor(
         throw new Error('Hwp5DrawingPolygonPointsAbiUnavailable');
       return decodeHwp5DrawingPolygonPoints(
         output(() => wasm.hwp5_edit_drawing_polygon_points(index, layoutId)).bytes,
+      );
+    },
+    drawingEllipsePoints(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_drawing_ellipse_points !== 'function')
+        throw new Error('Hwp5DrawingEllipsePointsAbiUnavailable');
+      return decodeHwp5DrawingEllipsePoints(
+        output(() => wasm.hwp5_edit_drawing_ellipse_points(index)).bytes,
       );
     },
     drawingLineEndpoints(section) {
