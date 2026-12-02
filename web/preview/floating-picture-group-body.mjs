@@ -4,6 +4,10 @@ import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs'
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
+import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
+import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
+import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
 import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
 import { projectFloatingGroupCaption } from './floating-group-caption-projection.mjs';
 import { groupRootCollisionFootprint } from './group-root-collision-footprint.mjs';
@@ -50,6 +54,8 @@ export function layoutFloatingPictureGroupBody(
   const captionKeys = groupCaptionParagraphKeys(roots, content.paragraphs);
   if (!captionKeys) return fail('IncompleteFloatingGroupCaptionOwnership');
   const childIds = new Set(),
+    rectangleIds = new Set(),
+    rectanglesByRoot = new Map(),
     rootIds = new Set(),
     anchors = [];
   for (const root of roots) {
@@ -75,9 +81,27 @@ export function layoutFloatingPictureGroupBody(
     } catch (error) {
       return fail(error.message);
     }
-    if (!children.length || children.some((c) => c.kind !== 'picture'))
+    if (!children.length || children.some((c) => !['picture', 'rectangle'].includes(c.kind)))
       return fail('UnsupportedFloatingPictureGroupChildren');
+    const rectangles = [];
     for (const child of children) {
+      if (child.kind === 'rectangle') {
+        const id = key(root.section, child.node);
+        const matches = (content.rectangles ?? []).filter(
+          (r) =>
+            r.section === root.section &&
+            r.drawingNode === child.node &&
+            r.source?.group_context?.root_anchor === root.containerNode &&
+            r.source.group_context.parent_container === root.containerNode &&
+            r.hostParagraph === root.hostParagraph &&
+            r.anchorUnit === root.anchorUnit,
+        );
+        if (matches.length !== 1 || rectangleIds.has(id))
+          return fail('AmbiguousFloatingGroupRectangle');
+        rectangleIds.add(id);
+        rectangles.push(matches[0]);
+        continue;
+      }
       const pictures = (content.pictures ?? []).filter(
         (p) =>
           p.section === root.section &&
@@ -89,6 +113,7 @@ export function layoutFloatingPictureGroupBody(
         return fail('AmbiguousFloatingPictureGroupChildren');
       childIds.add(childId);
     }
+    rectanglesByRoot.set(id, rectangles);
     anchors.push({
       section: root.section,
       paragraph: root.hostParagraph,
@@ -112,6 +137,9 @@ export function layoutFloatingPictureGroupBody(
     paragraphs,
     paragraphFlows: (content.paragraphFlows ?? []).filter((p) =>
       paragraphIds.has(key(p.section, p.paragraph)),
+    ),
+    rectangles: (content.rectangles ?? []).filter(
+      (r) => !rectangleIds.has(key(r.section, r.drawingNode)),
     ),
     pictures: (content.pictures ?? []).filter((p) => !childIds.has(key(p.section, p.pictureNode))),
     floatingDrawingAnchors: [...(content.floatingDrawingAnchors ?? []), ...anchors],
@@ -190,6 +218,30 @@ export function layoutFloatingPictureGroupBody(
           node: picture.pictureNode,
           pageOrdinal: child.pageOrdinal,
           rectangle,
+        });
+      }
+      for (const source of rectanglesByRoot.get(key(root.section, root.containerNode))) {
+        const child = projectGroupedRectangle(source, root.source, paragraphs, rows);
+        if (child.state !== 'placed') return child;
+        if (!drawingHasNoShadow(source.source.paint))
+          return fail('UnsupportedFloatingGroupRectangleShadow');
+        const { x, y, width, height } = child.rectangle;
+        let inset = 0;
+        if (source.source.stroke?.style !== 0) {
+          if (!drawingOutlinePoints(source.source, child.origin))
+            return fail('UnsupportedFloatingGroupRectangleOutline');
+          inset = hwpUnitPixels(source.source.stroke.width) / 2;
+        }
+        members.push({
+          section: root.section,
+          node: source.drawingNode,
+          pageOrdinal: child.pageOrdinal,
+          rectangle: {
+            x: x - inset,
+            y: y - inset,
+            width: width + 2 * inset,
+            height: height + 2 * inset,
+          },
         });
       }
       const captions = root.source.has_caption

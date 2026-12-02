@@ -34,8 +34,13 @@ export function previewRectangleLayers(content, layout) {
     }
     const root = roots[0]?.source;
     const flow = grouped ? root.flow : source.flow;
+    const selected = drawingPageReference(drawing, content.paragraphs, layout.rows);
+    if (selected.state !== 'selected') {
+      reject(selected.error);
+      continue;
+    }
     const layer = grouped
-      ? groupedPaintLayer(root)
+      ? groupedPaintLayer(root, selected.host.reservedGroupRoot === roots[0].containerNode)
       : flow.text_wrap === 2
         ? 'behind'
         : flow.text_wrap === 3 || (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap))
@@ -55,11 +60,6 @@ export function previewRectangleLayers(content, layout) {
     const zOrder = signedInt32(flow.z_order);
     if (zOrder === null) {
       reject('MissingRectanglePaintOrder');
-      continue;
-    }
-    const selected = drawingPageReference(drawing, content.paragraphs, layout.rows);
-    if (selected.state !== 'selected') {
-      reject(selected.error);
       continue;
     }
     const placement = grouped
