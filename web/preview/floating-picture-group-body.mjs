@@ -4,6 +4,8 @@ import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs'
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
+import { projectGroupedCurve } from './grouped-curve-page-projection.mjs';
+import { curvePaintPlan } from './curve-paint.mjs';
 import { projectGroupedEllipse } from './grouped-ellipse-page-projection.mjs';
 import { ellipsePaintGeometry, ellipsePaintPlan } from './ellipse-paint.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
@@ -62,6 +64,8 @@ export function layoutFloatingPictureGroupBody(
   const childIds = new Set(),
     rectangleIds = new Set(),
     ellipseIds = new Set(),
+    curveIds = new Set(),
+    curvesByRoot = new Map(),
     ellipsesByRoot = new Map(),
     rectanglesByRoot = new Map(),
     descendantsByRoot = new Map(),
@@ -92,7 +96,8 @@ export function layoutFloatingPictureGroupBody(
     }
     descendantsByRoot.set(id, children);
     const rectangles = [],
-      ellipses = [];
+      ellipses = [],
+      curves = [];
     let leaves = 0;
     for (const child of children) {
       if (child.kind === 'container') {
@@ -100,7 +105,7 @@ export function layoutFloatingPictureGroupBody(
         continue;
       }
       if (child.kind === 'caption') continue;
-      if (!['rectangle', 'picture', 'ellipse'].includes(child.kind))
+      if (!['rectangle', 'picture', 'ellipse', 'curve'].includes(child.kind))
         return fail('UnsupportedFloatingPictureGroupChildren');
       leaves++;
       if (child.kind === 'rectangle') {
@@ -156,6 +161,23 @@ export function layoutFloatingPictureGroupBody(
         ellipses.push(matches[0]);
         continue;
       }
+      if (child.kind === 'curve') {
+        const id = key(root.section, child.node);
+        const matches = (content.groupCurves ?? []).filter(
+          (item) => item.section === root.section && item.curveNode === child.node,
+        );
+        const curve = matches[0];
+        if (
+          matches.length !== 1 ||
+          curveIds.has(id) ||
+          curve.parentContainer !== child.parent ||
+          curve.source.text != null
+        )
+          return fail('UnsupportedFloatingGroupCurve');
+        curveIds.add(id);
+        curves.push(curve);
+        continue;
+      }
       const pictures = (content.pictures ?? []).filter(
         (p) =>
           p.section === root.section &&
@@ -170,6 +192,7 @@ export function layoutFloatingPictureGroupBody(
     if (!leaves) return fail('UnsupportedFloatingPictureGroupChildren');
     rectanglesByRoot.set(id, rectangles);
     ellipsesByRoot.set(id, ellipses);
+    curvesByRoot.set(id, curves);
     anchors.push({
       section: root.section,
       paragraph: root.hostParagraph,
@@ -181,6 +204,8 @@ export function layoutFloatingPictureGroupBody(
     nestedIds.size + rootIds.size !== containers.length ||
     textDrawings.size !== (content.drawings ?? []).length ||
     ellipseIds.size !== (content.ellipses ?? []).length ||
+    curveIds.size !== (content.groupCurves ?? []).length ||
+    content.groupCurveOwnerErrors?.length ||
     (content.pictures ?? []).some(
       (p) => p.owner?.anchorNode !== p.pictureNode && !childIds.has(key(p.section, p.pictureNode)),
     )
@@ -197,6 +222,7 @@ export function layoutFloatingPictureGroupBody(
     containers: [],
     drawings: [],
     ellipses: [],
+    groupCurves: [],
     paragraphs,
     paragraphFlows: (content.paragraphFlows ?? []).filter((p) =>
       paragraphIds.has(key(p.section, p.paragraph)),
@@ -246,7 +272,8 @@ export function layoutFloatingPictureGroupBody(
       captionRows = [],
       textRows = [],
       placedDrawings = [],
-      placedEllipses = [];
+      placedEllipses = [],
+      placedCurves = [];
     for (const root of roots) {
       const drawing = drawings.find(
         (d) => d.section === root.section && d.drawingNode === root.containerNode,
@@ -371,6 +398,27 @@ export function layoutFloatingPictureGroupBody(
         });
         placedEllipses.push({ ...child, rootNode: root.containerNode, paintPlan });
       }
+      for (const source of curvesByRoot.get(key(root.section, root.containerNode))) {
+        const child = projectGroupedCurve(source, containers, paragraphs, rows);
+        if (child.state !== 'placed') return child;
+        const paintPlan = curvePaintPlan(content, source);
+        if (paintPlan.state !== 'planned') return fail(paintPlan.error);
+        const { x, y, width, height } = child.bounds;
+        // Include the renderer's maximum miter join, even for acute corners.
+        const inset = paintPlan.strokeEnabled === false ? 0 : paintPlan.lineWidth * 5;
+        members.push({
+          section: root.section,
+          node: child.curveNode,
+          pageOrdinal: child.pageOrdinal,
+          rectangle: {
+            x: x - inset,
+            y: y - inset,
+            width: width + 2 * inset,
+            height: height + 2 * inset,
+          },
+        });
+        placedCurves.push({ ...child, paintPlan });
+      }
       const captions = root.source.has_caption
         ? [
             {
@@ -437,6 +485,7 @@ export function layoutFloatingPictureGroupBody(
       textRows,
       placedDrawings,
       placedEllipses,
+      placedCurves,
     };
   };
   const body = layoutDrawingWrapBody(
@@ -459,6 +508,7 @@ export function layoutFloatingPictureGroupBody(
     rows,
     placedContainers: placed.placedContainers,
     placedEllipses: [...(body.placedEllipses ?? []), ...placed.placedEllipses],
+    placedCurves: [...(body.placedCurves ?? []), ...placed.placedCurves],
     placedDrawings: [...(body.placedDrawings ?? []), ...placed.placedDrawings],
     pageLayoutMode: 'floating-picture-groups',
   };
