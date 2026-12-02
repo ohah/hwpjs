@@ -52,12 +52,17 @@ export function projectHwp5PolygonRoots(content, roots) {
         return fail('MissingHwp5GroupedPolygonSource');
       const path = hwp5PolygonPathSource(rows[0]);
       if (path.state !== 'planned') return path;
+      const matrix = locals[0].matrix;
       if (
         root.source.rotation_angle !== 0 ||
         root.source.component_attributes !== 0 ||
-        !Array.isArray(locals[0].matrix) ||
-        locals[0].matrix.length !== 6 ||
-        !Array.from(locals[0].matrix).every((value, i) => value === [1, 0, 0, 0, 1, 0][i])
+        !Array.isArray(matrix) ||
+        matrix.length !== 6 ||
+        !Array.from(matrix).every(Number.isFinite) ||
+        matrix[0] <= 0 ||
+        matrix[4] <= 0 ||
+        matrix[1] !== 0 ||
+        matrix[3] !== 0
       )
         return fail('UnsupportedHwp5GroupedPolygonTransform');
       const source = hwp5DrawingGeometry(root.source),
@@ -67,7 +72,7 @@ export function projectHwp5PolygonRoots(content, roots) {
         source.affect_line_spacing ||
         source.geometry.treat_as_character ||
         ![2, 3].includes(source.text_wrap) ||
-        rows[0].points.some(([x, y]) => x < 0 || y < 0 || x > width || y > height)
+        rows[0].points.some(([x, y]) => x < -1 || y < -1 || x > width + 1 || y > height + 1)
       )
         return fail('UnsupportedHwp5GroupedPolygonFlow');
       const paint = hwp5DrawingPaintPlan(styles[0]);
@@ -80,7 +85,7 @@ export function projectHwp5PolygonRoots(content, roots) {
         text: null,
         caption: null,
         rendering: {
-          matrix: [...locals[0].matrix],
+          matrix: [...matrix],
           angle: 0,
           flip: [false, false],
           reverse: null,

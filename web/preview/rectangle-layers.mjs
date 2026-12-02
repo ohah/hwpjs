@@ -42,7 +42,10 @@ export function previewRectangleLayers(content, layout) {
           ? 'front'
           : null;
     if (
-      (!grouped && source.hwpxPolygon !== true && !drawingAxisGeometry(source)) ||
+      (!grouped &&
+        source.hwpxPolygon !== true &&
+        source.hwp5Polygon !== true &&
+        !drawingAxisGeometry(source)) ||
       !drawingHasNoShadow(source.paint) ||
       layer === null
     ) {

@@ -50,7 +50,7 @@ export function requestBehindTextObjectSelection(
   note(
     armed
       ? content?.format === 'hwp5'
-        ? '글 뒤 다각형의 테두리를 클릭한 뒤 Delete를 누르세요. Escape로 취소할 수 있습니다.'
+        ? '글 뒤 다각형의 테두리를 클릭한 뒤 P나 Delete를 누르세요. Escape로 취소할 수 있습니다.'
         : '글 뒤 개체의 테두리를 클릭한 뒤 P를 눌러 개체 속성을 여세요. Escape로 취소할 수 있습니다.'
       : '지금은 글 뒤 개체를 선택할 수 없습니다. 문서 상태를 확인한 뒤 다시 실행하세요.',
   );

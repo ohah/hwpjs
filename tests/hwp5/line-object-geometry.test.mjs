@@ -162,3 +162,68 @@ test('HWP5 full ellipse resizes without rewriting its source points and arcs ref
     reader.close();
   }
 });
+
+test('HWP5 polygon resize preserves the raw point list, owner and sibling', async () => {
+  const base = await createExperimentalHwp5Editor(module, source);
+  const original = inspect(source);
+  const rows = records(original.sections[0].bytes);
+  const [first, second] = lineAt(base, 13).raw_points;
+  base.close();
+  const leaf = Buffer.alloc(32);
+  leaf.writeInt32LE(3);
+  for (const [i, value] of [...first, second[0], first[1], ...second].entries())
+    leaf.writeInt32LE(value, 4 + 4 * i);
+  const component = Buffer.from(rows[13].payload);
+  assert.equal(rows[13].tag, 76);
+  assert.equal(rows[14].tag, 78);
+  for (const at of [0, 4]) component.write('lop$', at, 4, 'ascii');
+  const section = Buffer.concat(
+    rows.map((row, index) => {
+      if (index === 13) return encodeRecord(76, row.level, component);
+      if (index === 14) return encodeRecord(82, row.level, leaf);
+      return row.raw;
+    }),
+  );
+  const cfb = await createCfbReader(module);
+  cfb.parse(source, { strict: true });
+  const doc = cfb.document();
+  const stream = doc.nodes.find((node) => node.kind === 2 && node.name === 'Section0');
+  stream.content = original.compressed ? deflateRawSync(section) : section;
+  const input = Buffer.from(cfb.write(doc));
+  cfb.close();
+  const editor = await createExperimentalHwp5Editor(module, input);
+  try {
+    editor.enableHistoryV2();
+    const selector = { kind: 'drawing', section: 0, node: 13 };
+    const before = editor.objectGeometry(selector);
+    const [polygon] = editor.drawingPolygonPoints(0, 'observed_i32_points');
+    const peer = lineAt(editor, 16);
+    const patch = {
+      width: 3200,
+      height: 1600,
+      horizontalOffset: before.frame.horizontalOffset + 750,
+    };
+    assert.deepEqual(before.editable, { size: true, position: true, inlinePlacement: false });
+    assert.equal(
+      editor.setObjectGeometry(objectGeometryMessage(before, patch).request).application,
+      'applied',
+    );
+    const saved = Buffer.from(editor.save({ allowStaleLayout: true }).bytes);
+    editor.undo();
+    assert.deepEqual(Buffer.from(editor.save().bytes), input);
+    editor.redo();
+    assert.deepEqual(Buffer.from(editor.save({ allowStaleLayout: true }).bytes), saved);
+    const [updated] = editor.drawingPolygonPoints(0, 'observed_i32_points');
+    assert.deepEqual(updated.raw_points, polygon.raw_points);
+    assert.deepEqual(lineAt(editor, 16), peer);
+    assert.deepEqual(editor.objectGeometry(selector).frame, { ...before.frame, ...patch });
+    const reopened = await createExperimentalHwp5Editor(module, saved);
+    try {
+      assert.deepEqual(reopened.drawingPolygonPoints(0, 'observed_i32_points'), [updated]);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    editor.close();
+  }
+});

@@ -450,12 +450,13 @@ export function createDrawingPropertiesObservationQuery(content) {
   const drawings = createDrawingObservationQuery(content);
   if (content?.format === 'hwp5') {
     const strokes = createDirectStrokeDrawingQuery(content);
+    const polygons = directPolygons(content);
     return {
       get(section, node) {
         const observed = drawings.get(section, node);
         if (!observed && content.limited !== true && !content.window) {
           const stroke = strokes.get(section, node);
-          return stroke ? strokeProperties(stroke) : null;
+          return stroke ? strokeProperties(stroke) : polygons(section, node);
         }
         const source = observed?.row.source;
         if (
