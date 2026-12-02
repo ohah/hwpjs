@@ -992,7 +992,7 @@ pub const Session = opaque {
         const state = self.stateConst();
         const version = state.source.header.version();
         const profile = @import("created_cell_insets_profile.zig");
-        if (version.raw != profile.supported_version) return false;
+        if (!profile.supportsVersion(version)) return false;
         inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
             if (state.source.header.has(flag)) return false;
         }

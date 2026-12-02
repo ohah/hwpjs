@@ -16,13 +16,16 @@ fn h5Stage(session: *h5.Session, history: *H5History) !u64 {
     return h5StageWithGrid(session, history, false);
 }
 fn h5StageWithGrid(session: *h5.Session, history: *H5History, grid: bool) !u64 {
+    return h5StageAt(session, history, grid, 16);
+}
+fn h5StageAt(session: *h5.Session, history: *H5History, grid: bool, unit: u32) !u64 {
     var ids = try session.planTableIdsWithAllocator(a, 4);
     defer ids.deinit(a);
     var table = try model.create(a, ids.identity, ids.instance_id, try @import("model/table_creation_plan.zig").create(2, 2, 200, 20, 4), ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
     defer table.deinit(a);
     table.default_grid = grid;
     _ = try table.replaceText(a, 0, 1, "셀😀", 100);
-    try std.testing.expect(try history.apply(session, .{ .stage_table = .{ .section = 0, .paragraph = 0, .unit = 16, .table = &table, .options = @import("new_document/hwp5_profile_test_options.zig").creationOptions() } }));
+    try std.testing.expect(try history.apply(session, .{ .stage_table = .{ .section = 0, .paragraph = 0, .unit = unit, .table = &table, .options = @import("new_document/hwp5_profile_test_options.zig").creationOptions() } }));
     return table.identity;
 }
 fn h5Saved(session: *h5.Session) ![]u8 {
@@ -675,11 +678,57 @@ test "created cell persistence H5 insets only selected list bytes preserve peers
     try expectH5InsetsArchive(before, stored, false);
 }
 
+test "created cell persistence H5 insets on a table inserted into the public 5.1.0.1 fixture" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/charstyle.hwp", a, .limited(4_000_000));
+    defer a.free(input);
+    var source = try @import("hwp5/text_source.zig").Source.open(a, input);
+    defer source.deinit();
+    try std.testing.expectEqual(@as(u32, 0x05010001), source.header.version().raw);
+
+    const session = try h5.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    var history = try H5History.initV2(a, session, .{});
+    defer history.deinit();
+    const text = try session.copyText(a, 0, 0);
+    defer a.free(text);
+    try std.testing.expectEqual(@as(u16, 13), std.mem.readInt(u16, text[text.len - 2 ..][0..2], .little));
+    const identity = try h5StageAt(session, &history, true, @intCast(text.len / 2 - 1));
+    const before = try h5Saved(session);
+    defer a.free(before);
+    const address: @import("model/created_cell_properties_values.zig").Address = .{ .section = 0, .identity = identity, .row = 0, .column = 1 };
+    const baseline = try session.hwp5CreatedCellInsets(address);
+    try std.testing.expect(!baseline.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 0, 0, 0, 0 }, baseline.effective);
+    const request: Request = .{
+        .address = address,
+        .expected_ticket = baseline.ticket,
+        .expected = baseline.frame,
+        .insets = .{ .expected = baseline.source, .patch = .{ .custom = .{ 5, 6, 3, 4 } } },
+    };
+    try std.testing.expect(try history.apply(session, .{ .edit_created_cell_properties = request }));
+    const after = try h5Saved(session);
+    defer a.free(after);
+    try expectH5InsetsArchive(before, after, true);
+    try std.testing.expectError(error.StaleMutationEpoch, history.apply(session, .{ .edit_created_cell_properties = request }));
+    try std.testing.expect(try history.undo(session));
+    const undone = try h5Saved(session);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, before, undone);
+    try std.testing.expect(try history.redo(session));
+    const redone = try h5Saved(session);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, after, redone);
+}
+
 test "created cell persistence H5 insets profile rejects unproved layout and version" {
     const profile = @import("hwp5/edit/created_cell_insets_profile.zig");
     var options = @import("new_document/hwp5_profile_test_options.zig").creationOptions();
     try std.testing.expect(profile.supports(.{ .raw = 0x05000300 }, options));
     try std.testing.expect(!profile.supports(.{ .raw = 0x05000302 }, options));
+    try std.testing.expect(profile.supports(.{ .raw = 0x05010001 }, options));
+    try std.testing.expect(!profile.supports(.{ .raw = 0x05010000 }, options));
+    try std.testing.expect(!profile.supports(.{ .raw = 0x05010002 }, options));
     options.table.margins[0] = 1;
     try std.testing.expect(!profile.supports(.{ .raw = 0x05000300 }, options));
     options.table.margins[0] = 0;

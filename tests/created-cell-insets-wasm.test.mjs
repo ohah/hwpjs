@@ -49,8 +49,16 @@ test('HWPX generated cell insets are sparse, bound to one history state and save
   }
 });
 
-for (const format of ['hwp5', 'hwpx']) {
-  test(`generated ${format} cell inset writes travel through the live Core Reader`, async () => {
+for (const { format, fixture, name } of [
+  { format: 'hwp5', name: 'HWP5 new document' },
+  {
+    format: 'hwp5',
+    fixture: new URL('../apps/docs/docs/public/editor/fixtures/charstyle.hwp', import.meta.url),
+    name: 'HWP5 5.1.0.1 charstyle',
+  },
+  { format: 'hwpx', name: 'HWPX new document' },
+]) {
+  test(`${name}: generated cell inset writes travel through the live Core Reader`, async () => {
     const { createEditor } = await import('../packages/core/src/editor/create-editor.ts');
     const { INSERT_TABLE_COMMAND } = await import('../packages/core/src/commands/commands.ts');
     const { createReaderRuntimeFactory } = await import('../packages/core/src/runtime.ts');
@@ -61,7 +69,20 @@ for (const format of ['hwp5', 'hwpx']) {
     );
     const editor = createEditor({ runtimeFactory: createReaderRuntimeFactory({ wasmModule }) });
     try {
-      await editor.createDocument({ format });
+      if (fixture) {
+        const { createParagraphSelection } =
+          await import('../packages/core/src/state/paragraph-selection.ts');
+        const bytes = await readFile(fixture);
+        await editor.load(bytes, { format, editable: true });
+        await editor.setSelection(
+          createParagraphSelection(editor.getEditorState(), {
+            section: 0,
+            paragraph: 0,
+            startUnit: 0,
+            endUnit: 0,
+          }),
+        );
+      } else await editor.createDocument({ format });
       const save = async () =>
         (await editor.save(format === 'hwp5' ? { allowStaleLayout: true } : undefined)).bytes;
       const initial = editor.getEditorState();
