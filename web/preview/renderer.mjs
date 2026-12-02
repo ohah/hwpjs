@@ -1,3 +1,8 @@
+import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
+import {
+  paintedEllipseSelectionFrame,
+  paintedLineSelectionFrame,
+} from './drawing-stroke-selection.mjs';
 import { paintChartResize } from './chart-resize-geometry.mjs';
 import { isInlineTableHostUnit } from './inline-table-host-run.mjs';
 import { capturePictureSelection } from './picture-selection-capture.mjs';
@@ -567,7 +572,17 @@ export function createRenderer(
   };
   const paint = (output = null) => {
     const paintedDrawingFrames = [],
-      filledRectangles = [];
+      filledRectangles = [],
+      strokeFrames = [];
+    let strokeOwners;
+    const strokeOwner = (section, node) =>
+      (strokeOwners ??= createDrawingSelectionObservationQuery(content)).get(section, node)?.row;
+    const recordStrokeFrame = (frame) => {
+      if (frame) {
+        paintedDrawingFrames.push(frame);
+        strokeFrames.push(frame);
+      }
+    };
     const paintDrawingOutline = (ctx, source, origin, scrollTop) => {
       const painted = paintSourceDrawingOutline(ctx, source, origin, scrollTop);
       if (painted) paintedDrawingFrames.push({ source, rectangle: origin });
@@ -1455,7 +1470,8 @@ export function createRenderer(
     for (const item of (layout.placedEllipses ?? [])
       .filter((p) => p.layer === 'front')
       .toSorted((a, b) => a.zOrder - b.zOrder))
-      paintEllipse(ctx, item, viewport.scrollTop);
+      if (paintEllipse(ctx, item, viewport.scrollTop) && content.format === 'hwpx')
+        recordStrokeFrame(paintedEllipseSelectionFrame(item, strokeOwner(item.section, item.node)));
     for (const command of groupCommands) {
       if (command.kind === 'rectangle') paintRectangles([command.item]);
       else if (command.kind === 'picture') paintPictures([command.item]);
@@ -1474,7 +1490,11 @@ export function createRenderer(
             paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
       }
     }
-    for (const item of lineLayers.front) paintLine(ctx, item.line, item.origin, viewport.scrollTop);
+    for (const item of lineLayers.front)
+      if (paintLine(ctx, item.line, item.origin, viewport.scrollTop) && content.format === 'hwpx')
+        recordStrokeFrame(
+          paintedLineSelectionFrame(item, strokeOwner(item.line.section, item.line.lineNode)),
+        );
     for (const item of drawingOutlineLayers.front)
       if (!groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
@@ -1624,11 +1644,13 @@ export function createRenderer(
         behind: drawingOutlineLayers.behind.slice(),
       },
       filledRectangles: filledRectangles.slice(),
+      strokeFrames: strokeFrames.slice(),
       paintOrder: picturePaintOrder.slice(),
       borderTolerance: 5 / viewScale,
     };
     paintedFrame = {
       filledRectangles: intentSources.filledRectangles,
+      strokeFrames: intentSources.strokeFrames,
       objectIntentAtLogicalPoint: (x, y) =>
         objectActivationTarget(
           {
@@ -2874,6 +2896,7 @@ export function createRenderer(
           }),
           outlines: drawingOutlineLayers,
           filledRectangles: paintedFrame?.filledRectangles,
+          strokeFrames: paintedFrame?.strokeFrames,
           borderTolerance: 5 / viewScale,
         },
         x,

@@ -131,3 +131,102 @@ test "HWPX standalone drawing deletion refuses grouped, captioned, locked, dupli
         try expectSave(&session, modified);
     }
 }
+
+fn replaceDrawing(input: []const u8, index: usize, replacement: []const u8) ![]u8 {
+    var doc = try package.inspectDocument(a, input, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const node = tree.elements[index];
+    const xml = try @import("hwpx/xml_source_writer.zig").write(a, tree.source, &.{.{
+        .start = node.start_tag.start,
+        .end = node.end,
+        .text = "",
+        .serialized_xml = replacement,
+    }}, 8 * 1024 * 1024);
+    defer a.free(xml);
+    const index_in_zip = try publication.sectionEntry(&doc, &tree, error.AmbiguousDrawingDeleteOwner);
+    return @import("zip/replace_writer.zig").write(a, input, &.{.{ .entry_index = index_in_zip, .bytes = xml }}, .{});
+}
+
+const ellipse_prefix = "<hp:ellipse id='9000' groupLevel='0' lock='0' intervalDirty='0' arcType='NORMAL' ";
+const ellipse_points = "><hc:center x='60' y='50'/><hc:ax1 x='60' y='0'/><hc:ax2 x='120' y='50'/><hp:sz width='120' height='100' protect='0'/></hp:ellipse>";
+
+test "HWPX standalone drawing deletion manages both public lines and an unlinked full ellipse" {
+    const lines = try load("shapeline.hwpx");
+    defer a.free(lines);
+    const rect = try load("shaperect.hwpx");
+    defer a.free(rect);
+    const ellipse = try replaceDrawing(rect, 31, ellipse_prefix ++ "hasArcPr='0'" ++ ellipse_points);
+    defer a.free(ellipse);
+
+    for ([_]struct { bytes: []const u8, node: u32, tag: []const u8, peers: usize }{
+        .{ .bytes = lines, .node = 31, .tag = "line", .peers = 1 },
+        .{ .bytes = lines, .node = 48, .tag = "line", .peers = 1 },
+        .{ .bytes = ellipse, .node = 31, .tag = "ellipse", .peers = 0 },
+    }) |fixture| {
+        var session = try editor.open(a, fixture.bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        const binding = try history.captureDrawingDelete(&session, a, 0, fixture.node);
+        try std.testing.expect(try history.apply(&session, command(&binding)));
+        const removed = try session.save();
+        defer a.free(removed);
+        var count: usize = 0;
+        for (session.sections[0].tree.elements) |element| {
+            if (element.is(uri, fixture.tag)) count += 1;
+        }
+        try std.testing.expectEqual(fixture.peers, count);
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, fixture.bytes);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, removed);
+        var reopened = try editor.open(a, removed, .{});
+        defer reopened.deinit();
+        try expectSave(&reopened, removed);
+    }
+
+    const arc = try replaceDrawing(rect, 31, ellipse_prefix ++ "hasArcPr='1'" ++ ellipse_points);
+    defer a.free(arc);
+    var arc_session = try editor.open(a, arc, .{});
+    defer arc_session.deinit();
+    arc_session.history_delta_managed = true;
+    var arc_history = try histories.History.initV2(&arc_session, .{});
+    defer arc_history.deinit();
+    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, arc_history.captureDrawingDelete(&arc_session, a, 0, 31));
+    try expectSave(&arc_session, arc);
+}
+
+test "HWPX standalone drawing deletion guards connector endpoints and handles extreme ellipse points" {
+    const rect = try load("shaperect.hwpx");
+    defer a.free(rect);
+    const lines = try load("shapeline.hwpx");
+    defer a.free(lines);
+    const extreme = "hasArcPr='0'><hc:center x='-2147483648' y='-2147483648'/><hc:ax1 x='4294967295' y='-2147483648'/><hc:ax2 x='-2147483648' y='4294967295'/></hp:ellipse>";
+    const extreme_doc = try replaceDrawing(rect, 31, ellipse_prefix ++ extreme);
+    defer a.free(extreme_doc);
+    const ellipse_link = try replaceDrawing(rect, 31, ellipse_prefix ++ "hasArcPr='0'" ++ ellipse_points ++ "<hp:connectLine><hp:startPt subjectIDRef='+0009000'/></hp:connectLine>");
+    defer a.free(ellipse_link);
+    const line_link = try replaceDrawing(lines, 48, "<hp:connectLine><hp:endPt subjectIDRef='01017951814'/></hp:connectLine>");
+    defer a.free(line_link);
+    const unrelated = try replaceDrawing(lines, 48, "<hp:connectLine><hp:endPt subjectIDRef='999'/></hp:connectLine>");
+    defer a.free(unrelated);
+    for ([_][]const u8{ extreme_doc, ellipse_link, line_link, unrelated }, [_]bool{ false, true, true, false }) |bytes, referenced| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        if (referenced) {
+            try std.testing.expectError(error.ReferencedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 31));
+            try expectSave(&session, bytes);
+        } else {
+            const binding = try history.captureDrawingDelete(&session, a, 0, 31);
+            try std.testing.expect(try history.apply(&session, command(&binding)));
+            try std.testing.expect(try history.undo(&session));
+            try expectSave(&session, bytes);
+        }
+    }
+}

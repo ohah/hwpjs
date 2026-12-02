@@ -81,21 +81,66 @@ export function matchesHwp5DrawingDeletionProjection(
   );
 }
 
-export function matchesHwpxDrawingDeletionProjection(
-  rows: readonly {
+export interface HwpxDrawingDeletionProjection {
+  readonly rectangles?: readonly {
     section?: number;
     drawingNode?: number;
     anchorNode?: number;
     source?: { group_context?: unknown };
-  }[],
+  }[];
+  readonly lines?: readonly {
+    section?: number;
+    lineNode?: number;
+    anchorNode?: number | null;
+    state?: string;
+    groupContext?: unknown;
+  }[];
+  readonly ellipses?: readonly {
+    section?: number;
+    source?: {
+      node?: number;
+      owner?: { anchor_node?: number };
+      common?: { group_context?: unknown };
+      geometry?: { has_arc_properties?: string | null; arc_type?: string | null };
+    };
+  }[];
+}
+
+export function matchesHwpxDrawingDeletionProjection(
+  content: HwpxDrawingDeletionProjection | undefined,
   target: HwpxDrawingDeletionTarget,
 ): boolean {
-  const candidates = rows.filter(
+  const { rectangles = [], lines = [], ellipses = [] } = content ?? {};
+  if (!Array.isArray(rectangles) || !Array.isArray(lines) || !Array.isArray(ellipses)) return false;
+  const rects = rectangles.filter(
     (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
   );
-  if (candidates.length !== 1) return false;
-  const [row] = candidates;
-  return row.anchorNode === target.drawingNode && row.source?.group_context === null;
+  const segments = lines.filter(
+    (row) => row?.section === target.section && row.lineNode === target.drawingNode,
+  );
+  const ovals = ellipses.filter(
+    (row) => row?.section === target.section && row.source?.node === target.drawingNode,
+  );
+  if (rects.length + segments.length + ovals.length !== 1) return false;
+
+  const [rect] = rects;
+  if (rect) return rect.anchorNode === target.drawingNode && rect.source?.group_context === null;
+
+  const [line] = segments;
+  if (line)
+    return (
+      line.anchorNode === target.drawingNode &&
+      line.groupContext == null &&
+      (line.state === 'located' || line.state === 'reference_located')
+    );
+
+  const source = ovals[0]?.source;
+  return (
+    source?.owner?.anchor_node === target.drawingNode &&
+    source.common?.group_context === null &&
+    source.geometry?.has_arc_properties === '0' &&
+    source.geometry.arc_type === 'NORMAL'
+  );
 }
 
 export function createHwpxDrawingDeletionEditor(

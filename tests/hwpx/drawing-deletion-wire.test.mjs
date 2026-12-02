@@ -120,15 +120,65 @@ test('drawing projection accepts only a unique standalone rectangle owner', () =
     anchorNode: target.drawingNode,
     source: { group_context: null },
   };
-  assert.equal(matchesHwpxDrawingDeletionProjection([row], target), true);
-  assert.equal(matchesHwpxDrawingDeletionProjection([row, row], target), false);
-  assert.equal(matchesHwpxDrawingDeletionProjection([{ ...row, anchorNode: 1 }], target), false);
+  assert.equal(matchesHwpxDrawingDeletionProjection({ rectangles: [row] }, target), true);
+  assert.equal(matchesHwpxDrawingDeletionProjection({ rectangles: [row, row] }, target), false);
+  assert.equal(
+    matchesHwpxDrawingDeletionProjection({ rectangles: [{ ...row, anchorNode: 1 }] }, target),
+    false,
+  );
   assert.equal(
     matchesHwpxDrawingDeletionProjection(
-      [{ ...row, source: { group_context: { root_anchor: 1 } } }],
+      { rectangles: [{ ...row, source: { group_context: { root_anchor: 1 } } }] },
       target,
     ),
     false,
   );
-  assert.equal(matchesHwpxDrawingDeletionProjection([{ ...row, source: {} }], target), false);
+  assert.equal(
+    matchesHwpxDrawingDeletionProjection({ rectangles: [{ ...row, source: {} }] }, target),
+    false,
+  );
+});
+
+test('drawing projection requires one direct located line or one full standalone ellipse', () => {
+  const { section, drawingNode } = target;
+  const line = { section, lineNode: drawingNode, anchorNode: drawingNode, state: 'located' };
+  const source = {
+    node: drawingNode,
+    owner: { anchor_node: drawingNode },
+    common: { group_context: null },
+    geometry: { has_arc_properties: '0', arc_type: 'NORMAL' },
+  };
+  const ellipse = { section, source };
+  for (const content of [
+    { lines: [line] },
+    { lines: [{ ...line, state: 'reference_located' }] },
+    { ellipses: [ellipse] },
+    { lines: [{ ...line, section: section + 1 }], ellipses: [ellipse] },
+  ]) {
+    assert.equal(matchesHwpxDrawingDeletionProjection(content, target), true);
+  }
+  for (const content of [
+    { lines: [line, line] },
+    { lines: [line], ellipses: [ellipse] },
+    { lines: [{ ...line, anchorNode: drawingNode + 1 }] },
+    { lines: [{ ...line, groupContext: {} }] },
+    { lines: [{ ...line, state: 'unavailable' }] },
+    { ellipses: [{ ...ellipse, source: { ...source, owner: { anchor_node: drawingNode + 1 } } }] },
+    { ellipses: [{ ...ellipse, source: { ...source, common: {} } }] },
+    {
+      ellipses: [
+        { ...ellipse, source: { ...source, geometry: { ...source.geometry, arc_type: 'PIE' } } },
+      ],
+    },
+    {
+      ellipses: [
+        {
+          ...ellipse,
+          source: { ...source, geometry: { ...source.geometry, has_arc_properties: '1' } },
+        },
+      ],
+    },
+  ]) {
+    assert.equal(matchesHwpxDrawingDeletionProjection(content, target), false);
+  }
 });

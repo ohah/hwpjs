@@ -20,5 +20,5 @@ export function createDrawingObservationQuery(content: unknown): Readonly<{
   get(section: unknown, drawingNode: unknown): DrawingObservation | null;
 }>;
 
-/** Selection-path lookup adds only canonical standalone HWPX fill-only rectangles. */
+/** Selection-path lookup includes canonical standalone HWPX rectangles, lines and full ellipses. */
 export const createDrawingSelectionObservationQuery: typeof createDrawingObservationQuery;

@@ -6,6 +6,11 @@ import {
   paintObjectSelection,
 } from '../../web/preview/object-selection-paint.mjs';
 import { objectActivationTarget } from '../../web/preview/object-activation-target.mjs';
+import { createDrawingSelectionObservationQuery } from '../../web/preview/drawing-observation.mjs';
+import {
+  paintedEllipseSelectionFrame,
+  paintedLineSelectionFrame,
+} from '../../web/preview/drawing-stroke-selection.mjs';
 const chart = { kind: 'chart', section: 0, wrapper: 3 },
   drawing = { kind: 'drawing', section: 0, drawingNode: 4 };
 const rect = { x: 10, y: 20, width: 100, height: 50 },
@@ -334,4 +339,104 @@ test('a completed standalone HWPX fill-only rectangle witnesses its existing bor
     objectActivationTarget({ ...scene, content: { ...content, rectangles: [row, row] } }, 12, 23),
     null,
   );
+});
+
+test('only exact painted HWPX foreground strokes hit standalone line and full ellipse owners', () => {
+  const line = {
+    section: 0,
+    lineNode: 10,
+    anchorNode: 10,
+    paragraph: 0,
+    anchorUnit: 0,
+    state: 'located',
+    groupContext: null,
+    stroke: { color: 0, width: 33, style: 1 },
+    endpoints: [
+      [0, 0],
+      [7500, 7500],
+    ],
+    placement: { flow: { textWrap: 3 } },
+  };
+  const ellipse = {
+    section: 0,
+    source: {
+      node: 11,
+      sourceOnly: true,
+      owner: { paragraph: 1, anchor_node: 11, anchor_unit: 1 },
+      common: { group_context: null, flow: { text_wrap: 3 } },
+      geometry: { has_arc_properties: '0', arc_type: 'NORMAL' },
+    },
+  };
+  const content = {
+    format: 'hwpx',
+    drawings: [],
+    rectangles: [],
+    lines: [line],
+    ellipses: [ellipse],
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc\ufffc' }],
+  };
+  const lookup = createDrawingSelectionObservationQuery(content);
+  const lineFrame = paintedLineSelectionFrame(
+    { line, origin: { x: 0, y: 0 } },
+    lookup.get(0, 10).row,
+  );
+  const ellipseFrame = paintedEllipseSelectionFrame(
+    {
+      node: 11,
+      paragraph: 0,
+      anchorUnit: 1,
+      center: [200, 50],
+      u: [50, 0],
+      v: [0, 30],
+      bounds: { x: 150, y: 20, width: 100, height: 60 },
+      paintPlan: { state: 'planned', fill: { state: 'solid' }, strokeEnabled: false },
+    },
+    lookup.get(0, 11).row,
+  );
+  assert.ok(lineFrame);
+  assert.ok(ellipseFrame);
+  const scene = { content, layout: {}, strokeFrames: [lineFrame, ellipseFrame] };
+  assert.deepEqual(objectActivationTarget(scene, 50, 50), {
+    kind: 'drawing',
+    section: 0,
+    drawingNode: 10,
+  });
+  assert.equal(objectActivationTarget(scene, 50, 80), null);
+  assert.deepEqual(objectActivationTarget(scene, 249, 50), {
+    kind: 'drawing',
+    section: 0,
+    drawingNode: 11,
+  });
+  assert.equal(objectActivationTarget(scene, 200, 50), null);
+  assert.equal(objectActivationTarget(scene, 150, 20), null);
+  assert.equal(objectActivationTarget({ ...scene, strokeFrames: [] }, 50, 50), null);
+  assert.equal(
+    objectActivationTarget({ ...scene, content: { ...content, lines: [line, line] } }, 50, 50),
+    null,
+  );
+  assert.equal(
+    objectActivationTarget(
+      {
+        ...scene,
+        content: {
+          ...content,
+          ellipses: [
+            {
+              ...ellipse,
+              source: {
+                ...ellipse.source,
+                geometry: { has_arc_properties: '1', arc_type: 'NORMAL' },
+              },
+            },
+          ],
+        },
+      },
+      249,
+      50,
+    ),
+    null,
+  );
+  const lineTarget = { kind: 'drawing', section: 0, drawingNode: 10 };
+  assert.equal(objectSelectionRectangle(lineTarget, content, [], [lineFrame]), lineFrame.rectangle);
+  assert.equal(objectSelectionRectangle(lineTarget, content, [], []), null);
 });

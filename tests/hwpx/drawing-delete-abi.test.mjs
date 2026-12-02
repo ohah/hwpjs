@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { HWPX_DRAWING_DELETE_ABI } from '../../js/abi-schema.mjs';
+import { decodeLineNodes } from '../../js/hwpx-line-display-wire.mjs';
 import { createMemory } from '../../js/wasm-memory.mjs';
 
 const path = process.env.HWPJS_TEST_WASM;
@@ -41,6 +42,7 @@ async function open(source) {
     w,
     ok,
     enable: () => ok(send({}, w.hwpx_edit_history_enable_options)),
+    lineNodes: () => decodeLineNodes(output(w.hwpx_edit_line_nodes(0))),
     textOwners: () => jsonOutput(w.hwpx_edit_drawing_text_bindings(0)).map(({ owner }) => owner),
     capture(drawingNode) {
       const receipt = jsonOutput(w.hwpx_edit_drawing_delete_capture(0, drawingNode));
@@ -136,3 +138,35 @@ for (const [name, hash, node] of [
     }
   });
 }
+
+test('HWPX line deletion keeps the other line selectable after reopening', async () => {
+  const source = await fixture(
+    'shapeline',
+    'fe9116d11f11581ec26ab1b9331b4bc8f4d6f4937469e8fbc9b73249b3d417b8',
+  );
+  const editor = await open(source);
+  try {
+    assert.deepEqual(editor.lineNodes(), [31, 48]);
+    editor.enable();
+    const revision = editor.w.hwpx_edit_history_revision();
+    editor.ok(editor.remove(editor.capture(31)));
+    assert.equal(editor.w.hwpx_edit_history_revision(), revision + 1);
+    const saved = editor.save();
+    editor.ok(editor.w.hwpx_edit_undo());
+    assert.deepEqual(editor.save(), source);
+    editor.ok(editor.w.hwpx_edit_redo());
+    assert.deepEqual(editor.save(), saved);
+    const reopened = await open(saved);
+    try {
+      const nodes = reopened.lineNodes();
+      assert.equal(nodes.length, 1);
+      reopened.enable();
+      reopened.ok(reopened.release(reopened.capture(nodes[0])));
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwpx_edit_close();
+    }
+  } finally {
+    editor.w.hwpx_edit_close();
+  }
+});

@@ -1,3 +1,4 @@
+import { createDirectStrokeDrawingQuery } from './drawing-stroke-selection.mjs';
 import { createProjectionPairIndex, isProjectionDataOnly } from './projection-pair-index.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { validateHwp5DrawingAnchors } from '../../js/hwp5-drawing-anchors.mjs';
@@ -353,18 +354,22 @@ export function createDrawingSelectionObservationQuery(content) {
   const drawings = createDrawingObservationQuery(content);
   if (
     content?.format !== 'hwpx' ||
-    !Array.isArray(content.drawings) ||
-    !Array.isArray(content.rectangles)
+    content.limited === true ||
+    content.window ||
+    !Array.isArray(content.drawings)
   )
     return drawings;
   const drawingOwners = pair(content.drawings, 'section', 'drawingNode');
   const rectangleOwners = pair(content.rectangles, 'section', 'drawingNode');
   const paragraphs = pair(content.paragraphs ?? [], 'section', 'paragraph');
+  const strokes = createDirectStrokeDrawingQuery(content);
   return {
     get(section, drawingNode) {
       if (drawingOwners.find(section, drawingNode).count !== 0)
         return drawings.get(section, drawingNode);
-      const row = unique(rectangleOwners, section, drawingNode);
+      const rectangle = rectangleOwners.find(section, drawingNode);
+      if (rectangle.count === 0) return strokes.get(section, drawingNode);
+      const row = rectangle.count === 1 ? rectangle.first : null;
       const source = row?.source;
       if (
         content.limited === true ||

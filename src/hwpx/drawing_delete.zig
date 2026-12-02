@@ -1,4 +1,4 @@
-//! Remove a standalone original body rectangle or plain text box.
+//! Remove a standalone original body drawing.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const package = @import("package.zig");
@@ -22,7 +22,8 @@ pub const Binding = struct {
     package_sha256: [32]u8,
 };
 
-const Owner = struct { paragraph: usize, id: []const u8 };
+const Shape = enum { rect, line, ellipse };
+const Owner = struct { paragraph: usize, id: []const u8, shape: Shape };
 const Saved = struct { node: usize, paragraph: usize, entry: usize };
 
 fn digest(bytes: []const u8) [32]u8 {
@@ -91,8 +92,69 @@ fn validateText(a: std.mem.Allocator, tree: *const Tree, text: usize) !void {
     }
 }
 
+fn corePoints(shape: Shape) []const []const u8 {
+    return switch (shape) {
+        .rect => &.{ "pt0", "pt1", "pt2", "pt3" },
+        .line => &.{ "startPt", "endPt" },
+        .ellipse => &.{ "center", "ax1", "ax2", "start1", "end1", "start2", "end2" },
+    };
+}
+
+fn ellipseFull(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
+    const ellipse = @import("ellipse_geometry_values.zig");
+    var geometry = try ellipse.read(a, tree, node);
+    defer geometry.deinit();
+    if (!std.mem.eql(u8, geometry.arc_type orelse "NORMAL", "NORMAL") or
+        !std.mem.eql(u8, geometry.has_arc_properties orelse "0", "0") or
+        !std.mem.eql(u8, geometry.interval_dirty orelse "0", "0")) return unsupported;
+    for ([_]ellipse.PointKind{ .start1, .end1, .start2, .end2 }) |kind| {
+        if (geometry.point(kind)) |val| if (val.x != 0 or val.y != 0) return unsupported;
+    }
+    var points: [3][2]i64 = undefined;
+    for ([_]ellipse.PointKind{ .center, .ax1, .ax2 }, &points) |kind, *point| {
+        const val = geometry.point(kind) orelse return unsupported;
+        point.* = .{ val.x orelse return unsupported, val.y orelse return unsupported };
+    }
+    // Ellipse coordinates use signedOrUnsigned32. Each difference is under 2^33.
+    const dx1: i128 = @as(i128, points[1][0]) - points[0][0];
+    const dy1: i128 = @as(i128, points[1][1]) - points[0][1];
+    const dx2: i128 = @as(i128, points[2][0]) - points[0][0];
+    const dy2: i128 = @as(i128, points[2][1]) - points[0][1];
+    if (dx1 * dy2 == dy1 * dx2) return unsupported;
+}
+
+fn normalizedSubjectId(raw: []const u8) ?[]const u8 {
+    const zero = @import("xml_values.zig").nonNegative(raw) catch return null;
+    if (zero) return "0";
+    return std.mem.trimStart(u8, std.mem.trim(u8, raw, " \t\r\n"), "+0");
+}
+
+fn validateConnectorSubjects(a: std.mem.Allocator, tree: *const Tree, node: usize, id: []const u8) !void {
+    const instance = if (try tree.attributeValue(a, node, "", "instid")) |raw| try raw.toUtf8(a, 4096) else null;
+    defer if (instance) |value| a.free(value);
+    const selected = normalizedSubjectId(id);
+    const selected_instance = if (instance) |value| normalizedSubjectId(value) else null;
+    for (tree.elements, 0..) |element, endpoint| {
+        if (!namedIn(element, xml.paragraph_uri, &.{ "startPt", "endPt" })) continue;
+        const parent = element.parent orelse continue;
+        if (!tree.elements[parent].is(xml.paragraph_uri, "connectLine")) continue;
+        const raw = try tree.attributeValue(a, endpoint, "", "subjectIDRef") orelse continue;
+        const value = try raw.toUtf8(a, 4096);
+        defer a.free(value);
+        const subject = normalizedSubjectId(value) orelse continue;
+        if ((selected != null and std.mem.eql(u8, selected.?, subject)) or
+            (selected_instance != null and std.mem.eql(u8, selected_instance.?, subject)))
+            return error.ReferencedDrawingDeleteOwner;
+    }
+}
+
 fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
-    if (@import("run_anchor.zig").kind(tree, node) != .rectangle) return unsupported;
+    const shape: Shape = switch (@import("run_anchor.zig").kind(tree, node) orelse return unsupported) {
+        .rectangle => .rect,
+        .line => .line,
+        .ellipse => .ellipse,
+        else => return unsupported,
+    };
     const run = tree.elements[node].parent.?;
     const paragraph = tree.elements[run].parent.?;
     const section = tree.elements[paragraph].parent orelse return unsupported;
@@ -107,15 +169,15 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
     var next = tree.elements[node].first_child;
     while (next) |child| : (next = tree.elements[child].next_sibling) {
         if (namedIn(tree.elements[child], xml.paragraph_uri, &.{"drawText"})) {
-            if (text != null) return unsupported;
+            if (shape != .rect or text != null) return unsupported;
             text = child;
             try validateText(a, tree, child);
             continue;
         }
         const element = tree.elements[child];
-        const fill = element.is(xml.core_uri, "fillBrush");
+        const fill = shape != .line and element.is(xml.core_uri, "fillBrush");
         const rendering = element.is(xml.paragraph_uri, "renderingInfo");
-        if (!fill and !rendering and !namedIn(element, xml.core_uri, &.{ "pt0", "pt1", "pt2", "pt3" }) and !namedIn(element, xml.paragraph_uri, &.{ "offset", "orgSz", "curSz", "flip", "rotationInfo", "lineShape", "shadow", "sz", "pos", "outMargin" })) return unsupported;
+        if (!fill and !rendering and !namedIn(element, xml.core_uri, corePoints(shape)) and !namedIn(element, xml.paragraph_uri, &.{ "offset", "orgSz", "curSz", "flip", "rotationInfo", "lineShape", "shadow", "sz", "pos", "outMargin" })) return unsupported;
         if (!@import("element_whitespace_gaps.zig").empty(tree, child)) return unsupported;
         for (tree.elements[child + 1 ..], child + 1..) |descendant, index| {
             if (descendant.start_tag.start >= element.end) break;
@@ -130,13 +192,22 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
             return unsupported;
         }
     }
+    switch (shape) {
+        .rect => {},
+        .line => {
+            const endpoints = try @import("line_rendering_endpoints.zig").read(a, tree, node, 64);
+            if (std.meta.eql(endpoints[0], endpoints[1])) return unsupported;
+        },
+        .ellipse => try ellipseFull(a, tree, node),
+    }
     const raw = try tree.attributeValue(a, node, "", "id") orelse return unsupported;
     const id = try raw.toUtf8(a, 4096);
     errdefer a.free(id);
     if (id.len == 0) return unsupported;
-    if ((try findIdentity(a, tree, id)) != node) return ambiguous;
+    if ((try findIdentity(a, tree, shape, id)) != node) return ambiguous;
+    if (shape != .rect) try validateConnectorSubjects(a, tree, node, id);
     try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
-    return .{ .paragraph = paragraph, .id = id };
+    return .{ .paragraph = paragraph, .id = id, .shape = shape };
 }
 
 fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32) !Owner {
@@ -152,7 +223,14 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     const tree = &session.sections[section].tree;
     const owner = try validateOwner(a, tree, node);
     errdefer a.free(owner.id);
-    const anchor = try @import("rectangle_display_host.zig").read(a, session, section, node);
+    const anchor = switch (owner.shape) {
+        .rect => try @import("rectangle_display_host.zig").read(a, session, section, node),
+        .line => blk: {
+            const line = try @import("line_display_snapshot.zig").read(a, session, section, node);
+            break :blk @import("rectangle_display_host.zig").Host{ .paragraph = line.paragraph, .anchor_unit = line.anchor_unit, .anchor_node = line.anchor_node };
+        },
+        .ellipse => try ellipseHost(a, session, section, node),
+    };
     if (anchor.anchor_node != node) return unsupported;
     const unit = std.math.cast(u32, anchor.anchor_unit) orelse return error.LimitExceeded;
     const positions = try @import("field_source_outside_positions.zig").prepareAction(session, section, anchor.paragraph, unit, try std.math.add(u32, unit, 1), .splice);
@@ -160,10 +238,24 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     return owner;
 }
 
-fn findIdentity(a: std.mem.Allocator, tree: *const Tree, id: []const u8) !?usize {
+fn ellipseHost(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32) !@import("rectangle_display_host.zig").Host {
+    const part = &session.sections[section];
+    const source = @import("drawing_display_host.zig");
+    const policy: source.Policy = .{ .local = "ellipse", .kind = .ellipse, .invalid_node = unsupported, .switch_host = unsupported, .missing_paragraph = unsupported, .unsupported_anchor = unsupported };
+    var current = try @import("display_current_paragraphs.zig").read(a, part, session.options);
+    defer current.deinit(a);
+    const paragraph = try source.currentOrdinal(&part.tree, current.paragraphs, part.first_paragraph, node, policy);
+    return .{
+        .paragraph = paragraph,
+        .anchor_node = try source.sourceAnchor(&part.tree, node, policy),
+        .anchor_unit = try source.anchorUnit(a, &part.tree, &current.paragraphs[paragraph - part.first_paragraph], node, policy),
+    };
+}
+
+fn findIdentity(a: std.mem.Allocator, tree: *const Tree, shape: Shape, id: []const u8) !?usize {
     var node: ?usize = null;
     for (tree.elements, 0..) |element, i| {
-        if (!element.is(xml.paragraph_uri, "rect")) continue;
+        if (!element.is(xml.paragraph_uri, @tagName(shape))) continue;
         const raw = try tree.attributeValue(a, i, "", "id") orelse continue;
         const text = try raw.toUtf8(a, 4096);
         defer a.free(text);
@@ -174,9 +266,9 @@ fn findIdentity(a: std.mem.Allocator, tree: *const Tree, id: []const u8) !?usize
     return node;
 }
 
-fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, id: []const u8, saved: *const Tree) !Saved {
+fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, owner: Owner, saved: *const Tree) !Saved {
     const entry = try publication.sectionEntry(document, saved, ambiguous);
-    const chosen = (try findIdentity(a, saved, id)) orelse return stale;
+    const chosen = (try findIdentity(a, saved, owner.shape, owner.id)) orelse return stale;
     if (!std.mem.eql(u8, source.sourceOf(original), saved.sourceOf(chosen))) return stale;
     const facts = try validateOwner(a, saved, chosen);
     defer a.free(facts.id);
@@ -193,7 +285,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
     var saved = try document.readSectionTree(a, section, .{});
     defer saved.deinit(a);
     const source = &session.sections[section].tree;
-    _ = try savedOwner(a, &document, source, node, owner.id, &saved);
+    _ = try savedOwner(a, &document, source, node, owner, &saved);
     return .{
         .scope = scope,
         .section = section,
@@ -215,6 +307,6 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     defer document.deinit(a);
     var saved = try document.readSectionTree(a, binding.section, .{});
     defer saved.deinit(a);
-    const target = try savedOwner(a, &document, source, binding.drawing_node, owner.id, &saved);
+    const target = try savedOwner(a, &document, source, binding.drawing_node, owner, &saved);
     return publication.remove(a, session, before, binding.section, target.entry, &saved, target.paragraph, target.node, error.InvalidDrawingDeleteResult);
 }

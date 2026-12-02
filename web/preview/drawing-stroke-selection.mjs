@@ -1,0 +1,144 @@
+import { ellipsePaintGeometry } from './ellipse-paint.mjs';
+import { linePaintPoints } from './line-paint.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
+import { createProjectionPairIndex } from './projection-pair-index.mjs';
+
+const uint = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff;
+const index = (rows, field) => createProjectionPairIndex(rows ?? [], 'section', field);
+
+export function createDirectStrokeDrawingQuery(content) {
+  const lines = index(
+    (content.lines ?? []).map((source) => ({
+      section: source.section,
+      lineNode: source.lineNode,
+      source,
+    })),
+    'lineNode',
+  );
+  const ellipses = index(
+    (content.ellipses ?? []).map((item) => ({ ...item, ellipseNode: item.source?.node })),
+    'ellipseNode',
+  );
+  const paragraphs = index(content.paragraphs, 'paragraph');
+  return {
+    get(section, drawingNode) {
+      const line = lines.find(section, drawingNode);
+      const ellipse = ellipses.find(section, drawingNode);
+      if (line.count + ellipse.count !== 1 || !uint(section) || !uint(drawingNode)) return null;
+      const record = line.count ? line.first : ellipse.first;
+      const source = record.source;
+      const hostParagraph = line.count ? source.paragraph : source.owner?.paragraph - 1;
+      const anchorUnit = line.count ? source.anchorUnit : source.owner?.anchor_unit;
+      if (
+        !uint(hostParagraph) ||
+        !uint(anchorUnit) ||
+        (line.count
+          ? source.anchorNode !== drawingNode ||
+            source.groupContext != null ||
+            !['located', 'reference_located'].includes(source.state) ||
+            !!source.error ||
+            source.placement?.flow?.textWrap !== 3
+          : source.owner?.anchor_node !== drawingNode ||
+            source.sourceOnly !== true ||
+            source.common?.group_context !== null ||
+            source.common?.flow?.text_wrap !== 3 ||
+            source.geometry?.has_arc_properties !== '0' ||
+            source.geometry?.arc_type !== 'NORMAL')
+      )
+        return null;
+      const host = paragraphs.find(section, hostParagraph);
+      if (
+        host.count !== 1 ||
+        host.first.clipped ||
+        host.first.tableCell ||
+        host.first.drawingText ||
+        host.first.drawingCaption ||
+        host.first.text?.[anchorUnit] !== '\ufffc'
+      )
+        return null;
+      return {
+        row: {
+          section,
+          drawingNode,
+          hostParagraph,
+          anchorUnit,
+          source,
+          primitive: line.count ? 'line' : 'ellipse',
+        },
+        geometry: null,
+        activationSafe: true,
+        readText: () => ({ state: 'unavailable' }),
+      };
+    },
+  };
+}
+
+function segmentContains(points, x, y, tolerance) {
+  const [[ax, ay], [bx, by]] = points;
+  const dx = bx - ax,
+    dy = by - ay;
+  const squared = dx * dx + dy * dy;
+  if (!(squared > 0) || !Number.isFinite(squared)) return false;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / squared));
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy) <= tolerance;
+}
+
+export function paintedLineSelectionFrame(item, row) {
+  if (row?.primitive !== 'line' || row.source !== item.line) return null;
+  const { line, origin } = item;
+  const reference = line.state === 'reference_located' ? line.referencePlan : null;
+  const points = reference
+    ? reference.endpoints.map(([x, y]) => [origin.x + x, origin.y + y])
+    : linePaintPoints(line, origin);
+  if (!points || Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) <= 0)
+    return null;
+  const halfWidth = (reference?.strokeWidth ?? hwpUnitPixels(line.stroke.width)) / 2;
+  const extent = Math.max(halfWidth, 1);
+  const [[ax, ay], [bx, by]] = points;
+  return {
+    drawing: row,
+    source: row.source,
+    rectangle: {
+      x: Math.min(ax, bx) - extent,
+      y: Math.min(ay, by) - extent,
+      width: Math.abs(bx - ax) + 2 * extent,
+      height: Math.abs(by - ay) + 2 * extent,
+    },
+    hit: (x, y, tolerance) => segmentContains(points, x, y, tolerance + halfWidth),
+  };
+}
+
+export function paintedEllipseSelectionFrame(item, row) {
+  if (
+    row?.primitive !== 'ellipse' ||
+    row.source.node !== item.node ||
+    row.hostParagraph !== item.paragraph ||
+    row.anchorUnit !== item.anchorUnit ||
+    item.paintPlan?.state !== 'planned' ||
+    (item.paintPlan.strokeEnabled === false && item.paintPlan.fill.state !== 'solid')
+  )
+    return null;
+  const shape = ellipsePaintGeometry(item);
+  if (!shape) return null;
+  const { center, rx, ry, rotation } = shape;
+  const cos = Math.cos(rotation),
+    sin = Math.sin(rotation);
+  const halfWidth = item.paintPlan.strokeEnabled === false ? 0 : item.paintPlan.lineWidth / 2;
+  return {
+    drawing: row,
+    source: row.source,
+    rectangle: item.bounds,
+    hit(x, y, tolerance) {
+      const dx = x - center[0],
+        dy = y - center[1];
+      const ax = dx * cos + dy * sin,
+        ay = -dx * sin + dy * cos;
+      if (ax === 0 && ay === 0) return false;
+      // Use a point on the actual transformed ellipse, never its bounding frame.
+      const angle = Math.atan2(ay / ry, ax / rx);
+      return (
+        Math.hypot(ax - rx * Math.cos(angle), ay - ry * Math.sin(angle)) <= tolerance + halfWidth
+      );
+    },
+  };
+}
