@@ -22,8 +22,10 @@ pub const Result = struct { xml: []u8, identity: Identity };
 const Site = struct { node: usize, order_node: usize, identity: Identity, style: ?usize };
 
 fn seriesXml(w: *Writer, data: model.Data, series: model.Series, id: Identity, profile: ?Profile) !void {
-    if (profile) |p| if (profiles.isXY(p.kind))
-        return @import("chart_create_xy.zig").writeSeries(w, series, p, id.index, id.order);
+    if (profile) |p| {
+        if (profiles.isXY(p.kind)) return @import("chart_create_xy.zig").writeSeries(w, series, p, id.index, id.order);
+        if (p.kind == .stockChart) return @import("chart_create_stock.zig").writeSeries(w, data, series, p, id.index, id.order);
+    }
     return @import("chart_create_category.zig").writeSeries(w, data, series, profile, id.index, id.order);
 }
 
@@ -145,7 +147,7 @@ fn matchesSeriesSource(expected: []const u8, actual: []const u8, allow_empty_tag
 
 fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, allow_empty_tag_space: bool, profile: ?Profile) !void {
     const exact_series = if (profile) |p|
-        profiles.isXY(p.kind) or p.kind == .radarChart or profiles.isSurface(p.kind) or profiles.is3D(p.kind) or p.kind == .pieChart or p.kind == .ofPieChart
+        profiles.isXY(p.kind) or p.kind == .radarChart or profiles.isSurface(p.kind) or profiles.is3D(p.kind) or p.kind == .pieChart or p.kind == .ofPieChart or p.kind == .stockChart
     else
         false;
     const xml = tree.source;
@@ -349,14 +351,13 @@ fn readSingle(a: std.mem.Allocator, xml: []const u8, mode: enum { series, xy, ca
             .lineChart, .areaChart, .line3DChart, .area3DChart => .{ .kind = kind, .grouping = try option(a, &tree, node, "grouping", profiles.Grouping) },
             .radarChart => .{ .kind = kind, .radar_style = try option(a, &tree, node, "radarStyle", profiles.RadarStyle) },
             .surfaceChart, .surface3DChart => .{ .kind = kind, .wireframe = (try option(a, &tree, node, "wireframe", enum { @"0", @"1" })) == .@"1" },
-            .pieChart, .pie3DChart => if (mode == .categories) .{ .kind = kind } else return error.UnsupportedChartSeriesStructure,
+            .pieChart, .pie3DChart, .stockChart => if (mode == .categories) .{ .kind = kind } else return error.UnsupportedChartSeriesStructure,
             .ofPieChart => if (mode == .categories) .{
                 .kind = kind,
                 .of_pie_type = try option(a, &tree, node, "ofPieType", profiles.OfPieType),
             } else return error.UnsupportedChartSeriesStructure,
             .doughnutChart, .bubbleChart => .{ .kind = kind },
             .scatterChart => .{ .kind = kind, .scatter_style = try option(a, &tree, node, "scatterStyle", profiles.ScatterStyle) },
-            else => return error.UnsupportedChartSeriesStructure,
         };
     }
     if (plot == null) return error.UnsupportedChartSeriesStructure;
@@ -364,8 +365,21 @@ fn readSingle(a: std.mem.Allocator, xml: []const u8, mode: enum { series, xy, ca
     var buffer: [model.max_series]Site = undefined;
     const rows = try sites(a, &tree, @tagName(p.kind), &buffer);
     const current = if (xy) try readXYRows(a, &tree, rows, plot.?, p.kind == .bubbleChart) else try readRows(a, &tree, rows, null);
-    const data = current.data;
+    var data = current.data;
     const identities = current.identities;
+    if (p.kind == .stockChart) {
+        const layout: profiles.StockLayout = switch (rows.len) {
+            3 => .highLowClose,
+            4 => .openHighLowClose,
+            else => return error.UnsupportedChartSeriesStructure,
+        };
+        p.stock_layout = layout;
+        // Position supplies candidate roles only. The canonical proof below
+        // verifies the matching marker envelope and plot layout, never names.
+        const stock = try a.dupe(model.Series, data.series);
+        for (stock, model.stockRoles(layout)) |*row, role| row.stock_role = role;
+        data.series = stock;
+    }
     // The original three-field creation wire used its own exact XML shell.
     if (p.kind == .barChart and p.bar_direction == .col and p.grouping == .clustered) {
         if (prove(a, &tree, rows, @tagName(p.kind), data, null)) |_| {

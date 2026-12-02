@@ -482,6 +482,76 @@ for (const kind of ['pieChart', 'pie3DChart', 'ofPieChart']) {
   );
 }
 
+test(
+  'ReleaseSmall HWPX category stockChart validates each OHLC tuple and retains exact history',
+  { skip: !enabled },
+  async () => {
+    const editor = await createHwpxEditor(await module());
+    const source = await fixture('stockChart');
+    try {
+      editor.open(source);
+      editor.enableHistoryDefault();
+      const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+      const before = editor.captureChartCategoryStructure(target);
+      assert.equal(before.series.length, 4);
+      const label = '2026-12-02';
+      const tuple = ['5', '12', '3', '9'];
+      const add = (capture, prices) =>
+        editor.applyChartCategoryStructure(capture.leaseKey, {
+          add: {
+            label,
+            values: capture.series.map(({ idx }, index) => ({ idx, value: prices[index] })),
+          },
+        });
+      const rejected = add(before, ['5', '4', '3', '9']);
+      assert.equal(rejected.nativeCode, 0);
+      assert.match(rejected.error, /InvalidChartStockValues/);
+      assert.deepEqual(editor.save(), source);
+      assert.equal(editor.undo(), false);
+
+      const append = add(editor.captureChartCategoryStructure(target), tuple);
+      assert.equal(append.nativeCode, 1, append.error);
+      const added = editor.save();
+      const grown = editor.captureChartCategoryStructure(target);
+      assert.deepEqual(grown.categories, [...before.categories, label]);
+      const removal = editor.applyChartCategoryStructure(grown.leaseKey, {
+        remove: { ordinal: 1, expectedLabel: before.categories[1] },
+      });
+      assert.equal(removal.nativeCode, 1, removal.error);
+      const edited = editor.save();
+      for (const expected of [added, source]) {
+        assert.equal(editor.undo(), true);
+        assert.deepEqual(editor.save(), expected);
+      }
+      for (const expected of [added, edited]) {
+        assert.equal(editor.redo(), true);
+        assert.deepEqual(editor.save(), expected);
+      }
+
+      editor.open(edited);
+      editor.enableHistoryDefault();
+      const wrapper = editor.chartNodes(0)[0];
+      const final = editor.captureChartCategoryStructure({ section: 0, wrapper });
+      assert.deepEqual(final.categories, [
+        before.categories[0],
+        ...before.categories.slice(2),
+        label,
+      ]);
+      assert.deepEqual(final.series, before.series);
+      const display = editor.chartDisplay(0, wrapper);
+      assert.equal(display.plots[0].kind, 'stockChart');
+      const values = display.points
+        .filter(({ kind }) => kind === 'numeric_literal')
+        .map((point) => point.value);
+      assert.deepEqual(values, ['5', '7', '5', '9', '12', '12', '1', '3', '3', '6', '8', '9']);
+      editor.releaseChartCategoryStructure(final.leaseKey);
+      assert.deepEqual(editor.save(), edited);
+    } finally {
+      editor.close();
+    }
+  },
+);
+
 const comboFixtures = process.env.HWPJS_SERIES_COMBO_FIXTURES;
 const comboEnabled = enabled && Boolean(comboFixtures);
 const discoverKind = 'hwpx-chart-series-plot-discover';

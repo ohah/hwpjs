@@ -263,3 +263,40 @@ test "category structure recognizes exact own circular rows and automatic split 
     const custom = try std.mem.replaceOwned(u8, a, split, "<c:splitType val=\"auto\"/>", "<c:splitType val=\"cust\"/><c:custSplit><c:secondPiePt val=\"1\"/></c:custSplit>");
     try t.expectError(error.UnsupportedChartSeriesStructure, read(a, custom));
 }
+
+test "category structure stock roles follow exact authored marker and shell rather than names" {
+    const t = std.testing;
+    var scratch = std.heap.ArenaAllocator.init(t.allocator);
+    defer scratch.deinit();
+    const a = scratch.allocator();
+    const first: model.Data = .{ .categories = &.{"A"}, .series = &[_]model.Series{
+        .{ .name = "close", .values = &.{"9"}, .stock_role = .high },
+        .{ .name = "high", .values = &.{"1"}, .stock_role = .low },
+        .{ .name = "low", .values = &.{"3"}, .stock_role = .close },
+    } };
+    const layout: profiles.Profile = .{ .kind = .stockChart, .stock_layout = .highLowClose };
+    const base = try @import("chart_create_xml.zig").createFor(a, first, layout);
+    const xml = try @import("chart_create_title.zig").insert(a, base, " 주가 😀 ");
+    const before = try read(a, xml);
+    try t.expectEqualDeep(@as(?profiles.Profile, layout), before.plots[0].profile);
+    try t.expect(!before.canRemove());
+    try t.expectError(error.UnsupportedChartSeriesStructure, series.readCurrent(a, xml));
+    for (before.plots[0].data.series, [_]profiles.StockRole{ .high, .low, .close }) |row, role| {
+        try t.expectEqual(@as(?profiles.StockRole, role), row.stock_role);
+    }
+    var values = [_]Value{ .{ .idx = 2, .value = "10" }, .{ .idx = 0, .value = "6" }, .{ .idx = 1, .value = "1" } };
+    const add: Change = .{ .add = .{ .label = "B", .values = &values } };
+    try t.expectError(error.InvalidChartStockValues, write(a, xml, add));
+    values[0].value = "5";
+    const added = try write(a, xml, add);
+    try t.expectEqualStrings(xml, try write(a, added, .{ .remove = .{ .ordinal = 1, .expected_label = "B" } }));
+
+    const marker = "<c:symbol val=\"dash\"/>";
+    const at = std.mem.indexOf(u8, xml, marker) orelse return error.TestMarkerMissing;
+    const malformed = try std.mem.concat(a, u8, &.{ xml[0..at], "<c:symbol val=\"none\"/>", xml[at + marker.len ..] });
+    try t.expectError(error.SourceBindingMismatch, read(a, malformed));
+    const tail = "<c:hiLowLines/>";
+    const after_lines = (std.mem.indexOf(u8, xml, tail) orelse return error.TestMarkerMissing) + tail.len;
+    const wrong_layout = try std.mem.concat(a, u8, &.{ xml[0..after_lines], "<c:upDownBars><c:gapWidth val=\"150\"/><c:upBars/><c:downBars/></c:upDownBars>", xml[after_lines..] });
+    try t.expectError(error.UnsupportedChartSeriesStructure, series.readCategories(a, wrong_layout));
+}

@@ -362,7 +362,7 @@ jobs:
           node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
           HWPJS_SERIES_WASM="$HWPJS_TEST_WASM" HWPJS_SERIES_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_SERIES_FIXTURES="$PWD/apps/docs/docs/public/editor/fixtures" \
             node --experimental-transform-types --test --test-name-pattern='ReleaseSmall (SDK|Core UI port|HWPX area|HWPX XY|HWPX categorical|HWPX category)' --test-reporter=tap tests/hwpx/chart-series-structure-release-wasm.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwpx-single-series.tap"
-          grep -Eq '^# tests 22$' "$RUNNER_TEMP/hwpx-single-series.tap"
+          grep -Eq '^# tests 23$' "$RUNNER_TEMP/hwpx-single-series.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpx-single-series.tap"
           node --test tests/hwpx/chart-series-structure-wire.test.mjs tests/hwpx/chart-category-structure-wire.test.mjs
           node --experimental-transform-types --test tools/tests/hwpx-chart-category-structure-sdk.test.mjs
