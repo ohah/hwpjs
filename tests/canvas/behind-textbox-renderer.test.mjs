@@ -260,4 +260,29 @@ test('real renderer projects direct behind textbox and paints its complete layer
   const painted = previewRectangleLayers(mixed, collision);
   assert.equal(painted.front[0].origin.y, shifted.rectangle.y);
   assert.equal(polygon.geometry.vertical_offset, 1000);
+  mixed.drawings[0].source.flow.text_wrap = 3;
+  mixed.drawings[0].source.geometry.vertical_offset = 21000;
+  polygon.geometry.vertical_offset = 20000;
+  mixed.paragraphs[0].text = '\ufffc' + 'before '.repeat(20);
+  const polygonOwner = { section: 0, paragraph: 2, text: '\ufffcNext page polygon' };
+  mixed.paragraphs.push(polygonOwner);
+  mixed.paragraphFlows.push({ ...mixed.paragraphFlows[0], paragraph: 2 });
+  Object.assign(mixed.polygons[0], { hostParagraph: 2, anchorUnit: 0 });
+  const next = layoutPageContent(mixed, (text) => ({ width: text.length * 8, height: 18 }));
+  assert.equal(next.state, 'paginated', JSON.stringify(next));
+  assert.equal(next.placedDrawings[0].pageOrdinal, 0);
+  assert.equal(next.drawingWrapReservations[0].pageOrdinal, 1);
+  assert.equal(previewRectangleLayers(mixed, next).front[0].pageOrdinal, 1);
+  assert(
+    next.rows.some((row) => row.paragraph === 2 && row.startUnit === 0 && row.pageOrdinal === 1),
+  );
+  assert.equal(polygon.geometry.vertical_offset, 20000);
+  const sameHost = structuredClone(mixed);
+  sameHost.paragraphs[0].text = '\ufffc' + sameHost.paragraphs[0].text;
+  sameHost.paragraphs[2].text = 'Body on original page';
+  sameHost.drawings[0].anchorUnit = 1;
+  Object.assign(sameHost.polygons[0], { hostParagraph: 0, anchorUnit: 0 });
+  const blocked = layoutPageContent(sameHost, (text) => ({ width: text.length * 8, height: 18 }));
+  assert.equal(blocked.state, 'unavailable');
+  assert.equal(blocked.error, 'PolygonNeedsNextPage');
 });

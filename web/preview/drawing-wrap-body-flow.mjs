@@ -48,18 +48,45 @@ export function layoutDrawingWrapBody(
     }
     return { state: 'reserved', reservations: result };
   };
-  let reserved = reservations(body);
-  if (reserved.state !== 'reserved') return reserved;
   const signature = (value) => JSON.stringify(value.reservations);
   const anchorPages = new Map();
+  const deferred = new Set();
+  const deferPolygon = (failure) => {
+    if (
+      failure.error !== 'PolygonNeedsNextPage' ||
+      !Number.isSafeInteger(failure.pageOrdinal) ||
+      failure.pageOrdinal < 0
+    )
+      return false;
+    const owner = wrapped.find(
+      (drawing) =>
+        drawing.section === failure.section &&
+        drawing.drawingNode === failure.drawingNode &&
+        drawing.source.hwpxPolygon === true,
+    );
+    if (!owner) return false;
+    const key = `${owner.section}:${owner.hostParagraph}`;
+    if (deferred.has(key) || (anchorPages.get(key) ?? 0) > failure.pageOrdinal) return false;
+    deferred.add(key);
+    anchorPages.set(key, failure.pageOrdinal + 1);
+    return true;
+  };
+  const empty = { state: 'reserved', reservations: [] };
+  let reserved = reservations(body);
+  if (reserved.state !== 'reserved') {
+    if (!deferPolygon(reserved)) return reserved;
+    reserved = empty;
+  }
   for (let iteration = 0; iteration < maxIterations; iteration++) {
-    wrapped.forEach((drawing, index) => {
-      const key = `${drawing.section}:${drawing.hostParagraph}`;
-      anchorPages.set(
-        key,
-        Math.max(anchorPages.get(key) ?? 0, reserved.reservations[index].pageOrdinal),
-      );
-    });
+    if (reserved.reservations.length) {
+      wrapped.forEach((drawing, index) => {
+        const key = `${drawing.section}:${drawing.hostParagraph}`;
+        anchorPages.set(
+          key,
+          Math.max(anchorPages.get(key) ?? 0, reserved.reservations[index].pageOrdinal),
+        );
+      });
+    }
     let failure;
     body = layoutBody({
       ...(square
@@ -112,7 +139,11 @@ export function layoutDrawingWrapBody(
     if (failure) return unavailable(failure);
     if (body.state !== 'paginated' || body.limited) return body;
     const next = reservations(body);
-    if (next.state !== 'reserved') return next;
+    if (next.state !== 'reserved') {
+      if (!deferPolygon(next)) return next;
+      reserved = empty;
+      continue;
+    }
     if (signature(next) === signature(reserved)) {
       // 재조판 하위 경로가 옵션을 무시했거나 표의 후속 배치가 예약을 침범하면
       // 성공으로 승격하지 않습니다. 본문 행과 표의 외곽을 모두 검사합니다.

@@ -63,8 +63,16 @@ export function resolveDrawingWrapReservations(drawings, paragraphs, body, conte
       const scope = drawingCellCollisionScope(item.drawing, collisionContent, layout, inventory);
       if (scope.state !== 'scoped') return scope;
       const result = restrictDrawingLayout(item.drawing, item.result, scope.inventory, scope.body);
-      if (result.state !== 'placed') return result;
-      if (item.drawing.source.hwpxPolygon === true && result.restrictedShiftY !== 0) {
+      const polygon = item.drawing.source.hwpxPolygon === true;
+      const nextPage = () => ({
+        ...fail('PolygonNeedsNextPage'),
+        section: item.drawing.section,
+        drawingNode: item.drawing.drawingNode,
+        pageOrdinal: item.result.pageOrdinal,
+      });
+      if (result.state !== 'placed')
+        return polygon && result.error === 'DrawingNeedsNextPage' ? nextPage() : result;
+      if (polygon && result.restrictedShiftY !== 0) {
         const paper = body.pages.find(
           (page) => page.section === item.drawing.section && page.ordinal === result.pageOrdinal,
         )?.paper;
@@ -74,7 +82,7 @@ export function resolveDrawingWrapReservations(drawings, paragraphs, body, conte
           footprint.y < paper.y ||
           footprint.y + footprint.height > paper.y + paper.height
         )
-          return fail('PolygonNeedsNextPage');
+          return nextPage();
       }
       item.result = result;
       placements[index].rectangle = result.rectangle;
