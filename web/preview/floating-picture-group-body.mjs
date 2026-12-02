@@ -1,3 +1,4 @@
+import { sameGroupedCurveTextOwner } from './grouped-curve-text-owner.mjs';
 import { groupedDescendants } from './grouped-descendants.mjs';
 import { groupCaptionParagraphKeys } from './inline-group-caption-projection.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
@@ -178,9 +179,7 @@ export function layoutFloatingPictureGroupBody(
           );
           if (
             typed.length !== 1 ||
-            typed[0].source?.node !== curve.source.node ||
-            typed[0].source.text?.node !== curve.source.text.node ||
-            typed[0].source.text?.list_node !== curve.source.text.list_node ||
+            !sameGroupedCurveTextOwner(curve, typed[0]) ||
             typed[0].hostParagraph !== root.hostParagraph ||
             typed[0].anchorUnit !== root.anchorUnit
           )

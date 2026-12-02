@@ -1,3 +1,4 @@
+import { sameGroupedCurveTextOwner } from './grouped-curve-text-owner.mjs';
 import { layoutGroupedCurveText } from './grouped-curve-text-layout.mjs';
 import { curvePaintPlan } from './curve-paint.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
@@ -20,12 +21,7 @@ export function projectInlineGroupCurves(content, bodyRows, measure, maxRows) {
     const matches = (content.groupCurves ?? []).filter(
       (item) => item.section === typed.section && item.curveNode === typed.curveNode,
     );
-    if (
-      matches.length !== 1 ||
-      matches[0].source !== typed.source ||
-      matches[0].hostParagraph !== typed.hostParagraph ||
-      matches[0].anchorUnit !== typed.anchorUnit
-    )
+    if (matches.length !== 1 || !sameGroupedCurveTextOwner(matches[0], typed))
       return fail('AmbiguousInlineGroupCurveSource');
     const item = matches[0],
       paintPlan = curvePaintPlan(content, item);

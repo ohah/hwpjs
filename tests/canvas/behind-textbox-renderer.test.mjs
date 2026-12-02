@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { sameGroupedCurveTextOwner } from '../../web/preview/grouped-curve-text-owner.mjs';
 import { groupedPaintOrder } from '../../web/preview/grouped-paint-order.mjs';
 import { projectNestedGroupCaptions } from '../../web/preview/nested-group-caption-projection.mjs';
 import { previewRectangleLayers } from '../../web/preview/rectangle-layers.mjs';
@@ -462,4 +463,21 @@ test('floating group orders ellipse strokes with its sibling rectangles on the r
   );
   layout.rows[0].pageOrdinal = 0;
   assert.deepEqual(order(), []);
+});
+
+test('grouped curve text binds independent snapshots and rejects a different text list', () => {
+  const item = {
+    section: 0,
+    curveNode: 41,
+    hostParagraph: 4,
+    anchorUnit: 2,
+    source: { node: 41, text: { node: 53, list_node: 54 } },
+  };
+  const copied = structuredClone(item);
+  assert.equal(sameGroupedCurveTextOwner(item, copied), true);
+  copied.source.text.list_node++;
+  assert.equal(sameGroupedCurveTextOwner(item, copied), false);
+  copied.source.text.list_node--;
+  copied.anchorUnit++;
+  assert.equal(sameGroupedCurveTextOwner(item, copied), false);
 });
