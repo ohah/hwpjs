@@ -116,7 +116,10 @@ export function createCreatedCellPropertiesPort(
           ? selected.bindDialog.bind(selected)
           : undefined,
       current: selected.current.bind(selected),
-      tableDefaults: 'tableDefaultInsets' in selected ? selected.tableDefaultInsets : undefined,
+      tableDefaults:
+        'tableDefaultInsets' in selected
+          ? (selected.tableDefaultInsets as CreatedTableDefaultInsetsSelection | null | undefined)
+          : undefined,
       token: tokenOf(state),
       version: state.stateVersion,
     });
