@@ -31083,6 +31083,7 @@ function hwp5ChartLiteralKind(profile) {
 	if (hwp5ChartLiteralRadarStyle(profile)) return "radarChart";
 	if (hwp5ChartLiteralScatterStyle(profile)) return "scatterChart";
 	switch (profile) {
+		case HWP5_CHART_LITERAL_COMBO_PROFILE: return "comboChart";
 		case HWP5_CHART_LITERAL_LINE_3D_PROFILE: return "line3DChart";
 		case HWP5_CHART_LITERAL_AREA_3D_PROFILE: return "area3DChart";
 		case HWP5_CHART_LITERAL_PIE_3D_PROFILE: return "pie3DChart";
@@ -31102,27 +31103,8 @@ function hwp5ChartLiteralKind(profile) {
 }
 function supportsHwp5ChartLiteralProfile(version, profile) {
 	const kind = hwp5ChartLiteralKind(profile);
-	if (![
-		1,
-		2,
-		3,
-		4,
-		5,
-		6,
-		7,
-		8,
-		9,
-		10,
-		11,
-		12,
-		13,
-		14,
-		15,
-		16,
-		17,
-		18,
-		19
-	].includes(version)) return false;
+	if (!Number.isInteger(version) || version < 1 || version > 20) return false;
+	if (kind === "comboChart") return version >= 20;
 	const stacked = hwp5ChartLiteralStackedBarProfile(profile);
 	if (stacked) return version >= (stacked.grouping === "percentStacked" ? 19 : 18);
 	if (kind === "stockChart") return version >= 9;
@@ -31141,9 +31123,10 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_STACKED_BAR_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE, stackedBarProfiles$1, surfaceProfiles$1;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_COMBO_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_STACKED_BAR_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE, stackedBarProfiles$1, surfaceProfiles$1;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
+	HWP5_CHART_LITERAL_COMBO_PROFILE = "spec24_column_line_combo_literals_v1";
 	HWP5_CHART_LITERAL_LINE_PROFILE = "spec24_standard_line_literals_v1";
 	HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE = "spec24_clustered_horizontal_bar_literals_v1";
 	HWP5_CHART_LITERAL_PIE_3D_PROFILE = "spec24_standard_pie_3d_literals_v1";
@@ -35881,8 +35864,10 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	const preview = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(wire.slice()));
 	if (preview.schemaVersion !== 1 || preview.scope !== scope || preview.executionAuthority !== false || !Array.isArray(preview.xml_sha256) || preview.xml_sha256.length !== 32 || !preview.xml_sha256.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) fail$2("InvalidChartCreatePreview");
 	const data = validateChartDisplayData(preview.data);
-	if (expectedKind === "combo") {
-		if (data.plots.length !== 2 || data.plots[0].kind !== "barChart" || data.plots[1].kind !== "lineChart" || data.combo_between_category_axes === true === (data.combo_distinct_value_axes === true)) fail$2("UnsupportedChartCreatePreviewKind");
+	if (expectedKind === "comboChart") {
+		const shared = Object.hasOwn(data, "combo_between_category_axes");
+		const distinct = Object.hasOwn(data, "combo_distinct_value_axes");
+		if (data.plots.length !== 2 || data.plots[0].kind !== "barChart" || data.plots[1].kind !== "lineChart" || shared === distinct || shared && data.combo_between_category_axes !== true || distinct && data.combo_distinct_value_axes !== true) fail$2("UnsupportedChartCreatePreviewKind");
 	} else if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) fail$2("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "scatterChart" && data.plot_settings[0].scatter_style?.value !== scatterStyle) fail$2("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "radarChart" && data.plot_settings[0].radar_style?.value !== radarStyle) fail$2("UnsupportedChartCreatePreviewKind");
@@ -35965,7 +35950,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	}
 }
 function renderHwp5ChartCreatePreview(wire, size, host, profile = HWP5_CHART_CREATE_PROFILE) {
-	return renderPreview(wire, size, host, "hwp5-chart-create-preview", "hwp5-chart-create-preview-payload", profile === "spec24-registered-png-presentation-column-line-combo-v1" ? "combo" : hwp5ChartCreateKind(profile), profile === "spec24-registered-png-presentation-horizontal-bar-v1" || profile === "spec24-registered-png-presentation-bar-3d-v1", {
+	return renderPreview(wire, size, host, "hwp5-chart-create-preview", "hwp5-chart-create-preview-payload", profile === "spec24-registered-png-presentation-column-line-combo-v1" ? "comboChart" : hwp5ChartCreateKind(profile), profile === "spec24-registered-png-presentation-horizontal-bar-v1" || profile === "spec24-registered-png-presentation-bar-3d-v1", {
 		scatterStyle: hwp5ChartCreateScatterStyle(profile),
 		radarStyle: hwp5ChartCreateRadarStyle(profile),
 		ofPieType: hwp5ChartCreateOfPieType(profile),
