@@ -7,6 +7,7 @@ import type {
 } from './chart-properties-port.ts';
 
 import {
+  isChartTitleChangeValue,
   isChartTitleValue,
   type ChartTitleCapture,
   type HwpxChartTitlePort,
@@ -24,7 +25,7 @@ export interface ChartPropertiesView {
 export type ChartPropertiesViewFactory = (callbacks: {
   onDismiss(): void;
   onEditData(): void;
-  onApplyTitle?(value: string): Promise<void>;
+  onApplyTitle?(value: string | null): Promise<void>;
 }) => ChartPropertiesView;
 
 export function createChartPropertiesController(options: {
@@ -94,7 +95,9 @@ export function createChartPropertiesController(options: {
         disposed ||
         session !== current ||
         !options.port.isCaptureCurrent(chart) ||
-        !isChartTitleValue(title.title, title.maxBytes) ||
+        (title.title === null
+          ? title.titleCanChangePresence !== true || !isChartTitleValue('', title.maxBytes)
+          : !isChartTitleValue(title.title, title.maxBytes)) ||
         !titlePort.current(title)
       )
         return;
@@ -108,7 +111,7 @@ export function createChartPropertiesController(options: {
       if (title) void releaseTitle(title);
     }
   }
-  async function applyTitle(current: Session, value: string) {
+  async function applyTitle(current: Session, value: string | null) {
     const { capture: chart, title } = current;
     if (
       !titlePort ||
@@ -118,7 +121,7 @@ export function createChartPropertiesController(options: {
       session !== current ||
       applyingTitle ||
       value === title.title ||
-      !isChartTitleValue(value, title.maxBytes) ||
+      !isChartTitleChangeValue(title, value) ||
       !options.port.isCaptureCurrent(chart)
     )
       return;
@@ -141,7 +144,11 @@ export function createChartPropertiesController(options: {
       notify(() =>
         options.onStatus(
           result.status === 'committed-with-snapshot'
-            ? '차트 제목을 변경했습니다.'
+            ? value === null
+              ? '차트 제목을 지웠습니다.'
+              : title.title === null
+                ? '차트 제목을 추가했습니다.'
+                : '차트 제목을 변경했습니다.'
             : result.status === 'known-no-op'
               ? (result.error ?? '차트 제목이 같습니다. 변경하지 않았습니다.')
               : result.status === 'rejected-unapplied'

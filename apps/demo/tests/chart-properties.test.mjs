@@ -786,3 +786,117 @@ test('chart title releases a late capture after replacement and refuses expired 
   assert.equal(second.dom.root.children.length, 0);
   second.tool.dispose();
 });
+
+test('HWPX adds a new title only from a negotiated null capture and applies the one-line creation rules', async () => {
+  const capture = Object.freeze({ title: null, maxBytes: 8192, titleCanChangePresence: true });
+  const calls = [];
+  const { dom, tool, messages } = titleFixture({
+    capture: async () => capture,
+    current: () => true,
+    async apply(...args) {
+      calls.push(args);
+      return { status: 'committed-with-snapshot' };
+    },
+  });
+  await tick();
+  const field = dom.role('chart-properties-title');
+  const apply = dom.role('chart-properties-apply-title');
+  const clear = dom.role('chart-properties-clear-title');
+  assert.equal(field.value, '');
+  assert.equal(field.getAttribute('aria-invalid'), 'false');
+  assert.equal(apply.textContent, '제목 추가');
+  assert.equal(apply.disabled, true);
+  assert.equal(clear.hidden, true);
+  for (const value of ['x\ny', 'x\ty', 'x\ry', 'x'.repeat(129)]) {
+    field.value = value;
+    fire(field, 'input');
+    assert.equal(apply.disabled, true);
+    fire(apply, 'click');
+  }
+  fire(clear, 'click');
+  assert.deepEqual(calls, []);
+  const value = '  새 제목 😀 <&>  ';
+  field.value = value;
+  fire(field, 'input');
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(calls, [[capture, { expected: null, value }]]);
+  assert.deepEqual(messages, ['차트 제목을 추가했습니다.']);
+  tool.dispose();
+});
+
+test('HWPX clear sends explicit null once and shares composition and busy guards', async () => {
+  const capture = Object.freeze({
+    title: '  원본 제목 😀  ',
+    maxBytes: 512,
+    titleCanChangePresence: true,
+  });
+  const result = deferred();
+  const calls = [];
+  const releases = [];
+  const { dom, f, tool, messages } = titleFixture({
+    capture: async () => capture,
+    current: () => true,
+    apply: (...args) => {
+      calls.push(args);
+      return result.promise;
+    },
+    release: (lease) => releases.push(lease),
+  });
+  await tick();
+  const field = dom.role('chart-properties-title');
+  const clear = dom.role('chart-properties-clear-title');
+  assert.equal(clear.hidden, false);
+  assert.equal(clear.disabled, false);
+  fire(field, 'compositionstart');
+  fire(clear, 'click');
+  assert.deepEqual(calls, []);
+  fire(field, 'compositionend');
+  fire(clear, 'click');
+  fire(clear, 'click');
+  assert.deepEqual(calls, [[capture, { expected: capture.title, value: null }]]);
+  assert.deepEqual(releases, []);
+  f.replace({ token: { operationRevision: 3 } });
+  result.resolve({ status: 'committed-with-snapshot' });
+  await tick();
+  assert.deepEqual(releases, [capture]);
+  assert.deepEqual(messages, ['차트 제목을 지웠습니다.']);
+  assert.equal(dom.root.children.length, 0);
+  tool.dispose();
+});
+
+test('HWPX legacy null stays read-only and legacy wide multiline titles remain replaceable', async () => {
+  const legacyNull = titleFixture({
+    capture: async () => ({ title: null, maxBytes: 8192 }),
+    current: () => true,
+    apply: () => assert.fail('old untitled chart must stay read-only'),
+  });
+  await tick();
+  assert.equal(legacyNull.dom.role('chart-properties-apply-title').hidden, true);
+  assert.equal(legacyNull.dom.role('chart-properties-clear-title').hidden, true);
+  legacyNull.tool.dispose();
+
+  const calls = [];
+  const capture = { title: '  기존\n' + 'w'.repeat(200), maxBytes: 8192 };
+  const { dom, tool } = titleFixture({
+    capture: async () => capture,
+    current: () => true,
+    async apply(...args) {
+      calls.push(args);
+      return { status: 'committed-with-snapshot' };
+    },
+  });
+  await tick();
+  const field = dom.role('chart-properties-title');
+  const clear = dom.role('chart-properties-clear-title');
+  assert.equal(field.value, capture.title);
+  assert.equal(clear.hidden, true);
+  fire(clear, 'click');
+  const value = '  교체\t\n' + 'w'.repeat(200) + ' ';
+  field.value = value;
+  fire(field, 'input');
+  fire(dom.role('chart-properties-apply-title'), 'click');
+  await tick();
+  assert.deepEqual(calls, [[capture, { expected: capture.title, value }]]);
+  tool.dispose();
+});

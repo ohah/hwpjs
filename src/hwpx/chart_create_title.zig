@@ -6,7 +6,7 @@ const limit = @import("chart_create_data.zig").max_xml_bytes;
 pub const version: u32 = 1;
 pub const max_scalars = 128;
 pub const max_bytes = 4 * max_scalars;
-const chart_start = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><c:chartSpace xmlns:c=\"" ++ c ++ "\"><c:chart>";
+pub const chart_start = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><c:chartSpace xmlns:c=\"" ++ c ++ "\"><c:chart>";
 const prefix = "<c:title><c:tx><c:rich xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>";
 const suffix = "</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>";
 
@@ -41,6 +41,10 @@ pub fn insert(a: std.mem.Allocator, chart: []const u8, title: []const u8) ![]u8 
 /// Admit only the authored envelope, including text changed by the guarded
 /// title editor. A chart with no title keeps the existing series proof.
 pub fn canonicalNode(a: std.mem.Allocator, tree: *const Tree, chart: usize) !?usize {
+    return canonicalNodeWithText(a, tree, chart, null);
+}
+
+pub fn canonicalNodeWithText(a: std.mem.Allocator, tree: *const Tree, chart: usize, text_out: ?*[]u8) !?usize {
     const unsupported = error.UnsupportedChartSeriesStructure;
     var selected: ?usize = null;
     var child = tree.elements[chart].first_child;
@@ -64,5 +68,6 @@ pub fn canonicalNode(a: std.mem.Allocator, tree: *const Tree, chart: usize) !?us
     const expected = try fragment(a, text orelse return unsupported);
     defer a.free(expected);
     if (!std.mem.eql(u8, raw, expected)) return unsupported;
+    if (text_out) |out| out.* = try a.dupe(u8, text.?);
     return node;
 }

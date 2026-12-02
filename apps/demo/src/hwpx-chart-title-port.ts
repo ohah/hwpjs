@@ -1,8 +1,10 @@
+import { checkedHwpxChartCreateTitle } from '../../../js/hwpx-inline-object-insert.mjs';
 import type { ChartDataPort } from './chart-data-port.ts';
 import type { ChartPropertiesCapture } from './chart-properties-port.ts';
 
 export interface ChartTitleCapture {
-  readonly title: string;
+  readonly title: string | null;
+  readonly titleCanChangePresence?: true;
   readonly maxBytes: number;
 }
 
@@ -12,7 +14,7 @@ export interface HwpxChartTitlePort {
   current(capture: ChartTitleCapture): boolean;
   apply(
     capture: ChartTitleCapture,
-    change: { expected: string; value: string },
+    change: { expected: string | null; value: string | null },
   ): ReturnType<ChartDataPort['apply']>;
   release?(capture: ChartTitleCapture): void | Promise<void>;
 }
@@ -30,4 +32,17 @@ export function isChartTitleValue(value: string, maxBytes: number) {
       return false;
   }
   return new TextEncoder().encode(value).length <= maxBytes;
+}
+
+export function isChartTitleChangeValue(capture: ChartTitleCapture, value: string | null) {
+  if (value === null)
+    return typeof capture.title === 'string' && capture.titleCanChangePresence === true;
+  if (!isChartTitleValue(value, capture.maxBytes)) return false;
+  if (capture.title !== null) return true;
+  if (capture.titleCanChangePresence !== true) return false;
+  try {
+    return checkedHwpxChartCreateTitle(value) === value;
+  } catch {
+    return false;
+  }
 }

@@ -1,3 +1,4 @@
+import { checkedHwpxChartCreateTitle } from '../../../../js/hwpx-inline-object-insert.mjs';
 import { utf8ByteLength } from '../internal/utf8-byte-length.ts';
 import type { CommandResult, HeadlessEditor } from '../editor/create-editor.ts';
 import type { EditorState } from '../state/editor-state.ts';
@@ -6,8 +7,12 @@ type SourceChart = Readonly<{
   state: EditorState;
   target: Readonly<{ section: number; wrapper: number }>;
 }>;
-export type HwpxChartTitleCapture = Readonly<{ title: string; maxBytes: number }>;
-export type HwpxChartTitleChange = Readonly<{ expected: string; value: string }>;
+export type HwpxChartTitleCapture = Readonly<{ maxBytes: number }> &
+  (
+    | Readonly<{ title: string; titleCanChangePresence?: true }>
+    | Readonly<{ title: null; titleCanChangePresence: true }>
+  );
+export type HwpxChartTitleChange = Readonly<{ expected: string | null; value: string | null }>;
 
 const uint = (value: unknown): value is number =>
   typeof value === 'number' &&
@@ -63,13 +68,22 @@ export function createHwpxChartTitleEditor(
         );
         if (!fresh(state) || reply.error || reply.kind !== 'hwpx-chart-title-capture') return null;
         const value = reply.capture as
-          | { section: unknown; wrapper: unknown; title: unknown; maxBytes: unknown }
+          | {
+              section: unknown;
+              wrapper: unknown;
+              title: unknown;
+              maxBytes: unknown;
+              titleCanChangePresence?: unknown;
+            }
           | undefined;
         if (
           !value ||
           value.section !== section ||
           value.wrapper !== wrapper ||
-          !scalarText(value.title) ||
+          (!scalarText(value.title) &&
+            !(value.title === null && value.titleCanChangePresence === true)) ||
+          (Object.hasOwn(value, 'titleCanChangePresence') &&
+            value.titleCanChangePresence !== true) ||
           !uint(value.maxBytes) ||
           value.maxBytes === 0 ||
           reply.historyRevision !== state.nativeHistoryRevision ||
@@ -78,7 +92,15 @@ export function createHwpxChartTitleEditor(
           /\s/u.test(reply.key)
         )
           throw Error('InvalidChartTitleCapture');
-        const capture = Object.freeze({ title: value.title, maxBytes: value.maxBytes });
+        const capture: HwpxChartTitleCapture = Object.freeze(
+          value.titleCanChangePresence === true
+            ? {
+                title: value.title,
+                maxBytes: value.maxBytes,
+                titleCanChangePresence: true as const,
+              }
+            : { title: value.title as string, maxBytes: value.maxBytes },
+        );
         active = { capture, key: reply.key, state };
         return capture;
       } finally {
@@ -98,11 +120,14 @@ export function createHwpxChartTitleEditor(
       if (
         Reflect.ownKeys(fields).length !== 2 ||
         expected !== capture.title ||
-        !scalarText(value) ||
-        value.length > capture.maxBytes ||
-        utf8ByteLength(value) > capture.maxBytes
+        (value === null
+          ? capture.titleCanChangePresence !== true
+          : !scalarText(value) ||
+            value.length > capture.maxBytes ||
+            utf8ByteLength(value) > capture.maxBytes)
       )
         throw Error('InvalidChartTitleChange');
+      if (expected === null && value !== null) checkedHwpxChartCreateTitle(value);
       active = undefined;
       busy = true;
       try {

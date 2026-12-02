@@ -32,6 +32,7 @@ export function createHwpxChartTitleCommands(getEditor, available) {
           wrapper: capture.wrapper,
           title: capture.title,
           maxBytes: capture.maxBytes,
+          ...(capture.titleCanChangePresence === true ? { titleCanChangePresence: true } : {}),
         },
         historyRevision,
       };

@@ -340,6 +340,10 @@ HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categ
 
 `committed-with-snapshot` 결과는 삭제가 적용된 새 상태를 반환합니다. 변경되기 전 상태의 토큰이나 최신 상태에서 확인되지 않는 주소는 거부됩니다. 성공한 삭제는 실행 취소 한 단계로 복원할 수 있습니다.
 
+## 기존 HWPX 차트 제목 편집
+
+`createHwpxChartTitleEditor(editor)`로 현재 차트의 제목을 조회하고, 반환된 capture를 `apply(capture, { expected, value })`에 전달합니다. `expected`에는 capture의 원문을 그대로 사용합니다. `capture.titleCanChangePresence === true`이면 `expected: null`로 한 줄 제목을 추가하거나 `value: null`로 기존 제목을 지울 수 있습니다. 제목 추가는 최대 128자 및 UTF-8 512바이트를 받습니다. 기존 단일 텍스트 런의 제목 교체는 별도로 지원되며, 배치와 차트 데이터는 보존합니다.
+
 ## 기존 HWP5 차트 데이터 편집
 
 검증한 격리 소스의 `createHwp5ChartDataEditor(editor)`는 내장 Worker에서 현재 Native 소유권과 원문이 확인된 표준 2D 세로·가로 묶은 막대, 꺾은선, 원형·도넛·영역 차트의 값과 기존 범주 이름을 편집합니다. npm 게시 상태와는 별개입니다. 먼저 `presentation().enabled`를 확인하고, `targets()`로 얻은 현재 대상을 `capture()`한 뒤 같은 capture에 변경 목록을 한 번 적용합니다.

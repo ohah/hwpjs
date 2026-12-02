@@ -206,3 +206,93 @@ else:
     }
   },
 );
+
+test(
+  'HWPX chart title presence preserves the chart and its paired resource through history',
+  { skip: !(wasmPath && expectedSha) },
+  async () => {
+    const original = Uint8Array.from(
+      await readFile(
+        new URL(
+          '../../apps/docs/docs/public/editor/fixtures/hwpx-editable-chart-title.hwpx',
+          import.meta.url,
+        ),
+      ),
+    );
+    const bytes = await readFile(wasmPath);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), expectedSha);
+    const editor = await createHwpxEditor(await WebAssembly.compile(bytes));
+    const replacement = '  다시 붙인 제목 😀 <&> _x0041_  ';
+
+    try {
+      editor.open(original);
+      editor.enableHistoryDefault();
+      const wrapper = editor.chartNodes(0)[0];
+      const capture = () => editor.captureHwpxChartTitle(0, wrapper);
+      const clear = capture();
+      assert.equal(clear.titleCanChangePresence, true);
+      assert.equal(clear.title, '  제목 😀  _x0041_ & <끝>  ');
+      const cleared = editor.editHwpxChartTitle(clear, { expected: clear.title, value: null });
+      assert.equal(cleared.application, 'applied', cleared.error);
+      const without = editor.save();
+      assert.equal(capture().title, null);
+
+      const add = capture();
+      assert.equal(add.titleCanChangePresence, true);
+      const added = editor.editHwpxChartTitle(add, { expected: null, value: replacement });
+      assert.equal(added.application, 'applied', added.error);
+      const withTitle = editor.save();
+      assert.equal(capture().title, replacement);
+
+      assert.equal(editor.undo(), true);
+      assert.deepEqual(editor.save(), without);
+      assert.equal(editor.undo(), true);
+      assert.deepEqual(editor.save(), original);
+      assert.equal(editor.redo(), true);
+      assert.deepEqual(editor.save(), without);
+      assert.equal(editor.redo(), true);
+      assert.deepEqual(editor.save(), withTitle);
+
+      for (const [document, title] of [
+        [without, null],
+        [withTitle, replacement],
+      ]) {
+        editor.open(document);
+        editor.enableHistoryDefault();
+        assert.equal(editor.captureHwpxChartTitle(0, editor.chartNodes(0)[0]).title, title);
+        assert.deepEqual(editor.save(), document);
+      }
+
+      execFileSync(
+        'python3',
+        [
+          '-c',
+          `
+import base64, io, json, sys, zipfile
+payload = json.load(sys.stdin)
+original, without, added = [zipfile.ZipFile(io.BytesIO(base64.b64decode(b))) for b in payload]
+chart = 'Chart/hwpjs-created-0.xml'
+ole = 'BinData/hwpjs-created-chart-0.ole'
+before_xml, no_title_xml, new_xml = [doc.read(chart) for doc in (original, without, added)]
+for doc in (without, added):
+    assert doc.namelist() == original.namelist()
+    assert all(doc.read(n) == original.read(n) for n in doc.namelist() if n not in (chart, ole))
+    assert doc.read(ole).count(doc.read(chart)) == 1
+for titled in (before_xml, new_xml):
+    start = titled.index(b'<c:title>')
+    end = titled.index(b'</c:title>', start) + len(b'</c:title>')
+    assert titled[:start] + titled[end:] == no_title_xml
+assert '  다시 붙인 제목 😀 &lt;&amp;&gt; _x0041_  '.encode() in new_xml
+`,
+        ],
+        {
+          input: JSON.stringify(
+            [original, without, withTitle].map((b) => Buffer.from(b).toString('base64')),
+          ),
+        },
+      );
+    } finally {
+      editor.close();
+    }
+  },
+);

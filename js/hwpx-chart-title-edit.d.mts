@@ -1,11 +1,14 @@
 import type { NativeEditMemory, NativeEditOutcome } from './native-edit-outcome.mjs';
 
-interface ChartTitleCapture {
-  readonly section: number;
-  readonly wrapper: number;
-  readonly title: string;
-  readonly maxBytes: number;
-}
+type ChartTitleCapture = Readonly<{
+  section: number;
+  wrapper: number;
+  maxBytes: number;
+}> &
+  (
+    | Readonly<{ title: string; titleCanChangePresence?: true }>
+    | Readonly<{ title: null; titleCanChangePresence: true }>
+  );
 
 export function createHwpxChartTitleEditApi(input: {
   wasm: Record<string, unknown>;
@@ -18,6 +21,6 @@ export function createHwpxChartTitleEditApi(input: {
   captureHwpxChartTitle(section: number, wrapper: number): ChartTitleCapture;
   editHwpxChartTitle(
     capture: ChartTitleCapture,
-    input: Readonly<{ expected: string; value: string }>,
+    input: Readonly<{ expected: string | null; value: string | null }>,
   ): NativeEditOutcome;
 };

@@ -1203,7 +1203,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .original_table_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .chart_title_presence, .original_table_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -2267,6 +2267,76 @@ export fn hwpx_edit_chart_title_apply(section: u32, wrapper: u32, witness: [*]co
         .chart_text = observed.ordinal,
         .inserted = value,
     }) catch |err| {
+        _ = fail(err);
+        const h = if (history) |*current| current else return 0;
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return 1;
+}
+
+const chart_title_presence = @import("../hwpx/chart_title_presence.zig");
+
+export fn hwpx_edit_chart_title_presence_version() u32 {
+    return chart_title_presence.version;
+}
+
+fn observeChartTitlePresence(section: u32, wrapper: u32) !chart_title_presence.Observation {
+    const frame = try guardedChartTextFrame();
+    return chart_title_presence.observe(a, &active.?, frame, section, wrapper);
+}
+
+export fn hwpx_edit_chart_title_presence_capture(section: u32, wrapper: u32) u32 {
+    hwpx_edit_output_free();
+    const observed = observeChartTitlePresence(section, wrapper) catch |err| return fail(err);
+    defer observed.deinit(a);
+    var witness: [chart_title_presence.digest_bytes]u32 = undefined;
+    for (&witness, observed.witness) |*word, byte| word.* = byte;
+    output = @import("../json/bounded_stringify.zig").encode(a, .{
+        .schemaVersion = chart_title_presence.version,
+        .title = observed.title,
+        .witness = witness,
+    }, 6 * chart_title_presence.max_title_bytes + 512) catch |err| return fail(err);
+    return 1;
+}
+
+/// 0 refused, 1 changed, 2 validated unchanged, 3 publication uncertain.
+export fn hwpx_edit_chart_title_presence_apply(section: u32, wrapper: u32, witness: [*]const u8, witness_len: usize, request: [*]const u8, request_len: usize) u32 {
+    hwpx_edit_output_free();
+    if (witness_len != chart_title_presence.digest_bytes) return fail(error.InvalidChartTitlePresenceWitness);
+    const wire = @import("chart_title_presence_wire.zig");
+    if (request_len > wire.max_bytes) return fail(error.LimitExceeded);
+    var parsed = wire.parse(a, request[0..request_len]) catch |err| return fail(err);
+    defer parsed.deinit();
+    const observed = observeChartTitlePresence(section, wrapper) catch |err| return fail(err);
+    defer observed.deinit(a);
+    if (!std.mem.eql(u8, &observed.witness, witness[0..witness_len]) or !chart_title_presence.same(observed.title, parsed.expected))
+        return fail(error.StaleChartTitlePresence);
+    if (chart_title_presence.same(parsed.expected, parsed.value)) return 2;
+    const presence_request: chart_title_presence.Request = .{ .binding = observed.binding, .expected = parsed.expected, .value = parsed.value };
+    const command: histories.Command = if (parsed.expected != null and parsed.value != null) blk: {
+        const replacement = observeChartTitle(section, wrapper) catch |err| return fail(err);
+        defer replacement.deinit(a);
+        if (!chart_title_presence.same(replacement.title, parsed.expected)) return fail(error.StaleChartTitlePresence);
+        break :blk .{
+            .kind = .chart_rich_text,
+            .section = section,
+            .paragraph = 0,
+            .start = 0,
+            .deleted = 0,
+            .chart_node = wrapper,
+            .chart_text = replacement.ordinal,
+            .inserted = parsed.value.?,
+        };
+    } else .{
+        .kind = .chart_title_presence,
+        .section = section,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .chart_title_presence = &presence_request,
+    };
+    apply(command) catch |err| {
         _ = fail(err);
         const h = if (history) |*current| current else return 0;
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;

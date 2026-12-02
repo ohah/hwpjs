@@ -4,7 +4,7 @@ import { createHwpxChartTitleEditor } from '../../src/commands/hwpx-chart-title-
 import { EditorState, type StateData } from '../../src/state/editor-state.ts';
 import { surfaceOperation } from '../../src/commands/surface-protocol.ts';
 
-function setup() {
+function setup(title: string | null = '기존', presence = false) {
   const data: StateData = {
     editorId: 'editor',
     documentId: 'document',
@@ -30,7 +30,12 @@ function setup() {
   let state = new EditorState(data);
   const target = { section: 1, wrapper: 9 };
   const calls: unknown[] = [];
-  const capture = { ...target, title: '기존', maxBytes: 8 };
+  const capture = {
+    ...target,
+    title,
+    maxBytes: 8,
+    ...(presence ? { titleCanChangePresence: true } : {}),
+  };
   const response = {
     kind: 'hwpx-chart-title-capture',
     capture,
@@ -107,4 +112,20 @@ test('title capture rejects mismatched physical owner and stale revision and rel
   advance();
   assert.equal(editor.current(next), false);
   assert.equal(await editor.capture(source), null);
+});
+
+test('Core requires explicit presence authority for a null title transition', async () => {
+  const { editor, source, calls } = setup(null, true);
+  const capture = await editor.capture(source);
+  assert.ok(capture);
+  assert.deepEqual(capture, { title: null, maxBytes: 8, titleCanChangePresence: true });
+  await assert.rejects(
+    editor.apply(capture, { expected: null, value: 'a\nb' }),
+    /InvalidChartCreateTitle/,
+  );
+  const change = { expected: null, value: '제목' };
+  assert.equal((await editor.apply(capture, change)).status, 'committed-with-snapshot');
+  assert.deepEqual(calls.at(-1), { kind: 'hwpx-chart-title-apply', key: '1', change });
+  const invalid = setup(null);
+  await assert.rejects(invalid.editor.capture(invalid.source), /InvalidChartTitleCapture/);
 });

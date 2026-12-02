@@ -1,5 +1,5 @@
 import { createChartPropertiesTitleView } from './chart-properties-title-view.ts';
-import { isChartTitleValue } from './hwpx-chart-title-port.ts';
+import { isChartTitleChangeValue } from './hwpx-chart-title-port.ts';
 import { createObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
 import { createObjectGeometryForm, type ObjectGeometryEditor } from './object-geometry-form.ts';
 import { createDialogLayer } from './dialog-layer.ts';
@@ -49,6 +49,7 @@ export function chartPropertiesViewFactory(
       footer: layer.footer,
       gate,
       onApply: async (value) => callbacks.onApplyTitle?.(value),
+      onClear: callbacks.onApplyTitle ? async () => callbacks.onApplyTitle?.(null) : undefined,
       onChange: refresh,
     });
     layer.footer.append(edit, close);
@@ -119,7 +120,11 @@ export function chartPropertiesViewFactory(
       showTitle(capture) {
         if (disposed || !callbacks.onApplyTitle) return;
         for (const element of projectedTitle) element.hidden = true;
-        titleView.show(capture.title, (value) => isChartTitleValue(value, capture.maxBytes));
+        titleView.show(
+          capture.title,
+          (value) => isChartTitleChangeValue(capture, value),
+          capture.titleCanChangePresence === true,
+        );
       },
       destroy() {
         if (disposed) return;

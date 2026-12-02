@@ -310,6 +310,11 @@ pub const hwpx_chart_title_edit_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_title_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_title_apply", .params = &.{ "i32", "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_chart_title_presence_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_chart_title_presence_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_title_presence_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_title_presence_apply", .params = &.{ "i32", "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwp5_table_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_table_delete_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_table_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },

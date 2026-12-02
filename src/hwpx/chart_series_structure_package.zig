@@ -179,23 +179,30 @@ pub fn buildCombo(a: std.mem.Allocator, input: []const u8, source: *const Source
 }
 
 fn buildEdited(a: std.mem.Allocator, input: []const u8, source: *const Source, edited: structure.Result, max_output_bytes: usize) !Result {
-    const updated_ole = try @import("chart_ole_candidate.zig").prepare(a, source.fallback, source.xml, edited.xml, .{ .max_output_bytes = ole_limit });
+    return .{
+        .bytes = try replaceBoundXml(a, input, source, edited.xml, max_output_bytes, .created),
+        .identity = edited.identity,
+    };
+}
+
+pub fn replaceBoundXml(a: std.mem.Allocator, input: []const u8, source: *const Source, xml: []const u8, max_output_bytes: usize, profile: ChartProfile) ![]u8 {
+    const updated_ole = try @import("chart_ole_candidate.zig").prepare(a, source.fallback, source.xml, xml, .{ .max_output_bytes = ole_limit });
     defer a.free(updated_ole.bytes);
-    try verifyOle(a, updated_ole.bytes, edited.xml);
+    try verifyOle(a, updated_ole.bytes, xml);
     const output = try @import("../zip/replace_writer.zig").write(a, input, &.{
-        .{ .entry_index = source.chart_index, .bytes = edited.xml },
+        .{ .entry_index = source.chart_index, .bytes = xml },
         .{ .entry_index = source.ole_index, .bytes = updated_ole.bytes },
     }, .{ .max_output_bytes = max_output_bytes });
     errdefer a.free(output);
     var reopened = try package.inspectDocument(a, output, .{});
     defer reopened.deinit(a);
-    const saved_chart_index = (try itemFor(&reopened, source.pair.chart_path, "application/xml")).entry_index.?;
+    const saved_chart_index = (try itemForProfile(&reopened, source.pair.chart_path, "application/xml", profile)).entry_index.?;
     const saved_ole_index = (try itemFor(&reopened, source.pair.ole_path, "application/ole")).entry_index.?;
     const saved_xml = try reopened.archive.decode(reopened.archive.entries[saved_chart_index], xml_limit);
     defer a.free(saved_xml);
     const saved_ole = try reopened.archive.decode(reopened.archive.entries[saved_ole_index], ole_limit);
     defer a.free(saved_ole);
-    if (!std.mem.eql(u8, saved_xml, edited.xml)) return error.ChartRepresentationMismatch;
+    if (!std.mem.eql(u8, saved_xml, xml)) return error.ChartRepresentationMismatch;
     try verifyOle(a, saved_ole, saved_xml);
-    return .{ .bytes = output, .identity = edited.identity };
+    return output;
 }

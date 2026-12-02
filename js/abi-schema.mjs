@@ -622,6 +622,16 @@ export const HWPX_CHART_TITLE_EDIT_ABI = Object.freeze({
   },
 });
 
+// Optional addition or removal of a chart-owned HWPX title.
+export const HWPX_CHART_TITLE_PRESENCE_ABI = Object.freeze({
+  hwpx_edit_chart_title_presence_version: { params: [], results: ['i32'] },
+  hwpx_edit_chart_title_presence_capture: { params: ['i32', 'i32'], results: ['i32'] },
+  hwpx_edit_chart_title_presence_apply: {
+    params: ['i32', 'i32', 'i32', 'i32', 'i32', 'i32'],
+    results: ['i32'],
+  },
+});
+
 // Optional HWPX source-picture crop: one private Native-retained observation.
 export const HWPX_PICTURE_CROP_EDIT_ABI = Object.freeze({
   hwpx_edit_picture_crop_edit_version: Object.freeze({

@@ -15,6 +15,7 @@ import {
   HWPX_CHART_SERIES_PLOT_FUNCTIONS,
   HWPX_CHART_SERIES_RENAME_ABI,
   HWPX_CHART_TITLE_EDIT_ABI,
+  HWPX_CHART_TITLE_PRESENCE_ABI,
   HWPX_CHART_SERIES_RENAME_FUNCTIONS,
   HWPX_CHART_SERIES_STRUCTURE_ABI,
   HWPX_CHART_SERIES_STRUCTURE_FUNCTIONS,
@@ -390,6 +391,14 @@ const generated =
   '};\n' +
   'pub const hwpx_chart_title_edit_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_CHART_TITLE_EDIT_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_chart_title_presence_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_CHART_TITLE_PRESENCE_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
