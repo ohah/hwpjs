@@ -60,9 +60,11 @@ for (const mode of ['SHARED', 'RIGHT']) {
       const original = (await editor.save()).bytes;
       const offer = await port.discoverPlots(target);
       const [barPlot, linePlot] = offer.plots;
-      assert.equal(barPlot.canAdd, false);
+      assert.equal(barPlot.canAdd, true);
       await assert.rejects(port.capturePlot(offer, { ...linePlot }), /StaleChartPlotSelection/);
-      await assert.rejects(port.capturePlot(offer, barPlot), /UnsupportedChartSeriesOrderSeam/);
+      const bar = await port.capturePlot(offer, barPlot);
+      assert.equal(bar.plotKind, 'barChart');
+      assert.equal(await port.release(bar), true);
       const selected = await port.capturePlot(offer, linePlot);
       assert.deepEqual(selected.series, sdkCapture.series);
       const values = selected.categories.map(() => (mode === 'RIGHT' ? '1200' : '12'));

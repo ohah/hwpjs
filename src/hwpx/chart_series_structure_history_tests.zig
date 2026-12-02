@@ -262,7 +262,9 @@ fn exerciseCombo(xml: []const u8, selected_index: usize) !void {
     const selection: structure.PlotSelection = .{ .node = chosen.node, .chart_sha256 = hash(before.xml) };
     const v0 = history.revision();
     try std.testing.expectError(error.UnsupportedChartSeriesStructure, history.captureChartSeries(&session, a, 0, chart));
-    try std.testing.expectError(error.UnsupportedChartSeriesOrderSeam, history.captureChartSeriesSelected(&session, a, 0, chart, .{ .node = peer.node, .chart_sha256 = selection.chart_sha256 }));
+    var captured_peer = try history.captureChartSeriesSelected(&session, a, 0, chart, .{ .node = peer.node, .chart_sha256 = selection.chart_sha256 });
+    defer captured_peer.deinit();
+    try std.testing.expectEqual(peer.kind, captured_peer.profile.?.kind);
     try std.testing.expectError(error.StaleChartPlotSelection, history.captureChartSeriesSelected(&session, a, 0, chart, .{ .node = chosen.node, .chart_sha256 = @splat(0) }));
     try std.testing.expectError(error.InvalidChartPlotSelection, history.captureChartSeriesSelected(&session, a, 0, chart, .{ .node = chosen.series_nodes[0], .chart_sha256 = selection.chart_sha256 }));
     try std.testing.expectEqual(v0, history.revision());

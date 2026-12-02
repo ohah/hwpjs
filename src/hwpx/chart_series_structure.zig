@@ -176,7 +176,7 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
     try prove(a, &tree, rows, @tagName(kind), current, request.profile);
     var max_index: u32 = 0;
     for (rows) |site| max_index = @max(max_index, site.identity.index);
-    const result = try editRows(a, &tree, rows, current, request, max_index, 0);
+    const result = try editRows(a, &tree, rows, rows, current, request, max_index);
     errdefer a.free(result.xml);
     var checked = try @import("chart_tree.zig").parse(a, result.xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     defer checked.deinit(a);
@@ -186,7 +186,25 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
     return result;
 }
 
-fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, request: Request, max_index: u32, order_base: u32) !Result {
+// Orders are dense across the proved inventory. Logical suffixes may be
+// physically before the selected plot, so the writer receives source-sorted spans.
+fn shiftedOrder(change: Change, changed_order: u32, old: u32) u32 {
+    return switch (change) {
+        .append => if (old >= changed_order) old + 1 else old,
+        .remove => if (old > changed_order) old - 1 else old,
+    };
+}
+
+fn orderSpan(tree: *const Tree, site: Site) !@import("xml_part_tree.zig").Span {
+    const order = tree.elements[site.order_node];
+    const source = tree.sourceOf(site.order_node);
+    const prefix = "<c:order val=\"";
+    if (!std.mem.startsWith(u8, source, prefix)) return error.SourceBindingMismatch;
+    const closing_quote = std.mem.indexOfScalarPos(u8, source, prefix.len, '"') orelse return error.SourceBindingMismatch;
+    return .{ .start = order.start_tag.start + prefix.len, .end = order.start_tag.start + closing_quote };
+}
+
+fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, order_inventory: []const Site, current: model.Data, request: Request, max_index: u32) !Result {
     var expected: Writer = .{ .a = a };
     defer expected.deinit();
     var next: [model.max_series]model.Series = undefined;
@@ -194,19 +212,20 @@ fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current
 
     var len = rows.len;
     var id: Identity = undefined;
-    var changes: [model.max_series]source_writer.Change = undefined;
-    var order_values: [model.max_series][10]u8 = undefined;
+    var changes: [2 * model.max_series]source_writer.Change = undefined;
+    var order_values: [2 * model.max_series][10]u8 = undefined;
     var count: usize = 1;
     switch (request.change) {
         .append => |series| {
             if (len == next.len) return error.InvalidChartCreateShape;
             next[len] = series;
             len += 1;
+            const last = rows[rows.len - 1];
             id = .{
                 .index = std.math.add(u32, max_index, 1) catch return error.ChartSeriesIdentityExhausted,
-                .order = order_base + @as(u32, @intCast(len - 1)),
+                .order = last.identity.order + 1,
             };
-            const at = tree.elements[rows[rows.len - 1].node].end;
+            const at = tree.elements[last.node].end;
             changes[0] = .{ .start = at, .end = at, .text = "" };
         },
         .remove => |index| {
@@ -218,21 +237,6 @@ fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current
                 const element = tree.elements[site.node];
                 id = site.identity;
                 changes[0] = .{ .start = element.start_tag.start, .end = element.end, .text = "" };
-                for (rows[i + 1 ..], i..) |later, ordinal| {
-                    const order = tree.elements[later.order_node];
-                    const source = tree.sourceOf(later.order_node);
-                    const prefix = "<c:order val=\"";
-                    if (!std.mem.startsWith(u8, source, prefix)) return error.SourceBindingMismatch;
-                    const closing_quote = std.mem.indexOfScalarPos(u8, source, prefix.len, '"') orelse return error.SourceBindingMismatch;
-                    const value = try std.fmt.bufPrint(&order_values[count], "{d}", .{order_base + @as(u32, @intCast(ordinal))});
-                    changes[count] = .{
-                        .start = order.start_tag.start + prefix.len,
-                        .end = order.start_tag.start + closing_quote,
-                        .text = value,
-                    };
-                    count += 1;
-                }
-
                 break;
             } else return error.ChartSeriesNotFound;
         },
@@ -240,10 +244,22 @@ fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current
     const after: model.Data = .{ .categories = current.categories, .series = next[0..len] };
     try model.validateFor(after, request.profile);
     if (request.change == .append) {
-        expected.out.clearRetainingCapacity();
         try seriesXml(&expected, after, after.series[len - 1], id);
         changes[0].serialized_xml = expected.out.items;
     }
+    for (order_inventory) |site| {
+        const order = shiftedOrder(request.change, id.order, site.identity.order);
+        if (order == site.identity.order) continue;
+        const span = try orderSpan(tree, site);
+        const value = try std.fmt.bufPrint(&order_values[count], "{d}", .{order});
+        changes[count] = .{ .start = span.start, .end = span.end, .text = value };
+        count += 1;
+    }
+    std.mem.sort(source_writer.Change, changes[0..count], {}, struct {
+        fn less(_: void, left: source_writer.Change, right: source_writer.Change) bool {
+            return left.start < right.start;
+        }
+    }.less);
     const output = try source_writer.write(a, tree.source, changes[0..count], model.max_xml_bytes);
     return .{ .xml = output, .identity = id };
 }
@@ -387,7 +403,8 @@ const Combo = struct {
     current: Current,
     rows: []Site,
     max_index: u32,
-    terminal: bool,
+    order_inventory: []const Site,
+    plot_rows: [2][]Site,
     offers: [2]PlotOffer,
 };
 
@@ -467,23 +484,25 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
 
     const total = bar.series_nodes.len + line.series_nodes.len;
     var orders: [2 * model.max_series]bool = @splat(false);
-    var indices: [2 * model.max_series]u32 = undefined;
+    if (bar.series_nodes.len > model.max_series or line.series_nodes.len > model.max_series) return unsupported;
+    const order_inventory = try a.alloc(Site, total);
+    var plot_rows: [2][]Site = undefined;
     var count: usize = 0;
     var maximum: u32 = 0;
     var result: ?Combo = null;
     var common_categories: ?[]const []const u8 = null;
     var offers: [2]PlotOffer = undefined;
-    for (inventory.plots, &offers) |plot, *offer| {
-        if (plot.series_nodes.len == 0 or plot.series_nodes.len > model.max_series) return unsupported;
-        const rows = try a.alloc(Site, plot.series_nodes.len);
+    for (inventory.plots, &offers, &plot_rows) |plot, *offer, *plot_row| {
+        if (plot.series_nodes.len == 0) return unsupported;
+        const rows = order_inventory[count..][0..plot.series_nodes.len];
+        plot_row.* = rows;
         for (plot.series_nodes, rows, 0..) |node, *row, i| {
             row.* = try readSite(a, tree, node);
             const id = row.identity;
             if (id.order >= total or orders[id.order] or (i != 0 and id.order != rows[i - 1].identity.order + 1))
                 return error.UnsupportedChartSeriesOrder;
-            for (indices[0..count]) |index| if (index == id.index) return unsupported;
+            for (order_inventory[0..count]) |previous| if (previous.identity.index == id.index) return unsupported;
             orders[id.order] = true;
-            indices[count] = id.index;
             count += 1;
             maximum = @max(maximum, id.index);
         }
@@ -499,19 +518,19 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
         else
             .{ .kind = .lineChart, .grouping = .standard };
         try model.validateFor(data.data, profile);
-        const terminal = rows[rows.len - 1].identity.order == total - 1;
         offer.* = .{
             .plotNode = plot.node,
             .kind = plot.kind,
-            .canAdd = terminal and rows.len < model.max_series and
+            .canAdd = rows.len < model.max_series and
                 2 * data.data.categories.len * (rows.len + 1) <= model.max_points,
-            .canRemove = terminal and rows.len > 1,
+            .canRemove = rows.len > 1,
         };
         if (plot.node == selected) result = .{
             .current = .{ .profile = profile, .data = data.data, .identities = data.identities },
             .rows = rows,
             .max_index = 0,
-            .terminal = terminal,
+            .order_inventory = order_inventory,
+            .plot_rows = undefined,
             .offers = undefined,
         };
     }
@@ -524,6 +543,7 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
     }
     combo.max_index = maximum;
     combo.offers = offers;
+    combo.plot_rows = plot_rows;
     return combo;
 }
 
@@ -542,7 +562,7 @@ pub fn discoverCombo(a: std.mem.Allocator, xml: []const u8) !ComboDiscovery {
     return .{ .chartSha256 = digest, .plots = combo.offers };
 }
 
-/// Scoped allocator owns the observation. A non-terminal selection is rejected.
+/// Scoped allocator owns the observation.
 pub fn readCombo(a: std.mem.Allocator, xml: []const u8, selection: PlotSelection) !Current {
     var hash: [32]u8 = undefined;
     Sha256.hash(xml, &hash, .{});
@@ -550,7 +570,6 @@ pub fn readCombo(a: std.mem.Allocator, xml: []const u8, selection: PlotSelection
     var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     defer tree.deinit(a);
     const combo = try inspectCombo(a, &tree, selection.node);
-    if (!combo.terminal) return error.UnsupportedChartSeriesOrderSeam;
     return combo.current;
 }
 
@@ -563,17 +582,38 @@ pub fn writeCombo(a: std.mem.Allocator, xml: []const u8, selection: PlotSelectio
     const arena = scratch.allocator();
     var tree = try @import("chart_tree.zig").parse(arena, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     const combo = try inspectCombo(arena, &tree, selection.node);
-    if (!combo.terminal) return error.UnsupportedChartSeriesOrderSeam;
-    const result = try editRows(a, &tree, combo.rows, combo.current.data, .{
+    const result = try editRows(a, &tree, combo.rows, combo.order_inventory, combo.current.data, .{
         .expected_xml_sha256 = selection.chart_sha256,
         .profile = combo.current.profile,
         .change = change,
-    }, combo.max_index, combo.rows[0].identity.order);
+    }, combo.max_index);
     errdefer a.free(result.xml);
     var checked = try @import("chart_tree.zig").parse(arena, result.xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     const reopened = try inspectCombo(arena, &checked, selection.node);
-    if (!reopened.terminal) return error.SourceBindingMismatch;
+    try verifyComboRows(combo, reopened, selection.node, change, result.identity);
     return result;
+}
+
+fn verifyComboRows(before: Combo, after: Combo, selected: usize, change: Change, changed: Identity) !void {
+    for (before.offers, before.plot_rows, after.offers, after.plot_rows) |old_plot, old, new_plot, new| {
+        if (old_plot.kind != new_plot.kind) return error.SourceBindingMismatch;
+        const selected_plot = old_plot.plotNode == selected;
+        var cursor: usize = 0;
+        for (old) |site| {
+            if (selected_plot and change == .remove and site.identity.index == changed.index) continue;
+            if (cursor >= new.len) return error.SourceBindingMismatch;
+            const identity = new[cursor].identity;
+            if (identity.index != site.identity.index or identity.order != shiftedOrder(change, changed.order, site.identity.order))
+                return error.SourceBindingMismatch;
+            cursor += 1;
+        }
+        if (selected_plot and change == .append) {
+            if (cursor >= new.len or !std.meta.eql(new[cursor].identity, changed))
+                return error.SourceBindingMismatch;
+            cursor += 1;
+        }
+        if (cursor != new.len) return error.SourceBindingMismatch;
+    }
 }
 
 test "combo lexical proof accepts only the observed empty-tag space" {

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
+import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { createEditor } from '../../packages/core/src/editor/create-editor.ts';
 import { createWorkerEditorRuntime } from '../../packages/core/src/worker-runtime.ts';
@@ -172,14 +173,19 @@ const releaseKind = 'hwpx-chart-series-structure-release';
 const applyKind = 'hwpx-chart-series-structure-apply';
 const comboAdd = { add: { name: 'Scoped 계열😀', values: ['7', '-3', '15'] } };
 
+async function recordCombo(kind, operation, bytes) {
+  const directory = process.env.HWPJS_SERIES_OUTPUT;
+  if (directory) await writeFile(join(directory, `${kind}-${operation}.hwpx`), bytes);
+}
+
 function checkOffers(discovery, selectedKind) {
   assert.equal(discovery.schemaVersion, 1);
   assert.equal(discovery.chartSha256.length, 32);
   assert.deepEqual(
     discovery.plots.map(({ kind, canAdd, canRemove }) => [kind, canAdd, canRemove]),
     [
-      ['barChart', selectedKind === 'barChart', selectedKind === 'barChart'],
-      ['lineChart', selectedKind === 'lineChart', selectedKind === 'lineChart'],
+      ['barChart', true, true],
+      ['lineChart', true, true],
     ],
   );
   return discovery.plots.find(({ kind }) => kind === selectedKind);
@@ -187,7 +193,7 @@ function checkOffers(discovery, selectedKind) {
 
 for (const kind of ['bar', 'line']) {
   test(
-    `ReleaseSmall plot ABI binds explicit ${kind} selection and frees actual Native output`,
+    `ReleaseSmall plot ABI adds to earlier plot with ${kind} terminal`,
     {
       skip: !comboEnabled,
     },
@@ -228,17 +234,16 @@ for (const kind of ['bar', 'line']) {
         assert.equal(exports.hwpx_edit_output_len(), 0, 'invalid capture frees a prior output');
         const discovery = editor.discoverChartSeriesPlots(target);
         assert.equal(exports.hwpx_edit_output_len(), 0);
-        const chosen = checkOffers(discovery, `${kind}Chart`);
+        const chosen = checkOffers(discovery, kind === 'bar' ? 'lineChart' : 'barChart');
         const other = discovery.plots.find(({ plotNode }) => plotNode !== chosen.plotNode);
         const selection = {
           ...target,
           plotNode: chosen.plotNode,
           chartSha256: discovery.chartSha256,
         };
-        assert.throws(
-          () => editor.captureChartSeriesPlot({ ...selection, plotNode: other.plotNode }),
-          /UnsupportedChartSeriesOrderSeam/,
-        );
+        const peer = editor.captureChartSeriesPlot({ ...selection, plotNode: other.plotNode });
+        assert.equal(peer.plotKind, other.kind);
+        assert.equal(editor.releaseChartSeriesStructure(peer.leaseKey), true);
         assert.equal(exports.hwpx_edit_output_len(), 0);
         assert.throws(
           () => editor.captureChartSeriesPlot({ ...selection, plotNode: 0 }),
@@ -263,6 +268,7 @@ for (const kind of ['bar', 'line']) {
         assert.equal(editor.applyChartSeriesStructure(captured.leaseKey, comboAdd).nativeCode, 1);
         assert.equal(exports.hwpx_edit_output_len(), 0);
         const saved = editor.save();
+        await recordCombo(kind, 'add', saved);
         assert.equal(editor.applyChartSeriesStructure(captured.leaseKey, comboAdd).nativeCode, 0);
         assert.throws(() => editor.captureChartSeriesPlot(selection), /StaleChartPlotSelection/);
         assert.equal(exports.hwpx_edit_output_len(), 0);
@@ -297,7 +303,7 @@ for (const kind of ['bar', 'line']) {
 
 for (const kind of ['bar', 'line']) {
   test(
-    `ReleaseSmall real Worker ${kind} plot discover/capture/release/apply save and reopen`,
+    `ReleaseSmall real Worker removes from earlier plot with ${kind} terminal`,
     {
       skip: !comboEnabled,
     },
@@ -332,7 +338,7 @@ for (const kind of ['bar', 'line']) {
           );
         const { discovery, error } = await read(discoverKind, { target });
         assert.equal(error, undefined);
-        const chosen = checkOffers(discovery, `${kind}Chart`);
+        const chosen = checkOffers(discovery, kind === 'bar' ? 'lineChart' : 'barChart');
         const selected = {
           ...target,
           plotNode: chosen.plotNode,
@@ -353,6 +359,7 @@ for (const kind of ['bar', 'line']) {
         assert.equal(result.status, 'committed-with-snapshot', result.error);
         assert.equal(result.state.nativeHistoryRevision, state.nativeHistoryRevision + 1);
         const saved = (await editor.save()).bytes;
+        await recordCombo(kind, 'remove', saved);
         await assert.rejects(read(captureKind, { target: selected }), /StaleChartPlotSelection/);
         assert.deepEqual((await editor.save()).bytes, saved);
         assert.equal((await editor.undo()).status, 'committed-with-snapshot');
@@ -383,3 +390,53 @@ for (const kind of ['bar', 'line']) {
     },
   );
 }
+
+test('published right-axis combo accepts earlier bar add and refuses last removal', {
+  skip: !enabled,
+}, async () => {
+  const editor = await createHwpxEditor(await module());
+  try {
+    const original = Uint8Array.from(await readFile(join(fixtures, 'hwpx-editable-dual-axis-combo.hwpx')));
+    editor.open(original);
+    editor.enableHistoryDefault();
+    const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+    const discovery = editor.discoverChartSeriesPlots(target);
+    assert.deepEqual(discovery.plots.map(({ kind, canAdd, canRemove }) => [kind, canAdd, canRemove]), [
+      ['barChart', true, false],
+      ['lineChart', true, false],
+    ]);
+    for (const { plotNode } of discovery.plots) {
+      const capture = editor.captureChartSeriesPlot({ ...target, plotNode, chartSha256: discovery.chartSha256 });
+      assert.equal(capture.series.length, 1);
+      const refusal = editor.applyChartSeriesStructure(capture.leaseKey, { remove: capture.series[0].idx });
+      assert.equal(refusal.nativeCode, 0);
+      assert.match(refusal.error, /LastChartSeries/);
+      assert.deepEqual(editor.save(), original);
+      assert.equal(editor.undo(), false);
+    }
+    const display = () => chartPreviewPrimitives(editor.chartDisplay(target.section, target.wrapper));
+    const initial = display();
+    assert.equal(initial.state, 'ready');
+    assert.ok(initial.right_value_axis);
+    const bar = editor.captureChartSeriesPlot({
+      ...target, plotNode: discovery.plots[0].plotNode, chartSha256: discovery.chartSha256,
+    });
+    assert.equal(editor.applyChartSeriesStructure(bar.leaseKey, comboAdd).nativeCode, 1);
+    const saved = editor.save();
+    await recordCombo('pages', 'add', saved);
+    editor.open(saved);
+    const rendered = display();
+    assert.equal(rendered.state, 'ready');
+    assert.equal(rendered.bars.length, initial.bars.length + bar.categories.length);
+    // Physical node and point ordinals move when a series is inserted ahead of the line.
+    const geometry = (lines) => lines.map(({ paths, marker }) => ({
+      marker,
+      paths: paths.map((path) => path.map(({ ordinal, ...point }) => point)),
+    }));
+    assert.deepEqual(geometry(rendered.lines), geometry(initial.lines));
+    assert.deepEqual(rendered.right_value_axis.ticks, initial.right_value_axis.ticks);
+    assert.equal(rendered.right_value_axis.major_tick_mark.value, initial.right_value_axis.major_tick_mark.value);
+  } finally {
+    editor.close();
+  }
+});

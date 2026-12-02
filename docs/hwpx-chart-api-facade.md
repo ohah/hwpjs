@@ -12,7 +12,7 @@
 
 ## 기존 조합 차트의 플롯별 계열 편집
 
-SDK의 `chartSeriesPlotVersion() === 1`은 기존 계열 편집 ABI와 별도의 발견·캡처 ABI를 요구합니다. `discoverChartSeriesPlots({ section, wrapper })`는 차트 XML의 SHA-256과 물리 플롯 목록을 반환합니다. `captureChartSeriesPlot()`에 같은 대상과 선택한 `plotNode`, `chartSha256`를 넘깁니다. 변경과 해제는 기존 lease API를 사용합니다.
+SDK의 `chartSeriesPlotVersion() === 1`은 기존 계열 편집 ABI와 별도의 발견·캡처 ABI를 요구합니다. `discoverChartSeriesPlots({ section, wrapper })`는 차트 XML의 SHA-256과 물리 플롯 목록을 반환합니다. `captureChartSeriesPlot()`에 같은 대상과 선택한 `plotNode`, `chartSha256`를 넘깁니다. 변경과 해제는 기존 lease API를 사용합니다. 지원되는 세로 막대·꺾은선 조합에서는 두 플롯 모두 선택할 수 있습니다. 계열을 추가하거나 삭제하면 뒤따르는 전역 `c:order` 값이 이어지도록 조정합니다. 다른 플롯의 계열 ID와 순번 숫자 이외의 XML 바이트는 유지합니다. 플롯의 마지막 계열은 삭제할 수 없습니다.
 
 Core의 `createHwpxChartSeriesStructureEditor()`는 `discoverPlots()`로 발급한 관측과 그 안의 플롯 객체만 `capturePlot()`에 받습니다. 문서·뷰·편집 이력이 바뀌면 다시 발견해야 합니다. 데모 기존 차트 데이터 편집에서는 조합의 플롯별 추가·삭제 가능 여부를 표시합니다. 단일 플롯은 기존 방식으로 열리고, 조합 기능을 잃어도 동일한 값 원본을 다시 확인할 수 있으면 입력한 포인트 초안을 유지합니다.
 
