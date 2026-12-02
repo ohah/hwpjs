@@ -19,6 +19,8 @@ import {
 
 import {
   HWP5_CHART_LITERAL_BAR_PROFILE,
+  HWP5_CHART_LITERAL_COMBO_PROFILE,
+  hwp5ChartSeriesSingletonKind,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_BAR_3D_PROFILE,
   hwp5ChartLiteralKind,
@@ -62,7 +64,15 @@ async function renderPreview(
   payloadScope,
   expectedKind,
   horizontalBar,
-  { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile, expectedTitle },
+  {
+    scatterStyle,
+    radarStyle,
+    ofPieType,
+    surfaceProfile,
+    stackedBarProfile,
+    expectedTitle,
+    expectedSeriesProfile,
+  },
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
     fail('InvalidChartCreatePreview');
@@ -83,7 +93,9 @@ async function renderPreview(
     fail('InvalidChartCreatePreview');
   if (
     scope === 'hwp5-chart-series-structure-preview' &&
-    (preview.pixel_width !== width || preview.pixel_height !== height)
+    (preview.pixel_width !== width ||
+      preview.pixel_height !== height ||
+      preview.profile !== expectedSeriesProfile)
   )
     fail('InvalidChartCreatePreview');
   const data = validateChartDisplayData(preview.data);
@@ -116,6 +128,21 @@ async function renderPreview(
       fail('UnsupportedChartCreatePreviewKind');
   } else if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) {
     fail('UnsupportedChartCreatePreviewKind');
+  }
+  if (scope === 'hwp5-chart-series-structure-preview' && expectedKind !== 'comboChart') {
+    const settings = data.plot_settings[0];
+    const bar = expectedKind === 'barChart';
+    if (
+      Object.hasOwn(data, 'combo_between_category_axes') ||
+      Object.hasOwn(data, 'combo_distinct_value_axes') ||
+      settings.grouping?.value !== (bar ? 'clustered' : 'standard') ||
+      (bar
+        ? settings.direction?.value !== (horizontalBar ? 'bar' : 'col')
+        : settings.direction !== null) ||
+      settings.spatial !== null ||
+      data.view_3d !== null
+    )
+      fail('UnsupportedChartCreatePreviewKind');
   }
   if (
     expectedKind === 'scatterChart' &&
@@ -341,15 +368,25 @@ export function renderHwp5ChartLiteralEditPreview(
   );
 }
 
-export function renderHwp5ChartSeriesStructurePreview(wire, size, host) {
+export function renderHwp5ChartSeriesStructurePreview(
+  wire,
+  size,
+  host,
+  expectedSeriesProfile = HWP5_CHART_LITERAL_COMBO_PROFILE,
+) {
+  const expectedKind =
+    expectedSeriesProfile === HWP5_CHART_LITERAL_COMBO_PROFILE
+      ? 'comboChart'
+      : hwp5ChartSeriesSingletonKind(expectedSeriesProfile);
+  if (!expectedKind) fail('UnsupportedChartCreatePreviewKind');
   return renderPreview(
     wire,
     size,
     host,
     'hwp5-chart-series-structure-preview',
     'hwp5-chart-series-structure-preview-payload',
-    'comboChart',
-    false,
-    {},
+    expectedKind,
+    expectedSeriesProfile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
+    { expectedSeriesProfile },
   );
 }

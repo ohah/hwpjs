@@ -6,6 +6,7 @@ import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
+  HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE as RADAR,
   HWP5_CHART_LITERAL_COMBO_PROFILE as COMBO,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE as BUBBLE,
@@ -651,9 +652,9 @@ function structureDialog(profile = COMBO, renameAvailable = false) {
   );
   const dom = domFixture();
   const categories = ['A', 'B'];
-  const bar = {
+  const primary = {
     plotNode: 5,
-    kind: 'barChart',
+    kind: profile === AREA ? 'areaChart' : 'barChart',
     canAdd: true,
     series: [{ seriesNode: 15, index: 4, order: 0, name: 'Bar', canRemove: true }],
   };
@@ -663,7 +664,7 @@ function structureDialog(profile = COMBO, renameAvailable = false) {
     canAdd: false,
     series: [{ seriesNode: 19, index: 1, order: 1, name: 'Trend', canRemove: false }],
   };
-  const discovery = { categories, plots: [bar, line] };
+  const discovery = { categories, plots: profile === AREA ? [primary] : [primary, line] };
   const writes = [],
     released = [];
   let issued,
@@ -682,7 +683,7 @@ function structureDialog(profile = COMBO, renameAvailable = false) {
       discoveryCurrent: (d) => d === discovery,
       async capturePlot(d, plot) {
         assert.equal(d, discovery);
-        assert.equal(plot, bar);
+        assert.equal(plot, primary);
         if (delay) await delay;
         return (issued = { categories, plot });
       },
@@ -701,10 +702,10 @@ function structureDialog(profile = COMBO, renameAvailable = false) {
   const byText = (text) => nodes().find((n) => n.textContent === text);
   const input = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
   const settle = () => new Promise((resolve) => setImmediate(resolve));
-  const chooseBar = () => {
+  const choosePlot = () => {
     const select = input('계열을 변경할 플롯');
-    assert.equal(select.children[2].disabled, true);
-    select.value = String(bar.plotNode);
+    if (profile === COMBO) assert.equal(select.children[2].disabled, true);
+    select.value = String(primary.plotNode);
     fire(select, 'change');
   };
   return {
@@ -714,7 +715,7 @@ function structureDialog(profile = COMBO, renameAvailable = false) {
     byText,
     input,
     settle,
-    chooseBar,
+    choosePlot,
     writes,
     released,
     discoveries: () => discoveries,
@@ -728,7 +729,7 @@ test('H5 combo structure uses one owned append or remove and refuses mixed liter
   const h = structureDialog();
   await h.tool.open(h.f.target);
   await h.settle();
-  h.chooseBar();
+  h.choosePlot();
   await h.settle();
   fire(h.byText('계열 추가'), 'click');
   for (const [label, value] of [
@@ -757,7 +758,7 @@ test('H5 combo structure uses one owned append or remove and refuses mixed liter
 
   await h.tool.open(h.f.target);
   await h.settle();
-  h.chooseBar();
+  h.choosePlot();
   await h.settle();
   fire(h.byText('1. Bar 삭제'), 'click');
   fire(h.byText('변경 일괄 적용'), 'click');
@@ -768,7 +769,7 @@ test('H5 combo structure uses one owned append or remove and refuses mixed liter
   h.tool.dispose();
 });
 
-test('H5 stale plot capture is released and non-combo profiles keep only the literal lane', async () => {
+test('H5 stale plot capture is released and unsupported profiles keep only the literal lane', async () => {
   const h = structureDialog();
   let resolve;
   h.delay(
@@ -778,7 +779,7 @@ test('H5 stale plot capture is released and non-combo profiles keep only the lit
   );
   await h.tool.open(h.f.target);
   await h.settle();
-  h.chooseBar();
+  h.choosePlot();
   await h.settle();
   h.f.replace();
   resolve();
@@ -788,7 +789,7 @@ test('H5 stale plot capture is released and non-combo profiles keep only the lit
   assert.deepEqual(h.writes, []);
   h.tool.dispose();
 
-  const other = structureDialog(AREA);
+  const other = structureDialog(RADAR);
   await other.tool.open(other.f.target);
   await other.settle();
   assert.equal(other.discoveries(), 0);
@@ -801,6 +802,24 @@ test('H5 stale plot capture is released and non-combo profiles keep only the lit
   assert.equal(other.f.calls.filter(([kind]) => kind === 'write').length, 1);
   assert.deepEqual(other.writes, []);
   other.tool.dispose();
+});
+
+test('H5 single area plot offers the correct label and sends an owned series edit', async (t) => {
+  const h = structureDialog(AREA);
+  t.after(() => h.tool.dispose());
+  await h.tool.open(h.f.target);
+  await h.settle();
+  const select = h.input('계열을 변경할 플롯');
+  assert.deepEqual(
+    select.children.map((option) => option.textContent),
+    ['플롯 선택', '영역'],
+  );
+  h.choosePlot();
+  await h.settle();
+  fire(h.byText('1. Bar 삭제'), 'click');
+  fire(h.byText('변경 일괄 적용'), 'click');
+  await h.settle();
+  assert.deepEqual(h.writes, [{ kind: 'remove', seriesNode: 15, index: 4, order: 0 }]);
 });
 
 test('H5 rename uses the selected literal series ordinal, exact Unicode, and one standalone apply', async (t) => {
@@ -832,7 +851,7 @@ test('H5 rename uses the selected literal series ordinal, exact Unicode, and one
   assert.equal(apply.disabled, false);
 
   await h.settle();
-  h.chooseBar();
+  h.choosePlot();
   await h.settle();
   fire(h.byText('1. Bar 삭제'), 'click');
   assert.equal(apply.disabled, true);

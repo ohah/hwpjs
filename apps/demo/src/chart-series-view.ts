@@ -5,6 +5,12 @@ import {
   type ChartSeriesDraft,
 } from './chart-series-draft.ts';
 
+const plotNames: Readonly<Record<string, string>> = Object.freeze({
+  barChart: '막대',
+  lineChart: '꺾은선',
+  areaChart: '영역',
+});
+
 interface PlotChoice {
   readonly plotNode: number;
   readonly kind: string;
@@ -146,7 +152,7 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
       for (const offer of next.plots) {
         const option = doc.createElement('option');
         option.value = String(offer.plotNode);
-        option.textContent = offer.kind === 'barChart' ? '막대' : '꺾은선';
+        option.textContent = plotNames[offer.kind] ?? offer.kind;
         option.disabled = !offer.canAdd && !offer.canRemove;
         plotSelect.append(option);
       }

@@ -2503,11 +2503,7 @@ export fn hwp5_edit_chart_series_structure_discover(section: u32, control: u32) 
     const s = session() catch |err| return fail(err);
     var inventory = s.hwp5ChartSeriesStructureDiscover(a, section, control) catch |err| return fail(err);
     defer inventory.deinit();
-    output = @import("../json/bounded_stringify.zig").encode(a, .{
-        .schemaVersion = @as(u32, 1),
-        .categories = inventory.categories,
-        .plots = inventory.plots,
-    }, 8 * 1024 * 1024) catch |err| return fail(err);
+    output = chart_series_wire.discover(a, &inventory) catch |err| return fail(err);
     return 1;
 }
 

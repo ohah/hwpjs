@@ -1,3 +1,4 @@
+import { hwp5ChartSeriesSingletonKind } from './hwp5-chart-literal-profiles.mjs';
 import {
   checkedChartSeriesList as list,
   checkedChartSeriesStructureChange,
@@ -45,18 +46,23 @@ export function checkedHwp5ChartSeriesDiscovery(input) {
   const nodes = new Set();
   let ordinal = 0;
   const ownedCategories = list(categories, 4096, text);
-  if (!Array.isArray(plots) || plots.length !== 2 || ownedCategories.length < 2) fail();
+  if (!Array.isArray(plots) || plots.length < 1 || plots.length > 2) fail();
+  const combination = plots.length === 2;
   const ownedPlots = list(plots, 2, (plot, position) => {
-    const { plotNode, kind, canAdd, series } = record(plot, [
+    const { plotNode, kind, canAdd, series, profile } = record(plot, [
       'plotNode',
       'kind',
       'canAdd',
       'series',
+      ...(combination ? [] : ['profile']),
     ]);
     uint(plotNode);
     if (
       nodes.has(plotNode) ||
-      kind !== (position === 0 ? 'barChart' : 'lineChart') ||
+      (combination
+        ? kind !== (position === 0 ? 'barChart' : 'lineChart')
+        : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) ||
+      ownedCategories.length < (combination || kind !== 'barChart' ? 2 : 1) ||
       typeof canAdd !== 'boolean'
     )
       fail();
@@ -82,7 +88,13 @@ export function checkedHwp5ChartSeriesDiscovery(input) {
       ordinal++;
       return Object.freeze({ seriesNode, index, order, name: text(name), canRemove });
     });
-    return Object.freeze({ plotNode, kind, canAdd, series: rows });
+    return Object.freeze({
+      plotNode,
+      kind,
+      canAdd,
+      series: rows,
+      ...(combination ? {} : { profile }),
+    });
   });
   if (ordinal > 64 || ordinal * ownedCategories.length > 16384) fail();
   return Object.freeze({ schemaVersion, categories: ownedCategories, plots: ownedPlots });

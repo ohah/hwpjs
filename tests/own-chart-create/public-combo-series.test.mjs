@@ -163,3 +163,82 @@ for (const axis of ['shared', 'dual']) {
     }
   });
 }
+
+for (const [suffix, kind] of [
+  ['', 'barChart'],
+  ['-horizontal-bar', 'barChart'],
+  ['-line', 'lineChart'],
+  ['-area', 'areaChart'],
+]) {
+  test(`public HWP5 SDK adds and removes a series in a single ${suffix || 'column'} plot`, async () => {
+    const source = new Uint8Array(
+      await readFile(
+        new URL(
+          `../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create${suffix}.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+    const options = { chartLiteralCanvasProvider: provider };
+    const editor = await createExperimentalHwp5Editor(module, source, options);
+    function read(document) {
+      const [chart] = document.hwp5ChartCandidates().candidates;
+      const args = [chart.section, chart.owner.control_node];
+      return {
+        discovery: document.discoverHwp5ChartSeries(...args),
+        literal: document.captureHwp5ChartData(...args),
+      };
+    }
+    try {
+      editor.enableHistoryV2();
+      const { discovery, literal } = read(editor);
+      assert.equal(discovery.plots.length, 1);
+      const [plot] = discovery.plots;
+      assert.equal(plot.kind, kind);
+      assert.equal(plot.profile, literal.profile);
+      const count = plot.series.length;
+      const name = '새 계열 📊';
+      const values = ['11', '22', '33'];
+      const capture = editor.captureHwp5ChartSeries(discovery, plot);
+      const add = await editor.editHwp5ChartSeries(capture, { kind: 'append', name, values });
+      assert.equal(add.application, 'applied', add.error);
+      const added = editor.save({ allowStaleLayout: true }).bytes;
+      const { discovery: grown } = read(editor);
+      const [next] = grown.plots;
+      assert.equal(next.series.length, count + 1);
+      const { seriesNode, index, order } = next.series[0];
+      const remove = await editor.editHwp5ChartSeries(editor.captureHwp5ChartSeries(grown, next), {
+        kind: 'remove',
+        seriesNode,
+        index,
+        order,
+      });
+      assert.equal(remove.application, 'applied', remove.error);
+      const edited = editor.save({ allowStaleLayout: true }).bytes;
+      for (const expected of [added, source]) {
+        assert.equal(await editor.undo(), true);
+        assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, expected);
+      }
+      for (const expected of [added, edited]) {
+        assert.equal(await editor.redo(), true);
+        assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, expected);
+      }
+      const reopened = await createExperimentalHwp5Editor(module, edited, options);
+      try {
+        reopened.enableHistoryV2();
+        const { literal: final } = read(reopened);
+        assert.equal(final.profile, literal.profile);
+        assert.deepEqual(final.literals.categories, literal.literals.categories);
+        assert.deepEqual(final.literals.series, [
+          ...literal.literals.series.slice(1),
+          { name, values, x_values: null, bubble_sizes: null, stock_role: null },
+        ]);
+        assert.deepEqual(reopened.save().bytes, edited);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

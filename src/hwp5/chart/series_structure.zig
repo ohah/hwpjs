@@ -1,12 +1,13 @@
-//! Series structure for the exact registered HWP5 column/line author profile.
+//! Series structure for exact registered HWP5 categorical author profiles.
 const std = @import("std");
 const data = @import("../../hwpx/chart_create_data.zig");
 const xml_edit = @import("literal_edit_xml.zig");
+const profiles = @import("literal_edit_profile.zig");
 const Tree = @import("../../hwpx/xml_part_tree.zig").Tree;
 
 pub const PhysicalSeries = struct { seriesNode: usize, index: usize, order: usize };
 pub const Offer = struct { seriesNode: usize, index: usize, order: usize, canRemove: bool, name: []const u8 };
-pub const PlotOffer = struct { plotNode: usize, kind: enum { barChart, lineChart }, canAdd: bool, series: []const Offer };
+pub const PlotOffer = struct { plotNode: usize, kind: enum { barChart, lineChart, areaChart }, canAdd: bool, series: []const Offer };
 pub const Change = union(enum) {
     append: struct { name: []const u8, values: []const []const u8 },
     remove: PhysicalSeries,
@@ -25,9 +26,10 @@ pub const Request = struct {
     rendered: @import("create_rendered_resources.zig").Payload,
 };
 pub const Inventory = struct {
-    plots: [2]PlotOffer,
+    plots: []const PlotOffer,
     categories: []const []const u8,
     rows: []Offer,
+    single_profile: ?profiles.Profile,
     storage: std.heap.ArenaAllocator,
     pub fn deinit(self: *Inventory) void {
         self.storage.deinit();
@@ -37,8 +39,16 @@ pub const Inventory = struct {
 
 pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inventory {
     const plots = current.values.plots.plots;
-    if (current.profile != .spec24_column_line_combo_literals_v1 or plots.len != 2)
-        return error.UnsupportedChartSeriesStructure;
+    const count: usize = switch (current.profile) {
+        .spec24_column_line_combo_literals_v1 => 2,
+        .spec24_clustered_column_literals_v1,
+        .spec24_clustered_horizontal_bar_literals_v1,
+        .spec24_standard_line_literals_v1,
+        .spec24_standard_area_literals_v1,
+        => 1,
+        else => return error.UnsupportedChartSeriesStructure,
+    };
+    if (plots.len != count) return error.UnsupportedChartSeriesStructure;
     const model = current.data.data;
     var storage = std.heap.ArenaAllocator.init(a);
     errdefer storage.deinit();
@@ -48,9 +58,11 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
     for (categories, model.categories) |*out, text| out.* = try own.dupe(u8, text);
     const can_add = rows.len < data.max_series and
         2 * model.categories.len * (rows.len + 1) <= data.max_points;
-    var offers: [2]PlotOffer = undefined;
+    const offers = try own.alloc(PlotOffer, count);
     var ordinal: usize = 0;
-    for (plots, &offers, 0..) |plot, *offer, i| {
+    for (plots, offers) |plot, *offer| {
+        if (plot.series_nodes.len == 0 or plot.series_nodes.len > rows.len - ordinal)
+            return error.ChartSeriesStructureVerificationFailed;
         const begin = ordinal;
         for (plot.series_nodes) |node| {
             rows[ordinal] = .{
@@ -62,9 +74,20 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
             };
             ordinal += 1;
         }
-        offer.* = .{ .plotNode = plot.node, .kind = if (i == 0) .barChart else .lineChart, .canAdd = can_add, .series = rows[begin..ordinal] };
+        offer.* = .{
+            .plotNode = plot.node,
+            .kind = switch (plot.kind) {
+                .barChart => .barChart,
+                .lineChart => .lineChart,
+                .areaChart => .areaChart,
+                else => return error.UnsupportedChartSeriesStructure,
+            },
+            .canAdd = can_add,
+            .series = rows[begin..ordinal],
+        };
     }
-    return .{ .plots = offers, .categories = categories, .rows = rows, .storage = storage };
+    if (ordinal != rows.len) return error.ChartSeriesStructureVerificationFailed;
+    return .{ .plots = offers, .categories = categories, .rows = rows, .single_profile = if (count == 1) current.profile else null, .storage = storage };
 }
 
 fn digest(bytes: []const u8) [32]u8 {
@@ -92,8 +115,8 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, binding: Binding, chang
             next[at] = .{
                 .name = item.name,
                 .values = item.values,
-                .family = if (selected == 0) .column else .line,
-                .value_axis = if (selected == 1 and original.combo.?.secondary_axis != null) .secondary else .primary,
+                .family = if (original.combo != null) (if (selected == 0) .column else .line) else null,
+                .value_axis = if (original.combo) |combo| (if (selected == 1 and combo.secondary_axis != null) .secondary else .primary) else null,
             };
             @memcpy(next[at + 1 ..][0 .. original.series.len - at], original.series[at..]);
             break :blk .{ at, true };
@@ -111,11 +134,12 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, binding: Binding, chang
         },
     };
     const count = if (inserted) original.series.len + 1 else original.series.len - 1;
+    const profile = profiles.createProfile(before.profile);
     const candidate = try @import("create_profile.zig").createWithTitle(a, .{
         .categories = original.categories,
         .series = next[0..count],
         .combo = original.combo,
-    }, .native_spec24_registered_png_column_line_combo, try xml_edit.authoredTitle(&before.values));
+    }, profile, try xml_edit.authoredTitle(&before.values));
     defer a.free(candidate);
     var after = try xml_edit.prepare(a, candidate, digest(candidate), &.{}, limit);
     errdefer after.deinit(a);
@@ -134,10 +158,12 @@ fn verify(a: std.mem.Allocator, source: []const u8, candidate: []const u8, befor
     defer new.deinit(a);
     const old_plots = before.values.plots.plots;
     const new_plots = after.values.plots.plots;
-    if (old_plots.len != 2 or new_plots.len != 2) return error.ChartSeriesStructureVerificationFailed;
+    if (old_plots.len != new_plots.len) return error.ChartSeriesStructureVerificationFailed;
     var old_end: usize = 0;
     var new_end: usize = 0;
     for (old_plots, new_plots) |left, right| {
+        if (left.kind != right.kind or left.series_nodes.len == 0 or right.series_nodes.len == 0)
+            return error.ChartSeriesStructureVerificationFailed;
         const old_start = old.elements[left.series_nodes[0]].start_tag.start;
         const new_start = new.elements[right.series_nodes[0]].start_tag.start;
         try exact(source[old_end..old_start], candidate[new_end..new_start]);

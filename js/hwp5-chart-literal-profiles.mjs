@@ -17,6 +17,20 @@ export const HWP5_CHART_LITERAL_BUBBLE_PROFILE = 'spec24_standard_bubble_literal
 export const HWP5_CHART_LITERAL_STOCK_HLC_PROFILE = 'spec24_stock_hlc_literals_v1';
 export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE = 'spec24_stock_ohlc_literals_v1';
 
+export function hwp5ChartSeriesSingletonKind(profile) {
+  switch (profile) {
+    case HWP5_CHART_LITERAL_BAR_PROFILE:
+    case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
+      return 'barChart';
+    case HWP5_CHART_LITERAL_LINE_PROFILE:
+      return 'lineChart';
+    case HWP5_CHART_LITERAL_AREA_PROFILE:
+      return 'areaChart';
+    default:
+      return null;
+  }
+}
+
 const hlcRoles = Object.freeze(['high', 'low', 'close']);
 const ohlcRoles = Object.freeze(['open', ...hlcRoles]);
 

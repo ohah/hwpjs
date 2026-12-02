@@ -108,3 +108,7 @@ export function hwp5ChartLiteralKind(
   | 'bubbleChart'
   | 'stockChart';
 export function supportsHwp5ChartLiteralProfile(version: number, profile: unknown): boolean;
+
+export function hwp5ChartSeriesSingletonKind(
+  profile: unknown,
+): 'barChart' | 'lineChart' | 'areaChart' | null;

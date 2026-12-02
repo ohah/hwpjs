@@ -10,6 +10,7 @@ import {
   isHwp5CircularLiteralProfile,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
   HWP5_CHART_LITERAL_COMBO_PROFILE,
+  hwp5ChartSeriesSingletonKind,
   isHwp5CoordinateLiteralProfile,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
 // @ts-ignore Raw decimal validation shared with the private JS transport.
@@ -93,7 +94,10 @@ export function createHwp5ChartDataTool(options: {
         const capture = await api.capture(target);
         if (disposed || ticket !== epoch || !api.current(capture)) return;
         const seriesPort =
-          capture.profile === HWP5_CHART_LITERAL_COMBO_PROFILE ? options.seriesPort : undefined;
+          capture.profile === HWP5_CHART_LITERAL_COMBO_PROFILE ||
+          hwp5ChartSeriesSingletonKind(capture.profile)
+            ? options.seriesPort
+            : undefined;
         const coordinate = isHwp5CoordinateLiteralProfile(capture.profile);
         const bubble = capture.profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE;
         const projection = createHwp5LiteralGridProjection(capture.literals, capture.profile);

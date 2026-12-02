@@ -16,7 +16,8 @@ export type Hwp5ChartSeriesChange =
     };
 export type Hwp5ChartSeriesPlot = Readonly<{
   plotNode: number;
-  kind: 'barChart' | 'lineChart';
+  kind: 'barChart' | 'lineChart' | 'areaChart';
+  profile?: string;
   canAdd: boolean;
   series: readonly Readonly<{
     seriesNode: number;
@@ -78,6 +79,12 @@ export function createHwp5ChartSeriesStructureEditor(
       if (!freshness(state) || reply.error || reply.kind !== 'hwp5-chart-series-discover')
         return null;
       const discovery = checkedHwp5ChartSeriesDiscovery(reply.discovery);
+      if (
+        discovery.plots.length === 1 &&
+        literal.profile !== undefined &&
+        discovery.plots[0].profile !== literal.profile
+      )
+        throw Error('InvalidHwp5ChartSeriesReply');
       discoveries.set(discovery, { state, key: key(reply.key) });
       return discovery;
     },

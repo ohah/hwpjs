@@ -1,3 +1,4 @@
+import { HWP5_CHART_LITERAL_COMBO_PROFILE } from './hwp5-chart-literal-profiles.mjs';
 import { HWP5_CHART_SERIES_STRUCTURE_ABI } from './abi-schema.mjs';
 import {
   checkedHwp5ChartSeriesChange,
@@ -110,6 +111,8 @@ export function createHwp5ChartSeriesStructureApi({
         const capture = Object.freeze({ categories: discovery.categories, plot });
         active = {
           capture,
+          expectedProfile:
+            discovery.plots.length === 2 ? HWP5_CHART_LITERAL_COMBO_PROFILE : plot.profile,
           key,
           revision: source.revision,
           size: { width: pixelWidth, height: pixelHeight },
@@ -130,7 +133,7 @@ export function createHwp5ChartSeriesStructureApi({
     },
     async editHwp5ChartSeries(capture, input) {
       if (busy || !leaseCurrent(capture)) throw Error('StaleChartSeriesCapture');
-      const { key, size } = active;
+      const { key, size, expectedProfile } = active;
       const change = checkedHwp5ChartSeriesChange(input);
       const plot = capture.plot;
       if (change.kind === 'append') {
@@ -154,13 +157,18 @@ export function createHwp5ChartSeriesStructureApi({
           body,
           (ptr, len) => output(() => wasm[prefix + 'preview'](ptr, len)).bytes,
         );
-        const raster = await renderHwp5ChartSeriesStructurePreview(wire, size, {
-          current: () => leaseCurrent(capture),
-          createCanvas: (width, height) =>
-            canvasProvider
-              ? canvasProvider.createCanvas(width, height)
-              : new globalThis.OffscreenCanvas(width, height),
-        });
+        const raster = await renderHwp5ChartSeriesStructurePreview(
+          wire,
+          size,
+          {
+            current: () => leaseCurrent(capture),
+            createCanvas: (width, height) =>
+              canvasProvider
+                ? canvasProvider.createCanvas(width, height)
+                : new globalThis.OffscreenCanvas(width, height),
+          },
+          expectedProfile,
+        );
         if (!leaseCurrent(capture)) throw Error('StaleChartSeriesCapture');
         const commit = encoder.encode(
           JSON.stringify({ ...body, candidateXmlSha256: raster.source_xml_sha256 }),

@@ -9,7 +9,7 @@ interface SeriesRow {
 }
 export interface Hwp5SeriesPlotOffer {
   readonly plotNode: number;
-  readonly kind: 'barChart' | 'lineChart';
+  readonly kind: 'barChart' | 'lineChart' | 'areaChart';
   readonly canAdd: boolean;
   readonly series: readonly SeriesRow[];
 }

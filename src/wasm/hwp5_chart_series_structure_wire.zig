@@ -64,6 +64,30 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8, commit: bool) !Request {
     return .{ .parsed = parsed, .key = key, .change = change, .digest = digest };
 }
 
+pub fn discover(a: std.mem.Allocator, inventory: *const native.Inventory) ![]u8 {
+    const json = @import("../json/bounded_stringify.zig");
+    const limit = 8 * 1024 * 1024;
+    if (inventory.single_profile) |profile| {
+        const plot = inventory.plots[0];
+        return json.encode(a, .{
+            .schemaVersion = @as(u32, 1),
+            .categories = inventory.categories,
+            .plots = .{.{
+                .plotNode = plot.plotNode,
+                .kind = plot.kind,
+                .canAdd = plot.canAdd,
+                .series = plot.series,
+                .profile = profile,
+            }},
+        }, limit);
+    }
+    return json.encode(a, .{
+        .schemaVersion = @as(u32, 1),
+        .categories = inventory.categories,
+        .plots = inventory.plots,
+    }, limit);
+}
+
 pub fn capture(a: std.mem.Allocator, key: u64, binding: native.Binding) ![]u8 {
     var buf: [20]u8 = undefined;
     return std.json.Stringify.valueAlloc(a, .{

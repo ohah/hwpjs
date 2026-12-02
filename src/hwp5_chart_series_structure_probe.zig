@@ -139,3 +139,93 @@ fn retainedDigest(session: *Session, ordinal: u16) ![32]u8 {
     std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
     return digest;
 }
+
+test "H5 single series structure public column, bar, line and area preserve registered history" {
+    const root = "apps/docs/docs/public/editor/fixtures/";
+    for ([_]struct { name: []const u8, kind: []const u8, count: usize }{
+        .{ .name = "hwp5-chart-create.hwp", .kind = "barChart", .count = 1 },
+        .{ .name = "hwp5-chart-create-horizontal-bar.hwp", .kind = "barChart", .count = 1 },
+        .{ .name = "hwp5-chart-create-line.hwp", .kind = "lineChart", .count = 1 },
+        .{ .name = "hwp5-chart-create-area.hwp", .kind = "areaChart", .count = 2 },
+    }) |fixture| {
+        const path = try std.mem.concat(a, u8, &.{ root, fixture.name });
+        defer a.free(path);
+        const raw = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8 * 1024 * 1024));
+        defer a.free(raw);
+        const session = try Session.open(a, raw);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        var initial = try lease(session);
+        defer initial.deinit(a);
+        const section = initial.target.section;
+        const control = initial.target.owner.control_node;
+        var inventory = try session.hwp5ChartSeriesStructureDiscover(a, section, control);
+        defer inventory.deinit();
+        try std.testing.expectEqual(@as(usize, 1), inventory.plots.len);
+        try std.testing.expectEqual(@as(usize, 3), inventory.categories.len);
+        const plot = inventory.plots[0];
+        try std.testing.expectEqualStrings(fixture.kind, @tagName(plot.kind));
+        try std.testing.expectEqual(fixture.count, plot.series.len);
+        try std.testing.expect(plot.canAdd);
+        try std.testing.expectEqual(fixture.count > 1, plot.series[0].canRemove);
+        try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartSeriesStructureCapture(a, section, control, plot.series[0].seriesNode));
+        const binding = try session.hwp5ChartSeriesStructureCapture(a, section, control, plot.plotNode);
+        if (fixture.count == 1)
+            try std.testing.expectError(error.CannotRemoveLastChartPlotSeries, session.hwp5ChartSeriesStructurePreview(a, binding, removal(plot.series[0]), 4096));
+        try std.testing.expectError(error.InvalidChartCreateShape, session.hwp5ChartSeriesStructurePreview(a, binding, .{ .append = .{ .name = "short", .values = &.{"1"} } }, 4096));
+
+        const original = try saved(session);
+        defer a.free(original);
+        const add = try request(session, &initial, binding, .{ .append = .{ .name = "Peer 😀 <&>", .values = &.{ "-3", "10.25", "14" } } });
+        var wrong_raster = add;
+        wrong_raster.rendered.source_xml_sha256[0] ^= 1;
+        try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(session, &.{.{ .edit_chart_series_structure = wrong_raster }}));
+        const unchanged = try saved(session);
+        defer a.free(unchanged);
+        try std.testing.expectEqualSlices(u8, original, unchanged);
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = add }}));
+        try std.testing.expectError(error.StaleMutationEpoch, session.hwp5ChartSeriesStructurePreview(a, binding, add.change, 4096));
+        const added = try saved(session);
+        defer a.free(added);
+        var current = try lease(session);
+        defer current.deinit(a);
+        var observed = try structure.inventory(a, &current.context.patch);
+        defer observed.deinit();
+        const after = observed.plots[0];
+        try std.testing.expectEqual(fixture.count + 1, after.series.len);
+        try std.testing.expectEqualStrings("Peer 😀 <&>", after.series[fixture.count].name);
+        try std.testing.expectEqualSlices(u8, &initial.target.resource_sha256, &(try retainedDigest(session, initial.target.owner.ordinal)));
+
+        const later = try session.hwp5ChartSeriesStructureCapture(a, section, control, after.plotNode);
+        const remove = try request(session, &current, later, removal(after.series[0]));
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = remove }}));
+        const removed = try saved(session);
+        defer a.free(removed);
+        const fresh = try Session.open(a, removed);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var disk = try lease(fresh);
+        defer disk.deinit(a);
+        var final = try structure.inventory(a, &disk.context.patch);
+        defer final.deinit();
+        try std.testing.expectEqual(fixture.count, final.plots[0].series.len);
+        try std.testing.expectEqualStrings("Peer 😀 <&>", final.plots[0].series[fixture.count - 1].name);
+        try std.testing.expectEqual(initial.context.patch.profile, disk.context.patch.profile);
+        try std.testing.expectEqualDeep(initial.context.patch.data.data.categories, disk.context.patch.data.data.categories);
+
+        for ([_][]const u8{ added, original }) |expected| {
+            try std.testing.expect(try history.undo(session));
+            const bytes = try saved(session);
+            defer a.free(bytes);
+            try std.testing.expectEqualSlices(u8, expected, bytes);
+        }
+        for ([_][]const u8{ added, removed }) |expected| {
+            try std.testing.expect(try history.redo(session));
+            const bytes = try saved(session);
+            defer a.free(bytes);
+            try std.testing.expectEqualSlices(u8, expected, bytes);
+        }
+    }
+}

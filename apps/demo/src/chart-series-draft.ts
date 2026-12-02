@@ -21,7 +21,7 @@ export type ChartSeriesDraft =
     }
   | { readonly kind: 'remove'; readonly seriesId: string };
 
-const supportedPlots = new Set(['barChart', 'lineChart', 'doughnutChart']);
+const supportedPlots = new Set(['barChart', 'lineChart', 'areaChart', 'doughnutChart']);
 const uniqueIds = (rows: readonly { id: string }[]) =>
   rows.every(({ id }) => typeof id === 'string' && id.length > 0) &&
   new Set(rows.map(({ id }) => id)).size === rows.length;
