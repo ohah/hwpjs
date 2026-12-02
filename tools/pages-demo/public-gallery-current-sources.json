@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "bd982636fc3e83f7de4e971778c4287b6dcd51d33ec4b7c7159a97387291ab88",
+  "policySHA256": "31dfbc87b8dbdbab1dad81bf9debf882651c5102c0e210aad5c54a4ea8214c7b",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -166,6 +166,7 @@
     "hwpx-multiline-note.hwpx": "tools/pages-demo/fixtures/hwpx-multiline-note.hwpx",
     "hwp5-table-insert-default-border.hwp": "tools/pages-demo/fixtures/hwp5-table-insert-default-border.hwp",
     "hwpx-table-insert-default-border.hwpx": "tools/pages-demo/fixtures/hwpx-table-insert-default-border.hwpx",
-    "hwpx-same-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-same-axis-combo.hwpx"
+    "hwpx-same-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-same-axis-combo.hwpx",
+    "hwpx-dual-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-dual-axis-combo.hwpx"
   }
 }

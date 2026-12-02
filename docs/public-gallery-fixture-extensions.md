@@ -157,7 +157,21 @@ HWP5·HWPX 표 병합 예제는 공개 빈 문서 생성기에서 만든 2행 3�
 사용합니다. 확장은 `5652bd253`에 체크인된 163개 갤러리를 사용합니다.
 검증 산출물 `combo-signed-gallery`와 체크인된 기준의 manifest SHA-256은
 `fccdc40866e6cd3f15f04e6fca43adad41bc0b8d0d79481223403f9701a53b9e`입니다.
-활성 정책과 source map은 164개 기준이며 공개 가이드에서 예제를 내려받을 수 있습니다.
+공개 가이드에서 예제를 내려받을 수 있습니다.
 
 독립 ZIP/XML 검사는 두 계열의 값과 공통 축을 확인했습니다. 기준 갤러리의
 WASM으로 실제 HWPX를 열어 구역 하나를 확인했습니다.
+
+## HWPX 좌우 값 축 세로 막대·꺾은선 차트
+
+164→165 확장은 **[기능 예제] HWPX 좌우 값 축 세로 막대·꺾은선 차트**를
+추가합니다. 세로 막대는 왼쪽 자동 범위(이 예제에서는 0–20), 꺾은선은
+오른쪽 명시 범위(900–1700)를 사용하며 두 계열은 같은 세 범주를 공유합니다.
+저장소의 막대·꺾은선 예제에서
+`python3 tests/canvas/hwpx-combo-fixture.py dual`로 생성합니다.
+
+공식 producer의 `--fixture-extension`에
+`tools/pages-demo/hwpx-dual-axis-combo-fixture-receipt.json`을 전달하고,
+Pages 조립에 `tools/pages-demo/hwpx-dual-axis-combo-fixture-policy.json`을
+사용합니다. 기준은 `620bdc6d0`의 `combo-dual-gallery`입니다.
+활성 정책과 source map은 165개 기준이며 공개 가이드에서 예제를 내려받을 수 있습니다.
