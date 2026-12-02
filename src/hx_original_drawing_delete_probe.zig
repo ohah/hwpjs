@@ -230,3 +230,69 @@ test "HWPX standalone drawing deletion guards connector endpoints and handles ex
         }
     }
 }
+
+test "HWPX standalone drawing deletion removes the original group as one managed edit" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var history = try histories.History.initV2(&s, .{});
+    defer history.deinit();
+    for ([_]u32{ 41, 61, 82, 94, 122 }) |node| {
+        try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&s, a, 0, node));
+    }
+    const binding = try history.captureDrawingDelete(&s, a, 0, 31);
+    try std.testing.expect(try history.apply(&s, command(&binding)));
+    const edited = try s.save();
+    defer a.free(edited);
+    for (s.sections[0].tree.elements) |element| {
+        try std.testing.expect(!element.is(uri, "rect") and !element.is(uri, "pic") and !element.is(uri, "container"));
+    }
+    try std.testing.expect(try history.undo(&s));
+    try expectSave(&s, input);
+    try std.testing.expect(try history.redo(&s));
+    try expectSave(&s, edited);
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    try expectSave(&reopened, edited);
+}
+
+test "HWPX standalone drawing deletion refuses existing group children with locks or external references" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    var package_doc = try package.inspectDocument(a, input, .{});
+    defer package_doc.deinit(a);
+    var tree = try package_doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const locked_child = try std.mem.replaceOwned(u8, a, tree.sourceOf(94), "lock=\"0\"", "lock=\"1\"");
+    defer a.free(locked_child);
+    const locked = try replaceDrawing(input, 94, locked_child);
+    defer a.free(locked);
+    const foreign = try std.mem.concat(a, u8, &.{ tree.sourceOf(31), "<hp:connectLine><hp:endPt subjectIDRef='+01017951730'/></hp:connectLine>" });
+    defer a.free(foreign);
+    const attached = try replaceDrawing(input, 31, foreign);
+    defer a.free(attached);
+    const extension = try std.mem.concat(a, u8, &.{ tree.sourceOf(41), "<hp:newObject/>" });
+    defer a.free(extension);
+    const unknown = try replaceDrawing(input, 41, extension);
+    defer a.free(unknown);
+    const duplicate_root = try std.mem.concat(a, u8, &.{ tree.sourceOf(31), tree.sourceOf(31) });
+    defer a.free(duplicate_root);
+    const duplicate = try replaceDrawing(input, 31, duplicate_root);
+    defer a.free(duplicate);
+    for ([_][]const u8{ locked, attached, unknown, duplicate }, [_]anyerror{
+        error.ProtectedDrawingDeleteOwner,
+        error.ReferencedDrawingDeleteOwner,
+        error.UnsupportedDrawingDeleteOwner,
+        error.AmbiguousDrawingDeleteOwner,
+    }) |bytes, expected| {
+        var s = try editor.open(a, bytes, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var history = try histories.History.initV2(&s, .{});
+        defer history.deinit();
+        try std.testing.expectError(expected, history.captureDrawingDelete(&s, a, 0, 31));
+        try expectSave(&s, bytes);
+    }
+}

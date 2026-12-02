@@ -165,6 +165,12 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     x: number,
     y: number,
   ): CanvasObjectTarget | null;
+  groupHit?(scene: ObjectSelectionScene<State>, x: number, y: number): CanvasObjectTarget | null;
+  pendingGroupHit?(
+    scene: ObjectSelectionScene<State>,
+    x: number,
+    y: number,
+  ): CanvasObjectTarget | null;
   pendingBehindTextHit?(
     scene: ObjectSelectionScene<State>,
     x: number,
@@ -191,6 +197,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     readonly x: number;
     readonly y: number;
     readonly behindTextOnly: boolean;
+    readonly groupOnly?: true;
     current(): boolean;
     confirm(scene: ObjectSelectionScene<State>): object | null;
   }): Promise<object | null>;
@@ -203,13 +210,14 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
   onChange?(): void;
   onError(error: unknown): void;
 }) {
+  type SelectionMode = 'normal' | 'behind' | 'group';
   type Selected = { scene: ObjectSelectionScene<State>; value: CanvasSelectedObject };
   type Candidate = {
     scene: ObjectSelectionScene<State>;
     token: StateToken;
     target: CanvasObjectTarget;
     pointer: ObjectSelectionPointer;
-    behindTextOnly: boolean;
+    mode: SelectionMode;
     reuse: Selected | null;
   };
   type ChartContextGesture = {
@@ -219,7 +227,11 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     captured: boolean;
   };
   let chartContext: ChartContextGesture | null = null;
-  let armedBehind: { scene: ObjectSelectionScene<State>; token: StateToken } | null = null;
+  let armedMode: {
+    scene: ObjectSelectionScene<State>;
+    token: StateToken;
+    mode: Exclude<SelectionMode, 'normal'>;
+  } | null = null;
   let closed = false,
     epoch = 0,
     down: Candidate | null = null,
@@ -255,7 +267,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     const changed = selected !== null;
     epoch++;
     down = committing = observed = selected = null;
-    armedBehind = null;
+    armedMode = null;
     continuation = null;
     chartContext?.resolve(null);
     chartContext = null;
@@ -286,13 +298,18 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     scene: ObjectSelectionScene<State>,
     x: number,
     y: number,
-    behindTextOnly = false,
+    mode: SelectionMode = 'normal',
   ) => {
     try {
       const target = ownTarget(
-        behindTextOnly ? (options.behindTextHit?.(scene, x, y) ?? null) : options.hit(scene, x, y),
+        mode === 'group'
+          ? (options.groupHit?.(scene, x, y) ?? null)
+          : mode === 'behind'
+            ? (options.behindTextHit?.(scene, x, y) ?? null)
+            : options.hit(scene, x, y),
       );
-      if (behindTextOnly) {
+      if (mode === 'group' && target?.kind !== 'drawing') return null;
+      if (mode === 'behind') {
         const source = scene.source as any;
         if (
           source?.format !== 'hwpx' ||
@@ -315,7 +332,12 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
   const pendingHit = (candidate: Candidate, event: ObjectSelectionPointer) => {
     const ticket = epoch;
     try {
-      const pending = candidate.behindTextOnly ? options.pendingBehindTextHit : options.pendingHit;
+      const pending =
+        candidate.mode === 'group'
+          ? options.pendingGroupHit
+          : candidate.mode === 'behind'
+            ? options.pendingBehindTextHit
+            : options.pendingHit;
       const target = pending
         ? ownTarget(pending(candidate.scene, event.x, event.y))
         : event.x === candidate.pointer.x && event.y === candidate.pointer.y
@@ -448,25 +470,28 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     return !!value && options.deleteQualifiedObject?.(value) === true;
   }
 
+  function armSelection(mode: 'behind' | 'group') {
+    if (
+      closed ||
+      commitBusy ||
+      down ||
+      dispatching ||
+      typeof (mode === 'group' ? options.groupHit : options.behindTextHit) !== 'function'
+    )
+      return false;
+    const scene = safeCapture();
+    const source = scene?.source as any;
+    if (!scene || !options.hostFocused() || source?.format !== 'hwpx' || source.readOnly === true)
+      return false;
+    const token = Object.freeze({ ...scene.state.token });
+    if (!exactCurrent(scene, token)) return false;
+    if (mode === 'group') clear('arm-group');
+    armedMode = { scene: Object.freeze({ ...scene }), token, mode };
+    return true;
+  }
   return {
-    armBehindTextSelection(): boolean {
-      if (
-        closed ||
-        commitBusy ||
-        down ||
-        dispatching ||
-        typeof options.behindTextHit !== 'function'
-      )
-        return false;
-      const scene = safeCapture();
-      const source = scene?.source as any;
-      if (!scene || !options.hostFocused() || source?.format !== 'hwpx' || source.readOnly === true)
-        return false;
-      const token = Object.freeze({ ...scene.state.token });
-      if (!exactCurrent(scene, token)) return false;
-      armedBehind = { scene: Object.freeze({ ...scene }), token };
-      return true;
-    },
+    armBehindTextSelection: () => armSelection('behind'),
+    armGroupSelection: () => armSelection('group'),
     quarantinePendingKey(event: ObjectPropertiesKey): boolean {
       // Pending intent is not selected-object mode. Quarantine only its own
       // unmodified printable P before direct input can type into the old caret.
@@ -569,7 +594,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         continuation = { ...event };
         return true;
       }
-      const armed = armedBehind;
+      const armed = armedMode;
       const existing = current();
       if (
         existing &&
@@ -578,8 +603,13 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         validPointer({ ...event, button: 0 })
       ) {
         const scene = safeCapture();
-        const target = scene && hit(scene, event.x, event.y);
-        if (target && equalTarget(target, existing.target)) return false;
+        if (
+          scene &&
+          [hit(scene, event.x, event.y), hit(scene, event.x, event.y, 'group')].some(
+            (target) => target && equalTarget(target, existing.target),
+          )
+        )
+          return false;
       }
       const reusable = existing ? selected : null,
         blocked = commitBusy;
@@ -611,7 +641,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       )
         return false;
       const token = Object.freeze({ ...scene.state.token }),
-        target = hit(scene, event.x, event.y, !!armed);
+        target = hit(scene, event.x, event.y, armed?.mode);
       if (
         !target ||
         (right && target.kind !== 'chart' && target.kind !== 'hwp5-chart') ||
@@ -623,7 +653,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         token,
         target,
         pointer: { ...event },
-        behindTextOnly: !!armed,
+        mode: armed?.mode ?? 'normal',
         reuse:
           reusable &&
           sceneEqual(scene, reusable.scene) &&
@@ -684,10 +714,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
           event.clientY - candidate.pointer.clientY,
         ) > 4 ||
         !exactCurrent(candidate.scene, candidate.token) ||
-        !equalTarget(
-          hit(candidate.scene, event.x, event.y, candidate.behindTextOnly),
-          candidate.target,
-        )
+        !equalTarget(hit(candidate.scene, event.x, event.y, candidate.mode), candidate.target)
       ) {
         clear('pointerup');
         return;
@@ -723,7 +750,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
           target: candidate.target,
           x: event.x,
           y: event.y,
-          behindTextOnly: candidate.behindTextOnly,
+          behindTextOnly: candidate.mode === 'behind',
+          ...(candidate.mode === 'group' ? { groupOnly: true as const } : {}),
           current: () =>
             !closed && ticket === epoch && exactCurrent(candidate.scene, candidate.token),
           confirm(scene) {
@@ -740,7 +768,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
               scene.frame === candidate.scene.frame ||
               !sameToken(scene.state.token, candidate.token) ||
               !exactCurrent(scene, candidate.token) ||
-              !equalTarget(hit(scene, event.x, event.y, candidate.behindTextOnly), candidate.target)
+              !equalTarget(hit(scene, event.x, event.y, candidate.mode), candidate.target)
             )
               return null;
             const result = Object.freeze({});
@@ -782,7 +810,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     },
     observeState(state: State) {
       if (closed) return;
-      if (armedBehind && state !== armedBehind.scene.state) clear('armed-state');
+      if (armedMode && state !== armedMode.scene.state) clear('armed-state');
       if (committing && observed && state === committing.scene.state) {
         clear('rollback');
         return;

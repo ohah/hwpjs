@@ -145,6 +145,13 @@ export function matchesHwp5DrawingDeletionProjection(
 }
 
 export interface HwpxDrawingDeletionProjection {
+  readonly containers?: readonly {
+    section?: number;
+    containerNode?: number;
+    hostParagraph?: number;
+    anchorUnit?: number;
+    source?: { container_node?: number; group_context?: unknown };
+  }[];
   readonly rectangles?: readonly {
     section?: number;
     drawingNode?: number;
@@ -173,8 +180,14 @@ export function matchesHwpxDrawingDeletionProjection(
   content: HwpxDrawingDeletionProjection | undefined,
   target: HwpxDrawingDeletionTarget,
 ): boolean {
-  const { rectangles = [], lines = [], ellipses = [] } = content ?? {};
-  if (!Array.isArray(rectangles) || !Array.isArray(lines) || !Array.isArray(ellipses)) return false;
+  const { rectangles = [], lines = [], ellipses = [], containers = [] } = content ?? {};
+  if (
+    !Array.isArray(rectangles) ||
+    !Array.isArray(lines) ||
+    !Array.isArray(ellipses) ||
+    !Array.isArray(containers)
+  )
+    return false;
   const rects = rectangles.filter(
     (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
   );
@@ -184,7 +197,21 @@ export function matchesHwpxDrawingDeletionProjection(
   const ovals = ellipses.filter(
     (row) => row?.section === target.section && row.source?.node === target.drawingNode,
   );
-  if (rects.length + segments.length + ovals.length !== 1) return false;
+  const groups = containers.filter(
+    (row) => row?.section === target.section && row.containerNode === target.drawingNode,
+  );
+  if (rects.length + segments.length + ovals.length + groups.length !== 1) return false;
+
+  const [group] = groups;
+  if (group)
+    return (
+      group.source?.container_node === target.drawingNode &&
+      group.source.group_context === null &&
+      Number.isSafeInteger(group.hostParagraph) &&
+      group.hostParagraph >= 0 &&
+      Number.isSafeInteger(group.anchorUnit) &&
+      group.anchorUnit >= 0
+    );
 
   const [rect] = rects;
   if (rect) return rect.anchorNode === target.drawingNode && rect.source?.group_context === null;

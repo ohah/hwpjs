@@ -1004,6 +1004,12 @@ export function createCanvasSurface({
         ? null
         : renderer.objectAtLogicalPoint(x, y),
     pendingHit: (scene, x, y) => (scene.frame as any).objectIntentAtLogicalPoint?.(x, y) ?? null,
+    groupHit: (_scene, x, y) =>
+      renderer.readOnlyPreviewAtLogicalPoint?.(x, y) === true
+        ? null
+        : renderer.groupAtLogicalPoint(x, y),
+    pendingGroupHit: (scene, x, y) =>
+      (scene.frame as any).groupIntentAtLogicalPoint?.(x, y) ?? null,
     behindTextHit: (_scene, x, y) =>
       renderer.readOnlyPreviewAtLogicalPoint?.(x, y) === true
         ? null
@@ -1078,6 +1084,7 @@ export function createCanvasSurface({
             request.y,
             request.current,
             request.behindTextOnly,
+            request.groupOnly,
           ) ||
           editor.getEditorState() !== request.scene.state ||
           !ownedLease.isActive() ||
@@ -3772,6 +3779,15 @@ export function createCanvasSurface({
         status(
           '글 뒤 개체의 테두리를 한 번 클릭한 뒤 P 또는 개체 속성을 선택하세요. Esc로 취소합니다.',
         );
+      return armed;
+    },
+    requestGroupSelection() {
+      const scene = captureObjectScene();
+      if (!scene || !rangeWritable(scene.state) || !(scene.frame as any).hasPaintedGroups)
+        return false;
+      canvas.focus({ preventScroll: true });
+      const armed = objectSelection?.armGroupSelection() === true;
+      if (armed) status('그룹 안의 그림이나 도형을 클릭하세요. Esc로 취소합니다.');
       return armed;
     },
     requestSelectedObjectProperties() {

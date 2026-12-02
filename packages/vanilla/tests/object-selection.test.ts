@@ -56,7 +56,7 @@ function fixture(
   chartContextEnabled = false,
   pictureDelete?: Pick<
     Parameters<typeof createObjectSelection<State>>[0],
-    'canDeleteQualifiedObject' | 'deleteQualifiedObject'
+    'canDeleteQualifiedObject' | 'deleteQualifiedObject' | 'groupHit' | 'pendingGroupHit'
   >,
 ) {
   let state: State = { token: token(), stateVersion: 4, selection: { text: 'caret' } },
@@ -1276,4 +1276,36 @@ test('picture and drawing Delete require the current scoped qualification', asyn
     assert.equal(f.actor.requestDrawingDeletion(), false);
     f.actor.dispose();
   }
+});
+
+test('explicit group hit is one-shot and Escape or a new state retires the arm', async () => {
+  const target = { kind: 'drawing' as const, section: 0, drawingNode: 31 };
+  const f = fixture(picture(), undefined, false, { groupHit: () => target });
+  f.setSource({
+    ...f.source(),
+    containers: [
+      {
+        section: 0,
+        containerNode: 31,
+        hostParagraph: 0,
+        anchorUnit: 0,
+        source: { container_node: 31, group_context: null, flow: { text_wrap: 3 } },
+      },
+    ],
+  });
+  assert.deepEqual((await f.select())?.target, picture());
+  assert.equal(f.actor.armGroupSelection(), true);
+  assert.equal(f.actor.current(), null);
+  assert.deepEqual((await f.select())?.target, target);
+  assert.deepEqual((await f.select())?.target, picture());
+
+  assert.equal(f.actor.armGroupSelection(), true);
+  f.actor.keyDown({ ...p(), key: 'Escape' });
+  assert.deepEqual((await f.select())?.target, picture());
+
+  assert.equal(f.actor.armGroupSelection(), true);
+  const state = f.state();
+  f.setState({ ...state, stateVersion: state.stateVersion + 1 });
+  assert.deepEqual((await f.select())?.target, picture());
+  f.actor.dispose();
 });

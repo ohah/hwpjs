@@ -178,6 +178,7 @@ const menus: readonly [string, readonly DemoCommand[]][] = [
       'generated-table-delete-column',
       'object-properties',
       'select-behind-text-object',
+      'select-group-object',
     ],
   ],
   ['검토', ['insert-comment']],
@@ -423,7 +424,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
         id,
         undefined,
         undefined,
-        opensDialog || id === 'select-behind-text-object'
+        opensDialog || id === 'select-behind-text-object' || id === 'select-group-object'
           ? () => {
               details.open = false;
               summary.focus();

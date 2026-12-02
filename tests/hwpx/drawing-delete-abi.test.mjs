@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { HWPX_DRAWING_DELETE_ABI } from '../../js/abi-schema.mjs';
 import { decodeLineNodes } from '../../js/hwpx-line-display-wire.mjs';
+import { decodePictureSites } from '../../js/hwpx-picture-sites-wire.mjs';
 import { createMemory } from '../../js/wasm-memory.mjs';
 
 const path = process.env.HWPJS_TEST_WASM;
@@ -42,6 +43,8 @@ async function open(source) {
     w,
     ok,
     enable: () => ok(send({}, w.hwpx_edit_history_enable_options)),
+    pictures: () => decodePictureSites(output(w.hwpx_edit_picture_sites(0))),
+    pictureBytes: (node) => output(w.hwpx_edit_picture_bytes(0, node)),
     lineNodes: () => decodeLineNodes(output(w.hwpx_edit_line_nodes(0))),
     textOwners: () => jsonOutput(w.hwpx_edit_drawing_text_bindings(0)).map(({ owner }) => owner),
     capture(drawingNode) {
@@ -162,6 +165,42 @@ test('HWPX line deletion keeps the other line selectable after reopening', async
       assert.equal(nodes.length, 1);
       reopened.enable();
       reopened.ok(reopened.release(reopened.capture(nodes[0])));
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwpx_edit_close();
+    }
+  } finally {
+    editor.w.hwpx_edit_close();
+  }
+});
+
+test('HWPX group deletion removes one root and restores its child on undo', async () => {
+  const source = await fixture(
+    'shapecontainer-2',
+    'b357aab2a9a0cfbe8af671ec46d5bf6865fbb8c3f1a04fb17c89caa6f289b8af',
+  );
+  const editor = await open(source);
+  try {
+    const [picture] = editor.pictures();
+    assert.equal(picture.pictureNode, 61);
+    const beforeResource = editor.pictureBytes(picture.pictureNode);
+    assert.ok(beforeResource.length > 0);
+    editor.enable();
+    assert.equal(editor.w.hwpx_edit_picture_delete_capture(0, picture.pictureNode), 0);
+    const revision = editor.w.hwpx_edit_history_revision();
+    assert.equal(editor.w.hwpx_edit_drawing_delete_capture(0, 41), 0);
+    editor.ok(editor.remove(editor.capture(31)));
+    assert.equal(editor.w.hwpx_edit_history_revision(), revision + 1);
+    assert.deepEqual(editor.pictures(), []);
+    const saved = editor.save();
+    editor.ok(editor.w.hwpx_edit_undo());
+    assert.deepEqual(editor.pictureBytes(61), beforeResource);
+    assert.deepEqual(editor.save(), source);
+    editor.ok(editor.w.hwpx_edit_redo());
+    assert.deepEqual(editor.save(), saved);
+    const reopened = await open(saved);
+    try {
+      assert.deepEqual(reopened.pictures(), []);
       assert.deepEqual(reopened.save(), saved);
     } finally {
       reopened.w.hwpx_edit_close();

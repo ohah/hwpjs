@@ -61,6 +61,7 @@ export type DemoCommand =
   | 'paragraph-bullets'
   | 'object-properties'
   | 'select-behind-text-object'
+  | 'select-group-object'
   | 'insert-header'
   | 'insert-footer'
   | 'toggle-marks'

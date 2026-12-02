@@ -49,6 +49,8 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       'hwp5ChartSeriesStructureAvailable',
       'createdCellInsetsAvailable',
       'chartObjectDeletionAvailable',
+      'hwp5DrawingDeletionAvailable',
+      'hwpxDrawingDeletionAvailable',
       'equationInsertionAvailable',
       'chartCreationAvailable',
       'strictMeasuredSaveAvailable',

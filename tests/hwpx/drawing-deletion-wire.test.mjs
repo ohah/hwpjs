@@ -182,3 +182,30 @@ test('drawing projection requires one direct located line or one full standalone
     assert.equal(matchesHwpxDrawingDeletionProjection(content, target), false);
   }
 });
+
+test('drawing projection accepts only an unambiguous anchored group root', () => {
+  const { section, drawingNode } = target;
+  const root = {
+    section,
+    containerNode: drawingNode,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    source: { container_node: drawingNode, group_context: null },
+  };
+  const match = (containers, rectangles) =>
+    matchesHwpxDrawingDeletionProjection({ containers, rectangles }, target);
+  assert.equal(match([root]), true);
+  assert.equal(match([{ ...root, section: section + 1 }, root]), true);
+  for (const containers of [
+    [root, root],
+    [{ ...root, source: { ...root.source, container_node: drawingNode + 1 } }],
+    [{ ...root, source: { ...root.source, group_context: { root_anchor: drawingNode - 1 } } }],
+    [{ ...root, source: { container_node: drawingNode } }],
+    [{ ...root, hostParagraph: undefined }],
+    [{ ...root, anchorUnit: -1 }],
+    [{ ...root, anchorUnit: 0.5 }],
+  ]) {
+    assert.equal(match(containers), false);
+  }
+  assert.equal(match([root], [{ section, drawingNode }]), false);
+});

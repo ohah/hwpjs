@@ -162,6 +162,9 @@ test('상단·메뉴 진입과 공유 설명을 분리하고 새 문서·기존 
       assert.equal(matches.length, 1);
       assert.equal(matches[0].disabled, true, '문서가 없는 인스턴스는 편집 권한을 부여하지 않는다');
     }
+    const group = all(root, (n) => n.dataset.command === 'select-group-object');
+    assert.equal(group.length, 1);
+    assert.equal(group[0].disabled, true);
     ids.push(new Set(all(root, (n) => n.id).map((n) => n.id)));
   }
   assert.equal(

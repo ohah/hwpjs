@@ -166,6 +166,7 @@ export interface DemoHost
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
+  requestGroupSelection?(): boolean;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
   subscribeObjectSelection?(listener: () => void): () => void;
   registerObjectPropertiesRequest?(
@@ -245,6 +246,27 @@ export function selectionStatusLabel(state: ReturnType<HeadlessEditor['getEditor
 }
 
 /** The app owns transport, file admission and downloads; framework hosts own the surface. */
+function groupSelectionAvailable(
+  state: ReturnType<HeadlessEditor['getEditorState']>,
+  host: DemoHost | undefined,
+) {
+  const content = state.content as
+    | {
+        format?: unknown;
+        hwpxDrawingDeletionAvailable?: unknown;
+        containers?: { source?: { group_context?: unknown } }[];
+      }
+    | undefined;
+  return (
+    state.status === 'ready' &&
+    content?.format === 'hwpx' &&
+    content.hwpxDrawingDeletionAvailable === true &&
+    Array.isArray(content.containers) &&
+    content.containers.some((row) => row.source?.group_context === null) &&
+    typeof host?.requestGroupSelection === 'function'
+  );
+}
+
 export async function mountDemo(
   root: HTMLElement,
   framework: DemoFramework,
@@ -754,6 +776,10 @@ export async function mountDemo(
         reason: '편집 가능한 HWPX 표에서 연속된 셀을 두 개 이상 선택하세요.',
       },
       'select-behind-text-object': behindTextObjectSelectionAvailability(state, host),
+      'select-group-object': {
+        enabled: groupSelectionAvailable(state, host),
+        reason: '그룹이 있는 편집 가능한 HWPX 문서를 여세요.',
+      },
       'object-properties': {
         enabled: host?.getSelectedObject?.() != null,
         reason: '문서에서 차트, 그림 또는 글상자 테두리를 선택하세요.',
@@ -1085,6 +1111,11 @@ export async function mountDemo(
     }
     if (action.command === 'insert-table') {
       tableInsert.open();
+      return;
+    }
+    if (action.command === 'select-group-object') {
+      if (host?.requestGroupSelection?.() !== true)
+        note('현재 화면에서 선택할 수 있는 그룹을 찾지 못했습니다.');
       return;
     }
     if (action.command === 'select-behind-text-object') {

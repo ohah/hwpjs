@@ -1,3 +1,4 @@
+import { groupAtPaintedChild, paintedGroupFrames } from './group-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import {
   paintedEllipseSelectionFrame,
@@ -749,7 +750,8 @@ export function createRenderer(
         filledRectangles.push(frame);
       }
     };
-    const paintRectangles = (list) => {
+    const paintedGroupRectangles = [];
+    const paintRectangles = (list, group = false) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
         if (filled) recordFill(item);
@@ -760,6 +762,7 @@ export function createRenderer(
           viewport.scrollTop,
         );
         if (!outlined) recordFilledRectangle(item, filled);
+        if (group && (filled || outlined)) paintedGroupRectangles.push({ ...item, filled });
       }
     };
     paintRectangles(rectangleLayers.behind);
@@ -1474,7 +1477,7 @@ export function createRenderer(
       if (paintEllipse(ctx, item, viewport.scrollTop))
         recordStrokeFrame(paintedEllipseSelectionFrame(item, strokeOwner(item.section, item.node)));
     for (const command of groupCommands) {
-      if (command.kind === 'rectangle') paintRectangles([command.item]);
+      if (command.kind === 'rectangle') paintRectangles([command.item], true);
       else if (command.kind === 'picture') paintPictures([command.item]);
       else if (command.kind === 'curve') {
         paintCurve(ctx, command.item, viewport.scrollTop);
@@ -1574,6 +1577,12 @@ export function createRenderer(
     let objectSelectionPaint = null,
       paintedObjectReceipt = null,
       paintedPictureProof = null;
+    const groupFrames = paintedGroupFrames(
+      display,
+      layout,
+      paintedGroupRectangles,
+      paintedPictures.front,
+    );
     if (
       !output &&
       !draft &&
@@ -1582,12 +1591,10 @@ export function createRenderer(
       selectedObjectSource === content &&
       selectedObjectEpoch === resourceEpoch
     ) {
-      const rectangle = objectSelectionRectangle(
-        selectedObject,
-        content,
-        paintedCharts,
-        paintedDrawingFrames,
-      );
+      const rectangle = objectSelectionRectangle(selectedObject, content, paintedCharts, [
+        ...paintedDrawingFrames,
+        ...groupFrames,
+      ]);
       if (
         rectangle &&
         paintRowTransform(ctx, rectangle, viewport.scrollTop, () =>
@@ -1653,6 +1660,16 @@ export function createRenderer(
       borderTolerance: 5 / viewScale,
     };
     paintedFrame = {
+      groupIntentAtLogicalPoint: (x, y) =>
+        groupAtPaintedChild(
+          groupFrames,
+          intentSources.pictures,
+          intentSources.paintOrder,
+          x,
+          y,
+          intentSources.borderTolerance,
+        ),
+      hasPaintedGroups: groupFrames.length !== 0,
       filledRectangles: intentSources.filledRectangles,
       strokeFrames: intentSources.strokeFrames,
       objectIntentAtLogicalPoint: (x, y) =>
@@ -2906,6 +2923,11 @@ export function createRenderer(
         x,
         y,
       );
+    },
+    groupAtLogicalPoint(x, y) {
+      return isPaintedFrameCurrent() && !draft
+        ? (paintedFrame?.groupIntentAtLogicalPoint(x, y) ?? null)
+        : null;
     },
     behindTextObjectAtLogicalPoint(x, y) {
       if (!isPaintedFrameCurrent() || draft) return null;

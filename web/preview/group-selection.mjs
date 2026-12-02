@@ -1,0 +1,95 @@
+import { drawingPageAnchor } from './drawing-page-anchor.mjs';
+import { placeGroupedRoot } from './grouped-root-placement.mjs';
+import { groupedPaintLayer } from './grouped-paint-layer.mjs';
+import { hitPictureLayers } from './picture-hit-test.mjs';
+
+const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+
+export function directGroupOwner(content, section, node) {
+  if (content?.format !== 'hwpx' || content.limited || content.window) return null;
+  const matches = (content.containers ?? []).filter(
+    (row) => row.section === section && row.containerNode === node,
+  );
+  if (matches.length !== 1 || !uint(section) || !uint(node)) return null;
+  const [row] = matches;
+  if (
+    row.source?.container_node !== node ||
+    row.source?.group_context !== null ||
+    row.error ||
+    row.sourceError ||
+    row.error_name ||
+    groupedPaintLayer(row.source) !== 'front' ||
+    !uint(row.hostParagraph) ||
+    !uint(row.anchorUnit)
+  )
+    return null;
+  const hosts = (content.paragraphs ?? []).filter(
+    (host) => host.section === section && host.paragraph === row.hostParagraph,
+  );
+  if (
+    hosts.length !== 1 ||
+    hosts[0].clipped ||
+    hosts[0].tableCell ||
+    hosts[0].drawingText ||
+    hosts[0].drawingCaption ||
+    hosts[0].text?.[row.anchorUnit] !== '\ufffc'
+  )
+    return null;
+  return row;
+}
+
+export function paintedGroupFrames(content, layout, rectangles, pictures) {
+  if (content.format !== 'hwpx') return [];
+  const groups = new Map();
+  const add = (section, node, child, field) => {
+    const key = `${section}:${node}`;
+    if (!groups.has(key)) {
+      const root = directGroupOwner(content, section, node);
+      const selected = drawingPageAnchor(root, content.paragraphs, layout.rows);
+      if (selected.state !== 'selected') return;
+      const { source, hostParagraph, anchorUnit } = root;
+      const placed = placeGroupedRoot(source, selected.host.referenceBoxes, selected.host, {
+        section,
+        paragraph: hostParagraph,
+        unit: anchorUnit,
+      });
+      if (placed.state !== 'placed') return;
+      groups.set(key, {
+        target: { kind: 'drawing', section, drawingNode: node },
+        source,
+        rectangle: placed.rectangle,
+        pageOrdinal: selected.host.pageOrdinal,
+        rectangles: [],
+        pictures: [],
+      });
+    }
+    const frame = groups.get(key);
+    if (child.pageOrdinal === frame.pageOrdinal) frame[field].push(child);
+  };
+  for (const item of rectangles) {
+    const { drawing } = item;
+    const root = drawing.source?.group_context?.root_anchor;
+    if (uint(root) && root !== drawing.drawingNode) add(drawing.section, root, item, 'rectangles');
+  }
+  for (const item of pictures) {
+    const { picture } = item;
+    const root = picture.owner?.anchorNode;
+    if (uint(root) && root !== picture.pictureNode) add(picture.section, root, item, 'pictures');
+  }
+  return [...groups.values()].filter((frame) => frame.rectangles.length || frame.pictures.length);
+}
+
+export function groupAtPaintedChild(frames, pictures, paintOrder, x, y, tolerance) {
+  if (![x, y, tolerance].every(Number.isFinite) || tolerance <= 0) return null;
+  const picture = hitPictureLayers(pictures, x, y, () => true, { paintOrder });
+  const hits = frames.filter((frame) => {
+    if (picture) return frame.pictures.includes(picture);
+    return frame.rectangles.some(({ rectangle: r, filled }) => {
+      if (x < r.x || y < r.y || x > r.x + r.width || y > r.y + r.height) return false;
+      return (
+        filled || Math.min(x - r.x, y - r.y, r.x + r.width - x, r.y + r.height - y) <= tolerance
+      );
+    });
+  });
+  return hits.length === 1 ? hits[0].target : null;
+}

@@ -15,6 +15,7 @@ type Host = {
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
+  requestGroupSelection?(): boolean;
   registerObjectContextMenu?(element: HTMLElement, current: () => boolean): () => void;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
   subscribeObjectSelection?(listener: () => void): () => void;
@@ -134,6 +135,11 @@ export function createObjectActivationRelay() {
     requestDeleteSelectedDrawing() {
       const current = host;
       const accepted = !disposed && current?.requestDeleteSelectedDrawing?.() === true;
+      return !disposed && host === current && accepted;
+    },
+    requestGroupSelection() {
+      const current = host;
+      const accepted = !disposed && current?.requestGroupSelection?.() === true;
       return !disposed && host === current && accepted;
     },
     requestBehindTextObjectSelection() {
