@@ -289,6 +289,9 @@ export function createDocumentContextMenu({
         })
       : () => {};
   return {
+    openAt(x, y) {
+      return !hasComposition() && open(x, y);
+    },
     registerObjectContextMenu(register) {
       if (!closed && typeof registry.keepsObjectFocus === 'function')
         return register(menu, () => !menu.hidden && registry.keepsObjectFocus());

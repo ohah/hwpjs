@@ -31,6 +31,7 @@ export interface ObjectSelectionPointer {
   readonly trusted: boolean;
   readonly onCanvas: boolean;
   readonly pointerId: number;
+  readonly pointerType?: string;
   readonly button: number;
   readonly primary: boolean;
   readonly defaultPrevented?: boolean;
@@ -153,6 +154,7 @@ export function objectSelectionOwner(source: any, target: CanvasObjectTarget): b
  */
 export function createObjectSelection<State extends ObjectSelectionState>(options: {
   capture(): ObjectSelectionScene<State> | null;
+  canStartChartContext?(): boolean;
   hit(scene: ObjectSelectionScene<State>, x: number, y: number): CanvasObjectTarget | null;
   /** Explicit one-shot behind-text selection only; default text hit preference is unchanged. */
   behindTextHit?(
@@ -205,6 +207,13 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     behindTextOnly: boolean;
     reuse: Selected | null;
   };
+  type ChartContextGesture = {
+    candidate: Candidate;
+    done: Promise<Selected | null>;
+    resolve(value: Selected | null): void;
+    captured: boolean;
+  };
+  let chartContext: ChartContextGesture | null = null;
   let armedBehind: { scene: ObjectSelectionScene<State>; token: StateToken } | null = null;
   let closed = false,
     epoch = 0,
@@ -243,6 +252,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     down = committing = observed = selected = null;
     armedBehind = null;
     continuation = null;
+    chartContext?.resolve(null);
+    chartContext = null;
     finishPending?.();
     if (_reason !== 'pointerdown') options.onClear?.();
     if (changed) options.onChange?.();
@@ -490,6 +501,32 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         });
       });
     },
+    prepareChartContext(
+      event: Pick<ObjectSelectionPointer, 'clientX' | 'clientY'> & { pointerId?: number },
+    ): Promise<(() => boolean) | null> | undefined {
+      const gesture = chartContext;
+      if (
+        !gesture ||
+        gesture.captured ||
+        ![event.clientX, event.clientY].every(Number.isFinite) ||
+        (event.pointerId !== undefined &&
+          event.pointerId !== gesture.candidate.pointer.pointerId) ||
+        Math.hypot(
+          event.clientX - gesture.candidate.pointer.clientX,
+          event.clientY - gesture.candidate.pointer.clientY,
+        ) > 4
+      )
+        return undefined;
+      gesture.captured = true;
+      return gesture.done.then((value) => {
+        const live = () =>
+          value !== null &&
+          chartContext === gesture &&
+          selected === value &&
+          current() === value.value;
+        return live() ? live : null;
+      });
+    },
     pointerDown(event: ObjectSelectionPointer): boolean {
       if (
         commitBusy &&
@@ -521,7 +558,18 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       const reusable = existing ? selected : null,
         blocked = commitBusy;
       clear('pointerdown');
-      if (closed || blocked || dispatching || !validPointer(event)) return false;
+      const right =
+        event.button === 2 &&
+        event.pointerType !== 'touch' &&
+        !armed &&
+        options.canStartChartContext?.() === true;
+      if (
+        closed ||
+        blocked ||
+        dispatching ||
+        !validPointer(right ? { ...event, button: 0 } : event)
+      )
+        return false;
       const scene = safeCapture();
       if (
         !scene ||
@@ -538,7 +586,12 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         return false;
       const token = Object.freeze({ ...scene.state.token }),
         target = hit(scene, event.x, event.y, !!armed);
-      if (!target || !exactCurrent(scene, token)) return false;
+      if (
+        !target ||
+        (right && target.kind !== 'chart' && target.kind !== 'hwp5-chart') ||
+        !exactCurrent(scene, token)
+      )
+        return false;
       down = {
         scene: Object.freeze({ ...scene }),
         token,
@@ -552,6 +605,13 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
             ? reusable
             : null,
       };
+      if (right) {
+        let resolve!: ChartContextGesture['resolve'];
+        const done = new Promise<Selected | null>((finish) => {
+          resolve = finish;
+        });
+        chartContext = { candidate: down, done, resolve, captured: false };
+      }
       return true; // Intent captured only. Surface consumes this gesture, no selection yet.
     },
     pointerMove(event: Pick<ObjectSelectionPointer, 'pointerId' | 'clientX' | 'clientY'>) {
@@ -584,11 +644,14 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         return;
       }
       const candidate = down;
+      const context = chartContext;
+      const right = context !== null && context.candidate === candidate;
       down = null;
       if (
         !candidate ||
         closed ||
-        !validPointer(event) ||
+        event.button !== candidate.pointer.button ||
+        !validPointer(right ? { ...event, button: 0 } : event) ||
         candidate.pointer.pointerId !== event.pointerId ||
         Math.hypot(
           event.clientX - candidate.pointer.clientX,
@@ -606,6 +669,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       const reuse = candidate.reuse,
         reuseEpoch = epoch;
       if (
+        !right &&
         reuse &&
         options.hostFocused() &&
         reuseEpoch === epoch &&
@@ -679,6 +743,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         if (!closed && ticket === epoch) failure(error);
       } finally {
         commitBusy = false;
+        if (right && chartContext === context) context.resolve(ticket === epoch ? selected : null);
         finishPending?.();
         finishPending = null;
         pendingDone = null;
@@ -801,6 +866,7 @@ export function bindObjectSelectionEvents<State extends ObjectSelectionState>(op
     onCanvas: origin(event) === options.canvas,
     primary: event.isPrimary,
     pointerId: event.pointerId,
+    pointerType: event.pointerType,
     button: event.button,
     defaultPrevented: event.defaultPrevented,
     clientX: event.clientX,

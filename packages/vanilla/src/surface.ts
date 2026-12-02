@@ -831,6 +831,7 @@ export function createCanvasSurface({
     !closed && isChartObjectDeletionAvailable(editor.getEditorState());
   objectSelection = createObjectSelection<ObjectSceneState>({
     capture: captureObjectScene,
+    canStartChartContext: () => objectContextMenus.size > 0,
     hit: (_scene, x, y) =>
       renderer.readOnlyPreviewAtLogicalPoint?.(x, y) === true
         ? null
@@ -3418,6 +3419,26 @@ export function createCanvasSurface({
     },
     requestDeleteSelectedChart() {
       return objectSelection?.requestChartDeletion() ?? false;
+    },
+    /** Pairs a native contextmenu event with this Canvas's own right-button chart gesture. */
+    prepareChartContextMenu(event: MouseEvent) {
+      if (
+        !event.isTrusted ||
+        event.defaultPrevented ||
+        event.button !== 2 ||
+        event.composedPath()[0] !== canvas ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return undefined;
+      const pointerId = (event as PointerEvent).pointerId;
+      return objectSelection?.prepareChartContext({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        ...(pointerId > 0 ? { pointerId } : {}),
+      });
     },
     /** Current Canvas presentation only. Data commands still require their own capture. */
     hasSelectedChartPlaceholder(): boolean {

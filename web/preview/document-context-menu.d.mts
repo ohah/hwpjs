@@ -37,6 +37,7 @@ export function createDocumentContextMenu(options: {
   targets: readonly HTMLElement[];
   commandIds?: readonly string[];
 }): {
+  openAt(x: number, y: number): boolean;
   registerObjectContextMenu(register: (menu: HTMLElement, current: () => boolean) => void): void;
   registerCellBlockMenu(
     register: (menu: HTMLElement, ownsInput: (input: HTMLElement) => boolean) => void,

@@ -157,6 +157,7 @@ export function mountDemoContextMenu(options: {
   root: HTMLElement;
   getState: () => DemoShellState;
   getTarget: () => ContextTarget;
+  prepareChartContextMenu?(event: MouseEvent): Promise<(() => boolean) | null> | undefined;
   /** 표시 수명만 보존한다. 실행·선택 권한은 기존 Surface/action이 재검증한다. */
   captureTextSelection?: () => { current(): boolean } | null | undefined;
   execute: (action: DemoAction, target: ContextTarget) => void | Promise<void>;
@@ -190,7 +191,29 @@ export function mountDemoContextMenu(options: {
     captured = target;
     textSelection = text;
   };
-  options.root.addEventListener('contextmenu', capture, { capture: true, signal: events.signal });
+  options.root.addEventListener(
+    'contextmenu',
+    (event) => {
+      const pending = options.prepareChartContextMenu?.(event);
+      if (!pending) {
+        capture();
+        return;
+      }
+      event.preventDefault();
+      const x = event.clientX,
+        y = event.clientY;
+      const ticket = ++sequence;
+      captured = textSelection = undefined;
+      void pending
+        .then((live) => {
+          if (closed || ticket !== sequence || !live?.()) return;
+          capture();
+          if (captured?.kind === 'chart' && live() && current()) control.openAt(x, y);
+        })
+        .catch(options.onError);
+    },
+    { capture: true, signal: events.signal },
+  );
   options.root.addEventListener(
     'keydown',
     (event) => {

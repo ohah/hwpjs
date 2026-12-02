@@ -53,6 +53,7 @@ const deferred = <T>() => {
 function fixture(
   target: CanvasObjectTarget = chart(),
   deleteSelectedChart?: Parameters<typeof createObjectSelection<State>>[0]['deleteSelectedChart'],
+  chartContextEnabled = false,
 ) {
   let state: State = { token: token(), stateVersion: 4, selection: { text: 'caret' } },
     lease: object = {},
@@ -108,6 +109,7 @@ function fixture(
     ready ? { state, lease, frame, source, modalRevision } : null;
   const actor = createObjectSelection<State>({
     capture,
+    canStartChartContext: () => chartContextEnabled,
     hit: () => (hitOverride ? hitOverride() : hitResult),
     pendingHit: () => (pendingHitOverride ? pendingHitOverride() : hitResult),
     hostFocused: () => (focusOverride ? focusOverride() : focused),
@@ -1158,4 +1160,77 @@ test('keyboard context menu retains a current object and does not consume either
   }
   assert.equal(f.actor.keyDown(p({ key: 'F10', shiftKey: true, altKey: true })), false);
   assert.equal(f.actor.current(), null);
+});
+
+const right = pointer({ button: 2, pointerType: 'mouse' });
+
+test('first chart right-click joins native contextmenu before, during or after the release commit', async () => {
+  for (const order of ['before-release', 'during-commit', 'after-commit']) {
+    const f = fixture(chart(), undefined, true);
+    const finishCommit = deferred<void>();
+    f.onCommit(async (request) => {
+      await finishCommit.promise;
+      return request.current() ? f.confirmOwned(request) : null;
+    });
+
+    assert.equal(f.actor.pointerDown(right), true);
+    assert.equal(f.actor.prepareChartContext({ ...right, pointerId: 2 }), undefined);
+    assert.equal(f.actor.prepareChartContext({ ...right, clientX: 100 }), undefined);
+    let context = order === 'before-release' ? f.actor.prepareChartContext(right) : undefined;
+    assert.equal(f.actor.current(), null);
+    const release = f.actor.pointerUp(right);
+    if (order === 'during-commit') context = f.actor.prepareChartContext(right);
+    assert.equal(f.actor.current(), null);
+    finishCommit.resolve();
+    await release;
+    if (order === 'after-commit') context = f.actor.prepareChartContext(right);
+    assert.ok(context);
+    const current = await context;
+    assert.equal(current?.(), true);
+    assert.deepEqual(f.actor.current()?.target, chart());
+    assert.equal(f.actor.prepareChartContext(right), undefined);
+    f.actor.clear('focus');
+    assert.equal(current?.(), false);
+  }
+});
+
+test('claimed chart context refuses a drag, cancel, wrong release, or intervening source change', async () => {
+  for (const reason of ['drag', 'pointer-cancel', 'wrong-button', 'scene-change']) {
+    const f = fixture(chart(), undefined, true);
+    assert.equal(f.actor.pointerDown(right), true);
+    const context = f.actor.prepareChartContext(right);
+    assert.ok(context);
+    if (reason === 'drag') f.actor.pointerMove({ ...right, clientX: 40 });
+    if (reason === 'pointer-cancel') f.actor.clear('pointer-cancel');
+    if (reason === 'scene-change') f.setLease({});
+    await f.actor.pointerUp(reason === 'wrong-button' ? pointer() : right);
+    assert.equal(await context, null);
+    assert.equal(f.commits(), 0);
+    assert.equal(f.actor.current(), null);
+  }
+});
+
+test('chart context leaves legacy right-click for an already selected chart, text, cell, and non-chart objects', async () => {
+  for (const target of [null, picture(), drawing()]) {
+    const f = fixture(chart(), undefined, true);
+    f.setHit(target);
+    assert.equal(f.actor.pointerDown(right), false);
+    assert.equal(f.actor.prepareChartContext(right), undefined);
+    assert.equal(f.commits(), 0);
+    assert.notEqual(f.state().selection, null);
+  }
+  const f = fixture(chart(), undefined, true);
+  for (const delta of [
+    { trusted: false },
+    { onCanvas: false },
+    { pointerType: 'touch' },
+    { defaultPrevented: true },
+    { ctrlKey: true },
+  ])
+    assert.equal(f.actor.pointerDown({ ...right, ...delta }), false);
+  assert.equal(fixture().actor.pointerDown(right), false);
+  const selected = await f.select();
+  assert.equal(f.actor.pointerDown(right), false);
+  assert.equal(f.actor.current(), selected);
+  assert.equal(f.actor.prepareChartContext(right), undefined);
 });
