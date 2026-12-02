@@ -306,6 +306,9 @@ export function createWorkerEditorRuntime(options: WorkerRuntimeOptions = {}): E
         verticalValid()) &&
       !custom &&
       (![
+        'hwpx-picture-delete-capture',
+        'hwpx-picture-delete-apply',
+        'hwpx-picture-delete-release',
         'picture-crop-query',
         'picture-crop-set',
         'picture-crop-release',

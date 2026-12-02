@@ -184,6 +184,7 @@ function harness(surfaceText = false) {
           bold: { enabled },
           'paragraph-properties': { enabled },
           'object-properties': { enabled },
+          'delete-picture-object': { enabled },
         },
       }
     ),
@@ -701,6 +702,9 @@ test('selected chart and drawing expose object commands only for their current t
   assert.equal(drawingContext?.kind, 'drawing');
   assert.notEqual(chartContext?.key, drawingContext?.key);
   assert(contextCommandIds('chart').includes('edit-chart-data'));
+  assert(contextCommandIds('picture').includes('delete-picture-object'));
+  for (const kind of ['chart', 'drawing', 'body', 'table-cell'] as const)
+    assert(!contextCommandIds(kind).includes('delete-picture-object'));
   assert(contextCommandIds('chart').includes('delete-chart-object'));
   for (const kind of ['picture', 'drawing', 'body', 'none'] as const)
     assert(!contextCommandIds(kind).includes('delete-chart-object'));
@@ -725,10 +729,14 @@ test('a newly selected picture with the same address cannot reuse an old menu', 
     h.setTarget(selectedObjectContext(state(), selected, getSelected)!);
     h.open();
     assert.equal(retainsFocus?.(), true);
+    h.click('delete-picture-object');
+    assert.deepEqual(h.calls, ['delete-picture-object']);
+    h.open();
     selected = { token, target };
     assert.equal(retainsFocus?.(), false);
+    h.click('delete-picture-object');
     h.click('object-properties');
-    assert.deepEqual(h.calls, []);
+    assert.deepEqual(h.calls, ['delete-picture-object']);
   } finally {
     h.control.close();
   }

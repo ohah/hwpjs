@@ -160,7 +160,9 @@ export interface DemoHost
   getSelectedObject?(): import('@hwpjs/vanilla').CanvasSelectedObject | null;
   requestSelectedObjectProperties?(): boolean;
   canDeleteSelectedChart?(): boolean;
+  canDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedChart?(): boolean;
+  requestDeleteSelectedPicture?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
   subscribeObjectSelection?(listener: () => void): () => void;
@@ -705,6 +707,7 @@ export async function mountDemo(
       'insert-endnote': noteInsert.presentation(),
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
+      'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
       'edit-equation': equation.presentation(),
       ...(host?.requestCellBlock
         ? { 'table-cell-block': cellBlock, 'table-cell-block-extend': cellBlock }
@@ -1089,6 +1092,10 @@ export async function mountDemo(
       host?.requestSelectedObjectProperties?.();
       return;
     }
+    if (action.command === 'delete-picture-object') {
+      host?.requestDeleteSelectedPicture?.();
+      return;
+    }
     if (action.command === 'delete-chart-object') {
       host?.requestDeleteSelectedChart?.();
       return;
@@ -1362,7 +1369,14 @@ export async function mountDemo(
             target.heightTarget,
             target.tableDeletion,
           ),
-        subscribe: (listener) => editor.registerStateListener(() => listener()),
+        subscribe: (listener) => {
+          const detachState = editor.registerStateListener(() => listener());
+          const detachSelection = host?.subscribeObjectSelection?.(listener);
+          return () => {
+            detachState();
+            detachSelection?.();
+          };
+        },
         onError: (error) =>
           note(error instanceof Error ? error.message : '명령을 실행하지 못했습니다.'),
       })

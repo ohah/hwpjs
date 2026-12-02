@@ -27,6 +27,7 @@ import {
   createObjectSelection,
   bindObjectSelectionEvents,
   type CanvasObjectPropertiesRequest,
+  type CanvasSelectedObject,
 } from './object-selection.ts';
 import { selectDocumentTextObservation } from './document-text-selection.ts';
 // @ts-ignore Shared direct range namespace/unique generated-owner admission.
@@ -36,6 +37,8 @@ import { canvasDocumentPoint } from '../../../web/preview/canvas-pointer-coordin
 import { bindObjectActivation, type CanvasObjectActivation } from './object-activation.ts';
 import {
   deleteChartObject,
+  createHwpxPictureDeletionEditor,
+  type HwpxPictureDeletionCapture,
   isChartObjectDeletionAvailable,
   planCellAppearanceSelection,
 } from '@hwpjs/core';
@@ -834,6 +837,84 @@ export function createCanvasSurface({
   const objectContextMenus = new Map<HTMLElement, () => boolean>();
   const chartDeletionAvailable = () =>
     !closed && isChartObjectDeletionAvailable(editor.getEditorState());
+  const pictureDeletion = createHwpxPictureDeletionEditor(editor);
+  let pictureDeleteOffer: {
+    selection: CanvasSelectedObject;
+    current(): boolean;
+    capture?: HwpxPictureDeletionCapture;
+  } | null = null;
+  let pictureDeletePending: (() => boolean) | null = null;
+  function releasePictureDelete(capture: HwpxPictureDeletionCapture) {
+    void Promise.resolve(pictureDeletion.release(capture)).catch(() => {});
+  }
+  function clearPictureDeleteOffer() {
+    const capture = pictureDeleteOffer?.capture;
+    pictureDeleteOffer = null;
+    if (capture) releasePictureDelete(capture);
+  }
+  function notifyObjectSelection() {
+    for (const listener of Array.from(objectSelectionListeners)) {
+      if (!objectSelectionListeners.has(listener)) continue;
+      try {
+        listener();
+      } catch {
+        /* Presentation observers cannot interrupt selection cleanup. */
+      }
+    }
+  }
+  function offerPictureDelete() {
+    const selection = objectSelection?.current();
+    if (pictureDeleteOffer?.selection === selection) return;
+    clearPictureDeleteOffer();
+    if (
+      pictureDeletePending ||
+      selection?.target.kind !== 'picture' ||
+      !pictureDeletion.available()
+    )
+      return;
+    const scene = captureObjectScene();
+    const receipt = renderer.capturePictureSelection?.();
+    if (
+      !scene ||
+      (scene.source as { format?: unknown }).format !== 'hwpx' ||
+      !receipt ||
+      receipt.section !== selection.target.section ||
+      receipt.pictureNode !== selection.target.pictureNode
+    )
+      return;
+    const current = () =>
+      !closed &&
+      objectSelection?.current() === selection &&
+      captureObjectScene()?.state === scene.state &&
+      lease === scene.lease &&
+      receipt.current();
+    if (!current()) return;
+    const offer: NonNullable<typeof pictureDeleteOffer> = { selection, current };
+    pictureDeleteOffer = offer;
+    void pictureDeletion
+      .capture(selection.target, selection.token, current)
+      .then((capture) => {
+        if (pictureDeleteOffer !== offer || !current() || !pictureDeletion.current(capture)) {
+          releasePictureDelete(capture);
+          return;
+        }
+        offer.capture = capture;
+        notifyObjectSelection();
+      })
+      .catch(() => {
+        // Native may refuse unqualified pictures. The selection remains usable.
+      });
+  }
+  const canDeletePicture = (selection: CanvasSelectedObject) => {
+    const offer = pictureDeleteOffer;
+    return (
+      !pictureDeletePending &&
+      offer?.selection === selection &&
+      offer.capture !== undefined &&
+      offer.current() &&
+      pictureDeletion.current(offer.capture)
+    );
+  };
   objectSelection = createObjectSelection<ObjectSceneState>({
     capture: captureObjectScene,
     canStartChartContext: () => objectContextMenus.size > 0,
@@ -865,6 +946,31 @@ export function createCanvasSurface({
         .catch((error) => status(`차트를 삭제하지 못했습니다: ${String(error)}`));
       return true;
     },
+    canDeleteSelectedPicture: canDeletePicture,
+    deleteSelectedPicture(selection) {
+      const offer = pictureDeleteOffer;
+      const capture = offer?.capture;
+      if (!offer || !capture || !canDeletePicture(selection)) return false;
+      pictureDeleteOffer = null;
+      pictureDeletePending = offer.current;
+      void pictureDeletion
+        .apply(capture)
+        .then((reply) => {
+          if (closed || reply.status === 'committed-with-snapshot') return;
+          if (reply.status === 'rejected-unapplied' || reply.status === 'known-no-op')
+            status(typeof reply.error === 'string' ? reply.error : '그림을 삭제하지 못했습니다.');
+          else status('그림 삭제 결과를 확인할 수 없습니다. 문서를 확인하세요.');
+        })
+        .catch((error) => {
+          if (!closed) status('그림을 삭제하지 못했습니다. ' + String(error));
+        })
+        .finally(() => {
+          pictureDeletePending = null;
+          releasePictureDelete(capture);
+          if (!closed) notifyObjectSelection();
+        });
+      return true;
+    },
     selectionFocused: () =>
       objectHostFocused() ||
       [...objectContextMenus.keys()].some(
@@ -873,14 +979,8 @@ export function createCanvasSurface({
     onClear: () => renderer?.selectObject(null),
     onChange: () => {
       pictureResizeControls?.cancel();
-      for (const listener of Array.from(objectSelectionListeners)) {
-        if (!objectSelectionListeners.has(listener)) continue;
-        try {
-          listener();
-        } catch {
-          /* Presentation observers cannot interrupt selection cleanup. */
-        }
-      }
+      queueMicrotask(offerPictureDelete);
+      notifyObjectSelection();
     },
     async commit(request) {
       if (!request.current() || !lease?.isActive()) return null;
@@ -968,6 +1068,7 @@ export function createCanvasSurface({
     chartResizeControls?.close();
     pictureResizeControls?.close();
     objectPropertiesControls.dispose();
+    clearPictureDeleteOffer();
     objectSelectionListeners.clear();
     objectSelection?.dispose();
     documentReadPermit?.dispose();
@@ -1026,8 +1127,10 @@ export function createCanvasSurface({
     );
     if (environment.decodeImage) renderer.pictureDecoder(environment.decodeImage);
     const nativeLease = editor.acquireInputSurface({
-      commitComposition: async () => {
-        objectSelection?.clear('external-admission');
+      commitComposition: async (operation) => {
+        // Picture deletion still needs the same painted selection after input settlement.
+        if (operation !== 'picture-delete' || !pictureDeletePending?.())
+          objectSelection?.clear('external-admission');
         if (direct?.compositionActive()) return 'blocked';
         // Start any ready input, then drain the acknowledgements before admission.
         direct?.flushComposition();
@@ -3525,6 +3628,12 @@ export function createCanvasSurface({
     /** Object mode identity only. Existing property ports retain all mutation admission. */
     getSelectedObject() {
       return objectSelection?.current() ?? null;
+    },
+    canDeleteSelectedPicture() {
+      return objectSelection?.canRequestPictureDeletion() ?? false;
+    },
+    requestDeleteSelectedPicture() {
+      return objectSelection?.requestPictureDeletion() ?? false;
     },
     canDeleteSelectedChart() {
       return objectSelection?.canRequestChartDeletion() ?? false;

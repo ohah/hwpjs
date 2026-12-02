@@ -632,3 +632,11 @@ export {
   type CreatedTableDeletionSelector,
   type DeleteCreatedTablePayload,
 } from './commands/created-table-delete.ts';
+export {
+  createHwpxPictureDeletionEditor,
+  isHwpxPictureDeletionAvailable,
+} from './commands/hwpx-picture-deletion.ts';
+export type {
+  HwpxPictureDeletionTarget,
+  HwpxPictureDeletionCapture,
+} from './commands/hwpx-picture-deletion.ts';

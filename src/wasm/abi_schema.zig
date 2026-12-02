@@ -430,6 +430,12 @@ pub const hwpx_chart_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_delete_chart", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_picture_delete_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_picture_delete_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_picture_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_delete_picture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_picture_delete_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_picture_crop_edit_exports = [_][]const u8{
     "hwpx_edit_picture_crop_edit_version",
     "hwpx_edit_picture_crop_edit_capture",

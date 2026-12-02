@@ -1,3 +1,4 @@
+import { createHwpxPictureDeletionApi } from './hwpx-picture-deletion.mjs';
 import { createCreatedTableDefaultInsetsApi } from './created-table-default-insets.mjs';
 import { createOriginalTableDefaultInsetsApi } from './original-table-default-insets.mjs';
 import {
@@ -274,6 +275,7 @@ export async function createHwpxEditor(source) {
     ...createHwpxChartBarGroupingApi({ wasm, memory, check: ready }),
     ...createHwpxChartBarDirectionApi({ wasm, memory, check: ready }),
     ...createHwpxChartKind3DApi({ wasm, memory, check: ready }),
+    ...createHwpxPictureDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxChartKindApi({ wasm, memory, check: ready }),
     ...createHwpxChartRightAxisBoundsApi({ wasm, memory, check: ready }),
     ...createHwpxChartXYPointApi({ wasm, memory, check: ready }),

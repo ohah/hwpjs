@@ -193,6 +193,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
   }): Promise<object | null>;
   canDeleteSelectedChart?(value: CanvasSelectedObject): boolean;
   deleteSelectedChart?(value: CanvasSelectedObject): boolean;
+  canDeleteSelectedPicture?(value: CanvasSelectedObject): boolean;
+  deleteSelectedPicture?(value: CanvasSelectedObject): boolean;
   onClear?(): void;
   /** Presentation notification only; observers receive no selection or mutation authority. */
   onChange?(): void;
@@ -420,6 +422,22 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     if (!value || options.deleteSelectedChart?.(value) !== true) return false;
     clear('delete');
     return true;
+  }
+
+  function pictureToDelete() {
+    if (!options.deleteSelectedPicture || down || committing || continuation || dispatching)
+      return null;
+    const value = current();
+    return value?.target.kind === 'picture' && options.canDeleteSelectedPicture?.(value) === true
+      ? value
+      : null;
+  }
+
+  function requestPictureDeletion() {
+    if (!options.hostFocused()) return false;
+    const value = pictureToDelete();
+    // Keep the painted selection alive until Core consumes its scoped witness.
+    return !!value && options.deleteSelectedPicture?.(value) === true;
   }
 
   return {
@@ -813,10 +831,14 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         dispatching
       )
         return false;
-      return key === 'p' ? requestProperties('properties-shortcut') : requestChartDeletion();
+      return key === 'p'
+        ? requestProperties('properties-shortcut')
+        : requestChartDeletion() || requestPictureDeletion();
     },
     canRequestChartDeletion: () => chartToDelete() !== null,
     requestChartDeletion,
+    canRequestPictureDeletion: () => pictureToDelete() !== null,
+    requestPictureDeletion,
     requestProperties: () => requestProperties('properties-command'),
     registerPropertiesRequest(
       callback: (event: CanvasObjectPropertiesRequest) => void | Promise<void>,

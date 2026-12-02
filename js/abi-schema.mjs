@@ -767,6 +767,25 @@ export const HWPX_CHART_DELETE_ABI = Object.freeze({
 });
 export const HWPX_CHART_DELETE_FUNCTIONS = Object.freeze(Object.keys(HWPX_CHART_DELETE_ABI));
 
+export const HWPX_PICTURE_DELETE_ABI = Object.freeze({
+  hwpx_edit_picture_delete_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_picture_delete_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_delete_picture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_picture_delete_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 // Additive plot discovery/capture; apply/release use the v1 lease store.
 export const HWPX_CHART_SERIES_PLOT_ABI = Object.freeze({
   hwpx_edit_chart_series_plot_version: Object.freeze({

@@ -32,7 +32,9 @@ import type { SelectionTarget } from './commands/commands.ts';
 
 export type CompositionSettlement = 'committed' | 'unchanged' | 'blocked';
 export interface InputSurfaceHooks {
-  commitComposition(): CompositionSettlement | Promise<CompositionSettlement>;
+  commitComposition(
+    operation?: 'picture-delete',
+  ): CompositionSettlement | Promise<CompositionSettlement>;
   isOutputInputSettled?(): boolean;
   cancelComposition(reason: 'detach' | 'load' | 'external-replace' | 'dispose'): void;
 }

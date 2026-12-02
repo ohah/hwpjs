@@ -55,6 +55,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'insert-equation': entry('수식', '삽입', true),
   'edit-chart-data': entry('기존 차트 데이터 편집', '개체'),
   'delete-chart-object': entry('차트 삭제', '개체'),
+  'delete-picture-object': entry('그림 삭제', '개체'),
   'edit-equation': entry('기존 수식 편집', '개체'),
   'delete-note': entry('현재 주석 삭제', '삽입', true),
   'insert-footnote': entry('각주', '삽입', true),
@@ -285,12 +286,16 @@ const sourceTableContextCommands: readonly ContextCommand[] = Object.freeze([
   'generated-table-insert-column',
   'generated-table-delete-column',
 ]);
-const pictureContextCommands: readonly ContextCommand[] = Object.freeze([
+const objectContextCommands: readonly ContextCommand[] = Object.freeze([
   ...documentContextCommands,
   'object-properties',
 ]);
+const pictureContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...objectContextCommands,
+  'delete-picture-object',
+]);
 const chartContextCommands: readonly ContextCommand[] = Object.freeze([
-  ...pictureContextCommands,
+  ...objectContextCommands,
   'edit-chart-data',
   'delete-chart-object',
 ]);
@@ -305,6 +310,7 @@ export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   'object-properties',
   'edit-chart-data',
   'delete-chart-object',
+  'delete-picture-object',
 ]);
 /** 목록은 표시 범위만 정하며 실행 시 기존 가용성·대상 검증을 유지합니다. */
 export function contextCommandIds(kind: ContextTargetKind): readonly ContextCommand[] {
@@ -312,7 +318,8 @@ export function contextCommandIds(kind: ContextTargetKind): readonly ContextComm
   if (kind === 'source-table-cell') return sourceTableContextCommands;
   if (kind === 'table-cell') return tableCellContextCommands;
   if (kind === 'chart') return chartContextCommands;
-  if (kind === 'picture' || kind === 'drawing') return pictureContextCommands;
+  if (kind === 'picture') return pictureContextCommands;
+  if (kind === 'drawing') return objectContextCommands;
   return kind === 'body' ? editableContextCommands : documentContextCommands;
 }
 export function contextCommandLabel(command: ContextCommand, kind: ContextTargetKind): string {

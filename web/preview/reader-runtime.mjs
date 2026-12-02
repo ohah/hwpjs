@@ -1,3 +1,4 @@
+import { createHwpxPictureDeletionCommands } from './hwpx-picture-deletion-commands.mjs';
 import { createHwp5ChartPointCommands } from './hwp5-chart-point-command.mjs';
 import { createHwp5ChartCategoryCommands } from './hwp5-chart-category-command.mjs';
 import { createHwp5ChartSeriesCommands } from './hwp5-chart-series-command.mjs';
@@ -353,6 +354,11 @@ export function createReaderRuntime({
     const stats = editor.historyStats?.();
     return stats?.protocolVersion === 2 && stats.poisoned !== true;
   };
+  const pictureDeletionAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxPictureDeletionVersion');
+  const pictureDeletion = createHwpxPictureDeletionCommands(() => editor, pictureDeletionAvailable);
   const chartSeriesStructureAvailable = () =>
     hwpxChartHistoryAvailable('chartSeriesStructureVersion');
   const chartLineAreaGroupingAvailable = () =>
@@ -1421,6 +1427,7 @@ export function createReaderRuntime({
             ...value,
             content: {
               ...value.content,
+              hwpxPictureDeletionAvailable: pictureDeletionAvailable(),
               chartLineAreaGroupingVersion: chartLineAreaGroupingAvailable() ? 1 : 0,
               chartBarGroupingVersion: chartBarGroupingAvailable() ? 1 : 0,
               chartBarDirectionVersion: chartBarDirectionAvailable() ? 1 : 0,
@@ -3121,6 +3128,7 @@ export function createReaderRuntime({
         chartBarGrouping.reset();
         chartBarDirection.reset();
         chartKind3D.reset();
+        pictureDeletion.reset();
         chartKind.reset();
         chartRightAxisBounds.reset();
         chartXYPoint.reset();
@@ -4285,6 +4293,24 @@ export function createReaderRuntime({
         preview = reader.readTextEvents(editor.saveForDisplay());
         displayResources.invalidate();
         reply({ kind: message.kind, changed: applied, content: hwpxDisplay() });
+      } else if (message.kind === 'hwpx-picture-delete-capture') {
+        reply({ kind: message.kind, ...pictureDeletion.capture(message.target) });
+      } else if (message.kind === 'hwpx-picture-delete-release') {
+        pictureDeletion.release(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-picture-delete-apply') {
+        atomicOutcome = pictureDeletion.apply(message.leaseKey);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+          displayResources.invalidate();
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
       } else if (message.kind === 'delete-chart-object') {
         if (
           !editor ||
@@ -5350,6 +5376,7 @@ export function createReaderRuntime({
     chartBarGrouping.reset();
     chartBarDirection.reset();
     chartKind3D.reset();
+    pictureDeletion.reset();
     chartKind.reset();
     chartRightAxisBounds.reset();
     chartXYPoint.reset();

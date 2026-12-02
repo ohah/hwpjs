@@ -4,16 +4,16 @@
   "runtime": "node>=24.20.0",
   "files": {
     "cli.mjs": {
-      "sha256": "f8b5155fbd139275a7f40d678f8c62d646e70001c3a177fdafe1ce65126f5bdd",
-      "bytes": 1572050
+      "sha256": "41f2b0ff7f8b3b3f4b5ceb0cb488700d8aa75820678be6cc28a67da0f3ba4cba",
+      "bytes": 1576367
     },
     "mcp.mjs": {
-      "sha256": "f7973043e3ed990f761b97489ebb6f3d6a61b5fb527acc20ca4f73e637fda1d5",
-      "bytes": 2534977
+      "sha256": "37125e90a8622d702dccc1fb28ee1e289f60e0ada3ba5307f474f10dc94dabad",
+      "bytes": 2539298
     },
     "hwpjs.wasm": {
-      "sha256": "5f3ee38c9384d6200153efd48ccdba3f14ee09e55193e9a5bb1c9e11fe952c70",
-      "bytes": 6379121
+      "sha256": "2bb7a57e6a85832ed514805eba35d5761a8a46c0fd8744d6a0b07c736c968529",
+      "bytes": 6389686
     },
     "LICENSE": {
       "sha256": "2a4c2e9a315ae209d1b4af7b691d15d980b9cd0859e31c6bc48f285f57f11e56",
@@ -40,5 +40,5 @@
       "bytes": 5981
     }
   },
-  "sourceFingerprint": "77a14125ff1165adc14809bf5d3414e03a37ebf90421c5b4a07ef5c87474d952"
+  "sourceFingerprint": "b73b6b37715feb8cb1740a930198136716da377732d2bd38bd04d2dcb8c5dac7"
 }

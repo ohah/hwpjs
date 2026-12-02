@@ -54,6 +54,10 @@ function fixture(
   target: CanvasObjectTarget = chart(),
   deleteSelectedChart?: Parameters<typeof createObjectSelection<State>>[0]['deleteSelectedChart'],
   chartContextEnabled = false,
+  pictureDelete?: Pick<
+    Parameters<typeof createObjectSelection<State>>[0],
+    'canDeleteSelectedPicture' | 'deleteSelectedPicture'
+  >,
 ) {
   let state: State = { token: token(), stateVersion: 4, selection: { text: 'caret' } },
     lease: object = {},
@@ -110,6 +114,7 @@ function fixture(
   const actor = createObjectSelection<State>({
     capture,
     canStartChartContext: () => chartContextEnabled,
+    ...pictureDelete,
     hit: () => (hitOverride ? hitOverride() : hitResult),
     pendingHit: () => (pendingHitOverride ? pendingHitOverride() : hitResult),
     hostFocused: () => (focusOverride ? focusOverride() : focused),
@@ -1233,4 +1238,36 @@ test('chart context leaves legacy right-click for an already selected chart, tex
   assert.equal(f.actor.pointerDown(right), false);
   assert.equal(f.actor.current(), selected);
   assert.equal(f.actor.prepareChartContext(right), undefined);
+});
+
+test('picture Delete requires qualification, preserves the painted witness during dispatch and fences stale selection', async () => {
+  let qualified = false;
+  let accepted: unknown;
+  const f = fixture(picture(), undefined, false, {
+    canDeleteSelectedPicture: () => qualified,
+    deleteSelectedPicture(selection) {
+      accepted = selection;
+      qualified = false;
+      return true;
+    },
+  });
+  await f.select();
+  const selected = f.actor.current();
+  assert.ok(selected);
+  const key = p({ key: 'Delete' });
+  assert.equal(f.actor.keyDown(key), false);
+  assert.equal(f.actor.canRequestPictureDeletion(), false);
+  qualified = true;
+  assert.equal(f.actor.canRequestChartDeletion(), false);
+  assert.equal(f.actor.canRequestPictureDeletion(), true);
+  assert.equal(f.actor.keyDown({ ...key, repeat: true }), false);
+  assert.equal(f.actor.keyDown({ ...key, trusted: false }), false);
+  assert.equal(f.actor.keyDown(key), true);
+  assert.equal(accepted, selected);
+  assert.equal(f.actor.current(), selected);
+  assert.equal(f.actor.requestPictureDeletion(), false);
+  qualified = true;
+  f.actor.clear('test-stale');
+  assert.equal(f.actor.requestPictureDeletion(), false);
+  f.actor.dispose();
 });
