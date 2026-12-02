@@ -189,6 +189,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     current(): boolean;
     confirm(scene: ObjectSelectionScene<State>): object | null;
   }): Promise<object | null>;
+  deleteSelectedChart?(value: CanvasSelectedObject): boolean;
   onClear?(): void;
   /** Presentation notification only; observers receive no selection or mutation authority. */
   onChange?(): void;
@@ -711,7 +712,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         current()
       )
         return false;
-      if (key !== 'p') {
+      if (key !== 'p' && key !== 'delete') {
         clear('key');
         return false;
       }
@@ -726,11 +727,27 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         event.altKey ||
         event.altGraph === true ||
         event.shiftKey ||
-        dispatching ||
-        !owner
+        dispatching
       )
         return false;
-      return requestProperties('properties-shortcut');
+      if (key === 'p') return requestProperties('properties-shortcut');
+      if (
+        !options.deleteSelectedChart ||
+        down ||
+        committing ||
+        continuation ||
+        !options.hostFocused()
+      )
+        return false;
+      const value = current();
+      if (
+        !value ||
+        (value.target.kind !== 'chart' && value.target.kind !== 'hwp5-chart') ||
+        !options.deleteSelectedChart(value)
+      )
+        return false;
+      clear('delete');
+      return true;
     },
     requestProperties: () => requestProperties('properties-command'),
     registerPropertiesRequest(

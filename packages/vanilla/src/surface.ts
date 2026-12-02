@@ -841,6 +841,29 @@ export function createCanvasSurface({
     acknowledgePaint: (previous, next, target) =>
       renderer.canAcknowledgeObjectSelectionPaint(previous.frame, next.frame, target),
     hostFocused: objectHostFocused,
+    deleteSelectedChart({ target, token }) {
+      if (target.kind !== 'chart' && target.kind !== 'hwp5-chart') return false;
+      const state = editor.getEditorState();
+      const content = state.content as {
+        readOnly?: boolean;
+        chartObjectDeletionAvailable?: boolean;
+      } | null;
+      if (content?.chartObjectDeletionAvailable !== true || content.readOnly === true) return false;
+      const objectNode = target.kind === 'chart' ? target.wrapper : target.controlNode;
+      void Promise.resolve()
+        .then(() =>
+          editor.requestExperimental(
+            { kind: 'delete-chart-object', section: target.section, objectNode },
+            { mutation: true, token },
+          ),
+        )
+        .then((reply) => {
+          if (reply.status !== 'committed-with-snapshot')
+            status(typeof reply.error === 'string' ? reply.error : '차트를 삭제하지 못했습니다.');
+        })
+        .catch((error) => status(`차트를 삭제하지 못했습니다: ${String(error)}`));
+      return true;
+    },
     selectionFocused: () =>
       objectHostFocused() ||
       [...objectContextMenus.keys()].some(

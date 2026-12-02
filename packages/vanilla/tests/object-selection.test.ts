@@ -50,7 +50,10 @@ const deferred = <T>() => {
   });
   return { promise, resolve, reject };
 };
-function fixture(target: CanvasObjectTarget = chart()) {
+function fixture(
+  target: CanvasObjectTarget = chart(),
+  deleteSelectedChart?: Parameters<typeof createObjectSelection<State>>[0]['deleteSelectedChart'],
+) {
   let state: State = { token: token(), stateVersion: 4, selection: { text: 'caret' } },
     lease: object = {},
     frame: object = {},
@@ -118,6 +121,7 @@ function fixture(target: CanvasObjectTarget = chart()) {
       actor.observeState(state);
       return request.confirm(capture()!);
     },
+    deleteSelectedChart,
     onError: (error) => errors.push(error),
   });
   return {
@@ -452,6 +456,38 @@ test('P only consumes selected object plus current Canvas focus and emits one im
     assert.equal(f.actor.keyDown(p()), false);
     assert(Object.isFrozen(f.requests[0]) && Object.isFrozen(f.requests[0].target));
   }
+});
+
+test('Delete only consumes a current Canvas chart through an admitted deletion handler', async () => {
+  const calls: unknown[] = [];
+  const erase = (value: unknown) => {
+    calls.push(value);
+    return true;
+  };
+  const f = fixture(chart(), erase);
+  await f.select();
+  for (const delta of [
+    { onCanvas: false },
+    { repeat: true },
+    { shiftKey: true },
+    { trusted: false },
+  ])
+    assert.equal(f.actor.keyDown(p({ key: 'Delete', ...delta })), false);
+  assert.equal(calls.length, 0);
+  assert.equal(f.actor.keyDown(p({ key: 'Delete' })), true);
+  assert.deepEqual(calls, [{ target: chart(), token: token() }]);
+  assert.equal(f.actor.current(), null);
+  assert.equal(f.actor.keyDown(p({ key: 'Delete' })), false);
+
+  const blocked = fixture(chart(), () => false);
+  await blocked.select();
+  assert.equal(blocked.actor.keyDown(p({ key: 'Delete' })), false);
+  assert.deepEqual(blocked.actor.current()?.target, chart());
+
+  const other = fixture(picture(), erase);
+  await other.select();
+  assert.equal(other.actor.keyDown(p({ key: 'Delete' })), false);
+  assert.equal(calls.length, 1);
 });
 
 test('pressing Shift on a selected picture keeps the selection receipt for aspect-locked drag', async () => {
