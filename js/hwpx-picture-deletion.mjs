@@ -43,8 +43,7 @@ export function createStandaloneObjectDeletionApi(
 ) {
   const base = format + '_edit_';
   const prefix = base + object + '_delete_';
-  const label =
-    (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + (object === 'picture' ? 'Picture' : 'Drawing');
+  const label = (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + object[0].toUpperCase() + object.slice(1);
   const remove = wasm[base + 'delete_' + object];
   let key;
   function version() {

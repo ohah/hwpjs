@@ -1487,6 +1487,13 @@ jobs:
         run: |
           HWPJS_TEST_WASM_SHA256="$HWPJS_TEST_WASM_EXPECTED_SHA256" \
             node --experimental-transform-types --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs tests/hwpx/picture-delete-abi.test.mjs tests/hwpx/drawing-delete-abi.test.mjs tests/hwpx/bare-rectangle-geometry.test.mjs tests/hwpx/line-object-geometry.test.mjs tests/hwp5/line-object-geometry.test.mjs tests/hwp5/bare-rectangle-geometry.test.mjs tests/hwpx/drawing-deletion-wire.test.mjs tests/hwp5/picture-delete-abi.test.mjs tests/hwp5/drawing-delete-abi.test.mjs tests/hwp5/drawing-deletion-wire.test.mjs tests/hwp5/drawing-ellipse-points.test.mjs tests/hwp5/picture-deletion-wire.test.mjs tests/hwpx/picture-deletion-wire.test.mjs tests/hwp5/live-table-delete-wasm.test.mjs tests/hwpx/live-table-delete-wasm.test.mjs
+      - name: Test HWPX equation deletion wire and Canvas selection
+        timeout-minutes: 2
+        run: |
+          node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/canvas/equation-object-selection.test.mjs tests/hwpx/equation-deletion-wire.test.mjs 2>&1 | tee "$RUNNER_TEMP/equation-delete.tap"
+          grep -Eq '^# tests 6$' "$RUNNER_TEMP/equation-delete.tap"
+          grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-delete.tap"
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-delete.tap"
       - name: Test public SDK HWP5 horizontal chart creation
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/own-chart-create/public-horizontal-create.test.mjs

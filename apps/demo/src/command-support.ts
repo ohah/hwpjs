@@ -56,6 +56,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'edit-chart-data': entry('기존 차트 데이터 편집', '개체'),
   'delete-chart-object': entry('차트 삭제', '개체'),
   'delete-picture-object': entry('그림 삭제', '개체'),
+  'delete-equation-object': entry('수식 삭제', '개체'),
   'delete-drawing-object': entry('도형 삭제', '개체'),
   'edit-equation': entry('기존 수식 편집', '개체'),
   'delete-note': entry('현재 주석 삭제', '삽입', true),
@@ -219,6 +220,7 @@ export type ContextTargetKind =
   | 'source-table-cell'
   | 'picture'
   | 'chart'
+  | 'equation'
   | 'drawing'
   | 'none';
 export type ContextCommand = Exclude<DemoCommand, 'set-font-size' | 'set-zoom'>;
@@ -300,6 +302,10 @@ const drawingContextCommands: readonly ContextCommand[] = Object.freeze([
   ...objectContextCommands,
   'delete-drawing-object',
 ]);
+const equationContextCommands: readonly ContextCommand[] = Object.freeze([
+  ...documentContextCommands,
+  'delete-equation-object',
+]);
 const chartContextCommands: readonly ContextCommand[] = Object.freeze([
   ...objectContextCommands,
   'edit-chart-data',
@@ -318,6 +324,7 @@ export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   'delete-chart-object',
   'delete-picture-object',
   'delete-drawing-object',
+  'delete-equation-object',
 ]);
 /** 목록은 표시 범위만 정하며 실행 시 기존 가용성·대상 검증을 유지합니다. */
 export function contextCommandIds(kind: ContextTargetKind): readonly ContextCommand[] {
@@ -327,6 +334,7 @@ export function contextCommandIds(kind: ContextTargetKind): readonly ContextComm
   if (kind === 'chart') return chartContextCommands;
   if (kind === 'picture') return pictureContextCommands;
   if (kind === 'drawing') return drawingContextCommands;
+  if (kind === 'equation') return equationContextCommands;
   return kind === 'body' ? editableContextCommands : documentContextCommands;
 }
 export function contextCommandLabel(command: ContextCommand, kind: ContextTargetKind): string {

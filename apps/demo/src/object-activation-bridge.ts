@@ -33,6 +33,7 @@ export function connectObjectActivation(
       )
     )
       return;
+    if (target.kind === 'equation') return;
     const content = state.content as any;
     let rectangleToken: DrawingPropertiesTarget['token'];
     if (target.kind === 'hwp5-chart') {

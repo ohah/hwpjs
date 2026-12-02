@@ -141,7 +141,7 @@ fn rejectCrossReferences(a: std.mem.Allocator, tree: *const Tree) !void {
     }
 }
 
-fn validateCaptionNumberReferences(a: std.mem.Allocator, session: *const editor.Session, document: *const package.Document) !void {
+pub fn validateNumberedDrawingReferences(a: std.mem.Allocator, session: *const editor.Session, document: *const package.Document) !void {
     // HWPX renders the stored label and does not resolve CROSSREF targets.
     // A cross-reference elsewhere could target the numbered object.
     for (session.sections) |part| try rejectCrossReferences(a, &part.tree);
@@ -446,7 +446,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     const owner = try validateOwner(a, tree, node);
     errdefer a.free(owner.id);
     if ((owner.shape == .container or owner.shape == .rect) and hasCaptionNumber(tree, node))
-        try validateCaptionNumberReferences(a, session, &document);
+        try validateNumberedDrawingReferences(a, session, &document);
     const anchor = switch (owner.shape) {
         .rect => try @import("rectangle_display_host.zig").read(a, session, section, node),
         .line => blk: {

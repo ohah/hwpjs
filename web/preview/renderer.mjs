@@ -1,3 +1,4 @@
+import { paintedEquationObject } from './equation-object-selection.mjs';
 import { groupAtPaintedChild, paintedGroupFrames } from './group-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import {
@@ -763,6 +764,7 @@ export function createRenderer(
     const paintedGroupLines = [];
     const paintedGroupEllipses = [];
     const paintedGroupCurves = [];
+    const paintedEquations = [];
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
@@ -1262,6 +1264,18 @@ export function createRenderer(
                   x,
                   y + equation.layout.box.ascent,
                 );
+                if (!output && !draft && display.format === 'hwpx') {
+                  const proof = paintedEquationObject(
+                    display,
+                    paragraph,
+                    row,
+                    start.unit,
+                    equation,
+                    x,
+                    y + viewport.scrollTop,
+                  );
+                  if (proof) paintedEquations.push(proof);
+                }
               } finally {
                 ctx.restore();
               }
@@ -1641,10 +1655,13 @@ export function createRenderer(
       selectedObjectSource === content &&
       selectedObjectEpoch === resourceEpoch
     ) {
-      const rectangle = objectSelectionRectangle(selectedObject, content, paintedCharts, [
-        ...paintedDrawingFrames,
-        ...groupFrames,
-      ]);
+      const rectangle = objectSelectionRectangle(
+        selectedObject,
+        content,
+        paintedCharts,
+        [...paintedDrawingFrames, ...groupFrames],
+        paintedEquations,
+      );
       if (
         rectangle &&
         paintRowTransform(ctx, rectangle, viewport.scrollTop, () =>
@@ -1699,6 +1716,7 @@ export function createRenderer(
       content: display,
       layout,
       charts: paintedCharts.slice(),
+      equations: paintedEquations.slice(),
       pictures: { front: paintedPictures.front.slice(), behind: paintedPictures.behind.slice() },
       outlines: {
         front: drawingOutlineLayers.front.slice(),
@@ -1720,6 +1738,7 @@ export function createRenderer(
           intentSources.borderTolerance,
         ),
       hasPaintedGroups: groupFrames.length !== 0,
+      equations: intentSources.equations,
       filledRectangles: intentSources.filledRectangles,
       strokeFrames: intentSources.strokeFrames,
       objectIntentAtLogicalPoint: (x, y) =>
@@ -2982,6 +3001,7 @@ export function createRenderer(
           content,
           layout,
           charts: paintedCharts,
+          equations: paintedFrame?.equations,
           picture: hitPictureLayers(paintedPictures, x, y, () => true, {
             paintOrder: picturePaintOrder,
           }),

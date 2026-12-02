@@ -448,6 +448,18 @@ pub const hwpx_drawing_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_delete_drawing", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_drawing_delete_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_equation_delete_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_equation_delete_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_equation_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_delete_equation", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_equation_delete_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
+pub const hwp5_equation_delete_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_equation_delete_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_equation_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_delete_equation", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_equation_delete_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwp5_drawing_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_drawing_delete_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_drawing_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },

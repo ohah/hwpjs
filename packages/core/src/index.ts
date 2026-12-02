@@ -657,3 +657,9 @@ export type {
   Hwp5DrawingDeletionCapture,
   HwpxDrawingDeletionCapture,
 } from './commands/hwpx-drawing-deletion.ts';
+
+export {
+  createHwpxEquationDeletionEditor,
+  type HwpxEquationDeletionTarget,
+  type HwpxEquationDeletionCapture,
+} from './commands/hwpx-equation-deletion.ts';

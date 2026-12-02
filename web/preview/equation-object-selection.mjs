@@ -1,0 +1,83 @@
+import { affineBox } from './affine-point-geometry.mjs';
+import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
+import { hitTransformedBox } from './transformed-box-hit.mjs';
+
+const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+
+export function currentEquationObjectOwner(content, target) {
+  if (
+    content?.format !== 'hwpx' ||
+    content.hwpxEquationDeletionAvailable !== true ||
+    content.limited ||
+    content.window ||
+    !uint(target?.section) ||
+    !uint(target.equationNode)
+  )
+    return null;
+  let observed = null;
+  for (const paragraph of content.paragraphs ?? []) {
+    if (paragraph.section !== target.section) continue;
+    for (const anchor of paragraph.equations ?? []) {
+      if (anchor.node !== target.equationNode) continue;
+      if (
+        observed ||
+        paragraph.selectionOwner !== `section:${target.section}:body` ||
+        paragraph.clipped ||
+        paragraph.tableCell ||
+        paragraph.drawingText ||
+        paragraph.drawingCaption ||
+        paragraph.pageArea ||
+        paragraph.tableCaption ||
+        !uint(anchor.unit) ||
+        paragraph.text?.[anchor.unit] !== '\ufffc'
+      )
+        return null;
+      observed = { paragraph, unit: anchor.unit };
+    }
+  }
+  return observed;
+}
+
+// Issued after paintEquation finishes: generic anchor rectangles are never receipts.
+export function paintedEquationObject(content, paragraph, row, unit, paint, x, y) {
+  const target = { kind: 'equation', section: paragraph?.section, equationNode: paint.node };
+  const owner = currentEquationObjectOwner(content, target);
+  if (
+    !owner ||
+    owner.paragraph !== paragraph ||
+    owner.unit !== unit ||
+    row.section !== paragraph.section ||
+    row.paragraph !== paragraph.paragraph ||
+    row.pageArea ||
+    row.noteNode !== undefined ||
+    !(
+      paint.plan.requests.some((request) => request.text.length > 0) ||
+      [paint.layout.rules, paint.layout.paths, paint.layout.curves, paint.layout.rectangles].some(
+        (items) => items?.length,
+      )
+    )
+  )
+    return null;
+  const { width, ascent, descent } = paint.layout.box;
+  const rectangle = { x, y, width, height: ascent + descent };
+  if (
+    ![x, y, width, rectangle.height].every(Number.isFinite) ||
+    width <= 0 ||
+    rectangle.height <= 0
+  )
+    return null;
+  const bounds = row.transform === undefined ? rectangle : affineBox(row.transform, rectangle);
+  if (!bounds || (row.pageClip && pageVisibleRectangle(bounds, row.pageClip).state !== 'visible'))
+    return null;
+  return {
+    target,
+    ...rectangle,
+    ...(row.transform === undefined ? {} : { transform: row.transform }),
+    ...(row.pageClip === undefined ? {} : { pageClip: row.pageClip }),
+  };
+}
+
+export function equationObjectAtPoint(frames, x, y) {
+  const hits = (frames ?? []).filter((frame) => hitTransformedBox([frame], x, y));
+  return hits.length === 1 ? hits[0].target : null;
+}

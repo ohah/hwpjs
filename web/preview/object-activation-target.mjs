@@ -1,3 +1,4 @@
+import { equationObjectAtPoint } from './equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { currentHwp5ChartTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 import { rowAtPoint } from './row-geometry.mjs';
@@ -18,6 +19,7 @@ export function objectActivationTarget(
     content,
     layout,
     charts,
+    equations,
     picture,
     outlines,
     filledRectangles,
@@ -70,6 +72,8 @@ export function objectActivationTarget(
     } else add({ kind: 'chart', section: item.target.section, wrapper: item.target.wrapper });
   }
   if (hits.size) return !explicitBehind && hits.size === 1 ? hits.values().next().value : null;
+  const equation = !explicitBehind && equationObjectAtPoint(equations, x, y);
+  if (equation) return equation;
   const query = createDrawingSelectionObservationQuery(content);
   const behindOwners = new Set(
     (layout.placedDrawings ?? [])

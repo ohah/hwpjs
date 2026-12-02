@@ -26796,6 +26796,42 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		})
 	});
+	Object.freeze({
+		hwpx_edit_equation_delete_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_equation_delete_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_delete_equation: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_equation_delete_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
+		hwp5_edit_equation_delete_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_equation_delete_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_delete_equation: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_equation_delete_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
 	Object.freeze({ hwp5_edit_drawing_ellipse_points: Object.freeze({
 		params: Object.freeze(["i32"]),
 		results: Object.freeze(["i32"])
@@ -28264,7 +28300,7 @@ function checkedHwpxPictureDeletionLease(input) {
 function createStandaloneObjectDeletionApi({ wasm, memory, check }, format, object, checkedTarget) {
 	const base = format + "_edit_";
 	const prefix = base + object + "_delete_";
-	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + (object === "picture" ? "Picture" : "Drawing");
+	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + object[0].toUpperCase() + object.slice(1);
 	const remove = wasm[base + "delete_" + object];
 	let key;
 	function version() {
@@ -46920,6 +46956,33 @@ var init_hwp5_editor = __esmMin((() => {
 		return value;
 	};
 }));
+// ../../js/hwpx-equation-deletion.mjs
+function checkedHwpxEquationDeletionTarget(input) {
+	const { kind, section, equationNode } = ownObjectGeometryRecord(input, [
+		"kind",
+		"section",
+		"equationNode"
+	]);
+	if (kind !== "equation" || ![section, equationNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) throw Error("InvalidHwpxEquationDeletionTarget");
+	return Object.freeze({
+		kind,
+		section,
+		equationNode
+	});
+}
+function createHwpxEquationDeletionApi(options) {
+	const api = createStandaloneObjectDeletionApi(options, "hwpx", "equation", checkedHwpxEquationDeletionTarget);
+	return {
+		hwpxEquationDeletionVersion: api.version,
+		captureHwpxEquationDeletion: api.capture,
+		deleteHwpxEquation: api.apply,
+		releaseHwpxEquationDeletion: api.release
+	};
+}
+var init_hwpx_equation_deletion = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_picture_deletion();
+}));
 // ../../js/hwpx-hyperlink-url.mjs
 function checkedHyperlinkUrl(value) {
 	const match = /^https?:\/\/([^/?#]+)(.*)$/.exec(value);
@@ -51530,6 +51593,11 @@ async function createHwpxEditor(source) {
 			memory,
 			check: ready
 		}),
+		...createHwpxEquationDeletionApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxDrawingDeletionApi({
 			wasm,
 			memory,
@@ -54042,6 +54110,7 @@ async function createHwpxEditor(source) {
 	};
 }
 var init_hwpx_editor = __esmMin((() => {
+	init_hwpx_equation_deletion();
 	init_hwpx_drawing_deletion();
 	init_hwpx_picture_deletion();
 	init_created_table_default_insets();

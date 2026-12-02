@@ -1,3 +1,5 @@
+// @ts-ignore Canonical painted equation ownership shared with Canvas.
+import { currentEquationObjectOwner } from '../../../web/preview/equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from '../../../web/preview/drawing-observation.mjs';
 import type { StateToken } from '@hwpjs/core';
 import type { CanvasObjectTarget } from './object-activation.ts';
@@ -72,7 +74,9 @@ const equalTarget = (a: CanvasObjectTarget | null, b: CanvasObjectTarget | null)
       ? a.controlNode === b.controlNode
       : a.kind === 'picture' && b.kind === 'picture'
         ? a.pictureNode === b.pictureNode
-        : a.kind === 'drawing' && b.kind === 'drawing' && a.drawingNode === b.drawingNode);
+        : a.kind === 'equation' && b.kind === 'equation'
+          ? a.equationNode === b.equationNode
+          : a.kind === 'drawing' && b.kind === 'drawing' && a.drawingNode === b.drawingNode);
 function ownTarget(value: CanvasObjectTarget | null): CanvasObjectTarget | null {
   if (!value || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return null;
   const d = Object.getOwnPropertyDescriptors(value);
@@ -94,7 +98,9 @@ function ownTarget(value: CanvasObjectTarget | null): CanvasObjectTarget | null 
           ? 'pictureNode'
           : d.kind.value === 'drawing'
             ? 'drawingNode'
-            : null;
+            : d.kind.value === 'equation'
+              ? 'equationNode'
+              : null;
   if (!field || !d[field] || !('value' in d[field]) || !uint(d[field].value)) return null;
   return Object.freeze({
     kind: d.kind.value,
@@ -105,6 +111,7 @@ function ownTarget(value: CanvasObjectTarget | null): CanvasObjectTarget | null 
 /** Native metadata membership only; this deliberately issues no editable target. */
 export function objectSelectionOwner(source: any, target: CanvasObjectTarget): boolean {
   if (target.kind === 'hwp5-chart') return currentHwp5ChartTarget(source, target) !== null;
+  if (target.kind === 'equation') return currentEquationObjectOwner(source, target) !== null;
   if (target.kind === 'drawing') {
     const observed = createDrawingSelectionObservationQuery(source).get(
       target.section,
@@ -407,6 +414,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       clear('focus');
       return false;
     }
+    if (value.target.kind === 'equation') return false;
     clear('properties');
     const propertiesTicket = epoch,
       focused = options.hostFocused();
@@ -450,14 +458,16 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     return true;
   }
 
-  type QualifiedObjectKind = 'picture' | 'drawing';
+  type QualifiedObjectKind = 'picture' | 'drawing' | 'equation';
   function objectToDelete(kind?: QualifiedObjectKind) {
     if (!options.deleteQualifiedObject || down || committing || continuation || dispatching)
       return null;
     const value = current();
     if (
       !value ||
-      (value.target.kind !== 'picture' && value.target.kind !== 'drawing') ||
+      (value.target.kind !== 'picture' &&
+        value.target.kind !== 'drawing' &&
+        value.target.kind !== 'equation') ||
       (kind !== undefined && value.target.kind !== kind)
     )
       return null;
@@ -888,6 +898,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     requestChartDeletion,
     canRequestPictureDeletion: () => objectToDelete('picture') !== null,
     requestPictureDeletion: () => requestQualifiedObjectDeletion('picture'),
+    canRequestEquationDeletion: () => objectToDelete('equation') !== null,
+    requestEquationDeletion: () => requestQualifiedObjectDeletion('equation'),
     canRequestDrawingDeletion: () => objectToDelete('drawing') !== null,
     requestDrawingDeletion: () => requestQualifiedObjectDeletion('drawing'),
     requestProperties: () => requestProperties('properties-command'),

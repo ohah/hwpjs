@@ -94,6 +94,12 @@ export function selectedObjectContext(
         kind: 'chart',
         key: JSON.stringify([token, target.kind, target.section, target.controlNode]),
       };
+    case 'equation':
+      return {
+        ...selection,
+        kind: 'equation',
+        key: JSON.stringify([token, target.kind, target.section, target.equationNode]),
+      };
     case 'drawing':
       return {
         ...selection,

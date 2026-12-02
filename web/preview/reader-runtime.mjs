@@ -1,3 +1,4 @@
+import { checkedHwpxEquationDeletionTarget } from '../../js/hwpx-equation-deletion.mjs';
 import { checkedHwpxDrawingDeletionTarget } from '../../js/hwpx-drawing-deletion.mjs';
 import {
   createStandaloneObjectDeletionCommands,
@@ -370,6 +371,17 @@ export function createReaderRuntime({
     'hwpx',
     'Drawing',
     checkedHwpxDrawingDeletionTarget,
+  );
+  const equationDeletionAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxEquationDeletionVersion');
+  const equationDeletion = createStandaloneObjectDeletionCommands(
+    () => editor,
+    equationDeletionAvailable,
+    'hwpx',
+    'Equation',
+    checkedHwpxEquationDeletionTarget,
   );
   const pictureDeletionAvailable = () =>
     !readonlyTextReader &&
@@ -1478,6 +1490,7 @@ export function createReaderRuntime({
             content: {
               ...value.content,
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
+              hwpxEquationDeletionAvailable: equationDeletionAvailable(),
               hwpxPictureDeletionAvailable: pictureDeletionAvailable(),
               chartLineAreaGroupingVersion: chartLineAreaGroupingAvailable() ? 1 : 0,
               chartBarGroupingVersion: chartBarGroupingAvailable() ? 1 : 0,
@@ -3184,6 +3197,7 @@ export function createReaderRuntime({
         hwp5DrawingDeletion.reset();
         hwp5PictureDeletion.reset();
         drawingDeletion.reset();
+        equationDeletion.reset();
         pictureDeletion.reset();
         chartKind.reset();
         chartRightAxisBounds.reset();
@@ -4382,6 +4396,11 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwpx-drawing-delete-release') {
         drawingDeletion.release(message.leaseKey);
         reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-equation-delete-capture') {
+        reply({ kind: message.kind, ...equationDeletion.capture(message.target) });
+      } else if (message.kind === 'hwpx-equation-delete-release') {
+        equationDeletion.release(message.leaseKey);
+        reply({ kind: message.kind });
       } else if (message.kind === 'hwpx-picture-delete-capture') {
         reply({ kind: message.kind, ...pictureDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-picture-delete-release') {
@@ -4389,10 +4408,15 @@ export function createReaderRuntime({
         reply({ kind: message.kind });
       } else if (
         message.kind === 'hwpx-picture-delete-apply' ||
-        message.kind === 'hwpx-drawing-delete-apply'
+        message.kind === 'hwpx-drawing-delete-apply' ||
+        message.kind === 'hwpx-equation-delete-apply'
       ) {
         const commands =
-          message.kind === 'hwpx-drawing-delete-apply' ? drawingDeletion : pictureDeletion;
+          message.kind === 'hwpx-equation-delete-apply'
+            ? equationDeletion
+            : message.kind === 'hwpx-drawing-delete-apply'
+              ? drawingDeletion
+              : pictureDeletion;
         atomicOutcome = commands.apply(message.leaseKey);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
@@ -5473,6 +5497,7 @@ export function createReaderRuntime({
     hwp5DrawingDeletion.reset();
     hwp5PictureDeletion.reset();
     drawingDeletion.reset();
+    equationDeletion.reset();
     pictureDeletion.reset();
     chartKind.reset();
     chartRightAxisBounds.reset();

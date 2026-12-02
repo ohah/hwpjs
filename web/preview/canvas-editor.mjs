@@ -4735,7 +4735,9 @@ export function createCanvasEditor({
               ? 'pictureNode'
               : identity?.kind === 'drawing'
                 ? 'drawingNode'
-                : null;
+                : identity?.kind === 'equation'
+                  ? 'equationNode'
+                  : null;
       if (
         !field ||
         actual?.kind !== identity.kind ||
@@ -4755,7 +4757,7 @@ export function createCanvasEditor({
         )
           return false;
       } else {
-        // objectAtLogicalPoint admits text-box borders, never their interior.
+        // The current painted hit owns the object transition.
         resetExternalSelection(this, 'core');
       }
       input.blur();

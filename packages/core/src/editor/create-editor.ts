@@ -1,3 +1,11 @@
+import { checkedHwpxEquationDeletionTarget } from '../../../../js/hwpx-equation-deletion.mjs';
+import {
+  isHwpxEquationDeletionAvailable,
+  matchesHwpxEquationDeletionProjection,
+  type HwpxEquationDeletionProjection,
+  type HwpxEquationDeletionTarget,
+  type HwpxEquationDeletionCapture,
+} from '../commands/hwpx-equation-deletion.ts';
 import { checkedHwpxDrawingDeletionTarget } from '../../../../js/hwpx-drawing-deletion.mjs';
 import {
   isHwpxDrawingDeletionAvailable,
@@ -856,7 +864,7 @@ export function createEditor(options: CreateEditorOptions) {
     task: () => Promise<T>,
     settings: {
       replace?: 'load' | 'external-replace';
-      compositionOperation?: 'picture-delete' | 'drawing-delete';
+      compositionOperation?: 'picture-delete' | 'drawing-delete' | 'equation-delete';
       abort?: CancellationFence;
       guard?: () => void;
     } = {},
@@ -1364,6 +1372,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-chart-kind-apply',
             'hwpx-picture-delete-apply',
             'hwpx-drawing-delete-apply',
+            'hwpx-equation-delete-apply',
             'hwp5-drawing-delete-apply',
             'hwp5-picture-delete-apply',
             'hwpx-chart-kind-3d-apply',
@@ -3724,8 +3733,11 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-drawing-delete-apply',
         'hwp5-drawing-delete-release',
         'hwpx-drawing-delete-capture',
+        'hwpx-equation-delete-capture',
         'hwpx-drawing-delete-apply',
+        'hwpx-equation-delete-apply',
         'hwpx-drawing-delete-release',
+        'hwpx-equation-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -4914,32 +4926,52 @@ export function createEditor(options: CreateEditorOptions) {
       });
     });
   }
-  type ObjectDeletionLane = 'hwpx-picture' | 'hwp5-picture' | 'hwpx-drawing' | 'hwp5-drawing';
-  type ObjectDeletionCapture = HwpxPictureDeletionCapture | HwpxDrawingDeletionCapture;
-  type ObjectDeletionTarget = HwpxPictureDeletionTarget | HwpxDrawingDeletionTarget;
+  type ObjectDeletionLane =
+    | 'hwpx-picture'
+    | 'hwp5-picture'
+    | 'hwpx-drawing'
+    | 'hwp5-drawing'
+    | 'hwpx-equation';
+  type ObjectDeletionCapture =
+    | HwpxPictureDeletionCapture
+    | HwpxDrawingDeletionCapture
+    | HwpxEquationDeletionCapture;
+  type ObjectDeletionTarget =
+    | HwpxPictureDeletionTarget
+    | HwpxDrawingDeletionTarget
+    | HwpxEquationDeletionTarget;
   const isDrawingDeletion = (lane: ObjectDeletionLane) =>
     lane === 'hwpx-drawing' || lane === 'hwp5-drawing';
   const isObjectDeletionAvailable = (snapshot: EditorState, lane: ObjectDeletionLane) =>
-    lane === 'hwpx-drawing'
-      ? isHwpxDrawingDeletionAvailable(snapshot)
-      : lane === 'hwp5-drawing'
-        ? isHwp5DrawingDeletionAvailable(snapshot)
-        : isPictureDeletionAvailable(snapshot, lane === 'hwpx-picture' ? 'hwpx' : 'hwp5');
+    lane === 'hwpx-equation'
+      ? isHwpxEquationDeletionAvailable(snapshot)
+      : lane === 'hwpx-drawing'
+        ? isHwpxDrawingDeletionAvailable(snapshot)
+        : lane === 'hwp5-drawing'
+          ? isHwp5DrawingDeletionAvailable(snapshot)
+          : isPictureDeletionAvailable(snapshot, lane === 'hwpx-picture' ? 'hwpx' : 'hwp5');
   const staleObjectDeletion = (lane: ObjectDeletionLane) =>
     Error(
-      lane === 'hwpx-drawing'
-        ? 'StaleHwpxDrawingDeletionCapture'
-        : lane === 'hwp5-drawing'
-          ? 'StaleHwp5DrawingDeletionCapture'
-          : 'StaleHwpxPictureDeletionCapture',
+      lane === 'hwpx-equation'
+        ? 'StaleHwpxEquationDeletionCapture'
+        : lane === 'hwpx-drawing'
+          ? 'StaleHwpxDrawingDeletionCapture'
+          : lane === 'hwp5-drawing'
+            ? 'StaleHwp5DrawingDeletionCapture'
+            : 'StaleHwpxPictureDeletionCapture',
     );
   function checkedObjectDeletionTarget(input: unknown, lane: ObjectDeletionLane) {
+    if (lane === 'hwpx-equation') return checkedHwpxEquationDeletionTarget(input);
     return isDrawingDeletion(lane)
       ? checkedHwpxDrawingDeletionTarget(input)
       : checkedHwpxPictureDeletionTarget(input);
   }
   function objectDeletionNode(target: ObjectDeletionTarget) {
-    return target.kind === 'drawing' ? target.drawingNode : target.pictureNode;
+    return target.kind === 'equation'
+      ? target.equationNode
+      : target.kind === 'drawing'
+        ? target.drawingNode
+        : target.pictureNode;
   }
   type ObjectDeletionReceipt = {
     capture: ObjectDeletionCapture;
@@ -4999,7 +5031,8 @@ export function createEditor(options: CreateEditorOptions) {
     const snapshot = state;
     const runtime = active;
     const content = snapshot.content as
-      | (HwpxDrawingDeletionProjection &
+      | (HwpxEquationDeletionProjection &
+          HwpxDrawingDeletionProjection &
           Hwp5DrawingDeletionProjection & {
             drawings?: readonly Hwp5DrawingProjectionRow[];
             hwp5Drawings?: readonly Hwp5DrawingRootRow[];
@@ -5012,22 +5045,25 @@ export function createEditor(options: CreateEditorOptions) {
           })
       | undefined;
     const matches =
-      target.kind === 'drawing'
-        ? lane === 'hwp5-drawing'
-          ? Array.isArray(content?.hwp5Drawings) &&
-            matchesHwp5DrawingDeletionProjection(
-              content.drawings,
-              content.hwp5Drawings,
-              target,
-              content,
-            )
-          : matchesHwpxDrawingDeletionProjection(content, target)
-        : Array.isArray(content?.pictures) &&
-          (lane === 'hwp5-picture'
-            ? matchesHwp5PictureDeletionProjection(content.pictures, target)
-            : content.pictures.filter(
-                (row) => row?.section === target.section && row.pictureNode === target.pictureNode,
-              ).length === 1);
+      target.kind === 'equation'
+        ? matchesHwpxEquationDeletionProjection(content, target)
+        : target.kind === 'drawing'
+          ? lane === 'hwp5-drawing'
+            ? Array.isArray(content?.hwp5Drawings) &&
+              matchesHwp5DrawingDeletionProjection(
+                content.drawings,
+                content.hwp5Drawings,
+                target,
+                content,
+              )
+            : matchesHwpxDrawingDeletionProjection(content, target)
+          : Array.isArray(content?.pictures) &&
+            (lane === 'hwp5-picture'
+              ? matchesHwp5PictureDeletionProjection(content.pictures, target)
+              : content.pictures.filter(
+                  (row) =>
+                    row?.section === target.section && row.pictureNode === target.pictureNode,
+                ).length === 1);
     const kind = lane + '-delete-capture';
     const guard = () => {
       requireReady(token, true);
@@ -5062,9 +5098,11 @@ export function createEditor(options: CreateEditorOptions) {
           reply.historyRevision !== snapshot.nativeHistoryRevision
         )
           throw Error(
-            lane === 'hwpx-drawing'
-              ? 'HwpxDrawingDeletionBindingMismatch'
-              : 'HwpxPictureDeletionBindingMismatch',
+            lane === 'hwpx-equation'
+              ? 'HwpxEquationDeletionBindingMismatch'
+              : lane === 'hwpx-drawing'
+                ? 'HwpxDrawingDeletionBindingMismatch'
+                : 'HwpxPictureDeletionBindingMismatch',
           );
         const capture = Object.freeze({}) as ObjectDeletionCapture;
         objectDeletionReceipts.set(lane, {
@@ -5114,7 +5152,14 @@ export function createEditor(options: CreateEditorOptions) {
           throw error;
         }
       },
-      { compositionOperation: isDrawingDeletion(lane) ? 'drawing-delete' : 'picture-delete' },
+      {
+        compositionOperation:
+          lane === 'hwpx-equation'
+            ? 'equation-delete'
+            : isDrawingDeletion(lane)
+              ? 'drawing-delete'
+              : 'picture-delete',
+      },
     );
   }
   function releaseObjectDeletion(
@@ -6274,8 +6319,11 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-drawing-delete-apply',
         'hwp5-drawing-delete-release',
         'hwpx-drawing-delete-capture',
+        'hwpx-equation-delete-capture',
         'hwpx-drawing-delete-apply',
+        'hwpx-equation-delete-apply',
         'hwpx-drawing-delete-release',
+        'hwpx-equation-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -6949,6 +6997,27 @@ export function createEditor(options: CreateEditorOptions) {
     ),
     releaseHwpxDrawingDeletion: geometryGuard((capture: HwpxDrawingDeletionCapture) =>
       releaseObjectDeletion('hwpx-drawing', capture),
+    ),
+    captureHwpxEquationDeletion: geometryGuard(
+      (
+        input: HwpxEquationDeletionTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<HwpxEquationDeletionCapture> =>
+        captureObjectDeletion(
+          'hwpx-equation',
+          input,
+          token,
+          current,
+        ) as Promise<HwpxEquationDeletionCapture>,
+    ),
+    isHwpxEquationDeletionCurrent: (capture: HwpxEquationDeletionCapture) =>
+      isObjectDeletionCurrent('hwpx-equation', capture),
+    applyHwpxEquationDeletion: geometryGuard((capture: HwpxEquationDeletionCapture) =>
+      applyObjectDeletion('hwpx-equation', capture),
+    ),
+    releaseHwpxEquationDeletion: geometryGuard((capture: HwpxEquationDeletionCapture) =>
+      releaseObjectDeletion('hwpx-equation', capture),
     ),
     captureHwp5DrawingDeletion: geometryGuard(
       (

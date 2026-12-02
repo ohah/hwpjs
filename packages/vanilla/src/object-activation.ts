@@ -6,6 +6,7 @@ export type CanvasObjectTarget = Readonly<
   | { kind: 'chart'; section: number; wrapper: number }
   | { kind: 'hwp5-chart'; section: number; controlNode: number }
   | { kind: 'picture'; section: number; pictureNode: number }
+  | { kind: 'equation'; section: number; equationNode: number }
   | { kind: 'drawing'; section: number; drawingNode: number }
 >;
 export interface CanvasObjectActivation {

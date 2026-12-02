@@ -40,6 +40,7 @@ import {
   createHwpxPictureDeletionEditor,
   createHwp5PictureDeletionEditor,
   createHwpxDrawingDeletionEditor,
+  createHwpxEquationDeletionEditor,
   createHwp5DrawingDeletionEditor,
   type CommandResult,
   isChartObjectDeletionAvailable,
@@ -842,9 +843,10 @@ export function createCanvasSurface({
     !closed && isChartObjectDeletionAvailable(editor.getEditorState());
   const hxPictureDeletion = createHwpxPictureDeletionEditor(editor);
   const h5PictureDeletion = createHwp5PictureDeletionEditor(editor);
+  const hxEquationDeletion = createHwpxEquationDeletionEditor(editor);
   const hxDrawingDeletion = createHwpxDrawingDeletionEditor(editor);
   const h5DrawingDeletion = createHwp5DrawingDeletionEditor(editor);
-  type SelectedDeletionOperation = 'picture-delete' | 'drawing-delete';
+  type SelectedDeletionOperation = 'picture-delete' | 'drawing-delete' | 'equation-delete';
   type QualifiedObjectDeletion = {
     current(): boolean;
     apply(): Promise<CommandResult>;
@@ -914,7 +916,17 @@ export function createCanvasSurface({
       objectSelection?.current() === selection &&
       captureObjectScene()?.state === scene.state &&
       lease === scene.lease;
-    if (target.kind === 'drawing') {
+    if (target.kind === 'equation') {
+      if (format !== 'hwpx' || !hxEquationDeletion.available()) return;
+      const current = () => selectionCurrent() && renderer.isObjectSelectionPainted(target);
+      if (current())
+        offer(
+          selection,
+          'equation-delete',
+          current,
+          qualifyObjectDelete(hxEquationDeletion, target, selection, current),
+        );
+    } else if (target.kind === 'drawing') {
       const port =
         format === 'hwp5' ? h5DrawingDeletion : format === 'hwpx' ? hxDrawingDeletion : null;
       if (!port?.available()) return;
@@ -1040,7 +1052,12 @@ export function createCanvasSurface({
       if (!offer || !qualified || !canDeleteObject(selection)) return false;
       objectDeleteOffer = null;
       objectDeletePending = { operation: offer.operation, current: offer.current };
-      const label = offer.operation === 'drawing-delete' ? '도형' : '그림';
+      const label =
+        offer.operation === 'equation-delete'
+          ? '수식'
+          : offer.operation === 'drawing-delete'
+            ? '도형'
+            : '그림';
       void qualified
         .apply()
         .then((reply) => {
@@ -3719,6 +3736,12 @@ export function createCanvasSurface({
     /** Object mode identity only. Existing property ports retain all mutation admission. */
     getSelectedObject() {
       return objectSelection?.current() ?? null;
+    },
+    canDeleteSelectedEquation() {
+      return objectSelection?.canRequestEquationDeletion() ?? false;
+    },
+    requestDeleteSelectedEquation() {
+      return objectSelection?.requestEquationDeletion() ?? false;
     },
     canDeleteSelectedDrawing() {
       return objectSelection?.canRequestDrawingDeletion() ?? false;

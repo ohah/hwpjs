@@ -1,3 +1,4 @@
+import { currentEquationObjectOwner } from './equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { currentHwp5ChartTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 const same = (a, b) =>
@@ -9,11 +10,18 @@ const same = (a, b) =>
     ? a.wrapper === b.wrapper
     : a.kind === 'hwp5-chart'
       ? a.controlNode === b.controlNode
-      : a.kind === 'drawing' && a.drawingNode === b.drawingNode);
+      : a.kind === 'equation'
+        ? a.equationNode === b.equationNode
+        : a.kind === 'drawing' && a.drawingNode === b.drawingNode);
 const rectangle = (r) =>
   r && [r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width > 0 && r.height > 0;
 /** Decoration only. Inputs are successful paints from this frame, never preview geometry or edit authority. */
-export function objectSelectionRectangle(target, content, charts, drawings) {
+export function objectSelectionRectangle(target, content, charts, drawings, equations) {
+  if (target?.kind === 'equation') {
+    if (!currentEquationObjectOwner(content, target)) return null;
+    const matches = (equations ?? []).filter((frame) => same(frame.target, target));
+    return matches.length === 1 && rectangle(matches[0]) ? matches[0] : null;
+  }
   if (!target || !['chart', 'hwp5-chart', 'drawing'].includes(target.kind)) return null;
   let owner;
   if (target.kind === 'drawing') {

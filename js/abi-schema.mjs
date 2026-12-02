@@ -824,6 +824,44 @@ export const HWPX_DRAWING_DELETE_ABI = Object.freeze({
   }),
 });
 
+export const HWPX_EQUATION_DELETE_ABI = Object.freeze({
+  hwpx_edit_equation_delete_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_equation_delete_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_delete_equation: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_equation_delete_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
+export const HWP5_EQUATION_DELETE_ABI = Object.freeze({
+  hwp5_edit_equation_delete_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_equation_delete_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_delete_equation: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_equation_delete_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 export const HWP5_DRAWING_ELLIPSE_POINTS_ABI = Object.freeze({
   hwp5_edit_drawing_ellipse_points: Object.freeze({
     params: Object.freeze(['i32']),

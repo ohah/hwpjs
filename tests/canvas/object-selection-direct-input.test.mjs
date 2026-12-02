@@ -248,4 +248,18 @@ test('actual direct-input old caret cannot receive P or beforeinput during owned
     false,
     'ordinary body P is not a default/global binding',
   );
+
+  const equation = { kind: 'equation', section: 0, equationNode: 17 };
+  renderer.objectAtLogicalPoint = () => equation;
+  assert.equal(
+    direct.selectPaintedObject({ ...equation, equationNode: 18 }, 600, 20, () => true),
+    false,
+  );
+  assert.equal(
+    direct.selectPaintedObject(equation, 600, 20, () => true),
+    true,
+  );
+  assert.equal(doc.activeElement, canvas);
+  assert.equal(direct.historyRoute(), 'none');
+  assert.deepEqual(requests, [], 'equation selection must never splice the old text caret');
 });

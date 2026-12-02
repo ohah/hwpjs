@@ -11,9 +11,11 @@ type Host = {
   canDeleteSelectedChart?(): boolean;
   canDeleteSelectedPicture?(): boolean;
   canDeleteSelectedDrawing?(): boolean;
+  canDeleteSelectedEquation?(): boolean;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
+  requestDeleteSelectedEquation?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
   requestGroupSelection?(): boolean;
   registerObjectContextMenu?(element: HTMLElement, current: () => boolean): () => void;
@@ -135,6 +137,16 @@ export function createObjectActivationRelay() {
     requestDeleteSelectedDrawing() {
       const current = host;
       const accepted = !disposed && current?.requestDeleteSelectedDrawing?.() === true;
+      return !disposed && host === current && accepted;
+    },
+    canDeleteSelectedEquation() {
+      const current = host;
+      const allowed = !disposed && current?.canDeleteSelectedEquation?.() === true;
+      return !disposed && host === current && allowed;
+    },
+    requestDeleteSelectedEquation() {
+      const current = host;
+      const accepted = !disposed && current?.requestDeleteSelectedEquation?.() === true;
       return !disposed && host === current && accepted;
     },
     requestGroupSelection() {
