@@ -1490,13 +1490,14 @@ export function createRenderer(
       rectangleLayers.front.filter((item) => !groupCommands.some((c) => c.item === item)),
     );
     for (const item of (layout.placedEllipses ?? [])
-      .filter((p) => p.layer === 'front')
+      .filter((p) => p.layer === 'front' && !groupCommands.some((c) => c.item === p))
       .toSorted((a, b) => a.zOrder - b.zOrder))
       if (paintEllipse(ctx, item, viewport.scrollTop))
         recordStrokeFrame(paintedEllipseSelectionFrame(item, strokeOwner(item.section, item.node)));
     for (const command of groupCommands) {
       if (command.kind === 'rectangle') paintRectangles([command.item], true);
       else if (command.kind === 'picture') paintPictures([command.item]);
+      else if (command.kind === 'ellipse') paintEllipse(ctx, command.item, viewport.scrollTop);
       else if (command.kind === 'curve') {
         paintCurve(ctx, command.item, viewport.scrollTop);
         for (const [i, row] of layout.rows.entries())

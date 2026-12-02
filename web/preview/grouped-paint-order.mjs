@@ -43,6 +43,13 @@ export function groupedPaintOrder(content, layout, rectangles, pictures) {
     if (drawing?.source.group_context)
       add('text', item, item.section, item.drawingNode, drawing.source.group_context.root_anchor);
   }
+  for (const item of layout.placedEllipses ?? [])
+    if (
+      item.rootNode !== undefined &&
+      item.layer === 'front' &&
+      item.paintPlan?.state === 'planned'
+    )
+      add('ellipse', item, item.section, item.node, item.rootNode);
   for (const item of layout.placedCurves ?? []) {
     const sources =
       content.groupCurves?.filter(

@@ -86,7 +86,23 @@ export function layoutPageContent(
       };
   }
   if (content.ellipseSourceErrors?.length) return unavailable('IncompleteEllipseSources');
-  if (content.ellipses?.length)
+  const floatingGroupEllipses =
+    content.ellipses?.length &&
+    content.ellipses.every((item) => {
+      const group = item.source?.common?.group_context;
+      return (
+        group &&
+        content.containers?.some(
+          (root) =>
+            root.section === item.section &&
+            root.containerNode === group.root_anchor &&
+            root.source?.group_context === null &&
+            root.source.geometry?.treat_as_character === false &&
+            [0, 1].includes(root.source.flow?.text_wrap),
+        )
+      );
+    });
+  if (content.ellipses?.length && !floatingGroupEllipses)
     return layoutEllipseBody(
       content,
       measure,

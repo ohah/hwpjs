@@ -24,7 +24,7 @@ export function projectGroupedEllipse(section, row, root, paragraphs, pageRows) 
   const order = signedInt32(row.common.flow?.z_order),
     wrap = root.flow?.text_wrap;
   const inline = root.geometry?.treat_as_character === true;
-  if (order === null || !(inline ? [1, 2, 3].includes(wrap) : [2, 3].includes(wrap)))
+  if (order === null || (inline && ![1, 2, 3].includes(wrap)))
     return fail('UnsupportedGroupedEllipsePagePolicy');
   const geometry = ellipseRenderingGeometry(row);
   if (geometry.state !== 'resolved') return geometry;
@@ -35,6 +35,12 @@ export function projectGroupedEllipse(section, row, root, paragraphs, pageRows) 
   };
   const selected = drawingPageAnchor(drawing, paragraphs, pageRows);
   if (selected.state !== 'selected') return selected;
+  if (
+    !inline &&
+    ![2, 3].includes(wrap) &&
+    !([0, 1].includes(wrap) && selected.host.reservedGroupRoot === group.root_anchor)
+  )
+    return fail('UnsupportedGroupedEllipsePagePolicy');
   const placed = placeGroupedRoot(root, selected.host.referenceBoxes, selected.host, {
     section,
     paragraph: drawing.hostParagraph,

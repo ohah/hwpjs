@@ -4,6 +4,8 @@ import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs'
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
+import { projectGroupedEllipse } from './grouped-ellipse-page-projection.mjs';
+import { ellipsePaintGeometry, ellipsePaintPlan } from './ellipse-paint.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
 import { drawingColumnContext } from './drawing-column-context.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
@@ -59,6 +61,8 @@ export function layoutFloatingPictureGroupBody(
   if (!captionKeys) return fail('IncompleteFloatingGroupCaptionOwnership');
   const childIds = new Set(),
     rectangleIds = new Set(),
+    ellipseIds = new Set(),
+    ellipsesByRoot = new Map(),
     rectanglesByRoot = new Map(),
     descendantsByRoot = new Map(),
     textDrawings = new Map(),
@@ -87,7 +91,8 @@ export function layoutFloatingPictureGroupBody(
       return fail(error.message);
     }
     descendantsByRoot.set(id, children);
-    const rectangles = [];
+    const rectangles = [],
+      ellipses = [];
     let leaves = 0;
     for (const child of children) {
       if (child.kind === 'container') {
@@ -95,7 +100,7 @@ export function layoutFloatingPictureGroupBody(
         continue;
       }
       if (child.kind === 'caption') continue;
-      if (!['rectangle', 'picture'].includes(child.kind))
+      if (!['rectangle', 'picture', 'ellipse'].includes(child.kind))
         return fail('UnsupportedFloatingPictureGroupChildren');
       leaves++;
       if (child.kind === 'rectangle') {
@@ -130,6 +135,27 @@ export function layoutFloatingPictureGroupBody(
         rectangles.push(matches[0]);
         continue;
       }
+      if (child.kind === 'ellipse') {
+        const id = key(root.section, child.node);
+        const matches = (content.ellipses ?? []).filter(
+          (item) => item.section === root.section && item.source.node === child.node,
+        );
+        const source = matches[0]?.source;
+        const group = source?.common?.group_context;
+        if (
+          matches.length !== 1 ||
+          ellipseIds.has(id) ||
+          group?.root_anchor !== root.containerNode ||
+          group.parent_container !== child.parent ||
+          source.owner?.anchor_node !== root.containerNode ||
+          source.owner.paragraph !== root.hostParagraph + 1 ||
+          source.owner.anchor_unit !== root.anchorUnit
+        )
+          return fail('AmbiguousFloatingGroupEllipse');
+        ellipseIds.add(id);
+        ellipses.push(matches[0]);
+        continue;
+      }
       const pictures = (content.pictures ?? []).filter(
         (p) =>
           p.section === root.section &&
@@ -143,6 +169,7 @@ export function layoutFloatingPictureGroupBody(
     }
     if (!leaves) return fail('UnsupportedFloatingPictureGroupChildren');
     rectanglesByRoot.set(id, rectangles);
+    ellipsesByRoot.set(id, ellipses);
     anchors.push({
       section: root.section,
       paragraph: root.hostParagraph,
@@ -153,6 +180,7 @@ export function layoutFloatingPictureGroupBody(
   if (
     nestedIds.size + rootIds.size !== containers.length ||
     textDrawings.size !== (content.drawings ?? []).length ||
+    ellipseIds.size !== (content.ellipses ?? []).length ||
     (content.pictures ?? []).some(
       (p) => p.owner?.anchorNode !== p.pictureNode && !childIds.has(key(p.section, p.pictureNode)),
     )
@@ -168,6 +196,7 @@ export function layoutFloatingPictureGroupBody(
     ...content,
     containers: [],
     drawings: [],
+    ellipses: [],
     paragraphs,
     paragraphFlows: (content.paragraphFlows ?? []).filter((p) =>
       paragraphIds.has(key(p.section, p.paragraph)),
@@ -216,7 +245,8 @@ export function layoutFloatingPictureGroupBody(
       footprints = [],
       captionRows = [],
       textRows = [],
-      placedDrawings = [];
+      placedDrawings = [],
+      placedEllipses = [];
     for (const root of roots) {
       const drawing = drawings.find(
         (d) => d.section === root.section && d.drawingNode === root.containerNode,
@@ -314,6 +344,33 @@ export function layoutFloatingPictureGroupBody(
           rectangle: { x: left, y: top, width: right - left, height: bottom - top },
         });
       }
+      for (const source of ellipsesByRoot.get(key(root.section, root.containerNode))) {
+        const child = projectGroupedEllipse(
+          root.section,
+          source.source,
+          root.source,
+          paragraphs,
+          rows,
+        );
+        if (child.state !== 'placed') return child;
+        if (!ellipsePaintGeometry(child)) return fail('UnsupportedEllipseShearPaint');
+        const paintPlan = ellipsePaintPlan(content, source);
+        if (paintPlan.state !== 'planned') return fail(paintPlan.error);
+        const { x, y, width, height } = child.bounds;
+        const inset = paintPlan.strokeEnabled === false ? 0 : paintPlan.lineWidth / 2;
+        members.push({
+          section: root.section,
+          node: child.node,
+          pageOrdinal: child.pageOrdinal,
+          rectangle: {
+            x: x - inset,
+            y: y - inset,
+            width: width + 2 * inset,
+            height: height + 2 * inset,
+          },
+        });
+        placedEllipses.push({ ...child, rootNode: root.containerNode, paintPlan });
+      }
       const captions = root.source.has_caption
         ? [
             {
@@ -379,6 +436,7 @@ export function layoutFloatingPictureGroupBody(
       captionRows,
       textRows,
       placedDrawings,
+      placedEllipses,
     };
   };
   const body = layoutDrawingWrapBody(
@@ -400,6 +458,7 @@ export function layoutFloatingPictureGroupBody(
     ...body,
     rows,
     placedContainers: placed.placedContainers,
+    placedEllipses: [...(body.placedEllipses ?? []), ...placed.placedEllipses],
     placedDrawings: [...(body.placedDrawings ?? []), ...placed.placedDrawings],
     pageLayoutMode: 'floating-picture-groups',
   };
