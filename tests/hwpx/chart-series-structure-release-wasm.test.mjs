@@ -391,52 +391,74 @@ for (const kind of ['bar', 'line']) {
   );
 }
 
-test('published right-axis combo accepts earlier bar add and refuses last removal', {
-  skip: !enabled,
-}, async () => {
-  const editor = await createHwpxEditor(await module());
-  try {
-    const original = Uint8Array.from(await readFile(join(fixtures, 'hwpx-editable-dual-axis-combo.hwpx')));
-    editor.open(original);
-    editor.enableHistoryDefault();
-    const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
-    const discovery = editor.discoverChartSeriesPlots(target);
-    assert.deepEqual(discovery.plots.map(({ kind, canAdd, canRemove }) => [kind, canAdd, canRemove]), [
-      ['barChart', true, false],
-      ['lineChart', true, false],
-    ]);
-    for (const { plotNode } of discovery.plots) {
-      const capture = editor.captureChartSeriesPlot({ ...target, plotNode, chartSha256: discovery.chartSha256 });
-      assert.equal(capture.series.length, 1);
-      const refusal = editor.applyChartSeriesStructure(capture.leaseKey, { remove: capture.series[0].idx });
-      assert.equal(refusal.nativeCode, 0);
-      assert.match(refusal.error, /LastChartSeries/);
-      assert.deepEqual(editor.save(), original);
-      assert.equal(editor.undo(), false);
+test(
+  'published right-axis combo accepts earlier bar add and refuses last removal',
+  {
+    skip: !enabled,
+  },
+  async () => {
+    const editor = await createHwpxEditor(await module());
+    try {
+      const original = Uint8Array.from(
+        await readFile(join(fixtures, 'hwpx-editable-dual-axis-combo.hwpx')),
+      );
+      editor.open(original);
+      editor.enableHistoryDefault();
+      const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+      const discovery = editor.discoverChartSeriesPlots(target);
+      assert.deepEqual(
+        discovery.plots.map(({ kind, canAdd, canRemove }) => [kind, canAdd, canRemove]),
+        [
+          ['barChart', true, false],
+          ['lineChart', true, false],
+        ],
+      );
+      for (const { plotNode } of discovery.plots) {
+        const capture = editor.captureChartSeriesPlot({
+          ...target,
+          plotNode,
+          chartSha256: discovery.chartSha256,
+        });
+        assert.equal(capture.series.length, 1);
+        const refusal = editor.applyChartSeriesStructure(capture.leaseKey, {
+          remove: capture.series[0].idx,
+        });
+        assert.equal(refusal.nativeCode, 0);
+        assert.match(refusal.error, /LastChartSeries/);
+        assert.deepEqual(editor.save(), original);
+        assert.equal(editor.undo(), false);
+      }
+      const display = () =>
+        chartPreviewPrimitives(editor.chartDisplay(target.section, target.wrapper));
+      const initial = display();
+      assert.equal(initial.state, 'ready');
+      assert.ok(initial.right_value_axis);
+      const bar = editor.captureChartSeriesPlot({
+        ...target,
+        plotNode: discovery.plots[0].plotNode,
+        chartSha256: discovery.chartSha256,
+      });
+      assert.equal(editor.applyChartSeriesStructure(bar.leaseKey, comboAdd).nativeCode, 1);
+      const saved = editor.save();
+      await recordCombo('pages', 'add', saved);
+      editor.open(saved);
+      const rendered = display();
+      assert.equal(rendered.state, 'ready');
+      assert.equal(rendered.bars.length, initial.bars.length + bar.categories.length);
+      // Physical node and point ordinals move when a series is inserted ahead of the line.
+      const geometry = (lines) =>
+        lines.map(({ paths, marker }) => ({
+          marker,
+          paths: paths.map((path) => path.map(({ ordinal: _ordinal, ...point }) => point)),
+        }));
+      assert.deepEqual(geometry(rendered.lines), geometry(initial.lines));
+      assert.deepEqual(rendered.right_value_axis.ticks, initial.right_value_axis.ticks);
+      assert.equal(
+        rendered.right_value_axis.major_tick_mark.value,
+        initial.right_value_axis.major_tick_mark.value,
+      );
+    } finally {
+      editor.close();
     }
-    const display = () => chartPreviewPrimitives(editor.chartDisplay(target.section, target.wrapper));
-    const initial = display();
-    assert.equal(initial.state, 'ready');
-    assert.ok(initial.right_value_axis);
-    const bar = editor.captureChartSeriesPlot({
-      ...target, plotNode: discovery.plots[0].plotNode, chartSha256: discovery.chartSha256,
-    });
-    assert.equal(editor.applyChartSeriesStructure(bar.leaseKey, comboAdd).nativeCode, 1);
-    const saved = editor.save();
-    await recordCombo('pages', 'add', saved);
-    editor.open(saved);
-    const rendered = display();
-    assert.equal(rendered.state, 'ready');
-    assert.equal(rendered.bars.length, initial.bars.length + bar.categories.length);
-    // Physical node and point ordinals move when a series is inserted ahead of the line.
-    const geometry = (lines) => lines.map(({ paths, marker }) => ({
-      marker,
-      paths: paths.map((path) => path.map(({ ordinal, ...point }) => point)),
-    }));
-    assert.deepEqual(geometry(rendered.lines), geometry(initial.lines));
-    assert.deepEqual(rendered.right_value_axis.ticks, initial.right_value_axis.ticks);
-    assert.equal(rendered.right_value_axis.major_tick_mark.value, initial.right_value_axis.major_tick_mark.value);
-  } finally {
-    editor.close();
-  }
-});
+  },
+);

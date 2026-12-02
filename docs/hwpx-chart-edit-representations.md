@@ -4,7 +4,7 @@
 
 `History.captureChartSeriesSelected`는 현재 Chart XML의 SHA-256과 물리 플롯 노드를 받아, 저장된 chart/OLE 쌍과 기존 History scope에 결합합니다. 기존 `chart_series_structure` 명령은 선택된 플롯을 동일한 원본에 다시 확인합니다. WASM과 SDK의 단일 플롯 capture는 기존 경로를 사용합니다.
 
-초기 범위는 같은 plotArea의 direct 묶은 세로 막대＋표준 꺾은선, 일치하는 literal 범주, 기존 canonical 계열 원문과 허용된 단순 스타일, 확인된 공유 범주 축 연결입니다. 전역 `order`가 0부터 연속이어야 하며 선택 플롯이 마지막 연속 구간을 소유해야 합니다. 새 `idx`는 두 플롯에서 관측한 최댓값 다음으로 배정하고 삭제는 선택 플롯의 후속 order만 당깁니다. 기존 strict Chart/OLE 일치·단일 소유자·History 검사를 유지하며, 플롯 바깥 raw XML과 나머지 ZIP 항목은 보존합니다.
+초기 범위는 같은 plotArea의 direct 묶은 세로 막대＋표준 꺾은선, 일치하는 literal 범주, 기존 canonical 계열 원문과 허용된 단순 스타일, 확인된 공유 범주 축 연결입니다. 전역 `order`가 0부터 연속이고 각 플롯 안의 계열이 연속 순번을 가져야 합니다. 두 플롯 중 어느 쪽에서도 계열을 편집할 수 있습니다. 새 `idx`는 두 플롯에서 관측한 최댓값 다음으로 배정합니다. 추가 위치 또는 삭제 위치 뒤의 전역 순번만 조정하며, 물리 XML 위치가 전역 순번과 반대여도 같은 규칙을 적용합니다. Chart XML과 OLE 사본의 일치, 단일 소유자, History 검사를 유지합니다. 순번 변경에 필요한 숫자와 선택한 계열 외의 XML 바이트, 다른 ZIP 항목을 보존합니다.
 
 ### 플롯 선택 WASM 및 Worker 전송
 
