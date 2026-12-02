@@ -28574,6 +28574,8 @@ var init_hwpx_chart_series_structure = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-literal-profiles.mjs
 function hwp5ChartSeriesSingletonKind(profile) {
+	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+	if (lineArea) return lineArea.kind;
 	if (hwp5ChartLiteralStackedBarProfile(profile)) return "barChart";
 	if (hwp5ChartLiteralRadarStyle(profile)) return "radarChart";
 	if (isHwp5CoordinateLiteralProfile(profile)) return hwp5ChartLiteralKind(profile);
@@ -28582,12 +28584,8 @@ function hwp5ChartSeriesSingletonKind(profile) {
 	switch (profile) {
 		case HWP5_CHART_LITERAL_BAR_PROFILE:
 		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
-		case HWP5_CHART_LITERAL_LINE_PROFILE:
-		case HWP5_CHART_LITERAL_AREA_PROFILE:
 		case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
-		case HWP5_CHART_LITERAL_BAR_3D_PROFILE:
-		case HWP5_CHART_LITERAL_LINE_3D_PROFILE:
-		case HWP5_CHART_LITERAL_AREA_3D_PROFILE: return hwp5ChartLiteralKind(profile);
+		case HWP5_CHART_LITERAL_BAR_3D_PROFILE: return hwp5ChartLiteralKind(profile);
 		default: return null;
 	}
 }
@@ -28608,6 +28606,9 @@ function hwp5ChartLiteralOfPieType(profile) {
 	if (profile === "spec24_bar_of_pie_literals_v1") return "bar";
 	return null;
 }
+function hwp5ChartLiteralLineAreaProfile(profile) {
+	return lineAreaProfiles.get(profile) ?? null;
+}
 function hwp5ChartLiteralStackedBarProfile(profile) {
 	return stackedBarProfiles$1.get(profile) ?? null;
 }
@@ -28615,6 +28616,8 @@ function hwp5ChartLiteralSurfaceProfile(profile) {
 	return surfaceProfiles$1.get(profile) ?? null;
 }
 function hwp5ChartLiteralKind(profile) {
+	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+	if (lineArea) return lineArea.kind;
 	if (hwp5ChartLiteralStackedBarProfile(profile)) return "barChart";
 	const surface = hwp5ChartLiteralSurfaceProfile(profile);
 	if (surface) return surface.kind;
@@ -28623,8 +28626,6 @@ function hwp5ChartLiteralKind(profile) {
 	if (hwp5ChartLiteralScatterStyle(profile)) return "scatterChart";
 	switch (profile) {
 		case HWP5_CHART_LITERAL_COMBO_PROFILE: return "comboChart";
-		case HWP5_CHART_LITERAL_LINE_3D_PROFILE: return "line3DChart";
-		case HWP5_CHART_LITERAL_AREA_3D_PROFILE: return "area3DChart";
 		case HWP5_CHART_LITERAL_PIE_3D_PROFILE: return "pie3DChart";
 		case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
 		case HWP5_CHART_LITERAL_BAR_3D_PROFILE: return "bar3DChart";
@@ -28632,8 +28633,6 @@ function hwp5ChartLiteralKind(profile) {
 		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE: return "barChart";
 		case HWP5_CHART_LITERAL_PIE_PROFILE: return "pieChart";
 		case HWP5_CHART_LITERAL_DOUGHNUT_PROFILE: return "doughnutChart";
-		case HWP5_CHART_LITERAL_LINE_PROFILE: return "lineChart";
-		case HWP5_CHART_LITERAL_AREA_PROFILE: return "areaChart";
 		case HWP5_CHART_LITERAL_BUBBLE_PROFILE: return "bubbleChart";
 		case HWP5_CHART_LITERAL_STOCK_HLC_PROFILE:
 		case HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE: return "stockChart";
@@ -28642,7 +28641,9 @@ function hwp5ChartLiteralKind(profile) {
 }
 function supportsHwp5ChartLiteralProfile(version, profile) {
 	const kind = hwp5ChartLiteralKind(profile);
-	if (!Number.isInteger(version) || version < 1 || version > 28) return false;
+	if (!Number.isInteger(version) || version < 1 || version > 29) return false;
+	const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+	if (lineArea && lineArea.grouping !== "standard") return version >= 29;
 	if (kind === "comboChart") return version >= 20;
 	const stacked = hwp5ChartLiteralStackedBarProfile(profile);
 	if (stacked) return version >= (stacked.grouping === "percentStacked" ? 19 : 18);
@@ -28662,7 +28663,7 @@ function supportsHwp5ChartLiteralProfile(version, profile) {
 	if (profile === "spec24_clustered_horizontal_bar_literals_v1") return version >= 3;
 	return version !== 1 || kind === "barChart";
 }
-var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_COMBO_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_STACKED_BAR_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE, stackedBarProfiles$1, surfaceProfiles$1;
+var HWP5_CHART_LITERAL_BAR_PROFILE, HWP5_CHART_LITERAL_COMBO_PROFILE, HWP5_CHART_LITERAL_LINE_PROFILE, HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, HWP5_CHART_LITERAL_PIE_3D_PROFILE, HWP5_CHART_LITERAL_PIE_PROFILE, HWP5_CHART_LITERAL_DOUGHNUT_PROFILE, HWP5_CHART_LITERAL_AREA_PROFILE, HWP5_CHART_LITERAL_SCATTER_PROFILE, HWP5_CHART_LITERAL_BUBBLE_PROFILE, HWP5_CHART_LITERAL_STOCK_HLC_PROFILE, HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE, hlcRoles, HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE, HWP5_CHART_LITERAL_SCATTER_LINE_MARKER_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE, HWP5_CHART_LITERAL_SCATTER_SMOOTH_MARKER_PROFILE, scatterStyles$1, HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE, HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE, HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE, radarStyles$1, HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, HWP5_CHART_LITERAL_BAR_3D_PROFILE, HWP5_CHART_LITERAL_LINE_3D_PROFILE, HWP5_CHART_LITERAL_AREA_3D_PROFILE, lineAreaProfiles, HWP5_CHART_LITERAL_SURFACE_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_PROFILE, HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE, HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_STACKED_BAR_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE, HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE, stackedBarProfiles$1, surfaceProfiles$1;
 var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_PROFILE = "spec24_clustered_column_literals_v1";
 	HWP5_CHART_LITERAL_COMBO_PROFILE = "spec24_column_line_combo_literals_v1";
@@ -28705,6 +28706,40 @@ var init_hwp5_chart_literal_profiles = __esmMin((() => {
 	HWP5_CHART_LITERAL_BAR_3D_PROFILE = "spec24_clustered_bar_3d_literals_v1";
 	HWP5_CHART_LITERAL_LINE_3D_PROFILE = "spec24_standard_line_3d_literals_v1";
 	HWP5_CHART_LITERAL_AREA_3D_PROFILE = "spec24_standard_area_3d_literals_v1";
+	lineAreaProfiles = /* @__PURE__ */ new Map();
+	for (const [kind, standard, suffix] of [
+		[
+			"lineChart",
+			HWP5_CHART_LITERAL_LINE_PROFILE,
+			"line"
+		],
+		[
+			"areaChart",
+			HWP5_CHART_LITERAL_AREA_PROFILE,
+			"area"
+		],
+		[
+			"line3DChart",
+			HWP5_CHART_LITERAL_LINE_3D_PROFILE,
+			"line_3d"
+		],
+		[
+			"area3DChart",
+			HWP5_CHART_LITERAL_AREA_3D_PROFILE,
+			"area_3d"
+		]
+	]) {
+		const profiles = Object.freeze({
+			standard,
+			stacked: "spec24_stacked_" + suffix + "_literals_v1",
+			percentStacked: "spec24_percent_stacked_" + suffix + "_literals_v1"
+		});
+		for (const [grouping, profile] of Object.entries(profiles)) lineAreaProfiles.set(profile, Object.freeze({
+			kind,
+			grouping,
+			profiles
+		}));
+	}
 	HWP5_CHART_LITERAL_SURFACE_PROFILE = "spec24_filled_surface_literals_v1";
 	HWP5_CHART_LITERAL_SURFACE_3D_PROFILE = "spec24_filled_surface_3d_literals_v1";
 	HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE = "spec24_wireframe_surface_3d_literals_v1";
@@ -34217,7 +34252,7 @@ function validAuthoredRightAngleView(view) {
 * and test fixture images are never accepted as inputs or used as a fallback.
 * This remains an approximate own preview, not a promise of source-style fidelity.
 */
-async function renderPreview(wire, { width, height }, { createCanvas, current }, scope, payloadScope, expectedKind, horizontalBar, { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile, expectedTitle, expectedSeriesProfile, expectedRightValueAxisBounds }) {
+async function renderPreview(wire, { width, height }, { createCanvas, current }, scope, payloadScope, expectedKind, horizontalBar, { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile, expectedTitle, expectedSeriesProfile, expectedLineAreaGrouping = hwp5ChartLiteralLineAreaProfile(expectedSeriesProfile)?.grouping ?? "standard", expectedRightValueAxisBounds }) {
 	if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16777216) fail$6("InvalidChartCreatePreview");
 	if (!validSize(width) || !validSize(height) || width * height > 4194304) fail$6("ChartCreatePreviewPixelLimit");
 	if (typeof createCanvas !== "function" || typeof current !== "function") fail$6("ChartCreatePreviewRendererUnavailable");
@@ -34264,7 +34299,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 			"radarChart",
 			"scatterChart",
 			"bubbleChart"
-		].includes(expectedKind) ? null : stackedBarProfile?.grouping ?? (bar ? "clustered" : "standard");
+		].includes(expectedKind) ? null : stackedBarProfile?.grouping ?? (bar ? "clustered" : expectedLineAreaGrouping);
 		if (Object.hasOwn(data, "combo_between_category_axes") || Object.hasOwn(data, "combo_distinct_value_axes") || (grouping === null ? settings.grouping !== null : settings.grouping?.value !== grouping) || (bar ? settings.direction?.value !== (stackedBarProfile?.bar_direction ?? (horizontalBar ? "bar" : "col")) : settings.direction !== null) || !spatial && (settings.spatial !== null || data.view_3d !== null)) fail$6("UnsupportedChartCreatePreviewKind");
 	}
 	if (expectedKind === "scatterChart" && data.plot_settings[0].scatter_style?.value !== scatterStyle) fail$6("UnsupportedChartCreatePreviewKind");
@@ -34275,7 +34310,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	}
 	if (expectedKind === "areaChart") {
 		const settings = data.plot_settings[0];
-		if (settings.grouping?.value !== "standard" || settings.spatial !== null || data.view_3d !== null) fail$6("UnsupportedChartCreatePreviewKind");
+		if (settings.grouping?.value !== expectedLineAreaGrouping || settings.spatial !== null || data.view_3d !== null) fail$6("UnsupportedChartCreatePreviewKind");
 	}
 	if ([
 		"bar3DChart",
@@ -34284,7 +34319,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	].includes(expectedKind)) {
 		const settings = data.plot_settings[0];
 		const view = data.view_3d;
-		if ((expectedKind === "bar3DChart" ? settings.direction?.value !== (horizontalBar ? "bar" : "col") || settings.grouping?.value !== "clustered" || settings.spatial?.shape?.value !== "box" : settings.direction !== null || settings.grouping?.value !== "standard" || settings.spatial?.shape !== null || data.series_settings.some((series) => series.marker !== null || series.smooth !== null)) || settings.spatial?.gap_depth?.value !== 150 || !validAuthoredRightAngleView(view)) fail$6("UnsupportedChartCreatePreviewKind");
+		if ((expectedKind === "bar3DChart" ? settings.direction?.value !== (horizontalBar ? "bar" : "col") || settings.grouping?.value !== "clustered" || settings.spatial?.shape?.value !== "box" : settings.direction !== null || settings.grouping?.value !== expectedLineAreaGrouping || settings.spatial?.shape !== null || data.series_settings.some((series) => series.marker !== null || series.smooth !== null)) || settings.spatial?.gap_depth?.value !== 150 || !validAuthoredRightAngleView(view)) fail$6("UnsupportedChartCreatePreviewKind");
 	}
 	if (surfaceProfile) {
 		const settings = data.plot_settings[0];
@@ -34297,7 +34332,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	}
 	if (scope === "hwp5-chart-literal-edit-preview" && (expectedKind === "lineChart" || expectedKind === "areaChart")) {
 		const settings = data.plot_settings[0];
-		if (settings?.grouping?.value !== "standard" || settings.direction !== null || settings.spatial !== null || data.view_3d !== null || data.point_settings.length !== 0 || data.series_settings.some((s) => s.marker !== null || s.smooth !== null)) fail$6("UnsupportedChartLiteralEditProfile");
+		if (settings?.grouping?.value !== expectedLineAreaGrouping || settings.direction !== null || settings.spatial !== null || data.view_3d !== null || data.point_settings.length !== 0 || data.series_settings.some((s) => s.marker !== null || s.smooth !== null)) fail$6("UnsupportedChartLiteralEditProfile");
 	}
 	if (stackedBarProfile || scope === "hwp5-chart-literal-edit-preview" && expectedKind === "barChart") {
 		const settings = data.plot_settings[0];
@@ -34374,6 +34409,7 @@ function renderHwp5ChartLiteralEditPreview(wire, host, profile = HWP5_CHART_LITE
 		surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
 		stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
 		expectedTitle,
+		expectedLineAreaGrouping: hwp5ChartLiteralLineAreaProfile(profile)?.grouping,
 		expectedRightValueAxisBounds
 	});
 }
@@ -38885,10 +38921,13 @@ function hwp5BarDirectionForProfile(profile) {
 	const pair = barDirectionProfiles.get(profile);
 	return pair && (profile === pair.col ? "col" : "bar");
 }
+function hwp5LineAreaGroupingForProfile(profile) {
+	return hwp5ChartLiteralLineAreaProfile(profile)?.grouping;
+}
 function captureHwp5LiteralEdits(input) {
 	return captureLiteralEdits(input);
 }
-function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable = false, chartTitle, chartTitleCanChangePresence = false, rightValueAxisBounds, chartKind, barDirection, barGrouping) {
+function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable = false, chartTitle, chartTitleCanChangePresence = false, rightValueAxisBounds, chartKind, barDirection, barGrouping, lineAreaGrouping) {
 	return captureLiteralEdits(input, {
 		profile,
 		literals,
@@ -38898,7 +38937,8 @@ function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable
 		rightValueAxisBounds,
 		chartKind,
 		barDirection,
-		barGrouping
+		barGrouping,
+		lineAreaGrouping
 	});
 }
 function captureLiteralEdits(input, target) {
@@ -38914,9 +38954,10 @@ function captureLiteralEdits(input, target) {
 		const kindChange = kind === "chart_kind";
 		const directionChange = kind === "bar_direction";
 		const groupingChange = kind === "bar_grouping";
+		const lineAreaGroupingChange = kind === "line_area_grouping";
 		const axisBounds = kind === "right_value_axis_bounds";
 		const { profile, literals } = target ?? {};
-		if (Object.keys(e).length !== 1 || !Object.hasOwn(editIndices, kind) || (title || axisBounds || kindChange || directionChange || groupingChange ? !target || input.length !== 1 : rename ? input.length !== 1 || target && !target.seriesRenameAvailable : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))) throw Error("InvalidChartLiteralEdits");
+		if (Object.keys(e).length !== 1 || !Object.hasOwn(editIndices, kind) || (title || axisBounds || kindChange || directionChange || groupingChange || lineAreaGroupingChange ? !target || input.length !== 1 : rename ? input.length !== 1 || target && !target.seriesRenameAvailable : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))) throw Error("InvalidChartLiteralEdits");
 		const indices = editIndices[kind];
 		const raw = inlineInsertRecord(e[kind], [
 			...indices,
@@ -38924,6 +38965,13 @@ function captureLiteralEdits(input, target) {
 			"value",
 			...coordinate ? ["axis"] : []
 		]);
+		if (lineAreaGroupingChange) {
+			const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+			if (!lineArea || target.lineAreaGrouping !== lineArea.grouping) throw Error("UnsupportedChartLineAreaGroupingEdit");
+			if (raw.expected !== lineArea.grouping) throw Error("ChartLineAreaGroupingExpectedMismatch");
+			if (typeof raw.value !== "string" || !Object.hasOwn(lineArea.profiles, raw.value)) throw Error("InvalidChartLineAreaGroupingEdit");
+			return { line_area_grouping: raw };
+		}
 		if (groupingChange) {
 			if (!target.barGrouping || target.barGrouping !== hwp5BarGroupingForProfile(profile)) throw Error("UnsupportedChartBarGroupingEdit");
 			if (raw.expected !== target.barGrouping) throw Error("ChartBarGroupingExpectedMismatch");
@@ -39020,7 +39068,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const lease = query(capture.section, capture.controlNode);
 			const version = wasm.hwp5_edit_chart_literal_edit_profile_version();
 			const presence = version >= 23;
-			return JSON.stringify(lease.witness) === own.stamp && capture.barGrouping === (version >= 27 ? hwp5BarGroupingForProfile(lease.witness.profile) : void 0) && capture.barDirection === (version >= 26 ? hwp5BarDirectionForProfile(lease.witness.profile) : void 0) && capture.chartKind === hwp5ChartKindForProfile(lease.witness.profile, version) && (!Object.hasOwn(capture, "chartTitle") || version >= 22 && presence === (capture.chartTitleCanChangePresence === true) && lease.chartTitle === capture.chartTitle) && (!Object.hasOwn(capture, "rightValueAxisBounds") || version >= 24 && (lease.rightValueAxisBounds === null || capture.rightValueAxisBounds === null ? lease.rightValueAxisBounds === capture.rightValueAxisBounds : lease.rightValueAxisBounds.min === capture.rightValueAxisBounds.min && lease.rightValueAxisBounds.max === capture.rightValueAxisBounds.max));
+			return JSON.stringify(lease.witness) === own.stamp && capture.lineAreaGrouping === (version >= 29 ? hwp5LineAreaGroupingForProfile(lease.witness.profile) : void 0) && capture.barGrouping === (version >= 27 ? hwp5BarGroupingForProfile(lease.witness.profile) : void 0) && capture.barDirection === (version >= 26 ? hwp5BarDirectionForProfile(lease.witness.profile) : void 0) && capture.chartKind === hwp5ChartKindForProfile(lease.witness.profile, version) && (!Object.hasOwn(capture, "chartTitle") || version >= 22 && presence === (capture.chartTitleCanChangePresence === true) && lease.chartTitle === capture.chartTitle) && (!Object.hasOwn(capture, "rightValueAxisBounds") || version >= 24 && (lease.rightValueAxisBounds === null || capture.rightValueAxisBounds === null ? lease.rightValueAxisBounds === capture.rightValueAxisBounds : lease.rightValueAxisBounds.min === capture.rightValueAxisBounds.min && lease.rightValueAxisBounds.max === capture.rightValueAxisBounds.max));
 		} catch {
 			return false;
 		}
@@ -39033,6 +39081,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const chartKind = hwp5ChartKindForProfile(lease.witness.profile, version);
 			const barDirection = version >= 26 ? hwp5BarDirectionForProfile(lease.witness.profile) : void 0;
 			const barGrouping = version >= 27 ? hwp5BarGroupingForProfile(lease.witness.profile) : void 0;
+			const lineAreaGrouping = version >= 29 ? hwp5LineAreaGroupingForProfile(lease.witness.profile) : void 0;
 			const titleSupported = version >= 22;
 			if (titleSupported && !Object.hasOwn(lease, "chartTitle")) throw Error("InvalidChartLiteralLease");
 			const chartTitle = titleSupported && lease.chartTitle !== null ? checkedHwpxChartCreateTitle(lease.chartTitle) : null;
@@ -39045,6 +39094,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 				...chartKind === void 0 ? {} : { chartKind },
 				...barDirection === void 0 ? {} : { barDirection },
 				...barGrouping === void 0 ? {} : { barGrouping },
+				...lineAreaGrouping === void 0 ? {} : { lineAreaGrouping },
 				...titleSupported ? { chartTitle } : {},
 				...version >= 24 ? { rightValueAxisBounds: lease.rightValueAxisBounds } : {},
 				...version >= 23 ? { chartTitleCanChangePresence: true } : {},
@@ -39061,13 +39111,14 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			if (arguments.length !== 2) throw Error("InvalidChartLiteralEditArguments");
 			const own = captures.get(capture);
 			if (!own || !current(capture)) throw Error("StaleChartLiteralCapture");
-			const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals, capture.seriesRenameAvailable, capture.chartTitle, capture.chartTitleCanChangePresence, capture.rightValueAxisBounds, capture.chartKind, capture.barDirection, capture.barGrouping);
+			const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals, capture.seriesRenameAvailable, capture.chartTitle, capture.chartTitleCanChangePresence, capture.rightValueAxisBounds, capture.chartKind, capture.barDirection, capture.barGrouping, capture.lineAreaGrouping);
 			const titleChange = changes[0]?.chart_title;
 			const kindChange = changes[0]?.chart_kind;
 			const directionChange = changes[0]?.bar_direction;
 			const groupingChange = changes[0]?.bar_grouping;
-			const structuralChange = kindChange ?? directionChange ?? groupingChange;
-			const targetProfile = kindChange ? chartKindProfiles[kindChange.value].profile : directionChange ? barDirectionProfiles.get(own.witness.profile)[directionChange.value] : groupingChange ? barGroupingProfiles[groupingChange.value][hwp5BarDirectionForProfile(own.witness.profile)] : own.witness.profile;
+			const lineAreaGroupingChange = changes[0]?.line_area_grouping;
+			const structuralChange = kindChange ?? directionChange ?? groupingChange ?? lineAreaGroupingChange;
+			const targetProfile = kindChange ? chartKindProfiles[kindChange.value].profile : directionChange ? barDirectionProfiles.get(own.witness.profile)[directionChange.value] : groupingChange ? barGroupingProfiles[groupingChange.value][hwp5BarDirectionForProfile(own.witness.profile)] : lineAreaGroupingChange ? hwp5ChartLiteralLineAreaProfile(own.witness.profile).profiles[lineAreaGroupingChange.value] : own.witness.profile;
 			if (!titleChange && isHwp5CircularLiteralProfile(own.witness.profile)) checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
 			if (!changes.length) return {
 				application: "unapplied",
@@ -39198,6 +39249,7 @@ var init_hwp5_chart_literal_edit = __esmMin((() => {
 	barDirectionProfiles.set(bar3DPair.col, bar3DPair);
 	barDirectionProfiles.set(bar3DPair.bar, bar3DPair);
 	editIndices = {
+		line_area_grouping: [],
 		bar_direction: [],
 		bar_grouping: [],
 		chart_kind: [],

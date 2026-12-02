@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 28), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 29), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -1288,4 +1288,140 @@ test "H5 chart literal edit line area conversion preserves source bytes and hist
         defer a.free(redone);
         try std.testing.expectEqualSlices(u8, after, redone);
     }
+}
+
+test "H5 line area grouping preserves exact XML and validates algebraic stacks" {
+    const xml_edit = @import("literal_edit_xml.zig");
+    const writer = @import("create_profile.zig");
+    const title = "  누적 😀 & _x0041_  ";
+    const Kind = @import("../../hwpx/chart_plot_values.zig").Kind;
+    for ([_]Kind{ .lineChart, .areaChart, .line3DChart, .area3DChart }) |kind| {
+        for (std.enums.values(types.LineAreaGrouping)) |source| {
+            const source_profile = try source.profileFor(kind);
+            const before = try writer.createWithTitle(a, area_data, profile.createProfile(source_profile), title);
+            defer a.free(before);
+            for (std.enums.values(types.LineAreaGrouping)) |target| {
+                const change: types.Edit = .{ .line_area_grouping = .{ .expected = source, .value = target } };
+                var converted = try xml_edit.prepare(a, before, digest(before), &.{change}, 1048576);
+                defer converted.deinit(a);
+                const old = try std.fmt.allocPrint(a, "<c:grouping val=\"{s}\"/>", .{@tagName(source)});
+                defer a.free(old);
+                const new = try std.fmt.allocPrint(a, "<c:grouping val=\"{s}\"/>", .{@tagName(target)});
+                defer a.free(new);
+                const exact = try replaceOnce(before, old, new);
+                defer a.free(exact);
+                try std.testing.expectEqualStrings(exact, converted.xml);
+                try std.testing.expectEqual(source_profile, converted.source_profile);
+                try std.testing.expectEqual(try target.profileFor(kind), converted.profile);
+                try std.testing.expectEqual(source != target, converted.changed);
+                try std.testing.expectEqualStrings(title, (try xml_edit.authoredTitle(&converted.values)).?);
+            }
+        }
+    }
+
+    const positive: @import("../../hwpx/chart_create_data.zig").Series = .{ .name = "Positive", .values = &.{ "1e308", "0" } };
+    const negative: @import("../../hwpx/chart_create_data.zig").Series = .{ .name = "Negative", .values = &.{ "-1e308", "0" } };
+    const stack: types.Edit = .{ .line_area_grouping = .{ .expected = .standard, .value = .stacked } };
+    const percent: types.Edit = .{ .line_area_grouping = .{ .expected = .standard, .value = .percentStacked } };
+    for ([_]bool{ false, true }) |overflow| {
+        const extremes: @import("../../hwpx/chart_create_data.zig").Data = .{
+            .categories = &.{ "One", "Zero" },
+            .series = if (overflow) &.{ positive, positive, negative } else &.{ positive, negative, positive },
+        };
+        const standard = try writer.create(a, extremes, profile.createProfile(line));
+        defer a.free(standard);
+        if (overflow) {
+            try std.testing.expectError(error.ChartLineStackOverflow, xml_edit.prepare(a, standard, digest(standard), &.{stack}, 1048576));
+        } else {
+            var stacked = try xml_edit.prepare(a, standard, digest(standard), &.{stack}, 1048576);
+            stacked.deinit(a);
+        }
+        var normalized = try xml_edit.prepare(a, standard, digest(standard), &.{percent}, 1048576);
+        normalized.deinit(a);
+    }
+}
+
+fn groupingRaster(bytes: []const u8, width: u32, height: u32, image: []const u8) !@import("create_rendered_resources.zig").Payload {
+    const parsed = try std.json.parseFromSlice(struct { xml_sha256: [32]u8 }, a, bytes, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    return .{ .source_xml_sha256 = parsed.value.xml_sha256, .pixel_width = width, .pixel_height = height, .bytes = image };
+}
+
+test "H5 line area grouping retains literal and structure edits after save and reopen" {
+    const s = try fixture(area);
+    defer s.close();
+    const history = try History.create(a, s, .{});
+    defer history.deinit();
+    const original = try saved(s);
+    defer a.free(original);
+    var current = try lease(s);
+    defer current.deinit(a);
+    const edit: types.Edit = .{ .line_area_grouping = .{ .expected = .standard, .value = .percentStacked } };
+    const wrong: types.Edit = .{ .line_area_grouping = .{ .expected = .stacked, .value = .standard } };
+    const noop: types.Edit = .{ .line_area_grouping = .{ .expected = .standard, .value = .standard } };
+    try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{wrong})));
+    try std.testing.expectError(error.InvalidChartLineAreaGroupingBatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{ edit, noop })));
+    try std.testing.expect(!try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan(&current, &.{noop}) } }}));
+    const conversion = plan(&current, &.{edit});
+    const preview = try s.hwp5ChartLiteralEditPreview(a, conversion);
+    defer a.free(preview);
+    const raster = try groupingRaster(preview, 64, 64, png);
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = conversion, .rendered = raster } }}));
+    try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, conversion));
+    const grouped = try saved(s);
+    defer a.free(grouped);
+    try std.testing.expect(try history.undo(s));
+    const undone = try saved(s);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, original, undone);
+    try std.testing.expect(try history.redo(s));
+    const redone = try saved(s);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, grouped, redone);
+
+    const reopened = try Session.open(a, grouped);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    const history2 = try History.create(a, reopened, .{});
+    defer history2.deinit();
+    var fresh = try lease(reopened);
+    defer fresh.deinit(a);
+    const target = profile.Profile.spec24_percent_stacked_area_literals_v1;
+    try std.testing.expectEqual(target, fresh.context.patch.profile);
+    const prohibited: types.Edit = .{ .chart_kind = .{ .expected = .areaChart, .value = .lineChart } };
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, reopened.hwp5ChartLiteralEditPreview(a, plan(&fresh, &.{prohibited})));
+    try std.testing.expect(try history2.applyBatch(reopened, &.{.{ .edit_chart_literals = try request(reopened, plan(&fresh, area_changes)) }}));
+
+    const section = fresh.target.section;
+    const control = fresh.target.owner.control_node;
+    var series = try reopened.hwp5ChartSeriesStructureDiscover(a, section, control);
+    defer series.deinit();
+    try std.testing.expectEqual(target, series.single_profile.?);
+    const binding = try reopened.hwp5ChartSeriesStructureCapture(a, section, control, series.plots[0].plotNode);
+    const append: @import("series_structure.zig").Change = .{ .append = .{ .name = "Third", .values = &.{ "8", "-2", "0" } } };
+    const series_preview = try reopened.hwp5ChartSeriesStructurePreview(a, binding, append, 1048576);
+    defer a.free(series_preview);
+    try std.testing.expect(try history2.applyBatch(reopened, &.{.{ .edit_chart_series_structure = .{
+        .binding = binding,
+        .change = append,
+        .rendered = try groupingRaster(series_preview, 64, 64, png),
+    } }}));
+
+    var categories = try reopened.hwp5ChartCategoryStructureCapture(a, section, control);
+    defer categories.deinit();
+    try std.testing.expectEqual(target, categories.profile);
+    try std.testing.expectEqual(@as(usize, 2), categories.min_categories);
+    const remove: @import("category_structure.zig").Change = .{ .remove_category = .{ .categoryIndex = 0, .expectedLabel = categories.categories[0] } };
+    const category_preview = try reopened.hwp5ChartCategoryStructurePreview(a, categories.binding, remove, 1048576);
+    defer a.free(category_preview);
+    try std.testing.expect(try history2.applyBatch(reopened, &.{.{ .edit_chart_category_structure = .{
+        .binding = categories.binding,
+        .change = remove,
+        .rendered = try groupingRaster(category_preview, 64, 64, png),
+    } }}));
+    var latest = try lease(reopened);
+    defer latest.deinit(a);
+    try std.testing.expectEqual(target, latest.context.patch.profile);
+    try std.testing.expectEqual(@as(usize, 2), latest.context.patch.data.data.categories.len);
+    try std.testing.expectEqual(@as(usize, 3), latest.context.patch.data.data.series.len);
 }

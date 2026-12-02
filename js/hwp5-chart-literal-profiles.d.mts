@@ -4,6 +4,7 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_clustered_column_3d_literals_v1'
   | 'spec24_clustered_bar_3d_literals_v1'
   | 'spec24_standard_line_literals_v1'
+  | `spec24_${'stacked' | 'percent_stacked'}_${'line' | 'area' | 'line_3d' | 'area_3d'}_literals_v1`
   | 'spec24_wireframe_surface_literals_v1'
   | 'spec24_percent_stacked_column_literals_v1'
   | 'spec24_percent_stacked_bar_literals_v1'

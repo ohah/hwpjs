@@ -31,6 +31,7 @@ function fixture(
   chartKind = undefined,
   barDirection = undefined,
   barGrouping = undefined,
+  lineAreaGrouping = undefined,
 ) {
   const target = { section: 0, controlNode: 17 };
   const owner = {
@@ -129,6 +130,7 @@ function fixture(
         ...(chartKind === undefined ? {} : { chartKind }),
         ...(barDirection === undefined ? {} : { barDirection }),
         ...(barGrouping === undefined ? {} : { barGrouping }),
+        ...(lineAreaGrouping === undefined ? {} : { lineAreaGrouping }),
       };
     },
     async requestExperimental(message, settings) {
@@ -1478,5 +1480,73 @@ test('H5 bar grouping keeps direction separate and applies the captured grouping
     assert.deepEqual(writes[0][1].edits, [
       { bar_grouping: { expected: 'stacked', value: 'percentStacked' } },
     ]);
+  }
+});
+
+test('H5 line and 3D area grouping changes remain separate from kind and literal edits', async (t) => {
+  const literals = { categories: ['A', 'B'], series: [{ name: 'S', values: ['20', '40'] }] };
+  for (const [profile, kind, grouping, value] of [
+    [LINE, 'lineChart', undefined, undefined],
+    [LINE, 'lineChart', 'standard', 'stacked'],
+    [AREA_3D, 'area3DChart', 'standard', 'percentStacked'],
+  ]) {
+    const f = fixture(
+      true,
+      literals,
+      profile,
+      false,
+      undefined,
+      kind,
+      undefined,
+      undefined,
+      grouping,
+    );
+    const dom = domFixture();
+    const tool = createHwp5ChartDataTool({
+      root: dom.root,
+      editor: f.editor,
+      onStatus() {},
+      onClose() {},
+    });
+    t.after(() => tool.dispose());
+    await tool.open(f.target);
+    const find = (label) => all(dom.root).find((node) => node.getAttribute('aria-label') === label);
+    const select = find('선·영역 그룹 방식');
+    if (!grouping) {
+      assert.equal(select, undefined);
+      continue;
+    }
+    assert.deepEqual(
+      select.children.map((option) => option.value),
+      ['standard', 'stacked', 'percentStacked'],
+    );
+    assert.equal(select.value, grouping);
+    const apply = all(dom.root).find((node) => node.textContent === '변경 일괄 적용');
+    const kindSelect = find('차트 종류');
+    select.value = value;
+    fire(select, 'change');
+    kindSelect.value = kind === 'lineChart' ? 'areaChart' : 'line3DChart';
+    fire(kindSelect, 'change');
+    assert.equal(apply.disabled, true);
+    fire(apply, 'click');
+    kindSelect.value = kind;
+    fire(kindSelect, 'change');
+    const literal = find('선택한 차트 값');
+    literal.value = '41';
+    fire(literal, 'input');
+    assert.equal(apply.disabled, true);
+    fire(apply, 'click');
+    literal.value = '20';
+    fire(literal, 'input');
+    fire(dom.role('hwp5-chart-data'), 'compositionstart');
+    fire(apply, 'click');
+    assert.equal(f.calls.filter(([k]) => k === 'write').length, 0);
+    fire(dom.role('hwp5-chart-data'), 'compositionend');
+    fire(apply, 'click');
+    fire(apply, 'click');
+    await new Promise((resolve) => setImmediate(resolve));
+    const writes = f.calls.filter(([k]) => k === 'write');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].edits, [{ line_area_grouping: { expected: grouping, value } }]);
   }
 });

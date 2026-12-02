@@ -64,6 +64,9 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         ...(capture.chartKind === undefined ? {} : { chartKind: capture.chartKind }),
         ...(capture.barDirection === undefined ? {} : { barDirection: capture.barDirection }),
         ...(capture.barGrouping === undefined ? {} : { barGrouping: capture.barGrouping }),
+        ...(capture.lineAreaGrouping === undefined
+          ? {}
+          : { lineAreaGrouping: capture.lineAreaGrouping }),
         ...(Object.hasOwn(capture, 'chartTitle') ? { chartTitle: capture.chartTitle } : {}),
         ...(Object.hasOwn(capture, 'rightValueAxisBounds')
           ? { rightValueAxisBounds: capture.rightValueAxisBounds }
@@ -92,6 +95,7 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         own.capture.chartKind,
         own.capture.barDirection,
         own.capture.barGrouping,
+        own.capture.lineAreaGrouping,
       );
       drop(m.leaseKey);
       return editor.editHwp5ChartData(own.capture, edits);

@@ -1216,7 +1216,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 29, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 30, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });
@@ -1641,4 +1641,87 @@ test('v28 edits canonical 3D line and area without crossing dimensions', async (
     ]),
     /InvalidChartKindDimension/,
   );
+});
+
+test('v29 line/area grouping binds exact family, dimension and requested grouping', async () => {
+  for (const [kind, family] of [
+    ['lineChart', 'line'],
+    ['areaChart', 'area'],
+    ['line3DChart', 'line_3d'],
+    ['area3DChart', 'area_3d'],
+  ]) {
+    const profiles = {
+      standard: 'spec24_standard_' + family + '_literals_v1',
+      stacked: 'spec24_stacked_' + family + '_literals_v1',
+      percentStacked: 'spec24_percent_stacked_' + family + '_literals_v1',
+    };
+    for (const expected of Object.keys(profiles))
+      for (const value of Object.keys(profiles)) {
+        const changed = expected !== value;
+        const change = { line_area_grouping: { expected, value } };
+        const opts = {
+          profile: profiles[expected],
+          previewProfile: profiles[value],
+          kind,
+          version: 29,
+          chartTitle: null,
+          rightValueAxisBounds: null,
+          changed,
+          code: changed ? 1 : 2,
+          seriesCount: 2,
+        };
+        const configure = (data, grouping) => {
+          data.plot_settings[0].grouping.value = grouping;
+          if (kind.includes('3D')) {
+            camera(data);
+            data.view_3d.rotation_x.value = 15;
+            data.view_3d.rotation_y.value = 20;
+            data.plot_settings[0].spatial = { gap_depth: { node: 6, value: 150 }, shape: null };
+          }
+        };
+        const f = fixture({ ...opts, mutateData: (data) => configure(data, value) });
+        const capture = f.api.captureHwp5ChartData(0, 9);
+        assert.equal(capture.lineAreaGrouping, expected);
+        assert.equal(capture.chartKind, expected === 'standard' ? kind : undefined);
+        await withCanvas(f, async () =>
+          assert.equal(
+            (await f.api.editHwp5ChartData(capture, [change])).nativeCode,
+            changed ? 1 : 2,
+          ),
+        );
+        assert.equal(f.stats().finalBody.witness.profile, profiles[expected]);
+        assert.equal(f.stats().painted, Number(changed));
+        if (!changed) continue;
+        const bad = fixture({ ...opts, mutateData: (data) => configure(data, expected) });
+        await withCanvas(bad, () =>
+          assert.rejects(
+            bad.api.editHwp5ChartData(bad.api.captureHwp5ChartData(0, 9), [change]),
+            /UnsupportedChart/,
+          ),
+        );
+        assert.equal(bad.canvases.length, 0);
+      }
+  }
+  const legacy = fixture({
+    profile: LINE,
+    version: 28,
+    chartTitle: null,
+    rightValueAxisBounds: null,
+  });
+  const capture = legacy.api.captureHwp5ChartData(0, 9);
+  assert.equal(capture.chartKind, 'lineChart');
+  assert.equal(Object.hasOwn(capture, 'lineAreaGrouping'), false);
+  const change = { line_area_grouping: { expected: 'standard', value: 'stacked' } };
+  await assert.rejects(
+    legacy.api.editHwp5ChartData(capture, [change]),
+    /UnsupportedChartLineAreaGroupingEdit/,
+  );
+  assert.throws(() => captureHwp5LiteralEdits([change]), /InvalidChartLiteralEdits/);
+  const impossible = fixture({
+    profile: 'spec24_stacked_line_literals_v1',
+    version: 28,
+    chartTitle: null,
+    rightValueAxisBounds: null,
+  });
+  assert.throws(() => impossible.api.captureHwp5ChartData(0, 9), /InvalidChartLiteralLease/);
 });

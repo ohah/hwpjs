@@ -740,3 +740,33 @@ test('XY painter rejects changed scatter style or bubble metadata before raster'
     );
   }
 });
+
+test('grouped line/area series preview accepts only the witnessed profile grouping', async () => {
+  for (const [suffix, kind] of [
+    ['line', 'lineChart'],
+    ['area', 'areaChart'],
+    ['line_3d', 'line3DChart'],
+    ['area_3d', 'area3DChart'],
+  ]) {
+    const f = setup('spec24_percent_stacked_' + suffix + '_literals_v1', kind, {
+      grouping: 'percentStacked',
+    });
+    const request = { kind: 'append', name: 'new', values: ['1', '2', '3'] };
+    assert.equal(
+      (
+        await f.worker.apply({
+          kind: 'hwp5-chart-series-apply',
+          key: f.capture.key,
+          change: request,
+        })
+      ).application,
+      'applied',
+    );
+    const bad = setup('spec24_stacked_' + suffix + '_literals_v1', kind, { grouping: 'standard' });
+    await assert.rejects(
+      bad.worker.apply({ kind: 'hwp5-chart-series-apply', key: bad.capture.key, change: request }),
+      /UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(bad.canvases(), 0);
+  }
+});

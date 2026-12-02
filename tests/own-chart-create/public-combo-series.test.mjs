@@ -699,3 +699,93 @@ for (const [suffix, expected, value, targetProfile] of [
     }
   });
 }
+
+for (const [suffix, kind, targetGrouping] of [
+  ['line', 'lineChart', 'stacked'],
+  ['area-3d', 'area3DChart', 'percentStacked'],
+]) {
+  test(`public HWP5 SDK changes ${kind} grouping and keeps structure editable`, async () => {
+    const source = Uint8Array.from(
+      await readFile(
+        new URL(
+          `../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create-${suffix}.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+    const options = { chartLiteralCanvasProvider: provider };
+    const save = (editor) => editor.save({ allowStaleLayout: true }).bytes;
+    const target = (editor) => {
+      const [chart] = editor.hwp5ChartCandidates().candidates;
+      return [chart.section, chart.owner.control_node];
+    };
+    const editor = await createExperimentalHwp5Editor(module, source, options);
+    try {
+      editor.enableHistoryV2();
+      const before = editor.captureHwp5ChartData(...target(editor));
+      assert.equal(before.lineAreaGrouping, 'standard');
+      const grouped = await editor.editHwp5ChartData(before, [
+        { line_area_grouping: { expected: 'standard', value: targetGrouping } },
+      ]);
+      assert.equal(grouped.application, 'applied', grouped.error);
+      const saved = save(editor);
+      assert.notDeepEqual(saved, source);
+      assert.equal(await editor.undo(), true);
+      assert.deepEqual(save(editor), source);
+      assert.equal(await editor.redo(), true);
+      assert.deepEqual(save(editor), saved);
+
+      const reopened = await createExperimentalHwp5Editor(module, saved, options);
+      try {
+        reopened.enableHistoryV2();
+        const args = target(reopened);
+        const current = reopened.captureHwp5ChartData(...args);
+        assert.equal(current.lineAreaGrouping, targetGrouping);
+        assert.deepEqual(current.literals, before.literals);
+        assert.equal(current.chartTitle, before.chartTitle);
+        const discovery = reopened.discoverHwp5ChartSeries(...args);
+        const [plot] = discovery.plots;
+        assert.equal(plot.kind, kind);
+        const addedSeries = await reopened.editHwp5ChartSeries(
+          reopened.captureHwp5ChartSeries(discovery, plot),
+          { kind: 'append', name: '추가 계열', values: discovery.categories.map(() => '2.50') },
+        );
+        assert.equal(addedSeries.application, 'applied', addedSeries.error);
+        const categories = reopened.captureHwp5ChartCategories(...target(reopened));
+        assert.equal(categories.series.length, plot.series.length + 1);
+        const addedCategory = await reopened.editHwp5ChartCategories(categories, {
+          kind: 'append_category',
+          label: '추가 범주',
+          values: categories.series.map(({ seriesNode }) => ({ seriesNode, value: '-1' })),
+        });
+        assert.equal(addedCategory.application, 'applied', addedCategory.error);
+        const final = reopened.captureHwp5ChartData(...target(reopened));
+        assert.equal(final.lineAreaGrouping, targetGrouping);
+        assert.equal(final.literals.categories.at(-1), '추가 범주');
+        const grown = reopened.discoverHwp5ChartSeries(...target(reopened));
+        const [updatedPlot] = grown.plots;
+        const { name, seriesNode, index, order } = updatedPlot.series.at(-1);
+        assert.equal(name, '추가 계열');
+        const removedSeries = await reopened.editHwp5ChartSeries(
+          reopened.captureHwp5ChartSeries(grown, updatedPlot),
+          { kind: 'remove', seriesNode, index, order },
+        );
+        assert.equal(removedSeries.application, 'applied', removedSeries.error);
+        const updated = reopened.captureHwp5ChartCategories(...target(reopened));
+        const removedCategory = await reopened.editHwp5ChartCategories(updated, {
+          kind: 'remove_category',
+          categoryIndex: updated.categories.length - 1,
+          expectedLabel: '추가 범주',
+        });
+        assert.equal(removedCategory.application, 'applied', removedCategory.error);
+        const restored = reopened.captureHwp5ChartData(...target(reopened));
+        assert.equal(restored.lineAreaGrouping, targetGrouping);
+        assert.deepEqual(restored.literals, before.literals);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

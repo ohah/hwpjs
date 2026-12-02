@@ -47,7 +47,10 @@ pub const BarGrouping = enum {
     }
 };
 pub const BarGroupingEdit = struct { expected: BarGrouping, value: BarGrouping };
+pub const LineAreaGrouping = @import("literal_edit_profile.zig").LineAreaGrouping;
+pub const LineAreaGroupingEdit = struct { expected: LineAreaGrouping, value: LineAreaGrouping };
 pub const Edit = union(enum) {
+    line_area_grouping: LineAreaGroupingEdit,
     bar_grouping: BarGroupingEdit,
     bar_direction: BarDirectionEdit,
     chart_kind: ChartKindEdit,
@@ -76,6 +79,10 @@ pub fn validate(plan: Plan) !void {
     }
     for (plan.edits) |edit| {
         const expected, const value, const numeric = switch (edit) {
+            .line_area_grouping => {
+                if (plan.edits.len != 1) return error.InvalidChartLineAreaGroupingBatch;
+                continue;
+            },
             .bar_grouping => {
                 if (plan.edits.len != 1) return error.InvalidChartBarGroupingBatch;
                 continue;

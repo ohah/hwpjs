@@ -32,13 +32,19 @@ const append = {
 };
 const remove = { kind: 'remove_category', categoryIndex: 1, expectedLabel: '둘째' };
 
-function setup({ version = 1, failAllocation } = {}) {
-  const data = model('barChart', [
+function setup({
+  version = 1,
+  failAllocation,
+  observed = capture,
+  kind = 'barChart',
+  grouping = 'clustered',
+} = {}) {
+  const data = model(kind, [
     [2, 3, 4],
     [1, 2, 1],
   ]);
-  data.plot_settings[0].direction = { node: 4, value: 'col' };
-  data.plot_settings[0].grouping = { node: 5, value: 'clustered' };
+  if (kind === 'barChart') data.plot_settings[0].direction = { node: 4, value: 'col' };
+  data.plot_settings[0].grouping = { node: 5, value: grouping };
   const hash = Array(32).fill(9);
   const pixels = 192;
   const packet = {
@@ -46,7 +52,7 @@ function setup({ version = 1, failAllocation } = {}) {
     scope: 'hwp5-chart-category-structure-preview',
     executionAuthority: false,
     changed: true,
-    profile: capture.profile,
+    profile: observed.profile,
     pixel_width: pixels,
     pixel_height: pixels,
     xml_sha256: hash,
@@ -70,7 +76,7 @@ function setup({ version = 1, failAllocation } = {}) {
       current = {
         schemaVersion: 1,
         leaseKey: '8',
-        ...capture,
+        ...observed,
         pixelWidth: pixels,
         pixelHeight: pixels,
       };
@@ -254,4 +260,21 @@ test('category Core binds chart and literal profile, exact handles and mutation 
   assert.equal((await editor.apply(before, append)).status, 'committed-with-snapshot');
   assert.equal(surfaceOperation(calls[0].kind), 'mutation');
   assert.equal(surfaceOperation('hwp5-chart-category-capture'), 'read');
+});
+
+test('grouped category preview keeps the grouping from the capture profile', async () => {
+  const observed = { ...capture, profile: 'spec24_stacked_area_literals_v1' };
+  const f = setup({ observed, kind: 'areaChart', grouping: 'stacked' });
+  const { key } = f.begin();
+  assert.equal(
+    (await f.worker.apply({ kind: 'hwp5-chart-category-apply', key, change: append })).application,
+    'applied',
+  );
+  const bad = setup({ observed, kind: 'areaChart', grouping: 'standard' });
+  const stale = bad.begin();
+  await assert.rejects(
+    bad.worker.apply({ kind: 'hwp5-chart-category-apply', key: stale.key, change: append }),
+    /UnsupportedChartCreatePreviewKind/,
+  );
+  assert.equal(bad.canvases(), 0);
 });

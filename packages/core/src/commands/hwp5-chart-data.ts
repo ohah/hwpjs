@@ -20,6 +20,7 @@ import {
   hwp5ChartKindForProfile,
   hwp5BarDirectionForProfile,
   hwp5BarGroupingForProfile,
+  hwp5LineAreaGroupingForProfile,
   checkedHwp5CoordinateLiterals,
 } from '../../../../js/hwp5-chart-literal-edit.mjs';
 export type Hwp5ChartDataTarget = Readonly<{ section: number; controlNode: number }>;
@@ -36,7 +37,14 @@ export type Hwp5ChartRightValueAxisBounds = Readonly<{ min: string; max: string 
 export type Hwp5ChartEditableKind = 'lineChart' | 'areaChart' | 'line3DChart' | 'area3DChart';
 export type Hwp5ChartBarDirection = 'col' | 'bar';
 export type Hwp5ChartBarGrouping = 'clustered' | 'stacked' | 'percentStacked';
+export type Hwp5ChartLineAreaGrouping = 'standard' | 'stacked' | 'percentStacked';
 export type Hwp5ChartLiteralEdit =
+  | Readonly<{
+      line_area_grouping: Readonly<{
+        expected: Hwp5ChartLineAreaGrouping;
+        value: Hwp5ChartLineAreaGrouping;
+      }>;
+    }>
   | Readonly<{
       bar_grouping: Readonly<{ expected: Hwp5ChartBarGrouping; value: Hwp5ChartBarGrouping }>;
     }>
@@ -76,6 +84,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   chartKind?: Hwp5ChartEditableKind;
   barDirection?: Hwp5ChartBarDirection;
   barGrouping?: Hwp5ChartBarGrouping;
+  lineAreaGrouping?: Hwp5ChartLineAreaGrouping;
   rightValueAxisBounds?: Hwp5ChartRightValueAxisBounds | null;
 }>;
 type Editor = Pick<
@@ -291,6 +300,15 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         const barGrouping = hasBarGrouping ? hwp5BarGroupingForProfile(profile) : undefined;
         if (hasBarGrouping && (!barGrouping || reply.barGrouping !== barGrouping))
           throw Error('InvalidChartLiteralData');
+        const hasLineAreaGrouping = Object.hasOwn(reply, 'lineAreaGrouping');
+        const lineAreaGrouping = hasLineAreaGrouping
+          ? hwp5LineAreaGroupingForProfile(profile)
+          : undefined;
+        if (
+          hasLineAreaGrouping &&
+          (!lineAreaGrouping || reply.lineAreaGrouping !== lineAreaGrouping)
+        )
+          throw Error('InvalidChartLiteralData');
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
@@ -298,6 +316,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           ...(chartKind === undefined ? {} : { chartKind }),
           ...(barDirection === undefined ? {} : { barDirection }),
           ...(barGrouping === undefined ? {} : { barGrouping }),
+          ...(lineAreaGrouping === undefined ? {} : { lineAreaGrouping }),
           ...(hasBounds
             ? {
                 rightValueAxisBounds:
@@ -337,6 +356,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         capture.chartKind,
         capture.barDirection,
         capture.barGrouping,
+        capture.lineAreaGrouping,
       );
       if (
         !(changes[0] && 'chart_title' in changes[0]) &&

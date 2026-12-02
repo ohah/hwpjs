@@ -22,6 +22,7 @@ import {
   HWP5_CHART_LITERAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_COMBO_PROFILE,
   hwp5ChartSeriesSingletonKind,
+  hwp5ChartLiteralLineAreaProfile,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_BAR_3D_PROFILE,
   hwp5ChartLiteralKind,
@@ -73,6 +74,8 @@ async function renderPreview(
     stackedBarProfile,
     expectedTitle,
     expectedSeriesProfile,
+    expectedLineAreaGrouping = hwp5ChartLiteralLineAreaProfile(expectedSeriesProfile)?.grouping ??
+      'standard',
     expectedRightValueAxisBounds,
   },
 ) {
@@ -174,7 +177,7 @@ async function renderPreview(
     const grouping =
       surfaceProfile || ['radarChart', 'scatterChart', 'bubbleChart'].includes(expectedKind)
         ? null
-        : (stackedBarProfile?.grouping ?? (bar ? 'clustered' : 'standard'));
+        : (stackedBarProfile?.grouping ?? (bar ? 'clustered' : expectedLineAreaGrouping));
     if (
       Object.hasOwn(data, 'combo_between_category_axes') ||
       Object.hasOwn(data, 'combo_distinct_value_axes') ||
@@ -208,7 +211,7 @@ async function renderPreview(
   if (expectedKind === 'areaChart') {
     const settings = data.plot_settings[0];
     if (
-      settings.grouping?.value !== 'standard' ||
+      settings.grouping?.value !== expectedLineAreaGrouping ||
       settings.spatial !== null ||
       data.view_3d !== null
     )
@@ -224,7 +227,7 @@ async function renderPreview(
           settings.grouping?.value !== 'clustered' ||
           settings.spatial?.shape?.value !== 'box'
         : settings.direction !== null ||
-          settings.grouping?.value !== 'standard' ||
+          settings.grouping?.value !== expectedLineAreaGrouping ||
           settings.spatial?.shape !== null ||
           data.series_settings.some(
             (series) => series.marker !== null || series.smooth !== null,
@@ -252,14 +255,14 @@ async function renderPreview(
     if (settings?.direction?.value !== 'bar' || settings.grouping?.value !== 'clustered')
       fail('UnsupportedChartCreatePreviewDirection');
   }
-  // Canonical line and area literal edits use standard grouping and default series styling.
+  // Canonical line and area literal edits require the witnessed grouping and default series styling.
   if (
     scope === 'hwp5-chart-literal-edit-preview' &&
     (expectedKind === 'lineChart' || expectedKind === 'areaChart')
   ) {
     const settings = data.plot_settings[0];
     if (
-      settings?.grouping?.value !== 'standard' ||
+      settings?.grouping?.value !== expectedLineAreaGrouping ||
       settings.direction !== null ||
       settings.spatial !== null ||
       data.view_3d !== null ||
@@ -408,6 +411,7 @@ export function renderHwp5ChartLiteralEditPreview(
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
       expectedTitle,
+      expectedLineAreaGrouping: hwp5ChartLiteralLineAreaProfile(profile)?.grouping,
       expectedRightValueAxisBounds,
     },
   );

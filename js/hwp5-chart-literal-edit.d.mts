@@ -4,6 +4,7 @@ import type {
   Hwp5ChartEditableKind,
   Hwp5ChartBarDirection,
   Hwp5ChartBarGrouping,
+  Hwp5ChartLineAreaGrouping,
   Hwp5ChartRightValueAxisBounds,
 } from '../packages/core/src/commands/hwp5-chart-data.ts';
 import type { NativeEditOutcome } from './native-edit-outcome.mjs';
@@ -18,9 +19,13 @@ export interface Hwp5ChartLiteralSourceCapture {
   readonly chartKind?: Hwp5ChartEditableKind;
   readonly barDirection?: Hwp5ChartBarDirection;
   readonly barGrouping?: Hwp5ChartBarGrouping;
+  readonly lineAreaGrouping?: Hwp5ChartLineAreaGrouping;
   readonly rightValueAxisBounds?: Hwp5ChartRightValueAxisBounds | null;
   readonly profile: import('./hwp5-chart-literal-profiles.mjs').Hwp5ChartLiteralProfile;
 }
+export function hwp5LineAreaGroupingForProfile(
+  profile: unknown,
+): Hwp5ChartLineAreaGrouping | undefined;
 export function hwp5BarGroupingForProfile(profile: unknown): Hwp5ChartBarGrouping | undefined;
 export function hwp5BarDirectionForProfile(profile: unknown): Hwp5ChartBarDirection | undefined;
 export function hwp5ChartKindForProfile(
@@ -35,6 +40,7 @@ type LegacyLiteralEdit = Exclude<
   | { chart_kind: unknown }
   | { bar_direction: unknown }
   | { bar_grouping: unknown }
+  | { line_area_grouping: unknown }
 >;
 export function captureHwp5LiteralEdits(input: unknown): LegacyLiteralEdit[];
 export function checkedHwp5LiteralEdits(
@@ -54,6 +60,7 @@ export function checkedHwp5LiteralEdits(
   chartKind?: Hwp5ChartEditableKind,
   barDirection?: Hwp5ChartBarDirection,
   barGrouping?: Hwp5ChartBarGrouping,
+  lineAreaGrouping?: Hwp5ChartLineAreaGrouping,
 ): Hwp5ChartLiteralEdit[];
 export function createHwp5ChartLiteralEditApi(options: unknown): {
   supportsHwp5ChartLiteralEditAbi(): boolean;

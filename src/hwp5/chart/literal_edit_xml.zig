@@ -106,10 +106,17 @@ fn index(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) 
                 .bar => if (kind == .bar3DChart) .spec24_clustered_bar_3d_literals_v1 else .spec24_clustered_horizontal_bar_literals_v1,
             };
         },
-        .line3DChart => .spec24_standard_line_3d_literals_v1,
-        .lineChart => .spec24_standard_line_literals_v1,
-        .area3DChart => .spec24_standard_area_3d_literals_v1,
-        .areaChart => .spec24_standard_area_literals_v1,
+        .lineChart, .areaChart, .line3DChart, .area3DChart => blk: {
+            if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
+            const field = values.plot_settings[0].grouping orelse return error.UnsupportedChartLiteralEditProfile;
+            const grouping: profiles.LineAreaGrouping = switch (field.value orelse return error.UnsupportedChartLiteralEditProfile) {
+                .standard => .standard,
+                .stacked => .stacked,
+                .percentStacked => .percentStacked,
+                .clustered => return error.UnsupportedChartLiteralEditProfile,
+            };
+            break :blk try grouping.profileFor(kind);
+        },
         .scatterChart => blk: {
             if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
             const style = values.plot_settings[0].scatter_style orelse return error.UnsupportedChartLiteralEditProfile;
@@ -495,6 +502,22 @@ fn writeBarGrouping(
     return writer.write(a, tree.source, changes[0..count], limit);
 }
 
+fn writeLineAreaGrouping(
+    a: std.mem.Allocator,
+    tree: *const Tree,
+    settings: @import("../../hwpx/chart_plot_settings.zig").Settings,
+    edit: @import("literal_edit_request.zig").LineAreaGroupingEdit,
+    limit: usize,
+) ![]u8 {
+    const field = settings.grouping orelse return error.SourceBindingMismatch;
+    const element = tree.elements[field.node];
+    return @import("../../hwpx/xml_source_writer.zig").write(a, tree.source, &.{.{
+        .start = element.start_tag.start + "<c:grouping val=\"".len,
+        .end = element.end - "\"/>".len,
+        .text = @tagName(edit.value),
+    }}, limit);
+}
+
 fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: *const Index, edits: []const @import("literal_edit_request.zig").Edit, limit: usize) ![]u8 {
     var expanded: std.ArrayList(@import("../../hwpx/chart_point_write.zig").Edit) = .empty;
     defer expanded.deinit(a);
@@ -502,6 +525,7 @@ fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Va
     defer seen.deinit(a);
     for (edits) |edit| {
         const series, const ci, const expected, const value, const role: Role = switch (edit) {
+            .line_area_grouping => return error.InvalidChartLineAreaGroupingBatch,
             .bar_grouping => return error.InvalidChartBarGroupingBatch,
             .bar_direction => return error.InvalidChartBarDirectionBatch,
             .chart_kind => return error.InvalidChartKindBatch,
@@ -544,6 +568,13 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     const bound = @min(limit, chart.max_xml_bytes);
     var target_profile = lookup.profile;
     const xml = if (edits.len == 1) switch (edits[0]) {
+        .line_area_grouping => |edit| blk: {
+            if (values.plots.plots.len != 1) return error.UnsupportedChartLiteralEditProfile;
+            const kind = values.plots.plots[0].kind;
+            if (lookup.profile != try edit.expected.profileFor(kind)) return error.SourceBindingMismatch;
+            target_profile = try edit.value.profileFor(kind);
+            break :blk try writeLineAreaGrouping(a, &tree, values.plot_settings[0], edit, bound);
+        },
         .bar_grouping => |edit| blk: {
             if (values.plots.plots.len != 1 or values.plots.plots[0].kind != .barChart)
                 return error.UnsupportedChartLiteralEditProfile;

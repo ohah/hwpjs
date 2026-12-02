@@ -18,6 +18,8 @@ export const HWP5_CHART_LITERAL_STOCK_HLC_PROFILE = 'spec24_stock_hlc_literals_v
 export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE = 'spec24_stock_ohlc_literals_v1';
 
 export function hwp5ChartSeriesSingletonKind(profile) {
+  const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+  if (lineArea) return lineArea.kind;
   if (hwp5ChartLiteralStackedBarProfile(profile)) return 'barChart';
   if (hwp5ChartLiteralRadarStyle(profile)) return 'radarChart';
   if (isHwp5CoordinateLiteralProfile(profile)) return hwp5ChartLiteralKind(profile);
@@ -26,12 +28,8 @@ export function hwp5ChartSeriesSingletonKind(profile) {
   switch (profile) {
     case HWP5_CHART_LITERAL_BAR_PROFILE:
     case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
-    case HWP5_CHART_LITERAL_LINE_PROFILE:
-    case HWP5_CHART_LITERAL_AREA_PROFILE:
     case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
     case HWP5_CHART_LITERAL_BAR_3D_PROFILE:
-    case HWP5_CHART_LITERAL_LINE_3D_PROFILE:
-    case HWP5_CHART_LITERAL_AREA_3D_PROFILE:
       return hwp5ChartLiteralKind(profile);
     default:
       return null;
@@ -110,6 +108,25 @@ export function hwp5ChartLiteralOfPieType(profile) {
 export const HWP5_CHART_LITERAL_LINE_3D_PROFILE = 'spec24_standard_line_3d_literals_v1';
 export const HWP5_CHART_LITERAL_AREA_3D_PROFILE = 'spec24_standard_area_3d_literals_v1';
 
+const lineAreaProfiles = new Map();
+for (const [kind, standard, suffix] of [
+  ['lineChart', HWP5_CHART_LITERAL_LINE_PROFILE, 'line'],
+  ['areaChart', HWP5_CHART_LITERAL_AREA_PROFILE, 'area'],
+  ['line3DChart', HWP5_CHART_LITERAL_LINE_3D_PROFILE, 'line_3d'],
+  ['area3DChart', HWP5_CHART_LITERAL_AREA_3D_PROFILE, 'area_3d'],
+]) {
+  const profiles = Object.freeze({
+    standard,
+    stacked: 'spec24_stacked_' + suffix + '_literals_v1',
+    percentStacked: 'spec24_percent_stacked_' + suffix + '_literals_v1',
+  });
+  for (const [grouping, profile] of Object.entries(profiles))
+    lineAreaProfiles.set(profile, Object.freeze({ kind, grouping, profiles }));
+}
+export function hwp5ChartLiteralLineAreaProfile(profile) {
+  return lineAreaProfiles.get(profile) ?? null;
+}
+
 export const HWP5_CHART_LITERAL_SURFACE_PROFILE = 'spec24_filled_surface_literals_v1';
 export const HWP5_CHART_LITERAL_SURFACE_3D_PROFILE = 'spec24_filled_surface_3d_literals_v1';
 export const HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE =
@@ -168,6 +185,8 @@ export function hwp5ChartLiteralSurfaceProfile(profile) {
 }
 
 export function hwp5ChartLiteralKind(profile) {
+  const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+  if (lineArea) return lineArea.kind;
   if (hwp5ChartLiteralStackedBarProfile(profile)) return 'barChart';
   const surface = hwp5ChartLiteralSurfaceProfile(profile);
   if (surface) return surface.kind;
@@ -177,10 +196,6 @@ export function hwp5ChartLiteralKind(profile) {
   switch (profile) {
     case HWP5_CHART_LITERAL_COMBO_PROFILE:
       return 'comboChart';
-    case HWP5_CHART_LITERAL_LINE_3D_PROFILE:
-      return 'line3DChart';
-    case HWP5_CHART_LITERAL_AREA_3D_PROFILE:
-      return 'area3DChart';
 
     case HWP5_CHART_LITERAL_PIE_3D_PROFILE:
       return 'pie3DChart';
@@ -194,10 +209,6 @@ export function hwp5ChartLiteralKind(profile) {
       return 'pieChart';
     case HWP5_CHART_LITERAL_DOUGHNUT_PROFILE:
       return 'doughnutChart';
-    case HWP5_CHART_LITERAL_LINE_PROFILE:
-      return 'lineChart';
-    case HWP5_CHART_LITERAL_AREA_PROFILE:
-      return 'areaChart';
     case HWP5_CHART_LITERAL_BUBBLE_PROFILE:
       return 'bubbleChart';
     case HWP5_CHART_LITERAL_STOCK_HLC_PROFILE:
@@ -209,8 +220,11 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartKind3DEditVersion)
+  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartLineAreaGroupingEditVersion)
     return false;
+  const lineArea = hwp5ChartLiteralLineAreaProfile(profile);
+  if (lineArea && lineArea.grouping !== 'standard')
+    return version >= hwp5ChartLineAreaGroupingEditVersion;
   if (kind === 'comboChart') return version >= 20;
   const stacked = hwp5ChartLiteralStackedBarProfile(profile);
   if (stacked) return version >= (stacked.grouping === 'percentStacked' ? 19 : 18);
@@ -247,3 +261,5 @@ export const hwp5ChartBarDirectionEditVersion = 26;
 export const hwp5ChartBarGroupingEditVersion = 27;
 
 export const hwp5ChartKind3DEditVersion = 28;
+
+export const hwp5ChartLineAreaGroupingEditVersion = 29;

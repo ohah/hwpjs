@@ -32,6 +32,14 @@ pub const Profile = enum {
     spec24_stacked_bar_literals_v1,
     spec24_percent_stacked_column_literals_v1,
     spec24_percent_stacked_bar_literals_v1,
+    spec24_stacked_line_literals_v1,
+    spec24_stacked_area_literals_v1,
+    spec24_stacked_line_3d_literals_v1,
+    spec24_stacked_area_3d_literals_v1,
+    spec24_percent_stacked_line_literals_v1,
+    spec24_percent_stacked_area_literals_v1,
+    spec24_percent_stacked_line_3d_literals_v1,
+    spec24_percent_stacked_area_3d_literals_v1,
     spec24_column_line_combo_literals_v1,
 };
 pub const BarDirectionProfiles = struct {
@@ -61,7 +69,39 @@ pub fn barDirectionProfiles(profile: Profile) ?BarDirectionProfiles {
     };
 }
 
-pub const capability_version: u32 = 28;
+pub const LineAreaGrouping = enum {
+    standard,
+    stacked,
+    percentStacked,
+
+    pub fn profileFor(self: LineAreaGrouping, kind: @import("../../hwpx/chart_plot_values.zig").Kind) !Profile {
+        return switch (kind) {
+            .lineChart => switch (self) {
+                .standard => .spec24_standard_line_literals_v1,
+                .stacked => .spec24_stacked_line_literals_v1,
+                .percentStacked => .spec24_percent_stacked_line_literals_v1,
+            },
+            .areaChart => switch (self) {
+                .standard => .spec24_standard_area_literals_v1,
+                .stacked => .spec24_stacked_area_literals_v1,
+                .percentStacked => .spec24_percent_stacked_area_literals_v1,
+            },
+            .line3DChart => switch (self) {
+                .standard => .spec24_standard_line_3d_literals_v1,
+                .stacked => .spec24_stacked_line_3d_literals_v1,
+                .percentStacked => .spec24_percent_stacked_line_3d_literals_v1,
+            },
+            .area3DChart => switch (self) {
+                .standard => .spec24_standard_area_3d_literals_v1,
+                .stacked => .spec24_stacked_area_3d_literals_v1,
+                .percentStacked => .spec24_percent_stacked_area_3d_literals_v1,
+            },
+            else => error.UnsupportedChartLiteralEditProfile,
+        };
+    }
+};
+
+pub const capability_version: u32 = 29;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);
@@ -98,6 +138,14 @@ pub fn createProfile(profile: Profile) @import("create_profile.zig").Profile {
         .spec24_percent_stacked_column_literals_v1 => .spec24_registered_png_presentation_percent_stacked_column_v1,
         .spec24_percent_stacked_bar_literals_v1 => .spec24_registered_png_presentation_percent_stacked_bar_v1,
         .spec24_clustered_column_literals_v1 => .spec24_registered_png_presentation_v1,
+        .spec24_stacked_line_literals_v1 => .spec24_registered_png_presentation_stacked_line_v1,
+        .spec24_stacked_area_literals_v1 => .spec24_registered_png_presentation_stacked_area_v1,
+        .spec24_stacked_line_3d_literals_v1 => .spec24_registered_png_presentation_stacked_line_3d_v1,
+        .spec24_stacked_area_3d_literals_v1 => .spec24_registered_png_presentation_stacked_area_3d_v1,
+        .spec24_percent_stacked_line_literals_v1 => .spec24_registered_png_presentation_percent_stacked_line_v1,
+        .spec24_percent_stacked_area_literals_v1 => .spec24_registered_png_presentation_percent_stacked_area_v1,
+        .spec24_percent_stacked_line_3d_literals_v1 => .spec24_registered_png_presentation_percent_stacked_line_3d_v1,
+        .spec24_percent_stacked_area_3d_literals_v1 => .spec24_registered_png_presentation_percent_stacked_area_3d_v1,
         .spec24_standard_line_3d_literals_v1 => .spec24_registered_png_presentation_line_3d_v1,
         .spec24_standard_line_literals_v1 => .spec24_registered_png_presentation_line_v1,
         .spec24_standard_pie_literals_v1 => .spec24_registered_png_presentation_pie_v1,

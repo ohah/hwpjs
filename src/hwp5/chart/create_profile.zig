@@ -35,6 +35,14 @@ pub const Profile = enum {
     spec24_registered_png_presentation_stacked_bar_v1,
     spec24_registered_png_presentation_percent_stacked_column_v1,
     spec24_registered_png_presentation_percent_stacked_bar_v1,
+    spec24_registered_png_presentation_stacked_line_v1,
+    spec24_registered_png_presentation_stacked_area_v1,
+    spec24_registered_png_presentation_stacked_line_3d_v1,
+    spec24_registered_png_presentation_stacked_area_3d_v1,
+    spec24_registered_png_presentation_percent_stacked_line_v1,
+    spec24_registered_png_presentation_percent_stacked_area_v1,
+    spec24_registered_png_presentation_percent_stacked_line_3d_v1,
+    spec24_registered_png_presentation_percent_stacked_area_3d_v1,
     // Native-only until the HWP5 wire and painter negotiate this profile.
     native_spec24_registered_png_column_line_combo,
 };
@@ -144,6 +152,14 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_column_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .col, .grouping = .clustered },
         .spec24_registered_png_presentation_bar_3d_v1 => .{ .kind = .bar3DChart, .bar_direction = .bar, .grouping = .clustered },
         .spec24_registered_png_presentation_horizontal_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .clustered },
+        .spec24_registered_png_presentation_stacked_line_v1 => .{ .kind = .lineChart, .grouping = .stacked },
+        .spec24_registered_png_presentation_stacked_area_v1 => .{ .kind = .areaChart, .grouping = .stacked },
+        .spec24_registered_png_presentation_stacked_line_3d_v1 => .{ .kind = .line3DChart, .grouping = .stacked },
+        .spec24_registered_png_presentation_stacked_area_3d_v1 => .{ .kind = .area3DChart, .grouping = .stacked },
+        .spec24_registered_png_presentation_percent_stacked_line_v1 => .{ .kind = .lineChart, .grouping = .percentStacked },
+        .spec24_registered_png_presentation_percent_stacked_area_v1 => .{ .kind = .areaChart, .grouping = .percentStacked },
+        .spec24_registered_png_presentation_percent_stacked_line_3d_v1 => .{ .kind = .line3DChart, .grouping = .percentStacked },
+        .spec24_registered_png_presentation_percent_stacked_area_3d_v1 => .{ .kind = .area3DChart, .grouping = .percentStacked },
         .spec24_registered_png_presentation_line_3d_v1 => .{ .kind = .line3DChart, .grouping = .standard },
         .spec24_registered_png_presentation_line_v1 => .{ .kind = .lineChart, .grouping = .standard },
     };
@@ -170,6 +186,7 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
         switch (chart.kind) {
             .lineChart, .line3DChart, .areaChart, .area3DChart => {
                 if (data.categories.len < 2) return error.InvalidChartCreateShape;
+                if (chart.grouping == .stacked) try validateAlgebraicStacks(data);
             },
             else => {},
         }
@@ -207,6 +224,19 @@ fn validateSignedStacks(data: data_module.Data) !void {
             const total = if (value < 0) &negative else &positive;
             total.* += value;
             if (!std.math.isFinite(total.*)) return error.ChartStackOverflow;
+        }
+    }
+}
+
+// Match chartLineValues: each intermediate sum is visible in source order.
+fn validateAlgebraicStacks(data: data_module.Data) !void {
+    @setFloatMode(.strict);
+    for (0..data.categories.len) |category| {
+        var total: f64 = 0;
+        for (data.series) |series| {
+            const value = std.fmt.parseFloat(f64, series.values[category]) catch return error.InvalidChartNumericValue;
+            total += value;
+            if (!std.math.isFinite(total)) return error.ChartLineStackOverflow;
         }
     }
 }
