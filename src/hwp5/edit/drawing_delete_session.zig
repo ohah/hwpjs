@@ -1,4 +1,4 @@
-//! Source proof for a standalone shape or single plain text-box body.
+//! Source proof for standalone shapes and bounded directly owned drawing groups.
 const std = @import("std");
 const Tree = @import("../body/tree.zig").Tree;
 const model = @import("../../model/document.zig");
@@ -12,8 +12,9 @@ const components = @import("../body/shape_component.zig");
 
 pub const Shape = struct {
     component: usize,
-    kind: enum { rectangle, line, ellipse } = .rectangle,
+    kind: enum { rectangle, line, ellipse, group } = .rectangle,
     body: ?usize = null,
+    group_body_count: usize = 0,
     instance: u32,
 };
 
@@ -31,6 +32,10 @@ pub fn shape(tree: Tree, control: usize) !Shape {
     if (component.group_count != 0 or common.hasCaption() or common.instance_id == 0)
         return error.UnsupportedDrawingDeletionOwner;
     if (common.sizeProtected()) return error.UnsupportedDrawingProtectedHost;
+    if (component.id == rules.id("$con")) {
+        if (component.second_id != component.id) return error.UnsupportedDrawingDeletionOwner;
+        return .{ .component = comp, .kind = .group, .instance = common.instance_id, .group_body_count = try groupBodyCount(tree, comp) };
+    }
     const kind: @FieldType(Shape, "kind"), const leaf_tag: u10 = switch (component.id) {
         rules.id("$rec") => .{ .rectangle, rectangle.tag },
         rules.id("$lin") => .{ .line, line.tag },
@@ -52,6 +57,7 @@ pub fn shape(tree: Tree, control: usize) !Shape {
                 (parsed.extra.len != 0 and !std.mem.eql(u8, parsed.extra, &.{ 0, 0 })))
                 return error.UnsupportedDrawingDeletionOwner;
         },
+        .group => unreachable,
         .ellipse => {
             const parsed = try ellipse.Ellipse.parse(payload);
             if (leaf != comp + 1 or parsed.attributes != 0 or parsed.extra.len != 0)
@@ -60,6 +66,11 @@ pub fn shape(tree: Tree, control: usize) !Shape {
     }
     if (leaf == comp + 1) return .{ .component = comp, .kind = kind, .instance = common.instance_id };
 
+    const body = try plainBody(tree, comp, leaf);
+    return .{ .component = comp, .body = body, .instance = common.instance_id };
+}
+
+fn plainBody(tree: Tree, comp: usize, leaf: usize) !usize {
     // Admit exactly one direct body list and one plain sibling paragraph.
     const list = comp + 1;
     const body = list + 1;
@@ -92,7 +103,77 @@ pub fn shape(tree: Tree, control: usize) !Shape {
                 return error.UnsupportedDrawingDeletionOwner;
         }
     }
-    return .{ .component = comp, .body = body, .instance = common.instance_id };
+    return body;
+}
+
+fn groupBodyCount(tree: Tree, root: usize) !usize {
+    const node_end = tree.nodes[root].subtree_end;
+    var report: @import("../body/group_validation.zig").Report = .{};
+    var body_count: usize = 0;
+    for (root..node_end) |index| {
+        const node = tree.nodes[index];
+        if (node.record.framing.tag != components.tag) continue;
+        const layout = try @import("../body/shape_validation.zig").componentLayout(tree, index);
+        const component = try components.Component.parse(node.record.framing.payload, layout);
+        switch (component.id) {
+            rules.id("$con") => {
+                const declaration = try @import("../body/group_info.zig").Info.parse(component.extra, .with_instance);
+                if (declaration.extra.len != 0 or declaration.ids.count() == 0)
+                    return error.UnsupportedDrawingDeletionOwner;
+                try report.add(tree, index, component);
+                var child = index + 1;
+                while (child < node.subtree_end) : (child = tree.nodes[child].subtree_end) {
+                    if (tree.nodes[child].record.framing.tag != components.tag)
+                        return error.UnsupportedDrawingDeletionOwner;
+                }
+            },
+            rules.id("$rec") => {
+                const leaf = try @import("../body/owned_record.zig").componentChild(tree, index, component.id, rectangle.tag) orelse
+                    return error.UnsupportedDrawingDeletionOwner;
+                if (leaf + 1 != node.subtree_end or tree.nodes[leaf].subtree_end != leaf + 1 or
+                    tree.nodes[leaf].record.framing.payload.len != 33)
+                    return error.UnsupportedDrawingDeletionOwner;
+                if (leaf != index + 1) {
+                    _ = try plainBody(tree, index, leaf);
+                    body_count += 1;
+                }
+            },
+            rules.id("$pic") => {
+                const picture = @import("../body/shape_picture.zig");
+                const leaf = index + 1;
+                if (node.subtree_end != index + 2 or tree.nodes[leaf].parent != index or
+                    tree.nodes[leaf].record.framing.tag != picture.tag)
+                    return error.UnsupportedDrawingDeletionOwner;
+                const parsed = try picture.Picture.parse(tree.nodes[leaf].record.framing.payload, .interleaved, .base73);
+                if (parsed.image.bin_data_id == 0) return error.UnsupportedDrawingDeletionOwner;
+            },
+            else => return error.UnsupportedDrawingDeletionOwner,
+        }
+    }
+    return body_count;
+}
+
+pub fn ownedBodyRange(part: model.Section, tree: Tree, owner: Shape, host: usize) !?@import("equation_create_map.zig").ParagraphRange {
+    const count = if (owner.kind == .group) owner.group_body_count else @as(usize, @intFromBool(owner.body != null));
+    var range: ?@import("equation_create_map.zig").ParagraphRange = null;
+    const end = tree.nodes[owner.component].subtree_end;
+    for (part.paragraphs, 0..) |paragraph, index| {
+        const physical = paragraph.source_node orelse continue;
+        if (physical <= owner.component or physical >= end) continue;
+        if (index <= host or tree.nodes[physical].record.value != .header)
+            return error.SourceBindingMismatch;
+        const parent = tree.nodes[physical].parent orelse return error.SourceBindingMismatch;
+        if (@as(usize, paragraph.parent_node orelse return error.SourceBindingMismatch) != parent or
+            (owner.body != null and physical != owner.body.?))
+            return error.SourceBindingMismatch;
+        if (range) |*current| {
+            if (current.end != index) return error.SourceBindingMismatch;
+            current.end += 1;
+        } else range = .{ .first = index, .end = index + 1 };
+    }
+    const found = if (range) |current| current.end - current.first else 0;
+    if (found != count) return error.SourceBindingMismatch;
+    return range;
 }
 
 // Connector subject IDs and indices have no proved target relation. Without
@@ -154,13 +235,11 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     defer protection.deinit(a);
     if (anchor.paragraph >= protection.protected_paragraphs.len or protection.protected_paragraphs[anchor.paragraph])
         return error.UnsupportedDrawingProtectedHost;
-    if (owner.body) |body| {
-        for (part.paragraphs, 0..) |paragraph, index| {
-            if (try paragraph.originalNode() != body) continue;
+    if (try ownedBodyRange(part, tree, owner, anchor.paragraph)) |range| {
+        for (range.first..range.end) |index| {
             if (index >= protection.protected_paragraphs.len or protection.protected_paragraphs[index])
                 return error.UnsupportedDrawingProtectedHost;
-            break;
-        } else return error.SourceBindingMismatch;
+        }
     }
     const fields = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, part);
     defer a.free(fields);

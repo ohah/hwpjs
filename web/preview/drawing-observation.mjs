@@ -368,10 +368,10 @@ export function createDrawingSelectionObservationQuery(content) {
     get(section, drawingNode) {
       if (drawingOwners.find(section, drawingNode).count !== 0)
         return drawings.get(section, drawingNode);
-      if (content.format === 'hwp5') return strokes.get(section, drawingNode);
       const group = directGroupOwner(content, section, drawingNode);
       if (group)
         return { row: group, activationSafe: true, geometry: null, readText: () => noText };
+      if (content.format === 'hwp5') return strokes.get(section, drawingNode);
       const rectangle = rectangleOwners.find(section, drawingNode);
       if (rectangle.count === 0) return strokes.get(section, drawingNode);
       const row = rectangle.count === 1 ? rectangle.first : null;

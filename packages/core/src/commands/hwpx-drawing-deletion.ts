@@ -47,11 +47,29 @@ export type Hwp5DrawingRootRow = Readonly<{
   section?: number;
   componentNode?: number;
   controlNode?: number;
+  hostParagraph?: number;
+  anchorUnit?: number;
   source?: { kind_id?: number; component_node?: number; control_node?: number };
   anchor?: { component_node?: number; control_node?: number };
 }>;
 
 export interface Hwp5DrawingDeletionProjection {
+  readonly containers?: readonly {
+    section?: number;
+    containerNode?: number;
+    hostParagraph?: number;
+    anchorUnit?: number;
+    source?: {
+      container_node?: number;
+      group_context?: unknown;
+      component?: {
+        component_node?: number;
+        owner_node?: number;
+        kind_id?: number;
+        second_id?: number | null;
+      };
+    };
+  }[];
   readonly lines?: readonly {
     section?: number;
     anchorNode?: number;
@@ -123,6 +141,30 @@ export function matchesHwp5DrawingDeletionProjection(
         line.rawSource?.line_node === line.lineNode &&
         line.rawSource.component_node === target.drawingNode &&
         line.rawSource.owner_node === control
+      );
+    }
+    case 0x24636f6e: {
+      const containers = content?.containers;
+      if (!Array.isArray(containers)) return false;
+      const candidates = containers.filter(
+        (row) => row?.section === target.section && row.containerNode === target.drawingNode,
+      );
+      const group = candidates[0];
+      const component = group?.source?.component;
+      return (
+        candidates.length === 1 &&
+        group.source?.container_node === target.drawingNode &&
+        group.source.group_context === null &&
+        Number.isSafeInteger(group.hostParagraph) &&
+        group.hostParagraph >= 0 &&
+        group.hostParagraph === root.hostParagraph &&
+        Number.isSafeInteger(group.anchorUnit) &&
+        group.anchorUnit >= 0 &&
+        group.anchorUnit === root.anchorUnit &&
+        component?.component_node === target.drawingNode &&
+        component.owner_node === control &&
+        component.kind_id === root.source.kind_id &&
+        component.second_id === root.source.kind_id
       );
     }
     case 0x24656c6c: {

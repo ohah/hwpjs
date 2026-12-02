@@ -1309,3 +1309,59 @@ test('explicit group hit is one-shot and Escape or a new state retires the arm',
   assert.deepEqual((await f.select())?.target, picture());
   f.actor.dispose();
 });
+
+test('explicit HWP5 group hit requires the exact doubled group root owning the anchor', async () => {
+  const target = { kind: 'drawing' as const, section: 0, drawingNode: 13 };
+  const f = fixture(picture(), undefined, false, { groupHit: () => target });
+  const kind = 0x24636f6e;
+  const component = {
+    section: 0,
+    component_node: 13,
+    owner_node: 12,
+    kind_id: kind,
+    second_id: kind,
+  };
+  const content = {
+    ...f.source(),
+    format: 'hwp5',
+    containers: [
+      {
+        section: 0,
+        containerNode: 13,
+        hostParagraph: 0,
+        anchorUnit: 0,
+        source: {
+          container_node: 13,
+          group_context: null,
+          flow: { text_wrap: 3 },
+          component,
+        },
+      },
+    ],
+    hwp5Drawings: [
+      {
+        section: 0,
+        componentNode: 13,
+        controlNode: 12,
+        hostParagraph: 0,
+        anchorUnit: 0,
+        source: { component_node: 13, control_node: 12, kind_id: kind },
+        anchor: { component_node: 13, control_node: 12, paragraph: 0 },
+      },
+    ],
+    hwp5DrawingComponents: [component],
+  };
+  f.setSource(content);
+  assert.deepEqual((await f.select())?.target, picture());
+  assert.equal(f.actor.armGroupSelection(), true);
+  assert.deepEqual((await f.select())?.target, target);
+  assert.deepEqual((await f.select())?.target, picture());
+
+  for (const components of [[], [component, component], [{ ...component, second_id: null }]]) {
+    f.setSource({ ...content, hwp5DrawingComponents: components });
+    assert.equal(f.actor.armGroupSelection(), true);
+    assert.equal(f.actor.pointerDown(pointer()), false);
+    assert.equal(f.actor.current(), null);
+  }
+  f.actor.dispose();
+});

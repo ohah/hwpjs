@@ -2597,7 +2597,13 @@ pub const Session = opaque {
                 if (!std.meta.eql(actual, request)) return error.SourceBindingMismatch;
                 const before = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer a.free(before.bytes);
-                var prepared = try @import("../chart/create_session.zig").prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, if (actual.owner.body == null) .shape else .textbox, self.createdTableResources(), created_table_limits);
+                const kind: @import("inline_create_section.zig").DrawingKind = if (actual.owner.kind == .group)
+                    .group
+                else if (actual.owner.body != null)
+                    .textbox
+                else
+                    .shape;
+                var prepared = try @import("../chart/create_session.zig").prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, kind, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(a);
                 self.publishDrawingDeletion(a, section, before.bytes, &prepared) catch |err| switch (err) {
                     error.ChartDeletionVerificationFailed => return error.DrawingDeletionVerificationFailed,

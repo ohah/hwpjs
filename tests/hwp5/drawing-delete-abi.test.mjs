@@ -40,6 +40,8 @@ async function open(source) {
     w,
     ok,
     enable: () => ok(send({}, w.hwp5_edit_history_enable_options)),
+    anchors: () => JSON.parse(new TextDecoder().decode(output(w.hwp5_edit_drawing_anchors(0)))),
+    resource: (id) => output(w.hwp5_edit_binary_resource(id, 8 * 1024 * 1024)),
     lines: () =>
       JSON.parse(new TextDecoder().decode(output(w.hwp5_edit_drawing_line_endpoints(0)))),
     capture(componentNode) {
@@ -144,6 +146,49 @@ test('HWP5 line deletion preserves the peer and exact history', async () => {
       assert.equal(nodes.length, 1);
       assert.deepEqual(nodes[0].raw_points, before[1].raw_points);
       assert.deepEqual(nodes[0].points, before[1].points);
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwp5_edit_close();
+    }
+  } finally {
+    editor.w.hwp5_edit_close();
+  }
+});
+
+test('HWP5 deletes a complete group and retains its image stream', async () => {
+  const source = await fixture(
+    'shapecontainer-2',
+    'ae472cab4acc514a61179a09ca6aede04dccfeacdbfc59c0cff023b252d3ef42',
+  );
+  const editor = await open(source);
+  try {
+    const group = editor.anchors().find(({ component_node }) => component_node === 13);
+    assert.deepEqual(group, {
+      control_node: 12,
+      component_node: 13,
+      paragraph: 0,
+      source_unit: 16,
+      current_unit: 16,
+    });
+    const image = editor.resource(1);
+    assert.ok(image.length > 0);
+    editor.enable();
+    const revision = editor.w.hwp5_edit_history_revision();
+    assert.equal(editor.w.hwp5_edit_drawing_delete_capture(0, 18), 0);
+    editor.ok(editor.remove(editor.capture(group.component_node)));
+    assert.equal(editor.w.hwp5_edit_history_revision(), revision + 1);
+    assert.deepEqual(editor.anchors(), []);
+    assert.equal(editor.w.hwp5_edit_save(0), 0);
+    assert.equal(editor.error(), 'LayoutReflowRequired');
+    const saved = editor.save(1);
+    editor.ok(editor.w.hwp5_edit_undo());
+    assert.deepEqual(editor.save(), source);
+    editor.ok(editor.w.hwp5_edit_redo());
+    assert.deepEqual(editor.save(1), saved);
+    const reopened = await open(saved);
+    try {
+      assert.deepEqual(reopened.anchors(), []);
+      assert.deepEqual(reopened.resource(1), image);
       assert.deepEqual(reopened.save(), saved);
     } finally {
       reopened.w.hwp5_edit_close();

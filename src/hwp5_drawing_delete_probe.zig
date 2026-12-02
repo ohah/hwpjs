@@ -215,7 +215,7 @@ test "H5 drawing deletion ellipse query publishes affine-local axes only for the
     try std.testing.expectEqualDeep([3][2]i32{ .{ 3000, 2000 }, .{ 5000, 2000 }, .{ 3000, 3000 } }, rows[0].raw_points);
     // Existing component wire has identity translation/rotation and X/Y
     // scales 37/6 and 43/47 respectively, with no page offset in this query.
-    const exact = [3][2]f64{ .{ 18500, 2000.0 * 43 / 47 }, .{ 5000.0 * 37 / 6, 2000.0 * 43 / 47 }, .{ 18500, 3000.0 * 43 / 47 } };
+    const exact = [3][2]f64{ .{ 18500, 2000.0 * 43.0 / 47.0 }, .{ 5000.0 * 37.0 / 6.0, 2000.0 * 43.0 / 47.0 }, .{ 18500, 3000.0 * 43.0 / 47.0 } };
     for (rows[0].points, exact) |got, want| {
         for (got, want) |g, w| try std.testing.expectApproxEqAbs(w, g, 0.000001);
     }
@@ -231,4 +231,48 @@ test "H5 drawing deletion ellipse query publishes affine-local axes only for the
         defer a.free(excluded);
         try std.testing.expectEqual(@as(usize, 0), excluded.len);
     }
+}
+
+test "H5 drawing deletion removes the exact public nested group and keeps BinData" {
+    const s = try open("shapecontainer-2");
+    defer s.close();
+    const history = try History.create(a, s, .{});
+    defer history.deinit();
+    const before = try save(s);
+    defer a.free(before);
+    const before_text = try s.copyText(a, 0, 0);
+    defer a.free(before_text);
+    const count = try s.paragraphCount(0);
+    const request = try s.hwp5DrawingDeletionTarget(a, 0, 13);
+    try std.testing.expectEqual(@as(usize, 12), request.control);
+    try std.testing.expectEqual(@as(u32, 16), request.current_unit);
+    try std.testing.expectEqual(@as(usize, 2), request.owner.group_body_count);
+    for ([_]usize{ 14, 16, 18, 19, 26 }) |child| {
+        try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, s.hwp5DrawingDeletionTarget(a, 0, child));
+    }
+    try std.testing.expectError(error.HistoryProtocol2Required, s.apply(.{ .delete_drawing = request }));
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .delete_drawing = request }}));
+    try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(s, &.{.{ .delete_drawing = request }}));
+    try std.testing.expectError(error.LayoutReflowRequired, s.save(a, .{}));
+    const after = try save(s);
+    defer a.free(after);
+    try @import("hwp5/chart/delete_verify.zig").verify(a, before, after, 0);
+    const fresh = try edit.Session.open(a, after);
+    defer fresh.close();
+    try std.testing.expectEqual(count - 2, try fresh.paragraphCount(0));
+    const peers = try fresh.drawingAnchors(a, 0);
+    defer a.free(peers);
+    try std.testing.expectEqual(@as(usize, 0), peers.len);
+    const after_text = try fresh.copyText(a, 0, 0);
+    defer a.free(after_text);
+    try std.testing.expectEqualSlices(u8, before_text[0..32], after_text[0..32]);
+    try std.testing.expectEqualSlices(u8, before_text[48..], after_text[32..]);
+    try std.testing.expect(try history.undo(s));
+    const restored = try save(s);
+    defer a.free(restored);
+    try std.testing.expectEqualSlices(u8, before, restored);
+    try std.testing.expect(try history.redo(s));
+    const replayed = try save(s);
+    defer a.free(replayed);
+    try std.testing.expectEqualSlices(u8, after, replayed);
 }

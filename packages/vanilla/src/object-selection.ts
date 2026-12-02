@@ -481,7 +481,12 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       return false;
     const scene = safeCapture();
     const source = scene?.source as any;
-    if (!scene || !options.hostFocused() || source?.format !== 'hwpx' || source.readOnly === true)
+    if (
+      !scene ||
+      !options.hostFocused() ||
+      (source?.format !== 'hwpx' && !(mode === 'group' && source?.format === 'hwp5')) ||
+      source.readOnly === true
+    )
       return false;
     const token = Object.freeze({ ...scene.state.token });
     if (!exactCurrent(scene, token)) return false;

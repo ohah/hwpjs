@@ -116,15 +116,10 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     defer selected.deinit(a);
     std.mem.swap(model.Paragraph, &normalized.paragraphs[target], &selected);
     const removal: ?mapping.ParagraphRange = if (deleting) blk: {
-        if (request.kind != .textbox) break :blk null;
-        const observed = try @import("../edit/drawing_delete_session.zig").shape(emitted_tree, physical_request.control);
-        const body = observed.body orelse return error.SourceBindingMismatch;
-        for (normalized.paragraphs, 0..) |paragraph, index| {
-            if (try paragraph.originalNode() != body) continue;
-            if (index <= target or @as(usize, paragraph.parent_node orelse return error.SourceBindingMismatch) != observed.component) return error.SourceBindingMismatch;
-            break :blk .{ .first = index, .end = index + 1 };
-        }
-        return error.SourceBindingMismatch;
+        if (request.kind != .textbox and request.kind != .group) break :blk null;
+        const drawing = @import("../edit/drawing_delete_session.zig");
+        const observed = try drawing.shape(emitted_tree, physical_request.control);
+        break :blk try drawing.ownedBodyRange(normalized, emitted_tree, observed, target);
     } else null;
     var candidate = if (removal) |range|
         try mapping.sectionWithRemoval(a, normalized, final_projection.sections[0], changed.map, range)

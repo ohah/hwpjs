@@ -254,13 +254,14 @@ function groupSelectionAvailable(
     | {
         format?: unknown;
         hwpxDrawingDeletionAvailable?: unknown;
+        hwp5DrawingDeletionAvailable?: unknown;
         containers?: { source?: { group_context?: unknown } }[];
       }
     | undefined;
   return (
     state.status === 'ready' &&
-    content?.format === 'hwpx' &&
-    content.hwpxDrawingDeletionAvailable === true &&
+    ((content?.format === 'hwpx' && content.hwpxDrawingDeletionAvailable === true) ||
+      (content?.format === 'hwp5' && content.hwp5DrawingDeletionAvailable === true)) &&
     Array.isArray(content.containers) &&
     content.containers.some((row) => row.source?.group_context === null) &&
     typeof host?.requestGroupSelection === 'function'
@@ -778,7 +779,7 @@ export async function mountDemo(
       'select-behind-text-object': behindTextObjectSelectionAvailability(state, host),
       'select-group-object': {
         enabled: groupSelectionAvailable(state, host),
-        reason: '그룹이 있는 편집 가능한 HWPX 문서를 여세요.',
+        reason: '그룹이 있는 편집 가능한 HWP 문서를 여세요.',
       },
       'object-properties': {
         enabled: host?.getSelectedObject?.() != null,

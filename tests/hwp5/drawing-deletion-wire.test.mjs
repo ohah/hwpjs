@@ -223,3 +223,42 @@ test('HWP5 line and ellipse deletion bind standalone component records to the ro
     );
   }
 });
+
+test('HWP5 group deletion requires the anchored direct double-id container', () => {
+  const { section, drawingNode: componentNode } = target;
+  const controlNode = componentNode - 1;
+  const kind = 0x24636f6e;
+  const binding = { section, hostParagraph: 0, anchorUnit: 0 };
+  const component = {
+    component_node: componentNode,
+    owner_node: controlNode,
+    kind_id: kind,
+    second_id: kind,
+  };
+  const root = {
+    ...binding,
+    componentNode,
+    controlNode,
+    source: { kind_id: kind, component_node: componentNode, control_node: controlNode },
+    anchor: { component_node: componentNode, control_node: controlNode },
+  };
+  const source = { container_node: componentNode, group_context: null, component };
+  const group = { ...binding, containerNode: componentNode, source };
+  const match = (containers, roots = [root]) =>
+    matchesHwp5DrawingDeletionProjection(undefined, roots, target, { containers });
+  assert.equal(match([group]), true);
+  assert.equal(match([{ ...group, section: section + 1 }, group]), true);
+  assert.equal(match([group], []), false);
+  assert.equal(match([group], [root, root]), false);
+  for (const containers of [
+    [group, group],
+    [{ ...group, hostParagraph: 1 }],
+    [{ ...group, anchorUnit: undefined }],
+    [{ ...group, anchorUnit: 1 }],
+    [{ ...group, source: { ...source, container_node: componentNode + 1 } }],
+    [{ ...group, source: { ...source, group_context: { root_anchor: componentNode - 2 } } }],
+    [{ ...group, source: { ...source, component: { ...component, second_id: null } } }],
+    [{ ...group, source: { ...source, component: { ...component, owner_node: controlNode - 1 } } }],
+  ])
+    assert.equal(match(containers), false);
+});

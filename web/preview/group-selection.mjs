@@ -6,7 +6,8 @@ import { hitPictureLayers } from './picture-hit-test.mjs';
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 
 export function directGroupOwner(content, section, node) {
-  if (content?.format !== 'hwpx' || content.limited || content.window) return null;
+  const h5 = content?.format === 'hwp5';
+  if ((!h5 && content?.format !== 'hwpx') || content.limited || content.window) return null;
   const matches = (content.containers ?? []).filter(
     (row) => row.section === section && row.containerNode === node,
   );
@@ -35,11 +36,46 @@ export function directGroupOwner(content, section, node) {
     hosts[0].text?.[row.anchorUnit] !== '\ufffc'
   )
     return null;
+  if (h5 && !matchesHwp5GroupRoot(content, row)) return null;
   return row;
 }
 
+function matchesHwp5GroupRoot(content, row) {
+  const { section, containerNode, hostParagraph, anchorUnit } = row;
+  const kind = 0x24636f6e;
+  const roots = (content.hwp5Drawings ?? []).filter(
+    (item) => item.section === section && item.componentNode === containerNode,
+  );
+  const components = (content.hwp5DrawingComponents ?? []).filter(
+    (item) => item.section === section && item.component_node === containerNode,
+  );
+  if (roots.length !== 1 || components.length !== 1) return false;
+  const [root] = roots,
+    [component] = components;
+  const projected = row.source.component;
+  return (
+    uint(root.controlNode) &&
+    root.controlNode < containerNode &&
+    root.hostParagraph === hostParagraph &&
+    root.anchorUnit === anchorUnit &&
+    root.source?.control_node === root.controlNode &&
+    root.source?.component_node === containerNode &&
+    root.source?.kind_id === kind &&
+    root.anchor?.control_node === root.controlNode &&
+    root.anchor?.component_node === containerNode &&
+    root.anchor?.paragraph === hostParagraph &&
+    component.owner_node === root.controlNode &&
+    component.kind_id === kind &&
+    component.second_id === kind &&
+    projected?.component_node === containerNode &&
+    projected.owner_node === root.controlNode &&
+    projected.kind_id === kind &&
+    projected.second_id === kind
+  );
+}
+
 export function paintedGroupFrames(content, layout, rectangles, pictures) {
-  if (content.format !== 'hwpx') return [];
+  if (!['hwp5', 'hwpx'].includes(content.format)) return [];
   const groups = new Map();
   const add = (section, node, child, field) => {
     const key = `${section}:${node}`;
