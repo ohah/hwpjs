@@ -345,3 +345,46 @@ test "HWPX standalone drawing deletion proves grouped line payload and connector
     try std.testing.expectError(error.ReferencedDrawingDeleteOwner, protected_history.captureDrawingDelete(&protected, a, 0, 31));
     try expectSave(&protected, attached);
 }
+
+test "HWPX standalone drawing deletion proves grouped closed ellipse and rejects arcs and backlinks" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    const tag = "<hp:ellipse id='9000' instid='9001' groupLevel='1' lock='0' intervalDirty='0' arcType='NORMAL' ";
+    const complete = try replaceDrawing(input, 41, tag ++ "hasArcPr='0'" ++ ellipse_points);
+    defer a.free(complete);
+    const arc = try replaceDrawing(input, 41, tag ++ "hasArcPr='1'" ++ ellipse_points);
+    defer a.free(arc);
+    var doc = try package.inspectDocument(a, complete, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const foreign = try std.mem.concat(a, u8, &.{
+        tree.sourceOf(31), "<hp:connectLine><hp:startPt subjectIDRef='+0009001'/></hp:connectLine>",
+    });
+    defer a.free(foreign);
+    const referenced = try replaceDrawing(complete, 31, foreign);
+    defer a.free(referenced);
+    for ([_][]const u8{ complete, arc, referenced }, [_]?anyerror{ null, error.UnsupportedDrawingDeleteOwner, error.ReferencedDrawingDeleteOwner }) |bytes, expected| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 41));
+        if (expected) |err| {
+            try std.testing.expectError(err, history.captureDrawingDelete(&session, a, 0, 31));
+            try expectSave(&session, bytes);
+        } else {
+            const lease = try history.captureDrawingDelete(&session, a, 0, 31);
+            try std.testing.expect(try history.apply(&session, command(&lease)));
+            for (session.sections[0].tree.elements) |element|
+                try std.testing.expect(!element.is(uri, "ellipse"));
+            const edited = try session.save();
+            defer a.free(edited);
+            try std.testing.expect(try history.undo(&session));
+            try expectSave(&session, bytes);
+            try std.testing.expect(try history.redo(&session));
+            try expectSave(&session, edited);
+        }
+    }
+}

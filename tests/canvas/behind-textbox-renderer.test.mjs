@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { sameGroupedCurveTextOwner } from '../../web/preview/grouped-curve-text-owner.mjs';
 import { groupAtPaintedChild } from '../../web/preview/group-selection.mjs';
-import { paintedLineHitGeometry } from '../../web/preview/drawing-stroke-selection.mjs';
+import {
+  paintedEllipseHitGeometry,
+  paintedLineHitGeometry,
+} from '../../web/preview/drawing-stroke-selection.mjs';
 import { groupedPaintOrder } from '../../web/preview/grouped-paint-order.mjs';
 import { projectNestedGroupCaptions } from '../../web/preview/nested-group-caption-projection.mjs';
 import { previewRectangleLayers } from '../../web/preview/rectangle-layers.mjs';
@@ -511,4 +514,27 @@ test('a painted line selects its group along the segment and refuses ambiguous o
     pick([frame, { ...frame, target: { ...frame.target, drawingNode: 19 } }], 15, 15),
     null,
   );
+});
+
+test('the painted ellipse outline selects its group and the unfilled center does not', () => {
+  const ellipse = {
+    center: [30, 40],
+    u: [12, 0],
+    v: [0, 8],
+    bounds: { x: 18, y: 32, width: 24, height: 16 },
+    paintPlan: { state: 'planned', lineWidth: 2, fill: { state: 'none' } },
+  };
+  const geometry = paintedEllipseHitGeometry(ellipse);
+  assert(geometry);
+  const frame = {
+    target: { kind: 'drawing', section: 0, drawingNode: 17 },
+    ellipses: [geometry],
+    lines: [],
+    rectangles: [],
+    pictures: [],
+  };
+  const pick = (x, y) => groupAtPaintedChild([frame], { front: [], behind: [] }, [], x, y, 2);
+  assert.deepEqual(pick(30, 48), frame.target);
+  assert.equal(pick(30, 40), null);
+  assert.equal(pick(18, 32), null);
 });

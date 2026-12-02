@@ -1,4 +1,4 @@
-import { paintedLineHitGeometry } from './drawing-stroke-selection.mjs';
+import { paintedEllipseHitGeometry, paintedLineHitGeometry } from './drawing-stroke-selection.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
@@ -75,7 +75,14 @@ function matchesHwp5GroupRoot(content, row) {
   );
 }
 
-export function paintedGroupFrames(content, layout, rectangles, pictures, lines = []) {
+export function paintedGroupFrames(
+  content,
+  layout,
+  rectangles,
+  pictures,
+  lines = [],
+  ellipses = [],
+) {
   if (!['hwp5', 'hwpx'].includes(content.format)) return [];
   const groups = new Map();
   const add = (section, node, child, field) => {
@@ -103,6 +110,7 @@ export function paintedGroupFrames(content, layout, rectangles, pictures, lines 
         rectangles: [],
         pictures: [],
         lines: [],
+        ellipses: [],
       });
     }
     const frame = groups.get(key);
@@ -125,8 +133,17 @@ export function paintedGroupFrames(content, layout, rectangles, pictures, lines 
     const geometry = paintedLineHitGeometry(item);
     if (geometry) add(line.section, line.anchorNode, { ...item, ...geometry }, 'lines');
   }
+  for (const item of ellipses) {
+    if (content.format !== 'hwpx' || !uint(item.rootNode) || item.node === item.rootNode) continue;
+    const geometry = paintedEllipseHitGeometry(item);
+    if (geometry) add(item.section, item.rootNode, { ...item, ...geometry }, 'ellipses');
+  }
   return [...groups.values()].filter(
-    (frame) => frame.rectangles.length || frame.pictures.length || frame.lines.length,
+    (frame) =>
+      frame.rectangles.length ||
+      frame.pictures.length ||
+      frame.lines.length ||
+      frame.ellipses.length,
   );
 }
 
@@ -136,6 +153,7 @@ export function groupAtPaintedChild(frames, pictures, paintOrder, x, y, toleranc
   const hits = frames.filter((frame) => {
     if (picture) return frame.pictures.includes(picture);
     return (
+      frame.ellipses?.some((ellipse) => ellipse.hit(x, y, tolerance)) ||
       frame.lines?.some((line) => line.hit(x, y, tolerance)) ||
       frame.rectangles.some(({ rectangle: r, filled }) => {
         if (x < r.x || y < r.y || x > r.x + r.width || y > r.y + r.height) return false;

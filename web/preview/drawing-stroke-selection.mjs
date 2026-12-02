@@ -169,7 +169,15 @@ export function paintedEllipseSelectionFrame(item, row) {
     row?.primitive !== 'ellipse' ||
     row.source.node !== item.node ||
     row.hostParagraph !== item.paragraph ||
-    row.anchorUnit !== item.anchorUnit ||
+    row.anchorUnit !== item.anchorUnit
+  )
+    return null;
+  const geometry = paintedEllipseHitGeometry(item);
+  return geometry ? { drawing: row, source: row.source, ...geometry } : null;
+}
+
+export function paintedEllipseHitGeometry(item) {
+  if (
     item.paintPlan?.state !== 'planned' ||
     (item.paintPlan.strokeEnabled === false && item.paintPlan.fill.state !== 'solid')
   )
@@ -181,8 +189,6 @@ export function paintedEllipseSelectionFrame(item, row) {
     sin = Math.sin(rotation);
   const halfWidth = item.paintPlan.strokeEnabled === false ? 0 : item.paintPlan.lineWidth / 2;
   return {
-    drawing: row,
-    source: row.source,
     rectangle: item.bounds,
     hit(x, y, tolerance) {
       const dx = x - center[0],
