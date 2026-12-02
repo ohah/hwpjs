@@ -188,10 +188,9 @@ test('proposed doughnut: multiple rings, holes, all zero and negative refusal', 
   d.points[0].value = '-1';
   assert.equal(chartPreviewPrimitives(d).reason, 'UnsupportedNegativeDoughnutValue');
 });
-test('proposed settings never replace null, invalid enum, aliases or unparsed content', () => {
+test('family settings reject missing elements, invalid values, aliases and unparsed content', () => {
   for (const value of [
     null,
-    { node: 820, value: null },
     { node: 820, value: 9 },
     { node: 820, value: 91 },
     { node: 3, value: 50 },

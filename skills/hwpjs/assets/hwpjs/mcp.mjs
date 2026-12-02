@@ -32679,7 +32679,7 @@ var init_chart_line_3d_primitives = __esmMin((() => {
 	init_chart_family_geometry();
 }));
 // ../../web/preview/chart-family-settings.mjs
-function chartFamilySettings(display, node, spec) {
+function chartFamilySettings(display, node, spec, allowOmittedValue = []) {
 	const index = display.plots.findIndex((p) => p.node === node);
 	if (index < 0) return unavailable$10("MissingChartPlot");
 	const settings = display.plot_settings[index];
@@ -32690,7 +32690,7 @@ function chartFamilySettings(display, node, spec) {
 	for (const [name, accepts] of Object.entries(spec)) {
 		const f = settings[name];
 		if (!field$3(f, accepts, node)) return unavailable$10("InvalidNativeChartFamilySetting");
-		if (f === null || f.value === null) return {
+		if (f === null || f.value === null && !allowOmittedValue.includes(name)) return {
 			state: "unavailable",
 			reason: "MissingChartFamilySettingValue",
 			required_fields: [name]
@@ -32708,7 +32708,7 @@ var init_chart_family_settings = __esmMin((() => {
 // ../../web/preview/chart-doughnut-primitives.mjs
 function chartDoughnutPrimitives(display, node) {
 	if (display.plots.find((p) => p.node === node)?.kind !== "doughnutChart") return unavailable$10("UnsupportedDoughnutPlotKind");
-	const settings = chartFamilySettings(display, node, { hole_size: (v) => Number.isInteger(v) && v >= 10 && v <= 90 });
+	const settings = chartFamilySettings(display, node, { hole_size: (v) => Number.isInteger(v) && v >= 10 && v <= 90 }, ["hole_size"]);
 	if (settings.state !== "ready") return settings;
 	const data = chartCircularData(display, node);
 	if (data.state !== "ready") return data;
@@ -32716,6 +32716,8 @@ function chartDoughnutPrimitives(display, node) {
 	if (data.first_slice_angle?.value === null) return unavailable$10("MissingPieAngleValue");
 	const angle = data.first_slice_angle?.value ?? 0, g = familyGeometry("doughnutChart");
 	if (!Number.isInteger(angle) || angle < 0 || angle > 360) return unavailable$10("InvalidPieSettings");
+	const hole = .42 * (settings.hole_size ?? 10) / 100;
+	const width = (.42 - hole) / data.rows.length;
 	const rings = [];
 	for (const [i, row] of data.rows.entries()) {
 		if (row.explosion?.value === null) return unavailable$10("MissingPieExplosionValue");
@@ -32724,7 +32726,6 @@ function chartDoughnutPrimitives(display, node) {
 		if (row.points.some((p) => p.value < 0)) return unavailable$10("UnsupportedNegativeDoughnutValue");
 		const intervals = chartCircularIntervals(row.points.map((p) => p.value), angle * Math.PI / 180 - Math.PI / 2);
 		if (intervals.state !== "ready") return intervals;
-		const hole = .42 * settings.hole_size / 100, width = (.42 - hole) / data.rows.length;
 		const inner = hole + i * width, outer = inner + width;
 		rings.push({
 			series_node: row.series_node,
@@ -32757,6 +32758,7 @@ function chartDoughnutPrimitives(display, node) {
 			...familyWarnings,
 			"PreviewConcentricRings",
 			"SourcePieDataLabelsNotApplied",
+			...settings.hole_size === null ? ["PreviewDefaultDoughnutHoleSize"] : [],
 			...data.first_slice_angle === null ? ["PreviewDefaultPieAngle"] : []
 		]
 	};

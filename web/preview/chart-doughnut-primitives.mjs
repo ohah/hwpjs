@@ -5,9 +5,12 @@ import { unavailable, familyWarnings, familyGeometry } from './chart-family-geom
 export function chartDoughnutPrimitives(display, node) {
   if (display.plots.find((p) => p.node === node)?.kind !== 'doughnutChart')
     return unavailable('UnsupportedDoughnutPlotKind');
-  const settings = chartFamilySettings(display, node, {
-    hole_size: (v) => Number.isInteger(v) && v >= 10 && v <= 90,
-  });
+  const settings = chartFamilySettings(
+    display,
+    node,
+    { hole_size: (v) => Number.isInteger(v) && v >= 10 && v <= 90 },
+    ['hole_size'],
+  );
   if (settings.state !== 'ready') return settings;
   const data = chartCircularData(display, node);
   if (data.state !== 'ready') return data;
@@ -18,6 +21,9 @@ export function chartDoughnutPrimitives(display, node) {
     g = familyGeometry('doughnutChart');
   if (!Number.isInteger(angle) || angle < 0 || angle > 360)
     return unavailable('InvalidPieSettings');
+  // ECMA-376 Part 4, CT_HoleSize: a present element defaults its val to 10%.
+  const hole = (0.42 * (settings.hole_size ?? 10)) / 100;
+  const width = (0.42 - hole) / data.rows.length;
   const rings = [];
   for (const [i, row] of data.rows.entries()) {
     if (row.explosion?.value === null) return unavailable('MissingPieExplosionValue');
@@ -38,8 +44,6 @@ export function chartDoughnutPrimitives(display, node) {
       (angle * Math.PI) / 180 - Math.PI / 2,
     );
     if (intervals.state !== 'ready') return intervals;
-    const hole = (0.42 * settings.hole_size) / 100,
-      width = (0.42 - hole) / data.rows.length;
     const inner = hole + i * width,
       outer = inner + width;
     rings.push({
@@ -73,6 +77,7 @@ export function chartDoughnutPrimitives(display, node) {
       ...familyWarnings,
       'PreviewConcentricRings',
       'SourcePieDataLabelsNotApplied',
+      ...(settings.hole_size === null ? ['PreviewDefaultDoughnutHoleSize'] : []),
       ...(data.first_slice_angle === null ? ['PreviewDefaultPieAngle'] : []),
     ],
   };

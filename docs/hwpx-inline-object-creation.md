@@ -116,6 +116,10 @@ SDK의 차트 wire 값은 검증된 유한 숫자 문자열이며 Core의 number
 | 주가형            | `stockChart`                                           | `stock_layout: 'highLowClose' 또는 'openHighLowClose'`, 정확한 HLC/OHLC 순서의 `stock_role` |
 | 2D·3D 표면        | `surfaceChart`, `surface3DChart`                       | `wireframe: boolean`, 최소 2계열 × 2범주의 직사각형 행렬                                    |
 
+HWPX 2D 도넛 미리보기는 명시된 `c:holeSize/@val`을 바깥 반지름에 대한 비율로 사용하고, `<c:holeSize/>`에는 ECMA-376 Part 4의 Transitional `dml-chart.xsd`에 정의된 속성 기본값 10%를 적용한다. 이 기본값은 Canvas 기하 계산에만 사용하며 Native 관측값은 `null`로 유지한다. `c:holeSize` 요소 자체가 생략된 경우에는 스키마가 값을 공급하지 않으므로 미리보기를 계속 보류한다. [ECMA-376 스키마 배포본](https://ecma-international.org/publications-and-standards/standards/ecma-376/)
+
+기준 `898f2428`에서 저장소의 50% 도넛 fixture와 해당 XML 요소의 `val`만 생략한 사본을 같은 Reader Worker·WASM·Canvas 경로로 비교했다. 기준에서는 50% 파일만 그려졌으며, 후보에서는 두 파일 모두 두 고리와 각각 50%·10% 구멍을 그렸다. 원형 차트도 같은 경로에서 채워진 부채꼴을 그렸다. Canvas 호출은 모의 DOM에서 검증했다.
+
 HWPX 방사형 차트 미리보기의 축·눈금·범주명은 [공유 Canvas 방사형 계약](hwp5-chart-current-create.md#방사형-차트)을 따른다.
 
 `grouping`은 `standard`, `stacked`, `percentStacked`이며 막대형만 `clustered`도 허용한다. `scatter_style`은 `none`, `line`, `lineMarker`, `marker`, `smooth`, `smoothMarker` 중 하나다. 주가형은 low≤open/close≤high 관계를 검사한다. 종류에 불필요한 필드나 자동 생성한 X·버블 크기·주가 역할은 허용하지 않는다.

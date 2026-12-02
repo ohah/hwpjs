@@ -1,7 +1,7 @@
 import { field } from '../../js/chart-display-fields.mjs';
 import { unavailable, requireFamilyFields } from './chart-family-geometry.mjs';
 // Proposed additive Native read contract. Undefined is an old DTO, never XML absence.
-export function chartFamilySettings(display, node, spec) {
+export function chartFamilySettings(display, node, spec, allowOmittedValue = []) {
   const index = display.plots.findIndex((p) => p.node === node);
   if (index < 0) return unavailable('MissingChartPlot');
   const settings = display.plot_settings[index],
@@ -15,7 +15,7 @@ export function chartFamilySettings(display, node, spec) {
   for (const [name, accepts] of Object.entries(spec)) {
     const f = settings[name];
     if (!field(f, accepts, node)) return unavailable('InvalidNativeChartFamilySetting');
-    if (f === null || f.value === null)
+    if (f === null || (f.value === null && !allowOmittedValue.includes(name)))
       return {
         state: 'unavailable',
         reason: 'MissingChartFamilySettingValue',

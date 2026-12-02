@@ -151,6 +151,11 @@ jobs:
         run: |
           node --test --test-concurrency=1 tools/tests/hwpx-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-abi.test.mjs tests/hwp5/web-hyperlink-transport.test.mjs
           bun test packages/core/tests/hyperlink-options.test.ts packages/core/tests/transport/hwpx-hyperlink-abi.test.mjs packages/core/tests/transport/object-body-flow-admission.test.ts
+      - name: Test HWPX doughnut settings via the Reader Worker and Canvas
+        env:
+          HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+          HWPJS_TEST_CORE_DIST: ${{ github.workspace }}/packages/core/dist
+        run: node --import ./tools/renderer-test-core-provider.mjs --test tests/canvas/hwpx-doughnut-hole.test.mjs
       - name: Test Native input provenance checks
         run: node --test tools/tests/known-native-profile-inputs.test.mjs
       - name: Test shortcut defaults, presentation and input boundaries
