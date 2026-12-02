@@ -163,10 +163,10 @@ test('SDK classifies 0, 3, unexpected status, traps and post-commit cleanup with
   assert.equal(fake.allocated.size, 0);
 });
 
-function worker() {
+function worker(capture = observation) {
   let revision = 5;
   let ready = true;
-  const fake = native();
+  const fake = native({ capture });
   let editor = { ...fake.api, historyRevision: () => revision };
   return {
     commands: createHwpxChartSeriesStructureCommands(
@@ -206,7 +206,7 @@ test('Worker enforces own session and captured History revision, with one-shot a
   assert.throws(() => commands.capture(target), /Unavailable/);
 });
 
-function port() {
+function port(observed = observation) {
   const calls = [];
   let state;
   function set(patch = {}) {
@@ -236,7 +236,7 @@ function port() {
       calls.push([message, options]);
       if (message.kind.endsWith('capture')) {
         duringCapture();
-        return { kind: message.kind, capture: observation, captureRevision: 5, historyRevision: 5 };
+        return { kind: message.kind, capture: observed, captureRevision: 5, historyRevision: 5 };
       }
       return { kind: message.kind };
     },
@@ -332,4 +332,55 @@ test('runtime refuses a captured plot after capability revocation and retires th
   assert.throws(() => commands.apply(observation.leaseKey, add), /ChartSeriesPlotUnavailable/);
   assert.deepEqual(calls, [observation.leaseKey]);
   assert.throws(() => commands.release(observation.leaseKey), /StaleChartSeriesCapture/);
+});
+
+test('area capture uses the same unscoped v1 SDK, Worker lease, and Core append/remove wire', async () => {
+  const area = { ...observation, plotKind: 'areaChart' };
+  const sdk = native({ capture: area });
+  assert.deepEqual(sdk.api.captureChartSeriesStructure(target), area);
+  const retained = worker(area);
+  assert.equal(retained.commands.capture(target).capture.plotKind, 'areaChart');
+  assert.equal(retained.commands.apply(area.leaseKey, add).application, 'applied');
+  assert.throws(() => retained.commands.apply(area.leaseKey, add), /StaleChartSeriesCapture/);
+  const remove = { remove: 9 };
+  retained.commands.capture(target);
+  assert.equal(retained.commands.apply(area.leaseKey, remove).application, 'applied');
+  assert.deepEqual(
+    retained.calls.filter(([kind]) => kind === 'apply'),
+    [
+      ['apply', area.leaseKey, { schemaVersion: 1, ...add }],
+      ['apply', area.leaseKey, { schemaVersion: 1, ...remove }],
+    ],
+  );
+  const { adapter, calls } = port(area);
+  const capture = await adapter.capture(target);
+  assert.equal(capture.plotKind, 'areaChart');
+  assert.equal(Object.hasOwn(capture, 'leaseKey'), false);
+  assert.equal((await adapter.apply(capture, remove)).status, 'committed-with-snapshot');
+  assert.deepEqual(calls.at(-1)[0], {
+    kind: 'hwpx-chart-series-structure-apply',
+    leaseKey: area.leaseKey,
+    change: remove,
+  });
+});
+
+test('the combo plot APIs continue to reject area and 3D stays out of unscoped capture', () => {
+  const digest = Array(32).fill(1);
+  const plot = 'hwpx_edit_chart_series_plot_';
+  const fake = native({ capture: { ...observation, plotKind: 'areaChart', plotNode: 57 } });
+  fake.wasm[plot + 'version'] = () => 1;
+  fake.wasm[plot + 'discover'] = () => 1;
+  fake.wasm[plot + 'capture'] = () => 1;
+  assert.throws(
+    () => fake.api.captureChartSeriesPlot({ ...target, plotNode: 57, chartSha256: digest }),
+    /InvalidChartSeriesStructureWire/,
+  );
+  assert.deepEqual(fake.calls, [['free-output'], ['release', observation.leaseKey]]);
+  assert.throws(
+    () =>
+      native({
+        capture: { ...observation, plotKind: 'area3DChart' },
+      }).api.captureChartSeriesStructure(target),
+    /InvalidChartSeriesStructureWire/,
+  );
 });

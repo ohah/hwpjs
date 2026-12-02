@@ -176,7 +176,7 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
     if (!std.mem.eql(u8, &hash, &request.expected_xml_sha256)) return error.SourceBindingMismatch;
     const kind = if (request.profile) |p| p.kind else .barChart;
     switch (kind) {
-        .barChart, .lineChart, .doughnutChart => {},
+        .barChart, .lineChart, .areaChart, .doughnutChart => {},
         else => return error.UnsupportedChartSeriesStructure,
     }
     var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
@@ -310,7 +310,7 @@ pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
                 .bar_direction = try option(a, &tree, node, "barDir", profiles.Direction),
                 .grouping = try option(a, &tree, node, "grouping", profiles.Grouping),
             },
-            .lineChart => .{ .kind = kind, .grouping = try option(a, &tree, node, "grouping", profiles.Grouping) },
+            .lineChart, .areaChart => .{ .kind = kind, .grouping = try option(a, &tree, node, "grouping", profiles.Grouping) },
             .doughnutChart => .{ .kind = kind },
             else => return error.UnsupportedChartSeriesStructure,
         };

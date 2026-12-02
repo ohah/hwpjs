@@ -150,6 +150,10 @@ test "series structure managed history line add mixed edits and reopen" {
     try exercise("lineChart", "line-add-values.hwpx", .{ .kind = .lineChart, .grouping = .stacked }, .{ .append = appended });
 }
 
+test "series structure managed history public percent area adds with point edits and reopens" {
+    try exercise("areaChart", "area-add-values.hwpx", .{ .kind = .areaChart, .grouping = .percentStacked }, .{ .append = appended });
+}
+
 test "series structure managed history doughnut remove mixed edits and reopen" {
     try exercise("doughnutChart", "doughnut-remove-values.hwpx", .{ .kind = .doughnutChart }, .{ .remove = 1 });
 }

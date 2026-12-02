@@ -90,7 +90,7 @@ async function verifyReopen(wasmModule, bytes, kind, before) {
   }
 }
 
-for (const kind of ['barChart', 'lineChart', 'doughnutChart']) {
+for (const kind of ['barChart', 'lineChart', 'areaChart', 'doughnutChart']) {
   test(
     `ReleaseSmall SDK ${kind} capture, apply, save, undo, redo and reopen`,
     { skip: !enabled },
@@ -164,6 +164,53 @@ for (const kind of ['barChart', 'lineChart', 'doughnutChart']) {
     },
   );
 }
+
+test(
+  'ReleaseSmall HWPX area removes an owned series after append and retains percent stacking',
+  { skip: !enabled },
+  async () => {
+    const wasmModule = await module();
+    const editor = await createHwpxEditor(wasmModule);
+    try {
+      editor.open(await fixture('areaChart'));
+      editor.enableHistoryDefault();
+      const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+      const initial = editor.save();
+      const before = editor.captureChartSeriesStructure(target);
+      const [original] = before.series;
+      assert.equal(editor.applyChartSeriesStructure(before.leaseKey, add).nativeCode, 1);
+      const appended = editor.save();
+      const grown = editor.captureChartSeriesStructure(target);
+      verifySeries('areaChart', before, grown);
+      assert.equal(
+        editor.applyChartSeriesStructure(grown.leaseKey, { remove: original.idx }).nativeCode,
+        1,
+      );
+      const edited = editor.save();
+      assert.equal(editor.undo(), true);
+      assert.deepEqual(editor.save(), appended);
+      assert.equal(editor.undo(), true);
+      assert.deepEqual(editor.save(), initial);
+      assert.equal(editor.redo(), true);
+      assert.deepEqual(editor.save(), appended);
+      assert.equal(editor.redo(), true);
+      assert.deepEqual(editor.save(), edited);
+
+      editor.open(edited);
+      editor.enableHistoryDefault();
+      const wrapper = editor.chartNodes(0)[0];
+      const reopened = editor.captureChartSeriesStructure({ section: 0, wrapper });
+      assert.deepEqual(reopened.series, [{ idx: original.idx + 1, name: add.add.name }]);
+      assert.deepEqual(reopened.categories, before.categories);
+      editor.releaseChartSeriesStructure(reopened.leaseKey);
+      const display = editor.chartDisplay(0, wrapper);
+      assert.equal(display.plot_settings[0].grouping.value, 'percentStacked');
+      assert.deepEqual(editor.save(), edited);
+    } finally {
+      editor.close();
+    }
+  },
+);
 
 const comboFixtures = process.env.HWPJS_SERIES_COMBO_FIXTURES;
 const comboEnabled = enabled && Boolean(comboFixtures);

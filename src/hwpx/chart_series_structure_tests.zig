@@ -257,3 +257,68 @@ test "series structure reconstructs legacy and typed bar witnesses without calle
         try std.testing.expectEqualStrings("1.50e1", actual.data.series[0].values[1]);
     }
 }
+
+test "series structure one canonical 2D area preserves authored title and stable series identities across all groupings" {
+    const rows = [_]model.Series{
+        .{ .name = "첫 계열", .values = &.{ "1", "2", "3" } },
+        .{ .name = "남는 계열 😀", .values = &.{ "-4", "5.25", "6" } },
+    };
+    const categories: []const []const u8 = &.{ "A<&", "B", "C" };
+    const current: model.Data = .{ .categories = categories, .series = rows[0..1] };
+    const extended: model.Data = .{ .categories = categories, .series = &rows };
+    for ([_]@import("chart_create_profile.zig").Grouping{ .standard, .stacked, .percentStacked }) |grouping| {
+        var arena = std.heap.ArenaAllocator.init(a);
+        defer arena.deinit();
+        const temporary = arena.allocator();
+        const p: Profile = .{ .kind = .areaChart, .grouping = grouping };
+        const plain = try create.createFor(temporary, current, p);
+        const authored = try @import("chart_create_title.zig").insert(temporary, plain, "  영역 제목 😀 <&>  ");
+        const captured = try writer.readCurrent(temporary, authored);
+        try std.testing.expectEqualDeep(@as(?Profile, p), captured.profile);
+        try std.testing.expectEqualDeep(current, captured.data);
+        try std.testing.expectError(error.LastChartSeries, writer.write(temporary, authored, captured.data, .{
+            .profile = p,
+            .expected_xml_sha256 = hash(authored),
+            .change = .{ .remove = 0 },
+        }));
+        const appended = try writer.write(temporary, authored, captured.data, .{
+            .profile = p,
+            .expected_xml_sha256 = hash(authored),
+            .change = .{ .append = rows[1] },
+        });
+        try std.testing.expectEqual(writer.Identity{ .index = 1, .order = 1 }, appended.identity);
+
+        const restored = try writer.write(temporary, appended.xml, extended, .{
+            .profile = p,
+            .expected_xml_sha256 = hash(appended.xml),
+            .change = .{ .remove = appended.identity.index },
+        });
+        try std.testing.expectEqualStrings(authored, restored.xml);
+        const removed = try writer.write(temporary, appended.xml, extended, .{
+            .profile = p,
+            .expected_xml_sha256 = hash(appended.xml),
+            .change = .{ .remove = 0 },
+        });
+        const without_first = try writer.readCurrent(temporary, removed.xml);
+        try std.testing.expectEqualDeep(@as(?Profile, p), without_first.profile);
+        try std.testing.expectEqual(writer.Identity{ .index = 1, .order = 0 }, without_first.identities[0]);
+        try std.testing.expectEqualDeep(rows[1], without_first.data.series[0]);
+        const start = std.mem.indexOf(u8, authored, "<c:ser>").?;
+        const end = std.mem.indexOf(u8, authored, "</c:ser>").? + "</c:ser>".len;
+        try std.testing.expect(std.mem.startsWith(u8, removed.xml, authored[0..start]));
+        try std.testing.expect(std.mem.endsWith(u8, removed.xml, authored[end..]));
+    }
+}
+
+test "series structure rejects a noncanonical area envelope and 3D area" {
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const temporary = arena.allocator();
+    const current: model.Data = .{ .categories = &.{ "A", "B" }, .series = &.{.{ .name = "S", .values = &.{ "1", "2" } }} };
+    const profile: Profile = .{ .kind = .areaChart, .grouping = .standard };
+    const xml = try create.createFor(temporary, current, profile);
+    const foreign = try std.mem.replaceOwned(u8, temporary, xml, "<c:plotArea>", "<c:plotArea><!-- foreign -->");
+    try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(temporary, foreign));
+    const three_d = try create.createFor(temporary, current, .{ .kind = .area3DChart, .grouping = .standard });
+    try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(temporary, three_d));
+}

@@ -4315,6 +4315,7 @@ function checkedCapture(input, plotScoped) {
 	if (capture.schemaVersion !== 1 || !(plotScoped ? ["barChart", "lineChart"] : [
 		"barChart",
 		"lineChart",
+		"areaChart",
 		"doughnutChart"
 	]).includes(capture.plotKind)) invalid$16();
 	const seen = /* @__PURE__ */ new Set();
