@@ -5,6 +5,7 @@ export type ChartChoiceChange<Choice extends string> = Readonly<{
 }>;
 export type ChartKindChange = ChartChoiceChange<ConvertibleKind>;
 export type BarDirection = 'col' | 'bar';
+export type BarGrouping = 'clustered' | 'stacked' | 'percentStacked';
 const labels: Readonly<Record<ConvertibleKind, string>> = {
   lineChart: '꺾은선',
   areaChart: '영역',
@@ -18,7 +19,7 @@ export function createChartKindChangeView(options: {
   return createChartChoiceChangeView({
     body: options.body,
     value: options.kind,
-    next: options.kind === 'lineChart' ? 'areaChart' : 'lineChart',
+    choices: [options.kind, options.kind === 'lineChart' ? 'areaChart' : 'lineChart'],
     title: '차트 종류',
     labels,
     onChange: options.onChange,
@@ -33,9 +34,24 @@ export function createChartBarDirectionChangeView(options: {
   return createChartChoiceChangeView({
     body: options.body,
     value: options.direction,
-    next: options.direction === 'col' ? 'bar' : 'col',
+    choices: [options.direction, options.direction === 'col' ? 'bar' : 'col'],
     title: '막대 방향',
     labels: { col: '세로', bar: '가로' },
+    onChange: options.onChange,
+  });
+}
+
+export function createChartBarGroupingChangeView(options: {
+  body: HTMLElement;
+  grouping: BarGrouping;
+  onChange(): void;
+}) {
+  return createChartChoiceChangeView<BarGrouping>({
+    body: options.body,
+    value: options.grouping,
+    choices: ['clustered', 'stacked', 'percentStacked'],
+    title: '막대 그룹 방식',
+    labels: { clustered: '묶은 막대', stacked: '누적 막대', percentStacked: '100% 누적 막대' },
     onChange: options.onChange,
   });
 }
@@ -43,18 +59,18 @@ export function createChartBarDirectionChangeView(options: {
 export function createChartChoiceChangeView<Choice extends string>(options: {
   body: HTMLElement;
   value: Choice;
-  next: Choice;
+  choices: readonly Choice[];
   title: string;
   labels: Readonly<Record<Choice, string>>;
   onChange(): void;
 }) {
-  const { body, value, next, title, labels } = options;
+  const { body, value, choices, title, labels } = options;
   const doc = body.ownerDocument;
   const label = doc.createElement('label');
   label.textContent = title + ' ';
   const select = doc.createElement('select');
   select.setAttribute('aria-label', title);
-  for (const choice of [value, next]) {
+  for (const choice of choices) {
     const option = doc.createElement('option');
     option.value = choice;
     option.textContent = labels[choice];
@@ -68,7 +84,8 @@ export function createChartChoiceChangeView<Choice extends string>(options: {
   body.append(label, status);
   return {
     change(): ChartChoiceChange<Choice> | null {
-      return select.value === next ? { expected: value, value: next } : null;
+      const next = choices.find((choice) => choice === select.value);
+      return next !== undefined && next !== value ? { expected: value, value: next } : null;
     },
     refresh(disabled: boolean, error?: string) {
       select.disabled = disabled;

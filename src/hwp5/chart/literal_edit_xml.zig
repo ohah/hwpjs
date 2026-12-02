@@ -448,6 +448,51 @@ fn writeBarDirection(
     }, limit);
 }
 
+fn writeBarGrouping(
+    a: std.mem.Allocator,
+    tree: *const Tree,
+    values: *const common.Values,
+    source_profile: profiles.Profile,
+    target_profile: profiles.Profile,
+    edit: @import("literal_edit_request.zig").BarGroupingEdit,
+    limit: usize,
+) ![]u8 {
+    const writer = @import("../../hwpx/xml_source_writer.zig");
+    if (edit.expected == edit.value) return writer.write(a, tree.source, &.{}, limit);
+    const settings = values.plot_settings[0];
+    const grouping = settings.grouping orelse return error.SourceBindingMismatch;
+    const group_start = tree.elements[grouping.node].start_tag.start + "<c:grouping val=\"".len;
+    const group_end = tree.elements[grouping.node].end - "\"/>".len;
+    var changes: [3]writer.Change = undefined;
+    changes[0] = .{ .start = group_start, .end = group_end, .text = @tagName(edit.value) };
+    var count: usize = 1;
+    if ((edit.expected == .clustered) != (edit.value == .clustered)) {
+        const overlap = settings.overlap orelse return error.SourceBindingMismatch;
+        changes[count] = .{
+            .start = tree.elements[overlap.node].start_tag.start + "<c:overlap val=\"".len,
+            .end = tree.elements[overlap.node].end - "\"/>".len,
+            .text = if (edit.value == .clustered) "0" else "100",
+        };
+        count += 1;
+    }
+    const legacy = profiles.Profile.spec24_clustered_column_literals_v1;
+    if (source_profile == legacy or target_profile == legacy) {
+        const position = values.axes.items[1].position orelse return error.SourceBindingMismatch;
+        const start = tree.elements[position.node].end;
+        const defaults = @import("../../hwpx/chart_create_xml.zig").legacy_column_value_axis_defaults;
+        if (source_profile == legacy and !std.mem.startsWith(u8, tree.source[start..], defaults))
+            return error.SourceBindingMismatch;
+        changes[count] = .{
+            .start = start,
+            .end = if (source_profile == legacy) start + defaults.len else start,
+            .text = "",
+            .serialized_xml = if (target_profile == legacy) defaults else null,
+        };
+        count += 1;
+    }
+    return writer.write(a, tree.source, changes[0..count], limit);
+}
+
 fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: *const Index, edits: []const @import("literal_edit_request.zig").Edit, limit: usize) ![]u8 {
     var expanded: std.ArrayList(@import("../../hwpx/chart_point_write.zig").Edit) = .empty;
     defer expanded.deinit(a);
@@ -455,6 +500,7 @@ fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Va
     defer seen.deinit(a);
     for (edits) |edit| {
         const series, const ci, const expected, const value, const role: Role = switch (edit) {
+            .bar_grouping => return error.InvalidChartBarGroupingBatch,
             .bar_direction => return error.InvalidChartBarDirectionBatch,
             .chart_kind => return error.InvalidChartKindBatch,
             .chart_title => return error.InvalidChartTitleBatch,
@@ -496,6 +542,14 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     const bound = @min(limit, chart.max_xml_bytes);
     var target_profile = lookup.profile;
     const xml = if (edits.len == 1) switch (edits[0]) {
+        .bar_grouping => |edit| blk: {
+            if (values.plots.plots.len != 1 or values.plots.plots[0].kind != .barChart)
+                return error.UnsupportedChartLiteralEditProfile;
+            const direction = (values.plot_settings[0].direction orelse return error.SourceBindingMismatch).value orelse return error.SourceBindingMismatch;
+            if (lookup.profile != edit.expected.profile(direction)) return error.SourceBindingMismatch;
+            target_profile = edit.value.profile(direction);
+            break :blk try writeBarGrouping(a, &tree, &values, lookup.profile, target_profile, edit, bound);
+        },
         .bar_direction => |edit| blk: {
             const pair = profiles.barDirectionProfiles(lookup.profile) orelse return error.UnsupportedChartLiteralEditProfile;
             const expected = if (edit.expected == .col) pair.col else pair.bar;

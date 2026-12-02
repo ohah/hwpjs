@@ -28,6 +28,7 @@ function fixture(
   rightValueAxisBounds = undefined,
   chartKind = undefined,
   barDirection = undefined,
+  barGrouping = undefined,
 ) {
   const target = { section: 0, controlNode: 17 };
   const owner = {
@@ -125,6 +126,7 @@ function fixture(
         ...(rightValueAxisBounds === undefined ? {} : { rightValueAxisBounds }),
         ...(chartKind === undefined ? {} : { chartKind }),
         ...(barDirection === undefined ? {} : { barDirection }),
+        ...(barGrouping === undefined ? {} : { barGrouping }),
       };
     },
     async requestExperimental(message, settings) {
@@ -1417,5 +1419,54 @@ test('H5 stacked columns and 3D horizontal bars change orientation through one o
     const writes = f.calls.filter(([k]) => k === 'write');
     assert.equal(writes.length, 1);
     assert.deepEqual(writes[0][1].edits, [{ bar_direction: { expected, value } }]);
+  }
+});
+
+test('H5 bar grouping keeps direction separate and applies the captured grouping once', async (t) => {
+  const literals = { categories: ['A', 'B'], series: [{ name: 'S', values: ['20', '40'] }] };
+  for (const grouping of [undefined, 'stacked']) {
+    const f = fixture(true, literals, STACKED_COLUMN, false, undefined, undefined, 'col', grouping);
+    const dom = domFixture();
+    const tool = createHwp5ChartDataTool({
+      root: dom.root,
+      editor: f.editor,
+      onStatus() {},
+      onClose() {},
+    });
+    t.after(() => tool.dispose());
+    await tool.open(f.target);
+    const find = (label) => all(dom.root).find((node) => node.getAttribute('aria-label') === label);
+    const select = find('막대 그룹 방식');
+    if (!grouping) {
+      assert.equal(select, undefined);
+      continue;
+    }
+    assert.deepEqual(
+      select.children.map((o) => o.value),
+      ['clustered', 'stacked', 'percentStacked'],
+    );
+    assert.equal(select.value, 'stacked');
+    const apply = all(dom.root).find((node) => node.textContent === '변경 일괄 적용');
+    const direction = find('막대 방향');
+    select.value = 'percentStacked';
+    fire(select, 'change');
+    direction.value = 'bar';
+    fire(direction, 'change');
+    assert.equal(apply.disabled, true);
+    fire(apply, 'click');
+    direction.value = 'col';
+    fire(direction, 'change');
+    fire(dom.role('hwp5-chart-data'), 'compositionstart');
+    fire(apply, 'click');
+    assert.equal(f.calls.filter(([k]) => k === 'write').length, 0);
+    fire(dom.role('hwp5-chart-data'), 'compositionend');
+    fire(apply, 'click');
+    fire(apply, 'click');
+    await new Promise((resolve) => setImmediate(resolve));
+    const writes = f.calls.filter(([k]) => k === 'write');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].edits, [
+      { bar_grouping: { expected: 'stacked', value: 'percentStacked' } },
+    ]);
   }
 });

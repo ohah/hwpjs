@@ -19,6 +19,7 @@ import {
   checkedHwp5LiteralEdits,
   hwp5ChartKindForProfile,
   hwp5BarDirectionForProfile,
+  hwp5BarGroupingForProfile,
   checkedHwp5CoordinateLiterals,
 } from '../../../../js/hwp5-chart-literal-edit.mjs';
 export type Hwp5ChartDataTarget = Readonly<{ section: number; controlNode: number }>;
@@ -34,7 +35,11 @@ export type Hwp5ChartLiterals = Readonly<{
 export type Hwp5ChartRightValueAxisBounds = Readonly<{ min: string; max: string }>;
 export type Hwp5ChartEditableKind = 'lineChart' | 'areaChart';
 export type Hwp5ChartBarDirection = 'col' | 'bar';
+export type Hwp5ChartBarGrouping = 'clustered' | 'stacked' | 'percentStacked';
 export type Hwp5ChartLiteralEdit =
+  | Readonly<{
+      bar_grouping: Readonly<{ expected: Hwp5ChartBarGrouping; value: Hwp5ChartBarGrouping }>;
+    }>
   | Readonly<{
       bar_direction: Readonly<{ expected: Hwp5ChartBarDirection; value: Hwp5ChartBarDirection }>;
     }>
@@ -70,6 +75,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   chartTitleCanChangePresence?: true;
   chartKind?: Hwp5ChartEditableKind;
   barDirection?: Hwp5ChartBarDirection;
+  barGrouping?: Hwp5ChartBarGrouping;
   rightValueAxisBounds?: Hwp5ChartRightValueAxisBounds | null;
 }>;
 type Editor = Pick<
@@ -281,12 +287,17 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         const barDirection = hasBarDirection ? hwp5BarDirectionForProfile(profile) : undefined;
         if (hasBarDirection && (!barDirection || reply.barDirection !== barDirection))
           throw Error('InvalidChartLiteralData');
+        const hasBarGrouping = Object.hasOwn(reply, 'barGrouping');
+        const barGrouping = hasBarGrouping ? hwp5BarGroupingForProfile(profile) : undefined;
+        if (hasBarGrouping && (!barGrouping || reply.barGrouping !== barGrouping))
+          throw Error('InvalidChartLiteralData');
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
           literals,
           ...(chartKind === undefined ? {} : { chartKind }),
           ...(barDirection === undefined ? {} : { barDirection }),
+          ...(barGrouping === undefined ? {} : { barGrouping }),
           ...(hasBounds
             ? {
                 rightValueAxisBounds:
@@ -325,6 +336,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         capture.rightValueAxisBounds,
         capture.chartKind,
         capture.barDirection,
+        capture.barGrouping,
       );
       if (
         !(changes[0] && 'chart_title' in changes[0]) &&

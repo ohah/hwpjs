@@ -14,6 +14,7 @@ import {
   hwp5ChartRightValueAxisBoundsVersion,
   hwp5ChartKindEditVersion,
   hwp5ChartBarDirectionEditVersion,
+  hwp5ChartBarGroupingEditVersion,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_COLUMN_3D_PROFILE,
   HWP5_CHART_LITERAL_BAR_3D_PROFILE,
@@ -114,18 +115,37 @@ export function hwp5ChartKindForProfile(profile) {
   if (profile === HWP5_CHART_LITERAL_AREA_PROFILE) return 'areaChart';
   return undefined;
 }
-const barDirectionProfiles = new Map();
-for (const pair of [
-  { col: HWP5_CHART_LITERAL_BAR_PROFILE, bar: HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE },
-  { col: HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE, bar: HWP5_CHART_LITERAL_STACKED_BAR_PROFILE },
-  {
+const barGroupingProfiles = Object.freeze({
+  clustered: {
+    col: HWP5_CHART_LITERAL_BAR_PROFILE,
+    bar: HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
+  },
+  stacked: {
+    col: HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE,
+    bar: HWP5_CHART_LITERAL_STACKED_BAR_PROFILE,
+  },
+  percentStacked: {
     col: HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE,
     bar: HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE,
   },
-  { col: HWP5_CHART_LITERAL_COLUMN_3D_PROFILE, bar: HWP5_CHART_LITERAL_BAR_3D_PROFILE },
-]) {
+});
+const barGroupings = new Map();
+const barDirectionProfiles = new Map();
+for (const [grouping, pair] of Object.entries(barGroupingProfiles)) {
+  barGroupings.set(pair.col, grouping);
+  barGroupings.set(pair.bar, grouping);
   barDirectionProfiles.set(pair.col, pair);
   barDirectionProfiles.set(pair.bar, pair);
+}
+const bar3DPair = {
+  col: HWP5_CHART_LITERAL_COLUMN_3D_PROFILE,
+  bar: HWP5_CHART_LITERAL_BAR_3D_PROFILE,
+};
+barDirectionProfiles.set(bar3DPair.col, bar3DPair);
+barDirectionProfiles.set(bar3DPair.bar, bar3DPair);
+
+export function hwp5BarGroupingForProfile(profile) {
+  return barGroupings.get(profile);
 }
 export function hwp5BarDirectionForProfile(profile) {
   const pair = barDirectionProfiles.get(profile);
@@ -134,6 +154,7 @@ export function hwp5BarDirectionForProfile(profile) {
 
 const editIndices = {
   bar_direction: [],
+  bar_grouping: [],
   chart_kind: [],
   category: ['category'],
   value: ['series', 'category'],
@@ -155,6 +176,7 @@ export function checkedHwp5LiteralEdits(
   rightValueAxisBounds,
   chartKind,
   barDirection,
+  barGrouping,
 ) {
   return captureLiteralEdits(input, {
     profile,
@@ -165,6 +187,7 @@ export function checkedHwp5LiteralEdits(
     rightValueAxisBounds,
     chartKind,
     barDirection,
+    barGrouping,
   });
 }
 function captureLiteralEdits(input, target) {
@@ -179,12 +202,13 @@ function captureLiteralEdits(input, target) {
     const title = kind === 'chart_title';
     const kindChange = kind === 'chart_kind';
     const directionChange = kind === 'bar_direction';
+    const groupingChange = kind === 'bar_grouping';
     const axisBounds = kind === 'right_value_axis_bounds';
     const { profile, literals } = target ?? {};
     if (
       Object.keys(e).length !== 1 ||
       !Object.hasOwn(editIndices, kind) ||
-      (title || axisBounds || kindChange || directionChange
+      (title || axisBounds || kindChange || directionChange || groupingChange
         ? !target || input.length !== 1
         : rename
           ? input.length !== 1 || (target && !target.seriesRenameAvailable)
@@ -198,6 +222,14 @@ function captureLiteralEdits(input, target) {
       'value',
       ...(coordinate ? ['axis'] : []),
     ]);
+    if (groupingChange) {
+      if (!target.barGrouping || target.barGrouping !== hwp5BarGroupingForProfile(profile))
+        throw Error('UnsupportedChartBarGroupingEdit');
+      if (raw.expected !== target.barGrouping) throw Error('ChartBarGroupingExpectedMismatch');
+      if (typeof raw.value !== 'string' || !Object.hasOwn(barGroupingProfiles, raw.value))
+        throw Error('InvalidChartBarGroupingEdit');
+      return { bar_grouping: raw };
+    }
     if (directionChange) {
       if (!target.barDirection || target.barDirection !== hwp5BarDirectionForProfile(profile))
         throw Error('UnsupportedChartBarDirectionEdit');
@@ -349,6 +381,10 @@ export function createHwp5ChartLiteralEditApi({
       const presence = version >= hwp5ChartTitlePresenceVersion;
       return (
         JSON.stringify(lease.witness) === own.stamp &&
+        capture.barGrouping ===
+          (version >= hwp5ChartBarGroupingEditVersion
+            ? hwp5BarGroupingForProfile(lease.witness.profile)
+            : undefined) &&
         capture.barDirection ===
           (version >= hwp5ChartBarDirectionEditVersion
             ? hwp5BarDirectionForProfile(lease.witness.profile)
@@ -385,6 +421,10 @@ export function createHwp5ChartLiteralEditApi({
         version >= hwp5ChartBarDirectionEditVersion
           ? hwp5BarDirectionForProfile(lease.witness.profile)
           : undefined;
+      const barGrouping =
+        version >= hwp5ChartBarGroupingEditVersion
+          ? hwp5BarGroupingForProfile(lease.witness.profile)
+          : undefined;
       const titleSupported = version >= hwp5ChartTitleReplaceVersion;
       if (titleSupported && !Object.hasOwn(lease, 'chartTitle'))
         throw Error('InvalidChartLiteralLease');
@@ -400,6 +440,7 @@ export function createHwp5ChartLiteralEditApi({
         profile: lease.witness.profile,
         ...(chartKind === undefined ? {} : { chartKind }),
         ...(barDirection === undefined ? {} : { barDirection }),
+        ...(barGrouping === undefined ? {} : { barGrouping }),
         ...(titleSupported ? { chartTitle } : {}),
         ...(version >= hwp5ChartRightValueAxisBoundsVersion
           ? { rightValueAxisBounds: lease.rightValueAxisBounds }
@@ -428,16 +469,22 @@ export function createHwp5ChartLiteralEditApi({
         capture.rightValueAxisBounds,
         capture.chartKind,
         capture.barDirection,
+        capture.barGrouping,
       );
       const titleChange = changes[0]?.chart_title;
       const kindChange = changes[0]?.chart_kind;
       const directionChange = changes[0]?.bar_direction;
-      const structuralChange = kindChange ?? directionChange;
+      const groupingChange = changes[0]?.bar_grouping;
+      const structuralChange = kindChange ?? directionChange ?? groupingChange;
       const targetProfile = kindChange
         ? chartKindProfiles[kindChange.value]
         : directionChange
           ? barDirectionProfiles.get(own.witness.profile)[directionChange.value]
-          : own.witness.profile;
+          : groupingChange
+            ? barGroupingProfiles[groupingChange.value][
+                hwp5BarDirectionForProfile(own.witness.profile)
+              ]
+            : own.witness.profile;
       if (!titleChange && isHwp5CircularLiteralProfile(own.witness.profile))
         checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
       if (!changes.length) return { application: 'unapplied', nativeCode: 2, changed: false };

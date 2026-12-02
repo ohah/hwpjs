@@ -25,7 +25,22 @@ pub const ChartKind = enum {
 pub const ChartKindEdit = struct { expected: ChartKind, value: ChartKind };
 pub const BarDirection = @import("../../hwpx/chart_plot_settings.zig").Direction;
 pub const BarDirectionEdit = struct { expected: BarDirection, value: BarDirection };
+pub const BarGrouping = enum {
+    clustered,
+    stacked,
+    percentStacked,
+
+    pub fn profile(self: BarGrouping, direction: BarDirection) @import("literal_edit_profile.zig").Profile {
+        return switch (self) {
+            .clustered => if (direction == .col) .spec24_clustered_column_literals_v1 else .spec24_clustered_horizontal_bar_literals_v1,
+            .stacked => if (direction == .col) .spec24_stacked_column_literals_v1 else .spec24_stacked_bar_literals_v1,
+            .percentStacked => if (direction == .col) .spec24_percent_stacked_column_literals_v1 else .spec24_percent_stacked_bar_literals_v1,
+        };
+    }
+};
+pub const BarGroupingEdit = struct { expected: BarGrouping, value: BarGrouping };
 pub const Edit = union(enum) {
+    bar_grouping: BarGroupingEdit,
     bar_direction: BarDirectionEdit,
     chart_kind: ChartKindEdit,
     right_value_axis_bounds: RightValueAxisBoundsEdit,
@@ -53,6 +68,10 @@ pub fn validate(plan: Plan) !void {
     }
     for (plan.edits) |edit| {
         const expected, const value, const numeric = switch (edit) {
+            .bar_grouping => {
+                if (plan.edits.len != 1) return error.InvalidChartBarGroupingBatch;
+                continue;
+            },
             .bar_direction => {
                 if (plan.edits.len != 1) return error.InvalidChartBarDirectionBatch;
                 continue;

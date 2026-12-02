@@ -402,6 +402,7 @@ export type {
   Hwp5ChartLiteralEdit,
   Hwp5ChartEditableKind,
   Hwp5ChartBarDirection,
+  Hwp5ChartBarGrouping,
   Hwp5ChartRightValueAxisBounds,
   Hwp5ChartDataCapture,
   Hwp5ChartDataEditor,

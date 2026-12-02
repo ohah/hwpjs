@@ -1216,7 +1216,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 27, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 28, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });
@@ -1461,4 +1461,99 @@ test('v26 bar direction keeps source witness and exact paired dimension and grou
   const capture = line.api.captureHwp5ChartData(0, 9);
   assert.equal(capture.chartKind, 'lineChart');
   assert.equal(Object.hasOwn(capture, 'barDirection'), false);
+});
+
+test('v27 bar grouping preserves orientation and source witness across all 2D pairs', async () => {
+  const profiles = {
+    clustered: { col: BAR, bar: HORIZONTAL },
+    stacked: { col: 'spec24_stacked_column_literals_v1', bar: 'spec24_stacked_bar_literals_v1' },
+    percentStacked: {
+      col: 'spec24_percent_stacked_column_literals_v1',
+      bar: 'spec24_percent_stacked_bar_literals_v1',
+    },
+  };
+  for (const direction of ['col', 'bar'])
+    for (const expected of Object.keys(profiles)) {
+      for (const value of Object.keys(profiles)) {
+        const profile = profiles[expected][direction];
+        const previewProfile = profiles[value][direction];
+        const change = { bar_grouping: { expected, value } };
+        const changed = expected !== value;
+        const options = {
+          profile,
+          previewProfile,
+          version: 27,
+          chartTitle: null,
+          rightValueAxisBounds: null,
+          kind: 'barChart',
+          seriesCount: 2,
+          changed,
+          code: changed ? 1 : 2,
+        };
+        const settings = (data, dir, group) => {
+          data.plot_settings[0].direction = { node: 4, value: dir };
+          data.plot_settings[0].grouping = { node: 5, value: group };
+          assert.ok(data.points.some(({ value }) => value === '-5'));
+        };
+        const f = fixture({ ...options, mutateData: (data) => settings(data, direction, value) });
+        const capture = f.api.captureHwp5ChartData(0, 9);
+        assert.equal(capture.barGrouping, expected);
+        assert.equal(capture.barDirection, direction);
+        assert.throws(() => captureHwp5LiteralEdits([change]), /InvalidChartLiteralEdits/);
+        await assert.rejects(
+          f.api.editHwp5ChartData(capture, [change, ...edits]),
+          /InvalidChartLiteralEdits/,
+        );
+        await assert.rejects(
+          f.api.editHwp5ChartData(capture, [{ bar_grouping: { expected: 'standard', value } }]),
+          /ChartBarGroupingExpectedMismatch/,
+        );
+        await withCanvas(f, async () => {
+          assert.equal(
+            (await f.api.editHwp5ChartData(capture, [change])).nativeCode,
+            changed ? 1 : 2,
+          );
+        });
+        assert.equal(f.stats().finalBody.witness.profile, profile);
+        assert.equal(f.stats().painted, Number(changed));
+        if (!changed) continue;
+        for (const [wrongDir, wrongGroup] of [
+          [direction === 'col' ? 'bar' : 'col', value],
+          [direction, expected],
+        ]) {
+          const invalid = fixture({
+            ...options,
+            mutateData: (data) => settings(data, wrongDir, wrongGroup),
+          });
+          await withCanvas(invalid, () =>
+            assert.rejects(
+              invalid.api.editHwp5ChartData(invalid.api.captureHwp5ChartData(0, 9), [change]),
+              /UnsupportedChart/,
+            ),
+          );
+          assert.equal(invalid.stats().commits, 0);
+          assert.equal(invalid.canvases.length, 0);
+        }
+      }
+    }
+  const common = { chartTitle: null, rightValueAxisBounds: null };
+  const old = fixture({ ...common, profile: BAR, version: 26 });
+  const capture = old.api.captureHwp5ChartData(0, 9);
+  assert.equal(capture.barDirection, 'col');
+  assert.equal(Object.hasOwn(capture, 'barGrouping'), false);
+  await assert.rejects(
+    old.api.editHwp5ChartData(capture, [
+      { bar_grouping: { expected: 'clustered', value: 'stacked' } },
+    ]),
+    /UnsupportedChartBarGroupingEdit/,
+  );
+  const line = fixture({ ...common, profile: LINE, version: 27 }).api.captureHwp5ChartData(0, 9);
+  assert.equal(line.chartKind, 'lineChart');
+  const threeD = fixture({
+    ...common,
+    profile: 'spec24_clustered_column_3d_literals_v1',
+    version: 27,
+  }).api.captureHwp5ChartData(0, 9);
+  assert.equal(threeD.barDirection, 'col');
+  assert.equal(Object.hasOwn(threeD, 'barGrouping'), false);
 });

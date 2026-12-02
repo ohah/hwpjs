@@ -133,7 +133,7 @@ test "H5 chart literal edit horizontal lease carries actual profile while wire s
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(horizontal, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 26), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 27), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -349,4 +349,108 @@ test "H5 bar direction conversion for all canonical orientation pairs preserves 
             try std.testing.expectEqualSlices(u8, after, redone);
         }
     }
+}
+
+test "H5 bar grouping conversion proves all canonical target pairs and signed overflow" {
+    const xml_edit = @import("literal_edit_xml.zig");
+    const writer = @import("create_profile.zig");
+    const title = "  그룹 😀 & _x0041_  ";
+    const mixed: @import("../../hwpx/chart_create_data.zig").Data = .{
+        .categories = &.{ "A", "B", "C" },
+        .series = &.{
+            .{ .name = "First", .values = &.{ "3", "-2", "0" } },
+            .{ .name = "Second", .values = &.{ "4.0", "5e0", "0" } },
+        },
+    };
+    for ([_]types.BarDirection{ .col, .bar }) |direction| {
+        for (std.enums.values(types.BarGrouping)) |source| {
+            const before = try writer.createWithTitle(a, mixed, profile.createProfile(source.profile(direction)), title);
+            defer a.free(before);
+            for (std.enums.values(types.BarGrouping)) |target| {
+                const after = try writer.createWithTitle(a, mixed, profile.createProfile(target.profile(direction)), title);
+                defer a.free(after);
+                const edit: types.Edit = .{ .bar_grouping = .{ .expected = source, .value = target } };
+                var prepared = try xml_edit.prepare(a, before, digest(before), &.{edit}, 1048576);
+                defer prepared.deinit(a);
+                try std.testing.expectEqualStrings(after, prepared.xml);
+                try std.testing.expectEqual(source.profile(direction), prepared.source_profile);
+                try std.testing.expectEqual(target.profile(direction), prepared.profile);
+                try std.testing.expectEqual(source != target, prepared.changed);
+                try std.testing.expectEqualStrings(title, (try xml_edit.authoredTitle(&prepared.values)).?);
+            }
+        }
+    }
+
+    const large: @import("../../hwpx/chart_create_data.zig").Data = .{
+        .categories = &.{ "Positive", "Negative" },
+        .series = &.{
+            .{ .name = "First", .values = &.{ "1e308", "-1e308" } },
+            .{ .name = "Second", .values = &.{ "1e308", "-1e308" } },
+        },
+    };
+    const clustered = try writer.create(a, large, profile.createProfile(horizontal));
+    defer a.free(clustered);
+    const overflow: types.Edit = .{ .bar_grouping = .{ .expected = .clustered, .value = .stacked } };
+    try std.testing.expectError(error.ChartStackOverflow, xml_edit.prepare(a, clustered, digest(clustered), &.{overflow}, 1048576));
+    const percent: types.Edit = .{ .bar_grouping = .{ .expected = .clustered, .value = .percentStacked } };
+    var normalized = try xml_edit.prepare(a, clustered, digest(clustered), &.{percent}, 1048576);
+    defer normalized.deinit(a);
+    try std.testing.expectEqualStrings("1e308", normalized.data.data.series[1].values[0]);
+    try std.testing.expectEqualStrings("-1e308", normalized.data.data.series[1].values[1]);
+
+    const bar_3d = try writer.create(a, mixed, .spec24_registered_png_presentation_bar_3d_v1);
+    defer a.free(bar_3d);
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, xml_edit.prepare(a, bar_3d, digest(bar_3d), &.{percent}, 1048576));
+}
+
+test "H5 bar grouping conversion saves exact target and fences History" {
+    const s = try fixture();
+    defer s.close();
+    const history = try History.create(a, s, .{});
+    defer history.deinit();
+    const before = try saved(s);
+    defer a.free(before);
+    var current = try lease(s);
+    defer current.deinit(a);
+    const edit: types.Edit = .{ .bar_grouping = .{ .expected = .clustered, .value = .percentStacked } };
+    const noop: types.Edit = .{ .bar_grouping = .{ .expected = .clustered, .value = .clustered } };
+    const wrong: types.Edit = .{ .bar_grouping = .{ .expected = .stacked, .value = .clustered } };
+    try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{wrong})));
+    try std.testing.expectError(error.InvalidChartBarGroupingBatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{ edit, noop })));
+    try std.testing.expect(!try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan(&current, &.{noop}) } }}));
+    const conversion = plan(&current, &.{edit});
+    const out = try s.hwp5ChartLiteralEditPreview(a, conversion);
+    defer a.free(out);
+    const reply = try std.json.parseFromSlice(struct { profile: profile.Profile, xml_sha256: [32]u8, changed: bool }, a, out, .{ .ignore_unknown_fields = true });
+    defer reply.deinit();
+    const target = profile.Profile.spec24_percent_stacked_bar_literals_v1;
+    try std.testing.expect(reply.value.changed);
+    try std.testing.expectEqual(target, reply.value.profile);
+    const expected = try @import("create_profile.zig").create(a, data, profile.createProfile(target));
+    defer a.free(expected);
+    try std.testing.expectEqual(digest(expected), reply.value.xml_sha256);
+    var raster: @import("create_rendered_resources.zig").Payload = .{ .source_xml_sha256 = current.source_xml_sha256, .pixel_width = 64, .pixel_height = 64, .bytes = png };
+    try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = conversion, .rendered = raster } }}));
+    raster.source_xml_sha256 = reply.value.xml_sha256;
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = conversion, .rendered = raster } }}));
+    try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, conversion));
+    const after = try saved(s);
+    defer a.free(after);
+    const reopened = try Session.open(a, after);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    var fresh = try lease(reopened);
+    defer fresh.deinit(a);
+    try std.testing.expectEqualStrings(expected, fresh.context.input.xml());
+    const retained = try reopened.binaryResource(a, current.target.owner.ordinal, 1048576);
+    defer a.free(retained);
+    try std.testing.expectEqual(current.target.resource_sha256, digest(retained));
+    try std.testing.expect(try history.undo(s));
+    const undone = try saved(s);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, before, undone);
+    try std.testing.expect(try history.redo(s));
+    const redone = try saved(s);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, after, redone);
 }
