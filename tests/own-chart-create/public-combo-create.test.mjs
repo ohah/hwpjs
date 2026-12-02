@@ -9,6 +9,7 @@ import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitiv
 import { createMemory } from '../../js/wasm-memory.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
 import { HWP5_COMBO_CHART_CREATE_PROFILE } from '../../js/hwp5-chart-create.mjs';
+import { HWP5_CHART_LITERAL_COMBO_PROFILE } from '../../js/hwp5-chart-literal-profiles.mjs';
 import { createCanvasKitHwp5ChartCanvasProvider } from '../../packages/cli/src/hwp5-chart-canvaskit.ts';
 
 assert(process.env.HWPJS_TEST_WASM && process.env.HWPJS_TEST_BASELINE_WASM);
@@ -135,7 +136,7 @@ test('raw combo ABI rejects numeric JSON tokens on preview and insertion without
 });
 
 for (const dual of [false, true]) {
-  test(`public HWP5 WASM creates ${dual ? 'dual' : 'shared'} combo with a CanvasKit PNG`, async () => {
+  test(`public HWP5 WASM creates and edits ${dual ? 'dual' : 'shared'} combo with a CanvasKit PNG`, async () => {
     const input = await createNewDocumentBytes(module, 'hwp5');
     const editor = await createExperimentalHwp5Editor(module, input);
     try {
@@ -163,7 +164,9 @@ for (const dual of [false, true]) {
       });
       assert.equal(result.changed, true, result.error);
       const saved = editor.save({ allowStaleLayout: true }).bytes;
-      const fresh = await createExperimentalHwp5Editor(module, saved);
+      const fresh = await createExperimentalHwp5Editor(module, saved, {
+        chartLiteralCanvasProvider: provider,
+      });
       try {
         const [chart] = fresh.hwp5ChartCandidates().candidates;
         const display = fresh.hwp5ChartDisplay(chart.section, chart.owner.control_node);
@@ -181,6 +184,50 @@ for (const dual of [false, true]) {
         assert.equal(reopened.lines.length, 1);
         assert.equal(Boolean(reopened.right_value_axis), dual);
         assert.deepEqual(fresh.save().bytes, saved);
+        fresh.enableHistoryV2();
+        const capture = fresh.captureHwp5ChartData(chart.section, chart.owner.control_node);
+        assert.equal(capture.profile, HWP5_CHART_LITERAL_COMBO_PROFILE);
+        const target = capture.literals.series[1].values[0];
+        const editedValue = dual ? '1200' : '-12.5';
+        const changes = [
+          { category: { category: 0, expected: 'A', value: '새 범주' } },
+          { value: { series: 1, category: 0, expected: target, value: editedValue } },
+        ];
+        const edit = await fresh.editHwp5ChartData(capture, changes);
+        assert.equal(edit.application, 'applied');
+        assert.equal(fresh.isHwp5ChartDataCurrent(capture), false);
+        const edited = fresh.save({ allowStaleLayout: true }).bytes;
+        await fresh.undo();
+        assert.deepEqual(fresh.save().bytes, saved);
+        await fresh.redo();
+        assert.deepEqual(fresh.save({ allowStaleLayout: true }).bytes, edited);
+        const editedFresh = await createExperimentalHwp5Editor(module, edited);
+        try {
+          editedFresh.enableHistoryV2();
+          const [editedChart] = editedFresh.hwp5ChartCandidates().candidates;
+          const editedCapture = editedFresh.captureHwp5ChartData(
+            editedChart.section,
+            editedChart.owner.control_node,
+          );
+          assert.deepEqual(editedCapture.literals.categories, ['새 범주', 'B', 'C']);
+          assert.deepEqual(editedCapture.literals.series[0], capture.literals.series[0]);
+          assert.deepEqual(editedCapture.literals.series[1].values, [
+            editedValue,
+            ...capture.literals.series[1].values.slice(1),
+          ]);
+          const editedDisplay = editedFresh.hwp5ChartDisplay(
+            editedChart.section,
+            editedChart.owner.control_node,
+          );
+          assert.equal(
+            editedDisplay.data[dual ? 'combo_distinct_value_axes' : 'combo_between_category_axes'],
+            true,
+          );
+          assert.equal(chartPreviewPrimitives(editedDisplay.data).state, 'ready');
+          assert.deepEqual(editedFresh.save().bytes, edited);
+        } finally {
+          editedFresh.close();
+        }
       } finally {
         fresh.close();
       }
