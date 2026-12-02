@@ -53,6 +53,10 @@ const require = (condition) => {
 export function decodeChartDisplay(bytes) {
   const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   require(object(value) && value.kind === 'chart_display');
+  require(
+    !Object.hasOwn(value, 'combo_between_category_axes') ||
+      value.combo_between_category_axes === true,
+  );
   for (const name of [
     'plots',
     'plot_settings',
@@ -256,6 +260,13 @@ export function decodeChartDisplay(bytes) {
       definitions.set(key, rows);
     }
   }
+  if (value.combo_between_category_axes === true)
+    require(
+      value.plots.length === 2 &&
+        value.plots[0].kind === 'barChart' &&
+        value.plots[1].kind === 'lineChart' &&
+        value.axes.length === 2,
+    );
   require(value.axis_links.length === references.size);
   const seenLinks = new Set();
   for (const link of value.axis_links) {

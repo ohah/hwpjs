@@ -15,6 +15,7 @@ import { chartOfPiePrimitives } from './chart-of-pie-primitives.mjs';
 import { chartStockPrimitives } from './chart-stock-primitives.mjs';
 import { chartPreviewTitle } from './chart-preview-title.mjs';
 import { emptyCircularPreview } from './chart-empty-circular.mjs';
+import { chartColumnLinePrimitives } from './chart-column-line-primitives.mjs';
 
 const projectors = new Map([
   ['areaChart', chartAreaPrimitives],
@@ -41,15 +42,18 @@ export const chartPreviewKinds = Object.freeze([...projectors.keys()]);
 export function chartPreviewPrimitives(display) {
   if (!display || !Array.isArray(display.plots))
     return { state: 'unavailable', reason: 'MissingChartPlots' };
-  if (display.plots.length !== 1)
-    return { state: 'unavailable', reason: 'UnsupportedComboChartPaint' };
-  const plot = display.plots[0],
-    project = projectors.get(plot.kind);
-  const projected = project
-    ? project(display, plot.node)
-    : { state: 'unavailable', reason: 'UnsupportedChartPreviewKind' };
-  const result =
-    projected.state === 'ready' ? projected : emptyCircularPreview(display, plot.node, projected);
+  const plot = display.plots[0];
+  let result;
+  if (display.plots.length === 1) {
+    const project = projectors.get(plot.kind);
+    const projected = project
+      ? project(display, plot.node)
+      : { state: 'unavailable', reason: 'UnsupportedChartPreviewKind' };
+    result =
+      projected.state === 'ready' ? projected : emptyCircularPreview(display, plot.node, projected);
+  } else {
+    result = chartColumnLinePrimitives(display);
+  }
   if (result.state !== 'ready')
     return result.reason === 'MissingNativeChartFamilySettings'
       ? {

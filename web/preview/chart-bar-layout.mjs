@@ -5,7 +5,7 @@ import { chartBarSpacing } from './chart-bar-spacing.mjs';
 const unavailable = (reason) => ({ state: 'unavailable', reason });
 
 /** Normalized plot coordinates. Source style/spacing and host layout remain separate. */
-export function chartBarLayout(display, plotNode) {
+export function chartBarLayout(display, plotNode, sharedProjection) {
   const index = display.plots.findIndex((plot) => plot.node === plotNode);
   if (index < 0) return unavailable('MissingChartPlot');
   const plot = display.plots[index],
@@ -16,12 +16,13 @@ export function chartBarLayout(display, plotNode) {
     return unavailable('UnsupportedBarGrouping');
   const direction = settings.direction?.value;
   if (!['bar', 'col'].includes(direction)) return unavailable('MissingBarDirection');
-  const data = chartCartesianData(display, plotNode);
+  const data = sharedProjection?.data ?? chartCartesianData(display, plotNode);
   if (data.state !== 'ready') return data;
   const { series, indices, categories, categoryReversed, axesHidden } = data;
   const segments = chartBarSegments(series, grouping);
   if (segments.state !== 'ready') return segments;
-  const scale = createChartValueScale(segments.domain, data.valueAxis.scaling);
+  const scale =
+    sharedProjection?.scale ?? createChartValueScale(segments.domain, data.valueAxis.scaling);
   if (scale.state !== 'ready') return scale;
   if (scale.logarithm !== null) return unavailable('UnsupportedLogBarBaseline');
   const project = (value) => scale.project(Math.max(scale.minimum, Math.min(scale.maximum, value)));
@@ -39,7 +40,8 @@ export function chartBarLayout(display, plotNode) {
       slots.get(segment.index) / indices.length +
       spacing.inset +
       segment.seriesOrdinal * spacing.advance;
-    if (categoryReversed) category = 1 - category - band;
+    if (sharedProjection) category = sharedProjection.categoryCenters.get(segment.index) - band / 2;
+    else if (categoryReversed) category = 1 - category - band;
     const low = Math.min(baseline, end),
       span = Math.abs(end - baseline);
     bars.push({

@@ -6,14 +6,14 @@ import { chartBlankPolicy, chartLineBlankSeries } from './chart-blank-policy.mjs
 const unavailable = (reason) => ({ state: 'unavailable', reason });
 
 /** Source blank policy with derived, non-editable zeroes; other style fidelity remains partial. */
-export function chartLinePrimitives(display, plotNode) {
+export function chartLinePrimitives(display, plotNode, sharedProjection) {
   const index = display.plots.findIndex((plot) => plot.node === plotNode);
   if (index < 0) return unavailable('MissingChartPlot');
   if (display.plots[index].kind !== 'lineChart') return unavailable('UnsupportedLinePlotKind');
   const grouping = display.plot_settings[index].grouping?.value;
   if (!['standard', 'stacked', 'percentStacked'].includes(grouping))
     return unavailable('UnsupportedLineGrouping');
-  const data = chartCartesianData(display, plotNode);
+  const data = sharedProjection?.data ?? chartCartesianData(display, plotNode);
   if (data.state !== 'ready') return data;
   const blanks = chartBlankPolicy(display);
   if (blanks.state !== 'selected') return blanks;
@@ -23,7 +23,8 @@ export function chartLinePrimitives(display, plotNode) {
   if (filled.state !== 'ready') return filled;
   const values = chartLineValues(filled.series, grouping);
   if (values.state !== 'ready') return values;
-  const scale = createChartValueScale(values.domain, data.valueAxis.scaling);
+  const scale =
+    sharedProjection?.scale ?? createChartValueScale(values.domain, data.valueAxis.scaling);
   if (scale.state !== 'ready') return scale;
   const slots = new Map(data.indices.map((index, ordinal) => [index, ordinal]));
   const lines = [],
@@ -42,7 +43,9 @@ export function chartLinePrimitives(display, plotNode) {
       const fraction = (slot + 0.5) / data.indices.length;
       const point = {
         ...row,
-        x: data.categoryReversed ? 1 - fraction : fraction,
+        x:
+          sharedProjection?.categoryCenters.get(row.index) ??
+          (data.categoryReversed ? 1 - fraction : fraction),
         y: 1 - projected,
       };
       if (!paths.length || (blanks.value !== 'span' && previous !== slot - 1)) paths.push([]);

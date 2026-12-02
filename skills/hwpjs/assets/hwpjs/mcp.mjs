@@ -27253,15 +27253,15 @@ function createHwp5ChartDetailReader(sdk) {
 				capabilities = Reflect.get(sdk, "supportsHwp5ChartDisplayAbi");
 				candidates = Reflect.get(sdk, "hwp5ChartCandidates");
 				display = Reflect.get(sdk, "hwp5ChartDisplay");
-				if (typeof capabilities !== "function" || typeof candidates !== "function" || typeof display !== "function" || Reflect.apply(capabilities, sdk, []) !== true) return initialized = unavailable$16("Hwp5ChartDisplayAbiUnavailable");
+				if (typeof capabilities !== "function" || typeof candidates !== "function" || typeof display !== "function" || Reflect.apply(capabilities, sdk, []) !== true) return initialized = unavailable$17("Hwp5ChartDisplayAbiUnavailable");
 			} catch (error) {
-				return initialized = unavailable$16(`Hwp5ChartDisplayAbi: ${message$1(error)}`);
+				return initialized = unavailable$17(`Hwp5ChartDisplayAbi: ${message$1(error)}`);
 			}
 			let raw;
 			try {
 				raw = Reflect.apply(candidates, sdk, []);
 			} catch (error) {
-				return initialized = unavailable$16(`hwp5ChartCandidates: ${message$1(error)}`);
+				return initialized = unavailable$17(`hwp5ChartCandidates: ${message$1(error)}`);
 			}
 			const packet = decoded(decodeHwp5ChartCandidates, raw);
 			const byComponent = /* @__PURE__ */ new Map();
@@ -27284,18 +27284,18 @@ function createHwp5ChartDetailReader(sdk) {
 	};
 	return (target, block) => {
 		if (target.format !== "hwp5" || target.kind !== "drawing" || block.type !== "unknown" || block.kind !== "drawing" || block.nativeKind !== 611282021 || block.source?.section !== target.section || block.source?.node !== target.node) return invalid$17();
-		if (block.detailUnavailable || block.diagnostic?.code !== "ObjectDetailsDeferred") return unavailable$16("Hwp5ChartInventoryOwnerUnverified");
+		if (block.detailUnavailable || block.diagnostic?.code !== "ObjectDetailsDeferred") return unavailable$17("Hwp5ChartInventoryOwnerUnverified");
 		const state = initialize();
 		if (state.state !== "ready") return state;
 		const row = state.byComponent.get(key(target.section, target.node));
-		if (row === void 0) return unavailable$16("Hwp5ChartCandidateNotFound");
+		if (row === void 0) return unavailable$17("Hwp5ChartCandidateNotFound");
 		if (row === null) return invalid$17();
-		if (row.resource.state !== "modern_chart") return unavailable$16(row.resource.error_name);
+		if (row.resource.state !== "modern_chart") return unavailable$17(row.resource.error_name);
 		let raw;
 		try {
 			raw = state.display(target.section, row.owner.control_node);
 		} catch (error) {
-			return unavailable$16(`hwp5ChartDisplay: ${message$1(error)}`);
+			return unavailable$17(`hwp5ChartDisplay: ${message$1(error)}`);
 		}
 		const detail = decoded(decodeHwp5ChartDisplay, raw);
 		validateDisplayWitness(detail, state.packet, row, target);
@@ -27309,10 +27309,10 @@ function createHwp5ChartDetailReader(sdk) {
 function readHwp5ChartObjectDetail(sdk, target, block) {
 	return createHwp5ChartDetailReader(sdk)(target, block);
 }
-var unavailable$16, record$22, invalid$17, key;
+var unavailable$17, record$22, invalid$17, key;
 var init_hwp5_chart_object_detail = __esmMin((() => {
 	init_hwp5_chart_display_api();
-	unavailable$16 = (reason) => ({
+	unavailable$17 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -31395,15 +31395,15 @@ var init_chart_series_data = __esmMin((() => {
 /** Common native-owner projection; no chart-kind axis or geometry defaults. */
 function chartSeriesInput(display, plotNode) {
 	const index = display.plots.findIndex((plot) => plot.node === plotNode);
-	if (index < 0) return unavailable$15("MissingChartPlot");
+	if (index < 0) return unavailable$16("MissingChartPlot");
 	const projection = projectChartSeries(display), knownPlots = new Set(display.plots.map((plot) => plot.node));
 	if (projection.diagnostics.some((diagnostic) => {
 		const owner = display.bindings[diagnostic.ordinal]?.plot_node;
 		return owner === plotNode || !knownPlots.has(owner);
-	})) return unavailable$15("UnclassifiedChartPoints");
+	})) return unavailable$16("UnclassifiedChartPoints");
 	const series = projection.plots[index].series;
-	if (!series.length) return unavailable$15("EmptyChartSeries");
-	if (series.some((row) => row.diagnostics.length)) return unavailable$15("UnsupportedSeriesData");
+	if (!series.length) return unavailable$16("EmptyChartSeries");
+	if (series.some((row) => row.diagnostics.length)) return unavailable$16("UnsupportedSeriesData");
 	return {
 		state: "ready",
 		index,
@@ -31415,21 +31415,21 @@ function chartSeriesInput(display, plotNode) {
 	};
 }
 function chartPlotInput(display, plotNode) {
-	if (display.plots.findIndex((plot) => plot.node === plotNode) < 0) return unavailable$15("MissingChartPlot");
+	if (display.plots.findIndex((plot) => plot.node === plotNode) < 0) return unavailable$16("MissingChartPlot");
 	const references = display.axis_links.filter((link) => link.plot_node === plotNode);
-	if (!references.length || references.some((link) => link.target.status !== "resolved")) return unavailable$15("UnresolvedChartAxis");
+	if (!references.length || references.some((link) => link.target.status !== "resolved")) return unavailable$16("UnresolvedChartAxis");
 	const axes = references.map((link) => display.axes.find((axis) => axis.node === link.target.node));
-	if (axes.some((axis) => !axis)) return unavailable$15("UnresolvedChartAxis");
+	if (axes.some((axis) => !axis)) return unavailable$16("UnresolvedChartAxis");
 	const input = chartSeriesInput(display, plotNode);
 	return input.state === "ready" ? {
 		...input,
 		axes
 	} : input;
 }
-var unavailable$15, chartAxisHidden;
+var unavailable$16, chartAxisHidden;
 var init_chart_plot_input = __esmMin((() => {
 	init_chart_series_data();
-	unavailable$15 = (reason) => ({
+	unavailable$16 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -31439,28 +31439,28 @@ var init_chart_plot_input = __esmMin((() => {
 /** Axis-free source data only; no inferred angles, explosion, rings or split policy. */
 function chartCircularData(display, plotNode) {
 	const plot = display.plots.find((plot) => plot.node === plotNode);
-	if (!plot) return unavailable$14("MissingChartPlot");
-	if (!kinds$3.has(plot.kind)) return unavailable$14("UnsupportedCircularPlotKind");
-	if (display.axis_links.some((link) => link.plot_node === plotNode)) return unavailable$14("UnexpectedCircularAxes");
+	if (!plot) return unavailable$15("MissingChartPlot");
+	if (!kinds$3.has(plot.kind)) return unavailable$15("UnsupportedCircularPlotKind");
+	if (display.axis_links.some((link) => link.plot_node === plotNode)) return unavailable$15("UnexpectedCircularAxes");
 	const input = chartSeriesInput(display, plotNode);
 	if (input.state !== "ready") return input;
 	const plotSettings = display.plot_settings?.[input.index];
 	const settings = new Map((display.series_settings ?? []).map((row) => [row.series_node, row]));
-	if (!plotSettings || plotSettings.first_slice_angle === void 0 || !Array.isArray(display.point_settings)) return unavailable$14("MissingCircularSettings");
+	if (!plotSettings || plotSettings.first_slice_angle === void 0 || !Array.isArray(display.point_settings)) return unavailable$15("MissingCircularSettings");
 	const copyField = (value) => value === null ? null : { ...value };
 	const rows = [];
 	for (const series of input.series) {
 		const setting = settings.get(series.node);
-		if (!setting || setting.explosion === void 0) return unavailable$14("MissingCircularSettings");
+		if (!setting || setting.explosion === void 0) return unavailable$15("MissingCircularSettings");
 		if ([
 			"x",
 			"y",
 			"bubble_size"
-		].some((role) => series.roles[role].length)) return unavailable$14("UnsupportedCircularRoles");
-		if (!series.points.length) return unavailable$14("EmptyCircularData");
+		].some((role) => series.roles[role].length)) return unavailable$15("UnsupportedCircularRoles");
+		if (!series.points.length) return unavailable$15("EmptyCircularData");
 		const points = [];
 		for (const point of series.points) {
-			if (point.value && point.value.number?.kind !== "finite") return unavailable$14("NonNumericChartValue");
+			if (point.value && point.value.number?.kind !== "finite") return unavailable$15("NonNumericChartValue");
 			points.push({
 				index: point.index,
 				category: point.category?.value ?? null,
@@ -31491,7 +31491,7 @@ function chartCircularData(display, plotNode) {
 		mode: "source-data-only"
 	};
 }
-var kinds$3, unavailable$14;
+var kinds$3, unavailable$15;
 var init_chart_circular_data = __esmMin((() => {
 	init_chart_plot_input();
 	kinds$3 = /* @__PURE__ */ new Set([
@@ -31500,7 +31500,7 @@ var init_chart_circular_data = __esmMin((() => {
 		"ofPieChart",
 		"doughnutChart"
 	]);
-	unavailable$14 = (reason) => ({
+	unavailable$15 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -31538,7 +31538,7 @@ function chartAutomaticOfPieTailStart(length) {
 function chartOfPieData(display, plotNode) {
 	const data = chartCircularData(display, plotNode);
 	if (data.state !== "ready") return data;
-	if (data.kind !== "ofPieChart") return unavailable$13("UnsupportedOfPiePlotKind");
+	if (data.kind !== "ofPieChart") return unavailable$14("UnsupportedOfPiePlotKind");
 	const selection = chartFirstCircularSeries(data);
 	if (selection.state !== "selected") return selection;
 	const row = selection.row, settings = display.plot_settings[display.plots.findIndex((plot) => plot.node === plotNode)];
@@ -31548,37 +31548,37 @@ function chartOfPieData(display, plotNode) {
 		"split_type",
 		"split_position",
 		"custom_split_node"
-	]) if (settings[key] === void 0) return unavailable$13("MissingOfPieSettings");
-	if (settings.of_pie_type?.value === null || settings.second_pie_size?.value === null || settings.split_type?.value === null) return unavailable$13("MissingOfPieSettingValue");
+	]) if (settings[key] === void 0) return unavailable$14("MissingOfPieSettings");
+	if (settings.of_pie_type?.value === null || settings.second_pie_size?.value === null || settings.split_type?.value === null) return unavailable$14("MissingOfPieSettingValue");
 	const kind = settings.of_pie_type?.value ?? "pie", size = settings.second_pie_size?.value ?? 75;
-	if (!["pie", "bar"].includes(kind) || !Number.isInteger(size) || size < 5 || size > 200) return unavailable$13("InvalidOfPieSettings");
-	if (row.points.length < 2) return unavailable$13("InsufficientOfPiePoints");
-	if (row.points.some((point) => !Number.isFinite(point.value))) return unavailable$13("MissingOfPieValue");
-	if (row.points.some((point) => point.value < 0)) return unavailable$13("UnsupportedNegativeOfPieValue");
+	if (!["pie", "bar"].includes(kind) || !Number.isInteger(size) || size < 5 || size > 200) return unavailable$14("InvalidOfPieSettings");
+	if (row.points.length < 2) return unavailable$14("InsufficientOfPiePoints");
+	if (row.points.some((point) => !Number.isFinite(point.value))) return unavailable$14("MissingOfPieValue");
+	if (row.points.some((point) => point.value < 0)) return unavailable$14("UnsupportedNegativeOfPieValue");
 	const total = createChartAbsoluteTotal(row.points.map((point) => point.value));
-	if (total.isZero) return unavailable$13("EmptyOfPieMagnitude");
-	if (row.points.some((point) => point.value > 0 && total.share(point.value) === 0)) return unavailable$13("UnrepresentableOfPieShare");
+	if (total.isZero) return unavailable$14("EmptyOfPieMagnitude");
+	if (row.points.some((point) => point.value > 0 && total.share(point.value) === 0)) return unavailable$14("UnrepresentableOfPieShare");
 	const mode = settings.split_type?.value ?? "auto", sourcePosition = settings.split_position;
-	if (mode === "cust" || settings.custom_split_node !== null) return unavailable$13("UnsupportedCustomOfPieSplit");
+	if (mode === "cust" || settings.custom_split_node !== null) return unavailable$14("UnsupportedCustomOfPieSplit");
 	const warnings = [...selection.warnings];
 	let selected;
 	if (mode === "auto") {
-		if (sourcePosition !== null) return unavailable$13("UnsupportedAutoSplitPosition");
+		if (sourcePosition !== null) return unavailable$14("UnsupportedAutoSplitPosition");
 		const splitAt = chartAutomaticOfPieTailStart(row.points.length);
 		selected = (_, i) => i >= splitAt;
 		warnings.push("PreviewAutoSplitLastTwo");
 	} else {
-		if (sourcePosition?.value?.kind !== "finite" || !Number.isFinite(sourcePosition.value.value)) return unavailable$13("MissingOfPieSplitPosition");
+		if (sourcePosition?.value?.kind !== "finite" || !Number.isFinite(sourcePosition.value.value)) return unavailable$14("MissingOfPieSplitPosition");
 		const position = sourcePosition.value.value;
 		if (mode === "pos") {
-			if (!Number.isInteger(position) || position < 0) return unavailable$13("InvalidOfPieSplitCount");
+			if (!Number.isInteger(position) || position < 0) return unavailable$14("InvalidOfPieSplitCount");
 			selected = (_, i) => i >= row.points.length - position;
 			warnings.push("PreviewPositionTailSplit");
 		} else if (mode === "val") selected = (point) => point.value < position;
 		else if (mode === "percent") {
-			if (position < 0 || position > 100) return unavailable$13("InvalidOfPieSplitPercent");
+			if (position < 0 || position > 100) return unavailable$14("InvalidOfPieSplitPercent");
 			selected = (point) => total.share(point.value) * 100 < position;
-		} else return unavailable$13("UnsupportedOfPieSplitType");
+		} else return unavailable$14("UnsupportedOfPieSplitType");
 	}
 	if (settings.of_pie_type === null) warnings.push("PreviewDefaultOfPieType");
 	if (settings.second_pie_size === null) warnings.push("PreviewDefaultSecondPieSize");
@@ -31619,12 +31619,12 @@ function chartOfPieData(display, plotNode) {
 		}
 	};
 }
-var unavailable$13;
+var unavailable$14;
 var init_chart_of_pie_data = __esmMin((() => {
 	init_chart_circular_data();
 	init_chart_circular_series();
 	init_chart_absolute_total();
-	unavailable$13 = (reason) => ({
+	unavailable$14 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -31642,9 +31642,9 @@ function chartOfPieIntervals(primaryFractions, secondaryValues, combinedFraction
 function chartOfPiePrimitives(display, plotNode) {
 	const data = chartOfPieData(display, plotNode);
 	if (data.state !== "ready") return data;
-	if (data.series_explosion?.value === null) return unavailable$12("MissingOfPieExplosionValue");
-	if ((data.series_explosion?.value ?? 0) !== 0) return unavailable$12("UnsupportedOfPieExplosion");
-	if (data.point_settings.some((row) => row.explosion !== null && row.explosion.value !== 0)) return unavailable$12("UnsupportedOfPiePointExplosion");
+	if (data.series_explosion?.value === null) return unavailable$13("MissingOfPieExplosionValue");
+	if ((data.series_explosion?.value ?? 0) !== 0) return unavailable$13("UnsupportedOfPieExplosion");
+	if (data.point_settings.some((row) => row.explosion !== null && row.explosion.value !== 0)) return unavailable$13("UnsupportedOfPiePointExplosion");
 	const count = data.primary.length + data.secondary.length, ratio = data.second_pie_size / 100;
 	const radius = .42 / (1 + ratio), secondaryRadius = radius * ratio;
 	const firstX = .04 + radius, secondX = .96 - secondaryRadius;
@@ -31722,11 +31722,11 @@ function chartOfPiePrimitives(display, plotNode) {
 		}
 	};
 }
-var unavailable$12;
+var unavailable$13;
 var init_chart_of_pie_primitives = __esmMin((() => {
 	init_chart_of_pie_data();
 	init_chart_circular_intervals();
-	unavailable$12 = (reason) => ({
+	unavailable$13 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -31838,11 +31838,11 @@ function chartCartesianData(display, plotNode) {
 	if (input.state !== "ready") return input;
 	const { index, axes, series } = input;
 	const values = axes.filter((axis) => axis?.kind === "valAx"), categories = axes.filter((axis) => axis?.kind === "catAx");
-	if (values.length !== 1 || categories.length !== 1) return unavailable$11("AmbiguousChartAxes");
+	if (values.length !== 1 || categories.length !== 1) return unavailable$12("AmbiguousChartAxes");
 	const indices = [...new Set(series.flatMap((row) => row.points.map((point) => point.index)))].sort((a, b) => a - b);
-	if (!indices.length) return unavailable$11("EmptyChartSeries");
+	if (!indices.length) return unavailable$12("EmptyChartSeries");
 	const orientation = categories[0].scaling?.orientation;
-	if (orientation && !["minMax", "maxMin"].includes(orientation.value)) return unavailable$11("InvalidCategoryOrientation");
+	if (orientation && !["minMax", "maxMin"].includes(orientation.value)) return unavailable$12("InvalidCategoryOrientation");
 	const texts = /* @__PURE__ */ new Map();
 	for (const row of series) for (const point of row.points) if (point.category) {
 		const entries = texts.get(point.index) ?? /* @__PURE__ */ new Set();
@@ -31872,10 +31872,10 @@ function chartCartesianData(display, plotNode) {
 		legend: input.legend
 	};
 }
-var unavailable$11;
+var unavailable$12;
 var init_chart_cartesian_data = __esmMin((() => {
 	init_chart_plot_input();
-	unavailable$11 = (reason) => ({
+	unavailable$12 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -32283,10 +32283,10 @@ function requireFamilyFields(settings, names) {
 		required_fields: missing
 	} : null;
 }
-var unavailable$10, familyWarnings, finitePoint, chartFamilyCellBudget;
+var unavailable$11, familyWarnings, finitePoint, chartFamilyCellBudget;
 var init_chart_family_geometry = __esmMin((() => {
 	init_chart_line_clip();
-	unavailable$10 = (reason) => ({
+	unavailable$11 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -32297,33 +32297,33 @@ var init_chart_family_geometry = __esmMin((() => {
 // ../../web/preview/chart-area-primitives.mjs
 function chartAreaPrimitives(display, plotNode) {
 	const index = display.plots.findIndex((p) => p.node === plotNode);
-	if (index < 0) return unavailable$10("MissingChartPlot");
+	if (index < 0) return unavailable$11("MissingChartPlot");
 	const kind = display.plots[index].kind;
-	if (!["areaChart", "area3DChart"].includes(kind)) return unavailable$10("UnsupportedAreaPlotKind");
+	if (!["areaChart", "area3DChart"].includes(kind)) return unavailable$11("UnsupportedAreaPlotKind");
 	const grouping = display.plot_settings[index].grouping?.value;
 	if (![
 		"standard",
 		"stacked",
 		"percentStacked"
-	].includes(grouping)) return unavailable$10("UnsupportedAreaGrouping");
+	].includes(grouping)) return unavailable$11("UnsupportedAreaGrouping");
 	const data = chartCartesianData(display, plotNode);
 	if (data.state !== "ready") return data;
-	if (!familyBudget(data)) return unavailable$10("ChartFamilyCellBudgetExceeded");
+	if (!familyBudget(data)) return unavailable$11("ChartFamilyCellBudgetExceeded");
 	if (data.series.some((s) => [
 		"x",
 		"y",
 		"bubble_size"
-	].some((r) => s.roles[r].length))) return unavailable$10("UnsupportedAreaRoles");
+	].some((r) => s.roles[r].length))) return unavailable$11("UnsupportedAreaRoles");
 	const blanks = chartBlankPolicy(display);
 	if (blanks.state !== "selected") return blanks;
-	if (grouping !== "standard" && blanks.value !== "gap") return unavailable$10("UnsupportedGroupedAreaBlankPolicy");
+	if (grouping !== "standard" && blanks.value !== "gap") return unavailable$11("UnsupportedGroupedAreaBlankPolicy");
 	const filled = chartLineBlankSeries(data.series, data.indices, blanks.value);
 	if (filled.state !== "ready") return filled;
 	const values = chartLineValues(filled.series, grouping);
 	if (values.state !== "ready") return values;
 	const scale = createChartValueScale([...values.domain, ...values.rows.flatMap((r) => r.points.map((p) => p.start_value))], data.valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
-	if (scale.logarithm !== null) return unavailable$10("UnsupportedLogAreaBaseline");
+	if (scale.logarithm !== null) return unavailable$11("UnsupportedLogAreaBaseline");
 	const slots = new Map(data.indices.map((v, i) => [v, i]));
 	const g = familyGeometry(kind), rows = [];
 	for (const row of values.rows) {
@@ -32341,7 +32341,7 @@ function chartAreaPrimitives(display, plotNode) {
 			p.x,
 			p.y,
 			p.base_y
-		].every(Number.isFinite))) return unavailable$10("InvalidChartCoordinate");
+		].every(Number.isFinite))) return unavailable$11("InvalidChartCoordinate");
 		rows.push({
 			series_node: row.series_node,
 			points
@@ -32380,7 +32380,7 @@ function chartAreaPrimitives(display, plotNode) {
 				base(b),
 				base(a)
 			]);
-			for (const piece of pieces) if (!addFamilyPolygon(g, piece, row.series_node, { indices: [a.index, b.index] })) return unavailable$10("InvalidChartCoordinate");
+			for (const piece of pieces) if (!addFamilyPolygon(g, piece, row.series_node, { indices: [a.index, b.index] })) return unavailable$11("InvalidChartCoordinate");
 		}
 	}
 	return {
@@ -32418,17 +32418,17 @@ var init_chart_area_primitives = __esmMin((() => {
 // ../../web/preview/chart-family-3d.mjs
 function chartFamily3DProjection(display, settings, previewGap = null) {
 	const v = display.view_3d;
-	if (!v || !validChartView3D(v)) return unavailable$10("MissingChart3DView");
-	if (v.unparsed_children) return unavailable$10("UnsupportedChart3DViewChildren");
-	if (v.right_angle_axes?.value !== true) return unavailable$10("UnsupportedPerspectiveChartFamily");
+	if (!v || !validChartView3D(v)) return unavailable$11("MissingChart3DView");
+	if (v.unparsed_children) return unavailable$11("UnsupportedChart3DViewChildren");
+	if (v.right_angle_axes?.value !== true) return unavailable$11("UnsupportedPerspectiveChartFamily");
 	if ([
 		v.rotation_x,
 		v.rotation_y,
 		v.height_percent,
 		v.depth_percent
-	].some((f) => f?.value == null)) return unavailable$10("MissingChart3DViewValue");
+	].some((f) => f?.value == null)) return unavailable$11("MissingChart3DViewValue");
 	const gap = previewGap ?? settings?.spatial?.gap_depth?.value;
-	if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable$10("MissingChart3DGapDepth");
+	if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable$11("MissingChart3DGapDepth");
 	const depth = v.depth_percent.value / 100 / (1 + gap / 100), height = v.height_percent.value / 100;
 	const dx = depth * Math.sin(v.rotation_y.value * Math.PI / 180), dy = -depth * Math.sin(v.rotation_x.value * Math.PI / 180);
 	return {
@@ -32466,14 +32466,14 @@ function projectFamily3D(display, plotNode, layout, line = false) {
 		for (const path of row.paths) for (let i = 1; i < path.length; i++) {
 			const start = path[i - 1];
 			const end = path[i];
-			if (!finitePoint(start) || !finitePoint(end)) return unavailable$10("InvalidChartCoordinate");
+			if (!finitePoint(start) || !finitePoint(end)) return unavailable$11("InvalidChartCoordinate");
 			const clipped = clipChartLineSegment(start, end);
-			if (clipped && !addFamilyStroke(g, camera.project(clipped[0], z), camera.project(clipped[1], z), row.series_node)) return unavailable$10("InvalidChartCoordinate");
+			if (clipped && !addFamilyStroke(g, camera.project(clipped[0], z), camera.project(clipped[1], z), row.series_node)) return unavailable$11("InvalidChartCoordinate");
 		}
 	}
 	else for (const polygon of layout.family_geometry.polygons) {
 		const z = zFor(polygon.series_node);
-		if (!addFamilyPolygon(g, polygon.points.map((p) => camera.project(p, z)), polygon.series_node)) return unavailable$10("InvalidChartCoordinate");
+		if (!addFamilyPolygon(g, polygon.points.map((p) => camera.project(p, z)), polygon.series_node)) return unavailable$11("InvalidChartCoordinate");
 	}
 	g.polygons = planeOrder(g.polygons);
 	g.strokes = planeOrder(g.strokes);
@@ -32574,26 +32574,26 @@ var init_chart_marker_policy = __esmMin((() => {
 }));
 // ../../web/preview/chart-line-primitives.mjs
 /** Source blank policy with derived, non-editable zeroes; other style fidelity remains partial. */
-function chartLinePrimitives(display, plotNode) {
+function chartLinePrimitives(display, plotNode, sharedProjection) {
 	const index = display.plots.findIndex((plot) => plot.node === plotNode);
-	if (index < 0) return unavailable$9("MissingChartPlot");
-	if (display.plots[index].kind !== "lineChart") return unavailable$9("UnsupportedLinePlotKind");
+	if (index < 0) return unavailable$10("MissingChartPlot");
+	if (display.plots[index].kind !== "lineChart") return unavailable$10("UnsupportedLinePlotKind");
 	const grouping = display.plot_settings[index].grouping?.value;
 	if (![
 		"standard",
 		"stacked",
 		"percentStacked"
-	].includes(grouping)) return unavailable$9("UnsupportedLineGrouping");
-	const data = chartCartesianData(display, plotNode);
+	].includes(grouping)) return unavailable$10("UnsupportedLineGrouping");
+	const data = sharedProjection?.data ?? chartCartesianData(display, plotNode);
 	if (data.state !== "ready") return data;
 	const blanks = chartBlankPolicy(display);
 	if (blanks.state !== "selected") return blanks;
-	if (grouping !== "standard" && blanks.value !== "gap") return unavailable$9("UnsupportedGroupedLineBlankPolicy");
+	if (grouping !== "standard" && blanks.value !== "gap") return unavailable$10("UnsupportedGroupedLineBlankPolicy");
 	const filled = chartLineBlankSeries(data.series, data.indices, blanks.value);
 	if (filled.state !== "ready") return filled;
 	const values = chartLineValues(filled.series, grouping);
 	if (values.state !== "ready") return values;
-	const scale = createChartValueScale(values.domain, data.valueAxis.scaling);
+	const scale = sharedProjection?.scale ?? createChartValueScale(values.domain, data.valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
 	const slots = new Map(data.indices.map((index, ordinal) => [index, ordinal]));
 	const lines = [], markerWarnings = [];
@@ -32606,11 +32606,11 @@ function chartLinePrimitives(display, plotNode) {
 		let previous = -2;
 		for (const row of series.points) {
 			const slot = slots.get(row.index), projected = scale.project(row.end_value);
-			if (!Number.isFinite(projected)) return unavailable$9("InvalidChartCoordinate");
+			if (!Number.isFinite(projected)) return unavailable$10("InvalidChartCoordinate");
 			const fraction = (slot + .5) / data.indices.length;
 			const point = {
 				...row,
-				x: data.categoryReversed ? 1 - fraction : fraction,
+				x: sharedProjection?.categoryCenters.get(row.index) ?? (data.categoryReversed ? 1 - fraction : fraction),
 				y: 1 - projected
 			};
 			if (!paths.length || blanks.value !== "span" && previous !== slot - 1) paths.push([]);
@@ -32648,14 +32648,14 @@ function chartLinePrimitives(display, plotNode) {
 		]
 	};
 }
-var unavailable$9;
+var unavailable$10;
 var init_chart_line_primitives = __esmMin((() => {
 	init_chart_cartesian_data();
 	init_chart_value_scale();
 	init_chart_line_values();
 	init_chart_marker_policy();
 	init_chart_blank_policy();
-	unavailable$9 = (reason) => ({
+	unavailable$10 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -32663,8 +32663,8 @@ var init_chart_line_primitives = __esmMin((() => {
 // ../../web/preview/chart-line-3d-primitives.mjs
 function chartLine3DPrimitives(display, node) {
 	const plot = display.plots.find((p) => p.node === node);
-	if (!plot) return unavailable$10("MissingChartPlot");
-	if (plot.kind !== "line3DChart") return unavailable$10("UnsupportedLine3DPlotKind");
+	if (!plot) return unavailable$11("MissingChartPlot");
+	if (plot.kind !== "line3DChart") return unavailable$11("UnsupportedLine3DPlotKind");
 	return projectFamily3D(display, node, chartLinePrimitives({
 		...display,
 		plots: display.plots.map((p) => p.node === node ? {
@@ -32681,21 +32681,21 @@ var init_chart_line_3d_primitives = __esmMin((() => {
 // ../../web/preview/chart-family-settings.mjs
 function chartFamilySettings(display, node, spec, allowOmittedValue = []) {
 	const index = display.plots.findIndex((p) => p.node === node);
-	if (index < 0) return unavailable$10("MissingChartPlot");
+	if (index < 0) return unavailable$11("MissingChartPlot");
 	const settings = display.plot_settings[index];
 	const missing = requireFamilyFields(settings, [...Object.keys(spec), "family_unparsed_children"]);
 	if (missing) return missing;
-	if (settings.family_unparsed_children !== false) return unavailable$10("UnsupportedChartFamilyChildren");
+	if (settings.family_unparsed_children !== false) return unavailable$11("UnsupportedChartFamilyChildren");
 	const result = { state: "ready" }, seen = /* @__PURE__ */ new Set();
 	for (const [name, accepts] of Object.entries(spec)) {
 		const f = settings[name];
-		if (!field$3(f, accepts, node)) return unavailable$10("InvalidNativeChartFamilySetting");
+		if (!field$3(f, accepts, node)) return unavailable$11("InvalidNativeChartFamilySetting");
 		if (f === null || f.value === null && !allowOmittedValue.includes(name)) return {
 			state: "unavailable",
 			reason: "MissingChartFamilySettingValue",
 			required_fields: [name]
 		};
-		if (seen.has(f.node)) return unavailable$10("InvalidNativeChartFamilySetting");
+		if (seen.has(f.node)) return unavailable$11("InvalidNativeChartFamilySetting");
 		seen.add(f.node);
 		result[name] = f.value;
 	}
@@ -32707,23 +32707,23 @@ var init_chart_family_settings = __esmMin((() => {
 }));
 // ../../web/preview/chart-doughnut-primitives.mjs
 function chartDoughnutPrimitives(display, node) {
-	if (display.plots.find((p) => p.node === node)?.kind !== "doughnutChart") return unavailable$10("UnsupportedDoughnutPlotKind");
+	if (display.plots.find((p) => p.node === node)?.kind !== "doughnutChart") return unavailable$11("UnsupportedDoughnutPlotKind");
 	const settings = chartFamilySettings(display, node, { hole_size: (v) => Number.isInteger(v) && v >= 10 && v <= 90 }, ["hole_size"]);
 	if (settings.state !== "ready") return settings;
 	const data = chartCircularData(display, node);
 	if (data.state !== "ready") return data;
-	if (data.rows.reduce((n, r) => n + r.points.length, 0) > 16384) return unavailable$10("ChartFamilyCellBudgetExceeded");
-	if (data.first_slice_angle?.value === null) return unavailable$10("MissingPieAngleValue");
+	if (data.rows.reduce((n, r) => n + r.points.length, 0) > 16384) return unavailable$11("ChartFamilyCellBudgetExceeded");
+	if (data.first_slice_angle?.value === null) return unavailable$11("MissingPieAngleValue");
 	const angle = data.first_slice_angle?.value ?? 0, g = familyGeometry("doughnutChart");
-	if (!Number.isInteger(angle) || angle < 0 || angle > 360) return unavailable$10("InvalidPieSettings");
+	if (!Number.isInteger(angle) || angle < 0 || angle > 360) return unavailable$11("InvalidPieSettings");
 	const hole = .42 * (settings.hole_size ?? 10) / 100;
 	const width = (.42 - hole) / data.rows.length;
 	const rings = [];
 	for (const [i, row] of data.rows.entries()) {
-		if (row.explosion?.value === null) return unavailable$10("MissingPieExplosionValue");
-		if ((row.explosion?.value ?? 0) !== 0 || row.point_settings.some((p) => (p.explosion?.value ?? 0) !== 0 || p.explosion?.value === null || p.unparsed_children)) return unavailable$10("UnsupportedDoughnutExplosionOrOverrides");
-		if (row.points.some((p) => p.value === null || !Number.isFinite(p.value))) return unavailable$10("MissingDoughnutValue");
-		if (row.points.some((p) => p.value < 0)) return unavailable$10("UnsupportedNegativeDoughnutValue");
+		if (row.explosion?.value === null) return unavailable$11("MissingPieExplosionValue");
+		if ((row.explosion?.value ?? 0) !== 0 || row.point_settings.some((p) => (p.explosion?.value ?? 0) !== 0 || p.explosion?.value === null || p.unparsed_children)) return unavailable$11("UnsupportedDoughnutExplosionOrOverrides");
+		if (row.points.some((p) => p.value === null || !Number.isFinite(p.value))) return unavailable$11("MissingDoughnutValue");
+		if (row.points.some((p) => p.value < 0)) return unavailable$11("UnsupportedNegativeDoughnutValue");
 		const intervals = chartCircularIntervals(row.points.map((p) => p.value), angle * Math.PI / 180 - Math.PI / 2);
 		if (intervals.state !== "ready") return intervals;
 		const inner = hole + i * width, outer = inner + width;
@@ -32839,7 +32839,7 @@ function chartPreviewLegendLayout(rows, available, left, measure) {
 var init_chart_preview_legend_layout = __esmMin((() => {}));
 // ../../web/preview/chart-radar-primitives.mjs
 function chartRadarPrimitives(display, node) {
-	if (display.plots.find((p) => p.node === node)?.kind !== "radarChart") return unavailable$10("UnsupportedRadarPlotKind");
+	if (display.plots.find((p) => p.node === node)?.kind !== "radarChart") return unavailable$11("UnsupportedRadarPlotKind");
 	const style = chartFamilySettings(display, node, { radar_style: (v) => [
 		"standard",
 		"marker",
@@ -32848,15 +32848,15 @@ function chartRadarPrimitives(display, node) {
 	if (style.state !== "ready") return style;
 	const data = chartCartesianData(display, node);
 	if (data.state !== "ready") return data;
-	if (!familyBudget(data)) return unavailable$10("ChartFamilyCellBudgetExceeded");
+	if (!familyBudget(data)) return unavailable$11("ChartFamilyCellBudgetExceeded");
 	if (data.series.some((s) => [
 		"x",
 		"y",
 		"bubble_size"
-	].some((r) => s.roles[r].length))) return unavailable$10("UnsupportedRadarRoles");
+	].some((r) => s.roles[r].length))) return unavailable$11("UnsupportedRadarRoles");
 	const blanks = chartBlankPolicy(display);
 	if (blanks.state !== "selected") return blanks;
-	if (blanks.value === "span") return unavailable$10("UnsupportedRadarSpanBlanks");
+	if (blanks.value === "span") return unavailable$11("UnsupportedRadarSpanBlanks");
 	const fill = chartLineBlankSeries(data.series, data.indices, blanks.value);
 	if (fill.state !== "ready") return fill;
 	const scale = createChartValueScale(fill.series.flatMap((s) => s.points.filter((p) => p.value).map((p) => p.value.number?.kind === "finite" ? p.value.number.value : NaN)), data.valueAxis.scaling);
@@ -32870,7 +32870,7 @@ function chartRadarPrimitives(display, node) {
 		};
 	});
 	const ticks = data.axesHidden.value ? [] : chartPreviewTicks(scale.ticks());
-	if (!ticks) return unavailable$10("InvalidChartPreviewTicks");
+	if (!ticks) return unavailable$11("InvalidChartPreviewTicks");
 	const g = familyGeometry("radarChart"), rows = [];
 	g.radial_axes = {
 		directions,
@@ -32899,14 +32899,14 @@ function chartRadarPrimitives(display, node) {
 				y: .5 + radius * direction.y
 			};
 		});
-		if (points.some((p) => p && ![p.x, p.y].every(Number.isFinite))) return unavailable$10("InvalidChartCoordinate");
+		if (points.some((p) => p && ![p.x, p.y].every(Number.isFinite))) return unavailable$11("InvalidChartCoordinate");
 		rows.push({
 			series_node: series.node,
 			points
 		});
 		for (let i = 0; i < points.length; i++) {
 			const a = points[i], b = points[(i + 1) % points.length];
-			if ((points.length > 2 || points.length === 2 && i === 0) && a && b && !addFamilyStroke(g, a, b, series.node)) return unavailable$10("InvalidChartCoordinate");
+			if ((points.length > 2 || points.length === 2 && i === 0) && a && b && !addFamilyStroke(g, a, b, series.node)) return unavailable$11("InvalidChartCoordinate");
 			if (a && (style.radar_style === "marker" || points.length === 1)) g.circles.push({
 				...a,
 				series_node: series.node,
@@ -32976,7 +32976,7 @@ function bubbleFrame(circles, key, autoStart, autoEnd) {
 	return (fraction) => (fraction + before) / span;
 }
 function chartBubblePrimitives(display, node) {
-	if (display.plots.find((p) => p.node === node)?.kind !== "bubbleChart") return unavailable$10("UnsupportedBubblePlotKind");
+	if (display.plots.find((p) => p.node === node)?.kind !== "bubbleChart") return unavailable$11("UnsupportedBubblePlotKind");
 	const settings = chartFamilySettings(display, node, {
 		bubble_scale: (v) => Number.isInteger(v) && v >= 0 && v <= 300,
 		size_represents: (v) => ["area", "w"].includes(v),
@@ -32986,19 +32986,19 @@ function chartBubblePrimitives(display, node) {
 	if (settings.state !== "ready") return settings;
 	const input = chartPlotInput(display, node);
 	if (input.state !== "ready") return input;
-	if (input.axes.length !== 2 || input.axes.some((a) => a.kind !== "valAx")) return unavailable$10("AmbiguousBubbleAxes");
+	if (input.axes.length !== 2 || input.axes.some((a) => a.kind !== "valAx")) return unavailable$11("AmbiguousBubbleAxes");
 	const xs = input.axes.filter((a) => ["b", "t"].includes(a.position?.value)), ys = input.axes.filter((a) => ["l", "r"].includes(a.position?.value));
-	if (xs.length !== 1 || ys.length !== 1) return unavailable$10("AmbiguousBubbleAxisPosition");
+	if (xs.length !== 1 || ys.length !== 1) return unavailable$11("AmbiguousBubbleAxisPosition");
 	const triples = [];
 	let missing = 0;
 	for (const series of input.series) {
-		if (["category", "value"].some((r) => series.roles[r].length)) return unavailable$10("UnsupportedBubbleRoles");
+		if (["category", "value"].some((r) => series.roles[r].length)) return unavailable$11("UnsupportedBubbleRoles");
 		for (const p of series.points) {
 			if ([
 				p.x,
 				p.y,
 				p.bubble_size
-			].some((v) => v && v.number?.kind !== "finite")) return unavailable$10("NonNumericBubbleValue");
+			].some((v) => v && v.number?.kind !== "finite")) return unavailable$11("NonNumericBubbleValue");
 			if (!p.x || !p.y || !p.bubble_size) {
 				missing++;
 				continue;
@@ -33015,8 +33015,8 @@ function chartBubblePrimitives(display, node) {
 			});
 		}
 	}
-	if (triples.length > 16384) return unavailable$10("ChartFamilyCellBudgetExceeded");
-	if (!triples.length) return unavailable$10("EmptyBubbleTriples");
+	if (triples.length > 16384) return unavailable$11("ChartFamilyCellBudgetExceeded");
+	if (!triples.length) return unavailable$11("EmptyBubbleTriples");
 	const sx = createChartValueScale(triples.map((p) => p.x_value), xs[0].scaling), sy = createChartValueScale(triples.map((p) => p.y_value), ys[0].scaling);
 	if (sx.state !== "ready") return sx;
 	if (sy.state !== "ready") return sy;
@@ -33026,7 +33026,7 @@ function chartBubblePrimitives(display, node) {
 	if (settings.bubble_3d) g.disclosure = "버블 구형 하이라이트 근사";
 	for (const p of triples) {
 		const x = sx.project(p.x_value), projectedY = sy.project(p.y_value), y = Number.isFinite(projectedY) ? 1 - projectedY : NaN;
-		if (!Number.isFinite(x) || !Number.isFinite(y)) return unavailable$10("InvalidChartCoordinate");
+		if (!Number.isFinite(x) || !Number.isFinite(y)) return unavailable$11("InvalidChartCoordinate");
 		const share = maximum === 0 ? 0 : Math.abs(p.size) / maximum;
 		const radius = .09 * (settings.bubble_scale / 100) * (settings.size_represents === "area" ? Math.sqrt(share) : share);
 		const point = {
@@ -33152,19 +33152,19 @@ var init_chart_surface_contours = __esmMin((() => {
 // ../../web/preview/chart-surface-primitives.mjs
 function chartSurfacePrimitives(display, node) {
 	const plot = display.plots.find((p) => p.node === node);
-	if (!plot) return unavailable$10("MissingChartPlot");
-	if (!["surfaceChart", "surface3DChart"].includes(plot.kind)) return unavailable$10("UnsupportedSurfacePlotKind");
+	if (!plot) return unavailable$11("MissingChartPlot");
+	if (!["surfaceChart", "surface3DChart"].includes(plot.kind)) return unavailable$11("UnsupportedSurfacePlotKind");
 	const settings = chartFamilySettings(display, node, { wireframe: (v) => typeof v === "boolean" });
 	if (settings.state !== "ready") return settings;
 	const data = chartCartesianData(display, node);
 	if (data.state !== "ready") return data;
-	if (!familyBudget(data)) return unavailable$10("ChartFamilyCellBudgetExceeded");
-	if (data.series.length < 2 || data.indices.length < 2) return unavailable$10("InsufficientSurfaceMatrix");
+	if (!familyBudget(data)) return unavailable$11("ChartFamilyCellBudgetExceeded");
+	if (data.series.length < 2 || data.indices.length < 2) return unavailable$11("InsufficientSurfaceMatrix");
 	if (data.series.some((s) => [
 		"x",
 		"y",
 		"bubble_size"
-	].some((r) => s.roles[r].length))) return unavailable$10("UnsupportedSurfaceRoles");
+	].some((r) => s.roles[r].length))) return unavailable$11("UnsupportedSurfaceRoles");
 	const matrix = data.series.map((s) => {
 		const points = new Map(s.points.map((p) => [p.index, p]));
 		return data.indices.map((i) => points.get(i)?.value ?? null);
@@ -33209,14 +33209,14 @@ function chartSurfacePrimitives(display, node) {
 				y: 1 - z
 			};
 		});
-		if (points.some((p) => ![p.x, p.y].every(Number.isFinite))) return unavailable$10("InvalidChartCoordinate");
+		if (points.some((p) => ![p.x, p.y].every(Number.isFinite))) return unavailable$11("InvalidChartCoordinate");
 		const series_node = data.series[r].node;
 		let magnitude = 0;
 		for (const value of values) magnitude += Math.max(0, Math.min(1, value)) / 4;
 		const color_index = Math.min(5, Math.floor(magnitude * 6));
 		if (sharedLevelEdges) addSurfaceContours(g, points, values, series_node, sharedLevelEdges);
 		else if (settings.wireframe) for (let k = 0; k < 4; k++) addFamilyStroke(g, points[k], points[(k + 1) % 4], series_node);
-		else if (!addFamilyPolygon(g, points, series_node, { color_index })) return unavailable$10("InvalidChartCoordinate");
+		else if (!addFamilyPolygon(g, points, series_node, { color_index })) return unavailable$11("InvalidChartCoordinate");
 		cells.push({
 			row: r,
 			column: c,
@@ -33341,27 +33341,27 @@ function chartBarSpacing(settings, seriesCount, categoryCount, grouping) {
 var init_chart_bar_spacing = __esmMin((() => {}));
 // ../../web/preview/chart-bar-layout.mjs
 /** Normalized plot coordinates. Source style/spacing and host layout remain separate. */
-function chartBarLayout(display, plotNode) {
+function chartBarLayout(display, plotNode, sharedProjection) {
 	const index = display.plots.findIndex((plot) => plot.node === plotNode);
-	if (index < 0) return unavailable$8("MissingChartPlot");
+	if (index < 0) return unavailable$9("MissingChartPlot");
 	const plot = display.plots[index], settings = display.plot_settings[index];
-	if (!["barChart", "bar3DChart"].includes(plot.kind)) return unavailable$8("UnsupportedBarPlotKind");
+	if (!["barChart", "bar3DChart"].includes(plot.kind)) return unavailable$9("UnsupportedBarPlotKind");
 	const grouping = settings.grouping?.value;
 	if (![
 		"clustered",
 		"stacked",
 		"percentStacked"
-	].includes(grouping)) return unavailable$8("UnsupportedBarGrouping");
+	].includes(grouping)) return unavailable$9("UnsupportedBarGrouping");
 	const direction = settings.direction?.value;
-	if (!["bar", "col"].includes(direction)) return unavailable$8("MissingBarDirection");
-	const data = chartCartesianData(display, plotNode);
+	if (!["bar", "col"].includes(direction)) return unavailable$9("MissingBarDirection");
+	const data = sharedProjection?.data ?? chartCartesianData(display, plotNode);
 	if (data.state !== "ready") return data;
 	const { series, indices, categories, categoryReversed, axesHidden } = data;
 	const segments = chartBarSegments(series, grouping);
 	if (segments.state !== "ready") return segments;
-	const scale = createChartValueScale(segments.domain, data.valueAxis.scaling);
+	const scale = sharedProjection?.scale ?? createChartValueScale(segments.domain, data.valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
-	if (scale.logarithm !== null) return unavailable$8("UnsupportedLogBarBaseline");
+	if (scale.logarithm !== null) return unavailable$9("UnsupportedLogBarBaseline");
 	const project = (value) => scale.project(Math.max(scale.minimum, Math.min(scale.maximum, value)));
 	const slots = new Map(indices.map((value, i) => [value, i]));
 	const spacing = chartBarSpacing(settings, series.length, indices.length, grouping);
@@ -33369,9 +33369,10 @@ function chartBarLayout(display, plotNode) {
 	const bars = [], band = spacing.band;
 	for (const segment of segments.segments) {
 		const baseline = project(segment.start), end = project(segment.end);
-		if (!Number.isFinite(end) || !Number.isFinite(baseline)) return unavailable$8("InvalidChartCoordinate");
+		if (!Number.isFinite(end) || !Number.isFinite(baseline)) return unavailable$9("InvalidChartCoordinate");
 		let category = slots.get(segment.index) / indices.length + spacing.inset + segment.seriesOrdinal * spacing.advance;
-		if (categoryReversed) category = 1 - category - band;
+		if (sharedProjection) category = sharedProjection.categoryCenters.get(segment.index) - band / 2;
+		else if (categoryReversed) category = 1 - category - band;
 		const low = Math.min(baseline, end), span = Math.abs(end - baseline);
 		bars.push({
 			kind: "bar",
@@ -33428,13 +33429,13 @@ function chartBarLayout(display, plotNode) {
 		bars
 	};
 }
-var unavailable$8;
+var unavailable$9;
 var init_chart_bar_layout = __esmMin((() => {
 	init_chart_cartesian_data();
 	init_chart_value_scale();
 	init_chart_bar_segments();
 	init_chart_bar_spacing();
-	unavailable$8 = (reason) => ({
+	unavailable$9 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -33460,21 +33461,21 @@ var init_chart_bar_primitives = __esmMin((() => {
 /** Right-angle normalized shear preview; no camera or source-state mutation. */
 function chartBar3DPrimitives(display, plotNode) {
 	const index = display.plots.findIndex((plot) => plot.node === plotNode);
-	if (index < 0) return unavailable$7("MissingChartPlot");
-	if (display.plots[index].kind !== "bar3DChart") return unavailable$7("UnsupportedBar3DPlotKind");
+	if (index < 0) return unavailable$8("MissingChartPlot");
+	if (display.plots[index].kind !== "bar3DChart") return unavailable$8("UnsupportedBar3DPlotKind");
 	const view = display.view_3d, spatial = display.plot_settings[index].spatial;
-	if (!view || !validChartView3D(view)) return unavailable$7("MissingChart3DView");
-	if (view.unparsed_children) return unavailable$7("UnsupportedChart3DViewChildren");
-	if (view.right_angle_axes?.value !== true) return unavailable$7("UnsupportedPerspectiveBar3D");
+	if (!view || !validChartView3D(view)) return unavailable$8("MissingChart3DView");
+	if (view.unparsed_children) return unavailable$8("UnsupportedChart3DViewChildren");
+	if (view.right_angle_axes?.value !== true) return unavailable$8("UnsupportedPerspectiveBar3D");
 	if ([
 		view.rotation_x,
 		view.rotation_y,
 		view.height_percent,
 		view.depth_percent
-	].some((field) => field?.value == null)) return unavailable$7("MissingChart3DViewValue");
-	if (spatial?.shape?.value !== "box") return unavailable$7("UnsupportedChart3DBarShape");
+	].some((field) => field?.value == null)) return unavailable$8("MissingChart3DViewValue");
+	if (spatial?.shape?.value !== "box") return unavailable$8("UnsupportedChart3DBarShape");
 	const gap = spatial.gap_depth?.value;
-	if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable$7("MissingChart3DGapDepth");
+	if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable$8("MissingChart3DGapDepth");
 	const layout = chartBarLayout(display, plotNode);
 	if (layout.state !== "ready") return layout;
 	const depth = layout.bars.reduce((maximum, bar) => Math.max(maximum, layout.direction === "col" ? bar.rectangle.width : bar.rectangle.height), 0) * (view.depth_percent.value / 100) / (1 + gap / 100);
@@ -33597,11 +33598,11 @@ function chartBar3DPrimitives(display, plotNode) {
 		}
 	};
 }
-var unavailable$7;
+var unavailable$8;
 var init_chart_bar_3d_primitives = __esmMin((() => {
 	init_chart_bar_layout();
 	init_chart_view_3d();
-	unavailable$7 = (reason) => ({
+	unavailable$8 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -33610,13 +33611,13 @@ var init_chart_bar_3d_primitives = __esmMin((() => {
 /** Native-indexed XY data only; plot/series curve and marker paint is separate. */
 function chartScatterData(display, plotNode) {
 	const plot = display.plots.find((plot) => plot.node === plotNode);
-	if (!plot) return unavailable$6("MissingChartPlot");
-	if (plot.kind !== "scatterChart") return unavailable$6("UnsupportedScatterPlotKind");
+	if (!plot) return unavailable$7("MissingChartPlot");
+	if (plot.kind !== "scatterChart") return unavailable$7("UnsupportedScatterPlotKind");
 	const input = chartPlotInput(display, plotNode);
 	if (input.state !== "ready") return input;
 	const blanks = chartBlankPolicy(display);
 	if (blanks.state !== "selected") return blanks;
-	if (blanks.value === "zero") return unavailable$6("UnsupportedScatterZeroBlanks");
+	if (blanks.value === "zero") return unavailable$7("UnsupportedScatterZeroBlanks");
 	const style = display.plot_settings[input.index].scatter_style?.value;
 	if (![
 		"none",
@@ -33625,11 +33626,11 @@ function chartScatterData(display, plotNode) {
 		"marker",
 		"smooth",
 		"smoothMarker"
-	].includes(style)) return unavailable$6("MissingScatterStyle");
-	if (input.axes.length !== 2 || input.axes.some((axis) => axis.kind !== "valAx")) return unavailable$6("AmbiguousScatterAxes");
+	].includes(style)) return unavailable$7("MissingScatterStyle");
+	if (input.axes.length !== 2 || input.axes.some((axis) => axis.kind !== "valAx")) return unavailable$7("AmbiguousScatterAxes");
 	const horizontal = input.axes.filter((axis) => ["b", "t"].includes(axis.position?.value));
 	const vertical = input.axes.filter((axis) => ["l", "r"].includes(axis.position?.value));
-	if (horizontal.length !== 1 || vertical.length !== 1) return unavailable$6("AmbiguousScatterAxisPosition");
+	if (horizontal.length !== 1 || vertical.length !== 1) return unavailable$7("AmbiguousScatterAxisPosition");
 	const rows = [], xValues = [], yValues = [];
 	let missing = 0;
 	for (const source of input.series) {
@@ -33637,11 +33638,11 @@ function chartScatterData(display, plotNode) {
 			"category",
 			"value",
 			"bubble_size"
-		].some((role) => source.roles[role].length)) return unavailable$6("UnsupportedScatterRoles");
+		].some((role) => source.roles[role].length)) return unavailable$7("UnsupportedScatterRoles");
 		const points = [];
 		let gap = true;
 		for (const row of source.points) {
-			if (row.x && row.x.number?.kind !== "finite" || row.y && row.y.number?.kind !== "finite") return unavailable$6("UnsupportedScatterData");
+			if (row.x && row.x.number?.kind !== "finite" || row.y && row.y.number?.kind !== "finite") return unavailable$7("UnsupportedScatterData");
 			if (!row.x || !row.y) {
 				missing++;
 				if (blanks.value !== "span") gap = true;
@@ -33665,13 +33666,13 @@ function chartScatterData(display, plotNode) {
 			points
 		});
 	}
-	if (!xValues.length) return unavailable$6("EmptyScatterPairs");
+	if (!xValues.length) return unavailable$7("EmptyScatterPairs");
 	const xScale = createChartValueScale(xValues, horizontal[0].scaling), yScale = createChartValueScale(yValues, vertical[0].scaling);
 	if (xScale.state !== "ready") return xScale;
 	if (yScale.state !== "ready") return yScale;
 	for (const row of rows) for (const point of row.points) {
 		const x = xScale.project(point.x_value), y = yScale.project(point.y_value);
-		if (!Number.isFinite(x) || !Number.isFinite(y)) return unavailable$6("InvalidChartCoordinate");
+		if (!Number.isFinite(x) || !Number.isFinite(y)) return unavailable$7("InvalidChartCoordinate");
 		point.x = x;
 		point.y = 1 - y;
 	}
@@ -33700,12 +33701,12 @@ function chartScatterData(display, plotNode) {
 		}
 	};
 }
-var unavailable$6;
+var unavailable$7;
 var init_chart_scatter_data = __esmMin((() => {
 	init_chart_plot_input();
 	init_chart_value_scale();
 	init_chart_blank_policy();
-	unavailable$6 = (reason) => ({
+	unavailable$7 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -33726,8 +33727,8 @@ function validChartCurvePaths(paths) {
 }
 /** Uniform Catmull-Rom, endpoint tangents from duplicated run endpoints. */
 function chartCurvePaths(points) {
-	if (!Array.isArray(points)) return unavailable$5("InvalidChartCurveInput");
-	for (const point of points) if (!point || ![point.x, point.y].every(Number.isFinite) || point.break_before !== void 0 && typeof point.break_before !== "boolean") return unavailable$5("InvalidChartCurvePoint");
+	if (!Array.isArray(points)) return unavailable$6("InvalidChartCurveInput");
+	for (const point of points) if (!point || ![point.x, point.y].every(Number.isFinite) || point.break_before !== void 0 && typeof point.break_before !== "boolean") return unavailable$6("InvalidChartCurvePoint");
 	const paths = [];
 	let runStart = 0;
 	for (let i = 0; i < points.length; i++) {
@@ -33749,7 +33750,7 @@ function chartCurvePaths(points) {
 			control1.y,
 			control2.x,
 			control2.y
-		].every(Number.isFinite)) return unavailable$5("UnrepresentableChartCurveControl");
+		].every(Number.isFinite)) return unavailable$6("UnrepresentableChartCurveControl");
 		paths.at(-1).push({
 			from_position: i - 1,
 			to_position: i,
@@ -33764,9 +33765,9 @@ function chartCurvePaths(points) {
 		paths
 	};
 }
-var unavailable$5, coordinate$3;
+var unavailable$6, coordinate$3;
 var init_chart_curve_paths = __esmMin((() => {
-	unavailable$5 = (reason) => ({
+	unavailable$6 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -33842,33 +33843,33 @@ var init_chart_scatter_primitives = __esmMin((() => {
 function chartPieLayout(display, plotNode) {
 	const data = chartCircularData(display, plotNode);
 	if (data.state !== "ready") return data;
-	if (!["pieChart", "pie3DChart"].includes(data.kind)) return unavailable$4("UnsupportedPiePlotKind");
+	if (!["pieChart", "pie3DChart"].includes(data.kind)) return unavailable$5("UnsupportedPiePlotKind");
 	const selection = chartFirstCircularSeries(data);
 	if (selection.state !== "selected") return selection;
-	if (data.first_slice_angle?.value === null) return unavailable$4("MissingPieAngleValue");
+	if (data.first_slice_angle?.value === null) return unavailable$5("MissingPieAngleValue");
 	const row = selection.row;
-	if (row.explosion?.value === null) return unavailable$4("MissingPieExplosionValue");
+	if (row.explosion?.value === null) return unavailable$5("MissingPieExplosionValue");
 	const angle = data.first_slice_angle?.value ?? 0, explosion = row.explosion?.value ?? 0;
-	if (!Number.isInteger(angle) || angle < 0 || angle > 360 || !Number.isInteger(explosion) || explosion < 0 || explosion > 4294967295) return unavailable$4("InvalidPieSettings");
+	if (!Number.isInteger(angle) || angle < 0 || angle > 360 || !Number.isInteger(explosion) || explosion < 0 || explosion > 4294967295) return unavailable$5("InvalidPieSettings");
 	const overrides = /* @__PURE__ */ new Map(), indices = new Set(row.points.map((point) => point.index));
 	for (const setting of row.point_settings) {
 		const index = setting.index?.value;
-		if (!Number.isInteger(index) || index < 0 || index > 4294967295) return unavailable$4("MissingPiePointIndex");
-		if (overrides.has(index)) return unavailable$4("DuplicatePiePointIndex");
-		if (!indices.has(index)) return unavailable$4("UnknownPiePointIndex");
-		if (setting.explosion?.value === null) return unavailable$4("MissingPiePointExplosion");
+		if (!Number.isInteger(index) || index < 0 || index > 4294967295) return unavailable$5("MissingPiePointIndex");
+		if (overrides.has(index)) return unavailable$5("DuplicatePiePointIndex");
+		if (!indices.has(index)) return unavailable$5("UnknownPiePointIndex");
+		if (setting.explosion?.value === null) return unavailable$5("MissingPiePointExplosion");
 		const value = setting.explosion?.value ?? explosion;
-		if (!Number.isInteger(value) || value < 0 || value > 4294967295) return unavailable$4("InvalidPieSettings");
+		if (!Number.isInteger(value) || value < 0 || value > 4294967295) return unavailable$5("InvalidPieSettings");
 		overrides.set(index, value);
 	}
 	for (const point of row.points) {
-		if (!Number.isFinite(point.value)) return unavailable$4("MissingPieValue");
-		if (point.value < 0) return unavailable$4("UnsupportedNegativePieValue");
+		if (!Number.isFinite(point.value)) return unavailable$5("MissingPieValue");
+		if (point.value < 0) return unavailable$5("UnsupportedNegativePieValue");
 	}
 	const origin = angle * Math.PI / 180 - Math.PI / 2;
 	const intervals = chartCircularIntervals(row.points.map((point) => point.value), origin);
-	if (intervals.state !== "ready") return unavailable$4("UnrepresentablePieShare");
-	if (intervals.empty) return unavailable$4("EmptyPieMagnitude");
+	if (intervals.state !== "ready") return unavailable$5("UnrepresentablePieShare");
+	if (intervals.empty) return unavailable$5("EmptyPieMagnitude");
 	let largestExplosion = 0;
 	for (const point of row.points) if (point.value > 0) largestExplosion = Math.max(largestExplosion, overrides.get(point.index) ?? explosion);
 	const radius = .42 / (1 + largestExplosion / 100);
@@ -33912,12 +33913,12 @@ function chartPieLayout(display, plotNode) {
 		}
 	};
 }
-var unavailable$4;
+var unavailable$5;
 var init_chart_pie_layout = __esmMin((() => {
 	init_chart_circular_data();
 	init_chart_circular_intervals();
 	init_chart_circular_series();
-	unavailable$4 = (reason) => ({
+	unavailable$5 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -33941,21 +33942,21 @@ var init_chart_pie_primitives = __esmMin((() => {
 // ../../web/preview/chart-pie-3d-primitives.mjs
 function chartPie3DPrimitives(display, plotNode) {
 	const plot = display.plots.find((plot) => plot.node === plotNode);
-	if (!plot) return unavailable$3("MissingChartPlot");
-	if (plot.kind !== "pie3DChart") return unavailable$3("UnsupportedPie3DPlotKind");
+	if (!plot) return unavailable$4("MissingChartPlot");
+	if (plot.kind !== "pie3DChart") return unavailable$4("UnsupportedPie3DPlotKind");
 	const view = display.view_3d;
-	if (!view || !validChartView3D(view)) return unavailable$3("MissingChart3DView");
-	if (view.unparsed_children) return unavailable$3("UnsupportedChart3DViewChildren");
+	if (!view || !validChartView3D(view)) return unavailable$4("MissingChart3DView");
+	if (view.unparsed_children) return unavailable$4("UnsupportedChart3DViewChildren");
 	if ([
 		view.rotation_x,
 		view.rotation_y,
 		view.height_percent,
 		view.perspective
-	].some((field) => field?.value == null)) return unavailable$3("MissingChart3DViewValue");
-	if (view.right_angle_axes?.value !== false || view.rotation_x.value <= 0 || view.perspective.value >= 180) return unavailable$3("UnsupportedPie3DCamera");
+	].some((field) => field?.value == null)) return unavailable$4("MissingChart3DViewValue");
+	if (view.right_angle_axes?.value !== false || view.rotation_x.value <= 0 || view.perspective.value >= 180) return unavailable$4("UnsupportedPie3DCamera");
 	const layout = chartPieLayout(display, plotNode);
 	if (layout.state !== "ready") return layout;
-	if (layout.pie.slices.some((slice) => slice.explosion !== 0)) return unavailable$3("UnsupportedExplodedPie3D");
+	if (layout.pie.slices.some((slice) => slice.explosion !== 0)) return unavailable$4("UnsupportedExplodedPie3D");
 	const ratio = Math.sin(view.rotation_x.value * Math.PI / 180) * Math.cos(view.perspective.value * Math.PI / 360);
 	const wall_ratio = .2 * view.height_percent.value / 100;
 	const rotation = view.rotation_y.value * Math.PI / 180;
@@ -33989,11 +33990,11 @@ function chartPie3DPrimitives(display, plotNode) {
 		}
 	};
 }
-var unavailable$3;
+var unavailable$4;
 var init_chart_pie_3d_primitives = __esmMin((() => {
 	init_chart_pie_layout();
 	init_chart_view_3d();
-	unavailable$3 = (reason) => ({
+	unavailable$4 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -34002,16 +34003,16 @@ var init_chart_pie_3d_primitives = __esmMin((() => {
 /** Explicit source identity/order only. Never substitute XML position or name. */
 function chartSeriesOrder(display, plotNode) {
 	const plot = display.plots.find((row) => row.node === plotNode);
-	if (!plot) return unavailable$2("MissingChartPlot");
+	if (!plot) return unavailable$3("MissingChartPlot");
 	const indices = /* @__PURE__ */ new Set(), orders = /* @__PURE__ */ new Set(), rows = [];
 	const settings = /* @__PURE__ */ new Map();
 	for (const row of display.series_settings) settings.set(row.series_node, settings.has(row.series_node) ? null : row);
 	for (const node of plot.series_nodes) {
 		const row = settings.get(node);
-		if (!row || row.plot_node !== plotNode) return unavailable$2("AmbiguousChartSeriesIdentity");
+		if (!row || row.plot_node !== plotNode) return unavailable$3("AmbiguousChartSeriesIdentity");
 		const index = row.index?.value, order = row.order?.value;
-		if (![index, order].every((value) => Number.isInteger(value) && value >= 0 && value <= 4294967295)) return unavailable$2("MissingChartSeriesIdentity");
-		if (indices.has(index) || orders.has(order)) return unavailable$2("DuplicateChartSeriesIdentity");
+		if (![index, order].every((value) => Number.isInteger(value) && value >= 0 && value <= 4294967295)) return unavailable$3("MissingChartSeriesIdentity");
+		if (indices.has(index) || orders.has(order)) return unavailable$3("DuplicateChartSeriesIdentity");
 		indices.add(index);
 		orders.add(order);
 		rows.push({
@@ -34020,16 +34021,16 @@ function chartSeriesOrder(display, plotNode) {
 			order
 		});
 	}
-	if (!rows.length) return unavailable$2("EmptyChartSeries");
+	if (!rows.length) return unavailable$3("EmptyChartSeries");
 	rows.sort((a, b) => a.order - b.order);
 	return {
 		state: "ready",
 		rows
 	};
 }
-var unavailable$2;
+var unavailable$3;
 var init_chart_series_order = __esmMin((() => {
-	unavailable$2 = (reason) => ({
+	unavailable$3 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -34038,30 +34039,30 @@ var init_chart_series_order = __esmMin((() => {
 /** Stock source rows only. Document series order does not infer price roles. */
 function chartStockData(display, plotNode, { maxCells = 1e5 } = {}) {
 	const plot = display.plots.find((row) => row.node === plotNode);
-	if (!plot) return unavailable$1("MissingChartPlot");
-	if (plot.kind !== "stockChart") return unavailable$1("UnsupportedStockPlotKind");
+	if (!plot) return unavailable$2("MissingChartPlot");
+	if (plot.kind !== "stockChart") return unavailable$2("UnsupportedStockPlotKind");
 	const data = chartCartesianData(display, plotNode);
 	if (data.state !== "ready") return data;
-	if (data.series.length < 3) return unavailable$1("UnsupportedStockSeriesCount");
-	if (!Number.isSafeInteger(maxCells) || maxCells < 1) return unavailable$1("InvalidStockCellBudget");
-	if (data.indices.length > Math.floor(maxCells / data.series.length)) return unavailable$1("StockCellBudgetExceeded");
+	if (data.series.length < 3) return unavailable$2("UnsupportedStockSeriesCount");
+	if (!Number.isSafeInteger(maxCells) || maxCells < 1) return unavailable$2("InvalidStockCellBudget");
+	if (data.indices.length > Math.floor(maxCells / data.series.length)) return unavailable$2("StockCellBudgetExceeded");
 	const policy = chartBlankPolicy(display);
 	if (policy.state !== "selected") return policy;
 	const maps = data.series.map((series) => new Map(series.points.map((point) => [point.index, point])));
 	const rows = [];
 	for (const [ordinal, index] of data.indices.entries()) {
 		const category = data.categories[ordinal];
-		if (category.ambiguous) return unavailable$1("AmbiguousStockCategory");
+		if (category.ambiguous) return unavailable$2("AmbiguousStockCategory");
 		const values = [], missing = [];
 		for (const [seriesIndex, series] of data.series.entries()) {
 			const point = maps[seriesIndex].get(index);
-			if (point?.x || point?.y || point?.bubble_size) return unavailable$1("IncompleteStockValueRow");
+			if (point?.x || point?.y || point?.bubble_size) return unavailable$2("IncompleteStockValueRow");
 			if (!point?.value) {
-				if (policy.value !== "gap") return unavailable$1("UnsupportedStockBlankPolicy");
+				if (policy.value !== "gap") return unavailable$2("UnsupportedStockBlankPolicy");
 				missing.push(series.node);
 				continue;
 			}
-			if (point.value.number?.kind !== "finite") return unavailable$1("InvalidStockValue");
+			if (point.value.number?.kind !== "finite") return unavailable$2("InvalidStockValue");
 			values.push({
 				series_node: series.node,
 				value_ordinal: point.value.ordinal,
@@ -34095,12 +34096,12 @@ function chartStockData(display, plotNode, { maxCells = 1e5 } = {}) {
 		warnings: ["StockPriceRolesNotResolved", "StockPlotStylesNotProjected"]
 	};
 }
-var unavailable$1;
+var unavailable$2;
 var init_chart_stock_data = __esmMin((() => {
 	init_chart_cartesian_data();
 	init_chart_series_order();
 	init_chart_blank_policy();
-	unavailable$1 = (reason) => ({
+	unavailable$2 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -34112,8 +34113,8 @@ function chartStockPrimitives(display, plotNode) {
 	if (data.state !== "source-rows") return data;
 	if (data.ordering.state !== "ready") return data.ordering;
 	const settings = data.settings;
-	if (!settings) return unavailable("MissingStockSettings");
-	if (settings.up_down_node !== null && data.empty_value_series_nodes.length) return unavailable("UnsupportedStockBlankSeriesWithBodies");
+	if (!settings) return unavailable$1("MissingStockSettings");
+	if (settings.up_down_node !== null && data.empty_value_series_nodes.length) return unavailable$1("UnsupportedStockBlankSeriesWithBodies");
 	const warnings = [
 		"PreviewStockEndpoints",
 		"SourceStylesNotApplied",
@@ -34121,9 +34122,9 @@ function chartStockPrimitives(display, plotNode) {
 	], highLow = [], bodies = [], lines = [];
 	let gap = null;
 	if (settings.up_down_node !== null) {
-		if (settings.gap_width?.value === null) return unavailable("MissingStockGapValue");
+		if (settings.gap_width?.value === null) return unavailable$1("MissingStockGapValue");
 		gap = settings.gap_width?.value ?? 150;
-		if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable("InvalidStockGapValue");
+		if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable$1("InvalidStockGapValue");
 		if (settings.gap_width === null) warnings.push("PreviewDefaultStockGap");
 	}
 	const scale = createChartValueScale(data.rows.flatMap((row) => row.values.map((point) => point.value)), data.value_scaling, { includeZero: false });
@@ -34133,7 +34134,7 @@ function chartStockPrimitives(display, plotNode) {
 	for (const row of data.ordering.rows) {
 		const setting = seriesSettings.get(row.series_node);
 		if (setting?.stroke === void 0) {
-			if (data.series.length > 4) return unavailable("MissingStockStrokeSettings");
+			if (data.series.length > 4) return unavailable$1("MissingStockStrokeSettings");
 			warnings.push("SourceStockSeriesLinesNotApplied");
 		}
 		const visible = setting?.stroke !== void 0 && setting.stroke?.no_fill_node == null;
@@ -34162,7 +34163,7 @@ function chartStockPrimitives(display, plotNode) {
 			y: project(point.value),
 			index: row.index
 		} : null);
-		if (points.some((point) => point && !Number.isFinite(point.y))) return unavailable("InvalidChartCoordinate");
+		if (points.some((point) => point && !Number.isFinite(point.y))) return unavailable$1("InvalidChartCoordinate");
 		for (const [index, point] of points.entries()) if (!point) {
 			const paths = lines[index].paths;
 			if (sourceLines.get(lines[index].series_node) && paths.at(-1).length) paths.push([]);
@@ -34175,7 +34176,7 @@ function chartStockPrimitives(display, plotNode) {
 				minimum = Math.min(minimum, point.value);
 				maximum = Math.max(maximum, point.value);
 			}
-			if (minimum !== maximum && project(minimum) === project(maximum)) return unavailable("UnrepresentableStockRange");
+			if (minimum !== maximum && project(minimum) === project(maximum)) return unavailable$1("UnrepresentableStockRange");
 			highLow.push({
 				index: row.index,
 				x,
@@ -34187,7 +34188,7 @@ function chartStockPrimitives(display, plotNode) {
 		}
 		if (gap !== null && points[0] && points.at(-1)) {
 			const first = points[0], last = points.at(-1), width = 1 / data.rows.length / (1 + gap / 100);
-			if (first.value !== last.value && first.y === last.y) return unavailable("UnrepresentableStockBody");
+			if (first.value !== last.value && first.y === last.y) return unavailable$1("UnrepresentableStockBody");
 			bodies.push({
 				index: row.index,
 				first_ordinal: first.value_ordinal,
@@ -34204,7 +34205,7 @@ function chartStockPrimitives(display, plotNode) {
 			});
 		}
 	}
-	if (!highLow.length && !bodies.length && [...markers.values()].every((marker) => marker.symbol === "none") && !lines.some((line) => line.paths.some((path) => path.length > 1))) return unavailable("EmptyStockGeometry");
+	if (!highLow.length && !bodies.length && [...markers.values()].every((marker) => marker.symbol === "none") && !lines.some((line) => line.paths.some((path) => path.length > 1))) return unavailable$1("EmptyStockGeometry");
 	return {
 		state: "ready",
 		exact: false,
@@ -34229,12 +34230,12 @@ function chartStockPrimitives(display, plotNode) {
 		warnings: [...new Set(warnings)]
 	};
 }
-var unavailable;
+var unavailable$1;
 var init_chart_stock_primitives = __esmMin((() => {
 	init_chart_stock_data();
 	init_chart_value_scale();
 	init_chart_marker_policy();
-	unavailable = (reason) => ({
+	unavailable$1 = (reason) => ({
 		state: "unavailable",
 		reason
 	});
@@ -34333,6 +34334,62 @@ var init_chart_empty_circular = __esmMin((() => {
 	init_chart_circular_series();
 	init_chart_blank_policy();
 }));
+// ../../web/preview/chart-column-line-primitives.mjs
+/** Shared normalized plot for an explicitly observed between-category column/line pair. */
+function chartColumnLinePrimitives(display) {
+	if (display.combo_between_category_axes !== true || display.plots.length !== 2) return unavailable();
+	const [bar, line] = display.plots;
+	const [barSettings, lineSettings] = display.plot_settings;
+	if (bar.kind !== "barChart" || line.kind !== "lineChart" || bar.area_node !== line.area_node || barSettings.direction?.value !== "col" || barSettings.grouping?.value !== "clustered" || lineSettings.grouping?.value !== "standard") return unavailable();
+	const columns = chartCartesianData(display, bar.node);
+	if (columns.state !== "ready") return columns;
+	const trend = chartCartesianData(display, line.node);
+	if (trend.state !== "ready") return trend;
+	const { categoryAxis, valueAxis } = columns;
+	if (categoryAxis.node !== trend.categoryAxis.node || valueAxis.node !== trend.valueAxis.node || categoryAxis.area_node !== bar.area_node || valueAxis.area_node !== bar.area_node || categoryAxis.cross_axis?.value !== valueAxis.id?.value || valueAxis.cross_axis?.value !== categoryAxis.id?.value || categoryAxis.position?.value !== "b" || valueAxis.position?.value !== "l" || columns.axesHidden.category || columns.axesHidden.value || valueAxis.scaling?.log_base != null || valueAxis.scaling?.orientation?.value === "maxMin") return unavailable("UnsupportedComboChartAxes");
+	if (columns.series.length !== 1 || trend.series.length !== 1 || columns.indices.length < 2 || columns.indices.length !== trend.indices.length || columns.categories.some(({ index, text }, i) => text === null || index !== trend.categories[i].index || text !== trend.categories[i].text)) return unavailable("UnsupportedComboChartCategories");
+	const domain = [];
+	for (const [series] of [columns.series, trend.series]) for (const { value } of series.points) {
+		if (value?.number?.kind !== "finite" || value.number.value < 0) return unavailable("UnsupportedComboChartValues");
+		domain.push(value.number.value);
+	}
+	const scale = createChartValueScale(domain, valueAxis.scaling);
+	if (scale.state !== "ready") return scale;
+	if (scale.minimum !== 0 || domain.some((value) => value > scale.maximum)) return unavailable("UnsupportedComboChartRange");
+	const categoryCenters = new Map(columns.indices.map((index, slot) => {
+		const center = (slot + .5) / columns.indices.length;
+		return [index, columns.categoryReversed ? 1 - center : center];
+	}));
+	const bars = chartBarLayout(display, bar.node, {
+		data: columns,
+		scale,
+		categoryCenters
+	});
+	if (bars.state !== "ready") return bars;
+	const lines = chartLinePrimitives(display, line.node, {
+		data: trend,
+		scale,
+		categoryCenters
+	});
+	if (lines.state !== "ready") return lines;
+	return {
+		...bars,
+		lines: lines.lines,
+		legend: [...bars.legend, ...lines.legend],
+		warnings: [.../* @__PURE__ */ new Set([...bars.warnings, ...lines.warnings])]
+	};
+}
+var unavailable;
+var init_chart_column_line_primitives = __esmMin((() => {
+	init_chart_bar_layout();
+	init_chart_cartesian_data();
+	init_chart_line_primitives();
+	init_chart_value_scale();
+	unavailable = (reason = "UnsupportedComboChartPaint") => ({
+		state: "unavailable",
+		reason
+	});
+}));
 // ../../web/preview/chart-preview-primitives.mjs
 /** The display path and coverage checks use the same explicit kind dispatch. */
 function chartPreviewPrimitives(display) {
@@ -34340,16 +34397,16 @@ function chartPreviewPrimitives(display) {
 		state: "unavailable",
 		reason: "MissingChartPlots"
 	};
-	if (display.plots.length !== 1) return {
-		state: "unavailable",
-		reason: "UnsupportedComboChartPaint"
-	};
-	const plot = display.plots[0], project = projectors.get(plot.kind);
-	const projected = project ? project(display, plot.node) : {
-		state: "unavailable",
-		reason: "UnsupportedChartPreviewKind"
-	};
-	const result = projected.state === "ready" ? projected : emptyCircularPreview(display, plot.node, projected);
+	const plot = display.plots[0];
+	let result;
+	if (display.plots.length === 1) {
+		const project = projectors.get(plot.kind);
+		const projected = project ? project(display, plot.node) : {
+			state: "unavailable",
+			reason: "UnsupportedChartPreviewKind"
+		};
+		result = projected.state === "ready" ? projected : emptyCircularPreview(display, plot.node, projected);
+	} else result = chartColumnLinePrimitives(display);
 	if (result.state !== "ready") return result.reason === "MissingNativeChartFamilySettings" ? {
 		...result,
 		kind: plot.kind,
@@ -34387,6 +34444,7 @@ var init_chart_preview_primitives = __esmMin((() => {
 	init_chart_stock_primitives();
 	init_chart_preview_title();
 	init_chart_empty_circular();
+	init_chart_column_line_primitives();
 	projectors = /* @__PURE__ */ new Map([
 		["areaChart", chartAreaPrimitives],
 		["area3DChart", chartArea3DPrimitives],
@@ -45746,6 +45804,7 @@ var init_chart_display_host = __esmMin((() => {
 function decodeChartDisplay(bytes) {
 	const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	require(object$11(value) && value.kind === "chart_display");
+	require(!Object.hasOwn(value, "combo_between_category_axes") || value.combo_between_category_axes === true);
 	for (const name of [
 		"plots",
 		"plot_settings",
@@ -45907,6 +45966,7 @@ function decodeChartDisplay(bytes) {
 			definitions.set(key, rows);
 		}
 	}
+	if (value.combo_between_category_axes === true) require(value.plots.length === 2 && value.plots[0].kind === "barChart" && value.plots[1].kind === "lineChart" && value.axes.length === 2);
 	require(value.axis_links.length === references.size);
 	const seenLinks = /* @__PURE__ */ new Set();
 	for (const link of value.axis_links) {

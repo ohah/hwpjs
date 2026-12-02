@@ -1,7 +1,7 @@
 //! One bounded wire projection; no raw source/cache/checkpoint ownership.
 const std = @import("std");
 pub fn encode(a: std.mem.Allocator, snapshot: *const @import("chart_display_snapshot.zig").Snapshot, max_bytes: usize) ![]u8 {
-    return @import("../json/bounded_stringify.zig").encode(a, .{
+    const payload = .{
         .kind = "chart_display",
         .pair = snapshot.pair,
         .host = snapshot.host,
@@ -19,5 +19,21 @@ pub fn encode(a: std.mem.Allocator, snapshot: *const @import("chart_display_snap
         .bindings = snapshot.bindings,
         .series_text = snapshot.series_text.items,
         .rich_text = snapshot.rich_text.items,
-    }, max_bytes);
+    };
+    const json = @import("../json/bounded_stringify.zig");
+    if (!snapshot.combo_between_category_axes) return json.encode(a, payload, max_bytes);
+    const ComboPacket = struct {
+        base: @TypeOf(payload),
+        pub fn jsonStringify(self: @This(), writer: anytype) !void {
+            try writer.beginObject();
+            inline for (@typeInfo(@TypeOf(payload)).@"struct".field_names) |name| {
+                try writer.objectField(name);
+                try writer.write(@field(self.base, name));
+            }
+            try writer.objectField("combo_between_category_axes");
+            try writer.write(true);
+            try writer.endObject();
+        }
+    };
+    return json.encode(a, ComboPacket{ .base = payload }, max_bytes);
 }

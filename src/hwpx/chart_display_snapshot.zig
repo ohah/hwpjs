@@ -20,6 +20,7 @@ pub const Snapshot = struct {
     point_settings: PointSettings.Values,
     axes: Axes.Values,
     axis_links: []AxisLinks.Link,
+    combo_between_category_axes: bool = false,
     points: Points.Values,
     bindings: []@import("chart_point_roles.zig").Binding,
     series_text: Series.Values,
@@ -38,10 +39,14 @@ pub fn read(a: std.mem.Allocator, session: *@import("editor_session.zig").Sessio
     const common = @import("../chart/display_values.zig");
     const headers = try common.readHeaders(a, &source.tree);
     const current = try session.chart_resources.find(source.pair.chart_path, source.pair.ole_path);
-    const values = try common.collectBody(a, &source.tree, headers, .{
+    var values = try common.collectBody(a, &source.tree, headers, .{
         .points = if (current) |entry| &entry.points else null,
         .series_text = if (current) |entry| if (entry.series_text) |*value| value else null else null,
         .rich_text = if (current) |entry| if (entry.rich_text) |*value| value else null else null,
     });
-    return .{ .pair = source.pair, .host = host, .view_3d = values.view_3d, .blank_policy = values.blank_policy, .plots = values.plots, .plot_settings = values.plot_settings, .series_settings = values.series_settings, .point_settings = values.point_settings, .axes = values.axes, .axis_links = values.axis_links, .points = values.points, .bindings = values.bindings, .series_text = values.series_text, .rich_text = values.rich_text };
+    errdefer values.deinit(a);
+    const plots = values.plots.plots;
+    const combo_between_category_axes = plots.len == 2 and plots[0].kind == .barChart and plots[1].kind == .lineChart and
+        try @import("chart_combo_axis_placement.zig").read(a, &source.tree, values.axes.items);
+    return .{ .combo_between_category_axes = combo_between_category_axes, .pair = source.pair, .host = host, .view_3d = values.view_3d, .blank_policy = values.blank_policy, .plots = values.plots, .plot_settings = values.plot_settings, .series_settings = values.series_settings, .point_settings = values.point_settings, .axes = values.axes, .axis_links = values.axis_links, .points = values.points, .bindings = values.bindings, .series_text = values.series_text, .rich_text = values.rich_text };
 }
