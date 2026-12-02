@@ -132,12 +132,17 @@ async function renderPreview(
   if (scope === 'hwp5-chart-series-structure-preview' && expectedKind !== 'comboChart') {
     const settings = data.plot_settings[0];
     const bar = expectedKind === 'barChart' || expectedKind === 'bar3DChart';
-    const spatial = ['bar3DChart', 'line3DChart', 'area3DChart'].includes(expectedKind);
+    const spatial = ['bar3DChart', 'line3DChart', 'area3DChart', 'surface3DChart'].includes(
+      expectedKind,
+    );
+    const grouping =
+      surfaceProfile || expectedKind === 'radarChart'
+        ? null
+        : (stackedBarProfile?.grouping ?? (bar ? 'clustered' : 'standard'));
     if (
       Object.hasOwn(data, 'combo_between_category_axes') ||
       Object.hasOwn(data, 'combo_distinct_value_axes') ||
-      settings.grouping?.value !==
-        (stackedBarProfile?.grouping ?? (bar ? 'clustered' : 'standard')) ||
+      (grouping === null ? settings.grouping !== null : settings.grouping?.value !== grouping) ||
       (bar
         ? settings.direction?.value !==
           (stackedBarProfile?.bar_direction ?? (horizontalBar ? 'bar' : 'col'))
@@ -393,6 +398,8 @@ export function renderHwp5ChartSeriesStructurePreview(
     {
       expectedSeriesProfile,
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(expectedSeriesProfile),
+      radarStyle: hwp5ChartLiteralRadarStyle(expectedSeriesProfile),
+      surfaceProfile: hwp5ChartLiteralSurfaceProfile(expectedSeriesProfile),
     },
   );
 }

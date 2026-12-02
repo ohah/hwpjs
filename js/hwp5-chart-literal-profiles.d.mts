@@ -111,4 +111,14 @@ export function supportsHwp5ChartLiteralProfile(version: number, profile: unknow
 
 export function hwp5ChartSeriesSingletonKind(
   profile: unknown,
-): 'barChart' | 'lineChart' | 'areaChart' | 'bar3DChart' | 'line3DChart' | 'area3DChart' | null;
+):
+  | 'barChart'
+  | 'lineChart'
+  | 'areaChart'
+  | 'bar3DChart'
+  | 'line3DChart'
+  | 'area3DChart'
+  | 'radarChart'
+  | 'surfaceChart'
+  | 'surface3DChart'
+  | null;

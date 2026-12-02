@@ -3,7 +3,8 @@ import test from 'node:test';
 import { createHwp5ChartSeriesStructureApi } from '../../js/hwp5-chart-series-structure.mjs';
 import { createHwp5ChartSeriesCommands } from '../../web/preview/hwp5-chart-series-command.mjs';
 import { createHwp5ChartSeriesStructureEditor } from '../../packages/core/src/commands/hwp5-chart-series-structure.ts';
-import { camera, context, model } from '../hwpx/chart-family-model.mjs';
+import { chartFamilyFieldNames } from '../../js/chart-family-display-settings.mjs';
+import { camera, context, model, proposed } from '../hwpx/chart-family-model.mjs';
 import {
   checkedHwp5ChartSeriesChange,
   checkedHwp5ChartSeriesDiscovery,
@@ -18,6 +19,13 @@ import {
   HWP5_CHART_LITERAL_BAR_3D_PROFILE as bar3d,
   HWP5_CHART_LITERAL_LINE_3D_PROFILE as line3d,
   HWP5_CHART_LITERAL_AREA_3D_PROFILE as area3d,
+  HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE as radarStandard,
+  HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE as radarMarker,
+  HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE as radarFilled,
+  HWP5_CHART_LITERAL_SURFACE_PROFILE as surfaceFilled,
+  HWP5_CHART_LITERAL_SURFACE_WIREFRAME_PROFILE as surfaceWire,
+  HWP5_CHART_LITERAL_SURFACE_3D_PROFILE as surfaceFilled3d,
+  HWP5_CHART_LITERAL_SURFACE_3D_WIREFRAME_PROFILE as surfaceWire3d,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
 
 const row = (seriesNode, index, canRemove) => ({
@@ -106,12 +114,19 @@ test('singleton categorical plots require exact supported profile and category f
 function setup(
   profile,
   kind,
-  { direction = profile === horizontal ? 'bar' : 'col', grouping } = {},
+  {
+    direction = profile === horizontal ? 'bar' : 'col',
+    grouping,
+    radarStyle,
+    wireframe,
+    seriesCount = 2,
+  } = {},
 ) {
-  const data = model(kind, [
-    [2, 3, 4],
-    [1, 2, 1],
-  ]);
+  const data = model(
+    kind,
+    Array.from({ length: seriesCount }, (_, i) => [2 + i, 3, 4]),
+  );
+  const surface = kind === 'surfaceChart' || kind === 'surface3DChart';
   const bar = kind === 'barChart' || kind === 'bar3DChart';
   data.plot_settings[0].direction = bar ? { node: 4, value: direction } : null;
   data.plot_settings[0].grouping = { node: 5, value: grouping ?? (bar ? 'clustered' : 'standard') };
@@ -123,6 +138,19 @@ function setup(
       gap_depth: { node: 6, value: 150 },
       shape: bar ? { node: 7, value: 'box' } : null,
     };
+  }
+  if (surface || kind === 'radarChart') {
+    for (const key of chartFamilyFieldNames) data.plot_settings[0][key] = null;
+    proposed(data);
+    const settings = data.plot_settings[0];
+    settings.grouping = null;
+    if (surface) settings.wireframe.value = wireframe;
+    else settings.radar_style.value = radarStyle;
+    if (kind === 'surface3DChart') {
+      camera(data);
+      data.view_3d.rotation_x.value = 15;
+      data.view_3d.rotation_y.value = 20;
+    }
   }
   const span = 192;
   const packet = {
@@ -136,6 +164,9 @@ function setup(
     data,
   };
   const wire = singleton(profile, kind, ['A', 'B', 'C']);
+  wire.plots[0].series = Array.from({ length: seriesCount }, (_, index) =>
+    row(3 + index, index, seriesCount > (surface ? 2 : 1)),
+  );
   const encoded = new TextEncoder();
   const parse = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
   const bytes = new Map();
@@ -418,4 +449,126 @@ test('extended discovery keeps exact 3D kind, valid category floors and combo un
   ])
     assert.throws(() => checkedHwp5ChartSeriesDiscovery(source), /InvalidHwp5ChartSeriesWire/);
   assert.deepEqual(checkedHwp5ChartSeriesDiscovery(discovery()), discovery());
+});
+
+const radarSurfaceProfiles = [
+  [radarStandard, 'radarChart', { radarStyle: 'standard' }],
+  [radarMarker, 'radarChart', { radarStyle: 'marker' }],
+  [radarFilled, 'radarChart', { radarStyle: 'filled' }],
+  [surfaceFilled, 'surfaceChart', { wireframe: false }],
+  [surfaceWire, 'surfaceChart', { wireframe: true }],
+  [surfaceFilled3d, 'surface3DChart', { wireframe: false }],
+  [surfaceWire3d, 'surface3DChart', { wireframe: true }],
+];
+
+for (const [profile, kind, appearance] of radarSurfaceProfiles) {
+  test(`radar/surface series ${profile} renders a witnessed preview for append and remove`, async () => {
+    for (const change of [
+      { kind: 'append', name: '추가', values: ['1', '2', '3'] },
+      { kind: 'remove', seriesNode: 3, index: 0, order: 0 },
+    ]) {
+      const f = setup(profile, kind, { ...appearance, seriesCount: 3 });
+      assert.equal(
+        (
+          await f.worker.apply({
+            kind: 'hwp5-chart-series-apply',
+            key: f.capture.key,
+            change,
+          })
+        ).application,
+        'applied',
+      );
+      assert.equal(f.canvases(), 1);
+      assert.deepEqual(f.calls[1], [
+        'commit',
+        {
+          schemaVersion: 1,
+          leaseKey: '8',
+          change,
+          candidateXmlSha256: Array(32).fill(7),
+        },
+      ]);
+    }
+  });
+}
+
+test('discovery requires three radar categories and protects minimum radar/surface series', async () => {
+  assert.throws(
+    () => checkedHwp5ChartSeriesDiscovery(singleton(radarFilled, 'radarChart', ['A', 'B'])),
+    /InvalidHwp5ChartSeriesWire/,
+  );
+  const radar = singleton(radarFilled, 'radarChart', ['A', 'B', 'C']);
+  radar.plots[0].series = [row(3, 0, false)];
+  assert.deepEqual(checkedHwp5ChartSeriesDiscovery(radar), radar);
+  const surface = singleton(surfaceFilled, 'surfaceChart', ['A', 'B']);
+  surface.plots[0].series = [row(3, 0, false)];
+  assert.throws(() => checkedHwp5ChartSeriesDiscovery(surface), /InvalidHwp5ChartSeriesWire/);
+  surface.plots[0].series.push(row(4, 1, true));
+  assert.throws(() => checkedHwp5ChartSeriesDiscovery(surface), /InvalidHwp5ChartSeriesWire/);
+  surface.plots[0].series[1].canRemove = false;
+  assert.deepEqual(checkedHwp5ChartSeriesDiscovery(surface), surface);
+  const f = setup(surfaceFilled, 'surfaceChart', { wireframe: false });
+  await assert.rejects(
+    f.worker.apply({
+      kind: 'hwp5-chart-series-apply',
+      key: f.capture.key,
+      change: { kind: 'remove', seriesNode: 3, index: 0, order: 0 },
+    }),
+    /InvalidHwp5ChartSeriesChange/,
+  );
+  assert.equal(f.canvases(), 0);
+  assert.ok(!f.calls.some(([kind]) => kind === 'preview' || kind === 'commit'));
+});
+
+test('radar/surface refuses injected style, wireframe, profile and camera before raster', async () => {
+  for (const [profile, kind, appearance, mutate] of [
+    [
+      radarFilled,
+      'radarChart',
+      { radarStyle: 'filled' },
+      (packet) => {
+        packet.data.plot_settings[0].radar_style.value = 'marker';
+      },
+    ],
+    [
+      surfaceWire,
+      'surfaceChart',
+      { wireframe: true },
+      (packet) => {
+        packet.data.plot_settings[0].wireframe.value = false;
+      },
+    ],
+    [
+      surfaceFilled3d,
+      'surface3DChart',
+      { wireframe: false },
+      (packet) => {
+        packet.profile = surfaceWire3d;
+      },
+    ],
+    [
+      surfaceWire3d,
+      'surface3DChart',
+      { wireframe: true },
+      (packet) => {
+        packet.data.view_3d.rotation_y.value = 19;
+      },
+    ],
+  ]) {
+    const f = setup(profile, kind, { ...appearance, seriesCount: 3 });
+    mutate(f.packet);
+    await assert.rejects(
+      f.worker.apply({
+        kind: 'hwp5-chart-series-apply',
+        key: f.capture.key,
+        change: { kind: 'remove', seriesNode: 3, index: 0, order: 0 },
+      }),
+      /InvalidChartCreatePreview|UnsupportedChartCreatePreviewKind/,
+    );
+    assert.deepEqual(
+      f.calls.map(([kind]) => kind),
+      ['preview', 'release'],
+    );
+    assert.equal(f.canvases(), 0);
+  }
 });

@@ -57,13 +57,21 @@ export function checkedHwp5ChartSeriesDiscovery(input) {
       ...(combination ? [] : ['profile']),
     ]);
     uint(plotNode);
+    const minSeries = kind === 'surfaceChart' || kind === 'surface3DChart' ? 2 : 1;
+    const minCategories =
+      kind === 'radarChart'
+        ? 3
+        : !combination && (kind === 'barChart' || kind === 'bar3DChart')
+          ? 1
+          : 2;
     if (
       nodes.has(plotNode) ||
       (combination
         ? kind !== (position === 0 ? 'barChart' : 'lineChart')
         : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) ||
-      ownedCategories.length <
-        (combination || (kind !== 'barChart' && kind !== 'bar3DChart') ? 2 : 1) ||
+      ownedCategories.length < minCategories ||
+      !Array.isArray(series) ||
+      series.length < minSeries ||
       typeof canAdd !== 'boolean'
     )
       fail();
@@ -82,7 +90,7 @@ export function checkedHwp5ChartSeriesDiscovery(input) {
         index !== ordinal ||
         order !== ordinal ||
         typeof canRemove !== 'boolean' ||
-        (series.length === 1 && canRemove)
+        (series.length === minSeries && canRemove)
       )
         fail();
       nodes.add(seriesNode);

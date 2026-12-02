@@ -28,6 +28,9 @@ const supportedPlots = new Set([
   'bar3DChart',
   'line3DChart',
   'area3DChart',
+  'radarChart',
+  'surfaceChart',
+  'surface3DChart',
   'doughnutChart',
 ]);
 const uniqueIds = (rows: readonly { id: string }[]) =>

@@ -19,6 +19,9 @@ export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE = 'spec24_stock_ohlc_literals
 
 export function hwp5ChartSeriesSingletonKind(profile) {
   if (hwp5ChartLiteralStackedBarProfile(profile)) return 'barChart';
+  if (hwp5ChartLiteralRadarStyle(profile)) return 'radarChart';
+  const surface = hwp5ChartLiteralSurfaceProfile(profile);
+  if (surface) return surface.kind;
   switch (profile) {
     case HWP5_CHART_LITERAL_BAR_PROFILE:
     case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:

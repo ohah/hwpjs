@@ -12,6 +12,9 @@ const plotNames: Readonly<Record<string, string>> = Object.freeze({
   bar3DChart: '3D 막대',
   line3DChart: '3D 꺾은선',
   area3DChart: '3D 영역',
+  radarChart: '방사형',
+  surfaceChart: '표면형',
+  surface3DChart: '3D 표면형',
 });
 
 interface PlotChoice {

@@ -6,7 +6,6 @@ import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
-  HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE as RADAR,
   HWP5_CHART_LITERAL_COMBO_PROFILE as COMBO,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE as BUBBLE,
@@ -644,7 +643,7 @@ function structureDialog(profile = COMBO, renameAvailable = false) {
       categories: ['A', 'B'],
       series: [
         { name: 'Bar', values: ['1', '2'] },
-        { name: 'Trend', values: ['10', '20'] },
+        ...(profile === PIE ? [] : [{ name: 'Trend', values: ['10', '20'] }]),
       ],
     },
     profile,
@@ -789,7 +788,7 @@ test('H5 stale plot capture is released and unsupported profiles keep only the l
   assert.deepEqual(h.writes, []);
   h.tool.dispose();
 
-  const other = structureDialog(RADAR);
+  const other = structureDialog(PIE);
   await other.tool.open(other.f.target);
   await other.settle();
   assert.equal(other.discoveries(), 0);

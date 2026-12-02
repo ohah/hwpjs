@@ -343,3 +343,133 @@ test "H5 single series structure rejects signed stack overflow while percent pre
         }
     }
 }
+
+const literal_profile = @import("hwp5/chart/literal_edit_profile.zig");
+
+fn exerciseRadarSurface(raw: []const u8, kind: structure.PlotKind, profile: literal_profile.Profile, categories: usize, authored_title: ?[]const u8) !void {
+    const session = try Session.open(a, raw);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try History.create(a, session, .{});
+    defer history.deinit();
+    var initial = try lease(session);
+    defer initial.deinit(a);
+    const target = initial.target;
+    const section = target.section;
+    const control = target.owner.control_node;
+    var inventory = try session.hwp5ChartSeriesStructureDiscover(a, section, control);
+    defer inventory.deinit();
+    try std.testing.expectEqual(@as(usize, 1), inventory.plots.len);
+    try std.testing.expectEqual(categories, inventory.categories.len);
+    try std.testing.expectEqual(profile, inventory.single_profile.?);
+    const plot = inventory.plots[0];
+    try std.testing.expectEqual(kind, plot.kind);
+    const minimum: usize = if (kind == .radarChart) 1 else 2;
+    try std.testing.expectEqual(minimum, plot.series.len);
+    try std.testing.expect(plot.canAdd);
+    for (plot.series) |series| try std.testing.expect(!series.canRemove);
+
+    const binding = try session.hwp5ChartSeriesStructureCapture(a, section, control, plot.plotNode);
+    const remove_error: anyerror = if (kind == .radarChart) error.CannotRemoveLastChartPlotSeries else error.CannotRemoveBelowChartSurfaceSeriesMinimum;
+    const forbidden = removal(plot.series[0]);
+    try std.testing.expectError(remove_error, session.hwp5ChartSeriesStructurePreview(a, binding, forbidden, 4096));
+    const forged: structure.Request = .{
+        .binding = binding,
+        .change = forbidden,
+        .rendered = .{
+            .source_xml_sha256 = binding.source_xml_sha256,
+            .pixel_width = binding.pixel_width,
+            .pixel_height = binding.pixel_height,
+            .bytes = initial.context.input.file.entries[initial.context.input.presentation_entry].content[40..],
+        },
+    };
+    try std.testing.expectError(remove_error, history.applyBatch(session, &.{.{ .edit_chart_series_structure = forged }}));
+    const original = try saved(session);
+    defer a.free(original);
+    try std.testing.expectEqualSlices(u8, raw, original);
+
+    const numbers = try a.alloc([]const u8, categories);
+    defer a.free(numbers);
+    for (numbers, 0..) |*value, index| value.* = if (index % 2 == 0) "7.25" else "-2";
+    const add = try request(session, &initial, binding, .{ .append = .{ .name = "새 계열 😀 <&>", .values = numbers } });
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = add }}));
+    const added = try saved(session);
+    defer a.free(added);
+    var current = try lease(session);
+    defer current.deinit(a);
+    var updated = try structure.inventory(a, &current.context.patch);
+    defer updated.deinit();
+    const after = updated.plots[0];
+    try std.testing.expectEqual(minimum + 1, after.series.len);
+    for (after.series) |series| try std.testing.expect(series.canRemove);
+    try std.testing.expectEqualStrings("새 계열 😀 <&>", after.series[minimum].name);
+
+    const fresh = try session.hwp5ChartSeriesStructureCapture(a, section, control, after.plotNode);
+    const remove = try request(session, &current, fresh, removal(after.series[0]));
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = remove }}));
+    const removed = try saved(session);
+    defer a.free(removed);
+    const reopened = try Session.open(a, removed);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    var disk = try lease(reopened);
+    defer disk.deinit(a);
+    var final = try structure.inventory(a, &disk.context.patch);
+    defer final.deinit();
+    try std.testing.expectEqual(profile, final.single_profile.?);
+    try std.testing.expectEqual(minimum, final.plots[0].series.len);
+    try std.testing.expectEqualStrings("새 계열 😀 <&>", final.plots[0].series[minimum - 1].name);
+    try std.testing.expectEqualDeep(numbers, disk.context.patch.data.data.series[minimum - 1].values);
+    try std.testing.expectEqualDeep(authored_title, try @import("hwp5/chart/literal_edit_xml.zig").authoredTitle(&disk.context.patch.values));
+    try std.testing.expectEqualSlices(u8, &target.resource_sha256, &(try retainedDigest(reopened, target.owner.ordinal)));
+
+    for ([_][]const u8{ added, original }) |expected| {
+        try std.testing.expect(try history.undo(session));
+        const bytes = try saved(session);
+        defer a.free(bytes);
+        try std.testing.expectEqualSlices(u8, expected, bytes);
+    }
+    for ([_][]const u8{ added, removed }) |expected| {
+        try std.testing.expect(try history.redo(session));
+        const bytes = try saved(session);
+        defer a.free(bytes);
+        try std.testing.expectEqualSlices(u8, expected, bytes);
+    }
+}
+
+test "H5 single series structure public radar and surfaces enforce family minima" {
+    const root = "apps/docs/docs/public/editor/fixtures/";
+    for ([_]struct { file: []const u8, kind: structure.PlotKind, profile: literal_profile.Profile, categories: usize }{
+        .{ .file = "hwp5-chart-create-radar.hwp", .kind = .radarChart, .profile = .spec24_filled_radar_literals_v1, .categories = 13 },
+        .{ .file = "hwp5-chart-create-surface-wireframe.hwp", .kind = .surfaceChart, .profile = .spec24_wireframe_surface_literals_v1, .categories = 3 },
+        .{ .file = "hwp5-chart-create-surface-3d.hwp", .kind = .surface3DChart, .profile = .spec24_filled_surface_3d_literals_v1, .categories = 3 },
+    }) |fixture| {
+        const path = try std.mem.concat(a, u8, &.{ root, fixture.file });
+        defer a.free(path);
+        const raw = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8 * 1024 * 1024));
+        defer a.free(raw);
+        try exerciseRadarSurface(raw, fixture.kind, fixture.profile, fixture.categories, null);
+    }
+}
+
+test "H5 single series structure authored radar and surface variants keep title and canonical family" {
+    const title = "  새 제목 😀 <&>  ";
+    const rows: []const chart_data.Series = &.{
+        .{ .name = "First", .values = &.{ "10", "-3", "4" } },
+        .{ .name = "Second", .values = &.{ "-5", "7", "9" } },
+    };
+    for ([_]struct { kind: structure.PlotKind, profile: literal_profile.Profile }{
+        .{ .kind = .radarChart, .profile = .spec24_standard_radar_literals_v1 },
+        .{ .kind = .radarChart, .profile = .spec24_marker_radar_literals_v1 },
+        .{ .kind = .surfaceChart, .profile = .spec24_filled_surface_literals_v1 },
+        .{ .kind = .surface3DChart, .profile = .spec24_wireframe_surface_3d_literals_v1 },
+    }) |fixture| {
+        const data: chart_data.Data = .{
+            .categories = &.{ "A", "B", "C" },
+            .series = if (fixture.kind == .radarChart) rows[0..1] else rows,
+        };
+        const raw = try ownFixture(literal_profile.createProfile(fixture.profile), data, title);
+        defer a.free(raw);
+        try exerciseRadarSurface(raw, fixture.kind, fixture.profile, 3, title);
+    }
+}

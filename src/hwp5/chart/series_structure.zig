@@ -7,7 +7,25 @@ const Tree = @import("../../hwpx/xml_part_tree.zig").Tree;
 
 pub const PhysicalSeries = struct { seriesNode: usize, index: usize, order: usize };
 pub const Offer = struct { seriesNode: usize, index: usize, order: usize, canRemove: bool, name: []const u8 };
-pub const PlotOffer = struct { plotNode: usize, kind: enum { barChart, lineChart, areaChart, bar3DChart, line3DChart, area3DChart }, canAdd: bool, series: []const Offer };
+pub const PlotKind = enum {
+    barChart,
+    lineChart,
+    areaChart,
+    bar3DChart,
+    line3DChart,
+    area3DChart,
+    radarChart,
+    surfaceChart,
+    surface3DChart,
+
+    fn minimumSeries(self: PlotKind) usize {
+        return switch (self) {
+            .surfaceChart, .surface3DChart => 2,
+            else => 1,
+        };
+    }
+};
+pub const PlotOffer = struct { plotNode: usize, kind: PlotKind, canAdd: bool, series: []const Offer };
 pub const Change = union(enum) {
     append: struct { name: []const u8, values: []const []const u8 },
     remove: PhysicalSeries,
@@ -53,6 +71,13 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
         .spec24_clustered_bar_3d_literals_v1,
         .spec24_standard_line_3d_literals_v1,
         .spec24_standard_area_3d_literals_v1,
+        .spec24_standard_radar_literals_v1,
+        .spec24_marker_radar_literals_v1,
+        .spec24_filled_radar_literals_v1,
+        .spec24_filled_surface_literals_v1,
+        .spec24_wireframe_surface_literals_v1,
+        .spec24_filled_surface_3d_literals_v1,
+        .spec24_wireframe_surface_3d_literals_v1,
         => 1,
         else => return error.UnsupportedChartSeriesStructure,
     };
@@ -69,7 +94,20 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
     const offers = try own.alloc(PlotOffer, count);
     var ordinal: usize = 0;
     for (plots, offers) |plot, *offer| {
-        if (plot.series_nodes.len == 0 or plot.series_nodes.len > rows.len - ordinal)
+        const kind: PlotKind = switch (plot.kind) {
+            .barChart => .barChart,
+            .lineChart => .lineChart,
+            .areaChart => .areaChart,
+            .bar3DChart => .bar3DChart,
+            .line3DChart => .line3DChart,
+            .area3DChart => .area3DChart,
+            .radarChart => .radarChart,
+            .surfaceChart => .surfaceChart,
+            .surface3DChart => .surface3DChart,
+            else => return error.UnsupportedChartSeriesStructure,
+        };
+        const minimum = kind.minimumSeries();
+        if (plot.series_nodes.len < minimum or plot.series_nodes.len > rows.len - ordinal)
             return error.ChartSeriesStructureVerificationFailed;
         const begin = ordinal;
         for (plot.series_nodes) |node| {
@@ -77,22 +115,14 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
                 .seriesNode = node,
                 .index = ordinal,
                 .order = ordinal,
-                .canRemove = plot.series_nodes.len > 1,
+                .canRemove = plot.series_nodes.len > minimum,
                 .name = try own.dupe(u8, model.series[ordinal].name),
             };
             ordinal += 1;
         }
         offer.* = .{
             .plotNode = plot.node,
-            .kind = switch (plot.kind) {
-                .barChart => .barChart,
-                .lineChart => .lineChart,
-                .areaChart => .areaChart,
-                .bar3DChart => .bar3DChart,
-                .line3DChart => .line3DChart,
-                .area3DChart => .area3DChart,
-                else => return error.UnsupportedChartSeriesStructure,
-            },
+            .kind = kind,
             .canAdd = can_add,
             .series = rows[begin..ordinal],
         };
@@ -135,7 +165,10 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, binding: Binding, chang
         .remove => |item| blk: {
             for (plot.series) |row| {
                 if (item.seriesNode != row.seriesNode or item.index != row.index or item.order != row.order) continue;
-                if (!row.canRemove) return error.CannotRemoveLastChartPlotSeries;
+                if (!row.canRemove) return switch (plot.kind) {
+                    .surfaceChart, .surface3DChart => error.CannotRemoveBelowChartSurfaceSeriesMinimum,
+                    else => error.CannotRemoveLastChartPlotSeries,
+                };
                 const at = row.order;
                 @memcpy(next[0..at], original.series[0..at]);
                 @memcpy(next[at .. original.series.len - 1], original.series[at + 1 ..]);

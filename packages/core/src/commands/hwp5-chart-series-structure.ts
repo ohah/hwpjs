@@ -16,7 +16,16 @@ export type Hwp5ChartSeriesChange =
     };
 export type Hwp5ChartSeriesPlot = Readonly<{
   plotNode: number;
-  kind: 'barChart' | 'lineChart' | 'areaChart' | 'bar3DChart' | 'line3DChart' | 'area3DChart';
+  kind:
+    | 'barChart'
+    | 'lineChart'
+    | 'areaChart'
+    | 'bar3DChart'
+    | 'line3DChart'
+    | 'area3DChart'
+    | 'radarChart'
+    | 'surfaceChart'
+    | 'surface3DChart';
   profile?: string;
   canAdd: boolean;
   series: readonly Readonly<{

@@ -15,7 +15,10 @@ export interface Hwp5SeriesPlotOffer {
     | 'areaChart'
     | 'bar3DChart'
     | 'line3DChart'
-    | 'area3DChart';
+    | 'area3DChart'
+    | 'radarChart'
+    | 'surfaceChart'
+    | 'surface3DChart';
   readonly canAdd: boolean;
   readonly series: readonly SeriesRow[];
 }

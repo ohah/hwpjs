@@ -175,6 +175,9 @@ for (const [suffix, kind] of [
   ['-percent-stacked-bar', 'barChart'],
   ['-3d-bar', 'bar3DChart'],
   ['-area-3d', 'area3DChart'],
+  ['-radar', 'radarChart'],
+  ['-surface-wireframe', 'surfaceChart'],
+  ['-surface-3d', 'surface3DChart'],
 ]) {
   test(`public HWP5 SDK adds and removes a series in a single ${suffix || 'column'} plot`, async () => {
     const source = new Uint8Array(
@@ -203,8 +206,11 @@ for (const [suffix, kind] of [
       assert.equal(plot.kind, kind);
       assert.equal(plot.profile, literal.profile);
       const count = plot.series.length;
+      const minimumSeries = kind === 'surfaceChart' || kind === 'surface3DChart' ? 2 : 1;
+      assert.ok(count >= minimumSeries);
+      for (const series of plot.series) assert.equal(series.canRemove, count > minimumSeries);
       const name = '새 계열 📊';
-      const values = ['11', '22', '33'];
+      const values = literal.literals.categories.map((_, index) => String((index + 1) * 11));
       const capture = editor.captureHwp5ChartSeries(discovery, plot);
       const add = await editor.editHwp5ChartSeries(capture, { kind: 'append', name, values });
       assert.equal(add.application, 'applied', add.error);
@@ -212,7 +218,8 @@ for (const [suffix, kind] of [
       const { discovery: grown } = read(editor);
       const [next] = grown.plots;
       assert.equal(next.series.length, count + 1);
-      const { seriesNode, index, order } = next.series[0];
+      const { seriesNode, index, order, canRemove } = next.series[0];
+      assert.equal(canRemove, true);
       const remove = await editor.editHwp5ChartSeries(editor.captureHwp5ChartSeries(grown, next), {
         kind: 'remove',
         seriesNode,
@@ -232,8 +239,11 @@ for (const [suffix, kind] of [
       const reopened = await createExperimentalHwp5Editor(module, edited, options);
       try {
         reopened.enableHistoryV2();
-        const { literal: final } = read(reopened);
+        const { literal: final, discovery: reopenedDiscovery } = read(reopened);
         assert.equal(final.profile, literal.profile);
+        for (const series of reopenedDiscovery.plots[0].series) {
+          assert.equal(series.canRemove, count > minimumSeries);
+        }
         assert.deepEqual(final.literals.categories, literal.literals.categories);
         assert.deepEqual(final.literals.series, [
           ...literal.literals.series.slice(1),
