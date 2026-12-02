@@ -23,7 +23,10 @@ pub const ChartKind = enum {
     }
 };
 pub const ChartKindEdit = struct { expected: ChartKind, value: ChartKind };
+pub const BarDirection = @import("../../hwpx/chart_plot_settings.zig").Direction;
+pub const BarDirectionEdit = struct { expected: BarDirection, value: BarDirection };
 pub const Edit = union(enum) {
+    bar_direction: BarDirectionEdit,
     chart_kind: ChartKindEdit,
     right_value_axis_bounds: RightValueAxisBoundsEdit,
     chart_title: ChartTitle,
@@ -50,6 +53,10 @@ pub fn validate(plan: Plan) !void {
     }
     for (plan.edits) |edit| {
         const expected, const value, const numeric = switch (edit) {
+            .bar_direction => {
+                if (plan.edits.len != 1) return error.InvalidChartBarDirectionBatch;
+                continue;
+            },
             .chart_kind => {
                 if (plan.edits.len != 1) return error.InvalidChartKindBatch;
                 continue;

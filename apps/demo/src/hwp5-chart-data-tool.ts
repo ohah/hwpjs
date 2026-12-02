@@ -1,4 +1,7 @@
-import { createChartKindChangeView } from './chart-kind-change-view.ts';
+import {
+  createChartChoiceChangeView,
+  createChartKindChangeView,
+} from './chart-kind-change-view.ts';
 import { createChartSeriesRenameView } from './chart-series-rename-view.ts';
 import {
   createHwp5ChartDataEditor,
@@ -522,6 +525,18 @@ export function createHwp5ChartDataTool(options: {
           (kind === 'areaChart' && capture.profile === HWP5_CHART_LITERAL_AREA_PROFILE)
             ? createChartKindChangeView({ body: layer.body, kind, onChange: () => update() })
             : null;
+        const direction = capture.barDirection;
+        const directionView =
+          direction === 'col' || direction === 'bar'
+            ? createChartChoiceChangeView({
+                body: layer.body,
+                value: direction,
+                next: direction === 'col' ? 'bar' : 'col',
+                title: '막대 방향',
+                labels: { col: '세로', bar: '가로' },
+                onChange: () => update(),
+              })
+            : null;
         current.destroyGrid = () => {
           seriesTicket++;
           clearSeries();
@@ -532,6 +547,7 @@ export function createHwp5ChartDataTool(options: {
           pointView?.destroy();
           rightBoundsView?.destroy();
           kindView?.destroy();
+          directionView?.destroy();
           renameView?.destroy();
           grid.close();
         };
@@ -601,6 +617,17 @@ export function createHwp5ChartDataTool(options: {
             rightBoundsView?.change())
             ? '차트 종류는 다른 차트 변경과 따로 적용하세요.'
             : undefined;
+        const directionChangeError = () =>
+          directionView?.change() &&
+          (drafts.size ||
+            rename ||
+            seriesDraft ||
+            categoryView?.hasDraft() ||
+            pointView?.change() ||
+            rightBoundsView?.change() ||
+            kindView?.change())
+            ? '막대 방향은 다른 차트 변경과 따로 적용하세요.'
+            : undefined;
         const update = () => {
           const live = ready();
           input.disabled =
@@ -625,6 +652,8 @@ export function createHwp5ChartDataTool(options: {
           const invalidRename = renameError();
           const invalidBounds = rightBoundsError();
           const invalidKind = kindChangeError();
+          const invalidDirection = directionChangeError();
+          directionView?.refresh(!live, invalidDirection);
           kindView?.refresh(!live, invalidKind);
           rightBoundsView?.refresh(input.disabled, invalidBounds);
           renameView?.refresh(!live, input.disabled, invalidRename);
@@ -634,13 +663,15 @@ export function createHwp5ChartDataTool(options: {
             !!invalidRename ||
             !!invalidBounds ||
             !!invalidKind ||
+            !!invalidDirection ||
             (!drafts.size &&
               !seriesDraft &&
               !rename &&
               !categoryView?.hasDraft() &&
               !pointView?.change() &&
               !rightBoundsView?.change() &&
-              !kindView?.change());
+              !kindView?.change() &&
+              !directionView?.change());
           grid.refresh();
           seriesView?.refresh();
           categoryView?.refresh(input.disabled, !live);
@@ -681,6 +712,8 @@ export function createHwp5ChartDataTool(options: {
         apply.addEventListener('click', () => {
           void (async () => {
             if (!ready()) return;
+            const directionChange = directionView?.change();
+            if (directionChange && directionChangeError()) return;
             const kindChange = kindView?.change();
             if (kindChange && kindChangeError()) return;
             const boundsChange = rightBoundsView?.change();
@@ -729,7 +762,12 @@ export function createHwp5ChartDataTool(options: {
               }
             } else if (
               renameError() ||
-              (!kindChange && !boundsChange && !drafts.size && !seriesDraft && !rename)
+              (!directionChange &&
+                !kindChange &&
+                !boundsChange &&
+                !drafts.size &&
+                !seriesDraft &&
+                !rename)
             )
               return;
             const renameEdit = rename;
@@ -787,13 +825,15 @@ export function createHwp5ChartDataTool(options: {
                 };
               }
             }
-            const edits: Hwp5ChartLiteralEdit[] = kindChange
-              ? [{ chart_kind: kindChange }]
-              : boundsChange
-                ? [{ right_value_axis_bounds: boundsChange }]
-                : renameEdit
-                  ? [{ series_name: renameEdit }]
-                  : draftEdits();
+            const edits: Hwp5ChartLiteralEdit[] = directionChange
+              ? [{ bar_direction: directionChange }]
+              : kindChange
+                ? [{ chart_kind: kindChange }]
+                : boundsChange
+                  ? [{ right_value_axis_bounds: boundsChange }]
+                  : renameEdit
+                    ? [{ series_name: renameEdit }]
+                    : draftEdits();
             if (!renameEdit && (circular || coordinate)) {
               try {
                 validateDraft(edits);
@@ -818,19 +858,21 @@ export function createHwp5ChartDataTool(options: {
               close();
               options.onStatus(
                 result.status === 'committed-with-snapshot'
-                  ? kindChange
-                    ? '차트 종류를 변경했습니다.'
-                    : boundsChange
-                      ? '오른쪽 값 축 범위를 변경했습니다.'
-                      : pointChange
-                        ? '차트 점을 변경했습니다.'
-                        : categoryChange
-                          ? '차트 범주를 변경했습니다.'
-                          : change
-                            ? '차트 계열을 변경했습니다.'
-                            : renameEdit
-                              ? '차트 계열 이름을 변경했습니다.'
-                              : '기존 HWP5 차트 데이터를 수정했습니다.'
+                  ? directionChange
+                    ? '막대 방향을 변경했습니다.'
+                    : kindChange
+                      ? '차트 종류를 변경했습니다.'
+                      : boundsChange
+                        ? '오른쪽 값 축 범위를 변경했습니다.'
+                        : pointChange
+                          ? '차트 점을 변경했습니다.'
+                          : categoryChange
+                            ? '차트 범주를 변경했습니다.'
+                            : change
+                              ? '차트 계열을 변경했습니다.'
+                              : renameEdit
+                                ? '차트 계열 이름을 변경했습니다.'
+                                : '기존 HWP5 차트 데이터를 수정했습니다.'
                   : result.status === 'known-no-op'
                     ? '차트 값이 같습니다. 변경하지 않았습니다.'
                     : result.status === 'rejected-unapplied'

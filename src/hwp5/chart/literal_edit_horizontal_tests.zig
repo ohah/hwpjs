@@ -133,7 +133,7 @@ test "H5 chart literal edit horizontal lease carries actual profile while wire s
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(horizontal, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 25), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 26), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -264,4 +264,89 @@ test "H5 chart literal edit horizontal allocation failures release owned stages"
             try std.testing.expectEqualStrings("-99", prepared.data.data.series[0].values[0]);
         }
     }.run, .{xml});
+}
+
+test "H5 bar direction conversion for all canonical orientation pairs preserves titled XML and history" {
+    const writer = @import("create_profile.zig");
+    const title = "  방향 😀 & _x0041_  ";
+    for ([_]profile.Profile{
+        .spec24_clustered_column_literals_v1,
+        .spec24_stacked_column_literals_v1,
+        .spec24_percent_stacked_column_literals_v1,
+        .spec24_clustered_column_3d_literals_v1,
+    }) |column| {
+        const pair = profile.barDirectionProfiles(column).?;
+        for ([_]types.BarDirection{ .col, .bar }) |direction| {
+            const source = if (direction == .col) pair.col else pair.bar;
+            const target = if (direction == .col) pair.bar else pair.col;
+            const flipped: types.BarDirection = if (direction == .col) .bar else .col;
+            const original = try writer.createWithTitle(a, data, profile.createProfile(source), title);
+            defer a.free(original);
+            const expected = try writer.createWithTitle(a, data, profile.createProfile(target), title);
+            defer a.free(expected);
+            const blank = try @import("../../new_document/hwp5.zig").create(a);
+            defer a.free(blank);
+            const s = try Session.open(a, blank);
+            defer s.close();
+            s.enableHistoryDelta();
+            const reference = try s.currentSourceParagraphReference(0, 0);
+            const text = try s.copyCurrentParagraphTextUtf16(a, 0, reference);
+            defer a.free(text);
+            try s.apply(.{ .insert_chart = .{
+                .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = reference.source.host, .unit = 16 } },
+                .expected_text_utf16le = text,
+                .box = .{ .width = 20000, .height = 12000 },
+                .title = title,
+                .data = data,
+                .profile = profile.createProfile(source),
+                .rendered = .{ .source_xml_sha256 = digest(original), .pixel_width = 64, .pixel_height = 64, .bytes = png },
+            } });
+            const before = try saved(s);
+            defer a.free(before);
+            const history = try History.create(a, s, .{});
+            defer history.deinit();
+            var current = try lease(s);
+            defer current.deinit(a);
+            try std.testing.expectEqualStrings(original, current.context.input.xml());
+            const edit: types.Edit = .{ .bar_direction = .{ .expected = direction, .value = flipped } };
+            const unchanged: types.Edit = .{ .bar_direction = .{ .expected = direction, .value = direction } };
+            const bad: types.Edit = .{ .bar_direction = .{ .expected = flipped, .value = direction } };
+            try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{bad})));
+            try std.testing.expectError(error.InvalidChartBarDirectionBatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{ edit, unchanged })));
+            try std.testing.expect(!try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan(&current, &.{unchanged}) } }}));
+            const conversion = plan(&current, &.{edit});
+            const output = try s.hwp5ChartLiteralEditPreview(a, conversion);
+            defer a.free(output);
+            const reply = try std.json.parseFromSlice(struct { profile: profile.Profile, xml_sha256: [32]u8, changed: bool }, a, output, .{ .ignore_unknown_fields = true });
+            defer reply.deinit();
+            try std.testing.expect(reply.value.changed);
+            try std.testing.expectEqual(target, reply.value.profile);
+            try std.testing.expectEqual(digest(expected), reply.value.xml_sha256);
+            var raster: @import("create_rendered_resources.zig").Payload = .{ .source_xml_sha256 = digest(original), .pixel_width = 64, .pixel_height = 64, .bytes = png };
+            try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = conversion, .rendered = raster } }}));
+            raster.source_xml_sha256 = reply.value.xml_sha256;
+            try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = conversion, .rendered = raster } }}));
+            try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, conversion));
+            const after = try saved(s);
+            defer a.free(after);
+            const reopened = try Session.open(a, after);
+            defer reopened.close();
+            reopened.enableHistoryDelta();
+            var fresh = try lease(reopened);
+            defer fresh.deinit(a);
+            try std.testing.expectEqual(target, fresh.context.patch.profile);
+            try std.testing.expectEqualStrings(expected, fresh.context.input.xml());
+            const retained = try reopened.binaryResource(a, current.target.owner.ordinal, 1048576);
+            defer a.free(retained);
+            try std.testing.expectEqual(current.target.resource_sha256, digest(retained));
+            try std.testing.expect(try history.undo(s));
+            const undone = try saved(s);
+            defer a.free(undone);
+            try std.testing.expectEqualSlices(u8, before, undone);
+            try std.testing.expect(try history.redo(s));
+            const redone = try saved(s);
+            defer a.free(redone);
+            try std.testing.expectEqualSlices(u8, after, redone);
+        }
+    }
 }

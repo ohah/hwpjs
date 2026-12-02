@@ -6,6 +6,8 @@ import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
+  HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE as STACKED_COLUMN,
+  HWP5_CHART_LITERAL_BAR_3D_PROFILE as BAR_3D,
   HWP5_CHART_LITERAL_LINE_PROFILE as LINE,
   HWP5_CHART_LITERAL_COMBO_PROFILE as COMBO,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
@@ -25,6 +27,7 @@ function fixture(
   renameAvailable = false,
   rightValueAxisBounds = undefined,
   chartKind = undefined,
+  barDirection = undefined,
 ) {
   const target = { section: 0, controlNode: 17 };
   const owner = {
@@ -121,6 +124,7 @@ function fixture(
         ...(renameAvailable ? { seriesRenameAvailable: true } : {}),
         ...(rightValueAxisBounds === undefined ? {} : { rightValueAxisBounds }),
         ...(chartKind === undefined ? {} : { chartKind }),
+        ...(barDirection === undefined ? {} : { barDirection }),
       };
     },
     async requestExperimental(message, settings) {
@@ -1363,5 +1367,55 @@ test('H5 line and area convert through one standalone owned kind request', async
     const writes = h.f.calls.filter(([kind]) => kind === 'write');
     assert.equal(writes.length, 1);
     assert.deepEqual(writes[0][1].edits, [{ chart_kind: { expected, value } }]);
+  }
+});
+
+test('H5 stacked columns and 3D horizontal bars change orientation through one owned edit', async (t) => {
+  const literals = { categories: ['A', 'B'], series: [{ name: 'S', values: ['20', '40'] }] };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  for (const [profile, expected, value] of [
+    [STACKED_COLUMN, undefined, undefined],
+    [STACKED_COLUMN, 'col', 'bar'],
+    [BAR_3D, 'bar', 'col'],
+  ]) {
+    const f = fixture(true, literals, profile, false, undefined, undefined, expected);
+    const dom = domFixture();
+    const tool = createHwp5ChartDataTool({
+      root: dom.root,
+      editor: f.editor,
+      onStatus() {},
+      onClose() {},
+    });
+    t.after(() => tool.dispose());
+    await tool.open(f.target);
+    const nodes = () => all(dom.root);
+    const field = (label) => nodes().find((node) => node.getAttribute('aria-label') === label);
+    const select = field('막대 방향');
+    if (!expected) {
+      assert.equal(select, undefined);
+      continue;
+    }
+    const apply = nodes().find((node) => node.textContent === '변경 일괄 적용');
+    assert.equal(select.value, expected);
+    assert.equal(apply.disabled, true);
+    select.value = value;
+    fire(select, 'change');
+    const literal = field('선택한 차트 값');
+    const original = literal.value;
+    literal.value = '42';
+    fire(literal, 'input');
+    fire(apply, 'click');
+    literal.value = original;
+    fire(literal, 'input');
+    fire(dom.role('hwp5-chart-data'), 'compositionstart');
+    fire(apply, 'click');
+    assert.equal(f.calls.filter(([k]) => k === 'write').length, 0);
+    fire(dom.role('hwp5-chart-data'), 'compositionend');
+    fire(apply, 'click');
+    fire(apply, 'click');
+    await tick();
+    const writes = f.calls.filter(([k]) => k === 'write');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].edits, [{ bar_direction: { expected, value } }]);
   }
 });

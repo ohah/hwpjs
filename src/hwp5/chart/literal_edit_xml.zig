@@ -405,6 +405,49 @@ fn writeChartKind(
     }, limit);
 }
 
+fn writeBarDirection(
+    a: std.mem.Allocator,
+    tree: *const Tree,
+    values: *const common.Values,
+    edit: @import("literal_edit_request.zig").BarDirectionEdit,
+    legacy_pair: bool,
+    limit: usize,
+) ![]u8 {
+    const writer = @import("../../hwpx/xml_source_writer.zig");
+    if (edit.expected == edit.value) return writer.write(a, tree.source, &.{}, limit);
+    const direction = values.plot_settings[0].direction orelse return error.SourceBindingMismatch;
+    const cat = values.axes.items[0].position orelse return error.SourceBindingMismatch;
+    const val = values.axes.items[1].position orelse return error.SourceBindingMismatch;
+    const horizontal = edit.value == .bar;
+    const cat_tag = "<c:axPos val=\"l\"/>";
+    const val_tag = "<c:axPos val=\"b\"/>";
+    const defaults = @import("../../hwpx/chart_create_xml.zig").legacy_column_value_axis_defaults;
+    const val_end = tree.elements[val.node].end;
+    if (legacy_pair and horizontal and !std.mem.startsWith(u8, tree.source[val_end..], defaults))
+        return error.SourceBindingMismatch;
+    // The source profile proof fixes direct axis order and the legacy value-axis slot.
+    return writer.write(a, tree.source, &.{
+        .{
+            .start = tree.elements[direction.node].start_tag.start,
+            .end = tree.elements[direction.node].end,
+            .text = "",
+            .serialized_xml = if (horizontal) "<c:barDir val=\"bar\"/>" else "<c:barDir val=\"col\"/>",
+        },
+        .{
+            .start = tree.elements[cat.node].start_tag.start,
+            .end = tree.elements[cat.node].end,
+            .text = "",
+            .serialized_xml = if (horizontal) cat_tag else val_tag,
+        },
+        .{
+            .start = tree.elements[val.node].start_tag.start,
+            .end = val_end + if (legacy_pair and horizontal) defaults.len else @as(usize, 0),
+            .text = "",
+            .serialized_xml = if (horizontal) val_tag else if (legacy_pair) cat_tag ++ defaults else cat_tag,
+        },
+    }, limit);
+}
+
 fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: *const Index, edits: []const @import("literal_edit_request.zig").Edit, limit: usize) ![]u8 {
     var expanded: std.ArrayList(@import("../../hwpx/chart_point_write.zig").Edit) = .empty;
     defer expanded.deinit(a);
@@ -412,6 +455,7 @@ fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Va
     defer seen.deinit(a);
     for (edits) |edit| {
         const series, const ci, const expected, const value, const role: Role = switch (edit) {
+            .bar_direction => return error.InvalidChartBarDirectionBatch,
             .chart_kind => return error.InvalidChartKindBatch,
             .chart_title => return error.InvalidChartTitleBatch,
             .right_value_axis_bounds => return error.InvalidChartRightValueAxisBoundsBatch,
@@ -452,6 +496,13 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     const bound = @min(limit, chart.max_xml_bytes);
     var target_profile = lookup.profile;
     const xml = if (edits.len == 1) switch (edits[0]) {
+        .bar_direction => |edit| blk: {
+            const pair = profiles.barDirectionProfiles(lookup.profile) orelse return error.UnsupportedChartLiteralEditProfile;
+            const expected = if (edit.expected == .col) pair.col else pair.bar;
+            if (lookup.profile != expected) return error.SourceBindingMismatch;
+            target_profile = if (edit.value == .col) pair.col else pair.bar;
+            break :blk try writeBarDirection(a, &tree, &values, edit, pair.col == .spec24_clustered_column_literals_v1, bound);
+        },
         .chart_kind => |edit| blk: {
             switch (lookup.profile) {
                 .spec24_standard_line_literals_v1, .spec24_standard_area_literals_v1 => {},

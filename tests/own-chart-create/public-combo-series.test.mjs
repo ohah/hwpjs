@@ -546,3 +546,55 @@ for (const [from, to] of [
     }
   });
 }
+
+for (const [fixtureSuffix, expected, value, targetProfile] of [
+  ['horizontal-bar', 'bar', 'col', 'clustered_column'],
+  ['stacked-column', 'col', 'bar', 'stacked_bar'],
+  ['percent-stacked-bar', 'bar', 'col', 'percent_stacked_column'],
+  ['3d-bar', 'bar', 'col', 'clustered_column_3d'],
+]) {
+  test(`public HWP5 SDK changes ${fixtureSuffix} direction with exact history`, async () => {
+    const source = Uint8Array.from(
+      await readFile(
+        new URL(
+          `../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create-${fixtureSuffix}.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+    const options = { chartLiteralCanvasProvider: provider };
+    const capture = (document) => {
+      const [chart] = document.hwp5ChartCandidates().candidates;
+      return document.captureHwp5ChartData(chart.section, chart.owner.control_node);
+    };
+    const editor = await createExperimentalHwp5Editor(module, source, options);
+    try {
+      editor.enableHistoryV2();
+      const before = capture(editor);
+      assert.equal(before.barDirection, expected);
+      const result = await editor.editHwp5ChartData(before, [
+        { bar_direction: { expected, value } },
+      ]);
+      assert.equal(result.application, 'applied', result.error);
+      const saved = editor.save({ allowStaleLayout: true }).bytes;
+      assert.notDeepEqual(saved, source);
+      assert.equal(await editor.undo(), true);
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, source);
+      assert.equal(await editor.redo(), true);
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, saved);
+      const reopened = await createExperimentalHwp5Editor(module, saved, options);
+      try {
+        reopened.enableHistoryV2();
+        const after = capture(reopened);
+        assert.equal(after.barDirection, value);
+        assert.equal(after.profile, `spec24_${targetProfile}_literals_v1`);
+        assert.deepEqual(after.literals, before.literals);
+        assert.equal(after.chartTitle, before.chartTitle);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

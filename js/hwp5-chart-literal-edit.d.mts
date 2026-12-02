@@ -2,6 +2,7 @@ import type {
   Hwp5ChartLiterals,
   Hwp5ChartLiteralEdit,
   Hwp5ChartEditableKind,
+  Hwp5ChartBarDirection,
   Hwp5ChartRightValueAxisBounds,
 } from '../packages/core/src/commands/hwp5-chart-data.ts';
 import type { NativeEditOutcome } from './native-edit-outcome.mjs';
@@ -14,14 +15,19 @@ export interface Hwp5ChartLiteralSourceCapture {
   readonly chartTitle?: string | null;
   readonly chartTitleCanChangePresence?: true;
   readonly chartKind?: Hwp5ChartEditableKind;
+  readonly barDirection?: Hwp5ChartBarDirection;
   readonly rightValueAxisBounds?: Hwp5ChartRightValueAxisBounds | null;
   readonly profile: import('./hwp5-chart-literal-profiles.mjs').Hwp5ChartLiteralProfile;
 }
+export function hwp5BarDirectionForProfile(profile: unknown): Hwp5ChartBarDirection | undefined;
 export function hwp5ChartKindForProfile(profile: unknown): Hwp5ChartEditableKind | undefined;
 export function checkedHwp5CoordinateLiterals(input: unknown, profile: unknown): Hwp5ChartLiterals;
 type LegacyLiteralEdit = Exclude<
   Hwp5ChartLiteralEdit,
-  { chart_title: unknown } | { right_value_axis_bounds: unknown } | { chart_kind: unknown }
+  | { chart_title: unknown }
+  | { right_value_axis_bounds: unknown }
+  | { chart_kind: unknown }
+  | { bar_direction: unknown }
 >;
 export function captureHwp5LiteralEdits(input: unknown): LegacyLiteralEdit[];
 export function checkedHwp5LiteralEdits(
@@ -39,6 +45,7 @@ export function checkedHwp5LiteralEdits(
   chartTitleCanChangePresence?: true,
   rightValueAxisBounds?: Hwp5ChartRightValueAxisBounds | null,
   chartKind?: Hwp5ChartEditableKind,
+  barDirection?: Hwp5ChartBarDirection,
 ): Hwp5ChartLiteralEdit[];
 export function createHwp5ChartLiteralEditApi(options: unknown): {
   supportsHwp5ChartLiteralEditAbi(): boolean;

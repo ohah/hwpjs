@@ -34,7 +34,34 @@ pub const Profile = enum {
     spec24_percent_stacked_bar_literals_v1,
     spec24_column_line_combo_literals_v1,
 };
-pub const capability_version: u32 = 25;
+pub const BarDirectionProfiles = struct {
+    col: Profile,
+    bar: Profile,
+};
+
+pub fn barDirectionProfiles(profile: Profile) ?BarDirectionProfiles {
+    return switch (profile) {
+        .spec24_clustered_column_literals_v1, .spec24_clustered_horizontal_bar_literals_v1 => .{
+            .col = .spec24_clustered_column_literals_v1,
+            .bar = .spec24_clustered_horizontal_bar_literals_v1,
+        },
+        .spec24_stacked_column_literals_v1, .spec24_stacked_bar_literals_v1 => .{
+            .col = .spec24_stacked_column_literals_v1,
+            .bar = .spec24_stacked_bar_literals_v1,
+        },
+        .spec24_percent_stacked_column_literals_v1, .spec24_percent_stacked_bar_literals_v1 => .{
+            .col = .spec24_percent_stacked_column_literals_v1,
+            .bar = .spec24_percent_stacked_bar_literals_v1,
+        },
+        .spec24_clustered_column_3d_literals_v1, .spec24_clustered_bar_3d_literals_v1 => .{
+            .col = .spec24_clustered_column_3d_literals_v1,
+            .bar = .spec24_clustered_bar_3d_literals_v1,
+        },
+        else => null,
+    };
+}
+
+pub const capability_version: u32 = 26;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);

@@ -10,28 +10,45 @@ export function createChartKindChangeView(options: {
   kind: ConvertibleKind;
   onChange(): void;
 }) {
-  const { body, kind } = options;
+  return createChartChoiceChangeView({
+    body: options.body,
+    value: options.kind,
+    next: options.kind === 'lineChart' ? 'areaChart' : 'lineChart',
+    title: '차트 종류',
+    labels,
+    onChange: options.onChange,
+  });
+}
+
+export function createChartChoiceChangeView<Choice extends string>(options: {
+  body: HTMLElement;
+  value: Choice;
+  next: Choice;
+  title: string;
+  labels: Readonly<Record<Choice, string>>;
+  onChange(): void;
+}) {
+  const { body, value, next, title, labels } = options;
   const doc = body.ownerDocument;
   const label = doc.createElement('label');
-  label.textContent = '차트 종류 ';
+  label.textContent = title + ' ';
   const select = doc.createElement('select');
-  select.setAttribute('aria-label', '차트 종류');
-  const other: ConvertibleKind = kind === 'lineChart' ? 'areaChart' : 'lineChart';
-  for (const choice of [kind, other] as const) {
+  select.setAttribute('aria-label', title);
+  for (const choice of [value, next]) {
     const option = doc.createElement('option');
     option.value = choice;
     option.textContent = labels[choice];
     select.append(option);
   }
-  select.value = kind;
+  select.value = value;
   select.addEventListener('change', options.onChange);
   const status = doc.createElement('p');
   status.setAttribute('role', 'status');
   label.append(select);
   body.append(label, status);
   return {
-    change(): ChartKindChange | null {
-      return select.value === other ? { expected: kind, value: other } : null;
+    change(): Readonly<{ expected: Choice; value: Choice }> | null {
+      return select.value === next ? { expected: value, value: next } : null;
     },
     refresh(disabled: boolean, error?: string) {
       select.disabled = disabled;

@@ -21,7 +21,7 @@ import {
   isHwp5CircularLiteralProfile,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
 import { chartFamilyFieldNames } from '../../js/chart-family-display-settings.mjs';
-import { model, context } from '../hwpx/chart-family-model.mjs';
+import { model, context, camera } from '../hwpx/chart-family-model.mjs';
 const edits = [{ value: { series: 0, category: 0, expected: '10', value: '73' } }];
 function fixture({
   changed = true,
@@ -1216,7 +1216,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 26, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 27, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });
@@ -1353,4 +1353,112 @@ test('v25 kind conversion binds the target profile but commits the original sour
     assert.equal(Object.hasOwn(old, 'chartKind'), false);
     await assert.rejects(legacy.api.editHwp5ChartData(old, [change]), /UnsupportedChartKindEdit/);
   }
+});
+
+test('v26 bar direction keeps source witness and exact paired dimension and grouping', async () => {
+  for (const [first, second, grouping, spatial] of [
+    [BAR, HORIZONTAL, 'clustered', false],
+    ['spec24_stacked_column_literals_v1', 'spec24_stacked_bar_literals_v1', 'stacked', false],
+    [
+      'spec24_percent_stacked_column_literals_v1',
+      'spec24_percent_stacked_bar_literals_v1',
+      'percentStacked',
+      false,
+    ],
+    [
+      'spec24_clustered_column_3d_literals_v1',
+      'spec24_clustered_bar_3d_literals_v1',
+      'clustered',
+      true,
+    ],
+  ])
+    for (const expected of ['col', 'bar']) {
+      const value = expected === 'col' ? 'bar' : 'col';
+      const [profile, previewProfile] = expected === 'col' ? [first, second] : [second, first];
+      const change = { bar_direction: { expected, value } };
+      const common = {
+        profile,
+        previewProfile,
+        version: 26,
+        chartTitle: null,
+        rightValueAxisBounds: null,
+        kind: spatial ? 'bar3DChart' : 'barChart',
+        seriesCount: 2,
+      };
+      const configure = (data, direction, group) => {
+        const settings = data.plot_settings[0];
+        settings.direction = { node: 4, value: direction };
+        settings.grouping = { node: 5, value: group };
+        if (spatial) {
+          camera(data);
+          data.view_3d.rotation_x.value = 15;
+          data.view_3d.rotation_y.value = 20;
+          settings.spatial = {
+            gap_depth: { node: 6, value: 150 },
+            shape: { node: 7, value: 'box' },
+          };
+        }
+        assert.ok(data.points.some((point) => point.value === '-5'));
+      };
+      const f = fixture({ ...common, mutateData: (data) => configure(data, value, grouping) });
+      const capture = f.api.captureHwp5ChartData(0, 9);
+      assert.equal(capture.barDirection, expected);
+      assert.throws(() => captureHwp5LiteralEdits([change]), /InvalidChartLiteralEdits/);
+      await assert.rejects(
+        f.api.editHwp5ChartData(capture, [change, ...edits]),
+        /InvalidChartLiteralEdits/,
+      );
+      await assert.rejects(
+        f.api.editHwp5ChartData(capture, [{ bar_direction: { value, expected: value } }]),
+        /ChartBarDirectionExpectedMismatch/,
+      );
+      await withCanvas(f, async () => {
+        assert.equal((await f.api.editHwp5ChartData(capture, [change])).nativeCode, 1);
+      });
+      assert.equal(f.stats().finalBody.witness.profile, profile);
+      assert.deepEqual(f.stats().finalBody.rendered.source_xml_sha256, Array(32).fill(7));
+      for (const [direction, group] of [
+        [expected, grouping],
+        [value, grouping === 'clustered' ? 'stacked' : 'clustered'],
+      ]) {
+        const invalid = fixture({
+          ...common,
+          mutateData: (data) => configure(data, direction, group),
+        });
+        await withCanvas(invalid, () =>
+          assert.rejects(
+            invalid.api.editHwp5ChartData(invalid.api.captureHwp5ChartData(0, 9), [change]),
+            /UnsupportedChart/,
+          ),
+        );
+        assert.equal(invalid.stats().commits, 0);
+        assert.equal(invalid.canvases.length, 0);
+      }
+      const noOp = fixture({ ...common, previewProfile: profile, changed: false, code: 2 });
+      assert.equal(
+        (
+          await noOp.api.editHwp5ChartData(noOp.api.captureHwp5ChartData(0, 9), [
+            { bar_direction: { expected, value: expected } },
+          ])
+        ).nativeCode,
+        2,
+      );
+      assert.equal(noOp.stats().finalImage, null);
+      const old = fixture({ ...common, version: 25 });
+      const oldCapture = old.api.captureHwp5ChartData(0, 9);
+      assert.equal(Object.hasOwn(oldCapture, 'barDirection'), false);
+      await assert.rejects(
+        old.api.editHwp5ChartData(oldCapture, [change]),
+        /UnsupportedChartBarDirectionEdit/,
+      );
+    }
+  const line = fixture({
+    profile: LINE,
+    version: 26,
+    chartTitle: null,
+    rightValueAxisBounds: null,
+  });
+  const capture = line.api.captureHwp5ChartData(0, 9);
+  assert.equal(capture.chartKind, 'lineChart');
+  assert.equal(Object.hasOwn(capture, 'barDirection'), false);
 });

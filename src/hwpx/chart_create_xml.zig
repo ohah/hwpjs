@@ -3,6 +3,8 @@
 const std = @import("std");
 const model = @import("chart_create_data.zig");
 
+pub const legacy_column_value_axis_defaults = "<c:majorGridlines/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/>";
+
 pub fn createFor(a: std.mem.Allocator, data: model.Data, chart: ?@import("chart_create_profile.zig").Profile) ![]u8 {
     try model.validateFor(data, chart);
     return if (chart) |profile| @import("chart_create_serialize.zig").create(a, data, profile) else create(a, data);
@@ -34,7 +36,7 @@ pub fn create(a: std.mem.Allocator, data: model.Data) ![]u8 {
     // Axis IDs are chart-part-local and reciprocal; unrelated to HWPX object IDs.
     try add(a, &out, "<c:gapWidth val=\"150\"/><c:overlap val=\"0\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>" ++
         "<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:axPos val=\"b\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"2\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/></c:catAx>" ++
-        "<c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:axPos val=\"l\"/><c:majorGridlines/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"1\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/></c:valAx>" ++
+        "<c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:axPos val=\"l\"/>" ++ legacy_column_value_axis_defaults ++ "<c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"1\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/></c:valAx>" ++
         "</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:layout/></c:legend><c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/><c:showDLblsOverMax val=\"0\"/></c:chart></c:chartSpace>");
     return out.toOwnedSlice(a);
 }
