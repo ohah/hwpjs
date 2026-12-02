@@ -1,3 +1,10 @@
+import { checkedHwpxDrawingDeletionTarget } from '../../../../js/hwpx-drawing-deletion.mjs';
+import {
+  isHwpxDrawingDeletionAvailable,
+  matchesHwpxDrawingDeletionProjection,
+  type HwpxDrawingDeletionCapture,
+  type HwpxDrawingDeletionTarget,
+} from '../commands/hwpx-drawing-deletion.ts';
 import {
   checkedHwpxPictureDeletionLease,
   checkedHwpxPictureDeletionTarget,
@@ -843,7 +850,7 @@ export function createEditor(options: CreateEditorOptions) {
     task: () => Promise<T>,
     settings: {
       replace?: 'load' | 'external-replace';
-      compositionOperation?: 'picture-delete';
+      compositionOperation?: 'picture-delete' | 'drawing-delete';
       abort?: CancellationFence;
       guard?: () => void;
     } = {},
@@ -1024,6 +1031,7 @@ export function createEditor(options: CreateEditorOptions) {
       nextData.selection = createNewDocumentSelection(candidateState);
     const previous = active;
     writePolicy.publish(editable, () => {
+      objectDeletionReceipts.clear();
       active = runtime;
       try {
         install(
@@ -1349,6 +1357,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-chart-right-axis-bounds-apply',
             'hwpx-chart-kind-apply',
             'hwpx-picture-delete-apply',
+            'hwpx-drawing-delete-apply',
             'hwp5-picture-delete-apply',
             'hwpx-chart-kind-3d-apply',
             'hwpx-chart-bar-direction-apply',
@@ -3704,6 +3713,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-picture-delete-capture',
         'hwp5-picture-delete-apply',
         'hwp5-picture-delete-release',
+        'hwpx-drawing-delete-capture',
+        'hwpx-drawing-delete-apply',
+        'hwpx-drawing-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -4892,41 +4904,62 @@ export function createEditor(options: CreateEditorOptions) {
       });
     });
   }
-  type PictureDeletionReceipt = {
-    capture: HwpxPictureDeletionCapture;
-    format: 'hwpx' | 'hwp5';
+  type ObjectDeletionLane = 'hwpx-picture' | 'hwp5-picture' | 'hwpx-drawing';
+  type ObjectDeletionCapture = HwpxPictureDeletionCapture | HwpxDrawingDeletionCapture;
+  type ObjectDeletionTarget = HwpxPictureDeletionTarget | HwpxDrawingDeletionTarget;
+  const isObjectDeletionAvailable = (snapshot: EditorState, lane: ObjectDeletionLane) =>
+    lane === 'hwpx-drawing'
+      ? isHwpxDrawingDeletionAvailable(snapshot)
+      : isPictureDeletionAvailable(snapshot, lane === 'hwpx-picture' ? 'hwpx' : 'hwp5');
+  const staleObjectDeletion = (lane: ObjectDeletionLane) =>
+    Error(
+      lane === 'hwpx-drawing'
+        ? 'StaleHwpxDrawingDeletionCapture'
+        : 'StaleHwpxPictureDeletionCapture',
+    );
+  function checkedObjectDeletionTarget(input: unknown, lane: ObjectDeletionLane) {
+    return lane === 'hwpx-drawing'
+      ? checkedHwpxDrawingDeletionTarget(input)
+      : checkedHwpxPictureDeletionTarget(input);
+  }
+  function objectDeletionNode(target: ObjectDeletionTarget) {
+    return target.kind === 'drawing' ? target.drawingNode : target.pictureNode;
+  }
+  type ObjectDeletionReceipt = {
+    capture: ObjectDeletionCapture;
+    lane: ObjectDeletionLane;
     snapshot: EditorState;
     runtime: EditorRuntime;
     key: string;
     paintedCurrent: () => boolean;
   };
-  let pictureDeletionReceipt: PictureDeletionReceipt | undefined;
-  function pictureDeletionIsCurrent(receipt: PictureDeletionReceipt): boolean {
+  const objectDeletionReceipts = new Map<ObjectDeletionLane, ObjectDeletionReceipt>();
+  function objectDeletionIsCurrent(receipt: ObjectDeletionReceipt): boolean {
     return (
       state === receipt.snapshot &&
       active === receipt.runtime &&
-      isPictureDeletionAvailable(state, receipt.format) &&
+      isObjectDeletionAvailable(state, receipt.lane) &&
       receipt.paintedCurrent() === true
     );
   }
-  function isPictureDeletionCurrent(
-    format: PictureDeletionReceipt['format'],
-    capture: HwpxPictureDeletionCapture,
+  function isObjectDeletionCurrent(
+    lane: ObjectDeletionLane,
+    capture: ObjectDeletionCapture,
   ): boolean {
     try {
-      const owned = pictureDeletionReceipt;
+      const owned = objectDeletionReceipts.get(lane);
       return (
         !!owned &&
-        owned.format === format &&
+        owned.lane === lane &&
         owned.capture === capture &&
-        pictureDeletionIsCurrent(owned)
+        objectDeletionIsCurrent(owned)
       );
     } catch {
       return false;
     }
   }
-  async function releasePictureDeletionKey(
-    owned: Pick<PictureDeletionReceipt, 'snapshot' | 'runtime' | 'key' | 'format'>,
+  async function releaseObjectDeletionKey(
+    owned: Pick<ObjectDeletionReceipt, 'snapshot' | 'runtime' | 'key' | 'lane'>,
   ) {
     if (
       active !== owned.runtime ||
@@ -4934,23 +4967,29 @@ export function createEditor(options: CreateEditorOptions) {
       state.generation !== owned.snapshot.generation
     )
       return false;
-    const kind = owned.format + '-picture-delete-release';
+    const kind = owned.lane + '-delete-release';
     const reply = await readRequest({ kind, leaseKey: owned.key }, state.token, undefined, true);
     return reply.kind === kind;
   }
-  function capturePictureDeletion(
-    format: PictureDeletionReceipt['format'],
-    input: HwpxPictureDeletionTarget,
+  function captureObjectDeletion(
+    lane: ObjectDeletionLane,
+    input: ObjectDeletionTarget,
     expected: StateToken,
     paintedCurrent: () => boolean,
-  ): Promise<HwpxPictureDeletionCapture> {
+  ): Promise<ObjectDeletionCapture> {
     assertPublicMutation();
-    const target = checkedHwpxPictureDeletionTarget(input);
+    const target = checkedObjectDeletionTarget(input, lane);
     const token = copyOwned(expected);
     const snapshot = state;
     const runtime = active;
     const content = snapshot.content as
       | {
+          rectangles?: readonly {
+            section?: number;
+            drawingNode?: number;
+            anchorNode?: number;
+            source?: { group_context?: unknown };
+          }[];
           pictures?: readonly {
             section?: number;
             pictureNode?: number;
@@ -4960,29 +4999,32 @@ export function createEditor(options: CreateEditorOptions) {
         }
       | undefined;
     const matches =
-      Array.isArray(content?.pictures) &&
-      (format === 'hwp5'
-        ? matchesHwp5PictureDeletionProjection(content.pictures, target)
-        : content.pictures.filter(
-            (row) => row?.section === target.section && row.pictureNode === target.pictureNode,
-          ).length === 1);
-    const kind = format + '-picture-delete-capture';
+      target.kind === 'drawing'
+        ? Array.isArray(content?.rectangles) &&
+          matchesHwpxDrawingDeletionProjection(content.rectangles, target)
+        : Array.isArray(content?.pictures) &&
+          (lane === 'hwp5-picture'
+            ? matchesHwp5PictureDeletionProjection(content.pictures, target)
+            : content.pictures.filter(
+                (row) => row?.section === target.section && row.pictureNode === target.pictureNode,
+              ).length === 1);
+    const kind = lane + '-delete-capture';
     const guard = () => {
       requireReady(token, true);
       if (
         state !== snapshot ||
         active !== runtime ||
         !matches ||
-        !isPictureDeletionAvailable(state, format) ||
+        !isObjectDeletionAvailable(state, lane) ||
         !hasRuntimeAdmission(runtime, kind) ||
         typeof paintedCurrent !== 'function' ||
         paintedCurrent() !== true
       )
-        throw Error('StaleHwpxPictureDeletionCapture');
+        throw staleObjectDeletion(lane);
     };
     return enqueue(async () => {
       guard();
-      pictureDeletionReceipt = undefined;
+      objectDeletionReceipts.delete(lane);
       // Retain the returned key long enough to release it if selection moved during the read.
       const ctx = context(token);
       const reply = await requestAtRuntimeAdmission(runtime!, { kind, target }, ctx, guard);
@@ -4991,48 +5033,50 @@ export function createEditor(options: CreateEditorOptions) {
       const { leaseKey: key } = checkedHwpxPictureDeletionLease(reply.lease);
       try {
         guard();
-        const observed = checkedHwpxPictureDeletionTarget(reply.target);
+        const observed = checkedObjectDeletionTarget(reply.target, lane);
         if (
           reply.kind !== kind ||
           observed.section !== target.section ||
-          observed.pictureNode !== target.pictureNode ||
+          objectDeletionNode(observed) !== objectDeletionNode(target) ||
           reply.captureRevision !== snapshot.nativeHistoryRevision ||
           reply.historyRevision !== snapshot.nativeHistoryRevision
         )
-          throw Error('HwpxPictureDeletionBindingMismatch');
-        const capture = Object.freeze({}) as HwpxPictureDeletionCapture;
-        pictureDeletionReceipt = {
+          throw Error(
+            lane === 'hwpx-drawing'
+              ? 'HwpxDrawingDeletionBindingMismatch'
+              : 'HwpxPictureDeletionBindingMismatch',
+          );
+        const capture = Object.freeze({}) as ObjectDeletionCapture;
+        objectDeletionReceipts.set(lane, {
           capture,
-          format,
+          lane,
           snapshot,
           runtime: runtime!,
           key,
           paintedCurrent,
-        };
+        });
         return capture;
       } catch (error) {
-        await releasePictureDeletionKey({ snapshot, runtime: runtime!, key, format }).catch(
-          () => {},
-        );
+        await releaseObjectDeletionKey({ snapshot, runtime: runtime!, key, lane }).catch(() => {});
         throw error;
       }
     });
   }
-  function applyPictureDeletion(
-    format: PictureDeletionReceipt['format'],
-    capture: HwpxPictureDeletionCapture,
+  function applyObjectDeletion(
+    lane: ObjectDeletionLane,
+    capture: ObjectDeletionCapture,
   ): Promise<CommandResult> {
     assertPublicMutation();
     return admit(
       async () => {
-        const owned = pictureDeletionReceipt;
-        if (!owned || owned.format !== format || owned.capture !== capture)
-          throw Error('StaleHwpxPictureDeletionCapture');
-        pictureDeletionReceipt = undefined;
-        const kind = format + '-picture-delete-apply';
+        const owned = objectDeletionReceipts.get(lane);
+        if (!owned || owned.lane !== lane || owned.capture !== capture)
+          throw staleObjectDeletion(lane);
+        objectDeletionReceipts.delete(lane);
+        const kind = lane + '-delete-apply';
         const guard = () => {
-          if (!pictureDeletionIsCurrent(owned) || !hasRuntimeAdmission(owned.runtime, kind))
-            throw Error('StaleHwpxPictureDeletionCapture');
+          if (!objectDeletionIsCurrent(owned) || !hasRuntimeAdmission(owned.runtime, kind))
+            throw staleObjectDeletion(lane);
         };
         try {
           guard();
@@ -5043,26 +5087,26 @@ export function createEditor(options: CreateEditorOptions) {
             guard,
           );
           if (result.status === 'rejected-unapplied')
-            await releasePictureDeletionKey(owned).catch(() => {});
+            await releaseObjectDeletionKey(owned).catch(() => {});
           return result;
         } catch (error) {
-          await releasePictureDeletionKey(owned).catch(() => {});
+          await releaseObjectDeletionKey(owned).catch(() => {});
           throw error;
         }
       },
-      { compositionOperation: 'picture-delete' },
+      { compositionOperation: lane === 'hwpx-drawing' ? 'drawing-delete' : 'picture-delete' },
     );
   }
-  function releasePictureDeletion(
-    format: PictureDeletionReceipt['format'],
-    capture: HwpxPictureDeletionCapture,
+  function releaseObjectDeletion(
+    lane: ObjectDeletionLane,
+    capture: ObjectDeletionCapture,
   ): Promise<boolean> {
     assertPublicMutation();
     return enqueue(async () => {
-      const owned = pictureDeletionReceipt;
-      if (!owned || owned.format !== format || owned.capture !== capture) return false;
-      pictureDeletionReceipt = undefined;
-      return releasePictureDeletionKey(owned);
+      const owned = objectDeletionReceipts.get(lane);
+      if (!owned || owned.lane !== lane || owned.capture !== capture) return false;
+      objectDeletionReceipts.delete(lane);
+      return releaseObjectDeletionKey(owned);
     });
   }
   function getAnchoredPictureResize(
@@ -6206,6 +6250,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-picture-delete-capture',
         'hwp5-picture-delete-apply',
         'hwp5-picture-delete-release',
+        'hwpx-drawing-delete-capture',
+        'hwpx-drawing-delete-apply',
+        'hwpx-drawing-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -6747,6 +6794,7 @@ export function createEditor(options: CreateEditorOptions) {
     const nativeDisposal = queue.enqueue(async () => {
       const current = active,
         candidate = locked?.runtime;
+      objectDeletionReceipts.clear();
       active = undefined;
       locked = undefined;
       const failures: unknown[] = [];
@@ -6819,34 +6867,65 @@ export function createEditor(options: CreateEditorOptions) {
     captureHwpxPictureDeletion: geometryGuard(
       (
         input: HwpxPictureDeletionTarget,
-        expected: StateToken,
-        paintedCurrent: () => boolean,
+        token: StateToken,
+        current: () => boolean,
       ): Promise<HwpxPictureDeletionCapture> =>
-        capturePictureDeletion('hwpx', input, expected, paintedCurrent),
+        captureObjectDeletion(
+          'hwpx-picture',
+          input,
+          token,
+          current,
+        ) as Promise<HwpxPictureDeletionCapture>,
     ),
     isHwpxPictureDeletionCurrent: (capture: HwpxPictureDeletionCapture) =>
-      isPictureDeletionCurrent('hwpx', capture),
+      isObjectDeletionCurrent('hwpx-picture', capture),
     applyHwpxPictureDeletion: geometryGuard((capture: HwpxPictureDeletionCapture) =>
-      applyPictureDeletion('hwpx', capture),
+      applyObjectDeletion('hwpx-picture', capture),
     ),
     releaseHwpxPictureDeletion: geometryGuard((capture: HwpxPictureDeletionCapture) =>
-      releasePictureDeletion('hwpx', capture),
+      releaseObjectDeletion('hwpx-picture', capture),
     ),
     captureHwp5PictureDeletion: geometryGuard(
       (
         input: HwpxPictureDeletionTarget,
-        expected: StateToken,
-        paintedCurrent: () => boolean,
+        token: StateToken,
+        current: () => boolean,
       ): Promise<HwpxPictureDeletionCapture> =>
-        capturePictureDeletion('hwp5', input, expected, paintedCurrent),
+        captureObjectDeletion(
+          'hwp5-picture',
+          input,
+          token,
+          current,
+        ) as Promise<HwpxPictureDeletionCapture>,
     ),
     isHwp5PictureDeletionCurrent: (capture: HwpxPictureDeletionCapture) =>
-      isPictureDeletionCurrent('hwp5', capture),
+      isObjectDeletionCurrent('hwp5-picture', capture),
     applyHwp5PictureDeletion: geometryGuard((capture: HwpxPictureDeletionCapture) =>
-      applyPictureDeletion('hwp5', capture),
+      applyObjectDeletion('hwp5-picture', capture),
     ),
     releaseHwp5PictureDeletion: geometryGuard((capture: HwpxPictureDeletionCapture) =>
-      releasePictureDeletion('hwp5', capture),
+      releaseObjectDeletion('hwp5-picture', capture),
+    ),
+    captureHwpxDrawingDeletion: geometryGuard(
+      (
+        input: HwpxDrawingDeletionTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<HwpxDrawingDeletionCapture> =>
+        captureObjectDeletion(
+          'hwpx-drawing',
+          input,
+          token,
+          current,
+        ) as Promise<HwpxDrawingDeletionCapture>,
+    ),
+    isHwpxDrawingDeletionCurrent: (capture: HwpxDrawingDeletionCapture) =>
+      isObjectDeletionCurrent('hwpx-drawing', capture),
+    applyHwpxDrawingDeletion: geometryGuard((capture: HwpxDrawingDeletionCapture) =>
+      applyObjectDeletion('hwpx-drawing', capture),
+    ),
+    releaseHwpxDrawingDeletion: geometryGuard((capture: HwpxDrawingDeletionCapture) =>
+      releaseObjectDeletion('hwpx-drawing', capture),
     ),
     getAnchoredPictureResize: geometryGuard(getAnchoredPictureResize),
     getObjectGeometry: geometryGuard(getObjectGeometry),

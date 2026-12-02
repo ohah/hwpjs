@@ -268,7 +268,7 @@ jobs:
           export HWPJS_TEST_CORE_DIST="$PWD/packages/core/dist"
           export HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap packages/vanilla/tests/object-selection.test.ts tests/canvas/object-selection-paint.test.mjs tests/canvas/object-selection-direct-input.test.mjs tests/canvas/hwp5-chart-selection.test.mjs tests/canvas/chart-resize-geometry.test.mjs packages/vanilla/tests/chart-pointer-controls.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-p.tap"
-          grep -Eq '^# tests 55$' "$RUNNER_TEMP/object-selection-p.tap"
+          grep -Eq '^# tests 56$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-selection-p.tap"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-selection-frame-currentness.test.mjs tests/canvas/picture-resize-completed-paint.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-frame10.tap"
@@ -1486,7 +1486,7 @@ jobs:
           HWPJS_TEST_WASM: apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
           HWPJS_TEST_WASM_SHA256="$HWPJS_TEST_WASM_EXPECTED_SHA256" \
-            node --experimental-transform-types --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs tests/hwpx/picture-delete-abi.test.mjs tests/hwp5/picture-delete-abi.test.mjs tests/hwp5/picture-deletion-wire.test.mjs tests/hwpx/picture-deletion-wire.test.mjs tests/hwp5/live-table-delete-wasm.test.mjs tests/hwpx/live-table-delete-wasm.test.mjs
+            node --experimental-transform-types --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs tests/hwpx/picture-delete-abi.test.mjs tests/hwpx/drawing-delete-abi.test.mjs tests/hwpx/drawing-deletion-wire.test.mjs tests/hwp5/picture-delete-abi.test.mjs tests/hwp5/picture-deletion-wire.test.mjs tests/hwpx/picture-deletion-wire.test.mjs tests/hwp5/live-table-delete-wasm.test.mjs tests/hwpx/live-table-delete-wasm.test.mjs
       - name: Test public SDK HWP5 horizontal chart creation
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/own-chart-create/public-horizontal-create.test.mjs

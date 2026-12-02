@@ -39,7 +39,8 @@ import {
   deleteChartObject,
   createHwpxPictureDeletionEditor,
   createHwp5PictureDeletionEditor,
-  type HwpxPictureDeletionCapture,
+  createHwpxDrawingDeletionEditor,
+  type CommandResult,
   isChartObjectDeletionAvailable,
   planCellAppearanceSelection,
 } from '@hwpjs/core';
@@ -840,23 +841,52 @@ export function createCanvasSurface({
     !closed && isChartObjectDeletionAvailable(editor.getEditorState());
   const hxPictureDeletion = createHwpxPictureDeletionEditor(editor);
   const h5PictureDeletion = createHwp5PictureDeletionEditor(editor);
-  let pictureDeleteOffer: {
-    selection: CanvasSelectedObject;
-    port: typeof hxPictureDeletion;
+  const drawingDeletion = createHwpxDrawingDeletionEditor(editor);
+  type SelectedDeletionOperation = 'picture-delete' | 'drawing-delete';
+  type QualifiedObjectDeletion = {
     current(): boolean;
-    capture?: HwpxPictureDeletionCapture;
+    apply(): Promise<CommandResult>;
+    release(): Promise<unknown>;
+  };
+  let objectDeleteOffer: {
+    selection: CanvasSelectedObject;
+    operation: SelectedDeletionOperation;
+    current(): boolean;
+    qualified?: QualifiedObjectDeletion;
   } | null = null;
-  let pictureDeletePending: (() => boolean) | null = null;
-  function releasePictureDelete(
-    port: typeof hxPictureDeletion,
-    capture: HwpxPictureDeletionCapture,
-  ) {
-    void port.release(capture).catch(() => {});
+  let objectDeletePending: {
+    operation: SelectedDeletionOperation;
+    current(): boolean;
+  } | null = null;
+  function releaseObjectDelete(capture: QualifiedObjectDeletion) {
+    void capture.release().catch(() => {});
   }
-  function clearPictureDeleteOffer() {
-    const offer = pictureDeleteOffer;
-    pictureDeleteOffer = null;
-    if (offer?.capture) releasePictureDelete(offer.port, offer.capture);
+  function clearObjectDeleteOffer() {
+    const qualified = objectDeleteOffer?.qualified;
+    objectDeleteOffer = null;
+    if (qualified) releaseObjectDelete(qualified);
+  }
+  async function qualifyObjectDelete<Target, Capture>(
+    port: {
+      capture(
+        target: Target,
+        token: CanvasSelectedObject['token'],
+        current: () => boolean,
+      ): Promise<Capture>;
+      current(capture: Capture): boolean;
+      apply(capture: Capture): Promise<CommandResult>;
+      release(capture: Capture): Promise<unknown>;
+    },
+    target: Target,
+    selection: CanvasSelectedObject,
+    current: () => boolean,
+  ): Promise<QualifiedObjectDeletion> {
+    const capture = await port.capture(target, selection.token, current);
+    return {
+      current: () => port.current(capture),
+      apply: () => port.apply(capture),
+      release: () => port.release(capture),
+    };
   }
   function notifyObjectSelection() {
     for (const listener of Array.from(objectSelectionListeners)) {
@@ -868,68 +898,97 @@ export function createCanvasSurface({
       }
     }
   }
-  function offerPictureDelete() {
+  function offerObjectDelete() {
     const selection = objectSelection?.current();
-    if (pictureDeleteOffer?.selection === selection) return;
-    clearPictureDeleteOffer();
-    if (pictureDeletePending || selection?.target.kind !== 'picture') return;
+    if (objectDeleteOffer?.selection === selection) return;
+    clearObjectDeleteOffer();
+    if (objectDeletePending || !selection) return;
     const scene = captureObjectScene();
     if (!scene) return;
     const format = (scene.source as { format?: unknown }).format;
-    const port =
-      format === 'hwp5' ? h5PictureDeletion : format === 'hwpx' ? hxPictureDeletion : null;
-    if (!port?.available()) return;
-    const receipt = renderer.capturePictureSelection?.();
-    if (!receipt || receipt.section !== selection.target.section) return;
-    if (format === 'hwpx' && receipt.pictureNode !== selection.target.pictureNode) return;
-    if (format === 'hwp5') {
-      // Canvas tracks the shape component. The edit owns its actual SHAPE_PICTURE record.
-      const row = renderer.selectedPicture?.();
-      if (
-        row?.section !== receipt.section ||
-        row.pictureNode !== selection.target.pictureNode ||
-        row.recordNode !== receipt.pictureNode ||
-        row.source?.component_node !== selection.target.pictureNode ||
-        row.source?.picture_node !== receipt.pictureNode
-      )
-        return;
-    }
-    const current = () =>
+    const target = selection.target;
+    const selectionCurrent = () =>
       !closed &&
       objectSelection?.current() === selection &&
       captureObjectScene()?.state === scene.state &&
-      lease === scene.lease &&
-      receipt.current();
-    if (!current()) return;
-    const offer: NonNullable<typeof pictureDeleteOffer> = { selection, port, current };
-    pictureDeleteOffer = offer;
-    const target = {
-      kind: 'picture' as const,
-      section: receipt.section,
-      pictureNode: receipt.pictureNode,
-    };
-    void port
-      .capture(target, selection.token, current)
-      .then((capture) => {
-        if (pictureDeleteOffer !== offer || !current() || !port.current(capture)) {
-          releasePictureDelete(port, capture);
+      lease === scene.lease;
+    if (target.kind === 'drawing') {
+      if (format !== 'hwpx' || !drawingDeletion.available()) return;
+      const current = () => selectionCurrent() && renderer.isObjectSelectionPainted(target);
+      if (current())
+        offer(
+          selection,
+          'drawing-delete',
+          current,
+          qualifyObjectDelete(drawingDeletion, target, selection, current),
+        );
+    } else if (target.kind === 'picture') {
+      const port =
+        format === 'hwp5' ? h5PictureDeletion : format === 'hwpx' ? hxPictureDeletion : null;
+      if (!port?.available()) return;
+      const receipt = renderer.capturePictureSelection?.();
+      if (!receipt || receipt.section !== target.section) return;
+      if (format === 'hwpx' && receipt.pictureNode !== target.pictureNode) return;
+      if (format === 'hwp5') {
+        // Canvas tracks the shape component; Native owns its actual SHAPE_PICTURE.
+        const row = renderer.selectedPicture?.();
+        if (
+          row?.section !== receipt.section ||
+          row.pictureNode !== target.pictureNode ||
+          row.recordNode !== receipt.pictureNode ||
+          row.source?.component_node !== target.pictureNode ||
+          row.source?.picture_node !== receipt.pictureNode
+        )
           return;
-        }
-        offer.capture = capture;
-        notifyObjectSelection();
-      })
-      .catch(() => {
-        // Native may refuse unqualified pictures. The selection remains usable.
-      });
+      }
+      const current = () => selectionCurrent() && receipt.current();
+      if (!current()) return;
+      const physical = {
+        kind: 'picture' as const,
+        section: receipt.section,
+        pictureNode: receipt.pictureNode,
+      };
+      offer(
+        selection,
+        'picture-delete',
+        current,
+        qualifyObjectDelete(port, physical, selection, current),
+      );
+    }
+    function offer(
+      selected: CanvasSelectedObject,
+      operation: SelectedDeletionOperation,
+      current: () => boolean,
+      pending: Promise<QualifiedObjectDeletion>,
+    ) {
+      const slot: NonNullable<typeof objectDeleteOffer> = {
+        selection: selected,
+        operation,
+        current,
+      };
+      objectDeleteOffer = slot;
+      void pending
+        .then((qualified) => {
+          if (objectDeleteOffer !== slot || !current() || !qualified.current()) {
+            releaseObjectDelete(qualified);
+            return;
+          }
+          slot.qualified = qualified;
+          notifyObjectSelection();
+        })
+        .catch(() => {
+          // Native may refuse unqualified objects. The selection remains usable.
+        });
+    }
   }
-  const canDeletePicture = (selection: CanvasSelectedObject) => {
-    const offer = pictureDeleteOffer;
+  const canDeleteObject = (selection: CanvasSelectedObject) => {
+    const offer = objectDeleteOffer;
     return (
-      !pictureDeletePending &&
+      !objectDeletePending &&
       offer?.selection === selection &&
-      offer.capture !== undefined &&
+      offer.qualified !== undefined &&
       offer.current() &&
-      offer.port.current(offer.capture)
+      offer.qualified.current()
     );
   };
   objectSelection = createObjectSelection<ObjectSceneState>({
@@ -963,27 +1022,30 @@ export function createCanvasSurface({
         .catch((error) => status(`차트를 삭제하지 못했습니다: ${String(error)}`));
       return true;
     },
-    canDeleteSelectedPicture: canDeletePicture,
-    deleteSelectedPicture(selection) {
-      const offer = pictureDeleteOffer;
-      const capture = offer?.capture;
-      if (!offer || !capture || !canDeletePicture(selection)) return false;
-      pictureDeleteOffer = null;
-      pictureDeletePending = offer.current;
-      void offer.port
-        .apply(capture)
+    canDeleteQualifiedObject: canDeleteObject,
+    deleteQualifiedObject(selection) {
+      const offer = objectDeleteOffer;
+      const qualified = offer?.qualified;
+      if (!offer || !qualified || !canDeleteObject(selection)) return false;
+      objectDeleteOffer = null;
+      objectDeletePending = { operation: offer.operation, current: offer.current };
+      const label = offer.operation === 'drawing-delete' ? '도형' : '그림';
+      void qualified
+        .apply()
         .then((reply) => {
           if (closed || reply.status === 'committed-with-snapshot') return;
           if (reply.status === 'rejected-unapplied' || reply.status === 'known-no-op')
-            status(typeof reply.error === 'string' ? reply.error : '그림을 삭제하지 못했습니다.');
-          else status('그림 삭제 결과를 확인할 수 없습니다. 문서를 확인하세요.');
+            status(
+              typeof reply.error === 'string' ? reply.error : label + '을 삭제하지 못했습니다.',
+            );
+          else status(label + ' 삭제 결과를 확인할 수 없습니다. 문서를 확인하세요.');
         })
         .catch((error) => {
-          if (!closed) status('그림을 삭제하지 못했습니다. ' + String(error));
+          if (!closed) status(label + '을 삭제하지 못했습니다. ' + String(error));
         })
         .finally(() => {
-          pictureDeletePending = null;
-          releasePictureDelete(offer.port, capture);
+          objectDeletePending = null;
+          releaseObjectDelete(qualified);
           if (!closed) notifyObjectSelection();
         });
       return true;
@@ -996,7 +1058,7 @@ export function createCanvasSurface({
     onClear: () => renderer?.selectObject(null),
     onChange: () => {
       pictureResizeControls?.cancel();
-      queueMicrotask(offerPictureDelete);
+      queueMicrotask(offerObjectDelete);
       notifyObjectSelection();
     },
     async commit(request) {
@@ -1085,7 +1147,7 @@ export function createCanvasSurface({
     chartResizeControls?.close();
     pictureResizeControls?.close();
     objectPropertiesControls.dispose();
-    clearPictureDeleteOffer();
+    clearObjectDeleteOffer();
     objectSelectionListeners.clear();
     objectSelection?.dispose();
     documentReadPermit?.dispose();
@@ -1145,8 +1207,8 @@ export function createCanvasSurface({
     if (environment.decodeImage) renderer.pictureDecoder(environment.decodeImage);
     const nativeLease = editor.acquireInputSurface({
       commitComposition: async (operation) => {
-        // Picture deletion still needs the same painted selection after input settlement.
-        if (operation !== 'picture-delete' || !pictureDeletePending?.())
+        // A qualified object deletion still needs its painted selection after input settlement.
+        if (objectDeletePending?.operation !== operation || !objectDeletePending?.current())
           objectSelection?.clear('external-admission');
         if (direct?.compositionActive()) return 'blocked';
         // Start any ready input, then drain the acknowledgements before admission.
@@ -3645,6 +3707,12 @@ export function createCanvasSurface({
     /** Object mode identity only. Existing property ports retain all mutation admission. */
     getSelectedObject() {
       return objectSelection?.current() ?? null;
+    },
+    canDeleteSelectedDrawing() {
+      return objectSelection?.canRequestDrawingDeletion() ?? false;
+    },
+    requestDeleteSelectedDrawing() {
+      return objectSelection?.requestDrawingDeletion() ?? false;
     },
     canDeleteSelectedPicture() {
       return objectSelection?.canRequestPictureDeletion() ?? false;

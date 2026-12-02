@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  filledRectangleSelectionFrame,
   objectSelectionRectangle,
   paintObjectSelection,
 } from '../../web/preview/object-selection-paint.mjs';
+import { objectActivationTarget } from '../../web/preview/object-activation-target.mjs';
 const chart = { kind: 'chart', section: 0, wrapper: 3 },
   drawing = { kind: 'drawing', section: 0, drawingNode: 4 };
 const rect = { x: 10, y: 20, width: 100, height: 50 },
@@ -280,6 +282,50 @@ test('H5 border decoration consumes common query and exact painted-source identi
   content.hwp5DrawingComponents[0].rotation_angle = undefined;
   assert.equal(
     objectSelectionRectangle(target, content, [], [{ source: row.source, rectangle: rect }]),
+    null,
+  );
+});
+
+test('a completed standalone HWPX fill-only rectangle witnesses its existing border hit and selection paint', () => {
+  const row = {
+    section: 0,
+    drawingNode: 4,
+    anchorNode: 4,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    source: {
+      transform_identity: true,
+      rendering: { angle: 0 },
+      group_context: null,
+      stroke: { style: 0 },
+      flow: { text_wrap: 3 },
+    },
+  };
+  const content = {
+    format: 'hwpx',
+    drawings: [],
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }],
+    rectangles: [row],
+  };
+  const item = { drawing: row, rectangle: rect };
+  const frame = filledRectangleSelectionFrame(item, true, 'hwpx');
+  const scene = { content, layout: { placedDrawings: [] }, filledRectangles: [frame] };
+  assert.deepEqual(objectActivationTarget(scene, 12, 23), drawing);
+  assert.equal(
+    objectActivationTarget({ ...scene, content: { ...content, paragraphs: [] } }, 12, 23),
+    null,
+  );
+  assert.equal(objectActivationTarget(scene, 50, 40), null);
+  assert.equal(objectSelectionRectangle(drawing, content, [], [frame]), rect);
+  assert.equal(objectSelectionRectangle(drawing, content, [], []), null);
+  assert.equal(filledRectangleSelectionFrame(item, false, 'hwpx'), null);
+  assert.equal(filledRectangleSelectionFrame(item, true, 'hwp5'), null);
+  assert.equal(
+    filledRectangleSelectionFrame({ ...item, drawing: { ...row, anchorNode: 3 } }, true, 'hwpx'),
+    null,
+  );
+  assert.equal(
+    objectActivationTarget({ ...scene, content: { ...content, rectangles: [row, row] } }, 12, 23),
     null,
   );
 });

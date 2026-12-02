@@ -1,4 +1,4 @@
-import { createDrawingObservationQuery } from './drawing-observation.mjs';
+import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { currentHwp5ChartTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 const same = (a, b) =>
   !!a &&
@@ -17,7 +17,10 @@ export function objectSelectionRectangle(target, content, charts, drawings) {
   if (!target || !['chart', 'hwp5-chart', 'drawing'].includes(target.kind)) return null;
   let owner;
   if (target.kind === 'drawing') {
-    const observed = createDrawingObservationQuery(content).get(target.section, target.drawingNode);
+    const observed = createDrawingSelectionObservationQuery(content).get(
+      target.section,
+      target.drawingNode,
+    );
     if (!observed?.activationSafe) return null;
     owner = observed.row;
   } else if (target.kind === 'hwp5-chart') {
@@ -69,4 +72,20 @@ export function paintObjectSelection(ctx, rectangle, scrollTop) {
     ctx.restore();
   }
   return true;
+}
+
+/** A foreground standalone rectangle can witness selection through completed fill. */
+export function filledRectangleSelectionFrame(item, filled, format) {
+  const source = item?.drawing?.source;
+  if (
+    filled !== true ||
+    format !== 'hwpx' ||
+    source?.stroke?.style !== 0 ||
+    source.flow?.text_wrap !== 3 ||
+    source.group_context !== null ||
+    item.drawing.anchorNode !== item.drawing.drawingNode ||
+    !rectangle(item.rectangle)
+  )
+    return null;
+  return { source, rectangle: item.rectangle, drawing: item.drawing };
 }

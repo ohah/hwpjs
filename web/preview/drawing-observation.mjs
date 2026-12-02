@@ -347,3 +347,54 @@ export function createDrawingObservationQuery(content) {
     },
   };
 }
+
+/** Selection only. Fill-only body rectangles have a separate Native inventory. */
+export function createDrawingSelectionObservationQuery(content) {
+  const drawings = createDrawingObservationQuery(content);
+  if (
+    content?.format !== 'hwpx' ||
+    !Array.isArray(content.drawings) ||
+    !Array.isArray(content.rectangles)
+  )
+    return drawings;
+  const drawingOwners = pair(content.drawings, 'section', 'drawingNode');
+  const rectangleOwners = pair(content.rectangles, 'section', 'drawingNode');
+  const paragraphs = pair(content.paragraphs ?? [], 'section', 'paragraph');
+  return {
+    get(section, drawingNode) {
+      if (drawingOwners.find(section, drawingNode).count !== 0)
+        return drawings.get(section, drawingNode);
+      const row = unique(rectangleOwners, section, drawingNode);
+      const source = row?.source;
+      if (
+        content.limited === true ||
+        content.window ||
+        !uint(section) ||
+        !uint(drawingNode) ||
+        !row ||
+        row.anchorNode !== drawingNode ||
+        !uint(row.hostParagraph) ||
+        !uint(row.anchorUnit) ||
+        row.error ||
+        row.sourceError ||
+        row.error_name ||
+        source?.stroke?.style !== 0 ||
+        source.flow?.text_wrap !== 3 ||
+        source.group_context !== null ||
+        source.rendering?.angle !== 0 ||
+        !(source.transform_identity === true || drawingAxisGeometry(source))
+      )
+        return null;
+      const host = unique(paragraphs, section, row.hostParagraph);
+      if (host?.clipped === true || host?.text?.[row.anchorUnit] !== '\ufffc') return null;
+      // Rectangle inventory carries the anchor in the canonical row. Its
+      // rendering source intentionally has no textbox owner aliases.
+      return Object.freeze({
+        row,
+        geometry: source.geometry,
+        activationSafe: true,
+        readText: () => noText,
+      });
+    },
+  };
+}

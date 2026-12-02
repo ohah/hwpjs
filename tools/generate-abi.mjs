@@ -15,6 +15,7 @@ import {
   HWPX_CHART_DELETE_ABI,
   HWP5_PICTURE_DELETE_ABI,
   HWPX_PICTURE_DELETE_ABI,
+  HWPX_DRAWING_DELETE_ABI,
   HWPX_CHART_DELETE_FUNCTIONS,
   HWPX_CHART_SERIES_PLOT_ABI,
   HWPX_CHART_SERIES_PLOT_FUNCTIONS,
@@ -579,6 +580,14 @@ const generated =
   '};\n' +
   'pub const hwpx_picture_delete_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_PICTURE_DELETE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_drawing_delete_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_DRAWING_DELETE_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

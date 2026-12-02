@@ -43,6 +43,7 @@ export type DemoCommand =
   | 'edit-chart-data'
   | 'delete-chart-object'
   | 'delete-picture-object'
+  | 'delete-drawing-object'
   | 'edit-equation'
   | 'delete-note'
   | 'insert-footnote'

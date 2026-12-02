@@ -307,10 +307,13 @@ export function createWorkerEditorRuntime(options: WorkerRuntimeOptions = {}): E
       !custom &&
       (![
         'hwp5-picture-delete-capture',
+        'hwpx-drawing-delete-capture',
         'hwpx-picture-delete-capture',
         'hwp5-picture-delete-apply',
+        'hwpx-drawing-delete-apply',
         'hwpx-picture-delete-apply',
         'hwp5-picture-delete-release',
+        'hwpx-drawing-delete-release',
         'hwpx-picture-delete-release',
         'picture-crop-query',
         'picture-crop-set',

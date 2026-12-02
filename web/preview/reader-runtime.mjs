@@ -1,4 +1,8 @@
-import { createHwpxPictureDeletionCommands } from './hwpx-picture-deletion-commands.mjs';
+import { checkedHwpxDrawingDeletionTarget } from '../../js/hwpx-drawing-deletion.mjs';
+import {
+  createStandaloneObjectDeletionCommands,
+  createHwpxPictureDeletionCommands,
+} from './hwpx-picture-deletion-commands.mjs';
 import { createHwp5ChartPointCommands } from './hwp5-chart-point-command.mjs';
 import { createHwp5ChartCategoryCommands } from './hwp5-chart-category-command.mjs';
 import { createHwp5ChartSeriesCommands } from './hwp5-chart-series-command.mjs';
@@ -354,6 +358,17 @@ export function createReaderRuntime({
     const stats = editor.historyStats?.();
     return stats?.protocolVersion === 2 && stats.poisoned !== true;
   };
+  const drawingDeletionAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxDrawingDeletionVersion');
+  const drawingDeletion = createStandaloneObjectDeletionCommands(
+    () => editor,
+    drawingDeletionAvailable,
+    'hwpx',
+    'Drawing',
+    checkedHwpxDrawingDeletionTarget,
+  );
   const pictureDeletionAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -1447,6 +1462,7 @@ export function createReaderRuntime({
             ...value,
             content: {
               ...value.content,
+              hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
               hwpxPictureDeletionAvailable: pictureDeletionAvailable(),
               chartLineAreaGroupingVersion: chartLineAreaGroupingAvailable() ? 1 : 0,
               chartBarGroupingVersion: chartBarGroupingAvailable() ? 1 : 0,
@@ -3150,6 +3166,7 @@ export function createReaderRuntime({
         chartBarDirection.reset();
         chartKind3D.reset();
         hwp5PictureDeletion.reset();
+        drawingDeletion.reset();
         pictureDeletion.reset();
         chartKind.reset();
         chartRightAxisBounds.reset();
@@ -4333,13 +4350,23 @@ export function createReaderRuntime({
           displayResources.invalidate();
         }
         reply({ kind: message.kind, changed: applied, ...(applied && { content: hwp5Display() }) });
+      } else if (message.kind === 'hwpx-drawing-delete-capture') {
+        reply({ kind: message.kind, ...drawingDeletion.capture(message.target) });
+      } else if (message.kind === 'hwpx-drawing-delete-release') {
+        drawingDeletion.release(message.leaseKey);
+        reply({ kind: message.kind });
       } else if (message.kind === 'hwpx-picture-delete-capture') {
         reply({ kind: message.kind, ...pictureDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-picture-delete-release') {
         pictureDeletion.release(message.leaseKey);
         reply({ kind: message.kind });
-      } else if (message.kind === 'hwpx-picture-delete-apply') {
-        atomicOutcome = pictureDeletion.apply(message.leaseKey);
+      } else if (
+        message.kind === 'hwpx-picture-delete-apply' ||
+        message.kind === 'hwpx-drawing-delete-apply'
+      ) {
+        const commands =
+          message.kind === 'hwpx-drawing-delete-apply' ? drawingDeletion : pictureDeletion;
+        atomicOutcome = commands.apply(message.leaseKey);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
@@ -5417,6 +5444,7 @@ export function createReaderRuntime({
     chartBarDirection.reset();
     chartKind3D.reset();
     hwp5PictureDeletion.reset();
+    drawingDeletion.reset();
     pictureDeletion.reset();
     chartKind.reset();
     chartRightAxisBounds.reset();

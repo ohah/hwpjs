@@ -35,11 +35,17 @@ export function checkedHwpxPictureDeletionLease(input) {
 const encode = (key) =>
   encoder.encode(JSON.stringify({ schemaVersion: 1, leaseKey: checkedLease(key) }));
 
-function createPictureDeletionApi({ wasm, memory, check }, format) {
+export function createStandaloneObjectDeletionApi(
+  { wasm, memory, check },
+  format,
+  object,
+  checkedTarget,
+) {
   const base = format + '_edit_';
-  const prefix = base + 'picture_delete_';
-  const label = format === 'hwp5' ? 'Hwp5' : 'Hwpx';
-  const remove = wasm[base + 'delete_picture'];
+  const prefix = base + object + '_delete_';
+  const label =
+    (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + (object === 'picture' ? 'Picture' : 'Drawing');
+  const remove = wasm[base + 'delete_' + object];
   let key;
   function version() {
     check();
@@ -56,7 +62,7 @@ function createPictureDeletionApi({ wasm, memory, check }, format) {
       : 0;
   }
   function requireAbi() {
-    if (version() !== 1) throw Error(label + 'PictureDeletionUnavailable');
+    if (version() !== 1) throw Error(label + 'DeletionUnavailable');
   }
   function release(leaseKey) {
     requireAbi();
@@ -70,13 +76,14 @@ function createPictureDeletionApi({ wasm, memory, check }, format) {
     version,
     capture(input) {
       requireAbi();
-      const { section, pictureNode } = checkedHwpxPictureDeletionTarget(input);
+      const target = checkedTarget(input);
       if (key !== undefined) release(key);
       let observedKey;
       try {
         let captured;
         try {
-          if (wasm[prefix + 'capture'](section, pictureNode) !== 1) throw memory.error();
+          if (wasm[prefix + 'capture'](target.section, target[object + 'Node']) !== 1)
+            throw memory.error();
           const len = wasm[base + 'output_len']();
           if (!Number.isInteger(len) || len < 1 || len > 4096) invalid();
           const raw = JSON.parse(decoder.decode(memory.copy(wasm[base + 'output_ptr'](), len)));
@@ -100,8 +107,7 @@ function createPictureDeletionApi({ wasm, memory, check }, format) {
     },
     apply(leaseKey) {
       requireAbi();
-      if (key === undefined || key !== leaseKey)
-        throw Error('Stale' + label + 'PictureDeletionCapture');
+      if (key === undefined || key !== leaseKey) throw Error('Stale' + label + 'DeletionCapture');
       return applyNativeEdit(
         memory,
         encode(leaseKey),
@@ -110,7 +116,7 @@ function createPictureDeletionApi({ wasm, memory, check }, format) {
           const status = remove(ptr, len);
           return status === 2 ? -1 : status;
         },
-        'Invalid' + label + 'PictureDeletionOutcome',
+        'Invalid' + label + 'DeletionOutcome',
       );
     },
     release,
@@ -118,7 +124,12 @@ function createPictureDeletionApi({ wasm, memory, check }, format) {
 }
 
 export function createHwpxPictureDeletionApi(options) {
-  const api = createPictureDeletionApi(options, 'hwpx');
+  const api = createStandaloneObjectDeletionApi(
+    options,
+    'hwpx',
+    'picture',
+    checkedHwpxPictureDeletionTarget,
+  );
   return {
     hwpxPictureDeletionVersion: api.version,
     captureHwpxPictureDeletion: api.capture,
@@ -128,7 +139,12 @@ export function createHwpxPictureDeletionApi(options) {
 }
 
 export function createHwp5PictureDeletionApi(options) {
-  const api = createPictureDeletionApi(options, 'hwp5');
+  const api = createStandaloneObjectDeletionApi(
+    options,
+    'hwp5',
+    'picture',
+    checkedHwpxPictureDeletionTarget,
+  );
   return {
     hwp5PictureDeletionVersion: api.version,
     captureHwp5PictureDeletion: api.capture,

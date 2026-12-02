@@ -1,4 +1,4 @@
-import { createDrawingObservationQuery } from './drawing-observation.mjs';
+import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { currentHwp5ChartTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 import { rowAtPoint } from './row-geometry.mjs';
 const uint = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff;
@@ -14,7 +14,16 @@ const contains = (r, x, y) =>
 
 /** Actual painted object frames only; this query grants no mutation authority. */
 export function objectActivationTarget(
-  { content, layout, charts, picture, outlines, borderTolerance = 5, behindTextOnly = false },
+  {
+    content,
+    layout,
+    charts,
+    picture,
+    outlines,
+    filledRectangles,
+    borderTolerance = 5,
+    behindTextOnly = false,
+  },
   x,
   y,
 ) {
@@ -52,7 +61,7 @@ export function objectActivationTarget(
     } else add({ kind: 'chart', section: item.target.section, wrapper: item.target.wrapper });
   }
   if (hits.size) return !explicitBehind && hits.size === 1 ? hits.values().next().value : null;
-  const query = createDrawingObservationQuery(content);
+  const query = createDrawingSelectionObservationQuery(content);
   const behindOwners = new Set(
     (layout.placedDrawings ?? [])
       .filter((p) => p.behindTextbox === true)
@@ -103,6 +112,7 @@ export function objectActivationTarget(
   for (const item of layout.placedDrawings ?? []) drawing(item, item.rectangle);
   for (const item of [...(outlines?.front ?? []), ...(outlines?.behind ?? [])])
     drawing(item.drawing, item.origin);
+  for (const item of filledRectangles ?? []) drawing(item.drawing, item.rectangle);
   // An overlapping different object is ambiguous; do not open a different owner's dialog.
   return !foregroundBorder && hits.size === 1 ? hits.values().next().value : null;
 }

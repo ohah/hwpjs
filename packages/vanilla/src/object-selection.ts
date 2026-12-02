@@ -1,4 +1,4 @@
-import { createDrawingObservationQuery } from '../../../web/preview/drawing-observation.mjs';
+import { createDrawingSelectionObservationQuery } from '../../../web/preview/drawing-observation.mjs';
 import type { StateToken } from '@hwpjs/core';
 import type { CanvasObjectTarget } from './object-activation.ts';
 // @ts-ignore Shared current Native read-only membership.
@@ -106,7 +106,10 @@ function ownTarget(value: CanvasObjectTarget | null): CanvasObjectTarget | null 
 export function objectSelectionOwner(source: any, target: CanvasObjectTarget): boolean {
   if (target.kind === 'hwp5-chart') return currentHwp5ChartTarget(source, target) !== null;
   if (target.kind === 'drawing') {
-    const observed = createDrawingObservationQuery(source).get(target.section, target.drawingNode);
+    const observed = createDrawingSelectionObservationQuery(source).get(
+      target.section,
+      target.drawingNode,
+    );
     const row = observed?.row as any;
     return (
       !!row &&
@@ -193,8 +196,8 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
   }): Promise<object | null>;
   canDeleteSelectedChart?(value: CanvasSelectedObject): boolean;
   deleteSelectedChart?(value: CanvasSelectedObject): boolean;
-  canDeleteSelectedPicture?(value: CanvasSelectedObject): boolean;
-  deleteSelectedPicture?(value: CanvasSelectedObject): boolean;
+  canDeleteQualifiedObject?(value: CanvasSelectedObject): boolean;
+  deleteQualifiedObject?(value: CanvasSelectedObject): boolean;
   onClear?(): void;
   /** Presentation notification only; observers receive no selection or mutation authority. */
   onChange?(): void;
@@ -424,20 +427,25 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     return true;
   }
 
-  function pictureToDelete() {
-    if (!options.deleteSelectedPicture || down || committing || continuation || dispatching)
+  type QualifiedObjectKind = 'picture' | 'drawing';
+  function objectToDelete(kind?: QualifiedObjectKind) {
+    if (!options.deleteQualifiedObject || down || committing || continuation || dispatching)
       return null;
     const value = current();
-    return value?.target.kind === 'picture' && options.canDeleteSelectedPicture?.(value) === true
-      ? value
-      : null;
+    if (
+      !value ||
+      (value.target.kind !== 'picture' && value.target.kind !== 'drawing') ||
+      (kind !== undefined && value.target.kind !== kind)
+    )
+      return null;
+    return options.canDeleteQualifiedObject?.(value) === true ? value : null;
   }
 
-  function requestPictureDeletion() {
+  function requestQualifiedObjectDeletion(kind?: QualifiedObjectKind) {
     if (!options.hostFocused()) return false;
-    const value = pictureToDelete();
+    const value = objectToDelete(kind);
     // Keep the painted selection alive until Core consumes its scoped witness.
-    return !!value && options.deleteSelectedPicture?.(value) === true;
+    return !!value && options.deleteQualifiedObject?.(value) === true;
   }
 
   return {
@@ -833,12 +841,14 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         return false;
       return key === 'p'
         ? requestProperties('properties-shortcut')
-        : requestChartDeletion() || requestPictureDeletion();
+        : requestChartDeletion() || requestQualifiedObjectDeletion();
     },
     canRequestChartDeletion: () => chartToDelete() !== null,
     requestChartDeletion,
-    canRequestPictureDeletion: () => pictureToDelete() !== null,
-    requestPictureDeletion,
+    canRequestPictureDeletion: () => objectToDelete('picture') !== null,
+    requestPictureDeletion: () => requestQualifiedObjectDeletion('picture'),
+    canRequestDrawingDeletion: () => objectToDelete('drawing') !== null,
+    requestDrawingDeletion: () => requestQualifiedObjectDeletion('drawing'),
     requestProperties: () => requestProperties('properties-command'),
     registerPropertiesRequest(
       callback: (event: CanvasObjectPropertiesRequest) => void | Promise<void>,

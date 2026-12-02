@@ -161,8 +161,10 @@ export interface DemoHost
   requestSelectedObjectProperties?(): boolean;
   canDeleteSelectedChart?(): boolean;
   canDeleteSelectedPicture?(): boolean;
+  canDeleteSelectedDrawing?(): boolean;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
+  requestDeleteSelectedDrawing?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
   subscribeObjectSelection?(listener: () => void): () => void;
@@ -708,6 +710,7 @@ export async function mountDemo(
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
+      'delete-drawing-object': { enabled: host?.canDeleteSelectedDrawing?.() === true },
       'edit-equation': equation.presentation(),
       ...(host?.requestCellBlock
         ? { 'table-cell-block': cellBlock, 'table-cell-block-extend': cellBlock }
@@ -1090,6 +1093,10 @@ export async function mountDemo(
     }
     if (action.command === 'object-properties') {
       host?.requestSelectedObjectProperties?.();
+      return;
+    }
+    if (action.command === 'delete-drawing-object') {
+      host?.requestDeleteSelectedDrawing?.();
       return;
     }
     if (action.command === 'delete-picture-object') {

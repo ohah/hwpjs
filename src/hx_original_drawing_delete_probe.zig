@@ -1,0 +1,133 @@
+const std = @import("std");
+const editor = @import("hwpx/editor_session.zig");
+const histories = @import("hwpx/editor_history.zig");
+const deletion = @import("hwpx/drawing_delete.zig");
+const drawing_owner = @import("hwpx/rectangle_display_host.zig");
+const package = @import("hwpx/package.zig");
+const publication = @import("hwpx/original_object_delete_package.zig");
+const uri = @import("hwpx/document_xml.zig").paragraph_uri;
+const a = std.testing.allocator;
+
+fn load(comptime file: []const u8) ![]u8 {
+    return std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/" ++ file, a, .limited(8 * 1024 * 1024));
+}
+
+fn command(binding: *const deletion.Binding) histories.Command {
+    return .{ .kind = .drawing_delete, .section = binding.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .drawing_delete = binding };
+}
+
+fn expectSave(s: *const editor.Session, expected: []const u8) !void {
+    const bytes = try s.save();
+    defer a.free(bytes);
+    try std.testing.expectEqualSlices(u8, expected, bytes);
+}
+
+fn expectDrawingCount(s: *const editor.Session, expected: usize) !void {
+    var count: usize = 0;
+    for (s.sections[0].tree.elements) |element| {
+        if (element.is(uri, "rect")) count += 1;
+    }
+    try std.testing.expectEqual(expected, count);
+}
+
+test "HWPX standalone drawing deletion manages bare and text-bearing rectangle owners" {
+    inline for (.{ .{ "shaperect.hwpx", 31, 3 }, .{ "shaperect.hwpx", 52, 3 } }) |fixture| {
+        const input = try load(fixture[0]);
+        defer a.free(input);
+        var session = try editor.open(a, input, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+
+        const bound = try history.captureDrawingDelete(&session, a, 0, fixture[1]);
+        var peer = try editor.open(a, input, .{});
+        defer peer.deinit();
+        peer.history_delta_managed = true;
+        var peer_history = try histories.History.initV2(&peer, .{});
+        defer peer_history.deinit();
+        _ = try peer_history.captureDrawingDelete(&peer, a, 0, fixture[1]);
+        try std.testing.expectError(error.StaleDrawingDeleteCapture, peer_history.apply(&peer, command(&bound)));
+        try expectSave(&peer, input);
+
+        try std.testing.expect(try history.apply(&session, command(&bound)));
+        const removed = try session.save();
+        defer a.free(removed);
+        try expectDrawingCount(&session, fixture[2]);
+        try std.testing.expectError(error.StaleDrawingDeleteCapture, history.apply(&session, command(&bound)));
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, input);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, removed);
+
+        var reopened = try editor.open(a, removed, .{});
+        defer reopened.deinit();
+        try expectDrawingCount(&reopened, fixture[2]);
+        try expectSave(&reopened, removed);
+    }
+}
+
+test "HWPX standalone drawing deletion refuses grouped, captioned, locked, duplicate, protected-text, linked and field owners" {
+    const grouped = try load("shapecontainer-2.hwpx");
+    defer a.free(grouped);
+    var group_session = try editor.open(a, grouped, .{});
+    defer group_session.deinit();
+    group_session.history_delta_managed = true;
+    var group_history = try histories.History.initV2(&group_session, .{});
+    defer group_history.deinit();
+    const anchor = try drawing_owner.read(a, &group_session, 0, 41);
+    try std.testing.expectEqual(@as(usize, 31), anchor.anchor_node);
+    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, group_history.captureDrawingDelete(&group_session, a, 0, 41));
+
+    const captioned = try load("textbox.hwpx");
+    defer a.free(captioned);
+    var caption_session = try editor.open(a, captioned, .{});
+    defer caption_session.deinit();
+    caption_session.history_delta_managed = true;
+    var caption_history = try histories.History.initV2(&caption_session, .{});
+    defer caption_history.deinit();
+    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, caption_history.captureDrawingDelete(&caption_session, a, 0, 31));
+    try expectSave(&caption_session, captioned);
+
+    const input = try load("shaperect.hwpx");
+    defer a.free(input);
+    var document = try package.inspectDocument(a, input, .{});
+    defer document.deinit(a);
+    var tree = try document.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const node = tree.elements[52];
+    const drawing = tree.sourceOf(52);
+    const locked = try std.mem.replaceOwned(u8, a, drawing, "lock=\"0\"", "lock=\"1\"");
+    defer a.free(locked);
+    try std.testing.expect(!std.mem.eql(u8, locked, drawing));
+    const doubled = try std.mem.concat(a, u8, &.{ drawing, drawing });
+    defer a.free(doubled);
+    const linked = try std.mem.replaceOwned(u8, a, drawing, "linkListNextIDRef=\"0\"", "linkListNextIDRef=\"9\"");
+    defer a.free(linked);
+    const protected = try std.mem.replaceOwned(u8, a, drawing, "<hp:subList ", "<hp:subList protect=\"1\" ");
+    defer a.free(protected);
+    const field = try std.mem.replaceOwned(u8, a, drawing, "</hp:t>", "</hp:t><hp:ctrl><hp:fieldBegin id=\"99\" type=\"CLICK_HERE\" editable=\"0\"/></hp:ctrl>");
+    defer a.free(field);
+    for ([_][]const u8{ linked, protected, field }) |candidate| {
+        try std.testing.expect(!std.mem.eql(u8, drawing, candidate));
+    }
+    const entry = try publication.sectionEntry(&document, &tree, error.AmbiguousDrawingDeleteOwner);
+    for ([_][]const u8{ locked, doubled, linked, protected, field }, [_]anyerror{ error.ProtectedDrawingDeleteOwner, error.AmbiguousDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner, error.ProtectedDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner }) |replacement, expected| {
+        const section = try @import("hwpx/xml_source_writer.zig").write(a, tree.source, &.{.{
+            .start = node.start_tag.start,
+            .end = node.end,
+            .text = "",
+            .serialized_xml = replacement,
+        }}, 8 * 1024 * 1024);
+        defer a.free(section);
+        const modified = try @import("zip/replace_writer.zig").write(a, input, &.{.{ .entry_index = entry, .bytes = section }}, .{});
+        defer a.free(modified);
+        var session = try editor.open(a, modified, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        try std.testing.expectError(expected, history.captureDrawingDelete(&session, a, 0, 52));
+        try expectSave(&session, modified);
+    }
+}

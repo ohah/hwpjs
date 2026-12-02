@@ -2680,6 +2680,24 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		})
 	});
+	Object.freeze({
+		hwpx_edit_drawing_delete_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_delete_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_delete_drawing: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_delete_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
 	HWPX_CHART_SERIES_PLOT_ABI = Object.freeze({
 		hwpx_edit_chart_series_plot_version: Object.freeze({
 			params: Object.freeze([]),
@@ -4123,18 +4141,18 @@ function checkedHwpxPictureDeletionLease(input) {
 		leaseKey: checkedLease(leaseKey)
 	});
 }
-function createPictureDeletionApi({ wasm, memory, check }, format) {
+function createStandaloneObjectDeletionApi({ wasm, memory, check }, format, object, checkedTarget) {
 	const base = format + "_edit_";
-	const prefix = base + "picture_delete_";
-	const label = format === "hwp5" ? "Hwp5" : "Hwpx";
-	const remove = wasm[base + "delete_picture"];
+	const prefix = base + object + "_delete_";
+	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + (object === "picture" ? "Picture" : "Drawing");
+	const remove = wasm[base + "delete_" + object];
 	let key;
 	function version() {
 		check();
 		return typeof wasm[prefix + "version"] === "function" && wasm[prefix + "version"].length === 0 && typeof wasm[prefix + "capture"] === "function" && wasm[prefix + "capture"].length === 2 && typeof wasm[prefix + "release"] === "function" && wasm[prefix + "release"].length === 2 && typeof remove === "function" && remove.length === 2 && wasm[prefix + "version"]() === 1 ? 1 : 0;
 	}
 	function requireAbi() {
-		if (version() !== 1) throw Error(label + "PictureDeletionUnavailable");
+		if (version() !== 1) throw Error(label + "DeletionUnavailable");
 	}
 	function release(leaseKey) {
 		requireAbi();
@@ -4148,13 +4166,13 @@ function createPictureDeletionApi({ wasm, memory, check }, format) {
 		version,
 		capture(input) {
 			requireAbi();
-			const { section, pictureNode } = checkedHwpxPictureDeletionTarget(input);
+			const target = checkedTarget(input);
 			if (key !== void 0) release(key);
 			let observedKey;
 			try {
 				let captured;
 				try {
-					if (wasm[prefix + "capture"](section, pictureNode) !== 1) throw memory.error();
+					if (wasm[prefix + "capture"](target.section, target[object + "Node"]) !== 1) throw memory.error();
 					const len = wasm[base + "output_len"]();
 					if (!Number.isInteger(len) || len < 1 || len > 4096) invalid$21();
 					const raw = JSON.parse(decoder$19.decode(memory.copy(wasm[base + "output_ptr"](), len)));
@@ -4174,18 +4192,18 @@ function createPictureDeletionApi({ wasm, memory, check }, format) {
 		},
 		apply(leaseKey) {
 			requireAbi();
-			if (key === void 0 || key !== leaseKey) throw Error("Stale" + label + "PictureDeletionCapture");
+			if (key === void 0 || key !== leaseKey) throw Error("Stale" + label + "DeletionCapture");
 			return applyNativeEdit(memory, encode(leaseKey), (ptr, len) => {
 				key = void 0;
 				const status = remove(ptr, len);
 				return status === 2 ? -1 : status;
-			}, "Invalid" + label + "PictureDeletionOutcome");
+			}, "Invalid" + label + "DeletionOutcome");
 		},
 		release
 	};
 }
 function createHwpxPictureDeletionApi(options) {
-	const api = createPictureDeletionApi(options, "hwpx");
+	const api = createStandaloneObjectDeletionApi(options, "hwpx", "picture", checkedHwpxPictureDeletionTarget);
 	return {
 		hwpxPictureDeletionVersion: api.version,
 		captureHwpxPictureDeletion: api.capture,
@@ -4194,7 +4212,7 @@ function createHwpxPictureDeletionApi(options) {
 	};
 }
 function createHwp5PictureDeletionApi(options) {
-	const api = createPictureDeletionApi(options, "hwp5");
+	const api = createStandaloneObjectDeletionApi(options, "hwp5", "picture", checkedHwpxPictureDeletionTarget);
 	return {
 		hwp5PictureDeletionVersion: api.version,
 		captureHwp5PictureDeletion: api.capture,
@@ -22701,6 +22719,33 @@ var init_hwp5_editor = __esmMin((() => {
 		return value;
 	};
 }));
+// ../../js/hwpx-drawing-deletion.mjs
+function checkedHwpxDrawingDeletionTarget(input) {
+	const { kind, section, drawingNode } = ownObjectGeometryRecord(input, [
+		"kind",
+		"section",
+		"drawingNode"
+	]);
+	if (kind !== "drawing" || ![section, drawingNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) throw Error("InvalidHwpxDrawingDeletionTarget");
+	return Object.freeze({
+		kind,
+		section,
+		drawingNode
+	});
+}
+function createHwpxDrawingDeletionApi(options) {
+	const api = createStandaloneObjectDeletionApi(options, "hwpx", "drawing", checkedHwpxDrawingDeletionTarget);
+	return {
+		hwpxDrawingDeletionVersion: api.version,
+		captureHwpxDrawingDeletion: api.capture,
+		deleteHwpxDrawing: api.apply,
+		releaseHwpxDrawingDeletion: api.release
+	};
+}
+var init_hwpx_drawing_deletion = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_picture_deletion();
+}));
 // ../../js/hwpx-hyperlink-url.mjs
 function checkedHyperlinkUrl(value) {
 	const match = /^https?:\/\/([^/?#]+)(.*)$/.exec(value);
@@ -27292,6 +27337,11 @@ async function createHwpxEditor(source) {
 			memory,
 			check: ready
 		}),
+		...createHwpxDrawingDeletionApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxPictureDeletionApi({
 			wasm,
 			memory,
@@ -29788,6 +29838,7 @@ async function createHwpxEditor(source) {
 	};
 }
 var init_hwpx_editor = __esmMin((() => {
+	init_hwpx_drawing_deletion();
 	init_hwpx_picture_deletion();
 	init_created_table_default_insets();
 	init_original_table_default_insets();

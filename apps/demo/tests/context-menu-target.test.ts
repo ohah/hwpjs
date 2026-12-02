@@ -703,6 +703,9 @@ test('selected chart and drawing expose object commands only for their current t
   assert.notEqual(chartContext?.key, drawingContext?.key);
   assert(contextCommandIds('chart').includes('edit-chart-data'));
   assert(contextCommandIds('picture').includes('delete-picture-object'));
+  assert(contextCommandIds('drawing').includes('delete-drawing-object'));
+  for (const kind of ['picture', 'chart', 'body', 'table-cell'] as const)
+    assert(!contextCommandIds(kind).includes('delete-drawing-object'));
   for (const kind of ['chart', 'drawing', 'body', 'table-cell'] as const)
     assert(!contextCommandIds(kind).includes('delete-picture-object'));
   assert(contextCommandIds('chart').includes('delete-chart-object'));

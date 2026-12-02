@@ -19,3 +19,6 @@ export interface DrawingObservation {
 export function createDrawingObservationQuery(content: unknown): Readonly<{
   get(section: unknown, drawingNode: unknown): DrawingObservation | null;
 }>;
+
+/** Selection-path lookup adds only canonical standalone HWPX fill-only rectangles. */
+export const createDrawingSelectionObservationQuery: typeof createDrawingObservationQuery;

@@ -644,3 +644,12 @@ export type {
   Hwp5PictureDeletionCapture,
   HwpxPictureDeletionCapture,
 } from './commands/hwpx-picture-deletion.ts';
+
+export {
+  createHwpxDrawingDeletionEditor,
+  isHwpxDrawingDeletionAvailable,
+} from './commands/hwpx-drawing-deletion.ts';
+export type {
+  HwpxDrawingDeletionTarget,
+  HwpxDrawingDeletionCapture,
+} from './commands/hwpx-drawing-deletion.ts';

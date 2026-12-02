@@ -56,7 +56,7 @@ function fixture(
   chartContextEnabled = false,
   pictureDelete?: Pick<
     Parameters<typeof createObjectSelection<State>>[0],
-    'canDeleteSelectedPicture' | 'deleteSelectedPicture'
+    'canDeleteQualifiedObject' | 'deleteQualifiedObject'
   >,
 ) {
   let state: State = { token: token(), stateVersion: 4, selection: { text: 'caret' } },
@@ -1240,34 +1240,40 @@ test('chart context leaves legacy right-click for an already selected chart, tex
   assert.equal(f.actor.prepareChartContext(right), undefined);
 });
 
-test('picture Delete requires qualification, preserves the painted witness during dispatch and fences stale selection', async () => {
-  let qualified = false;
-  let accepted: unknown;
-  const f = fixture(picture(), undefined, false, {
-    canDeleteSelectedPicture: () => qualified,
-    deleteSelectedPicture(selection) {
-      accepted = selection;
-      qualified = false;
-      return true;
-    },
-  });
-  await f.select();
-  const selected = f.actor.current();
-  assert.ok(selected);
-  const key = p({ key: 'Delete' });
-  assert.equal(f.actor.keyDown(key), false);
-  assert.equal(f.actor.canRequestPictureDeletion(), false);
-  qualified = true;
-  assert.equal(f.actor.canRequestChartDeletion(), false);
-  assert.equal(f.actor.canRequestPictureDeletion(), true);
-  assert.equal(f.actor.keyDown({ ...key, repeat: true }), false);
-  assert.equal(f.actor.keyDown({ ...key, trusted: false }), false);
-  assert.equal(f.actor.keyDown(key), true);
-  assert.equal(accepted, selected);
-  assert.equal(f.actor.current(), selected);
-  assert.equal(f.actor.requestPictureDeletion(), false);
-  qualified = true;
-  f.actor.clear('test-stale');
-  assert.equal(f.actor.requestPictureDeletion(), false);
-  f.actor.dispose();
+test('picture and drawing Delete require the current scoped qualification', async () => {
+  for (const kind of ['picture', 'drawing'] as const) {
+    let qualified = false;
+    let accepted: unknown;
+    const f = fixture(kind === 'picture' ? picture() : drawing(), undefined, false, {
+      canDeleteQualifiedObject: () => qualified,
+      deleteQualifiedObject(selection) {
+        accepted = selection;
+        qualified = false;
+        return true;
+      },
+    });
+    await f.select();
+    const selected = f.actor.current();
+    assert.ok(selected);
+    const key = p({ key: 'Delete' });
+    assert.equal(f.actor.keyDown(key), false);
+    assert.equal(f.actor.canRequestPictureDeletion(), false);
+    assert.equal(f.actor.canRequestDrawingDeletion(), false);
+    qualified = true;
+    assert.equal(f.actor.canRequestChartDeletion(), false);
+    assert.equal(f.actor.canRequestPictureDeletion(), kind === 'picture');
+    assert.equal(f.actor.canRequestDrawingDeletion(), kind === 'drawing');
+    assert.equal(f.actor.keyDown({ ...key, repeat: true }), false);
+    assert.equal(f.actor.keyDown({ ...key, trusted: false }), false);
+    assert.equal(f.actor.keyDown(key), true);
+    assert.equal(accepted, selected);
+    assert.equal(f.actor.current(), selected);
+    assert.equal(f.actor.requestPictureDeletion(), false);
+    assert.equal(f.actor.requestDrawingDeletion(), false);
+    qualified = true;
+    f.actor.clear('test-stale');
+    assert.equal(f.actor.requestPictureDeletion(), false);
+    assert.equal(f.actor.requestDrawingDeletion(), false);
+    f.actor.dispose();
+  }
 });

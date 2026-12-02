@@ -8,6 +8,7 @@ import {
 } from './hwp5-chart-resources.mjs';
 import { inlineHwp5ChartIndex, previewHwp5ChartLayers } from './hwp5-chart-layers.mjs';
 import {
+  filledRectangleSelectionFrame,
   objectSelectionRectangle,
   paintObjectSelection,
   sameObjectSelection,
@@ -565,7 +566,8 @@ export function createRenderer(
     return { pendingPictures, resourcesPending };
   };
   const paint = (output = null) => {
-    const paintedDrawingFrames = [];
+    const paintedDrawingFrames = [],
+      filledRectangles = [];
     const paintDrawingOutline = (ctx, source, origin, scrollTop) => {
       const painted = paintSourceDrawingOutline(ctx, source, origin, scrollTop);
       if (painted) paintedDrawingFrames.push({ source, rectangle: origin });
@@ -726,8 +728,19 @@ export function createRenderer(
     };
     const paintRectangles = (list) => {
       for (const item of list) {
-        if (paintDrawingFill(ctx, item, viewport.scrollTop)) recordFill(item);
-        paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
+        const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
+        if (filled) recordFill(item);
+        const outlined = paintDrawingOutline(
+          ctx,
+          item.drawing.source,
+          item.origin,
+          viewport.scrollTop,
+        );
+        const fillFrame = !outlined && filledRectangleSelectionFrame(item, filled, display.format);
+        if (fillFrame) {
+          paintedDrawingFrames.push(fillFrame);
+          filledRectangles.push(fillFrame);
+        }
       }
     };
     paintRectangles(rectangleLayers.behind);
@@ -1601,10 +1614,12 @@ export function createRenderer(
         front: drawingOutlineLayers.front.slice(),
         behind: drawingOutlineLayers.behind.slice(),
       },
+      filledRectangles: filledRectangles.slice(),
       paintOrder: picturePaintOrder.slice(),
       borderTolerance: 5 / viewScale,
     };
     paintedFrame = {
+      filledRectangles: intentSources.filledRectangles,
       objectIntentAtLogicalPoint: (x, y) =>
         objectActivationTarget(
           {
@@ -2849,6 +2864,7 @@ export function createRenderer(
             paintOrder: picturePaintOrder,
           }),
           outlines: drawingOutlineLayers,
+          filledRectangles: paintedFrame?.filledRectangles,
           borderTolerance: 5 / viewScale,
         },
         x,
