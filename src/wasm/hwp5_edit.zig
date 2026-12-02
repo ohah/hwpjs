@@ -21,6 +21,14 @@ var reflow: bool = false;
 var normalization: ?@import("../cfb/observed_repairs.zig").Deviations = null;
 var available_section_copy: ?@import("../hwp5/edit/available_section_copy.zig").Report = null;
 var view_epoch: @import("editor_view_epoch.zig").Epoch = .{};
+const chart_delete_wire = @import("chart_object_delete_wire.zig");
+const ChartDeleteLease = struct {
+    key: u64,
+    view: u64,
+    request: @import("../hwp5/chart/delete_request.zig").Request,
+};
+var chart_delete_serial: u64 = 0;
+var chart_delete_lease: ?ChartDeleteLease = null;
 const equation_script_lease = @import("hwp5_equation_script_edit_lease.zig");
 var equation_script_leases: equation_script_lease.Store = .{};
 const picture_crop_bridge = @import("hwp5_picture_crop_edit_bridge.zig");
@@ -61,6 +69,7 @@ export fn hwp5_edit_reflow() u32 {
     return @intFromBool(reflow);
 }
 export fn hwp5_edit_close() void {
+    chart_delete_lease = null;
     equation_script_leases.clear();
     picture_crop_leases.clear();
     clearOriginalCellInsetsLease();
@@ -2329,7 +2338,7 @@ export fn hwp5_edit_equation_script_edit_commit(ptr: [*]const u8, size: usize) u
 }
 
 // Optional fixed-shape chart literal editing. No existing export body is changed.
-fn chartLiteralEditHistory() !*History {
+fn requireChartManagedHistory() !*History {
     _ = try session();
     const h = if (history) |*value| value else return error.HistoryNotEnabled;
     if (h.owned == null) return error.HistoryV2Required;
@@ -2337,12 +2346,49 @@ fn chartLiteralEditHistory() !*History {
     try h.owned.?.validateCurrentForLayout(try session());
     return h;
 }
+export fn hwp5_edit_chart_delete_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_chart_delete_capture(section: u32, control: u32) u32 {
+    hwp5_edit_output_free();
+    chart_delete_lease = null;
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, chart_delete_serial, 1) catch return fail(error.ChartDeleteCaptureExhausted);
+    const request = s.hwp5ChartDeletionTarget(a, section, control) catch |err| return fail(err);
+    output = chart_delete_wire.encodeKey(a, key) catch |err| return fail(err);
+    chart_delete_serial = key;
+    chart_delete_lease = .{ .key = key, .view = view, .request = request };
+    return 1;
+}
+
+export fn hwp5_edit_delete_chart(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = chart_delete_lease orelse return fail(error.StaleChartDeleteCapture);
+    if (lease.key != key) return fail(error.StaleChartDeleteCapture);
+    chart_delete_lease = null;
+    const view = view_epoch.current() catch |err| return fail(err);
+    if (lease.view != view) return fail(error.StaleChartDeleteCapture);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    apply(.{ .delete_chart = lease.request }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
+    };
+    return 1;
+}
+
 export fn hwp5_edit_chart_literal_edit_profile_version() u32 {
     return @import("../hwp5/chart/literal_edit_profile.zig").capability_version;
 }
 export fn hwp5_edit_chart_literal_edit_lease(section: u32, control: u32) u32 {
     hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
     const s = session() catch |err| return fail(err);
     const view = view_epoch.current() catch |err| return fail(err);
     var lease = s.hwp5ChartLiteralEditLease(a, section, control) catch |err| return fail(err);
@@ -2353,7 +2399,7 @@ export fn hwp5_edit_chart_literal_edit_lease(section: u32, control: u32) u32 {
 export fn hwp5_edit_chart_literal_edit_preview(ptr: [*]const u8, size: usize) u32 {
     hwp5_edit_output_free();
     const wire = @import("hwp5_chart_literal_edit_wire.zig");
-    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
     const s = session() catch |err| return fail(err);
     if (size == 0 or size > wire.max_request_bytes) return fail(error.LimitExceeded);
     const parsed = wire.parse(wire.Preview, a, ptr[0..size]) catch |err| return fail(err);
@@ -2366,7 +2412,7 @@ export fn hwp5_edit_chart_literal_edit_preview(ptr: [*]const u8, size: usize) u3
 export fn hwp5_edit_chart_literal_edit_commit(ptr: [*]const u8, size: usize, image_ptr: [*]const u8, image_size: usize) u32 {
     hwp5_edit_output_free();
     const wire = @import("hwp5_chart_literal_edit_wire.zig");
-    const h = chartLiteralEditHistory() catch |err| {
+    const h = requireChartManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
     };
@@ -2508,7 +2554,7 @@ export fn hwp5_edit_object_outer_margins_version() u32 {
 }
 export fn hwp5_edit_object_outer_margins(section: u32, node: u32, kind: u32) u32 {
     hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
     const selected: @import("../hwp5/edit/object_outer_margins.zig").Kind = switch (kind) {
         0 => .picture,
         1 => .textbox,
@@ -2523,7 +2569,7 @@ export fn hwp5_edit_object_outer_margins(section: u32, node: u32, kind: u32) u32
 }
 export fn hwp5_edit_set_object_outer_margins(ptr: [*]const u8, len: usize) u32 {
     hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| {
+    const h = requireChartManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
     };
@@ -2547,7 +2593,7 @@ export fn hwp5_edit_vertical_outer_margins_version() u32 {
 }
 export fn hwp5_edit_vertical_outer_margins(section: u32, node: u32, kind: u32) u32 {
     hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
     const selected: @import("../hwp5/edit/object_outer_margins.zig").Kind = switch (kind) {
         0 => .picture,
         1 => .textbox,
@@ -2562,7 +2608,7 @@ export fn hwp5_edit_vertical_outer_margins(section: u32, node: u32, kind: u32) u
 }
 export fn hwp5_edit_set_vertical_outer_margins(ptr: [*]const u8, len: usize) u32 {
     hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| {
+    const h = requireChartManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
     };
@@ -2586,7 +2632,7 @@ export fn hwp5_edit_textbox_body_flow_version() u32 {
 }
 export fn hwp5_edit_textbox_body_flow(section: u32, node: u32) u32 {
     hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
     const s = session() catch |err| return fail(err);
     const observation = s.textboxBodyFlow(.{ .section = section, .node = node, .kind = .textbox }) catch |err| return fail(err);
     const wire = @import("hwp5_textbox_body_flow_wire.zig");
@@ -2596,7 +2642,7 @@ export fn hwp5_edit_textbox_body_flow(section: u32, node: u32) u32 {
 }
 export fn hwp5_edit_set_textbox_body_flow(ptr: [*]const u8, len: usize) u32 {
     defer hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| {
+    const h = requireChartManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
     };
@@ -2619,12 +2665,12 @@ export fn hwp5_edit_set_textbox_body_flow(ptr: [*]const u8, len: usize) u32 {
 const web_hyperlink_wire = @import("hwp5_web_hyperlink_wire.zig");
 
 export fn hwp5_edit_web_hyperlink_version() u32 {
-    _ = chartLiteralEditHistory() catch return 0;
+    _ = requireChartManagedHistory() catch return 0;
     return web_hyperlink_wire.version;
 }
 export fn hwp5_edit_web_hyperlink(section: u32, control: u32) u32 {
     hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
     const s = session() catch |err| return fail(err);
     const epoch = view_epoch.current() catch |err| return fail(err);
     const address = s.webHyperlinkAddress(a, .{ .section = section, .control_node = control }) catch |err| return fail(err);
@@ -2641,7 +2687,7 @@ export fn hwp5_edit_web_hyperlink(section: u32, control: u32) u32 {
 }
 
 export fn hwp5_edit_web_hyperlink_at_selection(ptr: [*]const u8, len: usize) u32 {
-    const h = chartLiteralEditHistory() catch |err| {
+    const h = requireChartManagedHistory() catch |err| {
         hwp5_edit_output_free();
         return fail(err);
     };
@@ -2675,7 +2721,7 @@ export fn hwp5_edit_web_hyperlink_at_selection(ptr: [*]const u8, len: usize) u32
 
 fn writeWebHyperlink(comptime Request: type, ptr: [*]const u8, len: usize) u32 {
     defer hwp5_edit_output_free();
-    const h = chartLiteralEditHistory() catch |err| {
+    const h = requireChartManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
     };

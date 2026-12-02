@@ -23,6 +23,30 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     return prepareWith(a, decoded, document, pending, backgrounds, version, request, ordinal, resources, limits, ChartAuthor);
 }
 
+const DeleteIntent = struct {
+    target: struct { section: usize, anchor: @import("../edit/created_table_anchor.zig").Anchor },
+    expected_text_utf16le: []const u8,
+    control: usize,
+};
+
+pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, target: @import("literal_edit_request.zig").Target, resources: records.Resources, limits: records.Limits) !Prepared {
+    if (target.section >= document.sections.len) return error.InvalidSection;
+    const current = document.sections[target.section];
+    if (target.owner.paragraph >= current.paragraphs.len) return error.SourceBindingMismatch;
+    const p = current.paragraphs[target.owner.paragraph];
+    const text = try @import("../edit/plain_text_content.zig").textBytes(a, p);
+    defer a.free(text);
+    const request: DeleteIntent = .{
+        .target = .{ .section = target.section, .anchor = .{
+            .host = .{ .original_node = try p.originalNode() },
+            .unit = target.owner.current_unit,
+        } },
+        .expected_text_utf16le = text,
+        .control = target.owner.control_node,
+    };
+    return prepareWith(a, decoded, document, pending, backgrounds, version, request, 0, resources, limits, DeleteAuthor);
+}
+
 /// Shared own source/remap transaction; the author retains its format verifier.
 pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, request: anytype, ordinal: u16, resources: records.Resources, limits: records.Limits, comptime Author: type) !Prepared {
     try Author.validate(request);
@@ -40,7 +64,8 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     defer protection.deinit(a);
     if (target >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
     if (protection.protected_paragraphs[target]) return error.UnsupportedChartProtectedHost;
-    const id = try @import("../edit/equation_create_ids.zig").plan(a, decoded, document, pending);
+    const deleting = Author == DeleteAuthor;
+    const id = if (deleting) 0 else try @import("../edit/equation_create_ids.zig").plan(a, decoded, document, pending);
     // Serialize paragraphs only. Pending tables are intentionally still semantic
     // values, and form/picture/cell resource intents stay with their existing owner.
     const emitted = try @import("../edit/structure_section_writer.zig").writeWithDeletions(a, decoded[section_index], current, version, resources.paragraphs.char_shapes, limits.max_bytes, true);
@@ -62,15 +87,26 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     for (spans) |span| {
         if (target < span.begin.paragraph or target > span.end.paragraph) continue;
         const unit = request.target.anchor.unit;
-        if ((target != span.begin.paragraph or unit >= span.begin.unit) and (target != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedChartFieldHost;
+        const end = if (deleting) try std.math.add(u32, unit, 8) else unit;
+        if ((target != span.begin.paragraph or end >= span.begin.unit) and (target != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedChartFieldHost;
     }
     var physical_request = request;
     physical_request.target.anchor.host = .{ .original_node = try normalized.paragraphs[target].originalNode() };
+    if (deleting) physical_request.control = try first.get(@intCast(request.control));
     var changed = try Author.write(a, emitted, version, normalized, target, physical_request, id, ordinal, resources.paragraphs.char_shapes, limits.max_bytes);
     defer changed.deinit(a);
     var final_projection = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{changed.raw});
     defer final_projection.deinit(a);
-    var selected = try @import("../edit/created_table_host_draft.zig").prepareObject(a, normalized.paragraphs[target], request.target.anchor.unit, (try @import("../body/paragraph_children.zig").collect(emitted_tree, try normalized.paragraphs[target].originalNode())).metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, @import("../body/control_rules.zig").drawing_id);
+    const host = normalized.paragraphs[target];
+    const parts = try @import("../body/paragraph_children.zig").collect(emitted_tree, try host.originalNode());
+    const unit = request.target.anchor.unit;
+    const drafts = @import("../edit/created_table_host_draft.zig");
+    var selected = if (deleting) blk: {
+        const raw_text = emitted_tree.nodes[parts.text_node orelse return error.SourceBindingMismatch].record.framing.payload;
+        const at = try std.math.mul(usize, unit, 2);
+        if (at > raw_text.len or raw_text.len - at < 16) return error.SourceBindingMismatch;
+        break :blk try drafts.removeExtended(a, host, unit, parts.metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, raw_text[at..][0..16].*);
+    } else try drafts.prepareObject(a, host, unit, parts.metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, @import("../body/control_rules.zig").drawing_id);
     defer selected.deinit(a);
     std.mem.swap(model.Paragraph, &normalized.paragraphs[target], &selected);
     var candidate = try mapping.section(a, normalized, final_projection.sections[0], changed.map);
@@ -80,7 +116,7 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     for (tables.entries) |*entry| {
         const index = try @import("../edit/created_table_anchor.zig").resolve(a, &current, entry.anchor);
         entry.anchor.host = .{ .original_node = try candidate.paragraphs[index].originalNode() };
-        if (index == target) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, request.target.anchor.unit, 0, 8);
+        if (index == target) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, unit, if (deleting) 8 else 0, if (deleting) 0 else 8);
     }
     var cells = try backgrounds.clone(a);
     errdefer cells.deinit(a);
@@ -101,10 +137,12 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     // is published on a late refusal; all other adapter intents remain owned.
     const verified = try @import("../edit/created_table_section.zig").write(a, owned, candidate, &tables, version, resources, limits);
     defer a.free(verified);
-    try Author.verify(a, owned, version, id, ordinal, request, candidate, target, true);
-    var actual = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{verified});
-    defer actual.deinit(a);
-    try Author.verify(a, verified, version, id, ordinal, request, actual.sections[0], target, false);
+    if (!deleting) {
+        try Author.verify(a, owned, version, id, ordinal, request, candidate, target, true);
+        var actual = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{verified});
+        defer actual.deinit(a);
+        try Author.verify(a, verified, version, id, ordinal, request, actual.sections[0], target, false);
+    }
     return .{ .section = candidate, .tables = tables, .backgrounds = cells };
 }
 fn verifyChart(a: std.mem.Allocator, raw: []const u8, version: Version, id: u32, ordinal: u16, request: Request, candidate: model.Section, target: usize, check_anchor: bool) !void {
@@ -143,4 +181,15 @@ const ChartAuthor = struct {
     pub const validate = @import("create_request.zig").validate;
     pub const write = @import("create_section.zig").write;
     pub const verify = verifyChart;
+};
+
+const DeleteAuthor = struct {
+    fn validate(_: DeleteIntent) !void {}
+    fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, request: DeleteIntent, _: u32, _: u16, char_count: usize, limit: usize) !@import("../edit/inline_create_section.zig").Result {
+        const inline_writer = @import("../edit/inline_create_section.zig");
+        var result = try inline_writer.removeChart(a, raw, version, current, index, request.target.anchor.unit, request.control, char_count, limit);
+        errdefer result.deinit(a);
+        if (result.control_node != request.control) return error.SourceBindingMismatch;
+        return result;
+    }
 };

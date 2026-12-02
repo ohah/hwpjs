@@ -17,6 +17,7 @@ const created_table_limits: @import("created_table_records.zig").Limits = .{ .ma
 pub const ParagraphInfo = struct { source_node: ?u32, parent_node: ?u32, style_id: u8 };
 pub const Command = union(enum) {
     edit_equation_script: @import("equation_script_edit.zig").Request,
+    delete_chart: @import("../chart/delete_request.zig").Request,
     edit_chart_literals: @import("../chart/literal_edit_request.zig").Request,
     insert_image: @import("image_create_request.zig").Request,
     replace_picture: @import("picture_replacement_current.zig").Request,
@@ -1350,6 +1351,66 @@ pub const Session = opaque {
     pub fn hwp5ChartDisplay(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/display_snapshot.zig").Snapshot {
         return self.hwp5ChartDisplaySelected(a, section, control, .structural);
     }
+    pub fn hwp5ChartDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        return self.observeChartDeletion(a, section, control);
+    }
+
+    fn observeChartDeletion(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
+            if (state.source.header.has(flag)) return error.UnsupportedChartSaveFeatures;
+        }
+        var snapshot = try self.hwp5ChartDisplay(a, section, control);
+        defer snapshot.deinit(a);
+        const owner = snapshot.owner;
+        if (owner.ole_layout != .spec24 or owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
+            snapshot.values.plots.plots.len == 0 or owner.geometry.instance_id == 0)
+            return error.UnsupportedChartDeletionOwner;
+        const part = state.document.sections[section];
+        if (owner.paragraph >= part.paragraphs.len or part.paragraphs[owner.paragraph].parent_node != null)
+            return error.UnsupportedChartHost;
+        var protection = try @import("text_source_protection.zig").read(a, state.decoded, state.source.header.version(), section, part);
+        defer protection.deinit(a);
+        if (owner.paragraph >= protection.protected_paragraphs.len or protection.protected_paragraphs[owner.paragraph])
+            return error.UnsupportedChartProtectedHost;
+        const drawings = try @import("drawing_sources.zig").read(a, state.decoded[section], state.source.header.version());
+        defer a.free(drawings);
+        for (drawings) |row| {
+            if (row.instance_id == owner.geometry.instance_id and row.control_node != control)
+                return error.UnsupportedChartDeletionAmbiguousOwner;
+        }
+        var tree = try @import("source_tree.zig").parse(a, state.decoded[section], state.source.header.version(), .{});
+        defer tree.deinit(a);
+        if (control >= tree.nodes.len or tree.nodes[control].subtree_end - control != 3 or
+            owner.component_node != control + 1 or owner.ole_node != control + 2)
+            return error.UnsupportedChartDeletionOwner;
+        var links = try @import("../body/control_links.zig").Links.build(a, tree);
+        defer links.deinit(a);
+        for (links.items) |link| {
+            if (link.control_node == control and link.paragraph_node == owner.paragraph_node and
+                link.start_unit == owner.source_unit and link.code == 11 and link.identity == .exact and
+                link.id == @import("../body/control_rules.zig").drawing_id) break;
+        } else return error.SourceBindingMismatch;
+        const fields = try @import("local_field_spans.zig").collectReadableBound(a, state.decoded[section], state.source.header.version(), part);
+        defer a.free(fields);
+        const end = try std.math.add(u32, owner.current_unit, 8);
+        for (fields) |field| {
+            if (owner.paragraph < field.begin.paragraph or owner.paragraph > field.end.paragraph) continue;
+            if ((owner.paragraph != field.begin.paragraph or end >= field.begin.unit) and
+                (owner.paragraph != field.end.paragraph or owner.current_unit <= field.end.unit))
+                return error.UnsupportedChartFieldHost;
+        }
+        return .{ .binding = try self.historyTicket(), .target = .{
+            .section = section,
+            .owner = owner,
+            .physical_id = snapshot.physical_id orelse return error.SourceBindingMismatch,
+            .resource_sha256 = snapshot.resource_sha256,
+        } };
+    }
+
     /// Capture editability through the same native admission used by preview/apply.
     /// Does not infer a History ticket from a display revision or return PNG authority.
     pub fn hwp5ChartLiteralEditLease(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/literal_edit_lease.zig").Lease {
@@ -1968,13 +2029,13 @@ pub const Session = opaque {
 
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
-        if (command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow) return;
+        if (command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2028,6 +2089,46 @@ pub const Session = opaque {
                         return @import("created_cell_text.zig").applySplice(state.allocator, state.decoded, &state.document, state.created_tables, state.source.header.version(), .{ .point = point, .start = edit.start_unit, .end = edit.end_unit, .utf8 = edit.utf8 }, self.createdTableResources(), created_table_limits);
                     },
                 }
+            },
+            .delete_chart => |request| {
+                const state = self.getState();
+                const a = state.allocator;
+                const ticket = try self.historyTicket();
+                if (!std.meta.eql(ticket.binding, request.binding.binding)) return error.SourceBindingMismatch;
+                if (ticket.epoch != request.binding.epoch) return error.StaleMutationEpoch;
+                const section = request.target.section;
+                const actual = try self.observeChartDeletion(a, section, request.target.owner.control_node);
+                if (!std.meta.eql(actual.target, request.target)) return error.SourceBindingMismatch;
+                const before = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+                defer a.free(before.bytes);
+                var prepared = try @import("../chart/create_session.zig").prepareDelete(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), actual.target, self.createdTableResources(), created_table_limits);
+                defer prepared.deinit(a);
+
+                var prospective = state.*;
+                const sections = try a.dupe(model.Section, state.document.sections);
+                defer a.free(sections);
+                sections[section] = prepared.section;
+                prospective.document.sections = sections;
+                const tables = try a.dupe(@import("created_table_values.zig").Values, state.created_tables);
+                defer a.free(tables);
+                tables[section] = prepared.tables;
+                prospective.created_tables = tables;
+                prospective.cell_backgrounds = prepared.backgrounds;
+                const decoded = try a.dupe([]u8, state.decoded);
+                defer a.free(decoded);
+                const offsets = try a.dupe([]usize, state.style_offsets);
+                defer a.free(offsets);
+                prospective.decoded = decoded;
+                prospective.style_offsets = offsets;
+                prospective.refreshSourceViews();
+                const draft: *const Session = @ptrCast(&prospective);
+                const after = try draft.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+                defer a.free(after.bytes);
+                try @import("../chart/delete_verify.zig").verify(a, before.bytes, after.bytes, section);
+                std.mem.swap(model.Section, &state.document.sections[section], &prepared.section);
+                std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[section], &prepared.tables);
+                std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.backgrounds);
+                state.refreshSourceViews();
             },
             .edit_chart_literals => |request| {
                 const state = self.getState();

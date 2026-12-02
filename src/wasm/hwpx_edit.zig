@@ -41,6 +41,11 @@ var history: ?histories.History = null;
 var output: ?[]u8 = null;
 const picture_crop_edit = @import("hwpx_picture_crop_edit_bridge.zig");
 var picture_crop_edit_leases: picture_crop_edit.Store = .{};
+const chart_delete_wire = @import("chart_object_delete_wire.zig");
+const chart_delete = @import("../hwpx/chart_delete.zig");
+const ChartDeleteLease = struct { key: u64, view: u64, binding: chart_delete.Binding };
+var chart_delete_serial: u64 = 0;
+var chart_delete_lease: ?ChartDeleteLease = null;
 const chart_series_structure = @import("hwpx_chart_series_structure_bridge.zig");
 var chart_series_structure_leases: chart_series_structure.Store = .{};
 const page_restart_capabilities = @import("page_restart_capabilities.zig");
@@ -83,6 +88,7 @@ export fn hwpx_edit_table_creation_resources() u32 {
     return 1;
 }
 export fn hwpx_edit_close() void {
+    chart_delete_lease = null;
     chart_series_structure_leases.clear();
     picture_crop_edit_leases.clear(a);
     clearOriginalCellInsetsLease();
@@ -1179,7 +1185,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -3415,6 +3421,50 @@ export fn hwpx_edit_picture_crop_edit_release(ptr: [*]const u8, len: usize) u32 
     if (len == 0 or len > limit) return fail(error.LimitExceeded);
     const released = picture_crop_edit.release(a, &picture_crop_edit_leases, ptr[0..len]) catch |err| return fail(err);
     if (!released) return fail(error.StalePictureCropLease);
+    return 1;
+}
+
+export fn hwpx_edit_chart_delete_version() u32 {
+    return 1;
+}
+
+export fn hwpx_edit_chart_delete_capture(section: u32, wrapper: u32) u32 {
+    hwpx_edit_output_free();
+    chart_delete_lease = null;
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    if (!h.ownsSession(session)) return fail(error.SourceBindingMismatch);
+    const view = document_text_generation.current() catch |err| return fail(err);
+    const key = std.math.add(u64, chart_delete_serial, 1) catch return fail(error.ChartDeleteCaptureExhausted);
+    const binding = chart_delete.observe(a, session, h.revision(), section, wrapper) catch |err| return fail(err);
+    output = chart_delete_wire.encodeKey(a, key) catch |err| return fail(err);
+    chart_delete_serial = key;
+    chart_delete_lease = .{ .key = key, .view = view, .binding = binding };
+    return 1;
+}
+
+export fn hwpx_edit_delete_chart(ptr: [*]const u8, size: u32) u32 {
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = chart_delete_lease orelse return fail(error.StaleChartDeleteCapture);
+    if (lease.key != key) return fail(error.StaleChartDeleteCapture);
+    chart_delete_lease = null;
+    const h = requireManagedHistory() catch |err| return fail(err);
+    document_text_generation.assertCurrent(lease.view) catch return fail(error.StaleChartDeleteCapture);
+    apply(.{
+        .kind = .chart_delete,
+        .section = lease.binding.section,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .chart_delete = &lease.binding,
+    }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
     return 1;
 }
 

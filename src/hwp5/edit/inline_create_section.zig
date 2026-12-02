@@ -29,7 +29,11 @@ pub fn removeNote(a: std.mem.Allocator, raw: []const u8, version: Version, curre
     return rewrite(a, raw, version, current, index, unit, .remove_note, char_count, limit);
 }
 
-const Edit = union(enum) { insert: Fragment, remove_note };
+pub fn removeChart(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, control: usize, char_count: usize, limit: usize) !Result {
+    return rewrite(a, raw, version, current, index, unit, .{ .remove_chart = control }, char_count, limit);
+}
+
+const Edit = union(enum) { insert: Fragment, remove_note, remove_chart: usize };
 fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, edit: Edit, char_count: usize, limit: usize) !Result {
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -50,24 +54,37 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     defer links.deinit(a);
     var insert_before = tree.nodes[owner].subtree_end;
     var removed: ?@import("../body/control_links.zig").Link = null;
-    var retained_note = false;
+    var retained_control = false;
     var prefix_end: usize = 0;
     for (links.items) |link| {
         if (link.paragraph_node != owner) continue;
         if (link.code == 2 and link.start_unit == prefix_end and (link.id == rules.section_id or link.id == rules.column_id)) prefix_end += 8;
         if (link.start_unit >= unit and insert_before == tree.nodes[owner].subtree_end) insert_before = link.control_node;
-        if (link.code != 17) continue;
-        if (link.start_unit == unit and link.identity == .exact and @import("../body/note_control.zig").kind(link.id) != null) {
+        const matches = switch (edit) {
+            .insert => continue,
+            .remove_note => if (link.code == 17) @import("../body/note_control.zig").kind(link.id) != null else continue,
+            .remove_chart => |control| if (link.code == 11) link.control_node == control and link.id == rules.drawing_id else continue,
+        };
+        if (matches and link.start_unit == unit and link.identity == .exact) {
+            if (edit == .remove_chart and removed != null) return error.SourceBindingMismatch;
             removed = link;
-        } else retained_note = true;
+        } else retained_control = true;
     }
     if (unit < prefix_end) return error.InvalidInlineCaret;
     const draft_mod = @import("created_table_host_draft.zig");
     var mask = header.control_mask;
     var id: u32 = 0;
     var code: u16 = 0;
-    const remove_begin: usize = if (edit == .remove_note) (removed orelse return error.MissingNoteAnchor).control_node else tree.nodes.len;
-    const remove_end = if (edit == .remove_note) tree.nodes[remove_begin].subtree_end else remove_begin;
+    const remove_begin: usize = if (edit != .insert) (removed orelse return if (edit == .remove_note) error.MissingNoteAnchor else error.SourceBindingMismatch).control_node else tree.nodes.len;
+    const remove_end = if (edit != .insert) tree.nodes[remove_begin].subtree_end else remove_begin;
+    if (edit == .remove_chart) {
+        if (remove_end - remove_begin != 3 or
+            tree.nodes[remove_begin + 1].parent != remove_begin or
+            tree.nodes[remove_begin + 2].parent != remove_begin + 1 or
+            tree.nodes[remove_begin + 1].record.framing.tag != 76 or
+            tree.nodes[remove_begin + 2].record.framing.tag != 84)
+            return error.UnsupportedChartDeletionOwner;
+    }
     var draft = switch (edit) {
         .insert => |fragment| blk: {
             code = std.mem.readInt(u16, fragment.anchor[0..2], .little);
@@ -81,12 +98,12 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
             }
             break :blk try draft_mod.prepareExtended(a, p, unit, parts.metadata.ranges, char_count, limit, fragment.anchor);
         },
-        .remove_note => blk: {
+        .remove_note, .remove_chart => blk: {
             const link = removed.?;
             const offset = link.start_unit * 2;
             const payload = tree.nodes[link.text_node].record.framing.payload;
             if (offset > payload.len or payload.len - offset < 16) return error.InvalidInlineFragment;
-            if (!retained_note) mask &= ~@as(u32, 1 << 17);
+            if (!retained_control) mask &= ~(@as(u32, 1) << @intCast(link.code));
             break :blk try draft_mod.removeExtended(a, p, unit, parts.metadata.ranges, char_count, limit, payload[offset..][0..16].*);
         },
     };
@@ -152,7 +169,23 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     if (checked.nodes.len != emitted) return error.SourceBindingMismatch;
     var actual_links = try @import("../body/control_links.zig").Links.build(a, checked);
     defer actual_links.deinit(a);
-    if (edit == .remove_note) {
+    if (edit == .remove_chart) {
+        if (actual_links.items.len + 1 != links.items.len) return error.SourceBindingMismatch;
+        var next_index: usize = 0;
+        for (links.items) |link| {
+            if (link.control_node == remove_begin) continue;
+            const next_control = map[link.control_node] orelse return error.SourceBindingMismatch;
+            const next_host = map[link.paragraph_node] orelse return error.SourceBindingMismatch;
+            const shift: usize = if (link.paragraph_node == owner and link.start_unit > unit) 8 else 0;
+            const next = actual_links.items[next_index];
+            next_index += 1;
+            if (next.control_node != next_control or next.paragraph_node != next_host or
+                next.start_unit != link.start_unit - shift or next.code != link.code or
+                next.id != link.id or next.header_id != link.header_id or next.identity != link.identity)
+                return error.SourceBindingMismatch;
+        }
+    }
+    if (edit != .insert) {
         return .{ .raw = try out.toOwnedSlice(a), .map = .{ .nodes = map }, .control_node = @intCast(remove_begin) };
     }
     const control = inserted orelse return error.InvalidInlineFragment;

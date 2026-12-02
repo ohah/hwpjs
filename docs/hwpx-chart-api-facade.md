@@ -15,3 +15,27 @@
 SDK의 `chartSeriesPlotVersion() === 1`은 기존 계열 편집 ABI와 별도의 발견·캡처 ABI를 요구합니다. `discoverChartSeriesPlots({ section, wrapper })`는 차트 XML의 SHA-256과 물리 플롯 목록을 반환합니다. `captureChartSeriesPlot()`에 같은 대상과 선택한 `plotNode`, `chartSha256`를 넘깁니다. 변경과 해제는 기존 lease API를 사용합니다.
 
 Core의 `createHwpxChartSeriesStructureEditor()`는 `discoverPlots()`로 발급한 관측과 그 안의 플롯 객체만 `capturePlot()`에 받습니다. 문서·뷰·편집 이력이 바뀌면 다시 발견해야 합니다. 데모 기존 차트 데이터 편집에서는 조합의 플롯별 추가·삭제 가능 여부를 표시합니다. 단일 플롯은 기존 방식으로 열리고, 조합 기능을 잃어도 동일한 값 원본을 다시 확인할 수 있으면 입력한 포인트 초안을 유지합니다.
+
+## 기존 차트 개체 삭제의 Native 계약
+
+선택한 기존 차트의 물리 `section`과 `hp:switch` 노드를
+`hwpx_edit_chart_delete_capture(section, wrapper)`에 전달합니다. 성공하면
+공용 출력에서 `{ "schemaVersion": 1, "leaseKey": "…" }`를 읽을 수 있습니다.
+`hwpx_edit_chart_delete_version()`은 1을 반환하며
+`hwpx_edit_delete_chart(ptr, len)`은 같은 JSON 형식만 받습니다. 변경 상태는
+적용 1, 거부 0, 결과 불확정 3입니다.
+
+캡처는 History v2의 현재 문서·리비전·변경 세대, 섹션과 저장본의 SHA-256을
+확인합니다. 다음 캡처나 문서 닫기가 슬롯을 폐기하며, 현재 키를 제출하면
+한 번만 소비됩니다. 차트 case와 패키지에 실제로 연결된 OLE default를
+검사합니다. 보호된 개체나 필드 범위, 모호한 소유자, 암호화·서명 메타데이터는
+거부합니다.
+
+검증된 switch와 그 문단의 알려진 줄 배치 캐시만 제거해 History에 한 항목으로
+게시합니다. 문단·run, OPF, 차트 XML과 OLE, 공유 리소스 및 별칭을 보존합니다.
+저장 시 물리 위치가 달라지면 원본 switch 바이트로 유일하게 재식별할 수 있을
+때에만 적용합니다. 이 계약에는 리소스 정리와 HWP5 삭제가 포함되지 않습니다.
+
+`HWPJS_TEST_WASM` 및 `HWPJS_TEST_WASM_SHA256`을 고정해
+`node --test tests/hwpx/chart-delete-abi.test.mjs`로 Native와 독립 Python ZIP/XML
+검사를 실행할 수 있습니다.

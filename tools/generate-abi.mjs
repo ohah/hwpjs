@@ -3,6 +3,10 @@ import {
   ABI_VERSION,
   HWP5_PICTURE_CROP_EDIT_ABI,
   HWP5_PICTURE_CROP_EDIT_FUNCTIONS,
+  HWP5_CHART_DELETE_ABI,
+  HWP5_CHART_DELETE_FUNCTIONS,
+  HWPX_CHART_DELETE_ABI,
+  HWPX_CHART_DELETE_FUNCTIONS,
   HWPX_CHART_SERIES_PLOT_ABI,
   HWPX_CHART_SERIES_PLOT_FUNCTIONS,
   HWPX_CHART_SERIES_STRUCTURE_ABI,
@@ -306,6 +310,28 @@ const generated =
   '};\n' +
   'pub const hwpx_chart_series_plot_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_CHART_SERIES_PLOT_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwp5_chart_delete_exports = [_][]const u8{\n' +
+  HWP5_CHART_DELETE_FUNCTIONS.map((name) => `    ${JSON.stringify(name)},\n`).join('') +
+  '};\n' +
+  'pub const hwp5_chart_delete_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWP5_CHART_DELETE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_chart_delete_exports = [_][]const u8{\n' +
+  HWPX_CHART_DELETE_FUNCTIONS.map((name) => `    ${JSON.stringify(name)},\n`).join('') +
+  '};\n' +
+  'pub const hwpx_chart_delete_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_CHART_DELETE_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

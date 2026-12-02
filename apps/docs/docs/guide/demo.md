@@ -42,8 +42,8 @@
 | [기능 예제] HWP5 주식형 (고가·저가·종가)      | 날짜별 고가·저가와 종가를 확인합니다.                                                                                                                                                | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-chart-create-stock-hlc.hwp" download>hwp5-chart-create-stock-hlc.hwp</a>                                                                                   |
 | [기능 예제] HWP5 주식형 (시가·고가·저가·종가) | 날짜별 고가·저가와 종가를 확인합니다.                                                                                                                                                | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-chart-create-stock-ohlc.hwp" download>hwp5-chart-create-stock-ohlc.hwp</a>                                                                                 |
 | HWP5 차트 데이터 편집                         | 직접 생성·편집한 막대 차트의 10/73/40 값을 확인하고, 선택한 차트의 속성에서 기존 데이터 편집을 엽니다.                                                                               | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-chart-data-edit.hwp" download>hwp5-chart-data-edit.hwp</a>                                                                                                 |
-| HWP5 조합 차트 데이터 편집 · 공유 값 축 | 차트를 선택하고 **도구 → 기존 차트 데이터 편집**을 엽니다. 막대 계열의 A 값 10과 꺾은선 계열의 B 값 40을 수정하고 **변경 일괄 적용**을 누릅니다. | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-shared-axis-combo.hwp" download>hwp5-editable-shared-axis-combo.hwp</a> |
-| HWP5 조합 차트 데이터 편집 · 오른쪽 값 축 | 같은 메뉴에서 막대 계열의 A 값 10과 오른쪽 축을 사용하는 꺾은선 계열의 B 값 1500을 수정합니다. 꺾은선은 900~1700 범위에서 값을 입력합니다. | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-dual-axis-combo.hwp" download>hwp5-editable-dual-axis-combo.hwp</a> |
+| HWP5 조합 차트 데이터 편집 · 공유 값 축       | 차트를 선택하고 **도구 → 기존 차트 데이터 편집**을 엽니다. 막대 계열의 A 값 10과 꺾은선 계열의 B 값 40을 수정하고 **변경 일괄 적용**을 누릅니다.                                     | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-shared-axis-combo.hwp" download>hwp5-editable-shared-axis-combo.hwp</a>                                                                           |
+| HWP5 조합 차트 데이터 편집 · 오른쪽 값 축     | 같은 메뉴에서 막대 계열의 A 값 10과 오른쪽 축을 사용하는 꺾은선 계열의 B 값 1500을 수정합니다. 꺾은선은 900~1700 범위에서 값을 입력합니다.                                           | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-editable-dual-axis-combo.hwp" download>hwp5-editable-dual-axis-combo.hwp</a>                                                                               |
 | HWP5 수식 생성과 표시                         | 직접 생성한 `x over y` 분수 한 개를 확인합니다. 새 수식 생성·실행 취소·다시 실행·저장 순서는 아래를 따릅니다.                                                                        | <a href="__HWPJS_DOCS_BASE__editor/fixtures/hwp5-equation-create.hwp" download>hwp5-equation-create.hwp</a>                                                                                                 |
 | 그림 크기 조절                                | 그림을 클릭한 뒤 모서리 또는 변 가운데 조절점을 드래그합니다. 모서리는 두 방향, 변 가운데는 한 방향의 크기를 바꿉니다. 숫자로 조절하려면 **개체 속성**에서 너비와 높이를 입력하세요. | <a href="__HWPJS_DOCS_BASE__editor/fixtures/picture-resize.hwp" download>picture-resize.hwp</a> · <a href="__HWPJS_DOCS_BASE__editor/fixtures/picture-resize.hwpx" download>picture-resize.hwpx</a>         |
 | 그림 고정점 크기 조절                         | 그림을 클릭하고 모서리나 변 가운데를 끌어 보세요. 반대쪽은 같은 자리에 남습니다.                                                                                                     | <a href="__HWPJS_DOCS_BASE__editor/fixtures/anchored-picture.hwp" download>anchored-picture.hwp</a> · <a href="__HWPJS_DOCS_BASE__editor/fixtures/anchored-picture.hwpx" download>anchored-picture.hwpx</a> |
@@ -106,6 +106,12 @@ HWP5 문서는 아래 [새 수식 만들기](#hwp5-새-수식-만들기) 순서�
 5. **파일 > 저장하기**로 내려받습니다. 재조판 안내가 나오면 내용을 확인하고 **줄 배치가 달라질 수 있는 HWP 저장 허용**을 직접 선택한 뒤 다시 저장합니다. 내려받은 파일을 Canvas 편집기에서 다시 열어 차트를 확인합니다.
 
 분산형과 거품형은 범주 대신 점의 X·Y 좌표를 입력합니다. 거품형에는 점마다 크기도 입력합니다. 표면형은 계열이 행, 공통 범주가 열인 2×2 이상의 데이터가 필요합니다. 세로 막대·꺾은선 조합에서는 하나의 값 축을 공유하거나 꺾은선에 별도 오른쪽 값 축을 지정합니다. 셀 안 삽입, 선택 영역 삽입, 그 밖의 차트 조합과 임의 스타일·조판 편집은 지원 범위 밖입니다. 기존 차트의 편집 조건은 아래에서 확인할 수 있습니다. 외부 한글 프로그램과의 표시 호환은 별도 검증이 필요합니다.
+
+## 차트 개체 삭제
+
+Canvas에서 HWP5 또는 HWPX 차트를 클릭해 선택 테두리가 보이면 `Delete`를 누릅니다. 차트 개체 하나가 사라지며 실행 취소 한 번으로 복원할 수 있습니다. **파일 → 저장하기**로 내려받은 뒤 다시 열어 결과를 확인할 수 있습니다.
+
+미리보기를 그릴 수 없는 차트도 위치와 개체가 확인되면 자리 표시를 선택할 수 있습니다. 삭제할 때는 원본 파일에서 앵커와 소유권을 다시 확인합니다. 보호된 개체나 불명확한 원본 구조는 거부합니다.
 
 ## HWP5 기존 차트 데이터 편집
 

@@ -1466,6 +1466,13 @@ jobs:
       - name: Test public SDK picture editing and HWP5 vertical margins
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/image/public-image-insertion.test.mjs tests/image/public-hwp5-vertical-margins.test.mjs tests/image/public-picture-anchored-resize.test.mjs
+      - name: Test HWP5 and HWPX chart object deletion
+        timeout-minutes: 2
+        env:
+          HWPJS_TEST_WASM: apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+        run: |
+          HWPJS_TEST_WASM_SHA256="$HWPJS_TEST_WASM_EXPECTED_SHA256" \
+            node --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs
       - name: Test public SDK HWP5 horizontal chart creation
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/own-chart-create/public-horizontal-create.test.mjs
