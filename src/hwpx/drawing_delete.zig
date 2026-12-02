@@ -158,7 +158,7 @@ fn validateGroupSubjects(a: std.mem.Allocator, tree: *const Tree, root: usize) !
     const group = tree.elements[root];
     for (tree.elements[root..], root..) |element, node| {
         if (element.start_tag.start >= group.end) break;
-        if (!namedIn(element, xml.paragraph_uri, &.{ "container", "rect", "pic" })) continue;
+        if (!namedIn(element, xml.paragraph_uri, &.{ "container", "rect", "pic", "line" })) continue;
         for ([_][]const u8{ "id", "instid" }) |key| {
             const raw = try tree.attributeValue(allocator, node, "", key) orelse return unsupported;
             const value = try raw.toUtf8(allocator, 4096);
@@ -195,7 +195,7 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
     while (next) |child| : (next = tree.elements[child].next_sibling) {
         const element = tree.elements[child];
         if (shape == .container) {
-            const member: ?Shape = if (element.is(xml.paragraph_uri, "rect")) .rect else if (element.is(xml.paragraph_uri, "pic")) .pic else if (element.is(xml.paragraph_uri, "container")) .container else null;
+            const member: ?Shape = if (element.is(xml.paragraph_uri, "rect")) .rect else if (element.is(xml.paragraph_uri, "pic")) .pic else if (element.is(xml.paragraph_uri, "line")) .line else if (element.is(xml.paragraph_uri, "container")) .container else null;
             if (member) |kind| {
                 try validatePayload(a, tree, child, kind, depth + 1);
                 members += 1;

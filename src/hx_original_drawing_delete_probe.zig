@@ -296,3 +296,52 @@ test "HWPX standalone drawing deletion refuses existing group children with lock
         try expectSave(&s, bytes);
     }
 }
+
+test "HWPX standalone drawing deletion proves grouped line payload and connector isolation" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    const line_input = try load("shapeline.hwpx");
+    defer a.free(line_input);
+    var line_package = try package.inspectDocument(a, line_input, .{});
+    defer line_package.deinit(a);
+    var line_tree = try line_package.readSectionTree(a, 0, .{});
+    defer line_tree.deinit(a);
+    const grouped_line = try std.mem.replaceOwned(u8, a, line_tree.sourceOf(31), "groupLevel=\"0\"", "groupLevel=\"1\"");
+    defer a.free(grouped_line);
+    const with_line = try replaceDrawing(input, 41, grouped_line);
+    defer a.free(with_line);
+    var session = try editor.open(a, with_line, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 41));
+    const binding = try history.captureDrawingDelete(&session, a, 0, 31);
+    try std.testing.expect(try history.apply(&session, command(&binding)));
+    const edited = try session.save();
+    defer a.free(edited);
+    for (session.sections[0].tree.elements) |element|
+        try std.testing.expect(!element.is(uri, "line"));
+    try std.testing.expect(try history.undo(&session));
+    try expectSave(&session, with_line);
+    try std.testing.expect(try history.redo(&session));
+    try expectSave(&session, edited);
+    var with_line_package = try package.inspectDocument(a, with_line, .{});
+    defer with_line_package.deinit(a);
+    var with_line_tree = try with_line_package.readSectionTree(a, 0, .{});
+    defer with_line_tree.deinit(a);
+    const foreign = try std.mem.concat(a, u8, &.{
+        with_line_tree.sourceOf(31),
+        "<hp:connectLine><hp:endPt subjectIDRef='+01017951814'/></hp:connectLine>",
+    });
+    defer a.free(foreign);
+    const attached = try replaceDrawing(with_line, 31, foreign);
+    defer a.free(attached);
+    var protected = try editor.open(a, attached, .{});
+    defer protected.deinit();
+    protected.history_delta_managed = true;
+    var protected_history = try histories.History.initV2(&protected, .{});
+    defer protected_history.deinit();
+    try std.testing.expectError(error.ReferencedDrawingDeleteOwner, protected_history.captureDrawingDelete(&protected, a, 0, 31));
+    try expectSave(&protected, attached);
+}
