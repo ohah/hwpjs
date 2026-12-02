@@ -969,7 +969,7 @@ test "H5 guarded chart title replacement changes one text leaf and saves with ex
         .source_xml_sha256 = previous.source_xml_sha256,
         .edits = &.{rename},
     };
-    try std.testing.expectError(error.UnsupportedChartTitleEdit, literal_xml.prepare(a, plain, digest(plain), &.{rename}, 1024 * 1024));
+    try std.testing.expectError(error.SourceBindingMismatch, literal_xml.prepare(a, plain, digest(plain), &.{rename}, 1024 * 1024));
     var refused = plan;
     refused.edits = &.{.{ .chart_title = .{ .expected = "stale", .value = replacement } }};
     try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, refused));
@@ -1025,4 +1025,40 @@ test "H5 guarded chart title replacement changes one text leaf and saves with ex
     const redone = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
     defer a.free(redone);
     try std.testing.expectEqualSlices(u8, saved, redone);
+}
+
+test "H5 authored title add and clear round-trip exact XML with explicit absent guards" {
+    const Edit = @import("literal_edit_request.zig").Edit;
+    const literal = @import("literal_edit_xml.zig");
+    const plain = try profile.create(a, data, line);
+    defer a.free(plain);
+    const titled = try @import("../../hwpx/chart_create_title.zig").insert(a, plain, title_text);
+    defer a.free(titled);
+
+    const add: Edit = .{ .chart_title = .{ .expected = null, .value = title_text } };
+    const clear: Edit = .{ .chart_title = .{ .expected = title_text, .value = null } };
+    const absent: Edit = .{ .chart_title = .{ .expected = null, .value = null } };
+    var noop = try literal.prepare(a, plain, digest(plain), &.{absent}, plain.len);
+    defer noop.deinit(a);
+    try std.testing.expect(!noop.changed);
+    try std.testing.expectEqualStrings(plain, noop.xml);
+    try std.testing.expectError(error.LimitExceeded, literal.prepare(a, plain, digest(plain), &.{add}, titled.len - 1));
+    var inserted = try literal.prepare(a, plain, digest(plain), &.{add}, titled.len);
+    defer inserted.deinit(a);
+    try std.testing.expect(inserted.changed);
+    try std.testing.expectEqualStrings(titled, inserted.xml);
+    try std.testing.expectEqualStrings(title_text, (try literal.authoredTitle(&inserted.values)).?);
+    try std.testing.expectError(error.SourceBindingMismatch, literal.prepare(a, titled, digest(titled), &.{add}, titled.len));
+    try std.testing.expectError(error.SourceBindingMismatch, literal.prepare(a, plain, digest(plain), &.{clear}, plain.len));
+    var removed = try literal.prepare(a, titled, digest(titled), &.{clear}, plain.len);
+    defer removed.deinit(a);
+    try std.testing.expect(removed.changed);
+    try std.testing.expectEqualStrings(plain, removed.xml);
+    try std.testing.expectEqual(@as(?[]const u8, null), try literal.authoredTitle(&removed.values));
+
+    const altered = try a.dupe(u8, titled);
+    defer a.free(altered);
+    const overlay = std.mem.indexOf(u8, altered, "<c:overlay val=\"0\"/>") orelse return error.MissingTitleOverlay;
+    altered[overlay + "<c:overlay val=\"".len] = '1';
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, literal.prepare(a, altered, digest(altered), &.{clear}, titled.len));
 }

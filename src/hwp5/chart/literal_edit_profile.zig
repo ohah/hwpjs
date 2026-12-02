@@ -34,7 +34,7 @@ pub const Profile = enum {
     spec24_percent_stacked_bar_literals_v1,
     spec24_column_line_combo_literals_v1,
 };
-pub const capability_version: u32 = 22;
+pub const capability_version: u32 = 23;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);

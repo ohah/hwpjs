@@ -28,7 +28,7 @@ export type Hwp5ChartLiterals = Readonly<{
   }[];
 }>;
 export type Hwp5ChartLiteralEdit =
-  | Readonly<{ chart_title: { expected: string; value: string } }>
+  | Readonly<{ chart_title: { expected: string | null; value: string | null } }>
   | Readonly<{ series_name: { series: number; expected: string; value: string } }>
   | Readonly<{ category: { category: number; expected: string; value: string } }>
   | Readonly<{ value: { series: number; category: number; expected: string; value: string } }>
@@ -48,6 +48,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   profile?: string;
   seriesRenameAvailable?: boolean;
   chartTitle?: string | null;
+  chartTitleCanChangePresence?: true;
 }>;
 type Editor = Pick<
   HeadlessEditor,
@@ -239,15 +240,21 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           (stockRoles && literals.series.length !== stockRoles.length)
         )
           throw Error('InvalidChartLiteralData');
+        const hasTitle = Object.hasOwn(reply, 'chartTitle');
+        if (reply.chartTitleCanChangePresence === true && !hasTitle)
+          throw Error('InvalidChartLiteralData');
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
           literals,
-          ...(Object.hasOwn(reply, 'chartTitle')
+          ...(hasTitle
             ? {
                 chartTitle:
                   reply.chartTitle === null ? null : checkedHwpxChartCreateTitle(reply.chartTitle),
               }
+            : {}),
+          ...(reply.chartTitleCanChangePresence === true
+            ? { chartTitleCanChangePresence: true }
             : {}),
           ...(reply.seriesRenameAvailable === true ? { seriesRenameAvailable: true } : {}),
           ...(profile === undefined ? {} : { profile }),
@@ -266,6 +273,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         capture.literals,
         capture.seriesRenameAvailable,
         capture.chartTitle,
+        capture.chartTitleCanChangePresence,
       );
       if (
         !(changes[0] && 'chart_title' in changes[0]) &&

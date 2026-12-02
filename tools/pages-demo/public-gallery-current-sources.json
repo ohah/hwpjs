@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "91db0e2d4420b9a971f83a6e7499973324b04fb0ea3bf2f0fc91af95d7cda161",
+  "policySHA256": "32ae998a490a07389c209bcd020001662ab395619c1d71028140cfea8318d566",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -170,6 +170,8 @@
     "hwpx-dual-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-dual-axis-combo.hwpx",
     "hwpx-editable-dual-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-editable-dual-axis-combo.hwpx",
     "hwp5-editable-shared-axis-combo.hwp": "tools/pages-demo/fixtures/hwp5-editable-shared-axis-combo.hwp",
-    "hwp5-editable-dual-axis-combo.hwp": "tools/pages-demo/fixtures/hwp5-editable-dual-axis-combo.hwp"
+    "hwp5-editable-dual-axis-combo.hwp": "tools/pages-demo/fixtures/hwp5-editable-dual-axis-combo.hwp",
+    "hwp5-editable-chart-title.hwp": "tools/pages-demo/fixtures/hwp5-editable-chart-title.hwp",
+    "hwpx-editable-chart-title.hwpx": "tools/pages-demo/fixtures/hwpx-editable-chart-title.hwpx"
   }
 }

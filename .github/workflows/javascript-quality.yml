@@ -240,8 +240,8 @@ jobs:
           set -euo pipefail
           node node_modules/typescript/bin/tsc --noEmit -p tools/tests/tsconfig.hwp5-chart-data.json
           node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/own-chart-create/literal-edit-api.test.mjs tests/own-chart-create/preview-payload.test.mjs apps/demo/tests/hwp5-chart-data.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/chart-data-port.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs packages/core/tests/state/native-read-source-lifecycle.test.ts 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# tests 160$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# pass 160$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# tests 166$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# pass 166$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
       - name: HWPX combination chart data edit and persistence
@@ -258,8 +258,8 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/hwp5-chart-anchor-current.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-anchor.tap"
-          grep -Eq '^# tests 40$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
-          grep -Eq '^# pass 40$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
+          grep -Eq '^# tests 42$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
+          grep -Eq '^# pass 42$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-anchor.tap"
       - name: Test selected object P source contracts

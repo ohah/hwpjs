@@ -347,6 +347,42 @@ for (const [kind, profile] of [
         assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, changed);
         assert.equal(await reopened.redo(), true);
         assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, renamedBytes);
+
+        let beforeBytes = renamedBytes;
+        for (const [previous, value] of [
+          [replacement, null],
+          [null, title],
+        ]) {
+          const current = reopened.captureHwp5ChartData(section, control);
+          assert.equal(current.chartTitle, previous);
+          const result = await reopened.editHwp5ChartData(current, [
+            { chart_title: { expected: previous, value } },
+          ]);
+          assert.equal(result.application, 'applied', result.error);
+          const saved = reopened.save({ allowStaleLayout: true }).bytes;
+          const fresh = await createExperimentalHwp5Editor(module, saved);
+          try {
+            fresh.enableHistoryV2();
+            const [owner] = fresh.hwp5ChartCandidates().candidates;
+            const data = fresh.hwp5ChartDisplay(owner.section, owner.owner.control_node).data;
+            if (value === null) {
+              assert.deepEqual(data.rich_text, []);
+              assert.equal(chartPreviewPrimitives(data).state, 'ready');
+            } else {
+              expectTitle(data, value);
+            }
+            const observed = fresh.captureHwp5ChartData(owner.section, owner.owner.control_node);
+            assert.equal(observed.chartTitle, value);
+            assert.deepEqual(observed.literals, renameCapture.literals);
+          } finally {
+            fresh.close();
+          }
+          assert.equal(await reopened.undo(), true);
+          assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, beforeBytes);
+          assert.equal(await reopened.redo(), true);
+          assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, saved);
+          beforeBytes = saved;
+        }
       } finally {
         reopened.close();
       }

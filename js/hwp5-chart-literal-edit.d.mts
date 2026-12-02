@@ -10,6 +10,7 @@ export interface Hwp5ChartLiteralSourceCapture {
   readonly historyRevision: number;
   readonly seriesRenameAvailable?: boolean;
   readonly chartTitle?: string | null;
+  readonly chartTitleCanChangePresence?: true;
   readonly profile: import('./hwp5-chart-literal-profiles.mjs').Hwp5ChartLiteralProfile;
 }
 export function checkedHwp5CoordinateLiterals(input: unknown, profile: unknown): Hwp5ChartLiterals;
@@ -23,10 +24,11 @@ export function checkedHwp5LiteralEdits(
 ): LegacyLiteralEdit[];
 export function checkedHwp5LiteralEdits(
   input: unknown,
-  profile?: string,
-  literals?: Hwp5ChartLiterals,
-  seriesRenameAvailable?: boolean,
-  chartTitle?: string | null,
+  profile: string | undefined,
+  literals: Hwp5ChartLiterals | undefined,
+  seriesRenameAvailable: boolean | undefined,
+  chartTitle: string | null | undefined,
+  chartTitleCanChangePresence?: true,
 ): Hwp5ChartLiteralEdit[];
 export function createHwp5ChartLiteralEditApi(options: unknown): {
   supportsHwp5ChartLiteralEditAbi(): boolean;

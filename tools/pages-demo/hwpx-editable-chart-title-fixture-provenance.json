@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "image-insert-blank.hwpx",
+    "name": "image-insert-blank.hwpx",
+    "label": "[기능 예제] 빈 HWPX · 그림 삽입 준비",
+    "path": "fixtures/image-insert-blank.hwpx",
+    "bytes": 6671,
+    "sha256": "8b74ee3b9a26ab112276241a39779f21de3b26ce8ec20ceb8093a443e41ff1ee"
+  },
+  "authoring": {
+    "application": "Vanilla editor in Chromium",
+    "bundleManifestSHA256": "9a54711f4966050982d61a19d79890268129eed948fea1d80c0e8b8c39ad7328",
+    "wasmSHA256": "b5862716d1fddce9e9c613081efd36a0278941c5971a172cb63fae6fae4e6055",
+    "workerSHA256": "21eb5935b5e2bde1632358c83116588dba4dfc91c1c1a00d4d54f365d0d7f0c6",
+    "recipe": "Create a blank HWPX document, choose a column-line combination chart, retain the default shared value axis and data, enter the title, and download the saved document.",
+    "title": "  제목 😀  _x0041_ & <끝>  ",
+    "columnValues": [
+      10,
+      20,
+      30
+    ],
+    "lineValues": [
+      0,
+      0,
+      0
+    ]
+  },
+  "output": {
+    "id": "hwpx-editable-chart-title.hwpx",
+    "name": "hwpx-editable-chart-title.hwpx",
+    "label": "[기능 예제] HWPX 공유 값 축 조합 차트 제목 편집",
+    "path": "fixtures/hwpx-editable-chart-title.hwpx",
+    "bytes": 15863,
+    "sha256": "777dd44915c36ac10a0254fed193b334682e4ecd0c74899960bd1a58eaae170c"
+  },
+  "verification": {
+    "chartXmlSHA256": "008bbed90cbd1084f4ce180aa4db104ea62bd37d2d855f43a5df0835f84feed4",
+    "oleSHA256": "721d7ebb7175f5af6fb5032b58846f918c26e69ab8a5fc86c6aca6e26aa47797",
+    "creationChecks": "Exact Chart XML and embedded OOXMLChartContents agree, including the direct title. Browser verified paint, undo, redo, and save after fresh reopen.",
+    "creationEvidence": [
+      {
+        "name": "run.sh",
+        "sha256": "72d1642c2ac8f88ff5ba93daccd7a4f6d6b3adba0b8e3619593dd5822d299abf"
+      },
+      {
+        "name": "oracle.py",
+        "sha256": "841c9233fdbdb24834c20645670866970ce88b1f581f9296312d105b0e51be46"
+      },
+      {
+        "name": "oracle.log",
+        "sha256": "8e7df47f5f7c1e121108ac15d1663047dd6a62e46f9e8ee03715c6e4e4cf9346"
+      }
+    ]
+  }
+}

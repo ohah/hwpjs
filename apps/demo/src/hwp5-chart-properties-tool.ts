@@ -170,52 +170,58 @@ export function createHwp5ChartPropertiesTool(options: {
               '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기와 위치는 현재 개체의 편집 가능 여부를 따릅니다.';
           };
           if (titlePort) {
+            const applyTitle = async (value: string | null) => {
+              const retained = editableCapture;
+              const expected = retained?.chartTitle;
+              if (
+                !retained ||
+                expected === undefined ||
+                value === expected ||
+                ((expected === null || value === null) &&
+                  retained.chartTitleCanChangePresence !== true) ||
+                (value !== null && !validTitle(value))
+              )
+                return;
+              try {
+                if (!live() || !titlePort.current(retained) || !live()) {
+                  if (session === current) close(true);
+                  return;
+                }
+                editableCapture = null;
+                const result = await titlePort.apply(retained, [
+                  { chart_title: { expected, value } },
+                ]);
+                if (closed || session !== current || !sameDocument(observation)) return;
+                close(result.status === 'known-no-op' || result.status === 'rejected-unapplied');
+                options.onStatus(
+                  result.status === 'committed-with-snapshot'
+                    ? value === null
+                      ? '차트 제목을 지웠습니다.'
+                      : expected === null
+                        ? '차트 제목을 추가했습니다.'
+                        : '차트 제목을 변경했습니다.'
+                    : result.status === 'known-no-op'
+                      ? (result.error ?? '차트 제목이 같습니다. 변경하지 않았습니다.')
+                      : result.status === 'rejected-unapplied'
+                        ? (result.error ??
+                          '차트 제목을 변경할 수 없습니다. 개체 속성을 다시 열어주세요.')
+                        : '차트 제목이 반영됐을 수 있습니다. 문서와 표시를 확인하세요.',
+                );
+              } catch {
+                if (!closed && session === current) {
+                  close();
+                  options.onStatus('차트 제목 변경 결과를 확인할 수 없습니다. 문서를 확인하세요.');
+                }
+              }
+            };
             current.titleView = createChartPropertiesTitleView({
               body: layer.body,
               footer: layer.footer,
               rows: 1,
               gate,
               onChange: refresh,
-              async onApply(value) {
-                const retained = editableCapture;
-                const expected = retained?.chartTitle;
-                if (
-                  !retained ||
-                  typeof expected !== 'string' ||
-                  value === expected ||
-                  !validTitle(value)
-                )
-                  return;
-                try {
-                  if (!live() || !titlePort.current(retained) || !live()) {
-                    if (session === current) close(true);
-                    return;
-                  }
-                  editableCapture = null;
-                  const result = await titlePort.apply(retained, [
-                    { chart_title: { expected, value } },
-                  ]);
-                  if (closed || session !== current || !sameDocument(observation)) return;
-                  close(result.status === 'known-no-op' || result.status === 'rejected-unapplied');
-                  options.onStatus(
-                    result.status === 'committed-with-snapshot'
-                      ? '차트 제목을 변경했습니다.'
-                      : result.status === 'known-no-op'
-                        ? (result.error ?? '차트 제목이 같습니다. 변경하지 않았습니다.')
-                        : result.status === 'rejected-unapplied'
-                          ? (result.error ??
-                            '차트 제목을 변경할 수 없습니다. 개체 속성을 다시 열어주세요.')
-                          : '차트 제목이 반영됐을 수 있습니다. 문서와 표시를 확인하세요.',
-                  );
-                } catch {
-                  if (!closed && session === current) {
-                    close();
-                    options.onStatus(
-                      '차트 제목 변경 결과를 확인할 수 없습니다. 문서를 확인하세요.',
-                    );
-                  }
-                }
-              },
+              onApply: applyTitle,
+              onClear: () => applyTitle(null),
             });
             void titlePort
               .capture(observation.target)
@@ -232,9 +238,14 @@ export function createHwp5ChartPropertiesTool(options: {
                   return;
                 editableCapture = retained;
                 showDataEdit();
-                if (typeof retained.chartTitle === 'string' && validTitle(retained.chartTitle)) {
+                const title = retained.chartTitle;
+                const canChangePresence = retained.chartTitleCanChangePresence === true;
+                if (
+                  (typeof title === 'string' && validTitle(title)) ||
+                  (title === null && canChangePresence)
+                ) {
                   for (const element of titleRow) element.hidden = true;
-                  current.titleView?.show(retained.chartTitle, validTitle);
+                  current.titleView?.show(title, validTitle, canChangePresence);
                 }
               })
               .catch(() => {});

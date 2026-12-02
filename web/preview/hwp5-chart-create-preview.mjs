@@ -88,7 +88,9 @@ async function renderPreview(
     fail('InvalidChartCreatePreview');
   const data = validateChartDisplayData(preview.data);
   const titled = data.rich_text.length !== 0;
-  if (titled || expectedTitle !== undefined) {
+  if (expectedTitle === null) {
+    if (titled) fail('ChartCreatePreviewTitleMismatch');
+  } else if (titled || expectedTitle !== undefined) {
     const { title } = chartPreviewTitle(data);
     if (
       data.rich_text.length !== 1 ||

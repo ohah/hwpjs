@@ -304,10 +304,26 @@ fn writeChartTitle(
     edit: @import("literal_edit_request.zig").ChartTitle,
     limit: usize,
 ) ![]u8 {
-    const current = try authoredTitle(values) orelse return error.UnsupportedChartTitleEdit;
-    if (!std.mem.eql(u8, current, edit.expected)) return error.SourceBindingMismatch;
-    try @import("../../hwpx/chart_create_title.zig").validate(edit.value);
-    return @import("../../hwpx/chart_rich_text_write.zig").write(a, tree, &values.rich_text, 0, edit.value, limit);
+    const current = try authoredTitle(values);
+    const title_writer = @import("../../hwpx/chart_create_title.zig");
+    const source_writer = @import("../../hwpx/xml_source_writer.zig");
+    if (current) |text| {
+        if (!std.mem.eql(u8, text, edit.expected orelse return error.SourceBindingMismatch))
+            return error.SourceBindingMismatch;
+        if (edit.value) |replacement| {
+            try title_writer.validate(replacement);
+            return @import("../../hwpx/chart_rich_text_write.zig").write(a, tree, &values.rich_text, 0, replacement, limit);
+        }
+        // ownedData proved the exact directly owned canonical title envelope.
+        const owner = tree.elements[values.rich_text.items[0].owner_node];
+        return source_writer.write(a, tree.source, &.{.{ .start = owner.start_tag.start, .end = owner.end, .text = "" }}, limit);
+    }
+    if (edit.expected != null) return error.SourceBindingMismatch;
+    const replacement = edit.value orelse return source_writer.write(a, tree.source, &.{}, limit);
+    const output = try title_writer.insert(a, tree.source, replacement);
+    errdefer a.free(output);
+    if (output.len > limit) return error.LimitExceeded;
+    return output;
 }
 
 fn writeSeriesName(

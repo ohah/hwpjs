@@ -1006,5 +1006,17 @@
     "name": "hwp5-editable-dual-axis-combo.hwp",
     "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 데이터 편집",
     "available": true
+  },
+  {
+    "id": "hwp5-editable-chart-title.hwp",
+    "name": "hwp5-editable-chart-title.hwp",
+    "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 제목 편집",
+    "available": true
+  },
+  {
+    "id": "hwpx-editable-chart-title.hwpx",
+    "name": "hwpx-editable-chart-title.hwpx",
+    "label": "[기능 예제] HWPX 공유 값 축 조합 차트 제목 편집",
+    "available": true
   }
 ]

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "feature": "chart-title",
+  "baseCount": 168,
+  "targetCount": 170,
+  "baseManifestSHA256": "c712b98bdc2ae24171cb4204c7708f9cbe2d16175f8b886ad5c74481c9bedba4",
+  "basePolicySHA256": "91db0e2d4420b9a971f83a6e7499973324b04fb0ea3bf2f0fc91af95d7cda161",
+  "baseCatalogSHA256": "01de82f4b1a092265caa7b4fbbe4472d2aaffcec150674b0d6794b3c65ad91a7",
+  "targetPolicyPath": "tools/pages-demo/chart-title-fixture-policy.json",
+  "targetPolicySHA256": "32ae998a490a07389c209bcd020001662ab395619c1d71028140cfea8318d566",
+  "targetCatalogSHA256": "9031ccc6d45d1ea61229146167825f7260a367d9543e06a3d009857fe3ca21e4",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-editable-chart-title.hwp",
+        "name": "hwp5-editable-chart-title.hwp",
+        "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 제목 편집",
+        "path": "fixtures/hwp5-editable-chart-title.hwp",
+        "bytes": 22016,
+        "sha256": "473c4b8b3d94e1a6bcc37b272f22a6a9063df0b27d5599d09558b5a02f07f5b0"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-editable-chart-title.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "1cfa2f81908517cf2718d2677a527fab9021bf8287ea9e12a622171e0684b8a9"
+    },
+    {
+      "row": {
+        "id": "hwpx-editable-chart-title.hwpx",
+        "name": "hwpx-editable-chart-title.hwpx",
+        "label": "[기능 예제] HWPX 공유 값 축 조합 차트 제목 편집",
+        "path": "fixtures/hwpx-editable-chart-title.hwpx",
+        "bytes": 15863,
+        "sha256": "777dd44915c36ac10a0254fed193b334682e4ecd0c74899960bd1a58eaae170c"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwpx-editable-chart-title.hwpx",
+      "parentId": "image-insert-blank.hwpx",
+      "parentBytes": 6671,
+      "parentSHA256": "8b74ee3b9a26ab112276241a39779f21de3b26ce8ec20ceb8093a443e41ff1ee",
+      "provenanceSHA256": "b48ab81e42548effc28e5e451d3b9aafe91f05ba0564a739e25e6f4c97886268"
+    }
+  ]
+}

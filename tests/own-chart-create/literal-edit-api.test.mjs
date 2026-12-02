@@ -1131,3 +1131,89 @@ test('a stale or omitted title in the changed preview refuses raster and commit'
     assert.deepEqual(f.canvases, []);
   }
 });
+
+for (const [expected, value] of [
+  [null, '  가나다 _x0041_  '],
+  [' A ', null],
+]) {
+  test(`v23 ${expected === null ? 'adds' : 'clears'} title with an exact preview and one receipt`, async () => {
+    const f = fixture({
+      version: 23,
+      profile: expected === null ? BAR : PIE,
+      chartTitle: expected,
+      previewTitle: value === null ? undefined : value,
+    });
+    const commands = createHwp5ChartDataCommands(
+      () => f.api,
+      () => true,
+    );
+    const capture = commands.capture({
+      kind: 'hwp5-chart-data-capture',
+      section: 0,
+      controlNode: 9,
+    });
+    assert.equal(capture.chartTitle, expected);
+    assert.equal(capture.chartTitleCanChangePresence, true);
+    const edits = [titleEdit(value, expected)];
+    const message = { kind: 'hwp5-chart-data-apply', leaseKey: capture.leaseKey, edits };
+    await withCanvas(f, async () => {
+      assert.equal((await commands.apply(message)).application, 'applied');
+    });
+    assert.deepEqual(f.requests[0].edits, edits);
+    assert.deepEqual(f.stats().finalBody.edits, edits);
+    assert.deepEqual(f.stats().finalBody.rendered.source_xml_sha256, Array(32).fill(7));
+    assert.equal(f.stats().commits, 1);
+    assert.ok(
+      f.drawing.calls.some(([method, line]) => method === 'fillText' && line === value) ===
+        (value !== null),
+    );
+    await assert.rejects(commands.apply(message), /StaleChartLiteralCapture/);
+  });
+}
+
+test('v23 cannot clear while a title remains in the preview, or accept missing null fields', async () => {
+  const f = fixture({ version: 23, chartTitle: ' A ', previewTitle: ' A ' });
+  const capture = f.api.captureHwp5ChartData(0, 9);
+  assert.equal(capture.chartTitleCanChangePresence, true);
+  for (const raw of [{ expected: ' A ' }, { value: null }, { expected: ' A ', value: undefined }])
+    await assert.rejects(f.api.editHwp5ChartData(capture, [{ chart_title: raw }]), /Invalid/);
+  assert.equal(f.requests.length, 0);
+  await withCanvas(f, async () => {
+    await assert.rejects(
+      f.api.editHwp5ChartData(capture, [titleEdit(null)]),
+      /ChartCreatePreviewTitleMismatch/,
+    );
+  });
+  assert.deepEqual(f.canvases, []);
+  assert.equal(f.stats().commits, 0);
+});
+
+test('presence operations require v23 and the exact observed value; unscoped CLI stays closed', async () => {
+  const prior = fixture({ version: 22, chartTitle: null });
+  const before = prior.api.captureHwp5ChartData(0, 9);
+  assert.equal(Object.hasOwn(before, 'chartTitleCanChangePresence'), false);
+  await assert.rejects(
+    prior.api.editHwp5ChartData(before, [titleEdit('B', null)]),
+    /InvalidChartCreateTitle/,
+  );
+  const f = fixture({ version: 23, chartTitle: null });
+  const capture = f.api.captureHwp5ChartData(0, 9);
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [titleEdit('B', 'old')]),
+    /ChartTitleExpectedMismatch/,
+  );
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [titleEdit('B', null), ...edits]),
+    /InvalidChartLiteralEdits/,
+  );
+  assert.throws(() => captureHwp5LiteralEdits([titleEdit('B', null)]), /InvalidChartLiteralEdits/);
+  assert.equal(f.requests.length, 0);
+  assert.throws(
+    () => fixture({ version: 23 }).api.captureHwp5ChartData(0, 9),
+    /InvalidChartLiteralLease/,
+  );
+  assert.equal(
+    fixture({ version: 24, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    false,
+  );
+});

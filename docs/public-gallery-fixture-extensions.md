@@ -197,3 +197,11 @@ Chart XML과 OLE의 `OOXMLChartContents`를 같은 바이트로 구성했습니�
 두 예제는 공개 WASM과 `tests/own-chart-create/public-combo-create.test.mjs`로 생성한 자체 문서입니다. 생성기의 빈 HWP5는 기존 `image-insert-blank.hwp`와 바이트가 같으며 재현한 두 조합 파일은 최초 생성본과 일치했습니다. 오른쪽 축 범위는 900~1700입니다.
 
 공식 producer의 `--fixture-extension`에 `tools/pages-demo/hwp5-editable-combo-fixture-receipt.json`을 전달합니다. 168개 정책과 source map이 두 예제를 활성화합니다. 가이드의 편집 절차는 HWP5 조합 데이터 편집 지원이 연결된 통합 번들을 대상으로 합니다.
+
+## HWP5·HWPX 차트 제목 편집
+
+168→170 확장은 제목이 있는 조합 차트 두 개를 추가합니다. 기존 파일 목록과 해시는 `public-gallery-fixtures-168.json`에 그대로 보존합니다. 두 예제 모두 공개 빈 문서와 같은 바이트에서 시작해 Chromium 편집기로 생성하고 저장한 합성 문서입니다.
+
+HWP5 예제는 오른쪽 값 축을 쓰며, 실제 제목 편집 시험의 입력과 바이트가 같습니다. HWPX 예제는 값 축을 공유하며, 저장한 Chart XML과 OLE의 제목 일치 및 브라우저 표시를 확인했습니다. 각 출처 JSON에 생성 조건과 검증 자료 해시를 기록했습니다.
+
+공식 producer에는 `--fixture-extension tools/pages-demo/chart-title-fixture-receipt.json`을 전달합니다. 이 영수증은 `367bf48e9`의 168개 공개 목록과 manifest에 결속됩니다. `tools/pages-demo/chart-title-fixture-policy.json`으로 170개 출력을 대조합니다.

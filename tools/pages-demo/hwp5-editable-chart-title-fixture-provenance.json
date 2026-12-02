@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "parent": {
+    "id": "image-insert-blank.hwp",
+    "name": "image-insert-blank.hwp",
+    "label": "[기능 예제] 빈 HWP5 · 그림 삽입 준비",
+    "path": "fixtures/image-insert-blank.hwp",
+    "bytes": 3584,
+    "sha256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689"
+  },
+  "authoring": {
+    "application": "Vanilla editor in Chromium",
+    "bundleManifestSHA256": "4f88fa7326fdf262771afe097e39dfdc6d0befe0dfebe877858425c7e8b6423c",
+    "wasmSHA256": "3194e6ab5beb32c1a8f96001cf1068ad1c2a14c233635ec9ca77d5a2fbc8b5c4",
+    "workerSHA256": "d193afdcc5bd4e8d68fa3c099fe70f2923044badf801dafba9f8bf000a7d46a9",
+    "recipe": "Create a blank HWP5 document, insert a column-line combination chart with the right value axis, then download the saved document.",
+    "title": "  조합 제목 😀 <&>  ",
+    "columnValues": [
+      10,
+      20,
+      30
+    ],
+    "lineValues": [
+      1000,
+      1500,
+      1300
+    ],
+    "secondaryAxis": {
+      "minimum": 900,
+      "maximum": 1700
+    }
+  },
+  "output": {
+    "id": "hwp5-editable-chart-title.hwp",
+    "name": "hwp5-editable-chart-title.hwp",
+    "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 제목 편집",
+    "path": "fixtures/hwp5-editable-chart-title.hwp",
+    "bytes": 22016,
+    "sha256": "473c4b8b3d94e1a6bcc37b272f22a6a9063df0b27d5599d09558b5a02f07f5b0"
+  },
+  "verification": {
+    "exactBrowserCreationOutput": "473c4b8b3d94e1a6bcc37b272f22a6a9063df0b27d5599d09558b5a02f07f5b0",
+    "exactTitleEditBrowserInput": "473c4b8b3d94e1a6bcc37b272f22a6a9063df0b27d5599d09558b5a02f07f5b0",
+    "titleEditBundleManifestSHA256": "c712b98bdc2ae24171cb4204c7708f9cbe2d16175f8b886ad5c74481c9bedba4",
+    "titleEditWasmSHA256": "60299c0f9486ff9c04d3f3f5c635aa5da6d341382ee6dfb6d18125abf06bf266",
+    "creationChecks": "Registered OLE chart and visible PNG include the title; both plot data and right-axis bounds verified independently.",
+    "editChecks": "Real title edit saves a title-only OOXML change and visibly updates its registered PNG. Undo, redo and fresh reopen/re-save were byte-exact.",
+    "creationEvidence": [
+      {
+        "name": "browser.sh",
+        "sha256": "332b3b5044df2539c1ace1c9531af01ccd3ea9f0698dcc7eaa1a0b62ed4fb2e8"
+      },
+      {
+        "name": "oracle.py",
+        "sha256": "353770e3df36c625eb55f8cd8cc22020cdfecfbf343fe51db1fb6e32e57cd647"
+      },
+      {
+        "name": "oracle-final.log",
+        "sha256": "33b01544e328668ad7b2ae94ffc98a1ed7d0fb56b18dafff3a870b245641ec75"
+      }
+    ],
+    "titleEditEvidence": [
+      {
+        "name": "browser.sh",
+        "sha256": "28719b18958481a0be5d603aa9c6b4407c716d1c026a272f3eb678a792560d77"
+      },
+      {
+        "name": "oracle.py",
+        "sha256": "9bcaadb50a0bdb5e8d1422b7de68fc3589e2ee93dbec8c78abfd9f8fb931713e"
+      },
+      {
+        "name": "oracle-final.log",
+        "sha256": "c291dbd7adfba008cffdc3d85037adbc4db291a05c6fdf09afd698f74f9291d5"
+      }
+    ]
+  }
+}

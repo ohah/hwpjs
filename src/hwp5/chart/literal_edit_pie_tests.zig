@@ -144,7 +144,7 @@ test "H5 chart literal edit pie lease schema remains one" {
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(pie, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 22), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 23), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
 }
 test "H5 chart literal edit pie actual f0419e COW save reopen undo redo" {
