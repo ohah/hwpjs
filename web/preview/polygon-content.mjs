@@ -52,7 +52,7 @@ function projectedPolygon(paragraph, value) {
   const first = value.points[0],
     last = value.points.at(-1);
   const closed = first.x === last.x && first.y === last.y;
-  if (group && (!closed || points.length < 4)) return null;
+  if (group && closed && points.length < 4) return null;
   const cap = value.end_cap === 'ROUND' ? 'round' : value.end_cap === 'SQUARE' ? 'square' : 'butt';
   return {
     ...source,

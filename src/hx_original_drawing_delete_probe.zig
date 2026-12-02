@@ -389,23 +389,28 @@ test "HWPX standalone drawing deletion proves grouped closed ellipse and rejects
     }
 }
 
-test "HWPX standalone drawing deletion guards grouped polygon closure and external references" {
+test "HWPX standalone drawing deletion guards grouped polygon contours and external references" {
     const input = try load("shapecontainer-2.hwpx");
     defer a.free(input);
     const polygon = "<hp:polygon id='9200' instid='9201' groupLevel='1' lock='0'><hc:pt x='0' y='0'/><hc:pt x='100' y='0'/><hc:pt x='50' y='100'/>";
     const closed = try replaceDrawing(input, 41, polygon ++ "<hc:pt x='0' y='0'/></hp:polygon>");
     defer a.free(closed);
-    const open = try replaceDrawing(input, 41, polygon ++ "</hp:polygon>");
+    const outline = "<hp:lineShape color='#123456' width='90' style='SOLID' endCap='FLAT'/>";
+    const open = try replaceDrawing(input, 41, polygon ++ outline ++ "</hp:polygon>");
     defer a.free(open);
-    var doc = try package.inspectDocument(a, closed, .{});
+    const no_stroke = try replaceDrawing(input, 41, polygon ++ "</hp:polygon>");
+    defer a.free(no_stroke);
+    const filled = try replaceDrawing(input, 41, polygon ++ outline ++ "<hc:fillBrush><hc:winBrush faceColor='#FEDCBA' hatchColor='#000000' alpha='0'/></hc:fillBrush></hp:polygon>");
+    defer a.free(filled);
+    var doc = try package.inspectDocument(a, open, .{});
     defer doc.deinit(a);
     var tree = try doc.readSectionTree(a, 0, .{});
     defer tree.deinit(a);
     const xml = try std.mem.concat(a, u8, &.{ tree.sourceOf(31), "<hp:connectLine><hp:startPt subjectIDRef='+0009201'/></hp:connectLine>" });
     defer a.free(xml);
-    const referenced = try replaceDrawing(closed, 31, xml);
+    const referenced = try replaceDrawing(open, 31, xml);
     defer a.free(referenced);
-    for ([_][]const u8{ closed, open, referenced }, [_]?anyerror{ null, error.UnsupportedDrawingDeleteOwner, error.ReferencedDrawingDeleteOwner }) |bytes, expected| {
+    for ([_][]const u8{ closed, open, no_stroke, filled, referenced }, [_]?anyerror{ null, null, null, null, error.ReferencedDrawingDeleteOwner }) |bytes, expected| {
         var session = try editor.open(a, bytes, .{});
         defer session.deinit();
         session.history_delta_managed = true;

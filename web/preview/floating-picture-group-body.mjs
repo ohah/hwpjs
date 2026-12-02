@@ -185,7 +185,7 @@ export function layoutFloatingPictureGroupBody(
           matches.length !== 1 ||
           polygonIds.has(id) ||
           source.hwpxPolygon !== true ||
-          source.polygon_closed !== true ||
+          typeof source.polygon_closed !== 'boolean' ||
           source.group_context?.root_anchor !== root.containerNode ||
           source.group_context.parent_container !== child.parent ||
           polygon.hostParagraph !== root.hostParagraph ||

@@ -258,8 +258,9 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
             defer a.free(points);
             if (points.len < 3) return unsupported;
             for (points) |point| if (point.x == null or point.y == null) return unsupported;
-            if (depth != 0 and (points.len < 4 or
-                points[0].x != points[points.len - 1].x or points[0].y != points[points.len - 1].y))
+            // An open contour already proves a nonzero edge by its distinct endpoints.
+            // Child paint is separate from ownership of the selected complete group.
+            if (depth != 0 and points.len < 4 and std.meta.eql(points[0], points[points.len - 1]))
                 return unsupported;
         },
     }

@@ -97,6 +97,27 @@ test('HWPX polygon projects current source points once and preserves physical pa
   assert.equal(frame.polygonBehind, true);
   assert.equal(frame.hit(11.65, 24, 0.1), true);
   assert.equal(frame.hit(13.6, 25.9, 0.1), false);
+
+  const grouped = {
+    ...raw,
+    node: 15,
+    owner: { ...raw.owner, anchor_node: 14 },
+    points: raw.points.slice(0, 3),
+    common: {
+      ...raw.common,
+      flow: { text_wrap: 3 },
+      group_context: { root_anchor: 14, parent_container: 14 },
+    },
+  };
+  attachHwpxPolygons({ polygonSources: () => [grouped] }, content);
+  assert.deepEqual(content.polygonSourceErrors, []);
+  assert.equal(content.polygons[0].anchorNode, 14);
+  assert.equal(content.polygons[0].source.polygon_closed, false);
+  assert.deepEqual(content.polygons[0].source.rendering_polygon, [
+    [75, 150],
+    [275, 150],
+    [175, 450],
+  ]);
 });
 
 test('HWPX wrapped polygons use the same reserved rectangle for layout and paint', () => {

@@ -138,17 +138,11 @@ export function paintedPolygonSelectionFrame(item, row, filled, outlined) {
 
 export function paintedGroupedPolygonFrame(item, filled, outlined) {
   const source = item.drawing.source;
-  if (!source.group_context) return null;
-  const h5Open = source.hwp5Polygon === true && source.polygon_closed === false;
-  if (source.hwp5Polygon === true && typeof source.polygon_closed !== 'boolean') return null;
+  if (!source.group_context || typeof source.polygon_closed !== 'boolean') return null;
+  const open = !source.polygon_closed;
   // A clipped fill may close visually, but it cannot certify an open source stroke.
-  if (h5Open && outlined !== true) return null;
-  const polygon = paintedPolygonSelectionFrame(
-    item,
-    item.drawing,
-    h5Open ? false : filled,
-    outlined,
-  );
+  if (open && outlined !== true) return null;
+  const polygon = paintedPolygonSelectionFrame(item, item.drawing, open ? false : filled, outlined);
   return polygon ? { ...item, hit: polygon.hit } : null;
 }
 
