@@ -391,9 +391,9 @@ export function createReaderRuntime({
       editor?.historyStats?.()?.protocolVersion === 2 &&
       typeof globalThis.OffscreenCanvas === 'function',
   );
-  function hwp5TableDeletionAvailable(stats) {
+  function originalTableDeletionAvailable(stats) {
     if (
-      format !== 'hwp5' ||
+      (format !== 'hwp5' && format !== 'hwpx') ||
       !historyEnabled ||
       historyPoisoned ||
       documentWindow ||
@@ -405,7 +405,9 @@ export function createReaderRuntime({
     return (
       currentStats?.protocolVersion === 2 &&
       currentStats.poisoned !== true &&
-      editor?.supportsHwp5TableDeletionAbi?.() === true
+      (format === 'hwp5'
+        ? editor?.supportsHwp5TableDeletionAbi?.() === true
+        : editor?.supportsHwpxTableDeletionAbi?.() === true)
     );
   }
   function hwp5TextboxBodyFlowAvailable() {
@@ -1424,12 +1426,16 @@ export function createReaderRuntime({
           !historyPoisoned &&
           !documentWindow &&
           editor?.supportsOriginalCellVerticalAlignmentBatch?.() === true;
+        const tableDeletionAvailable = originalTableDeletionAvailable(historyStats);
         if (value.content?.format === format)
           value = {
             ...value,
             content: {
               ...value.content,
               originalCellVerticalAlignmentBatchAvailable,
+              ...((format === 'hwp5' || format === 'hwpx') && {
+                originalTableDeletionAvailable: tableDeletionAvailable,
+              }),
               ...(createdCellInsetsAvailable() && { createdCellInsetsAvailable: true }),
               ...(!documentWindow &&
                 !value.content.readOnly &&
@@ -1442,7 +1448,7 @@ export function createReaderRuntime({
                 }),
               ...(hwp5ChartSeries.available() && { hwp5ChartSeriesStructureAvailable: true }),
               ...(format === 'hwp5' && {
-                hwp5TableDeletionAvailable: hwp5TableDeletionAvailable(historyStats),
+                hwp5TableDeletionAvailable: tableDeletionAvailable,
                 hwp5HyperlinkDiscoveryAvailable:
                   !value.content.window &&
                   !historyPoisoned &&
@@ -2699,19 +2705,33 @@ export function createReaderRuntime({
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
       }
-      if (message.kind === 'hwp5-table-delete') {
-        if (!hwp5TableDeletionAvailable()) throw Error('Hwp5TableDeletionUnavailable');
-        atomicOutcome = editor.deleteHwp5Table(message.section, message.tableNode);
+      if (message.kind === 'hwp5-table-delete' || message.kind === 'original-table-delete') {
+        const hwp5Only = message.kind === 'hwp5-table-delete';
+        if ((hwp5Only && format !== 'hwp5') || !originalTableDeletionAvailable())
+          throw Error(
+            hwp5Only ? 'Hwp5TableDeletionUnavailable' : 'OriginalTableDeletionUnavailable',
+          );
+        atomicOutcome =
+          format === 'hwp5'
+            ? editor.deleteHwp5Table(message.section, message.tableNode)
+            : editor.deleteHwpxTable(message.section, message.tableNode);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
-          await refreshHwp5PreviewFallback();
+          if (format === 'hwpx') {
+            reader = await createHwpxReader(module);
+            preview = reader.readTextEvents(editor.saveForDisplay());
+          } else await refreshHwp5PreviewFallback();
           displayResources.invalidate();
         }
-        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwp5Display() }) });
+        reply({
+          kind: message.kind,
+          changed: applied,
+          ...(applied && { content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() }),
+        });
         return;
       }
       if (message.kind === 'source-table-grid') {

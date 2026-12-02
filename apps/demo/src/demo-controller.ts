@@ -1,6 +1,6 @@
 import {
   createHwp5ChartSeriesStructureEditor,
-  DELETE_HWP5_TABLE_COMMAND,
+  DELETE_ORIGINAL_TABLE_COMMAND,
   createHwpxChartSeriesRenameEditor,
   createHwpxChartTitleEditor,
 } from '@hwpjs/core';
@@ -393,10 +393,8 @@ export async function mountDemo(
   });
   const captureTableDelete = () => {
     const state = editor.getEditorState();
-    const content = state.content as
-      | { format?: string; hwp5TableDeletionAvailable?: boolean }
-      | undefined;
-    if (content?.format !== 'hwp5' || content.hwp5TableDeletionAvailable !== true) return null;
+    const content = state.content as { originalTableDeletionAvailable?: boolean } | undefined;
+    if (content?.originalTableDeletionAvailable !== true) return null;
     const captured = host?.captureOriginalCellPropertiesSelection?.();
     return captured?.state === state && captured.current() ? captured : null;
   };
@@ -711,10 +709,10 @@ export async function mountDemo(
         reason: '문서에서 차트, 그림 또는 글상자 테두리를 선택하세요.',
       },
       ...generatedTableGrid.presentation(),
-      'delete-hwp5-table': {
+      'delete-original-table': {
         enabled: captureTableDelete() !== null,
         surfaceSelection: true,
-        reason: 'HWP 문서에서 삭제할 기존 표의 셀을 선택하세요.',
+        reason: '삭제할 기존 표의 셀을 선택하세요.',
       },
       'table-cell-properties': createdCellProperties.presentation().enabled
         ? createdCellProperties.presentation()
@@ -998,13 +996,13 @@ export async function mountDemo(
       tableCellAppearance.open();
       return;
     }
-    if (action.command === 'delete-hwp5-table') {
+    if (action.command === 'delete-original-table') {
       const captured = captureTableDelete();
       if (!captured) {
         note('삭제할 표의 셀을 다시 선택하세요.');
         return;
       }
-      const result = await editor.dispatchCommand(DELETE_HWP5_TABLE_COMMAND, {
+      const result = await editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, {
         selection: captured.target,
       });
       note(

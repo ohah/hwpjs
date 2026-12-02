@@ -34,7 +34,7 @@ export type DemoCommand =
   | 'generated-table-insert-column'
   | 'generated-table-delete-column'
   | 'table-cell-properties'
-  | 'delete-hwp5-table'
+  | 'delete-original-table'
   | 'table-cell-appearance'
   | 'table-cell-background'
   | 'table-cell-border'

@@ -22,6 +22,11 @@ export function createHwp5TableDeleteApi(input) {
   return { supportsHwp5TableDeletionAbi: api.supported, deleteHwp5Table: api.remove };
 }
 
+export function createHwpxTableDeleteApi(input) {
+  const api = createObjectDeleteApi({ ...input, format: 'hwpx' }, 'table', 'Table');
+  return { supportsHwpxTableDeletionAbi: api.supported, deleteHwpxTable: api.remove };
+}
+
 function createObjectDeleteApi({ format, wasm, memory, check }, kind, label) {
   const prefix = format + '_edit_';
   const version = prefix + `${kind}_delete_version`;

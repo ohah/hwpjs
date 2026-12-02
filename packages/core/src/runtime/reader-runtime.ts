@@ -157,6 +157,7 @@ export function createReaderEditorRuntime(options: ReaderRuntimeOptions = {}): E
         'created-table-default-insets-set',
         'original-cell-insets-set',
         'hwp5-table-delete',
+        'original-table-delete',
         'original-cell-vertical-alignment-set',
         'original-cell-vertical-alignment-batch-set',
         'object-outer-margins-query',

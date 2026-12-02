@@ -26542,6 +26542,20 @@ var init_abi_schema = __esmMin((() => {
 			results: ["i32"]
 		}
 	});
+	Object.freeze({
+		hwpx_edit_table_delete_version: {
+			params: [],
+			results: ["i32"]
+		},
+		hwpx_edit_table_delete_capture: {
+			params: ["i32", "i32"],
+			results: ["i32"]
+		},
+		hwpx_edit_delete_table: {
+			params: ["i32", "i32"],
+			results: ["i32"]
+		}
+	});
 	HWPX_CHART_TITLE_EDIT_ABI = Object.freeze({
 		hwpx_edit_chart_title_version: {
 			params: [],
@@ -33628,6 +33642,16 @@ function createHwp5TableDeleteApi(input) {
 	return {
 		supportsHwp5TableDeletionAbi: api.supported,
 		deleteHwp5Table: api.remove
+	};
+}
+function createHwpxTableDeleteApi(input) {
+	const api = createObjectDeleteApi({
+		...input,
+		format: "hwpx"
+	}, "table", "Table");
+	return {
+		supportsHwpxTableDeletionAbi: api.supported,
+		deleteHwpxTable: api.remove
 	};
 }
 function createObjectDeleteApi({ format, wasm, memory, check }, kind, label) {
@@ -49217,6 +49241,11 @@ async function createHwpxEditor(source) {
 		}),
 		...createChartObjectDeleteApi({
 			format: "hwpx",
+			wasm,
+			memory,
+			check: ready
+		}),
+		...createHwpxTableDeleteApi({
 			wasm,
 			memory,
 			check: ready

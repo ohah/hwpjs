@@ -2,18 +2,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEditor } from '../../src/editor/create-editor.ts';
 import { createParagraphSelection } from '../../src/state/paragraph-selection.ts';
-import { DELETE_HWP5_TABLE_COMMAND } from '../../src/commands/hwp5-table-delete.ts';
+import {
+  DELETE_HWP5_TABLE_COMMAND,
+  DELETE_ORIGINAL_TABLE_COMMAND,
+} from '../../src/commands/hwp5-table-delete.ts';
 import type { OriginalCellSelectionTarget } from '../../src/commands/original-cell-vertical-alignment.ts';
 import type { RuntimeMessage, RuntimeRequestContext, RuntimeReply } from '../../src/contracts.ts';
 import { bindRuntimeAdmission } from '../../src/internal/runtime-admission.ts';
 import { surfaceOperation } from '../../src/commands/surface-protocol.ts';
 
 const kind = 'hwp5-table-delete';
+const genericKind = 'original-table-delete';
 const owner = { section: 0, paragraph: 0, tableNode: 42, listNode: 9 };
 
 async function setup(
   options: {
     format?: 'hwp5' | 'hwpx';
+    generic?: boolean;
     outcome?: 'applied' | 'unapplied' | 'unknown';
     reject?: boolean;
     mismatchedReply?: boolean;
@@ -25,6 +30,7 @@ async function setup(
   } = {},
 ) {
   const format = options.format ?? 'hwp5';
+  const deletionKind = options.generic ? genericKind : kind;
   let deleted = false;
   let open = true;
   let live = true;
@@ -33,7 +39,8 @@ async function setup(
   const content = () => ({
     format,
     limited: false,
-    hwp5TableDeletionAvailable: options.deleteAvailable !== false,
+    hwp5TableDeletionAvailable: format === 'hwp5' && options.deleteAvailable !== false,
+    ...(options.generic && { originalTableDeletionAvailable: options.deleteAvailable !== false }),
     paragraphs: deleted
       ? []
       : [
@@ -59,7 +66,7 @@ async function setup(
   const runtime = {
     async request(message: RuntimeMessage, context: RuntimeRequestContext): Promise<RuntimeReply> {
       calls.push(message);
-      const isDelete = message.kind === kind;
+      const isDelete = message.kind === deletionKind;
       const application = isDelete ? (options.outcome ?? 'applied') : 'unapplied';
       if (isDelete && application === 'applied') deleted = true;
       const error =
@@ -92,7 +99,7 @@ async function setup(
     bindRuntimeAdmission(
       runtime,
       (message, context, admit) => {
-        if (options.invalidateAtAdmission && message.kind === kind) live = false;
+        if (options.invalidateAtAdmission && message.kind === deletionKind) live = false;
         admit();
         return runtime.request(message, context);
       },
@@ -122,7 +129,7 @@ async function setup(
     editor,
     surface,
     capture: () => surface.captureOriginalCellProperties!(owner, () => live),
-    writes: () => calls.filter((message) => message.kind === kind),
+    writes: () => calls.filter((message) => message.kind === deletionKind),
     commits: () => commits,
     async dispose() {
       surface.release();
@@ -220,3 +227,93 @@ for (const options of [
     assert.equal(e.writes().length, 0);
   });
 }
+
+for (const format of ['hwp5', 'hwpx'] as const) {
+  test(`${format} generic deletion publishes the exact selected table owner and revision`, async (t) => {
+    const e = await setup({ format, generic: true });
+    t.after(() => e.dispose());
+    const selection = e.capture();
+    assert.ok(selection);
+    if (format === 'hwpx') {
+      const legacy = await e.editor.dispatchCommand(DELETE_HWP5_TABLE_COMMAND, { selection });
+      assert.equal(legacy.status, 'rejected-unapplied');
+      assert.match(legacy.error ?? '', /Hwp5TableDeletionUnavailable/);
+      assert.equal(e.writes().length, 0);
+    }
+    const result = await e.editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, { selection });
+    assert.equal(result.status, 'committed-with-snapshot');
+    assert.equal(e.editor.getEditorState().nativeHistoryRevision, 8);
+    assert.deepEqual(e.writes(), [{ kind: genericKind, section: 0, tableNode: 42 }]);
+    assert.deepEqual((e.editor.getEditorState().content as { tables: unknown[] }).tables, []);
+    const stale = await e.editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, { selection });
+    assert.equal(stale.status, 'rejected-unapplied');
+    assert.equal(e.writes().length, 1);
+  });
+}
+
+test('generic wire is private on all Core entry points', async (t) => {
+  const e = await setup({ format: 'hwpx', generic: true });
+  t.after(() => e.dispose());
+  const message = { kind: genericKind, section: 0, tableNode: 42 };
+  const token = e.editor.getEditorState().token;
+  assert.equal(surfaceOperation(genericKind), 'mutation');
+  await assert.rejects(
+    async () => e.editor.requestExperimental(message, { token, mutation: true }),
+    /UseTypedEditorOperation/,
+  );
+  await assert.rejects(
+    async () => e.editor.readResource(message, { token }),
+    /UseTypedEditorOperation/,
+  );
+  await assert.rejects(
+    async () => e.surface.request(message, { token, coordinates: 'legacy-native' }),
+    /UseTypedEditorOperation/,
+  );
+  assert.equal(e.writes().length, 0);
+});
+
+for (const scenario of [
+  { options: { outcome: 'unapplied' } as const, status: 'known-no-op', revision: 7 },
+  {
+    options: { outcome: 'unapplied', reject: true } as const,
+    status: 'rejected-unapplied',
+    revision: 7,
+  },
+  { options: { outcome: 'unknown' } as const, status: 'committed-refresh-required', revision: 7 },
+  { options: { mismatchedReply: true }, status: 'committed-refresh-required' },
+  {
+    options: { invalidateAtAdmission: true },
+    status: 'rejected-unapplied',
+    revision: 7,
+    writes: 0,
+  },
+  {
+    options: { pendingCommit: 'changed' } as const,
+    status: 'rejected-unapplied',
+    revision: 7,
+    writes: 0,
+  },
+]) {
+  test(`HWPX deletion preserves lifecycle ${JSON.stringify(scenario.options)}`, async (t) => {
+    const e = await setup({ format: 'hwpx', generic: true, ...scenario.options });
+    t.after(() => e.dispose());
+    const selection = e.capture();
+    assert.ok(selection);
+    const result = await e.editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, { selection });
+    assert.equal(result.status, scenario.status);
+    assert.equal(e.writes().length, scenario.writes ?? 1);
+    if (scenario.revision !== undefined)
+      assert.equal(e.editor.getEditorState().nativeHistoryRevision, scenario.revision);
+  });
+}
+
+test('legacy HWP5 capture stays available without the new flag and generic command stays closed', async (t) => {
+  const e = await setup();
+  t.after(() => e.dispose());
+  const selection = e.capture();
+  assert.ok(selection);
+  const result = await e.editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, { selection });
+  assert.equal(result.status, 'rejected-unapplied');
+  assert.match(result.error ?? '', /OriginalTableDeletionUnavailable/);
+  assert.equal(e.writes().length, 0);
+});

@@ -47,6 +47,7 @@ export class EditorWritePolicy {
           originalCellVerticalAlignmentBatchAvailable: false,
           sourceTableGridAvailable: false,
           hwp5TableDeletionAvailable: false,
+          originalTableDeletionAvailable: false,
         };
   }
 }

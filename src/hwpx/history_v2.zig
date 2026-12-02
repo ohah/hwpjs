@@ -305,10 +305,17 @@ pub const History = struct {
             if (binding.revision != self.stack.current.revision or binding.serial != s.mutation_serial)
                 return error.StaleChartDeleteCapture;
         };
+        for (commands) |command| if (command.kind == .original_table_delete) {
+            const binding = command.original_table_delete orelse return error.InvalidOriginalTableDeleteRequest;
+            if (commands.len != 1 or command.paragraph != 0 or command.start != 0 or command.deleted != 0 or command.inserted.len != 0 or command.break_before != null or command.section != binding.section)
+                return error.InvalidOriginalTableDeleteRequest;
+            if (binding.revision != self.stack.current.revision or binding.serial != s.mutation_serial)
+                return error.StaleOriginalTableDeleteCapture;
+        };
         s.history_transaction_active = true;
         defer s.history_transaction_active = false;
         try self.stack.prepare();
-        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
+        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .original_table_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
             if (commands.len != 1 or command.break_before != null or command.deleted != 0)
                 return error.InvalidInsertDocumentBatch;
             if (!self.managed) return error.HistoryProtocol2Required;
@@ -323,7 +330,7 @@ pub const History = struct {
     fn insertDocument(self: *Self, command: commands_mod.Command) !bool {
         const s = self.owner;
         const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create;
-        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.section != 0) return error.UnsupportedInsertSections;
+        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .original_table_delete and command.section != 0) return error.UnsupportedInsertSections;
         // Inline creation proves logical-to-physical owners using serializer
         // receipts. Geometry keeps its separately validated source-frame path.
         // Every other document transaction retains the pending-owner refusal.
@@ -443,6 +450,8 @@ pub const History = struct {
             break :blk try editor.open(s.allocator, prepared.bytes, s.options);
         } else if (command.kind == .chart_delete) blk: {
             break :blk try @import("chart_delete.zig").prepare(s.allocator, s, before, command.chart_delete.?.*);
+        } else if (command.kind == .original_table_delete) blk: {
+            break :blk try @import("original_table_delete.zig").prepare(s.allocator, s, before, command.original_table_delete.?.*);
         } else if (command.kind == .chart_series_structure) blk: {
             break :blk try @import("chart_series_structure_history.zig").prepare(s.allocator, s, before, command.chart_series_structure.?.*);
         } else if (command.kind == .image_insert) blk: {

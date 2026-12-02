@@ -549,4 +549,6 @@ export type {
 export {
   DELETE_HWP5_TABLE_COMMAND,
   type DeleteHwp5TablePayload,
+  DELETE_ORIGINAL_TABLE_COMMAND,
+  type DeleteOriginalTablePayload,
 } from './commands/hwp5-table-delete.ts';

@@ -55,8 +55,10 @@ import {
 import { originalCellPropertiesSelector } from '../commands/original-cell-owner.ts';
 import {
   DELETE_HWP5_TABLE_COMMAND,
-  captureDeleteHwp5TablePayload,
-  type DeleteHwp5TablePayload,
+  DELETE_ORIGINAL_TABLE_COMMAND,
+  captureDeleteOriginalTablePayload,
+  originalTableDeletionAvailable,
+  type DeleteOriginalTablePayload,
 } from '../commands/hwp5-table-delete.ts';
 import {
   SET_ORIGINAL_CELL_INSETS_COMMAND,
@@ -1334,6 +1336,7 @@ export function createEditor(options: CreateEditorOptions) {
             'insert-document',
             'source-table-grid',
             'hwp5-table-delete',
+            'original-table-delete',
             'source-table-cell-merge',
             'source-table-cell-split',
             'source-table-cell-width',
@@ -1806,7 +1809,9 @@ export function createEditor(options: CreateEditorOptions) {
     const originalTableDefaultInsets = command.id === SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND.id;
     const createdTableDefaultInsets = command.id === SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND.id;
     const originalCellInsets = command.id === SET_ORIGINAL_CELL_INSETS_COMMAND.id;
-    const hwp5TableDelete = command.id === DELETE_HWP5_TABLE_COMMAND.id;
+    const originalTableDelete =
+      command.id === DELETE_HWP5_TABLE_COMMAND.id ||
+      command.id === DELETE_ORIGINAL_TABLE_COMMAND.id;
     const originalCellAlignment = command.id === SET_ORIGINAL_CELL_VERTICAL_ALIGNMENT_COMMAND.id;
     const originalCellBlock = command.id === SET_ORIGINAL_CELL_ALIGNMENT_BLOCK_COMMAND.id;
     const split = command.id === SPLIT_SOURCE_TABLE_CELLS_COMMAND.id;
@@ -1827,7 +1832,7 @@ export function createEditor(options: CreateEditorOptions) {
       originalTableDefaultInsets ||
       createdTableDefaultInsets ||
       originalCellInsets ||
-      hwp5TableDelete ||
+      originalTableDelete ||
       originalCellAlignment ||
       originalCellBlock ||
       merge ||
@@ -1867,9 +1872,9 @@ export function createEditor(options: CreateEditorOptions) {
       : originalCellInsets ||
           originalTableDefaultInsets ||
           createdTableDefaultInsets ||
-          hwp5TableDelete
-        ? hwp5TableDelete
-          ? captureDeleteHwp5TablePayload(payload)
+          originalTableDelete
+        ? originalTableDelete
+          ? captureDeleteOriginalTablePayload(payload)
           : originalTableDefaultInsets
             ? captureOriginalTableDefaultInsetsPayload(payload)
             : createdTableDefaultInsets
@@ -2975,8 +2980,13 @@ export function createEditor(options: CreateEditorOptions) {
           guard,
         );
       }
-      if (pending.command.id === DELETE_HWP5_TABLE_COMMAND.id) {
-        const { selection } = pending.payload as DeleteHwp5TablePayload;
+      if (
+        pending.command.id === DELETE_HWP5_TABLE_COMMAND.id ||
+        pending.command.id === DELETE_ORIGINAL_TABLE_COMMAND.id
+      ) {
+        const hwp5Only = pending.command.id === DELETE_HWP5_TABLE_COMMAND.id;
+        const kind = hwp5Only ? 'hwp5-table-delete' : 'original-table-delete';
+        const { selection } = pending.payload as DeleteOriginalTablePayload;
         const captured = originalCellSelections.get(selection);
         if (!captured) throw Error('ForeignOriginalCellSelection');
         const runtime = active;
@@ -2984,25 +2994,17 @@ export function createEditor(options: CreateEditorOptions) {
           requireReady(pending.token, true);
           if (state !== captured.state || active !== runtime || !captured.current())
             throw Error('StaleOriginalCellSelection');
-          const content = state.content as {
-            format?: string;
-            hwp5TableDeletionAvailable?: boolean;
-          };
           if (
-            content?.format !== 'hwp5' ||
-            content.hwp5TableDeletionAvailable !== true ||
-            !hasRuntimeAdmission(runtime, 'hwp5-table-delete')
+            !originalTableDeletionAvailable(state, hwp5Only) ||
+            !hasRuntimeAdmission(runtime, kind)
           )
-            throw Error('Hwp5TableDeletionUnavailable');
+            throw Error(
+              hwp5Only ? 'Hwp5TableDeletionUnavailable' : 'OriginalTableDeletionUnavailable',
+            );
           originalCellPropertiesSelector(state, captured.selector);
         };
         const { section, tableNode } = captured.selector;
-        return await mutate(
-          { kind: 'hwp5-table-delete', section, tableNode },
-          pending.token,
-          false,
-          guard,
-        );
+        return await mutate({ kind, section, tableNode }, pending.token, false, guard);
       }
       if (pending.command.id === EDIT_SOURCE_TABLE_GRID_COMMAND.id) {
         requireReady(pending.token, true);
@@ -3166,8 +3168,11 @@ export function createEditor(options: CreateEditorOptions) {
       if (state !== found.state)
         return Promise.resolve(reject(context(pending.token), 'StalePageSettingsTarget'));
     }
-    if (command.id === DELETE_HWP5_TABLE_COMMAND.id) {
-      const { selection } = pending.payload as DeleteHwp5TablePayload;
+    if (
+      command.id === DELETE_HWP5_TABLE_COMMAND.id ||
+      command.id === DELETE_ORIGINAL_TABLE_COMMAND.id
+    ) {
+      const { selection } = pending.payload as DeleteOriginalTablePayload;
       const captured = originalCellSelections.get(selection);
       if (!captured)
         return Promise.resolve(reject(context(pending.token), 'ForeignOriginalCellSelection'));
@@ -3592,6 +3597,7 @@ export function createEditor(options: CreateEditorOptions) {
         'original-cell-vertical-alignment-query',
         'original-cell-insets-set',
         'hwp5-table-delete',
+        'original-table-delete',
         'original-cell-vertical-alignment-set',
         'original-cell-vertical-alignment-batch-query',
         'original-cell-vertical-alignment-batch-set',
@@ -5956,6 +5962,7 @@ export function createEditor(options: CreateEditorOptions) {
         'original-cell-vertical-alignment-query',
         'original-cell-insets-set',
         'hwp5-table-delete',
+        'original-table-delete',
         'original-cell-vertical-alignment-set',
         'original-cell-vertical-alignment-batch-query',
         'original-cell-vertical-alignment-batch-set',
@@ -6053,6 +6060,7 @@ export function createEditor(options: CreateEditorOptions) {
               'original-cell-vertical-alignment-query',
               'original-cell-insets-set',
               'hwp5-table-delete',
+              'original-table-delete',
               'original-cell-vertical-alignment-set',
               'original-cell-vertical-alignment-batch-query',
               'original-cell-vertical-alignment-batch-set',
@@ -6213,14 +6221,11 @@ export function createEditor(options: CreateEditorOptions) {
           invalid = true;
           return false;
         };
-        const content = snapshot.content as {
-          format?: string;
-          hwp5TableDeletionAvailable?: boolean;
-        };
         const canDelete =
-          content?.format === 'hwp5' &&
-          content.hwp5TableDeletionAvailable === true &&
-          hasRuntimeAdmission(active, 'hwp5-table-delete');
+          (originalTableDeletionAvailable(snapshot, true) &&
+            hasRuntimeAdmission(active, 'hwp5-table-delete')) ||
+          (originalTableDeletionAvailable(snapshot, false) &&
+            hasRuntimeAdmission(active, 'original-table-delete'));
         if ((!canDelete && !hasRuntimeAdmission(active, 'original-cell-insets-query')) || !live())
           return null;
         try {

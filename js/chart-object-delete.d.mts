@@ -16,3 +16,10 @@ export function createHwp5TableDeleteApi(
   supportsHwp5TableDeletionAbi(): boolean;
   deleteHwp5Table(section: number, tableNode: number): NativeEditOutcome;
 };
+
+export function createHwpxTableDeleteApi(
+  options: Omit<Parameters<typeof createChartObjectDeleteApi>[0], 'format'>,
+): {
+  supportsHwpxTableDeletionAbi(): boolean;
+  deleteHwpxTable(section: number, tableNode: number): NativeEditOutcome;
+};

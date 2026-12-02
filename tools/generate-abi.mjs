@@ -6,6 +6,7 @@ import {
   HWP5_CHART_SERIES_STRUCTURE_ABI,
   HWP5_CHART_DELETE_ABI,
   HWP5_TABLE_DELETE_ABI,
+  HWPX_TABLE_DELETE_ABI,
   HWP5_CHART_DELETE_FUNCTIONS,
   HWPX_CHART_DELETE_ABI,
   HWPX_CHART_DELETE_FUNCTIONS,
@@ -378,6 +379,14 @@ const generated =
   '};\n' +
   'pub const hwp5_table_delete_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWP5_TABLE_DELETE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_table_delete_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_TABLE_DELETE_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
