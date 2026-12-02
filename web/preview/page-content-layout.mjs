@@ -107,11 +107,11 @@ export function layoutPageContent(
     (polygon) => polygon.source?.hwpxPolygon === true && drawingHasOwnWrap(polygon),
   );
   if (wrappedPolygons.length) {
+    const floatingGroups = content.containers?.some(
+      (root) =>
+        root.source?.group_context === null && root.source.geometry?.treat_as_character === false,
+    );
     if (
-      content.containers?.some(
-        (root) =>
-          root.source?.group_context === null && root.source.geometry?.treat_as_character !== true,
-      ) ||
       content.drawings?.some(
         (drawing) =>
           drawing.source?.group_context === null &&
@@ -164,6 +164,8 @@ export function layoutPageContent(
         oversizeInlineTablePreview,
         ...flowOptions,
       });
+    if (floatingGroups)
+      return layoutFloatingPictureGroupBody(body, bodyMeasure, maxRows, layout, wrappedPolygons);
     if (body.drawings?.some((drawing) => drawing.source?.group_context === null))
       return body.containers?.length
         ? layoutGroupDrawingBody(body, bodyMeasure, maxRows, layout, wrappedPolygons)

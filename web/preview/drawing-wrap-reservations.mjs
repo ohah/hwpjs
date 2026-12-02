@@ -9,7 +9,13 @@ import { drawingNeedsCollision } from './drawing-collision-policy.mjs';
 import { withInlineDrawingCollisionSources } from './inline-drawing-collision-sources.mjs';
 
 /** Reservation and final drawing use the same nominal placement and restriction policy. */
-export function resolveDrawingWrapReservations(drawings, paragraphs, body, content) {
+export function resolveDrawingWrapReservations(
+  drawings,
+  paragraphs,
+  body,
+  content,
+  groupFootprints = [],
+) {
   const fail = (error) => ({ state: 'unavailable', error });
   const needsRestriction = (drawing) =>
     drawingHasOwnWrap(drawing) &&
@@ -40,6 +46,7 @@ export function resolveDrawingWrapReservations(drawings, paragraphs, body, conte
     const collisionContent = withInlineDrawingCollisionSources(content, body);
     const inventory = drawingCollisionInventory(collisionContent, layout);
     if (inventory.state !== 'collected') return inventory;
+    inventory.footprints.push(...groupFootprints);
     if (
       selected.some((drawing) => drawing.source.hwpxPolygon === true && needsRestriction(drawing))
     ) {

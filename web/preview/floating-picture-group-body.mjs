@@ -1,5 +1,6 @@
 import { groupShapeChildren } from './group-shape-children.mjs';
 import { groupCaptionParagraphKeys } from './inline-group-caption-projection.mjs';
+import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
@@ -15,7 +16,13 @@ import { pictureVisualBounds } from './picture-visual-bounds.mjs';
 import { pictureFramePaperFit } from './picture-caption-page-fit.mjs';
 
 // Root reservations include pictures and captions; body pagination stays shared.
-export function layoutFloatingPictureGroupBody(content, measure, maxRows, layoutBody) {
+export function layoutFloatingPictureGroupBody(
+  content,
+  measure,
+  maxRows,
+  layoutBody,
+  wrappedPolygons = [],
+) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
     typeof measure !== 'function' ||
@@ -144,6 +151,7 @@ export function layoutFloatingPictureGroupBody(content, measure, maxRows, layout
     const rows = markRows(layout.rows),
       reservations = [],
       placedContainers = [],
+      footprints = [],
       captionRows = [];
     for (const root of roots) {
       const drawing = drawings.find(
@@ -215,13 +223,25 @@ export function layoutFloatingPictureGroupBody(content, measure, maxRows, layout
           outsideMargins: [0, 0, 0, 0],
         },
       });
+      footprints.push(footprint.footprint);
       placedContainers.push({ ...placement, outerRectangle: footprint.footprint.rectangle });
       captionRows.push(...caption.rows);
+    }
+    if (wrappedPolygons.length) {
+      const polygons = resolveDrawingWrapReservations(
+        wrappedPolygons,
+        paragraphs,
+        layout,
+        { ...view, drawings: wrappedPolygons },
+        footprints,
+      );
+      if (polygons.state !== 'reserved') return polygons;
+      reservations.push(...polygons.reservations);
     }
     return { state: 'reserved', reservations, placedContainers, captionRows };
   };
   const body = layoutDrawingWrapBody(
-    drawings,
+    [...drawings, ...wrappedPolygons],
     paragraphs,
     (options) => layoutBody(view, bodyMeasure, maxRows, options),
     { measure: bodyMeasure, resolveReservations: resolve },
