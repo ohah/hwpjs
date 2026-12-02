@@ -5,9 +5,25 @@ import { createChartValueScale } from './chart-value-scale.mjs';
 
 const unavailable = (reason = 'UnsupportedComboChartPaint') => ({ state: 'unavailable', reason });
 
+function comboDomain(data) {
+  const domain = [];
+  for (const series of data.series) {
+    if (series.points.length !== data.indices.length) return null;
+    for (const { value } of series.points) {
+      if (value?.number?.kind !== 'finite' || !Number.isFinite(value.number.value)) return null;
+      domain.push(value.number.value);
+    }
+  }
+  return domain;
+}
+
+const outsideScale = (domain, scale) =>
+  domain.some((value) => value < scale.minimum || value > scale.maximum);
+
 /** Shared normalized plot for an explicitly observed between-category column/line pair. */
 export function chartColumnLinePrimitives(display) {
-  if (display.combo_between_category_axes !== true || display.plots.length !== 2)
+  const distinct = display.combo_distinct_value_axes === true;
+  if ((!distinct && display.combo_between_category_axes !== true) || display.plots.length !== 2)
     return unavailable();
   const [bar, line] = display.plots;
   const [barSettings, lineSettings] = display.plot_settings;
@@ -26,9 +42,10 @@ export function chartColumnLinePrimitives(display) {
   const trend = chartCartesianData(display, line.node);
   if (trend.state !== 'ready') return trend;
   const { categoryAxis, valueAxis } = columns;
+  const rightAxis = trend.valueAxis;
   if (
     categoryAxis.node !== trend.categoryAxis.node ||
-    valueAxis.node !== trend.valueAxis.node ||
+    (distinct ? valueAxis.node === rightAxis.node : valueAxis.node !== rightAxis.node) ||
     categoryAxis.area_node !== bar.area_node ||
     valueAxis.area_node !== bar.area_node ||
     categoryAxis.cross_axis?.value !== valueAxis.id?.value ||
@@ -38,7 +55,14 @@ export function chartColumnLinePrimitives(display) {
     columns.axesHidden.category ||
     columns.axesHidden.value ||
     valueAxis.scaling?.log_base != null ||
-    valueAxis.scaling?.orientation?.value === 'maxMin'
+    valueAxis.scaling?.orientation?.value === 'maxMin' ||
+    (distinct &&
+      (rightAxis.area_node !== bar.area_node ||
+        rightAxis.cross_axis?.value !== categoryAxis.id?.value ||
+        rightAxis.position?.value !== 'r' ||
+        trend.axesHidden.value ||
+        rightAxis.scaling?.log_base != null ||
+        rightAxis.scaling?.orientation?.value === 'maxMin'))
   )
     return unavailable('UnsupportedComboChartAxes');
 
@@ -52,23 +76,18 @@ export function chartColumnLinePrimitives(display) {
   )
     return unavailable('UnsupportedComboChartCategories');
 
-  const domain = [];
-  for (const series of [...columns.series, ...trend.series]) {
-    if (series.points.length !== columns.indices.length)
-      return unavailable('UnsupportedComboChartValues');
-    for (const { value } of series.points) {
-      if (value?.number?.kind !== 'finite' || !Number.isFinite(value.number.value))
-        return unavailable('UnsupportedComboChartValues');
-      domain.push(value.number.value);
-    }
-  }
-  const scale = createChartValueScale(domain, valueAxis.scaling);
+  const barDomain = comboDomain(columns);
+  const lineDomain = comboDomain(trend);
+  if (!barDomain || !lineDomain) return unavailable('UnsupportedComboChartValues');
+  const leftDomain = distinct ? barDomain : [...barDomain, ...lineDomain];
+  const scale = createChartValueScale(leftDomain, valueAxis.scaling);
   if (scale.state !== 'ready') return scale;
-  if (
-    scale.minimum > 0 ||
-    scale.maximum < 0 ||
-    domain.some((value) => value < scale.minimum || value > scale.maximum)
-  )
+  if (scale.minimum > 0 || scale.maximum < 0 || outsideScale(leftDomain, scale))
+    return unavailable('UnsupportedComboChartRange');
+
+  const lineScale = distinct ? createChartValueScale(lineDomain, rightAxis.scaling) : scale;
+  if (lineScale.state !== 'ready') return lineScale;
+  if (distinct && outsideScale(lineDomain, lineScale))
     return unavailable('UnsupportedComboChartRange');
 
   const categoryCenters = new Map(
@@ -79,11 +98,23 @@ export function chartColumnLinePrimitives(display) {
   );
   const bars = chartBarLayout(display, bar.node, { data: columns, scale, categoryCenters });
   if (bars.state !== 'ready') return bars;
-  const lines = chartLinePrimitives(display, line.node, { data: trend, scale, categoryCenters });
+  const lines = chartLinePrimitives(display, line.node, {
+    data: trend,
+    scale: lineScale,
+    categoryCenters,
+  });
   if (lines.state !== 'ready') return lines;
   return {
     ...bars,
     ...(scale.minimum < 0 ? { category_axis_fraction: scale.project(0) } : {}),
+    ...(distinct
+      ? {
+          right_value_axis: {
+            ticks: lines.value_ticks,
+            major_tick_mark: rightAxis.major_tick_mark,
+          },
+        }
+      : {}),
     lines: lines.lines,
     legend: [...bars.legend, ...lines.legend],
     warnings: [...new Set([...bars.warnings, ...lines.warnings])],

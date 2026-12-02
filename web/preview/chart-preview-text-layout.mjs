@@ -78,6 +78,10 @@ function chartPreviewBodyTextLayout(item, measure) {
   if (!valueTicks || numericCategories === null)
     return { state: 'unavailable', reason: 'InvalidChartPreviewTicks' };
   const ticks = axesHidden.value ? [] : valueTicks;
+  const rightTicks =
+    p.right_value_axis === undefined ? undefined : chartPreviewTicks(p.right_value_axis?.ticks);
+  if (rightTicks === null || (rightTicks && p.direction !== 'col'))
+    return { state: 'unavailable', reason: 'InvalidChartPreviewTicks' };
   let shortened = 0;
   const categories = axesHidden.category
     ? []
@@ -108,6 +112,8 @@ function chartPreviewBodyTextLayout(item, measure) {
   let left = 8 + (valueOnRight ? 0 : verticalLabelSpace);
   let right = p.direction === 'bar' ? Math.min(widestTick / 2 + 4, item.width * 0.15) : 8;
   if (valueOnRight) right += verticalLabelSpace;
+  if (rightTicks)
+    right += Math.min(item.width * 0.35, Math.max(...rightTicks.map((tick) => width(tick.text))));
   if (axisPositions && !axesHidden.category) {
     // Leave room for centered numeric X labels without taking the minimum plot width.
     const inset = Math.min(widestCategory / 2, 8 + Math.max(0, item.width - left - right - 24) / 2);
@@ -144,6 +150,7 @@ function chartPreviewBodyTextLayout(item, measure) {
     state: 'ready',
     plot,
     ticks,
+    ...(rightTicks ? { right_ticks: rightTicks } : {}),
     categories,
     legend,
     category_count: numericCategories?.length ?? p.categories.length,

@@ -57,6 +57,17 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
         : Math.max(1, (valueOnRight ? item.width - plot.x - plot.width : plot.x) - 8),
     );
   }
+  if (layout.right_ticks) {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const tick of layout.right_ticks)
+      ctx.fillText(
+        tick.text,
+        x + plot.width + 6,
+        y + (1 - tick.fraction) * plot.height,
+        Math.max(1, item.width - plot.x - plot.width - 8),
+      );
+  }
   for (const row of layout.categories)
     if (row.text !== null) {
       ctx.textAlign = horizontal ? 'right' : 'center';
@@ -78,6 +89,12 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
     ctx.beginPath();
     ctx.moveTo(verticalAxis, y);
     ctx.lineTo(verticalAxis, y + plot.height);
+    ctx.stroke();
+  }
+  if (layout.right_ticks) {
+    ctx.beginPath();
+    ctx.moveTo(x + plot.width, y);
+    ctx.lineTo(x + plot.width, y + plot.height);
     ctx.stroke();
   }
   if (!(horizontal ? hidden.value : hidden.category)) {

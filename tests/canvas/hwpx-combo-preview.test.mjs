@@ -37,12 +37,16 @@ async function render(t, variant) {
   );
   assert.deepEqual(
     observed.axes.map(({ kind }) => kind),
-    variant === 'other-axis' ? ['valAx', 'catAx', 'valAx'] : ['valAx', 'catAx'],
+    variant.startsWith('dual')
+      ? ['valAx', 'valAx', 'catAx']
+      : variant === 'other-axis'
+        ? ['valAx', 'catAx', 'valAx']
+        : ['valAx', 'catAx'],
   );
   assert.ok(observed.axis_links.every(({ target }) => target.status === 'resolved'));
   assert.deepEqual(
     observed.axis_links.map(({ id }) => id),
-    [1, 2, 2, variant === 'other-axis' ? 3 : 1],
+    variant.startsWith('dual') ? [1, 2, 3, 1] : [1, 2, 2, variant === 'other-axis' ? 3 : 1],
   );
   return { chart: h.renderer.chartPreviews()[0], calls, observed };
 }
@@ -243,5 +247,91 @@ for (const [variant, reason] of [
     const { chart, observed } = await render(t, variant);
     assert.equal(chart, undefined);
     assert.equal(chartPreviewPrimitives(observed).reason, reason);
+  });
+}
+
+for (const variant of ['dual', 'dual-reversed']) {
+  test(`distinct value axes align independent scales on Canvas (${variant})`, async (t) => {
+    const { chart, calls, observed } = await render(t, variant);
+    const byId = new Map(observed.axes.map((axis) => [axis.id.value, axis]));
+    const [bar, trend] = observed.plots;
+    assert.deepEqual(
+      observed.axis_links.map(({ plot_node, target }) => [plot_node, target.node]),
+      [
+        [bar.node, byId.get(1).node],
+        [bar.node, byId.get(2).node],
+        [trend.node, byId.get(3).node],
+        [trend.node, byId.get(1).node],
+      ],
+    );
+    assert.deepEqual(
+      [...byId].map(([id, axis]) => [id, axis.position.value, axis.cross_axis.value]),
+      [
+        [3, 'r', 1],
+        [2, 'l', 1],
+        [1, 'b', 2],
+      ],
+    );
+    assert.deepEqual(
+      [byId.get(3).scaling.minimum.value.value, byId.get(3).scaling.maximum.value.value],
+      [900, 1700],
+    );
+    assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
+    assert.equal(observed.combo_distinct_value_axes, true);
+    assert.equal(observed.combo_between_category_axes, undefined);
+    const { columns, line } = geometryCalls(calls);
+    assert.equal(columns.length, 3);
+    assert.equal(line.length, 2);
+    const top = columns[1].args[1];
+    const height = columns[1].args[3];
+    assert.ok(height > 0);
+    const rightY = (value) => top + ((1700 - value) / 800) * height;
+    const leftY = (value) => top + ((20 - value) / 20) * height;
+    close(columns[0].args[1], leftY(1.5));
+    close(line[0].args[1], rightY(1500));
+    close(line[1].args[1], rightY(1300));
+    close(line[0].args[0], center(columns[1].args));
+    close(line[1].args[0], center(columns[2].args));
+    const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
+    close(start.args[0], center(columns[0].args));
+    close(start.args[1], rightY(1000));
+    assert.equal(start.args[0] > line[1].args[0], variant === 'dual-reversed');
+
+    const labels = calls.filter(({ name }) => name === 'fillText').map(({ args }) => args);
+    const left = labels.find(([text]) => text === '20');
+    const right = labels.find(([text]) => text === '1700');
+    close(left[2], top);
+    close(right[2], top);
+    const rightEdge = right[1] - 6;
+    assert.ok(rightEdge > Math.max(...columns.map(({ args }) => args[0] + args[2])));
+    for (const value of [900, 1100, 1300, 1500, 1700]) {
+      const label = labels.find(([text]) => text === String(value));
+      close(label[1], right[1]);
+      close(label[2], rightY(value));
+      const mark = calls.findIndex(
+        ({ name, stroke, args }, i) =>
+          name === 'moveTo' &&
+          stroke === '#64748b' &&
+          Math.abs(args[0] - rightEdge) < 1e-8 &&
+          Math.abs(args[1] - rightY(value)) < 1e-8 &&
+          calls[i + 1]?.name === 'lineTo' &&
+          Math.abs(calls[i + 1].args[0] - (rightEdge + 4)) < 1e-8 &&
+          Math.abs(calls[i + 1].args[1] - rightY(value)) < 1e-8,
+      );
+      assert.notEqual(mark, -1, `missing outward right tick at ${value}`);
+    }
+  });
+}
+
+for (const [variant, observation, reason] of [
+  ['dual-bad-cross', undefined, 'UnsupportedComboChartPaint'],
+  ['dual-clipped', true, 'UnsupportedComboChartRange'],
+]) {
+  test(`distinct value axes refuse ${variant} without partial Canvas paint`, async (t) => {
+    const { chart, calls, observed } = await render(t, variant);
+    assert.equal(observed.combo_distinct_value_axes, observation);
+    assert.equal(chart, undefined);
+    assert.equal(chartPreviewPrimitives(observed).reason, reason);
+    assert.deepEqual(geometryCalls(calls), { columns: [], line: [] });
   });
 }

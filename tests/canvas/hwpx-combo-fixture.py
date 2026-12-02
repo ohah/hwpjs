@@ -67,6 +67,24 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
         val.find(tag("crossBetween")).set("val", "midCat")
     elif variant == "mismatch":
         next(line_series.find(tag("cat")).iter(tag("v"))).text = "Different"
+    elif variant in ("dual", "dual-bad-cross", "dual-clipped", "dual-reversed"):
+        refs[1].set("val", "3")
+        right = copy.deepcopy(val)
+        right.find(tag("axId")).set("val", "3")
+        right.find(tag("axPos")).set("val", "r")
+        right.find(tag("crosses")).set("val", "max")
+        scaling = right.find(tag("scaling"))
+        ET.SubElement(scaling, tag("max"), {"val": "1700"})
+        ET.SubElement(scaling, tag("min"), {"val": "1100" if variant == "dual-clipped" else "900"})
+        right.insert(list(right).index(right.find(tag("tickLblPos"))),
+                     ET.Element(tag("majorTickMark"), {"val": "out"}))
+        area.insert(list(area).index(val), right)
+        set_series(line_series, 1, "Trend", (1000, 1500, 1300))
+        if variant == "dual-bad-cross":
+            right.find(tag("crosses")).set("val", "autoZero")
+        if variant == "dual-reversed":
+            cat.find(f"{tag('scaling')}/{tag('orientation')}").set("val", "maxMin")
+            right.find(tag("crosses")).set("val", "min")
     elif variant == "other-axis":
         refs[0].set("val", "3")
         secondary = copy.deepcopy(val)

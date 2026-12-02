@@ -39,6 +39,8 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
     value: chartMajorTickPolicy(marks.value),
     category: chartMajorTickPolicy(marks.category),
   };
+  if (layout.right_ticks)
+    policies.rightValue = chartMajorTickPolicy(primitives.right_value_axis.major_tick_mark);
   if (Object.values(policies).some((row) => row.state === 'invalid'))
     return unavailable('InvalidChartTickPolicy');
   const segments = [],
@@ -54,12 +56,14 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
   for (const [axis, points] of [
     ['value', layout.ticks],
     ['category', layout.categories],
+    ...(layout.right_ticks ? [['rightValue', layout.right_ticks]] : []),
   ]) {
     const policy = policies[axis];
     if (hidden[axis] || policy.state !== 'explicit' || policy.kind === 'none') continue;
-    const bottom = axis === 'value' ? horizontal : !horizontal;
-    const position = primitives.major_tick_positions?.[axis];
-    if (position !== (bottom ? 'b' : 'l')) {
+    const right = axis === 'rightValue';
+    const bottom = !right && (axis === 'value' ? horizontal : !horizontal);
+    const position = right ? 'r' : primitives.major_tick_positions?.[axis];
+    if (!right && position !== (bottom ? 'b' : 'l')) {
       policies[axis] = { ...policy, state: 'unsupported_position', position: position ?? null };
       continue;
     }
@@ -77,9 +81,9 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
           ? { axis, x1: position, y1: baseline - inside, x2: position, y2: baseline + outside }
           : {
               axis,
-              x1: outside === 0 ? 0 : -outside,
+              x1: right ? p.width - inside : outside === 0 ? 0 : -outside,
               y1: p.height - position,
-              x2: inside,
+              x2: right ? p.width + outside : inside,
               y2: p.height - position,
             },
       );

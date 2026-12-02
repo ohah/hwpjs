@@ -34337,9 +34337,21 @@ var init_chart_empty_circular = __esmMin((() => {
 	init_chart_blank_policy();
 }));
 // ../../web/preview/chart-column-line-primitives.mjs
+function comboDomain(data) {
+	const domain = [];
+	for (const series of data.series) {
+		if (series.points.length !== data.indices.length) return null;
+		for (const { value } of series.points) {
+			if (value?.number?.kind !== "finite" || !Number.isFinite(value.number.value)) return null;
+			domain.push(value.number.value);
+		}
+	}
+	return domain;
+}
 /** Shared normalized plot for an explicitly observed between-category column/line pair. */
 function chartColumnLinePrimitives(display) {
-	if (display.combo_between_category_axes !== true || display.plots.length !== 2) return unavailable();
+	const distinct = display.combo_distinct_value_axes === true;
+	if (!distinct && display.combo_between_category_axes !== true || display.plots.length !== 2) return unavailable();
 	const [bar, line] = display.plots;
 	const [barSettings, lineSettings] = display.plot_settings;
 	if (bar.kind !== "barChart" || line.kind !== "lineChart" || bar.area_node !== line.area_node || barSettings.direction?.value !== "col" || barSettings.grouping?.value !== "clustered" || lineSettings.grouping?.value !== "standard") return unavailable();
@@ -34348,19 +34360,19 @@ function chartColumnLinePrimitives(display) {
 	const trend = chartCartesianData(display, line.node);
 	if (trend.state !== "ready") return trend;
 	const { categoryAxis, valueAxis } = columns;
-	if (categoryAxis.node !== trend.categoryAxis.node || valueAxis.node !== trend.valueAxis.node || categoryAxis.area_node !== bar.area_node || valueAxis.area_node !== bar.area_node || categoryAxis.cross_axis?.value !== valueAxis.id?.value || valueAxis.cross_axis?.value !== categoryAxis.id?.value || categoryAxis.position?.value !== "b" || valueAxis.position?.value !== "l" || columns.axesHidden.category || columns.axesHidden.value || valueAxis.scaling?.log_base != null || valueAxis.scaling?.orientation?.value === "maxMin") return unavailable("UnsupportedComboChartAxes");
+	const rightAxis = trend.valueAxis;
+	if (categoryAxis.node !== trend.categoryAxis.node || (distinct ? valueAxis.node === rightAxis.node : valueAxis.node !== rightAxis.node) || categoryAxis.area_node !== bar.area_node || valueAxis.area_node !== bar.area_node || categoryAxis.cross_axis?.value !== valueAxis.id?.value || valueAxis.cross_axis?.value !== categoryAxis.id?.value || categoryAxis.position?.value !== "b" || valueAxis.position?.value !== "l" || columns.axesHidden.category || columns.axesHidden.value || valueAxis.scaling?.log_base != null || valueAxis.scaling?.orientation?.value === "maxMin" || distinct && (rightAxis.area_node !== bar.area_node || rightAxis.cross_axis?.value !== categoryAxis.id?.value || rightAxis.position?.value !== "r" || trend.axesHidden.value || rightAxis.scaling?.log_base != null || rightAxis.scaling?.orientation?.value === "maxMin")) return unavailable("UnsupportedComboChartAxes");
 	if (columns.indices.length < 2 || columns.indices.length !== trend.indices.length || columns.categories.some(({ index, text }, i) => text === null || index !== trend.categories[i].index || text !== trend.categories[i].text)) return unavailable("UnsupportedComboChartCategories");
-	const domain = [];
-	for (const series of [...columns.series, ...trend.series]) {
-		if (series.points.length !== columns.indices.length) return unavailable("UnsupportedComboChartValues");
-		for (const { value } of series.points) {
-			if (value?.number?.kind !== "finite" || !Number.isFinite(value.number.value)) return unavailable("UnsupportedComboChartValues");
-			domain.push(value.number.value);
-		}
-	}
-	const scale = createChartValueScale(domain, valueAxis.scaling);
+	const barDomain = comboDomain(columns);
+	const lineDomain = comboDomain(trend);
+	if (!barDomain || !lineDomain) return unavailable("UnsupportedComboChartValues");
+	const leftDomain = distinct ? barDomain : [...barDomain, ...lineDomain];
+	const scale = createChartValueScale(leftDomain, valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
-	if (scale.minimum > 0 || scale.maximum < 0 || domain.some((value) => value < scale.minimum || value > scale.maximum)) return unavailable("UnsupportedComboChartRange");
+	if (scale.minimum > 0 || scale.maximum < 0 || outsideScale(leftDomain, scale)) return unavailable("UnsupportedComboChartRange");
+	const lineScale = distinct ? createChartValueScale(lineDomain, rightAxis.scaling) : scale;
+	if (lineScale.state !== "ready") return lineScale;
+	if (distinct && outsideScale(lineDomain, lineScale)) return unavailable("UnsupportedComboChartRange");
 	const categoryCenters = new Map(columns.indices.map((index, slot) => {
 		const center = (slot + .5) / columns.indices.length;
 		return [index, columns.categoryReversed ? 1 - center : center];
@@ -34373,19 +34385,23 @@ function chartColumnLinePrimitives(display) {
 	if (bars.state !== "ready") return bars;
 	const lines = chartLinePrimitives(display, line.node, {
 		data: trend,
-		scale,
+		scale: lineScale,
 		categoryCenters
 	});
 	if (lines.state !== "ready") return lines;
 	return {
 		...bars,
 		...scale.minimum < 0 ? { category_axis_fraction: scale.project(0) } : {},
+		...distinct ? { right_value_axis: {
+			ticks: lines.value_ticks,
+			major_tick_mark: rightAxis.major_tick_mark
+		} } : {},
 		lines: lines.lines,
 		legend: [...bars.legend, ...lines.legend],
 		warnings: [.../* @__PURE__ */ new Set([...bars.warnings, ...lines.warnings])]
 	};
 }
-var unavailable;
+var unavailable, outsideScale;
 var init_chart_column_line_primitives = __esmMin((() => {
 	init_chart_bar_layout();
 	init_chart_cartesian_data();
@@ -34395,6 +34411,7 @@ var init_chart_column_line_primitives = __esmMin((() => {
 		state: "unavailable",
 		reason
 	});
+	outsideScale = (domain, scale) => domain.some((value) => value < scale.minimum || value > scale.maximum);
 }));
 // ../../web/preview/chart-preview-primitives.mjs
 /** The display path and coverage checks use the same explicit kind dispatch. */
@@ -34705,6 +34722,7 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 		value: chartMajorTickPolicy(marks.value),
 		category: chartMajorTickPolicy(marks.category)
 	};
+	if (layout.right_ticks) policies.rightValue = chartMajorTickPolicy(primitives.right_value_axis.major_tick_mark);
 	if (Object.values(policies).some((row) => row.state === "invalid")) return unavailable("InvalidChartTickPolicy");
 	const segments = [], hidden = layout.axes_hidden ?? {
 		value: false,
@@ -34713,12 +34731,17 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 	const horizontal = primitives.direction === "bar";
 	const categoryAxisFraction = primitives.category_axis_fraction ?? 0;
 	if (!Number.isFinite(categoryAxisFraction) || categoryAxisFraction < 0 || categoryAxisFraction > 1) return unavailable("InvalidChartTickGeometry");
-	for (const [axis, points] of [["value", layout.ticks], ["category", layout.categories]]) {
+	for (const [axis, points] of [
+		["value", layout.ticks],
+		["category", layout.categories],
+		...layout.right_ticks ? [["rightValue", layout.right_ticks]] : []
+	]) {
 		const policy = policies[axis];
 		if (hidden[axis] || policy.state !== "explicit" || policy.kind === "none") continue;
-		const bottom = axis === "value" ? horizontal : !horizontal;
-		const position = primitives.major_tick_positions?.[axis];
-		if (position !== (bottom ? "b" : "l")) {
+		const right = axis === "rightValue";
+		const bottom = !right && (axis === "value" ? horizontal : !horizontal);
+		const position = right ? "r" : primitives.major_tick_positions?.[axis];
+		if (!right && position !== (bottom ? "b" : "l")) {
 			policies[axis] = {
 				...policy,
 				state: "unsupported_position",
@@ -34742,9 +34765,9 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 				y2: baseline + outside
 			} : {
 				axis,
-				x1: outside === 0 ? 0 : -outside,
+				x1: right ? p.width - inside : outside === 0 ? 0 : -outside,
 				y1: p.height - position,
-				x2: inside,
+				x2: right ? p.width + outside : inside,
 				y2: p.height - position
 			});
 		}
@@ -34896,6 +34919,11 @@ function chartPreviewBodyTextLayout(item, measure) {
 		reason: "InvalidChartPreviewTicks"
 	};
 	const ticks = axesHidden.value ? [] : valueTicks;
+	const rightTicks = p.right_value_axis === void 0 ? void 0 : chartPreviewTicks(p.right_value_axis?.ticks);
+	if (rightTicks === null || rightTicks && p.direction !== "col") return {
+		state: "unavailable",
+		reason: "InvalidChartPreviewTicks"
+	};
 	let shortened = 0;
 	const categories = axesHidden.category ? [] : numericCategories ?? p.categories.slice(0, 200).map((row, i) => {
 		const text = row.text === null ? null : shortChartLabel(row.text);
@@ -34916,6 +34944,7 @@ function chartPreviewBodyTextLayout(item, measure) {
 	let left = 8 + (valueOnRight ? 0 : verticalLabelSpace);
 	let right = p.direction === "bar" ? Math.min(widestTick / 2 + 4, item.width * .15) : 8;
 	if (valueOnRight) right += verticalLabelSpace;
+	if (rightTicks) right += Math.min(item.width * .35, Math.max(...rightTicks.map((tick) => width(tick.text))));
 	if (axisPositions && !axesHidden.category) {
 		const inset = Math.min(widestCategory / 2, 8 + Math.max(0, item.width - left - right - 24) / 2);
 		left = Math.max(left, inset);
@@ -34951,6 +34980,7 @@ function chartPreviewBodyTextLayout(item, measure) {
 		state: "ready",
 		plot,
 		ticks,
+		...rightTicks ? { right_ticks: rightTicks } : {},
 		categories,
 		legend,
 		category_count: numericCategories?.length ?? p.categories.length,
@@ -35015,6 +35045,11 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 		ctx.textBaseline = horizontal ? "top" : "middle";
 		ctx.fillText(tick.text, horizontal ? px : verticalAxis + (valueOnRight ? 6 : -6), horizontal ? y + plot.height + 5 : py, horizontal ? plot.width : Math.max(1, (valueOnRight ? item.width - plot.x - plot.width : plot.x) - 8));
 	}
+	if (layout.right_ticks) {
+		ctx.textAlign = "left";
+		ctx.textBaseline = "middle";
+		for (const tick of layout.right_ticks) ctx.fillText(tick.text, x + plot.width + 6, y + (1 - tick.fraction) * plot.height, Math.max(1, item.width - plot.x - plot.width - 8));
+	}
 	for (const row of layout.categories) if (row.text !== null) {
 		ctx.textAlign = horizontal ? "right" : "center";
 		ctx.textBaseline = horizontal ? "middle" : categoryOnTop ? "bottom" : "top";
@@ -35029,6 +35064,12 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 		ctx.beginPath();
 		ctx.moveTo(verticalAxis, y);
 		ctx.lineTo(verticalAxis, y + plot.height);
+		ctx.stroke();
+	}
+	if (layout.right_ticks) {
+		ctx.beginPath();
+		ctx.moveTo(x + plot.width, y);
+		ctx.lineTo(x + plot.width, y + plot.height);
 		ctx.stroke();
 	}
 	if (!(horizontal ? hidden.value : hidden.category)) {
@@ -45814,7 +45855,11 @@ var init_chart_display_host = __esmMin((() => {
 function decodeChartDisplay(bytes) {
 	const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	require(object$11(value) && value.kind === "chart_display");
-	require(!Object.hasOwn(value, "combo_between_category_axes") || value.combo_between_category_axes === true);
+	const sharedAxes = Object.hasOwn(value, "combo_between_category_axes");
+	const distinctAxes = Object.hasOwn(value, "combo_distinct_value_axes");
+	require(!sharedAxes || value.combo_between_category_axes === true);
+	require(!distinctAxes || value.combo_distinct_value_axes === true);
+	require(!(sharedAxes && distinctAxes));
 	for (const name of [
 		"plots",
 		"plot_settings",
@@ -45976,7 +46021,7 @@ function decodeChartDisplay(bytes) {
 			definitions.set(key, rows);
 		}
 	}
-	if (value.combo_between_category_axes === true) require(value.plots.length === 2 && value.plots[0].kind === "barChart" && value.plots[1].kind === "lineChart" && value.axes.length === 2);
+	if (sharedAxes || distinctAxes) require(value.plots.length === 2 && value.plots[0].kind === "barChart" && value.plots[1].kind === "lineChart" && value.axes.length === (distinctAxes ? 3 : 2));
 	require(value.axis_links.length === references.size);
 	const seenLinks = /* @__PURE__ */ new Set();
 	for (const link of value.axis_links) {
