@@ -341,7 +341,7 @@ jobs:
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/chart-family-source-node.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/chart-family-source-node.tap"
 
-      - name: Test HWPX combination chart creation and saved history
+      - name: Test HWP5 and HWPX combination chart creation and saved history
         timeout-minutes: 2
         shell: bash
         run: |
@@ -361,6 +361,8 @@ jobs:
           export HWPJS_TEST_SHARED_SHA256="$(sha256sum "$HWPJS_TEST_SHARED" | cut -d' ' -f1)"
           export HWPJS_TEST_RIGHT_SHA256="$(sha256sum "$HWPJS_TEST_RIGHT" | cut -d' ' -f1)"
           node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
+          export HWPJS_TEST_BASELINE_WASM="$HWPJS_TEST_OLD_WASM"
+          node --experimental-transform-types --test tests/own-chart-create/public-combo-create.test.mjs apps/demo/tests/hwp5-chart-create-preview-port.test.mjs
 
       - name: Test chart typing display continuity
         run: node --test tests/hwpx/chart-display-continuity.test.mjs
