@@ -169,6 +169,12 @@ for (const [suffix, kind] of [
   ['-horizontal-bar', 'barChart'],
   ['-line', 'lineChart'],
   ['-area', 'areaChart'],
+  ['-stacked-column', 'barChart'],
+  ['-stacked-bar', 'barChart'],
+  ['-percent-stacked-column', 'barChart'],
+  ['-percent-stacked-bar', 'barChart'],
+  ['-3d-bar', 'bar3DChart'],
+  ['-area-3d', 'area3DChart'],
 ]) {
   test(`public HWP5 SDK adds and removes a series in a single ${suffix || 'column'} plot`, async () => {
     const source = new Uint8Array(

@@ -3,11 +3,22 @@ import test from 'node:test';
 import { createHwp5ChartSeriesStructureApi } from '../../js/hwp5-chart-series-structure.mjs';
 import { createHwp5ChartSeriesCommands } from '../../web/preview/hwp5-chart-series-command.mjs';
 import { createHwp5ChartSeriesStructureEditor } from '../../packages/core/src/commands/hwp5-chart-series-structure.ts';
-import { context, model } from '../hwpx/chart-family-model.mjs';
+import { camera, context, model } from '../hwpx/chart-family-model.mjs';
 import {
   checkedHwp5ChartSeriesChange,
   checkedHwp5ChartSeriesDiscovery,
 } from '../../js/hwp5-chart-series-wire.mjs';
+
+import {
+  HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE as stackedColumn,
+  HWP5_CHART_LITERAL_STACKED_BAR_PROFILE as stackedBar,
+  HWP5_CHART_LITERAL_PERCENT_STACKED_COLUMN_PROFILE as percentColumn,
+  HWP5_CHART_LITERAL_PERCENT_STACKED_BAR_PROFILE as percentBar,
+  HWP5_CHART_LITERAL_COLUMN_3D_PROFILE as column3d,
+  HWP5_CHART_LITERAL_BAR_3D_PROFILE as bar3d,
+  HWP5_CHART_LITERAL_LINE_3D_PROFILE as line3d,
+  HWP5_CHART_LITERAL_AREA_3D_PROFILE as area3d,
+} from '../../js/hwp5-chart-literal-profiles.mjs';
 
 const row = (seriesNode, index, canRemove) => ({
   seriesNode,
@@ -92,14 +103,27 @@ test('singleton categorical plots require exact supported profile and category f
   assert.throws(() => checkedHwp5ChartSeriesDiscovery(combo));
 });
 
-function setup(profile, kind) {
-  const data = model(kind);
-  data.plot_settings[0].direction =
-    kind === 'barChart' ? { node: 4, value: profile === horizontal ? 'bar' : 'col' } : null;
-  data.plot_settings[0].grouping = {
-    node: 5,
-    value: kind === 'barChart' ? 'clustered' : 'standard',
-  };
+function setup(
+  profile,
+  kind,
+  { direction = profile === horizontal ? 'bar' : 'col', grouping } = {},
+) {
+  const data = model(kind, [
+    [2, 3, 4],
+    [1, 2, 1],
+  ]);
+  const bar = kind === 'barChart' || kind === 'bar3DChart';
+  data.plot_settings[0].direction = bar ? { node: 4, value: direction } : null;
+  data.plot_settings[0].grouping = { node: 5, value: grouping ?? (bar ? 'clustered' : 'standard') };
+  if (['bar3DChart', 'line3DChart', 'area3DChart'].includes(kind)) {
+    camera(data);
+    data.view_3d.rotation_x.value = 15;
+    data.view_3d.rotation_y.value = 20;
+    data.plot_settings[0].spatial = {
+      gap_depth: { node: 6, value: 150 },
+      shape: bar ? { node: 7, value: 'box' } : null,
+    };
+  }
   const span = 192;
   const packet = {
     schemaVersion: 1,
@@ -269,4 +293,129 @@ test('Core compares the singleton offer with the current literal-capture profile
     editor.discover({ ...owned, profile: column }),
     /InvalidHwp5ChartSeriesReply/,
   );
+});
+
+const extraProfiles = [
+  [stackedColumn, 'barChart', { direction: 'col', grouping: 'stacked' }],
+  [stackedBar, 'barChart', { direction: 'bar', grouping: 'stacked' }],
+  [percentColumn, 'barChart', { direction: 'col', grouping: 'percentStacked' }],
+  [percentBar, 'barChart', { direction: 'bar', grouping: 'percentStacked' }],
+  [column3d, 'bar3DChart', { direction: 'col' }],
+  [bar3d, 'bar3DChart', { direction: 'bar' }],
+  [line3d, 'line3DChart', {}],
+  [area3d, 'area3DChart', {}],
+];
+for (const [profile, kind, appearance] of extraProfiles) {
+  test(`extended series offer ${profile} accepts authored preview and sends exact hash`, async () => {
+    for (const change of [
+      { kind: 'append', name: '추가', values: ['1', '2', '3'] },
+      { kind: 'remove', seriesNode: 3, index: 0, order: 0 },
+    ]) {
+      const f = setup(profile, kind, appearance);
+      assert.equal(
+        (
+          await f.worker.apply({
+            kind: 'hwp5-chart-series-apply',
+            key: f.capture.key,
+            change,
+          })
+        ).application,
+        'applied',
+      );
+      assert.equal(f.canvases(), 1);
+      assert.deepEqual(f.calls[1], [
+        'commit',
+        {
+          schemaVersion: 1,
+          leaseKey: '8',
+          change,
+          candidateXmlSha256: Array(32).fill(7),
+        },
+      ]);
+    }
+  });
+}
+
+test('extended series refuses profile, grouping, direction, depth and camera substitutions', async () => {
+  for (const [profile, kind, appearance, mutate] of [
+    [
+      stackedColumn,
+      'barChart',
+      { grouping: 'stacked' },
+      (packet) => {
+        packet.data.plot_settings[0].grouping.value = 'percentStacked';
+      },
+    ],
+    [
+      percentBar,
+      'barChart',
+      { direction: 'bar', grouping: 'percentStacked' },
+      (packet) => {
+        packet.data.plot_settings[0].direction.value = 'col';
+      },
+    ],
+    [
+      bar3d,
+      'bar3DChart',
+      { direction: 'bar' },
+      (packet) => {
+        packet.profile = column3d;
+      },
+    ],
+    [
+      column3d,
+      'bar3DChart',
+      {},
+      (packet) => {
+        packet.data.plot_settings[0].spatial.gap_depth.value = 149;
+      },
+    ],
+    [
+      line3d,
+      'line3DChart',
+      {},
+      (packet) => {
+        packet.data.view_3d.rotation_x.value = 14;
+      },
+    ],
+    [
+      area3d,
+      'area3DChart',
+      {},
+      (packet) => {
+        packet.data.view_3d.right_angle_axes.value = false;
+      },
+    ],
+  ]) {
+    const f = setup(profile, kind, appearance);
+    mutate(f.packet);
+    await assert.rejects(
+      f.worker.apply({
+        kind: 'hwp5-chart-series-apply',
+        key: f.capture.key,
+        change: { kind: 'remove', seriesNode: 3, index: 0, order: 0 },
+      }),
+      /InvalidChartCreatePreview|UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(f.canvases(), 0);
+    assert.deepEqual(
+      f.calls.map(([kind]) => kind),
+      ['preview', 'release'],
+    );
+  }
+});
+
+test('extended discovery keeps exact 3D kind, valid category floors and combo unchanged', () => {
+  assert.deepEqual(
+    checkedHwp5ChartSeriesDiscovery(singleton(bar3d, 'bar3DChart', ['A'])),
+    singleton(bar3d, 'bar3DChart', ['A']),
+  );
+  for (const source of [
+    singleton(line3d, 'line3DChart', ['A']),
+    singleton(area3d, 'area3DChart', ['A']),
+    singleton(column3d, 'barChart'),
+    singleton(area3d, 'area3dChart'),
+  ])
+    assert.throws(() => checkedHwp5ChartSeriesDiscovery(source), /InvalidHwp5ChartSeriesWire/);
+  assert.deepEqual(checkedHwp5ChartSeriesDiscovery(discovery()), discovery());
 });

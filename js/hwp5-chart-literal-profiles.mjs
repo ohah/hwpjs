@@ -18,14 +18,17 @@ export const HWP5_CHART_LITERAL_STOCK_HLC_PROFILE = 'spec24_stock_hlc_literals_v
 export const HWP5_CHART_LITERAL_STOCK_OHLC_PROFILE = 'spec24_stock_ohlc_literals_v1';
 
 export function hwp5ChartSeriesSingletonKind(profile) {
+  if (hwp5ChartLiteralStackedBarProfile(profile)) return 'barChart';
   switch (profile) {
     case HWP5_CHART_LITERAL_BAR_PROFILE:
     case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
-      return 'barChart';
     case HWP5_CHART_LITERAL_LINE_PROFILE:
-      return 'lineChart';
     case HWP5_CHART_LITERAL_AREA_PROFILE:
-      return 'areaChart';
+    case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
+    case HWP5_CHART_LITERAL_BAR_3D_PROFILE:
+    case HWP5_CHART_LITERAL_LINE_3D_PROFILE:
+    case HWP5_CHART_LITERAL_AREA_3D_PROFILE:
+      return hwp5ChartLiteralKind(profile);
     default:
       return null;
   }

@@ -62,7 +62,8 @@ export function checkedHwp5ChartSeriesDiscovery(input) {
       (combination
         ? kind !== (position === 0 ? 'barChart' : 'lineChart')
         : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) ||
-      ownedCategories.length < (combination || kind !== 'barChart' ? 2 : 1) ||
+      ownedCategories.length <
+        (combination || (kind !== 'barChart' && kind !== 'bar3DChart') ? 2 : 1) ||
       typeof canAdd !== 'boolean'
     )
       fail();

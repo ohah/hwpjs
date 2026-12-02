@@ -140,13 +140,19 @@ fn retainedDigest(session: *Session, ordinal: u16) ![32]u8 {
     return digest;
 }
 
-test "H5 single series structure public column, bar, line and area preserve registered history" {
+test "H5 single series structure public 2D and 3D charts preserve registered history" {
     const root = "apps/docs/docs/public/editor/fixtures/";
     for ([_]struct { name: []const u8, kind: []const u8, count: usize }{
         .{ .name = "hwp5-chart-create.hwp", .kind = "barChart", .count = 1 },
         .{ .name = "hwp5-chart-create-horizontal-bar.hwp", .kind = "barChart", .count = 1 },
         .{ .name = "hwp5-chart-create-line.hwp", .kind = "lineChart", .count = 1 },
         .{ .name = "hwp5-chart-create-area.hwp", .kind = "areaChart", .count = 2 },
+        .{ .name = "hwp5-chart-create-stacked-column.hwp", .kind = "barChart", .count = 2 },
+        .{ .name = "hwp5-chart-create-stacked-bar.hwp", .kind = "barChart", .count = 2 },
+        .{ .name = "hwp5-chart-create-percent-stacked-column.hwp", .kind = "barChart", .count = 2 },
+        .{ .name = "hwp5-chart-create-percent-stacked-bar.hwp", .kind = "barChart", .count = 2 },
+        .{ .name = "hwp5-chart-create-3d-bar.hwp", .kind = "bar3DChart", .count = 1 },
+        .{ .name = "hwp5-chart-create-area-3d.hwp", .kind = "area3DChart", .count = 1 },
     }) |fixture| {
         const path = try std.mem.concat(a, u8, &.{ root, fixture.name });
         defer a.free(path);
@@ -167,6 +173,7 @@ test "H5 single series structure public column, bar, line and area preserve regi
         try std.testing.expectEqual(@as(usize, 3), inventory.categories.len);
         const plot = inventory.plots[0];
         try std.testing.expectEqualStrings(fixture.kind, @tagName(plot.kind));
+        try std.testing.expectEqual(initial.context.patch.profile, inventory.single_profile.?);
         try std.testing.expectEqual(fixture.count, plot.series.len);
         try std.testing.expect(plot.canAdd);
         try std.testing.expectEqual(fixture.count > 1, plot.series[0].canRemove);
@@ -226,6 +233,113 @@ test "H5 single series structure public column, bar, line and area preserve regi
             const bytes = try saved(session);
             defer a.free(bytes);
             try std.testing.expectEqualSlices(u8, expected, bytes);
+        }
+    }
+}
+
+const create_profile = @import("hwp5/chart/create_profile.zig");
+const chart_data = @import("hwpx/chart_create_data.zig");
+
+fn ownFixture(profile: create_profile.Profile, data: chart_data.Data, title: ?[]const u8) ![]u8 {
+    const input = try @import("new_document/hwp5.zig").create(a);
+    defer a.free(input);
+    const session = try Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try History.create(a, session, .{});
+    defer history.deinit();
+    const text = try session.copyCurrentParagraphTextUtf16(a, 0, try session.currentSourceParagraphReference(0, 0));
+    defer a.free(text);
+    const xml = try create_profile.createWithTitle(a, data, profile, title);
+    defer a.free(xml);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(xml, &digest, .{});
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = (try session.paragraph(0, 0)).source_node.? }, .unit = 16 } },
+        .expected_text_utf16le = text,
+        .box = .{ .width = 12000, .height = 12000 },
+        .data = data,
+        .rendered = .{ .source_xml_sha256 = digest, .pixel_width = 64, .pixel_height = 64, .bytes = @embedFile("hwp5/chart/test_fixtures/create-own-lines-64.png") },
+        .profile = profile,
+        .title = title,
+    } }}));
+    return saved(session);
+}
+
+test "H5 single series structure synthesized 3D column and line preserve title and depth axis" {
+    const title = "  깊이 😀 <&>  ";
+    const data: chart_data.Data = .{
+        .categories = &.{ "A", "B" },
+        .series = &.{.{ .name = "Front", .values = &.{ "5", "-2" } }},
+    };
+    for ([_]struct { seed: create_profile.Profile, kind: []const u8 }{
+        .{ .seed = .spec24_registered_png_presentation_column_3d_v1, .kind = "bar3DChart" },
+        .{ .seed = .spec24_registered_png_presentation_line_3d_v1, .kind = "line3DChart" },
+    }) |variant| {
+        const raw = try ownFixture(variant.seed, data, title);
+        defer a.free(raw);
+        const session = try Session.open(a, raw);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        var initial = try lease(session);
+        defer initial.deinit(a);
+        const location = initial.target;
+        var inventory = try session.hwp5ChartSeriesStructureDiscover(a, location.section, location.owner.control_node);
+        defer inventory.deinit();
+        try std.testing.expectEqual(@as(usize, 1), inventory.plots.len);
+        try std.testing.expectEqualStrings(variant.kind, @tagName(inventory.plots[0].kind));
+        try std.testing.expectEqual(create_profile.chartProfile(variant.seed).?.kind, initial.context.patch.values.plots.plots[0].kind);
+        const binding = try session.hwp5ChartSeriesStructureCapture(a, location.section, location.owner.control_node, inventory.plots[0].plotNode);
+        const add = try request(session, &initial, binding, .{ .append = .{ .name = "Back", .values = &.{ "-3", "4" } } });
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = add }}));
+        var current = try lease(session);
+        defer current.deinit(a);
+        try std.testing.expectEqual(@as(usize, 3), current.context.patch.values.axes.items.len);
+        try std.testing.expectEqualStrings(title, (try @import("hwp5/chart/literal_edit_xml.zig").authoredTitle(&current.context.patch.values)).?);
+        var rows = try structure.inventory(a, &current.context.patch);
+        defer rows.deinit();
+        const fresh = try session.hwp5ChartSeriesStructureCapture(a, location.section, location.owner.control_node, rows.plots[0].plotNode);
+        const remove = try request(session, &current, fresh, removal(rows.plots[0].series[1]));
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = remove }}));
+        var final = try lease(session);
+        defer final.deinit(a);
+        try std.testing.expectEqualStrings(initial.context.patch.xml, final.context.patch.xml);
+    }
+}
+
+test "H5 single series structure rejects signed stack overflow while percent preserves finite tokens" {
+    for ([_]struct { seed: create_profile.Profile, percent: bool }{
+        .{ .seed = .spec24_registered_png_presentation_stacked_column_v1, .percent = false },
+        .{ .seed = .spec24_registered_png_presentation_stacked_bar_v1, .percent = false },
+        .{ .seed = .spec24_registered_png_presentation_percent_stacked_column_v1, .percent = true },
+        .{ .seed = .spec24_registered_png_presentation_percent_stacked_bar_v1, .percent = true },
+    }) |variant| {
+        const data: chart_data.Data = .{ .categories = &.{ "Positive", "Negative" }, .series = &.{.{ .name = "First", .values = &.{ "1e308", "-1e308" } }} };
+        const raw = try ownFixture(variant.seed, data, null);
+        defer a.free(raw);
+        const session = try Session.open(a, raw);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        var initial = try lease(session);
+        defer initial.deinit(a);
+        const target = initial.target;
+        const binding = try session.hwp5ChartSeriesStructureCapture(a, target.section, target.owner.control_node, initial.context.patch.values.plots.plots[0].node);
+        const change: structure.Change = .{ .append = .{ .name = "Second", .values = &.{ "1e308", "-1e308" } } };
+        if (variant.percent) {
+            const add = try request(session, &initial, binding, change);
+            try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = add }}));
+            var later = try lease(session);
+            defer later.deinit(a);
+            try std.testing.expectEqualDeep(change.append.values, later.context.patch.data.data.series[1].values);
+        } else {
+            try std.testing.expectError(error.ChartStackOverflow, session.hwp5ChartSeriesStructurePreview(a, binding, change, 8192));
+            const after = try saved(session);
+            defer a.free(after);
+            try std.testing.expectEqualSlices(u8, raw, after);
         }
     }
 }

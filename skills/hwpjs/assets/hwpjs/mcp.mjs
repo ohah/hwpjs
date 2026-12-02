@@ -28186,11 +28186,16 @@ var init_created_table_default_insets = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-literal-profiles.mjs
 function hwp5ChartSeriesSingletonKind(profile) {
+	if (hwp5ChartLiteralStackedBarProfile(profile)) return "barChart";
 	switch (profile) {
 		case HWP5_CHART_LITERAL_BAR_PROFILE:
-		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE: return "barChart";
-		case HWP5_CHART_LITERAL_LINE_PROFILE: return "lineChart";
-		case HWP5_CHART_LITERAL_AREA_PROFILE: return "areaChart";
+		case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
+		case HWP5_CHART_LITERAL_LINE_PROFILE:
+		case HWP5_CHART_LITERAL_AREA_PROFILE:
+		case HWP5_CHART_LITERAL_COLUMN_3D_PROFILE:
+		case HWP5_CHART_LITERAL_BAR_3D_PROFILE:
+		case HWP5_CHART_LITERAL_LINE_3D_PROFILE:
+		case HWP5_CHART_LITERAL_AREA_3D_PROFILE: return hwp5ChartLiteralKind(profile);
 		default: return null;
 	}
 }
@@ -28665,7 +28670,7 @@ function checkedHwp5ChartSeriesDiscovery(input) {
 			...combination ? [] : ["profile"]
 		]);
 		uint$67(plotNode);
-		if (nodes.has(plotNode) || (combination ? kind !== (position === 0 ? "barChart" : "lineChart") : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) || ownedCategories.length < (combination || kind !== "barChart" ? 2 : 1) || typeof canAdd !== "boolean") fail$7();
+		if (nodes.has(plotNode) || (combination ? kind !== (position === 0 ? "barChart" : "lineChart") : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) || ownedCategories.length < (combination || kind !== "barChart" && kind !== "bar3DChart" ? 2 : 1) || typeof canAdd !== "boolean") fail$7();
 		nodes.add(plotNode);
 		const rows = list$2(series, 64, (row) => {
 			const { seriesNode, index, order, name, canRemove } = ownObjectGeometryRecord(row, [
@@ -34089,8 +34094,13 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	} else if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) fail$5("UnsupportedChartCreatePreviewKind");
 	if (scope === "hwp5-chart-series-structure-preview" && expectedKind !== "comboChart") {
 		const settings = data.plot_settings[0];
-		const bar = expectedKind === "barChart";
-		if (Object.hasOwn(data, "combo_between_category_axes") || Object.hasOwn(data, "combo_distinct_value_axes") || settings.grouping?.value !== (bar ? "clustered" : "standard") || (bar ? settings.direction?.value !== (horizontalBar ? "bar" : "col") : settings.direction !== null) || settings.spatial !== null || data.view_3d !== null) fail$5("UnsupportedChartCreatePreviewKind");
+		const bar = expectedKind === "barChart" || expectedKind === "bar3DChart";
+		const spatial = [
+			"bar3DChart",
+			"line3DChart",
+			"area3DChart"
+		].includes(expectedKind);
+		if (Object.hasOwn(data, "combo_between_category_axes") || Object.hasOwn(data, "combo_distinct_value_axes") || settings.grouping?.value !== (stackedBarProfile?.grouping ?? (bar ? "clustered" : "standard")) || (bar ? settings.direction?.value !== (stackedBarProfile?.bar_direction ?? (horizontalBar ? "bar" : "col")) : settings.direction !== null) || !spatial && (settings.spatial !== null || data.view_3d !== null)) fail$5("UnsupportedChartCreatePreviewKind");
 	}
 	if (expectedKind === "scatterChart" && data.plot_settings[0].scatter_style?.value !== scatterStyle) fail$5("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "radarChart" && data.plot_settings[0].radar_style?.value !== radarStyle) fail$5("UnsupportedChartCreatePreviewKind");
@@ -34204,7 +34214,10 @@ function renderHwp5ChartLiteralEditPreview(wire, host, profile = HWP5_CHART_LITE
 function renderHwp5ChartSeriesStructurePreview(wire, size, host, expectedSeriesProfile = HWP5_CHART_LITERAL_COMBO_PROFILE) {
 	const expectedKind = expectedSeriesProfile === "spec24_column_line_combo_literals_v1" ? "comboChart" : hwp5ChartSeriesSingletonKind(expectedSeriesProfile);
 	if (!expectedKind) fail$5("UnsupportedChartCreatePreviewKind");
-	return renderPreview(wire, size, host, "hwp5-chart-series-structure-preview", "hwp5-chart-series-structure-preview-payload", expectedKind, expectedSeriesProfile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE, { expectedSeriesProfile });
+	return renderPreview(wire, size, host, "hwp5-chart-series-structure-preview", "hwp5-chart-series-structure-preview-payload", expectedKind, expectedSeriesProfile === "spec24_clustered_horizontal_bar_literals_v1" || expectedSeriesProfile === "spec24_clustered_bar_3d_literals_v1", {
+		expectedSeriesProfile,
+		stackedBarProfile: hwp5ChartLiteralStackedBarProfile(expectedSeriesProfile)
+	});
 }
 var fail$5, live, validSize, signature;
 var init_hwp5_chart_create_preview = __esmMin((() => {

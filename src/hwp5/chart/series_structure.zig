@@ -7,7 +7,7 @@ const Tree = @import("../../hwpx/xml_part_tree.zig").Tree;
 
 pub const PhysicalSeries = struct { seriesNode: usize, index: usize, order: usize };
 pub const Offer = struct { seriesNode: usize, index: usize, order: usize, canRemove: bool, name: []const u8 };
-pub const PlotOffer = struct { plotNode: usize, kind: enum { barChart, lineChart, areaChart }, canAdd: bool, series: []const Offer };
+pub const PlotOffer = struct { plotNode: usize, kind: enum { barChart, lineChart, areaChart, bar3DChart, line3DChart, area3DChart }, canAdd: bool, series: []const Offer };
 pub const Change = union(enum) {
     append: struct { name: []const u8, values: []const []const u8 },
     remove: PhysicalSeries,
@@ -45,6 +45,14 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
         .spec24_clustered_horizontal_bar_literals_v1,
         .spec24_standard_line_literals_v1,
         .spec24_standard_area_literals_v1,
+        .spec24_stacked_column_literals_v1,
+        .spec24_stacked_bar_literals_v1,
+        .spec24_percent_stacked_column_literals_v1,
+        .spec24_percent_stacked_bar_literals_v1,
+        .spec24_clustered_column_3d_literals_v1,
+        .spec24_clustered_bar_3d_literals_v1,
+        .spec24_standard_line_3d_literals_v1,
+        .spec24_standard_area_3d_literals_v1,
         => 1,
         else => return error.UnsupportedChartSeriesStructure,
     };
@@ -80,6 +88,9 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
                 .barChart => .barChart,
                 .lineChart => .lineChart,
                 .areaChart => .areaChart,
+                .bar3DChart => .bar3DChart,
+                .line3DChart => .line3DChart,
+                .area3DChart => .area3DChart,
                 else => return error.UnsupportedChartSeriesStructure,
             },
             .canAdd = can_add,
