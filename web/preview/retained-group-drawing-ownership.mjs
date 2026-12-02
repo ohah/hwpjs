@@ -1,4 +1,5 @@
-// Only explicitly selected native inline groups may keep their text in body flow.
+import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
+// The inner group compositor keeps the owned paragraphs of explicitly selected roots.
 export function retainedGroupDrawingOwnership(content, drawings, containers) {
   const fail = () => ({ state: 'unavailable', error: 'InvalidRetainedDrawingOwnership' });
   if (!Array.isArray(drawings) || !Array.isArray(containers)) return fail();
@@ -10,7 +11,7 @@ export function retainedGroupDrawingOwnership(content, drawings, containers) {
       !c ||
       !(content.containers ?? []).includes(c) ||
       c.source?.group_context !== null ||
-      c.source.geometry?.treat_as_character !== true ||
+      (c.source.geometry?.treat_as_character !== true && !isHwp5FloatingGroupCaption(content, c)) ||
       ![c.section, c.containerNode].every((n) => Number.isSafeInteger(n) && n >= 0) ||
       anchors.has(`${c.section}:${c.containerNode}`)
     )

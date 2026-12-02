@@ -1,1 +1,1 @@
-export * from '../../assets/core-eCAiEDv3.js';
+export * from '../../assets/core-BALFR1PQ.js';

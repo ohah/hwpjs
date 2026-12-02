@@ -27,7 +27,7 @@ export function groupShapeChildren(source, { allowCaptions = false } = {}) {
   if (native === xml) throw new Error('AmbiguousGroupChildrenSource');
   const rows = native ? source.shape_children : source.children;
   if (!Array.isArray(rows)) throw new Error('InvalidGroupChildrenSource');
-  return Array.from(rows, (row) => {
+  const children = Array.from(rows, (row) => {
     if (!row || !Number.isInteger(row.node) || row.node < 0 || row.node > 0xffffffff)
       throw new Error('InvalidGroupChildrenSource');
     if (native) {
@@ -60,4 +60,18 @@ export function groupShapeChildren(source, { allowCaptions = false } = {}) {
         : 'unsupported';
     return { node: row.node, kind };
   });
+  if (native && allowCaptions && source.has_caption === true) {
+    // HWP5 captions are a typed LIST under the control, outside the component inventory.
+    const node = source.caption?.caption_node;
+    if (
+      !Number.isInteger(node) ||
+      node < 0 ||
+      node > 0xffffffff ||
+      node !== source.caption.list_node ||
+      children.some((child) => child.node === node)
+    )
+      throw new Error('InvalidGroupChildrenSource');
+    children.push({ node, kind: 'caption' });
+  }
+  return children;
 }

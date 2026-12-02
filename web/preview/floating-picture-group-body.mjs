@@ -1,3 +1,4 @@
+import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { lineCollisionFootprint } from './line-collision-footprint.mjs';
 import { previewLineLayers } from './line-layers.mjs';
@@ -61,7 +62,8 @@ export function layoutFloatingPictureGroupBody(
       (root) =>
         root.source?.group_context !== null ||
         root.source.geometry?.treat_as_character !== false ||
-        ![0, 1].includes(root.source.flow?.text_wrap),
+        (![0, 1].includes(root.source.flow?.text_wrap) &&
+          !isHwp5FloatingGroupCaption(content, root)),
     )
   )
     return fail('UnsupportedFloatingPictureGroups');
@@ -328,6 +330,7 @@ export function layoutFloatingPictureGroupBody(
     rows.map((row) => {
       const owners = roots.filter(
         (root) =>
+          [0, 1].includes(root.source.flow.text_wrap) &&
           root.section === row.section &&
           root.hostParagraph === row.paragraph &&
           row.startUnit <= root.anchorUnit &&
@@ -579,18 +582,19 @@ export function layoutFloatingPictureGroupBody(
         pictureFramePaperFit(footprint.footprint.rectangle, pages[0].paper).state !== 'fits'
       )
         return fail('FloatingGroupPageOverflow');
-      reservations.push({
-        section: root.section,
-        drawingNode: root.containerNode,
-        pageOrdinal: placement.pageOrdinal,
-        rectangle: footprint.footprint.rectangle,
-        flow: {
-          textWrap: root.source.flow.text_wrap,
-          textFlow: root.source.flow.text_flow,
-          outsideMargins: [0, 0, 0, 0],
-        },
-      });
-      footprints.push(footprint.footprint);
+      if ([0, 1].includes(root.source.flow.text_wrap))
+        reservations.push({
+          section: root.section,
+          drawingNode: root.containerNode,
+          pageOrdinal: placement.pageOrdinal,
+          rectangle: footprint.footprint.rectangle,
+          flow: {
+            textWrap: root.source.flow.text_wrap,
+            textFlow: root.source.flow.text_flow,
+            outsideMargins: [0, 0, 0, 0],
+          },
+        });
+      if ([0, 1].includes(root.source.flow.text_wrap)) footprints.push(footprint.footprint);
       placedContainers.push({ ...placement, outerRectangle: footprint.footprint.rectangle });
       captionRows.push(...caption.rows, ...nested.rows);
     }

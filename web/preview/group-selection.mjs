@@ -1,3 +1,4 @@
+import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { paintedEllipseHitGeometry, paintedLineHitGeometry } from './drawing-stroke-selection.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
@@ -20,7 +21,7 @@ export function directGroupOwner(content, section, node) {
     row.error ||
     row.sourceError ||
     row.error_name ||
-    groupedPaintLayer(row.source, !h5) !== 'front' ||
+    groupedPaintLayer(row.source, !h5 || isHwp5FloatingGroupCaption(content, row)) !== 'front' ||
     !uint(row.hostParagraph) ||
     !uint(row.anchorUnit)
   )

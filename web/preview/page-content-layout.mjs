@@ -1,3 +1,4 @@
+import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { paragraphKeepRows } from './paragraph-keep-rows.mjs';
 import { paragraphStylePageBreaks } from './paragraph-style-page-break.mjs';
 import { layoutContent } from './layout.mjs';
@@ -355,14 +356,23 @@ export function layoutPageContent(
           : layoutInlineGroupTableCells(content, measure, maxRows)
         : layoutInlineGroupBody(content, measure, maxRows, { rowY, minimumRowPage, paginateRows });
   }
+  const captionedHwp5Groups = content.containers?.some((row) =>
+    isHwp5FloatingGroupCaption(content, row),
+  );
+  const standaloneDrawings = content.drawings?.some((row) => row.source?.group_context === null);
+  if (captionedHwp5Groups && standaloneDrawings)
+    return [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
+      ? unavailable('UnsupportedNestedGroupDrawingReservations')
+      : layoutGroupDrawingBody(content, measure, maxRows, layoutBody);
   if (
-    !content.drawings?.some((drawing) => drawing.source?.group_context === null) &&
-    content.containers?.some(
-      (root) =>
-        root.source?.group_context === null &&
-        root.source.geometry?.treat_as_character === false &&
-        [0, 1].includes(root.source.flow?.text_wrap),
-    ) &&
+    !standaloneDrawings &&
+    (captionedHwp5Groups ||
+      content.containers?.some(
+        (root) =>
+          root.source?.group_context === null &&
+          root.source.geometry?.treat_as_character === false &&
+          [0, 1].includes(root.source.flow?.text_wrap),
+      )) &&
     !floatingTableOwnsPictureGroups(content)
   )
     return [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
