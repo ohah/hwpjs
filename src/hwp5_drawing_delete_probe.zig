@@ -374,7 +374,7 @@ test "H5 drawing deletion accepts proved polygon, line, ellipse and curve childr
     }
 }
 
-test "H5 drawing deletion includes a plain root caption and preserves nested body mapping" {
+test "H5 drawing deletion includes a plain or numbered root caption and preserves nested body mapping" {
     const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(8 * 1024 * 1024));
     defer a.free(input);
     var source = try @import("hwp5/text_source.zig").Source.open(a, input);
@@ -392,33 +392,49 @@ test "H5 drawing deletion includes a plain root caption and preserves nested bod
     const flags = std.mem.readInt(u32, payload[4..8], .little);
     std.mem.writeInt(u32, payload[4..8], flags | (1 << 29), .little);
     const list = [_]u8{ 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0x38, 0x21, 0, 0, 0x52, 3, 0x74, 0x4f, 0, 0 };
-    var section: std.ArrayList(u8) = .empty;
-    defer section.deinit(a);
-    try section.appendSlice(a, raw[0..root.offset]);
-    const append = @import("hwp5/record_writer.zig").append;
-    try append(a, &section, root.tag, root.level, payload, 1048576);
-    try append(a, &section, 72, root.level + 1, &list, 1048576);
-    for (tree.nodes[21..25]) |node| {
-        const record = node.record.framing;
-        try append(a, &section, record.tag, record.level - 3, record.payload, 1048576);
+    const number_token = [_]u8{ 18, 0, 'o', 'n', 't', 'a', 0, 0, 0, 0, 0, 0, 0, 0, 18, 0 };
+    const number_record = [_]u8{ 'o', 'n', 't', 'a', 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 };
+    for ([_]bool{ false, true }) |numbered| {
+        var section: std.ArrayList(u8) = .empty;
+        defer section.deinit(a);
+        try section.appendSlice(a, raw[0..root.offset]);
+        const append = @import("hwp5/record_writer.zig").append;
+        try append(a, &section, root.tag, root.level, payload, 1048576);
+        try append(a, &section, 72, root.level + 1, &list, 1048576);
+        for (tree.nodes[21..25]) |node| {
+            const record = node.record.framing;
+            if (numbered and record.tag == 66) {
+                const paragraph = try a.dupe(u8, record.payload);
+                defer a.free(paragraph);
+                std.mem.writeInt(u32, paragraph[0..4], std.mem.readInt(u32, paragraph[0..4], .little) + 8, .little);
+                std.mem.writeInt(u32, paragraph[4..8], 1 << 18, .little);
+                try append(a, &section, 66, 2, paragraph, 1048576);
+            } else if (numbered and record.tag == 67) {
+                const text = try std.mem.concat(a, u8, &.{ &number_token, record.payload });
+                defer a.free(text);
+                try append(a, &section, 67, 3, text, 1048576);
+            } else try append(a, &section, record.tag, record.level - 3, record.payload, 1048576);
+        }
+        if (numbered) try append(a, &section, 71, 3, &number_record, 1048576);
+        try section.appendSlice(a, raw[component.offset..]);
+        const encoded = try @import("compression/raw_deflate.zig").encodeStored(a, section.items, 1048576);
+        defer a.free(encoded);
+        const authored = try @import("cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", encoded, .{});
+        defer a.free(authored);
+        const session = try edit.Session.open(a, authored);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        const count = try session.paragraphCount(0);
+        const target = try session.hwp5DrawingDeletionTarget(a, 0, if (numbered) 19 else 18);
+        try std.testing.expectEqual(if (numbered) @as(?usize, 18) else null, target.owner.caption_number);
+        try std.testing.expectEqual(@as(?usize, 13), target.owner.caption_list);
+        try std.testing.expectEqual(@as(usize, 1), target.owner.caption_body_count);
+        try std.testing.expectEqual(@as(usize, 2), target.owner.group_body_count);
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .delete_drawing = target }}));
+        try std.testing.expectEqual(count - 3, try session.paragraphCount(0));
+        try std.testing.expect(try history.undo(session));
+        try std.testing.expectEqual(count, try session.paragraphCount(0));
     }
-    try section.appendSlice(a, raw[component.offset..]);
-    const encoded = try @import("compression/raw_deflate.zig").encodeStored(a, section.items, 1048576);
-    defer a.free(encoded);
-    const authored = try @import("cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", encoded, .{});
-    defer a.free(authored);
-    const session = try edit.Session.open(a, authored);
-    defer session.close();
-    session.enableHistoryDelta();
-    const history = try History.create(a, session, .{});
-    defer history.deinit();
-    const count = try session.paragraphCount(0);
-    const target = try session.hwp5DrawingDeletionTarget(a, 0, 18);
-    try std.testing.expectEqual(@as(?usize, 13), target.owner.caption_list);
-    try std.testing.expectEqual(@as(usize, 1), target.owner.caption_body_count);
-    try std.testing.expectEqual(@as(usize, 2), target.owner.group_body_count);
-    try std.testing.expect(try history.applyBatch(session, &.{.{ .delete_drawing = target }}));
-    try std.testing.expectEqual(count - 3, try session.paragraphCount(0));
-    try std.testing.expect(try history.undo(session));
-    try std.testing.expectEqual(count, try session.paragraphCount(0));
 }

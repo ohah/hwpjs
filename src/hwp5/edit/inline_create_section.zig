@@ -80,11 +80,13 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     var code: u16 = 0;
     const remove_begin: usize = if (edit != .insert) (removed orelse return if (edit == .remove_note) error.MissingNoteAnchor else error.SourceBindingMismatch).control_node else tree.nodes.len;
     const remove_end = if (edit != .insert) tree.nodes[remove_begin].subtree_end else remove_begin;
+    var caption_number: ?usize = null;
     if (edit == .remove_drawing) {
         const kind = edit.remove_drawing.kind;
         switch (kind) {
             .shape, .textbox, .group => {
                 const shape = try @import("drawing_delete_session.zig").shape(tree, remove_begin);
+                caption_number = shape.caption_number;
                 if ((shape.body != null) != (kind == .textbox) or (shape.kind == .group) != (kind == .group))
                     return error.SourceBindingMismatch;
             },
@@ -184,13 +186,22 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     var actual_links = try @import("../body/control_links.zig").Links.build(a, checked);
     defer actual_links.deinit(a);
     if (edit == .remove_drawing) {
-        if (actual_links.items.len + 1 != links.items.len) return error.SourceBindingMismatch;
+        if (actual_links.items.len + 1 + @as(usize, @intFromBool(caption_number != null)) != links.items.len) return error.SourceBindingMismatch;
         var next_index: usize = 0;
+        var number_removed = false;
         for (links.items) |link| {
             if (link.control_node == remove_begin) continue;
+            if (caption_number) |number| {
+                if (@import("drawing_delete_session.zig").ownsCaptionNumberLink(tree, remove_begin, number, link)) {
+                    if (number_removed) return error.SourceBindingMismatch;
+                    number_removed = true;
+                    continue;
+                }
+            }
             const next_control = map[link.control_node] orelse return error.SourceBindingMismatch;
             const next_host = map[link.paragraph_node] orelse return error.SourceBindingMismatch;
             const shift: usize = if (link.paragraph_node == owner and link.start_unit > unit) 8 else 0;
+            if (next_index >= actual_links.items.len) return error.SourceBindingMismatch;
             const next = actual_links.items[next_index];
             next_index += 1;
             if (next.control_node != next_control or next.paragraph_node != next_host or
@@ -198,6 +209,8 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
                 next.id != link.id or next.header_id != link.header_id or next.identity != link.identity)
                 return error.SourceBindingMismatch;
         }
+        if (next_index != actual_links.items.len or number_removed != (caption_number != null))
+            return error.SourceBindingMismatch;
     }
     if (edit != .insert) {
         return .{ .raw = try out.toOwnedSlice(a), .map = .{ .nodes = map }, .control_node = @intCast(remove_begin) };
