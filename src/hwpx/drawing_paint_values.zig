@@ -30,6 +30,11 @@ pub fn readCurve(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     return readComponent(a, tree, node);
 }
 
+pub fn readPolygon(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
+    if (node >= tree.elements.len or !fields.childIs(tree, node, "polygon")) return error.InvalidPolygonGeometryNode;
+    return readComponent(a, tree, node);
+}
+
 pub fn readEllipse(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     if (node >= tree.elements.len or !fields.childIs(tree, node, "ellipse")) return error.InvalidEllipseGeometryNode;
     return readComponent(a, tree, node);

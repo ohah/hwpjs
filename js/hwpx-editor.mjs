@@ -135,6 +135,7 @@ import { decodeContainerSource } from './hwpx-container-source.mjs';
 import { decodeRectangleRenderingSource } from './hwpx-rectangle-rendering-source.mjs';
 import { decodeRectangleRenderingSources } from './hwpx-rectangle-rendering-sources.mjs';
 import { decodeEllipseSources } from './hwpx-ellipse-sources.mjs';
+import { decodePolygonSources } from './hwpx-polygon-sources.mjs';
 import { decodeFillBrushes } from './hwpx-fill-brushes.mjs';
 import { decodePictureSites } from './hwpx-picture-sites-wire.mjs';
 import { decodeOleSites, decodeOleSource, decodeOleBytes } from './hwpx-ole-source.mjs';
@@ -1507,6 +1508,20 @@ export async function createHwpxEditor(source) {
       try {
         if (!wasm.hwpx_edit_ellipse_sources(section)) throw memory.error();
         return decodeEllipseSources(
+          memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+        );
+      } finally {
+        wasm.hwpx_edit_output_free();
+      }
+    },
+    polygonSources(section) {
+      ready();
+      uint(section);
+      if (typeof wasm.hwpx_edit_polygon_sources !== 'function')
+        throw new Error('HwpxPolygonSourcesAbiUnavailable');
+      try {
+        if (!wasm.hwpx_edit_polygon_sources(section)) throw memory.error();
+        return decodePolygonSources(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
         );
       } finally {

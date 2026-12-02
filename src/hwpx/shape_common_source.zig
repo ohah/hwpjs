@@ -1,7 +1,7 @@
 //! Shared placement, transforms and paint for source-only curved shapes.
 const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
-pub const Kind = enum { ellipse, curve };
+pub const Kind = enum { ellipse, curve, polygon };
 pub const Source = struct {
     component_sizes: @import("shape_component_sizes.zig").Values,
     group_context: ?@import("grouped_shape_context.zig").Context,
@@ -15,7 +15,11 @@ pub const Source = struct {
     paint: @import("drawing_paint_values.zig").Values,
 };
 pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, comptime kind: Kind) !Source {
-    const method = if (kind == .ellipse) "readEllipse" else "readCurve";
+    const method = switch (kind) {
+        .ellipse => "readEllipse",
+        .curve => "readCurve",
+        .polygon => "readPolygon",
+    };
     var transform = try @field(@import("picture_transform_values.zig"), method)(a, tree, node, 1024);
     defer transform.deinit(a);
     var matrix_error: ?[]const u8 = null;

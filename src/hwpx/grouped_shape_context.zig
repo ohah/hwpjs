@@ -6,7 +6,7 @@ pub const Context = struct { parent_container: usize, root_anchor: usize, depth:
 pub fn read(tree: *const Tree, node: usize) !?Context {
     if (node >= tree.elements.len) return error.InvalidPartTree;
     const element = tree.elements[node];
-    if (!element.is(uri, "pic") and !element.is(uri, "rect") and !element.is(uri, "ellipse") and !element.is(uri, "curve") and !element.is(uri, "container")) return null;
+    if (!element.is(uri, "pic") and !element.is(uri, "rect") and !element.is(uri, "ellipse") and !element.is(uri, "polygon") and !element.is(uri, "curve") and !element.is(uri, "container")) return null;
     const parent = element.parent orelse return null;
     if (parent >= node) return error.InvalidPartTree;
     if (!tree.elements[parent].is(uri, "container")) return null;

@@ -130,6 +130,7 @@ import { attachHwpxTableBorders } from './hwpx-table-border-content.mjs';
 import { attachCreatedTables } from './created-table-content.mjs';
 import { attachDrawingTextBindings } from './drawing-text-content.mjs';
 import { attachEllipses } from './ellipse-content.mjs';
+import { attachHwpxPolygons } from './polygon-content.mjs';
 import {
   attachAutomaticNumbers,
   retainedAutomaticNumberPlainText,
@@ -1364,6 +1365,7 @@ export function createReaderRuntime({
     attachTabDefinitions(resources, sourced);
     attachSectionTabSources(editor, sourced);
     attachEllipses(editor, sourced, formulaExports.has('hwpx_edit_ellipse_sources'));
+    if (formulaExports.has('hwpx_edit_polygon_sources')) attachHwpxPolygons(editor, sourced);
     const displayed = attachHwpxPageSettings(editor, sourced);
     attachHwpxPictureCaptions(
       editor,

@@ -3,6 +3,7 @@ import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-pla
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
+import { drawingPathPoints } from './drawing-path-points.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
@@ -41,7 +42,7 @@ export function previewRectangleLayers(content, layout) {
           ? 'front'
           : null;
     if (
-      (!grouped && !drawingAxisGeometry(source)) ||
+      (!grouped && source.hwpxPolygon !== true && !drawingAxisGeometry(source)) ||
       !drawingHasNoShadow(source.paint) ||
       layer === null
     ) {
@@ -71,13 +72,30 @@ export function previewRectangleLayers(content, layout) {
       continue;
     }
     const origin = placement.origin ?? placement.rectangle;
+    let rectangle = placement.rectangle;
+    if (source.hwpxPolygon === true) {
+      const points = drawingPathPoints(source, origin);
+      if (!points) {
+        reject('InvalidPolygonPath');
+        continue;
+      }
+      const xs = points.map(([x]) => x),
+        ys = points.map(([, y]) => y);
+      const x = Math.min(...xs),
+        y = Math.min(...ys);
+      rectangle = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+      if (rectangle.width <= 0 || rectangle.height <= 0) {
+        reject('DegeneratePolygonBounds');
+        continue;
+      }
+    }
     if (source.stroke?.style !== 0 && !drawingOutlinePoints(source, origin)) {
       reject(source.stroke_error ?? 'UnsupportedRectangleOutline');
       continue;
     }
     result[layer].push({
       drawing,
-      rectangle: placement.rectangle,
+      rectangle,
       origin,
       fill,
       zOrder,

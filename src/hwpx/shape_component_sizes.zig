@@ -13,7 +13,7 @@ fn size(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) 
     return .{ .width = try fields.optionalUnsigned(a, tree, index, "width", 4096), .height = try fields.optionalUnsigned(a, tree, index, "height", 4096) };
 }
 pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
-    if (node >= tree.elements.len or (!fields.childIs(tree, node, "curve") and !fields.childIs(tree, node, "ellipse"))) return error.InvalidShapeComponentSizeNode;
+    if (node >= tree.elements.len or (!fields.childIs(tree, node, "curve") and !fields.childIs(tree, node, "ellipse") and !fields.childIs(tree, node, "polygon"))) return error.InvalidShapeComponentSizeNode;
     return .{ .original = try size(a, tree, node, "orgSz"), .current = try size(a, tree, node, "curSz") };
 }
 fn allocationCase(a: std.mem.Allocator) !void {

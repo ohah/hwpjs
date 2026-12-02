@@ -23,6 +23,11 @@ pub fn readCurve(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     return readComponent(a, tree, node, true);
 }
 
+pub fn readPolygon(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
+    if (node >= tree.elements.len or !fields.childIs(tree, node, "polygon")) return error.InvalidPolygonGeometryNode;
+    return readStyled(a, tree, node, true, true);
+}
+
 // Independent style intent survives an unsupported color; it is not an RGB fallback.
 pub fn ellipseStyle(a: std.mem.Allocator, tree: *const Tree, node: usize) !?u32 {
     if (node >= tree.elements.len or !fields.childIs(tree, node, "ellipse")) return error.InvalidEllipseGeometryNode;
@@ -32,12 +37,21 @@ pub fn ellipseStyle(a: std.mem.Allocator, tree: *const Tree, node: usize) !?u32 
 }
 
 fn readComponent(a: std.mem.Allocator, tree: *const Tree, line: usize, allow_long_dash: bool) !Values {
+    return readStyled(a, tree, line, allow_long_dash, false);
+}
+
+fn readStyled(a: std.mem.Allocator, tree: *const Tree, line: usize, allow_long_dash: bool, allow_shape_caps: bool) !Values {
     var source = try @import("line_shape_values.zig").collect(a, tree, line, 4096);
     defer source.deinit();
     if (source.node == null) return .{};
     const attr = source.attributes;
     // Do not silently paint unsupported decorations as a plain butt stroke.
-    inline for (.{ .{ "endCap", "FLAT" }, .{ "headStyle", "NORMAL" }, .{ "tailStyle", "NORMAL" }, .{ "outlineStyle", "NORMAL" } }) |attribute| {
+    if (attr.endCap) |cap| {
+        if (!std.mem.eql(u8, cap, "FLAT") and !(allow_shape_caps and
+            (std.mem.eql(u8, cap, "ROUND") or std.mem.eql(u8, cap, "SQUARE"))))
+            return error.UnsupportedLineStrokeDecoration;
+    }
+    inline for (.{ .{ "headStyle", "NORMAL" }, .{ "tailStyle", "NORMAL" }, .{ "outlineStyle", "NORMAL" } }) |attribute| {
         if (@field(attr, attribute[0])) |value| {
             if (!std.mem.eql(u8, value, attribute[1])) return error.UnsupportedLineStrokeDecoration;
         }
