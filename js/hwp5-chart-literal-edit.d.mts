@@ -8,6 +8,7 @@ export interface Hwp5ChartLiteralSourceCapture {
   readonly controlNode: number;
   readonly literals: Hwp5ChartLiterals;
   readonly historyRevision: number;
+  readonly seriesRenameAvailable?: boolean;
   readonly profile: import('./hwp5-chart-literal-profiles.mjs').Hwp5ChartLiteralProfile;
 }
 export function checkedHwp5CoordinateLiterals(input: unknown, profile: unknown): Hwp5ChartLiterals;
@@ -16,6 +17,7 @@ export function checkedHwp5LiteralEdits(
   input: unknown,
   profile?: string,
   literals?: Hwp5ChartLiterals,
+  seriesRenameAvailable?: boolean,
 ): Hwp5ChartLiteralEdit[];
 export function createHwp5ChartLiteralEditApi(options: unknown): {
   supportsHwp5ChartLiteralEditAbi(): boolean;

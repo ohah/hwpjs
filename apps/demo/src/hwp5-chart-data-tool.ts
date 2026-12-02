@@ -22,6 +22,7 @@ import { createChartPointGrid } from '../../../web/preview/chart-point-grid.mjs'
 import { createChartSeriesView } from './chart-series-view.ts';
 import {
   chartSeriesAddInputError,
+  chartSeriesDisplayNames,
   editableChartSeriesPlot,
   matchesChartSeriesCategories,
   type ChartSeriesCapture,
@@ -204,7 +205,64 @@ export function createHwp5ChartDataTool(options: {
             grid.reveal();
           },
         });
-        layer.body.append(table, ...Object.values(pageButtons), note, input, status);
+        layer.body.append(table, ...Object.values(pageButtons), note, input);
+        let rename: { series: number; expected: string; value: string } | null = null;
+        let renameFields:
+          | { select: HTMLSelectElement; field: HTMLTextAreaElement; message: HTMLElement }
+          | undefined;
+        if (capture.seriesRenameAvailable === true) {
+          const group = doc.createElement('section');
+          group.setAttribute('aria-label', '차트 계열 이름 변경');
+          const label = doc.createElement('label');
+          const nameLabel = doc.createElement('label');
+          const select = doc.createElement('select');
+          const field = doc.createElement('textarea');
+          const message = doc.createElement('p');
+          message.setAttribute('role', 'status');
+          label.textContent = '이름을 변경할 계열 ';
+          nameLabel.textContent = '계열 이름 ';
+          select.setAttribute('aria-label', '이름을 변경할 계열');
+          field.setAttribute('aria-label', '계열 이름');
+          field.rows = 1;
+          const sourceSeries = capture.literals.series;
+          chartSeriesDisplayNames(sourceSeries, '계열').forEach((name, index) => {
+            const option = doc.createElement('option');
+            option.value = String(index);
+            option.textContent = name;
+            select.append(option);
+          });
+          select.value = '0';
+          field.value = sourceSeries[0].name;
+          select.addEventListener('change', () => {
+            if (!ready()) return;
+            const source = sourceSeries[Number(select.value)];
+            if (!source) return;
+            rename = null;
+            field.value = source.name;
+            update();
+          });
+          field.addEventListener('input', () => {
+            if (disposed || session !== current || busy || !api.current(capture)) return;
+            const series = Number(select.value);
+            const source = sourceSeries[series];
+            if (!source) return;
+            rename =
+              field.value === source.name
+                ? null
+                : {
+                    series,
+                    expected: source.name,
+                    value: field.value,
+                  };
+            update();
+          });
+          label.append(select);
+          nameLabel.append(field);
+          group.append(label, nameLabel, message);
+          layer.body.append(group);
+          renameFields = { select, field, message };
+        }
+        layer.body.append(status);
         const seriesView = seriesPort
           ? createChartSeriesView<Choices>({
               body: layer.body,
@@ -325,6 +383,21 @@ export function createHwp5ChartDataTool(options: {
           if (coordinate) checkedHwp5LiteralEdits(edits, capture.profile, capture.literals);
           if (circular) checkedHwp5PieLiteralEdits(capture.literals, edits, capture.profile);
         };
+        const renameError = () => {
+          if (!rename) return undefined;
+          if (drafts.size || seriesDraft)
+            return '계열 이름 변경은 값·범주 또는 계열 구조 변경과 따로 적용하세요.';
+          try {
+            checkedHwp5LiteralEdits(
+              [{ series_name: rename }],
+              capture.profile,
+              capture.literals,
+              capture.seriesRenameAvailable,
+            );
+          } catch {
+            return '계열 이름에 사용할 수 있는 문자와 UTF-8 4,096바이트 한도를 확인하세요.';
+          }
+        };
         const update = () => {
           const live = ready();
           input.disabled = disposed || session !== current || busy || !api.current(capture);
@@ -345,7 +418,15 @@ export function createHwp5ChartDataTool(options: {
             }
           }
           input.setAttribute('aria-invalid', String(!valid));
-          apply.disabled = !live || !valid || (!drafts.size && !seriesDraft);
+          const invalidRename = renameError();
+          if (renameFields) {
+            renameFields.select.disabled = !live;
+            renameFields.field.disabled = input.disabled;
+            renameFields.field.setAttribute('aria-invalid', String(!!invalidRename));
+            renameFields.message.textContent = invalidRename ?? '';
+          }
+          apply.disabled =
+            !live || !valid || !!invalidRename || (!drafts.size && !seriesDraft && !rename);
           grid.refresh();
           seriesView?.refresh();
         };
@@ -383,7 +464,8 @@ export function createHwp5ChartDataTool(options: {
         });
         apply.addEventListener('click', () => {
           void (async () => {
-            if (!ready() || (!drafts.size && !seriesDraft)) return;
+            if (!ready() || renameError() || (!drafts.size && !seriesDraft && !rename)) return;
+            const renameEdit = rename;
             let change: Hwp5SeriesChange | null = null;
             const owner = structure;
             if (seriesDraft) {
@@ -422,8 +504,10 @@ export function createHwp5ChartDataTool(options: {
                 };
               }
             }
-            const edits = draftEdits();
-            if (circular || coordinate) {
+            const edits: Hwp5ChartLiteralEdit[] = renameEdit
+              ? [{ series_name: renameEdit }]
+              : draftEdits();
+            if (!renameEdit && (circular || coordinate)) {
               try {
                 validateDraft(edits);
               } catch {
@@ -445,7 +529,9 @@ export function createHwp5ChartDataTool(options: {
                 result.status === 'committed-with-snapshot'
                   ? change
                     ? '차트 계열을 변경했습니다.'
-                    : '기존 HWP5 차트 데이터를 수정했습니다.'
+                    : renameEdit
+                      ? '차트 계열 이름을 변경했습니다.'
+                      : '기존 HWP5 차트 데이터를 수정했습니다.'
                   : result.status === 'known-no-op'
                     ? '차트 값이 같습니다. 변경하지 않았습니다.'
                     : result.status === 'rejected-unapplied'

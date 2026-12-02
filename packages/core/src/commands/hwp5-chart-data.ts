@@ -27,6 +27,7 @@ export type Hwp5ChartLiterals = Readonly<{
   }[];
 }>;
 export type Hwp5ChartLiteralEdit =
+  | Readonly<{ series_name: { series: number; expected: string; value: string } }>
   | Readonly<{ category: { category: number; expected: string; value: string } }>
   | Readonly<{ value: { series: number; category: number; expected: string; value: string } }>
   | Readonly<{
@@ -43,6 +44,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   target: Hwp5ChartDataTarget;
   literals: Hwp5ChartLiterals;
   profile?: string;
+  seriesRenameAvailable?: boolean;
 }>;
 type Editor = Pick<
   HeadlessEditor,
@@ -238,6 +240,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           state,
           target: Object.freeze({ ...target }),
           literals,
+          ...(reply.seriesRenameAvailable === true ? { seriesRenameAvailable: true } : {}),
           ...(profile === undefined ? {} : { profile }),
         });
         captures.set(capture, reply.leaseKey);
@@ -248,7 +251,12 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
     },
     async apply(capture, edits) {
       if (busy || !current(capture)) throw Error('StaleChartLiteralCapture');
-      const changes = checkedHwp5LiteralEdits(edits, capture.profile, capture.literals);
+      const changes = checkedHwp5LiteralEdits(
+        edits,
+        capture.profile,
+        capture.literals,
+        capture.seriesRenameAvailable,
+      );
       if (isHwp5CircularLiteralProfile(capture.profile))
         checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
       const leaseKey = captures.get(capture)!;

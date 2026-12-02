@@ -331,3 +331,59 @@ for (const axis of ['shared', 'dual']) {
     });
   }
 }
+
+for (const axis of ['shared', 'dual']) {
+  test(`public HWP5 SDK renames a series in the ${axis}-axis gallery example`, async () => {
+    const source = new Uint8Array(
+      await readFile(
+        new URL(
+          `../../tools/pages-demo/fixtures/hwp5-editable-${axis}-axis-combo.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+    const options = { chartLiteralCanvasProvider: provider };
+    const editor = await createExperimentalHwp5Editor(module, source, options);
+    const capture = (document) => {
+      const [chart] = document.hwp5ChartCandidates().candidates;
+      return document.captureHwp5ChartData(chart.section, chart.owner.control_node);
+    };
+    try {
+      editor.enableHistoryV2();
+      const before = capture(editor);
+      assert.equal(before.seriesRenameAvailable, true);
+      const [columns, line] = before.literals.series;
+      const unchanged = await editor.editHwp5ChartData(before, [
+        { series_name: { series: 1, expected: line.name, value: line.name } },
+      ]);
+      assert.equal(unchanged.changed, false);
+      assert.equal(unchanged.nativeCode, 2);
+      assert.deepEqual(editor.save().bytes, source);
+      const value = '보조 <축> & _x0020_ 📊';
+      const rename = [{ series_name: { series: 1, expected: line.name, value } }];
+      const active = capture(editor);
+      const result = await editor.editHwp5ChartData(active, rename);
+      assert.equal(result.application, 'applied');
+      const edited = editor.save({ allowStaleLayout: true }).bytes;
+      assert.notDeepEqual(edited, source);
+      await assert.rejects(editor.editHwp5ChartData(active, rename), /StaleChartLiteralCapture/);
+      await editor.undo();
+      assert.deepEqual(editor.save().bytes, source);
+      await editor.redo();
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, edited);
+      const reopened = await createExperimentalHwp5Editor(module, edited, options);
+      try {
+        reopened.enableHistoryV2();
+        const after = capture(reopened);
+        assert.equal(after.profile, before.profile);
+        assert.deepEqual(after.literals.categories, before.literals.categories);
+        assert.deepEqual(after.literals.series, [columns, { ...line, name: value }]);
+        assert.deepEqual(reopened.save().bytes, edited);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

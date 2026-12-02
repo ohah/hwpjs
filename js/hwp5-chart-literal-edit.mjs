@@ -6,6 +6,7 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 import { renderHwp5ChartLiteralEditPreview } from '../web/preview/hwp5-chart-create-preview.mjs';
 import {
   supportsHwp5ChartLiteralProfile,
+  hwp5ChartSeriesRenameVersion,
   HWP5_CHART_LITERAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
   isHwp5CoordinateLiteralProfile,
@@ -90,13 +91,14 @@ export function checkedHwp5CoordinateLiterals(input, profile) {
 const editIndices = {
   category: ['category'],
   value: ['series', 'category'],
+  series_name: ['series'],
   coordinate: ['series', 'point'],
 };
 export function captureHwp5LiteralEdits(input) {
   return captureLiteralEdits(input);
 }
-export function checkedHwp5LiteralEdits(input, profile, literals) {
-  return captureLiteralEdits(input, { profile, literals });
+export function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable = false) {
+  return captureLiteralEdits(input, { profile, literals, seriesRenameAvailable });
 }
 function captureLiteralEdits(input, target) {
   if (!Array.isArray(input) || input.length > 20480) throw Error('InvalidChartLiteralEdits');
@@ -106,11 +108,14 @@ function captureLiteralEdits(input, target) {
     const e = inlineInsertRecord(edit, Object.keys(edit));
     const [kind] = Object.keys(e);
     const coordinate = kind === 'coordinate';
+    const rename = kind === 'series_name';
     const { profile, literals } = target ?? {};
     if (
       Object.keys(e).length !== 1 ||
       !Object.hasOwn(editIndices, kind) ||
-      (target && coordinate !== isHwp5CoordinateLiteralProfile(profile))
+      (rename
+        ? input.length !== 1 || (target && !target.seriesRenameAvailable)
+        : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))
     )
       throw Error('InvalidChartLiteralEdits');
     const indices = editIndices[kind];
@@ -126,10 +131,18 @@ function captureLiteralEdits(input, target) {
     for (const key of ['expected', 'value']) {
       if (typeof raw[key] !== 'string' || /[\uD800-\uDFFF]/u.test(raw[key]))
         throw Error('InvalidChartLiteralEdits');
+      // eslint-disable-next-line no-control-regex -- XML 1.0 excludes these characters.
+      if (rename && /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(raw[key]))
+        throw Error('InvalidChartSeriesName');
       const bytes = encoder.encode(raw[key]).length;
-      if (bytes > (kind === 'category' ? 4096 : 128) || bytes > budget)
+      if (bytes > (kind === 'category' || rename ? 4096 : 128) || bytes > budget)
         throw Error('ChartLiteralEditValueLimit');
       budget -= bytes;
+    }
+    if (rename) {
+      if (raw.series > 0xffffffff) throw Error('InvalidChartSeriesAddress');
+      if (target && literals?.series?.[raw.series]?.name !== raw.expected)
+        throw Error('InvalidChartSeriesAddress');
     }
     if (coordinate) {
       const size = raw.axis === 'size';
@@ -225,6 +238,9 @@ export function createHwp5ChartLiteralEditApi({
         literals: structuredClone(lease.literals),
         historyRevision: lease.witness.historyRevision,
         profile: lease.witness.profile,
+        ...(wasm.hwp5_edit_chart_literal_edit_profile_version() >= hwp5ChartSeriesRenameVersion
+          ? { seriesRenameAvailable: true }
+          : {}),
       });
       captures.set(capture, {
         witness: structuredClone(lease.witness),
@@ -237,7 +253,12 @@ export function createHwp5ChartLiteralEditApi({
       if (arguments.length !== 2) throw Error('InvalidChartLiteralEditArguments');
       const own = captures.get(capture);
       if (!own || !current(capture)) throw Error('StaleChartLiteralCapture');
-      const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals);
+      const changes = checkedHwp5LiteralEdits(
+        edits,
+        own.witness.profile,
+        capture.literals,
+        capture.seriesRenameAvailable,
+      );
       if (isHwp5CircularLiteralProfile(own.witness.profile))
         checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
       if (!changes.length) return { application: 'unapplied', nativeCode: 2, changed: false };

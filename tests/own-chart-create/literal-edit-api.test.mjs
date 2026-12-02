@@ -987,3 +987,38 @@ test('styled scatter leases use exact preview style and the same coordinate edit
     assert.deepEqual(good.stats().finalBody.edits, edit);
   });
 });
+
+test('HWP5 series rename requires an advertised capability and one current label', async () => {
+  const old = fixture({ version: 20 });
+  const candidate = fixture({ version: 21, changed: false });
+  const current = candidate.api.captureHwp5ChartData(0, 9);
+  const expected = current.literals.series[0].name;
+  const rename = (value) => ({ series_name: { series: 0, expected, value } });
+  const edits = [rename('계열 <&> _x0020_')];
+  const prior = old.api.captureHwp5ChartData(0, 9);
+  assert.equal(prior.seriesRenameAvailable, undefined);
+  await assert.rejects(old.api.editHwp5ChartData(prior, edits), /InvalidChartLiteralEdits/);
+  assert.equal(current.seriesRenameAvailable, true);
+  await assert.rejects(
+    candidate.api.editHwp5ChartData(current, [
+      rename('새 이름'),
+      { category: { category: 0, expected: '1', value: '2' } },
+    ]),
+    /InvalidChartLiteralEdits/,
+  );
+  await assert.rejects(
+    candidate.api.editHwp5ChartData(current, [
+      { series_name: { series: 0, expected: 'stale', value: '' } },
+    ]),
+    /InvalidChartSeriesAddress/,
+  );
+  for (const value of ['\x00', '\uffff', '\ud800', '가'.repeat(1366)]) {
+    await assert.rejects(
+      candidate.api.editHwp5ChartData(current, [rename(value)]),
+      /InvalidChart(?:SeriesName|LiteralEdits)|ChartLiteralEditValueLimit/,
+    );
+  }
+  assert.deepEqual(checkedHwp5LiteralEdits([rename('')], BAR, current.literals, true), [
+    rename(''),
+  ]);
+});

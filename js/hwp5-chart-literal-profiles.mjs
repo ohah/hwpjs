@@ -188,7 +188,8 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (!Number.isInteger(version) || version < 1 || version > 20) return false;
+  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartSeriesRenameVersion)
+    return false;
   if (kind === 'comboChart') return version >= 20;
   const stacked = hwp5ChartLiteralStackedBarProfile(profile);
   if (stacked) return version >= (stacked.grouping === 'percentStacked' ? 19 : 18);
@@ -209,3 +210,5 @@ export function supportsHwp5ChartLiteralProfile(version, profile) {
   if (profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE) return version >= 3;
   return version !== 1 || kind === 'barChart';
 }
+
+export const hwp5ChartSeriesRenameVersion = 21;

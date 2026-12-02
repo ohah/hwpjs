@@ -6,7 +6,9 @@ pub const max_input_bytes = @import("../../hwpx/chart_create_data.zig").max_inpu
 pub const Target = struct { section: usize, owner: @import("ole_sites.zig").Site, physical_id: u16, resource_sha256: [32]u8 };
 pub const Leaf = struct { category: u32, expected: []const u8, value: []const u8 };
 pub const Axis = enum { x, y, size };
+pub const SeriesName = struct { series: u32, expected: []const u8, value: []const u8 };
 pub const Edit = union(enum) {
+    series_name: SeriesName,
     category: Leaf,
     value: struct { series: u32, category: u32, expected: []const u8, value: []const u8 },
     coordinate: struct { axis: Axis, series: u32, point: u32, expected: []const u8, value: []const u8 },
@@ -29,6 +31,10 @@ pub fn validate(plan: Plan) !void {
     }
     for (plan.edits) |edit| {
         const expected, const value, const numeric = switch (edit) {
+            .series_name => |v| blk: {
+                if (plan.edits.len != 1) return error.InvalidChartSeriesNameBatch;
+                break :blk .{ v.expected, v.value, false };
+            },
             .category => |v| .{ v.expected, v.value, false },
             .value => |v| .{ v.expected, v.value, true },
             .coordinate => |v| .{ v.expected, v.value, true },

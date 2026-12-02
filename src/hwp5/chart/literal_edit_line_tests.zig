@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 20), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 21), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -981,4 +981,85 @@ test "H5 own combo literals retain both plots and axes through managed save and 
         defer a.free(redone);
         try std.testing.expectEqualSlices(u8, after, redone);
     }
+}
+
+test "H5 chart literal edit series name changes exactly one leaf in shared and right combos" {
+    const kind = profile.Profile.spec24_column_line_combo_literals_v1;
+    for ([_]bool{ false, true }, 0..) |dual, variant| {
+        const model: ChartData = .{
+            .categories = &.{ "A", "B" },
+            .series = &.{
+                .{ .name = "Same", .family = .column, .value_axis = .primary, .values = &.{ "10", "-2" } },
+                .{ .name = "Same", .family = .line, .value_axis = if (dual) .secondary else .primary, .values = if (dual) &.{ "1000", "1500" } else &.{ "11", "40" } },
+            },
+            .combo = .{ .secondary_axis = if (dual) .{ .minimum = "900", .maximum = "1700" } else null },
+        };
+        const s = try fixtureWithData(kind, model);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        var current = try lease(s);
+        defer current.deinit(a);
+        const before = try saved(s);
+        defer a.free(before);
+
+        const name = "새 <&> _x0041_ 😀";
+        const edits: []const types.Edit = &.{.{ .series_name = .{ .series = 1, .expected = "Same", .value = name } }};
+        const bad_name: []const types.Edit = &.{.{ .series_name = .{ .series = 1, .expected = "Wrong", .value = name } }};
+        try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, bad_name)));
+        const wrong_series: []const types.Edit = &.{.{ .series_name = .{ .series = 2, .expected = "Same", .value = name } }};
+        try std.testing.expectError(error.InvalidChartSeriesTextIndex, s.hwp5ChartLiteralEditPreview(a, plan(&current, wrong_series)));
+        const mixed = [_]types.Edit{ edits[0], .{ .category = .{ .category = 0, .expected = "A", .value = "A" } } };
+        try std.testing.expectError(error.InvalidChartSeriesNameBatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &mixed)));
+        const unsupported = try replaceOnce(current.context.input.xml(), "<c:layout/>", "<c:layout />");
+        defer a.free(unsupported);
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, unsupported, digest(unsupported), edits, 8 * 1024 * 1024));
+
+        const unchanged = try saved(s);
+        defer a.free(unchanged);
+        try std.testing.expectEqualSlices(u8, before, unchanged);
+        const edit_plan = plan(&current, edits);
+        const apply = try request(s, edit_plan);
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = apply }}));
+        try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, edit_plan));
+        const after = try saved(s);
+        defer a.free(after);
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        const old_xml = current.context.input.xml();
+        const leaf = "<c:tx><c:v>Same</c:v></c:tx>";
+        const first = std.mem.indexOf(u8, old_xml, leaf) orelse return error.MissingTestNeedle;
+        const second = std.mem.indexOfPos(u8, old_xml, first + leaf.len, leaf) orelse return error.MissingTestNeedle;
+        const expected = try std.mem.concat(a, u8, &.{ old_xml[0..second], "<c:tx><c:v>새 &lt;&amp;&gt; _x005F_x0041_ 😀</c:v></c:tx>", old_xml[second + leaf.len ..] });
+        defer a.free(expected);
+        try std.testing.expectEqualStrings(expected, reopened.context.input.xml());
+        try std.testing.expectEqualStrings("Same", reopened.context.patch.data.data.series[0].name);
+        try std.testing.expectEqualStrings(name, reopened.context.patch.data.data.series[1].name);
+        const old_resource = try currentResourceDigest(fresh, current.target.owner.ordinal);
+        try std.testing.expectEqualSlices(u8, &current.target.resource_sha256, &old_resource);
+
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+
+        if (try @import("../../testing/evidence_output.zig").Sink.fromEnviron(a, std.testing.io, std.testing.environ, "HWPJS_H5_SERIES_RENAME_OUTPUT")) |value| {
+            var sink = value;
+            defer sink.deinit();
+            try sink.writeFile(if (variant == 0) "shared-axis-renamed.hwp" else "right-axis-renamed.hwp", after);
+        }
+    }
+}
+
+fn currentResourceDigest(s: *Session, ordinal: u16) ![32]u8 {
+    const resource = try s.binaryResource(a, ordinal, 8 * 1024 * 1024);
+    defer a.free(resource);
+    return digest(resource);
 }

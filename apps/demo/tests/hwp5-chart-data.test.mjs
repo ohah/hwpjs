@@ -16,7 +16,12 @@ const styles = installFormattingTestStyles();
 const { createHwp5ChartDataTool } = await import('../src/hwp5-chart-data-tool.ts');
 const { createHwp5ChartPropertiesTool } = await import('../src/hwp5-chart-properties-tool.ts');
 styles.deregister();
-function fixture(qualified = true, suppliedLiterals = null, profile = undefined) {
+function fixture(
+  qualified = true,
+  suppliedLiterals = null,
+  profile = undefined,
+  renameAvailable = false,
+) {
   const target = { section: 0, controlNode: 17 };
   const owner = {
     control_node: 17,
@@ -109,6 +114,7 @@ function fixture(qualified = true, suppliedLiterals = null, profile = undefined)
         historyRevision: 0,
         literals,
         ...(profile === undefined ? {} : { profile }),
+        ...(renameAvailable ? { seriesRenameAvailable: true } : {}),
       };
     },
     async requestExperimental(message, settings) {
@@ -630,7 +636,7 @@ test('bubble dialog preserves ragged X/Y/size columns and submits a nonnegative 
   }
 });
 
-function structureDialog(profile = COMBO) {
+function structureDialog(profile = COMBO, renameAvailable = false) {
   const f = fixture(
     true,
     {
@@ -641,6 +647,7 @@ function structureDialog(profile = COMBO) {
       ],
     },
     profile,
+    renameAvailable,
   );
   const dom = domFixture();
   const categories = ['A', 'B'];
@@ -702,6 +709,7 @@ function structureDialog(profile = COMBO) {
   };
   return {
     f,
+    dom,
     tool,
     byText,
     input,
@@ -793,4 +801,89 @@ test('H5 stale plot capture is released and non-combo profiles keep only the lit
   assert.equal(other.f.calls.filter(([kind]) => kind === 'write').length, 1);
   assert.deepEqual(other.writes, []);
   other.tool.dispose();
+});
+
+test('H5 rename uses the selected literal series ordinal, exact Unicode, and one standalone apply', async (t) => {
+  const h = structureDialog(COMBO, true);
+  t.after(() => h.tool.dispose());
+  await h.tool.open(h.f.target);
+  const select = h.input('이름을 변경할 계열');
+  select.value = '1';
+  fire(select, 'change');
+  const name = h.input('계열 이름');
+  assert.equal(name.value, 'Trend');
+  const exact = '  새<&😀_x0041_\n이름  ';
+  name.value = exact;
+  fire(name, 'input');
+  const apply = h.byText('변경 일괄 적용');
+  const dialog = h.dom.role('hwp5-chart-data');
+  fire(dialog, 'compositionstart');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  fire(dialog, 'compositionend');
+
+  const literal = h.input('선택한 차트 값');
+  literal.value = '9';
+  fire(literal, 'input');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  literal.value = '1';
+  fire(literal, 'input');
+  assert.equal(apply.disabled, false);
+
+  await h.settle();
+  h.chooseBar();
+  await h.settle();
+  fire(h.byText('1. Bar 삭제'), 'click');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  fire(h.byText('계열 변경 취소'), 'click');
+  assert.equal(apply.disabled, false);
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await h.settle();
+  assert.deepEqual(h.writes, []);
+  const writes = h.f.calls.filter(([kind]) => kind === 'write');
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0][1].edits, [
+    { series_name: { series: 1, expected: 'Trend', value: exact } },
+  ]);
+});
+
+test('H5 rename hides on old capability and refuses invalid or expired names while allowing empty text', async (t) => {
+  const old = structureDialog();
+  t.after(() => old.tool.dispose());
+  await old.tool.open(old.f.target);
+  assert.equal(old.input('계열 이름'), undefined);
+
+  const h = structureDialog(COMBO, true);
+  t.after(() => h.tool.dispose());
+  await h.tool.open(h.f.target);
+  const field = h.input('계열 이름');
+  const apply = h.byText('변경 일괄 적용');
+  for (const raw of ['bad\u0000', '😀'.repeat(1025)]) {
+    field.value = raw;
+    fire(field, 'input');
+    assert.equal(apply.disabled, true);
+    fire(apply, 'click');
+  }
+  field.value = '';
+  fire(field, 'input');
+  assert.equal(apply.disabled, false);
+  h.f.replace();
+  fire(apply, 'click');
+  await h.settle();
+  assert.equal(h.f.calls.filter(([kind]) => kind === 'write').length, 0);
+
+  // Independent ready document: refreshing the synthetic object identity retires its Core binding.
+  const empty = structureDialog(COMBO, true);
+  t.after(() => empty.tool.dispose());
+  await empty.tool.open(empty.f.target);
+  empty.input('계열 이름').value = '';
+  fire(empty.input('계열 이름'), 'input');
+  fire(empty.byText('변경 일괄 적용'), 'click');
+  await empty.settle();
+  assert.deepEqual(empty.f.calls.find(([kind]) => kind === 'write')[1].edits, [
+    { series_name: { series: 0, expected: 'Bar', value: '' } },
+  ]);
 });

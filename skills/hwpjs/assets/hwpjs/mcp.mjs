@@ -32794,7 +32794,7 @@ function hwp5ChartLiteralKind(profile) {
 }
 function supportsHwp5ChartLiteralProfile(version, profile) {
 	const kind = hwp5ChartLiteralKind(profile);
-	if (!Number.isInteger(version) || version < 1 || version > 20) return false;
+	if (!Number.isInteger(version) || version < 1 || version > 21) return false;
 	if (kind === "comboChart") return version >= 20;
 	const stacked = hwp5ChartLiteralStackedBarProfile(profile);
 	if (stacked) return version >= (stacked.grouping === "percentStacked" ? 19 : 18);
@@ -36686,10 +36686,11 @@ function checkedHwp5CoordinateLiterals(input, profile) {
 function captureHwp5LiteralEdits(input) {
 	return captureLiteralEdits(input);
 }
-function checkedHwp5LiteralEdits(input, profile, literals) {
+function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable = false) {
 	return captureLiteralEdits(input, {
 		profile,
-		literals
+		literals,
+		seriesRenameAvailable
 	});
 }
 function captureLiteralEdits(input, target) {
@@ -36700,8 +36701,9 @@ function captureLiteralEdits(input, target) {
 		const e = inlineInsertRecord(edit, Object.keys(edit));
 		const [kind] = Object.keys(e);
 		const coordinate = kind === "coordinate";
+		const rename = kind === "series_name";
 		const { profile, literals } = target ?? {};
-		if (Object.keys(e).length !== 1 || !Object.hasOwn(editIndices, kind) || target && coordinate !== isHwp5CoordinateLiteralProfile(profile)) throw Error("InvalidChartLiteralEdits");
+		if (Object.keys(e).length !== 1 || !Object.hasOwn(editIndices, kind) || (rename ? input.length !== 1 || target && !target.seriesRenameAvailable : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))) throw Error("InvalidChartLiteralEdits");
 		const indices = editIndices[kind];
 		const raw = inlineInsertRecord(e[kind], [
 			...indices,
@@ -36712,9 +36714,14 @@ function captureLiteralEdits(input, target) {
 		for (const key of indices) if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || Object.is(raw[key], -0)) throw Error("InvalidChartLiteralEdits");
 		for (const key of ["expected", "value"]) {
 			if (typeof raw[key] !== "string" || /[\uD800-\uDFFF]/u.test(raw[key])) throw Error("InvalidChartLiteralEdits");
+			if (rename && /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(raw[key])) throw Error("InvalidChartSeriesName");
 			const bytes = encoder$18.encode(raw[key]).length;
-			if (bytes > (kind === "category" ? 4096 : 128) || bytes > budget) throw Error("ChartLiteralEditValueLimit");
+			if (bytes > (kind === "category" || rename ? 4096 : 128) || bytes > budget) throw Error("ChartLiteralEditValueLimit");
 			budget -= bytes;
+		}
+		if (rename) {
+			if (raw.series > 4294967295) throw Error("InvalidChartSeriesAddress");
+			if (target && literals?.series?.[raw.series]?.name !== raw.expected) throw Error("InvalidChartSeriesAddress");
 		}
 		if (coordinate) {
 			const size = raw.axis === "size";
@@ -36766,7 +36773,8 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 				controlNode,
 				literals: structuredClone(lease.literals),
 				historyRevision: lease.witness.historyRevision,
-				profile: lease.witness.profile
+				profile: lease.witness.profile,
+				...wasm.hwp5_edit_chart_literal_edit_profile_version() >= 21 ? { seriesRenameAvailable: true } : {}
 			});
 			captures.set(capture, {
 				witness: structuredClone(lease.witness),
@@ -36779,7 +36787,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			if (arguments.length !== 2) throw Error("InvalidChartLiteralEditArguments");
 			const own = captures.get(capture);
 			if (!own || !current(capture)) throw Error("StaleChartLiteralCapture");
-			const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals);
+			const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals, capture.seriesRenameAvailable);
 			if (isHwp5CircularLiteralProfile(own.witness.profile)) checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
 			if (!changes.length) return {
 				application: "unapplied",
@@ -36859,6 +36867,7 @@ var init_hwp5_chart_literal_edit = __esmMin((() => {
 	editIndices = {
 		category: ["category"],
 		value: ["series", "category"],
+		series_name: ["series"],
 		coordinate: ["series", "point"]
 	};
 }));
@@ -55639,9 +55648,9 @@ async function prepareChartDataEdit(document, operation, provider) {
 	if (result.state !== "available") throw new Error(result.reason);
 	const capture = sdk.captureHwp5ChartData(target.section, result.detail.owner.control_node);
 	if (capture.section !== target.section || capture.controlNode !== result.detail.owner.control_node || capture.historyRevision !== result.detail.history_revision || !sdk.isHwp5ChartDataCurrent(capture)) throw new Error("StaleChartLiteralCapture");
-	const edits = checkedHwp5LiteralEdits(operation.edits, capture.profile, capture.literals);
+	const edits = checkedHwp5LiteralEdits(operation.edits, capture.profile, capture.literals, capture.seriesRenameAvailable);
 	for (const edit of edits) {
-		if ("coordinate" in edit) continue;
+		if ("coordinate" in edit || "series_name" in edit) continue;
 		if (!("category" in edit ? capture.literals.categories[edit.category.category] === edit.category.expected : capture.literals.series[edit.value.series]?.values[edit.value.category] === edit.value.expected)) throw new Error("ChartLiteralExpectedMismatch");
 	}
 	return async () => {
@@ -60452,7 +60461,7 @@ function extendedDocumentTools({ invoke, wasm, ocrExecutable }) {
 			name: "apply_document_changes",
 			config: {
 				title: "문서 변경 묶음을 새 파일에 저장",
-				description: "명시한 작업들을 독립 Native 세션에서 순서대로 적용하고 한 번 저장합니다. coordinates는 current-transaction 필수이며 직전 작업 이후 실제 Native 좌표입니다. 구조 변경 뒤 문단 번호를 자동 보정하지 않습니다. HWPX chart-create/equation-insert/footnote-insert/endnote-insert/note-delete는 selector로 Native owner를 조회하며, created_cell.operation은 선행 table-insert 결과 identity만 참조합니다. chart payload의 values/x_values/bubble_sizes는 유한 숫자 어휘 문자열이며 size,data,선택 chart 프로필을 명시합니다. HWP5 footnote-insert/endnote-insert는 최상위 본문, body와 resources가 있는 payload 및 호환 WASM이 필요합니다. HWP5 note-delete는 같은 최상위 본문의 Native 원문과 코드 17 주석 참조 시작 위치를 받습니다. HWP5 chart-create의 profile,width,height,categories,series,preview payload는 호스트 Canvas 공급자와 호환 WASM이 있을 때만 사용할 수 있습니다. selector는 최상위 본문의 section과 0부터 시작하는 Native paragraph이며 unit은 원문 UTF-16 좌표입니다. 기존 차트의 chart-data-edit는 첫 작업으로 한 번 지정합니다. HWP5 drawing 참조는 category/value/coordinate edits를 받고 같은 Canvas 공급자로 렌더링합니다. HWPX chart 참조는 edits에 point 배열 순번과 정확한 expected 및 value 문자열을 받으며 ZIP 차트 XML과 OLE fallback을 함께 갱신합니다. HWP5 수식 생성은 이 경로에서 지원하지 않습니다. expectedText와 expectedRangeText는 get_document_paragraph로 확인한 Native 원문 조건입니다. 실패하면 새 파일을 게시하지 않습니다. 기존 원본·출력은 덮어쓰지 않습니다. HWP5 오래된 배치 허용은 새 조판 생성을 뜻하지 않습니다.",
+				description: "명시한 작업들을 독립 Native 세션에서 순서대로 적용하고 한 번 저장합니다. coordinates는 current-transaction 필수이며 직전 작업 이후 실제 Native 좌표입니다. 구조 변경 뒤 문단 번호를 자동 보정하지 않습니다. HWPX chart-create/equation-insert/footnote-insert/endnote-insert/note-delete는 selector로 Native owner를 조회하며, created_cell.operation은 선행 table-insert 결과 identity만 참조합니다. chart payload의 values/x_values/bubble_sizes는 유한 숫자 어휘 문자열이며 size,data,선택 chart 프로필을 명시합니다. HWP5 footnote-insert/endnote-insert는 최상위 본문, body와 resources가 있는 payload 및 호환 WASM이 필요합니다. HWP5 note-delete는 같은 최상위 본문의 Native 원문과 코드 17 주석 참조 시작 위치를 받습니다. HWP5 chart-create의 profile,width,height,categories,series,preview payload는 호스트 Canvas 공급자와 호환 WASM이 있을 때만 사용할 수 있습니다. selector는 최상위 본문의 section과 0부터 시작하는 Native paragraph이며 unit은 원문 UTF-16 좌표입니다. 기존 차트의 chart-data-edit는 첫 작업으로 한 번 지정합니다. HWP5 drawing 참조는 category/value/coordinate edits 또는 단독 series_name{series,expected,value}를 받고 같은 Canvas 공급자로 렌더링합니다. HWPX chart 참조는 edits에 point 배열 순번과 정확한 expected 및 value 문자열을 받으며 ZIP 차트 XML과 OLE fallback을 함께 갱신합니다. HWP5 수식 생성은 이 경로에서 지원하지 않습니다. expectedText와 expectedRangeText는 get_document_paragraph로 확인한 Native 원문 조건입니다. 실패하면 새 파일을 게시하지 않습니다. 기존 원본·출력은 덮어쓰지 않습니다. HWP5 오래된 배치 허용은 새 조판 생성을 뜻하지 않습니다.",
 				inputSchema: strictObject({
 					inputPath: path(),
 					outputPath: path(),

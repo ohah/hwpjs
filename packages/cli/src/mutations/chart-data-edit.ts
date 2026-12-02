@@ -95,9 +95,14 @@ export async function prepareChartDataEdit(
   )
     throw new Error('StaleChartLiteralCapture');
 
-  const edits = checkedHwp5LiteralEdits(operation.edits, capture.profile, capture.literals);
+  const edits = checkedHwp5LiteralEdits(
+    operation.edits,
+    capture.profile,
+    capture.literals,
+    capture.seriesRenameAvailable,
+  );
   for (const edit of edits) {
-    if ('coordinate' in edit) continue; // The SDK validator checked the selected axis.
+    if ('coordinate' in edit || 'series_name' in edit) continue; // The SDK checked the expected source.
     const matches =
       'category' in edit
         ? capture.literals.categories[edit.category.category] === edit.category.expected

@@ -284,24 +284,35 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
     if (!std.mem.eql(u8, canonical, tree.source)) return error.UnsupportedChartLiteralEditProfile;
     return .{ .data = data };
 }
-pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8, edits: []const @import("literal_edit_request.zig").Edit, limit: usize) !Prepared {
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
-    if (!std.mem.eql(u8, &digest, &expected_sha256)) return error.SourceBindingMismatch;
-    var tree = try @import("../../hwpx/chart_tree.zig").parse(a, source, 0, .{ .max_xml_bytes = chart.max_xml_bytes });
-    defer tree.deinit(a);
-    var values = try common.collectBody(a, &tree, try common.readHeaders(a, &tree), .{});
-    defer values.deinit(a);
-    var lookup = try index(a, &tree, &values);
-    defer lookup.deinit(a);
-    var before = try ownedData(a, &tree, &values, lookup);
-    defer before.deinit(a);
+fn writeSeriesName(
+    a: std.mem.Allocator,
+    tree: *const Tree,
+    values: *const @import("../../hwpx/chart_series_text_values.zig").Values,
+    lookup: *const Index,
+    edit: @import("literal_edit_request.zig").SeriesName,
+    limit: usize,
+) ![]u8 {
+    if (edit.series >= lookup.series_nodes.len) return error.InvalidChartSeriesTextIndex;
+    if (edit.expected.len > chart.max_text_bytes or edit.value.len > chart.max_text_bytes) return error.LimitExceeded;
+    const node = lookup.series_nodes[edit.series];
+    for (values.items, 0..) |row, ordinal| {
+        if (row.series_node != node) continue;
+        if (!std.mem.eql(u8, row.text, edit.expected)) return error.SourceBindingMismatch;
+        // The canonical proof above ensures this is the unique direct text
+        // leaf. The shared writer changes only that leaf and rechecks it.
+        return @import("../../hwpx/chart_series_text_write.zig").write(a, tree, values, ordinal, edit.value, limit);
+    }
+    return error.UnsupportedChartLiteralEditProfile;
+}
+
+fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: *const Index, edits: []const @import("literal_edit_request.zig").Edit, limit: usize) ![]u8 {
     var expanded: std.ArrayList(@import("../../hwpx/chart_point_write.zig").Edit) = .empty;
     defer expanded.deinit(a);
     var seen: std.AutoHashMapUnmanaged(Key, void) = .empty;
     defer seen.deinit(a);
     for (edits) |edit| {
         const series, const ci, const expected, const value, const role: Role = switch (edit) {
+            .series_name => return error.InvalidChartSeriesNameBatch,
             .category => |v| .{ @as(usize, 0), v.category, v.expected, v.value, .category },
             .value => |v| .{ @as(usize, v.series), v.category, v.expected, v.value, .value },
             .coordinate => |v| .{ @as(usize, v.series), v.point, v.expected, v.value, switch (v.axis) {
@@ -321,7 +332,25 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
             try expanded.append(a, .{ .point = point, .value = value });
         }
     }
-    const xml = try @import("../../hwpx/chart_point_write.zig").write(a, &tree, &values.points, expanded.items, @min(limit, chart.max_xml_bytes));
+    return @import("../../hwpx/chart_point_write.zig").write(a, tree, &values.points, expanded.items, limit);
+}
+pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8, edits: []const @import("literal_edit_request.zig").Edit, limit: usize) !Prepared {
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    if (!std.mem.eql(u8, &digest, &expected_sha256)) return error.SourceBindingMismatch;
+    var tree = try @import("../../hwpx/chart_tree.zig").parse(a, source, 0, .{ .max_xml_bytes = chart.max_xml_bytes });
+    defer tree.deinit(a);
+    var values = try common.collectBody(a, &tree, try common.readHeaders(a, &tree), .{});
+    defer values.deinit(a);
+    var lookup = try index(a, &tree, &values);
+    defer lookup.deinit(a);
+    var before = try ownedData(a, &tree, &values, lookup);
+    defer before.deinit(a);
+    const bound = @min(limit, chart.max_xml_bytes);
+    const xml = if (edits.len == 1 and edits[0] == .series_name)
+        try writeSeriesName(a, &tree, &values.series_text, &lookup, edits[0].series_name, bound)
+    else
+        try writePoints(a, &tree, &values, &lookup, edits, bound);
     errdefer a.free(xml);
     var after_tree = try @import("../../hwpx/chart_tree.zig").parse(a, xml, 0, .{});
     defer after_tree.deinit(a);

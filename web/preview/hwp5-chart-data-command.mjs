@@ -55,6 +55,7 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         leaseKey,
         literals: capture.literals,
         profile: capture.profile,
+        ...(capture.seriesRenameAvailable === true ? { seriesRenameAvailable: true } : {}),
         historyRevision: capture.historyRevision,
       };
     },
@@ -64,7 +65,12 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         own = leases.get(m.leaseKey);
       if (!own || own.editor !== editor || !editor.isHwp5ChartDataCurrent(own.capture))
         throw Error('StaleChartLiteralCapture');
-      const edits = checkedHwp5LiteralEdits(m.edits, own.capture.profile, own.capture.literals);
+      const edits = checkedHwp5LiteralEdits(
+        m.edits,
+        own.capture.profile,
+        own.capture.literals,
+        own.capture.seriesRenameAvailable,
+      );
       drop(m.leaseKey);
       return editor.editHwp5ChartData(own.capture, edits);
     },
