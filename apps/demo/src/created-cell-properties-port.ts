@@ -163,7 +163,8 @@ export function createCreatedCellPropertiesPort(
         raw.address.row !== row ||
         raw.address.column !== column ||
         reply.historyRevision !== value.state.nativeHistoryRevision ||
-        raw.frame?.width !== value.expected.width ||
+        !raw.frame ||
+        raw.frame.width !== value.expected.width ||
         raw.frame.height !== value.expected.height ||
         typeof raw.expected?.useCell !== 'boolean' ||
         !insetAxes(raw.expected.cell) ||
