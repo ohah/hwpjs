@@ -312,6 +312,14 @@ pub const History = struct {
             if (binding.revision != self.stack.current.revision or binding.serial != s.mutation_serial)
                 return error.StaleOriginalTableDeleteCapture;
         };
+        for (commands) |command| if (command.kind == .created_table_delete) {
+            if (!self.managed) return error.HistoryProtocol2Required;
+            const binding = command.created_table_delete orelse return error.InvalidCreatedTableDeleteRequest;
+            if (commands.len != 1 or command.section != binding.section or command.paragraph != 0 or command.start != 0 or command.deleted != 0 or command.inserted.len != 0 or command.break_before != null)
+                return error.InvalidCreatedTableDeleteRequest;
+            if (binding.revision != self.stack.current.revision) return error.StaleCreatedTableDeleteCapture;
+            try @import("created_table_delete_session.zig").validateTicket(s, binding.*);
+        };
         s.history_transaction_active = true;
         defer s.history_transaction_active = false;
         try self.stack.prepare();

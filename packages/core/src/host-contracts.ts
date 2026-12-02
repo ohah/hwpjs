@@ -1,4 +1,8 @@
 import type {
+  CreatedTableDeletionSelection,
+  CreatedTableDeletionSelector,
+} from './commands/created-table-delete.ts';
+import type {
   OriginalTableDefaultInsetsSelection,
   OriginalTableDefaultInsetsSelector,
 } from './commands/original-table-default-insets.ts';
@@ -53,6 +57,10 @@ export interface InputSurfaceLease {
     selector: OriginalTableDefaultInsetsSelector,
     current: () => boolean,
   ): OriginalTableDefaultInsetsSelection | null;
+  captureCreatedTableDeletion?(
+    selector: CreatedTableDeletionSelector,
+    current: () => boolean,
+  ): CreatedTableDeletionSelection | null;
   captureCreatedTableDefaultInsets?(
     selector: CreatedTableDefaultInsetsSelector,
     current: () => boolean,

@@ -17,6 +17,7 @@ const created_table_limits: @import("created_table_records.zig").Limits = .{ .ma
 pub const ParagraphInfo = struct { source_node: ?u32, parent_node: ?u32, style_id: u8 };
 pub const Command = union(enum) {
     edit_equation_script: @import("equation_script_edit.zig").Request,
+    delete_created_table: @import("table_delete_created_session.zig").Observation,
     delete_table: @import("table_delete_session.zig").Observation,
     delete_chart: @import("../chart/delete_request.zig").Request,
     edit_chart_series_structure: @import("../chart/series_structure.zig").Request,
@@ -681,6 +682,7 @@ pub const Session = opaque {
         for (commands) |command| if (command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null and commands.len != 1) return error.InvalidCreatedCellInsetsBatch;
         for (commands) |command| if ((command == .set_cell_insets or command == .set_table_default_insets or command == .set_created_table_default_insets or command == .set_picture_crop) and commands.len != 1) return error.HistoryProtocol2Required;
         for (commands) |command| if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) try self.requireManagedCellBlock();
+        for (commands) |command| if (command == .delete_created_table and commands.len != 1) return error.HistoryProtocol2Required;
         for (commands) |command| try self.requireManagedAnchoredDispatch(command);
         try self.materializeLiveText();
         const before = try self.externalHistoryBegin();
@@ -1496,6 +1498,40 @@ pub const Session = opaque {
         return self.observeChartDeletion(a, section, control);
     }
 
+    pub fn observeCreatedTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, identity: u64) !@import("table_delete_created_session.zig").Observation {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        try self.materializeLiveText();
+        return (try self.createdTableDeletionCurrent(a, section, identity)).observation;
+    }
+
+    fn createdTableDeletionCurrent(self: *const Session, a: std.mem.Allocator, section: u32, identity: u64) !struct { observation: @import("table_delete_created_session.zig").Observation, owner: usize } {
+        const state = self.stateConst();
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        const header = state.source.header;
+        inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
+            if (header.has(flag)) return error.UnsupportedTableDeletionSaveFeatures;
+        }
+        const ticket = try self.historyTicket();
+        const owner = try self.createdCellPropertyOwner(.{ .section = section, .identity = identity, .row = 0, .column = 0 });
+        const entry = &state.created_tables[section].entries[owner];
+        if (entry.value.table.instance_id == 0) return error.SourceBindingMismatch;
+        const cell_options = entry.value.options.cell;
+        const common_flags = entry.value.options.common.flags;
+        if (cell_options.attributes & (1 << 17) != 0 or
+            ((common_flags >> 3) & 3 == 2 and common_flags & (1 << 20) != 0))
+            return error.ProtectedTableDeletionTarget;
+        try @import("table_delete_created_session.zig").validateDependencies(a, &state.document, state.created_tables, section, owner);
+        return .{
+            .observation = .{ .target = .{
+                .section = section,
+                .identity = identity,
+                .instance_id = entry.value.table.instance_id,
+                .anchor = entry.anchor,
+            }, .binding = ticket },
+            .owner = owner,
+        };
+    }
+
     pub fn observeTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, table_node: u32) !@import("table_delete_session.zig").Observation {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         try self.materializeLiveText();
@@ -2246,13 +2282,13 @@ pub const Session = opaque {
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
         const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
-        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_table and command != .edit_chart_series_structure) return;
+        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_table or command == .edit_chart_series_structure) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2339,6 +2375,18 @@ pub const Session = opaque {
                         return @import("created_cell_text.zig").applySplice(state.allocator, state.decoded, &state.document, state.created_tables, state.source.header.version(), .{ .point = point, .start = edit.start_unit, .end = edit.end_unit, .utf8 = edit.utf8 }, self.createdTableResources(), created_table_limits);
                     },
                 }
+            },
+            .delete_created_table => |request| {
+                const ticket = try self.historyTicket();
+                if (!std.meta.eql(ticket.binding, request.binding.binding)) return error.SourceBindingMismatch;
+                if (ticket.epoch != request.binding.epoch) return error.StaleMutationEpoch;
+                const state = self.getState();
+                const section = request.target.section;
+                const actual = try self.createdTableDeletionCurrent(state.allocator, section, request.target.identity);
+                if (!std.meta.eql(actual.observation.target, request.target)) return error.SourceBindingMismatch;
+                var candidate = try @import("table_delete_created_session.zig").cloneSurvivors(state.allocator, &state.created_tables[section], actual.owner, max_stream);
+                defer candidate.deinit(state.allocator);
+                if (!try self.commitCreatedTableCandidate(section, &candidate)) return error.TableDeletionVerificationFailed;
             },
             .delete_table => |request| {
                 const a = self.getState().allocator;

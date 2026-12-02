@@ -61,6 +61,7 @@ export const SURFACE_MUTATION_KINDS = Object.freeze([
   'original-cell-insets-set',
   'hwp5-table-delete',
   'original-table-delete',
+  'created-table-delete',
   'original-cell-vertical-alignment-set',
   'original-cell-vertical-alignment-batch-set',
   'object-outer-margins-set',

@@ -99,6 +99,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.captureOriginalCellAlignmentBlock?.() ?? null,
       captureCreatedCellPropertiesSelection: () =>
         ref.current?.surface?.captureCreatedCellPropertiesSelection() ?? null,
+      captureCreatedTableDeletionSelection: () =>
+        ref.current?.surface?.captureCreatedTableDeletionSelection() ?? null,
       captureCaretFormatting: () => ref.current?.surface?.captureCaretFormatting?.() ?? null,
       captureSelectionFormatting: () =>
         ref.current?.surface?.captureSelectionFormatting?.() ?? null,
@@ -214,6 +216,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         surface?.captureOriginalCellAlignmentBlock?.() ?? null,
       captureCreatedCellPropertiesSelection: () =>
         surface?.captureCreatedCellPropertiesSelection() ?? null,
+      captureCreatedTableDeletionSelection: () =>
+        surface?.captureCreatedTableDeletionSelection() ?? null,
       captureCaretFormatting: () => surface?.captureCaretFormatting?.() ?? null,
       captureSelectionFormatting: () => surface?.captureSelectionFormatting?.() ?? null,
       captureRangeFormatting: (property) => surface?.captureRangeFormatting?.(property) ?? null,

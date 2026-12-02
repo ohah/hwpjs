@@ -1,6 +1,7 @@
 import {
   createHwp5ChartSeriesStructureEditor,
   DELETE_ORIGINAL_TABLE_COMMAND,
+  DELETE_CREATED_TABLE_COMMAND,
   createHwpxChartSeriesRenameEditor,
   createHwpxChartTitleEditor,
 } from '@hwpjs/core';
@@ -84,6 +85,8 @@ import { commandSupportActions, DEMO_COMMANDS, DEMO_COMMAND_REGISTRY } from './c
 import {
   mountDemoContextMenu,
   contextTarget,
+  type ContextTarget,
+  type TableDeletionCapture,
   selectedObjectContext,
   type ContextPicture,
 } from './context-menu.ts';
@@ -162,6 +165,10 @@ export interface DemoHost
   captureOriginalCellPropertiesSelection?: NonNullable<
     import('./table-cell-properties-port.ts').TableCellCore['captureOriginalCellPropertiesSelection']
   >;
+  captureCreatedTableDeletionSelection?(): Omit<
+    Extract<TableDeletionCapture, { kind: 'created' }>,
+    'kind'
+  > | null;
   requestHistory?(kind: 'undo' | 'redo'): boolean;
   focus?(): boolean;
   canPasteInput?(): boolean;
@@ -391,12 +398,23 @@ export async function mountDemo(
       host?.focus?.();
     },
   });
-  const captureTableDelete = () => {
+  const captureTableDelete = (): TableDeletionCapture | null => {
     const state = editor.getEditorState();
-    const content = state.content as { originalTableDeletionAvailable?: boolean } | undefined;
+    const content = state.content as
+      | {
+          originalTableDeletionAvailable?: boolean;
+          createdTableDeletionAvailable?: boolean;
+        }
+      | undefined;
+    if (content?.createdTableDeletionAvailable === true) {
+      const created = host?.captureCreatedTableDeletionSelection?.();
+      if (created?.state === state && created.current()) return { kind: 'created', ...created };
+    }
     if (content?.originalTableDeletionAvailable !== true) return null;
-    const captured = host?.captureOriginalCellPropertiesSelection?.();
-    return captured?.state === state && captured.current() ? captured : null;
+    const original = host?.captureOriginalCellPropertiesSelection?.();
+    return original?.state === state && original.current()
+      ? { kind: 'original', ...original }
+      : null;
   };
   const tableCellProperties = createTableCellPropertiesTool({
     root,
@@ -891,6 +909,7 @@ export async function mountDemo(
     splitCapture?: TableCellSplitCapture,
     widthTarget?: SourceTableCellWidthTarget,
     heightTarget?: SourceTableCellHeightTarget,
+    tableDeletion?: TableDeletionCapture,
   ) {
     if (closed) return;
     const available = presentation().actions?.[action.command];
@@ -997,14 +1016,19 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'delete-original-table') {
-      const captured = captureTableDelete();
-      if (!captured) {
+      const captured = fromContext ? tableDeletion : captureTableDelete();
+      if (!captured || captured.state !== editor.getEditorState() || !captured.current()) {
         note('삭제할 표의 셀을 다시 선택하세요.');
         return;
       }
-      const result = await editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, {
-        selection: captured.target,
-      });
+      const result =
+        captured.kind === 'created'
+          ? await editor.dispatchCommand(DELETE_CREATED_TABLE_COMMAND, {
+              selection: captured.target,
+            })
+          : await editor.dispatchCommand(DELETE_ORIGINAL_TABLE_COMMAND, {
+              selection: captured.target,
+            });
       note(
         result.status.startsWith('committed')
           ? '표를 삭제했습니다.'
@@ -1271,13 +1295,36 @@ export async function mountDemo(
               widthTarget: width?.target,
               heightTarget: height?.target,
             };
-          return (
+          const existing =
             generatedTableGrid.contextTarget() ??
             selectedObjectContext(editor.getEditorState(), host?.getSelectedObject?.(), () =>
               host?.getSelectedObject?.(),
             ) ??
-            contextTarget(editor.getEditorState(), host ? host.getContextPicture?.() : null)
-          );
+            contextTarget(editor.getEditorState(), host ? host.getContextPicture?.() : null);
+          const deletion = captureTableDelete();
+          if (!deletion) return existing;
+          const target: ContextTarget =
+            deletion.kind === 'created' && existing.kind !== 'generated-table-cell'
+              ? {
+                  kind: 'generated-table-cell',
+                  key: JSON.stringify([
+                    deletion.state.token,
+                    deletion.state.stateVersion,
+                    'generated-table-delete',
+                  ]),
+                }
+              : existing;
+          if (
+            target.kind !== 'table-cell' &&
+            target.kind !== 'source-table-cell' &&
+            target.kind !== 'generated-table-cell'
+          )
+            return target;
+          return {
+            ...target,
+            tableDeletion: deletion,
+            current: () => (target.current?.() ?? true) && deletion.current(),
+          };
         },
         execute: (action, target) =>
           runAction(
@@ -1287,6 +1334,7 @@ export async function mountDemo(
             target.splitCapture,
             target.widthTarget,
             target.heightTarget,
+            target.tableDeletion,
           ),
         subscribe: (listener) => editor.registerStateListener(() => listener()),
         onError: (error) =>

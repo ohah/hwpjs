@@ -586,6 +586,17 @@ export const HWPX_TABLE_DELETE_ABI = Object.freeze({
   hwpx_edit_delete_table: { params: ['i32', 'i32'], results: ['i32'] },
 });
 
+// Optional deletion of one table authored in the current editor session.
+export const CREATED_TABLE_DELETE_ABI = Object.freeze(
+  Object.fromEntries(
+    ['hwp5_edit', 'hwpx_edit'].flatMap((prefix) => [
+      [`${prefix}_created_table_delete_version`, { params: [], results: ['i32'] }],
+      [`${prefix}_created_table_delete_capture`, { params: ['i32', 'i32'], results: ['i32'] }],
+      [`${prefix}_delete_created_table`, { params: ['i32', 'i32'], results: ['i32'] }],
+    ]),
+  ),
+);
+
 // Optional HWPX direct chart title edit with a current Native witness.
 export const HWPX_CHART_TITLE_EDIT_ABI = Object.freeze({
   hwpx_edit_chart_title_version: { params: [], results: ['i32'] },

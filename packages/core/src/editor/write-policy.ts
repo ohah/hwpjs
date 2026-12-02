@@ -48,6 +48,7 @@ export class EditorWritePolicy {
           sourceTableGridAvailable: false,
           hwp5TableDeletionAvailable: false,
           originalTableDeletionAvailable: false,
+          createdTableDeletionAvailable: false,
         };
   }
 }

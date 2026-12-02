@@ -552,3 +552,10 @@ export {
   DELETE_ORIGINAL_TABLE_COMMAND,
   type DeleteOriginalTablePayload,
 } from './commands/hwp5-table-delete.ts';
+
+export {
+  DELETE_CREATED_TABLE_COMMAND,
+  type CreatedTableDeletionSelection,
+  type CreatedTableDeletionSelector,
+  type DeleteCreatedTablePayload,
+} from './commands/created-table-delete.ts';

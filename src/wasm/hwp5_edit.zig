@@ -35,6 +35,12 @@ var table_delete_lease: ?struct {
     view: u64,
     request: @import("../hwp5/edit/table_delete_session.zig").Observation,
 } = null;
+var created_table_delete_serial: u64 = 0;
+var created_table_delete_lease: ?struct {
+    key: u64,
+    view: u64,
+    request: @import("../hwp5/edit/table_delete_created_session.zig").Observation,
+} = null;
 const chart_series_wire = @import("hwp5_chart_series_structure_wire.zig");
 const ChartSeriesLease = struct {
     key: u64,
@@ -86,6 +92,7 @@ export fn hwp5_edit_reflow() u32 {
 export fn hwp5_edit_close() void {
     chart_delete_lease = null;
     table_delete_lease = null;
+    created_table_delete_lease = null;
     chart_series_lease = null;
     equation_script_leases.clear();
     picture_crop_leases.clear();
@@ -2433,6 +2440,44 @@ export fn hwp5_edit_delete_table(ptr: [*]const u8, size: u32) u32 {
         return if (err == error.HistoryMutationUncertain) 3 else 0;
     };
     apply(.{ .delete_table = lease.request }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
+    };
+    return 1;
+}
+
+export fn hwp5_edit_created_table_delete_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_created_table_delete_capture(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    created_table_delete_lease = null;
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, created_table_delete_serial, 1) catch return fail(error.CreatedTableDeleteCaptureExhausted);
+    const target = generated_defaults_wire.address(a, ptr[0..size]) catch |err| return fail(err);
+    const request = s.observeCreatedTableDeletion(a, target.section, target.identity) catch |err| return fail(err);
+    output = chart_delete_wire.encodeKey(a, key) catch |err| return fail(err);
+    created_table_delete_serial = key;
+    created_table_delete_lease = .{ .key = key, .view = view, .request = request };
+    return 1;
+}
+
+export fn hwp5_edit_delete_created_table(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch return fail(error.InvalidCreatedTableDeleteRequest);
+    const lease = created_table_delete_lease orelse return fail(error.StaleCreatedTableDeleteCapture);
+    if (lease.key != key) return fail(error.StaleCreatedTableDeleteCapture);
+    created_table_delete_lease = null;
+    const view = view_epoch.current() catch |err| return fail(err);
+    if (lease.view != view) return fail(error.StaleCreatedTableDeleteCapture);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    apply(.{ .delete_created_table = lease.request }) catch |err| {
         _ = fail(err);
         return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
     };

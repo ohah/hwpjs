@@ -2,7 +2,7 @@
 const std = @import("std");
 const Values = @import("created_table_values.zig").Values;
 
-pub fn prepare(a: std.mem.Allocator, original: *const Values, identity: u64) !Values {
+pub fn validate(a: std.mem.Allocator, original: *const Values, identity: u64) !usize {
     if (identity == 0) return error.InvalidCreatedTableIdentity;
     var selected: ?usize = null;
     for (original.entries.items, 0..) |entry, index| {
@@ -21,6 +21,11 @@ pub fn prepare(a: std.mem.Allocator, original: *const Values, identity: u64) !Va
             .source_ordinal => {},
         }
     }
+    return index;
+}
+
+pub fn prepare(a: std.mem.Allocator, original: *const Values, identity: u64) !Values {
+    const index = try validate(a, original, identity);
     var candidate = try original.clone(a);
     const removed = candidate.entries.orderedRemove(index);
     var table = removed.table;

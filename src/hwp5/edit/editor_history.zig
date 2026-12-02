@@ -68,7 +68,7 @@ pub const History = struct {
     }
     pub fn applyBatch(self: *History, session: *edit.Session, commands: []const edit.Command) !bool {
         try self.bind(session);
-        for (commands) |command| if (command == .edit_page_restart or command == .edit_textbox_body_flow or command == .delete_table) {
+        for (commands) |command| if (command == .edit_page_restart or command == .edit_textbox_body_flow or command == .delete_table or command == .delete_created_table) {
             const owned = self.owned orelse return error.HistoryProtocol2Required;
             return owned.applyBatch(session, commands);
         };

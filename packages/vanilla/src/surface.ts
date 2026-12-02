@@ -2120,6 +2120,44 @@ export function createCanvasSurface({
       );
     },
   });
+  function captureCurrentGeneratedCell(kind: 'grid' | 'delete') {
+    const state = editor.getEditorState();
+    const current = () =>
+      viewAllowsCurrentSelection() &&
+      !closed &&
+      !nonTextHistoryPending &&
+      lease?.isActive() === true &&
+      !bridge?.busy() &&
+      !modalOpen() &&
+      editor.getEditorState() === state &&
+      state.status === 'ready' &&
+      state.stateVersion === observedStateVersion &&
+      displayed ===
+        `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}` &&
+      (kind === 'grid'
+        ? (state.capabilities as any)?.createdTableGridAvailable === true
+        : (state.content as { createdTableDeletionAvailable?: boolean } | undefined)
+            ?.createdTableDeletionAvailable === true) &&
+      (state.capabilities as any)?.readOnly !== true &&
+      (state.content as any)?.readOnly !== true &&
+      direct.settled() &&
+      renderer.historyModelMatches(state);
+    if (!current()) return null;
+    const captured = direct.captureGeneratedTableGridSelection();
+    if (!captured || !current() || !captured.current()) return null;
+    let invalid = false;
+    return Object.freeze({
+      state,
+      section: captured.section,
+      createdCell: captured.createdCell,
+      current() {
+        if (invalid) return false;
+        if (current() && captured.current() && current()) return true;
+        invalid = true;
+        return false;
+      },
+    });
+  }
   return {
     async prepareDocumentTextReadView(current: () => boolean = () => true) {
       const capturedLease = lease;
@@ -2793,39 +2831,27 @@ export function createCanvasSurface({
       });
     },
     captureGeneratedTableGridSelection() {
-      const state = editor.getEditorState();
-      const current = () =>
-        viewAllowsCurrentSelection() &&
-        !closed &&
-        !nonTextHistoryPending &&
-        lease?.isActive() === true &&
-        !bridge?.busy() &&
-        !modalOpen() &&
-        editor.getEditorState() === state &&
-        state.status === 'ready' &&
-        state.stateVersion === observedStateVersion &&
-        displayed ===
-          `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}` &&
-        (state.capabilities as any)?.createdTableGridAvailable === true &&
-        (state.capabilities as any)?.readOnly !== true &&
-        (state.content as any)?.readOnly !== true &&
-        direct.settled() &&
-        renderer.historyModelMatches(state);
-      if (!current()) return null;
-      const captured = direct.captureGeneratedTableGridSelection();
-      if (!captured || !current() || !captured.current()) return null;
-      let invalid = false;
-      return Object.freeze({
-        state,
-        section: captured.section,
-        createdCell: captured.createdCell,
-        current() {
-          if (invalid) return false;
-          if (current() && captured.current() && current()) return true;
-          invalid = true;
-          return false;
+      return captureCurrentGeneratedCell('grid');
+    },
+    captureCreatedTableDeletionSelection() {
+      const selected = captureCurrentGeneratedCell('delete');
+      if (!selected) return null;
+      const tables = (selected.state.content as any)?.createdTables?.filter(
+        (table: any) =>
+          table.section === selected.section && table.identity === selected.createdCell.identity,
+      );
+      if (tables?.length !== 1 || tables[0].partial) return null;
+      const target = lease?.captureCreatedTableDeletion?.(
+        {
+          section: selected.section,
+          ...selected.createdCell,
+          rows: tables[0].rows,
+          columns: tables[0].columns,
         },
-      });
+        selected.current,
+      );
+      if (!target || !selected.current()) return null;
+      return Object.freeze({ state: selected.state, target, current: selected.current });
     },
     captureCaretFormatting() {
       const state = editor.getEditorState();

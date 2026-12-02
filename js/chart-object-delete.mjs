@@ -27,7 +27,12 @@ export function createHwpxTableDeleteApi(input) {
   return { supportsHwpxTableDeletionAbi: api.supported, deleteHwpxTable: api.remove };
 }
 
-function createObjectDeleteApi({ format, wasm, memory, check }, kind, label) {
+export function createGeneratedTableDeleteApi(input) {
+  const api = createObjectDeleteApi(input, 'created_table', 'CreatedTable', true);
+  return { supportsCreatedTableDeletionAbi: api.supported, deleteCreatedTable: api.remove };
+}
+
+function createObjectDeleteApi({ format, wasm, memory, check }, kind, label, authored = false) {
   const prefix = format + '_edit_';
   const version = prefix + `${kind}_delete_version`;
   const capture = prefix + `${kind}_delete_capture`;
@@ -56,10 +61,25 @@ function createObjectDeleteApi({ format, wasm, memory, check }, kind, label) {
     remove(section, objectNode) {
       if (!supported()) throw Error(`${label}DeletionUnavailable`);
       const sectionIndex = checkedIndex(section, label);
-      const nodeIndex = checkedIndex(objectNode, label);
+      let address;
+      if (authored) {
+        if (
+          typeof objectNode !== 'string' ||
+          !/^[1-9][0-9]{0,19}$/u.test(objectNode) ||
+          /\s/u.test(objectNode) ||
+          (objectNode.length === 20 && objectNode > maxLeaseKey)
+        )
+          throw Error('InvalidCreatedTableDeletionTarget');
+        address = encoder.encode(JSON.stringify({ section: sectionIndex, identity: objectNode }));
+      } else {
+        checkedIndex(objectNode, label);
+      }
       let leaseKey;
       try {
-        if (wasm[capture](sectionIndex, nodeIndex) !== 1) throw memory.error();
+        const status = address
+          ? memory.withBytes(address, wasm[capture])
+          : wasm[capture](sectionIndex, objectNode);
+        if (status !== 1) throw memory.error();
         const length = wasm[outputLen]();
         if (!Number.isInteger(length) || length <= 0 || length > maxCaptureBytes)
           throw Error(`Invalid${label}DeletionCapture`);

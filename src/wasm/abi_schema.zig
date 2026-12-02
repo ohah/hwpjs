@@ -314,6 +314,14 @@ pub const hwpx_table_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_table_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_delete_table", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const created_table_delete_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_created_table_delete_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_created_table_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_delete_created_table", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_created_table_delete_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_created_table_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_delete_created_table", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwp5_chart_delete_exports = [_][]const u8{
     "hwp5_edit_chart_delete_version",
     "hwp5_edit_chart_delete_capture",

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createChartObjectDeleteApi } from '../../js/chart-object-delete.mjs';
+import {
+  createChartObjectDeleteApi,
+  createGeneratedTableDeleteApi,
+} from '../../js/chart-object-delete.mjs';
 
 function fixture(format, { reply = { schemaVersion: 1, leaseKey: '17' }, code = 1 } = {}) {
   const prefix = format + '_edit_';
@@ -86,4 +89,51 @@ test('uncertain completion preserves the diagnostic and does not retry', () => {
     error: 'Native diagnostic',
   });
   assert.equal(calls.filter(([name]) => name === 'apply').length, 1);
+});
+
+test('generated table deletion uses an exact decimal identity and a private lease', () => {
+  const decoder = new TextDecoder();
+  const reply = new TextEncoder().encode(JSON.stringify({ schemaVersion: 1, leaseKey: '18' }));
+  const calls = [];
+  let input;
+  const wasm = {
+    hwpx_edit_created_table_delete_version: () => 1,
+    hwpx_edit_created_table_delete_capture(pointer, length) {
+      assert.equal(pointer, 20);
+      assert.equal(length, input.length);
+      calls.push(JSON.parse(decoder.decode(input)));
+      return 1;
+    },
+    hwpx_edit_output_ptr: () => 1,
+    hwpx_edit_output_len: () => reply.length,
+    hwpx_edit_output_free() {},
+    hwpx_edit_delete_created_table(pointer, length) {
+      assert.equal(pointer, 20);
+      assert.equal(length, input.length);
+      calls.push(JSON.parse(decoder.decode(input)));
+      return 1;
+    },
+  };
+  const editor = createGeneratedTableDeleteApi({
+    format: 'hwpx',
+    wasm,
+    check() {},
+    memory: {
+      withBytes(bytes, fn) {
+        input = bytes;
+        return fn(20, bytes.length);
+      },
+      copy: () => reply,
+    },
+  });
+  assert.throws(() => editor.deleteCreatedTable(1, '4\n'), /InvalidCreatedTableDeletionTarget/u);
+  assert.throws(
+    () => editor.deleteCreatedTable(1, '18446744073709551616'),
+    /InvalidCreatedTableDeletionTarget/u,
+  );
+  assert.equal(editor.deleteCreatedTable(1, '9007199254740993').application, 'applied');
+  assert.deepEqual(calls, [
+    { section: 1, identity: '9007199254740993' },
+    { schemaVersion: 1, leaseKey: '18' },
+  ]);
 });

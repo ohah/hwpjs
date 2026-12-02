@@ -1,7 +1,11 @@
 import { createCreatedTableDefaultInsetsApi } from './created-table-default-insets.mjs';
 import { createOriginalTableDefaultInsetsApi } from './original-table-default-insets.mjs';
 import { createHwp5ChartSeriesStructureApi } from './hwp5-chart-series-structure.mjs';
-import { createChartObjectDeleteApi, createHwp5TableDeleteApi } from './chart-object-delete.mjs';
+import {
+  createChartObjectDeleteApi,
+  createHwp5TableDeleteApi,
+  createGeneratedTableDeleteApi,
+} from './chart-object-delete.mjs';
 import { createHwp5TextboxBodyFlowApi } from './hwp5-textbox-body-flow.mjs';
 import { createPictureCropEditApi } from './picture-crop-edit.mjs';
 import {
@@ -389,6 +393,7 @@ export async function createExperimentalHwp5Editor(
     ...createHwp5ChartDisplayApi({ wasm, check, output, u32 }),
     ...createChartObjectDeleteApi({ format: 'hwp5', wasm, memory, check }),
     ...createHwp5TableDeleteApi({ wasm, memory, check }),
+    ...createGeneratedTableDeleteApi({ format: 'hwp5', wasm, memory, check }),
     ...createHwp5ChartLiteralEditApi({
       wasm,
       memory,

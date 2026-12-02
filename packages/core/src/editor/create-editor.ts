@@ -1,4 +1,12 @@
 import {
+  DELETE_CREATED_TABLE_COMMAND,
+  captureDeleteCreatedTablePayload,
+  createdTableDeletionAvailable,
+  type CreatedTableDeletionSelection,
+  type CreatedTableDeletionSelector,
+  type DeleteCreatedTablePayload,
+} from '../commands/created-table-delete.ts';
+import {
   SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND,
   captureOriginalTableDefaultInsetsPayload,
   originalTableDefaultInsetsOwner,
@@ -1337,6 +1345,7 @@ export function createEditor(options: CreateEditorOptions) {
             'source-table-grid',
             'hwp5-table-delete',
             'original-table-delete',
+            'created-table-delete',
             'source-table-cell-merge',
             'source-table-cell-split',
             'source-table-cell-width',
@@ -1682,6 +1691,10 @@ export function createEditor(options: CreateEditorOptions) {
       current: () => boolean;
     }
   >();
+  const createdTableDeletionSelections = new WeakMap<
+    CreatedTableDeletionSelection,
+    { state: EditorState; selector: CreatedTableDeletionSelector; current: () => boolean }
+  >();
   const createdTableDefaultInsetsSelections = new WeakMap<
     CreatedTableDefaultInsetsSelection,
     { state: EditorState; selector: CreatedTableDefaultInsetsSelector; current: () => boolean }
@@ -1809,6 +1822,7 @@ export function createEditor(options: CreateEditorOptions) {
     const originalTableDefaultInsets = command.id === SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND.id;
     const createdTableDefaultInsets = command.id === SET_CREATED_TABLE_DEFAULT_INSETS_COMMAND.id;
     const originalCellInsets = command.id === SET_ORIGINAL_CELL_INSETS_COMMAND.id;
+    const createdTableDelete = command.id === DELETE_CREATED_TABLE_COMMAND.id;
     const originalTableDelete =
       command.id === DELETE_HWP5_TABLE_COMMAND.id ||
       command.id === DELETE_ORIGINAL_TABLE_COMMAND.id;
@@ -1833,6 +1847,7 @@ export function createEditor(options: CreateEditorOptions) {
       createdTableDefaultInsets ||
       originalCellInsets ||
       originalTableDelete ||
+      createdTableDelete ||
       originalCellAlignment ||
       originalCellBlock ||
       merge ||
@@ -1872,14 +1887,17 @@ export function createEditor(options: CreateEditorOptions) {
       : originalCellInsets ||
           originalTableDefaultInsets ||
           createdTableDefaultInsets ||
-          originalTableDelete
-        ? originalTableDelete
-          ? captureDeleteOriginalTablePayload(payload)
-          : originalTableDefaultInsets
-            ? captureOriginalTableDefaultInsetsPayload(payload)
-            : createdTableDefaultInsets
-              ? captureCreatedTableDefaultInsetsPayload(payload)
-              : captureOriginalCellInsetsPayload(payload)
+          originalTableDelete ||
+          createdTableDelete
+        ? createdTableDelete
+          ? captureDeleteCreatedTablePayload(payload)
+          : originalTableDelete
+            ? captureDeleteOriginalTablePayload(payload)
+            : originalTableDefaultInsets
+              ? captureOriginalTableDefaultInsetsPayload(payload)
+              : createdTableDefaultInsets
+                ? captureCreatedTableDefaultInsetsPayload(payload)
+                : captureOriginalCellInsetsPayload(payload)
         : anchoredPicture
           ? captureResizePictureAnchoredPayload(payload)
           : originalCellBlock
@@ -3006,6 +3024,25 @@ export function createEditor(options: CreateEditorOptions) {
         const { section, tableNode } = captured.selector;
         return await mutate({ kind, section, tableNode }, pending.token, false, guard);
       }
+      if (pending.command.id === DELETE_CREATED_TABLE_COMMAND.id) {
+        const { selection } = pending.payload as DeleteCreatedTablePayload;
+        const captured = createdTableDeletionSelections.get(selection);
+        if (!captured) throw Error('ForeignCreatedTableDeletionSelection');
+        const runtime = active;
+        const kind = 'created-table-delete';
+        const guard = () => {
+          requireReady(pending.token, true);
+          if (state !== captured.state || active !== runtime || !captured.current())
+            throw Error('StaleCreatedTableDeletionSelection');
+          if (!createdTableDeletionAvailable(state) || !hasRuntimeAdmission(runtime, kind))
+            throw Error('CreatedTableDeletionUnavailable');
+          createdTableDefaultInsetsOwner(state, captured.selector);
+        };
+        guard();
+        createdTableDeletionSelections.delete(selection);
+        const { section, identity } = captured.selector;
+        return await mutate({ kind, section, identity }, pending.token, false, guard);
+      }
       if (pending.command.id === EDIT_SOURCE_TABLE_GRID_COMMAND.id) {
         requireReady(pending.token, true);
         const message = sourceTableGridMessage(
@@ -3167,6 +3204,18 @@ export function createEditor(options: CreateEditorOptions) {
         return Promise.resolve(reject(context(pending.token), 'ForeignPageSettingsTarget'));
       if (state !== found.state)
         return Promise.resolve(reject(context(pending.token), 'StalePageSettingsTarget'));
+    }
+    if (command.id === DELETE_CREATED_TABLE_COMMAND.id) {
+      const { selection } = pending.payload as DeleteCreatedTablePayload;
+      const captured = createdTableDeletionSelections.get(selection);
+      if (!captured)
+        return Promise.resolve(
+          reject(context(pending.token), 'ForeignCreatedTableDeletionSelection'),
+        );
+      if (state !== captured.state || !captured.current())
+        return Promise.resolve(
+          reject(context(pending.token), 'StaleCreatedTableDeletionSelection'),
+        );
     }
     if (
       command.id === DELETE_HWP5_TABLE_COMMAND.id ||
@@ -3598,6 +3647,7 @@ export function createEditor(options: CreateEditorOptions) {
         'original-cell-insets-set',
         'hwp5-table-delete',
         'original-table-delete',
+        'created-table-delete',
         'original-cell-vertical-alignment-set',
         'original-cell-vertical-alignment-batch-query',
         'original-cell-vertical-alignment-batch-set',
@@ -5963,6 +6013,7 @@ export function createEditor(options: CreateEditorOptions) {
         'original-cell-insets-set',
         'hwp5-table-delete',
         'original-table-delete',
+        'created-table-delete',
         'original-cell-vertical-alignment-set',
         'original-cell-vertical-alignment-batch-query',
         'original-cell-vertical-alignment-batch-set',
@@ -6061,6 +6112,7 @@ export function createEditor(options: CreateEditorOptions) {
               'original-cell-insets-set',
               'hwp5-table-delete',
               'original-table-delete',
+              'created-table-delete',
               'original-cell-vertical-alignment-set',
               'original-cell-vertical-alignment-batch-query',
               'original-cell-vertical-alignment-batch-set',
@@ -6165,6 +6217,40 @@ export function createEditor(options: CreateEditorOptions) {
           if (!live()) return null;
           const selected = Object.freeze({}) as OriginalTableDefaultInsetsSelection;
           originalTableDefaultInsetsSelections.set(selected, {
+            state: snapshot,
+            selector: owner,
+            current: live,
+          });
+          return selected;
+        } catch {
+          return null;
+        }
+      },
+      captureCreatedTableDeletion(selector: CreatedTableDeletionSelector, current: () => boolean) {
+        const snapshot = state;
+        let invalid = false;
+        const live = () => {
+          if (invalid) return false;
+          try {
+            assertSurface(record);
+            if (snapshot === state && current() === true && snapshot === state) return true;
+          } catch {
+            /* Lost input lease never revives. */
+          }
+          invalid = true;
+          return false;
+        };
+        if (
+          !createdTableDeletionAvailable(snapshot) ||
+          !hasRuntimeAdmission(active, 'created-table-delete') ||
+          !live()
+        )
+          return null;
+        try {
+          const owner = createdTableDefaultInsetsOwner(snapshot, copyOwned(selector));
+          if (!live()) return null;
+          const selected = Object.freeze({}) as CreatedTableDeletionSelection;
+          createdTableDeletionSelections.set(selected, {
             state: snapshot,
             selector: owner,
             current: live,

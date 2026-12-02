@@ -391,7 +391,7 @@ export function createReaderRuntime({
       editor?.historyStats?.()?.protocolVersion === 2 &&
       typeof globalThis.OffscreenCanvas === 'function',
   );
-  function originalTableDeletionAvailable(stats) {
+  function tableDeletionHistoryReady(stats) {
     if (
       (format !== 'hwp5' && format !== 'hwpx') ||
       !historyEnabled ||
@@ -402,13 +402,18 @@ export function createReaderRuntime({
     )
       return false;
     const currentStats = stats ?? editor?.historyStats?.();
+    return currentStats?.protocolVersion === 2 && currentStats.poisoned !== true;
+  }
+  function originalTableDeletionAvailable(stats) {
     return (
-      currentStats?.protocolVersion === 2 &&
-      currentStats.poisoned !== true &&
+      tableDeletionHistoryReady(stats) &&
       (format === 'hwp5'
         ? editor?.supportsHwp5TableDeletionAbi?.() === true
         : editor?.supportsHwpxTableDeletionAbi?.() === true)
     );
+  }
+  function createdTableDeletionAvailable(stats) {
+    return tableDeletionHistoryReady(stats) && editor?.supportsCreatedTableDeletionAbi?.() === true;
   }
   function hwp5TextboxBodyFlowAvailable() {
     return (
@@ -1435,6 +1440,7 @@ export function createReaderRuntime({
               originalCellVerticalAlignmentBatchAvailable,
               ...((format === 'hwp5' || format === 'hwpx') && {
                 originalTableDeletionAvailable: tableDeletionAvailable,
+                createdTableDeletionAvailable: createdTableDeletionAvailable(historyStats),
               }),
               ...(createdCellInsetsAvailable() && { createdCellInsetsAvailable: true }),
               ...(!documentWindow &&
@@ -2705,16 +2711,25 @@ export function createReaderRuntime({
         reply({ kind: message.kind, content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() });
         return;
       }
-      if (message.kind === 'hwp5-table-delete' || message.kind === 'original-table-delete') {
-        const hwp5Only = message.kind === 'hwp5-table-delete';
-        if ((hwp5Only && format !== 'hwp5') || !originalTableDeletionAvailable())
-          throw Error(
-            hwp5Only ? 'Hwp5TableDeletionUnavailable' : 'OriginalTableDeletionUnavailable',
-          );
-        atomicOutcome =
-          format === 'hwp5'
-            ? editor.deleteHwp5Table(message.section, message.tableNode)
-            : editor.deleteHwpxTable(message.section, message.tableNode);
+      if (
+        message.kind === 'hwp5-table-delete' ||
+        message.kind === 'original-table-delete' ||
+        message.kind === 'created-table-delete'
+      ) {
+        if (message.kind === 'created-table-delete') {
+          if (!createdTableDeletionAvailable()) throw Error('CreatedTableDeletionUnavailable');
+          atomicOutcome = editor.deleteCreatedTable(message.section, message.identity);
+        } else {
+          const hwp5Only = message.kind === 'hwp5-table-delete';
+          if ((hwp5Only && format !== 'hwp5') || !originalTableDeletionAvailable())
+            throw Error(
+              hwp5Only ? 'Hwp5TableDeletionUnavailable' : 'OriginalTableDeletionUnavailable',
+            );
+          atomicOutcome =
+            format === 'hwp5'
+              ? editor.deleteHwp5Table(message.section, message.tableNode)
+              : editor.deleteHwpxTable(message.section, message.tableNode);
+        }
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

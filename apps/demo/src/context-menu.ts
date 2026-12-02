@@ -3,6 +3,8 @@ import { demoCommandAction } from './demo-command-action.ts';
 import {
   getSelectionFormatting,
   type HeadlessEditor,
+  type CreatedTableDeletionSelection,
+  type OriginalCellSelectionTarget,
   type SourceTableCellMergeTarget,
   type SourceTableCellWidthTarget,
   type SourceTableCellHeightTarget,
@@ -22,6 +24,20 @@ import {
   isContextMenuKey,
 } from '../../../web/preview/document-context-menu.mjs';
 type State = ReturnType<HeadlessEditor['getEditorState']>;
+export type TableDeletionCapture =
+  | {
+      readonly kind: 'original';
+      readonly state: State;
+      readonly target: OriginalCellSelectionTarget;
+      current(): boolean;
+    }
+  | {
+      readonly kind: 'created';
+      readonly state: State;
+      readonly target: CreatedTableDeletionSelection;
+      current(): boolean;
+    };
+
 export interface ContextPicture {
   readonly editorId: string;
   readonly documentId: string | null;
@@ -42,6 +58,7 @@ export interface ContextTarget {
   readonly splitCapture?: TableCellSplitCapture;
   readonly widthTarget?: SourceTableCellWidthTarget;
   readonly heightTarget?: SourceTableCellHeightTarget;
+  readonly tableDeletion?: TableDeletionCapture;
 }
 /** Only current Canvas object-selection identity, without minting edit authority. */
 export function selectedObjectContext(
@@ -282,7 +299,10 @@ export function mountDemoContextMenu(options: {
           return {
             id,
             label: contextCommandLabel(id, target.kind),
-            enabled: valid && value.enabled,
+            enabled:
+              valid &&
+              value.enabled &&
+              (id !== 'delete-original-table' || target.tableDeletion !== undefined),
             reason: valid ? value.reason : '선택이나 문서가 변경되었습니다. 메뉴를 다시 여세요.',
             pressed: value.pressed === undefined ? undefined : String(value.pressed),
           };
