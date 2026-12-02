@@ -163,9 +163,24 @@ fn groupBodyCount(tree: Tree, root: usize) !usize {
                 const parsed = polygon.Polygon.parse(tree.nodes[leaf].record.framing.payload, .observed_i32_points) catch
                     return error.UnsupportedDrawingDeletionOwner;
                 const count = parsed.points.count();
-                if (count < 4 or (parsed.extra.len != 0 and parsed.extra.len != 4) or
-                    !std.meta.eql(parsed.points.get(0).?, parsed.points.get(count - 1).?))
+                if (count < 2 or (parsed.extra.len != 0 and parsed.extra.len != 4))
                     return error.UnsupportedDrawingDeletionOwner;
+                if (std.meta.eql(parsed.points.get(0).?, parsed.points.get(count - 1).?)) {
+                    if (count < 4) return error.UnsupportedDrawingDeletionOwner;
+                } else {
+                    const matrix = @import("../body/rendering_affine.zig").compose(component.rendering) catch
+                        return error.UnsupportedDrawingDeletionOwner;
+                    const transform = @import("../../geometry/affine_row.zig").transformPoint;
+                    var first: [2]f64 = undefined;
+                    for (0..count) |i| {
+                        const point = parsed.points.get(i).?;
+                        const projected = transform(matrix, .{ @floatFromInt(point.x), @floatFromInt(point.y) }) catch
+                            return error.UnsupportedDrawingDeletionOwner;
+                        if (i == 0) first = projected;
+                        if (count == 2 and i == 1 and std.meta.eql(first, projected))
+                            return error.UnsupportedDrawingDeletionOwner;
+                    }
+                }
             },
             else => return error.UnsupportedDrawingDeletionOwner,
         }

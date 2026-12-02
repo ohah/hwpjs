@@ -547,12 +547,33 @@ test('HWP5 grouped closed polygon certifies the painted path and has no rectangl
   assert.equal(frame.hit(95, 95, 3), false);
   assert.equal(frame.hit(20, 20, 3), false);
   assert.equal(paintedGroupedPolygonFrame(item, false, false), null);
-  assert.equal(
-    paintedGroupedPolygonFrame(
-      { ...item, drawing: { ...item.drawing, source: { ...source, polygon_closed: false } } },
-      false,
-      true,
-    ),
-    null,
-  );
+});
+
+test('HWP5 grouped open polygon requires successful outline and only hits authored segments', () => {
+  const source = {
+    hwp5Polygon: true,
+    polygon_closed: false,
+    group_context: { root_anchor: 13, parent_container: 13 },
+    stroke: { width: 50 },
+    rendering_polygon: [
+      [0, 0],
+      [7500, 0],
+      [7500, 7500],
+    ],
+  };
+  const item = {
+    drawing: { drawingNode: 14, section: 0, source },
+    origin: { x: 0, y: 0 },
+    rectangle: { x: 0, y: 0, width: 100, height: 100 },
+    pageOrdinal: 0,
+  };
+  assert.equal(paintedGroupedPolygonFrame(item, true, false), null);
+  assert.equal(paintedGroupedPolygonFrame(item, false, false), null);
+  for (const filled of [false, true]) {
+    const frame = paintedGroupedPolygonFrame(item, filled, true);
+    assert.equal(frame.hit(50, 0, 3), true);
+    assert.equal(frame.hit(100, 65, 3), true);
+    assert.equal(frame.hit(50, 50, 3), false);
+    assert.equal(frame.hit(0, 60, 3), false);
+  }
 });
