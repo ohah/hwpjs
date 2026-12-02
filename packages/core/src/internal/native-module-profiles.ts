@@ -152,6 +152,7 @@ const profiles = new Map<string, Profile>(
       ['d1931741833889353b6446ec353a94ecc259e068303b8a00569bdbc092c00b72', true],
       ['648c297f67fd6c6d830d52fe82030ef404c72833e343914bd636422c7d6c873c', true],
       ['f9b921aa0e80a81807893a4729470eb89657d40d219c22f85113ecbc7219b9b4', true],
+      ['a3bf0486b2cc476a58b02ea05821134ff0b23af270a4782d2bc67c139e9e6155', true],
     ] as const
   ).map(
     ([sha256, ownerWindow]) =>
