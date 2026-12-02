@@ -337,9 +337,9 @@ pub fn refuseUnprovedConnectorDependencies(decoded: []const []u8) !void {
 }
 
 const FigureRun = struct {
-    preceding: usize = 0,
+    initial: usize = 0,
     restart_offset: ?usize = null,
-    following: usize = 0,
+    restarted: usize = 0,
 };
 
 fn inspectFigureRun(decoded: []const []u8, selected: usize, number_offset: usize, instance: u32) !FigureRun {
@@ -361,15 +361,16 @@ fn inspectFigureRun(decoded: []const []u8, selected: usize, number_offset: usize
                     if (section != selected) return error.UnsupportedDrawingDeletionNumberDependency;
                     switch (typed) {
                         .auto => {
-                            if (record.offset < number_offset) {
-                                run.preceding += 1;
+                            if (record.offset > number_offset and (run.restart_offset orelse 0) < number_offset)
+                                return error.UnsupportedDrawingDeletionNumberDependency;
+                            if (run.restart_offset != null) {
+                                run.restarted += 1;
                             } else {
-                                if (run.restart_offset == null) return error.UnsupportedDrawingDeletionNumberDependency;
-                                run.following += 1;
+                                run.initial += 1;
                             }
                         },
                         .restart => {
-                            if (record.offset <= number_offset or run.restart_offset != null)
+                            if (run.restart_offset != null)
                                 return error.UnsupportedDrawingDeletionNumberDependency;
                             run.restart_offset = record.offset;
                         },
@@ -387,8 +388,10 @@ fn inspectFigureRun(decoded: []const []u8, selected: usize, number_offset: usize
                 return error.UnsupportedDrawingDeletionNumberDependency;
         }
     }
-    if (run.restart_offset != null and run.following == 0)
-        return error.UnsupportedDrawingDeletionNumberDependency;
+    if (run.restart_offset) |offset| {
+        if (offset > number_offset and run.restarted == 0)
+            return error.UnsupportedDrawingDeletionNumberDependency;
+    }
     return run;
 }
 
@@ -417,8 +420,6 @@ fn proveFigureRestart(
     links: []const Link,
     owners: NumberOwners,
     offset: usize,
-    target_host: usize,
-    target_paragraph: usize,
 ) !FigureRestart {
     const selected = for (links) |link| {
         if (tree.nodes[link.control_node].record.framing.offset == offset) break link;
@@ -430,7 +431,7 @@ fn proveFigureRestart(
     const host = selected.paragraph_node;
     const owner = tree.nodes[host];
     const control = tree.nodes[selected.control_node];
-    if (host < tree.nodes[target_host].subtree_end or owner.parent != null or owner.record.value != .header or
+    if (owner.parent != null or owner.record.value != .header or
         control.parent != host or control.subtree_end != selected.control_node + 1)
         return number_dependency;
     const header = owner.record.value.header;
@@ -449,7 +450,7 @@ fn proveFigureRestart(
     if (!std.mem.eql(u8, tree.nodes[selected.text_node].record.framing.payload, &expected))
         return number_dependency;
     const current = owners.get(@intCast(host)) orelse return number_dependency;
-    if (current <= target_paragraph or part.paragraphs[current].parent_node != null)
+    if (part.paragraphs[current].parent_node != null)
         return number_dependency;
     for (part.paragraphs) |paragraph| {
         if (paragraph.header_template == @as(?u32, @intCast(host)) or
@@ -487,7 +488,6 @@ fn proveFigureRun(
         return dependency;
     const numbers = @import("../body/number_control.zig");
     const selected = try numbers.Auto.parse(tree.nodes[target_number].record.value.control_header.properties);
-    if (selected.header.number != run.preceding + 1) return dependency;
 
     var owners = try @import("current_paragraph_sources.zig").build(a, part.paragraphs);
     defer owners.deinit(a);
@@ -501,14 +501,31 @@ fn proveFigureRun(
     }
 
     const target_host = tree.nodes[target.control_node].parent orelse return dependency;
+    const target_caption_node = tree.nodes[target_number].parent orelse return dependency;
+    const target_caption = owners.get(@intCast(target_caption_node)) orelse return dependency;
+    if (target_caption <= target.paragraph or
+        part.paragraphs[target_caption].parent_node != @as(?u32, @intCast(target.control_node)))
+        return dependency;
+    const target_offset = tree.nodes[target_number].record.framing.offset;
+    const after_restart = if (run.restart_offset) |offset| offset < target_offset else false;
     const restart = if (run.restart_offset) |offset|
-        try proveFigureRestart(a, tree, part, links, owners, offset, target_host, target.paragraph)
+        try proveFigureRestart(a, tree, part, links, owners, offset)
     else
         null;
+    if (restart) |boundary| {
+        if (after_restart) {
+            if (target_host < tree.nodes[boundary.host].subtree_end or target.paragraph <= boundary.paragraph)
+                return dependency;
+        } else if (boundary.host < tree.nodes[target_host].subtree_end or boundary.paragraph <= target_caption) {
+            return dependency;
+        }
+    }
+    const expected_target = if (after_restart) @as(usize, restart.?.start) + run.restarted else run.initial + 1;
+    if (selected.header.number != expected_target) return dependency;
     var previous_host: ?usize = null;
     var previous_paragraph: ?usize = null;
-    var preceding: usize = 0;
-    var following: usize = 0;
+    var initial: usize = 0;
+    var restarted: usize = 0;
     for (links, 0..) |link, index| {
         if (link.header_id != auto_number or link.control_node == target_number) continue;
         const number = try numbers.Auto.parse(tree.nodes[link.control_node].record.value.control_header.properties);
@@ -538,17 +555,24 @@ fn proveFigureRun(
         if (link.control_node < target_number) {
             if (tree.nodes[root.paragraph_node].subtree_end > target_host or caption >= target.paragraph)
                 return dependency;
-            preceding += 1;
-            if (number.header.number != preceding) return dependency;
-        } else {
-            const boundary = restart orelse return dependency;
-            if (root.paragraph_node < tree.nodes[boundary.host].subtree_end or host <= boundary.paragraph or
-                number.header.number != @as(usize, boundary.start) + following)
-                return dependency;
-            following += 1;
+        } else if (root.paragraph_node < tree.nodes[target_host].subtree_end or host <= target_caption) {
+            return dependency;
         }
+
+        if (restart) |boundary| {
+            if (root.paragraph_node >= tree.nodes[boundary.host].subtree_end) {
+                if (host <= boundary.paragraph or number.header.number != @as(usize, boundary.start) + restarted)
+                    return dependency;
+                restarted += 1;
+                continue;
+            }
+            if (tree.nodes[root.paragraph_node].subtree_end > boundary.host or caption >= boundary.paragraph)
+                return dependency;
+        }
+        initial += 1;
+        if (number.header.number != initial) return dependency;
     }
-    if (preceding != run.preceding or following != run.following) return dependency;
+    if (initial != run.initial or restarted != run.restarted) return dependency;
 }
 
 pub const Observation = struct {
@@ -596,7 +620,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     } else return error.SourceBindingMismatch;
     if (owner.caption_number) |number| {
         const run = try inspectFigureRun(decoded, section, tree.nodes[number].record.framing.offset, owner.instance);
-        if (run.preceding != 0 or run.restart_offset != null) {
+        if (run.initial != 0 or run.restart_offset != null) {
             if (decoded.len != 1) return number_dependency;
             try proveFigureRun(a, tree, part, links.items, anchor, number, run, version, document);
         }

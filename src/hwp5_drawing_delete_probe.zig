@@ -475,10 +475,35 @@ test "H5 drawing deletion includes a plain or numbered root caption and preserve
         defer history.deinit();
         const count = try session.paragraphCount(0);
         if (paired and scenario != 4) try std.testing.expectError(error.UnsupportedDrawingDeletionNumberDependency, session.hwp5DrawingDeletionTarget(a, 0, 19));
-        if (scenario >= 5) continue;
+        if (scenario >= 5) {
+            try std.testing.expectError(error.UnsupportedDrawingDeletionNumberDependency, session.hwp5DrawingDeletionTarget(a, 0, 53));
+            continue;
+        }
         if (scenario == 3) {
             try std.testing.expectError(error.UnsupportedDrawingDeletionNumberDependency, session.hwp5DrawingDeletionTarget(a, 0, 49));
             continue;
+        }
+        if (reset) {
+            const last = try session.hwp5DrawingDeletionTarget(a, 0, 53);
+            try std.testing.expectEqual(@as(?usize, 52), last.owner.caption_number);
+            const before = try save(session);
+            defer a.free(before);
+            const restart = try session.pageControlSources(a, 0);
+            defer a.free(restart);
+            try std.testing.expectEqual(@as(usize, 1), restart.len);
+            try std.testing.expect(try history.applyBatch(session, &.{.{ .delete_drawing = last }}));
+            const retained_restart = try session.pageControlSources(a, 0);
+            defer a.free(retained_restart);
+            try std.testing.expectEqualDeep(restart, retained_restart);
+            const retained_number = try session.automaticNumberSources(a, 0);
+            defer a.free(retained_number);
+            try std.testing.expectEqual(@as(usize, 1), retained_number.len);
+            try std.testing.expectEqual(@as(usize, 18), retained_number[0].control_node);
+            try std.testing.expectEqual(@as(u16, 1), retained_number[0].number);
+            try std.testing.expect(try history.undo(session));
+            const restored = try save(session);
+            defer a.free(restored);
+            try std.testing.expectEqualSlices(u8, before, restored);
         }
         const second = paired and !reset;
         const target = try session.hwp5DrawingDeletionTarget(a, 0, if (second) 49 else if (numbered) 19 else 18);
