@@ -19,11 +19,14 @@ pub fn decode(a: std.mem.Allocator, bytes: []const u8) !Request {
     var parsed = try std.json.parseFromSlice(std.json.Value, a, bytes, .{ .duplicate_field_behavior = .@"error" });
     defer parsed.deinit();
     const root = try object(parsed.value, 2);
-    const raw = try text(try field(root, "lease"));
+    return .{ .lease = try decodeLease(try field(root, "lease")), .patch = try decodePatch(try field(root, "patch")) };
+}
+
+pub fn decodeLease(value: std.json.Value) !u64 {
+    const raw = try text(value);
     if (raw.len == 0 or raw.len > 20 or raw[0] == '0') return error.InvalidOriginalCellLease;
     for (raw) |c| if (c < '0' or c > '9') return error.InvalidOriginalCellLease;
-    const lease = std.fmt.parseInt(u64, raw, 10) catch return error.InvalidOriginalCellLease;
-    return .{ .lease = lease, .patch = try decodePatch(try field(root, "patch")) };
+    return std.fmt.parseInt(u64, raw, 10) catch error.InvalidOriginalCellLease;
 }
 
 pub fn decodePatch(patch: std.json.Value) !model.Patch {

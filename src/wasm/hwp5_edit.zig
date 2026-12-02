@@ -83,6 +83,7 @@ export fn hwp5_edit_close() void {
     equation_script_leases.clear();
     picture_crop_leases.clear();
     clearOriginalCellInsetsLease();
+    original_table_default_insets_lease = null;
     page_restart_leases.clear(a);
     clearOriginalCellLease();
     clearOriginalCellBlockLease();
@@ -3036,6 +3037,57 @@ export fn hwp5_edit_set_original_cell_insets(ptr: [*]const u8, size: usize) u32 
     if (lease.revision != h.revision()) return fail(error.StaleOriginalCellLease);
     const revision = h.revision();
     apply(.{ .set_cell_insets = .{ .before = lease.before, .patch = request.patch } }) catch |err| {
+        _ = fail(err);
+        return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    return if (h.revision() != revision) 1 else 2;
+}
+
+// Optional HWP5 physical table defaults. Independent from the per-cell lease.
+const original_table_default_insets_wire = @import("original_table_default_insets_wire.zig");
+const table_default_insets_plan = @import("../hwp5/edit/table_default_insets_plan.zig");
+var original_table_default_insets_serial: u64 = 0;
+var original_table_default_insets_lease: ?struct { id: u64, before: table_default_insets_plan.Observation, revision: u32 } = null;
+
+export fn hwp5_edit_original_table_default_insets_version() u32 {
+    return hwp5_edit_original_cell_insets_version();
+}
+
+export fn hwp5_edit_original_table_default_insets(section: u32, paragraph: u32) u32 {
+    hwp5_edit_output_free();
+    original_table_default_insets_lease = null;
+    const current = session() catch |err| return fail(err);
+    if (hwp5_edit_original_table_default_insets_version() != 1) return fail(error.HistoryProtocol2Required);
+    const h = &history.?;
+    const bindings = current.tableBindings(a, section) catch |err| return fail(err);
+    defer a.free(bindings);
+    var selector: ?table_default_insets_plan.Selector = null;
+    for (bindings) |binding| if (binding.paragraph == paragraph) {
+        if (selector != null) return fail(error.InvalidCellDisplayOwner);
+        selector = .{ .section = section, .paragraph = paragraph, .table_node = binding.table_node, .list_node = binding.list_node };
+    };
+    const before = current.tableDefaultInsets(a, selector orelse return fail(error.InvalidCellDisplayOwner)) catch |err| return fail(err);
+    const token: ?u64 = if (before.read_only) null else std.math.add(u64, original_table_default_insets_serial, 1) catch return fail(error.OriginalTableDefaultInsetsScopeExhausted);
+    const bytes = original_table_default_insets_wire.observation(a, "hwp5", section, paragraph, before.selector.table_node, before.rows, before.columns, before.margins, token, h.revision(), before.read_only) catch |err| return fail(err);
+    if (token) |id| {
+        original_table_default_insets_serial = id;
+        original_table_default_insets_lease = .{ .id = id, .before = before, .revision = h.revision() };
+    }
+    output = bytes;
+    return 1;
+}
+
+export fn hwp5_edit_set_original_table_default_insets(ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    if (hwp5_edit_original_table_default_insets_version() != 1) return fail(error.HistoryProtocol2Required);
+    const h = &history.?;
+    const request = original_table_default_insets_wire.decode(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = original_table_default_insets_lease orelse return fail(error.StaleOriginalTableDefaultInsetsLease);
+    if (lease.id != request.lease) return fail(error.StaleOriginalTableDefaultInsetsLease);
+    original_table_default_insets_lease = null;
+    if (lease.revision != h.revision()) return fail(error.StaleOriginalTableDefaultInsetsLease);
+    const revision = h.revision();
+    apply(.{ .set_table_default_insets = .{ .before = lease.before, .patch = request.patch } }) catch |err| {
         _ = fail(err);
         return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
     };

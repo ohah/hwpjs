@@ -81,6 +81,7 @@
 
 - [원본 셀 테두리·채우기 배치](table-cell-fill-batches.md)
 - [공개 셀 속성 진입과 생성 셀 준비 후보](created-cell-properties-source-candidate.md)
+- [원본 표의 기본 셀 안쪽 여백](original-table-default-insets.md)
 
 - [원본 셀의 기본 대각선](table-cell-diagonal.md)
 

@@ -4,7 +4,10 @@ import { createCellInsetsDraft } from '../src/table-cell-insets-draft.ts';
 import { createTableCellPropertiesView } from '../src/table-cell-properties-view.ts';
 import { createTableCellPropertiesController } from '../src/table-cell-properties-tool.ts';
 import { createTableCellPropertiesPort } from '../src/table-cell-properties-port.ts';
-import { SET_ORIGINAL_CELL_INSETS_COMMAND } from '@hwpjs/core';
+import {
+  SET_ORIGINAL_CELL_INSETS_COMMAND,
+  SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND,
+} from '@hwpjs/core';
 import { fixture } from './table-cell-properties-fixture.mjs';
 import { documentFixture, fire } from './formatting-dialog-test-dom.ts';
 const observation = {
@@ -55,6 +58,8 @@ function viewSetup(options = {}) {
   const view = createTableCellPropertiesView(dom.root, port.capture(), {
     apply: (d) => writes.push({ size: d }),
     dismiss() {},
+    tableDefaultInsets: options.tableDefaultInsets,
+    verticalAlignment: options.verticalAlignment,
     insets: options.absent
       ? undefined
       : {
@@ -166,6 +171,141 @@ for (const format of ['hwp5', 'hwpx'])
       assert.equal(writes[0].command, SET_ORIGINAL_CELL_INSETS_COMMAND);
       assert.equal(writes[0].payload.target, target);
       assert.deepEqual(writes[0].payload.patch, { mode: 'custom' });
+      assert.equal(f.calls.filter((c) => c.type === 'mutation').length, 0);
+      controller.dispose();
+    },
+  );
+
+test('table default insets preserve exact untouched axes across units and refuse mixed drafts', () => {
+  const patches = [];
+  const h = viewSetup({
+    verticalAlignment: {
+      value: 'TOP',
+      bindDialog: () => true,
+      apply: () => assert.fail('mixed alignment'),
+    },
+    tableDefaultInsets: {
+      margins: observation.tableDefaults,
+      bindDialog: () => true,
+      apply: (patch) => patches.push(patch),
+    },
+  });
+  const left = h.dom.role('table-default-insets-left');
+  const top = h.dom.role('table-default-insets-top');
+  const unit = h.dom.role('table-default-insets-unit');
+  const apply = h.dom.role('cell-properties-apply');
+  assert.equal(left.value, '0.00');
+  for (const value of ['pt', 'mm', 'pt']) {
+    unit.value = value;
+    fire(unit, 'change');
+    assert.equal(apply.disabled, true);
+  }
+  top.value = '5.00';
+  fire(top, 'input');
+  assert.equal(apply.disabled, false);
+  const cellMode = h.dom.role('cell-insets-mode');
+  cellMode.value = 'custom';
+  fire(cellMode, 'change');
+  assert.equal(apply.disabled, true);
+  assert.match(h.dom.role('cell-properties-status').textContent, /따로 적용/);
+  fire(apply, 'click');
+  assert.deepEqual(patches, []);
+  cellMode.value = 'inherit';
+  fire(cellMode, 'change');
+  const vertical = h.dom.role('cell-vertical-alignment');
+  vertical.value = 'BOTTOM';
+  fire(vertical, 'change');
+  assert.equal(apply.disabled, true);
+  vertical.value = 'TOP';
+  fire(vertical, 'change');
+  const width = h.dom.role('cell-width');
+  width.value = '14.00';
+  fire(width, 'input');
+  assert.equal(apply.disabled, true);
+  width.value = '13.33';
+  fire(width, 'input');
+  fire(apply, 'click');
+  assert.deepEqual(patches, [[null, null, 500, null]]);
+  assert.deepEqual(h.writes, []);
+  h.view.setStale('stale');
+  assert.equal(top.disabled, true);
+  assert.equal(apply.disabled, true);
+  h.view.destroy();
+});
+
+test('table default insets display observed read-only axes without a write path', () => {
+  const h = viewSetup({
+    tableDefaultInsets: {
+      margins: observation.tableDefaults,
+      bindDialog: () => false,
+      apply: () => assert.fail('read-only'),
+    },
+  });
+  const top = h.dom.role('table-default-insets-top');
+  assert.equal(top.value, '1.52');
+  assert.equal(top.disabled, true);
+  assert.equal(h.dom.role('table-default-insets-unit').disabled, true);
+  h.view.destroy();
+});
+
+for (const format of ['hwp5', 'hwpx'])
+  test(
+    format +
+      ' table default insets use the same original-cell modal and dispatch a standalone typed patch',
+    async () => {
+      const f = fixture(format);
+      const dom = documentFixture();
+      const writes = [];
+      const selection = Object.freeze({});
+      const target = Object.freeze({});
+      let bound;
+      let binds = 0;
+      f.api.captureOriginalCellPropertiesSelection = () => ({
+        state: f.state,
+        target: {},
+        tableDefaultInsets: selection,
+        current: () => !bound || dom.root.querySelector('dialog:modal') === bound,
+        bindDialog(element) {
+          binds++;
+          bound = element;
+          return true;
+        },
+      });
+      f.editor.getOriginalCellInsets = async () => ({
+        state: 'available',
+        target: {},
+        observation,
+      });
+      f.editor.getOriginalTableDefaultInsets = async (received) => {
+        assert.equal(received, selection);
+        return {
+          state: 'available',
+          target,
+          observation: { margins: observation.tableDefaults, readOnly: false },
+        };
+      };
+      f.editor.dispatchCommand = async (command, payload) => {
+        writes.push({ command, payload });
+        return { status: 'known-no-op' };
+      };
+      const controller = createTableCellPropertiesController({
+        root: dom.root,
+        port: createTableCellPropertiesPort(f.editor, f.api),
+        onStatus() {},
+        onClose() {},
+      });
+      controller.open();
+      await tick();
+      assert.equal(binds, 1);
+      const left = dom.role('table-default-insets-left');
+      left.value = '1.27';
+      fire(left, 'input');
+      fire(dom.role('cell-properties-apply'), 'click');
+      await tick();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].command, SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND);
+      assert.equal(writes[0].payload.target, target);
+      assert.deepEqual(writes[0].payload.patch, [360, null, null, null]);
       assert.equal(f.calls.filter((c) => c.type === 'mutation').length, 0);
       controller.dispose();
     },

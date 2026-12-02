@@ -1,3 +1,4 @@
+import { createOriginalTableDefaultInsetsApi } from './original-table-default-insets.mjs';
 import { createChartObjectDeleteApi } from './chart-object-delete.mjs';
 import { createHwpxHyperlinkApi } from './hwpx-hyperlink-api.mjs';
 import { createCreatedCellInsetsApi } from './created-cell-insets-api.mjs';
@@ -251,6 +252,7 @@ export async function createHwpxEditor(source) {
   const documentInsert = createHwpxDocumentInsertApi({ wasm, memory, check: ready });
   return {
     ...createOriginalCellInsetsApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
+    ...createOriginalTableDefaultInsetsApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createOriginalCellVerticalAlignmentApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createPictureCropEditApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createHwpxChartSeriesStructureApi({ wasm, memory, check: ready }),

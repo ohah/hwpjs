@@ -1,5 +1,8 @@
 import {
   SET_ORIGINAL_CELL_INSETS_COMMAND,
+  SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND,
+  type OriginalTableDefaultInsetsSelection,
+  type OriginalTableDefaultInsetsPatch,
   type OriginalCellInsetsTarget,
   type CellInsetsPatch,
   SET_ORIGINAL_CELL_VERTICAL_ALIGNMENT_COMMAND,
@@ -39,10 +42,16 @@ export type TableCellCore = Pick<
   captureOriginalCellPropertiesSelection?: () => {
     state: EditorState;
     target: OriginalCellSelectionTarget;
+    tableDefaultInsets?: OriginalTableDefaultInsetsSelection | null;
     current(): boolean;
     bindDialog(element: HTMLDialogElement): boolean;
   } | null;
 };
+type TableDefaultInsetsRead = Extract<
+  Awaited<ReturnType<HeadlessEditor['getOriginalTableDefaultInsets']>>,
+  { state: 'available' }
+>;
+export type { OriginalTableDefaultInsetsPatch as TableDefaultInsetsPatch };
 export type TableCellDraft = {
   widthPoints: string;
   heightPoints: string;
@@ -123,6 +132,13 @@ export function createTableCellPropertiesPort(
       target: OriginalCellInsetsTarget;
       current(): boolean;
       bindDialog(element: HTMLDialogElement): boolean;
+    }
+  >();
+  const tableDefaultInsetsLeases = new WeakMap<
+    object,
+    {
+      owner: PropertiesSelection;
+      target: TableDefaultInsetsRead['target'];
     }
   >();
   const alignmentLeases = new WeakMap<
@@ -500,6 +516,55 @@ export function createTableCellPropertiesPort(
       pending = true;
       try {
         return await editor.dispatchCommand(SET_ORIGINAL_CELL_INSETS_COMMAND, {
+          target: lease.target,
+          patch,
+        });
+      } finally {
+        pending = false;
+      }
+    },
+    async captureTableDefaultInsets(selected: PropertiesSelection) {
+      const { tableDefaultInsets } = selected;
+      const current = () =>
+        !disposed && !pending && selected.state === editor.getEditorState() && selected.current();
+      if (
+        !tableDefaultInsets ||
+        !current() ||
+        typeof editor.getOriginalTableDefaultInsets !== 'function'
+      )
+        return { state: 'unavailable' as const };
+      const read = await editor.getOriginalTableDefaultInsets(tableDefaultInsets);
+      if (!current()) throw Error('StaleOriginalCellSelection');
+      if (read.state !== 'available') return read;
+      const capture = Object.freeze({ observation: read.observation });
+      tableDefaultInsetsLeases.set(capture, { owner: selected, target: read.target });
+      return { state: 'available' as const, capture };
+    },
+    bindTableDefaultInsetsDialog(capture: object, element: HTMLDialogElement) {
+      const owner = tableDefaultInsetsLeases.get(capture)?.owner;
+      return (
+        !disposed &&
+        !pending &&
+        !!owner &&
+        owner.state === editor.getEditorState() &&
+        owner.bindDialog(element) &&
+        owner.current()
+      );
+    },
+    async applyTableDefaultInsets(capture: object, patch: OriginalTableDefaultInsetsPatch) {
+      const lease = tableDefaultInsetsLeases.get(capture);
+      if (
+        disposed ||
+        pending ||
+        !lease ||
+        lease.owner.state !== editor.getEditorState() ||
+        !lease.owner.current()
+      )
+        throw Error('StaleOriginalCellSelection');
+      tableDefaultInsetsLeases.delete(capture);
+      pending = true;
+      try {
+        return await editor.dispatchCommand(SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND, {
           target: lease.target,
           patch,
         });

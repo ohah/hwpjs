@@ -169,6 +169,12 @@ pub const History = struct {
             if (!std.meta.eql(command.set_cell_vertical_alignment_block.before.ticket, try s.historyTicket())) return error.StaleMutationEpoch;
             if (!try s.validateCellVerticalAlignmentBlock(command.set_cell_vertical_alignment_block)) return false;
         };
+        for (commands) |command| if (command == .set_table_default_insets) {
+            if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
+            const request = command.set_table_default_insets;
+            if (!std.meta.eql(request.before.ticket, try s.historyTicket())) return error.StaleMutationEpoch;
+            if (!try s.validateTableDefaultInsets(request)) return false;
+        };
         for (commands) |command| if (command == .set_cell_insets) {
             if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
             if (!std.meta.eql(command.set_cell_insets.before.ticket, try s.historyTicket())) return error.StaleMutationEpoch;

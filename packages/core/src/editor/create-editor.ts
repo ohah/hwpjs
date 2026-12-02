@@ -1,4 +1,19 @@
 import {
+  SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND,
+  captureOriginalTableDefaultInsetsPayload,
+  originalTableDefaultInsetsOwner,
+  type SetOriginalTableDefaultInsetsPayload,
+  type OriginalTableDefaultInsetsSelector,
+  type OriginalTableDefaultInsetsSelection,
+  type OriginalTableDefaultInsetsTarget,
+  type OriginalTableDefaultInsetsRead,
+} from '../commands/original-table-default-insets.ts';
+import {
+  checkedOriginalTableDefaultInsetsObservation,
+  checkedOriginalTableDefaultInsetsRequest,
+  type OriginalTableDefaultInsetsObservation,
+} from '../../../../js/original-table-default-insets.mjs';
+import {
   captureHyperlinkOption,
   captureHyperlinkSelection,
   checkedHyperlinkUrl,
@@ -1629,6 +1644,19 @@ export function createEditor(options: CreateEditorOptions) {
     OriginalCellSelectionTarget,
     { state: EditorState; selector: Readonly<OriginalCellSelector>; current: () => boolean }
   >();
+  const originalTableDefaultInsetsSelections = new WeakMap<
+    OriginalTableDefaultInsetsSelection,
+    { state: EditorState; selector: OriginalTableDefaultInsetsSelector; current: () => boolean }
+  >();
+  const originalTableDefaultInsetsTargets = new WeakMap<
+    OriginalTableDefaultInsetsTarget,
+    {
+      state: EditorState;
+      runtime: EditorRuntime;
+      native: OriginalTableDefaultInsetsObservation;
+      current: () => boolean;
+    }
+  >();
   const originalCellInsetsTargets = new WeakMap<
     OriginalCellInsetsTarget,
     {
@@ -1739,6 +1767,7 @@ export function createEditor(options: CreateEditorOptions) {
     snapshot: EditorState = state,
   ): PendingCommand {
     if (!command || typeof command.id !== 'symbol') throw Error('InvalidCommand');
+    const originalTableDefaultInsets = command.id === SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND.id;
     const originalCellInsets = command.id === SET_ORIGINAL_CELL_INSETS_COMMAND.id;
     const originalCellAlignment = command.id === SET_ORIGINAL_CELL_VERTICAL_ALIGNMENT_COMMAND.id;
     const originalCellBlock = command.id === SET_ORIGINAL_CELL_ALIGNMENT_BLOCK_COMMAND.id;
@@ -1757,6 +1786,7 @@ export function createEditor(options: CreateEditorOptions) {
     const pictureCrop = command.id === SET_PICTURE_CROP_COMMAND.id;
     const pictureReplacement = command.id === REPLACE_PICTURE_COMMAND.id;
     const tableCell =
+      originalTableDefaultInsets ||
       originalCellInsets ||
       originalCellAlignment ||
       originalCellBlock ||
@@ -1794,8 +1824,10 @@ export function createEditor(options: CreateEditorOptions) {
           : undefined;
     const owned = pictureCrop
       ? capturePictureCropPayload(payload)
-      : originalCellInsets
-        ? captureOriginalCellInsetsPayload(payload)
+      : originalCellInsets || originalTableDefaultInsets
+        ? originalTableDefaultInsets
+          ? captureOriginalTableDefaultInsetsPayload(payload)
+          : captureOriginalCellInsetsPayload(payload)
         : anchoredPicture
           ? captureResizePictureAnchoredPayload(payload)
           : originalCellBlock
@@ -1937,6 +1969,37 @@ export function createEditor(options: CreateEditorOptions) {
               value: payload.value,
             },
           },
+          pending.token,
+          false,
+          guard,
+        );
+      }
+      if (pending.command.id === SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND.id) {
+        const payload = pending.payload as SetOriginalTableDefaultInsetsPayload;
+        const owned = originalTableDefaultInsetsTargets.get(payload.target);
+        if (!owned) throw Error('ForeignOriginalTableDefaultInsetsTarget');
+        const { section, paragraph, tableNode, rows, columns } = owned.native;
+        const guard = () => {
+          requireReady(pending.token, true);
+          if (
+            state !== owned.state ||
+            active !== owned.runtime ||
+            !owned.current() ||
+            state.nativeHistoryRevision !== owned.native.historyRevision
+          )
+            throw Error('StaleOriginalTableDefaultInsetsTarget');
+          originalTableDefaultInsetsOwner(state, { section, paragraph, tableNode, rows, columns });
+          if (!hasRuntimeAdmission(active, 'original-table-default-insets-set'))
+            throw Error('OriginalTableDefaultInsetsUnavailable');
+        };
+        guard();
+        const request = checkedOriginalTableDefaultInsetsRequest({
+          before: owned.native,
+          patch: payload.patch,
+        });
+        originalTableDefaultInsetsTargets.delete(payload.target);
+        return await mutate(
+          { kind: 'original-table-default-insets-set', request },
           pending.token,
           false,
           guard,
@@ -3407,6 +3470,8 @@ export function createEditor(options: CreateEditorOptions) {
     const kind = Object.getOwnPropertyDescriptor(message ?? {}, 'kind')?.value;
     if (
       [
+        'original-table-default-insets-query',
+        'original-table-default-insets-set',
         'original-cell-insets-query',
         'original-cell-vertical-alignment-query',
         'original-cell-insets-set',
@@ -3808,6 +3873,71 @@ export function createEditor(options: CreateEditorOptions) {
         target,
         value: observed.value,
         cellCount: witness.cells.length,
+      });
+    });
+  }
+  function getOriginalTableDefaultInsets(
+    selection: OriginalTableDefaultInsetsSelection,
+  ): Promise<OriginalTableDefaultInsetsRead> {
+    assertPublicMutation();
+    const captured = originalTableDefaultInsetsSelections.get(selection);
+    const snapshot = state;
+    if (!captured || captured.state !== snapshot || !captured.current())
+      throw Error('ForeignOrStaleOriginalTableDefaultInsetsSelection');
+    const token = snapshot.token;
+    return enqueue(async () => {
+      const runtime = active;
+      const guard = () => {
+        requireReady(token, true);
+        if (state !== snapshot || !captured.current() || active !== runtime)
+          throw Error('StaleOriginalTableDefaultInsetsSelection');
+        originalTableDefaultInsetsOwner(state, captured.selector);
+      };
+      guard();
+      if (!runtime || !hasRuntimeAdmission(runtime, 'original-table-default-insets-query'))
+        throw Error('OriginalTableDefaultInsetsUnavailable');
+      const reply = await readRequest(
+        { kind: 'original-table-default-insets-query', selector: captured.selector },
+        token,
+        guard,
+        true,
+      );
+      guard();
+      if (reply.tableDefaultInsets === null)
+        return Object.freeze({
+          state: 'unavailable' as const,
+          reason: String(reply.reason ?? 'OriginalTableDefaultInsetsUnavailable'),
+        });
+      const native = checkedOriginalTableDefaultInsetsObservation(reply.tableDefaultInsets);
+      if (
+        native.format !== (snapshot.content as { format?: string } | undefined)?.format ||
+        native.historyRevision !== snapshot.nativeHistoryRevision ||
+        (!native.readOnly && !native.scope) ||
+        !Object.entries(captured.selector).every(
+          ([key, value]) => native[key as keyof OriginalTableDefaultInsetsSelector] === value,
+        )
+      )
+        throw Error('OriginalTableDefaultInsetsOwnerMismatch');
+      const observation = Object.freeze({ margins: native.margins, readOnly: native.readOnly });
+      if (native.readOnly)
+        return Object.freeze({
+          state: 'readonly' as const,
+          reason: 'OriginalTableDefaultInsetsReadOnly',
+          selector: captured.selector,
+          observation,
+        });
+      const target = Object.freeze({}) as OriginalTableDefaultInsetsTarget;
+      originalTableDefaultInsetsTargets.set(target, {
+        state: snapshot,
+        runtime,
+        native,
+        current: captured.current,
+      });
+      return Object.freeze({
+        state: 'available' as const,
+        target,
+        selector: captured.selector,
+        observation,
       });
     });
   }
@@ -5642,6 +5772,8 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-script-close',
         'page-restarts-query',
         'edit-page-restart',
+        'original-table-default-insets-query',
+        'original-table-default-insets-set',
         'original-cell-insets-query',
         'original-cell-vertical-alignment-query',
         'original-cell-insets-set',
@@ -5734,6 +5866,8 @@ export function createEditor(options: CreateEditorOptions) {
           owned = copyOwned(message);
           if (
             [
+              'original-table-default-insets-query',
+              'original-table-default-insets-set',
               'original-cell-insets-query',
               'original-cell-vertical-alignment-query',
               'original-cell-insets-set',
@@ -5810,6 +5944,39 @@ export function createEditor(options: CreateEditorOptions) {
           originalCellBlockSelections.set(selected, {
             state: snapshot,
             witness: owned,
+            current: live,
+          });
+          return selected;
+        } catch {
+          return null;
+        }
+      },
+      captureOriginalTableDefaultInsets(
+        selector: OriginalTableDefaultInsetsSelector,
+        current: () => boolean,
+      ) {
+        const snapshot = state;
+        let invalid = false;
+        const live = () => {
+          if (invalid) return false;
+          try {
+            assertSurface(record);
+            if (snapshot === state && current() === true && snapshot === state) return true;
+          } catch {
+            /* Lost input lease never revives. */
+          }
+          invalid = true;
+          return false;
+        };
+        if (!hasRuntimeAdmission(active, 'original-table-default-insets-query') || !live())
+          return null;
+        try {
+          const owner = originalTableDefaultInsetsOwner(snapshot, copyOwned(selector));
+          if (!live()) return null;
+          const selected = Object.freeze({}) as OriginalTableDefaultInsetsSelection;
+          originalTableDefaultInsetsSelections.set(selected, {
+            state: snapshot,
+            selector: owner,
             current: live,
           });
           return selected;
@@ -6107,6 +6274,7 @@ export function createEditor(options: CreateEditorOptions) {
     getCreatedCellTextTarget: geometryGuard(getCreatedCellTextTarget),
     getOriginalCellAlignmentBlock: geometryGuard(getOriginalCellAlignmentBlock),
     getOriginalCellInsets: geometryGuard(getOriginalCellInsets),
+    getOriginalTableDefaultInsets: geometryGuard(getOriginalTableDefaultInsets),
     getOriginalCellVerticalAlignment: geometryGuard(getOriginalCellVerticalAlignment),
     getObjectOuterMargins: geometryGuard(getObjectOuterMargins),
     getHwp5VerticalMargins: geometryGuard(getHwp5VerticalMargins),

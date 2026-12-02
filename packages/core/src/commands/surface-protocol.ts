@@ -1,5 +1,6 @@
 /** Internal compatibility inventory from reader-runtime and canvas-editor, not a general JSON API. */
 export const SURFACE_READ_KINDS = Object.freeze([
+  'original-table-default-insets-query',
   'original-cell-insets-query',
   'original-cell-vertical-alignment-query',
   'original-cell-vertical-alignment-batch-query',
@@ -52,6 +53,7 @@ export const SURFACE_READ_KINDS = Object.freeze([
   'dutmal-text-query',
 ] as const);
 export const SURFACE_MUTATION_KINDS = Object.freeze([
+  'original-table-default-insets-set',
   'original-cell-insets-set',
   'original-cell-vertical-alignment-set',
   'original-cell-vertical-alignment-batch-set',

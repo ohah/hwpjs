@@ -80,6 +80,7 @@ pub const Command = union(enum) {
     set_form_choice: @import("form_choice_apply.zig").Edit,
     select_form_radio: @import("form_radio_apply.zig").Edit,
     set_cell_insets: @import("cell_insets_plan.zig").Request,
+    set_table_default_insets: @import("table_default_insets_plan.zig").Request,
 };
 pub const SaveOptions = struct {
     /// Byte-preservation experiments only; does not certify Hancom layout.
@@ -668,7 +669,7 @@ pub const Session = opaque {
     }
     /// Checkpoint must represent the current model; history reserves first.
     pub fn applyCheckpointed(self: *Session, checkpoint: *Checkpoint, limit: usize, command: Command) !bool {
-        if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) try self.requireManagedCellBlock();
+        if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) try self.requireManagedCellBlock();
         try self.requireManagedAnchoredDispatch(command);
         try self.materializeLiveText();
         return self.applyBatchCheckpointed(checkpoint, limit, &.{command});
@@ -676,8 +677,8 @@ pub const Session = opaque {
 
     pub fn applyBatchCheckpointed(self: *Session, checkpoint: *Checkpoint, limit: usize, commands: []const Command) !bool {
         for (commands) |command| if (command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null and commands.len != 1) return error.InvalidCreatedCellInsetsBatch;
-        for (commands) |command| if ((command == .set_cell_insets or command == .set_picture_crop) and commands.len != 1) return error.HistoryProtocol2Required;
-        for (commands) |command| if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) try self.requireManagedCellBlock();
+        for (commands) |command| if ((command == .set_cell_insets or command == .set_table_default_insets or command == .set_picture_crop) and commands.len != 1) return error.HistoryProtocol2Required;
+        for (commands) |command| if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) try self.requireManagedCellBlock();
         for (commands) |command| try self.requireManagedAnchoredDispatch(command);
         try self.materializeLiveText();
         const before = try self.externalHistoryBegin();
@@ -1055,6 +1056,29 @@ pub const Session = opaque {
         return index;
     }
 
+    pub fn tableDefaultInsets(self: *const Session, a: std.mem.Allocator, selector: @import("table_default_insets_plan.zig").Selector) !@import("table_default_insets_plan.zig").Observation {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (selector.section >= state.document.sections.len) return error.InvalidSection;
+        return @import("table_default_insets_plan.zig").observe(a, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector.section, selector, try self.historyTicket(), self.tableDefaultInsetsReadOnly());
+    }
+
+    pub fn validateTableDefaultInsets(self: *const Session, request: @import("table_default_insets_plan.zig").Request) !bool {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        const index = request.before.selector.section;
+        if (index >= state.document.sections.len) return error.InvalidSection;
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        return @import("table_default_insets_plan.zig").validate(state.allocator, state.decoded[index], state.source.header.version(), state.document.sections[index], index, request, try self.historyTicket(), self.tableDefaultInsetsReadOnly());
+    }
+
+    fn tableDefaultInsetsReadOnly(self: *const Session) bool {
+        const header = self.stateConst().source.header;
+        inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
+            if (header.has(flag)) return true;
+        }
+        return false;
+    }
     pub fn cellInsets(self: *const Session, a: std.mem.Allocator, selector: @import("cell_insets_plan.zig").Selector) !@import("cell_insets_plan.zig").Observation {
         try self.materializeLiveText();
         const state = self.stateConst();
@@ -2159,13 +2183,13 @@ pub const Session = opaque {
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
-        if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) return error.HistoryProtocol2Required;
+        if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) return error.HistoryProtocol2Required;
         if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .edit_chart_series_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
         if (command == .edit_page_restart and (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null)) return error.HistoryProtocol2Required;
-        if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) try self.requireManagedCellBlock();
+        if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) try self.requireManagedCellBlock();
         try self.requireManagedAnchoredDispatch(command);
         self.invalidateStrictLayout();
         // Helpers may replace a whole Section clone. Refresh borrowed bases before returning.
@@ -2765,6 +2789,16 @@ pub const Session = opaque {
                 adopted = true;
                 state.refreshSourceViews();
                 if (old) |*basis| basis.deinit(state.allocator);
+            },
+            .set_table_default_insets => |request| {
+                try self.requireManagedCellBlock();
+                const state = self.getState();
+                const index = request.before.selector.section;
+                if (index >= state.document.sections.len) return error.InvalidSection;
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                const bytes = (try @import("table_default_insets_plan.zig").prepare(state.allocator, state.decoded[index], state.source.header.version(), state.document.sections[index], index, request, try self.historyTicket(), self.tableDefaultInsetsReadOnly(), max_stream)) orelse return;
+                errdefer state.allocator.free(bytes);
+                try self.publishFixedSection(index, bytes, .keep);
             },
             .set_cell_insets => |request| {
                 try self.requireManagedCellBlock();

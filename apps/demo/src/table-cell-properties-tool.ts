@@ -6,6 +6,7 @@ import {
   type TableCellPropertiesPort,
   type TableCellCapture,
   type TableCellDraft,
+  type TableDefaultInsetsPatch,
 } from './table-cell-properties-port.ts';
 import {
   createTableCellPropertiesView,
@@ -36,6 +37,9 @@ export function createTableCellPropertiesController(options: {
   >['capture'];
   type InsetsRead = Awaited<ReturnType<TableCellPropertiesPort['captureInsets']>>;
   type InsetsCapture = Extract<InsetsRead, { state: 'available' }>['capture'];
+  type TableInsetsRead = Awaited<ReturnType<TableCellPropertiesPort['captureTableDefaultInsets']>>;
+  type TableInsetsCapture = Extract<TableInsetsRead, { state: 'available' }>['capture'];
+  let tableInsetsCaptured: TableInsetsCapture | undefined;
   let insetsCaptured: InsetsCapture | undefined;
   let view: TableCellPropertiesView | undefined,
     captured: TableCellCapture | undefined,
@@ -52,6 +56,7 @@ export function createTableCellPropertiesController(options: {
     captured = undefined;
     verticalCaptured = undefined;
     insetsCaptured = undefined;
+    tableInsetsCaptured = undefined;
     opening = false;
     try {
       old?.destroy();
@@ -72,9 +77,13 @@ export function createTableCellPropertiesController(options: {
     draft:
       | TableCellDraft
       | { verticalAlignment: OriginalCellAlignment }
-      | { insets: CellInsetsPatch },
+      | { insets: CellInsetsPatch }
+      | { tableDefaultInsets: TableDefaultInsetsPatch },
   ) {
     if (disposed || pending || !view || !captured) return;
+    const tableInsets = 'tableDefaultInsets' in draft;
+    const tableInsetLease = tableInsetsCaptured;
+    if (tableInsets && !tableInsetLease) return;
     const insets = 'insets' in draft;
     const insetLease = insetsCaptured;
     if (insets && !insetLease) return;
@@ -88,11 +97,13 @@ export function createTableCellPropertiesController(options: {
     currentView.setBusy(true);
     options.onPresentationChange?.();
     try {
-      const result = insets
-        ? await options.port.applyInsets(insetLease!, draft.insets)
-        : alignment
-          ? await options.port.applyVerticalAlignment(verticalLease!, draft.verticalAlignment)
-          : await options.port.apply(lease, draft);
+      const result = tableInsets
+        ? await options.port.applyTableDefaultInsets(tableInsetLease!, draft.tableDefaultInsets)
+        : insets
+          ? await options.port.applyInsets(insetLease!, draft.insets)
+          : alignment
+            ? await options.port.applyVerticalAlignment(verticalLease!, draft.verticalAlignment)
+            : await options.port.apply(lease, draft);
       if (disposed || ticket !== epoch || !sameDocument(lease, options.port.capture())) return;
       const status = 'status' in result && typeof result.status === 'string' ? result.status : '';
       if (status.startsWith('committed')) {
@@ -103,14 +114,21 @@ export function createTableCellPropertiesController(options: {
         const completed = epoch;
         options.onStatus(
           status === 'committed-with-snapshot'
-            ? (insets
-                ? '셀 안쪽 여백을 적용했습니다.'
-                : alignment
-                  ? '셀 세로 정렬을 적용했습니다.'
-                  : '셀 크기를 적용했습니다.') +
+            ? (tableInsets
+                ? '표 기본 안쪽 여백을 적용했습니다.'
+                : insets
+                  ? '셀 안쪽 여백을 적용했습니다.'
+                  : alignment
+                    ? '셀 세로 정렬을 적용했습니다.'
+                    : '셀 크기를 적용했습니다.') +
                 (restored || block ? '' : ' 커서 위치를 다시 선택해주세요.')
-            : (insets ? '안쪽 여백은' : alignment ? '정렬은' : '크기는') +
-                ' 반영됐지만 표시 확인이 필요합니다. 다시 적용하지 마세요.',
+            : (tableInsets
+                ? '표 기본 안쪽 여백은'
+                : insets
+                  ? '안쪽 여백은'
+                  : alignment
+                    ? '정렬은'
+                    : '크기는') + ' 반영됐지만 표시 확인이 필요합니다. 다시 적용하지 마세요.',
         );
         if (
           restored &&
@@ -122,10 +140,14 @@ export function createTableCellPropertiesController(options: {
         )
           options.onClose();
       } else if (status === 'known-no-op') close(true);
-      else if (alignment || insets) {
+      else if (alignment || insets || tableInsets) {
         // The retained Native alignment lease is single-use even on refusal.
         close(false);
-        options.onStatus('셀 변경을 적용하지 못했습니다. 셀을 확인하고 속성을 다시 열어주세요.');
+        options.onStatus(
+          tableInsets
+            ? '표 기본 안쪽 여백을 적용하지 못했습니다. 표를 확인하고 속성을 다시 열어주세요.'
+            : '셀 변경을 적용하지 못했습니다. 셀을 확인하고 속성을 다시 열어주세요.',
+        );
       } else
         currentView.setStatus(
           'error' in result && typeof result.error === 'string'
@@ -220,7 +242,11 @@ export function createTableCellPropertiesController(options: {
       }
       captured = lease;
       const ticket = ++epoch;
-      const mount = (vertical?: VerticalCapture, insets?: InsetsRead) => {
+      const mount = (
+        vertical?: VerticalCapture,
+        insets?: InsetsRead,
+        tableInsets?: TableInsetsRead,
+      ) => {
         if (disposed || ticket !== epoch || !options.port.isCurrent(lease)) {
           if (ticket === epoch) close(false);
           return;
@@ -237,6 +263,13 @@ export function createTableCellPropertiesController(options: {
             ? vertical
             : undefined;
         insetsCaptured = insets?.state === 'available' ? insets.capture : undefined;
+        tableInsetsCaptured = tableInsets?.state === 'available' ? tableInsets.capture : undefined;
+        const tableMargins =
+          tableInsets?.state === 'available'
+            ? tableInsets.capture.observation.margins
+            : tableInsets?.state === 'readonly'
+              ? tableInsets.observation.margins
+              : undefined;
         let bound = false;
         let boundElement: HTMLDialogElement | undefined;
         const bindOnce = (element: HTMLDialogElement, bind: () => boolean) => {
@@ -246,6 +279,19 @@ export function createTableCellPropertiesController(options: {
           return bound;
         };
         view = (options.createView ?? createTableCellPropertiesView)(options.root, lease, {
+          tableDefaultInsets: tableMargins
+            ? {
+                margins: tableMargins,
+                bindDialog: (element) =>
+                  !!tableInsetsCaptured &&
+                  bindOnce(element, () =>
+                    options.port.bindTableDefaultInsetsDialog(tableInsetsCaptured!, element),
+                  ),
+                apply: (patch) => {
+                  if (bound && tableInsetsCaptured) void submit({ tableDefaultInsets: patch });
+                },
+              }
+            : undefined,
           insets: {
             observation:
               insets?.state === 'available'
@@ -303,8 +349,11 @@ export function createTableCellPropertiesController(options: {
             ? options.port.captureVerticalAlignment(propertiesSelection).catch(() => undefined)
             : Promise.resolve(undefined);
         const insets = options.port.captureInsets(propertiesSelection).catch(() => undefined);
-        void Promise.all([vertical, insets])
-          .then(([v, i]) => mount(v?.state === 'available' ? v.capture : undefined, i))
+        const tableInsets = propertiesSelection.tableDefaultInsets
+          ? options.port.captureTableDefaultInsets(propertiesSelection).catch(() => undefined)
+          : Promise.resolve(undefined);
+        void Promise.all([vertical, insets, tableInsets])
+          .then(([v, i, t]) => mount(v?.state === 'available' ? v.capture : undefined, i, t))
           .catch(() => {
             if (!disposed && ticket === epoch) close(false);
           });

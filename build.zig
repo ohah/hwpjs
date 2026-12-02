@@ -174,7 +174,7 @@ pub fn build(b: *std.Build) void {
     editor_extensions_step.dependOn(equation_display_step);
     editor_extensions_step.dependOn(control_text_read_step);
     for ([_]struct { path: []const u8, filters: []const []const u8, step: []const u8, description: []const u8 }{
-        .{ .path = "src/original_cell_insets_probe.zig", .filters = &.{ "original cell insets shared", "original cell insets H5", "original cell insets HX" }, .step = "test-original-cell-insets", .description = "Verify original H5/HX single-cell source insets, inherited axes and managed history" },
+        .{ .path = "src/original_cell_insets_probe.zig", .filters = &.{ "original cell insets shared", "original cell insets H5", "original cell insets HX", "table default insets" }, .step = "test-original-cell-insets", .description = "Verify original H5/HX cell and table default insets, inherited axes and managed history" },
         .{ .path = "src/hwp5_picture_crop_probe.zig", .filters = &.{"H5 existing crop"}, .step = "test-hwp5-existing-picture-crop", .description = "Verify existing HWP5 picture crop and atomic history" },
         .{ .path = "src/hwpx_existing_picture_crop_probe.zig", .filters = &.{"HX existing crop"}, .step = "test-hwpx-existing-picture-crop", .description = "Verify existing HWPX picture crop and atomic history" },
         .{ .path = "src/hwp5_picture_crop_abi_probe.zig", .filters = &.{"H5 crop ABI"}, .step = "test-hwp5-existing-picture-crop-abi", .description = "Verify HWP5 picture crop lease, wire and saved source" },

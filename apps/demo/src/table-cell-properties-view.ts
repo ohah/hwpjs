@@ -1,5 +1,8 @@
 import type { CellInsetsPatch, CellInsetsValue } from '@hwpjs/core';
-import { createCellInsetsFields } from './table-cell-insets-fields.ts';
+import {
+  createCellInsetsFields,
+  createTableDefaultInsetsFields,
+} from './table-cell-insets-fields.ts';
 import type { OriginalCellAlignment } from '@hwpjs/core';
 import './table-cell-properties.css';
 import { createDialogLayer } from './dialog-layer.ts';
@@ -9,6 +12,7 @@ import {
   tableCellReason,
   type TableCellCapture,
   type TableCellDraft,
+  type TableDefaultInsetsPatch,
 } from './table-cell-properties-port.ts';
 
 export function createTableCellPropertiesView(
@@ -24,6 +28,11 @@ export function createTableCellPropertiesView(
       editable: boolean;
       bindDialog?(element: HTMLDialogElement): boolean;
       apply(patch: CellInsetsPatch): void;
+    };
+    tableDefaultInsets?: {
+      margins: CellInsetsValue['effective'];
+      bindDialog(element: HTMLDialogElement): boolean;
+      apply(patch: TableDefaultInsetsPatch): void;
     };
     verticalAlignment?: {
       value: OriginalCellAlignment | null | 'mixed';
@@ -100,6 +109,12 @@ export function createTableCellPropertiesView(
   verticalGroup.className = 'hwp-table-cell-properties-group';
   verticalGroup.append(verticalLegend, verticalLabel, verticalHint);
   const insetFields = createCellInsetsFields(doc, callbacks.insets?.observation, refresh);
+  const tableInsets =
+    !batch && callbacks.tableDefaultInsets
+      ? createTableDefaultInsetsFields(doc, callbacks.tableDefaultInsets.margins, refresh)
+      : undefined;
+  let tableInsetsAvailable = false;
+  const tableInsetsChanged = () => tableInsetsAvailable && tableInsets?.changed();
   let insetsAvailable = false;
   const insetsChanged = () => insetsAvailable && insetFields.changed();
   const verticalChanged = () => verticalAvailable && vertical.value !== originalAlignment;
@@ -239,6 +254,26 @@ export function createTableCellPropertiesView(
         invalid = '안쪽 여백은 0 이상 허용 범위로 입력하고 내용 영역을 남겨주세요.';
       }
     }
+    if (tableInsetsChanged()) {
+      reason = stale;
+      invalid =
+        dimensionsChanged || verticalChanged() || insetsChanged()
+          ? '표 기본 안쪽 여백은 다른 속성 변경과 따로 적용하세요.'
+          : '';
+      if (!invalid) {
+        try {
+          tableInsets!.patch();
+        } catch {
+          invalid = '표 기본 안쪽 여백은 0 이상 허용 범위로 입력하세요.';
+        }
+      }
+    }
+    tableInsets?.setControls(
+      disposed || busy || !!stale || !tableInsetsAvailable,
+      tableInsetsAvailable
+        ? '이 표에서 기본값을 사용하는 셀에 적용합니다.'
+        : '이 표의 기본 안쪽 여백을 변경할 수 없습니다.',
+    );
     const insetsBlocked = batch || disposed || busy || composing || !!stale || !insetsAvailable;
     insetFields.setControls(
       insetsBlocked,
@@ -266,7 +301,8 @@ export function createTableCellPropertiesView(
         draft().dirty?.height === true ||
         callbacks.appearanceEnabled === false ||
         verticalChanged() ||
-        insetsChanged();
+        insetsChanged() ||
+        tableInsetsChanged() === true;
     cancel.textContent = busy ? '닫기 (접수된 작업은 계속)' : '취소';
   }
   for (const [axis, input] of [
@@ -320,7 +356,9 @@ export function createTableCellPropertiesView(
   });
   apply.addEventListener('click', (event) => {
     if (disposed || apply.disabled || (event as any).isComposing) return;
-    if (insetsChanged()) {
+    if (tableInsetsChanged()) {
+      callbacks.tableDefaultInsets?.apply(tableInsets!.patch());
+    } else if (insetsChanged()) {
       callbacks.insets?.apply(insetFields.patch());
     } else if (verticalChanged()) {
       if (knownAlignment(vertical.value)) callbacks.verticalAlignment?.apply(vertical.value);
@@ -328,6 +366,7 @@ export function createTableCellPropertiesView(
   });
   cancel.addEventListener('click', callbacks.dismiss);
   layer.body.append(verticalGroup, insetFields.element);
+  if (tableInsets) layer.body.append(tableInsets.element);
   if (!batch) layer.body.append(note);
   layer.body.append(status);
   if (appearance) layer.footer.append(appearance);
@@ -364,6 +403,17 @@ export function createTableCellPropertiesView(
       insetsAvailable = callbacks.insets.bindDialog?.(layer.element) === true;
     } catch {
       insetsAvailable = false;
+    }
+  }
+  if (
+    tableInsets &&
+    callbacks.tableDefaultInsets &&
+    !['ReadOnlyDocument', 'HistoryRecoveryRequired'].includes(capture.writeReason ?? '')
+  ) {
+    try {
+      tableInsetsAvailable = callbacks.tableDefaultInsets.bindDialog(layer.element);
+    } catch {
+      tableInsetsAvailable = false;
     }
   }
   refresh();

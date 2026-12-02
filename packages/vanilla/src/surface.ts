@@ -2700,10 +2700,29 @@ export function createCanvasSurface({
       if (!current()) return null;
       const target = lease?.captureOriginalCellProperties?.(selector, current);
       if (!target || !current()) return null;
+      const tables = (state.content as any)?.tables?.filter(
+        (table: any) =>
+          table.section === selector.section && table.tableNode === selector.tableNode,
+      );
+      const table = tables?.length === 1 ? tables[0] : undefined;
+      const tableDefaultInsets = table
+        ? lease?.captureOriginalTableDefaultInsets?.(
+            {
+              section: selector.section,
+              paragraph: selector.paragraph,
+              tableNode: selector.tableNode,
+              rows: table.rows,
+              columns: table.columns,
+            },
+            current,
+          )
+        : undefined;
+      if (!current()) return null;
       return Object.freeze({
         state,
         selector,
         target,
+        tableDefaultInsets,
         current,
         bindDialog(element: HTMLDialogElement) {
           return modal.bind(element, current);

@@ -1026,7 +1026,7 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/created-cell-properties.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/created-cell-properties.tap"
           HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm" \
-            node --experimental-transform-types --test tests/created-cell-insets-wasm.test.mjs tests/created-cell-diagonal-wasm.test.mjs tests/created-cell-fill-wasm.test.mjs
+            node --experimental-transform-types --test tests/created-cell-insets-wasm.test.mjs tests/created-cell-diagonal-wasm.test.mjs tests/created-cell-fill-wasm.test.mjs tests/original-table-default-insets-wasm.test.mjs
       - name: Test object outer margins and saved table fill
         timeout-minutes: 2
         shell: bash
@@ -1110,8 +1110,10 @@ jobs:
             ./packages/core/tests/commands/original-cell-insets.test.ts \
             ./packages/core/tests/commands/original-cell-insets-lease.test.mjs \
             ./packages/core/tests/commands/original-cell-insets-wire.test.mjs \
+            ./packages/core/tests/commands/original-table-default-insets.test.ts \
+            ./packages/core/tests/commands/original-table-default-insets-wire.test.mjs \
             ./apps/demo/tests/table-cell-insets.test.mjs 2>&1 | tee "$RUNNER_TEMP/original-cell-insets-source.log"
-          grep -Eq '^ 50 pass$' "$RUNNER_TEMP/original-cell-insets-source.log"
+          grep -Eq '^ 79 pass$' "$RUNNER_TEMP/original-cell-insets-source.log"
           grep -Eq '^ 0 fail$' "$RUNNER_TEMP/original-cell-insets-source.log"
       - name: Test original cell vertical alignment source contracts
         timeout-minutes: 2

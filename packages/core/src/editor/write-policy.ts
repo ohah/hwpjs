@@ -38,6 +38,7 @@ export class EditorWritePolicy {
           readOnly: true,
           historyAvailable: false,
           createdTableGridAvailable: false,
+          originalTableDefaultInsetsAvailable: false,
           createdCellPropertiesAvailable: false,
           createdCellVerticalAlignmentAvailable: false,
           createdCellDiagonalAvailable: false,

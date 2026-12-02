@@ -50,17 +50,26 @@ const Cell = struct { node: u32, attributes: u32, value: ?Alignment, geometry: @
 
 pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, section_index: u32, witness: Witness, ticket: epoch.Ticket, read_only: bool) !Observation {
     if (witness.section != section_index) return error.InvalidSection;
+    return observeCells(a, raw, version, section, section_index, witness.table_node, witness.selection, ticket, read_only);
+}
+
+/// Use the same physical ownership/protection proof for all cells of a table.
+pub fn observeWholeTable(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, section_index: u32, table_node: u32, ticket: epoch.Ticket, read_only: bool) !Observation {
+    return observeCells(a, raw, version, section, section_index, table_node, null, ticket, read_only);
+}
+fn observeCells(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, section_index: u32, table_node: u32, selection: ?block.Selection, ticket: epoch.Ticket, read_only: bool) !Observation {
     if (section.paragraphs.len > 100000) return error.LimitExceeded;
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
-    if (witness.table_node >= tree.nodes.len or tree.nodes[witness.table_node].record.value != .table) return error.InvalidCellDisplayOwner;
-    const owner = tree.nodes[witness.table_node].parent orelse return error.InvalidCellDisplayOwner;
+    if (table_node >= tree.nodes.len or tree.nodes[table_node].record.value != .table) return error.InvalidCellDisplayOwner;
+    const owner = tree.nodes[table_node].parent orelse return error.InvalidCellDisplayOwner;
     var lists = try @import("../body/table_lists.zig").Iterator.init(tree, owner);
-    if (lists.table_node != witness.table_node) return error.InvalidCellDisplayOwner;
+    if (lists.table_node != table_node) return error.InvalidCellDisplayOwner;
     const host = tree.nodes[owner].parent orelse return error.InvalidCellDisplayOwner;
     if (tree.nodes[host].parent != null) return error.UnsupportedNestedOriginalCellBlock;
-    const shape = tree.nodes[witness.table_node].record.value.table;
-    if (shape.row_count != witness.selection.rows or shape.column_count != witness.selection.columns) return error.SourceBindingMismatch;
+    const shape = tree.nodes[table_node].record.value.table;
+    if (selection) |value|
+        if (shape.row_count != value.rows or shape.column_count != value.columns) return error.SourceBindingMismatch;
     if (@as(u64, shape.row_count) * shape.column_count > block.max_cells) return error.LimitExceeded;
     var cells: std.ArrayList(Cell) = .empty;
     defer {
@@ -100,8 +109,20 @@ pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, section:
         active += event.*;
         event.* = active;
     }
+    var whole_table_read_only = read_only;
+    if (selection == null) {
+        var host_paragraph: ?usize = null;
+        for (section.paragraphs, 0..) |paragraph, index| {
+            const node = paragraph.source_node orelse continue;
+            if (node != host or paragraph.header_template != null) continue;
+            if (host_paragraph != null) return error.InvalidCellDisplayOwner;
+            host_paragraph = index;
+        }
+        const host_index = host_paragraph orelse return error.InvalidCellDisplayOwner;
+        whole_table_read_only = whole_table_read_only or events[host_index] != 0;
+    }
     for (bindings) |binding| {
-        if (binding.table_node != witness.table_node) continue;
+        if (binding.table_node != table_node) continue;
         const index = by_list.get(binding.list_node) orelse return error.InvalidCellDisplayOwner;
         const cell = &cells.items[index];
         if (binding.paragraph >= section.paragraphs.len or binding.rows != shape.row_count or binding.columns != shape.column_count or binding.row != cell.geometry.row or binding.column != cell.geometry.column or binding.row_span != cell.geometry.row_span or binding.column_span != cell.geometry.column_span) return error.SourceBindingMismatch;
@@ -113,7 +134,23 @@ pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, section:
     const geometry = try a.alloc(block.Cell, cells.items.len);
     defer a.free(geometry);
     for (cells.items, geometry) |cell, *target| target.* = .{ .list_node = cell.node, .row = cell.geometry.row, .column = cell.geometry.column, .row_span = cell.geometry.row_span, .column_span = cell.geometry.column_span, .paragraphs = cell.paragraphs.items };
-    const selected = try block.validate(a, geometry, witness.selection);
+    const rectangle: block.Rectangle = if (selection) |value| value.rectangle else .{
+        .top = 0,
+        .left = 0,
+        .bottom = shape.row_count,
+        .right = shape.column_count,
+    };
+    const witnesses = if (selection == null) try a.alloc(block.Witness, geometry.len) else null;
+    defer if (witnesses) |owned| a.free(owned);
+    if (witnesses) |owned| for (geometry, owned) |cell, *destination| {
+        destination.* = .{ .list_node = cell.list_node, .row = cell.row, .column = cell.column, .paragraphs = cell.paragraphs };
+    };
+    const selected = try block.validate(a, geometry, selection orelse .{
+        .rows = shape.row_count,
+        .columns = shape.column_count,
+        .rectangle = rectangle,
+        .cells = witnesses.?,
+    });
     defer a.free(selected);
     const entries = try a.alloc(Entry, selected.len);
     var initialized: usize = 0;
@@ -123,12 +160,12 @@ pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, section:
     }
     for (selected, entries) |index, *entry| {
         const cell = cells.items[index];
-        entry.* = .{ .selector = .{ .section = section_index, .table_node = witness.table_node, .list_node = cell.node, .paragraph = cell.paragraphs.items[0] }, .row = cell.geometry.row, .column = cell.geometry.column, .row_span = cell.geometry.row_span, .column_span = cell.geometry.column_span, .paragraphs = try a.dupe(u32, cell.paragraphs.items), .attributes = cell.attributes, .value = cell.value, .read_only = read_only or cell.protected or cell.attributes & (1 << 17) != 0, .payload_offset = cell.offset, .payload_len = cell.len };
+        entry.* = .{ .selector = .{ .section = section_index, .table_node = table_node, .list_node = cell.node, .paragraph = cell.paragraphs.items[0] }, .row = cell.geometry.row, .column = cell.geometry.column, .row_span = cell.geometry.row_span, .column_span = cell.geometry.column_span, .paragraphs = try a.dupe(u32, cell.paragraphs.items), .attributes = cell.attributes, .value = cell.value, .read_only = read_only or cell.protected or cell.attributes & (1 << 17) != 0, .payload_offset = cell.offset, .payload_len = cell.len };
         initialized += 1;
     }
     var sha256: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &sha256, .{});
-    return .{ .section = section_index, .table_node = witness.table_node, .rows = shape.row_count, .columns = shape.column_count, .rectangle = witness.selection.rectangle, .source_sha256 = sha256, .ticket = ticket, .read_only = read_only, .entries = entries };
+    return .{ .section = section_index, .table_node = table_node, .rows = shape.row_count, .columns = shape.column_count, .rectangle = rectangle, .source_sha256 = sha256, .ticket = ticket, .read_only = whole_table_read_only, .entries = entries };
 }
 fn matches(left: Observation, right: Observation) bool {
     if (left.section != right.section or left.table_node != right.table_node or left.rows != right.rows or left.columns != right.columns or !std.meta.eql(left.rectangle, right.rectangle) or !std.meta.eql(left.ticket, right.ticket) or left.read_only != right.read_only or !std.mem.eql(u8, &left.source_sha256, &right.source_sha256) or left.entries.len != right.entries.len) return false;

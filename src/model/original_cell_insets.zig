@@ -10,8 +10,13 @@ fn axis(raw: ?i64) !u32 {
     if (value < 0 or value > std.math.maxInt(i16)) return error.UnsupportedCellInsets;
     return @intCast(value);
 }
-fn inner(frame: Frame, values: [4]u32) !void {
+pub fn validateFrame(frame: Frame, values: [4]u32) !void {
     if (frame.width == 0 or frame.height == 0 or @as(u64, values[0]) + values[1] >= frame.width or @as(u64, values[2]) + values[3] >= frame.height) return error.InvalidCellInsetsInnerBox;
+}
+pub fn tableDefaults(raw: [4]?i64) ![4]u32 {
+    var values: [4]u32 = undefined;
+    for (raw, &values) |value, *out| out.* = try axis(value);
+    return values;
 }
 pub fn effective(source: Source, frame: Frame) ![4]u32 {
     const own = source.use_cell orelse return error.UnknownCellInsets;
@@ -20,13 +25,11 @@ pub fn effective(source: Source, frame: Frame) ![4]u32 {
         const value = raw orelse return error.UnknownCellInsets;
         if (value < std.math.minInt(i16) or value > std.math.maxInt(i16)) return error.UnsupportedCellInsets;
     }
-    var inherited: [4]u32 = undefined;
-    for (source.table, 0..) |raw, i| inherited[i] = try axis(raw);
-    var result = inherited;
+    var result = try tableDefaults(source.table);
     if (own) for (source.cell, 0..) |raw, i| {
         result[i] = try axis(raw);
     };
-    try inner(frame, result);
+    try validateFrame(frame, result);
     return result;
 }
 pub fn prepare(source: Source, frame: Frame, patch: Patch) !Prepared {
@@ -49,7 +52,7 @@ pub fn prepare(source: Source, frame: Frame, patch: Patch) !Prepared {
             }
         },
     }
-    try inner(frame, result);
+    try validateFrame(frame, result);
     return .{ .use_cell = own, .cell = cells, .effective = result, .changed = own != source.use_cell.? or !std.meta.eql(cells, source.cell) };
 }
 

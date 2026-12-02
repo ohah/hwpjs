@@ -220,6 +220,10 @@ pub const History = struct {
         try self.bind(session);
         return @import("cell_vertical_alignment_batch_plan.zig").observe(a, session, witness, try self.cellVerticalAlignmentTicket());
     }
+    pub fn originalTableDefaultInsets(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, paragraph: usize) !@import("original_table_default_insets_history.zig").Observation {
+        try self.bind(session);
+        return @import("original_table_default_insets_history.zig").observe(a, session, section, paragraph, try self.cellVerticalAlignmentTicket(), self.stack.current.revision);
+    }
     pub fn originalCellInsets(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, paragraph: usize) !@import("original_cell_insets_plan.zig").Observation {
         try self.bind(session);
         return @import("original_cell_insets_history.zig").observe(a, session, section, paragraph, try self.cellVerticalAlignmentTicket());
@@ -263,6 +267,13 @@ pub const History = struct {
             if (!self.managed) return error.HistoryProtocol2Required;
             if (commands.len != 1 or command.kind != .picture_resize or command.start != 0 or command.deleted != 0 or command.inserted.len != 0 or command.break_before != null) return error.InvalidAnchoredPictureResizeCommand;
         };
+        for (commands) |command| if (command.kind == .original_table_default_insets) {
+            if (!self.managed) return error.HistoryProtocol2Required;
+            const request = command.original_table_default_insets orelse return error.InvalidOriginalTableInsetsCommand;
+            if (commands.len != 1 or command.break_before != null or command.deleted != 0 or command.start != 0 or command.inserted.len != 0 or
+                command.section != request.before.section or command.paragraph != request.before.paragraph) return error.InvalidOriginalTableInsetsCommand;
+            if (!try @import("original_table_default_insets_history.zig").validate(s.allocator, s, request.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) return false;
+        };
         for (commands) |command| if (command.kind == .original_cell_insets) {
             if (commands.len != 1 or command.break_before != null or command.deleted != 0) return error.InvalidInsertDocumentBatch;
             if (!self.managed) return error.HistoryProtocol2Required;
@@ -297,7 +308,7 @@ pub const History = struct {
         s.history_transaction_active = true;
         defer s.history_transaction_active = false;
         try self.stack.prepare();
-        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
+        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
             if (commands.len != 1 or command.break_before != null or command.deleted != 0)
                 return error.InvalidInsertDocumentBatch;
             if (!self.managed) return error.HistoryProtocol2Required;
@@ -312,7 +323,7 @@ pub const History = struct {
     fn insertDocument(self: *Self, command: commands_mod.Command) !bool {
         const s = self.owner;
         const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create;
-        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .object_body_flow and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.section != 0) return error.UnsupportedInsertSections;
+        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.section != 0) return error.UnsupportedInsertSections;
         // Inline creation proves logical-to-physical owners using serializer
         // receipts. Geometry keeps its separately validated source-frame path.
         // Every other document transaction retains the pending-owner refusal.
@@ -446,6 +457,8 @@ pub const History = struct {
             break :blk try editor.open(s.allocator, prepared.bytes, s.options);
         } else if (command.kind == .cell_vertical_alignment_block) blk: {
             break :blk (try @import("cell_vertical_alignment_batch_plan.zig").prepare(s.allocator, s, before, command.cell_vertical_alignment_block.?.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) orelse return false;
+        } else if (command.kind == .original_table_default_insets) blk: {
+            break :blk (try @import("original_table_default_insets_history.zig").prepare(s.allocator, s, before, command.original_table_default_insets.?.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) orelse return false;
         } else if (command.kind == .original_cell_insets) blk: {
             break :blk (try @import("original_cell_insets_history.zig").prepare(s.allocator, s, before, command.original_cell_insets.?.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) orelse return false;
         } else if (command.kind == .cell_vertical_alignment) blk: {

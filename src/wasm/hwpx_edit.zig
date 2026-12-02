@@ -92,6 +92,7 @@ export fn hwpx_edit_close() void {
     chart_series_structure_leases.clear();
     picture_crop_edit_leases.clear(a);
     clearOriginalCellInsetsLease();
+    original_table_default_insets_lease = null;
     page_restart_leases.clear(a);
     clearOriginalCellLease();
     clearOriginalCellBlockLease();
@@ -1185,7 +1186,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -3426,6 +3427,58 @@ export fn hwpx_edit_set_original_cell_insets(ptr: [*]const u8, size: usize) u32 
     if (changed.revision != h.revision()) return fail(error.StaleOriginalCellLease);
     const revision = h.revision();
     apply(.{ .kind = .original_cell_insets, .section = changed.section, .paragraph = changed.paragraph, .start = 0, .deleted = 0, .inserted = "", .original_cell_insets = &changed }) catch |err| {
+        _ = fail(err);
+        return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    return if (h.revision() != revision) 1 else 2;
+}
+
+const original_table_default_insets_wire = @import("original_table_default_insets_wire.zig");
+const original_table_default_insets = @import("../hwpx/original_table_default_insets_history.zig");
+var original_table_default_insets_serial: u64 = 0;
+var original_table_default_insets_lease: ?struct { id: u64, before: original_table_default_insets.Observation } = null;
+
+export fn hwpx_edit_original_table_default_insets_version() u32 {
+    return hwpx_edit_original_cell_insets_version();
+}
+
+export fn hwpx_edit_original_table_default_insets(section: u32, paragraph: u32) u32 {
+    hwpx_edit_output_free();
+    original_table_default_insets_lease = null;
+    const current = if (active) |*value| value else return fail(error.EditorNotOpen);
+    if (hwpx_edit_original_table_default_insets_version() != 1) return fail(error.HistoryProtocol2Required);
+    const h = &history.?;
+    const before = h.originalTableDefaultInsets(current, a, section, paragraph) catch |err| return fail(err);
+    const token: ?u64 = if (before.readOnly) null else std.math.add(u64, original_table_default_insets_serial, 1) catch return fail(error.OriginalTableDefaultInsetsScopeExhausted);
+    const bytes = original_table_default_insets_wire.observation(a, "hwpx", section, paragraph, @intCast(before.tableNode), before.rows, before.columns, before.margins, token, before.historyRevision, before.readOnly) catch |err| return fail(err);
+    if (token) |id| {
+        original_table_default_insets_serial = id;
+        original_table_default_insets_lease = .{ .id = id, .before = before };
+    }
+    output = bytes;
+    return 1;
+}
+
+export fn hwpx_edit_set_original_table_default_insets(ptr: [*]const u8, size: usize) u32 {
+    hwpx_edit_output_free();
+    if (hwpx_edit_original_table_default_insets_version() != 1) return fail(error.HistoryProtocol2Required);
+    const h = &history.?;
+    const request = original_table_default_insets_wire.decode(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = original_table_default_insets_lease orelse return fail(error.StaleOriginalTableDefaultInsetsLease);
+    if (lease.id != request.lease) return fail(error.StaleOriginalTableDefaultInsetsLease);
+    original_table_default_insets_lease = null;
+    const revision = h.revision();
+    if (revision != lease.before.historyRevision) return fail(error.StaleOriginalTableDefaultInsetsLease);
+    const change: original_table_default_insets.Request = .{ .before = lease.before, .value = request.patch };
+    apply(.{
+        .kind = .original_table_default_insets,
+        .section = lease.before.section,
+        .paragraph = lease.before.paragraph,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .original_table_default_insets = &change,
+    }) catch |err| {
         _ = fail(err);
         return if (h.stats().poisoned or err == error.MutationUncertain or err == error.HistoryMutationUncertain) 3 else 0;
     };

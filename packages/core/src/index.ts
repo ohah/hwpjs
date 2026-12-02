@@ -519,3 +519,14 @@ export {
   type HyperlinkOperation,
   type HyperlinkTarget,
 } from './commands/hyperlink-options.ts';
+
+export { SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND } from './commands/original-table-default-insets.ts';
+export type {
+  OriginalTableDefaultInsetsPatch,
+  OriginalTableDefaultInsetsSelector,
+  OriginalTableDefaultInsetsSelection,
+  OriginalTableDefaultInsetsTarget,
+  OriginalTableDefaultInsetsValue,
+  OriginalTableDefaultInsetsRead,
+  SetOriginalTableDefaultInsetsPayload,
+} from './commands/original-table-default-insets.ts';

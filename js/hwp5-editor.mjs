@@ -1,3 +1,4 @@
+import { createOriginalTableDefaultInsetsApi } from './original-table-default-insets.mjs';
 import { createHwp5ChartSeriesStructureApi } from './hwp5-chart-series-structure.mjs';
 import { createChartObjectDeleteApi } from './chart-object-delete.mjs';
 import { createHwp5TextboxBodyFlowApi } from './hwp5-textbox-body-flow.mjs';
@@ -273,6 +274,7 @@ export async function createExperimentalHwp5Editor(
   };
   const api = {
     ...createOriginalCellInsetsApi({ wasm, memory, check: check, prefix: 'hwp5_edit' }),
+    ...createOriginalTableDefaultInsetsApi({ wasm, memory, check: check, prefix: 'hwp5_edit' }),
     ...createOriginalCellVerticalAlignmentApi({ wasm, memory, check: check, prefix: 'hwp5_edit' }),
     ...createPictureCropEditApi({ wasm, memory, check: check, prefix: 'hwp5_edit' }),
     ...createPictureAnchoredResizeApi({ wasm, memory, check, prefix: 'hwp5_edit' }),
