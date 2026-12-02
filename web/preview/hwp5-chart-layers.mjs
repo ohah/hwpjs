@@ -1,3 +1,4 @@
+import { chartMovePlacement } from './chart-resize-geometry.mjs';
 import { hwp5ChartDisplayMatchesTarget } from './hwp5-chart-resources.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
@@ -145,6 +146,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       hosts = rows.get(id) ?? [],
       g = target.frame.geometry;
     let placement;
+    let movePlacement = null;
     if (g.treat_as_character) {
       const cursor = cursors.get(id) ?? { at: 0, last: -1 };
       if (target.anchorUnit <= cursor.last) {
@@ -182,6 +184,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
         },
         position: target.frame.position,
       };
+      movePlacement = chartMovePlacement(picture);
       if (layout.state === 'paginated')
         placement = projectFloatingPicturePage(picture, content.paragraphs, layout.rows);
       else {
@@ -212,6 +215,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       target,
       primitives,
       placeholder,
+      ...(movePlacement && { movePlacement }),
       provisional: resource.provisional === true,
       x: rectangle.x,
       y: rectangle.y,

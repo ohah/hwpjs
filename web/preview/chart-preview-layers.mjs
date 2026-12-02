@@ -1,3 +1,4 @@
+import { chartMovePlacement } from './chart-resize-geometry.mjs';
 import { chartPreviewOwners } from './chart-preview-resource-reader.mjs';
 import { chartDisplayMatchesOle } from './chart-source-frame.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
@@ -82,6 +83,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       position: value.host.position,
     };
     let placement;
+    let movePlacement = chartMovePlacement(picture);
     if (layout.chartWrapReservations) {
       const reserved = layout.chartWrapReservations.filter(
         (r) =>
@@ -95,6 +97,8 @@ export function previewChartLayers(content, layout, columnWidth, read) {
         refuse('MissingChartPageReservation');
         continue;
       }
+      // A collision shift is not controlled by the stored offsets.
+      if (reserved[0].offsetShifted) movePlacement = null;
       placement = { state: 'placed', rectangle: reserved[0].rectangle };
     } else if (g.treat_as_character === true) {
       const key = picturePositionKey(target.section, target.paragraph, target.anchorUnit);
@@ -169,6 +173,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       target,
       primitives,
       placeholder,
+      ...(movePlacement && { movePlacement }),
       provisional: resource.provisional === true,
       ...placement.rectangle,
     });

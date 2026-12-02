@@ -1,4 +1,10 @@
 interface ChartResizeBasis {
+  readonly pageClip?: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
   readonly width: number;
   readonly height: number;
   readonly origin: readonly [number, number];
@@ -29,3 +35,28 @@ export function chartResizePatch(
   handle: ChartResizeHandle,
   point: readonly number[],
 ): ChartSizePatch | null;
+
+interface ChartOffsets {
+  readonly horizontalOffset: number;
+  readonly verticalOffset: number;
+}
+interface ChartMoveBasis extends ChartResizeBasis, ChartOffsets {
+  readonly verticalReference: number;
+  readonly horizontalReference: number;
+  readonly verticalAlignment: number;
+  readonly horizontalAlignment: number;
+}
+export function chartMoveBasis(
+  rectangle: unknown,
+  frame: ChartOffsets & {
+    readonly width: number;
+    readonly height: number;
+    readonly treatAsCharacter: boolean;
+  },
+): ChartMoveBasis | null;
+export function chartMoveHit(basis: ChartMoveBasis, point: readonly number[]): boolean;
+export function chartMovePatch(
+  basis: ChartMoveBasis,
+  start: readonly number[],
+  end: readonly number[],
+): Partial<ChartOffsets> | null;

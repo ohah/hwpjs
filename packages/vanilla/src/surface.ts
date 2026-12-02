@@ -1447,7 +1447,7 @@ export function createCanvasSurface({
         void trackFormattingTask(task)
           .then((result) => {
             if (!closed && result.status === 'rejected-unapplied')
-              status('차트 크기 변경을 적용할 수 없습니다.');
+              status('차트 크기 또는 위치 변경을 적용할 수 없습니다.');
           })
           .catch((error) => {
             if (!closed) status(String(error));

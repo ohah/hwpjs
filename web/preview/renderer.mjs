@@ -1707,7 +1707,7 @@ export function createRenderer(
       const resize = chartResizeSelection(rectangle);
       if (resize)
         paintRowTransform(ctx, { pageClip: resize.basis.pageClip }, viewport.scrollTop, () =>
-          paintChartResize(ctx, resize.basis, resize.patch, viewport.scrollTop),
+          paintChartResize(ctx, resize.basis, resize.patch, viewport.scrollTop, resize.handles),
         );
     }
     if (!output && pictureResizeSelection && isPaintedFrameCurrent()) {

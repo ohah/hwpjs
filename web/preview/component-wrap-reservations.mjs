@@ -79,6 +79,7 @@ export function resolveComponentWrapReservations(
     item.footprint = restricted.rectangle;
     item.placed = {
       ...item.placed,
+      ...(kind === 'chart' && shift !== 0 && { offsetShifted: true }),
       rectangle: { ...item.placed.rectangle, y: item.placed.rectangle.y + shift },
     };
   }
@@ -89,6 +90,7 @@ export function resolveComponentWrapReservations(
       node: component.node,
       pageOrdinal: placed.pageOrdinal,
       rectangle: placed.rectangle,
+      ...(placed.offsetShifted && { offsetShifted: true }),
       collisionFootprint: footprint,
       paintable: false,
       flow: {

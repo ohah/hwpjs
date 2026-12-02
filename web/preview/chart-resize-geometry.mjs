@@ -1,3 +1,4 @@
+import { hwpUnitPixels } from './hwp-units.mjs';
 import { pageContainsPoint } from './page-visible-rectangle.mjs';
 import {
   pictureResizeBasis,
@@ -37,12 +38,102 @@ export function chartResizePatch(basis, handle, point) {
   return Object.keys(patch).length ? patch : null;
 }
 
-export function paintChartResize(ctx, basis, patch, scrollTop) {
+const signedOffset = (value) =>
+  Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
+
+// Both chart placement paths use placeFloatingPicture. End alignment has
+// the opposite sign from start and center in alignedReferenceCoordinate.
+export function chartMovePlacement({ geometry, position }) {
+  const relations = position?.relations;
+  if (
+    geometry?.treatAsCharacter !== false ||
+    geometry.widthRelative !== 4 ||
+    geometry.heightRelative !== 2 ||
+    !Array.isArray(relations) ||
+    relations.length !== 4 ||
+    !relations.every(Number.isInteger) ||
+    relations[0] < 0 ||
+    relations[0] > 2 ||
+    relations[1] < 0 ||
+    relations[1] > 3 ||
+    ![0, 1, 2].includes(relations[2]) ||
+    ![0, 1, 2].includes(relations[3]) ||
+    ![geometry.horizontalOffset, geometry.verticalOffset].every(signedOffset)
+  )
+    return null;
+  return {
+    horizontalOffset: geometry.horizontalOffset,
+    verticalOffset: geometry.verticalOffset,
+    verticalReference: relations[0],
+    horizontalReference: relations[1],
+    verticalAlignment: relations[2],
+    horizontalAlignment: relations[3],
+  };
+}
+
+export function chartMoveBasis(rectangle, frame) {
+  const placement = rectangle?.movePlacement;
+  if (
+    !placement ||
+    rectangle.placeholder ||
+    rectangle.provisional ||
+    frame.treatAsCharacter !== false ||
+    placement.horizontalOffset !== frame.horizontalOffset ||
+    placement.verticalOffset !== frame.verticalOffset ||
+    Math.abs(rectangle.width - hwpUnitPixels(frame.width)) > 1e-8 ||
+    Math.abs(rectangle.height - hwpUnitPixels(frame.height)) > 1e-8
+  )
+    return null;
+  const basis = chartResizeBasis(rectangle, frame);
+  return basis && { ...basis, ...placement };
+}
+
+export function chartMoveHit(basis, point) {
+  return (
+    basis &&
+    point[0] > basis.origin[0] &&
+    point[1] > basis.origin[1] &&
+    point[0] < basis.origin[0] + basis.x[0] &&
+    point[1] < basis.origin[1] + basis.y[1] &&
+    (basis.pageClip === undefined || pageContainsPoint(basis.pageClip, ...point))
+  );
+}
+
+const offsetDirection = (alignment) => (alignment === 2 ? -1 : 1);
+
+export function chartMovePatch(basis, start, end) {
+  if (basis.pageClip !== undefined && !pageContainsPoint(basis.pageClip, ...end)) return null;
+  const dx = Math.round((end[0] - start[0]) * 75);
+  const dy = Math.round((end[1] - start[1]) * 75);
+  const horizontalOffset = basis.horizontalOffset + dx * offsetDirection(basis.horizontalAlignment);
+  const verticalOffset = basis.verticalOffset + dy * offsetDirection(basis.verticalAlignment);
+  if (![horizontalOffset, verticalOffset].every(signedOffset) || (!dx && !dy)) return null;
+  return {
+    ...(dx ? { horizontalOffset } : {}),
+    ...(dy ? { verticalOffset } : {}),
+  };
+}
+
+export function paintChartResize(ctx, basis, patch, scrollTop, handles = true) {
   ctx.save();
   try {
     ctx.strokeStyle = '#145b96';
     ctx.fillStyle = '#145b96';
-    if (patch) {
+    if (patch?.horizontalOffset !== undefined || patch?.verticalOffset !== undefined) {
+      const dx =
+        hwpUnitPixels((patch.horizontalOffset ?? basis.horizontalOffset) - basis.horizontalOffset) *
+        offsetDirection(basis.horizontalAlignment);
+      const dy =
+        hwpUnitPixels((patch.verticalOffset ?? basis.verticalOffset) - basis.verticalOffset) *
+        offsetDirection(basis.verticalAlignment);
+      ctx.setLineDash([4, 2]);
+      ctx.strokeRect(
+        basis.origin[0] + dx,
+        basis.origin[1] + dy - scrollTop,
+        basis.x[0],
+        basis.y[1],
+      );
+    } else if (patch) {
       const size = { width: basis.width, height: basis.height, ...patch };
       const guide = pictureResizeGuideGeometry({ basis, size });
       if (guide) {
@@ -52,7 +143,7 @@ export function paintChartResize(ctx, basis, patch, scrollTop) {
     }
     for (const {
       point: [x, y],
-    } of pictureResizeHandles(basis))
+    } of handles ? pictureResizeHandles(basis) : [])
       ctx.fillRect(x - 4, y - scrollTop - 4, 8, 8);
   } finally {
     ctx.restore();
