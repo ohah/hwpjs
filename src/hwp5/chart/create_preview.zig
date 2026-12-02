@@ -30,25 +30,7 @@ pub fn writeFor(a: std.mem.Allocator, data: @import("../../hwpx/chart_create_dat
     };
     if (data.combo == null) return encode(a, digest, payload, limit);
     const placement = try @import("../../hwpx/chart_combo_axis_placement.zig").read(a, &tree, values.axes.items) orelse return error.InvalidChartCombination;
-    const Combo = struct {
-        base: @TypeOf(payload),
-        axis: @TypeOf(placement),
-
-        pub fn jsonStringify(self: @This(), writer: anytype) !void {
-            try writer.beginObject();
-            inline for (@typeInfo(@TypeOf(payload)).@"struct".field_names) |name| {
-                try writer.objectField(name);
-                try writer.write(@field(self.base, name));
-            }
-            try writer.objectField(switch (self.axis) {
-                .shared => "combo_between_category_axes",
-                .distinct => "combo_distinct_value_axes",
-            });
-            try writer.write(true);
-            try writer.endObject();
-        }
-    };
-    return encode(a, digest, Combo{ .base = payload, .axis = placement }, limit);
+    return encode(a, digest, @import("display_wire.zig").withCombo(payload, placement), limit);
 }
 
 fn encode(a: std.mem.Allocator, digest: [32]u8, payload: anytype, limit: usize) ![]u8 {

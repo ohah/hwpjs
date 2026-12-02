@@ -297,3 +297,49 @@ test('combo dialog gates by its own version and submits explicit family and axis
   assert.equal(outputs.length, 2);
   dialog.destroy();
 });
+
+test('HWP5 v19 keeps legacy options and exposes the shared combo grid only for capability v1', () => {
+  const f = fixture();
+  const profile = 'spec24-registered-png-presentation-column-line-combo-v1';
+  const outputs: unknown[] = [];
+  const dialog = createInlineObjectInsertDialog(f.root, 'chart', {
+    onInsert: (options) => outputs.push(options),
+    onDismiss() {},
+    format: 'hwp5',
+    chartCreateProfileVersion: 19,
+  });
+  const has = (value: string) =>
+    f.nodes((node) => node.tagName === 'OPTION' && node.value === value).length === 1;
+  const base = 'spec24-registered-png-presentation-v1';
+  assert.equal(has(base), true);
+  assert.equal(has(profile), false);
+  dialog.setChartProfileVersion(19, 1);
+  assert.equal(has(profile), true);
+  f.select('HWP5 차트 생성 방식', profile);
+  f.select('값 축', 'right');
+  f.edit('오른쪽 값 축 최소', '-10');
+  f.edit('오른쪽 값 축 최대', '55');
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  submit();
+  assert.equal(outputs.length, 1);
+  const result = outputs[0] as {
+    profile: string;
+    combo: unknown;
+    series: { family: string; value_axis: string }[];
+  };
+  assert.equal(result.profile, profile);
+  assert.deepEqual(result.combo, { secondary_axis: { minimum: -10, maximum: 55 } });
+  assert.deepEqual(
+    result.series.map(({ family, value_axis }) => [family, value_axis]),
+    [
+      ['column', 'primary'],
+      ['line', 'secondary'],
+    ],
+  );
+  dialog.setChartProfileVersion(19, 0);
+  assert.equal(has(profile), false);
+  assert.equal(has(base), true);
+  submit();
+  assert.equal(outputs.length, 1);
+  dialog.destroy();
+});

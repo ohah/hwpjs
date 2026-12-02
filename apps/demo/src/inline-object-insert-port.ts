@@ -163,7 +163,11 @@ export function createInlineObjectInsertPort(
       )
         return 0;
       const content = state.content as Record<string, unknown> | undefined;
-      return content?.format === 'hwpx' && content.chartCreateComboVersion === 1 ? 1 : 0;
+      const version =
+        content?.format === 'hwp5'
+          ? content.hwp5ChartCreateComboVersion
+          : content?.chartCreateComboVersion;
+      return version === 1 ? 1 : 0;
     },
     capture(kind: InlineObjectKind): InlineObjectInsertCapture {
       const initial = editor.getEditorState();

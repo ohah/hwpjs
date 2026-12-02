@@ -113,7 +113,19 @@ export function decodeHwp5ChartDisplay(bytes) {
     Object.hasOwn(value, 'host')
   )
     invalid();
-  validateChartDisplayData(value.data);
+  const data = validateChartDisplayData(value.data);
+  const shared = Object.hasOwn(data, 'combo_between_category_axes');
+  const distinct = Object.hasOwn(data, 'combo_distinct_value_axes');
+  if (
+    (shared && data.combo_between_category_axes !== true) ||
+    (distinct && data.combo_distinct_value_axes !== true) ||
+    (shared && distinct) ||
+    ((shared || distinct) &&
+      (data.plots.length !== 2 ||
+        data.plots[0].kind !== 'barChart' ||
+        data.plots[1].kind !== 'lineChart'))
+  )
+    invalid();
   return value;
 }
 export function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {

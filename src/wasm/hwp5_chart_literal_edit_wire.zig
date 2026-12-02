@@ -70,13 +70,35 @@ pub fn rendered(w: ?Rendered, image: []const u8) !?@import("../hwp5/chart/create
     if (image.len == 0) return error.MissingChartLiteralEditRaster;
     return .{ .source_xml_sha256 = r.source_xml_sha256, .pixel_width = r.pixel_width, .pixel_height = r.pixel_height, .bytes = image };
 }
+// ABI v1 keeps its original fields when the shared chart model gains new ones.
+const ChartData = @import("../hwpx/chart_create_data.zig");
+const LiteralSeries = struct {
+    name: []const u8,
+    values: []const []const u8,
+    x_values: ?[]const []const u8,
+    bubble_sizes: ?[]const []const u8,
+    stock_role: @FieldType(ChartData.Series, "stock_role"),
+};
+
 pub fn lease(a: std.mem.Allocator, value: *const @import("../hwp5/chart/literal_edit_lease.zig").Lease, view: u64, revision: u32) ![]u8 {
+    const data = value.context.patch.data.data;
+    var series: [ChartData.max_series]LiteralSeries = undefined;
+    if (data.series.len > series.len) return error.LimitExceeded;
+    for (data.series, series[0..data.series.len]) |source, *target| {
+        target.* = .{
+            .name = source.name,
+            .values = source.values,
+            .x_values = source.x_values,
+            .bubble_sizes = source.bubble_sizes,
+            .stock_role = source.stock_role,
+        };
+    }
     return @import("../json/bounded_stringify.zig").encode(a, .{
         .schemaVersion = version,
         .scope = "hwp5-chart-literal-edit-lease",
         .executionAuthority = false,
         .witness = Witness{ .profile = value.context.patch.profile, .ticket = Ticket.from(value.binding), .viewEpoch = Words.from(view), .historyRevision = revision, .owners = &.{value.target}, .source_xml_sha256 = value.source_xml_sha256, .pixel_width = value.context.input.width, .pixel_height = value.context.input.height },
-        .literals = value.context.patch.data.data,
+        .literals = .{ .categories = data.categories, .series = series[0..data.series.len] },
         .limits = .{ .owners = types.max_owners, .logicalEdits = types.max_edits, .inputValueBytes = types.max_input_bytes, .requestBytes = max_request_bytes, .replyBytes = max_reply_bytes, .pngBytes = max_png_bytes },
     }, max_reply_bytes);
 }

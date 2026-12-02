@@ -6,6 +6,7 @@ import {
 import type { Hwp5ChartCreateProfile } from '../../../packages/core/src/commands/hwp5-chart-create-dto.ts';
 import {
   HWP5_CHART_CREATE_PROFILE,
+  HWP5_COMBO_CHART_CREATE_PROFILE,
   supportsHwp5ChartCreateProfile,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
 import type {
@@ -34,7 +35,7 @@ export interface Hwp5ChartCreatePreviewCore {
   getInlineObjectInsertAvailability(
     state: EditorState,
     kind: 'chart',
-    chart?: undefined,
+    chart?: 'combo',
     target?: Capture['target'],
   ): { enabled: boolean; reason?: string };
 }
@@ -59,16 +60,23 @@ export function createHwp5ChartCreatePreviewPort(options: {
     try {
       const state = options.editor.getEditorState(),
         content = state.content as Record<string, unknown> | undefined;
+      const combo = profile === HWP5_COMBO_CHART_CREATE_PROFILE;
       return (
         state === capture.state &&
         capture.kind === 'chart' &&
         state.status === 'ready' &&
         content?.format === 'hwp5' &&
         content.chartCreationAvailable === true &&
-        supportsHwp5ChartCreateProfile(content.hwp5ChartCreateProfileVersion, profile) &&
+        (combo
+          ? content.hwp5ChartCreateComboVersion === 1
+          : supportsHwp5ChartCreateProfile(content.hwp5ChartCreateProfileVersion, profile)) &&
         options.isCaptureCurrent(capture) === true &&
-        options.core.getInlineObjectInsertAvailability(state, 'chart', undefined, capture.target)
-          .enabled === true
+        options.core.getInlineObjectInsertAvailability(
+          state,
+          'chart',
+          combo ? 'combo' : undefined,
+          capture.target,
+        ).enabled === true
       );
     } catch {
       return false;

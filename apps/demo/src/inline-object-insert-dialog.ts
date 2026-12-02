@@ -1,5 +1,6 @@
 import {
   checkedHwp5ChartCreateOptions,
+  HWP5_COMBO_CHART_CREATE_PROFILE,
   type Hwp5ChartCreateOptions,
 } from '../../../js/hwp5-chart-create.mjs';
 import {
@@ -180,6 +181,8 @@ export function createInlineObjectInsertDialog(
   }
   const data = section(chart ? '차트 데이터' : '수식 내용');
   let profileChoice: HTMLSelectElement | undefined;
+  let comboChoice: HTMLOptionElement | undefined;
+  let hwp5ComboAvailable = callbacks.chartCreateComboVersion === 1;
   if (hwp5Chart) {
     const label = doc.createElement('label');
     label.textContent = '차트 종류';
@@ -191,6 +194,10 @@ export function createInlineObjectInsertDialog(
       option.textContent = text;
       profileChoice.append(option);
     }
+    comboChoice = doc.createElement('option');
+    comboChoice.value = HWP5_COMBO_CHART_CREATE_PROFILE;
+    comboChoice.textContent = '조합 · 세로 막대 및 꺾은선';
+    if (hwp5ComboAvailable) profileChoice.append(comboChoice);
     label.append(profileChoice);
     data.append(label);
   }
@@ -223,10 +230,13 @@ export function createInlineObjectInsertDialog(
     );
   }
   const selectedHwp5Profile = () =>
-    availableHwp5Profiles.find(([profile]) => profile === profileChoice?.value)?.[0];
+    hwp5ComboAvailable && profileChoice?.value === HWP5_COMBO_CHART_CREATE_PROFILE
+      ? HWP5_COMBO_CHART_CREATE_PROFILE
+      : availableHwp5Profiles.find(([profile]) => profile === profileChoice?.value)?.[0];
   const hwp5GridProfile = () => {
     const profile = selectedHwp5Profile();
     if (!profile) return undefined;
+    if (profile === HWP5_COMBO_CHART_CREATE_PROFILE) return 'combo' as const;
     const surface = hwp5ChartCreateSurfaceProfile(profile);
     if (surface) return surface;
     const kind = hwp5ChartCreateKind(profile);
@@ -539,6 +549,22 @@ export function createInlineObjectInsertDialog(
     setChartProfileVersion(version: unknown, comboVersion?: unknown) {
       chartTypes?.setProfileVersion(version);
       chartTypes?.setComboVersion(comboVersion);
+      const available = comboVersion === 1;
+      if (!profileChoice || !comboChoice || hwp5ComboAvailable === available) return;
+      hwp5ComboAvailable = available;
+      if (available) {
+        profileChoice.append(comboChoice);
+      } else {
+        const selected = profileChoice.value === HWP5_COMBO_CHART_CREATE_PROFILE;
+        comboChoice.remove();
+        if (selected) {
+          profileChoice.value = '';
+          grid?.setProfile(undefined);
+          clearPreview();
+          callbacks.onDraftChange?.();
+        }
+      }
+      updateEnabled();
     },
     destroy() {
       clearPreview();

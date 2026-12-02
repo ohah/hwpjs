@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
+import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 import { createMemory } from '../../js/wasm-memory.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
 import { HWP5_COMBO_CHART_CREATE_PROFILE } from '../../js/hwp5-chart-create.mjs';
@@ -170,6 +171,15 @@ for (const dual of [false, true]) {
           display.data.plots.map(({ kind }) => kind),
           ['barChart', 'lineChart'],
         );
+        assert.equal(
+          display.data[dual ? 'combo_distinct_value_axes' : 'combo_between_category_axes'],
+          true,
+        );
+        const reopened = chartPreviewPrimitives(display.data);
+        assert.equal(reopened.state, 'ready');
+        assert.equal(reopened.bars.length, 3);
+        assert.equal(reopened.lines.length, 1);
+        assert.equal(Boolean(reopened.right_value_axis), dual);
         assert.deepEqual(fresh.save().bytes, saved);
       } finally {
         fresh.close();

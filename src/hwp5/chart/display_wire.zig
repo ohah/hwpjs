@@ -30,7 +30,7 @@ pub fn display(a: std.mem.Allocator, epoch: u64, revision: ?u32, snapshot: *cons
         .stream_entry = snapshot.stream_entry,
         .legacy_backup_present = snapshot.legacy_backup_present,
         .presentation_streams = snapshot.presentation_streams,
-        .data = .{
+        .data = withCombo(.{
             .view_3d = snapshot.values.view_3d,
             .blank_policy = snapshot.values.blank_policy,
             .plots = snapshot.values.plots.plots,
@@ -43,6 +43,32 @@ pub fn display(a: std.mem.Allocator, epoch: u64, revision: ?u32, snapshot: *cons
             .bindings = snapshot.values.bindings,
             .series_text = snapshot.values.series_text.items,
             .rich_text = snapshot.values.rich_text.items,
-        },
+        }, snapshot.combo_axis_placement),
     }, max_bytes);
+}
+
+fn ComboData(comptime T: type) type {
+    return struct {
+        base: T,
+        placement: ?@import("../../hwpx/chart_combo_axis_placement.zig").Placement,
+        pub fn jsonStringify(self: @This(), writer: anytype) !void {
+            try writer.beginObject();
+            inline for (@typeInfo(T).@"struct".field_names) |name| {
+                try writer.objectField(name);
+                try writer.write(@field(self.base, name));
+            }
+            if (self.placement) |axis| {
+                try writer.objectField(switch (axis) {
+                    .shared => "combo_between_category_axes",
+                    .distinct => "combo_distinct_value_axes",
+                });
+                try writer.write(true);
+            }
+            try writer.endObject();
+        }
+    };
+}
+
+pub fn withCombo(base: anytype, placement: ?@import("../../hwpx/chart_combo_axis_placement.zig").Placement) ComboData(@TypeOf(base)) {
+    return .{ .base = base, .placement = placement };
 }

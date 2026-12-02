@@ -63,6 +63,8 @@ export interface ChartDisplayData {
   readonly series_settings: readonly Readonly<Record<string, unknown>>[];
   readonly point_settings: readonly Readonly<Record<string, unknown>>[];
   readonly axes: readonly Readonly<Record<string, unknown>>[];
+  readonly combo_between_category_axes?: true;
+  readonly combo_distinct_value_axes?: true;
   readonly axis_links: readonly Readonly<Record<string, unknown>>[];
   readonly bindings: readonly Readonly<Record<string, unknown>>[];
   readonly series_text: readonly Readonly<Record<string, unknown>>[];

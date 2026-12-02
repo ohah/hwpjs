@@ -178,5 +178,6 @@ SDK 요청은 `combo: {}` 또는 `combo: { secondary_axis: { minimum, maximum } 
 Native wire에서는 값과 축 경계를 숫자 문자열로 보냅니다. 등록 PNG는
 기존 Canvas painter에서 만들고, 삽입은 PNG 크기와 OOXML 해시를 다시 확인합니다.
 
-이 후보는 HWP5 조합 생성의 SDK 및 미리보기 경로입니다. 데모 입력
-컨트롤과 저장 후 HWP5 표시 DTO의 조합 축 연결은 별도입니다.
+Canvas 데모는 조합 capability가 있을 때 세로 막대·꺾은선 입력 그리드를
+제공합니다. 다시 연 HWP5는 OLE의 OOXML에서 축 배치를 읽고, 공통
+Canvas 조합 경로로 막대와 꺾은선을 표시합니다.

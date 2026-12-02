@@ -253,3 +253,29 @@ test('wrong resource kind or public error is never treated as preview bytes', as
     await assert.rejects(f.port.prepare(f.capture, draft(), profile), /Preview/);
   }
 });
+
+test('HWP5 combo preview checks its capability and preserves the same grid data', async () => {
+  const f = fixture();
+  const comboProfile = 'spec24-registered-png-presentation-column-line-combo-v1';
+  const input = {
+    ...draft(),
+    combo: { secondary_axis: { minimum: 900, maximum: 1700 } },
+    series: [
+      { name: 'Bars', family: 'column', value_axis: 'primary', values: [10, 20, 30] },
+      { name: 'Trend', family: 'line', value_axis: 'secondary', values: [1000, 1500, 1300] },
+    ],
+  };
+  f.state.content.hwp5ChartCreateProfileVersion = 19;
+  await assert.rejects(
+    f.port.prepare(f.capture, input, comboProfile),
+    /UnsupportedChartCreateProfile/,
+  );
+  assert.equal(f.reads.length, 0);
+  f.state.content.hwp5ChartCreateComboVersion = 1;
+  const prepared = await f.port.prepare(f.capture, input, comboProfile);
+  assert.deepEqual(f.reads[0].request.request.series, input.series);
+  assert.deepEqual(f.reads[0].request.request.combo, input.combo);
+  assert.equal(f.port.current(prepared), true);
+  delete f.state.content.hwp5ChartCreateComboVersion;
+  assert.equal(f.port.current(prepared), false);
+});

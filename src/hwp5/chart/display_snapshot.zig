@@ -1,7 +1,9 @@
 //! Actual HWP5 owner + generic chart values; never a synthetic HWPX pair or host.
 const std = @import("std");
 const common = @import("../../chart/display_values.zig");
+const Combo = @import("../../hwpx/chart_combo_axis_placement.zig");
 pub const Snapshot = struct {
+    combo_axis_placement: ?Combo.Placement = null,
     section: u32,
     owner: @import("ole_sites.zig").Site,
     resource_sha256: [32]u8,
@@ -22,13 +24,21 @@ pub fn read(a: std.mem.Allocator, section: u32, owner: @import("ole_sites.zig").
     var resource = try @import("ooxml_resource.zig").read(a, decoded, layout);
     defer resource.deinit(a);
     const headers = try common.readHeaders(a, &resource.tree);
+    var values = try common.collectBody(a, &resource.tree, headers, .{});
+    errdefer values.deinit(a);
+    const plots = values.plots.plots;
+    const placement = if (plots.len == 2 and plots[0].kind == .barChart and plots[1].kind == .lineChart)
+        try Combo.read(a, &resource.tree, values.axes.items)
+    else
+        null;
     return .{
+        .combo_axis_placement = placement,
         .section = section,
         .owner = owner,
         .resource_sha256 = resource.resource_sha256,
         .stream_entry = resource.stream_entry,
         .legacy_backup_present = resource.legacy_backup_present,
         .presentation_streams = resource.presentation_streams,
-        .values = try common.collectBody(a, &resource.tree, headers, .{}),
+        .values = values,
     };
 }
