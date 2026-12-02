@@ -36,7 +36,16 @@ import {
   type HwpxChartRightAxisUiPort,
 } from './hwpx-chart-right-axis-ui-port.ts';
 
-import type { ChartKindChange, ConvertibleKind } from './chart-kind-change-view.ts';
+import type {
+  BarDirection,
+  ChartChoiceChange,
+  ChartKindChange,
+  ConvertibleKind,
+} from './chart-kind-change-view.ts';
+import type {
+  HwpxChartBarDirectionUiCapture,
+  HwpxChartBarDirectionUiPort,
+} from './hwpx-chart-bar-direction-ui-port.ts';
 import type { HwpxChartKindUiCapture, HwpxChartKindUiPort } from './hwpx-chart-kind-ui-port.ts';
 
 import {
@@ -75,6 +84,7 @@ export interface ChartDataView {
   invalidate(): void;
   showRenameChoices?(discovery: RenameDiscovery | null): void;
   showRenameCapture?(capture: RenameCapture | null): void;
+  showBarDirection?(direction: BarDirection | null): void;
   showChartKind?(kind: ConvertibleKind | null): void;
   showRightAxisBounds?(bounds: RightAxisBoundsViewValue | null): void;
   setPointAvailable?(available: boolean): void;
@@ -96,6 +106,7 @@ export type ChartDataViewFactory = (
       point?: Hwp5ChartPointUiChange,
       bounds?: RightAxisBoundsViewValue,
       kind?: ChartKindChange,
+      direction?: ChartChoiceChange<BarDirection>,
     ): void;
     onCategoryOpen?(): void;
     onPointOpen?(): void;
@@ -118,6 +129,7 @@ export function createChartDataController(options: {
   pointPort?: HwpxChartPointUiPort;
   rightAxisPort?: HwpxChartRightAxisUiPort;
   kindPort?: HwpxChartKindUiPort;
+  directionPort?: HwpxChartBarDirectionUiPort;
   renamePort?: HwpxChartSeriesRenamePort;
   createView: ChartDataViewFactory;
   onStatus(text: string): void;
@@ -137,6 +149,7 @@ export function createChartDataController(options: {
     point: HwpxChartPointUiCapture | null;
     rightAxis: HwpxChartRightAxisUiCapture | null;
     kind: HwpxChartKindUiCapture | null;
+    direction: HwpxChartBarDirectionUiCapture | null;
     draft: ChartSeriesEditDraft | null;
     discovery: HwpxChartSeriesPlotDiscovery | null;
     plot: ChartSeriesPlotOffer | null;
@@ -542,12 +555,54 @@ export function createChartDataController(options: {
     current.kind = owner;
     current.view.showChartKind?.(owner.kind);
   }
+  const directionPort = options.directionPort;
+  let directionWork = Promise.resolve();
+  async function releaseDirection(owner: HwpxChartBarDirectionUiCapture) {
+    try {
+      await directionPort?.release(owner);
+    } catch {
+      // The dialog has already cleared this owner.
+    }
+  }
+  function clearDirection(current: Session) {
+    const owner = current.direction;
+    current.direction = null;
+    if (owner) directionWork = directionWork.then(() => releaseDirection(owner));
+    current.view.showBarDirection?.(null);
+  }
+  async function captureDirection(current: Session, chart: ChartCapture) {
+    if (!directionPort) return;
+    const live = () =>
+      !disposed && session === current && current.capture === chart && options.port.current(chart);
+    await directionWork;
+    if (!live() || !directionPort.available()) return;
+    let owner: HwpxChartBarDirectionUiCapture;
+    try {
+      owner = await directionPort.capture(chart.target);
+    } catch {
+      // Readable charts can lack a supported bar direction.
+      return;
+    }
+    if (
+      !live() ||
+      !directionPort.current(owner) ||
+      owner.schemaVersion !== 1 ||
+      owner.target.section !== chart.target.section ||
+      owner.target.wrapper !== chart.target.wrapper
+    ) {
+      await releaseDirection(owner);
+      return;
+    }
+    current.direction = owner;
+    current.view.showBarDirection?.(owner.direction);
+  }
   function invalidate(current: Session) {
     clearRename(current);
     clearSeries(current);
     clearCategory(current);
     clearRightAxis(current);
     clearKind(current);
+    clearDirection(current);
     current.capture = null;
     current.view.setCategoryAvailable?.(false);
     current.view.invalidate();
@@ -579,6 +634,7 @@ export function createChartDataController(options: {
       resetPoints(old);
       clearRightAxis(old);
       clearKind(old);
+      clearDirection(old);
     }
     old?.view.destroy();
     const latest = options.port.getState();
@@ -602,6 +658,7 @@ export function createChartDataController(options: {
     clearCategory(current);
     clearRightAxis(current);
     clearKind(current);
+    clearDirection(current);
     current.capture = null;
     current.view.showCapture(null);
     current.view.setCategoryAvailable?.(false);
@@ -625,6 +682,14 @@ export function createChartDataController(options: {
       }
       if (kindPort) {
         await captureKind(current, capture);
+        if (disposed || current !== session || ticket !== epoch) return;
+        if (!options.port.current(capture)) {
+          invalidate(current);
+          return;
+        }
+      }
+      if (directionPort) {
+        await captureDirection(current, capture);
         if (disposed || current !== session || ticket !== epoch) return;
         if (!options.port.current(capture)) {
           invalidate(current);
@@ -853,6 +918,7 @@ export function createChartDataController(options: {
     point?: Hwp5ChartPointUiChange,
     bounds?: RightAxisBoundsViewValue,
     kind?: ChartKindChange,
+    direction?: ChartChoiceChange<BarDirection>,
   ) {
     const current = session;
     if (!current?.capture || disposed || pending || current.composing || blocked()) return;
@@ -864,10 +930,30 @@ export function createChartDataController(options: {
       point: pointOwner,
       rightAxis,
       kind: kindOwner,
+      direction: directionOwner,
     } = current;
     const changedPoints = () =>
       values.length !== capture.points.length ||
       values.some((value, i) => value !== capture.points[i].value);
+    if (direction) {
+      if (draft || category || point || rename || bounds || kind || changedPoints()) {
+        current.view.setStatus('막대 방향은 다른 차트 변경과 따로 적용하세요.');
+        return;
+      }
+      if (
+        !directionOwner ||
+        !directionPort?.current(directionOwner) ||
+        !options.port.current(capture)
+      ) {
+        clearDirection(current);
+        return;
+      }
+      if (
+        direction.expected !== directionOwner.direction ||
+        direction.value !== (directionOwner.direction === 'col' ? 'bar' : 'col')
+      )
+        return;
+    }
     if (kind) {
       if (draft || category || point || rename || bounds || changedPoints()) {
         current.view.setStatus('차트 종류는 다른 차트 변경과 따로 적용하세요.');
@@ -1022,7 +1108,10 @@ export function createChartDataController(options: {
     try {
       if (disposed || current !== session) return;
       let result;
-      if (kind && kindOwner && kindPort) {
+      if (direction && directionOwner && directionPort) {
+        if (!options.port.current(capture) || !directionPort.current(directionOwner)) return;
+        result = await directionPort.apply(directionOwner, direction);
+      } else if (kind && kindOwner && kindPort) {
         if (!options.port.current(capture) || !kindPort.current(kindOwner)) return;
         result = await kindPort.apply(kindOwner, kind);
       } else if (boundsValue && rightAxis && rightAxisPort) {
@@ -1057,7 +1146,7 @@ export function createChartDataController(options: {
         result = await options.port.apply(capture, values);
       }
       if (
-        (draft || rename || categoryChange || pointChange || boundsValue || kind) &&
+        (draft || rename || categoryChange || pointChange || boundsValue || kind || direction) &&
         !['rejected-unapplied', 'known-no-op', 'committed-with-snapshot'].includes(result.status)
       )
         rememberUncertainSeries(capture.state);
@@ -1090,6 +1179,10 @@ export function createChartDataController(options: {
           clearKind(current);
           await captureKind(current, capture);
         }
+        if (direction && !disposed && session === current && options.port.current(capture)) {
+          clearDirection(current);
+          await captureDirection(current, capture);
+        }
         if (!disposed && current === session && current.capture)
           current.view.setStatus(result.error ?? '변경을 적용하지 못했습니다.');
       } else {
@@ -1099,25 +1192,27 @@ export function createChartDataController(options: {
             result.status === 'known-no-op'
               ? '차트 값이 같습니다. 변경하지 않았습니다.'
               : result.status === 'committed-with-snapshot'
-                ? kind
-                  ? '차트 종류를 변경했습니다.'
-                  : boundsValue
-                    ? '오른쪽 값 축 범위를 변경했습니다.'
-                    : pointChange
-                      ? '차트 점을 변경했습니다.'
-                      : categoryChange
-                        ? '차트 범주를 변경했습니다.'
-                        : draft
-                          ? '차트 계열을 변경했습니다.'
-                          : rename
-                            ? '차트 계열 이름을 변경했습니다.'
-                            : '기존 차트 데이터를 수정했습니다.'
+                ? direction
+                  ? '막대 방향을 변경했습니다.'
+                  : kind
+                    ? '차트 종류를 변경했습니다.'
+                    : boundsValue
+                      ? '오른쪽 값 축 범위를 변경했습니다.'
+                      : pointChange
+                        ? '차트 점을 변경했습니다.'
+                        : categoryChange
+                          ? '차트 범주를 변경했습니다.'
+                          : draft
+                            ? '차트 계열을 변경했습니다.'
+                            : rename
+                              ? '차트 계열 이름을 변경했습니다.'
+                              : '기존 차트 데이터를 수정했습니다.'
                 : '차트 편집이 반영됐을 수 있습니다. 문서와 표시를 확인하세요. 다시 적용하지 마세요.',
           ),
         );
       }
     } catch (error) {
-      if (draft || rename || categoryChange || pointChange || boundsValue || kind)
+      if (draft || rename || categoryChange || pointChange || boundsValue || kind || direction)
         rememberUncertainSeries(capture.state);
       if (!disposed && current === session) {
         close();
@@ -1184,6 +1279,7 @@ export function createChartDataController(options: {
     if (current.point && !pointPort?.current(current.point)) clearPoint(current);
     if (current.rightAxis && !rightAxisPort?.current(current.rightAxis)) clearRightAxis(current);
     if (current.kind && !kindPort?.current(current.kind)) clearKind(current);
+    if (current.direction && !directionPort?.current(current.direction)) clearDirection(current);
     if (current.renameDiscovery && !renamePort?.discoveryCurrent(current.renameDiscovery))
       clearRename(current);
     else if (current.renameCapture && !renamePort?.current(current.renameCapture))
@@ -1243,8 +1339,8 @@ export function createChartDataController(options: {
           onSelect: (target) => {
             if (active()) void select(target);
           },
-          onApply: (values, rename, category, point, bounds, kind) => {
-            if (active()) void apply(values, rename, category, point, bounds, kind);
+          onApply: (values, rename, category, point, bounds, kind, direction) => {
+            if (active()) void apply(values, rename, category, point, bounds, kind, direction);
           },
           ...(pointPort
             ? {
@@ -1270,7 +1366,13 @@ export function createChartDataController(options: {
                 },
               }
             : {}),
-          ...(seriesPort || renamePort || categoryPort || pointPort || rightAxisPort || kindPort
+          ...(seriesPort ||
+          renamePort ||
+          categoryPort ||
+          pointPort ||
+          rightAxisPort ||
+          kindPort ||
+          directionPort
             ? {
                 onComposition: (composing: boolean) => {
                   if (owner && active()) owner.composing = composing;
@@ -1310,6 +1412,7 @@ export function createChartDataController(options: {
           point: null,
           rightAxis: null,
           kind: null,
+          direction: null,
           draft: null,
           discovery: null,
           plot: null,

@@ -1,5 +1,10 @@
 export type ConvertibleKind = 'lineChart' | 'areaChart';
-export type ChartKindChange = Readonly<{ expected: ConvertibleKind; value: ConvertibleKind }>;
+export type ChartChoiceChange<Choice extends string> = Readonly<{
+  expected: Choice;
+  value: Choice;
+}>;
+export type ChartKindChange = ChartChoiceChange<ConvertibleKind>;
+export type BarDirection = 'col' | 'bar';
 const labels: Readonly<Record<ConvertibleKind, string>> = {
   lineChart: '꺾은선',
   areaChart: '영역',
@@ -16,6 +21,21 @@ export function createChartKindChangeView(options: {
     next: options.kind === 'lineChart' ? 'areaChart' : 'lineChart',
     title: '차트 종류',
     labels,
+    onChange: options.onChange,
+  });
+}
+
+export function createChartBarDirectionChangeView(options: {
+  body: HTMLElement;
+  direction: BarDirection;
+  onChange(): void;
+}) {
+  return createChartChoiceChangeView({
+    body: options.body,
+    value: options.direction,
+    next: options.direction === 'col' ? 'bar' : 'col',
+    title: '막대 방향',
+    labels: { col: '세로', bar: '가로' },
     onChange: options.onChange,
   });
 }
@@ -47,7 +67,7 @@ export function createChartChoiceChangeView<Choice extends string>(options: {
   label.append(select);
   body.append(label, status);
   return {
-    change(): Readonly<{ expected: Choice; value: Choice }> | null {
+    change(): ChartChoiceChange<Choice> | null {
       return select.value === next ? { expected: value, value: next } : null;
     },
     refresh(disabled: boolean, error?: string) {

@@ -31,7 +31,15 @@ pub const Store = struct {
         var key_buffer: [max_key_bytes]u8 = undefined;
         const key = try std.fmt.bufPrint(&key_buffer, "{d}", .{id});
         const kind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart";
-        const bytes = if (observed.kind_observation) |change|
+        const bytes = if (observed.direction_observation) |change|
+            try std.json.Stringify.valueAlloc(a, .{
+                .schemaVersion = bar_direction_version,
+                .leaseKey = key,
+                .direction = change.direction,
+                .grouping = change.grouping,
+                .plotKind = change.plot_kind,
+            }, .{})
+        else if (observed.kind_observation) |change|
             try std.json.Stringify.valueAlloc(a, .{
                 .schemaVersion = chart_kind_version,
                 .leaseKey = key,
@@ -172,6 +180,17 @@ pub fn captureXYPoints(a: std.mem.Allocator, store: *Store, context: Context, se
     return store.publish(a, &observed, frame, id);
 }
 
+pub const bar_direction_version: u32 = 1;
+
+pub fn captureDirection(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+    store.clear();
+    const frame = try context.frame();
+    const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
+    var observed = try context.history.captureChartDirection(context.session, a, section, wrapper);
+    defer observed.deinit();
+    return store.publish(a, &observed, frame, id);
+}
+
 pub const chart_kind_version: u32 = 1;
 
 pub fn captureKind(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
@@ -268,6 +287,16 @@ pub fn applyRightAxis(a: std.mem.Allocator, lease: Lease, context: Context, byte
         // Revalidate the owner and witness without invalidating the view or redo.
         return context.history.apply(context.session, commandFor(&request));
     }
+    try applyRequest(context, &request);
+    return true;
+}
+
+pub fn applyDirection(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8) !bool {
+    try context.validate(lease);
+    if (!lease.binding.direction_mode) return error.InvalidChartSeriesCapture;
+    const change = try wire.parseChartBarDirection(a, bytes);
+    const request: structure_history.Request = .{ .binding = lease.binding, .direction_change = change };
+    if (change.expected == change.value) return context.history.apply(context.session, commandFor(&request));
     try applyRequest(context, &request);
     return true;
 }

@@ -26501,6 +26501,29 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_chart_bar_direction_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_bar_direction_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_bar_direction_apply: Object.freeze({
+			params: Object.freeze([
+				"i32",
+				"i32",
+				"i32",
+				"i32"
+			]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_bar_direction_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwpx_edit_chart_xy_point_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -46935,6 +46958,66 @@ var init_hwpx_chart_structural_edit_api = __esmMin((() => {
 	init_native_edit_outcome();
 	encoder$8 = new TextEncoder();
 }));
+// ../../js/hwpx-chart-bar-direction.mjs
+function checkedDirection(value) {
+	if (value !== "col" && value !== "bar") throw Error("InvalidChartBarDirectionWire");
+	return value;
+}
+function checkedChartBarDirectionCapture(input) {
+	const { schemaVersion, leaseKey, direction, grouping, plotKind } = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"leaseKey",
+		"direction",
+		"plotKind",
+		"grouping"
+	]);
+	if (schemaVersion !== 1 || ![
+		"clustered",
+		"stacked",
+		"percentStacked"
+	].includes(grouping) || plotKind !== "barChart" && plotKind !== "bar3DChart") throw Error("InvalidChartBarDirectionWire");
+	return Object.freeze({
+		schemaVersion,
+		leaseKey: checkedChartStructureLeaseKey(leaseKey),
+		direction: checkedDirection(direction),
+		plotKind,
+		grouping
+	});
+}
+function checkedChartBarDirectionChange(input, capture) {
+	const { expected, value } = ownObjectGeometryRecord(input, ["expected", "value"]);
+	if (checkedDirection(expected) !== capture.direction) throw Error("ChartBarDirectionExpectedMismatch");
+	return Object.freeze({
+		expected,
+		value: checkedDirection(value)
+	});
+}
+function createHwpxChartBarDirectionApi(options) {
+	const api = createHwpxChartStructuralEditApi(options, {
+		prefix: "hwpx_edit_chart_bar_direction_",
+		feature: "BarDirection",
+		captureArity: 2,
+		target(input) {
+			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+			return [section, wrapper];
+		},
+		checkedCapture: checkedChartBarDirectionCapture,
+		checkedChange: checkedChartBarDirectionChange,
+		stale: "StaleChartBarDirectionCapture",
+		supportsNoop: true
+	});
+	return {
+		chartBarDirectionVersion: api.version,
+		captureChartBarDirection: api.capture,
+		applyChartBarDirection: api.apply,
+		releaseChartBarDirection: api.release
+	};
+}
+var init_hwpx_chart_bar_direction = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_chart_series_structure();
+	init_hwpx_chart_structural_edit_api();
+}));
 // ../../js/hwpx-chart-kind.mjs
 function checkedKind(value) {
 	if (value !== "lineChart" && value !== "areaChart") throw Error("InvalidChartKindWire");
@@ -50782,6 +50865,11 @@ async function createHwpxEditor(source) {
 			check: ready,
 			prefix: "hwpx_edit"
 		}),
+		...createHwpxChartBarDirectionApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxChartKindApi({
 			wasm,
 			memory,
@@ -53280,6 +53368,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_created_cell_insets_api();
 	init_hwpx_chart_series_rename$1();
 	init_hwpx_chart_title_edit();
+	init_hwpx_chart_bar_direction();
 	init_hwpx_chart_kind();
 	init_hwpx_chart_right_axis_bounds();
 	init_hwpx_chart_xy_point();

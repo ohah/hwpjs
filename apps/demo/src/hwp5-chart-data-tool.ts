@@ -1,5 +1,5 @@
 import {
-  createChartChoiceChangeView,
+  createChartBarDirectionChangeView,
   createChartKindChangeView,
 } from './chart-kind-change-view.ts';
 import { createChartSeriesRenameView } from './chart-series-rename-view.ts';
@@ -528,12 +528,9 @@ export function createHwp5ChartDataTool(options: {
         const direction = capture.barDirection;
         const directionView =
           direction === 'col' || direction === 'bar'
-            ? createChartChoiceChangeView({
+            ? createChartBarDirectionChangeView({
                 body: layer.body,
-                value: direction,
-                next: direction === 'col' ? 'bar' : 'col',
-                title: '막대 방향',
-                labels: { col: '세로', bar: '가로' },
+                direction,
                 onChange: () => update(),
               })
             : null;

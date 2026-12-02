@@ -24,7 +24,10 @@ import {
   invalidRightAxisBounds,
 } from './hwpx-chart-right-axis-ui-port.ts';
 
-import { createChartKindChangeView } from './chart-kind-change-view.ts';
+import {
+  createChartBarDirectionChangeView,
+  createChartKindChangeView,
+} from './chart-kind-change-view.ts';
 
 export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
   return (targets, callbacks) => {
@@ -36,6 +39,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       key229 = false;
     let fields: HTMLInputElement[] = [];
     let draft: ChartSeriesEditDraft | null = null;
+    let directionView: ReturnType<typeof createChartBarDirectionChangeView> | undefined;
     let kindView: ReturnType<typeof createChartKindChangeView> | undefined;
     let rightAxisView: ReturnType<typeof createChartRightValueAxisBoundsView> | undefined;
     const dismiss = () => {
@@ -140,9 +144,11 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         categoryView?.hasDraft() ||
         !!pointView?.change() ||
         !!bounds ||
-        !!kindView?.change();
+        !!kindView?.change() ||
+        !!directionView?.change();
       rightAxisView?.refresh(busy || !chartShown, boundsError);
       kindView?.refresh(busy || !chartShown || composing || key229);
+      directionView?.refresh(busy || !chartShown || composing || key229);
       apply.disabled =
         busy ||
         !!boundsError ||
@@ -181,7 +187,8 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       const point = pointView?.change();
       const bounds = rightAxisView?.change();
       const kind = kindView?.change();
-      if (point || category || bounds || kind)
+      const direction = directionView?.change();
+      if (point || category || bounds || kind || direction)
         callbacks.onApply(
           values,
           renameDraft,
@@ -189,6 +196,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
           point ?? undefined,
           bounds?.value,
           kind ?? undefined,
+          direction ?? undefined,
         );
       else if (renameDraft) callbacks.onApply(values, renameDraft);
       else callbacks.onApply(values);
@@ -298,6 +306,17 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         pointView?.showSelected(capture);
         update();
       },
+      showBarDirection(direction) {
+        directionView?.destroy();
+        directionView = direction
+          ? createChartBarDirectionChangeView({
+              body: layer.body,
+              direction,
+              onChange: () => update(),
+            })
+          : undefined;
+        update();
+      },
       showChartKind(kind) {
         kindView?.destroy();
         kindView = kind
@@ -339,6 +358,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         pointView?.destroy();
         rightAxisView?.destroy();
         kindView?.destroy();
+        directionView?.destroy();
         layer.destroy();
       },
     };

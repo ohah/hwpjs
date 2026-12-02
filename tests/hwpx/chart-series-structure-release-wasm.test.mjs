@@ -992,3 +992,64 @@ for (const [from, to, grouping] of [
     },
   );
 }
+
+for (const [plotKind, grouping, expected, value, filename] of [
+  ['barChart', 'percentStacked', 'bar', 'col'],
+  ['bar3DChart', 'stacked', 'col', 'bar'],
+  ['barChart', 'clustered', 'col', 'bar', 'chart-data-edit.hwpx'],
+]) {
+  test(
+    `ReleaseSmall HWPX bar direction preserves ${plotKind} and ${grouping}`,
+    { skip: !enabled },
+    async () => {
+      const editor = await createHwpxEditor(await module());
+      const source = filename
+        ? Uint8Array.from(await readFile(join(fixtures, filename)))
+        : await fixture(plotKind);
+      try {
+        editor.open(source);
+        editor.enableHistoryDefault();
+        assert.equal(editor.chartBarDirectionVersion(), 1);
+        const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+        const points = editor.chartPoints(target.section, target.wrapper).values.points;
+        const before = editor.captureChartBarDirection(target);
+        assert.equal(before.direction, expected);
+        assert.equal(before.grouping, grouping);
+        assert.equal(before.plotKind, plotKind);
+        const result = editor.applyChartBarDirection(before.leaseKey, { expected, value });
+        assert.equal(result.nativeCode, 1, result.error);
+        const saved = editor.save();
+        assert.notDeepEqual(saved, source);
+        assert.equal(editor.undo(), true);
+        assert.deepEqual(editor.save(), source);
+        assert.equal(editor.redo(), true);
+        assert.deepEqual(editor.save(), saved);
+        editor.open(saved);
+        editor.enableHistoryDefault();
+        const wrapper = editor.chartNodes(0)[0];
+        const current = editor.captureChartBarDirection({ section: 0, wrapper });
+        assert.equal(current.direction, value);
+        assert.equal(current.grouping, grouping);
+        assert.equal(current.plotKind, plotKind);
+        assert.deepEqual(editor.chartPoints(0, wrapper).values.points, points);
+        const noop = editor.applyChartBarDirection(current.leaseKey, { expected: value, value });
+        assert.equal(noop.nativeCode, 2, noop.error);
+        assert.deepEqual(editor.save(), saved);
+        const reverse = editor.captureChartBarDirection({ section: 0, wrapper });
+        const restored = editor.applyChartBarDirection(reverse.leaseKey, {
+          expected: value,
+          value: expected,
+        });
+        assert.equal(restored.nativeCode, 1, restored.error);
+        const roundTrip = editor.captureChartBarDirection({ section: 0, wrapper });
+        assert.equal(roundTrip.direction, expected);
+        assert.equal(roundTrip.grouping, grouping);
+        assert.equal(roundTrip.plotKind, plotKind);
+        editor.releaseChartBarDirection(roundTrip.leaseKey);
+        assert.deepEqual(editor.chartPoints(0, wrapper).values.points, points);
+      } finally {
+        editor.close();
+      }
+    },
+  );
+}

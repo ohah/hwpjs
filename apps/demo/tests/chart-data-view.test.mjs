@@ -870,3 +870,80 @@ test('HWPX chart-kind conversion keeps grouping on the owner and sends one stand
   }
   assert.equal(released.length, 2);
 });
+
+test('HWPX bar direction keeps grouping on the owner and sends one standalone request', async (t) => {
+  const f = fixture(),
+    dom = documentFixture();
+  const create = dom.doc.createElement;
+  dom.doc.createElement = (tag) => {
+    const node = create(tag);
+    node.replaceChildren = (...children) => {
+      for (const child of node.children) child.remove();
+      node.append(...children);
+    };
+    return node;
+  };
+  let offered;
+  let current;
+  const writes = [],
+    released = [];
+  const controller = createChartDataController({
+    port: f.port,
+    directionPort: {
+      available: () => offered !== undefined,
+      async capture(target) {
+        assert.deepEqual(target, { section: 0, wrapper: 7 });
+        return (current = { schemaVersion: 1, target, ...offered });
+      },
+      current: (owner) => owner === current,
+      async apply(owner, change) {
+        assert.equal(owner, current);
+        writes.push([owner.grouping, change]);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(owner) {
+        released.push(owner);
+      },
+    },
+    createView: chartDataViewFactory(dom.root),
+    onStatus() {},
+    onClose() {},
+  });
+  t.after(() => controller.dispose());
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const nodes = () => all(dom.root);
+  const button = (text) => nodes().find((n) => n.tagName === 'BUTTON' && n.textContent === text);
+  const field = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
+  controller.open();
+  await tick();
+  assert.equal(field('막대 방향'), undefined);
+  fire(button('취소'), 'click');
+  for (const [direction, value, grouping, plotKind] of [
+    ['bar', 'col', 'percentStacked', 'barChart'],
+    ['col', 'bar', 'stacked', 'bar3DChart'],
+  ]) {
+    offered = { direction, grouping, plotKind };
+    controller.open();
+    await tick();
+    const select = field('막대 방향');
+    assert.equal(select.value, direction);
+    select.value = value;
+    fire(select, 'change');
+    const points = field('값 1');
+    const apply = button('변경 일괄 적용');
+    const prior = writes.length;
+    points.value = '9';
+    fire(apply, 'click');
+    points.value = '1';
+    fire(dom.role('chart-data'), 'compositionstart');
+    fire(apply, 'click');
+    assert.equal(writes.length, prior);
+    fire(dom.role('chart-data'), 'compositionend');
+    fire(apply, 'click');
+    fire(apply, 'click');
+    await tick();
+    assert.equal(writes.length, prior + 1);
+    assert.deepEqual(writes[prior], [grouping, { expected: direction, value }]);
+  }
+  assert.equal(released.length, 2);
+});

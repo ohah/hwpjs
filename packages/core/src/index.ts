@@ -521,6 +521,13 @@ export type {
   Hwp5ChartPointCapture,
   Hwp5ChartPointChange,
 } from './commands/hwp5-chart-point-structure-dto.ts';
+export { createHwpxChartBarDirectionEditor } from './commands/hwpx-chart-bar-direction.ts';
+export type {
+  HwpxChartBarDirection,
+  HwpxChartBarDirectionTarget,
+  HwpxChartBarDirectionCapture,
+  HwpxChartBarDirectionChange,
+} from './commands/hwpx-chart-bar-direction-dto.ts';
 export { createHwpxChartKindEditor } from './commands/hwpx-chart-kind.ts';
 export type {
   HwpxChartKind,

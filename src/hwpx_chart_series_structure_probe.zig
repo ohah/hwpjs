@@ -3,6 +3,7 @@ test {
     _ = @import("hwpx/chart_series_structure.zig");
     _ = @import("hwpx/chart_category_structure.zig");
     _ = @import("hwpx/chart_kind_edit.zig");
+    _ = @import("hwpx/chart_bar_direction_edit.zig");
 
     _ = @import("hwpx/chart_xy_point_structure.zig");
 

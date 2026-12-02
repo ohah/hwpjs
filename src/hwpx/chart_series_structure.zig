@@ -102,7 +102,11 @@ fn validateStyle(tree: *const Tree, node: usize) !void {
 
 fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []const u8, current: model.Data, profile: ?Profile) !void {
     if (rows.len != current.series.len) return error.SourceBindingMismatch;
-    const canonical = try create.createFor(a, current, profile);
+    const plot = tree.elements[rows[0].node].parent orelse return error.UnsupportedChartSeriesStructure;
+    const canonical = if (profile) |p|
+        try create.createFor(a, current, p)
+    else
+        try create.legacyBar(a, current, try option(a, tree, plot, "barDir", profiles.Direction));
     defer a.free(canonical);
     var generated = try @import("chart_tree.zig").parse(a, canonical, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     defer generated.deinit(a);
@@ -110,7 +114,6 @@ fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []co
     const generated_rows = try sites(a, &generated, kind, &generated_buffer);
     const expected_shell = try shell(&generated, generated_rows);
     const actual_shell = try shell(tree, rows);
-    const plot = tree.elements[rows[0].node].parent orelse return error.UnsupportedChartSeriesStructure;
     const area = tree.elements[plot].parent orelse return error.UnsupportedChartSeriesStructure;
     const chart = tree.elements[area].parent orelse return error.UnsupportedChartSeriesStructure;
     const title = try @import("chart_create_title.zig").canonicalNode(a, tree, chart);
@@ -381,7 +384,7 @@ fn readSingle(a: std.mem.Allocator, xml: []const u8, mode: enum { series, xy, ca
         data.series = stock;
     }
     // The original three-field creation wire used its own exact XML shell.
-    if (p.kind == .barChart and p.bar_direction == .col and p.grouping == .clustered) {
+    if (p.kind == .barChart and p.grouping == .clustered) {
         if (prove(a, &tree, rows, @tagName(p.kind), data, null)) |_| {
             return .{ .data = data, .profile = null, .identities = identities };
         } else |err| if (err != error.UnsupportedChartSeriesStructure) return err;

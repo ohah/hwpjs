@@ -307,6 +307,12 @@ pub const hwpx_chart_kind_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_kind_apply", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_kind_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_chart_bar_direction_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_chart_bar_direction_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_bar_direction_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_bar_direction_apply", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_bar_direction_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_chart_xy_point_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_xy_point_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_xy_point_capture", .params = &.{ "i32", "i32", "i32" }, .results = &.{"i32"} },

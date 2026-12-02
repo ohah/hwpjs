@@ -386,3 +386,26 @@ pub fn parseChartKind(a: std.mem.Allocator, bytes: []const u8) !chart_kind.Chang
         .value = std.meta.stringToEnum(chart_kind.Kind, value.string) orelse return invalid,
     };
 }
+
+const bar_direction = @import("chart_bar_direction_edit.zig");
+pub const max_bar_direction_body_bytes = 4096;
+
+pub fn parseChartBarDirection(a: std.mem.Allocator, bytes: []const u8) !bar_direction.Change {
+    if (bytes.len == 0 or bytes.len > max_bar_direction_body_bytes) return error.LimitExceeded;
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, bytes, .{
+        .duplicate_field_behavior = .@"error",
+    });
+    defer parsed.deinit();
+    const invalid = error.InvalidChartBarDirectionWire;
+    const root = parsed.value;
+    if (root != .object or root.object.count() != 3) return invalid;
+    const version = root.object.get("schemaVersion") orelse return invalid;
+    if (version != .integer or version.integer != schema_version) return error.UnsupportedChartBarDirectionWire;
+    const expected = root.object.get("expected") orelse return invalid;
+    const value = root.object.get("value") orelse return invalid;
+    if (expected != .string or value != .string) return invalid;
+    return .{
+        .expected = std.meta.stringToEnum(bar_direction.Direction, expected.string) orelse return invalid,
+        .value = std.meta.stringToEnum(bar_direction.Direction, value.string) orelse return invalid,
+    };
+}

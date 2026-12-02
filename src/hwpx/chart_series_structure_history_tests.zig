@@ -531,3 +531,89 @@ test "HWPX chart kind conversion managed redo survives verified no-op" {
     defer captured.deinit();
     try t.expectEqualDeep(kind.Observation{ .kind = .areaChart, .grouping = .stacked }, captured.kind_observation.?);
 }
+
+test "HWPX bar direction managed redo survives verified no-op" {
+    const t = std.testing;
+    const direction = @import("chart_bar_direction_edit.zig");
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/chart-create-barChart.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    var first = try history.captureChartDirection(&session, a, 0, @intCast(try wrapper(&session)));
+    defer first.deinit();
+    try t.expectEqualDeep(direction.Observation{ .direction = .bar, .grouping = .percentStacked, .plot_kind = .barChart }, first.direction_observation.?);
+    var change: Request = .{ .binding = first.binding, .direction_change = .{ .expected = .bar, .value = .col } };
+    try t.expect(try history.apply(&session, structureCommand(&change)));
+    const edited = try session.save();
+    defer a.free(edited);
+    try t.expectError(error.StaleChartSeriesStructure, history.apply(&session, structureCommand(&change)));
+    try t.expect(try history.undo(&session));
+    try expectSave(&session, input);
+    var fresh = try history.captureChartDirection(&session, a, 0, @intCast(try wrapper(&session)));
+    defer fresh.deinit();
+    change = .{ .binding = fresh.binding, .direction_change = .{ .expected = .col, .value = .col } };
+    try t.expectError(error.StaleChartBarDirection, history.apply(&session, structureCommand(&change)));
+    change.direction_change = .{ .expected = .bar, .value = .bar };
+    const serial = session.mutation_serial;
+    const revision = history.revision();
+    try t.expect(!try history.apply(&session, structureCommand(&change)));
+    try t.expectEqual(serial, session.mutation_serial);
+    try t.expectEqual(revision, history.revision());
+    try t.expect(try history.redo(&session));
+    try expectSave(&session, edited);
+
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    reopened.history_delta_managed = true;
+    var fresh_history = try histories.History.initV2(&reopened, .{});
+    defer fresh_history.deinit();
+    var captured = try fresh_history.captureChartDirection(&reopened, a, 0, @intCast(try wrapper(&reopened)));
+    defer captured.deinit();
+    try t.expectEqualDeep(direction.Observation{ .direction = .col, .grouping = .percentStacked, .plot_kind = .barChart }, captured.direction_observation.?);
+}
+
+test "HWPX bar direction observed profile managed redo survives verified no-op" {
+    const t = std.testing;
+    const direction = @import("chart_bar_direction_edit.zig");
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/chart-data-edit.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    var first = try history.captureChartDirection(&session, a, 0, @intCast(try wrapper(&session)));
+    defer first.deinit();
+    try t.expectEqualDeep(direction.Observation{ .direction = .col, .grouping = .clustered, .plot_kind = .barChart }, first.direction_observation.?);
+    var change: Request = .{ .binding = first.binding, .direction_change = .{ .expected = .col, .value = .bar } };
+    try t.expect(try history.apply(&session, structureCommand(&change)));
+    const edited = try session.save();
+    defer a.free(edited);
+    try t.expectError(error.StaleChartSeriesStructure, history.apply(&session, structureCommand(&change)));
+    try t.expect(try history.undo(&session));
+    try expectSave(&session, input);
+    var fresh = try history.captureChartDirection(&session, a, 0, @intCast(try wrapper(&session)));
+    defer fresh.deinit();
+    change = .{ .binding = fresh.binding, .direction_change = .{ .expected = .bar, .value = .bar } };
+    try t.expectError(error.StaleChartBarDirection, history.apply(&session, structureCommand(&change)));
+    change.direction_change = .{ .expected = .col, .value = .col };
+    const serial = session.mutation_serial;
+    const revision = history.revision();
+    try t.expect(!try history.apply(&session, structureCommand(&change)));
+    try t.expectEqual(serial, session.mutation_serial);
+    try t.expectEqual(revision, history.revision());
+    try t.expect(try history.redo(&session));
+    try expectSave(&session, edited);
+
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    reopened.history_delta_managed = true;
+    var fresh_history = try histories.History.initV2(&reopened, .{});
+    defer fresh_history.deinit();
+    var captured = try fresh_history.captureChartDirection(&reopened, a, 0, @intCast(try wrapper(&reopened)));
+    defer captured.deinit();
+    try t.expectEqualDeep(direction.Observation{ .direction = .bar, .grouping = .clustered, .plot_kind = .barChart }, captured.direction_observation.?);
+}
