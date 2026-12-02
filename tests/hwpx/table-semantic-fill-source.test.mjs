@@ -374,3 +374,82 @@ test('old Native missing diagonal raw fields preserves canonical generic solid w
   });
   assert.deepEqual(style, before);
 });
+
+function authoredOpaqueHatch(kind = 'SLASH') {
+  const s = withFace(pattern(), 0x123456);
+  s.source_color_profile = { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24', verified: true };
+  s.semantic_fill_colors = [
+    ...s.semantic_face_colors,
+    semantic(12, 'winBrush.hatchColor', 0x873421),
+  ];
+  Object.assign(s.fill_report, {
+    header_and_sections: 1,
+    master_pages: 0,
+    kind_counts: [1, 0, 0, 0, 0],
+    other_attributes: 0,
+    unknown_enums: 0,
+    non_six_hex_colors: 0,
+    attribute_bytes: 14 + kind.length,
+    direct_children: 1,
+    color_count_mismatch: 0,
+  });
+  Object.assign(s.fill_report.brushes[0], { part_item_index: 0, child_counts: [1, 0, 0] });
+  const n = s.fill_report.nodes[0];
+  n.attribute_bytes = s.fill_report.attribute_bytes;
+  n.recognized_children = 0;
+  n.raw.splice(0, 4, '#123456', '#873421', kind, null);
+  return s;
+}
+
+test('only the table projection accepts the exact authored opaque hatch shape', () => {
+  for (const kind of ['SLASH', 'BACK_SLASH', 'CROSS_DIAGONAL']) {
+    const style = freeze(authoredOpaqueHatch(kind));
+    assert.deepEqual(selectedFillPlan(selected(style)), {
+      state: 'unavailable',
+      error: 'UnsupportedDrawingPatternFill',
+    });
+    assert.deepEqual(tableBorderPaintPlan(style).fill, {
+      state: 'pattern',
+      background: '#123456',
+      color: '#873421',
+      kind,
+      rasterParity: 'unverified',
+    });
+    assert.equal(style.fill_report.nodes[0].raw[3], null);
+  }
+});
+
+test('no-alpha hatch fallback refuses unproved profiles, owners, colors and shape', () => {
+  const cases = [
+    (s) => delete s.source_color_profile,
+    (s) => (s.source_color_profile.id = 'unknown'),
+    (s) => (s.source_color_profile.verified = false),
+    (s) => (s.source_color_profile.encoding = 'colorref24'),
+    (s) => (s.fill_report.header_and_sections = 2),
+    (s) => (s.fill_report.brushes[0].part_item_index = 1),
+    (s) => (s.fill_report.brushes[0].parent_element_index = 99),
+    (s) => (s.fill_report.brushes[0].child_counts[0] = 2),
+    (s) => (s.fill_report.attribute_bytes = 20),
+    (s) => (s.fill_report.nodes[0].attribute_bytes = 20),
+    (s) => (s.fill_report.nodes[0].other_attributes = 1),
+    (s) => (s.fill_report.nodes[0].recognized_children = 1),
+    (s) => (s.fill_report.nodes[0].raw[2] = 'OTHER'),
+    (s) => (s.fill_report.nodes[0].raw[3] = '1'),
+    (s) => (s.fill_report.nodes[0].raw[4] = 'LINEAR'),
+    (s) => (s.semantic_fill_colors[1].rgb = 0x123487),
+    (s) => (s.semantic_fill_colors[1].rgb = null),
+    (s) => delete s.semantic_face_colors,
+  ];
+  for (const change of cases) {
+    const s = authoredOpaqueHatch();
+    change(s);
+    unavailable(s);
+  }
+});
+
+test('linear missing alpha remains outside the authored hatch exception', () => {
+  const s = genericGradient();
+  s.source_color_profile = { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24', verified: true };
+  s.fill_report.nodes[0].raw[11] = null;
+  assert.equal(unavailable(s).fill.error, 'UnsupportedDrawingGradientPlan');
+});

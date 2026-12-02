@@ -1026,7 +1026,7 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/created-cell-properties.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/created-cell-properties.tap"
           HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm" \
-            node --experimental-transform-types --test tests/created-cell-insets-wasm.test.mjs tests/created-cell-diagonal-wasm.test.mjs
+            node --experimental-transform-types --test tests/created-cell-insets-wasm.test.mjs tests/created-cell-diagonal-wasm.test.mjs tests/created-cell-hatch-wasm.test.mjs
       - name: Test object outer margins and saved table fill
         timeout-minutes: 2
         shell: bash

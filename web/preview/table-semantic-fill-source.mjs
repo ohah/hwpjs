@@ -1,3 +1,4 @@
+import { DRAWING_PATTERN_KINDS } from './drawing-pattern-fill.mjs';
 import { rgbCss } from './rgb-css.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { parseCharacterColor } from '../../js/character-color-args.mjs';
@@ -133,9 +134,8 @@ export function tableSemanticFillProjection(style, selected) {
     }
   }
   const color = (node, field) => rgbCss(values.get(`${node.element_index}:${field}`));
-  // Exact own-writer compatibility for already saved table resources, including
-  // the observed legacy COLORREF profile. The shared
-  // drawing selector still requires explicit alpha; no source DTO is rewritten.
+  // The table writer can emit an opaque brush without an alpha attribute.
+  // The shared drawing selector stays strict and the raw DTO stays intact.
   const profile = style.source_color_profile,
     minimal = nodes[0];
   const supportedMinimalProfile =
@@ -149,7 +149,7 @@ export function tableSemanticFillProjection(style, selected) {
       : profile?.encoding === 'colorref24'
         ? colorrefCss(rawFace)
         : rgbCss(rawFace);
-  const ownWriterMinimalSolid =
+  const ownWriterMinimalBrush =
     supportedMinimalProfile &&
     profile.verified === true &&
     style.unknown_attributes === 0 &&
@@ -159,7 +159,6 @@ export function tableSemanticFillProjection(style, selected) {
     report.other_attributes === 0 &&
     report.unknown_enums === 0 &&
     report.non_six_hex_colors === 0 &&
-    report.attribute_bytes === 7 &&
     report.direct_children === 1 &&
     report.color_count_mismatch === 0 &&
     Array.isArray(report.kind_counts) &&
@@ -174,27 +173,47 @@ export function tableSemanticFillProjection(style, selected) {
     nodes.length === 1 &&
     minimal.kind === 'win_brush' &&
     minimal.parent_node_index === null &&
-    minimal.attribute_bytes === 7 &&
     minimal.direct_children === 0 &&
     minimal.recognized_children === 0 &&
     minimal.other_attributes === 0 &&
     minimal.unknown_enums === 0 &&
     minimal.non_six_hex_colors === 0 &&
     /^#[0-9a-f]{6}$/i.test(minimal.raw[0] ?? '') &&
-    minimal.raw.slice(1).every((value) => value === null) &&
-    values.size === 1 &&
     Array.isArray(style.semantic_face_colors) &&
     style.semantic_face_colors.length === 1 &&
     color(minimal, 'winBrush.faceColor') === expectedFace;
+  const ownWriterMinimalSolid =
+    ownWriterMinimalBrush &&
+    report.attribute_bytes === 7 &&
+    minimal.attribute_bytes === 7 &&
+    minimal.raw.slice(1).every((value) => value === null) &&
+    values.size === 1;
+  const kind = minimal?.raw?.[2];
+  const ownWriterMinimalHatch =
+    ownWriterMinimalBrush &&
+    profile.id === 'hwpjs-authored-v1-rgb24' &&
+    DRAWING_PATTERN_KINDS.includes(kind) &&
+    report.attribute_bytes === 14 + kind.length &&
+    minimal.attribute_bytes === report.attribute_bytes &&
+    minimal.raw.slice(3).every((value) => value === null) &&
+    values.size === 2 &&
+    /^#[0-9a-f]{6}$/i.test(minimal.raw[1] ?? '') &&
+    color(minimal, 'winBrush.hatchColor') === rgbCss(parseCharacterColor(minimal.raw[1]));
   return {
     state: 'ready',
     project(source) {
-      if (
-        ownWriterMinimalSolid &&
-        source.state === 'unavailable' &&
-        source.error === 'UnsupportedDrawingPatternFill'
-      )
-        return { state: 'solid', color: color(minimal, 'winBrush.faceColor') };
+      if (source.state === 'unavailable' && source.error === 'UnsupportedDrawingPatternFill') {
+        if (ownWriterMinimalSolid)
+          return { state: 'solid', color: color(minimal, 'winBrush.faceColor') };
+        if (ownWriterMinimalHatch)
+          return {
+            state: 'pattern',
+            background: color(minimal, 'winBrush.faceColor'),
+            color: color(minimal, 'winBrush.hatchColor'),
+            kind,
+            rasterParity: 'unverified',
+          };
+      }
       if (source.state === 'solid' || source.state === 'pattern') {
         const node = nodes[0],
           face = color(node, 'winBrush.faceColor');

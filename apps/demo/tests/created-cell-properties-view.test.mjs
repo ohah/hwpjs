@@ -395,3 +395,55 @@ test('generated known diagonal sends sparse edits and rejects mixing with cell f
   ]);
   view.destroy();
 });
+
+test('generated hatch waits for two colors and pattern, then sends only the selected fill', () => {
+  const { dom, calls, view } = noneFixture();
+  const mode = dom.role('created-cell-fill-mode');
+  const face = dom.role('created-cell-fill');
+  const ink = dom.role('created-cell-hatch-color');
+  const pattern = dom.role('created-cell-hatch-style');
+  const apply = dom.role('created-cell-apply');
+  assert.equal(ink.disabled, true);
+  assert.equal(pattern.disabled, true);
+  mode.value = 'hatch';
+  fire(mode, 'change');
+  assert.equal(ink.disabled, false);
+  assert.equal(pattern.disabled, false);
+  face.value = '123456';
+  fire(face, 'input');
+  assert.equal(mode.value, 'hatch');
+  assert.equal(apply.disabled, true);
+  pattern.value = 'SLASH';
+  fire(pattern, 'change');
+  assert.equal(apply.disabled, true);
+  ink.value = '000000';
+  fire(ink, 'input');
+  assert.equal(apply.disabled, false);
+  fire(apply, 'click');
+  assert.deepEqual(calls, [
+    { appearance: { fill: { kind: 'hatch', face: 0x123456, hatch: 0, style: 'SLASH' } } },
+  ]);
+  const captured = captureCreatedCellPropertiesRequest({
+    section: 0,
+    identity: '1',
+    row: 0,
+    column: 0,
+    expected: { width: 10000, height: 2000 },
+    ...calls[0],
+  });
+  assert.deepEqual(captured.appearance.fill, calls[0].appearance.fill);
+  pattern.value = 'invalid';
+  fire(pattern, 'change');
+  assert.equal(apply.disabled, true);
+  mode.value = 'solid';
+  fire(mode, 'change');
+  assert.equal(ink.disabled, true);
+  assert.equal(pattern.disabled, true);
+  fire(apply, 'click');
+  assert.deepEqual(calls[1], { appearance: { fill: { kind: 'solid', color: 0x123456 } } });
+  view.setStale();
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  assert.equal(calls.length, 2);
+  view.destroy();
+});

@@ -27,7 +27,7 @@ function color(value: string | undefined) {
     throw Error('InvalidCellBackgroundColor');
   }
 }
-function fillValue(draft: TableCellFillDraft) {
+export function tableCellFillValue(draft: TableCellFillDraft) {
   if (draft.dirty !== true) throw Error('CellAppearanceChoiceRequired');
   switch (draft.kind === undefined ? 'solid' : draft.kind) {
     case 'none':
@@ -167,7 +167,7 @@ export function tableCellStyleValues(
     if (!borders.length && !draft.background && !draft.diagonal)
       throw Error('EmptyCellBorderRegion');
   }
-  const fill = draft.background ? fillValue(draft.background) : null;
+  const fill = draft.background ? tableCellFillValue(draft.background) : null;
   const fills = fill
     ? (target.mode === 'cell' ? [cell] : selected).map((row) => ({
         section: cell.section,

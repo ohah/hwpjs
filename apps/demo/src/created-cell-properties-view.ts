@@ -1,3 +1,5 @@
+import { tableCellHatchOptions } from './table-cell-fill-draft.ts';
+import { tableCellFillValue } from './table-cell-style-values.ts';
 import {
   createCreatedCellDiagonalView,
   type CreatedDiagonalPatch,
@@ -74,12 +76,22 @@ export function createCreatedCellPropertiesView(
   });
   vertical.value = alignment?.value == null ? '' : String(alignment.value);
   const alignmentAvailable = alignment?.value != null && alignment.writable;
-  const fillMode = add('fill-mode', '채우기', ['', 'none', 'solid']);
+  const fillMode = add('fill-mode', '채우기', ['', 'none', 'solid', 'hatch']);
   for (const option of Array.from(fillMode.children)) {
     if ((option as HTMLOptionElement).value === 'none') option.textContent = '채우기 없음';
     if ((option as HTMLOptionElement).value === 'solid') option.textContent = '단색';
+    if ((option as HTMLOptionElement).value === 'hatch') option.textContent = '무늬';
   }
   const fill = add('fill', '배경색 RGB (변경할 때만 6자리 입력)');
+  const hatchColor = add('hatch-color', '무늬색 RGB (6자리 입력)');
+  const hatchStyle = add(
+    'hatch-style',
+    '무늬 모양',
+    tableCellHatchOptions.map(([value]) => value),
+  );
+  for (const [index, option] of Array.from(hatchStyle.children).entries())
+    option.textContent = tableCellHatchOptions[index][1];
+
   const style = add('border-style', '바깥 테두리 종류', ['', 'NONE', 'SOLID', 'DOUBLE_SLIM']);
   const borderWidth = add('border-width', '바깥 테두리 굵기 (0.01mm)', [
     '',
@@ -141,12 +153,25 @@ export function createCreatedCellPropertiesView(
       ...(borderWidth.value ? { width: Number(borderWidth.value) } : {}),
       ...(borderColor.value ? { color: rgb(borderColor.value) } : {}),
     };
+    const fillKind = fillMode.value;
+    const selectedHatch = tableCellHatchOptions.find(([value]) => value === hatchStyle.value)?.[0];
+    if (fillKind === 'hatch' && !selectedHatch) throw Error('무늬 모양을 선택하세요.');
     const appearance = {
-      ...(fillMode.value === 'none'
+      ...(fillKind === 'none'
         ? { fill: { kind: 'none' } }
-        : fillMode.value === 'solid'
+        : fillKind === 'solid'
           ? { fill: { kind: 'solid', color: rgb(fill.value) } }
-          : {}),
+          : fillKind === 'hatch'
+            ? {
+                fill: tableCellFillValue({
+                  kind: 'hatch',
+                  dirty: true,
+                  color: `#${fill.value}`,
+                  hatchColor: `#${hatchColor.value}`,
+                  hatchStyle: selectedHatch || undefined,
+                }),
+              }
+            : {}),
       ...(Object.keys(stroke).length
         ? {
             borders: Object.fromEntries(
@@ -204,6 +229,11 @@ export function createCreatedCellPropertiesView(
     );
     diagonalFields?.setDisabled(disposed || busy || stale || composing);
     fill.disabled = blocked || fillMode.value === 'none';
+    const hatch = fillMode.value === 'hatch';
+    for (const input of [hatchColor, hatchStyle]) {
+      input.disabled = blocked || !hatch;
+      if (input.parentElement) input.parentElement.hidden = !hatch;
+    }
     vertical.disabled = blocked || !alignmentAvailable;
     apply.disabled = disposed || busy || stale || composing || !!error;
     status.textContent = stale ? '선택이나 문서가 바뀌었습니다. 창을 다시 여세요.' : (error ?? '');
@@ -217,10 +247,19 @@ export function createCreatedCellPropertiesView(
       refresh();
     });
   fill.addEventListener('input', () => {
-    if (!busy && !stale && !writeReason && fillMode.value !== 'none' && fill.value)
+    if (!busy && !stale && !writeReason && fillMode.value === '' && fill.value)
       fillMode.value = 'solid';
   });
-  for (const input of [vertical, fillMode, fill, style, borderWidth, borderColor]) {
+  for (const input of [
+    vertical,
+    fillMode,
+    fill,
+    hatchColor,
+    hatchStyle,
+    style,
+    borderWidth,
+    borderColor,
+  ]) {
     input.addEventListener('input', refresh);
     input.addEventListener('change', refresh);
   }

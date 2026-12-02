@@ -1,3 +1,4 @@
+import { tableCellHatchOptions } from './table-cell-fill-draft.ts';
 import { createCellDiagonalSelectors } from './cell-diagonal-selectors.ts';
 import { DEMO_COMMAND_REGISTRY } from './command-support.ts';
 import { createDialogLayer } from './dialog-layer.ts';
@@ -273,15 +274,12 @@ export function createTableCellAppearanceView(
   const hatchFields = doc.createElement('div');
   hatchFields.className = 'hwp-cell-appearance-fill-options';
   const hatchColor = colors(hatchFields, 'appearance-hatch', '무늬 색');
-  const hatchStyle = select(hatchFields, 'appearance-hatch-style', '무늬 모양', [
-    ['', '직접 선택하세요'],
-    ['HORIZONTAL', '수평선'],
-    ['VERTICAL', '수직선'],
-    ['BACK_SLASH', '상향 대각선'],
-    ['SLASH', '하향 대각선'],
-    ['CROSS', '눈금 무늬'],
-    ['CROSS_DIAGONAL', '체크 무늬'],
-  ]);
+  const hatchStyle = select(
+    hatchFields,
+    'appearance-hatch-style',
+    '무늬 모양',
+    tableCellHatchOptions,
+  );
   const linearFields = doc.createElement('div');
   linearFields.className = 'hwp-cell-appearance-fill-options';
   const endColor = colors(linearFields, 'appearance-end', '끝 색');

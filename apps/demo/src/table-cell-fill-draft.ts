@@ -1,13 +1,16 @@
 import type { TableCellBorderDraft } from './table-cell-border-port.ts';
 
 export type TableCellFillKind = 'none' | 'solid' | 'hatch' | 'linear';
-export type TableCellHatchStyle =
-  | 'HORIZONTAL'
-  | 'VERTICAL'
-  | 'BACK_SLASH'
-  | 'SLASH'
-  | 'CROSS'
-  | 'CROSS_DIAGONAL';
+export const tableCellHatchOptions = [
+  ['', '직접 선택하세요'],
+  ['HORIZONTAL', '수평선'],
+  ['VERTICAL', '수직선'],
+  ['BACK_SLASH', '상향 대각선'],
+  ['SLASH', '하향 대각선'],
+  ['CROSS', '눈금 무늬'],
+  ['CROSS_DIAGONAL', '체크 무늬'],
+] as const;
+export type TableCellHatchStyle = Exclude<(typeof tableCellHatchOptions)[number][0], ''>;
 
 /** Form strings only. The port owns exact RGB/unit validation and Native requests. */
 export type TableCellFillDraft = {
