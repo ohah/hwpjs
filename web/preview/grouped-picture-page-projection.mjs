@@ -1,7 +1,7 @@
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedShape } from './grouped-shape-placement.mjs';
 import { pictureQuadTransform } from './picture-quad-transform.mjs';
-import { groupShapeChildren } from './group-shape-children.mjs';
+import { groupedDescendants } from './grouped-descendants.mjs';
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
 
 export function projectGroupedPicturePage(picture, containers, paragraphs, rows) {
@@ -17,12 +17,12 @@ export function projectGroupedPicturePage(picture, containers, paragraphs, rows)
   const root = roots[0].source;
   let children;
   try {
-    children = groupShapeChildren(root);
+    children = groupedDescendants(roots[0], containers);
   } catch (error) {
     return unavailable(error.message);
   }
   if (children.filter((c) => c.node === picture.pictureNode && c.kind === 'picture').length !== 1)
-    return unavailable('UnsupportedNestedGroupedPicture');
+    return unavailable('InvalidGroupedPictureOwnership');
   const transform = picture.transform;
   if (
     [

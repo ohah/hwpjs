@@ -1,4 +1,4 @@
-import { groupShapeChildren } from './group-shape-children.mjs';
+import { groupedDescendants } from './grouped-descendants.mjs';
 import { groupCaptionParagraphKeys } from './inline-group-caption-projection.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
@@ -35,7 +35,8 @@ export function layoutFloatingPictureGroupBody(
     maxRows < 1
   )
     return fail('InvalidFloatingPictureGroupBudget');
-  const roots = content.containers ?? [],
+  const containers = content.containers ?? [],
+    roots = containers.filter((c) => c.source?.group_context === null),
     key = (section, node) => `${section}:${node}`;
   if (
     !roots.length ||
@@ -57,6 +58,7 @@ export function layoutFloatingPictureGroupBody(
     rectangleIds = new Set(),
     rectanglesByRoot = new Map(),
     rootIds = new Set(),
+    nestedIds = new Set(),
     anchors = [];
   for (const root of roots) {
     const id = key(root.section, root.containerNode);
@@ -75,16 +77,21 @@ export function layoutFloatingPictureGroupBody(
     rootIds.add(id);
     let children;
     try {
-      children = groupShapeChildren(root.source, { allowCaptions: true }).filter(
-        (c) => !['metadata', 'caption'].includes(c.kind),
-      );
+      children = groupedDescendants(root, containers);
     } catch (error) {
       return fail(error.message);
     }
-    if (!children.length || children.some((c) => !['picture', 'rectangle'].includes(c.kind)))
-      return fail('UnsupportedFloatingPictureGroupChildren');
     const rectangles = [];
+    let leaves = 0;
     for (const child of children) {
+      if (child.kind === 'container') {
+        nestedIds.add(key(root.section, child.node));
+        continue;
+      }
+      if (child.kind === 'caption' && child.parent === root.containerNode) continue;
+      if (!['rectangle', 'picture'].includes(child.kind))
+        return fail('UnsupportedFloatingPictureGroupChildren');
+      leaves++;
       if (child.kind === 'rectangle') {
         const id = key(root.section, child.node);
         const matches = (content.rectangles ?? []).filter(
@@ -92,7 +99,7 @@ export function layoutFloatingPictureGroupBody(
             r.section === root.section &&
             r.drawingNode === child.node &&
             r.source?.group_context?.root_anchor === root.containerNode &&
-            r.source.group_context.parent_container === root.containerNode &&
+            r.source.group_context.parent_container === child.parent &&
             r.hostParagraph === root.hostParagraph &&
             r.anchorUnit === root.anchorUnit,
         );
@@ -113,6 +120,7 @@ export function layoutFloatingPictureGroupBody(
         return fail('AmbiguousFloatingPictureGroupChildren');
       childIds.add(childId);
     }
+    if (!leaves) return fail('UnsupportedFloatingPictureGroupChildren');
     rectanglesByRoot.set(id, rectangles);
     anchors.push({
       section: root.section,
@@ -122,6 +130,7 @@ export function layoutFloatingPictureGroupBody(
     });
   }
   if (
+    nestedIds.size + rootIds.size !== containers.length ||
     (content.pictures ?? []).some(
       (p) => p.owner?.anchorNode !== p.pictureNode && !childIds.has(key(p.section, p.pictureNode)),
     )
@@ -208,7 +217,7 @@ export function layoutFloatingPictureGroupBody(
       for (const picture of content.pictures.filter(
         (p) => p.section === root.section && p.owner?.anchorNode === root.containerNode,
       )) {
-        const child = projectGroupedPicturePage(picture, roots, paragraphs, rows);
+        const child = projectGroupedPicturePage(picture, containers, paragraphs, rows);
         if (child.state !== 'placed' || child.paintLayer === null)
           return fail(child.error ?? 'UnsupportedFloatingGroupPicturePaint');
         const rectangle = pictureVisualBounds(picture, child.rectangle);
@@ -256,7 +265,7 @@ export function layoutFloatingPictureGroupBody(
             },
           ]
         : [];
-      const footprint = groupRootCollisionFootprint(root, roots, placement, members, captions);
+      const footprint = groupRootCollisionFootprint(root, containers, placement, members, captions);
       if (footprint.state !== 'collected') return footprint;
       const pages = layout.pages.filter((page) => page.ordinal === placement.pageOrdinal);
       if (
