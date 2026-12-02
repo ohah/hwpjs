@@ -239,10 +239,7 @@ for (const [variant, range, barValues, lineValues] of [
   });
 }
 
-for (const [variant, reason] of [
-  ['multi-missing', 'UnsupportedComboChartValues'],
-  ['signed-clipped', 'UnsupportedComboChartRange'],
-]) {
+for (const [variant, reason] of [['multi-missing', 'UnsupportedComboChartValues']]) {
   test(`signed/multi combo refuses ${variant}`, async (t) => {
     const { chart, observed } = await render(t, variant);
     assert.equal(chart, undefined);
@@ -325,7 +322,6 @@ for (const variant of ['dual', 'dual-reversed']) {
 
 for (const [variant, observation, reason] of [
   ['dual-bad-cross', undefined, 'UnsupportedComboChartPaint'],
-  ['dual-clipped', true, 'UnsupportedComboChartRange'],
 ]) {
   test(`distinct value axes refuse ${variant} without partial Canvas paint`, async (t) => {
     const { chart, calls, observed } = await render(t, variant);
@@ -333,5 +329,62 @@ for (const [variant, observation, reason] of [
     assert.equal(chart, undefined);
     assert.equal(chartPreviewPrimitives(observed).reason, reason);
     assert.deepEqual(geometryCalls(calls), { columns: [], line: [] });
+  });
+}
+
+test('shared bounds crop bars and intersect line segments at both plot edges', async (t) => {
+  const { chart, calls, observed } = await render(t, 'signed-clipped');
+  assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
+  const { columns, line } = geometryCalls(calls);
+  const [below, above, zero] = columns.map(({ args }) => args);
+  const top = above[1];
+  const bottom = zero[1] + below[3] * (20 / 8);
+  const x0 = center(below),
+    x1 = center(above),
+    x2 = center(zero);
+  close(above[1] + above[3], zero[1]);
+  assert.deepEqual([chart.primitives.minimum, chart.primitives.maximum], [-20, 10]);
+  assert.deepEqual(
+    chart.primitives.bars.map(({ value }) => value),
+    [-8, 20, 0],
+  );
+  const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
+  close(start.args[0], x0 + (x1 - x0) * (10 / 70));
+  close(start.args[1], bottom);
+  close(line[0].args[0], x0 + (x1 - x0) * (40 / 70));
+  close(line[0].args[1], top);
+  close(line[1].args[0], x2);
+  close(line[1].args[1], top + (zero[1] - top) / 2);
+});
+
+test('right bounds intersect a segment without moving the out-of-range point onto the axis', async (t) => {
+  const { chart, calls, observed } = await render(t, 'dual-clipped');
+  assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
+  const { columns, line } = geometryCalls(calls);
+  const [first, second] = columns.map(({ args }) => args);
+  const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
+  close(start.args[0], center(first) + (center(second) - center(first)) * (100 / 500));
+  close(start.args[1], second[1] + second[3]);
+  assert.equal(line.length, 2);
+  assert.ok(chart.primitives.lines[0].paths[0][0].y > 1);
+});
+
+for (const [variant, bounds, axisFraction, visibleBar] of [
+  ['positive-bounds', [5, 10], 0, 1],
+  ['negative-bounds', [-20, -5], 1, 0],
+]) {
+  test(`one-sided explicit range clips zero baseline at the plot edge (${variant})`, async (t) => {
+    const { chart, calls, observed } = await render(t, variant);
+    assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
+    const { primitives } = chart;
+    assert.deepEqual([primitives.minimum, primitives.maximum], bounds);
+    assert.equal(primitives.category_axis_fraction ?? 0, axisFraction);
+    const { columns } = geometryCalls(calls);
+    assert.deepEqual(
+      columns.flatMap(({ args }, index) => (args[3] > 0 ? [index] : [])),
+      [visibleBar],
+    );
+    const rectangle = primitives.bars[visibleBar].rectangle;
+    close(rectangle.y + (1 - axisFraction) * rectangle.height, 1 - axisFraction);
   });
 }

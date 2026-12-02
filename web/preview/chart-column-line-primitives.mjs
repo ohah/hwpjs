@@ -17,9 +17,6 @@ function comboDomain(data) {
   return domain;
 }
 
-const outsideScale = (domain, scale) =>
-  domain.some((value) => value < scale.minimum || value > scale.maximum);
-
 /** Shared normalized plot for an explicitly observed between-category column/line pair. */
 export function chartColumnLinePrimitives(display) {
   const distinct = display.combo_distinct_value_axes === true;
@@ -82,13 +79,9 @@ export function chartColumnLinePrimitives(display) {
   const leftDomain = distinct ? barDomain : [...barDomain, ...lineDomain];
   const scale = createChartValueScale(leftDomain, valueAxis.scaling);
   if (scale.state !== 'ready') return scale;
-  if (scale.minimum > 0 || scale.maximum < 0 || outsideScale(leftDomain, scale))
-    return unavailable('UnsupportedComboChartRange');
 
   const lineScale = distinct ? createChartValueScale(lineDomain, rightAxis.scaling) : scale;
   if (lineScale.state !== 'ready') return lineScale;
-  if (distinct && outsideScale(lineDomain, lineScale))
-    return unavailable('UnsupportedComboChartRange');
 
   const categoryCenters = new Map(
     columns.indices.map((index, slot) => {
@@ -96,8 +89,10 @@ export function chartColumnLinePrimitives(display) {
       return [index, columns.categoryReversed ? 1 - center : center];
     }),
   );
+  // Bar layout intersects the zero-to-value rectangle with the explicit value range.
   const bars = chartBarLayout(display, bar.node, { data: columns, scale, categoryCenters });
   if (bars.state !== 'ready') return bars;
+  // Keep the actual line projections so the painter intersects each segment at the plot edge.
   const lines = chartLinePrimitives(display, line.node, {
     data: trend,
     scale: lineScale,
@@ -106,7 +101,9 @@ export function chartColumnLinePrimitives(display) {
   if (lines.state !== 'ready') return lines;
   return {
     ...bars,
-    ...(scale.minimum < 0 ? { category_axis_fraction: scale.project(0) } : {}),
+    ...(scale.minimum < 0
+      ? { category_axis_fraction: scale.maximum <= 0 ? 1 : scale.project(0) }
+      : {}),
     ...(distinct
       ? {
           right_value_axis: {

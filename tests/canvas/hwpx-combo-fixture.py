@@ -98,7 +98,7 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
     elif variant == "bounded":
         ET.SubElement(val.find(tag("scaling")), tag("max"), {"val": "50"})
     elif variant in ("signed", "negative", "multi", "multi-reversed", "multi-missing",
-                     "signed-clipped"):
+                     "signed-clipped", "positive-bounds", "negative-bounds"):
         cat.insert(list(cat).index(cat.find(tag("tickLblPos"))),
                    ET.Element(tag("majorTickMark"), {"val": "cross"}))
         bar_series = bar.find(tag("ser"))
@@ -121,6 +121,12 @@ with ZipFile(FIXTURES / "chart-create-barChart.hwpx") as bar_zip:
             cat.find(f"{tag('scaling')}/{tag('orientation')}").set("val", "maxMin")
         if variant == "signed-clipped":
             ET.SubElement(val.find(tag("scaling")), tag("min"), {"val": "-20"})
+            ET.SubElement(val.find(tag("scaling")), tag("max"), {"val": "10"})
+        if variant in ("positive-bounds", "negative-bounds"):
+            low, high = (5, 10) if variant == "positive-bounds" else (-20, -5)
+            scaling = val.find(tag("scaling"))
+            ET.SubElement(scaling, tag("min"), {"val": str(low)})
+            ET.SubElement(scaling, tag("max"), {"val": str(high)})
     elif variant != "same":
         raise ValueError(variant)
 
