@@ -273,7 +273,7 @@ jobs:
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-selection-p.tap"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-selection-frame-currentness.test.mjs tests/canvas/picture-resize-completed-paint.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-frame10.tap"
-          grep -Eq '^# tests 14$' "$RUNNER_TEMP/object-selection-frame10.tap"
+          grep -Eq '^# tests 15$' "$RUNNER_TEMP/object-selection-frame10.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-selection-frame10.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-selection-frame10.tap"
       - name: Test selected object property commands and focus boundaries

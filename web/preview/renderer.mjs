@@ -2818,10 +2818,10 @@ export function createRenderer(
     },
     layout: () => flushProjection(),
     paintedFrame: () => paintedFrame,
+    // Waiting for visible paint resources does not invalidate the layout.
     pageGeometryFrame: () =>
       !closed &&
       !projectionDeferred &&
-      !holdingFrame &&
       paintedFrame?.layoutGeneration === layoutGeneration &&
       paintedFrame.resourceDocument === resourceDocument &&
       paintedFrame.resourceEpoch === resourceEpoch

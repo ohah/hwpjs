@@ -593,3 +593,121 @@ test('resource epoch/provider and canvas CSS retirement cannot be hidden by iden
     assert.equal(f.actor.current(), null);
   }
 });
+
+test('same-layout cold picture hold retains ruler page geometry while object paint is stale', async (t) => {
+  const frames = [];
+  const context = new Proxy(
+    {
+      measureText: (text) => ({
+        width: text.length * 8,
+        actualBoundingBoxAscent: 10,
+        actualBoundingBoxDescent: 2,
+      }),
+    },
+    { get: (object, key) => object[key] ?? (() => {}) },
+  );
+  const canvas = { width: 800, height: 120, style: {}, dataset: {}, getContext: () => context };
+  const viewport = Object.assign(new EventTarget(), {
+    clientWidth: 800,
+    clientHeight: 120,
+    scrollTop: 0,
+    scrollLeft: 0,
+  });
+  const renderer = createRenderer(canvas, viewport, { style: {} }, () => {}, {
+    pictureWaitMs: 60_000,
+    requestFrame: (callback) => (frames.push(callback), frames.length),
+    cancelFrame() {},
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    setInterval: () => 1,
+    clearInterval() {},
+  });
+  t.after(() => renderer.close());
+  const { content } = chartFixture();
+  content.chartTargets = [];
+  content.oles = [];
+  content.chartDisplayAvailable = false;
+  content.pageSettings[0].width = 60000;
+  content.pageSettings[0].height = 60000;
+  const flow = content.paragraphFlows[0];
+  content.paragraphs = Array.from({ length: 26 }, (_, paragraph) => ({
+    section: 0,
+    paragraph,
+    text: paragraph === 25 ? '\ufffcPicture' : 'Body',
+  }));
+  content.paragraphFlows = content.paragraphs.map(({ paragraph }) => ({ ...flow, paragraph }));
+  content.pictures = [
+    {
+      section: 0,
+      paragraph: 25,
+      pictureNode: 1,
+      anchorUnit: 0,
+      state: 'located',
+      transform: { identity: true },
+      geometry: {
+        treatAsCharacter: true,
+        widthRelative: 4,
+        heightRelative: 2,
+        width: 3000,
+        height: 1500,
+      },
+      crop: { clip: [0, 3000, 0, 1500], imageDimensions: [null, null] },
+    },
+  ];
+  const source = Promise.withResolvers();
+  let reads = 0;
+  renderer.pictureReader(() => {
+    reads++;
+    return source.promise;
+  });
+  renderer.pictureDecoder(async () => ({ width: 40, height: 20, close() {} }));
+  const paint = () => {
+    let count = 0;
+    while (frames.length) {
+      assert(++count < 20);
+      frames.shift()();
+    }
+  };
+  renderer.show(content, { resourceDocument: 'p:1', resourceEpoch: 'p:1:0' });
+  assert.equal(renderer.pageGeometryFrame(), null);
+  paint();
+  const before = renderer.pageGeometryFrame();
+  assert.ok(before);
+  assert.equal(before.layout.state, 'paginated');
+  assert.equal(before.layout.pages.length, 1);
+  assert.equal(reads, 0);
+  const pictureRow = before.layout.rows.find((row) => row.paragraph === 25);
+  assert.ok(pictureRow?.y > viewport.clientHeight);
+  viewport.scrollTop = pictureRow.y - 40;
+  viewport.dispatchEvent(new Event('scroll'));
+  paint();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reads, 1);
+  assert.equal(canvas.dataset.paintPending, 'true');
+  assert.equal(renderer.paintedFrame(), before);
+  assert.equal(renderer.isPaintedFrameCurrent(), false);
+  const { paper } = before.layout.pages[0];
+  assert.ok(viewport.scrollTop > paper.y && viewport.scrollTop < paper.y + paper.height);
+  assert.ok(
+    renderer.pageGeometryFrame() === before,
+    'read-only page basis survives the paint hold',
+  );
+  renderer.preview(null);
+  assert.equal(renderer.pageGeometryFrame(), null, 'unpainted layout generation remains refused');
+  source.resolve(new Uint8Array([1]));
+  await new Promise((resolve) => setImmediate(resolve));
+  paint();
+  assert.equal(canvas.dataset.paintPending, 'false');
+  assert.notEqual(renderer.pageGeometryFrame(), before);
+  assert.ok(renderer.isPaintedFrameCurrent());
+  renderer.show(content, {
+    resourceDocument: 'p:1',
+    resourceEpoch: 'p:1:1',
+    preserveScroll: true,
+    deferLayout: true,
+  });
+  assert.equal(renderer.paintedFrame().resourceEpoch, 'p:1:0');
+  assert.equal(renderer.pageGeometryFrame(), null, 'deferred replacement cannot reuse geometry');
+});
