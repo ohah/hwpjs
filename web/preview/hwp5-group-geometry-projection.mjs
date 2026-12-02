@@ -10,6 +10,7 @@ const kinds = new Map([
   [0x24706963, 'picture'],
   [0x246c696e, 'line'],
   [0x24656c6c, 'ellipse'],
+  [0x24637572, 'curve'],
   [0x24706f6c, 'polygon'],
 ]);
 // 그룹 원점은 최상위 object_common만 소유합니다. 자식 행렬은 다시 부모와 곱하지 않습니다.
@@ -66,7 +67,7 @@ export function projectHwp5GroupGeometry(content) {
         const context =
           row.second_id !== null
             ? null
-            : { parent_container: row.owner_node, root_anchor: root.component_node };
+            : { parent_container: row.owner_node, root_anchor: root.component_node, depth };
         const rendering = {
           matrix: [...locals[0].matrix],
           angle: row.rotation_angle,
@@ -137,7 +138,7 @@ export function projectHwp5GroupGeometry(content) {
             rootAnchor: root.component_node,
             depth,
           });
-        } else
+        } else if (kind === 'picture')
           pictureBindings.push({
             ...binding,
             pictureNode: row.component_node,

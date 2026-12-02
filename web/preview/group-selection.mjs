@@ -146,8 +146,7 @@ export function paintedGroupFrames(
     if (geometry) add(item.section, item.rootNode, { ...item, ...geometry }, 'ellipses');
   }
   for (const item of curves) {
-    if (content.format !== 'hwpx' || !uint(item.rootNode) || item.curveNode === item.rootNode)
-      continue;
+    if (!uint(item.rootNode) || item.curveNode === item.rootNode) continue;
     add(item.section, item.rootNode, item, 'curves');
   }
   return [...groups.values()].filter(

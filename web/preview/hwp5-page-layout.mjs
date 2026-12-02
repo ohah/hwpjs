@@ -1,3 +1,5 @@
+import { projectGroupedCurve } from './grouped-curve-page-projection.mjs';
+import { curvePaintPlan } from './curve-paint.mjs';
 import { projectOpaqueHwp5Tables } from './hwp5-opaque-table-preview.mjs';
 import { hwp5PageGeometry } from './hwp5-page-geometry.mjs';
 import { projectHwp5ColumnFlow } from './hwp5-column-flow.mjs';
@@ -213,6 +215,30 @@ export function layoutHwp5PageContent(content, measure, maxRows = 20000, options
         layout.rows = [...layout.rows, ...repeated.rows].toSorted((a, b) => a.y - b.y);
         layout.spatialRows = true;
       }
+    }
+    if (layout.state === 'paginated' && content.groupCurves?.length) {
+      const overlays = content.groupCurves.flatMap((item) => {
+        const root = content.containers.find(
+          (row) =>
+            row.section === item.section &&
+            row.containerNode === item.source.common.group_context.root_anchor,
+        );
+        if (
+          root?.source.geometry?.treat_as_character !== false ||
+          ![2, 3].includes(root.source.flow?.text_wrap)
+        )
+          return [];
+        const placed = projectGroupedCurve(
+          item,
+          content.containers,
+          content.paragraphs,
+          layout.rows,
+        );
+        return placed.state === 'placed'
+          ? [{ ...placed, paintPlan: curvePaintPlan(content, item) }]
+          : [];
+      });
+      layout.placedCurves = [...(layout.placedCurves ?? []), ...overlays];
     }
     if (layout.state === 'paginated' && content.lines?.length) {
       const layers = previewLineLayers(content, layout, layout.width ?? 1);

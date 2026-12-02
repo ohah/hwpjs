@@ -39,6 +39,7 @@ export function groupShapeChildren(source, { allowCaptions = false } = {}) {
           'line',
           'polygon',
           'ellipse',
+          'curve',
           'unsupported',
         ].includes(row.kind)
       )

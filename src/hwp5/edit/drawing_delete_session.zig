@@ -8,6 +8,7 @@ const rules = @import("../body/control_rules.zig");
 const rectangle = @import("../body/shape_rectangle.zig");
 const line = @import("../body/shape_line.zig");
 const polygon = @import("../body/shape_polygon.zig");
+const curve = @import("../body/shape_curve.zig");
 const ellipse = @import("../body/shape_ellipse.zig");
 const components = @import("../body/shape_component.zig");
 
@@ -176,6 +177,17 @@ fn groupBodyCount(tree: Tree, root: usize) !usize {
                     tree.nodes[leaf].record.framing.tag != ellipse.tag)
                     return error.UnsupportedDrawingDeletionOwner;
                 try fullEllipse(tree.nodes[leaf].record.framing.payload);
+            },
+            rules.id("$cur") => {
+                const leaf = index + 1;
+                if (node.subtree_end != index + 2 or tree.nodes[leaf].parent != index or
+                    tree.nodes[leaf].record.framing.tag != curve.tag)
+                    return error.UnsupportedDrawingDeletionOwner;
+                const parsed = curve.Curve.parse(tree.nodes[leaf].record.framing.payload, .observed_i32_points) catch
+                    return error.UnsupportedDrawingDeletionOwner;
+                if (parsed.points.count() < 2 or (parsed.extra.len != 0 and parsed.extra.len != 4))
+                    return error.UnsupportedDrawingDeletionOwner;
+                for (parsed.segments) |mode| if (mode > 1) return error.UnsupportedDrawingDeletionOwner;
             },
             rules.id("$pol") => {
                 const leaf = index + 1;

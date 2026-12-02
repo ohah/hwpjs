@@ -49,7 +49,6 @@ export function attachHwp5Lines(editor, content) {
         );
         if (
           anchors.length !== 1 ||
-          group.parentContainer !== group.rootAnchor ||
           group.hostParagraph !== anchors[0].hostParagraph ||
           group.anchorUnit !== anchors[0].anchorUnit
         )

@@ -53,6 +53,7 @@ export function attachHwp5WindowDrawings(editor, content) {
     'drawingLocalTransforms',
     'drawingRectangleCorners',
     'drawingStyleSources',
+    'drawingCurvePoints',
   ]) {
     scoped[name] = (section, ...options) =>
       editor[name](section, ...options).filter((row) =>

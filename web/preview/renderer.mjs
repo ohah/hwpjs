@@ -1521,7 +1521,7 @@ export function createRenderer(
         if (paintEllipse(ctx, command.item, viewport.scrollTop))
           paintedGroupEllipses.push(command.item);
       } else if (command.kind === 'curve') {
-        if (paintCurve(ctx, command.item, viewport.scrollTop) && display.format === 'hwpx') {
+        if (paintCurve(ctx, command.item, viewport.scrollTop)) {
           const curve = paintedCurveChild(ctx, command.item);
           if (curve) paintedGroupCurves.push(curve);
         }

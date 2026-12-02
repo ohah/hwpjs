@@ -1,5 +1,4 @@
 import { groupedDescendants } from './grouped-descendants.mjs';
-import { groupShapeChildren } from './group-shape-children.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
 
@@ -9,7 +8,6 @@ export function placeGroupedLine(line, containers, boxes, host) {
   try {
     const group = line.groupContext;
     const rootNode = group?.rootAnchor ?? line.anchorNode;
-    if (group && group.parentContainer !== rootNode) throw new Error('UnsupportedGroupedLineOwner');
     const roots = (containers ?? []).filter(
       (row) => row.section === line.section && row.containerNode === rootNode,
     );
@@ -23,8 +21,11 @@ export function placeGroupedLine(line, containers, boxes, host) {
     )
       throw new Error('InvalidGroupedLineRoot');
     if (
-      (group ? groupShapeChildren(root.source) : groupedDescendants(root, containers)).filter(
-        (row) => row.kind === 'line' && row.node === (group ? line.anchorNode : line.lineNode),
+      groupedDescendants(root, containers).filter(
+        (row) =>
+          row.kind === 'line' &&
+          row.node === (group ? line.anchorNode : line.lineNode) &&
+          (!group || row.parent === group.parentContainer),
       ).length !== 1
     )
       throw new Error('MissingGroupedLineBinding');

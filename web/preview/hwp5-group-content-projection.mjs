@@ -1,3 +1,4 @@
+import { projectHwp5GroupCurves } from './hwp5-group-curve-content.mjs';
 import { projectHwp5GroupGeometry } from './hwp5-group-geometry-projection.mjs';
 import { projectHwp5DrawingText } from './hwp5-drawing-text-projection.mjs';
 import { projectHwp5PictureGeometry } from './hwp5-picture-geometry.mjs';
@@ -140,6 +141,7 @@ export function assembleHwp5GroupContent(content) {
       ...content,
       paragraphs: text.paragraphs,
       containers: captionedGroups.containers,
+      groupCurves: projectHwp5GroupCurves(content, captionedGroups.containers),
       rectangles,
       polygons,
       drawings,

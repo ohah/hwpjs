@@ -1,7 +1,7 @@
 import { curvedShapePaintPlan } from './curved-shape-paint-plan.mjs';
 import { mapCurveCommands } from './curve-command-geometry.mjs';
 export function curvePaintPlan(content, item) {
-  return curvedShapePaintPlan(content, item, 'Curve');
+  return item.source?.hwp5Curve?.paintPlan ?? curvedShapePaintPlan(content, item, 'Curve');
 }
 
 export function paintCurve(ctx, item, scrollTop = 0) {

@@ -1,3 +1,4 @@
+import { groupShapeChildren } from './group-shape-children.mjs';
 import { curveRenderingGeometry, translateCurveGeometry } from './curve-rendering-geometry.mjs';
 import { validGroupContext } from '../../js/hwpx-group-context.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
@@ -42,8 +43,7 @@ export function projectGroupedCurve(item, containers, paragraphs, rows) {
     kind = 'curve';
   for (let depth = group.depth - 1; depth >= 0; depth--) {
     const row = index.get(parent),
-      context = row?.source?.group_context,
-      children = row?.source?.children;
+      context = row?.source?.group_context;
     if (
       !row ||
       row.source?.container_node !== parent ||
@@ -54,15 +54,13 @@ export function projectGroupedCurve(item, containers, paragraphs, rows) {
           context?.depth !== depth)
     )
       return fail('GroupedCurveAncestryMismatch');
-    if (
-      !Array.isArray(children) ||
-      children.filter(
-        (c) =>
-          c?.node === child &&
-          c.local_name === kind &&
-          c.namespace_uri === 'http://www.hancom.co.kr/hwpml/2011/paragraph',
-      ).length !== 1
-    )
+    let children;
+    try {
+      children = groupShapeChildren(row.source);
+    } catch {
+      return fail('GroupedCurveChildMismatch');
+    }
+    if (children.filter((c) => c.node === child && c.kind === kind).length !== 1)
       return fail('GroupedCurveChildMismatch');
     child = parent;
     kind = 'container';
@@ -102,7 +100,7 @@ export function projectGroupedCurve(item, containers, paragraphs, rows) {
     selected.host.reservedGroupRoot === root.containerNode,
   );
   if (!layer) return fail('UnsupportedGroupedCurvePagePolicy');
-  const local = curveRenderingGeometry(source);
+  const local = source.hwp5Curve?.geometry ?? curveRenderingGeometry(source);
   if (local.state !== 'resolved') return local;
   const placed = placeGroupedRoot(root.source, selected.boxes, selected.host, {
     section: item.section,

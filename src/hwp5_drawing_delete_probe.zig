@@ -277,7 +277,7 @@ test "H5 drawing deletion removes the exact public nested group and keeps BinDat
     try std.testing.expectEqualSlices(u8, after, replayed);
 }
 
-test "H5 drawing deletion accepts proved polygon, ordinary line and full ellipse children" {
+test "H5 drawing deletion accepts proved polygon, line, ellipse and curve children" {
     const original = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(8 * 1024 * 1024));
     defer a.free(original);
     const Source = @import("hwp5/text_source.zig").Source;
@@ -300,7 +300,7 @@ test "H5 drawing deletion accepts proved polygon, ordinary line and full ellipse
     try std.testing.expectEqualStrings("cer$", root_payload[declaration_offset + 2 ..][0..4]);
     try std.testing.expectEqualStrings("cer$", child_payload[0..4]);
     try std.testing.expectEqual(@as(u10, 79), leaf.tag);
-    const cases = [_]struct { words: []const i32, supported: bool, tag: u10 = 82 }{
+    const cases = [_]struct { words: []const i32, supported: bool, tag: u10 = 82, byte_count: ?usize = null }{
         .{ .words = &.{ 4, 0, 0, 7200, 0, 0, 5400, 0, 0 }, .supported = true },
         .{ .words = &.{ 3, 0, 0, 7200, 0, 0, 5400 }, .supported = true },
         .{ .words = &.{ 2, 0, 0, 7200, 0 }, .supported = true },
@@ -313,11 +313,18 @@ test "H5 drawing deletion accepts proved polygon, ordinary line and full ellipse
         .{ .words = &.{ 0, 0, 7200, 5400, 0x10000 }, .supported = false, .tag = 78 },
         .{ .words = &.{ 0, 35000, 3000, 70000, 3000, 35000, 6000, 0, 0, 0, 0, 0, 0, 0, 0 }, .supported = true, .tag = 80 },
         .{ .words = &.{ 2, 35000, 3000, 70000, 3000, 35000, 6000, 0, 0, 0, 0, 0, 0, 0, 0 }, .supported = false, .tag = 80 },
+        .{ .words = &.{ 3, 0, 0, 7200, 2700, 0, 5400, 0 }, .supported = true, .tag = 83, .byte_count = 30 },
+        .{ .words = &.{ 3, 0, 0, 7200, 2700, 0, 5400, 0x0100, 0 }, .supported = true, .tag = 83, .byte_count = 34 },
+        .{ .words = &.{ 3, 0, 0, 7200, 2700, 0, 5400, 0x0101 }, .supported = true, .tag = 83, .byte_count = 30 },
+        .{ .words = &.{ 3, 0, 0, 7200, 2700, 0, 5400, 0xff00 }, .supported = false, .tag = 83, .byte_count = 30 },
+        .{ .words = &.{ 3, 0, 0, 7200, 2700, 0, 5400, 0 }, .supported = false, .tag = 83, .byte_count = 29 },
+        .{ .words = &.{ 3, 0, 0, 7200, 2700, 0, 5400, 0 }, .supported = false, .tag = 83 },
     };
     for (cases) |case| {
         const id = switch (case.tag) {
             78 => "nil$",
             80 => "lle$",
+            83 => "ruc$",
             else => "lop$",
         };
         @memcpy(root_payload[declaration_offset + 2 ..][0..4], id);
@@ -331,7 +338,7 @@ test "H5 drawing deletion accepts proved polygon, ordinary line and full ellipse
         const write = @import("hwp5/record_writer.zig").append;
         try write(a, &records, root.tag, root.level, root_payload, 1048576);
         try write(a, &records, child.tag, child.level, child_payload, 1048576);
-        try write(a, &records, case.tag, leaf.level, payload[0 .. 4 * words.len], 1048576);
+        try write(a, &records, case.tag, leaf.level, payload[0 .. case.byte_count orelse 4 * words.len], 1048576);
         try records.appendSlice(a, raw[leaf.offset + leaf.raw.len ..]);
         const encoded = try @import("compression/raw_deflate.zig").encodeStored(a, records.items, 1048576);
         defer a.free(encoded);
