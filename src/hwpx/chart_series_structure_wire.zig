@@ -341,3 +341,25 @@ pub fn parseXYPoint(a: std.mem.Allocator, bytes: []const u8, bubble: bool) !Pars
     } else return invalid;
     return .{ .owned = owned, .change = change };
 }
+
+const right_axis = @import("chart_right_axis_bounds.zig");
+pub const max_right_axis_body_bytes = 4096;
+
+pub const RightAxisBody = struct {
+    schemaVersion: u32,
+    expected: right_axis.Bounds,
+    value: right_axis.Bounds,
+};
+
+pub fn parseRightAxis(a: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(RightAxisBody) {
+    if (bytes.len == 0 or bytes.len > max_right_axis_body_bytes) return error.LimitExceeded;
+    const parsed = try std.json.parseFromSlice(RightAxisBody, a, bytes, .{
+        .allocate = .alloc_always,
+        .duplicate_field_behavior = .@"error",
+    });
+    errdefer parsed.deinit();
+    if (parsed.value.schemaVersion != schema_version) return error.UnsupportedChartRightAxisBoundsWire;
+    try right_axis.validateRange(parsed.value.expected);
+    try right_axis.validateRange(parsed.value.value);
+    return parsed;
+}

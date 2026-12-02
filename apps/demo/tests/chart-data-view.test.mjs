@@ -699,3 +699,97 @@ test('HWPX point edits capture a stable series ID and keep each coordinate mutat
   assert.deepEqual(writes[1], { remove: { ordinal: 1, expected: { x: '1', y: '2', size: '3' } } });
   assert.equal(releases.length, 2);
 });
+
+test('HWPX right-axis bounds retain exact lexical ownership and refuse mixed/IME changes', async (t) => {
+  const f = fixture(),
+    dom = documentFixture();
+  const create = dom.doc.createElement;
+  dom.doc.createElement = (tag) => {
+    const node = create(tag);
+    node.replaceChildren = (...children) => {
+      for (const child of node.children) child.remove();
+      node.append(...children);
+    };
+    return node;
+  };
+  let available = false,
+    rejectCapture = false,
+    owner;
+  const captures = [],
+    writes = [],
+    releases = [];
+  const controller = createChartDataController({
+    port: f.port,
+    rightAxisPort: {
+      available: () => available,
+      async capture(target) {
+        captures.push(target);
+        if (rejectCapture) throw Error('UnsupportedChartRightAxisBounds');
+        return (owner = { schemaVersion: 1, target, minimum: '9e2', maximum: '1700' });
+      },
+      current: (capture) => capture === owner,
+      async apply(capture, change) {
+        assert.equal(capture, owner);
+        writes.push(change);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(capture) {
+        releases.push(capture);
+      },
+    },
+    createView: chartDataViewFactory(dom.root),
+    onStatus() {},
+    onClose() {},
+  });
+  t.after(() => controller.dispose());
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const nodes = () => all(dom.root);
+  const input = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
+  const button = (text) => nodes().find((n) => n.tagName === 'BUTTON' && n.textContent === text);
+  const fill = (label, value) => {
+    const field = input(label);
+    field.value = value;
+    fire(field, 'input');
+  };
+  const min = '오른쪽 값 축 최소',
+    max = '오른쪽 값 축 최대';
+  controller.open();
+  await tick();
+  assert.equal(input(min), undefined);
+  assert.equal(captures.length, 0);
+  fire(button('취소'), 'click');
+  available = rejectCapture = true;
+  controller.open();
+  await tick();
+  assert.equal(input(min), undefined);
+  assert.equal(captures.length, 1);
+  fire(button('취소'), 'click');
+  rejectCapture = false;
+  controller.open();
+  await tick();
+  assert.equal(input(min).value, '9e2');
+  assert.equal(input(max).value, '1700');
+  const apply = button('변경 일괄 적용');
+  fill(min, '1800');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  fill(min, '800');
+  fill(max, '1.80e3');
+  fill('값 1', '14');
+  fire(apply, 'click');
+  fill('값 1', '1');
+  fire(dom.role('chart-data'), 'compositionstart');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fire(dom.role('chart-data'), 'compositionend');
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(writes, [
+    {
+      expected: { minimum: '9e2', maximum: '1700' },
+      value: { minimum: '800', maximum: '1.80e3' },
+    },
+  ]);
+  assert.equal(releases.length, 1);
+});

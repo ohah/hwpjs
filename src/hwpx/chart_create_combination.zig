@@ -56,12 +56,12 @@ pub fn create(a: std.mem.Allocator, data: model.Data, combo: model.Combination) 
     try w.option("axId", if (combo.secondary_axis == null) "2" else "3");
     try w.close("lineChart");
     try primary.write(&w, column_profile);
-    if (combo.secondary_axis) |bounds| try secondary(&w, bounds);
+    if (combo.secondary_axis) |bounds| try writeSecondary(&w, bounds);
     try @import("chart_create_serialize.zig").finish(&w);
     return w.out.toOwnedSlice(a);
 }
 
-fn secondary(w: *Writer, bounds: model.AxisBounds) !void {
+pub fn writeSecondary(w: *Writer, bounds: model.AxisBounds) !void {
     try w.add("<c:valAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/>");
     try w.option("max", bounds.maximum);
     try w.option("min", bounds.minimum);

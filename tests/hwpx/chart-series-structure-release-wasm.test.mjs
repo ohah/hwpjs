@@ -904,3 +904,46 @@ for (const kind of ['scatterChart', 'bubbleChart']) {
     },
   );
 }
+
+test(
+  'ReleaseSmall HWPX right-axis bounds preserve point data and exact history',
+  { skip: !enabled },
+  async () => {
+    const source = Uint8Array.from(
+      await readFile(join(fixtures, 'hwpx-editable-dual-axis-combo.hwpx')),
+    );
+    const editor = await createHwpxEditor(await module());
+    try {
+      editor.open(source);
+      editor.enableHistoryDefault();
+      assert.equal(editor.chartRightAxisBoundsVersion(), 1);
+      const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+      const points = editor.chartPoints(target.section, target.wrapper).values.points;
+      const before = editor.captureChartRightAxisBounds(target);
+      const expected = { minimum: '900', maximum: '1700' };
+      const value = { minimum: '800', maximum: '1800' };
+      assert.equal(before.minimum, expected.minimum);
+      assert.equal(before.maximum, expected.maximum);
+      const changed = editor.applyChartRightAxisBounds(before.leaseKey, { expected, value });
+      assert.equal(changed.nativeCode, 1, changed.error);
+      const after = editor.save();
+      assert.notDeepEqual(after, source);
+      assert.equal(editor.undo(), true);
+      assert.deepEqual(editor.save(), source);
+      assert.equal(editor.redo(), true);
+      assert.deepEqual(editor.save(), after);
+
+      editor.open(after);
+      editor.enableHistoryDefault();
+      const wrapper = editor.chartNodes(0)[0];
+      const current = editor.captureChartRightAxisBounds({ section: 0, wrapper });
+      assert.equal(current.minimum, value.minimum);
+      assert.equal(current.maximum, value.maximum);
+      editor.releaseChartRightAxisBounds(current.leaseKey);
+      assert.deepEqual(editor.chartPoints(0, wrapper).values.points, points);
+      assert.deepEqual(editor.save(), after);
+    } finally {
+      editor.close();
+    }
+  },
+);

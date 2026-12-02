@@ -2,6 +2,8 @@
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const transaction = @import("chart_series_structure_package.zig");
+const right_axis = @import("chart_right_axis_bounds.zig");
+const guarded = @import("chart_guarded_text_source.zig");
 const xy_point = @import("chart_xy_point_structure.zig");
 const category = @import("chart_category_structure.zig");
 const structure = @import("chart_series_structure.zig");
@@ -20,6 +22,7 @@ pub const Binding = struct {
     package_sha256: [32]u8,
     pair_sha256: [32]u8,
     chart_sha256: [32]u8,
+    right_axis_mode: bool = false,
     category_mode: bool = false,
     plot_node: ?usize = null,
     point_series_idx: ?u32 = null,
@@ -30,6 +33,7 @@ pub const Request = struct {
     change: ?structure.Change = null,
     category_change: ?category.Change = null,
     xy_point_change: ?xy_point.Change = null,
+    right_axis_change: ?right_axis.Change = null,
 };
 pub const Series = struct { index: u32, name: []const u8, point_count: usize };
 
@@ -40,6 +44,7 @@ pub const Capture = struct {
     categories: []const []const u8,
     max_additional_points: usize = 0,
     series: []const Series,
+    right_bounds: ?right_axis.Bounds = null,
     xy_points: []const xy_point.Point = &.{},
     can_add_xy_point: bool = false,
     can_add_category: bool = false,
@@ -96,6 +101,64 @@ pub fn captureXY(a: std.mem.Allocator, session: *editor.Session, scope: u64, rev
 
 pub fn captureXYPoints(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, idx: u32) !Capture {
     return captureMode(a, session, scope, revision, section, wrapper, null, true, idx);
+}
+
+fn bindRightAxis(a: std.mem.Allocator, session: *editor.Session, section: u32, wrapper: u32) !guarded.Source {
+    for (session.sections) |part| if (part.created_tables.entries.items.len != 0)
+        return error.UnsupportedInsertPendingTable;
+    return guarded.load(a, session, section, wrapper, error.ProtectedChartRightAxisOwner, .created);
+}
+
+pub fn captureRightAxis(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: u32, wrapper: u32) !Capture {
+    var bound = try bindRightAxis(a, session, section, wrapper);
+    defer bound.deinit(a, session);
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const site = try right_axis.read(scratch.allocator(), &bound.current);
+
+    var arena = std.heap.ArenaAllocator.init(a);
+    errdefer arena.deinit();
+    const owned = arena.allocator();
+    const bounds: right_axis.Bounds = .{
+        .minimum = try owned.dupe(u8, site.bounds.minimum),
+        .maximum = try owned.dupe(u8, site.bounds.maximum),
+    };
+    return .{
+        .arena = arena,
+        .binding = .{
+            .scope = scope,
+            .revision = revision,
+            .mutation_serial = session.mutation_serial,
+            .section = section,
+            .live_wrapper = wrapper,
+            .saved_wrapper = bound.saved.pair.wrapper_node,
+            .package_sha256 = hash(bound.bytes),
+            .pair_sha256 = pairHash(&bound.saved.pair),
+            .chart_sha256 = hash(bound.saved.xml),
+            .right_axis_mode = true,
+        },
+        .profile = null,
+        .categories = &.{},
+        .series = &.{},
+        .right_bounds = bounds,
+    };
+}
+
+fn prepareRightAxis(a: std.mem.Allocator, live: *editor.Session, before: []const u8, binding: Binding, change: right_axis.Change) !editor.Session {
+    const section = std.math.cast(u32, binding.section) orelse return error.SourceBindingMismatch;
+    const wrapper = std.math.cast(u32, binding.live_wrapper) orelse return error.SourceBindingMismatch;
+    var bound = try bindRightAxis(a, live, section, wrapper);
+    defer bound.deinit(a, live);
+    if (!std.mem.eql(u8, before, bound.bytes) or bound.saved.pair.wrapper_node != binding.saved_wrapper or
+        !std.mem.eql(u8, &pairHash(&bound.saved.pair), &binding.pair_sha256) or
+        !std.mem.eql(u8, &hash(bound.saved.xml), &binding.chart_sha256))
+        return error.SourceBindingMismatch;
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const site = try right_axis.read(scratch.allocator(), &bound.current);
+    const xml = try right_axis.write(a, &bound.current, site, change, live.options.max_xml_bytes);
+    defer a.free(xml);
+    return openWithBoundXml(a, live, before, &bound.saved, xml);
 }
 
 pub fn captureCategories(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
@@ -213,9 +276,16 @@ fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
     };
 }
 
-pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []const u8, request: Request) !editor.Session {
+pub fn prepare(a: std.mem.Allocator, live: *editor.Session, before: []const u8, request: Request) !editor.Session {
     const binding = request.binding;
     if (!std.mem.eql(u8, &hash(before), &binding.package_sha256)) return error.SourceBindingMismatch;
+    if (binding.right_axis_mode) {
+        if (request.change != null or request.category_change != null or request.xy_point_change != null or
+            binding.category_mode or binding.plot_node != null or binding.point_series_idx != null or binding.xy_kind != null)
+            return error.InvalidChartSeriesStructureCommand;
+        return prepareRightAxis(a, live, before, binding, request.right_axis_change orelse return error.InvalidChartSeriesStructureCommand);
+    }
+    if (request.right_axis_change != null) return error.InvalidChartSeriesStructureCommand;
     var pair = try livePair(a, live, binding.section, binding.live_wrapper);
     defer pair.deinit(a);
     var source = try transaction.load(a, before, binding.section, .{ .live = &pair }, live.options.max_output_bytes);

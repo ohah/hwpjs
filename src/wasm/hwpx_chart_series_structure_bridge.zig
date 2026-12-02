@@ -31,7 +31,14 @@ pub const Store = struct {
         var key_buffer: [max_key_bytes]u8 = undefined;
         const key = try std.fmt.bufPrint(&key_buffer, "{d}", .{id});
         const kind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart";
-        const bytes = if (observed.binding.point_series_idx) |idx| blk: {
+        const bytes = if (observed.right_bounds) |bounds|
+            try std.json.Stringify.valueAlloc(a, .{
+                .schemaVersion = right_axis_version,
+                .leaseKey = key,
+                .minimum = bounds.minimum,
+                .maximum = bounds.maximum,
+            }, .{})
+        else if (observed.binding.point_series_idx) |idx| blk: {
             const row = for (rows) |row| {
                 if (row.idx == idx) break row;
             } else return error.InvalidChartXYSeriesIndex;
@@ -158,6 +165,17 @@ pub fn captureXYPoints(a: std.mem.Allocator, store: *Store, context: Context, se
     return store.publish(a, &observed, frame, id);
 }
 
+pub const right_axis_version: u32 = 1;
+
+pub fn captureRightAxis(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+    store.clear();
+    const frame = try context.frame();
+    const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
+    var observed = try context.history.captureChartRightAxis(context.session, a, section, wrapper);
+    defer observed.deinit();
+    return store.publish(a, &observed, frame, id);
+}
+
 pub const xy_version: u32 = 1;
 
 pub fn captureXY(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
@@ -220,8 +238,24 @@ pub fn applyXYPoint(a: std.mem.Allocator, lease: Lease, context: Context, bytes:
     try applyRequest(context, &request);
 }
 
-fn applyRequest(context: Context, request: *const structure_history.Request) !void {
-    const command: histories.Command = .{
+pub fn applyRightAxis(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8) !bool {
+    try context.validate(lease);
+    if (!lease.binding.right_axis_mode) return error.InvalidChartSeriesCapture;
+    var parsed = try wire.parseRightAxis(a, bytes);
+    defer parsed.deinit();
+    const axis = @import("../hwpx/chart_right_axis_bounds.zig");
+    const change: axis.Change = .{ .expected = parsed.value.expected, .value = parsed.value.value };
+    const request: structure_history.Request = .{ .binding = lease.binding, .right_axis_change = change };
+    if (axis.same(change.expected, change.value)) {
+        // Revalidate the owner and witness without invalidating the view or redo.
+        return context.history.apply(context.session, commandFor(&request));
+    }
+    try applyRequest(context, &request);
+    return true;
+}
+
+fn commandFor(request: *const structure_history.Request) histories.Command {
+    return .{
         .kind = .chart_series_structure,
         .section = request.binding.section,
         .paragraph = 0,
@@ -230,6 +264,10 @@ fn applyRequest(context: Context, request: *const structure_history.Request) !vo
         .inserted = "",
         .chart_series_structure = request,
     };
+}
+
+fn applyRequest(context: Context, request: *const structure_history.Request) !void {
+    const command = commandFor(request);
     try context.generation.enterMutation();
     if (!try @import("../hwpx/display_resource_generation.zig").applyOwned(context.history, context.session, &.{command}))
         return error.ChartSeriesStructureUnchanged;

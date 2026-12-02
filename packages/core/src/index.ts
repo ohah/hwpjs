@@ -519,6 +519,13 @@ export type {
   Hwp5ChartPointCapture,
   Hwp5ChartPointChange,
 } from './commands/hwp5-chart-point-structure-dto.ts';
+export { createHwpxChartRightAxisBoundsEditor } from './commands/hwpx-chart-right-axis-bounds.ts';
+export type {
+  HwpxChartRightAxisBounds,
+  HwpxChartRightAxisBoundsTarget,
+  HwpxChartRightAxisBoundsCapture,
+  HwpxChartRightAxisBoundsChange,
+} from './commands/hwpx-chart-right-axis-bounds-dto.ts';
 export { createHwpxChartXYPointEditor } from './commands/hwpx-chart-xy-point.ts';
 export type {
   HwpxChartXYPoint,

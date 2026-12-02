@@ -14,7 +14,16 @@ export function checkedChartStructureLeaseKey(value) {
 
 export function createHwpxChartStructuralEditApi(
   { wasm, memory, check },
-  { prefix, feature, captureArity, target, checkedCapture, checkedChange, stale },
+  {
+    prefix,
+    feature,
+    captureArity,
+    target,
+    checkedCapture,
+    checkedChange,
+    stale,
+    supportsNoop = false,
+  },
 ) {
   const invalid = () => {
     throw Error('InvalidChart' + feature + 'Wire');
@@ -111,7 +120,7 @@ export function createHwpxChartStructuralEditApi(
         (ptr, len) => {
           active = undefined;
           const code = wasm[prefix + 'apply'](keyPtr, keyLen, ptr, len);
-          return code === 2 ? -1 : code;
+          return code === 2 && !supportsNoop ? -1 : code;
         },
         'InvalidChart' + feature + 'Outcome',
       );

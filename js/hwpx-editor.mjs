@@ -9,6 +9,7 @@ import { createHwpxHyperlinkApi } from './hwpx-hyperlink-api.mjs';
 import { createCreatedCellInsetsApi } from './created-cell-insets-api.mjs';
 import { createHwpxChartSeriesRenameApi } from './hwpx-chart-series-rename.mjs';
 import { createHwpxChartTitleEditApi } from './hwpx-chart-title-edit.mjs';
+import { createHwpxChartRightAxisBoundsApi } from './hwpx-chart-right-axis-bounds.mjs';
 import { createHwpxChartXYPointApi } from './hwpx-chart-xy-point.mjs';
 import { createHwpxChartCategoryStructureApi } from './hwpx-chart-category-structure.mjs';
 import { createHwpxChartSeriesStructureApi } from './hwpx-chart-series-structure.mjs';
@@ -264,6 +265,7 @@ export async function createHwpxEditor(source) {
     ...createCreatedTableDefaultInsetsApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createOriginalCellVerticalAlignmentApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
     ...createPictureCropEditApi({ wasm, memory, check: ready, prefix: 'hwpx_edit' }),
+    ...createHwpxChartRightAxisBoundsApi({ wasm, memory, check: ready }),
     ...createHwpxChartXYPointApi({ wasm, memory, check: ready }),
     ...createHwpxChartCategoryStructureApi({ wasm, memory, check: ready }),
     ...createHwpxChartSeriesStructureApi({ wasm, memory, check: ready }),

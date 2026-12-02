@@ -129,7 +129,7 @@ fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []co
 // The canonical writer escapes text, and emits only numeric attributes in
 // series markup. Accept one space before an empty tag's slash without
 // normalizing source or admitting changes to attribute/text content.
-fn matchesSeriesSource(expected: []const u8, actual: []const u8, allow_empty_tag_space: bool) bool {
+pub fn matchesAuthoredSource(expected: []const u8, actual: []const u8, allow_empty_tag_space: bool) bool {
     if (!allow_empty_tag_space) return same(expected, actual);
     var offset: usize = 0;
     var in_tag = false;
@@ -168,10 +168,10 @@ fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, curr
             const title_end = (std.mem.indexOf(u8, expected.out.items, title_close) orelse return error.SourceBindingMismatch) + title_close.len;
             if (!std.mem.endsWith(u8, prefix, title_close) or
                 !std.mem.startsWith(u8, suffix, "<c:cat>") or
-                !matchesSeriesSource(expected.out.items[0..title_end], prefix, allow_empty_tag_space) or
-                !matchesSeriesSource(expected.out.items[title_end..], suffix, allow_empty_tag_space))
+                !matchesAuthoredSource(expected.out.items[0..title_end], prefix, allow_empty_tag_space) or
+                !matchesAuthoredSource(expected.out.items[title_end..], suffix, allow_empty_tag_space))
                 return error.SourceBindingMismatch;
-        } else if (!matchesSeriesSource(expected.out.items, tree.sourceOf(site.node), allow_empty_tag_space)) return error.SourceBindingMismatch;
+        } else if (!matchesAuthoredSource(expected.out.items, tree.sourceOf(site.node), allow_empty_tag_space)) return error.SourceBindingMismatch;
     }
 }
 
@@ -519,6 +519,7 @@ const Combo = struct {
     order_inventory: []const Site,
     plot_rows: [2][]Site,
     offers: [2]PlotOffer,
+    right_axis: ?@import("chart_axis_values.zig").Axis,
 };
 
 fn childrenAllowed(tree: *const Tree, parent: usize, comptime names: anytype) !void {
@@ -646,6 +647,7 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
             .order_inventory = order_inventory,
             .plot_rows = undefined,
             .offers = undefined,
+            .right_axis = if (placement == .distinct) right.value else null,
         };
     }
     // Nested or foreign chart series cannot acquire or hide an order slot.
@@ -659,6 +661,20 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
     combo.offers = offers;
     combo.plot_rows = plot_rows;
     return combo;
+}
+
+pub fn rightAxis(a: std.mem.Allocator, tree: *const Tree) !struct {
+    axis: @import("chart_axis_values.zig").Axis,
+    line: model.Data,
+} {
+    const selected = for (tree.elements, 0..) |_, node| {
+        if (@import("chart_plot_kind.zig").selected(tree, node) == .lineChart) break node;
+    } else return error.UnsupportedChartRightAxisBounds;
+    const combo = try inspectCombo(a, tree, selected);
+    return .{
+        .axis = combo.right_axis orelse return error.UnsupportedChartRightAxisBounds,
+        .line = combo.current.data,
+    };
 }
 
 /// Read-only eligibility from the same source proof used for capture and apply.
@@ -733,12 +749,12 @@ fn verifyComboRows(before: Combo, after: Combo, selected: usize, change: Change,
 test "combo lexical proof accepts only the observed empty-tag space" {
     const expected = "<c:idx val=\"1\"/><c:v>data /&gt;</c:v>";
     const observed = "<c:idx val=\"1\" /><c:v>data /&gt;</c:v>";
-    try std.testing.expect(matchesSeriesSource(expected, observed, true));
-    try std.testing.expect(!matchesSeriesSource(expected, observed, false));
+    try std.testing.expect(matchesAuthoredSource(expected, observed, true));
+    try std.testing.expect(!matchesAuthoredSource(expected, observed, false));
     for ([_][]const u8{
         "<c:idx val=\"1\"  /><c:v>data /&gt;</c:v>",
         "<c:idx val=\"2\" /><c:v>data /&gt;</c:v>",
         "<c:idx val=\"1\" /><c:v>data  /&gt;</c:v>",
         "<c:idx val=\"1\" /><c:v>data /&gt;</c:v> ",
-    }) |invalid| try std.testing.expect(!matchesSeriesSource(expected, invalid, true));
+    }) |invalid| try std.testing.expect(!matchesAuthoredSource(expected, invalid, true));
 }

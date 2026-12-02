@@ -26455,6 +26455,29 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_chart_right_axis_bounds_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_right_axis_bounds_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_right_axis_bounds_apply: Object.freeze({
+			params: Object.freeze([
+				"i32",
+				"i32",
+				"i32",
+				"i32"
+			]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_right_axis_bounds_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwpx_edit_chart_xy_point_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -46734,7 +46757,7 @@ function checkedChartStructureLeaseKey(value) {
 	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value) || /\s/u.test(value) || value.length === 20 && value > "18446744073709551615") throw Error("InvalidChartCategoryStructureWire");
 	return value;
 }
-function createHwpxChartStructuralEditApi({ wasm, memory, check }, { prefix, feature, captureArity, target, checkedCapture, checkedChange, stale }) {
+function createHwpxChartStructuralEditApi({ wasm, memory, check }, { prefix, feature, captureArity, target, checkedCapture, checkedChange, stale, supportsNoop = false }) {
 	const invalid = () => {
 		throw Error("InvalidChart" + feature + "Wire");
 	};
@@ -46818,7 +46841,7 @@ function createHwpxChartStructuralEditApi({ wasm, memory, check }, { prefix, fea
 			}, body, (ptr, len) => {
 				active = void 0;
 				const code = wasm[prefix + "apply"](keyPtr, keyLen, ptr, len);
-				return code === 2 ? -1 : code;
+				return code === 2 && !supportsNoop ? -1 : code;
 			}, "InvalidChart" + feature + "Outcome");
 		},
 		release
@@ -46828,6 +46851,72 @@ var encoder$8;
 var init_hwpx_chart_structural_edit_api = __esmMin((() => {
 	init_native_edit_outcome();
 	encoder$8 = new TextEncoder();
+}));
+// ../../js/hwpx-chart-right-axis-bounds.mjs
+function checkedHwpxChartRightAxisBounds(input) {
+	const { minimum, maximum } = ownObjectGeometryRecord(input, ["minimum", "maximum"]);
+	checkedHwp5RightValueAxisBounds({
+		min: minimum,
+		max: maximum
+	});
+	return Object.freeze({
+		minimum,
+		maximum
+	});
+}
+function checkedChartRightAxisBoundsCapture(input) {
+	const { schemaVersion, leaseKey, minimum, maximum } = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"leaseKey",
+		"minimum",
+		"maximum"
+	]);
+	if (schemaVersion !== 1) throw Error("InvalidChartRightAxisBoundsWire");
+	return Object.freeze({
+		schemaVersion,
+		leaseKey: checkedChartStructureLeaseKey(leaseKey),
+		...checkedHwpxChartRightAxisBounds({
+			minimum,
+			maximum
+		})
+	});
+}
+function checkedChartRightAxisBoundsChange(input, capture) {
+	const raw = ownObjectGeometryRecord(input, ["expected", "value"]);
+	const expected = checkedHwpxChartRightAxisBounds(raw.expected);
+	const value = checkedHwpxChartRightAxisBounds(raw.value);
+	if (expected.minimum !== capture.minimum || expected.maximum !== capture.maximum) throw Error("ChartRightValueAxisBoundsExpectedMismatch");
+	return Object.freeze({
+		expected,
+		value
+	});
+}
+function createHwpxChartRightAxisBoundsApi(options) {
+	const api = createHwpxChartStructuralEditApi(options, {
+		prefix: "hwpx_edit_chart_right_axis_bounds_",
+		feature: "RightAxisBounds",
+		captureArity: 2,
+		target(input) {
+			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+			return [section, wrapper];
+		},
+		checkedCapture: checkedChartRightAxisBoundsCapture,
+		checkedChange: checkedChartRightAxisBoundsChange,
+		stale: "StaleChartRightAxisBoundsCapture",
+		supportsNoop: true
+	});
+	return {
+		chartRightAxisBoundsVersion: api.version,
+		captureChartRightAxisBounds: api.capture,
+		applyChartRightAxisBounds: api.apply,
+		releaseChartRightAxisBounds: api.release
+	};
+}
+var init_hwpx_chart_right_axis_bounds = __esmMin((() => {
+	init_hwp5_chart_right_value_axis();
+	init_object_geometry_edit();
+	init_hwpx_chart_series_structure();
+	init_hwpx_chart_structural_edit_api();
 }));
 // ../../js/hwpx-chart-xy-point.mjs
 function uint$38(value) {
@@ -50552,6 +50641,11 @@ async function createHwpxEditor(source) {
 			check: ready,
 			prefix: "hwpx_edit"
 		}),
+		...createHwpxChartRightAxisBoundsApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxChartXYPointApi({
 			wasm,
 			memory,
@@ -53040,6 +53134,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_created_cell_insets_api();
 	init_hwpx_chart_series_rename$1();
 	init_hwpx_chart_title_edit();
+	init_hwpx_chart_right_axis_bounds();
 	init_hwpx_chart_xy_point();
 	init_hwpx_chart_category_structure();
 	init_hwpx_chart_series_structure();

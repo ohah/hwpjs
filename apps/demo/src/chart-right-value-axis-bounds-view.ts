@@ -1,8 +1,8 @@
-type Bounds = Readonly<{ min: string; max: string }>;
+export type RightAxisBoundsViewValue = Readonly<{ min: string; max: string }>;
 
 export function createChartRightValueAxisBoundsView(options: {
   body: HTMLElement;
-  bounds: Bounds;
+  bounds: RightAxisBoundsViewValue;
   onInput(): void;
 }) {
   const { body, bounds } = options;

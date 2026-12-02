@@ -434,3 +434,57 @@ test "series structure categorical parity public radar surface and 3D files save
         }
     }
 }
+
+test "HWPX right axis bounds keep exact managed archive and redo on no-op" {
+    const t = std.testing;
+    const axis = @import("chart_right_axis_bounds.zig");
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "tools/pages-demo/fixtures/hwpx-editable-dual-axis-combo.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    const before = try session.save();
+    defer a.free(before);
+    var first = try history.captureChartRightAxis(&session, a, 0, @intCast(try wrapper(&session)));
+    defer first.deinit();
+    const original: axis.Bounds = .{ .minimum = "900", .maximum = "1700" };
+    const changed: axis.Bounds = .{ .minimum = "8e2", .maximum = "1800.00" };
+    try t.expect(axis.same(first.right_bounds.?, original));
+    var request: Request = .{ .binding = first.binding, .right_axis_change = .{ .expected = original, .value = changed } };
+
+    request.right_axis_change.?.expected.minimum = "900.0";
+    try t.expectError(error.StaleChartRightAxisBounds, history.apply(&session, structureCommand(&request)));
+    request.right_axis_change.?.expected = original;
+    request.right_axis_change.?.value.minimum = "1001";
+    try t.expectError(error.InvalidChartCombinationBounds, history.apply(&session, structureCommand(&request)));
+    try expectSave(&session, before);
+    request.right_axis_change.?.value = changed;
+    try t.expect(try history.apply(&session, structureCommand(&request)));
+    const edited = try session.save();
+    defer a.free(edited);
+    try t.expectError(error.StaleChartSeriesStructure, history.apply(&session, structureCommand(&request)));
+    try t.expect(try history.undo(&session));
+    try expectSave(&session, before);
+
+    var again = try history.captureChartRightAxis(&session, a, 0, @intCast(try wrapper(&session)));
+    defer again.deinit();
+    request = .{ .binding = again.binding, .right_axis_change = .{ .expected = original, .value = original } };
+    const serial = session.mutation_serial;
+    const revision = history.revision();
+    try t.expect(!try history.apply(&session, structureCommand(&request)));
+    try t.expectEqual(serial, session.mutation_serial);
+    try t.expectEqual(revision, history.revision());
+    try t.expect(try history.redo(&session));
+    try expectSave(&session, edited);
+
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    reopened.history_delta_managed = true;
+    var fresh_history = try histories.History.initV2(&reopened, .{});
+    defer fresh_history.deinit();
+    var fresh = try fresh_history.captureChartRightAxis(&reopened, a, 0, @intCast(try wrapper(&reopened)));
+    defer fresh.deinit();
+    try t.expect(axis.same(fresh.right_bounds.?, changed));
+}

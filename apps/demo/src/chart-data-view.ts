@@ -18,6 +18,12 @@ import { createChartSeriesView } from './chart-series-view.ts';
 import { createChartPointStructureView } from './chart-point-structure-view.ts';
 import { createChartCategoryStructureView } from './chart-category-structure-view.ts';
 
+import { createChartRightValueAxisBoundsView } from './chart-right-value-axis-bounds-view.ts';
+import {
+  checkedRightAxisBoundsDraft,
+  invalidRightAxisBounds,
+} from './hwpx-chart-right-axis-ui-port.ts';
+
 export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
   return (targets, callbacks) => {
     const doc = root.ownerDocument;
@@ -28,6 +34,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       key229 = false;
     let fields: HTMLInputElement[] = [];
     let draft: ChartSeriesEditDraft | null = null;
+    let rightAxisView: ReturnType<typeof createChartRightValueAxisBoundsView> | undefined;
     const dismiss = () => {
       if (!composing && !key229 && !disposed) callbacks.onDismiss();
     };
@@ -116,9 +123,21 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
     layer.footer.append(apply, cancel);
     const update = () => {
       select.disabled = busy || composing || key229;
-      const structuralDraft = !!draft || categoryView?.hasDraft() || !!pointView?.change();
+      const bounds = rightAxisView?.change();
+      let boundsError: string | undefined;
+      if (bounds) {
+        try {
+          checkedRightAxisBoundsDraft(bounds.value);
+        } catch {
+          boundsError = invalidRightAxisBounds;
+        }
+      }
+      const structuralDraft =
+        !!draft || categoryView?.hasDraft() || !!pointView?.change() || !!bounds;
+      rightAxisView?.refresh(busy || !chartShown, boundsError);
       apply.disabled =
         busy ||
+        !!boundsError ||
         (!valid && !renameDraft && !structuralDraft) ||
         (!structuralDraft &&
           !renameDraft &&
@@ -152,8 +171,15 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       const values = fields.map((input) => input.value);
       const category = categoryView?.change();
       const point = pointView?.change();
-      if (point || category)
-        callbacks.onApply(values, renameDraft, category ?? undefined, point ?? undefined);
+      const bounds = rightAxisView?.change();
+      if (point || category || bounds)
+        callbacks.onApply(
+          values,
+          renameDraft,
+          category ?? undefined,
+          point ?? undefined,
+          bounds?.value,
+        );
       else if (renameDraft) callbacks.onApply(values, renameDraft);
       else callbacks.onApply(values);
     });
@@ -262,6 +288,17 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         pointView?.showSelected(capture);
         update();
       },
+      showRightAxisBounds(bounds) {
+        rightAxisView?.destroy();
+        rightAxisView = bounds
+          ? createChartRightValueAxisBoundsView({
+              body: layer.body,
+              bounds,
+              onInput: () => update(),
+            })
+          : undefined;
+        update();
+      },
       showPlotChoices: seriesView.showPlotChoices,
       showSeriesDraft(capture, next) {
         if (!callbacks.onSeriesDraft) return;
@@ -283,6 +320,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         seriesView.destroy();
         categoryView?.destroy();
         pointView?.destroy();
+        rightAxisView?.destroy();
         layer.destroy();
       },
     };
