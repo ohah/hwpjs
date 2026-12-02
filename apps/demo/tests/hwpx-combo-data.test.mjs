@@ -156,7 +156,15 @@ async function viewFor(editor, target) {
 
 for (const variant of ['multi', 'dual']) {
   test(`existing ${variant} combo numeric dialog edits both plots and saves synchronized copies`, async () => {
-    const { input } = await fixture(variant);
+    const input =
+      variant === 'dual'
+        ? readFileSync(
+            new URL(
+              '../../docs/docs/public/editor/fixtures/hwpx-editable-dual-axis-combo.hwpx',
+              import.meta.url,
+            ),
+          )
+        : (await fixture(variant)).input;
     const editor = createEditor({ runtimeFactory });
     const reopened = createEditor({ runtimeFactory });
     let dialog;
