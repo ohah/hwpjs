@@ -210,6 +210,13 @@ function operationSchema() {
           .describe('원본 structure의 HWP5 drawing 또는 HWPX chart 참조');
       if (kind === 'chart-data-edit' && name === 'edits')
         return z.array(z.unknown()).min(1).max(20480);
+      if (kind === 'chart-create' && name === 'payload')
+        return z
+          .unknown()
+          .nonoptional()
+          .describe(
+            'HWPX 조합 차트는 size와 data를 받습니다. data에는 categories, series, combo가 필요합니다. combo={}는 공유 축, combo={secondary_axis:{minimum,maximum}}는 오른쪽 축입니다. series 항목에 name, values, family(column/line), value_axis(primary/secondary)를 지정합니다. 막대 계열을 먼저 primary에 놓고, 꺾은선 계열은 오른쪽 축이 있을 때 secondary를 사용합니다. values와 축 경계는 숫자 문자열입니다. 조합에서는 chart를 생략합니다. 기존 HWPX 단일 유형과 HWP5 profile 페이로드도 지원합니다.',
+          );
       if (name === 'resources')
         return z.strictObject({
           paragraph: uint(),

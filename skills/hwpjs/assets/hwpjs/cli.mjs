@@ -31704,6 +31704,7 @@ function requireInlineObjectOperation(document, operation, provider) {
 	if (typeof sdk.inlineObjectPlacementVersion !== "function" || sdk.inlineObjectPlacementVersion() !== 1 || typeof sdk.inlineObjectOwner !== "function") throw Error("InlineObjectPlacementUnavailable");
 	if (operation.kind === "chart-create") {
 		if (typeof sdk.supportsChartCreationAbi !== "function" || !sdk.supportsChartCreationAbi() || typeof sdk.createChart !== "function") throw Error("ChartCreationUnavailable");
+		if (operation.payload.data.combo && sdk.chartCreateComboVersion?.() !== 1) throw Error("ChartCreateComboUnavailable");
 		if (operation.payload.chart && (typeof sdk.chartCreateProfileVersion !== "function" || sdk.chartCreateProfileVersion() !== 1)) throw Error("ChartCreateProfileUnavailable");
 	} else if (operation.kind === "note-delete") {
 		if (sdk.supportsNoteDeletionAbi?.() !== true || typeof sdk.deleteNote !== "function") throw Error("NoteDeletionUnavailable");

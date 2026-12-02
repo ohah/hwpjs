@@ -60,6 +60,42 @@ def verify(before_path, after_path=None):
     require(edited[MODERN] == expected, "not an exact point edit")
 
 
+def verify_combo(path, mode):
+    files, _ = extract(path)
+    section = ET.fromstring(files["Contents/section0.xml"])
+    require(
+        [node.get("chartIDRef") for node in section.iter() if "chartIDRef" in node.attrib]
+        == [MODERN],
+        "chart anchor",
+    )
+    plot = ET.fromstring(files[MODERN]).find("c:chart/c:plotArea", NS)
+    bar, line = [node for node in plot if node.tag.endswith("Chart")]
+    require(bar.tag == f"{{{NS['c']}}}barChart", "first plot must be bars")
+    require(line.tag == f"{{{NS['c']}}}lineChart", "second plot must be lines")
+    require(bar.find("c:barDir", NS).get("val") == "col", "column orientation")
+    require(bar.find("c:grouping", NS).get("val") == "clustered", "column grouping")
+    bar_ids, line_ids = [
+        {axis.get("val") for axis in family.findall("c:axId", NS)} for family in (bar, line)
+    ]
+    axes = {
+        node.find("c:axId", NS).get("val"): node for node in plot.findall("c:valAx", NS)
+    }
+    primary, = [axis for axis in axes.values() if axis.find("c:axPos", NS).get("val") == "l"]
+    require(primary.find("c:axId", NS).get("val") in bar_ids, "bar uses the left axis")
+    if mode == "dual":
+        require(len(axes) == 2 and len(bar_ids & line_ids) == 1, "dual-axis topology")
+        right = axes[next(iter(line_ids - bar_ids))]
+        require(right.find("c:axPos", NS).get("val") == "r", "secondary axis position")
+        for name, value in [("min", "900"), ("max", "1700")]:
+            require(right.find(f"c:scaling/c:{name}", NS).get("val") == value, name)
+    else:
+        require(len(axes) == 1 and line_ids == bar_ids, "shared-axis topology")
+    for family, values in [(bar, ["1.50", "2e1"]), (line, ["1000", "1500"])]:
+        [series] = family.findall("c:ser", NS)
+        require([el.text for el in series.findall("c:val//c:pt/c:v", NS)] == values, "values")
+        require([el.text for el in series.findall("c:cat//c:pt/c:v", NS)] == ["가", "나"], "labels")
+
+
 def make_divergent(source_path, target_path):
     original, _ = extract(source_path)
     require(original[MODERN].count(ORIGINAL_VALUE) == 1, "unexpected original value")
@@ -73,7 +109,9 @@ def make_divergent(source_path, target_path):
 
 if __name__ == "__main__":
     paths = [Path(argument) for argument in sys.argv[1:]]
-    if len(paths) == 3 and paths[0] == Path("--diverge"):
+    if len(paths) == 3 and paths[0] == Path("--combo"):
+        verify_combo(paths[1], str(paths[2]))
+    elif len(paths) == 3 and paths[0] == Path("--diverge"):
         make_divergent(*paths[1:])
     else:
         require(1 <= len(paths) <= 2, "expected original [edited]")

@@ -254,6 +254,33 @@ HWP5 저장에 `--allow-stale-layout`(MCP는 `allowStaleLayout: true`)이 필요
 
 기존 각주·미주를 삭제하려면 `note-delete`에 같은 좌표 필드를 지정하고 `payload`는 생략합니다. `unit`은 원문에서 삭제할 주석 참조가 시작하는 위치입니다. 해당 위치의 Native 원문에 개체 표식이 있어야 하며, 엔진이 실제 주석인지 다시 확인합니다. 본문과 원본 표의 셀을 지원합니다.
 
+### HWPX 조합 차트 만들기
+
+현재 소스와 대응 WASM의 `hwpjs apply --operations`에 아래 작업을 배열로 전달합니다. `selector`는 같은 원본의 구조 보기에서 얻고, `expectedText`는 `hwpjs paragraph`가 반환한 원문으로 바꿉니다. `unit`은 원문 내 UTF-16 위치입니다.
+
+```json
+{
+  "kind": "chart-create",
+  "coordinates": "current-transaction",
+  "selector": { "section": 0, "paragraph": 1 },
+  "unit": 0,
+  "expectedText": "분기 실적",
+  "payload": {
+    "size": { "width": 14000, "height": 8000 },
+    "data": {
+      "categories": ["1분기", "2분기"],
+      "combo": { "secondary_axis": { "minimum": "900", "maximum": "1700" } },
+      "series": [
+        { "name": "판매량", "values": ["10", "20"], "family": "column", "value_axis": "primary" },
+        { "name": "매출", "values": ["1000", "1500"], "family": "line", "value_axis": "secondary" }
+      ]
+    }
+  }
+}
+```
+
+공유 축을 사용하려면 `combo: {}`로 지정하고 꺾은선의 `value_axis`도 `primary`로 설정합니다. 세로 막대 계열을 먼저, 꺾은선 계열을 그 뒤에 각각 하나 이상 지정합니다. 오른쪽 축을 사용하면 꺾은선 값이 지정한 범위 안에 있어야 합니다. 값과 축 경계는 모두 숫자 문자열이며, `chart`는 생략합니다. HWPX 조합 생성 기능이 있는 WASM이 필요합니다.
+
 ## HWP5 차트 삽입
 
 개발 소스의 CLI `apply`와 MCP `apply_document_changes`에서 `chart-create`로 HWP5 본문에 차트를 삽입합니다. 지원 프로필은 사용하는 WASM의 기능 버전을 따릅니다. 아래 작업에는 두 계열의 100% 누적 세로 막대가 들어 있습니다.

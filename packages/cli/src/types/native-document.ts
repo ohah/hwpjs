@@ -110,6 +110,7 @@ type Hwp5MutationSdk = Pick<
 >;
 type HwpxMutationSdk = Pick<
   HwpxSdk,
+  | 'chartCreateComboVersion'
   | 'chartPoints'
   | 'chartPointBatchLimits'
   | 'setChartPoints'

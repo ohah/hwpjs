@@ -180,6 +180,8 @@ npx -y --package=@ohah/hwpjs hwpjs-mcp
 
 예시 ID는 실제 구조 보기의 값으로 바꿉니다. `apply_document_changes`에는 같은 원본의 `expectedSha256`, 새 `outputPath`, 명시 `operations` 배열을 전달합니다. 모든 작업의 `coordinates`는 `current-transaction`이어야 하며 뒤 작업은 직전 작업 이후의 실제 좌표입니다. 전체 스키마를 사전 검증하고 Native `expectedText`·`expectedRangeText` 조건을 확인한 뒤 한 번 저장합니다. 마지막 작업 실패 시 앞 변경만 적용한 문서를 게시하지 않습니다.
 
+HWPX 조합 차트는 [CLI와 같은 `chart-create` 작업](./cli.md#hwpx-조합-차트-만들기)을 `operations`에 넣습니다. `get_document_paragraph` 응답의 원문을 `expectedText`에 사용합니다. 공유 축과 오른쪽 축 모두 조합 차트 생성 기능이 포함된 WASM에서 지원합니다.
+
 지원 작업과 실제 patch 예시는 [CLI 명시 작업 적용](./cli.md#문단-원문-조회와-명시-작업-적용)을 따릅니다. 임의 SDK 호출이나 모든 표/그림 편집을 제공하지 않습니다. HWP5 줄 배치 무효화는 사용자가 `allowStaleLayout: true`를 명시한 경우에만 허용하며 새 조판을 생성하지 않습니다.
 
 ### 새 문서와 text-only 변환

@@ -261,6 +261,8 @@ export function requireInlineObjectOperation(
       typeof sdk.createChart !== 'function'
     )
       throw Error('ChartCreationUnavailable');
+    if (operation.payload.data.combo && sdk.chartCreateComboVersion?.() !== 1)
+      throw Error('ChartCreateComboUnavailable');
     if (
       operation.payload.chart &&
       (typeof sdk.chartCreateProfileVersion !== 'function' || sdk.chartCreateProfileVersion() !== 1)

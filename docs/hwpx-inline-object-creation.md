@@ -90,6 +90,8 @@ HWPX에서 기존 `CREATE_CHART_COMMAND` 옵션에 `combo`를 지정합니다. `
 - 오른쪽 축의 최솟값은 최댓값보다 작아야 하고 모든 꺾은선 값은 경계를 포함한 범위에 있어야 합니다. Core는 수를 받고, SDK `createChart()` 요청의 `data.combo` 경계와 계열의 `values`는 숫자 문자열입니다.
 - SDK `chartCreateComboVersion()`과 Core content의 같은 필드는 별도 optional Native capability의 정확한 값 1을 요구합니다. 기존 단일 유형 profile v1만 있는 엔진에서는 조합을 보내지 않습니다. 데모 차트 종류에서 조합을 고른 뒤 각 계열 종류와 값 축을 지정합니다.
 
+CLI의 `apply`와 MCP의 `apply_document_changes`는 같은 `chart-create` 작업과 SDK 페이로드 검증기를 사용합니다. 입력은 `payload.size`와 `payload.data`이며 조합 설정은 `payload.data.combo`에 둡니다. CLI는 원본 위치를 조회하거나 편집하기 전에 조합 기능 버전 1을 확인합니다. 후보 공개 패키지의 실제 WASM으로 두 경로에서 공유 축·오른쪽 축 파일을 저장했으며, 독립 검사에서 본문 참조, 플롯 순서와 축 범위, 원본 숫자 문자열, Chart XML과 OLE 사본의 일치를 확인했습니다. [CLI 작업 예제](../apps/docs/docs/guide/cli.md#hwpx-조합-차트-만들기)
+
 Native는 기존 본문 배치와 이력 경로를 사용하고 OOXML을 Chart XML과 OLE에 같은 바이트로 저장합니다. 통합 WASM에서 공유 축과 좌우 축의 생성·저장·재열기·실행 취소를 검증했습니다. Chromium 데모에서는 새 HWPX에서 오른쪽 축 범위 900–1700과 꺾은선 값 1000·1500·1300을 입력해 생성했습니다. 저장본의 독립 ZIP·CFB·XML 검사와 재열기에서 축, 값, 두 OOXML 사본을 확인했습니다.
 
 ## 현재 입력 메뉴
