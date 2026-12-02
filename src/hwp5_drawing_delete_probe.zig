@@ -18,11 +18,12 @@ fn save(s: *edit.Session) ![]u8 {
 }
 
 test "H5 drawing deletion preserves same-host rectangle and textbox peers" {
-    const Cohort = struct { name: []const u8, component: usize, unit: u32, body: bool };
+    const Cohort = struct { name: []const u8, component: usize, unit: u32, body: bool, caption: bool = false };
     for ([_]Cohort{
         .{ .name = "shaperect", .component = 13, .unit = 16, .body = false },
         .{ .name = "shaperect", .component = 16, .unit = 24, .body = true },
         .{ .name = "hwp5-textbox-outer-margins", .component = 12, .unit = 351, .body = true },
+        .{ .name = "textbox", .component = 19, .unit = 16, .body = true, .caption = true },
     }) |cohort| {
         const s = try open(cohort.name);
         defer s.close();
@@ -31,6 +32,12 @@ test "H5 drawing deletion preserves same-host rectangle and textbox peers" {
         const request = try s.hwp5DrawingDeletionTarget(a, 0, cohort.component);
         try std.testing.expectEqual(cohort.unit, request.current_unit);
         try std.testing.expectEqual(cohort.body, request.owner.body != null);
+        if (cohort.caption) {
+            try std.testing.expectEqual(@as(?usize, 13), request.owner.caption_list);
+            try std.testing.expectEqual(@as(usize, 1), request.owner.caption_body_count);
+            try std.testing.expectEqual(@as(?usize, 18), request.owner.caption_number);
+            try std.testing.expectEqual(@as(?usize, 21), request.owner.body);
+        }
         try std.testing.expectError(error.HistoryProtocol2Required, s.apply(.{ .delete_drawing = request }));
         const before = try save(s);
         defer a.free(before);
@@ -56,7 +63,12 @@ test "H5 drawing deletion preserves same-host rectangle and textbox peers" {
             try std.testing.expectEqual(peer.current_unit - @as(u32, if (peer.paragraph == request.paragraph and peer.current_unit > cohort.unit) 8 else 0), kept[i].current_unit);
             i += 1;
         }
-        try std.testing.expectEqual(count - @intFromBool(cohort.body), try reopened.paragraphCount(0));
+        try std.testing.expectEqual(count - @intFromBool(cohort.body) - @intFromBool(cohort.caption), try reopened.paragraphCount(0));
+        if (cohort.caption) {
+            const numbers = try reopened.automaticNumberSources(a, 0);
+            defer a.free(numbers);
+            try std.testing.expectEqual(@as(usize, 0), numbers.len);
+        }
         const text_after = try reopened.copyText(a, 0, request.paragraph);
         defer a.free(text_after);
         const offset = @as(usize, cohort.unit) * 2;
@@ -73,10 +85,10 @@ test "H5 drawing deletion preserves same-host rectangle and textbox peers" {
     }
 }
 
-test "H5 drawing deletion refuses captioned textbox and noncomponent selectors" {
-    const captioned = try open("textbox");
-    defer captioned.close();
-    try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, captioned.hwp5DrawingDeletionTarget(a, 0, 19));
+test "H5 drawing deletion refuses a multicolumn captioned textbox and noncomponent selectors" {
+    const multicolumn = try open("multicolumns-in-common-controls");
+    defer multicolumn.close();
+    try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, multicolumn.hwp5DrawingDeletionTarget(a, 0, 37));
     const rectangle = try open("shaperect");
     defer rectangle.close();
     try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, rectangle.hwp5DrawingDeletionTarget(a, 0, 14));
