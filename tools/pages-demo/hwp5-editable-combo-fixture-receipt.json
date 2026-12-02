@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwp5-editable-combo",
+  "baseCount": 166,
+  "targetCount": 168,
+  "baseManifestSHA256": "3b3f3afdf11fca9c233e867c7db17d109e544af18a0b9689a95653b1f1a0a84e",
+  "basePolicySHA256": "6049f8d293e0f99a0fe4dfdb36dea0c4d95803002245f3220681feb6afa1372d",
+  "baseCatalogSHA256": "359ca94675481f33e7335ba51ef702cd2ea64080a1da96d8bdeadf52d237160b",
+  "targetPolicyPath": "tools/pages-demo/hwp5-editable-combo-fixture-policy.json",
+  "targetPolicySHA256": "91db0e2d4420b9a971f83a6e7499973324b04fb0ea3bf2f0fc91af95d7cda161",
+  "targetCatalogSHA256": "01de82f4b1a092265caa7b4fbbe4472d2aaffcec150674b0d6794b3c65ad91a7",
+  "additions": [
+    {
+      "row": {
+        "id": "hwp5-editable-shared-axis-combo.hwp",
+        "name": "hwp5-editable-shared-axis-combo.hwp",
+        "label": "[기능 예제] HWP5 공유 값 축 조합 차트 데이터 편집",
+        "path": "fixtures/hwp5-editable-shared-axis-combo.hwp",
+        "bytes": 18944,
+        "sha256": "c90b35586f88cab843c69dd46f2df124a87c6f479ac531ed4d656fe2bc8e3888"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-editable-shared-axis-combo.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "17702a7d31c26ce498f6a76b07c5996693bda3a191c52e6a7a923b59754ce0b2"
+    },
+    {
+      "row": {
+        "id": "hwp5-editable-dual-axis-combo.hwp",
+        "name": "hwp5-editable-dual-axis-combo.hwp",
+        "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 데이터 편집",
+        "path": "fixtures/hwp5-editable-dual-axis-combo.hwp",
+        "bytes": 18432,
+        "sha256": "90a13dd86efb205ae9c8422e45592db67bd44b09aa9977668450be86589abd56"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwp5-editable-dual-axis-combo.hwp",
+      "parentId": "image-insert-blank.hwp",
+      "parentBytes": 3584,
+      "parentSHA256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689",
+      "provenanceSHA256": "302931506c9e8f422f49adc8995ff6a4d3fa78fb81193260a4caa9e7afa36022"
+    }
+  ]
+}

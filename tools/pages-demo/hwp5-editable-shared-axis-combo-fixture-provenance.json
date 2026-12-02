@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "df39ab5d1628edb13c2113fbb54cd75ba1ebe594",
+  "parent": {
+    "id": "image-insert-blank.hwp",
+    "name": "image-insert-blank.hwp",
+    "label": "[기능 예제] 빈 HWP5 · 그림 삽입 준비",
+    "path": "fixtures/image-insert-blank.hwp",
+    "bytes": 3584,
+    "sha256": "3924fe5f437ffaa76f6696770cb4ae5fc19ffe485fb324bb21abc29b1f2cc689"
+  },
+  "generator": {
+    "path": "tests/own-chart-create/public-combo-create.test.mjs",
+    "sha256": "046583835c8276d9c2d2fbb7d4d3c586068135f0bbc8b3af25d32b04c763f1a5"
+  },
+  "wasmSHA256": "d186ff931a1949f59079fbaee9f1e0e3390500fcaa41e9936ff8fab1deabea41",
+  "output": {
+    "id": "hwp5-editable-shared-axis-combo.hwp",
+    "name": "hwp5-editable-shared-axis-combo.hwp",
+    "label": "[기능 예제] HWP5 공유 값 축 조합 차트 데이터 편집",
+    "path": "fixtures/hwp5-editable-shared-axis-combo.hwp",
+    "bytes": 18944,
+    "sha256": "c90b35586f88cab843c69dd46f2df124a87c6f479ac531ed4d656fe2bc8e3888"
+  },
+  "verification": {
+    "categories": [
+      "A",
+      "B",
+      "C"
+    ],
+    "columnValues": [
+      10,
+      -2,
+      20
+    ],
+    "lineValues": [
+      10,
+      40,
+      5
+    ],
+    "secondaryAxis": null,
+    "canvasKitPngSHA256": "a03dfbebe238423993df98010afb8750fa77168b4b72fb70dc43d9e9f54d4811"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "policy": "public-gallery-fixtures.json",
-  "policySHA256": "6049f8d293e0f99a0fe4dfdb36dea0c4d95803002245f3220681feb6afa1372d",
+  "policySHA256": "91db0e2d4420b9a971f83a6e7499973324b04fb0ea3bf2f0fc91af95d7cda161",
   "sourcePaths": {
     "image-insert-blank.hwp": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwp",
     "image-insert-blank.hwpx": "apps/docs/docs/public/editor/fixtures/image-insert-blank.hwpx",
@@ -168,6 +168,8 @@
     "hwpx-table-insert-default-border.hwpx": "tools/pages-demo/fixtures/hwpx-table-insert-default-border.hwpx",
     "hwpx-same-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-same-axis-combo.hwpx",
     "hwpx-dual-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-dual-axis-combo.hwpx",
-    "hwpx-editable-dual-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-editable-dual-axis-combo.hwpx"
+    "hwpx-editable-dual-axis-combo.hwpx": "tools/pages-demo/fixtures/hwpx-editable-dual-axis-combo.hwpx",
+    "hwp5-editable-shared-axis-combo.hwp": "tools/pages-demo/fixtures/hwp5-editable-shared-axis-combo.hwp",
+    "hwp5-editable-dual-axis-combo.hwp": "tools/pages-demo/fixtures/hwp5-editable-dual-axis-combo.hwp"
   }
 }

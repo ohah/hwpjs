@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogSHA256": "359ca94675481f33e7335ba51ef702cd2ea64080a1da96d8bdeadf52d237160b",
+  "catalogSHA256": "01de82f4b1a092265caa7b4fbbe4472d2aaffcec150674b0d6794b3c65ad91a7",
   "files": [
     {
       "id": "image-insert-blank.hwp",
@@ -1329,6 +1329,22 @@
       "path": "fixtures/hwpx-editable-dual-axis-combo.hwpx",
       "bytes": 16031,
       "sha256": "4e0618ff7402777334b8a1b04ae2962aaa4b9c88efa2d0e59bd79c7ee547e05b"
+    },
+    {
+      "id": "hwp5-editable-shared-axis-combo.hwp",
+      "name": "hwp5-editable-shared-axis-combo.hwp",
+      "label": "[기능 예제] HWP5 공유 값 축 조합 차트 데이터 편집",
+      "path": "fixtures/hwp5-editable-shared-axis-combo.hwp",
+      "bytes": 18944,
+      "sha256": "c90b35586f88cab843c69dd46f2df124a87c6f479ac531ed4d656fe2bc8e3888"
+    },
+    {
+      "id": "hwp5-editable-dual-axis-combo.hwp",
+      "name": "hwp5-editable-dual-axis-combo.hwp",
+      "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 데이터 편집",
+      "path": "fixtures/hwp5-editable-dual-axis-combo.hwp",
+      "bytes": 18432,
+      "sha256": "90a13dd86efb205ae9c8422e45592db67bd44b09aa9977668450be86589abd56"
     }
   ]
 }

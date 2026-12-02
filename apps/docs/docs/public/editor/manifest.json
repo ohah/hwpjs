@@ -188,7 +188,9 @@
     "hwpx-table-insert-default-border.hwpx",
     "hwpx-same-axis-combo.hwpx",
     "hwpx-dual-axis-combo.hwpx",
-    "hwpx-editable-dual-axis-combo.hwpx"
+    "hwpx-editable-dual-axis-combo.hwpx",
+    "hwp5-editable-shared-axis-combo.hwp",
+    "hwp5-editable-dual-axis-combo.hwp"
   ],
   "wasmSha256": "d186ff931a1949f59079fbaee9f1e0e3390500fcaa41e9936ff8fab1deabea41",
   "licenses": {
@@ -9296,6 +9298,11 @@
       "sha256": "43771c50c588cab3b0293e7b04a567272c9b1ef25f49e29f3c95361ff77a94b3"
     },
     {
+      "path": "assets/main-BQYwCNzU.js",
+      "bytes": 1065060,
+      "sha256": "69217e6f9dcaf1385615269cced28534f2c08e7d27834628234b1f5d57c90131"
+    },
+    {
       "path": "assets/main-BR_HXsj2.js",
       "bytes": 1045530,
       "sha256": "0ddcc04c0dd1c0c54daa6e1140cbcbf3efdc6999d614f04e51ccdeeb202e8851"
@@ -12388,32 +12395,32 @@
     {
       "path": "demo/headless/index.html",
       "bytes": 1374,
-      "sha256": "b2d988959c95d617efebab038e3aa96cd55c53d1f3c725622669ec7b26830d27"
+      "sha256": "cdada04662f504459e4eb912498429d52fff9d8539299ca83bbb160c9e9fceb9"
     },
     {
       "path": "demo/react/index.html",
       "bytes": 1374,
-      "sha256": "b2d988959c95d617efebab038e3aa96cd55c53d1f3c725622669ec7b26830d27"
+      "sha256": "cdada04662f504459e4eb912498429d52fff9d8539299ca83bbb160c9e9fceb9"
     },
     {
       "path": "demo/svelte/index.html",
       "bytes": 1374,
-      "sha256": "b2d988959c95d617efebab038e3aa96cd55c53d1f3c725622669ec7b26830d27"
+      "sha256": "cdada04662f504459e4eb912498429d52fff9d8539299ca83bbb160c9e9fceb9"
     },
     {
       "path": "demo/vanilla/index.html",
       "bytes": 1374,
-      "sha256": "b2d988959c95d617efebab038e3aa96cd55c53d1f3c725622669ec7b26830d27"
+      "sha256": "cdada04662f504459e4eb912498429d52fff9d8539299ca83bbb160c9e9fceb9"
     },
     {
       "path": "fixture-catalog.json",
-      "bytes": 24518,
-      "sha256": "359ca94675481f33e7335ba51ef702cd2ea64080a1da96d8bdeadf52d237160b"
+      "bytes": 24945,
+      "sha256": "01de82f4b1a092265caa7b4fbbe4472d2aaffcec150674b0d6794b3c65ad91a7"
     },
     {
       "path": "fixture-policy.json",
-      "bytes": 48107,
-      "sha256": "6049f8d293e0f99a0fe4dfdb36dea0c4d95803002245f3220681feb6afa1372d"
+      "bytes": 48842,
+      "sha256": "91db0e2d4420b9a971f83a6e7499973324b04fb0ea3bf2f0fc91af95d7cda161"
     },
     {
       "path": "fixtures/083de85813a1c050-noori.hwpx",
@@ -12789,6 +12796,16 @@
       "path": "fixtures/hwp5-continued-note-numbering.hwp",
       "bytes": 15872,
       "sha256": "c017614b9acdd63db0b927779d98004078fb160b57e87955acabaf9ddbc7f7a5"
+    },
+    {
+      "path": "fixtures/hwp5-editable-dual-axis-combo.hwp",
+      "bytes": 18432,
+      "sha256": "90a13dd86efb205ae9c8422e45592db67bd44b09aa9977668450be86589abd56"
+    },
+    {
+      "path": "fixtures/hwp5-editable-shared-axis-combo.hwp",
+      "bytes": 18944,
+      "sha256": "c90b35586f88cab843c69dd46f2df124a87c6f479ac531ed4d656fe2bc8e3888"
     },
     {
       "path": "fixtures/hwp5-equation-create.hwp",
@@ -13253,7 +13270,7 @@
     {
       "path": "index.html",
       "bytes": 1322,
-      "sha256": "876408cb5d00e7950c4af08fcaf2d4723736858701eaaf31f8e1d038e005af90"
+      "sha256": "269427f97fdb5390a95783a8dfac153bed5bc79a4a8c88609749705c74f2f5da"
     },
     {
       "path": "LICENSE.txt",
@@ -20006,6 +20023,14 @@
       "bytes": 186
     },
     {
+      "sha256": "90a13dd86efb205ae9c8422e45592db67bd44b09aa9977668450be86589abd56",
+      "bytes": 18432
+    },
+    {
+      "sha256": "91db0e2d4420b9a971f83a6e7499973324b04fb0ea3bf2f0fc91af95d7cda161",
+      "bytes": 48842
+    },
+    {
       "sha256": "9a1ba285dc3eb9b63e50674a00ddc57b7f9b9678022c3ebc96d8e404148dc558",
       "bytes": 483597
     },
@@ -20018,6 +20043,10 @@
       "bytes": 34256
     },
     {
+      "sha256": "a5a7069c93a33314c3f7642a800988dc51f4020c6f6af4e52c2cb18d84a3a282",
+      "bytes": 2147
+    },
+    {
       "sha256": "b56e63bdeff7fcb99d4d0d4a5a767233ef6883d2e23d705e04224a3c5932405c",
       "bytes": 180456
     },
@@ -20028,6 +20057,10 @@
     {
       "sha256": "c66263e9af5d88834a8bef388b518a96af73acad88270b1eabf4febb6c4a08ea",
       "bytes": 27844
+    },
+    {
+      "sha256": "c90b35586f88cab843c69dd46f2df124a87c6f479ac531ed4d656fe2bc8e3888",
+      "bytes": 18944
     },
     {
       "sha256": "cb1cdee79b17d61854846a6feef7b7f819d02cfb8f0ad9068f2bc1d9d9f64f7f",
@@ -20067,13 +20100,13 @@
     }
   ],
   "fixtureExtension": {
-    "feature": "hwpx-editable-dual-axis-combo",
-    "receiptSHA256": "420b6e3b0de4582809e97d59fcfadf31d1c167e9aa3d99062a55506bc140c7ce",
-    "baseManifestSHA256": "127633c2658649fdf863d2564b968ee91dc39aac548fe69e92d58c37887b1731",
-    "basePolicySHA256": "31dfbc87b8dbdbab1dad81bf9debf882651c5102c0e210aad5c54a4ea8214c7b",
-    "targetPolicySHA256": "6049f8d293e0f99a0fe4dfdb36dea0c4d95803002245f3220681feb6afa1372d",
-    "catalogSHA256": "359ca94675481f33e7335ba51ef702cd2ea64080a1da96d8bdeadf52d237160b",
-    "baseCount": 165,
-    "targetCount": 166
+    "feature": "hwp5-editable-combo",
+    "receiptSHA256": "a5a7069c93a33314c3f7642a800988dc51f4020c6f6af4e52c2cb18d84a3a282",
+    "baseManifestSHA256": "3b3f3afdf11fca9c233e867c7db17d109e544af18a0b9689a95653b1f1a0a84e",
+    "basePolicySHA256": "6049f8d293e0f99a0fe4dfdb36dea0c4d95803002245f3220681feb6afa1372d",
+    "targetPolicySHA256": "91db0e2d4420b9a971f83a6e7499973324b04fb0ea3bf2f0fc91af95d7cda161",
+    "catalogSHA256": "01de82f4b1a092265caa7b4fbbe4472d2aaffcec150674b0d6794b3c65ad91a7",
+    "baseCount": 166,
+    "targetCount": 168
   }
 }

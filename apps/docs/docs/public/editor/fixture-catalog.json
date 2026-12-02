@@ -994,5 +994,17 @@
     "name": "hwpx-editable-dual-axis-combo.hwpx",
     "label": "[기능 예제] HWPX 좌우 값 축 차트 데이터 편집",
     "available": true
+  },
+  {
+    "id": "hwp5-editable-shared-axis-combo.hwp",
+    "name": "hwp5-editable-shared-axis-combo.hwp",
+    "label": "[기능 예제] HWP5 공유 값 축 조합 차트 데이터 편집",
+    "available": true
+  },
+  {
+    "id": "hwp5-editable-dual-axis-combo.hwp",
+    "name": "hwp5-editable-dual-axis-combo.hwp",
+    "label": "[기능 예제] HWP5 오른쪽 값 축 조합 차트 데이터 편집",
+    "available": true
   }
 ]

@@ -188,4 +188,12 @@ Chart XML과 OLE의 `OOXMLChartContents`를 같은 바이트로 구성했습니�
 `tools/pages-demo/hwpx-editable-dual-axis-combo-fixture-policy.json`을 사용합니다.
 활성 정책과 공개 다운로드 목록은 166개 산출물 채택 시 함께 갱신합니다.
 
-활성 정책과 source map은 166개 기준이며 공개 가이드에서 편집 예제를 내려받을 수 있습니다.
+이 HWPX 확장으로 정책과 source map이 166개가 됐습니다. 공개 가이드에서 해당 편집 예제를 내려받을 수 있습니다.
+
+## HWP5 조합 차트 데이터 편집
+
+`df39ab5d1`의 166개 공개 갤러리를 기준으로 공유 값 축과 오른쪽 값 축 HWP5 예제를 한 개씩 추가합니다. 기존 파일은 `public-gallery-fixtures-166.json`의 순서와 해시를 유지합니다.
+
+두 예제는 공개 WASM과 `tests/own-chart-create/public-combo-create.test.mjs`로 생성한 자체 문서입니다. 생성기의 빈 HWP5는 기존 `image-insert-blank.hwp`와 바이트가 같으며 재현한 두 조합 파일은 최초 생성본과 일치했습니다. 오른쪽 축 범위는 900~1700입니다.
+
+공식 producer의 `--fixture-extension`에 `tools/pages-demo/hwp5-editable-combo-fixture-receipt.json`을 전달합니다. 168개 정책과 source map이 두 예제를 활성화합니다. 가이드의 편집 절차는 HWP5 조합 데이터 편집 지원이 연결된 통합 번들을 대상으로 합니다.

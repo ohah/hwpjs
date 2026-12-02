@@ -84,7 +84,7 @@ test('archived131 appends the exact vertical-margin samples to the archived129',
   for (const item of receipt.additions)
     assert.equal(sha(await readFile(resolve(root, item.sourcePath))), item.row.sha256);
 });
-test('actual producer policy reader defaults to 166 and historical margin extension uses126 without touching the receipt', async () => {
+test('actual producer policy reader defaults to 168 and historical margin extension uses126 without touching the receipt', async () => {
   for (const extension of [undefined, resolve(root, HWP5_MARGIN_RECEIPT)]) {
     const reads = [];
     const data = await loadPublicFixtureBaselinePolicy({
@@ -101,7 +101,7 @@ test('actual producer policy reader defaults to 166 and historical margin extens
         extension === undefined ? CURRENT_PUBLIC_FIXTURE_POLICY : HWP5_MARGIN_BASE_POLICY,
       ),
     ]);
-    assert.equal(JSON.parse(data).files.length, extension === undefined ? 166 : 126);
+    assert.equal(JSON.parse(data).files.length, extension === undefined ? 168 : 126);
   }
   let extra = 0;
   assert.equal(
@@ -117,7 +117,7 @@ test('actual producer policy reader defaults to 166 and historical margin extens
   );
   assert.equal(extra, 0);
 });
-test('current166 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
+test('current168 source metadata covers every exact ID without rewriting historical sourceHEAD', async () => {
   const [
     policyBytes,
     sourceBytes,
@@ -153,6 +153,7 @@ test('current166 source metadata covers every exact ID without rewriting histori
     comboReceiptBytes,
     dualComboReceiptBytes,
     editableComboReceiptBytes,
+    hwp5EditableComboReceiptBytes,
   ] = await Promise.all([
     bytes('public-gallery-fixtures.json'),
     bytes('public-gallery-current-sources.json'),
@@ -188,6 +189,7 @@ test('current166 source metadata covers every exact ID without rewriting histori
     bytes('hwpx-same-axis-combo-fixture-receipt.json'),
     bytes('hwpx-dual-axis-combo-fixture-receipt.json'),
     bytes('hwpx-editable-dual-axis-combo-fixture-receipt.json'),
+    bytes('hwp5-editable-combo-fixture-receipt.json'),
   ]);
   const policy = JSON.parse(policyBytes),
     current = JSON.parse(sourceBytes),
@@ -200,7 +202,7 @@ test('current166 source metadata covers every exact ID without rewriting histori
     Object.keys(current.sourcePaths),
     policy.files.map((r) => r.id),
   );
-  assert.equal(Object.keys(current.sourcePaths).length, 166);
+  assert.equal(Object.keys(current.sourcePaths).length, 168);
   assert.equal('sourceHEAD' in current, false);
   assert.equal(historic.sourceHEAD, '8376bd004580d2429a52be544a1706210a21b0fd');
   for (const row of policy.files) {
@@ -236,6 +238,7 @@ test('current166 source metadata covers every exact ID without rewriting histori
       ...JSON.parse(comboReceiptBytes).additions,
       ...JSON.parse(dualComboReceiptBytes).additions,
       ...JSON.parse(editableComboReceiptBytes).additions,
+      ...JSON.parse(hwp5EditableComboReceiptBytes).additions,
     ].find((a) => a.row.id === row.id);
     assert.equal(
       current.sourcePaths[row.id],
@@ -1035,4 +1038,41 @@ test('editable dual-axis receipt binds the 165-file baseline and exact 166-file 
   assert.equal(sha(sample), addition.row.sha256);
   for (const input of [provenance.generator, provenance.details])
     assert.equal(sha(await readFile(resolve(root, input.path))), input.sha256);
+});
+
+test('HWP5 editable combo receipt appends two reproducible own fixtures to the 166-file basis', async () => {
+  const name = 'hwp5-editable-combo-fixture-receipt.json';
+  const receiptPath = resolve(root, 'tools/pages-demo', name);
+  const baseBytes = await loadPublicFixtureBaselinePolicy({ root, receiptPath, read: readFile });
+  const base = JSON.parse(baseBytes);
+  const receipt = JSON.parse(await bytes(name));
+  const targetBytes = await readFile(resolve(root, receipt.targetPolicyPath));
+  const target = JSON.parse(targetBytes);
+  assert.equal(base.files.length, 166);
+  assert.equal(receipt.additions.length, 2);
+  assert.equal(receipt.targetCount, 168);
+  assert.equal(sha(baseBytes), receipt.basePolicySHA256);
+  assert.equal(sha(targetBytes), receipt.targetPolicySHA256);
+  assert.deepEqual(target.files, [...base.files, ...receipt.additions.map(({ row }) => row)]);
+  const catalog = target.files.map(({ id, name, label }) => ({ id, name, label, available: true }));
+  assert.equal(sha(JSON.stringify(catalog, null, 2) + '\n'), receipt.targetCatalogSHA256);
+  for (const [index, axis] of ['shared', 'dual'].entries()) {
+    const addition = receipt.additions[index];
+    assert.equal(addition.row.id, `hwp5-editable-${axis}-axis-combo.hwp`);
+    const provenanceBytes = await bytes(`hwp5-editable-${axis}-axis-combo-fixture-provenance.json`);
+    const provenance = JSON.parse(provenanceBytes);
+    assert.equal(sha(provenanceBytes), addition.provenanceSHA256);
+    assert.deepEqual(provenance.output, addition.row);
+    assert.deepEqual(
+      provenance.parent,
+      base.files.find(({ id }) => id === addition.parentId),
+    );
+    const sample = await readFile(resolve(root, addition.sourcePath));
+    assert.equal(sample.length, addition.row.bytes);
+    assert.equal(sha(sample), addition.row.sha256);
+    assert.equal(
+      sha(await readFile(resolve(root, provenance.generator.path))),
+      provenance.generator.sha256,
+    );
+  }
 });
