@@ -54,6 +54,48 @@ pub fn protection(a: std.mem.Allocator, tree: *const Tree, node: usize) !Protect
     };
     return result;
 }
+/// The authored ChartType carries only scalar ShapeObject geometry. A partial
+/// component or a chart with additional children stays on the affine path.
+pub fn scalarChart(a: std.mem.Allocator, tree: *const Tree, node: usize) !bool {
+    if (!fields.childIs(tree, node, "chart")) return false;
+    for ([_][]const u8{ "reverse", "groupLevel" }) |name| {
+        if (try tree.attributeValue(a, node, "", name) != null) return false;
+    }
+    var next = tree.elements[node].first_child;
+    for ([_][]const u8{ "sz", "pos", "outMargin" }) |name| {
+        const child = next orelse return false;
+        if (!fields.childIs(tree, child, name) or tree.elements[child].end_tag != null) return false;
+        next = tree.elements[child].next_sibling;
+    }
+    return next == null;
+}
+
+fn scalarChartFallback(a: std.mem.Allocator, tree: *const Tree, chart: usize, ole: usize, value: *const @import("picture_transform_values.zig").Values, current: t.Frame) !bool {
+    if (value.matrices.len != 3) return false;
+    const affine = @import("picture_transform_affine.zig");
+    const identity = affine.Matrix{ 1, 0, 0, 0, 1, 0 };
+    if (!std.meta.eql(try affine.required(value.matrices[0]), identity) or
+        !std.meta.eql(try affine.required(value.matrices[2]), identity)) return false;
+    if (((try fields.optionalUnsigned(a, tree, ole, "groupLevel", 4096)) orelse 0) != 0) return false;
+    const position = @import("picture_position_values.zig");
+    const declared_position = try position.readChart(a, tree, chart);
+    if (!std.meta.eql(declared_position, try position.readOle(a, tree, ole))) return false;
+    for (declared_position.relations) |relation| if (relation == null) return false;
+    const scale = try affine.required(value.matrices[1]);
+    for ([_][]const u8{ "orgSz", "curSz" }, [_][2]f64{ .{ scale[0], scale[4] }, .{ 1, 1 } }) |name, factors| {
+        var missing: usize = 0;
+        var duplicate: usize = 0;
+        const child = fields.uniqueChild(tree, ole, name, &missing, &duplicate) orelse return false;
+        if (duplicate != 0) return false;
+        const size = try fields.optionalUnsignedPair(a, tree, child, .{ "width", "height" }, 4096);
+        for (size, factors, [_]u32{ current.width, current.height }) |dimension, factor, expected| {
+            const measured = @as(f64, @floatFromInt(dimension orelse return false)) * factor;
+            if (!std.math.isFinite(measured) or @abs(measured - @as(f64, @floatFromInt(expected))) > 0.000001) return false;
+        }
+    }
+    return true;
+}
+
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t.Selector, revision: u64, binding: t.Binding) !t.Observation {
     if (selector.section >= session.sections.len) return error.InvalidSectionIndex;
     const tree = &session.sections[selector.section].tree;
@@ -83,11 +125,16 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
         const declared = try frame(try @import("picture_geometry_values.zig").readChart(a, tree, owners.chart));
         current = try frame(try @import("picture_geometry_values.zig").readOle(a, tree, owners.ole));
         if (!std.meta.eql(declared, current)) return error.InconsistentChartObjectGeometry;
-        var chart_transform = try @import("picture_transform_values.zig").readChart(a, tree, owners.chart, 1024);
-        defer chart_transform.deinit(a);
-        var ole_transform = try @import("picture_transform_values.zig").readOle(a, tree, owners.ole, 1024);
+        const transforms = @import("picture_transform_values.zig");
+        var ole_transform = try transforms.readOle(a, tree, owners.ole, 1024);
         defer ole_transform.deinit(a);
-        safe = try supportedTransform(&chart_transform) and try supportedTransform(&ole_transform);
+        if (try scalarChart(a, tree, owners.chart)) {
+            safe = try supportedTransform(&ole_transform) and try scalarChartFallback(a, tree, owners.chart, owners.ole, &ole_transform, current);
+        } else {
+            var chart_transform = try transforms.readChart(a, tree, owners.chart, 1024);
+            defer chart_transform.deinit(a);
+            safe = try supportedTransform(&chart_transform) and try supportedTransform(&ole_transform);
+        }
         const sites = try @import("chart_display_sites.zig").read(a, session, selector.section);
         defer a.free(sites);
         var found = false;

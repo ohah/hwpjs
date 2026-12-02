@@ -38,71 +38,75 @@ fn positionTag(a: std.mem.Allocator, tree: *const Tree, node: usize, frame: t.Fr
     return @import("xml_bound_attributes_write.zig").write(a, tree, node, &.{ "horzOffset", "vertOffset", "treatAsChar" }, PositionValue, .{ .{ .signed_offset = frame.horizontalOffset }, .{ .signed_offset = frame.verticalOffset }, .{ .as_character = frame.treatAsCharacter } }, positionEqual, positionSerialize, limit);
 }
 /// Apply scalar declarations and matrix changes together, retaining original shape points.
-fn shape(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: enum { chart, ole, rectangle }, before: t.Frame, after: t.Frame, changes: *std.ArrayList(writer.Change), limit: usize) !void {
+fn shape(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, before: t.Frame, after: t.Frame, changes: *std.ArrayList(writer.Change), limit: usize) !void {
     const protection = try owners.protection(a, tree, node);
     if (protection.locked) return error.ObjectGeometryReadOnly;
     const size_changed = before.width != after.width or before.height != after.height;
     if (size_changed) {
         if (protection.size) return error.ObjectGeometrySizeProtected;
         const pair = .{ try std.fmt.allocPrint(a, "{d}", .{after.width}), try std.fmt.allocPrint(a, "{d}", .{after.height}) };
-        for ([_][]const u8{ "sz", "curSz" }) |name| {
-            const target = try child(tree, node, name);
-            try add(a, changes, tree, target, try attrs.write(a, tree, target, &.{ "width", "height" }, pair, limit));
-        }
-        var transform = switch (kind) {
-            .chart => try @import("picture_transform_values.zig").readChart(a, tree, node, 1024),
-            .ole => try @import("picture_transform_values.zig").readOle(a, tree, node, 1024),
-            .rectangle => try @import("picture_transform_values.zig").readRectangle(a, tree, node, 1024),
-        };
-        defer transform.deinit(a);
-        const total = try affine.renderingMatrix(&transform);
-        var origin: [2]f64 = .{ 0, 0 };
-        var basis: [2][2]f64 = undefined;
-        if (kind == .rectangle) {
-            const rectangle = try @import("picture_rectangle_values.zig").readRectangle(a, tree, node);
-            for (0..2) |axis| origin[axis] = @floatFromInt(rectangle.points[0][axis] orelse return error.MissingObjectGeometryPoint);
-            for ([_]usize{ 1, 3 }, 0..) |point, axis| for (0..2) |coordinate| {
-                basis[axis][coordinate] = @as(f64, @floatFromInt(rectangle.points[point][coordinate] orelse return error.MissingObjectGeometryPoint)) - origin[coordinate];
-            };
-        } else {
-            const original = try child(tree, node, "orgSz");
-            const size = try fields.optionalUnsignedPair(a, tree, original, .{ "width", "height" }, 4096);
-            basis = .{ .{ @floatFromInt(size[0] orelse return error.MissingObjectGeometry), 0 }, .{ 0, @floatFromInt(size[1] orelse return error.MissingObjectGeometry) } };
-        }
-        var axes: [2]f64 = undefined;
-        for (basis, &axes) |direction, *length| {
-            const x = total[0] * direction[0] + total[1] * direction[1];
-            const y = total[3] * direction[0] + total[4] * direction[1];
-            length.* = std.math.hypot(x, y);
-        }
-        const change = try @import("../geometry/resize_axes.zig").correction(basis, axes, .{ after.width, after.height });
-        const desired = try @import("../geometry/resize_axes.zig").resizeInBasis(total, origin, change);
-        const raw_desired = try affine.multiply(total, change);
-        var translation = try affine.required(transform.matrices[0]);
-        translation[2] += desired[2] - raw_desired[2];
-        translation[5] += desired[5] - raw_desired[5];
-        const scale = try affine.multiply(try affine.required(transform.matrices[transform.matrices.len - 2]), change);
-        const rendering = try child(tree, node, "renderingInfo");
-        var cursor = tree.elements[rendering].first_child;
-        var first: ?usize = null;
-        var last_scale: ?usize = null;
-        while (cursor) |matrix| : (cursor = tree.elements[matrix].next_sibling) {
-            const matrix_kind = @import("picture_matrix_fields.zig").kind(tree, matrix) orelse continue;
-            if (first == null) first = matrix;
-            if (matrix_kind == .scale) last_scale = matrix;
-        }
-        const translation_node = first orelse return error.MissingPictureMatrix;
-        const scale_node = last_scale orelse return error.MissingPictureMatrix;
-        try add(a, changes, tree, translation_node, try @import("picture_matrix_write.zig").write(a, tree, translation_node, translation, limit));
-        try add(a, changes, tree, scale_node, try @import("picture_matrix_write.zig").write(a, tree, scale_node, scale, limit));
+        const target = try child(tree, node, "sz");
+        try add(a, changes, tree, target, try attrs.write(a, tree, target, &.{ "width", "height" }, pair, limit));
+        if (kind != .chart or !try owners.scalarChart(a, tree, node))
+            try resizeComponent(a, tree, node, kind, after, pair, changes, limit);
     }
     if (before.horizontalOffset != after.horizontalOffset or before.verticalOffset != after.verticalOffset or before.treatAsCharacter != after.treatAsCharacter) {
         const position = try child(tree, node, "pos");
         try add(a, changes, tree, position, try positionTag(a, tree, position, after, limit));
     }
-    // Like the existing unrotated picture resize, retain original points,
-    // original size and rotation center in their original coordinate basis.
+}
 
+// Preserve intrinsic points, dimensions and rotation center in their original basis.
+const Component = enum { chart, ole, rectangle };
+fn resizeComponent(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, after: t.Frame, pair: [2][]const u8, changes: *std.ArrayList(writer.Change), limit: usize) !void {
+    const current_size = try child(tree, node, "curSz");
+    try add(a, changes, tree, current_size, try attrs.write(a, tree, current_size, &.{ "width", "height" }, pair, limit));
+    var transform = switch (kind) {
+        .chart => try @import("picture_transform_values.zig").readChart(a, tree, node, 1024),
+        .ole => try @import("picture_transform_values.zig").readOle(a, tree, node, 1024),
+        .rectangle => try @import("picture_transform_values.zig").readRectangle(a, tree, node, 1024),
+    };
+    defer transform.deinit(a);
+    const total = try affine.renderingMatrix(&transform);
+    var origin: [2]f64 = .{ 0, 0 };
+    var basis: [2][2]f64 = undefined;
+    if (kind == .rectangle) {
+        const rectangle = try @import("picture_rectangle_values.zig").readRectangle(a, tree, node);
+        for (0..2) |axis| origin[axis] = @floatFromInt(rectangle.points[0][axis] orelse return error.MissingObjectGeometryPoint);
+        for ([_]usize{ 1, 3 }, 0..) |point, axis| for (0..2) |coordinate| {
+            basis[axis][coordinate] = @as(f64, @floatFromInt(rectangle.points[point][coordinate] orelse return error.MissingObjectGeometryPoint)) - origin[coordinate];
+        };
+    } else {
+        const original = try child(tree, node, "orgSz");
+        const size = try fields.optionalUnsignedPair(a, tree, original, .{ "width", "height" }, 4096);
+        basis = .{ .{ @floatFromInt(size[0] orelse return error.MissingObjectGeometry), 0 }, .{ 0, @floatFromInt(size[1] orelse return error.MissingObjectGeometry) } };
+    }
+    var axes: [2]f64 = undefined;
+    for (basis, &axes) |direction, *length| {
+        const x = total[0] * direction[0] + total[1] * direction[1];
+        const y = total[3] * direction[0] + total[4] * direction[1];
+        length.* = std.math.hypot(x, y);
+    }
+    const change = try @import("../geometry/resize_axes.zig").correction(basis, axes, .{ after.width, after.height });
+    const desired = try @import("../geometry/resize_axes.zig").resizeInBasis(total, origin, change);
+    const raw_desired = try affine.multiply(total, change);
+    var translation = try affine.required(transform.matrices[0]);
+    translation[2] += desired[2] - raw_desired[2];
+    translation[5] += desired[5] - raw_desired[5];
+    const scale = try affine.multiply(try affine.required(transform.matrices[transform.matrices.len - 2]), change);
+    const rendering = try child(tree, node, "renderingInfo");
+    var cursor = tree.elements[rendering].first_child;
+    var first: ?usize = null;
+    var last_scale: ?usize = null;
+    while (cursor) |matrix| : (cursor = tree.elements[matrix].next_sibling) {
+        const matrix_kind = @import("picture_matrix_fields.zig").kind(tree, matrix) orelse continue;
+        if (first == null) first = matrix;
+        if (matrix_kind == .scale) last_scale = matrix;
+    }
+    const translation_node = first orelse return error.MissingPictureMatrix;
+    const scale_node = last_scale orelse return error.MissingPictureMatrix;
+    try add(a, changes, tree, translation_node, try @import("picture_matrix_write.zig").write(a, tree, translation_node, translation, limit));
+    try add(a, changes, tree, scale_node, try @import("picture_matrix_write.zig").write(a, tree, scale_node, scale, limit));
 }
 pub fn writeTree(a: std.mem.Allocator, tree: *const Tree, selector: t.Selector, before: t.Frame, after: t.Frame, limit: usize) ![]u8 {
     if (std.meta.eql(before, after)) return a.dupe(u8, tree.source);

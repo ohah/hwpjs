@@ -135,3 +135,135 @@ test "object geometry HX geometry source writer allocation failures never mutate
     std.crypto.hash.sha2.Sha256.hash(tree.source, &digest, .{});
     try std.testing.expectEqualDeep(hash_before, digest);
 }
+
+fn replaceSection(bytes: []const u8, entry_index: usize, xml: []const u8) ![]u8 {
+    return @import("../zip/replace_writer.zig").write(a, bytes, &.{.{ .entry_index = entry_index, .bytes = xml }}, .{});
+}
+
+fn scalarInput() ![]u8 {
+    const override = std.testing.environ.getAlloc(a, "HWPJS_SCALAR_CHART_FIXTURE") catch |err| switch (err) {
+        error.EnvironmentVariableMissing => null,
+        else => return err,
+    };
+    if (override) |path| {
+        defer a.free(path);
+        return std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8_000_000));
+    }
+    const bytes = try input();
+    defer a.free(bytes);
+    var s = try editor.open(a, bytes, .{});
+    defer s.deinit();
+    var target = try chart(&s, 0);
+    defer target.deinit(a);
+    const tree = &s.sections[0].tree;
+    const pair = try @import("chart_pair_target.zig").objects(tree, target.selector.node);
+    const element = tree.elements[pair.chart];
+    const component = tree.elements[element.first_child orelse return error.ExpectedFullChartHost];
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    const size = @import("table_xml_fields.zig").uniqueChild(tree, pair.chart, "sz", &missing, &duplicate) orelse
+        return error.ExpectedFullChartHost;
+    const sz = tree.elements[size].start_tag.start;
+    if (duplicate != 0 or sz <= component.start_tag.start) return error.ExpectedFullChartHost;
+    const xml = try std.mem.concat(a, u8, &.{ tree.source[0..component.start_tag.start], tree.source[sz..] });
+    defer a.free(xml);
+    return replaceSection(bytes, s.sections[0].entry_index, xml);
+}
+
+test "object geometry HX scalar chart edits both branches and preserves non-section ZIP records" {
+    const bytes = try scalarInput();
+    defer a.free(bytes);
+    var s = try editor.open(a, bytes, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var before = try chart(&s, h.revision());
+    defer before.deinit(a);
+    try std.testing.expect(before.editable.size);
+    const saved_before = try s.save();
+    defer a.free(saved_before);
+    const r = request(before, .{ .width = 18887, .height = 12345, .horizontalOffset = -500, .verticalOffset = 300, .treatAsCharacter = false });
+    try std.testing.expect(try h.apply(&s, .{ .kind = .object_geometry, .object_geometry = &r, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }));
+    try std.testing.expectEqual(@as(u32, 1), h.revision());
+    const saved_after = try s.save();
+    defer a.free(saved_after);
+    if (try @import("../testing/evidence_output.zig").Sink.fromEnviron(a, std.testing.io, std.testing.environ, "HWPJS_SCALAR_CHART_OUTPUT")) |value| {
+        var sink = value;
+        defer sink.deinit();
+        try sink.writeFile("resized-right-combo.hwpx", saved_after);
+    }
+    var reopened = try editor.open(a, saved_after, .{});
+    defer reopened.deinit();
+    var observed = try chart(&reopened, 0);
+    defer observed.deinit(a);
+    try std.testing.expect(observed.editable.size);
+    try std.testing.expectEqualDeep(try t.after(before.frame, r.patch), observed.frame);
+    const tree = &reopened.sections[0].tree;
+    const pair = try @import("chart_pair_target.zig").objects(tree, observed.selector.node);
+    var children: usize = 0;
+    var child = tree.elements[pair.chart].first_child;
+    while (child) |node| : (child = tree.elements[node].next_sibling) children += 1;
+    try std.testing.expectEqual(@as(usize, 3), children);
+    const zip = @import("../zip/archive.zig");
+    var original = try zip.open(a, saved_before, .{});
+    defer original.deinit();
+    var updated = try zip.open(a, saved_after, .{});
+    defer updated.deinit();
+    try std.testing.expectEqual(original.entries.len, updated.entries.len);
+    for (original.entries, updated.entries, 0..) |left, right, index| {
+        try std.testing.expectEqualStrings(left.name, right.name);
+        if (index != reopened.sections[0].entry_index) {
+            try std.testing.expectEqual(left.method, right.method);
+            try std.testing.expectEqualSlices(u8, left.compressed, right.compressed);
+        }
+    }
+    try std.testing.expect(try h.undo(&s));
+    const undo = try s.save();
+    defer a.free(undo);
+    try std.testing.expectEqualSlices(u8, saved_before, undo);
+    try std.testing.expect(try h.redo(&s));
+    const redo = try s.save();
+    defer a.free(redo);
+    try std.testing.expectEqualSlices(u8, saved_after, redo);
+}
+
+test "object geometry HX scalar chart refuses partial transform, fallback skew and both locks" {
+    const bytes = try scalarInput();
+    defer a.free(bytes);
+    var s = try editor.open(a, bytes, .{});
+    defer s.deinit();
+    var target = try chart(&s, 0);
+    defer target.deinit(a);
+    const tree = &s.sections[0].tree;
+    const pair = try @import("chart_pair_target.zig").objects(tree, target.selector.node);
+    const nodes = [_]usize{ pair.chart, pair.ole, pair.chart, pair.ole };
+    for (nodes, 0..) |node, index| {
+        const first = tree.elements[node].start_tag.start;
+        const end = tree.elements[node].end;
+        const raw = tree.source[first..end];
+        const mutated = switch (index) {
+            0 => blk: {
+                const at = tree.elements[node].start_tag.end - first;
+                break :blk try std.mem.concat(a, u8, &.{ raw[0..at], "<hp:flip horizontal=\"0\" vertical=\"0\"/>", raw[at..] });
+            },
+            1 => try std.mem.replaceOwned(u8, a, raw, "e2=\"0\"", "e2=\"1\""),
+            else => try std.mem.replaceOwned(u8, a, raw, "lock=\"0\"", "lock=\"1\""),
+        };
+        defer a.free(mutated);
+        try std.testing.expect(!std.mem.eql(u8, raw, mutated));
+        const xml = try std.mem.concat(a, u8, &.{ tree.source[0..first], mutated, tree.source[end..] });
+        defer a.free(xml);
+        const fixture = try replaceSection(bytes, s.sections[0].entry_index, xml);
+        defer a.free(fixture);
+        var protected = try editor.open(a, fixture, .{});
+        defer protected.deinit();
+        var observed = try chart(&protected, 0);
+        defer observed.deinit(a);
+        try std.testing.expect(!observed.editable.size and !observed.editable.position);
+        try std.testing.expectEqualStrings(
+            if (index < 2) "UnsupportedObjectGeometryTransform" else "ObjectGeometryReadOnly",
+            observed.reason orelse return error.ExpectedChartProtection,
+        );
+    }
+}
