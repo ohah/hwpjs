@@ -9,7 +9,7 @@ export type HwpxEquationDeletionTarget = Readonly<{
 declare const equationDeletionCapture: unique symbol;
 export type HwpxEquationDeletionCapture = Readonly<{ [equationDeletionCapture]: true }>;
 
-export function isHwpxEquationDeletionAvailable(state: EditorState): boolean {
+function isEquationDeletionAvailable(state: EditorState, format: 'hwp5' | 'hwpx'): boolean {
   const content = state.content as Record<string, unknown> | undefined;
   return (
     state.status === 'ready' &&
@@ -17,12 +17,19 @@ export function isHwpxEquationDeletionAvailable(state: EditorState): boolean {
     state.nativeHistoryStats?.protocolVersion === 2 &&
     state.nativeHistoryStats.poisoned !== true &&
     state.nativeHistoryRevision !== undefined &&
-    content?.format === 'hwpx' &&
-    content.hwpxEquationDeletionAvailable === true &&
+    content?.format === format &&
+    content[format + 'EquationDeletionAvailable'] === true &&
     content.readOnly !== true &&
     !content.window &&
     content.limited !== true
   );
+}
+
+export function isHwpxEquationDeletionAvailable(state: EditorState): boolean {
+  return isEquationDeletionAvailable(state, 'hwpx');
+}
+export function isHwp5EquationDeletionAvailable(state: EditorState): boolean {
+  return isEquationDeletionAvailable(state, 'hwp5');
 }
 
 export interface HwpxEquationDeletionProjection {
@@ -68,5 +75,24 @@ export function createHwpxEquationDeletionEditor(
     current: editor.isHwpxEquationDeletionCurrent,
     apply: editor.applyHwpxEquationDeletion,
     release: editor.releaseHwpxEquationDeletion,
+  };
+}
+
+export function createHwp5EquationDeletionEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwp5EquationDeletion'
+    | 'isHwp5EquationDeletionCurrent'
+    | 'applyHwp5EquationDeletion'
+    | 'releaseHwp5EquationDeletion'
+  >,
+) {
+  return {
+    available: () => isHwp5EquationDeletionAvailable(editor.getEditorState()),
+    capture: editor.captureHwp5EquationDeletion,
+    current: editor.isHwp5EquationDeletionCurrent,
+    apply: editor.applyHwp5EquationDeletion,
+    release: editor.releaseHwp5EquationDeletion,
   };
 }

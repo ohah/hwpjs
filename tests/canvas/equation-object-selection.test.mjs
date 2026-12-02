@@ -62,3 +62,18 @@ test('equation receipts reject inactive capability, nested owner, duplicate node
     null,
   );
 });
+
+test('HWP5 needs its own capability and matches the painted physical equation leaf', () => {
+  const physical = { ...paragraph, equations: [{ node: 34, unit: 1 }] };
+  const h5 = { format: 'hwp5', paragraphs: [physical], hwpxEquationDeletionAvailable: true };
+  const leaf = { ...target, equationNode: 34 };
+  assert.equal(currentEquationObjectOwner(h5, leaf), null);
+  h5.hwp5EquationDeletionAvailable = true;
+  assert.equal(currentEquationObjectOwner(h5, { ...leaf, equationNode: 33 }), null);
+  const frame = paintedEquationObject(h5, physical, row, 1, { ...paint, node: 34 }, 10, 20);
+  assert.deepEqual(
+    objectActivationTarget({ content: h5, layout: {}, equations: [frame] }, 12, 22),
+    leaf,
+  );
+  assert.equal(objectSelectionRectangle(leaf, h5, [], [], [frame]), frame);
+});

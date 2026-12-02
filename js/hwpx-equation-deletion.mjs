@@ -27,3 +27,18 @@ export function createHwpxEquationDeletionApi(options) {
     releaseHwpxEquationDeletion: api.release,
   };
 }
+
+export function createHwp5EquationDeletionApi(options) {
+  const api = createStandaloneObjectDeletionApi(
+    options,
+    'hwp5',
+    'equation',
+    checkedHwpxEquationDeletionTarget,
+  );
+  return {
+    hwp5EquationDeletionVersion: api.version,
+    captureHwp5EquationDeletion: api.capture,
+    deleteHwp5Equation: api.apply,
+    releaseHwp5EquationDeletion: api.release,
+  };
+}

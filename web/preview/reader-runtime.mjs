@@ -414,6 +414,15 @@ export function createReaderRuntime({
     'Drawing',
     checkedHwpxDrawingDeletionTarget,
   );
+  const hwp5EquationDeletionAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5EquationDeletionVersion');
+  const hwp5EquationDeletion = createStandaloneObjectDeletionCommands(
+    () => editor,
+    hwp5EquationDeletionAvailable,
+    'hwp5',
+    'Equation',
+    checkedHwpxEquationDeletionTarget,
+  );
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
     () => editor,
     hwp5PictureDeletionAvailable,
@@ -1603,6 +1612,7 @@ export function createReaderRuntime({
               ...(format === 'hwp5' && {
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
                 hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
+                hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
                 hwp5PictureDeletionAvailable: hwp5PictureDeletionAvailable(),
                 hwp5HyperlinkDiscoveryAvailable:
                   !value.content.window &&
@@ -3195,6 +3205,7 @@ export function createReaderRuntime({
         chartBarDirection.reset();
         chartKind3D.reset();
         hwp5DrawingDeletion.reset();
+        hwp5EquationDeletion.reset();
         hwp5PictureDeletion.reset();
         drawingDeletion.reset();
         equationDeletion.reset();
@@ -4368,6 +4379,11 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwp5-drawing-delete-release') {
         hwp5DrawingDeletion.release(message.leaseKey);
         reply({ kind: message.kind });
+      } else if (message.kind === 'hwp5-equation-delete-capture') {
+        reply({ kind: message.kind, ...hwp5EquationDeletion.capture(message.target) });
+      } else if (message.kind === 'hwp5-equation-delete-release') {
+        hwp5EquationDeletion.release(message.leaseKey);
+        reply({ kind: message.kind });
       } else if (message.kind === 'hwp5-picture-delete-capture') {
         reply({ kind: message.kind, ...hwp5PictureDeletion.capture(message.target) });
       } else if (message.kind === 'hwp5-picture-delete-release') {
@@ -4375,10 +4391,15 @@ export function createReaderRuntime({
         reply({ kind: message.kind });
       } else if (
         message.kind === 'hwp5-picture-delete-apply' ||
-        message.kind === 'hwp5-drawing-delete-apply'
+        message.kind === 'hwp5-drawing-delete-apply' ||
+        message.kind === 'hwp5-equation-delete-apply'
       ) {
         const commands =
-          message.kind === 'hwp5-drawing-delete-apply' ? hwp5DrawingDeletion : hwp5PictureDeletion;
+          message.kind === 'hwp5-equation-delete-apply'
+            ? hwp5EquationDeletion
+            : message.kind === 'hwp5-drawing-delete-apply'
+              ? hwp5DrawingDeletion
+              : hwp5PictureDeletion;
         atomicOutcome = commands.apply(message.leaseKey);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
@@ -5495,6 +5516,7 @@ export function createReaderRuntime({
     chartBarDirection.reset();
     chartKind3D.reset();
     hwp5DrawingDeletion.reset();
+    hwp5EquationDeletion.reset();
     hwp5PictureDeletion.reset();
     drawingDeletion.reset();
     equationDeletion.reset();

@@ -28390,6 +28390,42 @@ var init_hwpx_picture_deletion = __esmMin((() => {
 		leaseKey: checkedLease(key)
 	}));
 }));
+// ../../js/hwpx-equation-deletion.mjs
+function checkedHwpxEquationDeletionTarget(input) {
+	const { kind, section, equationNode } = ownObjectGeometryRecord(input, [
+		"kind",
+		"section",
+		"equationNode"
+	]);
+	if (kind !== "equation" || ![section, equationNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) throw Error("InvalidHwpxEquationDeletionTarget");
+	return Object.freeze({
+		kind,
+		section,
+		equationNode
+	});
+}
+function createHwpxEquationDeletionApi(options) {
+	const api = createStandaloneObjectDeletionApi(options, "hwpx", "equation", checkedHwpxEquationDeletionTarget);
+	return {
+		hwpxEquationDeletionVersion: api.version,
+		captureHwpxEquationDeletion: api.capture,
+		deleteHwpxEquation: api.apply,
+		releaseHwpxEquationDeletion: api.release
+	};
+}
+function createHwp5EquationDeletionApi(options) {
+	const api = createStandaloneObjectDeletionApi(options, "hwp5", "equation", checkedHwpxEquationDeletionTarget);
+	return {
+		hwp5EquationDeletionVersion: api.version,
+		captureHwp5EquationDeletion: api.capture,
+		deleteHwp5Equation: api.apply,
+		releaseHwp5EquationDeletion: api.release
+	};
+}
+var init_hwpx_equation_deletion = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_picture_deletion();
+}));
 // ../../js/hwpx-drawing-deletion.mjs
 function checkedHwpxDrawingDeletionTarget(input) {
 	const { kind, section, drawingNode } = ownObjectGeometryRecord(input, [
@@ -45891,6 +45927,11 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			u32: u32$2,
 			canvasProvider: chartLiteralCanvasProvider
 		}),
+		...createHwp5EquationDeletionApi({
+			wasm,
+			memory,
+			check
+		}),
 		...createHwp5DrawingDeletionApi({
 			wasm,
 			memory,
@@ -46822,6 +46863,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 }
 var encoder$11, decoder$2, u32$2;
 var init_hwp5_editor = __esmMin((() => {
+	init_hwpx_equation_deletion();
 	init_hwpx_drawing_deletion();
 	init_hwpx_picture_deletion();
 	init_hwp5_chart_point_structure();
@@ -46955,33 +46997,6 @@ var init_hwp5_editor = __esmMin((() => {
 		if (!Number.isInteger(value) || value < 0 || value > 4294967295) throw new RangeError(`Invalid ${name}`);
 		return value;
 	};
-}));
-// ../../js/hwpx-equation-deletion.mjs
-function checkedHwpxEquationDeletionTarget(input) {
-	const { kind, section, equationNode } = ownObjectGeometryRecord(input, [
-		"kind",
-		"section",
-		"equationNode"
-	]);
-	if (kind !== "equation" || ![section, equationNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) throw Error("InvalidHwpxEquationDeletionTarget");
-	return Object.freeze({
-		kind,
-		section,
-		equationNode
-	});
-}
-function createHwpxEquationDeletionApi(options) {
-	const api = createStandaloneObjectDeletionApi(options, "hwpx", "equation", checkedHwpxEquationDeletionTarget);
-	return {
-		hwpxEquationDeletionVersion: api.version,
-		captureHwpxEquationDeletion: api.capture,
-		deleteHwpxEquation: api.apply,
-		releaseHwpxEquationDeletion: api.release
-	};
-}
-var init_hwpx_equation_deletion = __esmMin((() => {
-	init_object_geometry_edit();
-	init_hwpx_picture_deletion();
 }));
 // ../../js/hwpx-hyperlink-url.mjs
 function checkedHyperlinkUrl(value) {

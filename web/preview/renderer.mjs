@@ -1264,7 +1264,7 @@ export function createRenderer(
                   x,
                   y + equation.layout.box.ascent,
                 );
-                if (!output && !draft && display.format === 'hwpx') {
+                if (!output && !draft) {
                   const proof = paintedEquationObject(
                     display,
                     paragraph,

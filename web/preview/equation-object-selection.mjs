@@ -5,9 +5,12 @@ import { hitTransformedBox } from './transformed-box-hit.mjs';
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 
 export function currentEquationObjectOwner(content, target) {
+  const available =
+    content?.format === 'hwpx'
+      ? content.hwpxEquationDeletionAvailable === true
+      : content?.format === 'hwp5' && content.hwp5EquationDeletionAvailable === true;
   if (
-    content?.format !== 'hwpx' ||
-    content.hwpxEquationDeletionAvailable !== true ||
+    !available ||
     content.limited ||
     content.window ||
     !uint(target?.section) ||

@@ -1,4 +1,59 @@
 const std = @import("std");
+
+test "HWP5 equation session snapshot deletes only the selected public equation through History2" {
+    const a = std.testing.allocator;
+    const Session = @import("hwp5/edit/style_preservation.zig").Session;
+    const History = @import("hwp5/edit/history_v2.zig").History;
+    const Cohort = struct { name: []const u8, control: usize, leaf: usize, paragraph: usize, unit: u32, count: usize };
+    for ([_]Cohort{
+        .{ .name = "hwp5-equation-create", .control = 9, .leaf = 10, .paragraph = 0, .unit = 16, .count = 1 },
+        .{ .name = "latex", .control = 33, .leaf = 34, .paragraph = 5, .unit = 4, .count = 20 },
+    }) |cohort| {
+        const path = try std.fmt.allocPrint(a, "apps/docs/docs/public/editor/fixtures/{s}.hwp", .{cohort.name});
+        defer a.free(path);
+        const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(4_000_000));
+        defer a.free(input);
+        const session = try Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        const request = try session.hwp5EquationDeletionTarget(a, 0, cohort.leaf);
+        try std.testing.expectEqual(cohort.control, request.control_node);
+        try std.testing.expectEqual(cohort.paragraph, request.paragraph);
+        try std.testing.expectEqual(cohort.unit, request.current_unit);
+        try std.testing.expectError(error.UnsupportedEquationDeletionOwner, session.hwp5EquationDeletionTarget(a, 0, cohort.control));
+        try std.testing.expectError(error.HistoryProtocol2Required, session.apply(.{ .delete_equation = request }));
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .delete_equation = request }}));
+        try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .delete_equation = request }}));
+        try std.testing.expectError(error.LayoutReflowRequired, session.save(a, .{}));
+        const sites = try session.equationSites(a, 0);
+        defer a.free(sites);
+        try std.testing.expectEqual(cohort.count - 1, sites.len);
+        if (cohort.count == 20) {
+            try std.testing.expectEqual(@as(usize, 32), sites[0].control_node);
+            try std.testing.expectEqual(@as(usize, 33), sites[0].equation_node);
+            try std.testing.expectEqual(@as(u32, 35), sites[0].current_unit);
+        }
+        const after = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(after.bytes);
+        try @import("hwp5/chart/delete_verify.zig").verify(a, input, after.bytes, 0);
+        const reopened = try Session.open(a, after.bytes);
+        defer reopened.close();
+        const reopened_sites = try reopened.equationSites(a, 0);
+        defer a.free(reopened_sites);
+        try std.testing.expectEqualDeep(sites, reopened_sites);
+        try std.testing.expect(try history.undo(session));
+        const restored = try session.save(a, .{});
+        defer a.free(restored.bytes);
+        try std.testing.expectEqualSlices(u8, input, restored.bytes);
+        try std.testing.expect(try history.redo(session));
+        const replayed = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(replayed.bytes);
+        try std.testing.expectEqualSlices(u8, after.bytes, replayed.bytes);
+    }
+}
+
 test "HWP5 equation session snapshot actual latex current owners and read-only saved bytes" {
     const a = std.testing.allocator;
     const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "legacy/rust/crates/hwp-core/tests/fixtures/latex.hwp", a, .limited(4_000_000));

@@ -660,6 +660,7 @@ export type {
 
 export {
   createHwpxEquationDeletionEditor,
+  createHwp5EquationDeletionEditor,
   type HwpxEquationDeletionTarget,
   type HwpxEquationDeletionCapture,
 } from './commands/hwpx-equation-deletion.ts';

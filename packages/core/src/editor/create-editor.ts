@@ -1,6 +1,7 @@
 import { checkedHwpxEquationDeletionTarget } from '../../../../js/hwpx-equation-deletion.mjs';
 import {
   isHwpxEquationDeletionAvailable,
+  isHwp5EquationDeletionAvailable,
   matchesHwpxEquationDeletionProjection,
   type HwpxEquationDeletionProjection,
   type HwpxEquationDeletionTarget,
@@ -1373,6 +1374,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-picture-delete-apply',
             'hwpx-drawing-delete-apply',
             'hwpx-equation-delete-apply',
+            'hwp5-equation-delete-apply',
             'hwp5-drawing-delete-apply',
             'hwp5-picture-delete-apply',
             'hwpx-chart-kind-3d-apply',
@@ -3734,10 +3736,13 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-drawing-delete-release',
         'hwpx-drawing-delete-capture',
         'hwpx-equation-delete-capture',
+        'hwp5-equation-delete-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
+        'hwp5-equation-delete-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
+        'hwp5-equation-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -4931,7 +4936,8 @@ export function createEditor(options: CreateEditorOptions) {
     | 'hwp5-picture'
     | 'hwpx-drawing'
     | 'hwp5-drawing'
-    | 'hwpx-equation';
+    | 'hwpx-equation'
+    | 'hwp5-equation';
   type ObjectDeletionCapture =
     | HwpxPictureDeletionCapture
     | HwpxDrawingDeletionCapture
@@ -4942,26 +4948,32 @@ export function createEditor(options: CreateEditorOptions) {
     | HwpxEquationDeletionTarget;
   const isDrawingDeletion = (lane: ObjectDeletionLane) =>
     lane === 'hwpx-drawing' || lane === 'hwp5-drawing';
+  const isEquationDeletion = (lane: ObjectDeletionLane) =>
+    lane === 'hwpx-equation' || lane === 'hwp5-equation';
   const isObjectDeletionAvailable = (snapshot: EditorState, lane: ObjectDeletionLane) =>
     lane === 'hwpx-equation'
       ? isHwpxEquationDeletionAvailable(snapshot)
-      : lane === 'hwpx-drawing'
-        ? isHwpxDrawingDeletionAvailable(snapshot)
-        : lane === 'hwp5-drawing'
-          ? isHwp5DrawingDeletionAvailable(snapshot)
-          : isPictureDeletionAvailable(snapshot, lane === 'hwpx-picture' ? 'hwpx' : 'hwp5');
+      : lane === 'hwp5-equation'
+        ? isHwp5EquationDeletionAvailable(snapshot)
+        : lane === 'hwpx-drawing'
+          ? isHwpxDrawingDeletionAvailable(snapshot)
+          : lane === 'hwp5-drawing'
+            ? isHwp5DrawingDeletionAvailable(snapshot)
+            : isPictureDeletionAvailable(snapshot, lane === 'hwpx-picture' ? 'hwpx' : 'hwp5');
   const staleObjectDeletion = (lane: ObjectDeletionLane) =>
     Error(
       lane === 'hwpx-equation'
         ? 'StaleHwpxEquationDeletionCapture'
-        : lane === 'hwpx-drawing'
-          ? 'StaleHwpxDrawingDeletionCapture'
-          : lane === 'hwp5-drawing'
-            ? 'StaleHwp5DrawingDeletionCapture'
-            : 'StaleHwpxPictureDeletionCapture',
+        : lane === 'hwp5-equation'
+          ? 'StaleHwp5EquationDeletionCapture'
+          : lane === 'hwpx-drawing'
+            ? 'StaleHwpxDrawingDeletionCapture'
+            : lane === 'hwp5-drawing'
+              ? 'StaleHwp5DrawingDeletionCapture'
+              : 'StaleHwpxPictureDeletionCapture',
     );
   function checkedObjectDeletionTarget(input: unknown, lane: ObjectDeletionLane) {
-    if (lane === 'hwpx-equation') return checkedHwpxEquationDeletionTarget(input);
+    if (isEquationDeletion(lane)) return checkedHwpxEquationDeletionTarget(input);
     return isDrawingDeletion(lane)
       ? checkedHwpxDrawingDeletionTarget(input)
       : checkedHwpxPictureDeletionTarget(input);
@@ -5100,9 +5112,11 @@ export function createEditor(options: CreateEditorOptions) {
           throw Error(
             lane === 'hwpx-equation'
               ? 'HwpxEquationDeletionBindingMismatch'
-              : lane === 'hwpx-drawing'
-                ? 'HwpxDrawingDeletionBindingMismatch'
-                : 'HwpxPictureDeletionBindingMismatch',
+              : lane === 'hwp5-equation'
+                ? 'Hwp5EquationDeletionBindingMismatch'
+                : lane === 'hwpx-drawing'
+                  ? 'HwpxDrawingDeletionBindingMismatch'
+                  : 'HwpxPictureDeletionBindingMismatch',
           );
         const capture = Object.freeze({}) as ObjectDeletionCapture;
         objectDeletionReceipts.set(lane, {
@@ -5153,12 +5167,11 @@ export function createEditor(options: CreateEditorOptions) {
         }
       },
       {
-        compositionOperation:
-          lane === 'hwpx-equation'
-            ? 'equation-delete'
-            : isDrawingDeletion(lane)
-              ? 'drawing-delete'
-              : 'picture-delete',
+        compositionOperation: isEquationDeletion(lane)
+          ? 'equation-delete'
+          : isDrawingDeletion(lane)
+            ? 'drawing-delete'
+            : 'picture-delete',
       },
     );
   }
@@ -6320,10 +6333,13 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-drawing-delete-release',
         'hwpx-drawing-delete-capture',
         'hwpx-equation-delete-capture',
+        'hwp5-equation-delete-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
+        'hwp5-equation-delete-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
+        'hwp5-equation-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -7018,6 +7034,27 @@ export function createEditor(options: CreateEditorOptions) {
     ),
     releaseHwpxEquationDeletion: geometryGuard((capture: HwpxEquationDeletionCapture) =>
       releaseObjectDeletion('hwpx-equation', capture),
+    ),
+    captureHwp5EquationDeletion: geometryGuard(
+      (
+        input: HwpxEquationDeletionTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<HwpxEquationDeletionCapture> =>
+        captureObjectDeletion(
+          'hwp5-equation',
+          input,
+          token,
+          current,
+        ) as Promise<HwpxEquationDeletionCapture>,
+    ),
+    isHwp5EquationDeletionCurrent: (capture: HwpxEquationDeletionCapture) =>
+      isObjectDeletionCurrent('hwp5-equation', capture),
+    applyHwp5EquationDeletion: geometryGuard((capture: HwpxEquationDeletionCapture) =>
+      applyObjectDeletion('hwp5-equation', capture),
+    ),
+    releaseHwp5EquationDeletion: geometryGuard((capture: HwpxEquationDeletionCapture) =>
+      releaseObjectDeletion('hwp5-equation', capture),
     ),
     captureHwp5DrawingDeletion: geometryGuard(
       (

@@ -35,6 +35,12 @@ var picture_delete_lease: ?struct {
     view: u64,
     request: @import("../hwp5/edit/picture_delete_session.zig").Observation,
 } = null;
+var equation_delete_serial: u64 = @as(u64, 1) << 62;
+var equation_delete_lease: ?struct {
+    key: u64,
+    view: u64,
+    request: @import("../hwp5/edit/equation_delete_session.zig").Observation,
+} = null;
 var drawing_delete_serial: u64 = @as(u64, 3) << 62;
 var drawing_delete_lease: ?struct {
     key: u64,
@@ -122,6 +128,7 @@ export fn hwp5_edit_reflow() u32 {
 export fn hwp5_edit_close() void {
     chart_delete_lease = null;
     picture_delete_lease = null;
+    equation_delete_lease = null;
     drawing_delete_lease = null;
     table_delete_lease = null;
     created_table_delete_lease = null;
@@ -2504,6 +2511,53 @@ export fn hwp5_edit_picture_delete_release(ptr: [*]const u8, size: u32) u32 {
     const view = view_epoch.current() catch |err| return fail(err);
     if (lease.key != key or lease.view != view) return fail(error.StalePictureDeleteCapture);
     picture_delete_lease = null;
+    return 1;
+}
+
+export fn hwp5_edit_equation_delete_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_equation_delete_capture(section: u32, equation: u32) u32 {
+    hwp5_edit_output_free();
+    equation_delete_lease = null;
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, equation_delete_serial, 1) catch return fail(error.EquationDeleteCaptureExhausted);
+    const request = s.hwp5EquationDeletionTarget(a, section, equation) catch |err| return fail(err);
+    output = chart_delete_wire.encodeKey(a, key) catch |err| return fail(err);
+    equation_delete_serial = key;
+    equation_delete_lease = .{ .key = key, .view = view, .request = request };
+    return 1;
+}
+
+export fn hwp5_edit_delete_equation(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = equation_delete_lease orelse return fail(error.StaleEquationDeleteCapture);
+    if (lease.key != key) return fail(error.StaleEquationDeleteCapture);
+    equation_delete_lease = null;
+    const view = view_epoch.current() catch |err| return fail(err);
+    if (lease.view != view) return fail(error.StaleEquationDeleteCapture);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    apply(.{ .delete_equation = lease.request }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
+    };
+    return 1;
+}
+
+export fn hwp5_edit_equation_delete_release(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = equation_delete_lease orelse return fail(error.StaleEquationDeleteCapture);
+    const view = view_epoch.current() catch |err| return fail(err);
+    if (lease.key != key or lease.view != view) return fail(error.StaleEquationDeleteCapture);
+    equation_delete_lease = null;
     return 1;
 }
 

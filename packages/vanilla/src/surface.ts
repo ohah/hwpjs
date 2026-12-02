@@ -41,6 +41,7 @@ import {
   createHwp5PictureDeletionEditor,
   createHwpxDrawingDeletionEditor,
   createHwpxEquationDeletionEditor,
+  createHwp5EquationDeletionEditor,
   createHwp5DrawingDeletionEditor,
   type CommandResult,
   isChartObjectDeletionAvailable,
@@ -844,6 +845,7 @@ export function createCanvasSurface({
   const hxPictureDeletion = createHwpxPictureDeletionEditor(editor);
   const h5PictureDeletion = createHwp5PictureDeletionEditor(editor);
   const hxEquationDeletion = createHwpxEquationDeletionEditor(editor);
+  const h5EquationDeletion = createHwp5EquationDeletionEditor(editor);
   const hxDrawingDeletion = createHwpxDrawingDeletionEditor(editor);
   const h5DrawingDeletion = createHwp5DrawingDeletionEditor(editor);
   type SelectedDeletionOperation = 'picture-delete' | 'drawing-delete' | 'equation-delete';
@@ -917,14 +919,16 @@ export function createCanvasSurface({
       captureObjectScene()?.state === scene.state &&
       lease === scene.lease;
     if (target.kind === 'equation') {
-      if (format !== 'hwpx' || !hxEquationDeletion.available()) return;
+      const port =
+        format === 'hwp5' ? h5EquationDeletion : format === 'hwpx' ? hxEquationDeletion : null;
+      if (!port?.available()) return;
       const current = () => selectionCurrent() && renderer.isObjectSelectionPainted(target);
       if (current())
         offer(
           selection,
           'equation-delete',
           current,
-          qualifyObjectDelete(hxEquationDeletion, target, selection, current),
+          qualifyObjectDelete(port, target, selection, current),
         );
     } else if (target.kind === 'drawing') {
       const port =

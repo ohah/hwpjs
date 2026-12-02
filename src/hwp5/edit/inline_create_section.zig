@@ -29,7 +29,7 @@ pub fn removeNote(a: std.mem.Allocator, raw: []const u8, version: Version, curre
     return rewrite(a, raw, version, current, index, unit, .remove_note, char_count, limit);
 }
 
-pub const DrawingKind = enum { chart, picture, shape, textbox, group };
+pub const DrawingKind = enum { chart, picture, shape, textbox, group, equation };
 pub fn removeDrawing(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, control: usize, kind: DrawingKind, char_count: usize, limit: usize) !Result {
     return rewrite(a, raw, version, current, index, unit, .{ .remove_drawing = .{ .control = control, .kind = kind } }, char_count, limit);
 }
@@ -64,7 +64,10 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
         const matches = switch (edit) {
             .insert => continue,
             .remove_note => if (link.code == 17) @import("../body/note_control.zig").kind(link.id) != null else continue,
-            .remove_drawing => |drawing| if (link.code == 11) link.control_node == drawing.control and link.id == rules.drawing_id else continue,
+            .remove_drawing => |drawing| if (link.code == 11)
+                link.control_node == drawing.control and link.id == (if (drawing.kind == .equation) rules.equation_id else rules.drawing_id)
+            else
+                continue,
         };
         if (matches and link.start_unit == unit and link.identity == .exact) {
             if (edit == .remove_drawing and removed != null) return error.SourceBindingMismatch;
@@ -89,6 +92,9 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
                 caption_number = shape.caption_number;
                 if ((shape.body != null) != (kind == .textbox) or (shape.kind == .group) != (kind == .group))
                     return error.SourceBindingMismatch;
+            },
+            .equation => {
+                _ = try @import("equation_delete_session.zig").validateOwner(tree, remove_begin);
             },
             .chart, .picture => {
                 const leaf: u10 = if (kind == .chart) 84 else 85;
@@ -119,6 +125,8 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
             const offset = link.start_unit * 2;
             const payload = tree.nodes[link.text_node].record.framing.payload;
             if (offset > payload.len or payload.len - offset < 16) return error.InvalidInlineFragment;
+            if (edit == .remove_drawing and edit.remove_drawing.kind == .equation)
+                try @import("equation_delete_session.zig").validateMarker(payload[offset..][0..16]);
             if (!retained_control) mask &= ~(@as(u32, 1) << @intCast(link.code));
             break :blk try draft_mod.removeExtended(a, p, unit, parts.metadata.ranges, char_count, limit, payload[offset..][0..16].*);
         },
