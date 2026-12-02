@@ -1,4 +1,5 @@
 export type Hwp5ChartLiteralProfile =
+  | typeof HWP5_CHART_LITERAL_COMBO_PROFILE
   | 'spec24_clustered_column_literals_v1'
   | 'spec24_clustered_column_3d_literals_v1'
   | 'spec24_clustered_bar_3d_literals_v1'
@@ -32,6 +33,7 @@ export type Hwp5ChartLiteralProfile =
   | 'spec24_stock_hlc_literals_v1'
   | 'spec24_stock_ohlc_literals_v1';
 export const HWP5_CHART_LITERAL_BAR_PROFILE: 'spec24_clustered_column_literals_v1';
+export const HWP5_CHART_LITERAL_COMBO_PROFILE: 'spec24_column_line_combo_literals_v1';
 export const HWP5_CHART_LITERAL_LINE_PROFILE: 'spec24_standard_line_literals_v1';
 export const HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE: 'spec24_clustered_horizontal_bar_literals_v1';
 export const HWP5_CHART_LITERAL_PIE_PROFILE: 'spec24_standard_pie_literals_v1';
@@ -88,6 +90,7 @@ export function hwp5ChartLiteralSurfaceProfile(
 export function hwp5ChartLiteralKind(
   profile: unknown,
 ):
+  | 'comboChart'
   | 'barChart'
   | 'bar3DChart'
   | 'lineChart'

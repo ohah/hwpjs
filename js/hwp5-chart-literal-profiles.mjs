@@ -1,5 +1,6 @@
 /** Lease profile names differ from creation profiles; never infer from editable UI data. */
 export const HWP5_CHART_LITERAL_BAR_PROFILE = 'spec24_clustered_column_literals_v1';
+export const HWP5_CHART_LITERAL_COMBO_PROFILE = 'spec24_column_line_combo_literals_v1';
 export const HWP5_CHART_LITERAL_LINE_PROFILE = 'spec24_standard_line_literals_v1';
 export const HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE =
   'spec24_clustered_horizontal_bar_literals_v1';
@@ -153,6 +154,8 @@ export function hwp5ChartLiteralKind(profile) {
   if (hwp5ChartLiteralRadarStyle(profile)) return 'radarChart';
   if (hwp5ChartLiteralScatterStyle(profile)) return 'scatterChart';
   switch (profile) {
+    case HWP5_CHART_LITERAL_COMBO_PROFILE:
+      return 'comboChart';
     case HWP5_CHART_LITERAL_LINE_3D_PROFILE:
       return 'line3DChart';
     case HWP5_CHART_LITERAL_AREA_3D_PROFILE:
@@ -185,8 +188,8 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].includes(version))
-    return false;
+  if (!Number.isInteger(version) || version < 1 || version > 20) return false;
+  if (kind === 'comboChart') return version >= 20;
   const stacked = hwp5ChartLiteralStackedBarProfile(profile);
   if (stacked) return version >= (stacked.grouping === 'percentStacked' ? 19 : 18);
   if (kind === 'stockChart') return version >= 9;
