@@ -340,7 +340,7 @@ export function layoutPageContent(
         : layoutInlineGroupBody(content, measure, maxRows, { rowY, minimumRowPage, paginateRows });
   }
   if (
-    !content.drawings?.length &&
+    !content.drawings?.some((drawing) => drawing.source?.group_context === null) &&
     content.containers?.some(
       (root) =>
         root.source?.group_context === null &&

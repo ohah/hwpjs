@@ -28,7 +28,15 @@ export function previewDrawingOutlineLayers(content, layout) {
       const order = signedInt32(root.source.flow?.z_order);
       // Keep the original optional property read, including a possible getter.
       void root.source.flow?.text_wrap;
-      const layer = groupedPaintLayer(root.source);
+      const reserved = layout.rows.some(
+        (row) =>
+          row.section === drawing.section &&
+          row.paragraph === drawing.hostParagraph &&
+          row.startUnit <= drawing.anchorUnit &&
+          drawing.anchorUnit < row.endUnit &&
+          row.reservedGroupRoot === root.source.container_node,
+      );
+      const layer = groupedPaintLayer(root.source, reserved);
       if (order === null || layer === null) {
         reject('UnsupportedDrawingOutlineFlow');
         continue;

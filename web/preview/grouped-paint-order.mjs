@@ -6,7 +6,13 @@ export function groupedPaintOrder(content, layout, rectangles, pictures) {
     content.containers?.find((c) => c.section === section && c.containerNode === node)?.source;
   const add = (kind, item, section, node, rootNode) => {
     const root = rootFor(section, rootNode);
-    if (!root || groupedPaintLayer(root) !== 'front') return;
+    const reserved = layout.rows?.some(
+      (row) =>
+        row.section === section &&
+        row.pageOrdinal === item.pageOrdinal &&
+        row.reservedGroupRoot === rootNode,
+    );
+    if (!root || groupedPaintLayer(root, reserved) !== 'front') return;
     entries.push({ kind, item, section, node, rootNode, zOrder: root.flow.z_order });
   };
   for (const item of rectangles.front)

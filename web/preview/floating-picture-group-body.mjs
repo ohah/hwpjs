@@ -5,6 +5,9 @@ import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
+import { drawingColumnContext } from './drawing-column-context.mjs';
+import { drawingFillPlan } from './drawing-fill-plan.mjs';
+import { layoutGroupedDrawingText } from './grouped-drawing-text-layout.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -43,7 +46,6 @@ export function layoutFloatingPictureGroupBody(
     content.pageSettings?.length !== 1 ||
     content.limited ||
     content.window ||
-    content.drawings?.length ||
     roots.some(
       (root) =>
         root.source?.group_context !== null ||
@@ -57,6 +59,7 @@ export function layoutFloatingPictureGroupBody(
   const childIds = new Set(),
     rectangleIds = new Set(),
     rectanglesByRoot = new Map(),
+    textDrawings = new Map(),
     rootIds = new Set(),
     nestedIds = new Set(),
     anchors = [];
@@ -105,6 +108,21 @@ export function layoutFloatingPictureGroupBody(
         );
         if (matches.length !== 1 || rectangleIds.has(id))
           return fail('AmbiguousFloatingGroupRectangle');
+        const texts = (content.drawings ?? []).filter(
+          (d) => d.section === root.section && d.drawingNode === child.node,
+        );
+        if (texts.length > 1) return fail('AmbiguousFloatingGroupTextbox');
+        if (texts.length) {
+          if (
+            !texts[0].source.text ||
+            texts[0].hostParagraph !== root.hostParagraph ||
+            texts[0].anchorUnit !== root.anchorUnit ||
+            texts[0].source.group_context?.root_anchor !== root.containerNode ||
+            texts[0].source.group_context.parent_container !== child.parent
+          )
+            return fail('InvalidFloatingGroupTextboxOwner');
+          textDrawings.set(id, texts[0]);
+        }
         rectangleIds.add(id);
         rectangles.push(matches[0]);
         continue;
@@ -131,18 +149,22 @@ export function layoutFloatingPictureGroupBody(
   }
   if (
     nestedIds.size + rootIds.size !== containers.length ||
+    textDrawings.size !== (content.drawings ?? []).length ||
     (content.pictures ?? []).some(
       (p) => p.owner?.anchorNode !== p.pictureNode && !childIds.has(key(p.section, p.pictureNode)),
     )
   )
     return fail('IncompleteFloatingPictureGroupChildren');
   const paragraphs = content.paragraphs.filter(
-    (p) => !captionKeys.has(key(p.section, p.paragraph)),
+    (p) =>
+      !captionKeys.has(key(p.section, p.paragraph)) &&
+      !textDrawings.has(key(p.section, p.drawingText?.drawingNode)),
   );
   const paragraphIds = new Set(paragraphs.map((p) => key(p.section, p.paragraph)));
   const view = {
     ...content,
     containers: [],
+    drawings: [],
     paragraphs,
     paragraphFlows: (content.paragraphFlows ?? []).filter((p) =>
       paragraphIds.has(key(p.section, p.paragraph)),
@@ -189,7 +211,9 @@ export function layoutFloatingPictureGroupBody(
       reservations = [],
       placedContainers = [],
       footprints = [],
-      captionRows = [];
+      captionRows = [],
+      textRows = [],
+      placedDrawings = [];
     for (const root of roots) {
       const drawing = drawings.find(
         (d) => d.section === root.section && d.drawingNode === root.containerNode,
@@ -241,16 +265,50 @@ export function layoutFloatingPictureGroupBody(
             return fail('UnsupportedFloatingGroupRectangleOutline');
           inset = hwpUnitPixels(source.source.stroke.width) / 2;
         }
+        let left = x - inset,
+          top = y - inset,
+          right = x + width + inset,
+          bottom = y + height + inset;
+        const drawing = textDrawings.get(key(root.section, source.drawingNode));
+        if (drawing) {
+          const columns = drawingColumnContext(drawing, content.paragraphs, content.paragraphFlows);
+          if (columns.state !== 'selected') return columns;
+          const remaining =
+            maxRows - rows.length - textRows.length - captionRows.length - caption.rows.length;
+          if (remaining < 1) return fail('FloatingPictureGroupRowLimit');
+          const text = layoutGroupedDrawingText(
+            drawing,
+            root.source,
+            content.paragraphs,
+            columns.declaration,
+            rows,
+            measure,
+            { maxRows: remaining, overflow: 'extend-last-column' },
+          );
+          if (text.state !== 'placed') return text;
+          const fill = drawingFillPlan(content, drawing);
+          if (fill.state === 'unavailable') return fail(fill.error);
+          placedDrawings.push({
+            section: drawing.section,
+            drawingNode: drawing.drawingNode,
+            hostParagraph: drawing.hostParagraph,
+            anchorUnit: drawing.anchorUnit,
+            pageOrdinal: text.pageOrdinal,
+            rectangle: text.rectangle,
+            fill,
+          });
+          textRows.push(...text.rows);
+          const bounds = text.textBounds;
+          left = Math.min(left, bounds.x);
+          top = Math.min(top, bounds.y);
+          right = Math.max(right, bounds.x + bounds.width);
+          bottom = Math.max(bottom, bounds.y + bounds.height);
+        }
         members.push({
           section: root.section,
           node: source.drawingNode,
           pageOrdinal: child.pageOrdinal,
-          rectangle: {
-            x: x - inset,
-            y: y - inset,
-            width: width + 2 * inset,
-            height: height + 2 * inset,
-          },
+          rectangle: { x: left, y: top, width: right - left, height: bottom - top },
         });
       }
       const captions = root.source.has_caption
@@ -299,7 +357,14 @@ export function layoutFloatingPictureGroupBody(
       if (polygons.state !== 'reserved') return polygons;
       reservations.push(...polygons.reservations);
     }
-    return { state: 'reserved', reservations, placedContainers, captionRows };
+    return {
+      state: 'reserved',
+      reservations,
+      placedContainers,
+      captionRows,
+      textRows,
+      placedDrawings,
+    };
   };
   const body = layoutDrawingWrapBody(
     [...drawings, ...wrappedPolygons],
@@ -310,7 +375,7 @@ export function layoutFloatingPictureGroupBody(
   if (body.state !== 'paginated' || body.limited) return body;
   const placed = resolve(body);
   if (placed.state !== 'reserved') return placed;
-  const rows = [...markRows(body.rows), ...placed.captionRows];
+  const rows = [...markRows(body.rows), ...placed.captionRows, ...placed.textRows];
   if (rows.length > maxRows) return fail('FloatingPictureGroupRowLimit');
   const anchorsCoverage = tableAnchorCoverage(content, { ...body, rows });
   if (anchorsCoverage.state !== 'covered') return anchorsCoverage;
@@ -320,6 +385,7 @@ export function layoutFloatingPictureGroupBody(
     ...body,
     rows,
     placedContainers: placed.placedContainers,
+    placedDrawings: [...(body.placedDrawings ?? []), ...placed.placedDrawings],
     pageLayoutMode: 'floating-picture-groups',
   };
 }
