@@ -30,7 +30,15 @@ export function objectActivationTarget(
 ) {
   if (![x, y].every(Number.isFinite)) return null;
   const explicitBehind = behindTextOnly === true;
-  if (explicitBehind && content?.format !== 'hwpx') return null;
+  if (
+    explicitBehind &&
+    content?.format !== 'hwpx' &&
+    !(
+      content?.format === 'hwp5' &&
+      strokeFrames?.some((frame) => frame.polygonBehind && frame.source?.hwp5Polygon === true)
+    )
+  )
+    return null;
   const hits = new Map();
   const add = (target) => {
     if (!uint(target.section)) return;

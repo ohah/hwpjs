@@ -420,14 +420,15 @@ function strokeProperties(stroke) {
   };
 }
 
-function directHwpxPolygons(content) {
+function directPolygons(content) {
   const polygons = pair(content.polygons, 'section', 'drawingNode');
+  const hwp5 = content.format === 'hwp5';
   return (section, node) => {
     const { first, count } = polygons.find(section, node);
     if (
       count !== 1 ||
       first.anchorNode !== node ||
-      first.source?.hwpxPolygon !== true ||
+      (hwp5 ? first.source?.hwp5Polygon !== true : first.source?.hwpxPolygon !== true) ||
       first.source.group_context !== null ||
       content.polygonSourceErrors?.some(
         (entry) =>
@@ -484,7 +485,7 @@ export function createDrawingPropertiesObservationQuery(content) {
   const bareRectangles = createBareHwpxRectangleQuery(content);
   const rectangles = pair(content.rectangles, 'section', 'drawingNode');
   const strokes = createDirectStrokeDrawingQuery(content);
-  const polygons = directHwpxPolygons(content);
+  const polygons = directPolygons(content);
   return {
     get(section, node) {
       if (drawingOwners.find(section, node).count !== 0) return drawings.get(section, node);
@@ -528,7 +529,7 @@ export function createDrawingSelectionObservationQuery(content) {
   const rectangleOwners = pair(content.rectangles, 'section', 'drawingNode');
   const bareRectangles = createBareHwpxRectangleQuery(content);
   const strokes = createDirectStrokeDrawingQuery(content);
-  const polygons = directHwpxPolygons(content);
+  const polygons = directPolygons(content);
   return {
     get(section, drawingNode) {
       if (drawingOwners.find(section, drawingNode).count !== 0)
@@ -536,7 +537,8 @@ export function createDrawingSelectionObservationQuery(content) {
       const group = directGroupOwner(content, section, drawingNode);
       if (group)
         return { row: group, activationSafe: true, geometry: null, readText: () => noText };
-      if (content.format === 'hwp5') return strokes.get(section, drawingNode);
+      if (content.format === 'hwp5')
+        return strokes.get(section, drawingNode) ?? polygons(section, drawingNode);
       if (rectangleOwners.find(section, drawingNode).count !== 0)
         return bareRectangles.get(section, drawingNode);
       return strokes.get(section, drawingNode) ?? polygons(section, drawingNode);

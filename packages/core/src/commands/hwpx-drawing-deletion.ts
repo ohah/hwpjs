@@ -54,6 +54,15 @@ export type Hwp5DrawingRootRow = Readonly<{
 }>;
 
 export interface Hwp5DrawingDeletionProjection {
+  readonly polygons?: readonly {
+    section?: number;
+    drawingNode?: number;
+    controlNode?: number;
+    hostParagraph?: number;
+    anchorUnit?: number;
+    anchorNode?: number;
+    source?: { group_context?: unknown; hwp5Polygon?: boolean };
+  }[];
   readonly containers?: readonly {
     section?: number;
     containerNode?: number;
@@ -167,7 +176,24 @@ export function matchesHwp5DrawingDeletionProjection(
         component.second_id === root.source.kind_id
       );
     }
-    case 0x24656c6c: {
+    case 0x24656c6c:
+    case 0x24706f6c: {
+      if (root.source.kind_id === 0x24706f6c) {
+        const polygons = content?.polygons?.filter(
+          (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
+        );
+        const polygon = polygons?.[0];
+        if (
+          polygons?.length !== 1 ||
+          polygon?.source?.hwp5Polygon !== true ||
+          polygon.source.group_context !== null ||
+          polygon.anchorNode !== target.drawingNode ||
+          polygon.controlNode !== control ||
+          polygon.hostParagraph !== root.hostParagraph ||
+          polygon.anchorUnit !== root.anchorUnit
+        )
+          return false;
+      }
       const components = content?.hwp5DrawingComponents;
       if (!Array.isArray(components)) return false;
       const candidates = components.filter(

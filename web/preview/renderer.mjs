@@ -766,7 +766,7 @@ export function createRenderer(
             ? item.rectangle
             : item.origin,
         );
-        if (item.drawing.source.hwpxPolygon === true) {
+        if (item.drawing.source.hwpxPolygon === true || item.drawing.source.hwp5Polygon === true) {
           recordStrokeFrame(
             paintedPolygonSelectionFrame(
               item,

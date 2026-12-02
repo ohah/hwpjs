@@ -76,6 +76,7 @@ export function projectHwp5PolygonRoots(content, roots) {
         return fail('UnsupportedHwp5PolylineFill');
       Object.assign(source, path.source, {
         group_context: null,
+        hwp5Polygon: true,
         text: null,
         caption: null,
         rendering: {
@@ -105,6 +106,7 @@ export function projectHwp5PolygonRoots(content, roots) {
         controlNode: root.controlNode,
         hostParagraph: root.hostParagraph,
         anchorUnit: root.anchorUnit,
+        anchorNode: root.componentNode,
         source,
         hwp5Style: structuredClone(styles[0]),
       });

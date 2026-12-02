@@ -918,7 +918,7 @@ export function createCanvasSurface({
       const port =
         format === 'hwp5' ? h5DrawingDeletion : format === 'hwpx' ? hxDrawingDeletion : null;
       if (!port?.available()) return;
-      // HWP5 object selection already owns the Native $rec component ID.
+      // HWP5 object selection already owns the Native drawing component ID.
       const current = () => selectionCurrent() && renderer.isObjectSelectionPainted(target);
       if (current())
         offer(
@@ -3769,17 +3769,20 @@ export function createCanvasSurface({
       if (
         !scene ||
         !rangeWritable(scene.state) ||
-        (scene.source as any).format !== 'hwpx' ||
-        (!(scene.frame as any).layout?.placedDrawings?.some((p: any) => p.behindTextbox === true) &&
-          !(scene.frame as any).strokeFrames?.some((frame: any) => frame.polygonBehind === true))
+        !((scene.source as any).format === 'hwpx'
+          ? (scene.frame as any).layout?.placedDrawings?.some(
+              (p: any) => p.behindTextbox === true,
+            ) ||
+            (scene.frame as any).strokeFrames?.some((frame: any) => frame.polygonBehind === true)
+          : (scene.source as any).format === 'hwp5' &&
+            (scene.frame as any).strokeFrames?.some(
+              (frame: any) => frame.polygonBehind === true && frame.source?.hwp5Polygon === true,
+            ))
       )
         return false;
       canvas.focus({ preventScroll: true });
       const armed = objectSelection?.armBehindTextSelection() === true;
-      if (armed)
-        status(
-          '글 뒤 개체의 테두리를 한 번 클릭한 뒤 P 또는 개체 속성을 선택하세요. Esc로 취소합니다.',
-        );
+      if (armed) status('글 뒤 개체의 테두리를 한 번 클릭하세요. Esc로 취소합니다.');
       return armed;
     },
     requestGroupSelection() {

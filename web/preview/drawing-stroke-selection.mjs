@@ -113,7 +113,7 @@ function segmentContains(points, x, y, tolerance) {
 
 export function paintedPolygonSelectionFrame(item, row, filled, outlined) {
   if (
-    row?.source?.hwpxPolygon !== true ||
+    (row?.source?.hwpxPolygon !== true && row?.source?.hwp5Polygon !== true) ||
     row.source !== item.drawing.source ||
     (!filled && !outlined)
   )

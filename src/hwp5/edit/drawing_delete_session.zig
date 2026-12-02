@@ -7,12 +7,13 @@ const Ticket = @import("../../model/history_mutation_epoch.zig").Ticket;
 const rules = @import("../body/control_rules.zig");
 const rectangle = @import("../body/shape_rectangle.zig");
 const line = @import("../body/shape_line.zig");
+const polygon = @import("../body/shape_polygon.zig");
 const ellipse = @import("../body/shape_ellipse.zig");
 const components = @import("../body/shape_component.zig");
 
 pub const Shape = struct {
     component: usize,
-    kind: enum { rectangle, line, ellipse, group } = .rectangle,
+    kind: enum { rectangle, line, ellipse, polygon, group } = .rectangle,
     body: ?usize = null,
     group_body_count: usize = 0,
     instance: u32,
@@ -40,6 +41,7 @@ pub fn shape(tree: Tree, control: usize) !Shape {
         rules.id("$rec") => .{ .rectangle, rectangle.tag },
         rules.id("$lin") => .{ .line, line.tag },
         rules.id("$ell") => .{ .ellipse, ellipse.tag },
+        rules.id("$pol") => .{ .polygon, polygon.tag },
         else => return error.UnsupportedDrawingDeletionOwner,
     };
     if (kind != .rectangle and component.second_id != component.id)
@@ -55,6 +57,12 @@ pub fn shape(tree: Tree, control: usize) !Shape {
             const parsed = try line.Line.parse(payload);
             if (leaf != comp + 1 or parsed.attributes > 1 or
                 (parsed.extra.len != 0 and !std.mem.eql(u8, parsed.extra, &.{ 0, 0 })))
+                return error.UnsupportedDrawingDeletionOwner;
+        },
+        .polygon => {
+            const parsed = try polygon.Polygon.parse(payload, .observed_i32_points);
+            if (leaf != comp + 1 or parsed.points.count() < 2 or
+                (parsed.extra.len != 0 and parsed.extra.len != 4))
                 return error.UnsupportedDrawingDeletionOwner;
         },
         .group => unreachable,

@@ -311,13 +311,19 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       if (mode === 'group' && target?.kind !== 'drawing') return null;
       if (mode === 'behind') {
         const source = scene.source as any;
-        if (source?.format !== 'hwpx' || target?.kind !== 'drawing') return null;
+        if (target?.kind !== 'drawing') return null;
         const observed = createDrawingSelectionObservationQuery(source).get(
           target.section,
           target.drawingNode,
         );
         const row = observed?.row as any;
-        if (!observed?.activationSafe || row?.source?.flow?.text_wrap !== 2) return null;
+        if (
+          !observed?.activationSafe ||
+          row?.source?.flow?.text_wrap !== 2 ||
+          (source?.format !== 'hwpx' &&
+            !(source?.format === 'hwp5' && row.source.hwp5Polygon === true))
+        )
+          return null;
       }
       return target && objectSelectionOwner(scene.source, target) ? target : null;
     } catch {
@@ -479,7 +485,14 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     if (
       !scene ||
       !options.hostFocused() ||
-      (source?.format !== 'hwpx' && !(mode === 'group' && source?.format === 'hwp5')) ||
+      (source?.format !== 'hwpx' &&
+        !(
+          source?.format === 'hwp5' &&
+          (mode === 'group' ||
+            source.polygons?.some(
+              (row: any) => row?.source?.hwp5Polygon === true && row.source.flow?.text_wrap === 2,
+            ))
+        )) ||
       source.readOnly === true
     )
       return false;

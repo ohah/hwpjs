@@ -262,3 +262,35 @@ test('HWP5 group deletion requires the anchored direct double-id container', () 
   ])
     assert.equal(match(containers), false);
 });
+
+test('HWP5 polygon deletion requires matching standalone shape and paint inventory', () => {
+  const { section, drawingNode } = target;
+  const controlNode = drawingNode - 1;
+  const kind = 0x24706f6c;
+  const binding = { section, controlNode, hostParagraph: 0, anchorUnit: 2 };
+  const root = {
+    ...binding,
+    componentNode: drawingNode,
+    source: { kind_id: kind, component_node: drawingNode, control_node: controlNode },
+    anchor: { component_node: drawingNode, control_node: controlNode },
+  };
+  const component = {
+    section,
+    component_node: drawingNode,
+    owner_node: controlNode,
+    kind_id: kind,
+    second_id: kind,
+  };
+  const source = { hwp5Polygon: true, group_context: null };
+  const polygon = { ...binding, drawingNode, anchorNode: drawingNode, source };
+  const match = (polygons, hwp5DrawingComponents = [component]) =>
+    matchesHwp5DrawingDeletionProjection(undefined, [root], target, {
+      polygons,
+      hwp5DrawingComponents,
+    });
+  assert.equal(match([polygon]), true);
+  assert.equal(match([polygon], [{ ...component, second_id: null }]), false);
+  assert.equal(match([polygon, polygon]), false);
+  assert.equal(match([{ ...polygon, anchorUnit: 3 }]), false);
+  assert.equal(match([{ ...polygon, source: { ...source, group_context: {} } }]), false);
+});
