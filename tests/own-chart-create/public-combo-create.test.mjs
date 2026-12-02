@@ -1,0 +1,187 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
+import { createMemory } from '../../js/wasm-memory.mjs';
+import { createNewDocumentBytes } from '../../js/new-document.mjs';
+import { HWP5_COMBO_CHART_CREATE_PROFILE } from '../../js/hwp5-chart-create.mjs';
+import { createCanvasKitHwp5ChartCanvasProvider } from '../../packages/cli/src/hwp5-chart-canvaskit.ts';
+
+assert(process.env.HWPJS_TEST_WASM && process.env.HWPJS_TEST_BASELINE_WASM);
+const moduleOf = async (path) => WebAssembly.compile(await readFile(path));
+const module = await moduleOf(process.env.HWPJS_TEST_WASM);
+const baseline = await moduleOf(process.env.HWPJS_TEST_BASELINE_WASM);
+const vendor = new URL('../../packages/cli/vendor/chart-canvas/', import.meta.url);
+const initialize = createRequire(import.meta.url)(
+  fileURLToPath(new URL('chart-canvas.cjs', vendor)),
+);
+const provider = await createCanvasKitHwp5ChartCanvasProvider({
+  initialize: () =>
+    initialize({ locateFile: () => fileURLToPath(new URL('chart-canvas.wasm', vendor)) }),
+  loadFont: async () => gunzipSync(await readFile(new URL('chart-sans-kr.otf.gz', vendor))),
+});
+
+const request = (editor, dual) => ({
+  reference: editor.currentSourceReferences(0, { first: 0, count: 1 }).references[0],
+  start: 16,
+  profile: HWP5_COMBO_CHART_CREATE_PROFILE,
+  width: 12000,
+  height: 12000,
+  preview: { width: 320, height: 320 },
+  categories: ['A', 'B', 'C'],
+  combo: dual ? { secondary_axis: { minimum: 900, maximum: 1700 } } : {},
+  series: [
+    { name: 'Columns', family: 'column', value_axis: 'primary', values: [10, -2, 20] },
+    {
+      name: 'Line',
+      family: 'line',
+      value_axis: dual ? 'secondary' : 'primary',
+      values: dual ? [1000, 1500, 1300] : [10, 40, 5],
+    },
+  ],
+});
+
+test('baseline refuses the combo profile before calling the renderer', async () => {
+  const input = await createNewDocumentBytes(baseline, 'hwp5');
+  const editor = await createExperimentalHwp5Editor(baseline, input);
+  try {
+    editor.enableHistoryV2();
+    assert.equal(editor.chartCreateComboVersion(), 0);
+    await assert.rejects(
+      editor.createChart(request(editor, false), {
+        createCanvas() {
+          assert.fail('Unexpected canvas');
+        },
+      }),
+      /UnsupportedChartCreateProfile/,
+    );
+    assert.deepEqual(editor.save().bytes, input);
+  } finally {
+    editor.close();
+  }
+});
+
+test('raw combo ABI rejects numeric JSON tokens on preview and insertion without changing history', async () => {
+  const input = await createNewDocumentBytes(module, 'hwp5');
+  const { exports: wasm } = await WebAssembly.instantiate(module, {});
+  const memory = createMemory(wasm);
+  const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+  const output = () => {
+    try {
+      return memory.copy(wasm.hwp5_edit_output_ptr(), wasm.hwp5_edit_output_len());
+    } finally {
+      wasm.hwp5_edit_output_free();
+    }
+  };
+  assert.equal(memory.withBytes(input, wasm.hwp5_edit_open), 1);
+  try {
+    assert.equal(memory.withBytes(encode({}), wasm.hwp5_edit_history_enable_options), 1);
+    assert.equal(wasm.hwp5_edit_current_source_references(0, 0, 1), 1);
+    const [reference] = JSON.parse(new TextDecoder().decode(output())).references;
+    const revision = wasm.hwp5_edit_history_revision();
+    const opts = request({ currentSourceReferences: () => ({ references: [reference] }) }, true);
+    const data = { categories: opts.categories, combo: opts.combo, series: opts.series };
+    const body = { start: opts.start, profile: opts.profile, data };
+    memory.withBytes(encode(reference), (refPtr, refLen) => {
+      const valid = {
+        ...body,
+        data: {
+          ...data,
+          combo: { secondary_axis: { minimum: '900', maximum: '1700' } },
+          series: data.series.map((row) => ({ ...row, values: row.values.map(String) })),
+        },
+      };
+      assert.equal(
+        memory.withBytes(encode(valid), (ptr, len) =>
+          wasm.hwp5_edit_chart_create_preview(refPtr, refLen, ptr, len),
+        ),
+        1,
+      );
+      output();
+      assert.equal(
+        memory.withBytes(encode(body), (ptr, len) =>
+          wasm.hwp5_edit_chart_create_preview(refPtr, refLen, ptr, len),
+        ),
+        0,
+      );
+      const mutation = {
+        ...body,
+        width: 12000,
+        height: 12000,
+        expected_text_utf16le: [],
+        source_xml_sha256: Array(32).fill(0),
+        pixel_width: 320,
+        pixel_height: 320,
+      };
+      memory.withBytes(new Uint8Array([1]), (imagePtr, imageLen) => {
+        assert.equal(
+          memory.withBytes(encode(mutation), (ptr, len) =>
+            wasm.hwp5_edit_create_chart_current(refPtr, refLen, ptr, len, imagePtr, imageLen),
+          ),
+          0,
+        );
+      });
+    });
+    assert.equal(wasm.hwp5_edit_history_revision(), revision);
+    assert.equal(wasm.hwp5_edit_save(0), 1);
+    assert.deepEqual(output(), input);
+  } finally {
+    wasm.hwp5_edit_close();
+  }
+});
+
+for (const dual of [false, true]) {
+  test(`public HWP5 WASM creates ${dual ? 'dual' : 'shared'} combo with a CanvasKit PNG`, async () => {
+    const input = await createNewDocumentBytes(module, 'hwp5');
+    const editor = await createExperimentalHwp5Editor(module, input);
+    try {
+      editor.enableHistoryV2();
+      assert.equal(editor.chartCreateProfileVersion(), 19);
+      assert.equal(editor.chartCreateComboVersion(), 1);
+      const options = request(editor, dual);
+      const preview = JSON.parse(new TextDecoder().decode(editor.chartCreatePreview(options)));
+      assert.equal(
+        preview.data[dual ? 'combo_distinct_value_axes' : 'combo_between_category_axes'],
+        true,
+      );
+      let png;
+      const result = await editor.createChart(options, {
+        createCanvas(width, height) {
+          const surface = provider.createCanvas(width, height);
+          const encode = surface.convertToBlob.bind(surface);
+          surface.convertToBlob = async (options) => {
+            const blob = await encode(options);
+            png = new Uint8Array(await blob.arrayBuffer());
+            return blob;
+          };
+          return surface;
+        },
+      });
+      assert.equal(result.changed, true, result.error);
+      const saved = editor.save({ allowStaleLayout: true }).bytes;
+      const fresh = await createExperimentalHwp5Editor(module, saved);
+      try {
+        const [chart] = fresh.hwp5ChartCandidates().candidates;
+        const display = fresh.hwp5ChartDisplay(chart.section, chart.owner.control_node);
+        assert.deepEqual(
+          display.data.plots.map(({ kind }) => kind),
+          ['barChart', 'lineChart'],
+        );
+        assert.deepEqual(fresh.save().bytes, saved);
+      } finally {
+        fresh.close();
+      }
+      assert.ok(png.length > 1000);
+      if (process.env.HWPJS_H5_COMBO_OUTPUT_DIR) {
+        const base = process.env.HWPJS_H5_COMBO_OUTPUT_DIR + (dual ? '/dual' : '/shared');
+        await writeFile(base + '.hwp', saved, { flag: 'wx' });
+        await writeFile(base + '.png', png, { flag: 'wx' });
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

@@ -4,6 +4,7 @@ import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 import { paintChartPreview } from './chart-preview-paint.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
+  HWP5_COMBO_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
   hwp5ChartCreateSurfaceProfile,
   hwp5ChartCreateStackedBarProfile,
@@ -79,8 +80,17 @@ async function renderPreview(
   )
     fail('InvalidChartCreatePreview');
   const data = validateChartDisplayData(preview.data);
-  if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind)
+  if (expectedKind === 'combo') {
+    if (
+      data.plots.length !== 2 ||
+      data.plots[0].kind !== 'barChart' ||
+      data.plots[1].kind !== 'lineChart' ||
+      (data.combo_between_category_axes === true) === (data.combo_distinct_value_axes === true)
+    )
+      fail('UnsupportedChartCreatePreviewKind');
+  } else if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) {
     fail('UnsupportedChartCreatePreviewKind');
+  }
   if (
     expectedKind === 'scatterChart' &&
     data.plot_settings[0].scatter_style?.value !== scatterStyle
@@ -262,7 +272,7 @@ export function renderHwp5ChartCreatePreview(
     host,
     'hwp5-chart-create-preview',
     'hwp5-chart-create-preview-payload',
-    hwp5ChartCreateKind(profile),
+    profile === HWP5_COMBO_CHART_CREATE_PROFILE ? 'combo' : hwp5ChartCreateKind(profile),
     profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE ||
       profile === HWP5_BAR_3D_CHART_CREATE_PROFILE,
     {

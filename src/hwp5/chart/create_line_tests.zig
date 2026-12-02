@@ -701,7 +701,7 @@ test "H5 line chart probe saves percent stacked columns and bars with original v
 
 test "H5 line chart combination Native creates registered PNG and OOXML, reopens and retains history" {
     const combo = profile.Profile.native_spec24_registered_png_column_line_combo;
-    try std.testing.expectError(error.UnsupportedChartCreateProfile, profile.decode(@tagName(combo)));
+    try std.testing.expectEqual(combo, try profile.decode("spec24-registered-png-presentation-column-line-combo-v1"));
     var evidence = try @import("../../testing/evidence_output.zig").Sink.fromEnviron(a, std.testing.io, std.testing.environ, "HWPJS_H5_COMBO_EVIDENCE_DIR");
     defer if (evidence) |*sink| sink.deinit();
     for ([_]bool{ false, true }) |dual| {

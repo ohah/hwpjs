@@ -166,8 +166,17 @@ HWP5는 HWPX 패키지 대신 본문 OLE 개체와 DocInfo의 BinData 등록을
 해시를 확인합니다. 생성 미리보기는 XML에서 읽은 축 배치 관측을
 공통 Canvas 조합 primitives에 전달할 수 있습니다.
 
-이 후보의 프로필은 공개 버전과 WASM 문자열 디코더에 등록되지
-않았습니다. 공개 연결에는 조합 입력의 엄격한 wire 검증, SDK·UI
-capability 협상, 신뢰된 painter의 PNG 생성과 삽입, 저장한 HWP5의
-읽기 DTO·Canvas 검증이 필요합니다. 합성 PNG를 쓴 Native 저장 시험은
-등록 및 전송을 검증합니다.
+WASM 문자열 프로필은 `spec24-registered-png-presentation-column-line-combo-v1`입니다.
+기존 프로필 버전 19는 유지합니다. 별도 선택적 WASM 조회
+`hwp5_edit_chart_create_combo_version() → 1`과 SDK
+`chartCreateComboVersion()`이 조합 생성을 협상합니다. Core 투영 키는
+`hwp5ChartCreateComboVersion`입니다.
+
+SDK 요청은 `combo: {}` 또는 `combo: { secondary_axis: { minimum, maximum } }`과
+계열별 `family`(`column` 또는 `line`)·`value_axis`(`primary` 또는
+`secondary`)를 받습니다. 미리보기와 삽입은 같은 `data`를 전송하며,
+Native wire에서는 값과 축 경계를 숫자 문자열로 보냅니다. 등록 PNG는
+기존 Canvas painter에서 만들고, 삽입은 PNG 크기와 OOXML 해시를 다시 확인합니다.
+
+이 후보는 HWP5 조합 생성의 SDK 및 미리보기 경로입니다. 데모 입력
+컨트롤과 저장 후 HWP5 표시 DTO의 조합 축 연결은 별도입니다.

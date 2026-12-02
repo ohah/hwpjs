@@ -1,5 +1,6 @@
 /** Portable Core-owned chart transport. The current reference remains opaque. */
 export type Hwp5ChartCreateProfile =
+  | 'spec24-registered-png-presentation-column-line-combo-v1'
   | 'spec24-registered-png-presentation-v1'
   | 'spec24-registered-png-presentation-line-v1'
   | 'spec24-registered-png-presentation-percent-stacked-column-v1'
@@ -37,9 +38,14 @@ export interface Hwp5ChartCreateOptions {
   readonly width: number;
   readonly height: number;
   readonly categories: readonly string[];
+  readonly combo?: {
+    readonly secondary_axis?: { readonly minimum: number; readonly maximum: number };
+  };
   readonly series: readonly {
     readonly name: string;
     readonly values: readonly number[];
+    readonly family?: 'column' | 'line';
+    readonly value_axis?: 'primary' | 'secondary';
     /** Explicit X coordinates for scatter and bubble, aligned with the Y coordinates in values. */
     readonly x_values?: readonly number[];
     /** Nonnegative bubble sizes, aligned with the X/Y coordinates. */

@@ -1,6 +1,7 @@
 import { checkedHwp5ChartCreateOptions } from '../../../../js/hwp5-chart-create.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
+  HWP5_COMBO_CHART_CREATE_PROFILE,
   supportsHwp5ChartCreateProfile,
 } from '../../../../js/hwp5-chart-create-profiles.mjs';
 import type { Hwp5ChartCreateOptions, Hwp5ChartCreateRequest } from './hwp5-chart-create-dto.ts';
@@ -330,8 +331,9 @@ export function getInlineObjectInsertAvailability(
     if (
       kind === 'chart' &&
       chart === 'combo' &&
-      (target.format !== 'hwpx' ||
-        (state.content as Record<string, unknown>)?.chartCreateComboVersion !== 1)
+      (state.content as Record<string, unknown>)?.[
+        target.format === 'hwp5' ? 'hwp5ChartCreateComboVersion' : 'chartCreateComboVersion'
+      ] !== 1
     )
       throw Error('ChartCreateComboUnavailable');
     if (
@@ -380,7 +382,11 @@ export function inlineObjectInsertMessage(
       if (!supportsHwp5ChartCreateProfile(version, HWP5_CHART_CREATE_PROFILE))
         throw Error('ChartCreateProfileUnavailable');
       const options = checkedHwp5ChartCreateOptions(payload.options);
-      if (!supportsHwp5ChartCreateProfile(version, options.profile))
+      if (
+        options.profile === HWP5_COMBO_CHART_CREATE_PROFILE
+          ? (state.content as Record<string, unknown>)?.hwp5ChartCreateComboVersion !== 1
+          : !supportsHwp5ChartCreateProfile(version, options.profile)
+      )
         throw Error('ChartCreateProfileUnavailable');
       return {
         kind: 'create-chart',

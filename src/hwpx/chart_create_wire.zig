@@ -29,6 +29,20 @@ pub fn combination(value: Value) !void {
         if (bound != .string) return error.InvalidChartCreateRequest;
     }
 }
+/// Exact combination data kinds before typed conversion in a format-specific wire.
+pub fn combinationData(value: Value) !void {
+    if (value != .object or value.object.count() != 3) return error.InvalidChartCreateRequest;
+    try combination(value.object.get("combo") orelse return error.InvalidChartCreateRequest);
+    const categories = value.object.get("categories") orelse return error.InvalidChartCreateRequest;
+    if (categories != .array or categories.array.items.len > @import("chart_create_data.zig").max_categories) return error.InvalidChartCreateRequest;
+    for (categories.array.items) |category| if (category != .string) return error.InvalidChartCreateRequest;
+    const rows = value.object.get("series") orelse return error.InvalidChartCreateRequest;
+    if (rows != .array or rows.array.items.len > @import("chart_create_data.zig").max_series) return error.InvalidChartCreateRequest;
+    for (rows.array.items) |row| {
+        try series(row, false, true);
+        if (row.object.count() != 4) return error.InvalidChartCreateRequest;
+    }
+}
 pub fn series(value: Value, extended: bool, combo: bool) !void {
     if (value != .object) return error.InvalidChartCreateRequest;
     var it = value.object.iterator();

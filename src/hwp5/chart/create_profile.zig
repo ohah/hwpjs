@@ -39,8 +39,12 @@ pub const Profile = enum {
     native_spec24_registered_png_column_line_combo,
 };
 pub const version = 19;
+pub const combo_version: u32 = 1;
+pub const combo_profile = Profile.native_spec24_registered_png_column_line_combo;
 
 pub fn decode(name: []const u8) !Profile {
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-column-line-combo-v1"))
+        return combo_profile;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-v1"))
         return .spec24_registered_png_presentation_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-line-v1"))

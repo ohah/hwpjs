@@ -2155,6 +2155,15 @@ const chart_create_profile = @import("../hwp5/chart/create_profile.zig");
 export fn hwp5_edit_chart_create_profile_version() u32 {
     return chart_create_profile.version;
 }
+export fn hwp5_edit_chart_create_combo_version() u32 {
+    return chart_create_profile.combo_version;
+}
+fn checkChartCreateComboWire(bytes: []const u8, profile: chart_create_profile.Profile) !void {
+    if (profile != chart_create_profile.combo_profile) return;
+    const raw = try std.json.parseFromSlice(std.json.Value, a, bytes, .{ .duplicate_field_behavior = .@"error" });
+    defer raw.deinit();
+    try @import("../hwpx/chart_create_wire.zig").combinationData(raw.value.object.get("data") orelse return error.InvalidChartCreateRequest);
+}
 export fn hwp5_edit_chart_create_preview(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]const u8, size: usize) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);
@@ -2170,6 +2179,7 @@ export fn hwp5_edit_chart_create_preview(ref_ptr: [*]const u8, ref_size: usize, 
     const parsed = std.json.parseFromSlice(Wire, a, ptr[0..size], .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" }) catch |err| return fail(err);
     defer parsed.deinit();
     const profile = chart_create_profile.decode(parsed.value.profile) catch |err| return fail(err);
+    checkChartCreateComboWire(ptr[0..size], profile) catch |err| return fail(err);
     if (parsed.value.start >= witness.len / 2) return fail(error.InvalidChartCreateCaret);
     output = @import("../hwp5/chart/create_preview.zig").writeFor(a, parsed.value.data, profile, 16 * 1024 * 1024) catch |err| return fail(err);
     return 1;
@@ -2204,6 +2214,7 @@ export fn hwp5_edit_create_chart_current(ref_ptr: [*]const u8, ref_size: usize, 
     defer parsed.deinit();
     const w = parsed.value;
     const profile = chart_create_profile.decode(w.profile) catch |err| return fail(err);
+    checkChartCreateComboWire(ptr[0..size], profile) catch |err| return fail(err);
     if (w.expected_text_utf16le.len > 1024 * 1024) return fail(error.ChartCreateExpectedTextLimit);
     if (w.width == 0 or w.height == 0 or w.width > std.math.maxInt(i32) or w.height > std.math.maxInt(i32)) return fail(error.InvalidChartCreateBox);
     const aspect_matches = if (w.width >= w.height)

@@ -1,5 +1,5 @@
 import { checkedHwp5PieValues, checkedHwp5SplitPieValues } from './hwp5-chart-pie-create.mjs';
-import { HWP5_CHART_CREATE_ABI } from './abi-schema.mjs';
+import { HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI } from './abi-schema.mjs';
 import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
 import { checkedChartCreateOptions, chartCreateWireData } from './hwpx-inline-object-insert.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
@@ -7,6 +7,7 @@ import { renderHwp5ChartCreatePreview } from '../web/preview/hwp5-chart-create-p
 
 import {
   hwp5ChartCreateKind,
+  HWP5_COMBO_CHART_CREATE_PROFILE,
   hwp5ChartCreateSurfaceProfile,
   hwp5ChartCreateStackedBarProfile,
   hwp5ChartCreateOfPieType,
@@ -22,7 +23,10 @@ import {
   supportsHwp5ChartCreateProfile,
 } from './hwp5-chart-create-profiles.mjs';
 
-export { HWP5_CHART_CREATE_PROFILE } from './hwp5-chart-create-profiles.mjs';
+export {
+  HWP5_CHART_CREATE_PROFILE,
+  HWP5_COMBO_CHART_CREATE_PROFILE,
+} from './hwp5-chart-create-profiles.mjs';
 const structuredChartProfiles = Object.freeze({
   [HWP5_COLUMN_3D_CHART_CREATE_PROFILE]: Object.freeze({
     kind: 'bar3DChart',
@@ -70,8 +74,10 @@ export function checkedHwp5ChartCreateOptions(input) {
     'categories',
     'series',
     'preview',
+    ...(input?.profile === HWP5_COMBO_CHART_CREATE_PROFILE ? ['combo'] : []),
   ]);
-  const kind = hwp5ChartCreateKind(p.profile);
+  const combination = p.profile === HWP5_COMBO_CHART_CREATE_PROFILE;
+  const kind = combination ? null : hwp5ChartCreateKind(p.profile);
   const chart = structuredChartProfile(p.profile);
   const xyChart = kind === 'scatterChart' || kind === 'bubbleChart';
   const circular =
@@ -85,6 +91,7 @@ export function checkedHwp5ChartCreateOptions(input) {
     height: p.height,
     categories: p.categories,
     series: p.series,
+    ...(combination ? { combo: p.combo } : {}),
     ...(standard ? { chart: { kind, grouping: 'standard' } } : {}),
     ...(circular ? { chart: { kind } } : {}),
     ...(chart ? { chart } : {}),
@@ -97,6 +104,7 @@ export function checkedHwp5ChartCreateOptions(input) {
     values.series.some((series) => series.values.length < 2)
   )
     throw Error('InvalidChartScatterPointCount');
+  if (combination && values.categories.length < 2) throw Error('InvalidChartLineCategoryCount');
   if (kind === 'radarChart' && values.categories.length < 3)
     throw Error('InvalidChartRadarCategoryCount');
   if (circular) {
@@ -124,10 +132,20 @@ export function checkedHwp5ChartCreateOptions(input) {
     profile: p.profile,
     preview: Object.freeze({ width, height }),
     categories: Object.freeze([...values.categories]),
+    ...(combination
+      ? {
+          combo: Object.freeze(
+            values.combo.secondary_axis
+              ? { secondary_axis: Object.freeze(values.combo.secondary_axis) }
+              : {},
+          ),
+        }
+      : {}),
     series: Object.freeze(
       values.series.map((s) =>
         Object.freeze({
           name: s.name,
+          ...(combination ? { family: s.family, value_axis: s.value_axis } : {}),
           values: Object.freeze([...s.values]),
           ...(xyChart ? { x_values: Object.freeze([...s.x_values]) } : {}),
           ...(kind === 'bubbleChart' ? { bubble_sizes: Object.freeze([...s.bubble_sizes]) } : {}),
@@ -171,6 +189,18 @@ export function createHwp5ChartCreateApi({
     const version = wasm.hwp5_edit_chart_create_profile_version();
     return isHwp5ChartCreateProfileVersion(version) ? version : 0;
   };
+  const comboVersion = () => {
+    if (!profileVersion()) return 0;
+    const query = wasm.hwp5_edit_chart_create_combo_version;
+    const signature = HWP5_CHART_CREATE_COMBO_ABI.hwp5_edit_chart_create_combo_version;
+    return typeof query === 'function' && query.length === signature.params.length && query() === 1
+      ? 1
+      : 0;
+  };
+  const supportsProfile = (version, profile) =>
+    profile === HWP5_COMBO_CHART_CREATE_PROFILE
+      ? comboVersion() === 1
+      : supportsHwp5ChartCreateProfile(version, profile);
   const prepare = (input) => {
     ready();
     const version = profileVersion();
@@ -184,6 +214,7 @@ export function createHwp5ChartCreateApi({
       'categories',
       'series',
       'preview',
+      ...(input?.profile === HWP5_COMBO_CHART_CREATE_PROFILE ? ['combo'] : []),
     ]);
     // encode owns the editor-scope fence; do not rebuild/strip the reference.
     const referenceBytes = encode(reference).slice();
@@ -191,8 +222,7 @@ export function createHwp5ChartCreateApi({
       throw Error('UnsupportedChartInsertOwner');
     const unit = u32(start, 'start');
     const options = checkedHwp5ChartCreateOptions(raw);
-    if (!supportsHwp5ChartCreateProfile(version, options.profile))
-      throw Error('UnsupportedChartCreateProfile');
+    if (!supportsProfile(version, options.profile)) throw Error('UnsupportedChartCreateProfile');
     const expected = copyCurrentText(reference).slice();
     if (expected.length > 1024 * 1024) throw Error('ChartCreateExpectedTextLimit');
     const chart = structuredChartProfile(options.profile);
@@ -209,6 +239,7 @@ export function createHwp5ChartCreateApi({
     supportsChartCreationAbi() {
       return profileVersion() !== 0;
     },
+    chartCreateComboVersion: comboVersion,
     chartCreateProfileVersion() {
       return profileVersion();
     },
@@ -225,7 +256,7 @@ export function createHwp5ChartCreateApi({
         try {
           ready();
           return (
-            supportsHwp5ChartCreateProfile(profileVersion(), options.profile) &&
+            supportsProfile(profileVersion(), options.profile) &&
             (!renderer.current || renderer.current() === true) &&
             equal(expected, copyCurrentText(reference))
           );

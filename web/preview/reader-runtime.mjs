@@ -398,6 +398,7 @@ export function createReaderRuntime({
     content.hwp5ChartCreateProfileVersion = isHwp5ChartCreateProfileVersion(chartProfileVersion)
       ? chartProfileVersion
       : 0;
+    if (editor?.chartCreateComboVersion?.() === 1) content.hwp5ChartCreateComboVersion = 1;
     content.chartCreationAvailable =
       historyEnabled &&
       !historyPoisoned &&

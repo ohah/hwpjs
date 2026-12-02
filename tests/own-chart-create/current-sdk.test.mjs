@@ -311,3 +311,30 @@ test('Core bubble capability eight preserves triple data and retains scatter', (
     HWP5_SCATTER_CHART_CREATE_PROFILE,
   );
 });
+
+test('Core admits the HWP5 combination profile only with its independent capability', () => {
+  const f = fixture();
+  f.state.content.hwp5ChartCreateProfileVersion = 19;
+  const options = {
+    ...f.payload.options,
+    profile: 'spec24-registered-png-presentation-column-line-combo-v1',
+    combo: { secondary_axis: { minimum: 900, maximum: 1700 } },
+    series: [
+      { name: 'Columns', family: 'column', value_axis: 'primary', values: [10, -2, 20] },
+      { name: 'Line', family: 'line', value_axis: 'secondary', values: [1000, 1500, 1300] },
+    ],
+  };
+  f.payload.options = options;
+  assert.equal(getInlineObjectInsertAvailability(f.state, 'chart', 'combo').enabled, false);
+  assert.throws(
+    () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
+    /ChartCreateProfileUnavailable/,
+  );
+  f.state.content.hwp5ChartCreateComboVersion = 1;
+  assert.equal(getInlineObjectInsertAvailability(f.state, 'chart', 'combo').enabled, true);
+  const preview = hwp5ChartCreatePreviewMessage(f.payload, f.state).request;
+  const insert = inlineObjectInsertMessage(f.payload, f.state, 'chart').request;
+  assert.deepEqual(preview, insert);
+  assert.deepEqual(insert.combo, options.combo);
+  assert.deepEqual(insert.series, options.series);
+});
