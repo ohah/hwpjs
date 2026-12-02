@@ -2,6 +2,7 @@
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const transaction = @import("chart_series_structure_package.zig");
+const chart_kind = @import("chart_kind_edit.zig");
 const right_axis = @import("chart_right_axis_bounds.zig");
 const guarded = @import("chart_guarded_text_source.zig");
 const xy_point = @import("chart_xy_point_structure.zig");
@@ -22,6 +23,7 @@ pub const Binding = struct {
     package_sha256: [32]u8,
     pair_sha256: [32]u8,
     chart_sha256: [32]u8,
+    kind_mode: bool = false,
     right_axis_mode: bool = false,
     category_mode: bool = false,
     plot_node: ?usize = null,
@@ -34,6 +36,13 @@ pub const Request = struct {
     category_change: ?category.Change = null,
     xy_point_change: ?xy_point.Change = null,
     right_axis_change: ?right_axis.Change = null,
+    kind_change: ?chart_kind.Change = null,
+
+    pub fn isKind(self: Request) bool {
+        const b = self.binding;
+        return b.kind_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+            self.kind_change != null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null;
+    }
 };
 pub const Series = struct { index: u32, name: []const u8, point_count: usize };
 
@@ -44,6 +53,7 @@ pub const Capture = struct {
     categories: []const []const u8,
     max_additional_points: usize = 0,
     series: []const Series,
+    kind_observation: ?chart_kind.Observation = null,
     right_bounds: ?right_axis.Bounds = null,
     xy_points: []const xy_point.Point = &.{},
     can_add_xy_point: bool = false,
@@ -103,14 +113,14 @@ pub fn captureXYPoints(a: std.mem.Allocator, session: *editor.Session, scope: u6
     return captureMode(a, session, scope, revision, section, wrapper, null, true, idx);
 }
 
-fn bindRightAxis(a: std.mem.Allocator, session: *editor.Session, section: u32, wrapper: u32) !guarded.Source {
+fn bindGuarded(a: std.mem.Allocator, session: *editor.Session, section: u32, wrapper: u32, protection_error: anyerror) !guarded.Source {
     for (session.sections) |part| if (part.created_tables.entries.items.len != 0)
         return error.UnsupportedInsertPendingTable;
-    return guarded.load(a, session, section, wrapper, error.ProtectedChartRightAxisOwner, .created);
+    return guarded.load(a, session, section, wrapper, protection_error, .created);
 }
 
 pub fn captureRightAxis(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: u32, wrapper: u32) !Capture {
-    var bound = try bindRightAxis(a, session, section, wrapper);
+    var bound = try bindGuarded(a, session, section, wrapper, error.ProtectedChartRightAxisOwner);
     defer bound.deinit(a, session);
     var scratch = std.heap.ArenaAllocator.init(a);
     defer scratch.deinit();
@@ -147,16 +157,58 @@ pub fn captureRightAxis(a: std.mem.Allocator, session: *editor.Session, scope: u
 fn prepareRightAxis(a: std.mem.Allocator, live: *editor.Session, before: []const u8, binding: Binding, change: right_axis.Change) !editor.Session {
     const section = std.math.cast(u32, binding.section) orelse return error.SourceBindingMismatch;
     const wrapper = std.math.cast(u32, binding.live_wrapper) orelse return error.SourceBindingMismatch;
-    var bound = try bindRightAxis(a, live, section, wrapper);
+    var bound = try bindGuarded(a, live, section, wrapper, error.ProtectedChartRightAxisOwner);
     defer bound.deinit(a, live);
-    if (!std.mem.eql(u8, before, bound.bytes) or bound.saved.pair.wrapper_node != binding.saved_wrapper or
-        !std.mem.eql(u8, &pairHash(&bound.saved.pair), &binding.pair_sha256) or
-        !std.mem.eql(u8, &hash(bound.saved.xml), &binding.chart_sha256))
-        return error.SourceBindingMismatch;
+    try verifyGuardedBinding(before, &bound, binding);
     var scratch = std.heap.ArenaAllocator.init(a);
     defer scratch.deinit();
     const site = try right_axis.read(scratch.allocator(), &bound.current);
     const xml = try right_axis.write(a, &bound.current, site, change, live.options.max_xml_bytes);
+    defer a.free(xml);
+    return openWithBoundXml(a, live, before, &bound.saved, xml);
+}
+
+fn verifyGuardedBinding(before: []const u8, bound: *const guarded.Source, binding: Binding) !void {
+    if (!std.mem.eql(u8, before, bound.bytes) or bound.saved.pair.wrapper_node != binding.saved_wrapper or
+        !std.mem.eql(u8, &pairHash(&bound.saved.pair), &binding.pair_sha256) or
+        !std.mem.eql(u8, &hash(bound.saved.xml), &binding.chart_sha256))
+        return error.SourceBindingMismatch;
+}
+
+pub fn captureKind(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: u32, wrapper: u32) !Capture {
+    var bound = try bindGuarded(a, session, section, wrapper, error.ProtectedChartKindOwner);
+    defer bound.deinit(a, session);
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const observed = try chart_kind.observe(scratch.allocator(), &bound.current);
+    return .{
+        .arena = std.heap.ArenaAllocator.init(a),
+        .binding = .{
+            .scope = scope,
+            .revision = revision,
+            .mutation_serial = session.mutation_serial,
+            .section = section,
+            .live_wrapper = wrapper,
+            .saved_wrapper = bound.saved.pair.wrapper_node,
+            .package_sha256 = hash(bound.bytes),
+            .pair_sha256 = pairHash(&bound.saved.pair),
+            .chart_sha256 = hash(bound.saved.xml),
+            .kind_mode = true,
+        },
+        .profile = null,
+        .categories = &.{},
+        .series = &.{},
+        .kind_observation = observed,
+    };
+}
+
+fn prepareKind(a: std.mem.Allocator, live: *editor.Session, before: []const u8, binding: Binding, change: chart_kind.Change) !editor.Session {
+    const section = std.math.cast(u32, binding.section) orelse return error.SourceBindingMismatch;
+    const wrapper = std.math.cast(u32, binding.live_wrapper) orelse return error.SourceBindingMismatch;
+    var bound = try bindGuarded(a, live, section, wrapper, error.ProtectedChartKindOwner);
+    defer bound.deinit(a, live);
+    try verifyGuardedBinding(before, &bound, binding);
+    const xml = try chart_kind.write(a, &bound.current, change, live.options.max_xml_bytes);
     defer a.free(xml);
     return openWithBoundXml(a, live, before, &bound.saved, xml);
 }
@@ -279,6 +331,11 @@ fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
 pub fn prepare(a: std.mem.Allocator, live: *editor.Session, before: []const u8, request: Request) !editor.Session {
     const binding = request.binding;
     if (!std.mem.eql(u8, &hash(before), &binding.package_sha256)) return error.SourceBindingMismatch;
+    if (binding.kind_mode) {
+        if (!request.isKind()) return error.InvalidChartSeriesStructureCommand;
+        return prepareKind(a, live, before, binding, request.kind_change.?);
+    }
+    if (request.kind_change != null) return error.InvalidChartSeriesStructureCommand;
     if (binding.right_axis_mode) {
         if (request.change != null or request.category_change != null or request.xy_point_change != null or
             binding.category_mode or binding.plot_node != null or binding.point_series_idx != null or binding.xy_kind != null)

@@ -2380,6 +2380,29 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_chart_kind_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_kind_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_kind_apply: Object.freeze({
+			params: Object.freeze([
+				"i32",
+				"i32",
+				"i32",
+				"i32"
+			]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_kind_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwpx_edit_chart_xy_point_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -22775,6 +22798,64 @@ var init_hwpx_chart_structural_edit_api = __esmMin((() => {
 	init_native_edit_outcome();
 	encoder$8 = new TextEncoder();
 }));
+// ../../js/hwpx-chart-kind.mjs
+function checkedKind(value) {
+	if (value !== "lineChart" && value !== "areaChart") throw Error("InvalidChartKindWire");
+	return value;
+}
+function checkedChartKindCapture(input) {
+	const { schemaVersion, leaseKey, kind, grouping } = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"leaseKey",
+		"kind",
+		"grouping"
+	]);
+	if (schemaVersion !== 1 || ![
+		"standard",
+		"stacked",
+		"percentStacked"
+	].includes(grouping)) throw Error("InvalidChartKindWire");
+	return Object.freeze({
+		schemaVersion,
+		leaseKey: checkedChartStructureLeaseKey(leaseKey),
+		kind: checkedKind(kind),
+		grouping
+	});
+}
+function checkedChartKindChange(input, capture) {
+	const { expected, value } = ownObjectGeometryRecord(input, ["expected", "value"]);
+	if (checkedKind(expected) !== capture.kind) throw Error("ChartKindExpectedMismatch");
+	return Object.freeze({
+		expected,
+		value: checkedKind(value)
+	});
+}
+function createHwpxChartKindApi(options) {
+	const api = createHwpxChartStructuralEditApi(options, {
+		prefix: "hwpx_edit_chart_kind_",
+		feature: "Kind",
+		captureArity: 2,
+		target(input) {
+			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+			return [section, wrapper];
+		},
+		checkedCapture: checkedChartKindCapture,
+		checkedChange: checkedChartKindChange,
+		stale: "StaleChartKindCapture",
+		supportsNoop: true
+	});
+	return {
+		chartKindVersion: api.version,
+		captureChartKind: api.capture,
+		applyChartKind: api.apply,
+		releaseChartKind: api.release
+	};
+}
+var init_hwpx_chart_kind = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_chart_series_structure();
+	init_hwpx_chart_structural_edit_api();
+}));
 // ../../js/hwpx-chart-right-axis-bounds.mjs
 function checkedHwpxChartRightAxisBounds(input) {
 	const { minimum, maximum } = ownObjectGeometryRecord(input, ["minimum", "maximum"]);
@@ -26564,6 +26645,11 @@ async function createHwpxEditor(source) {
 			check: ready,
 			prefix: "hwpx_edit"
 		}),
+		...createHwpxChartKindApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxChartRightAxisBoundsApi({
 			wasm,
 			memory,
@@ -29057,6 +29143,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_created_cell_insets_api();
 	init_hwpx_chart_series_rename$1();
 	init_hwpx_chart_title_edit();
+	init_hwpx_chart_kind();
 	init_hwpx_chart_right_axis_bounds();
 	init_hwpx_chart_xy_point();
 	init_hwpx_chart_category_structure();

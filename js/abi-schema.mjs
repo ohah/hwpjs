@@ -538,6 +538,25 @@ export const HWPX_CHART_RIGHT_AXIS_BOUNDS_ABI = Object.freeze({
   }),
 });
 
+export const HWPX_CHART_KIND_ABI = Object.freeze({
+  hwpx_edit_chart_kind_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_kind_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_kind_apply: Object.freeze({
+    params: Object.freeze(['i32', 'i32', 'i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_kind_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 export const HWPX_CHART_XY_POINT_ABI = Object.freeze({
   hwpx_edit_chart_xy_point_version: Object.freeze({
     params: Object.freeze([]),

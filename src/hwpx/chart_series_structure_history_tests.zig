@@ -488,3 +488,46 @@ test "HWPX right axis bounds keep exact managed archive and redo on no-op" {
     defer fresh.deinit();
     try t.expect(axis.same(fresh.right_bounds.?, changed));
 }
+
+test "HWPX chart kind conversion managed redo survives verified no-op" {
+    const t = std.testing;
+    const kind = @import("chart_kind_edit.zig");
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/chart-create-lineChart.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    var first = try history.captureChartKind(&session, a, 0, @intCast(try wrapper(&session)));
+    defer first.deinit();
+    try t.expectEqualDeep(kind.Observation{ .kind = .lineChart, .grouping = .stacked }, first.kind_observation.?);
+    var change: Request = .{ .binding = first.binding, .kind_change = .{ .expected = .lineChart, .value = .areaChart } };
+    try t.expect(try history.apply(&session, structureCommand(&change)));
+    const edited = try session.save();
+    defer a.free(edited);
+    try t.expectError(error.StaleChartSeriesStructure, history.apply(&session, structureCommand(&change)));
+    try t.expect(try history.undo(&session));
+    try expectSave(&session, input);
+    var fresh = try history.captureChartKind(&session, a, 0, @intCast(try wrapper(&session)));
+    defer fresh.deinit();
+    change = .{ .binding = fresh.binding, .kind_change = .{ .expected = .areaChart, .value = .areaChart } };
+    try t.expectError(error.StaleChartKind, history.apply(&session, structureCommand(&change)));
+    change.kind_change = .{ .expected = .lineChart, .value = .lineChart };
+    const serial = session.mutation_serial;
+    const revision = history.revision();
+    try t.expect(!try history.apply(&session, structureCommand(&change)));
+    try t.expectEqual(serial, session.mutation_serial);
+    try t.expectEqual(revision, history.revision());
+    try t.expect(try history.redo(&session));
+    try expectSave(&session, edited);
+
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    reopened.history_delta_managed = true;
+    var fresh_history = try histories.History.initV2(&reopened, .{});
+    defer fresh_history.deinit();
+    var captured = try fresh_history.captureChartKind(&reopened, a, 0, @intCast(try wrapper(&reopened)));
+    defer captured.deinit();
+    try t.expectEqualDeep(kind.Observation{ .kind = .areaChart, .grouping = .stacked }, captured.kind_observation.?);
+}

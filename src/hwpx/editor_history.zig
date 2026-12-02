@@ -184,6 +184,10 @@ pub const History = struct {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
         return owned.captureChartCategories(session, a, section, wrapper);
     }
+    pub fn captureChartKind(self: *History, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
+        const owned = self.owned orelse return error.HistoryProtocol2Required;
+        return owned.captureChartKind(session, a, section, wrapper);
+    }
     pub fn captureChartRightAxis(self: *History, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
         return owned.captureChartRightAxis(session, a, section, wrapper);

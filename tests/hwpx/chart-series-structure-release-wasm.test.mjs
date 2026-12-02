@@ -947,3 +947,48 @@ test(
     }
   },
 );
+
+for (const [from, to, grouping] of [
+  ['lineChart', 'areaChart', 'stacked'],
+  ['areaChart', 'lineChart', 'percentStacked'],
+]) {
+  test(
+    `ReleaseSmall HWPX chart kind converts ${from} to ${to} and retains ${grouping}`,
+    { skip: !enabled },
+    async () => {
+      const editor = await createHwpxEditor(await module());
+      const source = await fixture(from);
+      try {
+        editor.open(source);
+        editor.enableHistoryDefault();
+        assert.equal(editor.chartKindVersion(), 1);
+        const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+        const points = editor.chartPoints(target.section, target.wrapper).values.points;
+        const before = editor.captureChartKind(target);
+        assert.equal(before.kind, from);
+        assert.equal(before.grouping, grouping);
+        const changed = editor.applyChartKind(before.leaseKey, { expected: from, value: to });
+        assert.equal(changed.nativeCode, 1, changed.error);
+        const saved = editor.save();
+        assert.notDeepEqual(saved, source);
+        assert.equal(editor.undo(), true);
+        assert.deepEqual(editor.save(), source);
+        assert.equal(editor.redo(), true);
+        assert.deepEqual(editor.save(), saved);
+
+        editor.open(saved);
+        editor.enableHistoryDefault();
+        const wrapper = editor.chartNodes(0)[0];
+        const current = editor.captureChartKind({ section: 0, wrapper });
+        assert.equal(current.kind, to);
+        assert.equal(current.grouping, grouping);
+        assert.deepEqual(editor.chartPoints(0, wrapper).values.points, points);
+        const same = editor.applyChartKind(current.leaseKey, { expected: to, value: to });
+        assert.equal(same.nativeCode, 2, same.error);
+        assert.deepEqual(editor.save(), saved);
+      } finally {
+        editor.close();
+      }
+    },
+  );
+}

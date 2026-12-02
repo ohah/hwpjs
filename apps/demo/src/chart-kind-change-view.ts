@@ -1,4 +1,5 @@
-type ConvertibleKind = 'lineChart' | 'areaChart';
+export type ConvertibleKind = 'lineChart' | 'areaChart';
+export type ChartKindChange = Readonly<{ expected: ConvertibleKind; value: ConvertibleKind }>;
 const labels: Readonly<Record<ConvertibleKind, string>> = {
   lineChart: '꺾은선',
   areaChart: '영역',
@@ -29,7 +30,7 @@ export function createChartKindChangeView(options: {
   label.append(select);
   body.append(label, status);
   return {
-    change() {
+    change(): ChartKindChange | null {
       return select.value === other ? { expected: kind, value: other } : null;
     },
     refresh(disabled: boolean, error?: string) {

@@ -24,6 +24,7 @@ import {
   HWPX_CHART_SERIES_STRUCTURE_XY_ABI,
   HWPX_CHART_CATEGORY_STRUCTURE_ABI,
   HWPX_CHART_RIGHT_AXIS_BOUNDS_ABI,
+  HWPX_CHART_KIND_ABI,
   HWPX_CHART_XY_POINT_ABI,
   HWPX_CHART_SERIES_STRUCTURE_FUNCTIONS,
   HWPX_PICTURE_CROP_EDIT_ABI,
@@ -392,6 +393,14 @@ const generated =
   '};\n' +
   'pub const hwpx_chart_right_axis_bounds_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_CHART_RIGHT_AXIS_BOUNDS_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_chart_kind_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_CHART_KIND_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

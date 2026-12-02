@@ -36,6 +36,9 @@ import {
   type HwpxChartRightAxisUiPort,
 } from './hwpx-chart-right-axis-ui-port.ts';
 
+import type { ChartKindChange, ConvertibleKind } from './chart-kind-change-view.ts';
+import type { HwpxChartKindUiCapture, HwpxChartKindUiPort } from './hwpx-chart-kind-ui-port.ts';
+
 import {
   editableChartSeriesPlot,
   chartSeriesAddBudgetError,
@@ -72,6 +75,7 @@ export interface ChartDataView {
   invalidate(): void;
   showRenameChoices?(discovery: RenameDiscovery | null): void;
   showRenameCapture?(capture: RenameCapture | null): void;
+  showChartKind?(kind: ConvertibleKind | null): void;
   showRightAxisBounds?(bounds: RightAxisBoundsViewValue | null): void;
   setPointAvailable?(available: boolean): void;
   showPointChoices?(choices: readonly ChartPointSeriesChoice[] | null): void;
@@ -91,6 +95,7 @@ export type ChartDataViewFactory = (
       category?: ChartCategoryChange,
       point?: Hwp5ChartPointUiChange,
       bounds?: RightAxisBoundsViewValue,
+      kind?: ChartKindChange,
     ): void;
     onCategoryOpen?(): void;
     onPointOpen?(): void;
@@ -112,6 +117,7 @@ export function createChartDataController(options: {
   categoryPort?: HwpxChartCategoryUiPort;
   pointPort?: HwpxChartPointUiPort;
   rightAxisPort?: HwpxChartRightAxisUiPort;
+  kindPort?: HwpxChartKindUiPort;
   renamePort?: HwpxChartSeriesRenamePort;
   createView: ChartDataViewFactory;
   onStatus(text: string): void;
@@ -130,6 +136,7 @@ export function createChartDataController(options: {
     category: HwpxChartCategoryUiCapture | null;
     point: HwpxChartPointUiCapture | null;
     rightAxis: HwpxChartRightAxisUiCapture | null;
+    kind: HwpxChartKindUiCapture | null;
     draft: ChartSeriesEditDraft | null;
     discovery: HwpxChartSeriesPlotDiscovery | null;
     plot: ChartSeriesPlotOffer | null;
@@ -494,11 +501,53 @@ export function createChartDataController(options: {
     current.rightAxis = owner;
     current.view.showRightAxisBounds?.(projectRightAxisBounds(owner));
   }
+  const kindPort = options.kindPort;
+  let kindWork = Promise.resolve();
+  async function releaseKind(owner: HwpxChartKindUiCapture) {
+    try {
+      await kindPort?.release(owner);
+    } catch {
+      // The dialog has already cleared this owner.
+    }
+  }
+  function clearKind(current: Session) {
+    const owner = current.kind;
+    current.kind = null;
+    if (owner) kindWork = kindWork.then(() => releaseKind(owner));
+    current.view.showChartKind?.(null);
+  }
+  async function captureKind(current: Session, chart: ChartCapture) {
+    if (!kindPort) return;
+    const live = () =>
+      !disposed && session === current && current.capture === chart && options.port.current(chart);
+    await kindWork;
+    if (!live() || !kindPort.available()) return;
+    let owner: HwpxChartKindUiCapture;
+    try {
+      owner = await kindPort.capture(chart.target);
+    } catch {
+      // Readable charts can lack a supported conversion.
+      return;
+    }
+    if (
+      !live() ||
+      !kindPort.current(owner) ||
+      owner.schemaVersion !== 1 ||
+      owner.target.section !== chart.target.section ||
+      owner.target.wrapper !== chart.target.wrapper
+    ) {
+      await releaseKind(owner);
+      return;
+    }
+    current.kind = owner;
+    current.view.showChartKind?.(owner.kind);
+  }
   function invalidate(current: Session) {
     clearRename(current);
     clearSeries(current);
     clearCategory(current);
     clearRightAxis(current);
+    clearKind(current);
     current.capture = null;
     current.view.setCategoryAvailable?.(false);
     current.view.invalidate();
@@ -529,6 +578,7 @@ export function createChartDataController(options: {
       clearCategory(old);
       resetPoints(old);
       clearRightAxis(old);
+      clearKind(old);
     }
     old?.view.destroy();
     const latest = options.port.getState();
@@ -551,6 +601,7 @@ export function createChartDataController(options: {
     clearSeries(current);
     clearCategory(current);
     clearRightAxis(current);
+    clearKind(current);
     current.capture = null;
     current.view.showCapture(null);
     current.view.setCategoryAvailable?.(false);
@@ -566,6 +617,14 @@ export function createChartDataController(options: {
       current.view.setStatus('수정한 값을 한 번에 적용합니다.');
       if (rightAxisPort) {
         await captureRightAxis(current, capture);
+        if (disposed || current !== session || ticket !== epoch) return;
+        if (!options.port.current(capture)) {
+          invalidate(current);
+          return;
+        }
+      }
+      if (kindPort) {
+        await captureKind(current, capture);
         if (disposed || current !== session || ticket !== epoch) return;
         if (!options.port.current(capture)) {
           invalidate(current);
@@ -793,6 +852,7 @@ export function createChartDataController(options: {
     category?: ChartCategoryChange,
     point?: Hwp5ChartPointUiChange,
     bounds?: RightAxisBoundsViewValue,
+    kind?: ChartKindChange,
   ) {
     const current = session;
     if (!current?.capture || disposed || pending || current.composing || blocked()) return;
@@ -803,10 +863,26 @@ export function createChartDataController(options: {
       category: categoryOwner,
       point: pointOwner,
       rightAxis,
+      kind: kindOwner,
     } = current;
     const changedPoints = () =>
       values.length !== capture.points.length ||
       values.some((value, i) => value !== capture.points[i].value);
+    if (kind) {
+      if (draft || category || point || rename || bounds || changedPoints()) {
+        current.view.setStatus('차트 종류는 다른 차트 변경과 따로 적용하세요.');
+        return;
+      }
+      if (!kindOwner || !kindPort?.current(kindOwner) || !options.port.current(capture)) {
+        clearKind(current);
+        return;
+      }
+      if (
+        kind.expected !== kindOwner.kind ||
+        kind.value !== (kindOwner.kind === 'lineChart' ? 'areaChart' : 'lineChart')
+      )
+        return;
+    }
     let boundsValue: ReturnType<typeof checkedRightAxisBoundsDraft> | undefined;
     if (bounds) {
       if (draft || category || point || rename || changedPoints()) {
@@ -946,7 +1022,10 @@ export function createChartDataController(options: {
     try {
       if (disposed || current !== session) return;
       let result;
-      if (boundsValue && rightAxis && rightAxisPort) {
+      if (kind && kindOwner && kindPort) {
+        if (!options.port.current(capture) || !kindPort.current(kindOwner)) return;
+        result = await kindPort.apply(kindOwner, kind);
+      } else if (boundsValue && rightAxis && rightAxisPort) {
         if (!options.port.current(capture) || !rightAxisPort.current(rightAxis)) return;
         result = await rightAxisPort.apply(rightAxis, {
           expected: { minimum: rightAxis.minimum, maximum: rightAxis.maximum },
@@ -978,7 +1057,7 @@ export function createChartDataController(options: {
         result = await options.port.apply(capture, values);
       }
       if (
-        (draft || rename || categoryChange || pointChange || boundsValue) &&
+        (draft || rename || categoryChange || pointChange || boundsValue || kind) &&
         !['rejected-unapplied', 'known-no-op', 'committed-with-snapshot'].includes(result.status)
       )
         rememberUncertainSeries(capture.state);
@@ -1007,6 +1086,10 @@ export function createChartDataController(options: {
           clearRightAxis(current);
           await captureRightAxis(current, capture);
         }
+        if (kind && !disposed && session === current && options.port.current(capture)) {
+          clearKind(current);
+          await captureKind(current, capture);
+        }
         if (!disposed && current === session && current.capture)
           current.view.setStatus(result.error ?? '변경을 적용하지 못했습니다.');
       } else {
@@ -1016,23 +1099,25 @@ export function createChartDataController(options: {
             result.status === 'known-no-op'
               ? '차트 값이 같습니다. 변경하지 않았습니다.'
               : result.status === 'committed-with-snapshot'
-                ? boundsValue
-                  ? '오른쪽 값 축 범위를 변경했습니다.'
-                  : pointChange
-                    ? '차트 점을 변경했습니다.'
-                    : categoryChange
-                      ? '차트 범주를 변경했습니다.'
-                      : draft
-                        ? '차트 계열을 변경했습니다.'
-                        : rename
-                          ? '차트 계열 이름을 변경했습니다.'
-                          : '기존 차트 데이터를 수정했습니다.'
+                ? kind
+                  ? '차트 종류를 변경했습니다.'
+                  : boundsValue
+                    ? '오른쪽 값 축 범위를 변경했습니다.'
+                    : pointChange
+                      ? '차트 점을 변경했습니다.'
+                      : categoryChange
+                        ? '차트 범주를 변경했습니다.'
+                        : draft
+                          ? '차트 계열을 변경했습니다.'
+                          : rename
+                            ? '차트 계열 이름을 변경했습니다.'
+                            : '기존 차트 데이터를 수정했습니다.'
                 : '차트 편집이 반영됐을 수 있습니다. 문서와 표시를 확인하세요. 다시 적용하지 마세요.',
           ),
         );
       }
     } catch (error) {
-      if (draft || rename || categoryChange || pointChange || boundsValue)
+      if (draft || rename || categoryChange || pointChange || boundsValue || kind)
         rememberUncertainSeries(capture.state);
       if (!disposed && current === session) {
         close();
@@ -1098,6 +1183,7 @@ export function createChartDataController(options: {
     if (current.category && !categoryPort?.current(current.category)) clearCategory(current);
     if (current.point && !pointPort?.current(current.point)) clearPoint(current);
     if (current.rightAxis && !rightAxisPort?.current(current.rightAxis)) clearRightAxis(current);
+    if (current.kind && !kindPort?.current(current.kind)) clearKind(current);
     if (current.renameDiscovery && !renamePort?.discoveryCurrent(current.renameDiscovery))
       clearRename(current);
     else if (current.renameCapture && !renamePort?.current(current.renameCapture))
@@ -1157,8 +1243,8 @@ export function createChartDataController(options: {
           onSelect: (target) => {
             if (active()) void select(target);
           },
-          onApply: (values, rename, category, point, bounds) => {
-            if (active()) void apply(values, rename, category, point, bounds);
+          onApply: (values, rename, category, point, bounds, kind) => {
+            if (active()) void apply(values, rename, category, point, bounds, kind);
           },
           ...(pointPort
             ? {
@@ -1184,7 +1270,7 @@ export function createChartDataController(options: {
                 },
               }
             : {}),
-          ...(seriesPort || renamePort || categoryPort || pointPort || rightAxisPort
+          ...(seriesPort || renamePort || categoryPort || pointPort || rightAxisPort || kindPort
             ? {
                 onComposition: (composing: boolean) => {
                   if (owner && active()) owner.composing = composing;
@@ -1223,6 +1309,7 @@ export function createChartDataController(options: {
           category: null,
           point: null,
           rightAxis: null,
+          kind: null,
           draft: null,
           discovery: null,
           plot: null,

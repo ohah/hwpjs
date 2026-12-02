@@ -520,6 +520,13 @@ export type {
   Hwp5ChartPointCapture,
   Hwp5ChartPointChange,
 } from './commands/hwp5-chart-point-structure-dto.ts';
+export { createHwpxChartKindEditor } from './commands/hwpx-chart-kind.ts';
+export type {
+  HwpxChartKind,
+  HwpxChartKindTarget,
+  HwpxChartKindCapture,
+  HwpxChartKindChange,
+} from './commands/hwpx-chart-kind-dto.ts';
 export { createHwpxChartRightAxisBoundsEditor } from './commands/hwpx-chart-right-axis-bounds.ts';
 export type {
   HwpxChartRightAxisBounds,

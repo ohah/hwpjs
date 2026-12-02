@@ -256,6 +256,10 @@ pub const History = struct {
         try self.admitChartSeriesCapture(session);
         return @import("chart_series_structure_history.zig").captureCategories(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
     }
+    pub fn captureChartKind(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
+        try self.admitChartSeriesCapture(session);
+        return @import("chart_series_structure_history.zig").captureKind(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
+    }
     pub fn captureChartRightAxis(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
         try self.admitChartSeriesCapture(session);
         return @import("chart_series_structure_history.zig").captureRightAxis(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
@@ -316,6 +320,18 @@ pub const History = struct {
             if (self.chart_series_structure_scope == 0 or request.binding.scope != self.chart_series_structure_scope or
                 request.binding.revision != self.stack.current.revision or request.binding.mutation_serial != s.mutation_serial)
                 return error.StaleChartSeriesStructure;
+            if (request.kind_change) |change| {
+                if (!request.isKind()) return error.InvalidChartSeriesStructureCommand;
+                if (change.expected == change.value) {
+                    const section = std.math.cast(u32, request.binding.section) orelse return error.SourceBindingMismatch;
+                    const wrapper = std.math.cast(u32, request.binding.live_wrapper) orelse return error.SourceBindingMismatch;
+                    var fresh = try self.captureChartKind(s, s.allocator, section, wrapper);
+                    defer fresh.deinit();
+                    if (!std.meta.eql(fresh.binding, request.binding) or fresh.kind_observation.?.kind != change.expected)
+                        return error.StaleChartKind;
+                    return false;
+                }
+            }
             if (request.right_axis_change) |change| {
                 const axis = @import("chart_right_axis_bounds.zig");
                 if (!request.binding.right_axis_mode or request.change != null or request.category_change != null or request.xy_point_change != null or
