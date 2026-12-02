@@ -51,6 +51,7 @@ export function layoutDrawingWrapBody(
   const signature = (value) => JSON.stringify(value.reservations);
   const anchorPages = new Map();
   const deferred = new Set();
+  const suffixPages = new Map();
   const deferPolygon = (failure) => {
     if (
       failure.error !== 'PolygonNeedsNextPage' ||
@@ -68,7 +69,30 @@ export function layoutDrawingWrapBody(
     const key = `${owner.section}:${owner.hostParagraph}`;
     if (deferred.has(key) || (anchorPages.get(key) ?? 0) > failure.pageOrdinal) return false;
     deferred.add(key);
-    anchorPages.set(key, failure.pageOrdinal + 1);
+    const paragraph = paragraphs.find(
+      (item) => item.section === owner.section && item.paragraph === owner.hostParagraph,
+    );
+    const split = paragraph?.text.lastIndexOf('\n', owner.anchorUnit - 1) + 1;
+    if (
+      split > 0 &&
+      drawings.some(
+        (peer) =>
+          peer.section === owner.section &&
+          peer.hostParagraph === owner.hostParagraph &&
+          peer.drawingNode !== owner.drawingNode &&
+          peer.anchorUnit < split,
+      ) &&
+      body.rows.some(
+        (row) =>
+          row.kind === 'text' &&
+          row.section === owner.section &&
+          row.paragraph === owner.hostParagraph &&
+          row.startUnit === split &&
+          row.pageOrdinal === failure.pageOrdinal,
+      )
+    ) {
+      suffixPages.set(key, { unit: split, page: failure.pageOrdinal + 1 });
+    } else anchorPages.set(key, failure.pageOrdinal + 1);
     return true;
   };
   const empty = { state: 'reserved', reservations: [] };
@@ -81,6 +105,7 @@ export function layoutDrawingWrapBody(
     if (reserved.reservations.length) {
       wrapped.forEach((drawing, index) => {
         const key = `${drawing.section}:${drawing.hostParagraph}`;
+        if (suffixPages.has(key)) return;
         anchorPages.set(
           key,
           Math.max(anchorPages.get(key) ?? 0, reserved.reservations[index].pageOrdinal),
@@ -104,7 +129,12 @@ export function layoutDrawingWrapBody(
               ),
           }
         : {}),
-      minimumRowPage: (row) => anchorPages.get(`${row.section}:${row.paragraph}`) ?? 0,
+      minimumRowPage(row) {
+        const key = `${row.section}:${row.paragraph}`;
+        const suffix = suffixPages.get(key);
+        if (suffix && row.kind === 'text' && row.startUnit >= suffix.unit) return suffix.page;
+        return anchorPages.get(key) ?? 0;
+      },
       rowY(row, context) {
         let y = context.y;
         const local = reserved.reservations

@@ -285,4 +285,20 @@ test('real renderer projects direct behind textbox and paints its complete layer
   const blocked = layoutPageContent(sameHost, (text) => ({ width: text.length * 8, height: 18 }));
   assert.equal(blocked.state, 'unavailable');
   assert.equal(blocked.error, 'PolygonNeedsNextPage');
+  const prefix = '\ufffcbefore the break\n';
+  sameHost.paragraphs[0].text = prefix + '\ufffcnext page';
+  sameHost.drawings[0].anchorUnit = 0;
+  sameHost.polygons[0].anchorUnit = prefix.length;
+  const split = layoutPageContent(sameHost, (text) => ({ width: text.length * 8, height: 18 }));
+  assert.equal(split.state, 'paginated', JSON.stringify(split));
+  assert.equal(split.placedDrawings[0].pageOrdinal, 0);
+  assert.equal(split.drawingWrapReservations[0].pageOrdinal, 1);
+  assert(
+    split.rows.some((row) => row.paragraph === 0 && row.startUnit === 0 && row.pageOrdinal === 0),
+  );
+  assert(
+    split.rows.some(
+      (row) => row.paragraph === 0 && row.startUnit === prefix.length && row.pageOrdinal === 1,
+    ),
+  );
 });
