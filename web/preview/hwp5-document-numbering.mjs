@@ -1,4 +1,5 @@
 import { validateHwp5DocumentProperties } from '../../js/hwp5-document-properties.mjs';
+import { storedAutomaticNumberText } from './automatic-number-text.mjs';
 import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { hwp5NumberingObjectUnits } from './hwp5-numbering-object-units.mjs';
 import { validateHwp5PageControlSources } from '../../js/hwp5-page-control-sources.mjs';
@@ -118,6 +119,19 @@ function validateControlAnchors(content, controls) {
     const objects = hwp5NumberingObjectUnits(content, paragraph);
     if ([...objects].some((unit) => declarations.has(unit)))
       throw new Error('AmbiguousHwp5NumberingObjectAnchor');
+    const numberUnits = new Map();
+    for (const number of paragraph.automaticNumbers ?? []) {
+      const unit = number.unit;
+      if (
+        !Number.isInteger(unit) ||
+        paragraph.text[unit] !== '\ufffc' ||
+        declarations.has(unit) ||
+        objects.has(unit) ||
+        numberUnits.has(unit)
+      )
+        throw new Error('AmbiguousHwp5AutomaticNumberAnchor');
+      numberUnits.set(unit, storedAutomaticNumberText(number.source));
+    }
     const pageUnits = new Set();
     for (const control of controls.filter(
       (row) => row.section === paragraph.section && row.paragraph === paragraph.paragraph,
@@ -127,6 +141,7 @@ function validateControlAnchors(content, controls) {
         paragraph.text[control.unit] !== '\ufffc' ||
         declarations.has(control.unit) ||
         objects.has(control.unit) ||
+        numberUnits.has(control.unit) ||
         pageUnits.has(control.unit)
       )
         throw new Error('AmbiguousHwp5PageNumberAnchor');
@@ -137,6 +152,7 @@ function validateControlAnchors(content, controls) {
         paragraph.text[unit] === '\ufffc' &&
         !declarations.has(unit) &&
         !objects.has(unit) &&
+        numberUnits.get(unit) == null &&
         !pageUnits.has(unit)
       )
         throw new Error('UnsupportedHwp5PageNumberControls');

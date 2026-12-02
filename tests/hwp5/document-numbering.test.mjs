@@ -125,3 +125,26 @@ test('numbering exempts exact object ownership but not unknown page controls or 
     );
   }
 });
+
+test('stored body numbers participate in anchor coverage independently of page controls', () => {
+  const value = content();
+  const paragraph = value.paragraphs[0];
+  paragraph.text = '그림 \ufffc';
+  const number = {
+    unit: 3,
+    source: {
+      values: { type_known: true, num: 2 },
+      format: { type_known: true, raw: ['DIGIT', '', '', ''], supscript: false },
+    },
+  };
+  paragraph.automaticNumbers = [number];
+  assert.equal(hwp5EffectivePageNumberSource(value).start_page, 7);
+  paragraph.automaticNumbers.push(number);
+  assert.throws(() => hwp5EffectivePageNumberSource(value), {
+    message: 'AmbiguousHwp5AutomaticNumberAnchor',
+  });
+  paragraph.automaticNumbers = [];
+  assert.throws(() => hwp5EffectivePageNumberSource(value), {
+    message: 'UnsupportedHwp5PageNumberControls',
+  });
+});
