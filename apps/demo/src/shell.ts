@@ -206,10 +206,16 @@ const labels = new Map<DemoCommand, string>([
   ['align-center', '가운데 정렬'],
   ['align-right', '오른쪽 정렬'],
   ['align-justify', '양쪽 정렬'],
-  ['generated-table-insert-row-before', DEMO_COMMAND_REGISTRY['generated-table-insert-row-before'].label],
+  [
+    'generated-table-insert-row-before',
+    DEMO_COMMAND_REGISTRY['generated-table-insert-row-before'].label,
+  ],
   ['generated-table-insert-row', DEMO_COMMAND_REGISTRY['generated-table-insert-row'].label],
   ['generated-table-delete-row', DEMO_COMMAND_REGISTRY['generated-table-delete-row'].label],
-  ['generated-table-insert-column-before', DEMO_COMMAND_REGISTRY['generated-table-insert-column-before'].label],
+  [
+    'generated-table-insert-column-before',
+    DEMO_COMMAND_REGISTRY['generated-table-insert-column-before'].label,
+  ],
   ['generated-table-insert-column', DEMO_COMMAND_REGISTRY['generated-table-insert-column'].label],
   ['generated-table-delete-column', DEMO_COMMAND_REGISTRY['generated-table-delete-column'].label],
   ['table-cell-height-equal', DEMO_COMMAND_REGISTRY['table-cell-height-equal'].label],
