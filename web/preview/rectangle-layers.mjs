@@ -69,6 +69,7 @@ export function previewRectangleLayers(content, layout) {
       reject(placement.state);
       continue;
     }
+    let shiftY = 0;
     if (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap)) {
       const reservations = (layout.drawingWrapReservations ?? []).filter(
         (item) =>
@@ -78,10 +79,13 @@ export function previewRectangleLayers(content, layout) {
       );
       const { x, y, width, height } = placement.rectangle;
       const reserved = reservations[0]?.rectangle;
+      shiftY = reservations[0]?.polygonShiftY ?? 0;
       if (
         reservations.length !== 1 ||
         !reserved ||
-        [x, y, width, height].some(
+        !Number.isFinite(shiftY) ||
+        (shiftY !== 0 && source.position.flags[1] !== true && source.position.flags[2] !== false) ||
+        [x, y + shiftY, width, height].some(
           (v, i) =>
             !(Math.abs(v - [reserved.x, reserved.y, reserved.width, reserved.height][i]) <= 1e-8),
         )
@@ -95,7 +99,8 @@ export function previewRectangleLayers(content, layout) {
       reject(fill.error);
       continue;
     }
-    const origin = placement.origin ?? placement.rectangle;
+    const original = placement.origin ?? placement.rectangle;
+    const origin = shiftY === 0 ? original : { ...original, y: original.y + shiftY };
     let rectangle = placement.rectangle;
     if (source.hwpxPolygon === true) {
       const points = drawingPathPoints(source, origin);

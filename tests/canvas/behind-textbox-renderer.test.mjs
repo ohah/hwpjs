@@ -248,4 +248,16 @@ test('real renderer projects direct behind textbox and paints its complete layer
     page.drawingWrapReservations[1].rectangle,
   );
   assert(page.rows.some((row) => row.drawingNode === 9 && row.text === 'BOX'));
+  const polygon = mixed.polygons[0].source;
+  polygon.position = { ...source.position, flags: [false, false, false, false] };
+  polygon.geometry.horizontal_offset = 1000;
+  polygon.geometry.vertical_offset = 1000;
+  const collision = layoutPageContent(mixed, (text) => ({ width: text.length * 8, height: 18 }));
+  assert.equal(collision.state, 'paginated', JSON.stringify(collision));
+  const shifted = collision.drawingWrapReservations.find((item) => item.drawingNode === 13);
+  assert(Math.abs(shifted.polygonShiftY - 500 / 75) < 1e-8);
+  assert(Math.abs(shifted.rectangle.y - collision.placedDrawings[0].rectangle.y - 20) < 1e-8);
+  const painted = previewRectangleLayers(mixed, collision);
+  assert.equal(painted.front[0].origin.y, shifted.rectangle.y);
+  assert.equal(polygon.geometry.vertical_offset, 1000);
 });

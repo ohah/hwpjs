@@ -9,8 +9,13 @@ function projectedPolygon(paragraph, value) {
     wrapped &&
     (source.geometry.width_relative !== 4 ||
       source.geometry.height_relative !== 2 ||
-      source.position.flags[1] !== false ||
-      source.position.flags[2] !== true ||
+      typeof source.position.flags[2] !== 'boolean' ||
+      (source.position.flags[1] !== false &&
+        !(
+          source.position.flags[1] === true &&
+          wrap === 0 &&
+          source.position.relations?.[0] === 2
+        )) ||
       !(wrap === 0 ? [0, 1, 2, 3].includes(source.flow.text_flow) : source.flow.text_flow === 0))
   )
     return null;

@@ -12,7 +12,7 @@ export function drawingCollisionPolicy(source) {
     !source ||
     source.group_context !== null ||
     source.caption != null ||
-    !(drawingAxisGeometry(source) || drawingScaledGeometry(source))
+    !(source.hwpxPolygon === true || drawingAxisGeometry(source) || drawingScaledGeometry(source))
   )
     return fail();
   const restrictToBody = source.position?.flags?.[1],

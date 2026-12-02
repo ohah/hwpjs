@@ -25,6 +25,7 @@ import { curvePageCompositionConnected } from './curve-page-composition-policy.m
 import { isOverlayTable, layoutOverlayTableBody } from './overlay-table-body-layout.mjs';
 import { layoutGroupDrawingBody } from './group-drawing-body-layout.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
+import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
 import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
 import { textMeasurement } from './text-measurement.mjs';
 
@@ -153,7 +154,14 @@ export function layoutPageContent(
       wrappedPolygons,
       content.paragraphs,
       (flowOptions) => layout(body, bodyMeasure, maxRows, flowOptions),
-      { measure: bodyMeasure },
+      {
+        measure: bodyMeasure,
+        resolveReservations: (page) =>
+          resolveDrawingWrapReservations(wrappedPolygons, content.paragraphs, page, {
+            ...content,
+            drawings: wrappedPolygons,
+          }),
+      },
     );
   }
   if (content.pictureCaptionErrors?.length) return unavailable('AmbiguousPictureCaptionContent');
