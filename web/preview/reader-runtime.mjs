@@ -374,7 +374,7 @@ export function createReaderRuntime({
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxPictureDeletionVersion');
   const pictureDeletion = createHwpxPictureDeletionCommands(() => editor, pictureDeletionAvailable);
-  const hwp5PictureDeletionAvailable = () => {
+  const hwp5StandaloneDeletionAvailable = (capability) => {
     if (
       format !== 'hwp5' ||
       !historyEnabled ||
@@ -383,12 +383,23 @@ export function createReaderRuntime({
       readonlyTextReader ||
       hwp5DisplayProjection()?.readOnly === true ||
       preview?.limited ||
-      editor?.hwp5PictureDeletionVersion?.() !== 1
+      editor?.[capability]?.() !== 1
     )
       return false;
     const stats = editor.historyStats?.();
     return stats?.protocolVersion === 2 && stats.poisoned !== true;
   };
+  const hwp5PictureDeletionAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5PictureDeletionVersion');
+  const hwp5DrawingDeletionAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5DrawingDeletionVersion');
+  const hwp5DrawingDeletion = createStandaloneObjectDeletionCommands(
+    () => editor,
+    hwp5DrawingDeletionAvailable,
+    'hwp5',
+    'Drawing',
+    checkedHwpxDrawingDeletionTarget,
+  );
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
     () => editor,
     hwp5PictureDeletionAvailable,
@@ -1574,6 +1585,7 @@ export function createReaderRuntime({
               ...(hwp5ChartCategory.available() && { hwp5ChartCategoryStructureAvailable: true }),
               ...(format === 'hwp5' && {
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
+                hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
                 hwp5PictureDeletionAvailable: hwp5PictureDeletionAvailable(),
                 hwp5HyperlinkDiscoveryAvailable:
                   !value.content.window &&
@@ -3165,6 +3177,7 @@ export function createReaderRuntime({
         chartBarGrouping.reset();
         chartBarDirection.reset();
         chartKind3D.reset();
+        hwp5DrawingDeletion.reset();
         hwp5PictureDeletion.reset();
         drawingDeletion.reset();
         pictureDeletion.reset();
@@ -4332,13 +4345,23 @@ export function createReaderRuntime({
         preview = reader.readTextEvents(editor.saveForDisplay());
         displayResources.invalidate();
         reply({ kind: message.kind, changed: applied, content: hwpxDisplay() });
+      } else if (message.kind === 'hwp5-drawing-delete-capture') {
+        reply({ kind: message.kind, ...hwp5DrawingDeletion.capture(message.target) });
+      } else if (message.kind === 'hwp5-drawing-delete-release') {
+        hwp5DrawingDeletion.release(message.leaseKey);
+        reply({ kind: message.kind });
       } else if (message.kind === 'hwp5-picture-delete-capture') {
         reply({ kind: message.kind, ...hwp5PictureDeletion.capture(message.target) });
       } else if (message.kind === 'hwp5-picture-delete-release') {
         hwp5PictureDeletion.release(message.leaseKey);
         reply({ kind: message.kind });
-      } else if (message.kind === 'hwp5-picture-delete-apply') {
-        atomicOutcome = hwp5PictureDeletion.apply(message.leaseKey);
+      } else if (
+        message.kind === 'hwp5-picture-delete-apply' ||
+        message.kind === 'hwp5-drawing-delete-apply'
+      ) {
+        const commands =
+          message.kind === 'hwp5-drawing-delete-apply' ? hwp5DrawingDeletion : hwp5PictureDeletion;
+        atomicOutcome = commands.apply(message.leaseKey);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
@@ -5443,6 +5466,7 @@ export function createReaderRuntime({
     chartBarGrouping.reset();
     chartBarDirection.reset();
     chartKind3D.reset();
+    hwp5DrawingDeletion.reset();
     hwp5PictureDeletion.reset();
     drawingDeletion.reset();
     pictureDeletion.reset();

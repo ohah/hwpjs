@@ -137,10 +137,10 @@ pub const History = struct {
     }
     pub fn applyBatch(self: *Self, s: *edit.Session, commands: []const edit.Command) !bool {
         try self.bind(s);
-        for (commands) |command| if (command == .delete_picture) {
+        for (commands) |command| if (command == .delete_picture or command == .delete_drawing) {
             if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
             const current = try s.historyTicket();
-            const binding = command.delete_picture.binding;
+            const binding = if (command == .delete_picture) command.delete_picture.binding else command.delete_drawing.binding;
             if (!std.meta.eql(current.binding, binding.binding)) return error.SourceBindingMismatch;
             if (current.epoch != binding.epoch) return error.StaleMutationEpoch;
         };

@@ -27,3 +27,18 @@ export function createHwpxDrawingDeletionApi(options) {
     releaseHwpxDrawingDeletion: api.release,
   };
 }
+
+export function createHwp5DrawingDeletionApi(options) {
+  const api = createStandaloneObjectDeletionApi(
+    options,
+    'hwp5',
+    'drawing',
+    checkedHwpxDrawingDeletionTarget,
+  );
+  return {
+    hwp5DrawingDeletionVersion: api.version,
+    captureHwp5DrawingDeletion: api.capture,
+    deleteHwp5Drawing: api.apply,
+    releaseHwp5DrawingDeletion: api.release,
+  };
+}

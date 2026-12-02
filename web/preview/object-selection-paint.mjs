@@ -79,11 +79,13 @@ export function filledRectangleSelectionFrame(item, filled, format) {
   const source = item?.drawing?.source;
   if (
     filled !== true ||
-    format !== 'hwpx' ||
+    (format !== 'hwpx' && format !== 'hwp5') ||
     source?.stroke?.style !== 0 ||
     source.flow?.text_wrap !== 3 ||
     source.group_context !== null ||
-    item.drawing.anchorNode !== item.drawing.drawingNode ||
+    (format === 'hwpx'
+      ? item.drawing.anchorNode !== item.drawing.drawingNode
+      : !Number.isSafeInteger(item.drawing.controlNode) || item.drawing.controlNode < 0) ||
     !rectangle(item.rectangle)
   )
     return null;

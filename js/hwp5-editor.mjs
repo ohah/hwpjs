@@ -1,3 +1,4 @@
+import { createHwp5DrawingDeletionApi } from './hwpx-drawing-deletion.mjs';
 import { createHwp5PictureDeletionApi } from './hwpx-picture-deletion.mjs';
 import { createHwp5ChartPointStructureApi } from './hwp5-chart-point-structure.mjs';
 import { createHwp5ChartCategoryStructureApi } from './hwp5-chart-category-structure.mjs';
@@ -429,6 +430,7 @@ export async function createExperimentalHwp5Editor(
       u32,
       canvasProvider: chartLiteralCanvasProvider,
     }),
+    ...createHwp5DrawingDeletionApi({ wasm, memory, check }),
     ...createHwp5PictureDeletionApi({ wasm, memory, check }),
     ...createHwp5TableCreationApi({ wasm, memory, check, output, u32 }),
     ...createCreatedCellInsetsApi({ wasm, memory, ready: check, prefix: 'hwp5_edit' }),

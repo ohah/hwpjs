@@ -35,6 +35,12 @@ var picture_delete_lease: ?struct {
     view: u64,
     request: @import("../hwp5/edit/picture_delete_session.zig").Observation,
 } = null;
+var drawing_delete_serial: u64 = @as(u64, 3) << 62;
+var drawing_delete_lease: ?struct {
+    key: u64,
+    view: u64,
+    request: @import("../hwp5/edit/drawing_delete_session.zig").Observation,
+} = null;
 var table_delete_serial: u64 = 0;
 var table_delete_lease: ?struct {
     key: u64,
@@ -116,6 +122,7 @@ export fn hwp5_edit_reflow() u32 {
 export fn hwp5_edit_close() void {
     chart_delete_lease = null;
     picture_delete_lease = null;
+    drawing_delete_lease = null;
     table_delete_lease = null;
     created_table_delete_lease = null;
     chart_series_lease = null;
@@ -2489,6 +2496,53 @@ export fn hwp5_edit_picture_delete_release(ptr: [*]const u8, size: u32) u32 {
     const view = view_epoch.current() catch |err| return fail(err);
     if (lease.key != key or lease.view != view) return fail(error.StalePictureDeleteCapture);
     picture_delete_lease = null;
+    return 1;
+}
+
+export fn hwp5_edit_drawing_delete_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_drawing_delete_capture(section: u32, component: u32) u32 {
+    hwp5_edit_output_free();
+    drawing_delete_lease = null;
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, drawing_delete_serial, 1) catch return fail(error.DrawingDeleteCaptureExhausted);
+    const request = s.hwp5DrawingDeletionTarget(a, section, component) catch |err| return fail(err);
+    output = chart_delete_wire.encodeKey(a, key) catch |err| return fail(err);
+    drawing_delete_serial = key;
+    drawing_delete_lease = .{ .key = key, .view = view, .request = request };
+    return 1;
+}
+
+export fn hwp5_edit_delete_drawing(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = drawing_delete_lease orelse return fail(error.StaleDrawingDeleteCapture);
+    if (lease.key != key) return fail(error.StaleDrawingDeleteCapture);
+    drawing_delete_lease = null;
+    const view = view_epoch.current() catch |err| return fail(err);
+    if (lease.view != view) return fail(error.StaleDrawingDeleteCapture);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    apply(.{ .delete_drawing = lease.request }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
+    };
+    return 1;
+}
+
+export fn hwp5_edit_drawing_delete_release(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = drawing_delete_lease orelse return fail(error.StaleDrawingDeleteCapture);
+    const view = view_epoch.current() catch |err| return fail(err);
+    if (lease.key != key or lease.view != view) return fail(error.StaleDrawingDeleteCapture);
+    drawing_delete_lease = null;
     return 1;
 }
 

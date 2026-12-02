@@ -647,9 +647,13 @@ export type {
 
 export {
   createHwpxDrawingDeletionEditor,
+  createHwp5DrawingDeletionEditor,
+  isHwp5DrawingDeletionAvailable,
   isHwpxDrawingDeletionAvailable,
 } from './commands/hwpx-drawing-deletion.ts';
 export type {
   HwpxDrawingDeletionTarget,
+  Hwp5DrawingDeletionTarget,
+  Hwp5DrawingDeletionCapture,
   HwpxDrawingDeletionCapture,
 } from './commands/hwpx-drawing-deletion.ts';

@@ -1486,7 +1486,7 @@ jobs:
           HWPJS_TEST_WASM: apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
         run: |
           HWPJS_TEST_WASM_SHA256="$HWPJS_TEST_WASM_EXPECTED_SHA256" \
-            node --experimental-transform-types --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs tests/hwpx/picture-delete-abi.test.mjs tests/hwpx/drawing-delete-abi.test.mjs tests/hwpx/drawing-deletion-wire.test.mjs tests/hwp5/picture-delete-abi.test.mjs tests/hwp5/picture-deletion-wire.test.mjs tests/hwpx/picture-deletion-wire.test.mjs tests/hwp5/live-table-delete-wasm.test.mjs tests/hwpx/live-table-delete-wasm.test.mjs
+            node --experimental-transform-types --test tests/chart-object-delete/*.test.mjs tests/hwpx/chart-delete-abi.test.mjs tests/hwpx/picture-delete-abi.test.mjs tests/hwpx/drawing-delete-abi.test.mjs tests/hwpx/drawing-deletion-wire.test.mjs tests/hwp5/picture-delete-abi.test.mjs tests/hwp5/drawing-delete-abi.test.mjs tests/hwp5/drawing-deletion-wire.test.mjs tests/hwp5/picture-deletion-wire.test.mjs tests/hwpx/picture-deletion-wire.test.mjs tests/hwp5/live-table-delete-wasm.test.mjs tests/hwpx/live-table-delete-wasm.test.mjs
       - name: Test public SDK HWP5 horizontal chart creation
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/own-chart-create/public-horizontal-create.test.mjs

@@ -726,6 +726,13 @@ export function createRenderer(
       const occluder = drawingFillOccluder(item);
       if (occluder) picturePaintOrder.push({ kind: 'occluder', item: occluder });
     };
+    const recordFilledRectangle = (item, filled) => {
+      const frame = filledRectangleSelectionFrame(item, filled, display.format);
+      if (frame) {
+        paintedDrawingFrames.push(frame);
+        filledRectangles.push(frame);
+      }
+    };
     const paintRectangles = (list) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
@@ -736,11 +743,7 @@ export function createRenderer(
           item.origin,
           viewport.scrollTop,
         );
-        const fillFrame = !outlined && filledRectangleSelectionFrame(item, filled, display.format);
-        if (fillFrame) {
-          paintedDrawingFrames.push(fillFrame);
-          filledRectangles.push(fillFrame);
-        }
+        if (!outlined) recordFilledRectangle(item, filled);
       }
     };
     paintRectangles(rectangleLayers.behind);
@@ -799,7 +802,13 @@ export function createRenderer(
     for (const drawing of layout.placedDrawings ?? []) {
       if (groupTextKeys.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
       if (behindTextboxes.owners.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
-      paintDrawingFill(ctx, drawing, viewport.scrollTop);
+      const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop);
+      if (filled && display.format === 'hwp5') {
+        const source = display.drawings?.find(
+          (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
+        );
+        recordFilledRectangle({ drawing: source, rectangle: drawing.rectangle }, filled);
+      }
     }
     ctx.font = FONT;
     ctx.textBaseline = 'top';

@@ -29,7 +29,7 @@ pub fn removeNote(a: std.mem.Allocator, raw: []const u8, version: Version, curre
     return rewrite(a, raw, version, current, index, unit, .remove_note, char_count, limit);
 }
 
-pub const DrawingKind = enum { chart, picture };
+pub const DrawingKind = enum { chart, picture, rectangle, textbox };
 pub fn removeDrawing(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, control: usize, kind: DrawingKind, char_count: usize, limit: usize) !Result {
     return rewrite(a, raw, version, current, index, unit, .{ .remove_drawing = .{ .control = control, .kind = kind } }, char_count, limit);
 }
@@ -69,7 +69,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
         if (matches and link.start_unit == unit and link.identity == .exact) {
             if (edit == .remove_drawing and removed != null) return error.SourceBindingMismatch;
             removed = link;
-        } else if (!(edit == .remove_drawing and edit.remove_drawing.kind == .picture) or link.code == 11) {
+        } else if (!(edit == .remove_drawing and edit.remove_drawing.kind != .chart) or link.code == 11) {
             retained_control = true;
         }
     }
@@ -82,13 +82,21 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     const remove_end = if (edit != .insert) tree.nodes[remove_begin].subtree_end else remove_begin;
     if (edit == .remove_drawing) {
         const kind = edit.remove_drawing.kind;
-        const leaf: u10 = if (kind == .chart) 84 else 85;
-        if (remove_end - remove_begin != 3 or
-            tree.nodes[remove_begin + 1].parent != remove_begin or
-            tree.nodes[remove_begin + 2].parent != remove_begin + 1 or
-            tree.nodes[remove_begin + 1].record.framing.tag != 76 or
-            tree.nodes[remove_begin + 2].record.framing.tag != leaf)
-            return if (kind == .chart) error.UnsupportedChartDeletionOwner else error.UnsupportedPictureDeletionOwner;
+        switch (kind) {
+            .rectangle, .textbox => {
+                const shape = try @import("drawing_delete_session.zig").shape(tree, remove_begin);
+                if ((shape.body != null) != (kind == .textbox)) return error.SourceBindingMismatch;
+            },
+            .chart, .picture => {
+                const leaf: u10 = if (kind == .chart) 84 else 85;
+                if (remove_end - remove_begin != 3 or
+                    tree.nodes[remove_begin + 1].parent != remove_begin or
+                    tree.nodes[remove_begin + 2].parent != remove_begin + 1 or
+                    tree.nodes[remove_begin + 1].record.framing.tag != 76 or
+                    tree.nodes[remove_begin + 2].record.framing.tag != leaf)
+                    return if (kind == .chart) error.UnsupportedChartDeletionOwner else error.UnsupportedPictureDeletionOwner;
+            },
+        }
     }
     var draft = switch (edit) {
         .insert => |fragment| blk: {

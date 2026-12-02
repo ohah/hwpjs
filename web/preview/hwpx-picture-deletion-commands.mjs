@@ -19,7 +19,7 @@ export function createStandaloneObjectDeletionCommands(
 ) {
   const label = format === 'hwp5' ? 'Hwp5' : 'Hwpx';
   const method = label + object;
-  const diagnosis = 'Hwpx' + object + 'Deletion';
+  const diagnosis = (object === 'Drawing' ? label : 'Hwpx') + object + 'Deletion';
   let held;
   function requireEditor() {
     const editor = current();

@@ -2698,6 +2698,24 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		})
 	});
+	Object.freeze({
+		hwp5_edit_drawing_delete_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_delete_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_delete_drawing: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_delete_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
 	HWPX_CHART_SERIES_PLOT_ABI = Object.freeze({
 		hwpx_edit_chart_series_plot_version: Object.freeze({
 			params: Object.freeze([]),
@@ -4233,6 +4251,42 @@ var init_hwpx_picture_deletion = __esmMin((() => {
 		schemaVersion: 1,
 		leaseKey: checkedLease(key)
 	}));
+}));
+// ../../js/hwpx-drawing-deletion.mjs
+function checkedHwpxDrawingDeletionTarget(input) {
+	const { kind, section, drawingNode } = ownObjectGeometryRecord(input, [
+		"kind",
+		"section",
+		"drawingNode"
+	]);
+	if (kind !== "drawing" || ![section, drawingNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) throw Error("InvalidHwpxDrawingDeletionTarget");
+	return Object.freeze({
+		kind,
+		section,
+		drawingNode
+	});
+}
+function createHwpxDrawingDeletionApi(options) {
+	const api = createStandaloneObjectDeletionApi(options, "hwpx", "drawing", checkedHwpxDrawingDeletionTarget);
+	return {
+		hwpxDrawingDeletionVersion: api.version,
+		captureHwpxDrawingDeletion: api.capture,
+		deleteHwpxDrawing: api.apply,
+		releaseHwpxDrawingDeletion: api.release
+	};
+}
+function createHwp5DrawingDeletionApi(options) {
+	const api = createStandaloneObjectDeletionApi(options, "hwp5", "drawing", checkedHwpxDrawingDeletionTarget);
+	return {
+		hwp5DrawingDeletionVersion: api.version,
+		captureHwp5DrawingDeletion: api.capture,
+		deleteHwp5Drawing: api.apply,
+		releaseHwp5DrawingDeletion: api.release
+	};
+}
+var init_hwpx_drawing_deletion = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_picture_deletion();
 }));
 // ../../js/chart-create-decimal.mjs
 function parseChartDecimal(text) {
@@ -21667,6 +21721,11 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			u32: u32$2,
 			canvasProvider: chartLiteralCanvasProvider
 		}),
+		...createHwp5DrawingDeletionApi({
+			wasm,
+			memory,
+			check
+		}),
 		...createHwp5PictureDeletionApi({
 			wasm,
 			memory,
@@ -22587,6 +22646,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 }
 var encoder$11, decoder$2, u32$2;
 var init_hwp5_editor = __esmMin((() => {
+	init_hwpx_drawing_deletion();
 	init_hwpx_picture_deletion();
 	init_hwp5_chart_point_structure();
 	init_hwp5_chart_category_structure();
@@ -22718,33 +22778,6 @@ var init_hwp5_editor = __esmMin((() => {
 		if (!Number.isInteger(value) || value < 0 || value > 4294967295) throw new RangeError(`Invalid ${name}`);
 		return value;
 	};
-}));
-// ../../js/hwpx-drawing-deletion.mjs
-function checkedHwpxDrawingDeletionTarget(input) {
-	const { kind, section, drawingNode } = ownObjectGeometryRecord(input, [
-		"kind",
-		"section",
-		"drawingNode"
-	]);
-	if (kind !== "drawing" || ![section, drawingNode].every((n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0))) throw Error("InvalidHwpxDrawingDeletionTarget");
-	return Object.freeze({
-		kind,
-		section,
-		drawingNode
-	});
-}
-function createHwpxDrawingDeletionApi(options) {
-	const api = createStandaloneObjectDeletionApi(options, "hwpx", "drawing", checkedHwpxDrawingDeletionTarget);
-	return {
-		hwpxDrawingDeletionVersion: api.version,
-		captureHwpxDrawingDeletion: api.capture,
-		deleteHwpxDrawing: api.apply,
-		releaseHwpxDrawingDeletion: api.release
-	};
-}
-var init_hwpx_drawing_deletion = __esmMin((() => {
-	init_object_geometry_edit();
-	init_hwpx_picture_deletion();
 }));
 // ../../js/hwpx-hyperlink-url.mjs
 function checkedHyperlinkUrl(value) {

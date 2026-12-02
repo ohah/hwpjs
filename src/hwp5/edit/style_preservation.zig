@@ -19,6 +19,7 @@ pub const Command = union(enum) {
     edit_equation_script: @import("equation_script_edit.zig").Request,
     delete_created_table: @import("table_delete_created_session.zig").Observation,
     delete_table: @import("table_delete_session.zig").Observation,
+    delete_drawing: @import("drawing_delete_session.zig").Observation,
     delete_picture: @import("picture_delete_session.zig").Observation,
     delete_chart: @import("../chart/delete_request.zig").Request,
     edit_chart_series_structure: @import("../chart/series_structure.zig").Request,
@@ -1556,6 +1557,22 @@ pub const Session = opaque {
         return @import("table_delete_session.zig").observe(a, state.decoded[section], header.version(), section, table_node, try self.historyTicket());
     }
 
+    pub fn hwp5DrawingDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, component: usize) !@import("drawing_delete_session.zig").Observation {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        return self.observeDrawingDeletion(a, section, component);
+    }
+
+    fn observeDrawingDeletion(self: *const Session, a: std.mem.Allocator, section: usize, component: usize) !@import("drawing_delete_session.zig").Observation {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
+            if (state.source.header.has(flag)) return error.UnsupportedDrawingDeletionSaveFeatures;
+        }
+        return @import("drawing_delete_session.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[section], section, component, try self.historyTicket());
+    }
+
     pub fn hwp5PictureDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("picture_delete_session.zig").Observation {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         return self.observePictureDeletion(a, section, node);
@@ -2377,13 +2394,13 @@ pub const Session = opaque {
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
         const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
-        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_picture and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure and command != .edit_chart_category_structure and command != .edit_chart_point_structure) return;
+        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_picture and command != .delete_drawing and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure and command != .edit_chart_category_structure and command != .edit_chart_point_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_picture or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure or command == .edit_chart_category_structure or command == .edit_chart_point_structure) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_picture or command == .delete_drawing or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure or command == .edit_chart_category_structure or command == .edit_chart_point_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2558,6 +2575,24 @@ pub const Session = opaque {
                 defer prepared.deinit(a);
                 self.publishDrawingDeletion(a, section, before.bytes, &prepared) catch |err| switch (err) {
                     error.ChartDeletionVerificationFailed => return error.PictureDeletionVerificationFailed,
+                    else => return err,
+                };
+            },
+            .delete_drawing => |request| {
+                const state = self.getState();
+                const a = state.allocator;
+                const ticket = try self.historyTicket();
+                if (!std.meta.eql(ticket.binding, request.binding.binding)) return error.SourceBindingMismatch;
+                if (ticket.epoch != request.binding.epoch) return error.StaleMutationEpoch;
+                const section = request.section;
+                const actual = try self.observeDrawingDeletion(a, section, request.owner.component);
+                if (!std.meta.eql(actual, request)) return error.SourceBindingMismatch;
+                const before = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+                defer a.free(before.bytes);
+                var prepared = try @import("../chart/create_session.zig").prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, if (actual.owner.body == null) .rectangle else .textbox, self.createdTableResources(), created_table_limits);
+                defer prepared.deinit(a);
+                self.publishDrawingDeletion(a, section, before.bytes, &prepared) catch |err| switch (err) {
+                    error.ChartDeletionVerificationFailed => return error.DrawingDeletionVerificationFailed,
                     else => return err,
                 };
             },

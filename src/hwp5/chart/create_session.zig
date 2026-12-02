@@ -115,13 +115,31 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     } else try drafts.prepareObject(a, host, unit, parts.metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, @import("../body/control_rules.zig").drawing_id);
     defer selected.deinit(a);
     std.mem.swap(model.Paragraph, &normalized.paragraphs[target], &selected);
-    var candidate = try mapping.section(a, normalized, final_projection.sections[0], changed.map);
+    const removal: ?mapping.ParagraphRange = if (deleting) blk: {
+        if (request.kind != .textbox) break :blk null;
+        const observed = try @import("../edit/drawing_delete_session.zig").shape(emitted_tree, physical_request.control);
+        const body = observed.body orelse return error.SourceBindingMismatch;
+        for (normalized.paragraphs, 0..) |paragraph, index| {
+            if (try paragraph.originalNode() != body) continue;
+            if (index <= target or paragraph.parent_node != observed.component) return error.SourceBindingMismatch;
+            break :blk .{ .first = index, .end = index + 1 };
+        }
+        return error.SourceBindingMismatch;
+    } else null;
+    var candidate = if (removal) |range|
+        try mapping.sectionWithRemoval(a, normalized, final_projection.sections[0], changed.map, range)
+    else
+        try mapping.section(a, normalized, final_projection.sections[0], changed.map);
     errdefer candidate.deinit(a);
     var tables = try pending[section_index].clone(a, limits.max_bytes);
     errdefer tables.deinit(a);
     for (tables.entries) |*entry| {
         const index = try @import("../edit/created_table_anchor.zig").resolve(a, &current, entry.anchor);
-        entry.anchor.host = .{ .original_node = try candidate.paragraphs[index].originalNode() };
+        const mapped = if (removal) |range|
+            if (index < range.first) index else if (index >= range.end) index - (range.end - range.first) else return error.UnsupportedDrawingDeletionDependentIntent
+        else
+            index;
+        entry.anchor.host = .{ .original_node = try candidate.paragraphs[mapped].originalNode() };
         if (index == target) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, unit, if (deleting) 8 else 0, if (deleting) 0 else 8);
     }
     var cells = try backgrounds.clone(a);

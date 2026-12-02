@@ -40,6 +40,7 @@ import {
   createHwpxPictureDeletionEditor,
   createHwp5PictureDeletionEditor,
   createHwpxDrawingDeletionEditor,
+  createHwp5DrawingDeletionEditor,
   type CommandResult,
   isChartObjectDeletionAvailable,
   planCellAppearanceSelection,
@@ -841,7 +842,8 @@ export function createCanvasSurface({
     !closed && isChartObjectDeletionAvailable(editor.getEditorState());
   const hxPictureDeletion = createHwpxPictureDeletionEditor(editor);
   const h5PictureDeletion = createHwp5PictureDeletionEditor(editor);
-  const drawingDeletion = createHwpxDrawingDeletionEditor(editor);
+  const hxDrawingDeletion = createHwpxDrawingDeletionEditor(editor);
+  const h5DrawingDeletion = createHwp5DrawingDeletionEditor(editor);
   type SelectedDeletionOperation = 'picture-delete' | 'drawing-delete';
   type QualifiedObjectDeletion = {
     current(): boolean;
@@ -913,14 +915,17 @@ export function createCanvasSurface({
       captureObjectScene()?.state === scene.state &&
       lease === scene.lease;
     if (target.kind === 'drawing') {
-      if (format !== 'hwpx' || !drawingDeletion.available()) return;
+      const port =
+        format === 'hwp5' ? h5DrawingDeletion : format === 'hwpx' ? hxDrawingDeletion : null;
+      if (!port?.available()) return;
+      // HWP5 object selection already owns the Native $rec component ID.
       const current = () => selectionCurrent() && renderer.isObjectSelectionPainted(target);
       if (current())
         offer(
           selection,
           'drawing-delete',
           current,
-          qualifyObjectDelete(drawingDeletion, target, selection, current),
+          qualifyObjectDelete(port, target, selection, current),
         );
     } else if (target.kind === 'picture') {
       const port =

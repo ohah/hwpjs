@@ -320,6 +320,12 @@ test('a completed standalone HWPX fill-only rectangle witnesses its existing bor
   assert.equal(objectSelectionRectangle(drawing, content, [], []), null);
   assert.equal(filledRectangleSelectionFrame(item, false, 'hwpx'), null);
   assert.equal(filledRectangleSelectionFrame(item, true, 'hwp5'), null);
+  const h5Row = { ...row, anchorNode: undefined, controlNode: 3 };
+  assert.deepEqual(filledRectangleSelectionFrame({ ...item, drawing: h5Row }, true, 'hwp5'), {
+    source: h5Row.source,
+    rectangle: rect,
+    drawing: h5Row,
+  });
   assert.equal(
     filledRectangleSelectionFrame({ ...item, drawing: { ...row, anchorNode: 3 } }, true, 'hwpx'),
     null,
