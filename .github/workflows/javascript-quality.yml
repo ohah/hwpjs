@@ -354,7 +354,13 @@ jobs:
           git show "$previous_engine:apps/docs/docs/public/editor/hwpjs/hwpjs.wasm" > "$HWPJS_TEST_OLD_WASM"
           export HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm"
           export HWPJS_TEST_WASM_SHA256="$(node tools/tests/helpers/native-wasm-pin.mjs --manifest packages/core/dist/build-manifest.json)"
+          export HWPJS_COMBO_SHARED_SAMPLE_OUT="$RUNNER_TEMP/hwpjs-shared-axis-combo.hwpx"
           node --experimental-transform-types --test tests/hwpx/chart-combination-create-native.test.mjs tools/tests/chart-combination-create-sdk.test.mts
+          export HWPJS_TEST_SHARED="$HWPJS_COMBO_SHARED_SAMPLE_OUT"
+          export HWPJS_TEST_RIGHT="$PWD/apps/docs/docs/public/editor/fixtures/hwpx-editable-dual-axis-combo.hwpx"
+          export HWPJS_TEST_SHARED_SHA256="$(sha256sum "$HWPJS_TEST_SHARED" | cut -d' ' -f1)"
+          export HWPJS_TEST_RIGHT_SHA256="$(sha256sum "$HWPJS_TEST_RIGHT" | cut -d' ' -f1)"
+          node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
 
       - name: Test chart typing display continuity
         run: node --test tests/hwpx/chart-display-continuity.test.mjs

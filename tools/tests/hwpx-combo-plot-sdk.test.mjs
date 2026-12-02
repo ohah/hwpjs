@@ -44,6 +44,7 @@ for (const mode of ['SHARED', 'RIGHT']) {
       assert(Number.isInteger(wrapper));
       const target = { section: 0, wrapper };
       assert.equal(sdk.chartSeriesPlotVersion(), 1);
+      const beforeDisplay = sdk.chartDisplay(0, wrapper);
       const wire = sdk.discoverChartSeriesPlots(target);
       const line = wire.plots.find(({ kind }) => kind === 'lineChart');
       assert.equal(line.canAdd, true);
@@ -85,10 +86,9 @@ for (const mode of ['SHARED', 'RIGHT']) {
         [...selected.series.map(({ name }) => name), 'Added line'],
       );
       const afterDisplay = sdk.chartDisplay(0, wrapper);
-      assert.deepEqual(
-        afterDisplay.axis_links.map(({ id }) => id),
-        [1, 2, 1, mode === 'RIGHT' ? 3 : 2],
-      );
+      const axisIds = (display) => display.axis_links.map(({ id }) => id);
+      assert.deepEqual(axisIds(afterDisplay), axisIds(beforeDisplay));
+      assert.deepEqual(axisIds(afterDisplay).toSorted(), [1, 1, 2, mode === 'RIGHT' ? 3 : 2]);
       assert.equal((await editor.undo()).status, 'committed-with-snapshot');
       assert.deepEqual((await editor.save()).bytes, original);
       assert.equal((await editor.redo()).status, 'committed-with-snapshot');

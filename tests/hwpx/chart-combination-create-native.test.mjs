@@ -143,9 +143,10 @@ for (const dual of [false, true]) {
       memory.withBytes(created, (ptr, len) => ok('open', ptr, len));
       checkChart(dual, valid.data);
       assert.deepEqual(save(), created);
-      if (dual && process.env.HWPJS_COMBO_SAMPLE_OUT) {
-        await writeFile(process.env.HWPJS_COMBO_SAMPLE_OUT, created, { flag: 'wx' });
-      }
+      const sampleOut = dual
+        ? process.env.HWPJS_COMBO_SAMPLE_OUT
+        : process.env.HWPJS_COMBO_SHARED_SAMPLE_OUT;
+      if (sampleOut) await writeFile(sampleOut, created, { flag: 'wx' });
     } finally {
       native('close');
     }
