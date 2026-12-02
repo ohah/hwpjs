@@ -4,6 +4,7 @@ const common = @import("../../chart/display_values.zig");
 const chart = @import("../../hwpx/chart_create_data.zig");
 const Tree = @import("../../hwpx/chart_tree.zig").Tree;
 const profiles = @import("literal_edit_profile.zig");
+const AxisPlacement = @import("../../hwpx/chart_combo_axis_placement.zig");
 const Role = enum { category, value, x, y, size };
 fn supportsRole(profile: profiles.Profile, role: Role) bool {
     return switch (role) {
@@ -26,6 +27,10 @@ pub const OwnedData = struct {
         freeSeries(a, self.data.series);
         a.free(self.data.series);
         a.free(self.data.categories);
+        if (self.data.combo) |combo| if (combo.secondary_axis) |bounds| {
+            a.free(bounds.minimum);
+            a.free(bounds.maximum);
+        };
         self.* = undefined;
     }
 };
@@ -35,6 +40,7 @@ pub const Prepared = struct {
     values: common.Values,
     data: OwnedData,
     changed: bool,
+    combo_placement: ?AxisPlacement.Placement = null,
     sha256: [32]u8,
     pub fn deinit(self: *Prepared, a: std.mem.Allocator) void {
         self.data.deinit(a);
@@ -47,6 +53,9 @@ const Index = struct {
     points: std.AutoHashMapUnmanaged(Key, usize) = .empty,
     series_nodes: []const usize,
     categories: usize,
+    owned_series_nodes: ?[]usize = null,
+    combo_placement: ?AxisPlacement.Placement = null,
+    bar_count: usize = 0,
     x_counts: [chart.max_series]usize = @splat(0),
     profile: @import("literal_edit_profile.zig").Profile,
     fn isXY(self: *const Index) bool {
@@ -54,14 +63,28 @@ const Index = struct {
     }
     fn deinit(self: *Index, a: std.mem.Allocator) void {
         self.points.deinit(a);
+        if (self.owned_series_nodes) |owned| a.free(owned);
     }
 };
-fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
-    if (values.plots.plots.len != 1 or values.bindings.len != values.points.points.len or values.rich_text.items.len != 0) return error.UnsupportedChartLiteralEditProfile;
-    const series = values.plots.plots[0].series_nodes;
+fn index(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) !Index {
+    if (values.bindings.len != values.points.points.len or values.rich_text.items.len != 0)
+        return error.UnsupportedChartLiteralEditProfile;
+    const plots = values.plots.plots;
+    var placement: ?AxisPlacement.Placement = null;
+    var owned: ?[]usize = null;
+    errdefer if (owned) |nodes| a.free(nodes);
+    if (plots.len == 2) {
+        if (plots[0].kind != .barChart or plots[1].kind != .lineChart or
+            plots[0].area_node != plots[1].area_node or plots[0].series_nodes.len == 0 or plots[1].series_nodes.len == 0 or
+            plots[0].series_nodes.len + plots[1].series_nodes.len > chart.max_series)
+            return error.UnsupportedChartLiteralEditProfile;
+        placement = try AxisPlacement.read(a, tree, values.axes.items) orelse return error.UnsupportedChartLiteralEditProfile;
+        owned = try std.mem.concat(a, usize, &.{ plots[0].series_nodes, plots[1].series_nodes });
+    } else if (plots.len != 1) return error.UnsupportedChartLiteralEditProfile;
+    const series: []const usize = if (owned) |nodes| nodes else plots[0].series_nodes;
     if (series.len == 0 or series.len > chart.max_series or values.series_text.items.len != series.len) return error.UnsupportedChartLiteralEditProfile;
     const kind = values.plots.plots[0].kind;
-    const profile: @import("literal_edit_profile.zig").Profile = switch (kind) {
+    const profile: @import("literal_edit_profile.zig").Profile = if (placement != null) .spec24_column_line_combo_literals_v1 else switch (kind) {
         .barChart, .bar3DChart => blk: {
             if (values.plot_settings.len != 1) return error.UnsupportedChartLiteralEditProfile;
             const settings = values.plot_settings[0];
@@ -123,10 +146,18 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
         .pie3DChart => .spec24_standard_pie_3d_literals_v1,
         .doughnutChart => .spec24_standard_doughnut_literals_v1,
     };
-    var out: Index = .{ .series_nodes = series, .categories = 0, .profile = profile };
+    var out: Index = .{
+        .series_nodes = series,
+        .categories = 0,
+        .profile = profile,
+        .owned_series_nodes = owned,
+        .combo_placement = placement,
+        .bar_count = if (placement != null) plots[0].series_nodes.len else 0,
+    };
+    owned = null; // out owns the flattened list on all subsequent paths.
     errdefer out.deinit(a);
     for (values.bindings) |binding| {
-        if (binding.point >= values.points.points.len or binding.plot_node != values.plots.plots[0].node) return error.UnsupportedChartLiteralEditProfile;
+        if (binding.point >= values.points.points.len) return error.UnsupportedChartLiteralEditProfile;
         const point = values.points.points[binding.point];
         if (point.level_node != null) return error.UnsupportedChartLiteralEditProfile;
         const role: Role = switch (binding.role) {
@@ -142,6 +173,8 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
         if (point.kind != point_kind) return error.UnsupportedChartLiteralEditProfile;
         const source = binding.series_node orelse return error.UnsupportedChartLiteralEditProfile;
         const ordinal = std.mem.indexOfScalar(usize, series, source) orelse return error.UnsupportedChartLiteralEditProfile;
+        const plot_index: usize = if (placement != null and ordinal >= out.bar_count) 1 else 0;
+        if (binding.plot_node != plots[plot_index].node) return error.UnsupportedChartLiteralEditProfile;
         const entry = try out.points.getOrPut(a, .{ .series = ordinal, .point = point.index, .role = role });
         if (entry.found_existing) return error.UnsupportedChartLiteralEditProfile;
         entry.value_ptr.* = binding.point;
@@ -159,6 +192,25 @@ fn index(a: std.mem.Allocator, values: *const common.Values) !Index {
     } else if (out.categories == 0 or out.categories > chart.max_categories or values.points.points.len != series.len * out.categories * 2) return error.UnsupportedChartLiteralEditProfile;
     return out;
 }
+fn boundText(a: std.mem.Allocator, tree: *const Tree, node: usize) ![]const u8 {
+    const raw = try tree.attributeValue(a, node, "", "val") orelse return error.UnsupportedChartLiteralEditProfile;
+    return raw.toUtf8(a, 128);
+}
+
+fn secondaryBounds(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) !chart.AxisBounds {
+    for (values.axes.items) |axis| {
+        if (axis.kind != .valAx or axis.position == null or axis.position.?.value != .r) continue;
+        const scaling = axis.scaling orelse return error.UnsupportedChartLiteralEditProfile;
+        const minimum = try boundText(a, tree, (scaling.minimum orelse return error.UnsupportedChartLiteralEditProfile).node);
+        errdefer a.free(minimum);
+        return .{
+            .minimum = minimum,
+            .maximum = try boundText(a, tree, (scaling.maximum orelse return error.UnsupportedChartLiteralEditProfile).node),
+        };
+    }
+    return error.UnsupportedChartLiteralEditProfile;
+}
+
 fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: Index) !OwnedData {
     const cats = try a.alloc([]const u8, lookup.categories);
     errdefer a.free(cats);
@@ -186,6 +238,10 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
         const nums = try a.alloc([]const u8, count);
         series[si] = .{ .name = series_name, .values = nums, .stock_role = if (stock_roles) |roles| roles[si] else null };
         initialized += 1;
+        if (lookup.combo_placement) |placement| {
+            series[si].family = if (si < lookup.bar_count) .column else .line;
+            series[si].value_axis = if (placement == .distinct and si >= lookup.bar_count) .secondary else .primary;
+        }
         if (lookup.isXY()) {
             const xs = try a.alloc([]const u8, count);
             series[si].x_values = xs;
@@ -211,8 +267,17 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
             number.* = values.points.points[n].value;
         }
     }
-    const data: chart.Data = .{ .categories = cats, .series = series };
-    if (!lookup.isXY() and stock_roles == null) try chart.validate(data);
+    const bounds = if (lookup.combo_placement == .distinct) try secondaryBounds(a, tree, values) else null;
+    errdefer if (bounds) |axis| {
+        a.free(axis.minimum);
+        a.free(axis.maximum);
+    };
+    const data: chart.Data = .{
+        .categories = cats,
+        .series = series,
+        .combo = if (lookup.combo_placement != null) .{ .secondary_axis = bounds } else null,
+    };
+    if (data.combo == null and !lookup.isXY() and stock_roles == null) try chart.validate(data);
     const canonical = try create_profile.create(a, data, carrier);
     defer a.free(canonical);
     // This rejects unknown styles/schema/streams rather than regenerating them.
@@ -227,7 +292,7 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     defer tree.deinit(a);
     var values = try common.collectBody(a, &tree, try common.readHeaders(a, &tree), .{});
     defer values.deinit(a);
-    var lookup = try index(a, &values);
+    var lookup = try index(a, &tree, &values);
     defer lookup.deinit(a);
     var before = try ownedData(a, &tree, &values, lookup);
     defer before.deinit(a);
@@ -262,11 +327,11 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     defer after_tree.deinit(a);
     var after = try common.collectBody(a, &after_tree, try common.readHeaders(a, &after_tree), .{});
     errdefer after.deinit(a);
-    var after_lookup = try index(a, &after);
+    var after_lookup = try index(a, &after_tree, &after);
     defer after_lookup.deinit(a);
     if (after_lookup.profile != lookup.profile) return error.UnsupportedChartLiteralEditProfile;
     var data = try ownedData(a, &after_tree, &after, after_lookup);
     errdefer data.deinit(a);
     std.crypto.hash.sha2.Sha256.hash(xml, &digest, .{});
-    return .{ .profile = lookup.profile, .xml = xml, .values = after, .data = data, .changed = !std.mem.eql(u8, source, xml), .sha256 = digest };
+    return .{ .profile = lookup.profile, .xml = xml, .values = after, .data = data, .changed = !std.mem.eql(u8, source, xml), .combo_placement = after_lookup.combo_placement, .sha256 = digest };
 }

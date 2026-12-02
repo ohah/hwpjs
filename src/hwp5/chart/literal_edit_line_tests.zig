@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 19), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 20), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -906,6 +906,76 @@ test "H5 chart literal edit percent stacks retain original finite amounts and ex
             .rendered = valid.rendered,
         } }}));
         try std.testing.expectEqualDeep(ticket, try s.historyTicket());
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+    }
+}
+
+test "H5 own combo literals retain both plots and axes through managed save and undo" {
+    const kind = profile.Profile.spec24_column_line_combo_literals_v1;
+    for ([_]bool{ false, true }) |dual| {
+        const combo: ChartData = .{
+            .categories = &.{ "A", "B", "C" },
+            .series = &.{
+                .{ .name = "Column", .family = .column, .value_axis = .primary, .values = &.{ "10", "-2", "20" } },
+                .{ .name = "Line", .family = .line, .value_axis = if (dual) .secondary else .primary, .values = if (dual) &.{ "1000", "1500", "1300" } else &.{ "11", "40", "5" } },
+            },
+            .combo = .{ .secondary_axis = if (dual) .{ .minimum = "900", .maximum = "1700" } else null },
+        };
+        const s = try fixtureWithData(kind, combo);
+        defer s.close();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        const before = try saved(s);
+        defer a.free(before);
+        var current = try lease(s);
+        defer current.deinit(a);
+        try std.testing.expectEqual(kind, current.context.patch.profile);
+        try std.testing.expectEqual(@as(usize, 2), current.context.patch.data.data.series.len);
+        const edits = [_]types.Edit{
+            .{ .value = .{ .series = 0, .category = 0, .expected = "10", .value = "7.50" } },
+            .{ .value = .{ .series = 1, .category = 1, .expected = if (dual) "1500" else "40", .value = if (dual) "1490" else "41" } },
+            .{ .category = .{ .category = 2, .expected = "C", .value = "Next" } },
+        };
+        if (dual) {
+            const invalid: []const types.Edit = &.{.{ .value = .{ .series = 1, .category = 1, .expected = "1500", .value = "1701" } }};
+            try std.testing.expectError(error.InvalidChartCombinationBounds, s.hwp5ChartLiteralEditPreview(a, plan(&current, invalid)));
+            const unchanged = try saved(s);
+            defer a.free(unchanged);
+            try std.testing.expectEqualSlices(u8, before, unchanged);
+        }
+        const edit_plan = plan(&current, &edits);
+        const preview = try s.hwp5ChartLiteralEditPreview(a, edit_plan);
+        defer a.free(preview);
+        const observed = try std.json.parseFromSlice(std.json.Value, a, preview, .{});
+        defer observed.deinit();
+        const display = observed.value.object.get("data").?.object;
+        try std.testing.expect(display.get(if (dual) "combo_distinct_value_axes" else "combo_between_category_axes").?.bool);
+        try std.testing.expectEqual(@as(usize, 2), display.get("plots").?.array.items.len);
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = try request(s, edit_plan) }}));
+        const after = try saved(s);
+        defer a.free(after);
+        const fresh = try Session.open(a, after);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var reopened = try lease(fresh);
+        defer reopened.deinit(a);
+        try std.testing.expectEqual(kind, reopened.context.patch.profile);
+        const source = current.context.patch.xml;
+        const column = try replaceOnce(source, "<c:v>10</c:v>", "<c:v>7.50</c:v>");
+        defer a.free(column);
+        const trend = try replaceOnce(column, if (dual) "<c:v>1500</c:v>" else "<c:v>40</c:v>", if (dual) "<c:v>1490</c:v>" else "<c:v>41</c:v>");
+        defer a.free(trend);
+        const edited_xml = try std.mem.replaceOwned(u8, a, trend, "<c:v>C</c:v>", "<c:v>Next</c:v>");
+        defer a.free(edited_xml);
+        try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, edited_xml, "<c:v>Next</c:v>"));
+        try std.testing.expectEqualStrings(edited_xml, reopened.context.patch.xml);
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
         try std.testing.expect(try history.redo(s));
         const redone = try saved(s);
         defer a.free(redone);

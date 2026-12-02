@@ -11,7 +11,7 @@ pub fn write(a: std.mem.Allocator, prepared: *const @import("literal_edit_xml.zi
         .xml_sha256 = prepared.sha256,
         .pixel_width = width,
         .pixel_height = height,
-        .data = .{
+        .data = @import("display_wire.zig").withCombo(.{
             .view_3d = v.view_3d,
             .blank_policy = v.blank_policy,
             .plots = v.plots.plots,
@@ -24,6 +24,6 @@ pub fn write(a: std.mem.Allocator, prepared: *const @import("literal_edit_xml.zi
             .bindings = v.bindings,
             .series_text = v.series_text.items,
             .rich_text = v.rich_text.items,
-        },
+        }, prepared.combo_placement),
     }, limit);
 }
