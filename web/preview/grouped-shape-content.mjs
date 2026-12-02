@@ -63,7 +63,11 @@ export function attachGroupedShapeSources(editor, content) {
         addOwner(ellipse.section, group.root_anchor, owner.paragraph - 1, owner.anchor_unit);
     }
   }
-  for (const drawing of [...(content.drawings ?? []), ...(content.rectangles ?? [])]) {
+  for (const drawing of [
+    ...(content.drawings ?? []),
+    ...(content.rectangles ?? []),
+    ...(content.polygons ?? []),
+  ]) {
     const group = drawing.source?.group_context;
     if (group) {
       pending.push({ section: drawing.section, node: group.parent_container });

@@ -4,7 +4,8 @@ function projectedPolygon(paragraph, value) {
   const source = value.common;
   const rendering = source.rendering;
   const wrap = source.flow.text_wrap;
-  const wrapped = wrap === 0 || wrap === 1;
+  const group = source.group_context;
+  const wrapped = group === null && (wrap === 0 || wrap === 1);
   if (
     wrapped &&
     (source.geometry.width_relative !== 4 ||
@@ -23,10 +24,11 @@ function projectedPolygon(paragraph, value) {
     value.has_owned_content ||
     paragraph.clipped ||
     paragraph.text?.[value.owner.anchor_unit] !== '\ufffc' ||
-    value.owner.anchor_node !== value.node ||
-    source.group_context !== null ||
-    source.position.flags[0] !== false ||
-    source.geometry.treat_as_character !== false ||
+    (group === null
+      ? value.owner.anchor_node !== value.node ||
+        source.position.flags[0] !== false ||
+        source.geometry.treat_as_character !== false
+      : value.owner.anchor_node !== group?.root_anchor) ||
     ![0, 1, 2, 3].includes(wrap) ||
     rendering.matrix_error !== null ||
     rendering.angle !== 0 ||
@@ -49,12 +51,14 @@ function projectedPolygon(paragraph, value) {
     return null;
   const first = value.points[0],
     last = value.points.at(-1);
+  const closed = first.x === last.x && first.y === last.y;
+  if (group && (!closed || points.length < 4)) return null;
   const cap = value.end_cap === 'ROUND' ? 'round' : value.end_cap === 'SQUARE' ? 'square' : 'butt';
   return {
     ...source,
     stroke: source.stroke_style === 0 ? { style: 0 } : source.stroke,
     rendering_polygon: points,
-    polygon_closed: first.x === last.x && first.y === last.y,
+    polygon_closed: closed,
     text_wrap: source.flow.text_wrap,
     affect_line_spacing: false,
     hwpxPolygon: true,

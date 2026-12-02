@@ -788,7 +788,12 @@ export function createRenderer(
           const frame = outlinedRectangleSelectionFrame(item, outlined, display.format);
           if (frame) filledRectangles.push(frame);
         }
-        if (group && (filled || outlined)) paintedGroupRectangles.push({ ...item, filled });
+        if (group && (filled || outlined)) {
+          if (item.drawing.source.hwpxPolygon === true) {
+            const polygon = paintedPolygonSelectionFrame(item, item.drawing, filled, outlined);
+            if (polygon) paintedGroupRectangles.push({ ...item, hit: polygon.hit });
+          } else paintedGroupRectangles.push({ ...item, filled });
+        }
       }
     };
     paintRectangles(rectangleLayers.behind);

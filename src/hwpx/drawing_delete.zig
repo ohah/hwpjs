@@ -155,6 +155,7 @@ fn groupMember(element: @import("xml_part_tree.zig").Element) ?Shape {
     if (element.is(xml.paragraph_uri, "pic")) return .pic;
     if (element.is(xml.paragraph_uri, "line")) return .line;
     if (element.is(xml.paragraph_uri, "ellipse")) return .ellipse;
+    if (element.is(xml.paragraph_uri, "polygon")) return .polygon;
     if (element.is(xml.paragraph_uri, "container")) return .container;
     return null;
 }
@@ -257,6 +258,9 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
             defer a.free(points);
             if (points.len < 3) return unsupported;
             for (points) |point| if (point.x == null or point.y == null) return unsupported;
+            if (depth != 0 and (points.len < 4 or
+                points[0].x != points[points.len - 1].x or points[0].y != points[points.len - 1].y))
+                return unsupported;
         },
     }
 }

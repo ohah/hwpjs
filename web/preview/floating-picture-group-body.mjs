@@ -1,3 +1,4 @@
+import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { lineCollisionFootprint } from './line-collision-footprint.mjs';
 import { previewLineLayers } from './line-layers.mjs';
 import { sameGroupedCurveTextOwner } from './grouped-curve-text-owner.mjs';
@@ -68,6 +69,8 @@ export function layoutFloatingPictureGroupBody(
   if (!captionKeys) return fail('IncompleteFloatingGroupCaptionOwnership');
   const childIds = new Set(),
     rectangleIds = new Set(),
+    polygonIds = new Set(),
+    polygonsByRoot = new Map(),
     ellipseIds = new Set(),
     lineIds = new Set(),
     linesByRoot = new Map(),
@@ -106,7 +109,8 @@ export function layoutFloatingPictureGroupBody(
     const rectangles = [],
       ellipses = [],
       curves = [],
-      lines = [];
+      lines = [],
+      polygons = [];
     let leaves = 0;
     for (const child of children) {
       if (child.kind === 'container') {
@@ -114,7 +118,7 @@ export function layoutFloatingPictureGroupBody(
         continue;
       }
       if (child.kind === 'caption') continue;
-      if (!['rectangle', 'picture', 'ellipse', 'curve', 'line'].includes(child.kind))
+      if (!['rectangle', 'picture', 'ellipse', 'curve', 'line', 'polygon'].includes(child.kind))
         return fail('UnsupportedFloatingPictureGroupChildren');
       leaves++;
       if (child.kind === 'rectangle') {
@@ -168,6 +172,28 @@ export function layoutFloatingPictureGroupBody(
           return fail('AmbiguousFloatingGroupEllipse');
         ellipseIds.add(id);
         ellipses.push(matches[0]);
+        continue;
+      }
+      if (child.kind === 'polygon') {
+        const id = key(root.section, child.node);
+        const matches = (content.polygons ?? []).filter(
+          (polygon) => polygon.section === root.section && polygon.drawingNode === child.node,
+        );
+        const [polygon] = matches;
+        const source = polygon?.source;
+        if (
+          matches.length !== 1 ||
+          polygonIds.has(id) ||
+          source.hwpxPolygon !== true ||
+          source.polygon_closed !== true ||
+          source.group_context?.root_anchor !== root.containerNode ||
+          source.group_context.parent_container !== child.parent ||
+          polygon.hostParagraph !== root.hostParagraph ||
+          polygon.anchorUnit !== root.anchorUnit
+        )
+          return fail('UnsupportedFloatingGroupPolygon');
+        polygonIds.add(id);
+        polygons.push(polygon);
         continue;
       }
       if (child.kind === 'line') {
@@ -230,6 +256,7 @@ export function layoutFloatingPictureGroupBody(
     ellipsesByRoot.set(id, ellipses);
     curvesByRoot.set(id, curves);
     linesByRoot.set(id, lines);
+    polygonsByRoot.set(id, polygons);
     anchors.push({
       section: root.section,
       paragraph: root.hostParagraph,
@@ -261,6 +288,9 @@ export function layoutFloatingPictureGroupBody(
     containers: [],
     drawings: [],
     ellipses: [],
+    polygons: (content.polygons ?? []).filter(
+      (p) => !polygonIds.has(key(p.section, p.drawingNode)),
+    ),
     lines: (content.lines ?? []).filter((line) => !lineIds.has(key(line.section, line.lineNode))),
     groupCurves: [],
     curveTextSources: [],
@@ -490,6 +520,31 @@ export function layoutFloatingPictureGroupBody(
           const footprint = lineCollisionFootprint(line.line, line);
           if (!footprint) return fail('InvalidFloatingGroupLineBounds');
           members.push(footprint);
+        }
+      }
+      const polygons = polygonsByRoot.get(key(root.section, root.containerNode));
+      if (polygons.length) {
+        const layers = previewRectangleLayers(
+          { ...content, rectangles: [], polygons },
+          { ...layout, rows },
+        );
+        if (layers.unavailable.length || layers.front.length !== polygons.length)
+          return fail(layers.unavailable[0]?.error ?? 'IncompleteFloatingGroupPolygon');
+        for (const item of layers.front) {
+          const { x, y, width, height } = item.rectangle;
+          const stroke = item.drawing.source.stroke;
+          const inset = stroke.style === 0 ? 0 : Math.max(0.5, hwpUnitPixels(stroke.width)) * 5;
+          members.push({
+            section: root.section,
+            node: item.drawing.drawingNode,
+            pageOrdinal: item.pageOrdinal,
+            rectangle: {
+              x: x - inset,
+              y: y - inset,
+              width: width + 2 * inset,
+              height: height + 2 * inset,
+            },
+          });
         }
       }
       const captions = root.source.has_caption

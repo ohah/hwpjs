@@ -388,3 +388,39 @@ test "HWPX standalone drawing deletion proves grouped closed ellipse and rejects
         }
     }
 }
+
+test "HWPX standalone drawing deletion guards grouped polygon closure and external references" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    const polygon = "<hp:polygon id='9200' instid='9201' groupLevel='1' lock='0'><hc:pt x='0' y='0'/><hc:pt x='100' y='0'/><hc:pt x='50' y='100'/>";
+    const closed = try replaceDrawing(input, 41, polygon ++ "<hc:pt x='0' y='0'/></hp:polygon>");
+    defer a.free(closed);
+    const open = try replaceDrawing(input, 41, polygon ++ "</hp:polygon>");
+    defer a.free(open);
+    var doc = try package.inspectDocument(a, closed, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const xml = try std.mem.concat(a, u8, &.{ tree.sourceOf(31), "<hp:connectLine><hp:startPt subjectIDRef='+0009201'/></hp:connectLine>" });
+    defer a.free(xml);
+    const referenced = try replaceDrawing(closed, 31, xml);
+    defer a.free(referenced);
+    for ([_][]const u8{ closed, open, referenced }, [_]?anyerror{ null, error.UnsupportedDrawingDeleteOwner, error.ReferencedDrawingDeleteOwner }) |bytes, expected| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 41));
+        if (expected) |err| {
+            try std.testing.expectError(err, history.captureDrawingDelete(&session, a, 0, 31));
+        } else {
+            const lease = try history.captureDrawingDelete(&session, a, 0, 31);
+            try std.testing.expect(try history.apply(&session, command(&lease)));
+            for (session.sections[0].tree.elements) |element|
+                try std.testing.expect(!element.is(uri, "polygon"));
+            try std.testing.expect(try history.undo(&session));
+        }
+        try expectSave(&session, bytes);
+    }
+}

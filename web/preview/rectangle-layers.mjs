@@ -1,3 +1,4 @@
+import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-placement.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
@@ -63,14 +64,20 @@ export function previewRectangleLayers(content, layout) {
       continue;
     }
     const placement = grouped
-      ? projectGroupedRectangle(drawing, root, content.paragraphs, layout.rows)
+      ? source.hwpxPolygon === true
+        ? placeGroupedRoot(root, selected.host.referenceBoxes, selected.host, {
+            section: drawing.section,
+            paragraph: drawing.hostParagraph,
+            unit: drawing.anchorUnit,
+          })
+        : projectGroupedRectangle(drawing, root, content.paragraphs, layout.rows)
       : placeFloatingDrawing(drawing, selected.boxes, drawingPagePlacementOptions);
     if (placement.state !== 'placed') {
       reject(placement.state);
       continue;
     }
     let shiftY = 0;
-    if (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap)) {
+    if (!grouped && source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap)) {
       const reservations = (layout.drawingWrapReservations ?? []).filter(
         (item) =>
           item.section === drawing.section &&

@@ -15,6 +15,7 @@ const xmlKinds = new Map([
   ['container', 'container'],
   ['rect', 'rectangle'],
   ['line', 'line'],
+  ['polygon', 'polygon'],
   ['pic', 'picture'],
   ['ellipse', 'ellipse'],
   ['curve', 'curve'],
