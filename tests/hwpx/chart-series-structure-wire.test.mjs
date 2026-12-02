@@ -287,3 +287,49 @@ test('UI port rejects a changed document or revision before apply or publishing 
   await assert.rejects(p.adapter.capture(target), /StaleChartSeriesCapture/);
   assert.ok(!p.calls.some(([message]) => message.kind.endsWith('apply')));
 });
+
+test('plot SDK requires the exact additive trio and releases mismatched capture output', () => {
+  const chartSha256 = Array.from({ length: 32 }, (_, i) => i);
+  const selection = { ...target, plotNode: 57, chartSha256 };
+  const { api, wasm, calls, allocated } = native({ capture: { ...observation, plotNode: 57 } });
+  const plot = 'hwpx_edit_chart_series_plot_';
+  wasm[plot + 'version'] = () => 1;
+  wasm[plot + 'capture'] = (section, wrapper, plotNode, ptr, len) => {
+    assert.deepEqual([section, wrapper, plotNode, len], [2, 18, 57, 32]);
+    assert.deepEqual([...allocated.get(ptr)], chartSha256);
+    return 1;
+  };
+  assert.equal(api.chartSeriesPlotVersion(), 0);
+  assert.throws(() => api.captureChartSeriesPlot(selection), /ChartSeriesPlotUnavailable/);
+  assert.deepEqual(calls, []);
+  wasm[plot + 'discover'] = () => 1;
+  assert.equal(api.chartSeriesPlotVersion(), 1);
+  assert.throws(() => api.captureChartSeriesPlot({ ...selection, chartSha256: [1] }));
+  assert.deepEqual(calls, []);
+  assert.deepEqual(api.captureChartSeriesPlot(selection), { ...observation, plotNode: 57 });
+  wasm[plot + 'capture'] = () => 1;
+  assert.throws(() => api.captureChartSeriesPlot({ ...selection, plotNode: 56 }));
+  assert.deepEqual(calls, [['free-output'], ['free-output'], ['release', observation.leaseKey]]);
+  assert.equal(allocated.size, 0);
+});
+
+test('runtime refuses a captured plot after capability revocation and retires the lease', () => {
+  let enabled = true;
+  const calls = [];
+  const editor = {
+    historyRevision: () => 4,
+    chartSeriesPlotVersion: () => Number(enabled),
+    captureChartSeriesPlot: () => ({ ...observation, plotNode: 57 }),
+    applyChartSeriesStructure: () => assert.fail('revoked plot must never reach Native apply'),
+    releaseChartSeriesStructure: (key) => calls.push(key),
+  };
+  const commands = createHwpxChartSeriesStructureCommands(
+    () => editor,
+    () => true,
+  );
+  commands.capturePlot({ ...target, plotNode: 57, chartSha256: Array(32).fill(1) });
+  enabled = false;
+  assert.throws(() => commands.apply(observation.leaseKey, add), /ChartSeriesPlotUnavailable/);
+  assert.deepEqual(calls, [observation.leaseKey]);
+  assert.throws(() => commands.release(observation.leaseKey), /StaleChartSeriesCapture/);
+});

@@ -163,3 +163,223 @@ for (const kind of ['barChart', 'lineChart', 'doughnutChart']) {
     },
   );
 }
+
+const comboFixtures = process.env.HWPJS_SERIES_COMBO_FIXTURES;
+const comboEnabled = enabled && Boolean(comboFixtures);
+const discoverKind = 'hwpx-chart-series-plot-discover';
+const captureKind = 'hwpx-chart-series-plot-capture';
+const releaseKind = 'hwpx-chart-series-structure-release';
+const applyKind = 'hwpx-chart-series-structure-apply';
+const comboAdd = { add: { name: 'Scoped 계열😀', values: ['7', '-3', '15'] } };
+
+function checkOffers(discovery, selectedKind) {
+  assert.equal(discovery.schemaVersion, 1);
+  assert.equal(discovery.chartSha256.length, 32);
+  assert.deepEqual(
+    discovery.plots.map(({ kind, canAdd, canRemove }) => [kind, canAdd, canRemove]),
+    [
+      ['barChart', selectedKind === 'barChart', selectedKind === 'barChart'],
+      ['lineChart', selectedKind === 'lineChart', selectedKind === 'lineChart'],
+    ],
+  );
+  return discovery.plots.find(({ kind }) => kind === selectedKind);
+}
+
+for (const kind of ['bar', 'line']) {
+  test(
+    `ReleaseSmall plot ABI binds explicit ${kind} selection and frees actual Native output`,
+    {
+      skip: !comboEnabled,
+    },
+    async (t) => {
+      const wasmModule = await module();
+      const instantiate = WebAssembly.instantiate;
+      let exports;
+      const original = Uint8Array.from(
+        await readFile(join(comboFixtures, `${kind}-original.hwpx`)),
+      );
+      const spy = t.mock.method(WebAssembly, 'instantiate', async (...args) => {
+        const instance = await instantiate(...args);
+        exports = instance.exports;
+        return instance;
+      });
+      const editor = await createHwpxEditor(wasmModule);
+      spy.mock.restore();
+      try {
+        editor.open(original);
+        editor.enableHistoryDefault();
+        assert.equal(editor.chartSeriesStructureVersion(), 1);
+        assert.equal(editor.chartSeriesPlotVersion(), 1);
+        const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+        assert.throws(
+          () => editor.captureChartSeriesStructure(target),
+          /UnsupportedChartSeriesStructure/,
+        );
+        assert.equal(exports.hwpx_edit_output_len(), 0);
+        assert.equal(
+          exports.hwpx_edit_chart_series_plot_discover(target.section, target.wrapper),
+          1,
+        );
+        assert.ok(exports.hwpx_edit_output_len() > 0);
+        assert.equal(
+          exports.hwpx_edit_chart_series_plot_capture(target.section, target.wrapper, 0, 0, 31),
+          0,
+        );
+        assert.equal(exports.hwpx_edit_output_len(), 0, 'invalid capture frees a prior output');
+        const discovery = editor.discoverChartSeriesPlots(target);
+        assert.equal(exports.hwpx_edit_output_len(), 0);
+        const chosen = checkOffers(discovery, `${kind}Chart`);
+        const other = discovery.plots.find(({ plotNode }) => plotNode !== chosen.plotNode);
+        const selection = {
+          ...target,
+          plotNode: chosen.plotNode,
+          chartSha256: discovery.chartSha256,
+        };
+        assert.throws(
+          () => editor.captureChartSeriesPlot({ ...selection, plotNode: other.plotNode }),
+          /UnsupportedChartSeriesOrderSeam/,
+        );
+        assert.equal(exports.hwpx_edit_output_len(), 0);
+        assert.throws(
+          () => editor.captureChartSeriesPlot({ ...selection, plotNode: 0 }),
+          /InvalidChartPlotSelection/,
+        );
+        assert.deepEqual(editor.save(), original);
+
+        const cancelled = editor.captureChartSeriesPlot(selection);
+        assert.equal(exports.hwpx_edit_output_len(), 0);
+        assert.equal(editor.releaseChartSeriesStructure(cancelled.leaseKey), true);
+        assert.equal(editor.applyChartSeriesStructure(cancelled.leaseKey, comboAdd).nativeCode, 0);
+        const replaced = editor.captureChartSeriesPlot(selection);
+        const captured = editor.captureChartSeriesPlot(selection);
+        assert.equal(editor.applyChartSeriesStructure(replaced.leaseKey, comboAdd).nativeCode, 0);
+        assert.deepEqual(
+          editor.discoverChartSeriesPlots(target),
+          discovery,
+          'discovery retained lease',
+        );
+        assert.equal(captured.plotNode, chosen.plotNode);
+        assert.equal(captured.plotKind, chosen.kind);
+        assert.equal(editor.applyChartSeriesStructure(captured.leaseKey, comboAdd).nativeCode, 1);
+        assert.equal(exports.hwpx_edit_output_len(), 0);
+        const saved = editor.save();
+        assert.equal(editor.applyChartSeriesStructure(captured.leaseKey, comboAdd).nativeCode, 0);
+        assert.throws(() => editor.captureChartSeriesPlot(selection), /StaleChartPlotSelection/);
+        assert.equal(exports.hwpx_edit_output_len(), 0);
+        assert.deepEqual(editor.save(), saved);
+        assert.equal(editor.undo(), true);
+        assert.deepEqual(editor.save(), original);
+        assert.equal(editor.redo(), true);
+        assert.deepEqual(editor.save(), saved);
+        const fresh = await createHwpxEditor(wasmModule);
+        try {
+          fresh.open(saved);
+          fresh.enableHistoryDefault();
+          const freshTarget = { section: 0, wrapper: fresh.chartNodes(0)[0] };
+          const reopened = fresh.discoverChartSeriesPlots(freshTarget);
+          const offer = checkOffers(reopened, chosen.kind);
+          const after = fresh.captureChartSeriesPlot({
+            ...freshTarget,
+            plotNode: offer.plotNode,
+            chartSha256: reopened.chartSha256,
+          });
+          assert.deepEqual(after.series, [...captured.series, { idx: 4, name: comboAdd.add.name }]);
+          assert.equal(fresh.releaseChartSeriesStructure(after.leaseKey), true);
+        } finally {
+          fresh.close();
+        }
+      } finally {
+        editor.close();
+      }
+    },
+  );
+}
+
+for (const kind of ['bar', 'line']) {
+  test(
+    `ReleaseSmall real Worker ${kind} plot discover/capture/release/apply save and reopen`,
+    {
+      skip: !comboEnabled,
+    },
+    async () => {
+      const wasmModule = await module();
+      const editor = createEditor({
+        runtimeFactory: () => createWorkerEditorRuntime({ wasmModule, workerFactory: nodeWorker }),
+      });
+      try {
+        const original = Uint8Array.from(
+          await readFile(join(comboFixtures, `${kind}-original.hwpx`)),
+        );
+        const state = await editor.load(original, { format: 'hwpx', editable: true });
+        assert.equal(state.content.chartSeriesStructureVersion, 1);
+        assert.equal(state.content.chartSeriesPlotVersion, 1);
+        const [{ section, wrapper }] = state.content.chartTargets;
+        const target = { section, wrapper };
+        const read = (kind, fields) =>
+          editor.readResource(
+            { kind, ...fields },
+            {
+              token: editor.getEditorState().token,
+            },
+          );
+        const apply = (leaseKey, change) =>
+          editor.requestExperimental(
+            { kind: applyKind, leaseKey, change },
+            {
+              mutation: true,
+              token: editor.getEditorState().token,
+            },
+          );
+        const { discovery, error } = await read(discoverKind, { target });
+        assert.equal(error, undefined);
+        const chosen = checkOffers(discovery, `${kind}Chart`);
+        const selected = {
+          ...target,
+          plotNode: chosen.plotNode,
+          chartSha256: discovery.chartSha256,
+        };
+        const cancelled = await read(captureKind, { target: selected });
+        assert.equal(cancelled.captureRevision, state.nativeHistoryRevision);
+        assert.equal(
+          (await read(releaseKind, { leaseKey: cancelled.capture.leaseKey })).error,
+          undefined,
+        );
+        assert.equal(
+          (await apply(cancelled.capture.leaseKey, comboAdd)).status,
+          'rejected-unapplied',
+        );
+        const { capture } = await read(captureKind, { target: selected });
+        const result = await apply(capture.leaseKey, { remove: capture.series[0].idx });
+        assert.equal(result.status, 'committed-with-snapshot', result.error);
+        assert.equal(result.state.nativeHistoryRevision, state.nativeHistoryRevision + 1);
+        const saved = (await editor.save()).bytes;
+        await assert.rejects(read(captureKind, { target: selected }), /StaleChartPlotSelection/);
+        assert.deepEqual((await editor.save()).bytes, saved);
+        assert.equal((await editor.undo()).status, 'committed-with-snapshot');
+        assert.deepEqual((await editor.save()).bytes, original);
+        assert.equal((await editor.redo()).status, 'committed-with-snapshot');
+        assert.deepEqual((await editor.save()).bytes, saved);
+        const opened = await editor.load(saved, { format: 'hwpx', editable: true });
+        const [site] = opened.content.chartTargets;
+        const freshTarget = { section: site.section, wrapper: site.wrapper };
+        const after = await read(discoverKind, { target: freshTarget });
+        const fresh = after.discovery.plots.find(({ kind }) => kind === chosen.kind);
+        assert.equal(fresh.canRemove, false);
+        const reopened = await read(captureKind, {
+          target: {
+            ...freshTarget,
+            plotNode: fresh.plotNode,
+            chartSha256: after.discovery.chartSha256,
+          },
+        });
+        assert.deepEqual(reopened.capture.series, capture.series.slice(1));
+        assert.equal(
+          (await read(releaseKind, { leaseKey: reopened.capture.leaseKey })).error,
+          undefined,
+        );
+      } finally {
+        await editor.dispose();
+      }
+    },
+  );
+}

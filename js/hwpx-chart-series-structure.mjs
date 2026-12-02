@@ -73,11 +73,20 @@ export function checkedChartSeriesStructureChange(input) {
   });
 }
 
-export function checkedChartSeriesStructureCapture(input) {
-  const capture = record(input, ['schemaVersion', 'leaseKey', 'plotKind', 'categories', 'series']);
+function checkedCapture(input, plotScoped) {
+  const capture = record(input, [
+    'schemaVersion',
+    'leaseKey',
+    'plotKind',
+    'categories',
+    'series',
+    ...(plotScoped ? ['plotNode'] : []),
+  ]);
   if (
     capture.schemaVersion !== 1 ||
-    !['barChart', 'lineChart', 'doughnutChart'].includes(capture.plotKind)
+    !(plotScoped ? ['barChart', 'lineChart'] : ['barChart', 'lineChart', 'doughnutChart']).includes(
+      capture.plotKind,
+    )
   )
     invalid();
   const seen = new Set();
@@ -85,6 +94,7 @@ export function checkedChartSeriesStructureCapture(input) {
     schemaVersion: 1,
     leaseKey: leaseKey(capture.leaseKey),
     plotKind: capture.plotKind,
+    ...(plotScoped ? { plotNode: uint(capture.plotNode) } : {}),
     categories: list(capture.categories, 4096, text),
     series: list(capture.series, 64, (entry) => {
       const { idx, name } = record(entry, ['idx', 'name']);
@@ -94,6 +104,55 @@ export function checkedChartSeriesStructureCapture(input) {
       return Object.freeze({ idx, name: text(name) });
     }),
   });
+}
+
+export const checkedChartSeriesStructureCapture = (input) => checkedCapture(input, false);
+export const checkedChartSeriesPlotCapture = (input) => checkedCapture(input, true);
+function digest(value) {
+  const bytes = list(value, 32, uint);
+  if (bytes.length !== 32 || bytes.some((byte) => byte > 255)) invalid();
+  return bytes;
+}
+export function checkedChartSeriesPlotTarget(input) {
+  const { section, wrapper, plotNode, chartSha256 } = record(input, [
+    'section',
+    'wrapper',
+    'plotNode',
+    'chartSha256',
+  ]);
+  return Object.freeze({
+    section: uint(section),
+    wrapper: uint(wrapper),
+    plotNode: uint(plotNode),
+    chartSha256: digest(chartSha256),
+  });
+}
+export function checkedChartSeriesPlotDiscovery(input) {
+  const { schemaVersion, chartSha256, plots } = record(input, [
+    'schemaVersion',
+    'chartSha256',
+    'plots',
+  ]);
+  if (schemaVersion !== 1) invalid();
+  const offers = list(plots, 2, (item) => {
+    const row = record(item, ['plotNode', 'kind', 'canAdd', 'canRemove']);
+    uint(row.plotNode);
+    if (
+      !['barChart', 'lineChart'].includes(row.kind) ||
+      typeof row.canAdd !== 'boolean' ||
+      typeof row.canRemove !== 'boolean'
+    )
+      invalid();
+    return Object.freeze(row);
+  });
+  if (
+    offers.length !== 2 ||
+    offers[0].kind !== 'barChart' ||
+    offers[1].kind !== 'lineChart' ||
+    offers[0].plotNode === offers[1].plotNode
+  )
+    invalid();
+  return Object.freeze({ schemaVersion, chartSha256: digest(chartSha256), plots: offers });
 }
 
 export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
@@ -112,40 +171,96 @@ export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
       return true;
     });
   }
+  const plotPrefix = 'hwpx_edit_chart_series_plot_';
+  function plotSupported() {
+    try {
+      return (
+        supported() &&
+        ['version', 'discover', 'capture'].every(
+          (name) => typeof wasm[plotPrefix + name] === 'function',
+        ) &&
+        wasm[plotPrefix + 'version']() === 1
+      );
+    } catch {
+      return false;
+    }
+  }
+  function output(invoke, decode) {
+    try {
+      if (invoke() !== 1) throw memory.error();
+      const len = wasm.hwpx_edit_output_len();
+      if (!Number.isInteger(len) || len <= 0 || len > maxCapture) invalid();
+      const parsed = JSON.parse(
+        new TextDecoder('utf-8', { fatal: true }).decode(
+          memory.copy(wasm.hwpx_edit_output_ptr(), len),
+        ),
+      );
+      return decode(parsed);
+    } finally {
+      wasm.hwpx_edit_output_free();
+    }
+  }
+  function capture(invoke, validate) {
+    let key;
+    try {
+      return output(invoke, (decoded) => {
+        key = leaseKey(decoded?.leaseKey);
+        return validate(decoded);
+      });
+    } catch (error) {
+      if (key !== undefined) {
+        try {
+          release(key);
+        } catch {
+          /* Preserve the observation error. */
+        }
+      }
+      throw error;
+    }
+  }
+  function requirePlotAbi() {
+    check();
+    if (!plotSupported()) throw Error('ChartSeriesPlotUnavailable');
+  }
   return {
     chartSeriesStructureVersion() {
       check();
       return supported() ? 1 : 0;
     },
+    chartSeriesPlotVersion() {
+      check();
+      return plotSupported() ? 1 : 0;
+    },
+    discoverChartSeriesPlots(input) {
+      requirePlotAbi();
+      const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+      return output(
+        () => wasm[plotPrefix + 'discover'](section, wrapper),
+        checkedChartSeriesPlotDiscovery,
+      );
+    },
+    captureChartSeriesPlot(input) {
+      requirePlotAbi();
+      const { section, wrapper, plotNode, chartSha256 } = checkedChartSeriesPlotTarget(input);
+      return capture(
+        () =>
+          memory.withBytes(Uint8Array.from(chartSha256), (ptr, len) =>
+            wasm[plotPrefix + 'capture'](section, wrapper, plotNode, ptr, len),
+          ),
+        (decoded) => {
+          const result = checkedChartSeriesPlotCapture(decoded);
+          if (result.plotNode !== plotNode) invalid();
+          return result;
+        },
+      );
+    },
     captureChartSeriesStructure(target) {
       requireAbi();
       const { section, wrapper } = checkedChartSeriesStructureTarget(target);
-      let key;
-      try {
-        try {
-          if (wasm[prefix + 'capture'](section, wrapper) !== 1) throw memory.error();
-          const len = wasm.hwpx_edit_output_len();
-          if (!Number.isInteger(len) || len <= 0 || len > maxCapture) invalid();
-          const decoded = JSON.parse(
-            new TextDecoder('utf-8', { fatal: true }).decode(
-              memory.copy(wasm.hwpx_edit_output_ptr(), len),
-            ),
-          );
-          key = leaseKey(decoded?.leaseKey);
-          return checkedChartSeriesStructureCapture(decoded);
-        } finally {
-          wasm.hwpx_edit_output_free();
-        }
-      } catch (error) {
-        if (key !== undefined) {
-          try {
-            release(key);
-          } catch {
-            /* Preserve the original observation error. */
-          }
-        }
-        throw error;
-      }
+      return capture(
+        () => wasm[prefix + 'capture'](section, wrapper),
+        checkedChartSeriesStructureCapture,
+      );
     },
     applyChartSeriesStructure(key, input) {
       requireAbi();

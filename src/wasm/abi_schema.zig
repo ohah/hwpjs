@@ -246,6 +246,16 @@ pub const hwpx_chart_series_structure_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_series_structure_apply", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_series_structure_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_chart_series_plot_exports = [_][]const u8{
+    "hwpx_edit_chart_series_plot_version",
+    "hwpx_edit_chart_series_plot_discover",
+    "hwpx_edit_chart_series_plot_capture",
+};
+pub const hwpx_chart_series_plot_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_chart_series_plot_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_series_plot_discover", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_series_plot_capture", .params = &.{ "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_picture_crop_edit_exports = [_][]const u8{
     "hwpx_edit_picture_crop_edit_version",
     "hwpx_edit_picture_crop_edit_capture",

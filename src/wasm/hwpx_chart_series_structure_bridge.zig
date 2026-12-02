@@ -7,6 +7,7 @@ const wire = @import("../hwpx/chart_series_structure_wire.zig");
 const Generation = @import("../model/document_text_read_generation.zig").State;
 
 pub const version = wire.schema_version;
+pub const plot_version: u32 = 1;
 pub const max_key_bytes = 20; // canonical decimal u64
 
 const Frame = struct { instance_epoch: u64, view_epoch: u64 };
@@ -29,13 +30,24 @@ pub const Store = struct {
         for (observed.series, rows) |series, *row| row.* = .{ .idx = series.index, .name = series.name };
         var key_buffer: [max_key_bytes]u8 = undefined;
         const key = try std.fmt.bufPrint(&key_buffer, "{d}", .{id});
-        const bytes = try std.json.Stringify.valueAlloc(a, .{
-            .schemaVersion = version,
-            .leaseKey = key,
-            .plotKind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart",
-            .categories = observed.categories,
-            .series = rows,
-        }, .{});
+        const kind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart";
+        const bytes = if (observed.binding.plot_node) |node|
+            try std.json.Stringify.valueAlloc(a, .{
+                .schemaVersion = plot_version,
+                .leaseKey = key,
+                .plotNode = node,
+                .plotKind = kind,
+                .categories = observed.categories,
+                .series = rows,
+            }, .{})
+        else
+            try std.json.Stringify.valueAlloc(a, .{
+                .schemaVersion = version,
+                .leaseKey = key,
+                .plotKind = kind,
+                .categories = observed.categories,
+                .series = rows,
+            }, .{});
         self.serial = id;
         self.lease = .{ .id = id, .frame = frame, .binding = observed.binding };
         return bytes;
@@ -84,6 +96,21 @@ pub fn capture(a: std.mem.Allocator, store: *Store, context: Context, section: u
     const frame = try context.frame();
     const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
     var observed = try context.history.captureChartSeries(context.session, a, section, wrapper);
+    defer observed.deinit();
+    return store.publish(a, &observed, frame, id);
+}
+
+pub fn discoverPlot(a: std.mem.Allocator, context: Context, section: u32, wrapper: u32) ![]u8 {
+    _ = try context.frame();
+    const observation = try structure_history.discoverCombo(a, context.session, section, wrapper);
+    return std.json.Stringify.valueAlloc(a, observation, .{});
+}
+
+pub fn capturePlot(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32, selection: @import("../hwpx/chart_series_structure.zig").PlotSelection) ![]u8 {
+    store.clear();
+    const frame = try context.frame();
+    const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
+    var observed = try context.history.captureChartSeriesSelected(context.session, a, section, wrapper, selection);
     defer observed.deinit();
     return store.publish(a, &observed, frame, id);
 }

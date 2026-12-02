@@ -8,37 +8,63 @@ type CoreCapture = Awaited<ReturnType<CorePort['capture']>>;
 /** Maps dialog IDs to a single Core capture without exposing the SDK lease. */
 export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort {
   const captures = new WeakMap<ChartSeriesCapture, CoreCapture>();
+  function displayCapture(owner: CoreCapture) {
+    const display = Object.freeze({
+      plots: Object.freeze([
+        Object.freeze({
+          kind: owner.plotKind,
+          canAdd: owner.plot?.canAdd ?? true,
+          categories: Object.freeze(
+            owner.categories.map((name, index) => Object.freeze({ id: String(index), name })),
+          ),
+          series: Object.freeze(
+            owner.series.map(({ idx, name }) =>
+              Object.freeze({
+                id: String(idx),
+                name,
+                canRemove: (owner.plot?.canRemove ?? true) && owner.series.length > 1,
+              }),
+            ),
+          ),
+        }),
+      ]),
+    });
+    captures.set(display, owner);
+    return display;
+  }
   return {
     async capture(chart) {
       if (!port.available()) return null;
-      let owner: CoreCapture;
       try {
-        owner = await port.capture(chart.target);
+        return displayCapture(await port.capture(chart.target));
       } catch (error) {
-        // Point editing has its own source contract. Multi-plot charts can
-        // edit existing values even when the series structure is ineligible.
         if (error instanceof Error && error.message === 'UnsupportedChartSeriesStructure')
           return null;
         throw error;
       }
-      const display = Object.freeze({
-        plots: Object.freeze([
-          Object.freeze({
-            kind: owner.plotKind,
-            canAdd: true,
-            categories: Object.freeze(
-              owner.categories.map((name, index) => Object.freeze({ id: String(index), name })),
-            ),
-            series: Object.freeze(
-              owner.series.map(({ idx, name }) =>
-                Object.freeze({ id: String(idx), name, canRemove: owner.series.length > 1 }),
-              ),
-            ),
-          }),
-        ]),
-      });
-      captures.set(display, owner);
-      return display;
+    },
+    async discoverPlots(chart) {
+      if (!port.plotAvailable()) return null;
+      try {
+        return await port.discoverPlots(chart.target);
+      } catch (error) {
+        // Some readable charts do not have the source pairing required for structure writes.
+        if (
+          error instanceof Error &&
+          [
+            'SourceBindingMismatch',
+            'UnsupportedChartSeriesStructure',
+            'UnsupportedChartSeriesOrderSeam',
+            'ChartSeriesPlotUnavailable',
+          ].includes(error.message)
+        )
+          return null;
+        throw error;
+      }
+    },
+    discoveryCurrent: port.discoveryCurrent,
+    async capturePlot(discovery, offer) {
+      return displayCapture(await port.capturePlot(discovery, offer));
     },
     current(capture) {
       const owner = captures.get(capture);
@@ -52,7 +78,10 @@ export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort 
           error: '차트 계열이 바뀌었습니다. 다시 선택하세요.',
         };
       if (draft.kind === 'add') {
-        if (!matchesChartSeriesCategories(capture.plots[0], draft.values))
+        if (
+          !capture.plots[0].canAdd ||
+          !matchesChartSeriesCategories(capture.plots[0], draft.values)
+        )
           return {
             status: 'rejected-unapplied',
             error: '새 계열의 값은 현재 범주 순서와 일치해야 합니다.',
@@ -62,7 +91,10 @@ export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort 
         });
       }
       const row = owner.series.find(({ idx }) => String(idx) === draft.seriesId);
-      if (!row || owner.series.length < 2)
+      if (
+        !row ||
+        !capture.plots[0].series.some(({ id, canRemove }) => id === draft.seriesId && canRemove)
+      )
         return { status: 'rejected-unapplied', error: '현재 계열을 삭제할 수 없습니다.' };
       return port.apply(owner, { remove: row.idx });
     },

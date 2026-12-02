@@ -340,11 +340,25 @@ fn readRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, plot: ?
 
 pub const PlotSelection = struct { node: usize, chart_sha256: [32]u8 };
 
+pub const PlotOffer = struct {
+    plotNode: usize,
+    kind: @import("chart_plot_kind.zig").Kind,
+    canAdd: bool,
+    canRemove: bool,
+};
+
+pub const ComboDiscovery = struct {
+    schemaVersion: u32 = 1,
+    chartSha256: [32]u8,
+    plots: [2]PlotOffer,
+};
+
 const Combo = struct {
     current: Current,
     rows: []Site,
     max_index: u32,
     terminal: bool,
+    offers: [2]PlotOffer,
 };
 
 fn childrenAllowed(tree: *const Tree, parent: usize, comptime names: anytype) !void {
@@ -428,7 +442,8 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
     var maximum: u32 = 0;
     var result: ?Combo = null;
     var common_categories: ?[]const []const u8 = null;
-    for (inventory.plots) |plot| {
+    var offers: [2]PlotOffer = undefined;
+    for (inventory.plots, &offers) |plot, *offer| {
         if (plot.series_nodes.len == 0 or plot.series_nodes.len > model.max_series) return unsupported;
         const rows = try a.alloc(Site, plot.series_nodes.len);
         for (plot.series_nodes, rows, 0..) |node, *row, i| {
@@ -454,19 +469,47 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
         else
             .{ .kind = .lineChart, .grouping = .standard };
         try model.validateFor(data.data, profile);
+        const terminal = rows[rows.len - 1].identity.order == total - 1;
+        offer.* = .{
+            .plotNode = plot.node,
+            .kind = plot.kind,
+            .canAdd = terminal and rows.len < model.max_series and
+                2 * data.data.categories.len * (rows.len + 1) <= model.max_points,
+            .canRemove = terminal and rows.len > 1,
+        };
         if (plot.node == selected) result = .{
             .current = .{ .profile = profile, .data = data.data, .identities = data.identities },
             .rows = rows,
             .max_index = 0,
-            .terminal = rows[rows.len - 1].identity.order == total - 1,
+            .terminal = terminal,
+            .offers = undefined,
         };
     }
     // Nested or foreign chart series cannot acquire or hide an order slot.
     for (tree.elements) |element| if (element.is(uri, "ser") and element.parent != bar.node and element.parent != line.node)
         return unsupported;
     var combo = result.?;
+    if (maximum == std.math.maxInt(u32)) {
+        for (&offers) |*offer| offer.canAdd = false;
+    }
     combo.max_index = maximum;
+    combo.offers = offers;
     return combo;
+}
+
+/// Read-only eligibility from the same source proof used for capture and apply.
+pub fn discoverCombo(a: std.mem.Allocator, xml: []const u8) !ComboDiscovery {
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var tree = try @import("chart_tree.zig").parse(arena, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
+    const first = for (tree.elements, 0..) |_, node| {
+        if (@import("chart_plot_kind.zig").selected(&tree, node) != null) break node;
+    } else return error.UnsupportedChartSeriesStructure;
+    const combo = try inspectCombo(arena, &tree, first);
+    var digest: [32]u8 = undefined;
+    Sha256.hash(xml, &digest, .{});
+    return .{ .chartSha256 = digest, .plots = combo.offers };
 }
 
 /// Scoped allocator owns the observation. A non-terminal selection is rejected.

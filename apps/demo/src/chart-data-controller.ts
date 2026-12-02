@@ -1,3 +1,4 @@
+import type { ChartSeriesPlotOffer, HwpxChartSeriesPlotDiscovery } from '@hwpjs/core';
 import type { ChartCapture, ChartDataPort, ChartTarget } from './chart-data-port.ts';
 
 import {
@@ -11,6 +12,12 @@ import {
 export interface ChartSeriesPort {
   capture(chart: ChartCapture): Promise<ChartSeriesCapture | null>;
   current(capture: ChartSeriesCapture): boolean;
+  discoverPlots?(chart: ChartCapture): Promise<HwpxChartSeriesPlotDiscovery | null>;
+  discoveryCurrent?(discovery: HwpxChartSeriesPlotDiscovery): boolean;
+  capturePlot?(
+    discovery: HwpxChartSeriesPlotDiscovery,
+    offer: ChartSeriesPlotOffer,
+  ): Promise<ChartSeriesCapture>;
   apply(capture: ChartSeriesCapture, draft: ChartSeriesDraft): ReturnType<ChartDataPort['apply']>;
   release?(capture: ChartSeriesCapture): Promise<void>;
 }
@@ -22,6 +29,7 @@ export interface ChartDataView {
   setStatus(text: string): void;
   showCapture(capture: ChartCapture | null): void;
   invalidate(): void;
+  showPlotChoices?(discovery: HwpxChartSeriesPlotDiscovery | null): void;
   showSeriesDraft?(capture: ChartSeriesCapture | null, draft: ChartSeriesDraft | null): void;
 }
 export type ChartDataViewFactory = (
@@ -30,6 +38,10 @@ export type ChartDataViewFactory = (
     onSelect(target: ChartTarget): void;
     onApply(values: readonly string[]): void;
     onDismiss(): void;
+    onPlotSelect?(
+      discovery: HwpxChartSeriesPlotDiscovery,
+      offer: ChartSeriesPlotOffer | null,
+    ): void;
     onSeriesDraft?(capture: ChartSeriesCapture, draft: ChartSeriesDraft | null): void;
     onComposition?(active: boolean): void;
   },
@@ -53,6 +65,9 @@ export function createChartDataController(options: {
     state: State;
     series: ChartSeriesCapture | null;
     draft: ChartSeriesDraft | null;
+    discovery: HwpxChartSeriesPlotDiscovery | null;
+    plot: ChartSeriesPlotOffer | null;
+    plotTicket: number;
     composing: boolean;
   };
   let session: Session | undefined;
@@ -90,9 +105,16 @@ export function createChartDataController(options: {
       )
     );
   }
-  function invalidate(current: Session) {
+  function clearSeries(current: Session) {
+    current.plotTicket++;
     void releaseSeries(current.series);
-    current.capture = current.series = current.draft = null;
+    current.series = current.draft = current.discovery = current.plot = null;
+    current.view.showPlotChoices?.(null);
+    current.view.showSeriesDraft?.(null, null);
+  }
+  function invalidate(current: Session) {
+    clearSeries(current);
+    current.capture = null;
     current.view.invalidate();
   }
   function blocked() {
@@ -133,12 +155,9 @@ export function createChartDataController(options: {
     if (!current || disposed || pending || current.composing || blocked()) return;
     const ticket = ++epoch;
     pending = true;
-    void releaseSeries(current.series);
+    clearSeries(current);
     current.capture = null;
-    current.series = null;
-    current.draft = null;
     current.view.showCapture(null);
-    current.view.showSeriesDraft?.(null, null);
     current.view.setBusy(true);
     changed();
     try {
@@ -169,7 +188,24 @@ export function createChartDataController(options: {
         if (series && editableChartSeriesPlot(series) && seriesPort.current(series)) {
           current.series = series;
           current.view.showSeriesDraft?.(series, null);
-        } else await releaseSeries(series);
+        } else {
+          await releaseSeries(series);
+          if (!series && seriesPort.discoverPlots && current === session && ticket === epoch) {
+            const discovery = await seriesPort.discoverPlots(capture);
+            if (
+              discovery &&
+              !disposed &&
+              current === session &&
+              ticket === epoch &&
+              options.port.current(capture) &&
+              seriesPort.discoveryCurrent?.(discovery) &&
+              discovery.plots.some(({ canAdd, canRemove }) => canAdd || canRemove)
+            ) {
+              current.discovery = discovery;
+              current.view.showPlotChoices?.(discovery);
+            }
+          }
+        }
       }
     } catch (error) {
       if (!disposed && current === session && ticket === epoch)
@@ -179,6 +215,61 @@ export function createChartDataController(options: {
       if (!disposed && current === session) current.view.setBusy(false);
       if (!disposed) changed();
     }
+  }
+  let choosingPlot = Promise.resolve();
+  function selectPlot(
+    current: Session,
+    discovery: HwpxChartSeriesPlotDiscovery,
+    offer: ChartSeriesPlotOffer | null,
+  ) {
+    const capture = current.capture;
+    if (
+      !capture ||
+      !seriesPort?.capturePlot ||
+      current !== session ||
+      disposed ||
+      pending ||
+      current.composing ||
+      blocked() ||
+      current.discovery !== discovery ||
+      !options.port.current(capture) ||
+      !seriesPort.discoveryCurrent?.(discovery) ||
+      (offer && (!discovery.plots.includes(offer) || (!offer.canAdd && !offer.canRemove)))
+    )
+      return;
+    const ticket = ++current.plotTicket;
+    void releaseSeries(current.series);
+    current.series = current.draft = null;
+    current.plot = offer;
+    current.view.showSeriesDraft?.(null, null);
+    if (!offer) return;
+    const live = () =>
+      !disposed &&
+      current === session &&
+      !pending &&
+      ticket === current.plotTicket &&
+      current.discovery === discovery &&
+      current.capture === capture &&
+      options.port.current(capture) &&
+      seriesPort.discoveryCurrent?.(discovery) === true;
+    choosingPlot = choosingPlot
+      .then(async () => {
+        await releasing;
+        if (!live()) return;
+        try {
+          const series = await seriesPort.capturePlot!(discovery, offer);
+          if (!live() || !editableChartSeriesPlot(series) || !seriesPort.current(series)) {
+            await releaseSeries(series);
+            return;
+          }
+          current.series = series;
+          current.view.showSeriesDraft?.(series, null);
+          current.view.setStatus('수정한 값을 한 번에 적용합니다.');
+        } catch (error) {
+          if (live()) current.view.setStatus((error as Error).message);
+        }
+      })
+      .catch(() => {});
   }
   function stageSeries(
     current: Session,
@@ -237,7 +328,10 @@ export function createChartDataController(options: {
       if (disposed || current !== session) return;
       if (!options.port.sameSource(capture, fresh) || !options.port.current(fresh))
         throw Error('StaleChartValueCapture');
-      freshSeries = await seriesPort.capture(fresh);
+      freshSeries =
+        current.plot && current.discovery
+          ? ((await seriesPort.capturePlot?.(current.discovery, current.plot)) ?? null)
+          : await seriesPort.capture(fresh);
       if (disposed || current !== session) return;
       if (
         !freshSeries ||
@@ -251,7 +345,10 @@ export function createChartDataController(options: {
       freshSeries = null; // Dialog now owns this lease.
       current.view.showSeriesDraft?.(current.series, draft);
     } catch {
-      if (!disposed && current === session) invalidate(current);
+      if (!disposed && current === session) {
+        if (current.plot && options.port.current(capture)) clearSeries(current);
+        else invalidate(current);
+      }
     } finally {
       await releaseSeries(freshSeries);
     }
@@ -261,8 +358,12 @@ export function createChartDataController(options: {
     if (!current?.capture || disposed || pending || current.composing || blocked()) return;
     const { capture, draft, series } = current;
     if (draft) {
-      if (!seriesPort || !series || !options.port.current(capture) || !seriesPort.current(series)) {
+      if (!options.port.current(capture)) {
         invalidate(current);
+        return;
+      }
+      if (!seriesPort || !series || !seriesPort.current(series)) {
+        clearSeries(current);
         return;
       }
       if (
@@ -357,15 +458,52 @@ export function createChartDataController(options: {
       pending = false;
       if (!disposed && current === session) {
         current.view.setBusy(false);
-        if (
-          current.capture &&
-          (!options.port.current(current.capture) ||
-            (current.series && !seriesPort?.current(current.series)))
-        )
-          invalidate(current);
+        reconcile(current);
       }
       if (!disposed) changed();
     }
+  }
+  async function rebindPoints(current: Session, capture: ChartCapture) {
+    pending = true;
+    current.view.setBusy(true);
+    changed();
+    try {
+      const fresh = await options.port.capture(capture.target);
+      if (disposed || current !== session) return;
+      if (!options.port.current(fresh) || !options.port.sameSource(capture, fresh))
+        throw Error('StaleChartValueCapture');
+      // The visible point fields still belong to exactly the same source.
+      current.capture = fresh;
+    } catch {
+      if (!disposed && current === session) invalidate(current);
+    } finally {
+      pending = false;
+      if (!disposed && current === session) {
+        if (current.capture && !options.port.current(current.capture)) invalidate(current);
+        current.view.setBusy(false);
+      }
+      if (!disposed) changed();
+    }
+  }
+  function reconcile(current: Session) {
+    const capture = current.capture;
+    const revoked =
+      (current.discovery && !seriesPort?.discoveryCurrent?.(current.discovery)) ||
+      (current.series && !seriesPort?.current(current.series));
+    if (capture && !options.port.current(capture)) {
+      const latest = options.port.getState();
+      if (
+        current.discovery &&
+        revoked &&
+        sameDocument(capture.state, latest) &&
+        capture.state.operationRevision === latest.operationRevision &&
+        capture.state.viewRevision === latest.viewRevision &&
+        capture.state.nativeHistoryRevision === latest.nativeHistoryRevision
+      ) {
+        clearSeries(current);
+        void rebindPoints(current, capture);
+      } else invalidate(current);
+    } else if (revoked) clearSeries(current);
   }
   const unsubscribe = options.port.subscribe(() => {
     const current = session;
@@ -379,13 +517,7 @@ export function createChartDataController(options: {
       return;
     }
     if (pending) return;
-    if (
-      current.capture &&
-      (!options.port.current(current.capture) ||
-        (current.series && !seriesPort?.current(current.series)))
-    ) {
-      invalidate(current);
-    }
+    reconcile(current);
   });
   return {
     presentation() {
@@ -435,6 +567,12 @@ export function createChartDataController(options: {
           },
           ...(seriesPort
             ? {
+                onPlotSelect: (
+                  discovery: HwpxChartSeriesPlotDiscovery,
+                  offer: ChartSeriesPlotOffer | null,
+                ) => {
+                  if (owner) selectPlot(owner, discovery, offer);
+                },
                 onSeriesDraft: (capture: ChartSeriesCapture, draft: ChartSeriesDraft | null) => {
                   if (owner) stageSeries(owner, capture, draft);
                 },
@@ -454,6 +592,9 @@ export function createChartDataController(options: {
           state,
           series: null,
           draft: null,
+          discovery: null,
+          plot: null,
+          plotTicket: 0,
           composing: false,
         };
         void select(selected);

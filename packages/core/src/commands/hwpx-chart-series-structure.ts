@@ -2,18 +2,29 @@ import type { CommandResult, HeadlessEditor } from '../editor/create-editor.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import {
   checkedChartSeriesStructureCapture,
+  checkedChartSeriesPlotCapture,
+  checkedChartSeriesPlotDiscovery,
   checkedChartSeriesStructureChange,
   checkedChartSeriesStructureTarget,
 } from '../../../../js/hwpx-chart-series-structure.mjs';
 import type {
   ChartSeriesStructureCapture,
+  ChartSeriesPlotDiscovery,
+  ChartSeriesPlotOffer,
   ChartSeriesStructureChange,
   ChartSeriesStructureTarget,
 } from './hwpx-chart-series-structure-dto.ts';
 
-export type { ChartSeriesStructureChange, ChartSeriesStructureTarget };
+export type { ChartSeriesStructureChange, ChartSeriesStructureTarget, ChartSeriesPlotOffer };
+export type HwpxChartSeriesPlotDiscovery = Readonly<{
+  target: ChartSeriesStructureTarget;
+  plots: ChartSeriesPlotDiscovery['plots'];
+}>;
 export type HwpxChartSeriesStructureCapture = Readonly<
-  Omit<ChartSeriesStructureCapture, 'leaseKey'> & { target: ChartSeriesStructureTarget }
+  Omit<ChartSeriesStructureCapture, 'leaseKey'> & {
+    target: ChartSeriesStructureTarget;
+    plot?: ChartSeriesPlotOffer;
+  }
 >;
 
 export function createHwpxChartSeriesStructureEditor(
@@ -22,6 +33,13 @@ export function createHwpxChartSeriesStructureEditor(
   let active:
     | { capture: HwpxChartSeriesStructureCapture; key: string; state: EditorState }
     | undefined;
+  const discoveries = new WeakMap<
+    HwpxChartSeriesPlotDiscovery,
+    {
+      state: EditorState;
+      chartSha256: ChartSeriesPlotDiscovery['chartSha256'];
+    }
+  >();
   let busy = false;
   function available(state = editor.getEditorState()) {
     const content = state.content as
@@ -49,8 +67,21 @@ export function createHwpxChartSeriesStructureEditor(
       available(now)
     );
   }
+  function plotAvailable(state = editor.getEditorState()) {
+    return (
+      available(state) &&
+      (state.content as { chartSeriesPlotVersion?: unknown })?.chartSeriesPlotVersion === 1
+    );
+  }
+  function discoveryCurrent(discovery: HwpxChartSeriesPlotDiscovery) {
+    const receipt = discoveries.get(discovery);
+    const state = editor.getEditorState();
+    return receipt !== undefined && matches(receipt.state, state) && plotAvailable(state);
+  }
   function current(capture: HwpxChartSeriesStructureCapture) {
-    return active?.capture === capture && matches(active.state);
+    return (
+      active?.capture === capture && matches(active.state) && (!capture.plot || plotAvailable())
+    );
   }
   function take(capture: HwpxChartSeriesStructureCapture) {
     const lease = active;
@@ -65,43 +96,113 @@ export function createHwpxChartSeriesStructureEditor(
       { token: state.token },
     );
   }
+  async function captureTarget(
+    target: ChartSeriesStructureTarget,
+    selection?: {
+      offer: ChartSeriesPlotOffer;
+      chartSha256: ChartSeriesPlotDiscovery['chartSha256'];
+    },
+  ): Promise<HwpxChartSeriesStructureCapture> {
+    const state = editor.getEditorState();
+    if (busy || !available(state)) throw Error('ChartSeriesStructureUnavailable');
+    if (selection && !plotAvailable(state)) throw Error('ChartSeriesPlotUnavailable');
+    active = undefined;
+    busy = true;
+    const kind = selection
+      ? 'hwpx-chart-series-plot-capture'
+      : 'hwpx-chart-series-structure-capture';
+    try {
+      const reply = await editor.readResource(
+        {
+          kind,
+          target: selection
+            ? { ...target, plotNode: selection.offer.plotNode, chartSha256: selection.chartSha256 }
+            : target,
+        },
+        { token: state.token },
+      );
+      if (reply.error || reply.kind !== kind) throw Error(reply.error || 'MismatchedRuntimeReply');
+      const result = selection
+        ? checkedChartSeriesPlotCapture(reply.capture)
+        : checkedChartSeriesStructureCapture(reply.capture);
+      const { leaseKey, schemaVersion, plotKind, categories, series } = result;
+      if (
+        !matches(state) ||
+        (selection &&
+          (!plotAvailable() ||
+            !('plotNode' in result) ||
+            result.plotNode !== selection.offer.plotNode ||
+            result.plotKind !== selection.offer.kind)) ||
+        reply.captureRevision !== state.nativeHistoryRevision ||
+        reply.historyRevision !== state.nativeHistoryRevision
+      ) {
+        if (matches(state)) await releaseKey(leaseKey, state).catch(() => {});
+        throw Error('StaleChartSeriesCapture');
+      }
+      const capture = Object.freeze({
+        schemaVersion,
+        plotKind,
+        categories,
+        series,
+        target,
+        ...(selection ? { plot: selection.offer } : {}),
+      });
+      active = { capture, key: leaseKey, state };
+      return capture;
+    } finally {
+      busy = false;
+    }
+  }
   return {
     available: () => !busy && available(),
+    plotAvailable: () => !busy && plotAvailable(),
+    discoveryCurrent,
     current,
-    async capture(input: ChartSeriesStructureTarget): Promise<HwpxChartSeriesStructureCapture> {
+    capture(input: ChartSeriesStructureTarget) {
+      return captureTarget(checkedChartSeriesStructureTarget(input));
+    },
+    async discoverPlots(input: ChartSeriesStructureTarget): Promise<HwpxChartSeriesPlotDiscovery> {
       const target = checkedChartSeriesStructureTarget(input);
       const state = editor.getEditorState();
-      if (busy || !available(state)) throw Error('ChartSeriesStructureUnavailable');
-      active = undefined;
-      busy = true;
-      try {
-        const reply = await editor.readResource(
-          { kind: 'hwpx-chart-series-structure-capture', target },
-          { token: state.token },
-        );
-        if (reply.error || reply.kind !== 'hwpx-chart-series-structure-capture')
-          throw Error(reply.error || 'MismatchedRuntimeReply');
-        const { leaseKey, ...display } = checkedChartSeriesStructureCapture(reply.capture);
-        if (
-          !matches(state) ||
-          reply.captureRevision !== state.nativeHistoryRevision ||
-          reply.historyRevision !== state.nativeHistoryRevision
-        ) {
-          if (matches(state)) await releaseKey(leaseKey, state).catch(() => {});
-          throw Error('StaleChartSeriesCapture');
-        }
-        const capture = Object.freeze({ ...display, target });
-        active = { capture, key: leaseKey, state };
-        return capture;
-      } finally {
-        busy = false;
-      }
+      if (busy || !plotAvailable(state)) throw Error('ChartSeriesPlotUnavailable');
+      const reply = await editor.readResource(
+        { kind: 'hwpx-chart-series-plot-discover', target },
+        { token: state.token },
+      );
+      if (reply.error || reply.kind !== 'hwpx-chart-series-plot-discover')
+        throw Error(reply.error || 'MismatchedRuntimeReply');
+      const { plots, chartSha256 } = checkedChartSeriesPlotDiscovery(reply.discovery);
+      if (
+        !matches(state) ||
+        !plotAvailable() ||
+        reply.historyRevision !== state.nativeHistoryRevision
+      )
+        throw Error('StaleChartPlotSelection');
+      const discovery = Object.freeze({ target, plots });
+      discoveries.set(discovery, { state, chartSha256 });
+      return discovery;
+    },
+    async capturePlot(discovery: HwpxChartSeriesPlotDiscovery, offer: ChartSeriesPlotOffer) {
+      const receipt = discoveries.get(discovery);
+      if (!receipt || !discoveryCurrent(discovery) || !discovery.plots.includes(offer))
+        throw Error('StaleChartPlotSelection');
+      if (!offer.canAdd && !offer.canRemove) throw Error('UnsupportedChartSeriesOrderSeam');
+      return captureTarget(discovery.target, { offer, chartSha256: receipt.chartSha256 });
     },
     async apply(
       capture: HwpxChartSeriesStructureCapture,
       input: ChartSeriesStructureChange,
     ): Promise<CommandResult> {
       const change = checkedChartSeriesStructureChange(input);
+      if (
+        capture.plot &&
+        ('add' in change
+          ? !capture.plot.canAdd
+          : !capture.plot.canRemove ||
+            capture.series.length < 2 ||
+            !capture.series.some(({ idx }) => idx === change.remove))
+      )
+        throw Error('UnsupportedChartSeriesOrderSeam');
       const lease = take(capture);
       try {
         const result = await editor.requestExperimental(
@@ -119,8 +220,10 @@ export function createHwpxChartSeriesStructureEditor(
       }
     },
     async release(capture: HwpxChartSeriesStructureCapture): Promise<boolean> {
-      if (busy || !current(capture)) return false;
-      const lease = take(capture);
+      const lease = active;
+      if (busy || lease?.capture !== capture || !matches(lease.state)) return false;
+      active = undefined;
+      busy = true;
       try {
         const reply = await releaseKey(lease.key, lease.state);
         if (reply.error || reply.kind !== 'hwpx-chart-series-structure-release')

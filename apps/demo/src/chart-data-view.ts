@@ -1,3 +1,4 @@
+import type { HwpxChartSeriesPlotDiscovery } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
 import { editableChartPoint, type ChartCapture } from './chart-data-port.ts';
 import type { ChartDataViewFactory } from './chart-data-controller.ts';
@@ -79,10 +80,19 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
     apply.textContent = '변경 일괄 적용';
     cancel.textContent = '취소';
     layer.body.append(label, hint, rows, status);
+    const plotLabel = doc.createElement('label');
+    const plotSelect = doc.createElement('select');
+    plotLabel.textContent = '계열을 변경할 플롯 ';
+    plotSelect.setAttribute('aria-label', '계열을 변경할 플롯');
+    plotLabel.append(plotSelect);
+    plotLabel.hidden = true;
+    let discovery: HwpxChartSeriesPlotDiscovery | null = null;
+    if (callbacks.onPlotSelect) layer.body.append(plotLabel);
     if (callbacks.onSeriesDraft) layer.body.append(seriesPanel);
     layer.footer.append(apply, cancel);
     const update = () => {
       select.disabled = busy || composing || key229;
+      plotSelect.disabled = !valid || busy || composing || key229;
       apply.disabled =
         busy ||
         !valid ||
@@ -101,6 +111,11 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       node.addEventListener(kind, fn);
       removals.push(() => node.removeEventListener(kind, fn));
     };
+    listen(plotSelect, 'change', () => {
+      if (disposed || plotSelect.disabled || !discovery) return;
+      const offer = discovery.plots.find(({ plotNode }) => String(plotNode) === plotSelect.value);
+      callbacks.onPlotSelect?.(discovery, offer ?? null);
+    });
     function releaseSeriesActions() {
       for (const remove of seriesListeners.splice(0)) remove();
       seriesActions.replaceChildren();
@@ -235,6 +250,25 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         });
         if (capture && !current) status.textContent = '선택한 차트를 확인할 수 없습니다.';
         else if (current && !valid) status.textContent = '지원되는 편집 값이 없습니다.';
+        update();
+      },
+      showPlotChoices(next) {
+        discovery = next;
+        plotSelect.replaceChildren();
+        plotLabel.hidden = !next;
+        if (!next) return;
+        const placeholder = doc.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = '플롯 선택';
+        plotSelect.append(placeholder);
+        for (const offer of next.plots) {
+          const option = doc.createElement('option');
+          option.value = String(offer.plotNode);
+          option.textContent = offer.kind === 'barChart' ? '막대' : '꺾은선';
+          option.disabled = !offer.canAdd && !offer.canRemove;
+          plotSelect.append(option);
+        }
+        plotSelect.value = '';
         update();
       },
       showSeriesDraft(capture, next) {

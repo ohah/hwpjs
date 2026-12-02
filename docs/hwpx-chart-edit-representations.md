@@ -6,6 +6,12 @@
 
 초기 범위는 같은 plotArea의 direct 묶은 세로 막대＋표준 꺾은선, 일치하는 literal 범주, 기존 canonical 계열 원문과 허용된 단순 스타일, 확인된 공유 범주 축 연결입니다. 전역 `order`가 0부터 연속이어야 하며 선택 플롯이 마지막 연속 구간을 소유해야 합니다. 새 `idx`는 두 플롯에서 관측한 최댓값 다음으로 배정하고 삭제는 선택 플롯의 후속 order만 당깁니다. 기존 strict Chart/OLE 일치·단일 소유자·History 검사를 유지하며, 플롯 바깥 raw XML과 나머지 ZIP 항목은 보존합니다.
 
+### 플롯 선택 WASM 및 Worker 전송
+
+`hwpx_edit_chart_series_plot_version()`으로 별도 ABI 버전 1을 확인합니다. `hwpx_edit_chart_series_plot_discover(section, wrapper)`는 strict Chart/OLE 검사 후 `chartSha256`과 두 플롯의 물리 노드·종류·`canAdd`/`canRemove`를 반환합니다. 이 탐색은 lease를 발급하거나 기존 lease를 소비하지 않습니다. `hwpx_edit_chart_series_plot_capture(section, wrapper, plotNode, shaPtr, shaLen)`은 정확히 32바이트의 해시를 받으며, 성공하면 선택 노드·범주·계열과 일회용 `leaseKey`를 반환합니다. JS는 두 조회 모두에서 Native 출력 버퍼를 해제합니다.
+
+Worker는 `hwpx-chart-series-plot-discover`와 `hwpx-chart-series-plot-capture`를 읽기 요청으로 연결합니다. 적용과 해제는 기존 `hwpx-chart-series-structure-apply` 및 `-release`를 사용합니다. 두 capture 방식은 같은 단일 lease 슬롯을 공유합니다. 슬롯과 별개로 기존 ABI v1의 대상과 응답 형태는 유지합니다. 이 단계에는 플롯 선택 UI가 없습니다.
+
 ## 기존 차트의 계열 구조 편집
 
 Core의 `createHwpxChartSeriesStructureEditor(editor)`는 편집기마다 하나를 사용합니다. `available()`은 계열 구조 ABI v1과 관리 이력이 제공되는 HWPX 세션을 확인합니다. 이후 `capture({ section, wrapper })`가 Native의 단일 canonical 막대·꺾은선·도넛 구조 및 대상 자원 소유권 검사를 거쳐 범주와 계열을 반환합니다. 혼합 차트와 공유 자원은 이 범위에서 제외합니다. HWP5는 별도 형식 경로입니다.

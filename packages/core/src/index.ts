@@ -485,6 +485,8 @@ export type {
   ChartSeriesStructureChange,
   ChartSeriesStructureTarget,
   HwpxChartSeriesStructureCapture,
+  HwpxChartSeriesPlotDiscovery,
+  ChartSeriesPlotOffer,
 } from './commands/hwpx-chart-series-structure.ts';
 
 export {

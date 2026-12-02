@@ -57,6 +57,16 @@ fn livePair(a: std.mem.Allocator, session: *const editor.Session, section: usize
     return @import("chart_pair_target.zig").resolve(a, &document, &session.sections[section].tree, wrapper);
 }
 
+pub fn discoverCombo(a: std.mem.Allocator, session: *editor.Session, section: usize, wrapper: usize) !structure.ComboDiscovery {
+    var live = try livePair(a, session, section, wrapper);
+    defer live.deinit(a);
+    const bytes = try session.save();
+    defer session.allocator.free(bytes);
+    var source = try transaction.load(a, bytes, section, .{ .live = &live }, session.options.max_output_bytes);
+    defer source.deinit(a);
+    return structure.discoverCombo(a, source.xml);
+}
+
 pub fn capture(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
     return captureSelected(a, session, scope, revision, section, wrapper, null);
 }
