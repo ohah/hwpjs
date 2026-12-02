@@ -21,6 +21,9 @@ export function applyCreatedCellPropertiesCommand(
     editor.supportsCreatedCellProperties?.() !== true
   )
     throw Error('CreatedCellPropertiesUnavailable');
+  const appearance = Object.getOwnPropertyDescriptor(message, 'appearance');
+  if ('appearance' in message && (!appearance?.enumerable || !Object.hasOwn(appearance, 'value')))
+    throw Error('InvalidCreatedCellProperties');
   const request = captureCreatedCellPropertiesRequest({
     section: message.section,
     identity: message.identity,
@@ -28,7 +31,7 @@ export function applyCreatedCellPropertiesCommand(
     column: message.column,
     expected: message.expected,
     ...(message.size === undefined ? {} : { size: message.size }),
-    ...(message.appearance === undefined ? {} : { appearance: message.appearance }),
+    ...(appearance?.value === undefined ? {} : { appearance: appearance.value }),
     ...(Object.hasOwn(message, 'verticalAlignment')
       ? { verticalAlignment: message.verticalAlignment }
       : {}),
@@ -38,5 +41,11 @@ export function applyCreatedCellPropertiesCommand(
     editor.supportsCreatedCellVerticalAlignment?.() !== true
   )
     throw Error('CreatedCellVerticalAlignmentUnavailable');
+  if (
+    request.appearance &&
+    Object.hasOwn(request.appearance, 'diagonal') &&
+    editor.supportsCreatedCellDiagonal?.() !== true
+  )
+    throw Error('CreatedCellDiagonalUnavailable');
   return editor.editCreatedCellProperties(request);
 }

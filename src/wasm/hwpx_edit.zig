@@ -3145,6 +3145,9 @@ export fn hwpx_edit_created_cell_properties_version() u32 {
     const h = if (history) |*value| value else return 0;
     return if (h.owned != null and !h.stats().poisoned) 1 else 0;
 }
+export fn hwpx_edit_created_cell_diagonal_write_version() u32 {
+    return hwpx_edit_created_cell_properties_version();
+}
 export fn hwpx_edit_created_cell_properties_ticket() u32 {
     hwpx_edit_output_free();
     const current = if (active) |*value| value else return fail(error.EditorNotOpen);

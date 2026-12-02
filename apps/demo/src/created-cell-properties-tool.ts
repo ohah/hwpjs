@@ -1,3 +1,4 @@
+import { createdDiagonalObservation } from './created-cell-diagonal-view.ts';
 import type { CellInsetsPatch, CellInsetsValue, HeadlessEditor } from '@hwpjs/core';
 import {
   createCreatedCellPropertiesPort,
@@ -74,6 +75,30 @@ export function createCreatedCellPropertiesTool(options: {
       const available =
         (captured.state.capabilities as any)?.createdCellPropertiesAvailable === true &&
         (captured.state.content as any)?.createdCellPropertiesAvailable === true;
+      const diagonalAvailable =
+        available &&
+        (captured.state.capabilities as { createdCellDiagonalAvailable?: boolean } | undefined)
+          ?.createdCellDiagonalAvailable === true &&
+        (captured.state.content as { createdCellDiagonalAvailable?: boolean } | undefined)
+          ?.createdCellDiagonalAvailable === true;
+      const diagonal = diagonalAvailable
+        ? (() => {
+            const content = captured.state.content as {
+              createdTables?: readonly {
+                section: number;
+                identity: string;
+                cells: readonly { row: number; column: number; createdCellAppearance?: unknown }[];
+              }[];
+            };
+            const table = content.createdTables?.find(
+              (table) => table.section === captured.section && table.identity === captured.identity,
+            );
+            const cell = table?.cells.find(
+              (cell) => cell.row === captured.row && cell.column === captured.column,
+            );
+            return { observation: createdDiagonalObservation(cell?.createdCellAppearance) };
+          })()
+        : undefined;
       const mount = (inset?: CreatedCellInsetsObservation) => {
         if (
           disposed ||
@@ -142,6 +167,7 @@ export function createCreatedCellPropertiesTool(options: {
           inset
             ? { observation: inset.observation, writable: inset.writable && !!port.applyInsets }
             : undefined,
+          diagonal,
         );
         if (!port.bindDialog(captured, view.element)) {
           close();

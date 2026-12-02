@@ -46,6 +46,7 @@ const ROOT_KEYS = new Set([
   'createdTableGridAvailable',
   'createdCellPropertiesAvailable',
   'createdCellVerticalAlignmentAvailable',
+  'createdCellDiagonalAvailable',
   'sourceTableGridAvailable',
   'sourceTableCellWidthAvailable',
   'sourceTableCellHeightAvailable',

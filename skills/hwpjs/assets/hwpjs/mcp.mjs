@@ -26132,6 +26132,10 @@ var init_abi_schema = __esmMin((() => {
 			results: ["i32"]
 		}]
 	])));
+	Object.freeze(Object.fromEntries(["hwp5_edit", "hwpx_edit"].map((prefix) => [`${prefix}_created_cell_diagonal_write_version`, {
+		params: [],
+		results: ["i32"]
+	}])));
 	Object.freeze(Object.fromEntries(["hwp5_edit", "hwpx_edit"].flatMap((prefix) => [[`${prefix}_created_cell_vertical_alignment_write_version`, {
 		params: [],
 		results: ["i32"]
@@ -36054,6 +36058,16 @@ var init_created_cell_properties_projection = __esmMin((() => {
 	encoder$21 = new TextEncoder();
 	uint$56 = (n, max = 16777215) => Number.isInteger(n) && n >= 0 && n <= max;
 }));
+// ../../js/table-diagonal-directions.mjs
+var TABLE_DIAGONAL_DIRECTIONS;
+var init_table_diagonal_directions = __esmMin((() => {
+	TABLE_DIAGONAL_DIRECTIONS = Object.freeze([
+		"none",
+		"rising",
+		"falling",
+		"cross"
+	]);
+}));
 // ../../js/created-cell-properties.mjs
 function own$3(value, depth = 0) {
 	if (value === null || typeof value !== "object") return value;
@@ -36086,6 +36100,11 @@ function shape$1(value, allowed, required = []) {
 function uint$55(value, positive = false, max = 4294967295) {
 	if (!Number.isInteger(value) || Object.is(value, -0) || value < Number(positive) || value > max) throw RangeError("InvalidCreatedCellPropertiesInteger");
 	return value;
+}
+function validateStroke(stroke) {
+	if (Object.hasOwn(stroke, "style") && !CELL_BORDER_STYLES.includes(stroke.style)) return invalid$7();
+	if (Object.hasOwn(stroke, "width") && !CELL_BORDER_WIDTHS.includes(stroke.width)) return invalid$7();
+	if (Object.hasOwn(stroke, "color")) uint$55(stroke.color, false, 16777215);
 }
 /** Distinct generated identity address. No source tableNode/listNode is accepted. */
 function captureCreatedCellPropertiesRequest(input) {
@@ -36124,7 +36143,11 @@ function captureCreatedCellPropertiesRequest(input) {
 	}
 	let appearance;
 	if (Object.hasOwn(value, "appearance")) {
-		if (!shape$1(value.appearance, ["borders", "fill"]).length) return invalid$7();
+		if (!shape$1(value.appearance, [
+			"borders",
+			"fill",
+			"diagonal"
+		]).length) return invalid$7();
 		appearance = { ...value.appearance };
 		if (Object.hasOwn(appearance, "borders")) {
 			const edges = shape$1(appearance.borders, [
@@ -36141,10 +36164,19 @@ function captureCreatedCellPropertiesRequest(input) {
 					"width",
 					"color"
 				]).length) return invalid$7();
-				if (Object.hasOwn(stroke, "style") && !CELL_BORDER_STYLES.includes(stroke.style)) return invalid$7();
-				if (Object.hasOwn(stroke, "width") && !CELL_BORDER_WIDTHS.includes(stroke.width)) return invalid$7();
-				if (Object.hasOwn(stroke, "color")) uint$55(stroke.color, false, 16777215);
+				validateStroke(stroke);
 			}
+		}
+		if (Object.hasOwn(appearance, "diagonal")) {
+			const diagonal = appearance.diagonal;
+			if (!shape$1(diagonal, [
+				"directions",
+				"style",
+				"width",
+				"color"
+			]).length) return invalid$7();
+			if (Object.hasOwn(diagonal, "directions") && !TABLE_DIAGONAL_DIRECTIONS.includes(diagonal.directions)) return invalid$7();
+			validateStroke(diagonal);
 		}
 		if (Object.hasOwn(appearance, "fill")) appearance.fill = validateCellFill(appearance.fill);
 		appearance = Object.freeze(appearance);
@@ -36161,6 +36193,7 @@ var init_created_cell_properties = __esmMin((() => {
 	init_created_table_identity();
 	init_cell_fill_command();
 	init_cell_border_command();
+	init_table_diagonal_directions();
 	invalid$7 = () => {
 		throw TypeError("InvalidCreatedCellProperties");
 	};
@@ -36198,6 +36231,17 @@ function appearance(value) {
 			...s.color === void 0 ? {} : { color: s.color }
 		} : null;
 	}) };
+	if (value && Object.hasOwn(value, "diagonal")) {
+		const { directions, style, width, color } = value.diagonal;
+		out.diagonal = {
+			...directions === void 0 ? {} : { directions },
+			stroke: {
+				...style === void 0 ? {} : { style },
+				...width === void 0 ? {} : { width_hundredth_mm: width },
+				...color === void 0 ? {} : { color }
+			}
+		};
+	}
 	const f = value?.fill;
 	if (f) {
 		if (f.kind === "none") out.background = { none: {} };
@@ -36227,6 +36271,8 @@ function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) {
 	].every((name) => typeof wasm[name] === "function") && wasm[version]() === 1;
 	const projection = `${prefix}_created_cell_properties_projection`, alignmentProjection = `${prefix}_created_cell_vertical_alignment_projection`, insetsProjection = `${prefix}_created_cell_insets_projection`, alignmentWriteVersion = `${prefix}_created_cell_vertical_alignment_write_version`;
 	const alignmentWritable = () => supported() && typeof wasm[alignmentWriteVersion] === "function" && wasm[alignmentWriteVersion]() === 1;
+	const diagonalWriteVersion = `${prefix}_created_cell_diagonal_write_version`;
+	const diagonalWritable = () => supported() && typeof wasm[diagonalWriteVersion] === "function" && wasm[diagonalWriteVersion]() === 1;
 	let cached;
 	function readWitness() {
 		if (!wasm[ticket]()) throw memory.error();
@@ -36276,10 +36322,15 @@ function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) {
 			check();
 			return alignmentWritable();
 		},
+		supportsCreatedCellDiagonal() {
+			check();
+			return diagonalWritable();
+		},
 		editCreatedCellProperties(input) {
 			check();
 			const request = captureCreatedCellPropertiesRequest(input);
 			if (!supported()) throw Error("CreatedCellPropertiesUnavailable");
+			if (request.appearance && Object.hasOwn(request.appearance, "diagonal") && !diagonalWritable()) throw Error("CreatedCellDiagonalUnavailable");
 			const { verticalAlignment, ...cellRequest } = request;
 			if (verticalAlignment !== void 0 && !alignmentWritable()) throw Error("CreatedCellVerticalAlignmentUnavailable");
 			if (!wasm[ticket]()) throw memory.error();
@@ -38010,16 +38061,6 @@ var utf8$6, uint$52;
 var init_hwp5_named_fields = __esmMin((() => {
 	utf8$6 = new TextDecoder("utf-8", { fatal: true });
 	uint$52 = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 4294967295;
-}));
-// ../../js/table-diagonal-directions.mjs
-var TABLE_DIAGONAL_DIRECTIONS;
-var init_table_diagonal_directions = __esmMin((() => {
-	TABLE_DIAGONAL_DIRECTIONS = Object.freeze([
-		"none",
-		"rising",
-		"falling",
-		"cross"
-	]);
 }));
 // ../../js/cell-diagonal-command.mjs
 function validateCellDiagonals(input) {

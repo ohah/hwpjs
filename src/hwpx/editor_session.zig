@@ -1036,7 +1036,14 @@ pub const Session = struct {
                 const id = try table.cellBorderFill(row, column);
                 const resolved = memo.get(id) orelse resolved: {
                     const node = try resource_index.source(id);
-                    const observed = try @import("border_fill_xml_patch.zig").observeSelectedWithDiagonal(a1, &header, node, profile, @splat(true), true, .{ .directions = .none, .stroke = .{ .style = .SOLID, .width_hundredth_mm = 10, .color = 0 } });
+                    var observed = try @import("border_fill_xml_patch.zig").observeSelectedWithDiagonal(a1, &header, node, profile, @splat(true), true, .{ .directions = .none, .stroke = .{ .style = .SOLID, .width_hundredth_mm = 10, .color = 0 } });
+                    // An unedited generated no-grid cell can still reference the authored blank.
+                    // Keep its raw digest and project the generated effective default only here.
+                    if (observed.diagonal.directions == null and
+                        try @import("created_cell_diagonal_seed.zig").matches(a1, &header, node))
+                    {
+                        observed.diagonal.directions = .none;
+                    }
                     var supported = true;
                     var tag = try @import("xml_part_attributes.zig").parseStartTag(a1, &header, node);
                     defer tag.deinit(a1);

@@ -739,3 +739,108 @@ test "created cell persistence H5 insets profile rejects unproved layout and ver
     options.cell.unknown = null;
     try std.testing.expect(!profile.supports(.{ .raw = 0x05000300 }, options));
 }
+
+fn expectH5CreatedDiagonalArchive(before: []const u8, after: []const u8, grid: bool) !void {
+    const original = try h5InsetSection(before);
+    defer a.free(original);
+    const actual = try h5InsetSection(after);
+    defer a.free(actual);
+    const expected = try a.dupe(u8, original);
+    defer a.free(expected);
+    const resource_id: u16 = if (grid) 2 else 1;
+    var iter = @import("hwp5/record.zig").Iterator.init(original, .{});
+    var cells: usize = 0;
+    while (try iter.next()) |record| if (record.tag == 72) {
+        try std.testing.expectEqual(@as(usize, 34), record.payload.len);
+        try std.testing.expectEqual(@as(u16, if (grid) 1 else 0), std.mem.readInt(u16, record.payload[32..34], .little));
+        if (cells == 1) {
+            const offset = @intFromPtr(record.payload.ptr) - @intFromPtr(original.ptr);
+            std.mem.writeInt(u16, expected[offset + 32 ..][0..2], resource_id, .little);
+        }
+        cells += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 4), cells);
+    try std.testing.expectEqualSlices(u8, expected, actual);
+
+    const source_type = @import("hwp5/text_source.zig").Source;
+    var source = try source_type.open(a, after);
+    defer source.deinit();
+    var old_source = try source_type.open(a, before);
+    defer old_source.deinit();
+    const info = try source.decodeDocInfo(a, 1000000);
+    defer a.free(info);
+    const old_info = try old_source.decodeDocInfo(a, 1000000);
+    defer a.free(old_info);
+    var old_resources = try @import("hwp5/edit/cell_background_write.zig").resourceIndex(a, old_info, old_source.header.version(), 1000000);
+    defer old_resources.deinit(a);
+    var resources = try @import("hwp5/edit/cell_background_write.zig").resourceIndex(a, info, source.header.version(), 1000000);
+    defer resources.deinit(a);
+    try std.testing.expectEqual(old_resources.resources.len + 1, resources.resources.len);
+    const empty: [40]u8 = @splat(0);
+    var payload = empty;
+    if (grid) {
+        const base = (try old_resources.resource(1)).payload;
+        try std.testing.expectEqualSlices(u8, base, (try resources.resource(1)).payload);
+        try std.testing.expectEqual(payload.len, base.len);
+        @memcpy(&payload, base);
+    }
+    // Straight cross direction bits, fifth SOLID stroke, 0.20mm, RGB 0x123456.
+    std.mem.writeInt(u16, payload[0..2], 0x0048, .little);
+    payload[26] = 1;
+    payload[27] = 3;
+    std.mem.writeInt(u32, payload[28..32], 0x563412, .little);
+    try std.testing.expectEqualSlices(u8, &payload, (try resources.resource(resource_id)).payload);
+}
+
+test "created cell persistence H5 diagonal owns one selected resource and exact history" {
+    const input = try @import("new_document/root.zig").hwp5(a);
+    defer a.free(input);
+    for ([_]bool{ false, true }) |grid| {
+        const session = try h5.Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        var history = try H5History.initV2(a, session, .{});
+        defer history.deinit();
+        const id = try h5StageWithGrid(session, &history, grid);
+        const before = try h5Saved(session);
+        defer a.free(before);
+        const revision = history.revision();
+        var intent: Request = .{
+            .address = .{ .section = 0, .identity = id, .row = 0, .column = 1 },
+            .expected_ticket = try session.historyTicket(),
+            .expected = .{ .width = 100, .height = 20 },
+            .appearance = .{ .diagonal = .{ .directions = .cross } },
+        };
+        try std.testing.expectError(error.IncompleteCellDiagonalStroke, history.apply(session, .{ .edit_created_cell_properties = intent }));
+        try std.testing.expectEqual(revision, history.revision());
+        const unaffected = try h5Saved(session);
+        defer a.free(unaffected);
+        try std.testing.expectEqualSlices(u8, before, unaffected);
+
+        intent.expected_ticket = try session.historyTicket();
+        intent.appearance.diagonal.?.stroke = .{ .style = .SOLID, .width_hundredth_mm = 20, .color = 0x123456 };
+        try std.testing.expect(try history.apply(session, .{ .edit_created_cell_properties = intent }));
+        try std.testing.expectEqual(revision + 1, history.revision());
+        const after = try h5Saved(session);
+        defer a.free(after);
+        try expectH5CreatedDiagonalArchive(before, after, grid);
+        try std.testing.expectError(error.StaleMutationEpoch, history.apply(session, .{ .edit_created_cell_properties = intent }));
+        intent.expected_ticket = try session.historyTicket();
+        try std.testing.expect(!try history.apply(session, .{ .edit_created_cell_properties = intent }));
+        try std.testing.expectEqual(revision + 1, history.revision());
+
+        try std.testing.expect(try history.undo(session));
+        const undone = try h5Saved(session);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(session));
+        const redone = try h5Saved(session);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
+        const reopened = try h5.Session.open(a, after);
+        defer reopened.close();
+        const saved = try h5Saved(reopened);
+        defer a.free(saved);
+        try std.testing.expectEqualSlices(u8, after, saved);
+    }
+}

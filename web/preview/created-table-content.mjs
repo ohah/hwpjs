@@ -85,5 +85,7 @@ export function attachCreatedTables(editor, content, available, maxUnits, sectio
   content.createdCellVerticalAlignmentAvailable =
     content.createdCellPropertiesAvailable &&
     editor.supportsCreatedCellVerticalAlignment?.() === true;
+  content.createdCellDiagonalAvailable =
+    content.createdCellPropertiesAvailable && editor.supportsCreatedCellDiagonal?.() === true;
   return content;
 }

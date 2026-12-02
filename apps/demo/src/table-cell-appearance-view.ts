@@ -1,3 +1,4 @@
+import { createCellDiagonalSelectors } from './cell-diagonal-selectors.ts';
 import { DEMO_COMMAND_REGISTRY } from './command-support.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import {
@@ -321,27 +322,11 @@ export function createTableCellAppearanceView(
   diagonalCurrent.textContent = '현재 대각선: 미확인';
   const diagonalFields = group(diagonalPanel, '대각선');
   const diagonalEnabled = checkbox(diagonalFields, 'appearance-diagonal-enabled', '대각선 변경');
-  const diagonalDirections = select(diagonalFields, 'appearance-diagonal-directions', '방향', [
-    ['', '직접 선택하세요'],
-    ['none', '대각선 없음'],
-    ['rising', '오른쪽 위로 (/)'],
-    ['falling', '오른쪽 아래로 (\\)'],
-    ['cross', '교차 (X)'],
-  ]);
-  const diagonalStyle = select(diagonalFields, 'appearance-diagonal-style', '종류', [
-    ['', '직접 선택하세요'],
-    ['NONE', '선 없음'],
-    ['SOLID', '실선'],
-    ['DOUBLE_SLIM', '가는 두 줄 (지원하지 않음)'],
-  ]);
-  diagonalStyle.children[3].setAttribute('disabled', '');
-  (diagonalStyle.children[3] as HTMLOptionElement).disabled = true;
-  const diagonalWidth = select(diagonalFields, 'appearance-diagonal-width', '굵기 (mm)', [
-    ['', '직접 선택하세요'],
-    ...CELL_BORDER_WIDTHS.map(
-      (value: number) => [String(value), (value / 100).toFixed(2)] as const,
-    ),
-  ]);
+  const {
+    directions: diagonalDirections,
+    style: diagonalStyle,
+    width: diagonalWidth,
+  } = createCellDiagonalSelectors(diagonalFields, 'appearance-diagonal', select);
   const diagonalColor = colors(diagonalFields, 'appearance-diagonal', '색');
   const diagonalComplex = doc.createElement('button');
   diagonalComplex.type = 'button';

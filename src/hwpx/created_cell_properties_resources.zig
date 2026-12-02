@@ -41,7 +41,7 @@ pub fn prepare(a: std.mem.Allocator, header: []const u8, sections: []const edito
             const base = table.defaultAppearance();
             if (table.default_grid) try requests.append(a, .{ .source_id = source_id, .patch = base });
             for (table.cell_properties) |property| if (p.has(property.appearance)) {
-                try requests.append(a, .{ .source_id = source_id, .patch = p.merge(base, property.appearance) });
+                try requests.append(a, .{ .source_id = source_id, .patch = p.merge(base, property.appearance), .authored_grid_diagonal_seed = property.appearance.diagonal != null });
             };
         }
     }

@@ -312,3 +312,86 @@ test('generated insets refuse mixed, empty-inner-box, composing and stale submis
   assert.deepEqual(calls, [{ insets: { mode: 'inherit' } }]);
   view.destroy();
 });
+
+test('generated unknown diagonal requires complete explicit stroke and submits independently', () => {
+  const dom = documentFixture(),
+    calls = [];
+  const view = createCreatedCellPropertiesView(
+    dom.root,
+    { width: 10000, height: 4000 },
+    { apply: (patch) => calls.push(patch), dismiss() {} },
+    'Legacy writes unavailable',
+    undefined,
+    undefined,
+    {},
+  );
+  const apply = dom.role('created-cell-apply');
+  const choose = (part, value) => {
+    const field = dom.role('created-cell-diagonal-' + part);
+    field.value = value;
+    fire(field, 'change');
+  };
+  assert.equal(dom.role('created-cell-diagonal-color').value, '');
+  choose('directions', 'cross');
+  assert.equal(apply.disabled, true);
+  choose('style', 'SOLID');
+  choose('width', '25');
+  choose('color', 'abZdef');
+  assert.equal(apply.disabled, true);
+  choose('color', 'abcdef');
+  assert.equal(apply.disabled, false);
+  fire(view.element, 'compositionstart');
+  fire(apply, 'click');
+  assert.deepEqual(calls, []);
+  fire(view.element, 'compositionend');
+  fire(apply, 'click');
+  assert.deepEqual(calls, [
+    {
+      appearance: { diagonal: { directions: 'cross', style: 'SOLID', width: 25, color: 0xabcdef } },
+    },
+  ]);
+  view.setStale();
+  fire(apply, 'click');
+  assert.equal(calls.length, 1);
+  view.destroy();
+});
+
+test('generated known diagonal sends sparse edits and rejects mixing with cell fill', () => {
+  const dom = documentFixture(),
+    calls = [];
+  const view = createCreatedCellPropertiesView(
+    dom.root,
+    { width: 10000, height: 4000 },
+    { apply: (patch) => calls.push(patch), dismiss() {} },
+    null,
+    undefined,
+    undefined,
+    { observation: { directions: 'rising', style: 'SOLID', width: 25, color: 0 } },
+  );
+  const direction = dom.role('created-cell-diagonal-directions'),
+    style = dom.role('created-cell-diagonal-style'),
+    fill = dom.role('created-cell-fill-mode'),
+    apply = dom.role('created-cell-apply');
+  assert.equal(direction.value, 'rising');
+  assert.equal(dom.role('created-cell-diagonal-color').value, '000000');
+  assert.equal(apply.disabled, true);
+  direction.value = 'none';
+  fire(direction, 'change');
+  fill.value = 'none';
+  fire(fill, 'change');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  fill.value = '';
+  fire(fill, 'change');
+  fire(apply, 'click');
+  direction.value = 'rising';
+  fire(direction, 'change');
+  style.value = 'NONE';
+  fire(style, 'change');
+  fire(apply, 'click');
+  assert.deepEqual(calls, [
+    { appearance: { diagonal: { directions: 'none' } } },
+    { appearance: { diagonal: { style: 'NONE' } } },
+  ]);
+  view.destroy();
+});

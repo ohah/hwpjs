@@ -13,6 +13,7 @@ export function createCreatedCellPropertiesApi(input: {
 }): {
   supportsCreatedCellProperties(): boolean;
   supportsCreatedCellVerticalAlignment(): boolean;
+  supportsCreatedCellDiagonal(): boolean;
   supportsCreatedCellPropertiesProjection(): boolean;
   createdCellPropertiesProjection(section: number): unknown[];
   editCreatedCellProperties(request: CreatedCellPropertiesRequest): CreatedCellPropertiesOutcome;

@@ -1,3 +1,7 @@
+import {
+  createCreatedCellDiagonalView,
+  type CreatedDiagonalPatch,
+} from './created-cell-diagonal-view.ts';
 import type { CellInsetsPatch, CellInsetsValue } from '@hwpjs/core';
 import { createCellInsetsFields } from './table-cell-insets-fields.ts';
 import './table-cell-properties.css';
@@ -5,8 +9,13 @@ import { createDialogLayer } from './dialog-layer.ts';
 import { createCellSizeUnitDraft, type CellSizeUnit } from './table-cell-size-units.ts';
 import { tableCellDimensions } from './table-cell-properties-port.ts';
 import type { CreatedCellPropertiesPatch } from './created-cell-properties-port.ts';
+type LegacyPatch = CreatedCellPropertiesPatch & {
+  appearance?: NonNullable<CreatedCellPropertiesPatch['appearance']> & {
+    diagonal?: CreatedDiagonalPatch;
+  };
+};
 export type CreatedCellPropertiesUiPatch =
-  | CreatedCellPropertiesPatch
+  | LegacyPatch
   | {
       insets: CellInsetsPatch;
     };
@@ -21,6 +30,7 @@ export function createCreatedCellPropertiesView(
   writeReason: string | null,
   alignment?: { value: 0 | 1 | 2 | null; writable: boolean },
   insets?: { observation: CellInsetsValue; writable: boolean },
+  diagonal?: { observation?: CreatedDiagonalPatch },
 ) {
   const layer = createDialogLayer(root, {
     role: 'created-cell-properties-dialog',
@@ -93,6 +103,10 @@ export function createCreatedCellPropertiesView(
   const borderColor = add('border-color', '바깥 테두리 RGB (변경할 때만 6자리 입력)');
   const insetFields = insets ? createCellInsetsFields(doc, insets.observation, refresh) : undefined;
   if (insetFields) layer.body.append(insetFields.element);
+  const diagonalFields = diagonal
+    ? createCreatedCellDiagonalView(doc, diagonal.observation, refresh)
+    : undefined;
+  if (diagonalFields) layer.body.append(diagonalFields.element);
   const note = doc.createElement('p');
   note.textContent =
     '변경은 실행 취소 한 단계로 기록됩니다. HWP 저장 시 조판 갱신 안내를 확인하세요.';
@@ -152,6 +166,11 @@ export function createCreatedCellPropertiesView(
       Object.keys(size).length > 0 ||
       Object.keys(appearance).length > 0 ||
       verticalAlignment !== undefined;
+    if (diagonalFields?.changed()) {
+      if (legacyChanged || (insets?.writable && insetFields?.changed()))
+        throw Error('대각선과 다른 셀 속성은 따로 적용하세요.');
+      return { appearance: { diagonal: diagonalFields.patch() } };
+    }
     if (insets?.writable && insetFields?.changed()) {
       if (legacyChanged) throw Error('안쪽 여백과 다른 셀 속성은 따로 적용하세요.');
       try {
@@ -170,7 +189,7 @@ export function createCreatedCellPropertiesView(
   function refresh() {
     const blocked = disposed || busy || stale || !!writeReason;
     const insetChanged = insets?.writable === true && insetFields?.changed() === true;
-    let error = insetChanged ? null : writeReason;
+    let error = insetChanged || diagonalFields?.changed() ? null : writeReason;
     try {
       patch();
     } catch (cause) {
@@ -183,6 +202,7 @@ export function createCreatedCellPropertiesView(
         ? '현재 생성 셀 하나에 적용합니다. 다른 속성과 따로 적용하세요.'
         : '현재 셀의 안쪽 여백을 변경할 수 없습니다.',
     );
+    diagonalFields?.setDisabled(disposed || busy || stale || composing);
     fill.disabled = blocked || fillMode.value === 'none';
     vertical.disabled = blocked || !alignmentAvailable;
     apply.disabled = disposed || busy || stale || composing || !!error;

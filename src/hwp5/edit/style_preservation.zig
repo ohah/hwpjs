@@ -2514,7 +2514,7 @@ pub const Session = opaque {
                 if (request.insets != null and !self.supportsHwp5CreatedCellInsets()) return error.UnsupportedCreatedCellInsets;
                 const index = try self.createdCellPropertyOwner(request.address);
                 const entry = state.created_tables[section].entries[index];
-                if ((request.vertical_alignment != null or request.insets != null) and entry.value.options.cell.attributes & (@as(u32, 1) << 17) != 0) return error.ProtectedCell;
+                if ((request.vertical_alignment != null or request.insets != null or request.appearance.diagonal != null) and entry.value.options.cell.attributes & (@as(u32, 1) << 17) != 0) return error.ProtectedCell;
                 const alignment_base = @import("../../model/cell_vertical_alignment.zig").fromRaw((entry.value.options.cell.attributes >> 5) & 3);
                 const prepare = @import("../../model/created_cell_properties_table.zig");
                 const ticket = try self.historyTicket();
@@ -2531,7 +2531,21 @@ pub const Session = opaque {
                     defer resources.deinit(state.allocator);
                     const empty: [40]u8 = @splat(0);
                     const original = if (replacement.resources.border_fill == 0) @as([]const u8, &empty) else (try resources.resource(std.math.cast(u16, replacement.resources.border_fill) orelse return error.InvalidBorderFillReference)).payload;
-                    replacement.cell_properties[cell_index].appearance = replacement.canonicalCellAppearance(try @import("border_fill_payload_patch.zig").observe(original), replacement.cell_properties[cell_index].appearance);
+                    const observed = try @import("border_fill_payload_patch.zig").observe(original);
+                    const property = &replacement.cell_properties[cell_index];
+                    if (request.appearance.diagonal != null) {
+                        if (observed.diagonal.directions != .none) return error.UnsupportedCreatedCellDiagonalSource;
+                        const change = property.appearance.diagonal orelse return error.InvalidCellDiagonal;
+                        const directions = change.directions orelse .none;
+                        if (directions != .none) {
+                            const style = change.stroke.style orelse observed.diagonal.stroke.style orelse return error.IncompleteCellDiagonalStroke;
+                            if (style == .NONE or
+                                (change.stroke.width_hundredth_mm == null and observed.diagonal.stroke.width_hundredth_mm == null) or
+                                (change.stroke.color == null and observed.diagonal.stroke.color == null)) return error.IncompleteCellDiagonalStroke;
+                            _ = try @import("../../model/border_fill_patch.zig").hwp5Style(style);
+                        }
+                    }
+                    property.appearance = replacement.canonicalCellAppearance(observed, property.appearance);
                 }
                 var candidate = try state.created_tables[section].clone(state.allocator, max_stream);
                 defer candidate.deinit(state.allocator);

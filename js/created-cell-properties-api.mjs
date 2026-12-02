@@ -34,6 +34,17 @@ function appearance(value) {
           : null;
       }),
     };
+  if (value && Object.hasOwn(value, 'diagonal')) {
+    const { directions, style, width, color } = value.diagonal;
+    out.diagonal = {
+      ...(directions === undefined ? {} : { directions }),
+      stroke: {
+        ...(style === undefined ? {} : { style }),
+        ...(width === undefined ? {} : { width_hundredth_mm: width }),
+        ...(color === undefined ? {} : { color }),
+      },
+    };
+  }
   const f = value?.fill;
   if (f) {
     if (f.kind === 'none') out.background = { none: {} };
@@ -69,6 +80,11 @@ export function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) 
     supported() &&
     typeof wasm[alignmentWriteVersion] === 'function' &&
     wasm[alignmentWriteVersion]() === 1;
+  const diagonalWriteVersion = `${prefix}_created_cell_diagonal_write_version`;
+  const diagonalWritable = () =>
+    supported() &&
+    typeof wasm[diagonalWriteVersion] === 'function' &&
+    wasm[diagonalWriteVersion]() === 1;
   let cached;
   function readWitness() {
     if (!wasm[ticket]()) throw memory.error();
@@ -139,10 +155,20 @@ export function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) 
       check();
       return alignmentWritable();
     },
+    supportsCreatedCellDiagonal() {
+      check();
+      return diagonalWritable();
+    },
     editCreatedCellProperties(input) {
       check();
       const request = captureCreatedCellPropertiesRequest(input);
       if (!supported()) throw Error('CreatedCellPropertiesUnavailable');
+      if (
+        request.appearance &&
+        Object.hasOwn(request.appearance, 'diagonal') &&
+        !diagonalWritable()
+      )
+        throw Error('CreatedCellDiagonalUnavailable');
       const { verticalAlignment, ...cellRequest } = request;
       if (verticalAlignment !== undefined && !alignmentWritable())
         throw Error('CreatedCellVerticalAlignmentUnavailable');

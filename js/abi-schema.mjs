@@ -260,6 +260,16 @@ export const CREATED_CELL_PROPERTIES_ABI = Object.freeze(
   ),
 );
 
+// Optional generated-cell diagonals reuse the ordinary properties transaction.
+export const CREATED_CELL_DIAGONAL_ABI = Object.freeze(
+  Object.fromEntries(
+    ['hwp5_edit', 'hwpx_edit'].map((prefix) => [
+      `${prefix}_created_cell_diagonal_write_version`,
+      { params: [], results: ['i32'] },
+    ]),
+  ),
+);
+
 // Additive optional generated-cell alignment; ordinary properties stay version1.
 export const CREATED_CELL_VERTICAL_ALIGNMENT_ABI = Object.freeze(
   Object.fromEntries(

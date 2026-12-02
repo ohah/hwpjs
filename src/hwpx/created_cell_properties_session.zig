@@ -58,7 +58,12 @@ pub fn apply(session: *editor.Session, request: Request) !bool {
         const node = try @import("border_fill_resource_patch.zig").sourceNode(a, &header, replacement.resources.border_fill);
         var mask: [4]bool = @splat(false);
         for (property.appearance.border.edges, 0..) |edge, i| mask[i] = edge != null;
-        const observed = try @import("border_fill_xml_patch.zig").observeSelectedWithDiagonal(a, &header, node, try @import("table_cell_background_session.zig").profile(session), mask, property.appearance.background != null, property.appearance.diagonal);
+        var observed = try @import("border_fill_xml_patch.zig").observeSelectedWithDiagonal(a, &header, node, try @import("table_cell_background_session.zig").profile(session), mask, property.appearance.background != null, property.appearance.diagonal);
+        if (property.appearance.diagonal != null and
+            try @import("created_cell_diagonal_seed.zig").matches(a, &header, node))
+        {
+            observed.diagonal.directions = .none;
+        }
         property.appearance = replacement.canonicalCellAppearance(observed, property.appearance);
     }
     var candidate = try live.clone(a);

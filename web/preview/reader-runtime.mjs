@@ -1479,6 +1479,8 @@ export function createReaderRuntime({
             !documentWindow &&
             editor?.supportsOriginalCellVerticalAlignment?.() === true,
           createdCellPropertiesAvailable,
+          createdCellDiagonalAvailable:
+            createdCellPropertiesAvailable && editor?.supportsCreatedCellDiagonal?.() === true,
           createdCellVerticalAlignmentAvailable:
             createdCellPropertiesAvailable &&
             editor?.supportsCreatedCellVerticalAlignment?.() === true,

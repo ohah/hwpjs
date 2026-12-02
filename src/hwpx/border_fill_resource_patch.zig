@@ -84,7 +84,11 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, source_id: u32, patch: @im
 /// The original header is indexed once and serialized once. Full-header write()
 /// above is deliberately not called in the per-request loop.
 pub const SolidRequest = struct { source_id: u32, color: u32 };
-pub const PatchRequest = struct { source_id: u32, patch: @import("../model/border_fill_patch.zig").Patch };
+pub const PatchRequest = struct {
+    source_id: u32,
+    patch: @import("../model/border_fill_patch.zig").Patch,
+    authored_grid_diagonal_seed: bool = false,
+};
 pub const SolidBatch = struct { bytes: []u8, ids: []u32 };
 pub const SolidBatchStats = struct { resources: usize = 0, fragments: usize = 0, reused: usize = 0, header_writes: usize = 0 };
 
@@ -118,13 +122,22 @@ fn solidContext(a: std.mem.Allocator, tree: *const Tree, container: usize) ![]u8
     return output.toOwnedSlice(a);
 }
 
-fn solidFragment(a: std.mem.Allocator, source: *const Tree, node: usize, identity: u32, patch: @import("../model/border_fill_patch.zig").Patch, context: []const u8, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
+fn solidFragment(a: std.mem.Allocator, source: *const Tree, node: usize, identity: u32, request: PatchRequest, context: []const u8, limit: usize, profile: @import("source_color_profile.zig").Profile) ![]u8 {
     const prefix = try std.fmt.allocPrint(a, "<cellbgctx:head xmlns:cellbgctx=\"{s}\"{s}>", .{ head, context });
     defer a.free(prefix);
     const wrapped = try std.fmt.allocPrint(a, "{s}{s}</cellbgctx:head>", .{ prefix, source.sourceOf(node) });
     defer a.free(wrapped);
     var local = try @import("header_tree.zig").parse(a, wrapped, 0, .{ .max_xml_bytes = limit });
     defer local.deinit(a);
+    if (request.authored_grid_diagonal_seed) {
+        if (try @import("created_cell_diagonal_seed.zig").initialize(a, &local, 1, limit)) |seeded| {
+            defer a.free(seeded);
+            const initialized = try @import("header_tree.zig").parse(a, seeded, 0, .{ .max_xml_bytes = limit });
+            local.deinit(a);
+            local = initialized;
+        }
+    }
+    const patch = request.patch;
     // Border-only patches must never interpret or replace opaque/image fills.
     if (patch.background != null) {
         const observed = try helpers.observeSelected(a, &local, 1, profile, @splat(false), true);
@@ -217,7 +230,7 @@ pub fn writePatchBatch(a: std.mem.Allocator, tree: *const Tree, requests: []cons
             continue;
         }
         while (occupied.contains(next_id)) next_id = std.math.add(u32, next_id, 1) catch return error.LimitExceeded;
-        const fragment = try solidFragment(a, tree, template, next_id, request.patch, context, limit, profile);
+        const fragment = try solidFragment(a, tree, template, next_id, request, context, limit, profile);
         defer a.free(fragment);
         const length = std.math.add(usize, added.items.len, fragment.len) catch return error.LimitExceeded;
         if (length > limit - tree.source.len) return error.LimitExceeded;
@@ -254,6 +267,7 @@ pub const PatchKey = [40]u32;
 pub fn patchKey(request: PatchRequest) PatchKey {
     var key: PatchKey = @splat(0);
     key[0] = request.source_id;
+    key[30] = @intFromBool(request.authored_grid_diagonal_seed);
     for (request.patch.border.edges, 0..) |edge, i| if (edge) |value| {
         const offset = 1 + i * 4;
         key[offset] = 1;

@@ -1,6 +1,7 @@
 import { createdTableIdentity } from './created-table-identity.mjs';
 import { validateCellFill } from './cell-fill-command.mjs';
 import { CELL_BORDER_STYLES, CELL_BORDER_WIDTHS } from './cell-border-command.mjs';
+import { TABLE_DIAGONAL_DIRECTIONS } from './table-diagonal-directions.mjs';
 
 const invalid = () => {
   throw TypeError('InvalidCreatedCellProperties');
@@ -39,6 +40,13 @@ function uint(value, positive = false, max = 0xffffffff) {
     throw RangeError('InvalidCreatedCellPropertiesInteger');
   return value;
 }
+function validateStroke(stroke) {
+  if (Object.hasOwn(stroke, 'style') && !CELL_BORDER_STYLES.includes(stroke.style))
+    return invalid();
+  if (Object.hasOwn(stroke, 'width') && !CELL_BORDER_WIDTHS.includes(stroke.width))
+    return invalid();
+  if (Object.hasOwn(stroke, 'color')) uint(stroke.color, false, 0xffffff);
+}
 /** Patch-only boundary prevents callers from replacing the captured identity/address. */
 export function captureCreatedCellPropertiesPatch(input) {
   const value = own(input);
@@ -72,7 +80,7 @@ export function captureCreatedCellPropertiesRequest(input) {
   }
   let appearance;
   if (Object.hasOwn(value, 'appearance')) {
-    if (!shape(value.appearance, ['borders', 'fill']).length) return invalid();
+    if (!shape(value.appearance, ['borders', 'fill', 'diagonal']).length) return invalid();
     appearance = { ...value.appearance };
     if (Object.hasOwn(appearance, 'borders')) {
       const edges = shape(appearance.borders, ['left', 'right', 'top', 'bottom']);
@@ -80,12 +88,18 @@ export function captureCreatedCellPropertiesRequest(input) {
       for (const edge of edges) {
         const stroke = appearance.borders[edge];
         if (!shape(stroke, ['style', 'width', 'color']).length) return invalid();
-        if (Object.hasOwn(stroke, 'style') && !CELL_BORDER_STYLES.includes(stroke.style))
-          return invalid();
-        if (Object.hasOwn(stroke, 'width') && !CELL_BORDER_WIDTHS.includes(stroke.width))
-          return invalid();
-        if (Object.hasOwn(stroke, 'color')) uint(stroke.color, false, 0xffffff);
+        validateStroke(stroke);
       }
+    }
+    if (Object.hasOwn(appearance, 'diagonal')) {
+      const diagonal = appearance.diagonal;
+      if (!shape(diagonal, ['directions', 'style', 'width', 'color']).length) return invalid();
+      if (
+        Object.hasOwn(diagonal, 'directions') &&
+        !TABLE_DIAGONAL_DIRECTIONS.includes(diagonal.directions)
+      )
+        return invalid();
+      validateStroke(diagonal);
     }
     if (Object.hasOwn(appearance, 'fill')) appearance.fill = validateCellFill(appearance.fill);
     appearance = Object.freeze(appearance);
@@ -113,6 +127,13 @@ export function createdCellPropertiesMessage(input, state) {
     content.createdCellPropertiesAvailable !== true
   )
     throw Error('CreatedCellPropertiesUnavailable');
+  if (
+    request.appearance &&
+    Object.hasOwn(request.appearance, 'diagonal') &&
+    (state.capabilities?.createdCellDiagonalAvailable !== true ||
+      content.createdCellDiagonalAvailable !== true)
+  )
+    throw Error('CreatedCellDiagonalUnavailable');
   const tables = content.createdTables?.filter(
     (table) => table.section === request.section && table.identity === request.identity,
   );

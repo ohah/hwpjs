@@ -40,6 +40,7 @@ export class EditorWritePolicy {
           createdTableGridAvailable: false,
           createdCellPropertiesAvailable: false,
           createdCellVerticalAlignmentAvailable: false,
+          createdCellDiagonalAvailable: false,
           originalCellVerticalAlignmentAvailable: false,
           originalCellVerticalAlignmentBatchAvailable: false,
           sourceTableGridAvailable: false,

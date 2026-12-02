@@ -22,6 +22,8 @@ export function attachHwp5CreatedTables(
   content.createdCellVerticalAlignmentAvailable =
     content.createdCellPropertiesAvailable &&
     editor.supportsCreatedCellVerticalAlignment?.() === true;
+  content.createdCellDiagonalAvailable =
+    content.createdCellPropertiesAvailable && editor.supportsCreatedCellDiagonal?.() === true;
   content.tableCreationResources = available ? editor.tableCreationResources() : null;
   const tables = [];
   let units = 0;

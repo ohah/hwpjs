@@ -323,3 +323,162 @@ for (const format of ['hwp5', 'hwpx']) {
     assert.equal(calls.length, 1);
   });
 }
+
+const diagonalRequest = (diagonal = { directions: 'none', color: 0 }) => ({
+  ...request(),
+  appearance: { ...request().appearance, diagonal },
+});
+
+for (const prefix of ['hwp5_edit', 'hwpx_edit']) {
+  test(prefix + ' diagonal needs its own exact writer version before ticket or mutation', () => {
+    const m = mock(prefix);
+    const version = `${prefix}_created_cell_diagonal_write_version`;
+    let tickets = 0;
+    m.wasm[`${prefix}_created_cell_properties_ticket`] = () => (++tickets, 1);
+    for (const entry of [undefined, () => 0, () => 2, () => '1']) {
+      m.wasm[version] = entry;
+      assert.equal(m.api.supportsCreatedCellDiagonal(), false);
+      assert.throws(
+        () => m.api.editCreatedCellProperties(diagonalRequest()),
+        /DiagonalUnavailable/u,
+      );
+    }
+    assert.equal(tickets, 0);
+    assert.equal(m.writes, 0);
+    assert.equal(m.captured, undefined);
+    assert.equal(m.api.editCreatedCellProperties(request()).changed, true);
+    assert(!Object.hasOwn(m.captured.appearance, 'diagonal'));
+    m.wasm[version] = () => 1;
+    assert.equal(m.api.supportsCreatedCellDiagonal(), true);
+    for (const [publicPatch, wire] of [
+      [
+        { directions: 'none', color: 0 },
+        { directions: 'none', stroke: { color: 0 } },
+      ],
+      [{ directions: 'cross' }, { directions: 'cross', stroke: {} }],
+      [
+        { style: 'DOUBLE_SLIM', width: 25 },
+        { stroke: { style: 'DOUBLE_SLIM', width_hundredth_mm: 25 } },
+      ],
+    ]) {
+      assert.equal(m.api.editCreatedCellProperties(diagonalRequest(publicPatch)).changed, true);
+      assert.deepEqual(m.captured.appearance.diagonal, wire);
+      assert.deepEqual(m.captured.appearance.background, { solid: { color: 0x123456 } });
+      assert.equal(m.captured.identity, request().identity);
+    }
+    assert.equal(tickets, 4);
+    assert.equal(m.writes, 4);
+  });
+}
+
+test('generated diagonal rejects invalid or accessor-backed shapes before side effects', () => {
+  const m = mock('hwpx_edit');
+  m.wasm.hwpx_edit_created_cell_diagonal_write_version = () => 1;
+  let getters = 0;
+  const getter = {
+    get directions() {
+      getters++;
+      return 'cross';
+    },
+  };
+  for (const value of [
+    null,
+    {},
+    [],
+    Object.create(getter),
+    getter,
+    { directions: null },
+    { directions: undefined },
+    { directions: 'center' },
+    { style: 'DASH' },
+    { width: 11 },
+    { color: -0 },
+    { color: 0x1000000 },
+    { stroke: { style: 'SOLID' } },
+  ])
+    assert.throws(
+      () => m.api.editCreatedCellProperties(diagonalRequest(value)),
+      /InvalidCreatedCell/u,
+    );
+  assert.equal(getters, 0);
+  assert.equal(m.captured, undefined);
+  assert.equal(m.frees, 0);
+  assert.equal(m.writes, 0);
+});
+
+for (const format of ['hwp5', 'hwpx']) {
+  test(
+    format + ' Core and Worker require explicit diagonal support and retain generated ownership',
+    () => {
+      const edit = diagonalRequest();
+      const state = {
+        status: 'ready',
+        capabilities: { createdCellPropertiesAvailable: true },
+        content: {
+          format,
+          limited: false,
+          createdCellPropertiesAvailable: true,
+          createdTables: [
+            {
+              section: 0,
+              identity: edit.identity,
+              rows: 1,
+              columns: 2,
+              cells: [{ row: 0, column: 1, ...edit.expected }],
+            },
+          ],
+        },
+      };
+      assert.throws(() => createdCellPropertiesMessage(edit, state), /DiagonalUnavailable/u);
+      state.capabilities.createdCellDiagonalAvailable = true;
+      assert.throws(() => createdCellPropertiesMessage(edit, state), /DiagonalUnavailable/u);
+      state.content.createdCellDiagonalAvailable = true;
+      assert.throws(
+        () => createdCellPropertiesMessage({ ...edit, column: 0 }, state),
+        /StaleCreatedCellProperties/u,
+      );
+      const message = createdCellPropertiesMessage(edit, state);
+      assert.equal(message.kind, 'created-cell-properties');
+      assert.equal(message.appearance.diagonal.directions, 'none');
+      let calls = 0;
+      let supported = false;
+      const editor = {
+        historyStats: () => ({ protocolVersion: 2 }),
+        supportsCreatedCellProperties: () => true,
+        supportsCreatedCellDiagonal: () => supported,
+        editCreatedCellProperties(value) {
+          calls++;
+          assert.equal(value.appearance.diagonal.color, 0);
+          assert.equal(value.identity, edit.identity);
+          return { application: 'applied', changed: true };
+        },
+      };
+      const apply = (value) =>
+        applyCreatedCellPropertiesCommand(editor, format, true, false, null, value);
+      assert.throws(() => apply(message), /DiagonalUnavailable/u);
+      supported = true;
+      let reads = 0;
+      const getter = {
+        get appearance() {
+          reads++;
+          return edit.appearance;
+        },
+      };
+      const inherited = { ...message };
+      delete inherited.appearance;
+      Object.setPrototypeOf(inherited, getter);
+      assert.throws(() => apply(inherited), /InvalidCreatedCellProperties/u);
+      assert.throws(
+        () =>
+          apply(
+            Object.defineProperty({ ...message }, 'appearance', { get: () => getter.appearance }),
+          ),
+        /InvalidCreatedCellProperties/u,
+      );
+      assert.equal(reads, 0);
+      assert.equal(calls, 0);
+      assert.equal(apply(message).changed, true);
+      assert.equal(calls, 1);
+    },
+  );
+}

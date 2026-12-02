@@ -16,6 +16,12 @@ export interface CreatedCellPropertiesPayload {
       >
     >;
     fill?: unknown;
+    diagonal?: {
+      directions?: 'none' | 'rising' | 'falling' | 'cross';
+      style?: 'NONE' | 'SOLID' | 'DOUBLE_SLIM';
+      width?: number;
+      color?: number;
+    };
   };
 }
 

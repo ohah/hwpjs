@@ -2546,6 +2546,9 @@ export fn hwp5_edit_created_cell_properties_version() u32 {
     const h = if (history) |*value| value else return 0;
     return if (h.owned != null and !h.stats().poisoned) 1 else 0;
 }
+export fn hwp5_edit_created_cell_diagonal_write_version() u32 {
+    return hwp5_edit_created_cell_properties_version();
+}
 export fn hwp5_edit_created_cell_properties_ticket() u32 {
     hwp5_edit_output_free();
     const current = session() catch |err| return fail(err);
