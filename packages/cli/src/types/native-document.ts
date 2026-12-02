@@ -98,6 +98,7 @@ type Hwp5MutationSdk = Pick<
   | 'insertNote'
   | 'supportsChartCreationAbi'
   | 'chartCreateProfileVersion'
+  | 'chartCreateComboVersion'
   | 'createChart'
   | 'historyStats'
   | 'supportsHwp5ChartLiteralEditAbi'

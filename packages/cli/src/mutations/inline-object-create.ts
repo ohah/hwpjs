@@ -16,7 +16,10 @@ import {
   checkedHwp5ChartCreateOptions,
   type Hwp5ChartCreateOptions,
 } from '../../../../js/hwp5-chart-create.mjs';
-import { supportsHwp5ChartCreateProfile } from '../../../../js/hwp5-chart-create-profiles.mjs';
+import {
+  HWP5_COMBO_CHART_CREATE_PROFILE,
+  supportsHwp5ChartCreateProfile,
+} from '../../../../js/hwp5-chart-create-profiles.mjs';
 import {
   checkedNoteInsertOptions,
   type NoteInsertOptions,
@@ -241,8 +244,12 @@ export function requireInlineObjectOperation(
       typeof sdk.historyStats !== 'function'
     )
       throw Error('Hwp5ChartCreationUnavailable');
-    if (!supportsHwp5ChartCreateProfile(sdk.chartCreateProfileVersion(), operation.payload.profile))
-      throw Error('ChartCreateProfileUnavailable');
+    const { profile } = operation.payload;
+    const supported =
+      profile === HWP5_COMBO_CHART_CREATE_PROFILE
+        ? sdk.chartCreateComboVersion?.() === 1
+        : supportsHwp5ChartCreateProfile(sdk.chartCreateProfileVersion(), profile);
+    if (!supported) throw Error('ChartCreateProfileUnavailable');
     return;
   }
   if (isHwp5NoteOperation(operation)) throw Error('NotePayloadFormatMismatch');

@@ -25844,7 +25844,7 @@ function checkedReport(lines, maxOutputBytes) {
 	return text;
 }
 // ../../js/abi-schema.mjs
-var CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_LITERAL_EDIT_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
+var CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI, HWP5_CHART_LITERAL_EDIT_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWPX_CHART_SERIES_PLOT_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
 var init_abi_schema = __esmMin((() => {
 	Object.freeze([
 		"hwp5_read_open",
@@ -26019,6 +26019,10 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		})
 	});
+	HWP5_CHART_CREATE_COMBO_ABI = Object.freeze({ hwp5_edit_chart_create_combo_version: Object.freeze({
+		params: Object.freeze([]),
+		results: Object.freeze(["i32"])
+	}) });
 	Object.freeze(Object.keys(HWP5_CHART_CREATE_ABI));
 	HWP5_CHART_LITERAL_EDIT_ABI = Object.freeze({
 		hwp5_edit_chart_literal_edit_profile_version: Object.freeze({
@@ -26359,6 +26363,27 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze(Object.keys(HWPX_CHART_SERIES_STRUCTURE_ABI));
+	HWPX_CHART_SERIES_PLOT_ABI = Object.freeze({
+		hwpx_edit_chart_series_plot_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_series_plot_discover: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_series_plot_capture: Object.freeze({
+			params: Object.freeze([
+				"i32",
+				"i32",
+				"i32",
+				"i32",
+				"i32"
+			]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze(Object.keys(HWPX_CHART_SERIES_PLOT_ABI));
 	HWPX_PICTURE_CROP_EDIT_ABI = Object.freeze({
 		hwpx_edit_picture_crop_edit_version: Object.freeze({
 			params: Object.freeze([]),
@@ -27135,7 +27160,7 @@ function owner$2(value, allowUnresolved = false) {
 		"attributes",
 		"opaque_tail_bytes"
 	].every((key) => uint$70(value[key])) || !uint$70(value.ordinal, 65535) || !allowUnresolved && value.ordinal === 0 || !["spec24", "observed26"].includes(value.ole_layout) || ![value.extent_x, value.extent_y].every((number) => Number.isInteger(number) && number >= -2147483648 && number <= 2147483647) || !(value.paragraph_node < value.control_node && value.control_node < value.component_node && value.component_node < value.ole_node)) invalid$18();
-	if (!digest$5(value.section_source_sha256)) invalid$18();
+	if (!digest$6(value.section_source_sha256)) invalid$18();
 	validateHwp5DrawingSources([value.geometry]);
 	if (value.geometry.kind_id !== 611282021 || [
 		"control_node",
@@ -27161,7 +27186,7 @@ function decodeHwp5ChartCandidates(bytes) {
 			"unavailable"
 		].includes(r.state)) invalid$18();
 		if (r.state === "modern_chart") {
-			if (row.owner.ordinal === 0 || !uint$70(r.physical_id, 65535) || !digest$5(r.resource_sha256) || !uint$70(r.stream_entry) || typeof r.legacy_backup_present !== "boolean" || !uint$70(r.presentation_streams) || r.error_name !== null) invalid$18();
+			if (row.owner.ordinal === 0 || !uint$70(r.physical_id, 65535) || !digest$6(r.resource_sha256) || !uint$70(r.stream_entry) || typeof r.legacy_backup_present !== "boolean" || !uint$70(r.presentation_streams) || r.error_name !== null) invalid$18();
 		} else if (typeof r.error_name !== "string" || !r.error_name.length || r.physical_id !== null || r.resource_sha256 !== null || r.stream_entry !== null || r.legacy_backup_present !== null || r.presentation_streams !== null) invalid$18();
 	}
 	return value;
@@ -27169,8 +27194,11 @@ function decodeHwp5ChartCandidates(bytes) {
 function decodeHwp5ChartDisplay(bytes) {
 	const value = envelope(bytes, "hwp5_chart_display");
 	owner$2(value.owner);
-	if (!uint$70(value.section) || !uint$70(value.physical_id, 65535) || !digest$5(value.resource_sha256) || !uint$70(value.stream_entry) || typeof value.legacy_backup_present !== "boolean" || !uint$70(value.presentation_streams) || Object.hasOwn(value, "pair") || Object.hasOwn(value, "host")) invalid$18();
-	validateChartDisplayData(value.data);
+	if (!uint$70(value.section) || !uint$70(value.physical_id, 65535) || !digest$6(value.resource_sha256) || !uint$70(value.stream_entry) || typeof value.legacy_backup_present !== "boolean" || !uint$70(value.presentation_streams) || Object.hasOwn(value, "pair") || Object.hasOwn(value, "host")) invalid$18();
+	const data = validateChartDisplayData(value.data);
+	const shared = Object.hasOwn(data, "combo_between_category_axes");
+	const distinct = Object.hasOwn(data, "combo_distinct_value_axes");
+	if (shared && data.combo_between_category_axes !== true || distinct && data.combo_distinct_value_axes !== true || shared && distinct || (shared || distinct) && (data.plots.length !== 2 || data.plots[0].kind !== "barChart" || data.plots[1].kind !== "lineChart")) invalid$18();
 	return value;
 }
 function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
@@ -27200,7 +27228,7 @@ function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
 		}
 	};
 }
-var invalid$18, uint$70, digest$5;
+var invalid$18, uint$70, digest$6;
 var init_hwp5_chart_display_api = __esmMin((() => {
 	init_abi_schema();
 	init_hwp5_drawing_sources();
@@ -27209,7 +27237,7 @@ var init_hwp5_chart_display_api = __esmMin((() => {
 		throw Error("InvalidHwp5ChartReply");
 	};
 	uint$70 = (value, maximum = 4294967295) => Number.isInteger(value) && value >= 0 && value <= maximum;
-	digest$5 = (value) => Array.isArray(value) && value.length === 32 && value.every((byte) => uint$70(byte, 255));
+	digest$6 = (value) => Array.isArray(value) && value.length === 32 && value.every((byte) => uint$70(byte, 255));
 }));
 // ../document/src/hwp5-chart-object-detail.ts
 function same$5(left, right) {
@@ -29469,7 +29497,7 @@ var init_hwp5_object_outer_margins = __esmMin((() => {
 	};
 }));
 // ../../js/hwp5-vertical-outer-margins.mjs
-function digest$4(value) {
+function digest$5(value) {
 	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length !== 32 || Reflect.ownKeys(value).length !== 33) fail$4();
 	const result = [];
 	for (let i = 0; i < 32; i++) {
@@ -29532,7 +29560,7 @@ function witness$1(value) {
 		selector: checkedHwp5OuterMarginsSelector(w.selector),
 		owner: Object.freeze({
 			...owner,
-			source_sha256: digest$4(owner.source_sha256)
+			source_sha256: digest$5(owner.source_sha256)
 		}),
 		ticket: Object.freeze({
 			document: words$1(t.document),
@@ -34370,13 +34398,10 @@ function chartColumnLinePrimitives(display) {
 	const barDomain = comboDomain(columns);
 	const lineDomain = comboDomain(trend);
 	if (!barDomain || !lineDomain) return unavailable("UnsupportedComboChartValues");
-	const leftDomain = distinct ? barDomain : [...barDomain, ...lineDomain];
-	const scale = createChartValueScale(leftDomain, valueAxis.scaling);
+	const scale = createChartValueScale(distinct ? barDomain : [...barDomain, ...lineDomain], valueAxis.scaling);
 	if (scale.state !== "ready") return scale;
-	if (scale.minimum > 0 || scale.maximum < 0 || outsideScale(leftDomain, scale)) return unavailable("UnsupportedComboChartRange");
 	const lineScale = distinct ? createChartValueScale(lineDomain, rightAxis.scaling) : scale;
 	if (lineScale.state !== "ready") return lineScale;
-	if (distinct && outsideScale(lineDomain, lineScale)) return unavailable("UnsupportedComboChartRange");
 	const categoryCenters = new Map(columns.indices.map((index, slot) => {
 		const center = (slot + .5) / columns.indices.length;
 		return [index, columns.categoryReversed ? 1 - center : center];
@@ -34395,7 +34420,7 @@ function chartColumnLinePrimitives(display) {
 	if (lines.state !== "ready") return lines;
 	return {
 		...bars,
-		...scale.minimum < 0 ? { category_axis_fraction: scale.project(0) } : {},
+		...scale.minimum < 0 ? { category_axis_fraction: scale.maximum <= 0 ? 1 : scale.project(0) } : {},
 		...distinct ? { right_value_axis: {
 			ticks: lines.value_ticks,
 			major_tick_mark: rightAxis.major_tick_mark
@@ -34405,7 +34430,7 @@ function chartColumnLinePrimitives(display) {
 		warnings: [.../* @__PURE__ */ new Set([...bars.warnings, ...lines.warnings])]
 	};
 }
-var unavailable, outsideScale;
+var unavailable;
 var init_chart_column_line_primitives = __esmMin((() => {
 	init_chart_bar_layout();
 	init_chart_cartesian_data();
@@ -34415,7 +34440,6 @@ var init_chart_column_line_primitives = __esmMin((() => {
 		state: "unavailable",
 		reason
 	});
-	outsideScale = (domain, scale) => domain.some((value) => value < scale.minimum || value > scale.maximum);
 }));
 // ../../web/preview/chart-preview-primitives.mjs
 /** The display path and coverage checks use the same explicit kind dispatch. */
@@ -35755,8 +35779,9 @@ function supportsHwp5ChartCreateProfile(version, profile) {
 	if (profile === "spec24-registered-png-presentation-line-v1") return version !== 1;
 	return true;
 }
-var HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_3D_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles, HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, radarStyles, HWP5_COLUMN_3D_CHART_CREATE_PROFILE, HWP5_BAR_3D_CHART_CREATE_PROFILE, HWP5_LINE_3D_CHART_CREATE_PROFILE, HWP5_AREA_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE, HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_STACKED_BAR_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE, stackedBarProfiles, surfaceProfiles;
+var HWP5_COMBO_CHART_CREATE_PROFILE, HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_3D_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles, HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, radarStyles, HWP5_COLUMN_3D_CHART_CREATE_PROFILE, HWP5_BAR_3D_CHART_CREATE_PROFILE, HWP5_LINE_3D_CHART_CREATE_PROFILE, HWP5_AREA_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE, HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_STACKED_BAR_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE, stackedBarProfiles, surfaceProfiles;
 var init_hwp5_chart_create_profiles = __esmMin((() => {
+	HWP5_COMBO_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-column-line-combo-v1";
 	HWP5_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-v1";
 	HWP5_LINE_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-line-v1";
 	HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-horizontal-bar-v1";
@@ -35856,7 +35881,9 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	const preview = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(wire.slice()));
 	if (preview.schemaVersion !== 1 || preview.scope !== scope || preview.executionAuthority !== false || !Array.isArray(preview.xml_sha256) || preview.xml_sha256.length !== 32 || !preview.xml_sha256.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) fail$2("InvalidChartCreatePreview");
 	const data = validateChartDisplayData(preview.data);
-	if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) fail$2("UnsupportedChartCreatePreviewKind");
+	if (expectedKind === "combo") {
+		if (data.plots.length !== 2 || data.plots[0].kind !== "barChart" || data.plots[1].kind !== "lineChart" || data.combo_between_category_axes === true === (data.combo_distinct_value_axes === true)) fail$2("UnsupportedChartCreatePreviewKind");
+	} else if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) fail$2("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "scatterChart" && data.plot_settings[0].scatter_style?.value !== scatterStyle) fail$2("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "radarChart" && data.plot_settings[0].radar_style?.value !== radarStyle) fail$2("UnsupportedChartCreatePreviewKind");
 	if (expectedKind === "bubbleChart") {
@@ -35938,7 +35965,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	}
 }
 function renderHwp5ChartCreatePreview(wire, size, host, profile = HWP5_CHART_CREATE_PROFILE) {
-	return renderPreview(wire, size, host, "hwp5-chart-create-preview", "hwp5-chart-create-preview-payload", hwp5ChartCreateKind(profile), profile === "spec24-registered-png-presentation-horizontal-bar-v1" || profile === "spec24-registered-png-presentation-bar-3d-v1", {
+	return renderPreview(wire, size, host, "hwp5-chart-create-preview", "hwp5-chart-create-preview-payload", profile === "spec24-registered-png-presentation-column-line-combo-v1" ? "combo" : hwp5ChartCreateKind(profile), profile === "spec24-registered-png-presentation-horizontal-bar-v1" || profile === "spec24-registered-png-presentation-bar-3d-v1", {
 		scatterStyle: hwp5ChartCreateScatterStyle(profile),
 		radarStyle: hwp5ChartCreateRadarStyle(profile),
 		ofPieType: hwp5ChartCreateOfPieType(profile),
@@ -40794,7 +40821,7 @@ var init_picture_replacement_input = __esmMin((() => {
 	});
 }));
 // ../../js/live-picture-replacement.mjs
-function digest$3(value) {
+function digest$4(value) {
 	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length !== 32) invalid$4();
 	const descriptors = Object.getOwnPropertyDescriptors(value);
 	if (Reflect.ownKeys(descriptors).length !== 33) invalid$4();
@@ -40834,8 +40861,8 @@ function checkedPictureReplacementOwner(value) {
 		...p,
 		pictureIdentity: boundedString(p.pictureIdentity),
 		resourceLink: boundedString(p.resourceLink),
-		sourceSha256: digest$3(p.sourceSha256),
-		resourceSha256: digest$3(p.resourceSha256),
+		sourceSha256: digest$4(p.sourceSha256),
+		resourceSha256: digest$4(p.resourceSha256),
 		binding: Object.freeze(binding)
 	});
 }
@@ -41693,9 +41720,11 @@ function checkedHwp5ChartCreateOptions(input) {
 		"height",
 		"categories",
 		"series",
-		"preview"
+		"preview",
+		...input?.profile === "spec24-registered-png-presentation-column-line-combo-v1" ? ["combo"] : []
 	]);
-	const kind = hwp5ChartCreateKind(p.profile);
+	const combination = p.profile === HWP5_COMBO_CHART_CREATE_PROFILE;
+	const kind = combination ? null : hwp5ChartCreateKind(p.profile);
 	const chart = structuredChartProfile(p.profile);
 	const xyChart = kind === "scatterChart" || kind === "bubbleChart";
 	const circular = kind === "pieChart" || kind === "pie3DChart" || kind === "doughnutChart" || kind === "ofPieChart";
@@ -41710,6 +41739,7 @@ function checkedHwp5ChartCreateOptions(input) {
 		height: p.height,
 		categories: p.categories,
 		series: p.series,
+		...combination ? { combo: p.combo } : {},
 		...standard ? { chart: {
 			kind,
 			grouping: "standard"
@@ -41723,6 +41753,7 @@ function checkedHwp5ChartCreateOptions(input) {
 		} } : {}
 	});
 	if ((chart?.scatter_style === "line" || chart?.scatter_style === "smooth") && values.series.some((series) => series.values.length < 2)) throw Error("InvalidChartScatterPointCount");
+	if (combination && values.categories.length < 2) throw Error("InvalidChartLineCategoryCount");
 	if (kind === "radarChart" && values.categories.length < 3) throw Error("InvalidChartRadarCategoryCount");
 	if (circular) {
 		if (values.series.length !== 1) throw Error("InvalidChartCreateShape");
@@ -41744,8 +41775,13 @@ function checkedHwp5ChartCreateOptions(input) {
 			height
 		}),
 		categories: Object.freeze([...values.categories]),
+		...combination ? { combo: Object.freeze(values.combo.secondary_axis ? { secondary_axis: Object.freeze(values.combo.secondary_axis) } : {}) } : {},
 		series: Object.freeze(values.series.map((s) => Object.freeze({
 			name: s.name,
+			...combination ? {
+				family: s.family,
+				value_axis: s.value_axis
+			} : {},
 			values: Object.freeze([...s.values]),
 			...xyChart ? { x_values: Object.freeze([...s.x_values]) } : {},
 			...kind === "bubbleChart" ? { bubble_sizes: Object.freeze([...s.bubble_sizes]) } : {},
@@ -41769,6 +41805,13 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 		const version = wasm.hwp5_edit_chart_create_profile_version();
 		return isHwp5ChartCreateProfileVersion(version) ? version : 0;
 	};
+	const comboVersion = () => {
+		if (!profileVersion()) return 0;
+		const query = wasm.hwp5_edit_chart_create_combo_version;
+		const signature = HWP5_CHART_CREATE_COMBO_ABI.hwp5_edit_chart_create_combo_version;
+		return typeof query === "function" && query.length === signature.params.length && query() === 1 ? 1 : 0;
+	};
+	const supportsProfile = (version, profile) => profile === "spec24-registered-png-presentation-column-line-combo-v1" ? comboVersion() === 1 : supportsHwp5ChartCreateProfile(version, profile);
 	const prepare = (input) => {
 		ready();
 		const version = profileVersion();
@@ -41781,13 +41824,14 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 			"height",
 			"categories",
 			"series",
-			"preview"
+			"preview",
+			...input?.profile === "spec24-registered-png-presentation-column-line-combo-v1" ? ["combo"] : []
 		]);
 		const referenceBytes = encode(reference).slice();
 		if (!["original", "generated"].includes(reference.kind)) throw Error("UnsupportedChartInsertOwner");
 		const unit = u32(start, "start");
 		const options = checkedHwp5ChartCreateOptions(raw);
-		if (!supportsHwp5ChartCreateProfile(version, options.profile)) throw Error("UnsupportedChartCreateProfile");
+		if (!supportsProfile(version, options.profile)) throw Error("UnsupportedChartCreateProfile");
 		const expected = copyCurrentText(reference).slice();
 		if (expected.length > 1048576) throw Error("ChartCreateExpectedTextLimit");
 		const chart = structuredChartProfile(options.profile);
@@ -41814,6 +41858,7 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 		supportsChartCreationAbi() {
 			return profileVersion() !== 0;
 		},
+		chartCreateComboVersion: comboVersion,
 		chartCreateProfileVersion() {
 			return profileVersion();
 		},
@@ -41828,7 +41873,7 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 			const current = () => {
 				try {
 					ready();
-					return supportsHwp5ChartCreateProfile(profileVersion(), options.profile) && (!renderer.current || renderer.current() === true) && equal(expected, copyCurrentText(reference));
+					return supportsProfile(profileVersion(), options.profile) && (!renderer.current || renderer.current() === true) && equal(expected, copyCurrentText(reference));
 				} catch {
 					return false;
 				}
@@ -44272,24 +44317,26 @@ function checkedChartSeriesStructureChange(input) {
 		values: list$1(values, 4096, numeric)
 	}) });
 }
-function checkedChartSeriesStructureCapture(input) {
+function checkedCapture(input, plotScoped) {
 	const capture = ownObjectGeometryRecord(input, [
 		"schemaVersion",
 		"leaseKey",
 		"plotKind",
 		"categories",
-		"series"
+		"series",
+		...plotScoped ? ["plotNode"] : []
 	]);
-	if (capture.schemaVersion !== 1 || ![
+	if (capture.schemaVersion !== 1 || !(plotScoped ? ["barChart", "lineChart"] : [
 		"barChart",
 		"lineChart",
 		"doughnutChart"
-	].includes(capture.plotKind)) invalid$1();
+	]).includes(capture.plotKind)) invalid$1();
 	const seen = /* @__PURE__ */ new Set();
 	return Object.freeze({
 		schemaVersion: 1,
 		leaseKey: leaseKey(capture.leaseKey),
 		plotKind: capture.plotKind,
+		...plotScoped ? { plotNode: uint$37(capture.plotNode) } : {},
 		categories: list$1(capture.categories, 4096, text$2),
 		series: list$1(capture.series, 64, (entry) => {
 			const { idx, name } = ownObjectGeometryRecord(entry, ["idx", "name"]);
@@ -44301,6 +44348,50 @@ function checkedChartSeriesStructureCapture(input) {
 				name: text$2(name)
 			});
 		})
+	});
+}
+function digest$3(value) {
+	const bytes = list$1(value, 32, uint$37);
+	if (bytes.length !== 32 || bytes.some((byte) => byte > 255)) invalid$1();
+	return bytes;
+}
+function checkedChartSeriesPlotTarget(input) {
+	const { section, wrapper, plotNode, chartSha256 } = ownObjectGeometryRecord(input, [
+		"section",
+		"wrapper",
+		"plotNode",
+		"chartSha256"
+	]);
+	return Object.freeze({
+		section: uint$37(section),
+		wrapper: uint$37(wrapper),
+		plotNode: uint$37(plotNode),
+		chartSha256: digest$3(chartSha256)
+	});
+}
+function checkedChartSeriesPlotDiscovery(input) {
+	const { schemaVersion, chartSha256, plots } = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"chartSha256",
+		"plots"
+	]);
+	if (schemaVersion !== 1) invalid$1();
+	const offers = list$1(plots, 2, (item) => {
+		const row = ownObjectGeometryRecord(item, [
+			"plotNode",
+			"kind",
+			"canAdd",
+			"canRemove"
+		]);
+		uint$37(row.plotNode);
+		if (!["barChart", "lineChart"].includes(row.kind) || typeof row.canAdd !== "boolean" || typeof row.canRemove !== "boolean") invalid$1();
+		return Object.freeze(row);
+	});
+	if (offers.length !== 2 || offers[0].kind !== "barChart" || offers[1].kind !== "lineChart" || offers[0].plotNode === offers[1].plotNode) invalid$1();
+	return Object.freeze({
+		schemaVersion,
+		chartSha256: digest$3(chartSha256),
+		plots: offers
 	});
 }
 function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
@@ -44321,32 +44412,73 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 			return true;
 		});
 	}
+	const plotPrefix = "hwpx_edit_chart_series_plot_";
+	function plotSupported() {
+		try {
+			return supported() && [
+				"version",
+				"discover",
+				"capture"
+			].every((name) => typeof wasm[plotPrefix + name] === "function") && wasm[plotPrefix + "version"]() === 1;
+		} catch {
+			return false;
+		}
+	}
+	function output(invoke, decode) {
+		try {
+			if (invoke() !== 1) throw memory.error();
+			const len = wasm.hwpx_edit_output_len();
+			if (!Number.isInteger(len) || len <= 0 || len > maxCapture) invalid$1();
+			return decode(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm.hwpx_edit_output_ptr(), len))));
+		} finally {
+			wasm.hwpx_edit_output_free();
+		}
+	}
+	function capture(invoke, validate) {
+		let key;
+		try {
+			return output(invoke, (decoded) => {
+				key = leaseKey(decoded?.leaseKey);
+				return validate(decoded);
+			});
+		} catch (error) {
+			if (key !== void 0) try {
+				release(key);
+			} catch {}
+			throw error;
+		}
+	}
+	function requirePlotAbi() {
+		check();
+		if (!plotSupported()) throw Error("ChartSeriesPlotUnavailable");
+	}
 	return {
 		chartSeriesStructureVersion() {
 			check();
 			return supported() ? 1 : 0;
 		},
+		chartSeriesPlotVersion() {
+			check();
+			return plotSupported() ? 1 : 0;
+		},
+		discoverChartSeriesPlots(input) {
+			requirePlotAbi();
+			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+			return output(() => wasm[plotPrefix + "discover"](section, wrapper), checkedChartSeriesPlotDiscovery);
+		},
+		captureChartSeriesPlot(input) {
+			requirePlotAbi();
+			const { section, wrapper, plotNode, chartSha256 } = checkedChartSeriesPlotTarget(input);
+			return capture(() => memory.withBytes(Uint8Array.from(chartSha256), (ptr, len) => wasm[plotPrefix + "capture"](section, wrapper, plotNode, ptr, len)), (decoded) => {
+				const result = checkedChartSeriesPlotCapture(decoded);
+				if (result.plotNode !== plotNode) invalid$1();
+				return result;
+			});
+		},
 		captureChartSeriesStructure(target) {
 			requireAbi();
 			const { section, wrapper } = checkedChartSeriesStructureTarget(target);
-			let key;
-			try {
-				try {
-					if (wasm[prefix + "capture"](section, wrapper) !== 1) throw memory.error();
-					const len = wasm.hwpx_edit_output_len();
-					if (!Number.isInteger(len) || len <= 0 || len > maxCapture) invalid$1();
-					const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm.hwpx_edit_output_ptr(), len)));
-					key = leaseKey(decoded?.leaseKey);
-					return checkedChartSeriesStructureCapture(decoded);
-				} finally {
-					wasm.hwpx_edit_output_free();
-				}
-			} catch (error) {
-				if (key !== void 0) try {
-					release(key);
-				} catch {}
-				throw error;
-			}
+			return capture(() => wasm[prefix + "capture"](section, wrapper), checkedChartSeriesStructureCapture);
 		},
 		applyChartSeriesStructure(key, input) {
 			requireAbi();
@@ -44374,7 +44506,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		releaseChartSeriesStructure: release
 	};
 }
-var prefix, encoder$8, maxWire, maxCapture, invalid$1;
+var prefix, encoder$8, maxWire, maxCapture, invalid$1, checkedChartSeriesStructureCapture, checkedChartSeriesPlotCapture;
 var init_hwpx_chart_series_structure = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
@@ -44385,6 +44517,8 @@ var init_hwpx_chart_series_structure = __esmMin((() => {
 	invalid$1 = () => {
 		throw Error("InvalidChartSeriesStructureWire");
 	};
+	checkedChartSeriesStructureCapture = (input) => checkedCapture(input, false);
+	checkedChartSeriesPlotCapture = (input) => checkedCapture(input, true);
 }));
 // ../../js/hwpx-note-delete.mjs
 function checkedNoteDeleteRequest(input) {
@@ -55793,7 +55927,8 @@ function requireInlineObjectOperation(document, operation, provider) {
 		if (typeof provider?.createCanvas !== "function") throw Error("Hwp5ChartCanvasProviderUnavailable");
 		const sdk = document.sdk;
 		if (sdk.supportsChartCreationAbi?.() !== true || typeof sdk.chartCreateProfileVersion !== "function" || typeof sdk.createChart !== "function" || sdk.supportsCurrentSourceReferences?.() !== true || typeof sdk.currentSourceReferences !== "function" || typeof sdk.currentText !== "function" || typeof sdk.paragraphFlow !== "function" || typeof sdk.historyStats !== "function") throw Error("Hwp5ChartCreationUnavailable");
-		if (!supportsHwp5ChartCreateProfile(sdk.chartCreateProfileVersion(), operation.payload.profile)) throw Error("ChartCreateProfileUnavailable");
+		const { profile } = operation.payload;
+		if (!(profile === "spec24-registered-png-presentation-column-line-combo-v1" ? sdk.chartCreateComboVersion?.() === 1 : supportsHwp5ChartCreateProfile(sdk.chartCreateProfileVersion(), profile))) throw Error("ChartCreateProfileUnavailable");
 		return;
 	}
 	if (isHwp5NoteOperation(operation)) throw Error("NotePayloadFormatMismatch");
