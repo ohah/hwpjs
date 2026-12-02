@@ -1746,7 +1746,7 @@ function checkedReport(lines, maxOutputBytes) {
 	return text;
 }
 // ../../js/abi-schema.mjs
-var CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI, HWP5_CHART_LITERAL_EDIT_ABI, HWPX_CREATED_CELL_INSETS_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_DELETE_ABI, HWPX_CHART_DELETE_ABI, HWPX_CHART_SERIES_PLOT_ABI, HWPX_CHART_SERIES_RENAME_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
+var CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI, HWP5_CHART_LITERAL_EDIT_ABI, CREATED_CELL_INSETS_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_DELETE_ABI, HWPX_CHART_DELETE_ABI, HWPX_CHART_SERIES_PLOT_ABI, HWPX_CHART_SERIES_RENAME_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
 var init_abi_schema = __esmMin((() => {
 	Object.freeze([
 		"hwp5_read_open",
@@ -2041,24 +2041,24 @@ var init_abi_schema = __esmMin((() => {
 		params: [],
 		results: ["i32"]
 	}]])));
-	HWPX_CREATED_CELL_INSETS_ABI = Object.freeze({
-		hwpx_edit_created_cell_insets_version: {
+	CREATED_CELL_INSETS_ABI = Object.freeze(Object.fromEntries(["hwp5_edit", "hwpx_edit"].flatMap((prefix) => [
+		[`${prefix}_created_cell_insets_version`, {
 			params: [],
 			results: ["i32"]
-		},
-		hwpx_edit_created_cell_insets_observe: {
+		}],
+		[`${prefix}_created_cell_insets_observe`, {
 			params: ["i32", "i32"],
 			results: ["i32"]
-		},
-		hwpx_edit_created_cell_insets_projection: {
+		}],
+		[`${prefix}_created_cell_insets_projection`, {
 			params: [],
 			results: ["i32"]
-		},
-		hwpx_edit_set_created_cell_insets: {
+		}],
+		[`${prefix}_set_created_cell_insets`, {
 			params: ["i32", "i32"],
 			results: ["i32"]
-		}
-	});
+		}]
+	])));
 	Object.freeze({
 		hwpx_edit_object_body_flow_version: {
 			params: [],
@@ -11918,7 +11918,7 @@ function attachInsets(bytes, format, owners) {
 		"format",
 		"insets"
 	]);
-	if (format !== "hwpx" || value.format !== format || value.schemaVersion !== 1 || !Array.isArray(value.insets) || value.insets.length !== owners.size) throw Error("InvalidCreatedCellProjection");
+	if (value.format !== format || value.schemaVersion !== 1 || !Array.isArray(value.insets) || value.insets.length !== owners.size) throw Error("InvalidCreatedCellProjection");
 	const axes = (items) => Array.isArray(items) && items.length === 4 && items.every((n) => uint$55(n, 32767) && !Object.is(n, -0));
 	const seen = /* @__PURE__ */ new Set();
 	for (const entry of value.insets) {
@@ -12160,7 +12160,7 @@ function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) {
 				cached = void 0;
 				const projectionBytes = readProjection(projection);
 				const alignmentBytes = typeof wasm[alignmentProjection] === "function" ? readProjection(alignmentProjection) : void 0;
-				const sections = decodeCreatedCellDocumentProjection(projectionBytes, prefix === "hwp5_edit" ? "hwp5" : "hwpx", alignmentBytes, prefix === "hwpx_edit" && typeof wasm[insetsProjection] === "function" ? readProjection(insetsProjection) : void 0);
+				const sections = decodeCreatedCellDocumentProjection(projectionBytes, prefix === "hwp5_edit" ? "hwp5" : "hwpx", alignmentBytes, typeof wasm[insetsProjection] === "function" && wasm[`${prefix}_created_cell_insets_version`]?.() === 1 ? readProjection(insetsProjection) : void 0);
 				if (JSON.stringify(readWitness()) !== key) throw Error("StaleCreatedCellProjection");
 				cached = {
 					key,
@@ -19076,6 +19076,88 @@ var init_hwp5_current_references = __esmMin((() => {
 	uint$38 = (value) => Number.isInteger(value) && value >= 0 && value <= 4294967295;
 	decimal$1 = (value) => typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/.test(value) && BigInt(value) <= 18446744073709551615n;
 }));
+// ../../js/created-cell-insets-api.mjs
+function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
+	const captures = /* @__PURE__ */ new WeakMap();
+	const signatures = Object.entries(CREATED_CELL_INSETS_ABI).filter(([name]) => name.startsWith(prefix + "_"));
+	const exportName = (suffix) => prefix + "_" + suffix;
+	const supported = () => {
+		ready();
+		return signatures.length > 0 && signatures.every(([name, { params }]) => typeof wasm[name] === "function" && wasm[name].length === params.length) && wasm[exportName("created_cell_insets_version")]() === 1;
+	};
+	return {
+		supportsCreatedCellInsets: supported,
+		observeCreatedCellInsets(input) {
+			if (!supported()) throw Error("CreatedCellInsetsUnavailable");
+			const address = ownObjectGeometryRecord(input, [
+				"section",
+				"identity",
+				"row",
+				"column"
+			]);
+			const { section, identity, row, column } = address;
+			if (![
+				section,
+				row,
+				column
+			].every(uint$37) || typeof identity !== "string" || !/^[1-9][0-9]{0,19}$/u.test(identity) || /\s/u.test(identity) || BigInt(identity) > 18446744073709551615n) throw Error("InvalidCreatedCellInsetsTarget");
+			const { witness, frame, source, effective } = memory.withBytes(packed(address), (ptr, len) => {
+				try {
+					if (wasm[exportName("created_cell_insets_observe")](ptr, len) !== 1) throw memory.error();
+					const size = wasm[exportName("output_len")]();
+					if (!uint$37(size) || size === 0 || size > 1024) throw Error("InvalidCreatedCellInsetsReply");
+					return JSON.parse(decoder$5.decode(memory.copy(wasm[exportName("output_ptr")](), size)));
+				} finally {
+					wasm[exportName("output_free")]();
+				}
+			});
+			if (!witness || !frame || !source || typeof source.use_cell !== "boolean" || !axes(source.cell) || !axes(effective) || !effective.every((value, index) => value === (source.use_cell ? source.cell[index] : 0)) || !uint$37(frame.width) || !uint$37(frame.height) || frame.width <= effective[0] + effective[1] || frame.height <= effective[2] + effective[3]) throw Error("InvalidCreatedCellInsetsReply");
+			const capture = Object.freeze({
+				address: Object.freeze(address),
+				frame: Object.freeze(frame),
+				expected: Object.freeze({
+					useCell: source.use_cell,
+					cell: Object.freeze(source.cell)
+				}),
+				effective: Object.freeze(effective)
+			});
+			captures.set(capture, witness);
+			return capture;
+		},
+		editCreatedCellInsets(capture, input) {
+			if (!supported()) throw Error("CreatedCellInsetsUnavailable");
+			const witness = captures.get(capture);
+			if (!witness) throw Error("StaleCreatedCellInsets");
+			const patch = checkedCellInsetsPatch(input);
+			const bytes = packed({
+				...capture.address,
+				witness,
+				expected: capture.frame,
+				insets: {
+					expected: {
+						use_cell: capture.expected.useCell,
+						cell: capture.expected.cell
+					},
+					patch
+				}
+			});
+			captures.delete(capture);
+			return applyNativeEdit(memory, bytes, wasm[exportName("set_created_cell_insets")], "InvalidCreatedCellInsetsResult");
+		}
+	};
+}
+var decoder$5, encoder$12, uint$37, axes, packed;
+var init_created_cell_insets_api = __esmMin((() => {
+	init_abi_schema();
+	init_object_geometry_edit();
+	init_original_cell_insets();
+	init_native_edit_outcome();
+	decoder$5 = new TextDecoder("utf-8", { fatal: true });
+	encoder$12 = new TextEncoder();
+	uint$37 = (n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0);
+	axes = (values) => Array.isArray(values) && values.length === 4 && values.every((n) => uint$37(n) && n <= 32767);
+	packed = (value) => encoder$12.encode(JSON.stringify(value));
+}));
 // ../../js/created-table-grid.mjs
 /** @param {unknown} input @returns {Readonly<CreatedTableGridRequest>} */
 function captureCreatedTableGridRequest(input) {
@@ -19133,7 +19215,7 @@ var init_created_table_grid = __esmMin((() => {
 }));
 // ../../js/table-creation-resources.mjs
 function decodeTableCreationResources(bytes) {
-	const value = JSON.parse(decoder$5.decode(bytes));
+	const value = JSON.parse(decoder$4.decode(bytes));
 	const keys = [
 		"paragraph",
 		"character",
@@ -19143,9 +19225,9 @@ function decodeTableCreationResources(bytes) {
 	if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== keys.length || !keys.every((key) => Object.hasOwn(value, key) && Array.isArray(value[key]) && value[key].every((id, i, ids) => Number.isInteger(id) && id >= 0 && id <= 4294967295 && (!i || ids[i - 1] < id)))) throw new Error("InvalidTableCreationResources");
 	return value;
 }
-var decoder$5;
+var decoder$4;
 var init_table_creation_resources = __esmMin((() => {
-	decoder$5 = new TextDecoder("utf-8", { fatal: true });
+	decoder$4 = new TextDecoder("utf-8", { fatal: true });
 }));
 // ../../js/table-initial-texts.mjs
 function captureTableTextRequest(input) {
@@ -19201,7 +19283,7 @@ function captureTableInitialTexts(rows, columns, input) {
 				const unit = text.charCodeAt(index);
 				if (unit < 32 || unit === 127) throw new TypeError("InvalidTableCellText");
 			}
-			bytes += encoder$12.encode(text).length;
+			bytes += encoder$11.encode(text).length;
 			if (bytes > 4194304) throw new RangeError("LimitExceeded");
 			return text;
 		});
@@ -19210,13 +19292,13 @@ function captureTableInitialTexts(rows, columns, input) {
 function encodeTableTextRequest(request) {
 	const json = JSON.stringify(request);
 	if (json.length > 4194304) throw new RangeError("LimitExceeded");
-	const bytes = encoder$12.encode(json);
+	const bytes = encoder$11.encode(json);
 	if (bytes.length > 4194304) throw new RangeError("LimitExceeded");
 	return bytes;
 }
-var encoder$12;
+var encoder$11;
 var init_table_initial_texts = __esmMin((() => {
-	encoder$12 = new TextEncoder();
+	encoder$11 = new TextEncoder();
 }));
 // ../../js/hwp5-table-creation.mjs
 function createHwp5TableCreationApi({ wasm, memory, check, output, u32 }) {
@@ -19267,25 +19349,25 @@ function createHwp5TableCreationApi({ wasm, memory, check, output, u32 }) {
 			} else {
 				const json = JSON.stringify(request);
 				if (json.length > 1048576) throw new RangeError("LimitExceeded");
-				bytes = encoder$11.encode(json);
+				bytes = encoder$10.encode(json);
 				if (bytes.length > 1048576) throw new RangeError("LimitExceeded");
 			}
 			const response = memory.withBytes(bytes, (ptr, size) => output(() => withTexts ? wasm.hwp5_edit_insert_table_with_texts(ptr, size) : wasm.hwp5_edit_insert_table(ptr, size)).bytes);
-			const value = JSON.parse(decoder$4.decode(response));
+			const value = JSON.parse(decoder$3.decode(response));
 			if (!value || Object.keys(value).join() !== "identity" || typeof value.identity !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.identity) || BigInt(value.identity) > 18446744073709551615n) throw new Error("InvalidCreatedTableIdentity");
 			return value.identity;
 		}
 	};
 }
-var encoder$11, decoder$4;
+var encoder$10, decoder$3;
 var init_hwp5_table_creation = __esmMin((() => {
 	init_created_cell_properties_api();
 	init_created_table_grid();
 	init_hwp5_created_tables();
 	init_table_creation_resources();
 	init_table_initial_texts();
-	encoder$11 = new TextEncoder();
-	decoder$4 = new TextDecoder("utf-8", {
+	encoder$10 = new TextEncoder();
+	decoder$3 = new TextDecoder("utf-8", {
 		fatal: true,
 		ignoreBOM: true
 	});
@@ -19334,7 +19416,7 @@ function decodeHwp5Text(bytes, { allowGenerated = false } = {}) {
 				const data = raw(word());
 				if (kind === 0) {
 					if (data.length % 2) throw new Error("InvalidHwp5TextWire");
-					const value = decoder$3.decode(data);
+					const value = decoder$2.decode(data);
 					textParts.push(value);
 					tokens.push({
 						type: "text",
@@ -19378,9 +19460,9 @@ function decodeHwp5Text(bytes, { allowGenerated = false } = {}) {
 		sections
 	};
 }
-var decoder$3;
+var decoder$2;
 var init_hwp5_text_wire = __esmMin((() => {
-	decoder$3 = new TextDecoder("utf-16le", {
+	decoder$2 = new TextDecoder("utf-16le", {
 		fatal: true,
 		ignoreBOM: true
 	});
@@ -19677,6 +19759,12 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			check,
 			output,
 			u32: u32$2
+		}),
+		...createCreatedCellInsetsApi({
+			wasm,
+			memory,
+			ready: check,
+			prefix: "hwp5_edit"
 		}),
 		supportsCurrentTextPreview() {
 			check();
@@ -20054,7 +20142,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (typeof text !== "string") throw new TypeError("Form text must be a string");
 			if (!text.isWellFormed()) throw new Error("InvalidUnicodeEncoding");
 			if (text.length > 65535) throw new RangeError("LimitExceeded");
-			const bytes = encoder$10.encode(text);
+			const bytes = encoder$9.encode(text);
 			if (bytes.length > 196605) throw new RangeError("LimitExceeded");
 			memory.withBytes(bytes, (ptr, size) => success(wasm.hwp5_edit_set_form_text(...positions, ptr, size)));
 		},
@@ -20271,13 +20359,13 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (typeof formula !== "string") throw new TypeError("Formula must be a string");
 			if (!formula.isWellFormed()) throw new Error("InvalidUnicodeEncoding");
 			if (formula.length > 4096) throw new RangeError("LimitExceeded");
-			const bytes = encoder$10.encode(formula);
+			const bytes = encoder$9.encode(formula);
 			if (bytes.length > 4096) throw new RangeError("LimitExceeded");
 			memory.withBytes(bytes, (ptr, size) => success(wasm.hwp5_edit_set_formula_definition(...positions, ptr, size)));
 		},
 		text(section, paragraph) {
 			check();
-			return decoder$2.decode(copyText(section, paragraph));
+			return decoder$1.decode(copyText(section, paragraph));
 		},
 		splice({ section, paragraph, startUnit, endUnit, text, rangePolicy = "reject" }) {
 			check();
@@ -20291,7 +20379,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (!text.isWellFormed()) throw new Error("InvalidUnicodeEncoding");
 			if (rangePolicy !== "reject" && rangePolicy !== "half-open") throw new Error("InvalidRangePolicy");
 			if (text.length > 4194304) throw new RangeError("LimitExceeded");
-			const bytes = encoder$10.encode(text);
+			const bytes = encoder$9.encode(text);
 			if (bytes.length > 4194304) throw new RangeError("LimitExceeded");
 			memory.withBytes(bytes, (ptr, size) => success(wasm.hwp5_edit_splice(...values, ptr, size, rangePolicy === "half-open" ? 1 : 0)));
 		},
@@ -20578,7 +20666,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 	registerStrictLayoutTransport(api, strictTransport);
 	return api;
 }
-var encoder$10, decoder$2, u32$2;
+var encoder$9, decoder$1, u32$2;
 var init_hwp5_editor = __esmMin((() => {
 	init_hwp5_chart_series_structure();
 	init_chart_object_delete();
@@ -20694,10 +20782,11 @@ var init_hwp5_editor = __esmMin((() => {
 	init_hwp5_observed_docinfo();
 	init_hwp5_available_section_copy();
 	init_hwp5_current_references();
+	init_created_cell_insets_api();
 	init_hwp5_table_creation();
 	init_hwp5_text_wire();
-	encoder$10 = new TextEncoder();
-	decoder$2 = new TextDecoder("utf-16le", {
+	encoder$9 = new TextEncoder();
+	decoder$1 = new TextDecoder("utf-16le", {
 		fatal: true,
 		ignoreBOM: true
 	});
@@ -20735,7 +20824,7 @@ function checkedSelector(value) {
 		"section",
 		"paragraph"
 	]);
-	if (!uint$37(section) || !uint$37(paragraph) || paragraph === 0) invalid$1();
+	if (!uint$36(section) || !uint$36(paragraph) || paragraph === 0) invalid$1();
 	const basis = {
 		operation,
 		section,
@@ -20743,7 +20832,7 @@ function checkedSelector(value) {
 	};
 	if (operation === "insert" && target == null) {
 		const { start, end } = ownObjectGeometryRecord(range, ["start", "end"]);
-		if (!uint$37(start) || !uint$37(end) || end <= start) invalid$1();
+		if (!uint$36(start) || !uint$36(end) || end <= start) invalid$1();
 		return {
 			...basis,
 			range: {
@@ -20763,7 +20852,7 @@ function checkedSelector(value) {
 			beginElement,
 			endElement,
 			beginId
-		].every(uint$37) || beginElement >= endElement) invalid$1();
+		].every(uint$36) || beginElement >= endElement) invalid$1();
 		return {
 			...basis,
 			range: null,
@@ -20788,9 +20877,9 @@ function checkedWitness(value, scope = "") {
 	]);
 	const selector = checkedSelector(witness.selector);
 	const { session, serial } = ownObjectGeometryRecord(witness.binding, ["session", "serial"]);
-	if (!uint$37(witness.ownerElement) || !uint$37(witness.historyRevision) || typeof session !== "string" || !session.startsWith(scope) || session.length <= scope.length || typeof serial !== "string" || !decimal.test(serial)) invalid$1();
+	if (!uint$36(witness.ownerElement) || !uint$36(witness.historyRevision) || typeof session !== "string" || !session.startsWith(scope) || session.length <= scope.length || typeof serial !== "string" || !decimal.test(serial)) invalid$1();
 	if (selector.operation === "insert") {
-		if (!uint$37(witness.textElement) || typeof witness.expectedText !== "string" || witness.expectedText.length === 0 || encoder$9.encode(witness.expectedText).length > 4096 || witness.expectedUrl !== null) invalid$1();
+		if (!uint$36(witness.textElement) || typeof witness.expectedText !== "string" || witness.expectedText.length === 0 || encoder$8.encode(witness.expectedText).length > 4096 || witness.expectedUrl !== null) invalid$1();
 	} else {
 		if (witness.textElement !== null || witness.expectedText !== null || typeof witness.expectedUrl !== "string") invalid$1();
 		checkedHyperlinkUrl(witness.expectedUrl);
@@ -20837,9 +20926,9 @@ function createHwpxHyperlinkApi({ wasm, memory, check }) {
 				paragraph,
 				start,
 				end
-			].every(uint$37) || paragraph === 0 || end <= start) invalid$1();
+			].every(uint$36) || paragraph === 0 || end <= start) invalid$1();
 			try {
-				const bytes = encoder$9.encode(JSON.stringify({
+				const bytes = encoder$8.encode(JSON.stringify({
 					section,
 					paragraph,
 					start,
@@ -20847,7 +20936,7 @@ function createHwpxHyperlinkApi({ wasm, memory, check }) {
 				}));
 				if (memory.withBytes(bytes, (ptr, len) => wasm[locate](ptr, len)) !== 1) throw memory.error();
 				const size = wasm.hwpx_edit_output_len();
-				if (!uint$37(size) || size === 0 || size > maxBytes) invalid$1();
+				if (!uint$36(size) || size === 0 || size > maxBytes) invalid$1();
 				const result = JSON.parse(utf8$2.decode(memory.copy(wasm.hwpx_edit_output_ptr(), size)));
 				if (result === null) return null;
 				const { target, url } = ownObjectGeometryRecord(result, ["target", "url"]);
@@ -20870,9 +20959,9 @@ function createHwpxHyperlinkApi({ wasm, memory, check }) {
 			const json = JSON.stringify(selector);
 			let witness;
 			try {
-				if (memory.withBytes(encoder$9.encode(json), (ptr, len) => wasm[read$1](ptr, len)) !== 1) throw memory.error();
+				if (memory.withBytes(encoder$8.encode(json), (ptr, len) => wasm[read$1](ptr, len)) !== 1) throw memory.error();
 				const size = wasm.hwpx_edit_output_len();
-				if (!uint$37(size) || size === 0 || size > maxBytes) invalid$1();
+				if (!uint$36(size) || size === 0 || size > maxBytes) invalid$1();
 				witness = checkedWitness(JSON.parse(utf8$2.decode(memory.copy(wasm.hwpx_edit_output_ptr(), size))));
 			} finally {
 				wasm.hwpx_edit_output_free();
@@ -20891,7 +20980,7 @@ function createHwpxHyperlinkApi({ wasm, memory, check }) {
 			const { witness, url } = ownObjectGeometryRecord(value, ["witness", "url"]);
 			if (typeof url !== "string") throw Error("InvalidHyperlinkUrl");
 			checkedHyperlinkUrl(url);
-			const bytes = encoder$9.encode(JSON.stringify({
+			const bytes = encoder$8.encode(JSON.stringify({
 				witness: checkedWitness(witness, scope),
 				url
 			}));
@@ -20900,7 +20989,7 @@ function createHwpxHyperlinkApi({ wasm, memory, check }) {
 		}
 	};
 }
-var version, read$1, locate, write, utf8$2, encoder$9, uint$37, maxBytes, decimal;
+var version, read$1, locate, write, utf8$2, encoder$8, uint$36, maxBytes, decimal;
 var init_hwpx_hyperlink_api = __esmMin((() => {
 	init_object_geometry_edit();
 	init_native_edit_outcome();
@@ -20910,90 +20999,10 @@ var init_hwpx_hyperlink_api = __esmMin((() => {
 	locate = "hwpx_edit_locate_hyperlink";
 	write = "hwpx_edit_apply_hyperlink";
 	utf8$2 = new TextDecoder("utf-8", { fatal: true });
-	encoder$9 = new TextEncoder();
-	uint$37 = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295;
+	encoder$8 = new TextEncoder();
+	uint$36 = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 4294967295;
 	maxBytes = 65536;
 	decimal = /^(?:0|[1-9][0-9]{0,19})$/;
-}));
-// ../../js/hwpx-created-cell-insets-api.mjs
-function createHwpxCreatedCellInsetsApi({ wasm, memory, ready }) {
-	const captures = /* @__PURE__ */ new WeakMap();
-	const supported = () => {
-		ready();
-		return Object.entries(HWPX_CREATED_CELL_INSETS_ABI).every(([name, { params }]) => typeof wasm[name] === "function" && wasm[name].length === params.length) && wasm.hwpx_edit_created_cell_insets_version() === 1;
-	};
-	return {
-		supportsCreatedCellInsets: supported,
-		observeCreatedCellInsets(input) {
-			if (!supported()) throw Error("CreatedCellInsetsUnavailable");
-			const address = ownObjectGeometryRecord(input, [
-				"section",
-				"identity",
-				"row",
-				"column"
-			]);
-			const { section, identity, row, column } = address;
-			if (![
-				section,
-				row,
-				column
-			].every(uint$36) || typeof identity !== "string" || !/^[1-9][0-9]{0,19}$/u.test(identity) || /\s/u.test(identity) || BigInt(identity) > 18446744073709551615n) throw Error("InvalidCreatedCellInsetsTarget");
-			const { witness, frame, source, effective } = memory.withBytes(packed(address), (ptr, len) => {
-				try {
-					if (wasm.hwpx_edit_created_cell_insets_observe(ptr, len) !== 1) throw memory.error();
-					const size = wasm.hwpx_edit_output_len();
-					if (!uint$36(size) || size === 0 || size > 1024) throw Error("InvalidCreatedCellInsetsReply");
-					return JSON.parse(decoder$1.decode(memory.copy(wasm.hwpx_edit_output_ptr(), size)));
-				} finally {
-					wasm.hwpx_edit_output_free();
-				}
-			});
-			if (!witness || !frame || !source || typeof source.use_cell !== "boolean" || !axes(source.cell) || !axes(effective) || !effective.every((value, index) => value === (source.use_cell ? source.cell[index] : 0)) || !uint$36(frame.width) || !uint$36(frame.height) || frame.width <= effective[0] + effective[1] || frame.height <= effective[2] + effective[3]) throw Error("InvalidCreatedCellInsetsReply");
-			const capture = Object.freeze({
-				address: Object.freeze(address),
-				frame: Object.freeze(frame),
-				expected: Object.freeze({
-					useCell: source.use_cell,
-					cell: Object.freeze(source.cell)
-				}),
-				effective: Object.freeze(effective)
-			});
-			captures.set(capture, witness);
-			return capture;
-		},
-		editCreatedCellInsets(capture, input) {
-			if (!supported()) throw Error("CreatedCellInsetsUnavailable");
-			const witness = captures.get(capture);
-			if (!witness) throw Error("StaleCreatedCellInsets");
-			const patch = checkedCellInsetsPatch(input);
-			const bytes = packed({
-				...capture.address,
-				witness,
-				expected: capture.frame,
-				insets: {
-					expected: {
-						use_cell: capture.expected.useCell,
-						cell: capture.expected.cell
-					},
-					patch
-				}
-			});
-			captures.delete(capture);
-			return applyNativeEdit(memory, bytes, wasm.hwpx_edit_set_created_cell_insets, "InvalidCreatedCellInsetsResult");
-		}
-	};
-}
-var decoder$1, encoder$8, uint$36, axes, packed;
-var init_hwpx_created_cell_insets_api = __esmMin((() => {
-	init_abi_schema();
-	init_object_geometry_edit();
-	init_original_cell_insets();
-	init_native_edit_outcome();
-	decoder$1 = new TextDecoder("utf-8", { fatal: true });
-	encoder$8 = new TextEncoder();
-	uint$36 = (n) => Number.isInteger(n) && n >= 0 && n <= 4294967295 && !Object.is(n, -0);
-	axes = (values) => Array.isArray(values) && values.length === 4 && values.every((n) => uint$36(n) && n <= 32767);
-	packed = (value) => encoder$8.encode(JSON.stringify(value));
 }));
 // ../../js/hwpx-chart-series-rename.mjs
 function createHwpxChartSeriesRenameApi({ wasm, memory, ready, uint, encodedText }) {
@@ -24588,10 +24597,11 @@ async function createHwpxEditor(source) {
 			uint,
 			encodedText
 		}),
-		...createHwpxCreatedCellInsetsApi({
+		...createCreatedCellInsetsApi({
 			wasm,
 			memory,
-			ready
+			ready,
+			prefix: "hwpx_edit"
 		}),
 		...createChartObjectDeleteApi({
 			format: "hwpx",
@@ -27030,7 +27040,7 @@ async function createHwpxEditor(source) {
 var init_hwpx_editor = __esmMin((() => {
 	init_chart_object_delete();
 	init_hwpx_hyperlink_api();
-	init_hwpx_created_cell_insets_api();
+	init_created_cell_insets_api();
 	init_hwpx_chart_series_rename$1();
 	init_hwpx_chart_series_structure();
 	init_picture_crop_edit();

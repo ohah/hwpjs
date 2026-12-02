@@ -675,6 +675,7 @@ pub const Session = opaque {
     }
 
     pub fn applyBatchCheckpointed(self: *Session, checkpoint: *Checkpoint, limit: usize, commands: []const Command) !bool {
+        for (commands) |command| if (command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null and commands.len != 1) return error.InvalidCreatedCellInsetsBatch;
         for (commands) |command| if ((command == .set_cell_insets or command == .set_picture_crop) and commands.len != 1) return error.HistoryProtocol2Required;
         for (commands) |command| if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) try self.requireManagedCellBlock();
         for (commands) |command| try self.requireManagedAnchoredDispatch(command);
@@ -987,6 +988,73 @@ pub const Session = opaque {
     fn requireManagedCellBlock(self: *const Session) !void {
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
+    pub fn supportsHwp5CreatedCellInsets(self: *const Session) bool {
+        const state = self.stateConst();
+        const version = state.source.header.version();
+        const profile = @import("created_cell_insets_profile.zig");
+        if (version.raw != profile.supported_version) return false;
+        inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
+            if (state.source.header.has(flag)) return false;
+        }
+        for (state.created_tables) |tables| for (tables.entries) |entry| {
+            if (!profile.supports(version, entry.value.options)) return false;
+        };
+        return true;
+    }
+
+    const CreatedInsetAddress = @import("../../model/created_cell_properties_values.zig").Address;
+    pub const CreatedInsetsObservation = struct {
+        ticket: @import("../../model/history_mutation_epoch.zig").Ticket,
+        frame: @import("../../model/created_cell_properties_values.zig").Frame,
+        source: @import("../../model/created_cell_insets.zig").State,
+        effective: [4]u32,
+    };
+
+    pub fn hwp5CreatedCellInsets(self: *const Session, address: CreatedInsetAddress) !CreatedInsetsObservation {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (self.historyTransactionActive() or state.formatting_batch != null) return error.MutationInProgress;
+        if (!self.supportsHwp5CreatedCellInsets()) return error.UnsupportedCreatedCellInsets;
+        const ticket = try self.historyTicket();
+        const owner = try self.createdCellPropertyOwner(address);
+        const table = &state.created_tables[address.section].entries[owner].value.table;
+        const frame = try table.cell(address.row, address.column);
+        const source = try table.cellInsets(address.row, address.column);
+        return .{
+            .ticket = ticket,
+            .frame = .{ .width = frame.width, .height = frame.height },
+            .source = source,
+            .effective = try source.effective(.{ .width = frame.width, .height = frame.height }),
+        };
+    }
+
+    pub fn hwp5CreatedCellInsetsProjection(self: *const Session, a: std.mem.Allocator) ![]u8 {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (self.historyTransactionActive() or state.formatting_batch != null) return error.MutationInProgress;
+        if (!self.supportsHwp5CreatedCellInsets()) return error.UnsupportedCreatedCellInsets;
+        _ = try self.historyTicket();
+        return @import("created_cell_insets_projection.zig").read(a, state.document.sections, state.created_tables, max_stream);
+    }
+
+    fn createdCellPropertyOwner(self: *const Session, address: CreatedInsetAddress) !usize {
+        const state = self.stateConst();
+        const section = address.section;
+        if (section >= state.created_tables.len) return error.InvalidSection;
+        var selected: ?usize = null;
+        for (state.created_tables, 0..) |tables, part| for (tables.entries, 0..) |entry, i| if (entry.value.table.identity == address.identity) {
+            if (selected != null or part != section or address.identity == 0) return error.InvalidCreatedTableIdentity;
+            selected = i;
+        };
+        const index = selected orelse return error.InvalidCreatedTableIdentity;
+        const entry = state.created_tables[section].entries[index];
+        const host = try @import("created_table_anchor.zig").resolve(state.allocator, &state.document.sections[section], entry.anchor);
+        var protection = try @import("text_source_protection.zig").read(state.allocator, state.decoded, state.source.header.version(), section, state.document.sections[section]);
+        defer protection.deinit(state.allocator);
+        if (host >= protection.protected_paragraphs.len or protection.protected_paragraphs[host]) return error.ProtectedCell;
+        return index;
+    }
+
     pub fn cellInsets(self: *const Session, a: std.mem.Allocator, selector: @import("cell_insets_plan.zig").Selector) !@import("cell_insets_plan.zig").Observation {
         try self.materializeLiveText();
         const state = self.stateConst();
@@ -2085,7 +2153,8 @@ pub const Session = opaque {
 
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
-        if (command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .edit_chart_series_structure) return;
+        const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
+        if (!generated_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .edit_chart_series_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
@@ -2442,30 +2511,28 @@ pub const Session = opaque {
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedCreatedCellPropertiesSaveFeatures;
                 const section = request.address.section;
-                if (section >= state.created_tables.len) return error.InvalidSection;
-                var selected: ?usize = null;
-                for (state.created_tables, 0..) |tables, part| for (tables.entries, 0..) |entry, i| if (entry.value.table.identity == request.address.identity) {
-                    if (selected != null or part != section or request.address.identity == 0) return error.InvalidCreatedTableIdentity;
-                    selected = i;
-                };
-                const index = selected orelse return error.InvalidCreatedTableIdentity;
+                if (request.insets != null and !self.supportsHwp5CreatedCellInsets()) return error.UnsupportedCreatedCellInsets;
+                const index = try self.createdCellPropertyOwner(request.address);
                 const entry = state.created_tables[section].entries[index];
-                const host = try @import("created_table_anchor.zig").resolve(state.allocator, &state.document.sections[section], entry.anchor);
-                var protection = try @import("text_source_protection.zig").read(state.allocator, state.decoded, state.source.header.version(), section, state.document.sections[section]);
-                defer protection.deinit(state.allocator);
-                if (host >= protection.protected_paragraphs.len or protection.protected_paragraphs[host]) return error.ProtectedCell;
-                if (request.vertical_alignment != null and entry.value.options.cell.attributes & (@as(u32, 1) << 17) != 0) return error.ProtectedCell;
+                if ((request.vertical_alignment != null or request.insets != null) and entry.value.options.cell.attributes & (@as(u32, 1) << 17) != 0) return error.ProtectedCell;
                 const alignment_base = @import("../../model/cell_vertical_alignment.zig").fromRaw((entry.value.options.cell.attributes >> 5) & 3);
-                var replacement = (try @import("../../model/created_cell_properties_table.zig").prepareWithAlignmentBase(state.allocator, &entry.value.table, section, try self.historyTicket(), request, max_stream, alignment_base)) orelse return;
+                const prepare = @import("../../model/created_cell_properties_table.zig");
+                const ticket = try self.historyTicket();
+                var replacement = (if (request.insets != null)
+                    try prepare.prepareHwp5Insets(state.allocator, &entry.value.table, section, ticket, request, max_stream)
+                else
+                    try prepare.prepareWithAlignmentBase(state.allocator, &entry.value.table, section, ticket, request, max_stream, alignment_base)) orelse return;
                 defer replacement.deinit(state.allocator);
-                const cell_index = @as(usize, request.address.row) * replacement.plan.columns + request.address.column;
-                const info = try self.originalInfo();
-                defer if (info.owned) state.allocator.free(info.bytes);
-                var resources = try @import("cell_background_write.zig").resourceIndex(state.allocator, info.bytes, state.source.header.version(), max_stream);
-                defer resources.deinit(state.allocator);
-                const empty: [40]u8 = @splat(0);
-                const original = if (replacement.resources.border_fill == 0) @as([]const u8, &empty) else (try resources.resource(std.math.cast(u16, replacement.resources.border_fill) orelse return error.InvalidBorderFillReference)).payload;
-                replacement.cell_properties[cell_index].appearance = replacement.canonicalCellAppearance(try @import("border_fill_payload_patch.zig").observe(original), replacement.cell_properties[cell_index].appearance);
+                if (request.insets == null) {
+                    const cell_index = @as(usize, request.address.row) * replacement.plan.columns + request.address.column;
+                    const info = try self.originalInfo();
+                    defer if (info.owned) state.allocator.free(info.bytes);
+                    var resources = try @import("cell_background_write.zig").resourceIndex(state.allocator, info.bytes, state.source.header.version(), max_stream);
+                    defer resources.deinit(state.allocator);
+                    const empty: [40]u8 = @splat(0);
+                    const original = if (replacement.resources.border_fill == 0) @as([]const u8, &empty) else (try resources.resource(std.math.cast(u16, replacement.resources.border_fill) orelse return error.InvalidBorderFillReference)).payload;
+                    replacement.cell_properties[cell_index].appearance = replacement.canonicalCellAppearance(try @import("border_fill_payload_patch.zig").observe(original), replacement.cell_properties[cell_index].appearance);
+                }
                 var candidate = try state.created_tables[section].clone(state.allocator, max_stream);
                 defer candidate.deinit(state.allocator);
                 std.mem.swap(@import("../../model/created_table.zig").Table, &candidate.entries[index].value.table, &replacement);

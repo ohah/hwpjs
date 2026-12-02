@@ -120,7 +120,8 @@ export function createCreatedCellPropertiesApi({ wasm, memory, check, prefix }) 
           projectionBytes,
           prefix === 'hwp5_edit' ? 'hwp5' : 'hwpx',
           alignmentBytes,
-          prefix === 'hwpx_edit' && typeof wasm[insetsProjection] === 'function'
+          typeof wasm[insetsProjection] === 'function' &&
+            wasm[`${prefix}_created_cell_insets_version`]?.() === 1
             ? readProjection(insetsProjection)
             : undefined,
         );

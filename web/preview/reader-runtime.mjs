@@ -340,7 +340,7 @@ export function createReaderRuntime({
     chartSeriesStructureAvailable,
   );
   const createdCellInsetsAvailable = () =>
-    format === 'hwpx' &&
+    (format === 'hwp5' || format === 'hwpx') &&
     historyEnabled &&
     !historyPoisoned &&
     !documentWindow &&
@@ -1330,7 +1330,6 @@ export function createReaderRuntime({
               ...value.content,
               chartSeriesStructureVersion: chartSeriesStructureAvailable() ? 1 : 0,
               ...(chartSeriesRenameAvailable() && { chartSeriesRenameAvailable: true }),
-              ...(createdCellInsetsAvailable() && { createdCellInsetsAvailable: true }),
               chartSeriesPlotVersion:
                 chartSeriesStructureAvailable() && editor.chartSeriesPlotVersion?.() === 1 ? 1 : 0,
               noteDeletionAvailable:
@@ -1398,6 +1397,7 @@ export function createReaderRuntime({
             content: {
               ...value.content,
               originalCellVerticalAlignmentBatchAvailable,
+              ...(createdCellInsetsAvailable() && { createdCellInsetsAvailable: true }),
               ...(!documentWindow &&
                 !value.content.readOnly &&
                 historyEnabled &&
@@ -2612,11 +2612,15 @@ export function createReaderRuntime({
         if (mutationUncertain) historyPoisoned = true;
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
-        if (applied) {
+        if (applied && format === 'hwpx') {
           reader = await createHwpxReader(module);
           preview = reader.readTextEvents(editor.saveForDisplay());
-        }
-        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
+        } else if (applied) await refreshHwp5PreviewFallback();
+        reply({
+          kind: message.kind,
+          changed: applied,
+          ...(applied && { content: format === 'hwpx' ? hwpxDisplay() : hwp5Display() }),
+        });
         return;
       }
       if (message.kind === 'created-cell-properties') {

@@ -137,10 +137,8 @@ export function createCreatedCellPropertiesPort(
     },
     async readInsets(value: ReturnType<typeof capture>): Promise<CreatedCellInsetsCapture | null> {
       current(value);
-      const content = value.state.content as
-        | { format?: string; createdCellInsetsAvailable?: boolean }
-        | undefined;
-      if (content?.format !== 'hwpx' || content.createdCellInsetsAvailable !== true) return null;
+      const content = value.state.content as { createdCellInsetsAvailable?: boolean } | undefined;
+      if (content?.createdCellInsetsAvailable !== true) return null;
       const { section, identity, row, column } = value;
       const reply = await editor.readResource(
         { kind: 'created-cell-insets', target: { section, identity, row, column } },

@@ -151,13 +151,9 @@ export function createCreatedCellPropertiesTool(options: {
         }
       };
       const content = captured.state.content as
-        | { format?: string; createdCellInsetsAvailable?: boolean }
+        | { createdCellInsetsAvailable?: boolean }
         | undefined;
-      if (
-        content?.format === 'hwpx' &&
-        content.createdCellInsetsAvailable === true &&
-        port.readInsets
-      ) {
+      if (content?.createdCellInsetsAvailable === true && port.readInsets) {
         pending = true;
         void port
           .readInsets(captured)

@@ -2555,14 +2555,51 @@ export fn hwp5_edit_created_cell_properties_ticket() u32 {
     output = @import("created_cell_properties_wire.zig").ticketJSON(a, current.historyTicket() catch |err| return fail(err)) catch |err| return fail(err);
     return 1;
 }
-export fn hwp5_edit_set_created_cell_properties(ptr: [*]const u8, size: usize) u32 {
+export fn hwp5_edit_created_cell_insets_version() u32 {
+    if (hwp5_edit_created_cell_properties_version() != 1) return 0;
+    const current = session() catch return 0;
+    return if (current.supportsHwp5CreatedCellInsets()) 1 else 0;
+}
+
+export fn hwp5_edit_created_cell_insets_observe(ptr: [*]const u8, size: usize) u32 {
     hwp5_edit_output_free();
+    if (hwp5_edit_created_cell_insets_version() != 1) return fail(error.CreatedCellInsetsUnavailable);
     const current = session() catch |err| return fail(err);
-    _ = current;
+    const wire = @import("created_cell_properties_wire.zig");
+    const address = wire.decodeInsetsAddress(a, ptr[0..size]) catch |err| return fail(err);
+    const result = current.hwp5CreatedCellInsets(address) catch |err| return fail(err);
+    output = wire.insetsObservation(a, result) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwp5_edit_created_cell_insets_projection() u32 {
+    hwp5_edit_output_free();
+    if (hwp5_edit_created_cell_insets_version() != 1) return fail(error.CreatedCellInsetsUnavailable);
+    const current = session() catch |err| return fail(err);
+    output = current.hwp5CreatedCellInsetsProjection(a) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwp5_edit_set_created_cell_properties(ptr: [*]const u8, size: usize) u32 {
+    return setCreatedCellProperties(ptr[0..size], false);
+}
+
+export fn hwp5_edit_set_created_cell_insets(ptr: [*]const u8, size: usize) u32 {
+    if (hwp5_edit_created_cell_insets_version() != 1) {
+        hwp5_edit_output_free();
+        return fail(error.CreatedCellInsetsUnavailable);
+    }
+    return setCreatedCellProperties(ptr[0..size], true);
+}
+
+fn setCreatedCellProperties(bytes: []const u8, insets_only: bool) u32 {
+    hwp5_edit_output_free();
+    _ = session() catch |err| return fail(err);
     const h = if (history) |*value| value else return fail(error.HistoryNotEnabled);
     if (h.owned == null) return fail(error.HistoryV2Required);
     if (h.stats().poisoned) return fail(error.HistoryMutationUncertain);
-    const request = @import("created_cell_properties_wire.zig").decode(a, ptr[0..size]) catch |err| return fail(err);
+    const wire = @import("created_cell_properties_wire.zig");
+    const request = (if (insets_only) wire.decodeInsets(a, bytes) else wire.decode(a, bytes)) catch |err| return fail(err);
     const before = h.revision();
     apply(.{ .edit_created_cell_properties = request }) catch |err| {
         _ = fail(err);

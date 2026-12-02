@@ -1,4 +1,4 @@
-import { HWPX_CREATED_CELL_INSETS_ABI } from './abi-schema.mjs';
+import { CREATED_CELL_INSETS_ABI } from './abi-schema.mjs';
 import { ownObjectGeometryRecord } from './object-geometry-edit.mjs';
 import { checkedCellInsetsPatch } from './original-cell-insets.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
@@ -10,15 +10,21 @@ const axes = (values) =>
   Array.isArray(values) && values.length === 4 && values.every((n) => uint(n) && n <= 32767);
 const packed = (value) => encoder.encode(JSON.stringify(value));
 
-export function createHwpxCreatedCellInsetsApi({ wasm, memory, ready }) {
+export function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
   const captures = new WeakMap();
+  const signatures = Object.entries(CREATED_CELL_INSETS_ABI).filter(([name]) =>
+    name.startsWith(prefix + '_'),
+  );
+  const exportName = (suffix) => prefix + '_' + suffix;
   const supported = () => {
     ready();
     return (
-      Object.entries(HWPX_CREATED_CELL_INSETS_ABI).every(
+      signatures.length > 0 &&
+      signatures.every(
         ([name, { params }]) =>
           typeof wasm[name] === 'function' && wasm[name].length === params.length,
-      ) && wasm.hwpx_edit_created_cell_insets_version() === 1
+      ) &&
+      wasm[exportName('created_cell_insets_version')]() === 1
     );
   };
   return {
@@ -37,13 +43,13 @@ export function createHwpxCreatedCellInsetsApi({ wasm, memory, ready }) {
         throw Error('InvalidCreatedCellInsetsTarget');
       const raw = memory.withBytes(packed(address), (ptr, len) => {
         try {
-          if (wasm.hwpx_edit_created_cell_insets_observe(ptr, len) !== 1) throw memory.error();
-          const size = wasm.hwpx_edit_output_len();
+          if (wasm[exportName('created_cell_insets_observe')](ptr, len) !== 1) throw memory.error();
+          const size = wasm[exportName('output_len')]();
           if (!uint(size) || size === 0 || size > 1024)
             throw Error('InvalidCreatedCellInsetsReply');
-          return JSON.parse(decoder.decode(memory.copy(wasm.hwpx_edit_output_ptr(), size)));
+          return JSON.parse(decoder.decode(memory.copy(wasm[exportName('output_ptr')](), size)));
         } finally {
-          wasm.hwpx_edit_output_free();
+          wasm[exportName('output_free')]();
         }
       });
       const { witness, frame, source, effective } = raw;
@@ -88,7 +94,7 @@ export function createHwpxCreatedCellInsetsApi({ wasm, memory, ready }) {
       return applyNativeEdit(
         memory,
         bytes,
-        wasm.hwpx_edit_set_created_cell_insets,
+        wasm[exportName('set_created_cell_insets')],
         'InvalidCreatedCellInsetsResult',
       );
     },

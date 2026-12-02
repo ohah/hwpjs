@@ -16,6 +16,10 @@ pub fn prepareHwpX(a: std.mem.Allocator, source: *const Table, section: usize, c
     return prepareWithInsetPolicy(a, source, section, current, request, max_bytes, .top, true);
 }
 
+pub fn prepareHwp5Insets(a: std.mem.Allocator, source: *const Table, section: usize, current: Ticket, request: values.Request, max_bytes: usize) !?Table {
+    return prepareWithInsetPolicy(a, source, section, current, request, max_bytes, .top, true);
+}
+
 fn prepareWithInsetPolicy(a: std.mem.Allocator, source: *const Table, section: usize, current: Ticket, request: values.Request, max_bytes: usize, alignment_base: ?@import("cell_vertical_alignment.zig").Alignment, allow_insets: bool) !?Table {
     const geometry = try source.cell(request.address.row, request.address.column);
     const count = try std.math.mul(usize, source.plan.rows, source.plan.columns);

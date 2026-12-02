@@ -190,7 +190,6 @@ function attachInsets(bytes, format, owners) {
   const value = JSON.parse(decoder.decode(bytes));
   exact(value, ['schemaVersion', 'format', 'insets']);
   if (
-    format !== 'hwpx' ||
     value.format !== format ||
     value.schemaVersion !== 1 ||
     !Array.isArray(value.insets) ||

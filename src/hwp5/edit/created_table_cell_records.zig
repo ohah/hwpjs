@@ -22,7 +22,17 @@ pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), table: *const Table
     try version.requireSupported();
     if (level == std.math.maxInt(u10) or out.items.len > limit) return error.LimitExceeded;
     if ((options.layout == .observed8) != (options.unknown != null)) return error.InvalidListHeaderLayout;
-    const geometry = try @import("created_table_payloads.zig").writeCell(table, row, column, options.margins);
+    const insets = try table.cellInsets(row, column);
+    const inset_override = !std.meta.eql(insets, @as(@TypeOf(insets), .{}));
+    var margins = options.margins;
+    if (inset_override) {
+        if (!@import("created_cell_insets_profile.zig").supportsCell(version, options))
+            return error.UnsupportedCreatedCellInsets;
+        const frame = try table.cell(row, column);
+        _ = try insets.effective(.{ .width = frame.width, .height = frame.height });
+        for (insets.cell, &margins) |side, *raw| raw.* = @intCast(side);
+    }
+    const geometry = try @import("created_table_payloads.zig").writeCell(table, row, column, margins);
     const cell = table.cells[@as(usize, row) * table.plan.columns + column];
     if (cell.paragraph_id == 0) return error.InvalidParagraphInstanceId;
     const paragraph = std.math.cast(u16, table.resources.paragraph) orelse return error.InvalidParagraphShapeReference;
@@ -82,6 +92,7 @@ pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), table: *const Table
     const attributes_at: usize = if (options.layout == .observed8) 4 else 2;
     if (options.unknown) |unknown| std.mem.writeInt(u16, cell_list[2..4], unknown, .little);
     var attributes = options.attributes;
+    if (inset_override and insets.use_cell) attributes |= @as(u32, 1) << 16;
     const alignment = try table.cellVerticalAlignment(row, column, null);
     if (alignment) |value| attributes = (attributes & ~@as(u32, 0x60)) | (@as(u32, @backingInt(value)) << 5);
     std.mem.writeInt(u32, cell_list[attributes_at..][0..4], attributes, .little);

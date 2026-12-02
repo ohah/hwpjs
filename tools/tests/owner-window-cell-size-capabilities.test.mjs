@@ -47,6 +47,7 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       'hwp5HyperlinkDiscoveryAvailable',
       'hwp5ChartLiteralEditAvailable',
       'hwp5ChartSeriesStructureAvailable',
+      'createdCellInsetsAvailable',
       'chartObjectDeletionAvailable',
       'equationInsertionAvailable',
       'chartCreationAvailable',

@@ -1,4 +1,5 @@
-import { hwpxCreatedCellDisplay, hwpxCreatedCellInsets } from './hwpx-created-cell-display.mjs';
+import { createdCellDisplayInsets } from './created-cell-display-insets.mjs';
+import { hwpxCreatedCellDisplay } from './hwpx-created-cell-display.mjs';
 // Derived native snapshot only; commands keep generated identity addresses.
 export function attachCreatedTables(editor, content, available, maxUnits, sectionCount) {
   const visible = new Set(content.paragraphs.map((p) => `${p.section}:${p.paragraph}`));
@@ -35,7 +36,7 @@ export function attachCreatedTables(editor, content, available, maxUnits, sectio
           ...hwpxCreatedCellDisplay(table, paragraphShapes),
           cells: table.cells.map((cell) => ({
             ...cell,
-            ...hwpxCreatedCellInsets(cell),
+            ...createdCellDisplayInsets(cell),
             ...(softLineBreakAvailable ? { softLineBreakAvailable: true } : {}),
           })),
           section,

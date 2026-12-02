@@ -130,6 +130,7 @@ import {
   decodeAvailableSectionCopyInfo,
 } from './hwp5-available-section-copy.mjs';
 import { createHwp5CurrentReferenceApi } from './hwp5-current-references.mjs';
+import { createCreatedCellInsetsApi } from './created-cell-insets-api.mjs';
 import { createHwp5TableCreationApi } from './hwp5-table-creation.mjs';
 import { decodeHwp5Text } from './hwp5-text-wire.mjs';
 
@@ -400,6 +401,7 @@ export async function createExperimentalHwp5Editor(
       canvasProvider: chartLiteralCanvasProvider,
     }),
     ...createHwp5TableCreationApi({ wasm, memory, check, output, u32 }),
+    ...createCreatedCellInsetsApi({ wasm, memory, ready: check, prefix: 'hwp5_edit' }),
     supportsCurrentTextPreview() {
       check();
       return typeof wasm.hwp5_edit_current_text_preview === 'function';

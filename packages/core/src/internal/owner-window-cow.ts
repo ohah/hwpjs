@@ -19,6 +19,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'chartCreationAvailable',
   'hwp5ChartLiteralEditAvailable',
   'hwp5ChartSeriesStructureAvailable',
+  'createdCellInsetsAvailable',
   'chartObjectDeletionAvailable',
   'hwp5HyperlinkInsertAvailable',
   'hwp5HyperlinkDiscoveryAvailable',

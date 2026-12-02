@@ -556,3 +556,137 @@ test "created cell persistence HX insets only selected cell, undo redo and dorma
     }
     return error.MissingCreatedCell;
 }
+
+fn h5InsetSection(bytes: []const u8) ![]u8 {
+    var source = try @import("hwp5/text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    return source.decodeSection(a, 0);
+}
+
+fn expectH5InsetsArchive(before: []const u8, after: []const u8, own: bool) !void {
+    const original = try h5InsetSection(before);
+    defer a.free(original);
+    const actual = try h5InsetSection(after);
+    defer a.free(actual);
+    const expected = try a.dupe(u8, original);
+    defer a.free(expected);
+    var iter = @import("hwp5/record.zig").Iterator.init(original, .{});
+    var cells: usize = 0;
+    while (try iter.next()) |record| if (record.tag == 72) {
+        try std.testing.expectEqual(@as(usize, 34), record.payload.len);
+        if (cells == 1) {
+            const selected = @intFromPtr(record.payload.ptr) - @intFromPtr(original.ptr);
+            if (own) std.mem.writeInt(u32, expected[selected + 4 ..][0..4], 1 << 16, .little);
+            for ([_]i16{ 5, 6, 3, 4 }, 0..) |side, axis|
+                std.mem.writeInt(i16, expected[selected + 24 + axis * 2 ..][0..2], side, .little);
+        }
+        cells += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 4), cells);
+    try std.testing.expectEqualSlices(u8, expected, actual);
+    const cfb = @import("hwp5/text_source.zig").Source;
+    var old_file = try cfb.open(a, before);
+    defer old_file.deinit();
+    var new_file = try cfb.open(a, after);
+    defer new_file.deinit();
+    var old_count: usize = 0;
+    var new_count: usize = 0;
+    for (new_file.file.entries) |entry| new_count += @intFromBool(entry.kind != 0);
+    for (old_file.file.entries, 0..) |entry, index| {
+        if (entry.kind == 0) continue;
+        old_count += 1;
+        const path = try old_file.file.rootRelativePath(index);
+        const other = new_file.file.entries[(try new_file.file.findExact(path)).?];
+        try std.testing.expectEqual(entry.kind, other.kind);
+        if (entry.kind == 2 and !std.mem.eql(u8, path, "/BodyText/Section0"))
+            try std.testing.expectEqualSlices(u8, entry.content, other.content);
+    }
+    try std.testing.expectEqual(old_count, new_count);
+}
+
+test "created cell persistence H5 insets only selected list bytes preserve peers and undo redo" {
+    const input = try @import("new_document/root.zig").hwp5(a);
+    defer a.free(input);
+    const session = try h5.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    var history = try H5History.initV2(a, session, .{});
+    defer history.deinit();
+    const identity = try h5Stage(session, &history);
+    try std.testing.expect(session.supportsHwp5CreatedCellInsets());
+    const address: @import("model/created_cell_properties_values.zig").Address = .{ .section = 0, .identity = identity, .row = 0, .column = 1 };
+    const baseline = try session.hwp5CreatedCellInsets(address);
+    try std.testing.expect(!baseline.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 0, 0, 0, 0 }, baseline.effective);
+    const before = try h5Saved(session);
+    defer a.free(before);
+    var request: Request = .{
+        .address = address,
+        .expected_ticket = baseline.ticket,
+        .expected = baseline.frame,
+        .insets = .{ .expected = baseline.source, .patch = .{ .custom = .{ 5, 6, 3, 4 } } },
+    };
+    try std.testing.expectError(error.HistoryProtocol2Required, session.apply(.{ .edit_created_cell_properties = request }));
+    const revision = history.revision();
+    var invalid = request;
+    invalid.insets.?.patch = .{ .custom = .{ 50, 50, 0, 0 } };
+    try std.testing.expectError(error.InvalidCellInsetsInnerBox, history.apply(session, .{ .edit_created_cell_properties = invalid }));
+    const unchanged = try h5Saved(session);
+    defer a.free(unchanged);
+    try std.testing.expectEqualSlices(u8, before, unchanged);
+    try std.testing.expectEqual(revision, history.revision());
+    request.expected_ticket = try session.historyTicket();
+    try std.testing.expect(try history.apply(session, .{ .edit_created_cell_properties = request }));
+    try std.testing.expectEqual(revision + 1, history.revision());
+    try std.testing.expectError(error.StaleMutationEpoch, history.apply(session, .{ .edit_created_cell_properties = request }));
+    const custom = try session.hwp5CreatedCellInsets(address);
+    try std.testing.expect(custom.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 5, 6, 3, 4 }, custom.effective);
+    const json = try session.hwp5CreatedCellInsetsProjection(a);
+    defer a.free(json);
+    const projection = try std.json.parseFromSlice(std.json.Value, a, json, .{});
+    defer projection.deinit();
+    const rows = projection.value.object.get("insets").?.array.items;
+    try std.testing.expectEqual(@as(usize, 4), rows.len);
+    try std.testing.expect(rows[1].object.get("source").?.object.get("use_cell").?.bool);
+    try std.testing.expect(!rows[0].object.get("source").?.object.get("use_cell").?.bool);
+    const after = try h5Saved(session);
+    defer a.free(after);
+    try expectH5InsetsArchive(before, after, true);
+    try std.testing.expect(try history.undo(session));
+    const undone = try h5Saved(session);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, before, undone);
+    try std.testing.expect(try history.redo(session));
+    const redone = try h5Saved(session);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, after, redone);
+
+    const current = try session.hwp5CreatedCellInsets(address);
+    request.expected_ticket = current.ticket;
+    request.insets = .{ .expected = current.source, .patch = .inherit };
+    try std.testing.expect(try history.apply(session, .{ .edit_created_cell_properties = request }));
+    const inherited = try session.hwp5CreatedCellInsets(address);
+    try std.testing.expect(!inherited.source.use_cell);
+    try std.testing.expectEqualDeep([4]u32{ 5, 6, 3, 4 }, inherited.source.cell);
+    try std.testing.expectEqualDeep([4]u32{ 0, 0, 0, 0 }, inherited.effective);
+    const stored = try h5Saved(session);
+    defer a.free(stored);
+    try expectH5InsetsArchive(before, stored, false);
+}
+
+test "created cell persistence H5 insets profile rejects unproved layout and version" {
+    const profile = @import("hwp5/edit/created_cell_insets_profile.zig");
+    var options = @import("new_document/hwp5_profile_test_options.zig").creationOptions();
+    try std.testing.expect(profile.supports(.{ .raw = 0x05000300 }, options));
+    try std.testing.expect(!profile.supports(.{ .raw = 0x05000302 }, options));
+    options.table.margins[0] = 1;
+    try std.testing.expect(!profile.supports(.{ .raw = 0x05000300 }, options));
+    options.table.margins[0] = 0;
+    options.cell.attributes = 1 << 17;
+    try std.testing.expect(!profile.supports(.{ .raw = 0x05000300 }, options));
+    options.cell.attributes = 0;
+    options.cell.layout = .spec6;
+    options.cell.unknown = null;
+    try std.testing.expect(!profile.supports(.{ .raw = 0x05000300 }, options));
+}

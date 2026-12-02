@@ -103,7 +103,7 @@ pub fn ticketJSON(a: std.mem.Allocator, ticket: Ticket) ![]u8 {
     return std.json.Stringify.valueAlloc(a, try witness(ticket, &buffers), .{});
 }
 
-pub fn insetsObservation(a: std.mem.Allocator, result: @import("../hwpx/created_cell_properties_session.zig").InsetsObservation) ![]u8 {
+pub fn insetsObservation(a: std.mem.Allocator, result: anytype) ![]u8 {
     var buffers: [4][20]u8 = undefined;
     return std.json.Stringify.valueAlloc(a, .{
         .witness = try witness(result.ticket, &buffers),

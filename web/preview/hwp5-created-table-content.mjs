@@ -1,3 +1,4 @@
+import { createdCellDisplayInsets } from './created-cell-display-insets.mjs';
 import { sourceDisplayPosition } from './text-offsets.mjs';
 import { hwp5CreatedCellDisplay } from './hwp5-created-cell-display.mjs';
 
@@ -58,7 +59,12 @@ export function attachHwp5CreatedTables(
             row: cell.row,
             column: cell.column,
           });
-          return { ...cell, currentReference, softLineBreakAvailable: true };
+          return {
+            ...cell,
+            ...createdCellDisplayInsets(cell),
+            currentReference,
+            softLineBreakAvailable: true,
+          };
         });
         const anchorUnit = sourceDisplayPosition(
           table.anchor_unit,

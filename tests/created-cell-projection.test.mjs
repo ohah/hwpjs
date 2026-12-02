@@ -529,6 +529,7 @@ test('HWPX inset output is released and rejected if the full projection ticket c
       output = base;
       return 1;
     },
+    hwpx_edit_created_cell_insets_version: () => 1,
     hwpx_edit_created_cell_insets_projection() {
       output = supplemental;
       if (mutate) epoch = '1';

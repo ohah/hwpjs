@@ -153,7 +153,11 @@ pub const created_cell_properties_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_created_cell_properties_projection", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_set_created_cell_properties", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
-pub const hwpx_created_cell_insets_signatures = [_]OptionalFunctionSignature{
+pub const created_cell_insets_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_created_cell_insets_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_created_cell_insets_observe", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_created_cell_insets_projection", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_set_created_cell_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_created_cell_insets_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_created_cell_insets_observe", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_created_cell_insets_projection", .params = &.{}, .results = &.{"i32"} },

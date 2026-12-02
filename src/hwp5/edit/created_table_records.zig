@@ -27,6 +27,12 @@ pub fn write(a: std.mem.Allocator, table: *const Model, version: Version, option
     if (control_level > std.math.maxInt(u10) - 2) return error.LimitExceeded;
     if (table.identity == 0 or table.instance_id == 0) return error.InvalidCreatedTableIdentity;
     _ = try @import("../../model/table_creation_plan.zig").create(table.plan.rows, table.plan.columns, table.plan.width, table.plan.row_height, limits.max_cells);
+    if (!@import("created_cell_insets_profile.zig").supports(version, options)) {
+        for (table.cell_properties) |property| {
+            if (!std.meta.eql(property.insets, @as(@TypeOf(property.insets), .{})))
+                return error.UnsupportedCreatedCellInsets;
+        }
+    }
     const body = try payloads.writeTable(a, table, version, options.table, limits.max_bytes);
     defer a.free(body);
     if (@import("../docinfo/reference_rules.zig").resolve(.optional_one_based, table.resources.border_fill, resources.border_count) == .invalid) return error.InvalidBorderFillReference;
