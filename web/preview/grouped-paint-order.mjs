@@ -1,6 +1,6 @@
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
 // 원본 전위 노드 번호는 컨테이너 자식 순서를 보존합니다.
-export function groupedPaintOrder(content, layout, rectangles, pictures) {
+export function groupedPaintOrder(content, layout, rectangles, pictures, lines = { front: [] }) {
   const entries = [];
   const rootFor = (section, node) =>
     content.containers?.find((c) => c.section === section && c.containerNode === node)?.source;
@@ -36,6 +36,9 @@ export function groupedPaintOrder(content, layout, rectangles, pictures) {
         item.picture.pictureNode,
         item.picture.owner.anchorNode,
       );
+  for (const item of lines.front)
+    if (content.format === 'hwpx' && item.line.anchorNode !== item.line.lineNode)
+      add('line', item, item.line.section, item.line.lineNode, item.line.anchorNode);
   for (const item of layout.placedDrawings ?? []) {
     const drawing = content.drawings?.find(
       (d) => d.section === item.section && d.drawingNode === item.drawingNode,

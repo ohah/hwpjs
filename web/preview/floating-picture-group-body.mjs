@@ -1,3 +1,5 @@
+import { lineCollisionFootprint } from './line-collision-footprint.mjs';
+import { previewLineLayers } from './line-layers.mjs';
 import { sameGroupedCurveTextOwner } from './grouped-curve-text-owner.mjs';
 import { groupedDescendants } from './grouped-descendants.mjs';
 import { groupCaptionParagraphKeys } from './inline-group-caption-projection.mjs';
@@ -67,6 +69,8 @@ export function layoutFloatingPictureGroupBody(
   const childIds = new Set(),
     rectangleIds = new Set(),
     ellipseIds = new Set(),
+    lineIds = new Set(),
+    linesByRoot = new Map(),
     curveIds = new Set(),
     curvesByRoot = new Map(),
     ellipsesByRoot = new Map(),
@@ -101,7 +105,8 @@ export function layoutFloatingPictureGroupBody(
     descendantsByRoot.set(id, children);
     const rectangles = [],
       ellipses = [],
-      curves = [];
+      curves = [],
+      lines = [];
     let leaves = 0;
     for (const child of children) {
       if (child.kind === 'container') {
@@ -109,7 +114,7 @@ export function layoutFloatingPictureGroupBody(
         continue;
       }
       if (child.kind === 'caption') continue;
-      if (!['rectangle', 'picture', 'ellipse', 'curve'].includes(child.kind))
+      if (!['rectangle', 'picture', 'ellipse', 'curve', 'line'].includes(child.kind))
         return fail('UnsupportedFloatingPictureGroupChildren');
       leaves++;
       if (child.kind === 'rectangle') {
@@ -165,6 +170,25 @@ export function layoutFloatingPictureGroupBody(
         ellipses.push(matches[0]);
         continue;
       }
+      if (child.kind === 'line') {
+        const id = key(root.section, child.node);
+        const matches = (content.lines ?? []).filter(
+          (line) => line.section === root.section && line.lineNode === child.node,
+        );
+        const line = matches[0];
+        if (
+          content.format !== 'hwpx' ||
+          matches.length !== 1 ||
+          lineIds.has(id) ||
+          line.anchorNode !== root.containerNode ||
+          line.paragraph !== root.hostParagraph ||
+          line.anchorUnit !== root.anchorUnit
+        )
+          return fail('AmbiguousFloatingGroupLine');
+        lineIds.add(id);
+        lines.push(line);
+        continue;
+      }
       if (child.kind === 'curve') {
         const id = key(root.section, child.node);
         const matches = (content.groupCurves ?? []).filter(
@@ -205,6 +229,7 @@ export function layoutFloatingPictureGroupBody(
     rectanglesByRoot.set(id, rectangles);
     ellipsesByRoot.set(id, ellipses);
     curvesByRoot.set(id, curves);
+    linesByRoot.set(id, lines);
     anchors.push({
       section: root.section,
       paragraph: root.hostParagraph,
@@ -236,6 +261,7 @@ export function layoutFloatingPictureGroupBody(
     containers: [],
     drawings: [],
     ellipses: [],
+    lines: (content.lines ?? []).filter((line) => !lineIds.has(key(line.section, line.lineNode))),
     groupCurves: [],
     curveTextSources: [],
     paragraphs,
@@ -454,6 +480,17 @@ export function layoutFloatingPictureGroupBody(
           paintPlan,
           ...(text ? { frameVerified: text.frameVerified, textRectangle: text.rectangle } : {}),
         });
+      }
+      const lines = linesByRoot.get(key(root.section, root.containerNode));
+      if (lines.length) {
+        const layers = previewLineLayers({ ...content, lines }, { ...layout, rows }, layout.width);
+        if (layers.unavailable.length || layers.front.length !== lines.length)
+          return fail(layers.unavailable[0]?.error ?? 'IncompleteFloatingGroupLine');
+        for (const line of layers.front) {
+          const footprint = lineCollisionFootprint(line.line, line);
+          if (!footprint) return fail('InvalidFloatingGroupLineBounds');
+          members.push(footprint);
+        }
       }
       const captions = root.source.has_caption
         ? [

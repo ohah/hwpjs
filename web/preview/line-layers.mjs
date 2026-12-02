@@ -54,19 +54,21 @@ export function previewLineLayers(content, layout, columnWidth) {
       },
     };
     const { geometry, position, flow } = line.placement;
+    const grouped =
+      line.groupContext || (content.format === 'hwpx' && line.anchorNode !== line.lineNode);
     const zOrder = signedInt32(flow.zOrder);
-    if (zOrder === null || (!line.groupContext && ![2, 3].includes(flow.textWrap))) {
+    if (zOrder === null || (!grouped && ![2, 3].includes(flow.textWrap))) {
       reject('UnsupportedLineFlow');
       continue;
     }
-    const placed = line.groupContext
+    const placed = grouped
       ? placeGroupedLine(line, content.containers, boxes, anchorRow.row)
       : placeFloatingPicture({ geometry, position }, boxes);
     if (placed.state !== 'placed') {
       reject(placed.error ?? placed.state);
       continue;
     }
-    const layer = line.groupContext ? placed.paintLayer : flow.textWrap === 2 ? 'behind' : 'front';
+    const layer = grouped ? placed.paintLayer : flow.textWrap === 2 ? 'behind' : 'front';
     if (layer == null) {
       reject('UnsupportedLineFlow');
       continue;

@@ -14,6 +14,7 @@ const metadata = new Set([
 const xmlKinds = new Map([
   ['container', 'container'],
   ['rect', 'rectangle'],
+  ['line', 'line'],
   ['pic', 'picture'],
   ['ellipse', 'ellipse'],
   ['curve', 'curve'],

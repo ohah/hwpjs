@@ -734,7 +734,13 @@ export function createRenderer(
         ),
     );
     const rectangleLayers = previewRectangleLayers(pictureDisplay, layout);
-    const groupCommands = groupedPaintOrder(pictureDisplay, layout, rectangleLayers, pagePictures);
+    const groupCommands = groupedPaintOrder(
+      pictureDisplay,
+      layout,
+      rectangleLayers,
+      pagePictures,
+      lineLayers,
+    );
     const behindTextboxes = behindTextboxScene(layout, drawingOutlineLayers);
     const groupTextKeys = new Set(
       groupCommands
@@ -1497,6 +1503,8 @@ export function createRenderer(
     for (const command of groupCommands) {
       if (command.kind === 'rectangle') paintRectangles([command.item], true);
       else if (command.kind === 'picture') paintPictures([command.item]);
+      else if (command.kind === 'line')
+        paintLine(ctx, command.item.line, command.item.origin, viewport.scrollTop);
       else if (command.kind === 'ellipse') paintEllipse(ctx, command.item, viewport.scrollTop);
       else if (command.kind === 'curve') {
         paintCurve(ctx, command.item, viewport.scrollTop);
@@ -1514,7 +1522,10 @@ export function createRenderer(
       }
     }
     for (const item of lineLayers.front)
-      if (paintLine(ctx, item.line, item.origin, viewport.scrollTop))
+      if (
+        !groupCommands.some((command) => command.item === item) &&
+        paintLine(ctx, item.line, item.origin, viewport.scrollTop)
+      )
         recordStrokeFrame(
           paintedLineSelectionFrame(
             item,

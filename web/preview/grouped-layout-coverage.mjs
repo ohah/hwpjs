@@ -27,6 +27,8 @@ export function groupedLayoutCoverage(
     add(item.picture.section, item.picture.pictureNode);
   for (const item of [...lines.behind, ...lines.front])
     if (item.line.groupContext) add(item.line.section, item.line.anchorNode);
+    else if (content.format === 'hwpx' && item.line.anchorNode !== item.line.lineNode)
+      add(item.line.section, item.line.lineNode);
   for (const item of layout.placedDrawings ?? []) add(item.section, item.drawingNode);
   for (const item of layout.placedEllipses ?? []) {
     const sources = (content.ellipses ?? []).filter(
