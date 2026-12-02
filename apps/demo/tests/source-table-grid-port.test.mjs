@@ -7,7 +7,7 @@ import { sourceTableGridReason } from '../src/source-table-grid-port.ts';
 
 for (const format of ['hwp5', 'hwpx']) {
   test(`${format}: source four actions carry dimensions and Reader layout, never generated identity`, async () => {
-    for (const [i, command] of commands.entries()) {
+    for (const [i, command] of commands.slice(0, 4).entries()) {
       const h = fixture(format);
       assert.equal(h.port.presentation()[command].enabled, true);
       assert.equal(

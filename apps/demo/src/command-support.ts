@@ -40,8 +40,10 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'insert-shape': entry('도형', '삽입', true),
   'insert-image': entry('그림', '삽입', true),
   'insert-table': entry('표', '삽입', true),
+  'generated-table-insert-row-before': entry('위에 행 삽입', '표', true),
   'generated-table-insert-row': entry('아래에 행 삽입', '표', true),
   'generated-table-delete-row': entry('선택 행 삭제', '표', true),
+  'generated-table-insert-column-before': entry('왼쪽에 열 삽입', '표', true),
   'generated-table-insert-column': entry('오른쪽에 열 삽입', '표', true),
   'generated-table-delete-column': entry('선택 열 삭제', '표', true),
   'table-cell-properties': entry('표/셀 속성', '표', true),
@@ -140,8 +142,10 @@ export function resolveCommandSupport(
   const surfaceSelection =
     [
       'insert-image',
+      'generated-table-insert-row-before',
       'generated-table-insert-row',
       'generated-table-delete-row',
+      'generated-table-insert-column-before',
       'generated-table-insert-column',
       'generated-table-delete-column',
       'table-cell-properties',
@@ -261,15 +265,19 @@ const generatedTableContextCommands: readonly ContextCommand[] = Object.freeze([
   'table-cell-properties',
   'table-cell-block',
   'table-cell-block-extend',
+  'generated-table-insert-row-before',
   'generated-table-insert-row',
   'generated-table-delete-row',
+  'generated-table-insert-column-before',
   'generated-table-insert-column',
   'generated-table-delete-column',
 ]);
 const sourceTableContextCommands: readonly ContextCommand[] = Object.freeze([
   ...tableCellContextCommands,
+  'generated-table-insert-row-before',
   'generated-table-insert-row',
   'generated-table-delete-row',
+  'generated-table-insert-column-before',
   'generated-table-insert-column',
   'generated-table-delete-column',
 ]);
@@ -284,8 +292,10 @@ const chartContextCommands: readonly ContextCommand[] = Object.freeze([
 ]);
 export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   ...tableCellContextCommands,
+  'generated-table-insert-row-before',
   'generated-table-insert-row',
   'generated-table-delete-row',
+  'generated-table-insert-column-before',
   'generated-table-insert-column',
   'generated-table-delete-column',
   'object-properties',

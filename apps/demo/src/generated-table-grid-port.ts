@@ -5,6 +5,8 @@ export const generatedTableGridCommands = [
   'generated-table-delete-row',
   'generated-table-insert-column',
   'generated-table-delete-column',
+  'generated-table-insert-row-before',
+  'generated-table-insert-column-before',
 ] as const;
 export type GeneratedTableGridCommand = (typeof generatedTableGridCommands)[number];
 export type GeneratedTableGridPayload = Readonly<{
@@ -13,6 +15,36 @@ export type GeneratedTableGridPayload = Readonly<{
   action: 'insert-row' | 'delete-row' | 'insert-column' | 'delete-column';
   index: number;
 }>;
+const gridIntents = {
+  'generated-table-insert-row': ['insert-row', 1],
+  'generated-table-delete-row': ['delete-row', 0],
+  'generated-table-insert-column': ['insert-column', 1],
+  'generated-table-delete-column': ['delete-column', 0],
+  'generated-table-insert-row-before': ['insert-row', 0],
+  'generated-table-insert-column-before': ['insert-column', 0],
+} as const satisfies Record<
+  GeneratedTableGridCommand,
+  readonly [GeneratedTableGridPayload['action'], 0 | 1]
+>;
+
+export function tableGridIntent(
+  command: GeneratedTableGridCommand,
+  cell: { row: number; column: number },
+) {
+  const [action, offset] = gridIntents[command];
+  return { action, index: (action.endsWith('row') ? cell.row : cell.column) + offset };
+}
+
+export function tableGridDirectionAvailable(
+  command: GeneratedTableGridCommand,
+  state: EditorState,
+) {
+  return (
+    !command.endsWith('-before') ||
+    (state.content as { format?: string } | undefined)?.format === 'hwpx'
+  );
+}
+
 /** Surface owns generated-cell selection, including composition and A→B→A fences. */
 export interface GeneratedTableGridSelection {
   readonly state: EditorState;
@@ -51,6 +83,7 @@ const identity = (value: unknown): value is string =>
   BigInt(value) <= 18446744073709551615n;
 export function generatedTableGridReason(code: string) {
   const messages: Record<string, string> = {
+    TableGridDirectionUnavailable: '위쪽·왼쪽 삽입은 HWPX 표에서 사용할 수 있습니다.',
     GeneratedTableGridUnavailable: '현재 엔진은 생성 표의 행·열 변경을 제공하지 않습니다.',
     SelectGeneratedTableCell: '이 세션에서 만든 표의 셀을 선택하세요.',
     GeneratedTableGridPending: '표의 행·열 변경을 반영하고 있습니다.',
@@ -173,6 +206,7 @@ export function createGeneratedTableGridPort(
     if (!generatedTableGridCommands.includes(command)) return 'InvalidGeneratedTableGridCommand';
     if (lease.reason) return lease.reason;
     if (!isCurrent(lease)) return 'StaleGeneratedTableCell';
+    if (!tableGridDirectionAvailable(command, lease.state)) return 'TableGridDirectionUnavailable';
     if (command === 'generated-table-delete-row' && lease.cell!.rows === 1) return 'FinalTableRow';
     if (command === 'generated-table-delete-column' && lease.cell!.columns === 1)
       return 'FinalTableColumn';
@@ -214,21 +248,16 @@ export function createGeneratedTableGridPort(
         const reason = actionReason(lease, command);
         if (reason) throw Error(reason);
         const c = lease.cell!;
-        const action = command.slice(
-          'generated-table-'.length,
-        ) as GeneratedTableGridPayload['action'];
-        // Insert after the selected row/column, delete the selected row/column.
-        const index = action.endsWith('row') ? c.row : c.column;
         const payload = Object.freeze({
           section: c.section,
           identity: c.identity,
-          action,
-          index: index + (action.startsWith('insert') ? 1 : 0),
+          ...tableGridIntent(command, c),
         });
         pending = true;
         admitted = true;
         await editor.update(() => {});
-        if (!isCurrent(lease)) throw Error('StaleGeneratedTableCell');
+        const currentReason = actionReason(lease, command);
+        if (currentReason) throw Error(currentReason);
         const now = capture(true);
         if (now.reason || JSON.stringify(now.cell) !== JSON.stringify(c))
           throw Error(now.reason ?? 'StaleGeneratedTableCell');

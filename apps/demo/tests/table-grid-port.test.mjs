@@ -6,9 +6,9 @@ import { sourceGridFixture as fixture } from './source-table-grid-fixture.mjs';
 import { generatedTableGridCommands as commands } from '../src/generated-table-grid-port.ts';
 
 for (const kind of ['source', 'generated']) {
-  test(`router ${kind}: opaque discriminant selects the real command for all four existing intents`, async () => {
+  test(`router ${kind}: opaque discriminant selects the real command for all grid intents`, async () => {
     for (const command of commands) {
-      const h = fixture();
+      const h = fixture('hwpx');
       h.select(kind);
       const port = createTableGridPort(h.editor, h.core, () => h.host);
       const lease = port.capture();
@@ -34,6 +34,50 @@ for (const kind of ['source', 'generated']) {
       port.dispose();
     }
   });
+}
+for (const kind of ['source', 'generated']) {
+  for (const [command, action, axis] of [
+    ['generated-table-insert-row-before', 'insert-row', 'row'],
+    ['generated-table-insert-column-before', 'insert-column', 'column'],
+  ]) {
+    test(`${kind} ${command}: inserts at the selected first or interior boundary only in HWPX`, async () => {
+      for (const index of [0, 1]) {
+        const h = fixture('hwpx', 4, 4);
+        h.select(kind);
+        h.address[axis] = index;
+        const port = createTableGridPort(h.editor, h.core, () => h.host);
+        try {
+          const lease = port.capture();
+          assert.equal((await port.apply(lease, command)).status, 'committed-with-snapshot');
+          assert.equal(h.calls.length, 1);
+          assert.equal(h.calls[0].payload.action, action);
+          assert.equal(h.calls[0].payload.index, index);
+        } finally {
+          port.dispose();
+        }
+      }
+      for (const format of ['hwpx', 'hwp5']) {
+        const h = fixture(format);
+        h.select(kind);
+        const port = createTableGridPort(h.editor, h.core, () => h.host);
+        try {
+          const lease = port.capture();
+          if (format === 'hwpx') {
+            h.editor.update = async () => {
+              h.move();
+              h.move();
+            };
+          } else {
+            assert.equal(port.presentation()[command].enabled, false);
+          }
+          assert.equal((await port.apply(lease, command)).status, 'rejected-unapplied');
+          assert.equal(h.calls.length, 0);
+        } finally {
+          port.dispose();
+        }
+      }
+    });
+  }
 }
 test('router rejects copied/cross-router leases and source/generated A-B-A', async () => {
   const h = fixture(),

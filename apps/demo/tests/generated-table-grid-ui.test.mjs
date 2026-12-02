@@ -8,7 +8,7 @@ import { contextCommandIds, resolveCommandSupport } from '../src/command-support
 import { generatedTableGridCommands } from '../src/generated-table-grid-port.ts';
 import { Document, all, fire } from './fake-dom.mjs';
 
-test('table toolbox renders four real intents using existing buttons and availability', () => {
+test('table toolbox renders all grid intents using existing buttons and availability', () => {
   const doc = new Document(),
     root = doc.createElement('div'),
     calls = [];
@@ -55,6 +55,8 @@ test('table toolbox renders four real intents using existing buttons and availab
   assert.deepEqual(calls, [
     { command: 'generated-table-insert-row' },
     { command: 'generated-table-insert-column' },
+    { command: 'generated-table-insert-row-before' },
+    { command: 'generated-table-insert-column-before' },
   ]);
   shell.destroy();
 });

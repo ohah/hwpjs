@@ -82,16 +82,27 @@ for (const format of ['hwp5', 'hwpx']) {
     };
     try {
       await select();
-      assert(Object.values(tool.presentation()).every((v) => v.enabled));
+      const availableCommands = format === 'hwpx' ? commands : commands.slice(0, 4);
+      const presentation = tool.presentation();
+      assert.deepEqual(
+        commands.filter((command) => presentation[command].enabled),
+        availableCommands,
+      );
       assert.equal(tool.contextTarget().kind, 'source-table-cell');
-      for (const command of commands) {
+      for (const command of availableCommands) {
         await tool.execute(command);
         assert.match(statuses.at(-1), /UnsupportedSourceTableStructure/);
       }
-      assert.equal(calls.length, 4);
+      assert.equal(calls.length, availableCommands.length);
       assert.deepEqual(
         calls.map((c) => c.payload.action),
-        ['insert-row', 'delete-row', 'insert-column', 'delete-column'],
+        [
+          'insert-row',
+          'delete-row',
+          'insert-column',
+          'delete-column',
+          ...(format === 'hwpx' ? ['insert-row', 'insert-column'] : []),
+        ],
       );
       assert(
         calls.every((c) => c.payload.tableNode === 10 && !Object.hasOwn(c.payload, 'identity')),
@@ -103,7 +114,7 @@ for (const format of ['hwp5', 'hwpx']) {
         await change();
         assert.equal(context.current(), false);
         assert.equal((await port.apply(lease, commands[0])).status, 'rejected-unapplied');
-        assert.equal(calls.length, 4);
+        assert.equal(calls.length, availableCommands.length);
         await restore();
         await select();
       };
@@ -160,8 +171,8 @@ for (const format of ['hwp5', 'hwpx']) {
     }
   });
 }
-test('source context and existing toolbox share exactly the four commands and final-axis availability', () => {
-  const h = sourceGridFixture('hwp5', 1, 1),
+test('source context and existing toolbox share the grid commands and final-axis availability', () => {
+  const h = sourceGridFixture('hwpx', 1, 1),
     port = createTableGridPort(h.editor, h.core, () => h.host);
   const doc = new Document(),
     root = doc.createElement('div'),
@@ -176,6 +187,7 @@ test('source context and existing toolbox share exactly the four commands and fi
   try {
     const sourceIds = contextCommandIds(port.contextTarget().kind);
     assert(sourceIds.includes('table-cell-properties'));
+    assert.equal(sourceIds.filter((id) => id.startsWith('generated-table-')).length, 6);
     for (const command of commands) {
       assert.equal(sourceIds.filter((id) => id === command).length, 1);
       for (const kind of ['body', 'table-cell', 'none', 'picture'])
@@ -197,7 +209,7 @@ test('source context and existing toolbox share exactly the four commands and fi
     }
     assert.deepEqual(
       calls.map((a) => a.command),
-      [commands[0], commands[2]],
+      commands.filter((command) => command.includes('insert')),
     );
   } finally {
     shell.destroy();
@@ -205,10 +217,10 @@ test('source context and existing toolbox share exactly the four commands and fi
   }
 });
 
-test('actual source context menu executes existing intents and rejects a saved A-B-A target', async () => {
+test('actual source context menu inserts before the selected row and rejects a saved A-B-A target', async () => {
   const { mountDemoContextMenu } = await import('../src/context-menu.ts');
   for (const stale of [false, true]) {
-    const h = sourceGridFixture(),
+    const h = sourceGridFixture('hwpx'),
       port = createTableGridPort(h.editor, h.core, () => h.host);
     const doc = new Document();
     doc.defaultView = Object.assign(new EventTarget(), { innerWidth: 800, innerHeight: 600 });
@@ -244,13 +256,16 @@ test('actual source context menu executes existing intents and rejects a saved A
         h.move();
         h.move();
       }
-      const button = popup.children.find((n) => n.dataset.commandId === commands[0]);
+      const button = popup.children.find((n) => n.dataset.commandId === 'generated-table-insert-row-before');
       const click = new Event('click', { cancelable: true });
       Object.defineProperty(click, 'target', { value: button });
       popup.dispatchEvent(click);
       await tick();
       assert.equal(h.calls.length, stale ? 0 : 1);
-      if (!stale) assert.equal(h.calls[0].command, h.core.EDIT_SOURCE_TABLE_GRID_COMMAND);
+      if (!stale) {
+        assert.equal(h.calls[0].command, h.core.EDIT_SOURCE_TABLE_GRID_COMMAND);
+        assert.equal(h.calls[0].payload.index, h.address.row);
+      }
     } finally {
       menu.close();
       port.dispose();

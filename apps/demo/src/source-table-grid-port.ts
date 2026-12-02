@@ -7,6 +7,9 @@ import type {
 
 import {
   generatedTableGridCommands as sourceTableGridCommands,
+  generatedTableGridReason,
+  tableGridDirectionAvailable,
+  tableGridIntent,
   type GeneratedTableGridCommand as SourceTableGridCommand,
 } from './generated-table-grid-port.ts';
 export type SourceTableGridPayload = Readonly<EditSourceTableGridPayload>;
@@ -55,6 +58,7 @@ const uint = (value: unknown): value is number =>
   value >= 0 &&
   value <= 0xffffffff;
 export function sourceTableGridReason(code: string) {
+  if (code === 'TableGridDirectionUnavailable') return generatedTableGridReason(code);
   const messages: Record<string, string> = {
     SourceTableGridUnavailable: '현재 엔진은 원본 표의 행·열 변경을 제공하지 않습니다.',
     AmbiguousSourceTableTracks: '병합 셀의 줄 높이·칸 너비를 원본에서 확정할 수 없습니다.',
@@ -168,6 +172,7 @@ export function createSourceTableGridPort(
     if (!sourceTableGridCommands.includes(command)) return 'InvalidSourceTableGridCommand';
     if (lease.reason) return lease.reason;
     if (!isCurrent(lease)) return 'StaleSourceTableCell';
+    if (!tableGridDirectionAvailable(command, lease.state)) return 'TableGridDirectionUnavailable';
     if (command === 'generated-table-delete-row' && lease.cell!.rows === 1) return 'FinalTableRow';
     if (command === 'generated-table-delete-column' && lease.cell!.columns === 1)
       return 'FinalTableColumn';
@@ -209,8 +214,6 @@ export function createSourceTableGridPort(
         const reason = actionReason(lease, command);
         if (reason) throw Error(reason);
         const c = lease.cell!;
-        const action = command.slice('generated-table-'.length) as SourceTableGridPayload['action'];
-        const index = action.endsWith('row') ? c.row : c.column;
         // HWP5 Reader bindings use observed8 (table_display_bindings.zig:40/44).
         // HWPX uses spec6 by absence; never infer layout from payload lengths.
         const payload: SourceTableGridPayload = Object.freeze({
@@ -218,8 +221,7 @@ export function createSourceTableGridPort(
           tableNode: c.tableNode,
           expectedRows: c.rows,
           expectedColumns: c.columns,
-          action,
-          index: index + (action.startsWith('insert') ? 1 : 0),
+          ...tableGridIntent(command, c),
           ...((lease.state.content as any)?.format === 'hwp5'
             ? { layout: 'observed8' as const }
             : {}),
@@ -227,7 +229,8 @@ export function createSourceTableGridPort(
         pending = true;
         admitted = true;
         await editor.update(() => {});
-        if (!isCurrent(lease)) throw Error('StaleSourceTableCell');
+        const currentReason = actionReason(lease, command);
+        if (currentReason) throw Error(currentReason);
         const now = capture(true);
         if (now.reason || JSON.stringify(now.cell) !== JSON.stringify(c))
           throw Error(now.reason ?? 'StaleSourceTableCell');
