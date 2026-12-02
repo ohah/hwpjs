@@ -38,7 +38,8 @@ export function captureSurfaceFormatting(
     const prepareCall = 'prepare' in capture ? capture.prepare?.bind(capture) : undefined;
     let reasons = capture.reasons;
     let observation = { ...core, ...capture.observation, ...reasons, target: null };
-    if (observation.strike === null && observation.strikeAvailableReason === null)
+    // A writable caret can explicitly enable strike even without a source value.
+    if (!caret && observation.strike === null && observation.strikeAvailableReason === null)
       observation.strikeAvailableReason = 'UnknownCharacterFormatting';
     const current = () => {
       try {
@@ -74,7 +75,7 @@ export function captureSurfaceFormatting(
         const nextReasons = capture.reasons;
         const next = { ...core, ...capture.observation, ...nextReasons, target: null };
         if (!current()) return false;
-        if (next.strike === null && next.strikeAvailableReason === null)
+        if (!caret && next.strike === null && next.strikeAvailableReason === null)
           next.strikeAvailableReason = 'UnknownCharacterFormatting';
         reasons = nextReasons;
         observation = next;

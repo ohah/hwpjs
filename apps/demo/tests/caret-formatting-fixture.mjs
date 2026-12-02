@@ -81,7 +81,7 @@ export async function fixture(options = {}) {
         observation: {
           ...typing,
           underline: false,
-          strike: false,
+          strike: typing.strike ?? (options.strike ? options.strike.value : false),
           textColor: '#123456',
           fontNames: names,
           align: null,
@@ -89,7 +89,7 @@ export async function fixture(options = {}) {
         reasons: {
           characterAvailableReason: reason,
           underlineAvailableReason: 'CaretUnderlineUnsupported',
-          strikeAvailableReason: 'CaretStrikeUnsupported',
+          strikeAvailableReason: reason ?? (options.strike ? null : 'CaretStrikeUnsupported'),
           textColorAvailableReason: 'CaretColorUnsupported',
           fontNameAvailableReasons: Object.fromEntries(languages.map((k) => [k, reason])),
           fontNamesAvailableReason: 'CaretRepresentativeFontUnsupported',
@@ -105,6 +105,7 @@ export async function fixture(options = {}) {
           if (!capture.current()) return false;
           if (intent.kind === 'character-properties') Object.assign(typing, intent.properties);
           else if (intent.kind === 'font-name') typing[intent.language] = intent.name;
+          else if (intent.kind === 'strike' && options.strike) typing.strike = intent.enabled;
           else return false;
           requests.push(intent);
           applied = true;

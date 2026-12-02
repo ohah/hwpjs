@@ -207,7 +207,7 @@ export function createFormattingBridge({
         )
           onFocus?.();
       };
-      if (action.command === 'strike' && observed.strike === null) {
+      if (action.command === 'strike' && rangeCapture.mode === 'range' && observed.strike === null) {
         onStatus('UnknownCharacterFormatting');
         return true;
       }

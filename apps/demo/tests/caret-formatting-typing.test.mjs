@@ -180,3 +180,38 @@ test('collapsed paragraph alignment retains original Core command instead of uns
     await f.dispose();
   }
 });
+
+test('caret strike explicitly enables from unknown and displays both pending toggle values', async () => {
+  const f = await fixture({ strike: { value: null } });
+  try {
+    const before = f.core.getEditorState();
+    const count = f.messages.length;
+    const strike = () => f.bridge.getPresentation().actions.strike;
+    assert.equal(strike().enabled, true);
+    assert.equal(strike().pressed, undefined);
+    for (const enabled of [true, false]) {
+      assert.equal(await f.bridge.action({ command: 'strike' }), true);
+      assert.deepEqual(f.requests.at(-1), { kind: 'strike', enabled });
+      assert.equal(strike().pressed, enabled);
+    }
+    assert.equal(f.requests.length, 2);
+    assert.equal(f.focused, 2);
+    assert.equal(f.core.getEditorState(), before);
+    assert.equal(f.messages.length, count);
+    assert.equal(f.results.length, 0);
+  } finally {
+    await f.dispose();
+  }
+});
+test('caret strike still requires a writable typing capture even when the source is unknown', async () => {
+  const f = await fixture({ strike: { value: null }, readonly: true });
+  try {
+    const { strike } = f.bridge.getPresentation().actions;
+    assert.equal(strike.enabled, false);
+    assert.equal(strike.reason, 'ReadOnlyDocument');
+    assert.equal(await f.bridge.action({ command: 'strike' }), true);
+    assert.equal(f.requests.length, 0);
+  } finally {
+    await f.dispose();
+  }
+});
