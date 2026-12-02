@@ -2,6 +2,7 @@ import {
   createChartBarDirectionChangeView,
   createChartBarGroupingChangeView,
   createChartKindChangeView,
+  createChart3DKindChangeView,
 } from './chart-kind-change-view.ts';
 import { createChartSeriesRenameView } from './chart-series-rename-view.ts';
 import {
@@ -15,7 +16,9 @@ import {
   isHwp5CircularLiteralProfile,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
   HWP5_CHART_LITERAL_AREA_PROFILE,
+  HWP5_CHART_LITERAL_AREA_3D_PROFILE,
   HWP5_CHART_LITERAL_LINE_PROFILE,
+  HWP5_CHART_LITERAL_LINE_3D_PROFILE,
   HWP5_CHART_LITERAL_COMBO_PROFILE,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartSeriesSingletonKind,
@@ -525,7 +528,10 @@ export function createHwp5ChartDataTool(options: {
           (kind === 'lineChart' && capture.profile === HWP5_CHART_LITERAL_LINE_PROFILE) ||
           (kind === 'areaChart' && capture.profile === HWP5_CHART_LITERAL_AREA_PROFILE)
             ? createChartKindChangeView({ body: layer.body, kind, onChange: () => update() })
-            : null;
+            : (kind === 'line3DChart' && capture.profile === HWP5_CHART_LITERAL_LINE_3D_PROFILE) ||
+                (kind === 'area3DChart' && capture.profile === HWP5_CHART_LITERAL_AREA_3D_PROFILE)
+              ? createChart3DKindChangeView({ body: layer.body, kind, onChange: () => update() })
+              : null;
         const direction = capture.barDirection;
         const directionView =
           direction === 'col' || direction === 'bar'

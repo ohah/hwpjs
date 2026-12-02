@@ -14,11 +14,19 @@ pub const RightValueAxisBoundsEdit = struct { expected: RightValueAxisBounds, va
 pub const ChartKind = enum {
     lineChart,
     areaChart,
+    line3DChart,
+    area3DChart,
+
+    pub fn is3D(self: ChartKind) bool {
+        return self == .line3DChart or self == .area3DChart;
+    }
 
     pub fn profile(self: ChartKind) @import("literal_edit_profile.zig").Profile {
         return switch (self) {
             .lineChart => .spec24_standard_line_literals_v1,
             .areaChart => .spec24_standard_area_literals_v1,
+            .line3DChart => .spec24_standard_line_3d_literals_v1,
+            .area3DChart => .spec24_standard_area_3d_literals_v1,
         };
     }
 };

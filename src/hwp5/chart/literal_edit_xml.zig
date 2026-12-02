@@ -393,9 +393,11 @@ fn writeChartKind(
     const element = tree.elements[plot.node];
     const raw = tree.sourceOf(plot.node);
     // The authoring profiles share all bytes except the two plot names.
-    const open = if (edit.expected == .lineChart) "<c:lineChart>" else "<c:areaChart>";
-    const close = if (edit.expected == .lineChart) "</c:lineChart>" else "</c:areaChart>";
-    if (!std.mem.startsWith(u8, raw, open) or !std.mem.endsWith(u8, raw, close))
+    const exact_tags = switch (edit.expected) {
+        inline else => |kind| std.mem.startsWith(u8, raw, "<c:" ++ @tagName(kind) ++ ">") and
+            std.mem.endsWith(u8, raw, "</c:" ++ @tagName(kind) ++ ">"),
+    };
+    if (!exact_tags)
         return error.SourceBindingMismatch;
     const start = element.start_tag.start + "<c:".len;
     const end = element.end - 1;
@@ -559,10 +561,15 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
         },
         .chart_kind => |edit| blk: {
             switch (lookup.profile) {
-                .spec24_standard_line_literals_v1, .spec24_standard_area_literals_v1 => {},
+                .spec24_standard_line_literals_v1,
+                .spec24_standard_area_literals_v1,
+                .spec24_standard_line_3d_literals_v1,
+                .spec24_standard_area_3d_literals_v1,
+                => {},
                 else => return error.UnsupportedChartLiteralEditProfile,
             }
             if (lookup.profile != edit.expected.profile()) return error.SourceBindingMismatch;
+            if (edit.expected.is3D() != edit.value.is3D()) return error.InvalidChartKindDimension;
             target_profile = edit.value.profile();
             break :blk try writeChartKind(a, &tree, values.plots.plots[0], edit, bound);
         },

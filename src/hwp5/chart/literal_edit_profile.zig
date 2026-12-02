@@ -61,7 +61,7 @@ pub fn barDirectionProfiles(profile: Profile) ?BarDirectionProfiles {
     };
 }
 
-pub const capability_version: u32 = 27;
+pub const capability_version: u32 = 28;
 pub fn isXY(profile: Profile) bool {
     const chart = @import("create_profile.zig").chartProfile(createProfile(profile)) orelse return false;
     return @import("../../hwpx/chart_create_profile.zig").isXY(chart.kind);

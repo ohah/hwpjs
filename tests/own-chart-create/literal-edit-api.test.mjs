@@ -1216,7 +1216,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 28, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 29, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });
@@ -1556,4 +1556,89 @@ test('v27 bar grouping preserves orientation and source witness across all 2D pa
   }).api.captureHwp5ChartData(0, 9);
   assert.equal(threeD.barDirection, 'col');
   assert.equal(Object.hasOwn(threeD, 'barGrouping'), false);
+});
+
+test('v28 edits canonical 3D line and area without crossing dimensions', async () => {
+  const line = 'spec24_standard_line_3d_literals_v1';
+  const area = 'spec24_standard_area_3d_literals_v1';
+  for (const [profile, previewProfile] of [
+    [line, area],
+    [area, line],
+  ]) {
+    const expected = hwp5ChartLiteralKind(profile);
+    const value = hwp5ChartLiteralKind(previewProfile);
+    const change = { chart_kind: { expected, value } };
+    const opts = {
+      profile,
+      previewProfile,
+      kind: value,
+      version: 28,
+      chartTitle: null,
+      rightValueAxisBounds: null,
+    };
+    const configure = (data) => {
+      camera(data);
+      data.view_3d.rotation_x.value = 15;
+      data.view_3d.rotation_y.value = 20;
+      data.plot_settings[0].spatial = { gap_depth: { node: 6, value: 150 }, shape: null };
+    };
+    const f = fixture({ ...opts, mutateData: configure });
+    const capture = f.api.captureHwp5ChartData(0, 9);
+    assert.equal(capture.chartKind, expected);
+    for (const invalid of ['lineChart', 'areaChart'])
+      await assert.rejects(
+        f.api.editHwp5ChartData(capture, [{ chart_kind: { expected, value: invalid } }]),
+        /InvalidChartKindDimension/,
+      );
+    assert.equal(f.requests.length, 0);
+    await withCanvas(f, async () =>
+      assert.equal((await f.api.editHwp5ChartData(capture, [change])).nativeCode, 1),
+    );
+    assert.equal(f.stats().finalBody.witness.profile, profile);
+    assert.deepEqual(f.stats().finalBody.rendered.source_xml_sha256, Array(32).fill(7));
+
+    const malformed = fixture({
+      ...opts,
+      kind: value === 'line3DChart' ? 'lineChart' : 'areaChart',
+    });
+    await withCanvas(malformed, () =>
+      assert.rejects(
+        malformed.api.editHwp5ChartData(malformed.api.captureHwp5ChartData(0, 9), [change]),
+        /UnsupportedChartCreatePreviewKind/,
+      ),
+    );
+    assert.equal(malformed.canvases.length, 0);
+    const spoof = fixture({ ...opts, previewProfile: profile, mutateData: configure });
+    await assert.rejects(
+      spoof.api.editHwp5ChartData(spoof.api.captureHwp5ChartData(0, 9), [change]),
+      /InvalidChartLiteralPreview/,
+    );
+
+    const noop = fixture({ ...opts, previewProfile: profile, changed: false, code: 2 });
+    assert.equal(
+      (
+        await noop.api.editHwp5ChartData(noop.api.captureHwp5ChartData(0, 9), [
+          { chart_kind: { expected, value: expected } },
+        ])
+      ).nativeCode,
+      2,
+    );
+    assert.equal(noop.stats().finalImage, null);
+    for (const version of [25, 26, 27]) {
+      const old = fixture({ ...opts, version });
+      const legacy = old.api.captureHwp5ChartData(0, 9);
+      assert.equal(Object.hasOwn(legacy, 'chartKind'), false);
+      await assert.rejects(old.api.editHwp5ChartData(legacy, [change]), /UnsupportedChartKindEdit/);
+    }
+  }
+
+  const f = fixture({ profile: LINE, version: 28, chartTitle: null, rightValueAxisBounds: null });
+  const capture = f.api.captureHwp5ChartData(0, 9);
+  assert.equal(capture.chartKind, 'lineChart');
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [
+      { chart_kind: { expected: 'lineChart', value: 'area3DChart' } },
+    ]),
+    /InvalidChartKindDimension/,
+  );
 });

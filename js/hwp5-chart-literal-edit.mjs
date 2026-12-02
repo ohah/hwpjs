@@ -13,6 +13,9 @@ import {
   hwp5ChartTitlePresenceVersion,
   hwp5ChartRightValueAxisBoundsVersion,
   hwp5ChartKindEditVersion,
+  hwp5ChartKind3DEditVersion,
+  HWP5_CHART_LITERAL_LINE_3D_PROFILE,
+  HWP5_CHART_LITERAL_AREA_3D_PROFILE,
   hwp5ChartBarDirectionEditVersion,
   hwp5ChartBarGroupingEditVersion,
   HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE,
@@ -107,13 +110,33 @@ export function checkedHwp5CoordinateLiterals(input, profile) {
   return Object.freeze({ categories: Object.freeze([]), series: Object.freeze(series) });
 }
 const chartKindProfiles = Object.freeze({
-  lineChart: HWP5_CHART_LITERAL_LINE_PROFILE,
-  areaChart: HWP5_CHART_LITERAL_AREA_PROFILE,
+  lineChart: {
+    profile: HWP5_CHART_LITERAL_LINE_PROFILE,
+    version: hwp5ChartKindEditVersion,
+    dimension: 2,
+  },
+  areaChart: {
+    profile: HWP5_CHART_LITERAL_AREA_PROFILE,
+    version: hwp5ChartKindEditVersion,
+    dimension: 2,
+  },
+  line3DChart: {
+    profile: HWP5_CHART_LITERAL_LINE_3D_PROFILE,
+    version: hwp5ChartKind3DEditVersion,
+    dimension: 3,
+  },
+  area3DChart: {
+    profile: HWP5_CHART_LITERAL_AREA_3D_PROFILE,
+    version: hwp5ChartKind3DEditVersion,
+    dimension: 3,
+  },
 });
-export function hwp5ChartKindForProfile(profile) {
-  if (profile === HWP5_CHART_LITERAL_LINE_PROFILE) return 'lineChart';
-  if (profile === HWP5_CHART_LITERAL_AREA_PROFILE) return 'areaChart';
-  return undefined;
+const chartKindsByProfile = new Map(
+  Object.entries(chartKindProfiles).map(([kind, { profile }]) => [profile, kind]),
+);
+export function hwp5ChartKindForProfile(profile, version = hwp5ChartKind3DEditVersion) {
+  const kind = chartKindsByProfile.get(profile);
+  return kind && version >= chartKindProfiles[kind].version ? kind : undefined;
 }
 const barGroupingProfiles = Object.freeze({
   clustered: {
@@ -243,6 +266,8 @@ function captureLiteralEdits(input, target) {
       if (raw.expected !== target.chartKind) throw Error('ChartKindExpectedMismatch');
       if (typeof raw.value !== 'string' || !Object.hasOwn(chartKindProfiles, raw.value))
         throw Error('InvalidChartKindEdit');
+      if (chartKindProfiles[raw.value].dimension !== chartKindProfiles[raw.expected].dimension)
+        throw Error('InvalidChartKindDimension');
       return { chart_kind: raw };
     }
     if (axisBounds) {
@@ -389,10 +414,7 @@ export function createHwp5ChartLiteralEditApi({
           (version >= hwp5ChartBarDirectionEditVersion
             ? hwp5BarDirectionForProfile(lease.witness.profile)
             : undefined) &&
-        capture.chartKind ===
-          (version >= hwp5ChartKindEditVersion
-            ? hwp5ChartKindForProfile(lease.witness.profile)
-            : undefined) &&
+        capture.chartKind === hwp5ChartKindForProfile(lease.witness.profile, version) &&
         (!Object.hasOwn(capture, 'chartTitle') ||
           (version >= hwp5ChartTitleReplaceVersion &&
             presence === (capture.chartTitleCanChangePresence === true) &&
@@ -413,10 +435,7 @@ export function createHwp5ChartLiteralEditApi({
     captureHwp5ChartData(section, controlNode) {
       const lease = query(section, controlNode);
       const version = wasm.hwp5_edit_chart_literal_edit_profile_version();
-      const chartKind =
-        version >= hwp5ChartKindEditVersion
-          ? hwp5ChartKindForProfile(lease.witness.profile)
-          : undefined;
+      const chartKind = hwp5ChartKindForProfile(lease.witness.profile, version);
       const barDirection =
         version >= hwp5ChartBarDirectionEditVersion
           ? hwp5BarDirectionForProfile(lease.witness.profile)
@@ -477,7 +496,7 @@ export function createHwp5ChartLiteralEditApi({
       const groupingChange = changes[0]?.bar_grouping;
       const structuralChange = kindChange ?? directionChange ?? groupingChange;
       const targetProfile = kindChange
-        ? chartKindProfiles[kindChange.value]
+        ? chartKindProfiles[kindChange.value].profile
         : directionChange
           ? barDirectionProfiles.get(own.witness.profile)[directionChange.value]
           : groupingChange

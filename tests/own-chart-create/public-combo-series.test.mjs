@@ -547,6 +547,55 @@ for (const [from, to] of [
   });
 }
 
+test('public HWP5 SDK converts standard 3D area and line with exact history', async () => {
+  const source = Uint8Array.from(
+    await readFile(
+      new URL(
+        '../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create-area-3d.hwp',
+        import.meta.url,
+      ),
+    ),
+  );
+  const options = { chartLiteralCanvasProvider: provider };
+  const capture = (editor) => {
+    const [chart] = editor.hwp5ChartCandidates().candidates;
+    return editor.captureHwp5ChartData(chart.section, chart.owner.control_node);
+  };
+  let input = source;
+  for (const [expected, value] of [
+    ['area3DChart', 'line3DChart'],
+    ['line3DChart', 'area3DChart'],
+  ]) {
+    const editor = await createExperimentalHwp5Editor(module, input, options);
+    try {
+      editor.enableHistoryV2();
+      const before = capture(editor);
+      assert.equal(before.chartKind, expected);
+      const changed = await editor.editHwp5ChartData(before, [{ chart_kind: { expected, value } }]);
+      assert.equal(changed.application, 'applied', changed.error);
+      const saved = editor.save({ allowStaleLayout: true }).bytes;
+      assert.notDeepEqual(saved, input);
+      assert.equal(await editor.undo(), true);
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, input);
+      assert.equal(await editor.redo(), true);
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, saved);
+      const reopened = await createExperimentalHwp5Editor(module, saved, options);
+      try {
+        reopened.enableHistoryV2();
+        const after = capture(reopened);
+        assert.equal(after.chartKind, value);
+        assert.deepEqual(after.literals, before.literals);
+        assert.equal(after.chartTitle, before.chartTitle);
+      } finally {
+        reopened.close();
+      }
+      input = saved;
+    } finally {
+      editor.close();
+    }
+  }
+});
+
 for (const [fixtureSuffix, expected, value, targetProfile] of [
   ['horizontal-bar', 'bar', 'col', 'clustered_column'],
   ['stacked-column', 'col', 'bar', 'stacked_bar'],

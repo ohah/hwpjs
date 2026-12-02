@@ -33,7 +33,7 @@ export type Hwp5ChartLiterals = Readonly<{
   }[];
 }>;
 export type Hwp5ChartRightValueAxisBounds = Readonly<{ min: string; max: string }>;
-export type Hwp5ChartEditableKind = 'lineChart' | 'areaChart';
+export type Hwp5ChartEditableKind = 'lineChart' | 'areaChart' | 'line3DChart' | 'area3DChart';
 export type Hwp5ChartBarDirection = 'col' | 'bar';
 export type Hwp5ChartBarGrouping = 'clustered' | 'stacked' | 'percentStacked';
 export type Hwp5ChartLiteralEdit =

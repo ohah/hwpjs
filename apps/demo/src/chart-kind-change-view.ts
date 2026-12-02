@@ -27,6 +27,23 @@ export function createChartKindChangeView(options: {
   });
 }
 
+type Convertible3DKind = 'line3DChart' | 'area3DChart';
+
+export function createChart3DKindChangeView(options: {
+  body: HTMLElement;
+  kind: Convertible3DKind;
+  onChange(): void;
+}) {
+  return createChartChoiceChangeView<Convertible3DKind>({
+    body: options.body,
+    value: options.kind,
+    choices: [options.kind, options.kind === 'line3DChart' ? 'area3DChart' : 'line3DChart'],
+    title: '차트 종류',
+    labels: { line3DChart: '3차원 꺾은선', area3DChart: '3차원 영역' },
+    onChange: options.onChange,
+  });
+}
+
 export function createChartBarDirectionChangeView(options: {
   body: HTMLElement;
   direction: BarDirection;

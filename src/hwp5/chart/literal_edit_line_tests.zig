@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 27), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 28), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -1159,9 +1159,9 @@ test "H5 chart literal edit right axis bounds preserve raw chart and managed his
 test "H5 chart literal edit line area conversion preserves source bytes and history" {
     const xml_edit = @import("literal_edit_xml.zig");
     const title = @import("../../hwpx/chart_create_title.zig");
-    const kinds: [2]types.ChartKind = .{ .lineChart, .areaChart };
-    for ([_][]const u8{ "line", "area" }, kinds, 0..) |label, kind, index| {
-        const target = kinds[1 - index];
+    const kinds: [3]types.ChartKind = .{ .lineChart, .areaChart, .area3DChart };
+    const targets: [3]types.ChartKind = .{ .areaChart, .lineChart, .line3DChart };
+    for ([_][]const u8{ "line", "area", "area-3d" }, kinds, targets) |label, kind, target| {
         const path = try std.fmt.allocPrint(a, "tools/pages-demo/fixtures/hwp5-chart-create-{s}.hwp", .{label});
         defer a.free(path);
         const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8 * 1024 * 1024));
@@ -1187,11 +1187,25 @@ test "H5 chart literal edit line area conversion preserves source bytes and hist
         wrong_profile.profile = target.profile();
         try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong_profile));
 
+        const cross_dimension: types.Edit = .{ .chart_kind = .{
+            .expected = kind,
+            .value = if (kind.is3D()) .lineChart else .line3DChart,
+        } };
+        try std.testing.expectError(error.InvalidChartKindDimension, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{cross_dimension})));
+
         const xml = current.context.input.xml();
-        const old_open = if (kind == .lineChart) "<c:lineChart>" else "<c:areaChart>";
-        const new_open = if (kind == .lineChart) "<c:areaChart>" else "<c:lineChart>";
-        const old_close = if (kind == .lineChart) "</c:lineChart>" else "</c:areaChart>";
-        const new_close = if (kind == .lineChart) "</c:areaChart>" else "</c:lineChart>";
+        const old_open = switch (kind) {
+            inline else => |tag| "<c:" ++ @tagName(tag) ++ ">",
+        };
+        const new_open = switch (target) {
+            inline else => |tag| "<c:" ++ @tagName(tag) ++ ">",
+        };
+        const old_close = switch (kind) {
+            inline else => |tag| "</c:" ++ @tagName(tag) ++ ">",
+        };
+        const new_close = switch (target) {
+            inline else => |tag| "</c:" ++ @tagName(tag) ++ ">",
+        };
         const open_replaced = try replaceOnce(xml, old_open, new_open);
         defer a.free(open_replaced);
         const exact = try replaceOnce(open_replaced, old_close, new_close);
@@ -1232,6 +1246,37 @@ test "H5 chart literal edit line area conversion preserves source bytes and hist
         defer fresh.deinit(a);
         try std.testing.expectEqual(target.profile(), fresh.context.patch.profile);
         try std.testing.expectEqualStrings(exact, fresh.context.input.xml());
+        if (kind.is3D()) {
+            const reverse: types.Edit = .{ .chart_kind = .{ .expected = target, .value = kind } };
+            const reopened_history = try History.create(a, reopened, .{});
+            defer reopened_history.deinit();
+            const reverse_plan = plan(&fresh, &.{reverse});
+            const reverse_output = try reopened.hwp5ChartLiteralEditPreview(a, reverse_plan);
+            defer a.free(reverse_output);
+            const reverse_preview = try std.json.parseFromSlice(
+                struct { profile: profile.Profile, xml_sha256: [32]u8, changed: bool },
+                a,
+                reverse_output,
+                .{ .ignore_unknown_fields = true },
+            );
+            defer reverse_preview.deinit();
+            try std.testing.expectEqual(kind.profile(), reverse_preview.value.profile);
+            try std.testing.expectEqual(digest(xml), reverse_preview.value.xml_sha256);
+            var reverse_png = raster;
+            reverse_png.source_xml_sha256 = reverse_preview.value.xml_sha256;
+            try std.testing.expect(try reopened_history.applyBatch(reopened, &.{.{
+                .edit_chart_literals = .{ .plan = reverse_plan, .rendered = reverse_png },
+            }}));
+            const reversed = try saved(reopened);
+            defer a.free(reversed);
+            const restored = try Session.open(a, reversed);
+            defer restored.close();
+            restored.enableHistoryDelta();
+            var restored_lease = try lease(restored);
+            defer restored_lease.deinit(a);
+            try std.testing.expectEqualStrings(xml, restored_lease.context.input.xml());
+        }
+
         try std.testing.expectEqual(current.target.resource_sha256, try currentResourceDigest(reopened, current.target.owner.ordinal));
         try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, convert));
         try std.testing.expect(try history.undo(s));

@@ -6,9 +6,11 @@ import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
+  HWP5_CHART_LITERAL_AREA_3D_PROFILE as AREA_3D,
   HWP5_CHART_LITERAL_STACKED_COLUMN_PROFILE as STACKED_COLUMN,
   HWP5_CHART_LITERAL_BAR_3D_PROFILE as BAR_3D,
   HWP5_CHART_LITERAL_LINE_PROFILE as LINE,
+  HWP5_CHART_LITERAL_LINE_3D_PROFILE as LINE_3D,
   HWP5_CHART_LITERAL_COMBO_PROFILE as COMBO,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
   HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE as SCATTER_LINE,
@@ -1339,13 +1341,21 @@ test('H5 line and area convert through one standalone owned kind request', async
     };
   }
   assert.equal((await open(LINE)).input('차트 종류'), undefined);
+  assert.equal((await open(AREA_3D)).input('차트 종류'), undefined);
+  assert.equal((await open(AREA_3D, 'line3DChart')).input('차트 종류'), undefined);
   for (const [profile, expected, value] of [
     [LINE, 'lineChart', 'areaChart'],
     [AREA, 'areaChart', 'lineChart'],
+    [LINE_3D, 'line3DChart', 'area3DChart'],
+    [AREA_3D, 'area3DChart', 'line3DChart'],
   ]) {
     const h = await open(profile, expected);
     const select = h.input('차트 종류');
     assert.equal(select.value, expected);
+    assert.deepEqual(
+      select.children.map((option) => option.value),
+      [expected, value],
+    );
     assert.equal(h.apply.disabled, true);
     select.value = value;
     fire(select, 'change');
