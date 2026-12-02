@@ -80,12 +80,16 @@ async function renderPreview(
   )
     fail('InvalidChartCreatePreview');
   const data = validateChartDisplayData(preview.data);
-  if (expectedKind === 'combo') {
+  if (expectedKind === 'comboChart') {
+    const shared = Object.hasOwn(data, 'combo_between_category_axes');
+    const distinct = Object.hasOwn(data, 'combo_distinct_value_axes');
     if (
       data.plots.length !== 2 ||
       data.plots[0].kind !== 'barChart' ||
       data.plots[1].kind !== 'lineChart' ||
-      (data.combo_between_category_axes === true) === (data.combo_distinct_value_axes === true)
+      shared === distinct ||
+      (shared && data.combo_between_category_axes !== true) ||
+      (distinct && data.combo_distinct_value_axes !== true)
     )
       fail('UnsupportedChartCreatePreviewKind');
   } else if (data.plots.length !== 1 || data.plots[0].kind !== expectedKind) {
@@ -272,7 +276,7 @@ export function renderHwp5ChartCreatePreview(
     host,
     'hwp5-chart-create-preview',
     'hwp5-chart-create-preview-payload',
-    profile === HWP5_COMBO_CHART_CREATE_PROFILE ? 'combo' : hwp5ChartCreateKind(profile),
+    profile === HWP5_COMBO_CHART_CREATE_PROFILE ? 'comboChart' : hwp5ChartCreateKind(profile),
     profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE ||
       profile === HWP5_BAR_3D_CHART_CREATE_PROFILE,
     {
