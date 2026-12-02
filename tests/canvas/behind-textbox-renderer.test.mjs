@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { groupedPaintOrder } from '../../web/preview/grouped-paint-order.mjs';
+import { projectNestedGroupCaptions } from '../../web/preview/nested-group-caption-projection.mjs';
 import { previewRectangleLayers } from '../../web/preview/rectangle-layers.mjs';
 import { createRenderer } from '../../web/preview/renderer.mjs';
 test('real renderer projects direct behind textbox and paints its complete layer before body', (t) => {
@@ -351,4 +353,113 @@ test('real renderer projects direct behind textbox and paints its complete layer
       (row) => row.paragraph === 0 && row.startUnit === prefix.length && row.pageOrdinal === 1,
     ),
   );
+});
+
+test('nested floating captions reserve descendant bounds and their own line gaps', () => {
+  const root = { section: 0, containerNode: 10 };
+  const captionOwner = (containerNode, captionNode, listNode) => ({
+    section: 0,
+    containerNode,
+    source: {
+      container_node: containerNode,
+      group_context: { root_anchor: 10 },
+      has_caption: true,
+      caption: {
+        caption_node: captionNode,
+        list_node: listNode,
+        side: 3,
+        full_size: false,
+        gap: 150,
+        text_direction: 0,
+        line_wrap: 0,
+      },
+    },
+  });
+  const outer = captionOwner(20, 21, 22);
+  const inner = captionOwner(30, 31, 32);
+  const paragraph = (id, owner, text) => ({
+    section: 0,
+    paragraph: id,
+    text,
+    drawingCaption: {
+      drawingNode: owner.containerNode,
+      captionNode: owner.source.caption.caption_node,
+      listNode: owner.source.caption.list_node,
+    },
+  });
+  const descendants = [
+    { node: 20, parent: 10, kind: 'container' },
+    { node: 21, parent: 20, kind: 'caption' },
+    { node: 30, parent: 20, kind: 'container' },
+    { node: 31, parent: 30, kind: 'caption' },
+    { node: 40, parent: 30, kind: 'ellipse' },
+  ];
+  const placement = { section: 0, containerNode: 10, pageOrdinal: 2, columnOrdinal: 1 };
+  const members = [{ node: 40, rectangle: { x: 100, y: 150, width: 80, height: 40 } }];
+  const paragraphs = [paragraph(3, outer, '바깥'), paragraph(4, inner, '안쪽')];
+  const project = (sourceMembers, budget = 10) =>
+    projectNestedGroupCaptions(
+      root,
+      descendants,
+      [root, outer, inner],
+      placement,
+      sourceMembers,
+      paragraphs,
+      (text) => ({ width: text.length * 8, height: 18 }),
+      budget,
+    );
+  const result = project(members);
+  assert.equal(result.state, 'positioned', JSON.stringify(result));
+  const [first, second] = result.rows;
+  assert.deepEqual(
+    result.rows.map(({ text, drawingNode, pageOrdinal, columnOrdinal }) => [
+      text,
+      drawingNode,
+      pageOrdinal,
+      columnOrdinal,
+    ]),
+    [
+      ['안쪽', 30, 2, 1],
+      ['바깥', 20, 2, 1],
+    ],
+  );
+  assert.equal(first.y, 192);
+  assert.equal(second.y, first.y + first.height + 2);
+  assert.equal(result.captions[1].rectangle.height, second.y + second.height - 150);
+  assert.equal(project([]).error, 'MissingNestedGroupCaptionFrame');
+  assert.equal(project(members, 1).state, 'unavailable');
+});
+
+test('floating group orders ellipse strokes with its sibling rectangles on the reserved page', () => {
+  const source = {
+    geometry: { treat_as_character: false },
+    flow: { text_wrap: 0, z_order: 4 },
+  };
+  const content = { containers: [{ section: 0, containerNode: 10, source }] };
+  const ellipse = {
+    section: 0,
+    node: 24,
+    rootNode: 10,
+    pageOrdinal: 1,
+    layer: 'front',
+    paintPlan: { state: 'planned' },
+  };
+  const rectangle = {
+    pageOrdinal: 1,
+    drawing: { section: 0, drawingNode: 30, source: { group_context: { root_anchor: 10 } } },
+  };
+  const layout = {
+    rows: [{ section: 0, pageOrdinal: 1, reservedGroupRoot: 10 }],
+    placedEllipses: [ellipse],
+  };
+  const order = () => groupedPaintOrder(content, layout, { front: [rectangle] }, { front: [] });
+  assert.deepEqual(
+    order().map(({ kind, item }) => [kind, item]),
+    [
+      ['ellipse', ellipse],
+      ['rectangle', rectangle],
+    ],
+  );
+  layout.rows[0].pageOrdinal = 0;
+  assert.deepEqual(order(), []);
 });
