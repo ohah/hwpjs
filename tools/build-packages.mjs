@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdir, mkdtemp, readdir, copyFile, rename } from 'node:fs/promises';
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  copyFile,
+  rename,
+  rm,
+} from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { resolve, join, relative, basename } from 'node:path';
+import { resolve, join, relative, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -183,6 +192,9 @@ for (const name of selected) {
     assert(server.success, server.logs.map(String).join('\n'));
   }
   const config = join(outputRoot, basename(staging) + '.tsconfig.json');
+  // Legacy declarations can reach TypeScript sources in sibling packages.
+  // Stage the whole repository-relative emit, then publish only this package's declarations.
+  const declarations = join(staging, 'declarations');
   await writeFile(
     config,
     JSON.stringify({
@@ -207,8 +219,8 @@ for (const name of selected) {
         declaration: true,
         emitDeclarationOnly: true,
         noEmitOnError: true,
-        rootDir: source,
-        outDir: staging,
+        rootDir: root,
+        outDir: declarations,
         allowImportingTsExtensions: true,
         rewriteRelativeImportExtensions: true,
         ...(name === 'react-native'
@@ -224,6 +236,13 @@ for (const name of selected) {
     stdio: 'inherit',
   });
   assert(declaration.status === 0, `DeclarationBuildFailed:${name}`);
+  const packageDeclarations = join(declarations, relative(root, source));
+  for (const path of await files(packageDeclarations)) {
+    const target = join(staging, relative(packageDeclarations, path));
+    await mkdir(dirname(target), { recursive: true });
+    await rename(path, target);
+  }
+  await rm(declarations, { recursive: true });
   for (const path of await files(source))
     if (path.endsWith('.svelte.d.ts')) {
       const target = join(staging, relative(source, path));
