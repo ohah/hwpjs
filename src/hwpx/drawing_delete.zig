@@ -121,7 +121,7 @@ fn validateCaptionNumber(a: std.mem.Allocator, tree: *const Tree, control: usize
         number.format.supscript == null) return unsupported;
 }
 
-fn groupHasCaptionNumber(tree: *const Tree, node: usize) bool {
+fn hasCaptionNumber(tree: *const Tree, node: usize) bool {
     const end = tree.elements[node].end;
     for (tree.elements[node + 1 ..]) |element| {
         if (element.start_tag.start >= end) break;
@@ -157,10 +157,10 @@ fn validateCaptionNumberReferences(a: std.mem.Allocator, session: *const editor.
     }
 }
 
-fn validateGroupCaption(a: std.mem.Allocator, tree: *const Tree, container: usize, caption: usize) !void {
+fn validateOwnedCaption(a: std.mem.Allocator, tree: *const Tree, owner: usize, caption: usize) !void {
     var missing: usize = 0;
     var duplicate: usize = 0;
-    const direct = fields.uniqueChild(tree, container, "caption", &missing, &duplicate);
+    const direct = fields.uniqueChild(tree, owner, "caption", &missing, &duplicate);
     if (duplicate != 0) return error.DuplicateTableCaptionChild;
     const list = tree.elements[caption].first_child orelse return unsupported;
     if (direct != caption or !tree.elements[list].is(xml.paragraph_uri, "subList") or
@@ -296,7 +296,7 @@ fn validateGroupSubjects(a: std.mem.Allocator, tree: *const Tree, root: usize) !
     }
 }
 
-fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: Shape, depth: u32) anyerror!void {
+fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: Shape, depth: u32, allow_rect_caption: bool) anyerror!void {
     const gaps = @import("element_whitespace_gaps.zig");
     if (depth > 16) return unsupported;
     if (depth != 0 and ((try fields.optionalUnsigned(a, tree, node, "groupLevel", 4096)) orelse return unsupported) != depth) return unsupported;
@@ -311,13 +311,15 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
     var next = tree.elements[node].first_child;
     while (next) |child| : (next = tree.elements[child].next_sibling) {
         const element = tree.elements[child];
+        if (element.is(xml.paragraph_uri, "caption") and
+            (shape == .container or (shape == .rect and depth == 0 and allow_rect_caption)))
+        {
+            try validateOwnedCaption(a, tree, node, child);
+            continue;
+        }
         if (shape == .container) {
-            if (element.is(xml.paragraph_uri, "caption")) {
-                try validateGroupCaption(a, tree, node, child);
-                continue;
-            }
             if (groupMember(element)) |kind| {
-                try validatePayload(a, tree, child, kind, depth + 1);
+                try validatePayload(a, tree, child, kind, depth + 1, false);
                 members += 1;
                 continue;
             }
@@ -387,7 +389,7 @@ pub fn validateStandaloneGeometryPayload(a: std.mem.Allocator, tree: *const Tree
         .polygon => .polygon,
         else => return unsupported,
     };
-    try validatePayload(a, tree, node, shape, 0);
+    try validatePayload(a, tree, node, shape, 0, false);
 }
 
 fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
@@ -409,7 +411,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
     for ([_]usize{ run, paragraph, section }) |ancestor| {
         if ((try protection.protection(a, tree, ancestor)).locked) return error.ProtectedDrawingDeleteOwner;
     }
-    try validatePayload(a, tree, node, shape, 0);
+    try validatePayload(a, tree, node, shape, 0, true);
     const raw = try tree.attributeValue(a, node, "", "id") orelse return unsupported;
     const id = try raw.toUtf8(a, 4096);
     errdefer a.free(id);
@@ -418,7 +420,12 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
     switch (shape) {
         .container => try validateGroupSubjects(a, tree, node),
         .ellipse, .line, .polygon => try validateConnectorSubjects(a, tree, node, id),
-        .rect => {},
+        .rect => {
+            var missing: usize = 0;
+            var duplicate: usize = 0;
+            if (fields.uniqueChild(tree, node, "caption", &missing, &duplicate) != null)
+                try validateConnectorSubjects(a, tree, node, id);
+        },
         .pic, .curve => unreachable,
     }
     try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
@@ -438,7 +445,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     const tree = &session.sections[section].tree;
     const owner = try validateOwner(a, tree, node);
     errdefer a.free(owner.id);
-    if (owner.shape == .container and groupHasCaptionNumber(tree, node))
+    if ((owner.shape == .container or owner.shape == .rect) and hasCaptionNumber(tree, node))
         try validateCaptionNumberReferences(a, session, &document);
     const anchor = switch (owner.shape) {
         .rect => try @import("rectangle_display_host.zig").read(a, session, section, node),

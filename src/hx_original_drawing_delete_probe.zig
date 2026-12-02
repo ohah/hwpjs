@@ -67,7 +67,7 @@ test "HWPX standalone drawing deletion manages bare and text-bearing rectangle o
     }
 }
 
-test "HWPX standalone drawing deletion refuses grouped, captioned, locked, duplicate, protected-text, linked and field owners" {
+test "HWPX standalone drawing deletion refuses grouped, locked, duplicate, protected-text, linked and field owners" {
     const grouped = try load("shapecontainer-2.hwpx");
     defer a.free(grouped);
     var group_session = try editor.open(a, grouped, .{});
@@ -78,16 +78,6 @@ test "HWPX standalone drawing deletion refuses grouped, captioned, locked, dupli
     const anchor = try drawing_owner.read(a, &group_session, 0, 41);
     try std.testing.expectEqual(@as(usize, 31), anchor.anchor_node);
     try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, group_history.captureDrawingDelete(&group_session, a, 0, 41));
-
-    const captioned = try load("textbox.hwpx");
-    defer a.free(captioned);
-    var caption_session = try editor.open(a, captioned, .{});
-    defer caption_session.deinit();
-    caption_session.history_delta_managed = true;
-    var caption_history = try histories.History.initV2(&caption_session, .{});
-    defer caption_history.deinit();
-    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, caption_history.captureDrawingDelete(&caption_session, a, 0, 31));
-    try expectSave(&caption_session, captioned);
 
     const input = try load("shaperect.hwpx");
     defer a.free(input);
@@ -631,4 +621,65 @@ test "HWPX standalone drawing deletion preserves explicit peer numbers and fence
         defer reopened.deinit();
         try expectSave(&reopened, edited);
     }
+}
+
+test "HWPX standalone drawing deletion includes public textbox caption and keeps outside references" {
+    const input = try load("textbox.hwpx");
+    defer a.free(input);
+    var doc = try package.inspectDocument(a, input, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const rect = tree.sourceOf(31);
+    const caption = tree.sourceOf(58);
+    try std.testing.expect(std.mem.indexOf(u8, caption, "num=\"1\" numType=\"PICTURE\"") != null);
+    const external = try std.mem.concat(a, u8, &.{ rect, "<hp:connectLine><hp:endPt subjectIDRef='+01017952105'/></hp:connectLine>" });
+    defer a.free(external);
+    const connector = try replaceDrawing(input, 31, external);
+    defer a.free(connector);
+    const crossref = try appendTestSectionParagraph(input, "<hp:p id='41' paraPrIDRef='1' styleIDRef='0'><hp:run charPrIDRef='0'><hp:ctrl><hp:fieldBegin id='551' type='CROSSREF' editable='0' fieldid='552'/></hp:ctrl><hp:t>1.</hp:t><hp:ctrl><hp:fieldEnd beginIDRef='551' fieldid='552'/></hp:ctrl></hp:run></hp:p>");
+    defer a.free(crossref);
+    const modified = try std.mem.replaceOwned(u8, a, caption, "linkListNextIDRef=\"0\"", "linkListNextIDRef=\"7\"");
+    defer a.free(modified);
+    try std.testing.expect(!std.mem.eql(u8, modified, caption));
+    const unsafe = try replaceDrawing(input, 58, modified);
+    defer a.free(unsafe);
+    for ([_][]const u8{ input, connector, crossref, unsafe }, [_]?anyerror{
+        null, error.ReferencedDrawingDeleteOwner, error.ReferencedDrawingDeleteOwner, error.UnsupportedDrawingDeleteOwner,
+    }) |bytes, refusal| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try histories.History.initV2(&session, .{});
+        defer history.deinit();
+        if (refusal) |err| {
+            try std.testing.expectError(err, history.captureDrawingDelete(&session, a, 0, 31));
+            try expectSave(&session, bytes);
+            continue;
+        }
+        try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 58));
+        const lease = try history.captureDrawingDelete(&session, a, 0, 31);
+        try std.testing.expect(try history.apply(&session, command(&lease)));
+        for (session.sections[0].tree.elements) |element| {
+            try std.testing.expect(!element.is(uri, "rect") and !element.is(uri, "drawText") and !element.is(uri, "caption"));
+        }
+        const edited = try session.save();
+        defer a.free(edited);
+        try std.testing.expect(try history.undo(&session));
+        try expectSave(&session, bytes);
+        try std.testing.expect(try history.redo(&session));
+        try expectSave(&session, edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        try expectSave(&reopened, edited);
+    }
+    const multi = try load("multicolumns-in-common-controls.hwpx");
+    defer a.free(multi);
+    var session = try editor.open(a, multi, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 69));
+    try expectSave(&session, multi);
 }
