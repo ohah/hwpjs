@@ -6,6 +6,7 @@ import {
   HWP5_CHART_LITERAL_PIE_PROFILE as PIE,
   HWP5_CHART_LITERAL_DOUGHNUT_PROFILE as DOUGHNUT,
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
+  HWP5_CHART_LITERAL_LINE_PROFILE as LINE,
   HWP5_CHART_LITERAL_COMBO_PROFILE as COMBO,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
   HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE as SCATTER_LINE,
@@ -23,6 +24,7 @@ function fixture(
   profile = undefined,
   renameAvailable = false,
   rightValueAxisBounds = undefined,
+  chartKind = undefined,
 ) {
   const target = { section: 0, controlNode: 17 };
   const owner = {
@@ -118,6 +120,7 @@ function fixture(
         ...(profile === undefined ? {} : { profile }),
         ...(renameAvailable ? { seriesRenameAvailable: true } : {}),
         ...(rightValueAxisBounds === undefined ? {} : { rightValueAxisBounds }),
+        ...(chartKind === undefined ? {} : { chartKind }),
       };
     },
     async requestExperimental(message, settings) {
@@ -1307,4 +1310,58 @@ test('H5 right bounds use the captured lexical endpoints and a standalone edit o
       },
     },
   ]);
+});
+
+test('H5 line and area convert through one standalone owned kind request', async (t) => {
+  const literals = { categories: ['A', 'B'], series: [{ name: 'S', values: ['20', '40'] }] };
+  async function open(profile, chartKind) {
+    const f = fixture(true, literals, profile, false, undefined, chartKind);
+    const dom = domFixture();
+    const tool = createHwp5ChartDataTool({
+      root: dom.root,
+      editor: f.editor,
+      onStatus() {},
+      onClose() {},
+    });
+    t.after(() => tool.dispose());
+    await tool.open(f.target);
+    return {
+      dom,
+      f,
+      input: (label) => all(dom.root).find((n) => n.getAttribute('aria-label') === label),
+      apply: all(dom.root).find((n) => n.textContent === '변경 일괄 적용'),
+    };
+  }
+  assert.equal((await open(LINE)).input('차트 종류'), undefined);
+  for (const [profile, expected, value] of [
+    [LINE, 'lineChart', 'areaChart'],
+    [AREA, 'areaChart', 'lineChart'],
+  ]) {
+    const h = await open(profile, expected);
+    const select = h.input('차트 종류');
+    assert.equal(select.value, expected);
+    assert.equal(h.apply.disabled, true);
+    select.value = value;
+    fire(select, 'change');
+    assert.equal(h.apply.disabled, false);
+    const literal = h.input('선택한 차트 값');
+    const before = literal.value;
+    literal.value = '41';
+    fire(literal, 'input');
+    fire(h.apply, 'click');
+    assert.equal(h.f.calls.filter(([kind]) => kind === 'write').length, 0);
+    literal.value = before;
+    fire(literal, 'input');
+    const dialog = h.dom.role('hwp5-chart-data');
+    fire(dialog, 'compositionstart');
+    fire(h.apply, 'click');
+    assert.equal(h.f.calls.filter(([kind]) => kind === 'write').length, 0);
+    fire(dialog, 'compositionend');
+    fire(h.apply, 'click');
+    fire(h.apply, 'click');
+    await new Promise((resolve) => setImmediate(resolve));
+    const writes = h.f.calls.filter(([kind]) => kind === 'write');
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0][1].edits, [{ chart_kind: { expected, value } }]);
+  }
 });

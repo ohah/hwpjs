@@ -173,7 +173,7 @@ test "H5 chart literal edit line lease carries actual profile while wire schema 
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.schemaVersion);
     try std.testing.expectEqual(line, parsed.value.witness.profile);
-    try std.testing.expectEqual(@as(u32, 24), profile.capability_version);
+    try std.testing.expectEqual(@as(u32, 25), profile.capability_version);
     try wire.validateFence(parsed.value.witness, l.binding, 9007199254740993, 7);
     const request_bytes = try std.json.Stringify.valueAlloc(a, wire.Preview{ .schemaVersion = 1, .witness = parsed.value.witness, .edits = changes }, .{});
     defer a.free(request_bytes);
@@ -1153,5 +1153,94 @@ test "H5 chart literal edit right axis bounds preserve raw chart and managed his
         const redone = try saved(s);
         defer a.free(redone);
         try std.testing.expectEqualSlices(u8, changed, redone);
+    }
+}
+
+test "H5 chart literal edit line area conversion preserves source bytes and history" {
+    const xml_edit = @import("literal_edit_xml.zig");
+    const title = @import("../../hwpx/chart_create_title.zig");
+    const kinds: [2]types.ChartKind = .{ .lineChart, .areaChart };
+    for ([_][]const u8{ "line", "area" }, kinds, 0..) |label, kind, index| {
+        const target = kinds[1 - index];
+        const path = try std.fmt.allocPrint(a, "tools/pages-demo/fixtures/hwp5-chart-create-{s}.hwp", .{label});
+        defer a.free(path);
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8 * 1024 * 1024));
+        defer a.free(bytes);
+        const s = try Session.open(a, bytes);
+        defer s.close();
+        s.enableHistoryDelta();
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        const before = try saved(s);
+        defer a.free(before);
+        var current = try lease(s);
+        defer current.deinit(a);
+        try std.testing.expectEqual(kind.profile(), current.context.patch.profile);
+        const change: types.Edit = .{ .chart_kind = .{ .expected = kind, .value = target } };
+        const convert = plan(&current, &.{change});
+        const noop: types.Edit = .{ .chart_kind = .{ .expected = kind, .value = kind } };
+        try std.testing.expect(!try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan(&current, &.{noop}) } }}));
+        const wrong: types.Edit = .{ .chart_kind = .{ .expected = target, .value = kind } };
+        try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{wrong})));
+        try std.testing.expectError(error.InvalidChartKindBatch, s.hwp5ChartLiteralEditPreview(a, plan(&current, &.{ change, noop })));
+        var wrong_profile = convert;
+        wrong_profile.profile = target.profile();
+        try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, s.hwp5ChartLiteralEditPreview(a, wrong_profile));
+
+        const xml = current.context.input.xml();
+        const old_open = if (kind == .lineChart) "<c:lineChart>" else "<c:areaChart>";
+        const new_open = if (kind == .lineChart) "<c:areaChart>" else "<c:lineChart>";
+        const old_close = if (kind == .lineChart) "</c:lineChart>" else "</c:areaChart>";
+        const new_close = if (kind == .lineChart) "</c:areaChart>" else "</c:lineChart>";
+        const open_replaced = try replaceOnce(xml, old_open, new_open);
+        defer a.free(open_replaced);
+        const exact = try replaceOnce(open_replaced, old_close, new_close);
+        defer a.free(exact);
+        const title_text = "  변환 😀 & _x0041_  ";
+        const titled = try title.insert(a, xml, title_text);
+        defer a.free(titled);
+        const exact_titled = try title.insert(a, exact, title_text);
+        defer a.free(exact_titled);
+        var converted_title = try xml_edit.prepare(a, titled, digest(titled), &.{change}, 8 * 1024 * 1024);
+        defer converted_title.deinit(a);
+        try std.testing.expectEqualStrings(exact_titled, converted_title.xml);
+        try std.testing.expectEqualStrings(title_text, (try xml_edit.authoredTitle(&converted_title.values)).?);
+
+        const output = try s.hwp5ChartLiteralEditPreview(a, convert);
+        defer a.free(output);
+        const preview = try std.json.parseFromSlice(struct { profile: profile.Profile, xml_sha256: [32]u8, changed: bool }, a, output, .{ .ignore_unknown_fields = true });
+        defer preview.deinit();
+        try std.testing.expect(preview.value.changed);
+        try std.testing.expectEqual(target.profile(), preview.value.profile);
+        try std.testing.expectEqual(digest(exact), preview.value.xml_sha256);
+        const input = current.context.input;
+        var raster = @import("create_rendered_resources.zig").Payload{
+            .source_xml_sha256 = digest(xml),
+            .pixel_width = input.width,
+            .pixel_height = input.height,
+            .bytes = input.file.entries[input.presentation_entry].content[40..],
+        };
+        try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = convert, .rendered = raster } }}));
+        raster.source_xml_sha256 = preview.value.xml_sha256;
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = convert, .rendered = raster } }}));
+        const after = try saved(s);
+        defer a.free(after);
+        const reopened = try Session.open(a, after);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        var fresh = try lease(reopened);
+        defer fresh.deinit(a);
+        try std.testing.expectEqual(target.profile(), fresh.context.patch.profile);
+        try std.testing.expectEqualStrings(exact, fresh.context.input.xml());
+        try std.testing.expectEqual(current.target.resource_sha256, try currentResourceDigest(reopened, current.target.owner.ordinal));
+        try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, convert));
+        try std.testing.expect(try history.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, before, undone);
+        try std.testing.expect(try history.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, after, redone);
     }
 }

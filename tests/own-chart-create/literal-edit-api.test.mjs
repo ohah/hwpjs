@@ -1216,7 +1216,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 25, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 26, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });
@@ -1294,4 +1294,63 @@ test('v24 right bounds retain exact strings, are standalone, and stay out of leg
     () => fixture({ ...options, profile: BAR }).api.captureHwp5ChartData(0, 9),
     /InvalidChartLiteralLease/,
   );
+});
+
+test('v25 kind conversion binds the target profile but commits the original source witness', async () => {
+  for (const [profile, previewProfile] of [
+    [LINE, AREA],
+    [AREA, LINE],
+  ]) {
+    const expected = hwp5ChartLiteralKind(profile);
+    const value = hwp5ChartLiteralKind(previewProfile);
+    const change = { chart_kind: { expected, value } };
+    const options = { profile, version: 25, chartTitle: null, rightValueAxisBounds: null };
+    const f = fixture({ ...options, previewProfile, kind: value });
+    const capture = f.api.captureHwp5ChartData(0, 9);
+    assert.equal(capture.chartKind, expected);
+    assert.throws(() => captureHwp5LiteralEdits([change]), /InvalidChartLiteralEdits/);
+    await assert.rejects(
+      f.api.editHwp5ChartData(capture, [change, ...edits]),
+      /InvalidChartLiteralEdits/,
+    );
+    await assert.rejects(
+      f.api.editHwp5ChartData(capture, [{ chart_kind: { expected: value, value: expected } }]),
+      /ChartKindExpectedMismatch/,
+    );
+    let result;
+    await withCanvas(f, async () => {
+      result = await f.api.editHwp5ChartData(capture, [change]);
+    });
+    assert.equal(result.nativeCode, 1);
+    assert.equal(f.requests[0].witness.profile, profile);
+    assert.deepEqual(f.requests[0].edits, [change]);
+    assert.equal(f.stats().finalBody.witness.profile, profile);
+    assert.deepEqual(f.stats().finalBody.rendered.source_xml_sha256, Array(32).fill(7));
+
+    for (const spoof of [
+      { previewProfile: profile, kind: value },
+      { previewProfile, kind: expected },
+      { previewProfile, kind: value, changed: false },
+    ]) {
+      const invalid = fixture({ ...options, ...spoof });
+      await withCanvas(invalid, () =>
+        assert.rejects(
+          invalid.api.editHwp5ChartData(invalid.api.captureHwp5ChartData(0, 9), [change]),
+          /InvalidChartLiteralPreview|UnsupportedChartCreatePreviewKind/,
+        ),
+      );
+      assert.equal(invalid.stats().commits, 0);
+    }
+    const noop = fixture({ ...options, changed: false, code: 2 });
+    const observed = noop.api.captureHwp5ChartData(0, 9);
+    assert.equal(
+      (await noop.api.editHwp5ChartData(observed, [{ chart_kind: { expected, value: expected } }]))
+        .nativeCode,
+      2,
+    );
+    const legacy = fixture({ ...options, version: 24 });
+    const old = legacy.api.captureHwp5ChartData(0, 9);
+    assert.equal(Object.hasOwn(old, 'chartKind'), false);
+    await assert.rejects(legacy.api.editHwp5ChartData(old, [change]), /UnsupportedChartKindEdit/);
+  }
 });

@@ -489,3 +489,60 @@ test('public HWP5 SDK changes explicit right-axis bounds and preserves chart dat
     shared.close();
   }
 });
+
+for (const [from, to] of [
+  ['line', 'area'],
+  ['area', 'line'],
+]) {
+  test(`public HWP5 SDK converts standard ${from} to ${to} with exact history`, async () => {
+    const source = Uint8Array.from(
+      await readFile(
+        new URL(
+          `../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create-${from}.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+    const options = { chartLiteralCanvasProvider: provider };
+    const capture = (document) => {
+      const [chart] = document.hwp5ChartCandidates().candidates;
+      return document.captureHwp5ChartData(chart.section, chart.owner.control_node);
+    };
+    const editor = await createExperimentalHwp5Editor(module, source, options);
+    try {
+      editor.enableHistoryV2();
+      const before = capture(editor);
+      assert.equal(before.profile, `spec24_standard_${from}_literals_v1`);
+      const expected = `${from}Chart`;
+      const value = `${to}Chart`;
+      assert.equal(before.chartKind, expected);
+      const converted = await editor.editHwp5ChartData(before, [
+        { chart_kind: { expected, value } },
+      ]);
+      assert.equal(converted.application, 'applied', converted.error);
+      const saved = editor.save({ allowStaleLayout: true }).bytes;
+      assert.notDeepEqual(saved, source);
+      assert.equal(await editor.undo(), true);
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, source);
+      assert.equal(await editor.redo(), true);
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, saved);
+      const reopened = await createExperimentalHwp5Editor(module, saved, options);
+      try {
+        reopened.enableHistoryV2();
+        const after = capture(reopened);
+        assert.equal(after.profile, `spec24_standard_${to}_literals_v1`);
+        assert.deepEqual(after.literals, before.literals);
+        assert.equal(after.chartTitle, before.chartTitle);
+        const same = await reopened.editHwp5ChartData(after, [
+          { chart_kind: { expected: value, value } },
+        ]);
+        assert.equal(same.nativeCode, 2, same.error);
+        assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, saved);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

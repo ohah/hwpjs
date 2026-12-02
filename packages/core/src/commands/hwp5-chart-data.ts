@@ -17,6 +17,7 @@ import {
 import { checkedHwp5PieLiteralEdits } from '../../../../js/hwp5-chart-pie-literal.mjs';
 import {
   checkedHwp5LiteralEdits,
+  hwp5ChartKindForProfile,
   checkedHwp5CoordinateLiterals,
 } from '../../../../js/hwp5-chart-literal-edit.mjs';
 export type Hwp5ChartDataTarget = Readonly<{ section: number; controlNode: number }>;
@@ -30,7 +31,11 @@ export type Hwp5ChartLiterals = Readonly<{
   }[];
 }>;
 export type Hwp5ChartRightValueAxisBounds = Readonly<{ min: string; max: string }>;
+export type Hwp5ChartEditableKind = 'lineChart' | 'areaChart';
 export type Hwp5ChartLiteralEdit =
+  | Readonly<{
+      chart_kind: Readonly<{ expected: Hwp5ChartEditableKind; value: Hwp5ChartEditableKind }>;
+    }>
   | Readonly<{
       right_value_axis_bounds: Readonly<{
         expected: Hwp5ChartRightValueAxisBounds;
@@ -58,6 +63,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   seriesRenameAvailable?: boolean;
   chartTitle?: string | null;
   chartTitleCanChangePresence?: true;
+  chartKind?: Hwp5ChartEditableKind;
   rightValueAxisBounds?: Hwp5ChartRightValueAxisBounds | null;
 }>;
 type Editor = Pick<
@@ -260,10 +266,16 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           profile !== HWP5_CHART_LITERAL_COMBO_PROFILE
         )
           throw Error('InvalidChartLiteralData');
+        const chartKind = Object.hasOwn(reply, 'chartKind')
+          ? hwp5ChartKindForProfile(profile)
+          : undefined;
+        if (Object.hasOwn(reply, 'chartKind') && (!chartKind || reply.chartKind !== chartKind))
+          throw Error('InvalidChartLiteralData');
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
           literals,
+          ...(chartKind === undefined ? {} : { chartKind }),
           ...(hasBounds
             ? {
                 rightValueAxisBounds:
@@ -300,6 +312,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         capture.chartTitle,
         capture.chartTitleCanChangePresence,
         capture.rightValueAxisBounds,
+        capture.chartKind,
       );
       if (
         !(changes[0] && 'chart_title' in changes[0]) &&

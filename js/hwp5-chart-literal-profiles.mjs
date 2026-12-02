@@ -209,8 +209,7 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartRightValueAxisBoundsVersion)
-    return false;
+  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartKindEditVersion) return false;
   if (kind === 'comboChart') return version >= 20;
   const stacked = hwp5ChartLiteralStackedBarProfile(profile);
   if (stacked) return version >= (stacked.grouping === 'percentStacked' ? 19 : 18);
@@ -239,3 +238,5 @@ export const hwp5ChartTitleReplaceVersion = 22;
 export const hwp5ChartTitlePresenceVersion = 23;
 
 export const hwp5ChartRightValueAxisBoundsVersion = 24;
+
+export const hwp5ChartKindEditVersion = 25;

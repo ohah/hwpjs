@@ -1673,7 +1673,7 @@ pub const Session = opaque {
         errdefer input.deinit();
         var patch = try @import("../chart/literal_edit_xml.zig").prepare(a, input.xml(), plan.source_xml_sha256, plan.edits, max_stream);
         errdefer patch.deinit(a);
-        if (patch.profile != plan.profile) return error.UnsupportedChartLiteralEditProfile;
+        if (patch.source_profile != plan.profile) return error.UnsupportedChartLiteralEditProfile;
         return .{ .input = input, .patch = patch };
     }
     fn requireChartResourceEditPolicy(self: *const Session) !void {

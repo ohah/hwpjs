@@ -1,3 +1,4 @@
+import { createChartKindChangeView } from './chart-kind-change-view.ts';
 import { createChartSeriesRenameView } from './chart-series-rename-view.ts';
 import {
   createHwp5ChartDataEditor,
@@ -9,6 +10,8 @@ import {
 import {
   isHwp5CircularLiteralProfile,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
+  HWP5_CHART_LITERAL_AREA_PROFILE,
+  HWP5_CHART_LITERAL_LINE_PROFILE,
   HWP5_CHART_LITERAL_COMBO_PROFILE,
   hwp5ChartLiteralScatterStyle,
   hwp5ChartSeriesSingletonKind,
@@ -513,6 +516,12 @@ export function createHwp5ChartDataTool(options: {
               onInput: () => update(),
             })
           : null;
+        const kind = capture.chartKind;
+        const kindView =
+          (kind === 'lineChart' && capture.profile === HWP5_CHART_LITERAL_LINE_PROFILE) ||
+          (kind === 'areaChart' && capture.profile === HWP5_CHART_LITERAL_AREA_PROFILE)
+            ? createChartKindChangeView({ body: layer.body, kind, onChange: () => update() })
+            : null;
         current.destroyGrid = () => {
           seriesTicket++;
           clearSeries();
@@ -522,6 +531,7 @@ export function createHwp5ChartDataTool(options: {
           clearPoint();
           pointView?.destroy();
           rightBoundsView?.destroy();
+          kindView?.destroy();
           renameView?.destroy();
           grid.close();
         };
@@ -581,6 +591,16 @@ export function createHwp5ChartDataTool(options: {
             return '오른쪽 값 축의 최솟값과 최댓값을 오름차순의 유한한 숫자로 입력하세요.';
           }
         };
+        const kindChangeError = () =>
+          kindView?.change() &&
+          (drafts.size ||
+            rename ||
+            seriesDraft ||
+            categoryView?.hasDraft() ||
+            pointView?.change() ||
+            rightBoundsView?.change())
+            ? '차트 종류는 다른 차트 변경과 따로 적용하세요.'
+            : undefined;
         const update = () => {
           const live = ready();
           input.disabled =
@@ -604,6 +624,8 @@ export function createHwp5ChartDataTool(options: {
           input.setAttribute('aria-invalid', String(!valid));
           const invalidRename = renameError();
           const invalidBounds = rightBoundsError();
+          const invalidKind = kindChangeError();
+          kindView?.refresh(!live, invalidKind);
           rightBoundsView?.refresh(input.disabled, invalidBounds);
           renameView?.refresh(!live, input.disabled, invalidRename);
           apply.disabled =
@@ -611,12 +633,14 @@ export function createHwp5ChartDataTool(options: {
             !valid ||
             !!invalidRename ||
             !!invalidBounds ||
+            !!invalidKind ||
             (!drafts.size &&
               !seriesDraft &&
               !rename &&
               !categoryView?.hasDraft() &&
               !pointView?.change() &&
-              !rightBoundsView?.change());
+              !rightBoundsView?.change() &&
+              !kindView?.change());
           grid.refresh();
           seriesView?.refresh();
           categoryView?.refresh(input.disabled, !live);
@@ -657,6 +681,8 @@ export function createHwp5ChartDataTool(options: {
         apply.addEventListener('click', () => {
           void (async () => {
             if (!ready()) return;
+            const kindChange = kindView?.change();
+            if (kindChange && kindChangeError()) return;
             const boundsChange = rightBoundsView?.change();
             if (boundsChange && rightBoundsError()) return;
             const categoryChange = categoryView?.change();
@@ -701,7 +727,10 @@ export function createHwp5ChartDataTool(options: {
                 status.textContent = error;
                 return;
               }
-            } else if (renameError() || (!boundsChange && !drafts.size && !seriesDraft && !rename))
+            } else if (
+              renameError() ||
+              (!kindChange && !boundsChange && !drafts.size && !seriesDraft && !rename)
+            )
               return;
             const renameEdit = rename;
             let change: Hwp5SeriesChange | null = null;
@@ -758,11 +787,13 @@ export function createHwp5ChartDataTool(options: {
                 };
               }
             }
-            const edits: Hwp5ChartLiteralEdit[] = boundsChange
-              ? [{ right_value_axis_bounds: boundsChange }]
-              : renameEdit
-                ? [{ series_name: renameEdit }]
-                : draftEdits();
+            const edits: Hwp5ChartLiteralEdit[] = kindChange
+              ? [{ chart_kind: kindChange }]
+              : boundsChange
+                ? [{ right_value_axis_bounds: boundsChange }]
+                : renameEdit
+                  ? [{ series_name: renameEdit }]
+                  : draftEdits();
             if (!renameEdit && (circular || coordinate)) {
               try {
                 validateDraft(edits);
@@ -787,17 +818,19 @@ export function createHwp5ChartDataTool(options: {
               close();
               options.onStatus(
                 result.status === 'committed-with-snapshot'
-                  ? boundsChange
-                    ? '오른쪽 값 축 범위를 변경했습니다.'
-                    : pointChange
-                      ? '차트 점을 변경했습니다.'
-                      : categoryChange
-                        ? '차트 범주를 변경했습니다.'
-                        : change
-                          ? '차트 계열을 변경했습니다.'
-                          : renameEdit
-                            ? '차트 계열 이름을 변경했습니다.'
-                            : '기존 HWP5 차트 데이터를 수정했습니다.'
+                  ? kindChange
+                    ? '차트 종류를 변경했습니다.'
+                    : boundsChange
+                      ? '오른쪽 값 축 범위를 변경했습니다.'
+                      : pointChange
+                        ? '차트 점을 변경했습니다.'
+                        : categoryChange
+                          ? '차트 범주를 변경했습니다.'
+                          : change
+                            ? '차트 계열을 변경했습니다.'
+                            : renameEdit
+                              ? '차트 계열 이름을 변경했습니다.'
+                              : '기존 HWP5 차트 데이터를 수정했습니다.'
                   : result.status === 'known-no-op'
                     ? '차트 값이 같습니다. 변경하지 않았습니다.'
                     : result.status === 'rejected-unapplied'

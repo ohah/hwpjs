@@ -35,6 +35,7 @@ pub const OwnedData = struct {
     }
 };
 pub const Prepared = struct {
+    source_profile: profiles.Profile,
     profile: @import("literal_edit_profile.zig").Profile,
     xml: []u8,
     values: common.Values,
@@ -380,6 +381,30 @@ fn writeSeriesName(
     return error.UnsupportedChartLiteralEditProfile;
 }
 
+fn writeChartKind(
+    a: std.mem.Allocator,
+    tree: *const Tree,
+    plot: @import("../../hwpx/chart_plot_values.zig").Plot,
+    edit: @import("literal_edit_request.zig").ChartKindEdit,
+    limit: usize,
+) ![]u8 {
+    const old = @tagName(edit.expected);
+    const new = @tagName(edit.value);
+    const element = tree.elements[plot.node];
+    const raw = tree.sourceOf(plot.node);
+    // The authoring profiles share all bytes except the two plot names.
+    const open = if (edit.expected == .lineChart) "<c:lineChart>" else "<c:areaChart>";
+    const close = if (edit.expected == .lineChart) "</c:lineChart>" else "</c:areaChart>";
+    if (!std.mem.startsWith(u8, raw, open) or !std.mem.endsWith(u8, raw, close))
+        return error.SourceBindingMismatch;
+    const start = element.start_tag.start + "<c:".len;
+    const end = element.end - 1;
+    return @import("../../hwpx/xml_source_writer.zig").write(a, tree.source, &.{
+        .{ .start = start, .end = start + old.len, .text = new },
+        .{ .start = end - old.len, .end = end, .text = new },
+    }, limit);
+}
+
 fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: *const Index, edits: []const @import("literal_edit_request.zig").Edit, limit: usize) ![]u8 {
     var expanded: std.ArrayList(@import("../../hwpx/chart_point_write.zig").Edit) = .empty;
     defer expanded.deinit(a);
@@ -387,6 +412,7 @@ fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Va
     defer seen.deinit(a);
     for (edits) |edit| {
         const series, const ci, const expected, const value, const role: Role = switch (edit) {
+            .chart_kind => return error.InvalidChartKindBatch,
             .chart_title => return error.InvalidChartTitleBatch,
             .right_value_axis_bounds => return error.InvalidChartRightValueAxisBoundsBatch,
             .series_name => return error.InvalidChartSeriesNameBatch,
@@ -424,7 +450,17 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     var before = try ownedData(a, &tree, &values, lookup);
     defer before.deinit(a);
     const bound = @min(limit, chart.max_xml_bytes);
+    var target_profile = lookup.profile;
     const xml = if (edits.len == 1) switch (edits[0]) {
+        .chart_kind => |edit| blk: {
+            switch (lookup.profile) {
+                .spec24_standard_line_literals_v1, .spec24_standard_area_literals_v1 => {},
+                else => return error.UnsupportedChartLiteralEditProfile,
+            }
+            if (lookup.profile != edit.expected.profile()) return error.SourceBindingMismatch;
+            target_profile = edit.value.profile();
+            break :blk try writeChartKind(a, &tree, values.plots.plots[0], edit, bound);
+        },
         .chart_title => |edit| try writeChartTitle(a, &tree, &values, edit, bound),
         .right_value_axis_bounds => |edit| try writeRightValueAxisBounds(a, &tree, &values, lookup.combo_placement, edit, bound),
         .series_name => |edit| try writeSeriesName(a, &tree, &values.series_text, &lookup, edit, bound),
@@ -437,9 +473,9 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     errdefer after.deinit(a);
     var after_lookup = try index(a, &after_tree, &after);
     defer after_lookup.deinit(a);
-    if (after_lookup.profile != lookup.profile) return error.UnsupportedChartLiteralEditProfile;
+    if (after_lookup.profile != target_profile) return error.UnsupportedChartLiteralEditProfile;
     var data = try ownedData(a, &after_tree, &after, after_lookup);
     errdefer data.deinit(a);
     std.crypto.hash.sha2.Sha256.hash(xml, &digest, .{});
-    return .{ .profile = lookup.profile, .xml = xml, .values = after, .data = data, .changed = !std.mem.eql(u8, source, xml), .combo_placement = after_lookup.combo_placement, .sha256 = digest };
+    return .{ .source_profile = lookup.profile, .profile = target_profile, .xml = xml, .values = after, .data = data, .changed = !std.mem.eql(u8, source, xml), .combo_placement = after_lookup.combo_placement, .sha256 = digest };
 }

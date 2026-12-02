@@ -28527,7 +28527,7 @@ function hwp5ChartLiteralKind(profile) {
 }
 function supportsHwp5ChartLiteralProfile(version, profile) {
 	const kind = hwp5ChartLiteralKind(profile);
-	if (!Number.isInteger(version) || version < 1 || version > 24) return false;
+	if (!Number.isInteger(version) || version < 1 || version > 25) return false;
 	if (kind === "comboChart") return version >= 20;
 	const stacked = hwp5ChartLiteralStackedBarProfile(profile);
 	if (stacked) return version >= (stacked.grouping === "percentStacked" ? 19 : 18);
@@ -38759,17 +38759,22 @@ function checkedHwp5CoordinateLiterals(input, profile) {
 		series: Object.freeze(series)
 	});
 }
+function hwp5ChartKindForProfile(profile) {
+	if (profile === "spec24_standard_line_literals_v1") return "lineChart";
+	if (profile === "spec24_standard_area_literals_v1") return "areaChart";
+}
 function captureHwp5LiteralEdits(input) {
 	return captureLiteralEdits(input);
 }
-function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable = false, chartTitle, chartTitleCanChangePresence = false, rightValueAxisBounds) {
+function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable = false, chartTitle, chartTitleCanChangePresence = false, rightValueAxisBounds, chartKind) {
 	return captureLiteralEdits(input, {
 		profile,
 		literals,
 		seriesRenameAvailable,
 		chartTitle,
 		chartTitleCanChangePresence,
-		rightValueAxisBounds
+		rightValueAxisBounds,
+		chartKind
 	});
 }
 function captureLiteralEdits(input, target) {
@@ -38782,9 +38787,10 @@ function captureLiteralEdits(input, target) {
 		const coordinate = kind === "coordinate";
 		const rename = kind === "series_name";
 		const title = kind === "chart_title";
+		const kindChange = kind === "chart_kind";
 		const axisBounds = kind === "right_value_axis_bounds";
 		const { profile, literals } = target ?? {};
-		if (Object.keys(e).length !== 1 || !Object.hasOwn(editIndices, kind) || (title || axisBounds ? !target || input.length !== 1 : rename ? input.length !== 1 || target && !target.seriesRenameAvailable : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))) throw Error("InvalidChartLiteralEdits");
+		if (Object.keys(e).length !== 1 || !Object.hasOwn(editIndices, kind) || (title || axisBounds || kindChange ? !target || input.length !== 1 : rename ? input.length !== 1 || target && !target.seriesRenameAvailable : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))) throw Error("InvalidChartLiteralEdits");
 		const indices = editIndices[kind];
 		const raw = inlineInsertRecord(e[kind], [
 			...indices,
@@ -38792,6 +38798,12 @@ function captureLiteralEdits(input, target) {
 			"value",
 			...coordinate ? ["axis"] : []
 		]);
+		if (kindChange) {
+			if (!target.chartKind || target.chartKind !== hwp5ChartKindForProfile(profile)) throw Error("UnsupportedChartKindEdit");
+			if (raw.expected !== target.chartKind) throw Error("ChartKindExpectedMismatch");
+			if (typeof raw.value !== "string" || !Object.hasOwn(chartKindProfiles, raw.value)) throw Error("InvalidChartKindEdit");
+			return { chart_kind: raw };
+		}
 		if (axisBounds) {
 			const before = target.rightValueAxisBounds;
 			if (!before || profile !== "spec24_column_line_combo_literals_v1") throw Error("UnsupportedChartRightValueAxisBounds");
@@ -38869,7 +38881,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const lease = query(capture.section, capture.controlNode);
 			const version = wasm.hwp5_edit_chart_literal_edit_profile_version();
 			const presence = version >= 23;
-			return JSON.stringify(lease.witness) === own.stamp && (!Object.hasOwn(capture, "chartTitle") || version >= 22 && presence === (capture.chartTitleCanChangePresence === true) && lease.chartTitle === capture.chartTitle) && (!Object.hasOwn(capture, "rightValueAxisBounds") || version >= 24 && (lease.rightValueAxisBounds === null || capture.rightValueAxisBounds === null ? lease.rightValueAxisBounds === capture.rightValueAxisBounds : lease.rightValueAxisBounds.min === capture.rightValueAxisBounds.min && lease.rightValueAxisBounds.max === capture.rightValueAxisBounds.max));
+			return JSON.stringify(lease.witness) === own.stamp && capture.chartKind === (version === 25 ? hwp5ChartKindForProfile(lease.witness.profile) : void 0) && (!Object.hasOwn(capture, "chartTitle") || version >= 22 && presence === (capture.chartTitleCanChangePresence === true) && lease.chartTitle === capture.chartTitle) && (!Object.hasOwn(capture, "rightValueAxisBounds") || version >= 24 && (lease.rightValueAxisBounds === null || capture.rightValueAxisBounds === null ? lease.rightValueAxisBounds === capture.rightValueAxisBounds : lease.rightValueAxisBounds.min === capture.rightValueAxisBounds.min && lease.rightValueAxisBounds.max === capture.rightValueAxisBounds.max));
 		} catch {
 			return false;
 		}
@@ -38879,6 +38891,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 		captureHwp5ChartData(section, controlNode) {
 			const lease = query(section, controlNode);
 			const version = wasm.hwp5_edit_chart_literal_edit_profile_version();
+			const chartKind = version === 25 ? hwp5ChartKindForProfile(lease.witness.profile) : void 0;
 			const titleSupported = version >= 22;
 			if (titleSupported && !Object.hasOwn(lease, "chartTitle")) throw Error("InvalidChartLiteralLease");
 			const chartTitle = titleSupported && lease.chartTitle !== null ? checkedHwpxChartCreateTitle(lease.chartTitle) : null;
@@ -38888,6 +38901,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 				literals: structuredClone(lease.literals),
 				historyRevision: lease.witness.historyRevision,
 				profile: lease.witness.profile,
+				...chartKind === void 0 ? {} : { chartKind },
 				...titleSupported ? { chartTitle } : {},
 				...version >= 24 ? { rightValueAxisBounds: lease.rightValueAxisBounds } : {},
 				...version >= 23 ? { chartTitleCanChangePresence: true } : {},
@@ -38904,8 +38918,10 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			if (arguments.length !== 2) throw Error("InvalidChartLiteralEditArguments");
 			const own = captures.get(capture);
 			if (!own || !current(capture)) throw Error("StaleChartLiteralCapture");
-			const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals, capture.seriesRenameAvailable, capture.chartTitle, capture.chartTitleCanChangePresence, capture.rightValueAxisBounds);
+			const changes = checkedHwp5LiteralEdits(edits, own.witness.profile, capture.literals, capture.seriesRenameAvailable, capture.chartTitle, capture.chartTitleCanChangePresence, capture.rightValueAxisBounds, capture.chartKind);
 			const titleChange = changes[0]?.chart_title;
+			const kindChange = changes[0]?.chart_kind;
+			const targetProfile = kindChange ? chartKindProfiles[kindChange.value] : own.witness.profile;
 			if (!titleChange && isHwp5CircularLiteralProfile(own.witness.profile)) checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
 			if (!changes.length) return {
 				application: "unapplied",
@@ -38920,14 +38936,14 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 			const wire = memory.withBytes(jsonBytes(request), (ptr, len) => output(() => wasm.hwp5_edit_chart_literal_edit_preview(ptr, len)).bytes.slice());
 			if (!current(capture)) throw Error("StaleChartLiteralCapture");
 			const preview = parse$5(wire);
-			if (preview.schemaVersion !== 1 || preview.scope !== "hwp5-chart-literal-edit-preview" || preview.executionAuthority !== false || typeof preview.changed !== "boolean" || (preview.profile ?? "spec24_clustered_column_literals_v1") !== own.witness.profile) throw Error("InvalidChartLiteralPreview");
+			if (preview.schemaVersion !== 1 || preview.scope !== "hwp5-chart-literal-edit-preview" || preview.executionAuthority !== false || typeof preview.changed !== "boolean" || (preview.profile ?? "spec24_clustered_column_literals_v1") !== targetProfile || kindChange && preview.changed !== (kindChange.expected !== kindChange.value)) throw Error("InvalidChartLiteralPreview");
 			let painted = null;
 			if (preview.changed) {
 				if (!canvasProvider && typeof globalThis.OffscreenCanvas !== "function") throw Error("ChartLiteralRendererUnavailable");
 				painted = await renderHwp5ChartLiteralEditPreview(wire, {
 					current: () => current(capture),
 					createCanvas: (width, height) => canvasProvider ? canvasProvider.createCanvas(width, height) : new globalThis.OffscreenCanvas(width, height)
-				}, own.witness.profile, titleChange?.value, changes[0]?.right_value_axis_bounds?.value);
+				}, targetProfile, titleChange?.value, changes[0]?.right_value_axis_bounds?.value);
 			}
 			if (!current(capture)) throw Error("StaleChartLiteralCapture");
 			const rendered = painted ? {
@@ -38955,7 +38971,7 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 		}
 	};
 }
-var encoder$21, maxWire, jsonBytes, parse$5, freeze, editIndices;
+var encoder$21, maxWire, jsonBytes, parse$5, freeze, chartKindProfiles, editIndices;
 var init_hwp5_chart_literal_edit = __esmMin((() => {
 	init_hwpx_inline_object_insert();
 	init_hwp5_chart_right_value_axis();
@@ -38984,7 +39000,12 @@ var init_hwp5_chart_literal_edit = __esmMin((() => {
 		}
 		return v;
 	};
+	chartKindProfiles = Object.freeze({
+		lineChart: HWP5_CHART_LITERAL_LINE_PROFILE,
+		areaChart: HWP5_CHART_LITERAL_AREA_PROFILE
+	});
 	editIndices = {
+		chart_kind: [],
 		category: ["category"],
 		value: ["series", "category"],
 		series_name: ["series"],

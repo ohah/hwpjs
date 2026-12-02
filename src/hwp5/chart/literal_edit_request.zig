@@ -11,7 +11,20 @@ pub const SeriesName = struct { series: u32, expected: []const u8, value: []cons
 pub const ChartTitle = struct { expected: ?[]const u8, value: ?[]const u8 };
 pub const RightValueAxisBounds = struct { min: []const u8, max: []const u8 };
 pub const RightValueAxisBoundsEdit = struct { expected: RightValueAxisBounds, value: RightValueAxisBounds };
+pub const ChartKind = enum {
+    lineChart,
+    areaChart,
+
+    pub fn profile(self: ChartKind) @import("literal_edit_profile.zig").Profile {
+        return switch (self) {
+            .lineChart => .spec24_standard_line_literals_v1,
+            .areaChart => .spec24_standard_area_literals_v1,
+        };
+    }
+};
+pub const ChartKindEdit = struct { expected: ChartKind, value: ChartKind };
 pub const Edit = union(enum) {
+    chart_kind: ChartKindEdit,
     right_value_axis_bounds: RightValueAxisBoundsEdit,
     chart_title: ChartTitle,
     series_name: SeriesName,
@@ -37,6 +50,10 @@ pub fn validate(plan: Plan) !void {
     }
     for (plan.edits) |edit| {
         const expected, const value, const numeric = switch (edit) {
+            .chart_kind => {
+                if (plan.edits.len != 1) return error.InvalidChartKindBatch;
+                continue;
+            },
             .right_value_axis_bounds => |v| {
                 if (plan.edits.len != 1) return error.InvalidChartRightValueAxisBoundsBatch;
                 try validateAxisNumbers(v.expected);

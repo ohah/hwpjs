@@ -61,6 +61,7 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         leaseKey,
         literals: capture.literals,
         profile: capture.profile,
+        ...(capture.chartKind === undefined ? {} : { chartKind: capture.chartKind }),
         ...(Object.hasOwn(capture, 'chartTitle') ? { chartTitle: capture.chartTitle } : {}),
         ...(Object.hasOwn(capture, 'rightValueAxisBounds')
           ? { rightValueAxisBounds: capture.rightValueAxisBounds }
@@ -86,6 +87,7 @@ export function createHwp5ChartDataCommands(getEditor, writable) {
         own.capture.chartTitle,
         own.capture.chartTitleCanChangePresence,
         own.capture.rightValueAxisBounds,
+        own.capture.chartKind,
       );
       drop(m.leaseKey);
       return editor.editHwp5ChartData(own.capture, edits);
