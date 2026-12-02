@@ -178,7 +178,7 @@ pub fn ownedBodyRange(part: model.Section, tree: Tree, owner: Shape, host: usize
 
 // Connector subject IDs and indices have no proved target relation. Without
 // that relation even a zero slot cannot certify that a new deletion is safe.
-fn refuseUnprovedConnectorDependencies(decoded: []const []u8) !void {
+pub fn refuseUnprovedConnectorDependencies(decoded: []const []u8) !void {
     for (decoded) |raw| {
         var records = @import("../record.zig").Iterator.init(raw, .{});
         while (try records.next()) |record| {

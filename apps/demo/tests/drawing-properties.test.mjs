@@ -483,3 +483,32 @@ test('a current painted-target token admits a bare HWPX rectangle for geometry a
     assert.equal(f.port.current(result.capture), false);
   }
 });
+
+test('HWP5 bare rectangle Properties preserve textbox behavior and require a current token', async () => {
+  const { readFileSync } = await import('node:fs');
+  const actual = JSON.parse(
+    readFileSync(
+      new URL('../../../tests/canvas/fixtures/textbox-h5-public-observation.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const row = actual.drawings[0];
+  const target = { section: row.section, drawingNode: row.drawingNode };
+  const bare = {
+    ...actual,
+    paragraphs: actual.paragraphs.filter((paragraph) => !paragraph.drawingText),
+    drawings: [
+      { ...row, source: { ...row.source, text: null, caption: null, has_caption: false } },
+    ],
+    hwp5DrawingBodies: [],
+  };
+  const f = fixture({ content: actual });
+  assert.notEqual(f.port.capture(target).capture?.geometryOnly, true);
+  assert.ok(f.port.capture(target).capture);
+  f.state = { ...f.state, content: bare };
+  assert.equal(f.port.capture(target).capture, null);
+  const current = { ...target, token: f.state.token };
+  assert.equal(f.port.capture(current).capture?.geometryOnly, true);
+  f.state = { ...f.state, content: { ...bare, hwp5DrawingBodyErrors: [{ section: row.section }] } };
+  assert.equal(f.port.capture(current).capture, null);
+});

@@ -1351,7 +1351,7 @@ pub const Session = opaque {
             defer if (current) |bytes| a.free(bytes);
             return @import("chart_object_geometry.zig").observe(a, self, &state.source, !state.chart_resources.empty(), current orelse state.decoded[selector.section], state.decoded, state.source.header.version(), state.document.sections[selector.section], selector, revision, binding, read_only);
         }
-        return @import("object_geometry.zig").observe(a, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section].paragraphs, selector, revision, binding, read_only);
+        return @import("object_geometry.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[selector.section], selector, revision, binding, read_only);
     }
     pub fn drawingSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("drawing_sources.zig").Source {
         try self.materializeLiveText();
@@ -3159,7 +3159,7 @@ pub const Session = opaque {
                     const current = try self.currentDrawingSection(state.allocator, section_index);
                     defer if (current) |value| state.allocator.free(value);
                     break :chart (try @import("chart_object_geometry.zig").write(state.allocator, self, &state.source, !state.chart_resources.empty(), current orelse state.decoded[section_index], state.decoded, state.source.header.version(), section.*, request.*, read_only)) orelse return;
-                } else (try @import("object_geometry.zig").write(state.allocator, state.decoded[section_index], state.source.header.version(), section.paragraphs, request.*, read_only)) orelse return;
+                } else (try @import("object_geometry.zig").write(state.allocator, state.decoded, state.source.header.version(), section.*, request.*, read_only)) orelse return;
                 errdefer state.allocator.free(bytes);
                 try self.publishFixedSection(section_index, bytes, .keep);
             },

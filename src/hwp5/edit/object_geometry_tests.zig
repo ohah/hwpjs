@@ -95,3 +95,102 @@ comptime {
     _ = @import("chart_geometry_resize_tests.zig");
     _ = @import("chart_geometry_independent_tests.zig");
 }
+
+fn bareObservation(s: *const edit.Session, revision: u64) !t.Observation {
+    return s.objectGeometry(a, .{ .kind = .drawing, .section = 0, .node = 13 }, revision, .{ .session = "native-test", .serial = "0" });
+}
+
+test "object geometry H5 bare rectangle edits fixed floating frame with exact peer preservation" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shaperect.hwp", a, .limited(8_000_000));
+    defer a.free(bytes);
+    const s = try edit.Session.open(a, bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    var initial = try bareObservation(s, h.revision());
+    defer initial.deinit(a);
+    try std.testing.expectEqual(@as(u32, 12), initial.owner.ownerNode);
+    try std.testing.expectEqual(@as(u32, 16), initial.owner.anchorUnit);
+    try std.testing.expectEqualDeep(t.Editable{ .size = true, .position = true, .inlinePlacement = false }, initial.editable);
+    const before = try s.save(a, .{});
+    defer a.free(before.bytes);
+    var rejected = request(initial);
+    rejected.patch = .{ .treatAsCharacter = true };
+    try std.testing.expectError(error.UnsupportedObjectGeometryInlinePlacement, h.apply(s, .{ .edit_object_geometry = &rejected }));
+    try std.testing.expectEqual(@as(u32, 0), h.revision());
+    var change = request(initial);
+    change.patch = .{ .width = 12000, .height = 8300, .horizontalOffset = 11250, .verticalOffset = 11500 };
+    try std.testing.expect(try h.apply(s, .{ .edit_object_geometry = &change }));
+    try std.testing.expectEqual(@as(u32, 1), h.revision());
+    try std.testing.expectError(error.LayoutReflowRequired, s.save(a, .{}));
+    const after = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(after.bytes);
+    try @import("../chart/delete_verify.zig").verify(a, before.bytes, after.bytes, 0);
+    const Source = @import("../text_source.zig").Source;
+    var baseline = try Source.open(a, before.bytes);
+    defer baseline.deinit();
+    var result = try Source.open(a, after.bytes);
+    defer result.deinit();
+    const raw_before = try baseline.decodeSection(a, 0);
+    defer a.free(raw_before);
+    const raw_after = try result.decodeSection(a, 0);
+    defer a.free(raw_after);
+    const Iterator = @import("../record.zig").Iterator;
+    var left = Iterator.init(raw_before, .{});
+    var right = Iterator.init(raw_after, .{});
+    var index: usize = 0;
+    while (try left.next()) |prior| : (index += 1) {
+        const next = (try right.next()) orelse return error.MissingGeometryPeer;
+        try std.testing.expectEqual(prior.tag, next.tag);
+        try std.testing.expectEqual(prior.level, next.level);
+        if (index != 12 and index != 13) try std.testing.expectEqualSlices(u8, prior.raw, next.raw);
+    }
+    try std.testing.expect((try right.next()) == null);
+
+    const reopened = try edit.Session.open(a, after.bytes);
+    defer reopened.close();
+    var current = try bareObservation(reopened, 0);
+    defer current.deinit(a);
+    try std.testing.expectEqualDeep(try t.after(initial.frame, change.patch), current.frame);
+    try std.testing.expectEqual(initial.owner.anchorUnit, current.owner.anchorUnit);
+    try std.testing.expectError(error.StaleObjectGeometryBinding, h.apply(s, .{ .edit_object_geometry = &change }));
+    try std.testing.expect(try h.undo(s));
+    const base = try s.save(a, .{});
+    defer a.free(base.bytes);
+    try std.testing.expectEqualSlices(u8, before.bytes, base.bytes);
+    try std.testing.expect(try h.redo(s));
+    const repeat = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(repeat.bytes);
+    try std.testing.expectEqualSlices(u8, after.bytes, repeat.bytes);
+}
+
+test "object geometry H5 bare rectangle refuses a protected source apply" {
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shaperect.hwp", a, .limited(8_000_000));
+    defer a.free(bytes);
+    var source = try @import("../text_source.zig").Source.open(a, bytes);
+    defer source.deinit();
+    const index = (try source.file.findExact("/FileHeader")).?;
+    const header = try a.dupe(u8, source.file.entries[index].content);
+    defer a.free(header);
+    const flag: @import("../file_header.zig").Flag = .signature_preview;
+    const value = std.mem.readInt(u32, header[36..40], .little) | (@as(u32, 1) << @backingInt(flag));
+    std.mem.writeInt(u32, header[36..40], value, .little);
+    const protected = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/FileHeader", header, .{});
+    defer a.free(protected);
+    const s = try edit.Session.open(a, protected);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    var geometry = try bareObservation(s, h.revision());
+    defer geometry.deinit(a);
+    try std.testing.expectEqualDeep(t.Editable{ .size = false, .position = false, .inlinePlacement = false }, geometry.editable);
+    var change = request(geometry);
+    change.patch = .{ .width = 12000 };
+    try std.testing.expectError(error.ObjectGeometryReadOnly, h.apply(s, .{ .edit_object_geometry = &change }));
+    try std.testing.expectEqual(@as(u32, 0), h.revision());
+    const unchanged = try s.save(a, .{});
+    defer a.free(unchanged.bytes);
+    try std.testing.expectEqualSlices(u8, protected, unchanged.bytes);
+}

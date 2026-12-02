@@ -403,6 +403,26 @@ function createBareHwpxRectangleQuery(content) {
 /** Shared Properties membership, without granting geometry mutation authority. */
 export function createDrawingPropertiesObservationQuery(content) {
   const drawings = createDrawingObservationQuery(content);
+  if (content?.format === 'hwp5')
+    return {
+      get(section, node) {
+        const observed = drawings.get(section, node);
+        const source = observed?.row.source;
+        if (
+          observed?.activationSafe &&
+          source?.text === null &&
+          source.caption === null &&
+          source.has_caption === false &&
+          observed.geometry?.treat_as_character === false
+        ) {
+          const body = observed.readText();
+          if (body.state === 'available' && body.paragraphs.length === 0)
+            return { ...observed, geometryOnly: true };
+        }
+        return observed;
+      },
+    };
+
   if (
     content?.format !== 'hwpx' ||
     content.limited === true ||
