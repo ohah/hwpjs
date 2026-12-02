@@ -1332,6 +1332,7 @@ export function createEditor(options: CreateEditorOptions) {
         if (
           [
             'hwpx-chart-category-structure-apply',
+            'hwpx-chart-xy-point-apply',
             'hwpx-chart-series-structure-apply',
             'hwp5-chart-category-apply',
             'hwp5-chart-point-apply',

@@ -31,7 +31,21 @@ pub const Store = struct {
         var key_buffer: [max_key_bytes]u8 = undefined;
         const key = try std.fmt.bufPrint(&key_buffer, "{d}", .{id});
         const kind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart";
-        const bytes = if (observed.binding.category_mode)
+        const bytes = if (observed.binding.point_series_idx) |idx| blk: {
+            const row = for (rows) |row| {
+                if (row.idx == idx) break row;
+            } else return error.InvalidChartXYSeriesIndex;
+            break :blk try std.json.Stringify.valueAlloc(a, .{
+                .schemaVersion = xy_point_version,
+                .leaseKey = key,
+                .plotKind = kind,
+                .scatterStyle = observed.profile.?.scatter_style,
+                .series = row,
+                .points = observed.xy_points,
+                .canAdd = observed.can_add_xy_point,
+                .canRemove = observed.xy_points.len > 1,
+            }, .{});
+        } else if (observed.binding.category_mode)
             try std.json.Stringify.valueAlloc(a, .{
                 .schemaVersion = category_version,
                 .leaseKey = key,
@@ -133,6 +147,17 @@ pub fn captureCategories(a: std.mem.Allocator, store: *Store, context: Context, 
     return store.publish(a, &observed, frame, id);
 }
 
+pub const xy_point_version: u32 = 1;
+
+pub fn captureXYPoints(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32, idx: u32) ![]u8 {
+    store.clear();
+    const frame = try context.frame();
+    const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
+    var observed = try context.history.captureChartXYPoints(context.session, a, section, wrapper, idx);
+    defer observed.deinit();
+    return store.publish(a, &observed, frame, id);
+}
+
 pub const xy_version: u32 = 1;
 
 pub fn captureXY(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
@@ -183,6 +208,15 @@ pub fn applyCategory(a: std.mem.Allocator, lease: Lease, context: Context, bytes
     var parsed = try wire.parseCategory(a, bytes);
     defer parsed.deinit();
     const request: structure_history.Request = .{ .binding = lease.binding, .category_change = parsed.change };
+    try applyRequest(context, &request);
+}
+
+pub fn applyXYPoint(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8) !void {
+    try context.validate(lease);
+    const kind = lease.binding.xy_kind orelse return error.InvalidChartSeriesCapture;
+    var parsed = try wire.parseXYPoint(a, bytes, kind == .bubbleChart);
+    defer parsed.deinit();
+    const request: structure_history.Request = .{ .binding = lease.binding, .xy_point_change = parsed.change };
     try applyRequest(context, &request);
 }
 

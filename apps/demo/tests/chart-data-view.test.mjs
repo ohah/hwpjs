@@ -581,3 +581,121 @@ test('HWPX chart-wide categories use captured stable IDs, occurrence ordinals, a
   assert.deepEqual(writes[1], { remove: { ordinal: 1, expectedLabel: 'same' } });
   assert.equal(releases.length, 2);
 });
+
+test('HWPX point edits capture a stable series ID and keep each coordinate mutation standalone', async (t) => {
+  const f = fixture();
+  const dom = documentFixture();
+  const create = dom.doc.createElement;
+  dom.doc.createElement = (tag) => {
+    const element = create(tag);
+    element.replaceChildren = (...nodes) => {
+      for (const child of element.children) child.remove();
+      element.append(...nodes);
+    };
+    return element;
+  };
+  const structure = {
+    plots: [
+      {
+        kind: 'bubbleChart',
+        canAdd: true,
+        categories: [],
+        xy: { bubble: true, minPoints: 1, maxPoints: 20, scatterStyle: null },
+        series: [
+          { id: '4', name: 'First', pointCount: 2, canRemove: true },
+          { id: '29', name: 'Target', pointCount: 2, canRemove: true },
+        ],
+      },
+    ],
+  };
+  let owned;
+  const writes = [],
+    captures = [],
+    releases = [];
+  const controller = createChartDataController({
+    port: f.port,
+    seriesPort: {
+      async capture() {
+        return structure;
+      },
+      current: (capture) => capture === structure,
+      async apply() {
+        assert.fail('unexpected series write');
+      },
+    },
+    pointPort: {
+      available: () => true,
+      async capture(target) {
+        captures.push(target);
+        return (owned = {
+          schemaVersion: 1,
+          target,
+          plotKind: 'bubbleChart',
+          scatterStyle: null,
+          series: { idx: 29, name: 'Target' },
+          points: [
+            { x: '1', y: '2', size: '3' },
+            { x: '1', y: '2', size: '3' },
+          ],
+          canAdd: true,
+          canRemove: true,
+        });
+      },
+      current: (capture) => capture === owned,
+      async apply(capture, change) {
+        assert.equal(capture, owned);
+        writes.push(change);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(capture) {
+        releases.push(capture);
+      },
+    },
+    createView: chartDataViewFactory(dom.root),
+    onStatus() {},
+    onClose() {},
+  });
+  t.after(() => controller.dispose());
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const nodes = () => all(dom.root);
+  const button = (text) => nodes().find((n) => n.tagName === 'BUTTON' && n.textContent === text);
+  const input = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
+  const set = (label, value, event) => {
+    const field = input(label);
+    field.value = value;
+    fire(field, event);
+  };
+  async function open() {
+    controller.open();
+    await tick();
+    fire(button('차트 점 변경'), 'click');
+    set('점을 변경할 계열', '1', 'change');
+    await tick();
+  }
+  await open();
+  assert.deepEqual(captures, [{ section: 0, wrapper: 7, seriesIdx: 29 }]);
+  fire(button('선택 계열에 점 추가'), 'click');
+  set('새 점 X', '-7.5', 'input');
+  set('새 점 Y', '2e1', 'input');
+  set('새 점 크기', '0', 'input');
+  const apply = button('변경 일괄 적용');
+  set('값 1', '9', 'input');
+  fire(apply, 'click');
+  set('값 1', '1', 'input');
+  fire(dom.role('chart-data'), 'compositionstart');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fire(dom.role('chart-data'), 'compositionend');
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(writes, [{ add: { x: '-7.5', y: '2e1', size: '0' } }]);
+  await open();
+  set('삭제할 점', '1', 'change');
+  fire(button('선택 점 삭제'), 'click');
+  set('삭제할 점', '0', 'change');
+  fire(button('변경 일괄 적용'), 'click');
+  await tick();
+  assert.deepEqual(writes[1], { remove: { ordinal: 1, expected: { x: '1', y: '2', size: '3' } } });
+  assert.equal(releases.length, 2);
+});

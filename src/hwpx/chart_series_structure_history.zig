@@ -2,6 +2,7 @@
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const transaction = @import("chart_series_structure_package.zig");
+const xy_point = @import("chart_xy_point_structure.zig");
 const category = @import("chart_category_structure.zig");
 const structure = @import("chart_series_structure.zig");
 const Pair = @import("chart_pair_target.zig").Pair;
@@ -21,9 +22,15 @@ pub const Binding = struct {
     chart_sha256: [32]u8,
     category_mode: bool = false,
     plot_node: ?usize = null,
+    point_series_idx: ?u32 = null,
     xy_kind: ?@import("chart_plot_kind.zig").Kind = null,
 };
-pub const Request = struct { binding: Binding, change: ?structure.Change = null, category_change: ?category.Change = null };
+pub const Request = struct {
+    binding: Binding,
+    change: ?structure.Change = null,
+    category_change: ?category.Change = null,
+    xy_point_change: ?xy_point.Change = null,
+};
 pub const Series = struct { index: u32, name: []const u8, point_count: usize };
 
 pub const Capture = struct {
@@ -33,6 +40,8 @@ pub const Capture = struct {
     categories: []const []const u8,
     max_additional_points: usize = 0,
     series: []const Series,
+    xy_points: []const xy_point.Point = &.{},
+    can_add_xy_point: bool = false,
     can_add_category: bool = false,
     can_remove_category: bool = false,
 
@@ -78,11 +87,15 @@ pub fn capture(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
 }
 
 pub fn captureSelected(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, selection: ?structure.PlotSelection) !Capture {
-    return captureMode(a, session, scope, revision, section, wrapper, selection, false);
+    return captureMode(a, session, scope, revision, section, wrapper, selection, false, null);
 }
 
 pub fn captureXY(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
-    return captureMode(a, session, scope, revision, section, wrapper, null, true);
+    return captureMode(a, session, scope, revision, section, wrapper, null, true, null);
+}
+
+pub fn captureXYPoints(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, idx: u32) !Capture {
+    return captureMode(a, session, scope, revision, section, wrapper, null, true, idx);
 }
 
 pub fn captureCategories(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
@@ -127,7 +140,7 @@ pub fn captureCategories(a: std.mem.Allocator, session: *editor.Session, scope: 
     };
 }
 
-fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, selection: ?structure.PlotSelection, xy: bool) !Capture {
+fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, selection: ?structure.PlotSelection, xy: bool, point_series_idx: ?u32) !Capture {
     var live = try livePair(a, session, section, wrapper);
     defer live.deinit(a);
     const bytes = try session.save();
@@ -157,6 +170,22 @@ fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
         if (xy) slots += data.values.len * arity;
         if (identity.index == std.math.maxInt(u32)) can_add = false;
     }
+    var points: []const xy_point.Point = &.{};
+    var can_add_xy_point = false;
+    if (point_series_idx) |idx| {
+        const row = current.data.series[try xy_point.selected(current, idx)];
+        const values = try owned.alloc(xy_point.Point, row.values.len);
+        for (values, 0..) |*value, i| {
+            const point = xy_point.pointAt(row, i);
+            value.* = .{
+                .x = try owned.dupe(u8, point.x),
+                .y = try owned.dupe(u8, point.y),
+                .size = if (point.size) |size| try owned.dupe(u8, size) else null,
+            };
+        }
+        points = values;
+        can_add_xy_point = xy_point.canAdd(current, row);
+    }
     const categories = try owned.alloc([]const u8, current.data.categories.len);
     for (categories, current.data.categories) |*label, value| label.* = try owned.dupe(u8, value);
     return .{
@@ -172,12 +201,15 @@ fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
             .pair_sha256 = pairHash(&source.pair),
             .chart_sha256 = hash(source.xml),
             .plot_node = if (selection) |plot| plot.node else null,
+            .point_series_idx = point_series_idx,
             .xy_kind = if (xy) current.profile.?.kind else null,
         },
         .profile = current.profile,
         .categories = categories,
         .max_additional_points = if (can_add) @min(limits.max_categories, (limits.max_points -| slots) / arity) else 0,
         .series = series,
+        .xy_points = points,
+        .can_add_xy_point = can_add_xy_point,
     };
 }
 
@@ -193,14 +225,20 @@ pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []cons
         !std.mem.eql(u8, &hash(source.xml), &binding.chart_sha256))
         return error.SourceBindingMismatch;
 
+    if (binding.point_series_idx) |idx| {
+        if (request.change != null or request.category_change != null or binding.category_mode or binding.plot_node != null or binding.xy_kind == null)
+            return error.InvalidChartSeriesStructureCommand;
+        const xml = try xy_point.write(a, source.xml, idx, request.xy_point_change orelse return error.InvalidChartSeriesStructureCommand);
+        defer a.free(xml);
+        return openWithBoundXml(a, live, before, &source, xml);
+    }
+    if (request.xy_point_change != null) return error.InvalidChartSeriesStructureCommand;
     if (binding.category_mode) {
         if (request.change != null or binding.plot_node != null or binding.xy_kind != null)
             return error.InvalidChartSeriesStructureCommand;
         const xml = try category.write(a, source.xml, request.category_change orelse return error.InvalidChartSeriesStructureCommand);
         defer a.free(xml);
-        const candidate = try transaction.replaceBoundXml(a, before, &source, xml, live.options.max_output_bytes, .created);
-        defer a.free(candidate);
-        return editor.open(a, candidate, live.options);
+        return openWithBoundXml(a, live, before, &source, xml);
     }
     if (request.category_change != null) return error.InvalidChartSeriesStructureCommand;
     const change = request.change orelse return error.InvalidChartSeriesStructureCommand;
@@ -222,4 +260,10 @@ pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []cons
     };
     defer a.free(candidate.bytes);
     return editor.open(a, candidate.bytes, live.options);
+}
+
+fn openWithBoundXml(a: std.mem.Allocator, live: *const editor.Session, before: []const u8, source: *const transaction.Source, xml: []const u8) !editor.Session {
+    const candidate = try transaction.replaceBoundXml(a, before, source, xml, live.options.max_output_bytes, .created);
+    defer a.free(candidate);
+    return editor.open(a, candidate, live.options);
 }

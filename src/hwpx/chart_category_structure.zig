@@ -4,8 +4,7 @@ const series = @import("chart_series_structure.zig");
 const model = @import("chart_create_data.zig");
 const profiles = @import("chart_create_profile.zig");
 const tree_module = @import("chart_tree.zig");
-const Tree = tree_module.Tree;
-const Writer = @import("chart_create_writer.zig").Writer;
+const literal = @import("chart_literal_point_splice.zig");
 const source_writer = @import("xml_source_writer.zig");
 const uri = @import("chart_namespace.zig").uri;
 const unsupported = error.UnsupportedChartCategoryStructure;
@@ -59,24 +58,6 @@ pub fn read(a: std.mem.Allocator, xml: []const u8) !View {
     return .{ .categories = plots[0].data.categories, .plots = plots };
 }
 
-fn updated(a: std.mem.Allocator, values: []const []const u8, change: Change, addition: []const u8) ![]const []const u8 {
-    switch (change) {
-        .add => {
-            const result = try a.alloc([]const u8, values.len + 1);
-            @memcpy(result[0..values.len], values);
-            result[values.len] = addition;
-            return result;
-        },
-        .remove => |remove| {
-            const index = remove.ordinal;
-            const result = try a.alloc([]const u8, values.len - 1);
-            @memcpy(result[0..index], values[0..index]);
-            @memcpy(result[index..], values[index + 1 ..]);
-            return result;
-        },
-    }
-}
-
 fn inputValue(values: []const Value, idx: u32) ![]const u8 {
     var result: ?[]const u8 = null;
     for (values) |value| {
@@ -85,59 +66,6 @@ fn inputValue(values: []const Value, idx: u32) ![]const u8 {
         result = value.value;
     }
     return result orelse error.InvalidChartCategoryValues;
-}
-
-fn directChild(tree: *const Tree, parent: usize, name: []const u8) !usize {
-    var child = tree.elements[parent].first_child;
-    while (child) |node| : (child = tree.elements[node].next_sibling)
-        if (tree.elements[node].is(uri, name)) return node;
-    return unsupported;
-}
-
-fn attribute(a: std.mem.Allocator, tree: *const Tree, node: usize, prefix: []const u8, value: usize) !source_writer.Change {
-    const element = tree.elements[node];
-    const opening = tree.source[element.start_tag.start..element.start_tag.end];
-    if (!std.mem.startsWith(u8, opening, prefix)) return unsupported;
-    const end = std.mem.indexOfScalarPos(u8, opening, prefix.len, '"') orelse return unsupported;
-    return .{
-        .start = element.start_tag.start + prefix.len,
-        .end = element.start_tag.start + end,
-        .text = try std.fmt.allocPrint(a, "{d}", .{value}),
-    };
-}
-
-fn editCache(a: std.mem.Allocator, tree: *const Tree, node: usize, count: usize, text: bool, change: Change, addition: []const u8, edits: *std.ArrayList(source_writer.Change)) !void {
-    const cache = try directChild(tree, node, if (text) "strLit" else "numLit");
-    const pt_count = try directChild(tree, cache, "ptCount");
-    try edits.append(a, try attribute(a, tree, pt_count, "<c:ptCount val=\"", if (change == .add) count + 1 else count - 1));
-    switch (change) {
-        .add => {
-            var point: Writer = .{ .a = a };
-            try point.add("<c:pt idx=\"");
-            try point.number(count);
-            try point.add("\"><c:v>");
-            if (text) try point.escaped(addition) else try point.add(addition);
-            try point.add("</c:v></c:pt>");
-            const boundary = (tree.elements[cache].end_tag orelse return unsupported).start;
-            try edits.append(a, .{ .start = boundary, .end = boundary, .text = "", .serialized_xml = point.out.items });
-        },
-        .remove => |remove| {
-            const index = remove.ordinal;
-            var point = tree.elements[pt_count].next_sibling;
-            var ordinal: usize = 0;
-            while (point) |child| : (point = tree.elements[child].next_sibling) {
-                const element = tree.elements[child];
-                if (!element.is(uri, "pt")) return unsupported;
-                if (ordinal == index) {
-                    try edits.append(a, .{ .start = element.start_tag.start, .end = element.end, .text = "", .serialized_xml = "" });
-                } else if (ordinal > index) {
-                    try edits.append(a, try attribute(a, tree, child, "<c:pt idx=\"", ordinal - 1));
-                }
-                ordinal += 1;
-            }
-            if (ordinal != count) return unsupported;
-        },
-    }
 }
 
 pub fn write(a: std.mem.Allocator, xml: []const u8, change: Change) ![]u8 {
@@ -159,7 +87,8 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, change: Change) ![]u8 {
             break :blk "";
         },
     };
-    const next_categories = try updated(arena, view.categories, change, label);
+    const category_edit: literal.Change = if (change == .add) .{ .add = label } else .{ .remove = change.remove.ordinal };
+    const next_categories = try literal.updated(arena, view.categories, category_edit);
     var tree = try tree_module.parse(arena, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
     var edits: std.ArrayList(source_writer.Change) = .empty;
     var cursor: usize = 0;
@@ -171,9 +100,10 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, change: Change) ![]u8 {
             const node = cursor;
             cursor += 1;
             const addition = if (change == .add) try inputValue(change.add.values, identity.index) else "";
-            row.values = try updated(arena, row.values, change, addition);
-            try editCache(arena, &tree, try directChild(&tree, node, "cat"), view.categories.len, true, change, label, &edits);
-            try editCache(arena, &tree, try directChild(&tree, node, "val"), view.categories.len, false, change, addition, &edits);
+            const value_edit: literal.Change = if (change == .add) .{ .add = addition } else category_edit;
+            row.values = try literal.updated(arena, row.values, value_edit);
+            try literal.edit(arena, &tree, try literal.directChild(&tree, node, "cat"), view.categories.len, true, category_edit, &edits);
+            try literal.edit(arena, &tree, try literal.directChild(&tree, node, "val"), view.categories.len, false, value_edit, &edits);
         }
         try model.validateFor(.{ .categories = next_categories, .series = next_series }, plot.profile);
         if (plot.profile) |profile| switch (profile.kind) {

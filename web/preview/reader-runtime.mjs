@@ -7,6 +7,7 @@ import {
 } from '../../js/hwp5-textbox-body-flow.mjs';
 import { createHwpxChartSeriesRenameCommands } from './hwpx-chart-series-rename-commands.mjs';
 import { createHwpxChartTitleCommands } from './hwpx-chart-title-commands.mjs';
+import { createHwpxChartXYPointCommands } from './hwpx-chart-xy-point-commands.mjs';
 import { createHwpxChartCategoryStructureCommands } from './hwpx-chart-category-structure-commands.mjs';
 import { createHwpxChartSeriesStructureCommands } from './hwpx-chart-series-structure-commands.mjs';
 import { createHwp5EquationScriptCommands } from './hwp5-equation-script-command.mjs';
@@ -348,6 +349,8 @@ export function createReaderRuntime({
   };
   const chartSeriesStructureAvailable = () =>
     hwpxChartHistoryAvailable('chartSeriesStructureVersion');
+  const chartXYPointAvailable = () => hwpxChartHistoryAvailable('chartXYPointVersion');
+  const chartXYPoint = createHwpxChartXYPointCommands(() => editor, chartXYPointAvailable);
   const chartCategoryStructureAvailable = () =>
     hwpxChartHistoryAvailable('chartCategoryStructureVersion');
   const chartCategoryStructure = createHwpxChartCategoryStructureCommands(
@@ -1386,6 +1389,7 @@ export function createReaderRuntime({
             ...value,
             content: {
               ...value.content,
+              chartXYPointVersion: chartXYPointAvailable() ? 1 : 0,
               chartCategoryStructureVersion: chartCategoryStructureAvailable() ? 1 : 0,
               chartSeriesStructureVersion: chartSeriesStructureAvailable() ? 1 : 0,
               chartSeriesStructureXYVersion:
@@ -3075,6 +3079,7 @@ export function createReaderRuntime({
         hwp5ChartData.reset();
         hwp5ChartPoint.reset();
         hwp5ChartCategory.reset();
+        chartXYPoint.reset();
         chartCategoryStructure.reset();
         chartSeriesStructure.reset();
         chartSeriesRename.reset();
@@ -4143,6 +4148,11 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwpx-chart-series-structure-release') {
         chartSeriesStructure.release(message.leaseKey);
         reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-chart-xy-point-capture') {
+        reply({ kind: message.kind, ...chartXYPoint.capture(message.target) });
+      } else if (message.kind === 'hwpx-chart-xy-point-release') {
+        chartXYPoint.release(message.leaseKey);
+        reply({ kind: message.kind });
       } else if (message.kind === 'hwpx-chart-category-structure-capture') {
         reply({ kind: message.kind, ...chartCategoryStructure.capture(message.target) });
       } else if (message.kind === 'hwpx-chart-category-structure-release') {
@@ -4150,12 +4160,15 @@ export function createReaderRuntime({
         reply({ kind: message.kind });
       } else if (
         message.kind === 'hwpx-chart-series-structure-apply' ||
-        message.kind === 'hwpx-chart-category-structure-apply'
+        message.kind === 'hwpx-chart-category-structure-apply' ||
+        message.kind === 'hwpx-chart-xy-point-apply'
       ) {
         const command =
-          message.kind === 'hwpx-chart-category-structure-apply'
-            ? chartCategoryStructure
-            : chartSeriesStructure;
+          message.kind === 'hwpx-chart-xy-point-apply'
+            ? chartXYPoint
+            : message.kind === 'hwpx-chart-category-structure-apply'
+              ? chartCategoryStructure
+              : chartSeriesStructure;
         atomicOutcome = command.apply(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
@@ -5227,6 +5240,7 @@ export function createReaderRuntime({
     hwp5ChartData.reset();
     hwp5ChartPoint.reset();
     hwp5ChartCategory.reset();
+    chartXYPoint.reset();
     chartCategoryStructure.reset();
     chartSeriesStructure.reset();
     chartSeriesRename.reset();

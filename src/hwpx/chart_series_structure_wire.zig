@@ -293,3 +293,51 @@ pub fn parseCategory(a: std.mem.Allocator, bytes: []const u8) !ParsedCategory {
     } } else return category_invalid;
     return .{ .owned = owned, .change = change };
 }
+
+const xy_structure = @import("chart_xy_point_structure.zig");
+
+pub const ParsedXYPoint = struct {
+    owned: std.json.Parsed(std.json.Value),
+    change: xy_structure.Change,
+
+    pub fn deinit(self: *ParsedXYPoint) void {
+        self.owned.deinit();
+        self.* = undefined;
+    }
+};
+
+fn xyTuple(row: std.json.Value, bubble: bool) !xy_structure.Point {
+    const invalid = error.InvalidChartXYPointWire;
+    if (row != .object or row.object.count() != @as(usize, if (bubble) 3 else 2)) return invalid;
+    const x = try numeric(row.object.get("x") orelse return invalid);
+    const y = try numeric(row.object.get("y") orelse return invalid);
+    const size = if (bubble) try numeric(row.object.get("size") orelse return invalid) else null;
+    if (size) |value| if ((try @import("chart_create_decimal.zig").parse(value)).negative)
+        return error.InvalidChartNumericValue;
+    return .{ .x = x, .y = y, .size = size };
+}
+
+pub const max_xy_point_body_bytes = 4096;
+
+pub fn parseXYPoint(a: std.mem.Allocator, bytes: []const u8, bubble: bool) !ParsedXYPoint {
+    if (bytes.len == 0 or bytes.len > max_xy_point_body_bytes) return error.LimitExceeded;
+    const owned = try std.json.parseFromSlice(std.json.Value, a, bytes, .{
+        .allocate = .alloc_always,
+        .duplicate_field_behavior = .@"error",
+    });
+    errdefer owned.deinit();
+    const invalid = error.InvalidChartXYPointWire;
+    const root = owned.value;
+    if (root != .object or root.object.count() != 2) return invalid;
+    const version = root.object.get("schemaVersion") orelse return invalid;
+    if (version != .integer or version.integer != schema_version) return error.UnsupportedChartXYPointWire;
+    const change: xy_structure.Change = if (root.object.get("add")) |add|
+        .{ .add = try xyTuple(add, bubble) }
+    else if (root.object.get("remove")) |remove| blk: {
+        if (remove != .object or remove.object.count() != 2) return invalid;
+        const ordinal = parseIndex(remove.object.get("ordinal") orelse return invalid) catch return invalid;
+        const expected = try xyTuple(remove.object.get("expected") orelse return invalid, bubble);
+        break :blk .{ .remove = .{ .ordinal = ordinal, .expected = expected } };
+    } else return invalid;
+    return .{ .owned = owned, .change = change };
+}

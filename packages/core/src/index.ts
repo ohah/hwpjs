@@ -518,6 +518,13 @@ export type {
   Hwp5ChartPointCapture,
   Hwp5ChartPointChange,
 } from './commands/hwp5-chart-point-structure-dto.ts';
+export { createHwpxChartXYPointEditor } from './commands/hwpx-chart-xy-point.ts';
+export type {
+  HwpxChartXYPoint,
+  HwpxChartXYPointTarget,
+  HwpxChartXYPointCapture,
+  HwpxChartXYPointChange,
+} from './commands/hwpx-chart-xy-point-dto.ts';
 export { createHwpxChartCategoryStructureEditor } from './commands/hwpx-chart-category-structure.ts';
 export type {
   HwpxChartCategoryStructureCapture,

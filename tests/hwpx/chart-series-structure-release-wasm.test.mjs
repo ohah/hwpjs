@@ -849,3 +849,58 @@ test(
     }
   },
 );
+
+for (const kind of ['scatterChart', 'bubbleChart']) {
+  test(
+    `ReleaseSmall HWPX individual XY points for ${kind} preserve values and exact history`,
+    { skip: !enabled },
+    async () => {
+      const editor = await createHwpxEditor(await module());
+      const source = await fixture(kind);
+      try {
+        editor.open(source);
+        editor.enableHistoryDefault();
+        assert.equal(editor.chartXYPointVersion(), 1);
+        const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
+        const existing = editor.captureChartSeriesStructureXY(target);
+        const [series] = existing.series;
+        editor.releaseChartSeriesStructure(existing.leaseKey);
+        const selected = { ...target, seriesIdx: series.idx };
+        const before = editor.captureChartXYPoint(selected);
+        assert.equal(before.plotKind, kind);
+        assert.deepEqual(before.series, { idx: series.idx, name: series.name });
+        assert.equal(before.points.length, 3);
+        const point = { x: '-7.50', y: '11', ...(kind === 'bubbleChart' ? { size: '4' } : {}) };
+        const append = editor.applyChartXYPoint(before.leaseKey, { add: point });
+        assert.equal(append.nativeCode, 1, append.error);
+        const added = editor.save();
+        const grown = editor.captureChartXYPoint(selected);
+        assert.deepEqual(grown.points, [...before.points, point]);
+        const remove = editor.applyChartXYPoint(grown.leaseKey, {
+          remove: { ordinal: 1, expected: before.points[1] },
+        });
+        assert.equal(remove.nativeCode, 1, remove.error);
+        const removed = editor.save();
+        for (const expected of [added, source]) {
+          assert.equal(editor.undo(), true);
+          assert.deepEqual(editor.save(), expected);
+        }
+        for (const expected of [added, removed]) {
+          assert.equal(editor.redo(), true);
+          assert.deepEqual(editor.save(), expected);
+        }
+
+        editor.open(removed);
+        editor.enableHistoryDefault();
+        const final = editor.captureChartXYPoint({ ...selected, wrapper: editor.chartNodes(0)[0] });
+        assert.equal(final.scatterStyle, before.scatterStyle);
+        assert.deepEqual(final.series, before.series);
+        assert.deepEqual(final.points, [before.points[0], ...before.points.slice(2), point]);
+        editor.releaseChartXYPoint(final.leaseKey);
+        assert.deepEqual(editor.save(), removed);
+      } finally {
+        editor.close();
+      }
+    },
+  );
+}

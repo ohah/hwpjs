@@ -4,27 +4,17 @@ import {
   checkedChartSeriesText as text,
   checkedChartSeriesStructureTarget,
 } from './hwpx-chart-series-structure.mjs';
-import { applyNativeEdit } from './native-edit-outcome.mjs';
+import {
+  checkedChartStructureLeaseKey,
+  createHwpxChartStructuralEditApi,
+} from './hwpx-chart-structural-edit-api.mjs';
 
-const prefix = 'hwpx_edit_chart_category_structure_';
-const encoder = new TextEncoder();
 const invalid = () => {
   throw Error('InvalidChartCategoryStructureWire');
 };
 
 function uint(value) {
   if (!Number.isInteger(value) || value < 0 || value > 0xffffffff || Object.is(value, -0))
-    invalid();
-  return value;
-}
-
-function leaseKey(value) {
-  if (
-    typeof value !== 'string' ||
-    !/^[1-9][0-9]{0,19}$/u.test(value) ||
-    /\s/u.test(value) ||
-    (value.length === 20 && value > '18446744073709551615')
-  )
     invalid();
   return value;
 }
@@ -53,7 +43,7 @@ export function checkedChartCategoryCapture(input) {
   });
   return Object.freeze({
     schemaVersion: 1,
-    leaseKey: leaseKey(capture.leaseKey),
+    leaseKey: checkedChartStructureLeaseKey(capture.leaseKey),
     categories: list(capture.categories, 4096, text),
     series,
     canAdd: capture.canAdd,
@@ -90,104 +80,23 @@ export function checkedChartCategoryChange(input, capture) {
   return Object.freeze({ add: Object.freeze({ label: text(label), values: checked }) });
 }
 
-export function createHwpxChartCategoryStructureApi({ wasm, memory, check }) {
-  let active;
-  function supported() {
-    try {
-      return (
-        Object.entries({ version: 0, capture: 2, apply: 4, release: 2 }).every(
-          ([name, arity]) =>
-            typeof wasm[prefix + name] === 'function' && wasm[prefix + name].length === arity,
-        ) && wasm[prefix + 'version']() === 1
-      );
-    } catch {
-      return false;
-    }
-  }
-  function requireAbi() {
-    check();
-    if (!supported()) throw Error('ChartCategoryStructureUnavailable');
-  }
-  function release(key) {
-    requireAbi();
-    return memory.withBytes(encoder.encode(leaseKey(key)), (ptr, len) => {
-      if (active?.leaseKey === key) active = undefined;
-      if (wasm[prefix + 'release'](ptr, len) !== 1) throw memory.error();
-      return true;
-    });
-  }
+export function createHwpxChartCategoryStructureApi(options) {
+  const api = createHwpxChartStructuralEditApi(options, {
+    prefix: 'hwpx_edit_chart_category_structure_',
+    feature: 'CategoryStructure',
+    captureArity: 2,
+    target(input) {
+      const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+      return [section, wrapper];
+    },
+    checkedCapture: checkedChartCategoryCapture,
+    checkedChange: checkedChartCategoryChange,
+    stale: 'StaleChartSeriesCapture',
+  });
   return {
-    chartCategoryStructureVersion() {
-      check();
-      return supported() ? 1 : 0;
-    },
-    captureChartCategoryStructure(target) {
-      requireAbi();
-      const { section, wrapper } = checkedChartSeriesStructureTarget(target);
-      if (active) {
-        try {
-          release(active.leaseKey);
-        } catch {
-          // Native may have retired the previous lease.
-        }
-      }
-      active = undefined;
-      let key;
-      try {
-        try {
-          if (wasm[prefix + 'capture'](section, wrapper) !== 1) throw memory.error();
-          const len = wasm.hwpx_edit_output_len();
-          if (!Number.isInteger(len) || len <= 0 || len > 32 * 1024 * 1024) invalid();
-          const decoded = JSON.parse(
-            new TextDecoder('utf-8', { fatal: true }).decode(
-              memory.copy(wasm.hwpx_edit_output_ptr(), len),
-            ),
-          );
-          key = leaseKey(decoded?.leaseKey);
-          active = checkedChartCategoryCapture(decoded);
-        } finally {
-          wasm.hwpx_edit_output_free();
-        }
-      } catch (error) {
-        active = undefined;
-        if (key !== undefined) {
-          try {
-            release(key);
-          } catch {
-            // Keep the capture error.
-          }
-        }
-        throw error;
-      }
-      return active;
-    },
-    applyChartCategoryStructure(key, input) {
-      requireAbi();
-      if (!active || active.leaseKey !== key) throw Error('StaleChartSeriesCapture');
-      const change = checkedChartCategoryChange(input, active);
-      const body = encoder.encode(JSON.stringify({ schemaVersion: 1, ...change }));
-      let keyPtr;
-      let keyLen;
-      return applyNativeEdit(
-        {
-          error: memory.error,
-          withBytes(bytes, invoke) {
-            return memory.withBytes(encoder.encode(key), (ptr, len) => {
-              keyPtr = ptr;
-              keyLen = len;
-              return memory.withBytes(bytes, invoke);
-            });
-          },
-        },
-        body,
-        (ptr, len) => {
-          active = undefined;
-          const code = wasm[prefix + 'apply'](keyPtr, keyLen, ptr, len);
-          return code === 2 ? -1 : code;
-        },
-        'InvalidChartCategoryStructureOutcome',
-      );
-    },
-    releaseChartCategoryStructure: release,
+    chartCategoryStructureVersion: api.version,
+    captureChartCategoryStructure: api.capture,
+    applyChartCategoryStructure: api.apply,
+    releaseChartCategoryStructure: api.release,
   };
 }

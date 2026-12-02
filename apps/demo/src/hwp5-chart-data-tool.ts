@@ -475,7 +475,13 @@ export function createHwp5ChartDataTool(options: {
                       return;
                     }
                     pointOwner = owner;
-                    pointView?.show(owner.series);
+                    pointView?.show(
+                      owner.series.map((series) => ({
+                        ...series,
+                        canAdd: series.points.length < series.maxPoints,
+                        canRemove: series.points.length > series.minPoints,
+                      })),
+                    );
                   } catch {
                     failed = true;
                   } finally {
