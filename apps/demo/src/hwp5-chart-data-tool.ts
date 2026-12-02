@@ -1,3 +1,4 @@
+import { createChartSeriesRenameView } from './chart-series-rename-view.ts';
 import {
   createHwp5ChartDataEditor,
   type HeadlessEditor,
@@ -207,60 +208,36 @@ export function createHwp5ChartDataTool(options: {
         });
         layer.body.append(table, ...Object.values(pageButtons), note, input);
         let rename: { series: number; expected: string; value: string } | null = null;
-        let renameFields:
-          | { select: HTMLSelectElement; field: HTMLTextAreaElement; message: HTMLElement }
-          | undefined;
-        if (capture.seriesRenameAvailable === true) {
-          const group = doc.createElement('section');
-          group.setAttribute('aria-label', '차트 계열 이름 변경');
-          const label = doc.createElement('label');
-          const nameLabel = doc.createElement('label');
-          const select = doc.createElement('select');
-          const field = doc.createElement('textarea');
-          const message = doc.createElement('p');
-          message.setAttribute('role', 'status');
-          label.textContent = '이름을 변경할 계열 ';
-          nameLabel.textContent = '계열 이름 ';
-          select.setAttribute('aria-label', '이름을 변경할 계열');
-          field.setAttribute('aria-label', '계열 이름');
-          field.rows = 1;
-          const sourceSeries = capture.literals.series;
-          chartSeriesDisplayNames(sourceSeries, '계열').forEach((name, index) => {
-            const option = doc.createElement('option');
-            option.value = String(index);
-            option.textContent = name;
-            select.append(option);
-          });
-          select.value = '0';
-          field.value = sourceSeries[0].name;
-          select.addEventListener('change', () => {
-            if (!ready()) return;
-            const source = sourceSeries[Number(select.value)];
-            if (!source) return;
-            rename = null;
-            field.value = source.name;
-            update();
-          });
-          field.addEventListener('input', () => {
-            if (disposed || session !== current || busy || !api.current(capture)) return;
-            const series = Number(select.value);
-            const source = sourceSeries[series];
-            if (!source) return;
-            rename =
-              field.value === source.name
-                ? null
-                : {
-                    series,
-                    expected: source.name,
-                    value: field.value,
-                  };
-            update();
-          });
-          label.append(select);
-          nameLabel.append(field);
-          group.append(label, nameLabel, message);
-          layer.body.append(group);
-          renameFields = { select, field, message };
+        const sourceSeries = capture.literals.series;
+        let renameSeries = 0;
+        const renameView =
+          capture.seriesRenameAvailable === true
+            ? createChartSeriesRenameView<number>({
+                body: layer.body,
+                onSelect(series) {
+                  if (!ready() || series === null || !sourceSeries[series]) return;
+                  renameSeries = series;
+                  rename = null;
+                  renameView?.showName(sourceSeries[series].name);
+                  update();
+                },
+                onInput(value) {
+                  if (disposed || session !== current || busy || !api.current(capture)) return;
+                  const expected = sourceSeries[renameSeries].name;
+                  rename = value === expected ? null : { series: renameSeries, expected, value };
+                  update();
+                },
+              })
+            : null;
+        if (renameView) {
+          renameView.showChoices(
+            chartSeriesDisplayNames(sourceSeries, '계열').map((label, choice) => ({
+              label,
+              choice,
+            })),
+            true,
+          );
+          renameView.showName(sourceSeries[0].name);
         }
         layer.body.append(status);
         const seriesView = seriesPort
@@ -357,6 +334,7 @@ export function createHwp5ChartDataTool(options: {
           seriesTicket++;
           clearSeries();
           seriesView?.destroy();
+          renameView?.destroy();
           grid.close();
         };
         const draftEdits = () => {
@@ -419,12 +397,7 @@ export function createHwp5ChartDataTool(options: {
           }
           input.setAttribute('aria-invalid', String(!valid));
           const invalidRename = renameError();
-          if (renameFields) {
-            renameFields.select.disabled = !live;
-            renameFields.field.disabled = input.disabled;
-            renameFields.field.setAttribute('aria-invalid', String(!!invalidRename));
-            renameFields.message.textContent = invalidRename ?? '';
-          }
+          renameView?.refresh(!live, input.disabled, invalidRename);
           apply.disabled =
             !live || !valid || !!invalidRename || (!drafts.size && !seriesDraft && !rename);
           grid.refresh();

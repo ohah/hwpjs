@@ -1,8 +1,19 @@
+import { createChartSeriesRenameView } from './chart-series-rename-view.ts';
+import type {
+  RenameCapture,
+  RenameDiscovery,
+  RenameDraft,
+  RenameChoice,
+} from './hwpx-chart-series-rename-port.ts';
 import type { HwpxChartSeriesPlotDiscovery } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
 import { editableChartPoint, type ChartCapture } from './chart-data-port.ts';
 import type { ChartDataViewFactory } from './chart-data-controller.ts';
-import { chartSeriesAddBudgetError, type ChartSeriesDraft } from './chart-series-draft.ts';
+import {
+  chartSeriesAddBudgetError,
+  chartSeriesDisplayNames,
+  type ChartSeriesDraft,
+} from './chart-series-draft.ts';
 import { createChartSeriesView } from './chart-series-view.ts';
 
 export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
@@ -63,16 +74,35 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       onSeriesDraft: callbacks.onSeriesDraft,
       addBudgetError: chartSeriesAddBudgetError,
     });
+    let chartShown = false;
+    let renameCapture: RenameCapture | null = null;
+    let renameDraft: RenameDraft | undefined;
+    let renameDiscovery: RenameDiscovery | null = null;
+    const renameView = callbacks.onRenameSelect
+      ? createChartSeriesRenameView<RenameChoice>({
+          body: layer.body,
+          onSelect(choice) {
+            if (renameDiscovery) callbacks.onRenameSelect?.(renameDiscovery, choice);
+          },
+          onInput(value) {
+            if (!renameCapture || busy || !chartShown) return;
+            renameDraft =
+              value === renameCapture.name ? undefined : { capture: renameCapture, value };
+            update();
+          },
+        })
+      : null;
     layer.footer.append(apply, cancel);
     const update = () => {
       select.disabled = busy || composing || key229;
       apply.disabled =
         busy ||
-        !valid ||
-        (!draft && !fields.some((input) => input.dataset.editable === 'true')) ||
+        (!valid && !renameDraft) ||
+        (!draft && !renameDraft && !fields.some((input) => input.dataset.editable === 'true')) ||
         composing ||
         key229;
       seriesView.refresh();
+      renameView?.refresh(busy || !chartShown || composing || key229, busy || !chartShown);
       for (const input of fields)
         input.disabled = busy || !valid || input.dataset.editable !== 'true';
     };
@@ -92,7 +122,10 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       }
     });
     listen(apply, 'click', () => {
-      if (!apply.disabled && !disposed) callbacks.onApply(fields.map((input) => input.value));
+      if (apply.disabled || disposed) return;
+      const values = fields.map((input) => input.value);
+      if (renameDraft) callbacks.onApply(values, renameDraft);
+      else callbacks.onApply(values);
     });
     listen(cancel, 'click', dismiss);
     listen(layer.element, 'compositionstart', () => {
@@ -133,6 +166,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         const selected = capture ? targetIndices.get(targetKey(capture.target)) : undefined;
         const current = capture && typeof selected === 'number' ? capture : null;
         if (capture) select.value = current ? String(selected) : '';
+        chartShown = current !== null;
         valid =
           current !== null &&
           (callbacks.onSeriesDraft !== undefined || current.points.some(editableChartPoint));
@@ -159,6 +193,28 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         else if (current && !valid) status.textContent = '지원되는 편집 값이 없습니다.';
         update();
       },
+      showRenameChoices(discovery) {
+        renameDiscovery = discovery;
+        renameView?.showChoices(
+          discovery?.plots.flatMap((plot, i) => {
+            const label =
+              plot.kind === 'barChart' ? '막대' : plot.kind === 'lineChart' ? '꺾은선' : '플롯';
+            const names = chartSeriesDisplayNames(plot.series, '계열');
+            return plot.series.flatMap((series, index) =>
+              series.canRename
+                ? [{ label: `${label} ${i + 1} · ${names[index]}`, choice: { plot, series } }]
+                : [],
+            );
+          }) ?? [],
+        );
+        update();
+      },
+      showRenameCapture(capture) {
+        renameCapture = capture;
+        renameDraft = undefined;
+        renameView?.showName(capture?.name ?? null);
+        update();
+      },
       showPlotChoices: seriesView.showPlotChoices,
       showSeriesDraft(capture, next) {
         if (!callbacks.onSeriesDraft) return;
@@ -167,7 +223,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         update();
       },
       invalidate() {
-        valid = false;
+        chartShown = valid = false;
         status.textContent =
           '문서 상태가 바뀌었습니다. 차트를 다시 선택하거나 창을 다시 열어주세요.';
         update();
@@ -176,6 +232,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         if (disposed) return;
         disposed = true;
         for (const remove of removals) remove();
+        renameView?.destroy();
         seriesView.destroy();
         layer.destroy();
       },

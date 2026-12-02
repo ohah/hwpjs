@@ -259,6 +259,16 @@ pub const hwpx_chart_series_plot_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_series_plot_discover", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_series_plot_capture", .params = &.{ "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_chart_series_rename_exports = [_][]const u8{
+    "hwpx_edit_chart_series_rename_version",
+    "hwpx_edit_chart_series_rename_capture",
+    "hwpx_edit_chart_series_rename_apply",
+};
+pub const hwpx_chart_series_rename_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_chart_series_rename_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_series_rename_capture", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_series_rename_apply", .params = &.{ "i32", "i32", "i32", "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwp5_chart_delete_exports = [_][]const u8{
     "hwp5_edit_chart_delete_version",
     "hwp5_edit_chart_delete_capture",

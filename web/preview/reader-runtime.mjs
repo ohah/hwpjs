@@ -3,6 +3,7 @@ import {
   checkedHwp5TextboxBodyFlowRequest,
   hwp5TextboxBodyFlowOptions,
 } from '../../js/hwp5-textbox-body-flow.mjs';
+import { createHwpxChartSeriesRenameCommands } from './hwpx-chart-series-rename-commands.mjs';
 import { createHwpxChartSeriesStructureCommands } from './hwpx-chart-series-structure-commands.mjs';
 import { createHwp5EquationScriptCommands } from './hwp5-equation-script-command.mjs';
 import { createPageRestartCommands } from './page-restart-command.mjs';
@@ -336,6 +337,23 @@ export function createReaderRuntime({
   const chartSeriesStructure = createHwpxChartSeriesStructureCommands(
     () => editor,
     chartSeriesStructureAvailable,
+  );
+  const chartSeriesRenameAvailable = () => {
+    if (
+      format !== 'hwpx' ||
+      !historyEnabled ||
+      historyPoisoned ||
+      documentWindow ||
+      preview?.readOnly === true ||
+      editor?.supportsHwpxChartSeriesRename?.() !== true
+    )
+      return false;
+    const stats = editor.historyStats?.();
+    return stats?.protocolVersion === 2 && stats.poisoned !== true;
+  };
+  const chartSeriesRename = createHwpxChartSeriesRenameCommands(
+    () => editor,
+    chartSeriesRenameAvailable,
   );
   const hwp5ChartData = createHwp5ChartDataCommands(
     () => editor,
@@ -1299,6 +1317,7 @@ export function createReaderRuntime({
             content: {
               ...value.content,
               chartSeriesStructureVersion: chartSeriesStructureAvailable() ? 1 : 0,
+              ...(chartSeriesRenameAvailable() && { chartSeriesRenameAvailable: true }),
               chartSeriesPlotVersion:
                 chartSeriesStructureAvailable() && editor.chartSeriesPlotVersion?.() === 1 ? 1 : 0,
               noteDeletionAvailable:
@@ -2826,6 +2845,7 @@ export function createReaderRuntime({
       if (message.kind === 'load') {
         hwp5ChartData.reset();
         chartSeriesStructure.reset();
+        chartSeriesRename.reset();
         pageRestarts.reset();
         hwp5EquationScripts.reset();
         const availableSectionsOnly = availableSectionsRequest(message);
@@ -3848,6 +3868,24 @@ export function createReaderRuntime({
           requestId: message.requestId,
           preview: editor.chartCreatePreview(message.request),
         });
+      } else if (
+        message.kind === 'hwpx-chart-series-rename-capture' ||
+        message.kind === 'hwpx-chart-series-rename-release'
+      ) {
+        reply(chartSeriesRename.handle(message));
+      } else if (message.kind === 'hwpx-chart-series-rename-apply') {
+        atomicOutcome = chartSeriesRename.apply(message);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+          displayResources.invalidate();
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
       } else if (message.kind === 'hwpx-chart-series-plot-discover') {
         reply({ kind: message.kind, ...chartSeriesStructure.discoverPlots(message.target) });
       } else if (message.kind === 'hwpx-chart-series-plot-capture') {
@@ -4908,6 +4946,7 @@ export function createReaderRuntime({
   function clear() {
     hwp5ChartData.reset();
     chartSeriesStructure.reset();
+    chartSeriesRename.reset();
     pageRestarts.reset();
     hwp5EquationScripts.reset();
     hwp5PreviewDirty = false;

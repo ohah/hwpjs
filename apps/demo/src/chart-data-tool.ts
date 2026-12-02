@@ -1,3 +1,4 @@
+import type { HwpxChartSeriesRenamePort } from './hwpx-chart-series-rename-port.ts';
 import { createHwp5ChartDataTool } from './hwp5-chart-data-tool.ts';
 import { createHwpxChartSeriesStructureEditor, type HeadlessEditor } from '@hwpjs/core';
 import { createChartDataPort } from './chart-data-port.ts';
@@ -13,10 +14,12 @@ export function createChartDataTool(options: {
   onPresentationChange?(): void;
   onClose(): void;
   hwp5SeriesPort?: Hwp5ChartSeriesUiPort;
+  hwpxRenamePort?: HwpxChartSeriesRenamePort;
 }) {
   const hwpx = createChartDataController({
     ...options,
     port: createChartDataPort(options.editor),
+    renamePort: options.hwpxRenamePort,
     seriesPort: createChartSeriesStructurePort(
       createHwpxChartSeriesStructureEditor(options.editor),
     ),

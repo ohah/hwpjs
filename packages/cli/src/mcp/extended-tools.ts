@@ -209,7 +209,13 @@ function operationSchema() {
           .max(128)
           .describe('원본 structure의 HWP5 drawing 또는 HWPX chart 참조');
       if (kind === 'chart-data-edit' && name === 'edits')
-        return z.array(z.unknown()).min(1).max(20480);
+        return z
+          .array(z.unknown())
+          .min(1)
+          .max(20480)
+          .describe(
+            'HWPX 계열 이름 변경은 [{series_name:{plotNode,seriesNode,expected,value}}] 한 항목을 받습니다. 개체 상세의 계열 위치와 현재 이름을 사용합니다. HWPX point 편집 및 HWP5 계열 ordinal 편집의 입력은 기존과 동일합니다.',
+          );
       if (kind === 'chart-create' && name === 'payload')
         return z
           .unknown()

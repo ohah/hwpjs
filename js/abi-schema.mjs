@@ -510,6 +510,25 @@ export const HWPX_CHART_SERIES_PLOT_FUNCTIONS = Object.freeze(
   Object.keys(HWPX_CHART_SERIES_PLOT_ABI),
 );
 
+// Optional HWPX direct chart series name with a current Native witness.
+export const HWPX_CHART_SERIES_RENAME_ABI = Object.freeze({
+  hwpx_edit_chart_series_rename_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_series_rename_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32', 'i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_chart_series_rename_apply: Object.freeze({
+    params: Object.freeze(['i32', 'i32', 'i32', 'i32', 'i32', 'i32', 'i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+export const HWPX_CHART_SERIES_RENAME_FUNCTIONS = Object.freeze(
+  Object.keys(HWPX_CHART_SERIES_RENAME_ABI),
+);
+
 // Optional HWPX source-picture crop: one private Native-retained observation.
 export const HWPX_PICTURE_CROP_EDIT_ABI = Object.freeze({
   hwpx_edit_picture_crop_edit_version: Object.freeze({

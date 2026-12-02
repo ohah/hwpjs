@@ -11,13 +11,24 @@ import {
   validateHwpxChartPointEdits,
   type HwpxChartPointEdit,
 } from './hwpx-chart-data-edit.ts';
+import {
+  hasHwpxChartSeriesRename,
+  prepareHwpxChartSeriesRename,
+  requireHwpxChartSeriesRename,
+  validateHwpxChartSeriesRename,
+  type HwpxChartSeriesRenameEdit,
+} from './hwpx-chart-series-rename.ts';
 import { parseObjectReference } from '../object-reference.ts';
 import type { Hwp5ChartCanvasProvider, OperationDocument } from '../types/native-document.ts';
 
 export interface ChartDataEditOperation {
   readonly kind: 'chart-data-edit';
   readonly reference: string;
-  readonly edits: readonly (Hwp5ChartLiteralEdit | HwpxChartPointEdit)[];
+  readonly edits: readonly (
+    | Hwp5ChartLiteralEdit
+    | HwpxChartPointEdit
+    | HwpxChartSeriesRenameEdit
+  )[];
 }
 
 function chartReference(reference: unknown, sourceSha256?: string) {
@@ -31,7 +42,8 @@ function chartReference(reference: unknown, sourceSha256?: string) {
 
 export function validateChartDataEdit(reference: unknown, edits: unknown): void {
   if (chartReference(reference).format === 'hwpx') {
-    validateHwpxChartPointEdits(edits);
+    if (hasHwpxChartSeriesRename(edits)) validateHwpxChartSeriesRename(edits);
+    else validateHwpxChartPointEdits(edits);
     return;
   }
   if (!captureHwp5LiteralEdits(edits).length) throw new Error('EmptyChartLiteralEdits');
@@ -50,6 +62,10 @@ export function requireChartDataEdit(
   if (document.format !== target.format) throw new Error('ChartDataEditFormatMismatch');
   if (document.format === 'hwpx') {
     const { sdk } = document;
+    if (hasHwpxChartSeriesRename(operation.edits)) {
+      requireHwpxChartSeriesRename(sdk);
+      return;
+    }
     if (
       typeof sdk.chartPoints !== 'function' ||
       typeof sdk.setChartPoints !== 'function' ||
@@ -79,7 +95,10 @@ export async function prepareChartDataEdit(
 ): Promise<() => boolean | Promise<boolean>> {
   requireChartDataEdit(document, operation, provider);
   const target = chartReference(operation.reference, document.sourceSha256);
-  if (document.format === 'hwpx') return prepareHwpxChartDataEdit(document, target, operation);
+  if (document.format === 'hwpx')
+    return hasHwpxChartSeriesRename(operation.edits)
+      ? prepareHwpxChartSeriesRename(document, target, operation.edits)
+      : prepareHwpxChartDataEdit(document, target, operation);
   const { sdk, sectionCount, sourceSha256, format } = document;
   if (sdk.historyStats().protocolVersion !== 2) throw new Error('HistoryV2Required');
   const model = await readDocumentModel({ format, sourceSha256, sectionCount, sdk });

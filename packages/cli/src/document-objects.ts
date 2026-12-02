@@ -298,6 +298,18 @@ export async function inspectDocumentObject(
           )
             throw new Error('InvalidObjectDetail');
           scalarFields(detail.pair, ['chart_path', 'ole_path', 'declared_external']);
+          for (const plot of rows(detail.plots === undefined ? [] : detail.plots)) {
+            if (
+              !uint(plot.node) ||
+              !Array.isArray(plot.series_nodes) ||
+              plot.series_nodes.length > MAX_ROWS
+            )
+              throw new Error('InvalidObjectDetail');
+            for (const seriesNode of plot.series_nodes) {
+              if (!uint(seriesNode)) throw new Error('InvalidObjectDetail');
+              line(`계열 위치: ${JSON.stringify({ plotNode: plot.node, seriesNode })}`);
+            }
+          }
           chartFields(detail);
           line('차트 메타데이터 조회이며 외부 자원 다운로드나 바이너리 추출은 하지 않았습니다.');
         }

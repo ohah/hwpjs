@@ -688,3 +688,17 @@ hwpjs apply ./input.hwp --expect-sha256 "$SHA" \
 ```
 
 `@ohah/hwpjs` 단일 패키지의 설치·CLI/MCP 호출 방법은 위 설명을 따릅니다. 위 기능은 현재 GitHub 구현 기준이며 npm 버전 출시를 뜻하지 않습니다.
+
+### HWPX 차트 계열 이름 변경
+
+현재 개발 소스의 `chart-data-edit`는 HWPX 차트의 직접 저장된 계열 이름을 변경할 수 있습니다. 같은 원본의 `hwpjs object --ref <차트 참조>`에서 계열 위치의 `plotNode`, `seriesNode`와 그 계열의 현재 `text`를 확인합니다. 아래 `edits`를 기존 `chart-data-edit` 작업에 넣습니다.
+
+```json
+[
+  {
+    "series_name": { "plotNode": 10, "seriesNode": 24, "expected": "기존 이름", "value": "새 이름" }
+  }
+]
+```
+
+이 작업은 변경 배열의 첫 작업으로 지정합니다. 이름 변경 작업에는 편집 항목 하나만 넣습니다. 실제 문서의 ID와 이름을 사용해야 하며, 대응 WASM이 참조와 기존 이름을 확인합니다.

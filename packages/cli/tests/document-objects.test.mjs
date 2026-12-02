@@ -189,6 +189,7 @@ test('차트 상세는 실제 decoder 형태의 제목 계열 값만 표시하�
     },
     rich_text: [{ owner_role: 'chart_title', text: '제목' }],
     series_text: [{ series_node: 1, text: '계열' }],
+    plots: [{ node: 0, series_nodes: [1] }],
     points: [{ kind: 'numeric_cache', index: 0, value: '4.3' }],
   };
   const state = setup('chart', { sdk: { chartDisplay: () => detail } });
@@ -196,6 +197,7 @@ test('차트 상세는 실제 decoder 형태의 제목 계열 값만 표시하�
   assert.equal(result.status, 'available');
   for (const text of ['제목', '계열', '4.3', 'declared_external: true'])
     assert.ok(result.text.includes(text));
+  assert.ok(result.text.includes('계열 위치: {"plotNode":0,"seriesNode":1}'));
   detail.pair.wrapper_node = 11;
   await assert.rejects(state.inspect(), /InvalidObjectDetail/);
   assert.equal(state.closed(), 2);

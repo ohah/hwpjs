@@ -641,3 +641,7 @@ HWP5는 위 예제의 입력·출력 확장자를 `.hwp`로 바꿔 같은 `page-
 CLI와 같은 strict schema·입장 검사·Native writer·새 파일 게시를 사용합니다. 추가 formNode 필드는 거절하며 원본 파일을 덮어쓰지 않습니다. 폼보다 앞선 비폼 변경과 stale/foreign 참조를 거절합니다. 실패한 batch의 변경 바이트는 게시하지 않습니다.
 
 폼 상태는 CLI와 동일한 `apply_document_changes`의 operations 배열을 사용합니다. `read_document`의 structure 또는 `get_document_object`에서 발급받은 form reference를 제출하며 숫자 formNode는 영속 대상이 아닙니다. HWP5/HWPX의 `form-checkbox-state`, `form-radio-select`, `form-text`를 연결하고, HWPX radio/text는 새 optional Native getter/writer를 요구합니다. 현재 값·그룹·텍스트 기대 조건과 문서 수명을 전체 batch 입장 및 쓰기 직전에 검사합니다. 구형 ABI·외부/만료 참조·후행 실패는 새 파일을 게시하지 않습니다. 구체적인 동일 JSON 연산 예제는 [CLI 폼 상태 변경](./cli.md#폼-상태-변경)을 따릅니다. 현재 GitHub 구현 기준이며 npm 출시 버전 지원 선언이 아닙니다.
+
+### HWPX 차트 계열 이름 변경
+
+`apply_document_changes`의 `operations`에는 [CLI와 동일한 계열 이름 변경 작업](./cli.md#hwpx-차트-계열-이름-변경)을 전달합니다. 개체 상세에서 가져온 `plotNode`, `seriesNode`와 현재 이름이 필요합니다.

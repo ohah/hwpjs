@@ -1,4 +1,7 @@
-import { createHwp5ChartSeriesStructureEditor } from '@hwpjs/core';
+import {
+  createHwp5ChartSeriesStructureEditor,
+  createHwpxChartSeriesRenameEditor,
+} from '@hwpjs/core';
 import { createHyperlinkTool, type HyperlinkCommands } from './hyperlink-tool.ts';
 import {
   INSERT_PAGE_BREAK_COMMAND,
@@ -562,6 +565,7 @@ export async function mountDemo(
   });
   const chartData = createChartDataTool({
     hwp5SeriesPort: createHwp5ChartSeriesStructureEditor(editor),
+    hwpxRenamePort: createHwpxChartSeriesRenameEditor(editor),
     root,
     editor,
     onStatus: note,

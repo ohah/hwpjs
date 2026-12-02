@@ -1,3 +1,10 @@
+import type {
+  HwpxChartSeriesRenamePort,
+  RenameCapture,
+  RenameDiscovery,
+  RenameDraft,
+  RenameChoice,
+} from './hwpx-chart-series-rename-port.ts';
 import type { ChartSeriesPlotOffer, HwpxChartSeriesPlotDiscovery } from '@hwpjs/core';
 import type { ChartCapture, ChartDataPort, ChartTarget } from './chart-data-port.ts';
 
@@ -29,6 +36,8 @@ export interface ChartDataView {
   setStatus(text: string): void;
   showCapture(capture: ChartCapture | null): void;
   invalidate(): void;
+  showRenameChoices?(discovery: RenameDiscovery | null): void;
+  showRenameCapture?(capture: RenameCapture | null): void;
   showPlotChoices?(discovery: HwpxChartSeriesPlotDiscovery | null): void;
   showSeriesDraft?(capture: ChartSeriesCapture | null, draft: ChartSeriesDraft | null): void;
 }
@@ -36,7 +45,8 @@ export type ChartDataViewFactory = (
   targets: readonly ChartTarget[],
   callbacks: {
     onSelect(target: ChartTarget): void;
-    onApply(values: readonly string[]): void;
+    onApply(values: readonly string[], rename?: RenameDraft): void;
+    onRenameSelect?(discovery: RenameDiscovery, choice: RenameChoice | null): void;
     onDismiss(): void;
     onPlotSelect?(
       discovery: HwpxChartSeriesPlotDiscovery,
@@ -50,6 +60,7 @@ export type ChartDataViewFactory = (
 export function createChartDataController(options: {
   port: ChartDataPort;
   seriesPort?: ChartSeriesPort;
+  renamePort?: HwpxChartSeriesRenamePort;
   createView: ChartDataViewFactory;
   onStatus(text: string): void;
   onClose(): void;
@@ -68,6 +79,9 @@ export function createChartDataController(options: {
     discovery: HwpxChartSeriesPlotDiscovery | null;
     plot: ChartSeriesPlotOffer | null;
     plotTicket: number;
+    renameTicket: number;
+    renameDiscovery: RenameDiscovery | null;
+    renameCapture: RenameCapture | null;
     composing: boolean;
   };
   let session: Session | undefined;
@@ -105,6 +119,91 @@ export function createChartDataController(options: {
       )
     );
   }
+  const renamePort = options.renamePort;
+  let renameWork = Promise.resolve();
+  async function releaseRename(capture: RenameCapture) {
+    try {
+      await renamePort?.release?.(capture);
+    } catch {
+      // The dialog has already retired this capture.
+    }
+  }
+  function clearRenameCapture(current: Session) {
+    current.renameTicket++;
+    const capture = current.renameCapture;
+    current.renameCapture = null;
+    if (capture) renameWork = renameWork.then(() => releaseRename(capture));
+    current.view.showRenameCapture?.(null);
+  }
+  function clearRename(current: Session) {
+    clearRenameCapture(current);
+    current.renameDiscovery = null;
+    current.view.showRenameChoices?.(null);
+  }
+  function discoverRename(current: Session, chart: ChartCapture) {
+    if (!renamePort) return;
+    const live = () =>
+      !disposed && current === session && chart === current.capture && options.port.current(chart);
+    renameWork = renameWork.then(async () => {
+      try {
+        if (!live()) return;
+        const discovery = await renamePort.discover(chart);
+        if (!discovery || !live() || !renamePort.discoveryCurrent(discovery)) return;
+        current.renameDiscovery = discovery;
+        current.view.showRenameChoices?.(discovery);
+      } catch {
+        // Unavailable name capture must leave the existing data controls usable.
+      }
+    });
+  }
+  function selectRename(current: Session, discovery: RenameDiscovery, choice: RenameChoice | null) {
+    const chart = current.capture;
+    if (
+      !renamePort ||
+      !chart ||
+      disposed ||
+      current !== session ||
+      pending ||
+      current.composing ||
+      blocked() ||
+      current.renameDiscovery !== discovery ||
+      !options.port.current(chart) ||
+      !renamePort.discoveryCurrent(discovery) ||
+      (choice &&
+        (!discovery.plots.includes(choice.plot) ||
+          !choice.plot.series.includes(choice.series) ||
+          !choice.series.canRename))
+    )
+      return;
+    clearRenameCapture(current);
+    if (!choice) return;
+    const { plot, series } = choice;
+    const ticket = current.renameTicket;
+    const live = () =>
+      !disposed &&
+      current === session &&
+      current.renameTicket === ticket &&
+      !pending &&
+      current.capture === chart &&
+      current.renameDiscovery === discovery &&
+      options.port.current(chart) &&
+      renamePort.discoveryCurrent(discovery);
+    renameWork = renameWork.then(async () => {
+      try {
+        if (!live()) return;
+        const capture = await renamePort.capture(discovery, plot, series);
+        if (!capture) return;
+        if (!live() || capture.seriesRenameAvailable !== true || !renamePort.current(capture)) {
+          await releaseRename(capture);
+          return;
+        }
+        current.renameCapture = capture;
+        current.view.showRenameCapture?.(capture);
+      } catch {
+        if (live()) current.view.setStatus('선택한 차트 계열의 이름을 변경할 수 없습니다.');
+      }
+    });
+  }
   function clearSeries(current: Session) {
     current.plotTicket++;
     void releaseSeries(current.series);
@@ -113,6 +212,7 @@ export function createChartDataController(options: {
     current.view.showSeriesDraft?.(null, null);
   }
   function invalidate(current: Session) {
+    clearRename(current);
     clearSeries(current);
     current.capture = null;
     current.view.invalidate();
@@ -138,6 +238,7 @@ export function createChartDataController(options: {
     const old = session;
     session = undefined;
     void releaseSeries(old?.series);
+    if (old) clearRename(old);
     old?.view.destroy();
     const latest = options.port.getState();
     if (
@@ -155,6 +256,7 @@ export function createChartDataController(options: {
     if (!current || disposed || pending || current.composing || blocked()) return;
     const ticket = ++epoch;
     pending = true;
+    clearRename(current);
     clearSeries(current);
     current.capture = null;
     current.view.showCapture(null);
@@ -212,7 +314,10 @@ export function createChartDataController(options: {
         current.view.setStatus((error as Error).message);
     } finally {
       pending = false;
-      if (!disposed && current === session) current.view.setBusy(false);
+      if (!disposed && current === session) {
+        current.view.setBusy(false);
+        if (current.capture) discoverRename(current, current.capture);
+      }
       if (!disposed) changed();
     }
   }
@@ -340,7 +445,9 @@ export function createChartDataController(options: {
         !sameSeriesAddresses(series, freshSeries)
       )
         throw Error('StaleChartSeriesCapture');
+      clearRename(current);
       current.capture = fresh;
+      discoverRename(current, fresh);
       current.series = freshSeries;
       freshSeries = null; // Dialog now owns this lease.
       current.view.showSeriesDraft?.(current.series, draft);
@@ -353,10 +460,30 @@ export function createChartDataController(options: {
       await releaseSeries(freshSeries);
     }
   }
-  async function apply(values: readonly string[]) {
+  async function apply(values: readonly string[], rename?: RenameDraft) {
     const current = session;
     if (!current?.capture || disposed || pending || current.composing || blocked()) return;
     const { capture, draft, series } = current;
+    if (rename) {
+      if (
+        !renamePort ||
+        current.renameCapture !== rename.capture ||
+        !current.renameDiscovery ||
+        !options.port.current(capture) ||
+        !renamePort.discoveryCurrent(current.renameDiscovery) ||
+        !renamePort.current(rename.capture) ||
+        rename.value === rename.capture.name
+      )
+        return;
+      if (
+        draft ||
+        values.length !== capture.points.length ||
+        values.some((value, i) => value !== capture.points[i].value)
+      ) {
+        current.view.setStatus('계열 이름 변경은 값·범주 또는 계열 구조 변경과 따로 적용하세요.');
+        return;
+      }
+    }
     if (draft) {
       if (!options.port.current(capture)) {
         invalidate(current);
@@ -395,14 +522,27 @@ export function createChartDataController(options: {
     try {
       if (disposed || current !== session) return;
       let result;
-      if (draft && series && seriesPort) {
+      if (rename && renamePort) {
+        if (
+          current.renameCapture !== rename.capture ||
+          !current.renameDiscovery ||
+          !options.port.current(capture) ||
+          !renamePort.discoveryCurrent(current.renameDiscovery) ||
+          !renamePort.current(rename.capture)
+        )
+          return;
+        result = await renamePort.apply(rename.capture, {
+          expected: rename.capture.name,
+          value: rename.value,
+        });
+      } else if (draft && series && seriesPort) {
         if (!options.port.current(capture) || !seriesPort.current(series)) return;
         result = await seriesPort.apply(series, draft);
       } else {
         result = await options.port.apply(capture, values);
       }
       if (
-        draft &&
+        (draft || rename) &&
         !['rejected-unapplied', 'known-no-op', 'committed-with-snapshot'].includes(result.status)
       )
         rememberUncertainSeries(capture.state);
@@ -438,13 +578,15 @@ export function createChartDataController(options: {
               : result.status === 'committed-with-snapshot'
                 ? draft
                   ? '차트 계열을 변경했습니다.'
-                  : '기존 차트 데이터를 수정했습니다.'
+                  : rename
+                    ? '차트 계열 이름을 변경했습니다.'
+                    : '기존 차트 데이터를 수정했습니다.'
                 : '차트 편집이 반영됐을 수 있습니다. 문서와 표시를 확인하세요. 다시 적용하지 마세요.',
           ),
         );
       }
     } catch (error) {
-      if (draft) rememberUncertainSeries(capture.state);
+      if (draft || rename) rememberUncertainSeries(capture.state);
       if (!disposed && current === session) {
         close();
         notify(() =>
@@ -473,7 +615,9 @@ export function createChartDataController(options: {
       if (!options.port.current(fresh) || !options.port.sameSource(capture, fresh))
         throw Error('StaleChartValueCapture');
       // The visible point fields still belong to exactly the same source.
+      clearRename(current);
       current.capture = fresh;
+      discoverRename(current, fresh);
     } catch {
       if (!disposed && current === session) invalidate(current);
     } finally {
@@ -504,6 +648,10 @@ export function createChartDataController(options: {
         void rebindPoints(current, capture);
       } else invalidate(current);
     } else if (revoked) clearSeries(current);
+    if (current.renameDiscovery && !renamePort?.discoveryCurrent(current.renameDiscovery))
+      clearRename(current);
+    else if (current.renameCapture && !renamePort?.current(current.renameCapture))
+      clearRenameCapture(current);
   }
   const unsubscribe = options.port.subscribe(() => {
     const current = session;
@@ -559,9 +707,23 @@ export function createChartDataController(options: {
           onSelect: (target) => {
             if (active()) void select(target);
           },
-          onApply: (values) => {
-            if (active()) void apply(values);
+          onApply: (values, rename) => {
+            if (active()) void apply(values, rename);
           },
+          ...(renamePort
+            ? {
+                onRenameSelect: (discovery: RenameDiscovery, choice: RenameChoice | null) => {
+                  if (owner) selectRename(owner, discovery, choice);
+                },
+              }
+            : {}),
+          ...(seriesPort || renamePort
+            ? {
+                onComposition: (composing: boolean) => {
+                  if (owner && active()) owner.composing = composing;
+                },
+              }
+            : {}),
           onDismiss: () => {
             if (active() && !owner?.composing) close(true);
           },
@@ -575,9 +737,6 @@ export function createChartDataController(options: {
                 },
                 onSeriesDraft: (capture: ChartSeriesCapture, draft: ChartSeriesDraft | null) => {
                   if (owner) stageSeries(owner, capture, draft);
-                },
-                onComposition: (composing: boolean) => {
-                  if (owner && active()) owner.composing = composing;
                 },
               }
             : {}),
@@ -595,6 +754,9 @@ export function createChartDataController(options: {
           discovery: null,
           plot: null,
           plotTicket: 0,
+          renameTicket: 0,
+          renameDiscovery: null,
+          renameCapture: null,
           composing: false,
         };
         void select(selected);

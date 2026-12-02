@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { installFormattingTestStyles } from './formatting-style-preload.mjs';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
 import { fixture } from './chart-data-fixture.mjs';
+import { createChartDataController } from '../src/chart-data-controller.ts';
 const hooks = installFormattingTestStyles();
 const { chartDataViewFactory } = await import('../src/chart-data-view.ts');
 hooks.deregister();
@@ -132,4 +133,192 @@ test('an absent or ambiguous captured chart cannot display another target data',
     assert.equal(f.nodes().filter((n) => n.tagName === 'INPUT').length, 0);
     f.view.destroy();
   }
+});
+
+function renameDialog() {
+  const dom = documentFixture();
+  const create = dom.doc.createElement;
+  dom.doc.createElement = (tag) => {
+    const element = create(tag);
+    element.replaceChildren = (...nodes) => {
+      for (const child of element.children) child.remove();
+      element.append(...nodes);
+    };
+    return element;
+  };
+  const f = fixture();
+  const bar = { seriesNode: 41, name: 'Bar', canRename: true };
+  const line = { seriesNode: 72, name: 'Line', canRename: true };
+  const discovery = {
+    plots: [
+      { plotNode: 40, kind: 'barChart', series: [bar] },
+      { plotNode: 70, kind: 'lineChart', series: [line] },
+    ],
+  };
+  const issued = new Set(),
+    writes = [],
+    captures = [],
+    releases = [],
+    seriesWrites = [];
+  let gate, callbacks;
+  const structure = {
+    plots: [
+      {
+        kind: 'barChart',
+        canAdd: false,
+        categories: [],
+        series: [{ id: 'bar', name: 'Bar', canRemove: true }],
+      },
+    ],
+  };
+  const controller = createChartDataController({
+    port: f.port,
+    seriesPort: {
+      async capture() {
+        return structure;
+      },
+      current: (value) => value === structure,
+      async apply(...args) {
+        seriesWrites.push(args);
+        return { status: 'committed-with-snapshot' };
+      },
+    },
+    renamePort: {
+      async discover(chart) {
+        assert.equal(chart.target.wrapper, 7);
+        return discovery;
+      },
+      discoveryCurrent: (d) => d === discovery,
+      async capture(d, plot, series) {
+        assert.equal(d, discovery);
+        assert.equal(
+          plot,
+          discovery.plots.find((p) => p.series.includes(series)),
+        );
+        captures.push(series);
+        if (gate) await gate;
+        const capture = { name: series.name, seriesRenameAvailable: true };
+        issued.add(capture);
+        return capture;
+      },
+      current: (c) => issued.has(c),
+      async apply(c, change) {
+        assert(issued.has(c));
+        writes.push([c, change]);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(c) {
+        releases.push(c);
+        issued.delete(c);
+      },
+    },
+    createView(targets, cb) {
+      callbacks = cb;
+      return chartDataViewFactory(dom.root)(targets, cb);
+    },
+    onStatus() {},
+    onClose() {},
+  });
+  const nodes = () => all(dom.root);
+  const input = (label) => nodes().find((node) => node.getAttribute('aria-label') === label);
+  const button = (text) => nodes().find((node) => node.textContent === text);
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const choose = (value) => {
+    const select = input('이름을 변경할 계열');
+    select.value = value;
+    fire(select, 'change');
+  };
+  return {
+    dom,
+    f,
+    controller,
+    discovery,
+    line,
+    input,
+    button,
+    choose,
+    tick,
+    writes,
+    captures,
+    releases,
+    seriesWrites,
+    callbacks: () => callbacks,
+    delay: (p) => {
+      gate = p;
+    },
+  };
+}
+
+test('HWPX rename submits one exact owned plot/series name, refusing mixed and composing drafts', async (t) => {
+  const f = renameDialog();
+  t.after(() => f.controller.dispose());
+  f.controller.open();
+  await f.tick();
+  f.callbacks().onRenameSelect(f.discovery, { plot: { ...f.discovery.plots[1] }, series: f.line });
+  await f.tick();
+  assert.deepEqual(f.captures, []);
+  f.choose('1');
+  await f.tick();
+  const field = f.input('계열 이름');
+  assert.equal(field.value, 'Line');
+  assert.deepEqual(f.captures, [f.line]);
+  const exact = '  한<&😀_x0041_  ';
+  field.value = exact;
+  fire(field, 'input');
+  const apply = f.button('변경 일괄 적용');
+  const dialog = f.dom.role('chart-data');
+  fire(dialog, 'compositionstart');
+  fire(apply, 'click');
+  fire(dialog, 'compositionend');
+  const value = f.input('값 1');
+  value.value = '2';
+  fire(apply, 'click');
+  value.value = '1';
+  fire(f.button('1. Bar 삭제'), 'click');
+  fire(apply, 'click');
+  fire(f.button('계열 변경 취소'), 'click');
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.seriesWrites, []);
+  assert.equal(f.f.calls.filter(([kind]) => kind === 'write').length, 0);
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await f.tick();
+  assert.deepEqual(
+    f.writes.map(([, change]) => change),
+    [{ expected: 'Line', value: exact }],
+  );
+});
+
+test('HWPX rename drops pending selection on clear or close and releases the late capture', async (t) => {
+  const f = renameDialog();
+  t.after(() => f.controller.dispose());
+  f.controller.open();
+  await f.tick();
+  let finish;
+  f.delay(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  f.choose('1');
+  await f.tick();
+  f.choose('');
+  finish();
+  await f.tick();
+  assert.equal(f.input('계열 이름').disabled, true);
+  assert.equal(f.releases.length, 1);
+
+  f.delay(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  f.choose('0');
+  await f.tick();
+  fire(f.button('취소'), 'click');
+  finish();
+  await f.tick();
+  assert.equal(f.input('계열 이름'), undefined);
+  assert.equal(f.releases.length, 2);
+  assert.deepEqual(f.writes, []);
 });

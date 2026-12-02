@@ -494,6 +494,14 @@ export type {
   SetPictureCropPayload,
 } from './commands/picture-crop.ts';
 
+export {
+  createHwpxChartSeriesRenameEditor,
+  type HwpxChartSeriesRenameCapture,
+  type HwpxChartSeriesRenameChange,
+  type HwpxChartSeriesRenameDiscovery,
+  type HwpxChartSeriesRenameOffer,
+  type HwpxChartSeriesRenamePlot,
+} from './commands/hwpx-chart-series-rename.ts';
 export { createHwpxChartSeriesStructureEditor } from './commands/hwpx-chart-series-structure.ts';
 export type {
   ChartSeriesStructureChange,
