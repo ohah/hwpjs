@@ -3,6 +3,17 @@ import { affinePoint, hwpRenderingMatrix } from './affine-point-geometry.mjs';
 function projectedPolygon(paragraph, value) {
   const source = value.common;
   const rendering = source.rendering;
+  const wrap = source.flow.text_wrap;
+  const wrapped = wrap === 0 || wrap === 1;
+  if (
+    wrapped &&
+    (source.geometry.width_relative !== 4 ||
+      source.geometry.height_relative !== 2 ||
+      source.position.flags[1] !== false ||
+      source.position.flags[2] !== true ||
+      !(wrap === 0 ? [0, 1, 2, 3].includes(source.flow.text_flow) : source.flow.text_flow === 0))
+  )
+    return null;
   if (
     value.has_owned_content ||
     paragraph.clipped ||
@@ -11,7 +22,7 @@ function projectedPolygon(paragraph, value) {
     source.group_context !== null ||
     source.position.flags[0] !== false ||
     source.geometry.treat_as_character !== false ||
-    ![2, 3].includes(source.flow.text_wrap) ||
+    ![0, 1, 2, 3].includes(wrap) ||
     rendering.matrix_error !== null ||
     rendering.angle !== 0 ||
     rendering.reverse !== null ||
@@ -24,6 +35,13 @@ function projectedPolygon(paragraph, value) {
   if (!matrix) return null;
   const points = value.points.map(({ x, y }) => affinePoint(matrix, [x, y]));
   if (points.some((point) => point === null)) return null;
+  if (
+    wrapped &&
+    points.some(
+      ([x, y]) => x < 0 || y < 0 || x > source.geometry.width || y > source.geometry.height,
+    )
+  )
+    return null;
   const first = value.points[0],
     last = value.points.at(-1);
   const cap = value.end_cap === 'ROUND' ? 'round' : value.end_cap === 'SQUARE' ? 'square' : 'butt';

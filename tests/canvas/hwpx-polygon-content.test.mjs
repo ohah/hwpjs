@@ -3,6 +3,8 @@ import test from 'node:test';
 import { paintDrawingOutline } from '../../web/preview/drawing-outline-paint.mjs';
 import { createDrawingPropertiesObservationQuery } from '../../web/preview/drawing-observation.mjs';
 import { paintedPolygonSelectionFrame } from '../../web/preview/drawing-stroke-selection.mjs';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { previewRectangleLayers } from '../../web/preview/rectangle-layers.mjs';
 import { attachHwpxPolygons } from '../../web/preview/polygon-content.mjs';
 
 test('HWPX polygon projects current source points once and preserves physical path order', () => {
@@ -95,4 +97,90 @@ test('HWPX polygon projects current source points once and preserves physical pa
   assert.equal(frame.polygonBehind, true);
   assert.equal(frame.hit(11.65, 24, 0.1), true);
   assert.equal(frame.hit(13.6, 25.9, 0.1), false);
+});
+
+test('HWPX wrapped polygons use the same reserved rectangle for layout and paint', () => {
+  const content = {
+    format: 'hwpx',
+    drawings: [],
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' + 'body text '.repeat(80) }],
+    paragraphFlows: [
+      {
+        section: 0,
+        paragraph: 0,
+        host: 'body',
+        top_level: true,
+        single_column: true,
+        page_break: false,
+        column_break: false,
+      },
+    ],
+    pageSettings: [
+      {
+        section_ordinal: 0,
+        width: 45000,
+        height: 60000,
+        duplicate_margins: 0,
+        margin: {
+          left: 4500,
+          right: 4500,
+          top: 4500,
+          bottom: 4500,
+          gutter: 0,
+          header: 0,
+          footer: 0,
+        },
+        orientation: 'widely',
+        gutter_type: 'left_only',
+      },
+    ],
+  };
+  const raw = {
+    node: 12,
+    owner: { paragraph: 1, anchor_node: 12, anchor_unit: 0 },
+    points: [
+      { x: 0, y: 0 },
+      { x: 9000, y: 0 },
+      { x: 4500, y: 7500 },
+    ],
+    common: {
+      group_context: null,
+      geometry: {
+        treat_as_character: false,
+        width_relative: 4,
+        height_relative: 2,
+        width: 9000,
+        height: 7500,
+        horizontal_offset: 12000,
+        vertical_offset: 4800,
+      },
+      position: { flags: [false, false, true, false], relations: [0, 0, 0, 0] },
+      rendering: {
+        matrix: [1, 0, 0, 0, 1, 0],
+        angle: 0,
+        reverse: null,
+        matrix_error: null,
+        flip: [false, false],
+      },
+      stroke: { width: 33, style: 1, color: 0 },
+      paint: { shadow_type: 0, fill_node: null },
+    },
+  };
+  const measure = (text) => ({ width: text.length * 8, height: 18 });
+  for (const text_wrap of [0, 1]) {
+    raw.common.flow = { text_wrap, text_flow: 0, z_order: 0, outside_margins: [0, 0, 0, 0] };
+    attachHwpxPolygons({ polygonSources: () => [raw] }, content);
+    assert.deepEqual(content.polygonSourceErrors, []);
+    const layout = layoutPageContent(content, measure);
+    assert.equal(layout.state, 'paginated', JSON.stringify(layout));
+    const [reservation] = layout.drawingWrapReservations;
+    assert.equal(reservation.flow.textWrap, text_wrap);
+    const layers = previewRectangleLayers(content, layout);
+    assert.deepEqual(layers.unavailable, []);
+    assert.deepEqual(layers.front[0].rectangle, reservation.rectangle);
+    assert.equal(
+      previewRectangleLayers(content, { ...layout, drawingWrapReservations: [] }).front.length,
+      0,
+    );
+  }
 });

@@ -24,6 +24,9 @@ import { layoutEllipseBody } from './ellipse-body-layout.mjs';
 import { curvePageCompositionConnected } from './curve-page-composition-policy.mjs';
 import { isOverlayTable, layoutOverlayTableBody } from './overlay-table-body-layout.mjs';
 import { layoutGroupDrawingBody } from './group-drawing-body-layout.mjs';
+import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
+import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
+import { textMeasurement } from './text-measurement.mjs';
 
 /** Physical-page flow for the currently supported single-section body path. */
 export function layoutPageContent(
@@ -99,6 +102,57 @@ export function layoutPageContent(
         }),
       { minimumCellHeight },
     );
+  const wrappedPolygons = (content.polygons ?? []).filter(
+    (polygon) => polygon.source?.hwpxPolygon === true && drawingHasOwnWrap(polygon),
+  );
+  if (wrappedPolygons.length) {
+    if (
+      content.drawings?.length ||
+      content.containers?.length ||
+      [rowY, minimumRowPage, columnBottom, paginateRows].some((value) => value !== undefined)
+    )
+      return unavailable('UnsupportedPolygonWrapComposition');
+    const anchors = new Set();
+    for (const polygon of wrappedPolygons) {
+      const host = content.paragraphs.find(
+        (p) => p.section === polygon.section && p.paragraph === polygon.hostParagraph,
+      );
+      const key = `${polygon.section}:${polygon.hostParagraph}:${polygon.anchorUnit}`;
+      if (
+        !host ||
+        host.tableCell ||
+        host.drawingText ||
+        host.drawingCaption ||
+        host.text[polygon.anchorUnit] !== '\ufffc' ||
+        anchors.has(key)
+      )
+        return unavailable('UnsupportedPolygonWrapAnchor');
+      anchors.add(key);
+    }
+    const body = {
+      ...content,
+      polygons: content.polygons.filter((p) => !wrappedPolygons.includes(p)),
+    };
+    const bodyMeasure = (text, paragraph, unit, kind) =>
+      kind === 'text' &&
+      text === '\ufffc' &&
+      anchors.has(`${paragraph.section}:${paragraph.paragraph}:${unit}`)
+        ? { width: 0, height: textMeasurement(measure('', paragraph, unit, kind)).height }
+        : measure(text, paragraph, unit, kind);
+    return layoutDrawingWrapBody(
+      wrappedPolygons,
+      content.paragraphs,
+      (flowOptions) =>
+        layoutPageContent(body, bodyMeasure, maxRows, {
+          chartDisplay,
+          pageNumbers,
+          minimumCellHeight,
+          oversizeInlineTablePreview,
+          ...flowOptions,
+        }),
+      { measure: bodyMeasure },
+    );
+  }
   if (content.pictureCaptionErrors?.length) return unavailable('AmbiguousPictureCaptionContent');
   if (content.containerCaptionErrors?.length)
     return unavailable('AmbiguousContainerCaptionContent');

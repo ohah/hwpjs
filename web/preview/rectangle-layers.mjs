@@ -38,7 +38,7 @@ export function previewRectangleLayers(content, layout) {
       ? groupedPaintLayer(root)
       : flow.text_wrap === 2
         ? 'behind'
-        : flow.text_wrap === 3
+        : flow.text_wrap === 3 || (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap))
           ? 'front'
           : null;
     if (
@@ -68,6 +68,27 @@ export function previewRectangleLayers(content, layout) {
     if (placement.state !== 'placed') {
       reject(placement.state);
       continue;
+    }
+    if (source.hwpxPolygon === true && [0, 1].includes(flow.text_wrap)) {
+      const reservations = (layout.drawingWrapReservations ?? []).filter(
+        (item) =>
+          item.section === drawing.section &&
+          item.drawingNode === drawing.drawingNode &&
+          item.pageOrdinal === selected.host.pageOrdinal,
+      );
+      const { x, y, width, height } = placement.rectangle;
+      const reserved = reservations[0]?.rectangle;
+      if (
+        reservations.length !== 1 ||
+        !reserved ||
+        [x, y, width, height].some(
+          (v, i) =>
+            !(Math.abs(v - [reserved.x, reserved.y, reserved.width, reserved.height][i]) <= 1e-8),
+        )
+      ) {
+        reject('UnverifiedPolygonWrapReservation');
+        continue;
+      }
     }
     const fill = drawingFillPlan(content, drawing);
     if (fill.state === 'unavailable') {
