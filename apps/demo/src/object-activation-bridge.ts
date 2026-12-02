@@ -35,7 +35,7 @@ export function connectObjectActivation(
       return;
     if (target.kind === 'equation') return;
     const content = state.content as any;
-    let rectangleToken: DrawingPropertiesTarget['token'];
+    let drawingToken: DrawingPropertiesTarget['token'];
     if (target.kind === 'hwp5-chart') {
       if (!currentHwp5ChartTarget(content, target)) return;
     } else if (target.kind === 'drawing') {
@@ -44,7 +44,9 @@ export function connectObjectActivation(
         target.drawingNode,
       );
       if (!observed?.activationSafe) return;
-      if (observed.geometryOnly === true) rectangleToken = token;
+      if (observed.geometryOnly === true ||
+          (content?.format === 'hwpx' && content.hwpxTextboxInnerInsetsAvailable === true))
+        drawingToken = token;
     } else {
       const [rows, field] =
         target.kind === 'chart'
@@ -68,7 +70,7 @@ export function connectObjectActivation(
       tools.drawing.open({
         section: target.section,
         drawingNode: target.drawingNode,
-        ...(rectangleToken ? { token: rectangleToken } : {}),
+        ...(drawingToken ? { token: drawingToken } : {}),
       });
   };
   const stop = host?.registerObjectActivation?.((event) => {

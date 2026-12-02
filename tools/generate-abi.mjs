@@ -16,6 +16,7 @@ import {
   HWP5_PICTURE_DELETE_ABI,
   HWPX_PICTURE_DELETE_ABI,
   HWPX_DRAWING_DELETE_ABI,
+  HWPX_TEXTBOX_INNER_INSETS_ABI,
   HWPX_EQUATION_DELETE_ABI,
   HWP5_EQUATION_DELETE_ABI,
   HWP5_DRAWING_DELETE_ABI,
@@ -592,6 +593,14 @@ const generated =
   '};\n' +
   'pub const hwpx_drawing_delete_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_DRAWING_DELETE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_textbox_inner_insets_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_TEXTBOX_INNER_INSETS_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

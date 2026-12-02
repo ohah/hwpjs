@@ -664,3 +664,11 @@ export {
   type HwpxEquationDeletionTarget,
   type HwpxEquationDeletionCapture,
 } from './commands/hwpx-equation-deletion.ts';
+
+export {
+  createHwpxTextboxInnerInsetsEditor,
+  type HwpxTextboxInnerInsetsCapture,
+  type HwpxTextboxInnerInsetsChange,
+  type HwpxTextboxInnerInsetsMargins,
+  type HwpxTextboxInnerInsetsTarget,
+} from './commands/hwpx-textbox-inner-insets.ts';

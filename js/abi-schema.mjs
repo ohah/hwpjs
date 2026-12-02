@@ -824,6 +824,25 @@ export const HWPX_DRAWING_DELETE_ABI = Object.freeze({
   }),
 });
 
+export const HWPX_TEXTBOX_INNER_INSETS_ABI = Object.freeze({
+  hwpx_edit_textbox_inner_insets_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_textbox_inner_insets_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_set_textbox_inner_insets: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_textbox_inner_insets_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 export const HWPX_EQUATION_DELETE_ABI = Object.freeze({
   hwpx_edit_equation_delete_version: Object.freeze({
     params: Object.freeze([]),

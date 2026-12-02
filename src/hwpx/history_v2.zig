@@ -259,6 +259,12 @@ pub const History = struct {
         const scope = try self.pictureOwnerScope();
         return @import("drawing_delete.zig").observe(a, session, scope, self.stack.current.revision, section, node);
     }
+    pub fn captureTextboxInnerInsets(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, node: u32) !@import("textbox_inner_insets.zig").Binding {
+        try self.bind(session);
+        if (!self.managed) return error.HistoryProtocol2Required;
+        const scope = try self.pictureOwnerScope();
+        return @import("textbox_inner_insets.zig").observe(a, session, scope, self.stack.current.revision, section, node);
+    }
     pub fn validatePictureCrop(self: *Self, session: *editor.Session, request: @import("picture_crop_edit.zig").Request) !bool {
         try self.bind(session);
         return @import("picture_crop_edit.zig").validate(session.allocator, session, request, try self.pictureCropTicket(), self.stack.current.revision);
@@ -478,7 +484,7 @@ pub const History = struct {
         s.history_transaction_active = true;
         defer s.history_transaction_active = false;
         try self.stack.prepare();
-        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
+        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
             if (commands.len != 1 or command.break_before != null or command.deleted != 0)
                 return error.InvalidInsertDocumentBatch;
             if (!self.managed) return error.HistoryProtocol2Required;
@@ -493,7 +499,7 @@ pub const History = struct {
     fn insertDocument(self: *Self, command: commands_mod.Command) !bool {
         const s = self.owner;
         const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create;
-        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.section != 0) return error.UnsupportedInsertSections;
+        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.section != 0) return error.UnsupportedInsertSections;
         // Inline creation proves logical-to-physical owners using serializer
         // receipts. Geometry keeps its separately validated source-frame path.
         // Every other document transaction retains the pending-owner refusal.
@@ -553,6 +559,14 @@ pub const History = struct {
             try @import("object_outer_margins.zig").validate(s.allocator, s, request.*);
             // Validate even identical values; preserve the current redo edge without preparing a candidate.
             if (std.meta.eql(request.margins, request.expectedMargins)) return false;
+        }
+        if (command.kind == .textbox_inner_insets) {
+            const request = command.textbox_inner_insets orelse return error.InvalidTextboxInnerInsets;
+            if (command.section != request.binding.section or command.paragraph != 0 or command.start != 0 or command.deleted != 0 or command.inserted.len != 0)
+                return error.InvalidTextboxInnerInsets;
+            if (request.binding.scope != try self.pictureOwnerScope() or request.binding.revision != self.stack.current.revision)
+                return error.StaleTextboxInnerInsets;
+            if (!try @import("textbox_inner_insets.zig").validate(s.allocator, s, request.*)) return false;
         }
         if (command.kind == .object_body_flow) {
             const request = command.object_body_flow orelse return error.InvalidObjectBodyFlow;
@@ -645,6 +659,8 @@ pub const History = struct {
             break :blk (try @import("cell_vertical_alignment_history.zig").prepare(s.allocator, s, before, command.cell_vertical_alignment.?.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) orelse return false;
         } else if (command.kind == .object_outer_margins) blk: {
             break :blk (try @import("object_outer_margins_write.zig").prepare(s.allocator, before, command.object_outer_margins.?.*, s.options)) orelse return false;
+        } else if (command.kind == .textbox_inner_insets) blk: {
+            break :blk try @import("textbox_inner_insets.zig").prepare(s.allocator, s, before, command.textbox_inner_insets.?.*);
         } else if (command.kind == .object_body_flow) blk: {
             break :blk (try @import("object_body_flow_write.zig").prepare(s.allocator, before, command.object_body_flow.?.*, s.options)) orelse return false;
         } else if (command.kind == .object_geometry) blk: {

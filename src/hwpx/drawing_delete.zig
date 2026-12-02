@@ -37,7 +37,7 @@ fn namedIn(element: @import("xml_part_tree.zig").Element, uri: []const u8, names
     return false;
 }
 
-fn validateText(a: std.mem.Allocator, tree: *const Tree, text: usize) !void {
+pub fn validateUnlinkedDrawingText(a: std.mem.Allocator, tree: *const Tree, text: usize) !void {
     const gaps = @import("element_whitespace_gaps.zig");
     if (!gaps.empty(tree, text)) return unsupported;
     var list: ?usize = null;
@@ -327,7 +327,7 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
         if (namedIn(tree.elements[child], xml.paragraph_uri, &.{"drawText"})) {
             if ((shape != .rect and shape != .curve) or text != null) return unsupported;
             text = child;
-            try validateText(a, tree, child);
+            try validateUnlinkedDrawingText(a, tree, child);
             continue;
         }
         const fill = (shape == .rect or shape == .ellipse or shape == .polygon or shape == .curve) and element.is(xml.core_uri, "fillBrush");

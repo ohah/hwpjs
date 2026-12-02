@@ -1,4 +1,4 @@
-export type ObjectPropertiesEditLane = 'geometry' | 'margins' | 'bodyFlow' | 'crop' | 'chartTitle';
+export type ObjectPropertiesEditLane = 'geometry' | 'margins' | 'bodyFlow' | 'crop' | 'chartTitle' | 'innerInsets';
 /** One dialog intent and one in-flight mutation. This does not issue edit authority. */
 export function createObjectPropertiesEditGate() {
   const dirty = {
@@ -7,6 +7,7 @@ export function createObjectPropertiesEditGate() {
     bodyFlow: false,
     crop: false,
     chartTitle: false,
+    innerInsets: false,
   };
   const listeners = new Set<() => void>();
   let active: ObjectPropertiesEditLane | null = null;

@@ -383,6 +383,10 @@ export function createReaderRuntime({
     'Equation',
     checkedHwpxEquationDeletionTarget,
   );
+  const textboxInnerInsetsAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxTextboxInnerInsetsVersion');
   const pictureDeletionAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -1500,6 +1504,7 @@ export function createReaderRuntime({
               ...value.content,
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
               hwpxEquationDeletionAvailable: equationDeletionAvailable(),
+              hwpxTextboxInnerInsetsAvailable: textboxInnerInsetsAvailable(),
               hwpxPictureDeletionAvailable: pictureDeletionAvailable(),
               chartLineAreaGroupingVersion: chartLineAreaGroupingAvailable() ? 1 : 0,
               chartBarGroupingVersion: chartBarGroupingAvailable() ? 1 : 0,
@@ -4417,6 +4422,33 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwpx-drawing-delete-release') {
         drawingDeletion.release(message.leaseKey);
         reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-textbox-inner-insets-capture') {
+        if (!textboxInnerInsetsAvailable()) throw Error('HwpxTextboxInnerInsetsUnavailable');
+        const target = checkedHwpxDrawingDeletionTarget(message.target);
+        const captureRevision = editor.historyRevision();
+        reply({
+          kind: message.kind,
+          target,
+          captureRevision,
+          capture: editor.captureHwpxTextboxInnerInsets(target),
+        });
+      } else if (message.kind === 'hwpx-textbox-inner-insets-release') {
+        editor?.releaseHwpxTextboxInnerInsets?.(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-textbox-inner-insets-apply') {
+        if (!textboxInnerInsetsAvailable()) throw Error('HwpxTextboxInnerInsetsUnavailable');
+        atomicOutcome = editor.applyHwpxTextboxInnerInsets(message.leaseKey, message.change);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+          displayResources.invalidate();
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
       } else if (message.kind === 'hwpx-equation-delete-capture') {
         reply({ kind: message.kind, ...equationDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-equation-delete-release') {

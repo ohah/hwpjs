@@ -1,3 +1,4 @@
+import type { TextboxInnerInsetsEditor } from './textbox-inner-insets-form.ts';
 import type { ObjectBodyFlowEditor } from './object-body-flow-form.ts';
 import type { ObjectOuterMarginsEditor } from './object-outer-margins-form.ts';
 import type { ObjectGeometryEditor } from './object-geometry-form.ts';
@@ -13,6 +14,7 @@ export interface DrawingPropertiesToolOptions {
   root: HTMLElement;
   editor: DrawingPropertiesEditor &
     Partial<ObjectGeometryEditor & ObjectOuterMarginsEditor & ObjectBodyFlowEditor>;
+  innerInsets?: TextboxInnerInsetsEditor;
   onStatus?(text: string): void;
   onClose?(): void;
   onPresentationChange?(): void;
@@ -50,6 +52,7 @@ export function createDrawingPropertiesTool(
           typeof options.editor.dispatchCommand === 'function'
           ? (options.editor as ObjectBodyFlowEditor)
           : undefined,
+        options.innerInsets,
       ),
   });
   return {

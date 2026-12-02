@@ -22,6 +22,7 @@ export interface DrawingPropertiesCapture {
   readonly text: string | null;
   readonly textTruncated: boolean;
   readonly geometryOnly?: true;
+  readonly innerInsets?: true;
 }
 export interface DrawingPropertiesPort {
   capture(target: DrawingPropertiesTarget): {
@@ -169,6 +170,14 @@ export function createDrawingPropertiesPort(
         text,
         textTruncated,
         ...(observed.geometryOnly === true ? { geometryOnly: true as const } : {}),
+        ...(expected &&
+          content.format === 'hwpx' &&
+          content.hwpxTextboxInnerInsetsAvailable === true &&
+          observed.activationSafe &&
+          observed.row.source.group_context === null &&
+          observed.row.source.text != null
+          ? { innerInsets: true as const }
+          : {}),
       });
       issued.set(capture, { state, version, token });
       if (!current(capture)) return refuse('문서가 바뀌었습니다. 개체를 다시 선택해 주세요.');

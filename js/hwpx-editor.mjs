@@ -1,3 +1,4 @@
+import { createHwpxTextboxInnerInsetsApi } from './hwpx-textbox-inner-insets.mjs';
 import { createHwpxEquationDeletionApi } from './hwpx-equation-deletion.mjs';
 import { createHwpxDrawingDeletionApi } from './hwpx-drawing-deletion.mjs';
 import { createHwpxPictureDeletionApi } from './hwpx-picture-deletion.mjs';
@@ -279,6 +280,7 @@ export async function createHwpxEditor(source) {
     ...createHwpxChartBarDirectionApi({ wasm, memory, check: ready }),
     ...createHwpxChartKind3DApi({ wasm, memory, check: ready }),
     ...createHwpxEquationDeletionApi({ wasm, memory, check: ready }),
+    ...createHwpxTextboxInnerInsetsApi({ wasm, memory, check: ready }),
     ...createHwpxDrawingDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxPictureDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxChartKindApi({ wasm, memory, check: ready }),

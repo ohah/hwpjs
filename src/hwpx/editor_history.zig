@@ -5,7 +5,7 @@ const checkpoints = @import("editor_checkpoint.zig");
 const Stacks = @import("../model/history_stack.zig").Stack(checkpoints.Checkpoint, release);
 
 pub const Command = struct {
-    kind: enum { plain, anchored, field, named_field_rename, named_field_create, named_field_parameters, hyperlink_insert, hyperlink_retarget, split, merge, format, character_properties, character_font_name, cell_size, cell_vertical_alignment, cell_vertical_alignment_block, cell_background, cell_border, cell_borders, cell_fills, cell_styles, paragraph_format, paragraph_alignment, paragraph_bullet, bullet_definition, page_settings, object_geometry, object_outer_margins, object_body_flow, paragraph_flags, paragraph_border_fill, paragraph_margins, paragraph_spacing, split_anchored, formula_definition, picture_dimensions, picture_resize, check_box_state, form_radio_select, form_text, created_table_stage, created_table_grid, created_table_delete, created_table_default_insets, created_cell_properties, source_table_grid, source_table_cell_merge, source_table_cell_split, created_cell_text, splice_created_cell, formula_result_override, chart_numeric_point, chart_point, chart_points, chart_series_text, chart_rich_text, dutmal_text, equation_script, formula_result_splice, independent_text, document_text, insert_document, equation_insert, chart_create, chart_delete, picture_delete, equation_delete, drawing_delete, chart_title_presence, original_table_delete, chart_series_structure, image_insert, picture_replace, picture_crop, note_delete, note_create, page_restart, original_cell_insets, original_table_default_insets } = .plain,
+    kind: enum { plain, anchored, field, named_field_rename, named_field_create, named_field_parameters, hyperlink_insert, hyperlink_retarget, split, merge, format, character_properties, character_font_name, cell_size, cell_vertical_alignment, cell_vertical_alignment_block, cell_background, cell_border, cell_borders, cell_fills, cell_styles, paragraph_format, paragraph_alignment, paragraph_bullet, bullet_definition, page_settings, object_geometry, object_outer_margins, textbox_inner_insets, object_body_flow, paragraph_flags, paragraph_border_fill, paragraph_margins, paragraph_spacing, split_anchored, formula_definition, picture_dimensions, picture_resize, check_box_state, form_radio_select, form_text, created_table_stage, created_table_grid, created_table_delete, created_table_default_insets, created_cell_properties, source_table_grid, source_table_cell_merge, source_table_cell_split, created_cell_text, splice_created_cell, formula_result_override, chart_numeric_point, chart_point, chart_points, chart_series_text, chart_rich_text, dutmal_text, equation_script, formula_result_splice, independent_text, document_text, insert_document, equation_insert, chart_create, chart_delete, picture_delete, equation_delete, drawing_delete, chart_title_presence, original_table_delete, chart_series_structure, image_insert, picture_replace, picture_crop, note_delete, note_create, page_restart, original_cell_insets, original_table_default_insets } = .plain,
     document_text_intent: ?*const @import("document_replace_all.zig").Intent = null,
     independent_text_edits: []const @import("../model/independent_text_edits.zig").Edit = &.{},
     /// Borrowed only for the owned independent-text batch.
@@ -25,6 +25,7 @@ pub const Command = struct {
     paragraph_shape_id: u32 = 0,
     paragraph_alignment: @import("paragraph_resource_clone.zig").Alignment = .LEFT,
     object_geometry: ?*const @import("../model/object_geometry.zig").Request = null,
+    textbox_inner_insets: ?*const @import("textbox_inner_insets.zig").Request = null,
     object_outer_margins: ?*const @import("../model/object_outer_margins.zig").Request = null,
     object_body_flow: ?*const @import("../model/object_body_flow.zig").Request = null,
     page_restart: ?*const @import("page_restart_history.zig").Request = null,
@@ -187,6 +188,10 @@ pub const History = struct {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
         return owned.captureDrawingDelete(session, a, section, node);
     }
+    pub fn captureTextboxInnerInsets(self: *History, session: *editor.Session, a: std.mem.Allocator, section: u32, node: u32) !@import("textbox_inner_insets.zig").Binding {
+        const owned = self.owned orelse return error.HistoryProtocol2Required;
+        return owned.captureTextboxInnerInsets(session, a, section, node);
+    }
     pub fn captureChartSeries(self: *History, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
         return owned.captureChartSeries(session, a, section, wrapper);
@@ -240,7 +245,7 @@ pub const History = struct {
         try self.bind(session);
         for (commands) |command| {
             if (command.picture_resize_anchor != null) return error.HistoryProtocol2Required;
-            if (command.kind == .note_delete or command.kind == .note_create or command.kind == .document_text or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .object_body_flow or command.kind == .named_field_create or command.kind == .hyperlink_insert or command.kind == .hyperlink_retarget or command.kind == .named_field_parameters or command.kind == .original_table_default_insets or command.kind == .created_table_default_insets or command.kind == .created_table_delete or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block)
+            if (command.kind == .note_delete or command.kind == .note_create or command.kind == .document_text or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .named_field_create or command.kind == .hyperlink_insert or command.kind == .hyperlink_retarget or command.kind == .named_field_parameters or command.kind == .original_table_default_insets or command.kind == .created_table_default_insets or command.kind == .created_table_delete or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block)
                 return error.HistoryProtocol2Required;
         }
         for (commands) |command| if (command.break_before != null and command.kind != .split) return error.InvalidStructureCommand;
@@ -522,7 +527,7 @@ pub const History = struct {
                 command.expected_field_name,
                 (command.field_parameters orelse return error.InvalidNamedFieldParametersCommand).*,
             ),
-            .bullet_definition, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .object_body_flow => return error.HistoryProtocol2Required,
+            .bullet_definition, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow => return error.HistoryProtocol2Required,
             .hyperlink_insert => try @import("named_field_create.zig").applyField(
                 session,
                 command.section,

@@ -1,3 +1,15 @@
+import {
+  checkedHwpxTextboxInnerInsetsCapture,
+  checkedHwpxTextboxInnerInsetsChange,
+} from '../../../../js/hwpx-textbox-inner-insets.mjs';
+import {
+  isHwpxTextboxInnerInsetsAvailable,
+  matchesHwpxTextboxInnerInsetsProjection,
+  type HwpxTextboxInnerInsetsCapture,
+  type HwpxTextboxInnerInsetsChange,
+  type HwpxTextboxInnerInsetsProjection,
+  type HwpxTextboxInnerInsetsTarget,
+} from '../commands/hwpx-textbox-inner-insets.ts';
 import { checkedHwpxEquationDeletionTarget } from '../../../../js/hwpx-equation-deletion.mjs';
 import {
   isHwpxEquationDeletionAvailable,
@@ -1374,6 +1386,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-picture-delete-apply',
             'hwpx-drawing-delete-apply',
             'hwpx-equation-delete-apply',
+            'hwpx-textbox-inner-insets-apply',
             'hwp5-equation-delete-apply',
             'hwp5-drawing-delete-apply',
             'hwp5-picture-delete-apply',
@@ -3736,12 +3749,15 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-drawing-delete-release',
         'hwpx-drawing-delete-capture',
         'hwpx-equation-delete-capture',
+        'hwpx-textbox-inner-insets-capture',
         'hwp5-equation-delete-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
+        'hwpx-textbox-inner-insets-apply',
         'hwp5-equation-delete-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
+        'hwpx-textbox-inner-insets-release',
         'hwp5-equation-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
@@ -5427,6 +5443,148 @@ export function createEditor(options: CreateEditorOptions) {
         );
     });
   }
+  type TextboxInsetsReceipt = {
+    capture: HwpxTextboxInnerInsetsCapture;
+    key: string;
+    snapshot: EditorState;
+    runtime: EditorRuntime;
+    current: () => boolean;
+  };
+  let textboxInsetsReceipt: TextboxInsetsReceipt | undefined;
+  const releaseTextboxInsetsKey = async (
+    owned: Omit<TextboxInsetsReceipt, 'capture' | 'current'>,
+  ) => {
+    if (
+      active !== owned.runtime ||
+      state.documentId !== owned.snapshot.documentId ||
+      state.generation !== owned.snapshot.generation
+    )
+      return false;
+    const kind = 'hwpx-textbox-inner-insets-release';
+    const reply = await readRequest({ kind, leaseKey: owned.key }, state.token, undefined, true);
+    return reply.kind === kind && !reply.error;
+  };
+  const textboxInsetsCurrent = (owned: TextboxInsetsReceipt) =>
+    state === owned.snapshot &&
+    active === owned.runtime &&
+    isHwpxTextboxInnerInsetsAvailable(state) &&
+    owned.current() === true;
+  function isHwpxTextboxInnerInsetsCurrent(capture: HwpxTextboxInnerInsetsCapture) {
+    try {
+      const owned = textboxInsetsReceipt;
+      return owned?.capture === capture && textboxInsetsCurrent(owned);
+    } catch {
+      return false;
+    }
+  }
+  function captureHwpxTextboxInnerInsets(
+    input: HwpxTextboxInnerInsetsTarget,
+    expected: StateToken,
+    current: () => boolean,
+  ): Promise<HwpxTextboxInnerInsetsCapture> {
+    assertPublicMutation();
+    const target = checkedHwpxDrawingDeletionTarget(input);
+    const snapshot = state,
+      runtime = active,
+      token = copyOwned(expected);
+    const matches = matchesHwpxTextboxInnerInsetsProjection(
+      snapshot.content as HwpxTextboxInnerInsetsProjection | undefined,
+      target,
+    );
+    const kind = 'hwpx-textbox-inner-insets-capture';
+    const guard = () => {
+      requireReady(token, true);
+      if (
+        !matches ||
+        state !== snapshot ||
+        active !== runtime ||
+        !isHwpxTextboxInnerInsetsAvailable(state) ||
+        !hasRuntimeAdmission(runtime, kind) ||
+        typeof current !== 'function' ||
+        current() !== true
+      )
+        throw Error('StaleHwpxTextboxInnerInsetsCapture');
+    };
+    return enqueue(async () => {
+      guard();
+      // A newer capture supersedes the previous selection's lease.
+      const previous = textboxInsetsReceipt;
+      textboxInsetsReceipt = undefined;
+      if (previous) await releaseTextboxInsetsKey(previous).catch(() => {});
+      const ctx = context(token);
+      const reply = await requestAtRuntimeAdmission(runtime!, { kind, target }, ctx, guard);
+      verifyReply(reply, ctx);
+      if (reply.error) throw Error(reply.error);
+      const raw = reply.capture as { schemaVersion?: unknown; leaseKey?: unknown } | undefined;
+      const { leaseKey: key } = checkedHwpxPictureDeletionLease({
+        schemaVersion: raw?.schemaVersion,
+        leaseKey: raw?.leaseKey,
+      });
+      try {
+        guard();
+        const observed = checkedHwpxDrawingDeletionTarget(reply.target);
+        if (
+          reply.kind !== kind ||
+          observed.section !== target.section ||
+          observed.drawingNode !== target.drawingNode ||
+          reply.captureRevision !== snapshot.nativeHistoryRevision ||
+          reply.historyRevision !== snapshot.nativeHistoryRevision
+        )
+          throw Error('HwpxTextboxInnerInsetsBindingMismatch');
+        const { margins, width, height } = checkedHwpxTextboxInnerInsetsCapture(raw);
+        const capture = Object.freeze({ margins, width, height }) as HwpxTextboxInnerInsetsCapture;
+        textboxInsetsReceipt = { capture, key, snapshot, runtime: runtime!, current };
+        return capture;
+      } catch (error) {
+        await releaseTextboxInsetsKey({ snapshot, runtime: runtime!, key }).catch(() => {});
+        throw error;
+      }
+    });
+  }
+  function applyHwpxTextboxInnerInsets(
+    capture: HwpxTextboxInnerInsetsCapture,
+    input: HwpxTextboxInnerInsetsChange,
+  ): Promise<CommandResult> {
+    assertPublicMutation();
+    const previous = textboxInsetsReceipt;
+    if (!previous || previous.capture !== capture)
+      throw Error('StaleHwpxTextboxInnerInsetsCapture');
+    const change = checkedHwpxTextboxInnerInsetsChange(input, previous.capture);
+    return admit(async () => {
+      const owned = textboxInsetsReceipt;
+      if (!owned || owned.capture !== capture) throw Error('StaleHwpxTextboxInnerInsetsCapture');
+      textboxInsetsReceipt = undefined;
+      const kind = 'hwpx-textbox-inner-insets-apply';
+      const guard = () => {
+        if (!textboxInsetsCurrent(owned) || !hasRuntimeAdmission(owned.runtime, kind))
+          throw Error('StaleHwpxTextboxInnerInsetsCapture');
+      };
+      try {
+        guard();
+        const result = await mutate(
+          { kind, leaseKey: owned.key, change },
+          owned.snapshot.token,
+          false,
+          guard,
+        );
+        if (result.status === 'rejected-unapplied')
+          await releaseTextboxInsetsKey(owned).catch(() => {});
+        return result;
+      } catch (error) {
+        await releaseTextboxInsetsKey(owned).catch(() => {});
+        throw error;
+      }
+    });
+  }
+  function releaseHwpxTextboxInnerInsets(capture: HwpxTextboxInnerInsetsCapture): Promise<boolean> {
+    assertPublicMutation();
+    return enqueue(async () => {
+      const owned = textboxInsetsReceipt;
+      if (!owned || owned.capture !== capture) return false;
+      textboxInsetsReceipt = undefined;
+      return releaseTextboxInsetsKey(owned);
+    });
+  }
   function getObjectGeometry(
     selector: ObjectGeometrySelector,
     options: { token?: StateToken } = {},
@@ -6333,12 +6491,15 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-drawing-delete-release',
         'hwpx-drawing-delete-capture',
         'hwpx-equation-delete-capture',
+        'hwpx-textbox-inner-insets-capture',
         'hwp5-equation-delete-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
+        'hwpx-textbox-inner-insets-apply',
         'hwp5-equation-delete-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
+        'hwpx-textbox-inner-insets-release',
         'hwp5-equation-delete-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
@@ -7078,6 +7239,10 @@ export function createEditor(options: CreateEditorOptions) {
       releaseObjectDeletion('hwp5-drawing', capture),
     ),
     getAnchoredPictureResize: geometryGuard(getAnchoredPictureResize),
+    captureHwpxTextboxInnerInsets: geometryGuard(captureHwpxTextboxInnerInsets),
+    isHwpxTextboxInnerInsetsCurrent,
+    applyHwpxTextboxInnerInsets: geometryGuard(applyHwpxTextboxInnerInsets),
+    releaseHwpxTextboxInnerInsets: geometryGuard(releaseHwpxTextboxInnerInsets),
     getObjectGeometry: geometryGuard(getObjectGeometry),
     getHwp5EquationScript: geometryGuard(getHwp5EquationScript),
     releaseHwp5EquationScript: geometryGuard(releaseHwp5EquationScript),

@@ -1494,6 +1494,13 @@ jobs:
           grep -Eq '^# tests 8$' "$RUNNER_TEMP/equation-delete.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-delete.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-delete.tap"
+      - name: Test HWPX textbox inner insets wire and properties form
+        timeout-minutes: 2
+        run: |
+          node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/hwpx/textbox-inner-insets-wire.test.mjs apps/demo/tests/textbox-inner-insets-form.test.mjs 2>&1 | tee "$RUNNER_TEMP/textbox-inner-insets.tap"
+          grep -Eq '^# tests 5$' "$RUNNER_TEMP/textbox-inner-insets.tap"
+          grep -Eq '^# fail 0$' "$RUNNER_TEMP/textbox-inner-insets.tap"
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/textbox-inner-insets.tap"
       - name: Test public SDK HWP5 horizontal chart creation
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/own-chart-create/public-horizontal-create.test.mjs

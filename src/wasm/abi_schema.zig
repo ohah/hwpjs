@@ -448,6 +448,12 @@ pub const hwpx_drawing_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_delete_drawing", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_drawing_delete_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_textbox_inner_insets_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_textbox_inner_insets_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_textbox_inner_insets_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_set_textbox_inner_insets", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_textbox_inner_insets_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_equation_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_equation_delete_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_equation_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },

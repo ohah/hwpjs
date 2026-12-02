@@ -1,3 +1,4 @@
+import { createTextboxInnerInsetsForm, type TextboxInnerInsetsEditor } from './textbox-inner-insets-form.ts';
 import { createObjectBodyFlowForm, type ObjectBodyFlowEditor } from './object-body-flow-form.ts';
 import { createObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
 import {
@@ -17,6 +18,7 @@ export function createDrawingPropertiesView(
   marginsEditor?: ObjectOuterMarginsEditor,
   drawingCurrent: () => boolean = () => true,
   bodyFlowEditor?: ObjectBodyFlowEditor,
+  innerInsetsEditor?: TextboxInnerInsetsEditor,
 ): DrawingPropertiesView {
   const doc = root.ownerDocument;
   const layer = createDialogLayer(root, {
@@ -69,7 +71,7 @@ export function createDrawingPropertiesView(
   layer.body.append(editStatus);
   const unsubscribeGate = editGate.subscribe(() => {
     editStatus.textContent = editGate.conflict
-      ? '한 번에 크기와 위치, 바깥 여백, 본문 배치 중 하나만 변경하세요. 다른 값을 되돌리거나 속성 창을 다시 열어주세요.'
+      ? '한 번에 한 종류의 속성만 변경하세요. 다른 값을 되돌리거나 속성 창을 다시 열어주세요.'
       : '';
   });
   const geometry = createObjectGeometryForm(
@@ -115,6 +117,9 @@ export function createDrawingPropertiesView(
         onDismiss,
         capture.format,
       );
+  const innerInsets = createTextboxInnerInsetsForm(
+    layer.body, layer.footer, innerInsetsEditor, capture, drawingCurrent, editGate, onDismiss,
+  );
   let disposed = false;
   return {
     show() {
@@ -128,6 +133,7 @@ export function createDrawingPropertiesView(
       geometry.dispose();
       margins?.dispose();
       bodyFlow?.dispose();
+      innerInsets?.dispose();
       layer.destroy();
     },
   };

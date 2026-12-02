@@ -15,6 +15,7 @@ import {
   DELETE_CREATED_TABLE_COMMAND,
   createHwpxChartSeriesRenameEditor,
   createHwpxChartTitleEditor,
+  createHwpxTextboxInnerInsetsEditor,
 } from '@hwpjs/core';
 import { createHyperlinkTool, type HyperlinkCommands } from './hyperlink-tool.ts';
 import {
@@ -533,6 +534,7 @@ export async function mountDemo(
   const drawingProperties = createDrawingPropertiesTool({
     root,
     editor,
+    innerInsets: createHwpxTextboxInnerInsetsEditor(editor),
     onStatus: note,
     onClose: () => {
       host?.focus?.();
