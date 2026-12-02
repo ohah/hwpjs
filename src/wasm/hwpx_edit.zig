@@ -3932,6 +3932,17 @@ export fn hwpx_edit_chart_series_structure_capture(section: u32, wrapper: u32) u
     return 1;
 }
 
+export fn hwpx_edit_chart_series_structure_xy_version() u32 {
+    return chart_series_structure.xy_version;
+}
+
+export fn hwpx_edit_chart_series_structure_xy_capture(section: u32, wrapper: u32) u32 {
+    hwpx_edit_output_free();
+    const context = chartSeriesStructureContext() catch |err| return fail(err);
+    output = chart_series_structure.captureXY(a, &chart_series_structure_leases, context, section, wrapper) catch |err| return fail(err);
+    return 1;
+}
+
 export fn hwpx_edit_chart_series_plot_version() u32 {
     return chart_series_structure.plot_version;
 }

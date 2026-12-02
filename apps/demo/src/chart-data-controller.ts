@@ -12,9 +12,11 @@ import {
   editableChartSeriesPlot,
   chartSeriesAddBudgetError,
   chartSeriesAddInputError,
+  chartSeriesXyInputError,
   matchesChartSeriesCategories,
+  matchesChartSeriesXy,
   type ChartSeriesCapture,
-  type ChartSeriesDraft,
+  type ChartSeriesEditDraft,
 } from './chart-series-draft.ts';
 export interface ChartSeriesPort {
   capture(chart: ChartCapture): Promise<ChartSeriesCapture | null>;
@@ -25,7 +27,10 @@ export interface ChartSeriesPort {
     discovery: HwpxChartSeriesPlotDiscovery,
     offer: ChartSeriesPlotOffer,
   ): Promise<ChartSeriesCapture>;
-  apply(capture: ChartSeriesCapture, draft: ChartSeriesDraft): ReturnType<ChartDataPort['apply']>;
+  apply(
+    capture: ChartSeriesCapture,
+    draft: ChartSeriesEditDraft,
+  ): ReturnType<ChartDataPort['apply']>;
   release?(capture: ChartSeriesCapture): Promise<void>;
 }
 
@@ -39,7 +44,7 @@ export interface ChartDataView {
   showRenameChoices?(discovery: RenameDiscovery | null): void;
   showRenameCapture?(capture: RenameCapture | null): void;
   showPlotChoices?(discovery: HwpxChartSeriesPlotDiscovery | null): void;
-  showSeriesDraft?(capture: ChartSeriesCapture | null, draft: ChartSeriesDraft | null): void;
+  showSeriesDraft?(capture: ChartSeriesCapture | null, draft: ChartSeriesEditDraft | null): void;
 }
 export type ChartDataViewFactory = (
   targets: readonly ChartTarget[],
@@ -52,7 +57,7 @@ export type ChartDataViewFactory = (
       discovery: HwpxChartSeriesPlotDiscovery,
       offer: ChartSeriesPlotOffer | null,
     ): void;
-    onSeriesDraft?(capture: ChartSeriesCapture, draft: ChartSeriesDraft | null): void;
+    onSeriesDraft?(capture: ChartSeriesCapture, draft: ChartSeriesEditDraft | null): void;
     onComposition?(active: boolean): void;
   },
 ) => ChartDataView;
@@ -75,7 +80,7 @@ export function createChartDataController(options: {
     capture: ChartCapture | null;
     state: State;
     series: ChartSeriesCapture | null;
-    draft: ChartSeriesDraft | null;
+    draft: ChartSeriesEditDraft | null;
     discovery: HwpxChartSeriesPlotDiscovery | null;
     plot: ChartSeriesPlotOffer | null;
     plotTicket: number;
@@ -108,14 +113,20 @@ export function createChartDataController(options: {
       !!b &&
       a.kind === b.kind &&
       a.canAdd === b.canAdd &&
+      a.xy?.scatterStyle === b.xy?.scatterStyle &&
+      a.xy?.minPoints === b.xy?.minPoints &&
+      a.xy?.maxPoints === b.xy?.maxPoints &&
       a.categories.length === b.categories.length &&
       a.categories.every(
         ({ id, name }, i) => id === b.categories[i].id && name === b.categories[i].name,
       ) &&
       a.series.length === b.series.length &&
       a.series.every(
-        ({ id, name, canRemove }, i) =>
-          id === b.series[i].id && name === b.series[i].name && canRemove === b.series[i].canRemove,
+        ({ id, name, canRemove, pointCount }, i) =>
+          id === b.series[i].id &&
+          name === b.series[i].name &&
+          canRemove === b.series[i].canRemove &&
+          pointCount === b.series[i].pointCount,
       )
     );
   }
@@ -379,7 +390,7 @@ export function createChartDataController(options: {
   function stageSeries(
     current: Session,
     capture: ChartSeriesCapture,
-    draft: ChartSeriesDraft | null,
+    draft: ChartSeriesEditDraft | null,
   ) {
     if (
       !seriesPort ||
@@ -396,7 +407,11 @@ export function createChartDataController(options: {
     const plot = editableChartSeriesPlot(capture);
     if (!plot) return;
     // IME updates may update a staged field, but cannot start or replace a draft.
-    if (current.composing && !(draft?.kind === 'add' && current.draft?.kind === 'add')) return;
+    if (
+      current.composing &&
+      !(draft && draft.kind !== 'remove' && current.draft?.kind === draft.kind)
+    )
+      return;
     if (draft?.kind === 'add') {
       if (!plot.canAdd || !matchesChartSeriesCategories(plot, draft.values)) {
         current.view.setStatus('새 계열의 값은 현재 범주 순서와 일치해야 합니다.');
@@ -414,6 +429,13 @@ export function createChartDataController(options: {
           draft.values.map(({ categoryId, value }) => Object.freeze({ categoryId, value })),
         ),
       });
+    } else if (draft?.kind === 'add-xy') {
+      if (!plot.canAdd || !matchesChartSeriesXy(plot, draft)) return;
+      current.draft = Object.freeze({
+        kind: 'add-xy',
+        name: draft.name,
+        points: Object.freeze(draft.points.map((point) => Object.freeze({ ...point }))),
+      });
     } else if (draft?.kind === 'remove') {
       if (!plot.series.some(({ id, canRemove }) => id === draft.seriesId && canRemove)) return;
       current.draft = Object.freeze({ kind: 'remove', seriesId: draft.seriesId });
@@ -424,7 +446,7 @@ export function createChartDataController(options: {
     current: Session,
     capture: ChartCapture,
     series: ChartSeriesCapture,
-    draft: ChartSeriesDraft,
+    draft: ChartSeriesEditDraft,
   ) {
     if (!seriesPort) return;
     let freshSeries: ChartSeriesCapture | null = null;
@@ -507,6 +529,16 @@ export function createChartDataController(options: {
           return;
         }
         const error = chartSeriesAddBudgetError(plot) ?? chartSeriesAddInputError(draft);
+        if (error) {
+          current.view.setStatus(error);
+          return;
+        }
+      } else if (draft.kind === 'add-xy') {
+        if (!plot?.canAdd || !matchesChartSeriesXy(plot, draft)) {
+          current.view.setStatus('새 계열의 점 개수와 좌표 형식을 확인하세요.');
+          return;
+        }
+        const error = chartSeriesXyInputError(draft);
         if (error) {
           current.view.setStatus(error);
           return;
@@ -735,7 +767,10 @@ export function createChartDataController(options: {
                 ) => {
                   if (owner) selectPlot(owner, discovery, offer);
                 },
-                onSeriesDraft: (capture: ChartSeriesCapture, draft: ChartSeriesDraft | null) => {
+                onSeriesDraft: (
+                  capture: ChartSeriesCapture,
+                  draft: ChartSeriesEditDraft | null,
+                ) => {
                   if (owner) stageSeries(owner, capture, draft);
                 },
               }

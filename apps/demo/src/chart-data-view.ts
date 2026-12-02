@@ -12,7 +12,7 @@ import type { ChartDataViewFactory } from './chart-data-controller.ts';
 import {
   chartSeriesAddBudgetError,
   chartSeriesDisplayNames,
-  type ChartSeriesDraft,
+  type ChartSeriesEditDraft,
 } from './chart-series-draft.ts';
 import { createChartSeriesView } from './chart-series-view.ts';
 
@@ -25,7 +25,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       composing = false,
       key229 = false;
     let fields: HTMLInputElement[] = [];
-    let draft: ChartSeriesDraft | null = null;
+    let draft: ChartSeriesEditDraft | null = null;
     const dismiss = () => {
       if (!composing && !key229 && !disposed) callbacks.onDismiss();
     };
@@ -72,6 +72,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       actionsDisabled: () => busy || !valid || composing || key229,
       onPlotSelect: callbacks.onPlotSelect,
       onSeriesDraft: callbacks.onSeriesDraft,
+      onXySeriesDraft: callbacks.onSeriesDraft,
       addBudgetError: chartSeriesAddBudgetError,
     });
     let chartShown = false;

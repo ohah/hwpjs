@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHwpxChartSeriesStructureApi } from '../../js/hwpx-chart-series-structure.mjs';
+import {
+  createHwpxChartSeriesStructureApi,
+  checkedChartSeriesXYCapture,
+} from '../../js/hwpx-chart-series-structure.mjs';
 import { createHwpxChartSeriesStructureCommands } from '../../web/preview/hwpx-chart-series-structure-commands.mjs';
 import { createHwpxChartSeriesStructureEditor } from '../../packages/core/src/commands/hwpx-chart-series-structure.ts';
 import { surfaceOperation } from '../../packages/core/src/commands/surface-protocol.ts';
@@ -26,6 +29,7 @@ function native({
   trap,
   freeError = false,
   failAllocation = 0,
+  xyVersion,
 } = {}) {
   const calls = [];
   const allocated = new Map();
@@ -38,6 +42,15 @@ function native({
   };
   const wasm = {
     [prefix + 'version']: () => 1,
+    ...(xyVersion === undefined
+      ? {}
+      : {
+          [prefix + 'xy_version']: () => xyVersion,
+          [prefix + 'xy_capture'](section, wrapper) {
+            calls.push(['xy-capture', section, wrapper]);
+            return 1;
+          },
+        }),
     [prefix + 'capture'](section, wrapper) {
       calls.push(['capture', section, wrapper]);
       return 1;
@@ -206,7 +219,7 @@ test('Worker enforces own session and captured History revision, with one-shot a
   assert.throws(() => commands.capture(target), /Unavailable/);
 });
 
-function port(observed = observation) {
+function port(observed = observation, xy = false) {
   const calls = [];
   let state;
   function set(patch = {}) {
@@ -224,7 +237,11 @@ function port(observed = observation) {
       status: 'ready',
       nativeHistoryRevision: 5,
       nativeHistoryStats: { protocolVersion: 2 },
-      content: { format: 'hwpx', chartSeriesStructureVersion: 1 },
+      content: {
+        format: 'hwpx',
+        chartSeriesStructureVersion: 1,
+        chartSeriesStructureXYVersion: xy ? 1 : 0,
+      },
       ...patch,
     };
   }
@@ -383,4 +400,113 @@ test('the combo plot APIs continue to reject area and 3D stays out of unscoped c
       }).api.captureChartSeriesStructure(target),
     /InvalidChartSeriesStructureWire/,
   );
+});
+
+const xyObservation = {
+  schemaVersion: 1,
+  leaseKey: observation.leaseKey,
+  plotKind: 'scatterChart',
+  scatterStyle: 'line',
+  series: [
+    { idx: 4, name: '기존', pointCount: 1 },
+    { idx: 9, name: '둘', pointCount: 3 },
+  ],
+  maxAdditionalPoints: 4096,
+};
+const xyAdd = { add: { name: '추가', points: [{ x: '-1.0', y: '2e1' }] } };
+const bubble = { ...xyObservation, plotKind: 'bubbleChart', scatterStyle: null };
+const bubbleAdd = { add: { name: '추가', points: [{ x: '1.50', y: '-2', size: '-0' }] } };
+
+test('XY SDK exact additive ABI supports scatter and bubble without widening categorical capture', () => {
+  for (const [capture, change] of [
+    [xyObservation, xyAdd],
+    [bubble, bubbleAdd],
+  ]) {
+    const f = native({ capture, xyVersion: 1 });
+    assert.equal(f.api.chartSeriesStructureXYVersion(), 1);
+    assert.deepEqual(f.api.captureChartSeriesStructureXY(target), capture);
+    assert.throws(
+      () => f.api.applyChartSeriesStructure(capture.leaseKey, add),
+      /InvalidChartSeriesStructureWire|InvalidObjectGeometryRequest/,
+    );
+    assert.equal(f.api.applyChartSeriesStructure(capture.leaseKey, change).application, 'applied');
+    assert.deepEqual(f.calls, [
+      ['xy-capture', 2, 18],
+      ['free-output'],
+      ['apply', capture.leaseKey, { schemaVersion: 1, ...change }],
+    ]);
+  }
+  for (const xyVersion of [undefined, 2]) {
+    const old = native({ xyVersion });
+    assert.equal(old.api.chartSeriesStructureXYVersion(), 0);
+    assert.throws(
+      () => old.api.captureChartSeriesStructureXY(target),
+      /ChartSeriesStructureXYUnavailable/,
+    );
+    assert.deepEqual(old.api.captureChartSeriesStructure(target), observation);
+  }
+});
+
+test('XY capture validates physical ordinals, point budgets, style and categorical separation', () => {
+  assert.deepEqual(checkedChartSeriesXYCapture(xyObservation), xyObservation);
+  for (const value of [
+    { ...xyObservation, scatterStyle: null },
+    { ...bubble, scatterStyle: 'line' },
+    { ...xyObservation, categories: [] },
+    { ...xyObservation, series: [{ idx: 1, name: 's', pointCount: 4097 }] },
+    { ...xyObservation, series: [{ idx: 0xffffffff, name: 's', pointCount: 1 }] },
+    { ...bubble, series: [{ idx: 1, name: 's', pointCount: 4096 }], maxAdditionalPoints: 1366 },
+  ])
+    assert.throws(
+      () => checkedChartSeriesXYCapture(value),
+      /InvalidChartSeriesStructureWire|InvalidObjectGeometryRequest/,
+    );
+});
+
+test('XY Worker validates exact points and point budget; one lease accepts only one mutation', () => {
+  const f = native({ capture: { ...bubble, maxAdditionalPoints: 1 }, xyVersion: 1 });
+  const editor = { ...f.api, historyRevision: () => 5 };
+  const commands = createHwpxChartSeriesStructureCommands(
+    () => editor,
+    () => true,
+  );
+  const { capture } = commands.captureXY(target);
+  for (const points of [
+    [{ x: '1', y: '2' }],
+    [{ x: '1', y: '2', size: '-1e-50' }],
+    [{ x: 1, y: '2', size: '-0' }],
+    [bubbleAdd.add.points[0], bubbleAdd.add.points[0]],
+  ])
+    assert.throws(
+      () => commands.apply(capture.leaseKey, { add: { name: 's', points } }),
+      /InvalidChartSeriesStructureWire|InvalidObjectGeometryRequest/,
+    );
+  assert.equal(commands.apply(capture.leaseKey, bubbleAdd).application, 'applied');
+  assert.throws(() => commands.apply(capture.leaseKey, bubbleAdd), /StaleChartSeriesCapture/);
+  const next = commands.captureXY(target);
+  assert.equal(commands.apply(next.capture.leaseKey, { remove: 9 }).application, 'applied');
+  assert.deepEqual(
+    f.calls.filter(([kind]) => kind === 'apply'),
+    [
+      ['apply', bubble.leaseKey, { schemaVersion: 1, ...bubbleAdd }],
+      ['apply', bubble.leaseKey, { schemaVersion: 1, remove: 9 }],
+    ],
+  );
+});
+
+test('XY Core gates by its own capability and hides the retained mutation key', async () => {
+  const old = port();
+  assert.equal(old.adapter.availableXY(), false);
+  await assert.rejects(old.adapter.captureXY(target), /ChartSeriesStructureXYUnavailable/);
+  const { adapter, calls } = port(xyObservation, true);
+  const capture = await adapter.captureXY(target);
+  assert.equal('leaseKey' in capture, false);
+  assert.equal(capture.scatterStyle, 'line');
+  assert.equal(surfaceOperation('hwpx-chart-series-structure-xy-capture'), 'read');
+  assert.equal((await adapter.apply(capture, xyAdd)).status, 'committed-with-snapshot');
+  assert.deepEqual(calls[1][0], {
+    kind: 'hwpx-chart-series-structure-apply',
+    leaseKey: xyObservation.leaseKey,
+    change: xyAdd,
+  });
 });

@@ -19,15 +19,17 @@ pub const Binding = struct {
     pair_sha256: [32]u8,
     chart_sha256: [32]u8,
     plot_node: ?usize = null,
+    xy_kind: ?@import("chart_plot_kind.zig").Kind = null,
 };
 pub const Request = struct { binding: Binding, change: structure.Change };
-pub const Series = struct { index: u32, name: []const u8 };
+pub const Series = struct { index: u32, name: []const u8, point_count: usize };
 
 pub const Capture = struct {
     arena: std.heap.ArenaAllocator,
     binding: Binding,
     profile: ?@import("chart_create_profile.zig").Profile,
     categories: []const []const u8,
+    max_additional_points: usize = 0,
     series: []const Series,
 
     pub fn deinit(self: *Capture) void {
@@ -72,6 +74,14 @@ pub fn capture(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
 }
 
 pub fn captureSelected(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, selection: ?structure.PlotSelection) !Capture {
+    return captureMode(a, session, scope, revision, section, wrapper, selection, false);
+}
+
+pub fn captureXY(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
+    return captureMode(a, session, scope, revision, section, wrapper, null, true);
+}
+
+fn captureMode(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, selection: ?structure.PlotSelection, xy: bool) !Capture {
     var live = try livePair(a, session, section, wrapper);
     defer live.deinit(a);
     const bytes = try session.save();
@@ -83,6 +93,8 @@ pub fn captureSelected(a: std.mem.Allocator, session: *editor.Session, scope: u6
     defer scratch.deinit();
     const current = if (selection) |plot|
         try structure.readCombo(scratch.allocator(), source.xml, plot)
+    else if (xy)
+        try structure.readXY(scratch.allocator(), source.xml)
     else
         try structure.readCurrent(scratch.allocator(), source.xml);
 
@@ -90,8 +102,14 @@ pub fn captureSelected(a: std.mem.Allocator, session: *editor.Session, scope: u6
     errdefer arena.deinit();
     const owned = arena.allocator();
     const series = try owned.alloc(Series, current.data.series.len);
+    const limits = @import("chart_create_data.zig");
+    const arity: usize = if (xy and current.profile.?.kind == .bubbleChart) 3 else 2;
+    var slots: usize = 0;
+    var can_add = xy and series.len < limits.max_series;
     for (series, current.data.series, current.identities) |*row, data, identity| {
-        row.* = .{ .index = identity.index, .name = try owned.dupe(u8, data.name) };
+        row.* = .{ .index = identity.index, .name = try owned.dupe(u8, data.name), .point_count = data.values.len };
+        if (xy) slots += data.values.len * arity;
+        if (identity.index == std.math.maxInt(u32)) can_add = false;
     }
     const categories = try owned.alloc([]const u8, current.data.categories.len);
     for (categories, current.data.categories) |*label, value| label.* = try owned.dupe(u8, value);
@@ -108,9 +126,11 @@ pub fn captureSelected(a: std.mem.Allocator, session: *editor.Session, scope: u6
             .pair_sha256 = pairHash(&source.pair),
             .chart_sha256 = hash(source.xml),
             .plot_node = if (selection) |plot| plot.node else null,
+            .xy_kind = if (xy) current.profile.?.kind else null,
         },
         .profile = current.profile,
         .categories = categories,
+        .max_additional_points = if (can_add) @min(limits.max_categories, (limits.max_points -| slots) / arity) else 0,
         .series = series,
     };
 }
@@ -132,7 +152,11 @@ pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []cons
     else blk: {
         var scratch = std.heap.ArenaAllocator.init(a);
         defer scratch.deinit();
-        const current = try structure.readCurrent(scratch.allocator(), source.xml);
+        const current = if (binding.xy_kind) |kind| blk2: {
+            const value = try structure.readXY(scratch.allocator(), source.xml);
+            if (value.profile.?.kind != kind) return error.SourceBindingMismatch;
+            break :blk2 value;
+        } else try structure.readCurrent(scratch.allocator(), source.xml);
         break :blk try transaction.build(a, before, &source, current.data, .{
             .expected_xml_sha256 = binding.chart_sha256,
             .profile = current.profile,

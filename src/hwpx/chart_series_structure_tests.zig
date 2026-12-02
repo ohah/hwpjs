@@ -322,3 +322,54 @@ test "series structure rejects a noncanonical area envelope and 3D area" {
     const three_d = try create.createFor(temporary, current, .{ .kind = .area3DChart, .grouping = .standard });
     try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(temporary, three_d));
 }
+
+test "series structure owned XY profiles preserve title, axes, exact peers and stable identity" {
+    const rows: []const model.Series = &.{
+        .{ .name = "A", .x_values = &.{ "1.50", "2", "-0" }, .values = &.{ "3", "-4", "5" } },
+        .{ .name = "B 😀", .x_values = &.{"-2"}, .values = &.{"4.50"} },
+    };
+    for ([_]Profile{
+        .{ .kind = .scatterChart, .scatter_style = .none },
+        .{ .kind = .scatterChart, .scatter_style = .marker },
+        .{ .kind = .scatterChart, .scatter_style = .line },
+        .{ .kind = .scatterChart, .scatter_style = .lineMarker },
+        .{ .kind = .scatterChart, .scatter_style = .smooth },
+        .{ .kind = .scatterChart, .scatter_style = .smoothMarker },
+        .{ .kind = .bubbleChart },
+    }) |profile| {
+        var arena = std.heap.ArenaAllocator.init(a);
+        defer arena.deinit();
+        const scratch = arena.allocator();
+        var first = rows[0];
+        var second = rows[1];
+        if (profile.kind == .bubbleChart) {
+            first.bubble_sizes = &.{ "0", "-0", "2" };
+            second.bubble_sizes = &.{"5"};
+        }
+        const data: model.Data = .{ .categories = &.{}, .series = &.{first} };
+        const plain = try create.createFor(scratch, data, profile);
+        const xml = try @import("chart_create_title.zig").insert(scratch, plain, "  XY 😀 <&>  ");
+        try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(scratch, xml));
+        const captured = try writer.readXY(scratch, xml);
+        try std.testing.expectEqualDeep(@as(?Profile, profile), captured.profile);
+        try std.testing.expectEqualDeep(data, captured.data);
+        try std.testing.expectError(error.LastChartSeries, writer.write(scratch, xml, captured.data, .{ .expected_xml_sha256 = hash(xml), .profile = profile, .change = .{ .remove = 0 } }));
+        const appended = try writer.write(scratch, xml, captured.data, .{ .expected_xml_sha256 = hash(xml), .profile = profile, .change = .{ .append = second } });
+        try std.testing.expectEqual(writer.Identity{ .index = 1, .order = 1 }, appended.identity);
+        const expanded = try writer.readXY(scratch, appended.xml);
+        try std.testing.expectEqualDeep(second, expanded.data.series[1]);
+        const restored = try writer.write(scratch, appended.xml, expanded.data, .{ .expected_xml_sha256 = hash(appended.xml), .profile = profile, .change = .{ .remove = 1 } });
+        try std.testing.expectEqualStrings(xml, restored.xml);
+        const shifted = try writer.write(scratch, appended.xml, expanded.data, .{ .expected_xml_sha256 = hash(appended.xml), .profile = profile, .change = .{ .remove = 0 } });
+        const survived = try writer.readXY(scratch, shifted.xml);
+        try std.testing.expectEqual(writer.Identity{ .index = 1, .order = 0 }, survived.identities[0]);
+        try std.testing.expectEqualDeep(second, survived.data.series[0]);
+
+        const wrong_axis = try replace(xml, "<c:axId val=\"2\"/>", "<c:axId val=\"9\"/>");
+        defer a.free(wrong_axis);
+        try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readXY(scratch, wrong_axis));
+        const disguised = try replace(xml, "<c:xVal>", "<c:xVal><!-- semantic peer -->");
+        defer a.free(disguised);
+        try std.testing.expectError(error.SourceBindingMismatch, writer.readXY(scratch, disguised));
+    }
+}

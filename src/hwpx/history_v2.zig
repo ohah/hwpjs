@@ -249,11 +249,18 @@ pub const History = struct {
         return self.captureChartSeriesSelected(session, a, section, wrapper, null);
     }
     pub fn captureChartSeriesSelected(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize, selection: ?@import("chart_series_structure.zig").PlotSelection) !@import("chart_series_structure_history.zig").Capture {
+        try self.admitChartSeriesCapture(session);
+        return @import("chart_series_structure_history.zig").captureSelected(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper, selection);
+    }
+    pub fn captureChartSeriesXY(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
+        try self.admitChartSeriesCapture(session);
+        return @import("chart_series_structure_history.zig").captureXY(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
+    }
+    fn admitChartSeriesCapture(self: *Self, session: *editor.Session) !void {
         try self.bind(session);
         if (!self.managed) return error.HistoryProtocol2Required;
         if (self.chart_series_structure_scope == 0)
             self.chart_series_structure_scope = try @import("../model/chart_series_structure_scope.zig").issue();
-        return @import("chart_series_structure_history.zig").captureSelected(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper, selection);
     }
     pub fn applyBatch(self: *Self, s: *editor.Session, commands: []const commands_mod.Command) !bool {
         try self.bind(s);

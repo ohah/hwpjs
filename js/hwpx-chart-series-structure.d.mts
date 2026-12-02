@@ -1,6 +1,8 @@
 import type { NativeEditMemory, NativeEditOutcome } from './native-edit-outcome.mjs';
 
 import type {
+  ChartSeriesXYCapture,
+  ChartSeriesXYChange,
   ChartSeriesPlotTarget,
   ChartSeriesPlotDiscovery,
   ChartSeriesPlotCapture,
@@ -9,6 +11,8 @@ import type {
   ChartSeriesStructureTarget,
 } from '../packages/core/src/commands/hwpx-chart-series-structure-dto.ts';
 export type {
+  ChartSeriesXYCapture,
+  ChartSeriesXYChange,
   ChartSeriesPlotTarget,
   ChartSeriesPlotDiscovery,
   ChartSeriesPlotCapture,
@@ -18,6 +22,11 @@ export type {
 } from '../packages/core/src/commands/hwpx-chart-series-structure-dto.ts';
 export function checkedChartSeriesStructureTarget(input: unknown): ChartSeriesStructureTarget;
 export function checkedChartSeriesStructureChange(input: unknown): ChartSeriesStructureChange;
+export function checkedChartSeriesXYCapture(input: unknown): ChartSeriesXYCapture;
+export function checkedChartSeriesXYChange(
+  input: unknown,
+  capture: Pick<ChartSeriesXYCapture, 'plotKind' | 'series' | 'maxAdditionalPoints'>,
+): ChartSeriesXYChange;
 export function checkedChartSeriesStructureCapture(input: unknown): ChartSeriesStructureCapture;
 
 export function checkedChartSeriesPlotDiscovery(input: unknown): ChartSeriesPlotDiscovery;
@@ -33,7 +42,12 @@ export function createHwpxChartSeriesStructureApi(options: {
   discoverChartSeriesPlots(target: ChartSeriesStructureTarget): ChartSeriesPlotDiscovery;
   captureChartSeriesPlot(target: ChartSeriesPlotTarget): ChartSeriesPlotCapture;
   chartSeriesStructureVersion(): 0 | 1;
+  chartSeriesStructureXYVersion(): 0 | 1;
+  captureChartSeriesStructureXY(target: ChartSeriesStructureTarget): ChartSeriesXYCapture;
   captureChartSeriesStructure(target: ChartSeriesStructureTarget): ChartSeriesStructureCapture;
-  applyChartSeriesStructure(key: string, change: ChartSeriesStructureChange): NativeEditOutcome;
+  applyChartSeriesStructure(
+    key: string,
+    change: ChartSeriesStructureChange | ChartSeriesXYChange,
+  ): NativeEditOutcome;
   releaseChartSeriesStructure(key: string): true;
 };

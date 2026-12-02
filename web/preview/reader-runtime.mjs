@@ -1370,6 +1370,10 @@ export function createReaderRuntime({
             content: {
               ...value.content,
               chartSeriesStructureVersion: chartSeriesStructureAvailable() ? 1 : 0,
+              chartSeriesStructureXYVersion:
+                chartSeriesStructureAvailable() && editor.chartSeriesStructureXYVersion?.() === 1
+                  ? 1
+                  : 0,
               ...(chartSeriesRenameAvailable() && { chartSeriesRenameAvailable: true }),
               ...(chartTitleEditAvailable() && { chartTitleEditAvailable: true }),
               chartSeriesPlotVersion:
@@ -4109,6 +4113,8 @@ export function createReaderRuntime({
         reply({ kind: message.kind, ...chartSeriesStructure.discoverPlots(message.target) });
       } else if (message.kind === 'hwpx-chart-series-plot-capture') {
         reply({ kind: message.kind, ...chartSeriesStructure.capturePlot(message.target) });
+      } else if (message.kind === 'hwpx-chart-series-structure-xy-capture') {
+        reply({ kind: message.kind, ...chartSeriesStructure.captureXY(message.target) });
       } else if (message.kind === 'hwpx-chart-series-structure-capture') {
         reply({ kind: message.kind, ...chartSeriesStructure.capture(message.target) });
       } else if (message.kind === 'hwpx-chart-series-structure-release') {

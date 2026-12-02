@@ -240,8 +240,8 @@ jobs:
           set -euo pipefail
           node node_modules/typescript/bin/tsc --noEmit -p tools/tests/tsconfig.hwp5-chart-data.json
           node --experimental-transform-types --import ./tools/tests/hwp5-chart-data-source-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/own-chart-create/literal-edit-api.test.mjs tests/own-chart-create/preview-payload.test.mjs apps/demo/tests/hwp5-chart-data.test.mjs apps/demo/tests/chart-data-controller.test.mjs apps/demo/tests/chart-data-view.test.mjs apps/demo/tests/chart-data-port.test.mjs apps/demo/tests/hwp5-chart-properties.test.mjs packages/core/tests/state/native-read-source-lifecycle.test.ts 2>&1 | tee "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# tests 169$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
-          grep -Eq '^# pass 169$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# tests 170$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
+          grep -Eq '^# pass 170$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwp5-chart-literal-source.tap"
       - name: HWPX combination chart data edit and persistence
@@ -362,8 +362,8 @@ jobs:
           export HWPJS_TEST_RIGHT_SHA256="$(sha256sum "$HWPJS_TEST_RIGHT" | cut -d' ' -f1)"
           node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
           HWPJS_SERIES_WASM="$HWPJS_TEST_WASM" HWPJS_SERIES_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_SERIES_FIXTURES="$PWD/apps/docs/docs/public/editor/fixtures" \
-            node --experimental-transform-types --test --test-name-pattern='ReleaseSmall (SDK|Core UI port|HWPX area)' --test-reporter=tap tests/hwpx/chart-series-structure-release-wasm.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwpx-single-series.tap"
-          grep -Eq '^# tests 9$' "$RUNNER_TEMP/hwpx-single-series.tap"
+            node --experimental-transform-types --test --test-name-pattern='ReleaseSmall (SDK|Core UI port|HWPX area|HWPX XY)' --test-reporter=tap tests/hwpx/chart-series-structure-release-wasm.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwpx-single-series.tap"
+          grep -Eq '^# tests 11$' "$RUNNER_TEMP/hwpx-single-series.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpx-single-series.tap"
           node --test tests/hwpx/chart-series-structure-wire.test.mjs
           HWPJS_RENAME_WASM="$HWPJS_TEST_WASM" HWPJS_RENAME_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_RENAME_COMBO="$HWPJS_TEST_RIGHT" \

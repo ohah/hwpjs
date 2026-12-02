@@ -1,3 +1,4 @@
+import { parseChartDecimal } from './chart-create-decimal.mjs';
 import { ownObjectGeometryRecord as record } from './object-geometry-edit.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
 
@@ -72,6 +73,82 @@ export function checkedChartSeriesStructureChange(input) {
   const { name, values } = record(change.add, ['name', 'values']);
   return Object.freeze({
     add: Object.freeze({ name: text(name), values: list(values, 4096, numeric) }),
+  });
+}
+
+export function checkedChartSeriesXYCapture(input) {
+  const {
+    schemaVersion,
+    leaseKey: key,
+    plotKind,
+    scatterStyle,
+    series,
+    maxAdditionalPoints,
+  } = record(input, [
+    'schemaVersion',
+    'leaseKey',
+    'plotKind',
+    'scatterStyle',
+    'series',
+    'maxAdditionalPoints',
+  ]);
+  const bubble = plotKind === 'bubbleChart';
+  const stride = bubble ? 3 : 2;
+  if (
+    schemaVersion !== 1 ||
+    (bubble
+      ? scatterStyle !== null
+      : plotKind !== 'scatterChart' ||
+        !['none', 'marker', 'line', 'lineMarker', 'smooth', 'smoothMarker'].includes(scatterStyle))
+  )
+    invalid();
+  let used = 0;
+  const seen = new Set();
+  const rows = list(series, 64, (entry) => {
+    const { idx, name, pointCount } = record(entry, ['idx', 'name', 'pointCount']);
+    if (seen.has(uint(idx)) || uint(pointCount) < 1 || pointCount > 4096) invalid();
+    seen.add(idx);
+    used += pointCount * stride;
+    return Object.freeze({ idx, name: text(name), pointCount });
+  });
+  const limit =
+    rows.length === 64 || seen.has(0xffffffff)
+      ? 0
+      : Math.min(4096, Math.floor((16384 - used) / stride));
+  if (used > 16384 || uint(maxAdditionalPoints) > limit) invalid();
+  return Object.freeze({
+    schemaVersion,
+    leaseKey: leaseKey(key),
+    plotKind,
+    scatterStyle,
+    series: rows,
+    maxAdditionalPoints,
+  });
+}
+
+export function checkedChartSeriesXYChange(input, capture) {
+  const change = record(input, ['add', 'remove'], []);
+  if (Object.keys(change).length !== 1) invalid();
+  if (Object.hasOwn(change, 'remove')) {
+    const remove = uint(change.remove);
+    if (capture.series.length < 2 || !capture.series.some((row) => row.idx === remove)) invalid();
+    return Object.freeze({ remove });
+  }
+  const { name, points } = record(change.add, ['name', 'points']);
+  const bubble = capture.plotKind === 'bubbleChart';
+  return Object.freeze({
+    add: Object.freeze({
+      name: text(name),
+      points: list(points, capture.maxAdditionalPoints, (inputPoint) => {
+        const point = record(inputPoint, bubble ? ['x', 'y', 'size'] : ['x', 'y']);
+        const x = numeric(point.x);
+        const y = numeric(point.y);
+        if (!bubble) return Object.freeze({ x, y });
+        const size = numeric(point.size);
+        if (parseChartDecimal(size).negative) invalid();
+        return Object.freeze({ x, y, size });
+      }),
+    }),
   });
 }
 
@@ -172,8 +249,24 @@ export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
     requireAbi();
     return memory.withBytes(encoder.encode(leaseKey(key)), (ptr, len) => {
       if (wasm[prefix + 'release'](ptr, len) !== 1) throw memory.error();
+      if (xyCapture?.leaseKey === key) xyCapture = undefined;
       return true;
     });
+  }
+  let xyCapture;
+  function xySupported() {
+    try {
+      return (
+        supported() &&
+        typeof wasm[prefix + 'xy_version'] === 'function' &&
+        wasm[prefix + 'xy_version'].length === 0 &&
+        typeof wasm[prefix + 'xy_capture'] === 'function' &&
+        wasm[prefix + 'xy_capture'].length === 2 &&
+        wasm[prefix + 'xy_version']() === 1
+      );
+    } catch {
+      return false;
+    }
   }
   const plotPrefix = 'hwpx_edit_chart_series_plot_';
   function plotSupported() {
@@ -231,6 +324,21 @@ export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
       check();
       return supported() ? 1 : 0;
     },
+    chartSeriesStructureXYVersion() {
+      check();
+      return xySupported() ? 1 : 0;
+    },
+    captureChartSeriesStructureXY(input) {
+      check();
+      if (!xySupported()) throw Error('ChartSeriesStructureXYUnavailable');
+      const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+      xyCapture = undefined;
+      xyCapture = capture(
+        () => wasm[prefix + 'xy_capture'](section, wrapper),
+        checkedChartSeriesXYCapture,
+      );
+      return xyCapture;
+    },
     chartSeriesPlotVersion() {
       check();
       return plotSupported() ? 1 : 0;
@@ -246,6 +354,7 @@ export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
     captureChartSeriesPlot(input) {
       requirePlotAbi();
       const { section, wrapper, plotNode, chartSha256 } = checkedChartSeriesPlotTarget(input);
+      xyCapture = undefined;
       return capture(
         () =>
           memory.withBytes(Uint8Array.from(chartSha256), (ptr, len) =>
@@ -261,6 +370,7 @@ export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
     captureChartSeriesStructure(target) {
       requireAbi();
       const { section, wrapper } = checkedChartSeriesStructureTarget(target);
+      xyCapture = undefined;
       return capture(
         () => wasm[prefix + 'capture'](section, wrapper),
         checkedChartSeriesStructureCapture,
@@ -269,9 +379,12 @@ export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
     applyChartSeriesStructure(key, input) {
       requireAbi();
       const keyBytes = encoder.encode(leaseKey(key));
-      const bytes = encoder.encode(
-        JSON.stringify({ schemaVersion: 1, ...checkedChartSeriesStructureChange(input) }),
-      );
+      const xy = xyCapture?.leaseKey === key ? xyCapture : undefined;
+      if (xy && !xySupported()) throw Error('ChartSeriesStructureXYUnavailable');
+      const change = xy
+        ? checkedChartSeriesXYChange(input, xy)
+        : checkedChartSeriesStructureChange(input);
+      const bytes = encoder.encode(JSON.stringify({ schemaVersion: 1, ...change }));
       if (bytes.length > maxWire) invalid();
       let keyPtr, keyLen;
       // Both allocations live inside the existing Native completion classifier.
@@ -289,6 +402,7 @@ export function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
         },
         bytes,
         (ptr, len) => {
+          if (xy) xyCapture = undefined;
           const code = wasm[prefix + 'apply'](keyPtr, keyLen, ptr, len);
           return code === 2 ? -1 : code;
         },

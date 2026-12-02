@@ -9,12 +9,14 @@ export interface ChartSeriesPlot {
     readonly bubble: boolean;
     readonly minPoints: number;
     readonly maxPoints: number;
+    readonly scatterStyle?: string | null;
   };
   readonly categories: readonly { readonly id: string; readonly name: string | null }[];
   readonly series: readonly {
     readonly id: string;
     readonly name: string | null;
     readonly canRemove: boolean;
+    readonly pointCount?: number;
   }[];
 }
 export interface ChartSeriesCapture {
@@ -38,6 +40,8 @@ export interface ChartSeriesXyDraft {
   readonly name: string;
   readonly points: readonly ChartSeriesXyPoint[];
 }
+
+export type ChartSeriesEditDraft = ChartSeriesDraft | ChartSeriesXyDraft;
 
 export function emptyChartSeriesXyPoint(bubble: boolean): ChartSeriesXyPoint {
   return { x: '', y: '', ...(bubble ? { size: '' } : {}) };

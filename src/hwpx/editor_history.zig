@@ -180,6 +180,10 @@ pub const History = struct {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
         return owned.captureChartSeriesSelected(session, a, section, wrapper, selection);
     }
+    pub fn captureChartSeriesXY(self: *History, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
+        const owned = self.owned orelse return error.HistoryProtocol2Required;
+        return owned.captureChartSeriesXY(session, a, section, wrapper);
+    }
     pub fn apply(self: *History, session: *editor.Session, command: Command) !bool {
         return self.applyBatch(session, &.{command});
     }

@@ -10,6 +10,8 @@ pub const max_token_bytes = 4096;
 pub const Add = struct {
     name: []const u8,
     values: []const []const u8,
+    x_values: ?[]const []const u8 = null,
+    bubble_sizes: ?[]const []const u8 = null,
 };
 
 pub const Change = union(enum) {
@@ -39,6 +41,14 @@ pub const CaptureToken = struct {
 };
 
 pub fn parse(a: std.mem.Allocator, bytes: []const u8) !Parsed {
+    return parseMode(a, bytes, null);
+}
+
+pub fn parseXY(a: std.mem.Allocator, bytes: []const u8, bubble: bool) !Parsed {
+    return parseMode(a, bytes, bubble);
+}
+
+fn parseMode(a: std.mem.Allocator, bytes: []const u8, bubble: ?bool) !Parsed {
     if (bytes.len == 0 or bytes.len > max_body_bytes) return error.LimitExceeded;
     const owned = try std.json.parseFromSlice(std.json.Value, a, bytes, .{
         .allocate = .alloc_always,
@@ -51,7 +61,7 @@ pub fn parse(a: std.mem.Allocator, bytes: []const u8) !Parsed {
     if (version != .integer or version.integer != schema_version) return error.UnsupportedChartSeriesStructureWire;
 
     const change: Change = if (root.object.get("add")) |add|
-        .{ .add = try parseAdd(owned.arena.allocator(), add) }
+        .{ .add = if (bubble) |has_size| try parseXYAdd(owned.arena.allocator(), add, has_size) else try parseAdd(owned.arena.allocator(), add) }
     else if (root.object.get("remove")) |index|
         .{ .remove = try parseIndex(index) }
     else
@@ -73,22 +83,54 @@ fn parseAdd(a: std.mem.Allocator, add: std.json.Value) !Add {
         return error.LimitExceeded;
     if (values.array.items.len == 0) return error.InvalidChartCreateShape;
 
-    const text = try std.unicode.Utf8View.init(name.string);
-    var iterator = text.iterator();
-    while (iterator.nextCodepoint()) |cp| {
-        if (!@import("../xml/characters.zig").valid(cp)) return error.InvalidChartCreateText;
-    }
-
+    try validateName(name.string);
     const ordered = try a.alloc([]const u8, values.array.items.len);
     for (values.array.items, ordered) |value, *out| {
-        if (value != .string) return error.InvalidChartSeriesStructureWire;
-        if (value.string.len > 128) return error.InvalidChartNumericValue;
-        try @import("chart_point_write.zig").validateNumeric(value.string);
-        out.* = value.string;
+        out.* = try numeric(value);
     }
     // Native must still validate the count and number domain against the
     // captured plot, and resolve a removal by stable idx in that same capture.
     return .{ .name = name.string, .values = ordered };
+}
+
+fn validateName(name: []const u8) !void {
+    const text = try std.unicode.Utf8View.init(name);
+    var iterator = text.iterator();
+    while (iterator.nextCodepoint()) |cp| {
+        if (!@import("../xml/characters.zig").valid(cp)) return error.InvalidChartCreateText;
+    }
+}
+
+fn numeric(value: std.json.Value) ![]const u8 {
+    if (value != .string) return error.InvalidChartSeriesStructureWire;
+    if (value.string.len > 128) return error.InvalidChartNumericValue;
+    try @import("chart_point_write.zig").validateNumeric(value.string);
+    return value.string;
+}
+
+fn parseXYAdd(a: std.mem.Allocator, add: std.json.Value, bubble: bool) !Add {
+    const invalid = error.InvalidChartSeriesStructureWire;
+    if (add != .object or add.object.count() != 2) return invalid;
+    const name = add.object.get("name") orelse return invalid;
+    const points = add.object.get("points") orelse return invalid;
+    if (name != .string or points != .array) return invalid;
+    const n = points.array.items.len;
+    if (name.string.len > data.max_text_bytes or n > data.max_categories) return error.LimitExceeded;
+    if (n == 0) return error.InvalidChartCreateShape;
+    try validateName(name.string);
+    const x = try a.alloc([]const u8, n);
+    const y = try a.alloc([]const u8, n);
+    const sizes = if (bubble) try a.alloc([]const u8, n) else null;
+    for (points.array.items, 0..) |row, i| {
+        if (row != .object or row.object.count() != @as(usize, if (bubble) 3 else 2)) return invalid;
+        x[i] = try numeric(row.object.get("x") orelse return invalid);
+        y[i] = try numeric(row.object.get("y") orelse return invalid);
+        if (sizes) |values| {
+            values[i] = try numeric(row.object.get("size") orelse return invalid);
+            if ((try @import("chart_create_decimal.zig").parse(values[i])).negative) return error.InvalidChartNumericValue;
+        }
+    }
+    return .{ .name = name.string, .values = y, .x_values = x, .bubble_sizes = sizes };
 }
 
 const t = std.testing;
@@ -181,4 +223,18 @@ test "chart series structure wire keeps capture bytes opaque and separately boun
     try t.expectError(error.LimitExceeded, CaptureToken.borrow(&oversized));
     const bytes = &[_]u8{ 0xff, 0, 1 };
     try t.expectEqualSlices(u8, bytes, (try CaptureToken.borrow(bytes)).bytes);
+}
+
+test "chart series structure wire keeps XY append distinct and preserves signed zero" {
+    const scatter = "{\"schemaVersion\":1,\"add\":{\"name\":\"S\",\"points\":[{\"x\":\"-0\",\"y\":\"2.50\"}]}}";
+    const bubble = "{\"schemaVersion\":1,\"add\":{\"name\":\"S\",\"points\":[{\"x\":\"-0\",\"y\":\"2.50\",\"size\":\"-0\"}]}}";
+    try t.expectError(error.InvalidChartSeriesStructureWire, parse(t.allocator, scatter));
+    try t.expectError(error.InvalidChartSeriesStructureWire, parseXY(t.allocator, scatter, true));
+    try t.expectError(error.InvalidChartSeriesStructureWire, parseXY(t.allocator, bubble, false));
+    var parsed = try parseXY(t.allocator, bubble, true);
+    defer parsed.deinit();
+    try t.expectEqualStrings("-0", parsed.change.add.x_values.?[0]);
+    try t.expectEqualStrings("2.50", parsed.change.add.values[0]);
+    try t.expectEqualStrings("-0", parsed.change.add.bubble_sizes.?[0]);
+    try t.expectError(error.InvalidChartNumericValue, parseXY(t.allocator, "{\"schemaVersion\":1,\"add\":{\"name\":\"S\",\"points\":[{\"x\":\"0\",\"y\":\"1\",\"size\":\"-1\"}]}}", true));
 }

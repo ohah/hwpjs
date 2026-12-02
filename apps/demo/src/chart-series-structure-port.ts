@@ -1,28 +1,46 @@
 import type { createHwpxChartSeriesStructureEditor } from '@hwpjs/core';
 import type { ChartSeriesPort } from './chart-data-controller.ts';
-import { matchesChartSeriesCategories, type ChartSeriesCapture } from './chart-series-draft.ts';
+import {
+  matchesChartSeriesCategories,
+  matchesChartSeriesXy,
+  type ChartSeriesCapture,
+} from './chart-series-draft.ts';
 
 type CorePort = ReturnType<typeof createHwpxChartSeriesStructureEditor>;
-type CoreCapture = Awaited<ReturnType<CorePort['capture']>>;
+type CoreCapture = Awaited<ReturnType<CorePort['capture'] | CorePort['captureXY']>>;
 
 /** Maps dialog IDs to a single Core capture without exposing the SDK lease. */
 export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort {
   const captures = new WeakMap<ChartSeriesCapture, CoreCapture>();
   function displayCapture(owner: CoreCapture) {
+    const coordinate = 'maxAdditionalPoints' in owner;
+    const xy = coordinate
+      ? Object.freeze({
+          bubble: owner.plotKind === 'bubbleChart',
+          scatterStyle: owner.scatterStyle,
+          minPoints: 1,
+          maxPoints: owner.maxAdditionalPoints,
+        })
+      : undefined;
     const display = Object.freeze({
       plots: Object.freeze([
         Object.freeze({
           kind: owner.plotKind,
-          canAdd: owner.plot?.canAdd ?? true,
+          canAdd: coordinate ? owner.maxAdditionalPoints > 0 : (owner.plot?.canAdd ?? true),
+          ...(xy ? { xy } : {}),
           categories: Object.freeze(
-            owner.categories.map((name, index) => Object.freeze({ id: String(index), name })),
+            (coordinate ? [] : owner.categories).map((name, index) =>
+              Object.freeze({ id: String(index), name }),
+            ),
           ),
           series: Object.freeze(
-            owner.series.map(({ idx, name }) =>
+            owner.series.map((row) =>
               Object.freeze({
-                id: String(idx),
-                name,
-                canRemove: (owner.plot?.canRemove ?? true) && owner.series.length > 1,
+                id: String(row.idx),
+                name: row.name,
+                ...('pointCount' in row ? { pointCount: row.pointCount } : {}),
+                canRemove:
+                  (coordinate || (owner.plot?.canRemove ?? true)) && owner.series.length > 1,
               }),
             ),
           ),
@@ -34,9 +52,17 @@ export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort 
   }
   return {
     async capture(chart) {
-      if (!port.available()) return null;
+      if (port.available()) {
+        try {
+          return displayCapture(await port.capture(chart.target));
+        } catch (error) {
+          if (!(error instanceof Error && error.message === 'UnsupportedChartSeriesStructure'))
+            throw error;
+        }
+      }
+      if (!port.availableXY()) return null;
       try {
-        return displayCapture(await port.capture(chart.target));
+        return displayCapture(await port.captureXY(chart.target));
       } catch (error) {
         if (error instanceof Error && error.message === 'UnsupportedChartSeriesStructure')
           return null;
@@ -88,6 +114,22 @@ export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort 
           };
         return port.apply(owner, {
           add: { name: draft.name, values: draft.values.map(({ value }) => value) },
+        });
+      }
+      if (draft.kind === 'add-xy') {
+        const plot = capture.plots[0];
+        if (!plot.canAdd || !matchesChartSeriesXy(plot, draft))
+          return {
+            status: 'rejected-unapplied',
+            error: '새 계열의 점 개수와 좌표 형식을 확인하세요.',
+          };
+        return port.apply(owner, {
+          add: {
+            name: draft.name,
+            points: draft.points.map(({ x, y, size }) =>
+              size === undefined ? { x, y } : { x, y, size },
+            ),
+          },
         });
       }
       const row = owner.series.find(({ idx }) => String(idx) === draft.seriesId);

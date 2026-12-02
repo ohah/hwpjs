@@ -165,6 +165,84 @@ for (const kind of ['barChart', 'lineChart', 'areaChart', 'doughnutChart']) {
   );
 }
 
+for (const kind of ['scatterChart', 'bubbleChart']) {
+  test(
+    `ReleaseSmall HWPX XY ${kind} supports unequal series lengths through a real Worker`,
+    { skip: !enabled },
+    async () => {
+      const wasmModule = await module();
+      const editor = createEditor({
+        runtimeFactory: () => createWorkerEditorRuntime({ wasmModule, workerFactory: nodeWorker }),
+      });
+      const reopened = await createHwpxEditor(wasmModule);
+      const source = await fixture(kind);
+      const points = [
+        { x: '-7.50', y: '11', ...(kind === 'bubbleChart' ? { size: '4' } : {}) },
+        { x: '8', y: '-2.2e1', ...(kind === 'bubbleChart' ? { size: '9' } : {}) },
+      ];
+      const name = 'XY 계열 📊';
+      try {
+        const state = await editor.load(source, { format: 'hwpx', editable: true });
+        assert.equal(state.content.chartSeriesStructureVersion, 1);
+        assert.equal(state.content.chartSeriesStructureXYVersion, 1);
+        const [{ section, wrapper }] = state.content.chartTargets;
+        const target = { section, wrapper };
+        const port = createHwpxChartSeriesStructureEditor(editor);
+        assert.equal(port.availableXY(), true);
+        const before = await port.captureXY(target);
+        assert.equal(before.plotKind, kind);
+        assert.equal(before.scatterStyle, kind === 'scatterChart' ? 'none' : null);
+        assert.equal(before.series[0].pointCount, 3);
+        assert.equal(before.maxAdditionalPoints, 4096);
+        assert.equal(Object.hasOwn(before, 'leaseKey'), false);
+        const append = await port.apply(before, { add: { name, points } });
+        assert.equal(append.status, 'committed-with-snapshot', append.error);
+        const added = (await editor.save()).bytes;
+        const next = await port.captureXY(target);
+        assert.deepEqual(next.series, [
+          ...before.series,
+          { idx: 1, name, pointCount: points.length },
+        ]);
+        const remove = await port.apply(next, { remove: before.series[0].idx });
+        assert.equal(remove.status, 'committed-with-snapshot', remove.error);
+        const edited = (await editor.save()).bytes;
+        for (const expected of [added, source]) {
+          assert.equal((await editor.undo()).status, 'committed-with-snapshot');
+          assert.deepEqual((await editor.save()).bytes, expected);
+        }
+        for (const expected of [added, edited]) {
+          assert.equal((await editor.redo()).status, 'committed-with-snapshot');
+          assert.deepEqual((await editor.save()).bytes, expected);
+        }
+        reopened.open(edited);
+        reopened.enableHistoryDefault();
+        const finalWrapper = reopened.chartNodes(0)[0];
+        const final = reopened.captureChartSeriesStructureXY({ section: 0, wrapper: finalWrapper });
+        assert.deepEqual(final.series, [{ idx: 1, name, pointCount: points.length }]);
+        assert.equal(final.scatterStyle, before.scatterStyle);
+        const caches = reopened
+          .chartPoints(0, finalWrapper)
+          .values.points.filter(({ kind }) => kind === 'numeric_literal')
+          .map(({ value }) => value);
+        assert.deepEqual(caches, [
+          ...points.map(({ x }) => x),
+          ...points.map(({ y }) => y),
+          ...points.flatMap(({ size }) => (size === undefined ? [] : [size])),
+        ]);
+        assert.throws(
+          () => reopened.applyChartSeriesStructure(final.leaseKey, { remove: final.series[0].idx }),
+          /InvalidChartSeriesStructureWire/,
+        );
+        assert.deepEqual(reopened.save(), edited);
+        assert.equal(reopened.undo(), false);
+      } finally {
+        await editor.dispose();
+        reopened.close();
+      }
+    },
+  );
+}
+
 test(
   'ReleaseSmall HWPX area removes an owned series after append and retains percent stacking',
   { skip: !enabled },

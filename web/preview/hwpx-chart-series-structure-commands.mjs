@@ -2,6 +2,7 @@ import {
   checkedChartSeriesStructureTarget,
   checkedChartSeriesPlotTarget,
   checkedChartSeriesStructureChange,
+  checkedChartSeriesXYChange,
 } from '../../js/hwpx-chart-series-structure.mjs';
 
 export function createHwpxChartSeriesStructureCommands(current, available) {
@@ -11,17 +12,19 @@ export function createHwpxChartSeriesStructureCommands(current, available) {
     if (!editor || !available()) throw Error('ChartSeriesStructureUnavailable');
     return editor;
   }
-  function take(editor, key) {
+  function owned(editor, key) {
     if (!retained || retained.editor !== editor || retained.key !== key)
       throw Error('StaleChartSeriesCapture');
-    const capture = retained;
-    retained = undefined;
-    return capture;
+    return retained;
   }
   function requirePlot(editor) {
     if (editor.chartSeriesPlotVersion?.() !== 1) throw Error('ChartSeriesPlotUnavailable');
   }
-  function capture(editor, selected, plotScoped) {
+  function requireXY(editor) {
+    if (editor.chartSeriesStructureXYVersion?.() !== 1)
+      throw Error('ChartSeriesStructureXYUnavailable');
+  }
+  function capture(editor, selected, mode) {
     const revision = editor.historyRevision();
     if (retained?.editor === editor) {
       const { key } = retained;
@@ -32,10 +35,19 @@ export function createHwpxChartSeriesStructureCommands(current, available) {
         /* May already be stale. */
       }
     }
-    const result = plotScoped
-      ? editor.captureChartSeriesPlot(selected)
-      : editor.captureChartSeriesStructure(selected);
-    retained = { editor, revision, key: result.leaseKey, plotScoped };
+    const result =
+      mode === 'xy'
+        ? editor.captureChartSeriesStructureXY(selected)
+        : mode === 'plot'
+          ? editor.captureChartSeriesPlot(selected)
+          : editor.captureChartSeriesStructure(selected);
+    retained = {
+      editor,
+      revision,
+      key: result.leaseKey,
+      mode,
+      ...(mode === 'xy' ? { observed: result } : {}),
+    };
     return { capture: result, captureRevision: revision };
   }
   return {
@@ -44,7 +56,12 @@ export function createHwpxChartSeriesStructureCommands(current, available) {
       retained = undefined;
     },
     capture(target) {
-      return capture(requireEditor(), checkedChartSeriesStructureTarget(target), false);
+      return capture(requireEditor(), checkedChartSeriesStructureTarget(target), 'categorical');
+    },
+    captureXY(target) {
+      const editor = requireEditor();
+      requireXY(editor);
+      return capture(editor, checkedChartSeriesStructureTarget(target), 'xy');
     },
     discoverPlots(target) {
       const editor = requireEditor();
@@ -56,13 +73,17 @@ export function createHwpxChartSeriesStructureCommands(current, available) {
     capturePlot(target) {
       const editor = requireEditor();
       requirePlot(editor);
-      return capture(editor, checkedChartSeriesPlotTarget(target), true);
+      return capture(editor, checkedChartSeriesPlotTarget(target), 'plot');
     },
     apply(key, input) {
       const editor = requireEditor();
-      const change = checkedChartSeriesStructureChange(input);
       const revision = editor.historyRevision();
-      const capture = take(editor, key);
+      const capture = owned(editor, key);
+      const change =
+        capture.mode === 'xy'
+          ? checkedChartSeriesXYChange(input, capture.observed)
+          : checkedChartSeriesStructureChange(input);
+      retained = undefined;
       if (capture.revision !== revision) {
         try {
           editor.releaseChartSeriesStructure(key);
@@ -72,7 +93,8 @@ export function createHwpxChartSeriesStructureCommands(current, available) {
         throw Error('StaleChartSeriesCapture');
       }
       try {
-        if (capture.plotScoped) requirePlot(editor);
+        if (capture.mode === 'plot') requirePlot(editor);
+        if (capture.mode === 'xy') requireXY(editor);
         return editor.applyChartSeriesStructure(key, change);
       } catch (error) {
         // The SDK throws before invocation only when argument handling/allocation fails.
@@ -86,7 +108,8 @@ export function createHwpxChartSeriesStructureCommands(current, available) {
     },
     release(key) {
       const editor = requireEditor();
-      take(editor, key);
+      owned(editor, key);
+      retained = undefined;
       editor.releaseChartSeriesStructure(key);
     },
   };

@@ -1,4 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 let nodeExecutable;
 function resolveNode() {
@@ -59,15 +62,24 @@ export function checkJavaScriptModules(modules) {
     bytes = 0;
   const flush = () => {
     if (!values.length) return;
-    execFileSync(
-      executable,
-      ['--experimental-vm-modules', '--input-type=module', '--eval', parseBatch],
-      {
-        input: '[' + values.join(',') + ']',
-        stdio: 'pipe',
-        env: { ...process.env, NODE_OPTIONS: '' },
-      },
-    );
+    // An input file avoids synchronous child-process pipe stalls on macOS.
+    const directory = mkdtempSync(join(tmpdir(), 'hwpjs-syntax-'));
+    try {
+      const batch = join(directory, 'modules.json');
+      writeFileSync(batch, '[' + values.join(',') + ']');
+      const input = openSync(batch, 'r');
+      try {
+        execFileSync(
+          executable,
+          ['--experimental-vm-modules', '--input-type=module', '--eval', parseBatch],
+          { stdio: [input, 'pipe', 'pipe'], env: { ...process.env, NODE_OPTIONS: '' } },
+        );
+      } finally {
+        closeSync(input);
+      }
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
     values = [];
     bytes = 0;
   };

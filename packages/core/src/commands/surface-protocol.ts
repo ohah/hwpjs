@@ -34,6 +34,7 @@ export const SURFACE_READ_KINDS = Object.freeze([
   'table-background-bytes',
   'chart-display',
   'hwpx-chart-series-structure-capture',
+  'hwpx-chart-series-structure-xy-capture',
   'hwpx-chart-series-rename-capture',
   'hwpx-chart-title-capture',
   'hwpx-chart-series-rename-release',

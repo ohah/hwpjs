@@ -31,7 +31,20 @@ pub const Store = struct {
         var key_buffer: [max_key_bytes]u8 = undefined;
         const key = try std.fmt.bufPrint(&key_buffer, "{d}", .{id});
         const kind = if (observed.profile) |profile| @tagName(profile.kind) else "barChart";
-        const bytes = if (observed.binding.plot_node) |node|
+        const bytes = if (observed.binding.xy_kind != null) blk: {
+            const XYRow = struct { idx: u32, name: []const u8, pointCount: usize };
+            const xy_rows = try a.alloc(XYRow, observed.series.len);
+            defer a.free(xy_rows);
+            for (observed.series, xy_rows) |series, *row| row.* = .{ .idx = series.index, .name = series.name, .pointCount = series.point_count };
+            break :blk try std.json.Stringify.valueAlloc(a, .{
+                .schemaVersion = xy_version,
+                .leaseKey = key,
+                .plotKind = kind,
+                .scatterStyle = observed.profile.?.scatter_style,
+                .series = xy_rows,
+                .maxAdditionalPoints = observed.max_additional_points,
+            }, .{});
+        } else if (observed.binding.plot_node) |node|
             try std.json.Stringify.valueAlloc(a, .{
                 .schemaVersion = plot_version,
                 .leaseKey = key,
@@ -100,6 +113,17 @@ pub fn capture(a: std.mem.Allocator, store: *Store, context: Context, section: u
     return store.publish(a, &observed, frame, id);
 }
 
+pub const xy_version: u32 = 1;
+
+pub fn captureXY(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+    store.clear();
+    const frame = try context.frame();
+    const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
+    var observed = try context.history.captureChartSeriesXY(context.session, a, section, wrapper);
+    defer observed.deinit();
+    return store.publish(a, &observed, frame, id);
+}
+
 pub fn discoverPlot(a: std.mem.Allocator, context: Context, section: u32, wrapper: u32) ![]u8 {
     _ = try context.frame();
     const observation = try structure_history.discoverCombo(a, context.session, section, wrapper);
@@ -122,12 +146,12 @@ pub fn release(lease: Lease, context: Context) !void {
 /// The export takes the matching lease before checking the body or context.
 pub fn apply(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8) !void {
     try context.validate(lease);
-    var parsed = try wire.parse(a, bytes);
+    var parsed = if (lease.binding.xy_kind) |kind| try wire.parseXY(a, bytes, kind == .bubbleChart) else try wire.parse(a, bytes);
     defer parsed.deinit();
     const request: structure_history.Request = .{
         .binding = lease.binding,
         .change = switch (parsed.change) {
-            .add => |add| .{ .append = .{ .name = add.name, .values = add.values } },
+            .add => |add| .{ .append = .{ .name = add.name, .values = add.values, .x_values = add.x_values, .bubble_sizes = add.bubble_sizes } },
             .remove => |idx| .{ .remove = idx },
         },
     };

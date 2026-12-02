@@ -4,6 +4,7 @@ import { installFormattingTestStyles } from './formatting-style-preload.mjs';
 import { documentFixture, fire, all } from './formatting-dialog-test-dom.ts';
 import { fixture } from './chart-data-fixture.mjs';
 import { createChartDataController } from '../src/chart-data-controller.ts';
+import { createChartSeriesStructurePort } from '../src/chart-series-structure-port.ts';
 const hooks = installFormattingTestStyles();
 const { chartDataViewFactory } = await import('../src/chart-data-view.ts');
 hooks.deregister();
@@ -321,4 +322,106 @@ test('HWPX rename drops pending selection on clear or close and releases the lat
   assert.equal(f.input('계열 이름'), undefined);
   assert.equal(f.releases.length, 2);
   assert.deepEqual(f.writes, []);
+});
+
+test('HWPX XY series reuses the current captured point format and applies one standalone change', async (t) => {
+  const f = fixture();
+  const dom = documentFixture();
+  const create = dom.doc.createElement;
+  dom.doc.createElement = (tag) => {
+    const element = create(tag);
+    element.replaceChildren = (...nodes) => {
+      for (const child of element.children) child.remove();
+      element.append(...nodes);
+    };
+    return element;
+  };
+  const capture = {
+    plotKind: 'bubbleChart',
+    scatterStyle: null,
+    maxAdditionalPoints: 2,
+    series: [
+      { idx: 9, name: 'First', pointCount: 3 },
+      { idx: 17, name: 'Peer', pointCount: 1 },
+    ],
+  };
+  let acquired;
+  const writes = [];
+  const controller = createChartDataController({
+    port: f.port,
+    seriesPort: createChartSeriesStructurePort({
+      available: () => true,
+      async capture() {
+        throw Error('UnsupportedChartSeriesStructure');
+      },
+      availableXY: () => true,
+      async captureXY(target) {
+        assert.deepEqual(target, { section: 0, wrapper: 7 });
+        return (acquired = { ...capture });
+      },
+      current: (owner) => owner === acquired,
+      async apply(owner, change) {
+        assert.equal(owner, acquired);
+        writes.push(change);
+        return { status: 'committed-with-snapshot' };
+      },
+      async release() {},
+    }),
+    createView: chartDataViewFactory(dom.root),
+    onStatus() {},
+    onClose() {},
+  });
+  t.after(() => controller.dispose());
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const nodes = () => all(dom.root);
+  const button = (text) => nodes().find((n) => n.tagName === 'BUTTON' && n.textContent === text);
+  const fill = (label, value) => {
+    const field = nodes().find((n) => n.getAttribute('aria-label') === label);
+    field.value = value;
+    fire(field, 'input');
+  };
+  controller.open();
+  await tick();
+  fire(button('계열 추가'), 'click');
+  fire(button('점 추가'), 'click');
+  assert.equal(button('점 추가').disabled, true);
+  for (const [label, value] of [
+    ['새 계열 이름', '  X😀 '],
+    ['점 1 X', '-1.50'],
+    ['점 1 Y', '2e1'],
+    ['점 1 크기', '0'],
+    ['점 2 X', '5'],
+    ['점 2 Y', '-6'],
+    ['점 2 크기', '3'],
+  ])
+    fill(label, value);
+  const apply = button('변경 일괄 적용');
+  fill('값 1', '999');
+  fire(apply, 'click');
+  fill('값 1', '1');
+  const dialog = dom.role('chart-data');
+  fire(dialog, 'compositionstart');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fire(dialog, 'compositionend');
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(writes, [
+    {
+      add: {
+        name: '  X😀 ',
+        points: [
+          { x: '-1.50', y: '2e1', size: '0' },
+          { x: '5', y: '-6', size: '3' },
+        ],
+      },
+    },
+  ]);
+  controller.open();
+  await tick();
+  fire(button('1. First 삭제'), 'click');
+  fire(button('변경 일괄 적용'), 'click');
+  await tick();
+  assert.deepEqual(writes[1], { remove: 9 });
 });

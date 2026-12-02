@@ -2323,6 +2323,16 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze(Object.keys(HWPX_CHART_SERIES_STRUCTURE_ABI));
+	Object.freeze({
+		hwpx_edit_chart_series_structure_xy_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_series_structure_xy_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
 	HWP5_CHART_SERIES_STRUCTURE_ABI = Object.freeze({
 		hwp5_edit_chart_series_structure_version: Object.freeze({
 			params: Object.freeze([]),
@@ -4351,6 +4361,87 @@ function checkedChartSeriesStructureChange(input) {
 		values: list$2(values, 4096, numeric)
 	}) });
 }
+function checkedChartSeriesXYCapture(input) {
+	const { schemaVersion, leaseKey: key, plotKind, scatterStyle, series, maxAdditionalPoints } = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"leaseKey",
+		"plotKind",
+		"scatterStyle",
+		"series",
+		"maxAdditionalPoints"
+	]);
+	const bubble = plotKind === "bubbleChart";
+	const stride = bubble ? 3 : 2;
+	if (schemaVersion !== 1 || (bubble ? scatterStyle !== null : plotKind !== "scatterChart" || ![
+		"none",
+		"marker",
+		"line",
+		"lineMarker",
+		"smooth",
+		"smoothMarker"
+	].includes(scatterStyle))) invalid$16();
+	let used = 0;
+	const seen = /* @__PURE__ */ new Set();
+	const rows = list$2(series, 64, (entry) => {
+		const { idx, name, pointCount } = ownObjectGeometryRecord(entry, [
+			"idx",
+			"name",
+			"pointCount"
+		]);
+		if (seen.has(uint$67(idx)) || uint$67(pointCount) < 1 || pointCount > 4096) invalid$16();
+		seen.add(idx);
+		used += pointCount * stride;
+		return Object.freeze({
+			idx,
+			name: text$4(name),
+			pointCount
+		});
+	});
+	const limit = rows.length === 64 || seen.has(4294967295) ? 0 : Math.min(4096, Math.floor((16384 - used) / stride));
+	if (used > 16384 || uint$67(maxAdditionalPoints) > limit) invalid$16();
+	return Object.freeze({
+		schemaVersion,
+		leaseKey: leaseKey(key),
+		plotKind,
+		scatterStyle,
+		series: rows,
+		maxAdditionalPoints
+	});
+}
+function checkedChartSeriesXYChange(input, capture) {
+	const change = ownObjectGeometryRecord(input, ["add", "remove"], []);
+	if (Object.keys(change).length !== 1) invalid$16();
+	if (Object.hasOwn(change, "remove")) {
+		const remove = uint$67(change.remove);
+		if (capture.series.length < 2 || !capture.series.some((row) => row.idx === remove)) invalid$16();
+		return Object.freeze({ remove });
+	}
+	const { name, points } = ownObjectGeometryRecord(change.add, ["name", "points"]);
+	const bubble = capture.plotKind === "bubbleChart";
+	return Object.freeze({ add: Object.freeze({
+		name: text$4(name),
+		points: list$2(points, capture.maxAdditionalPoints, (inputPoint) => {
+			const point = ownObjectGeometryRecord(inputPoint, bubble ? [
+				"x",
+				"y",
+				"size"
+			] : ["x", "y"]);
+			const x = numeric(point.x);
+			const y = numeric(point.y);
+			if (!bubble) return Object.freeze({
+				x,
+				y
+			});
+			const size = numeric(point.size);
+			if (parseChartDecimal(size).negative) invalid$16();
+			return Object.freeze({
+				x,
+				y,
+				size
+			});
+		})
+	}) });
+}
 function checkedCapture(input, plotScoped) {
 	const capture = ownObjectGeometryRecord(input, [
 		"schemaVersion",
@@ -4444,8 +4535,17 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		requireAbi();
 		return memory.withBytes(encoder$33.encode(leaseKey(key)), (ptr, len) => {
 			if (wasm[prefix$1 + "release"](ptr, len) !== 1) throw memory.error();
+			if (xyCapture?.leaseKey === key) xyCapture = void 0;
 			return true;
 		});
+	}
+	let xyCapture;
+	function xySupported() {
+		try {
+			return supported() && typeof wasm[prefix$1 + "xy_version"] === "function" && wasm[prefix$1 + "xy_version"].length === 0 && typeof wasm[prefix$1 + "xy_capture"] === "function" && wasm[prefix$1 + "xy_capture"].length === 2 && wasm[prefix$1 + "xy_version"]() === 1;
+		} catch {
+			return false;
+		}
 	}
 	const plotPrefix = "hwpx_edit_chart_series_plot_";
 	function plotSupported() {
@@ -4492,6 +4592,18 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 			check();
 			return supported() ? 1 : 0;
 		},
+		chartSeriesStructureXYVersion() {
+			check();
+			return xySupported() ? 1 : 0;
+		},
+		captureChartSeriesStructureXY(input) {
+			check();
+			if (!xySupported()) throw Error("ChartSeriesStructureXYUnavailable");
+			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+			xyCapture = void 0;
+			xyCapture = capture(() => wasm[prefix$1 + "xy_capture"](section, wrapper), checkedChartSeriesXYCapture);
+			return xyCapture;
+		},
 		chartSeriesPlotVersion() {
 			check();
 			return plotSupported() ? 1 : 0;
@@ -4504,6 +4616,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		captureChartSeriesPlot(input) {
 			requirePlotAbi();
 			const { section, wrapper, plotNode, chartSha256 } = checkedChartSeriesPlotTarget(input);
+			xyCapture = void 0;
 			return capture(() => memory.withBytes(Uint8Array.from(chartSha256), (ptr, len) => wasm[plotPrefix + "capture"](section, wrapper, plotNode, ptr, len)), (decoded) => {
 				const result = checkedChartSeriesPlotCapture(decoded);
 				if (result.plotNode !== plotNode) invalid$16();
@@ -4513,14 +4626,18 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 		captureChartSeriesStructure(target) {
 			requireAbi();
 			const { section, wrapper } = checkedChartSeriesStructureTarget(target);
+			xyCapture = void 0;
 			return capture(() => wasm[prefix$1 + "capture"](section, wrapper), checkedChartSeriesStructureCapture);
 		},
 		applyChartSeriesStructure(key, input) {
 			requireAbi();
 			const keyBytes = encoder$33.encode(leaseKey(key));
+			const xy = xyCapture?.leaseKey === key ? xyCapture : void 0;
+			if (xy && !xySupported()) throw Error("ChartSeriesStructureXYUnavailable");
+			const change = xy ? checkedChartSeriesXYChange(input, xy) : checkedChartSeriesStructureChange(input);
 			const bytes = encoder$33.encode(JSON.stringify({
 				schemaVersion: 1,
-				...checkedChartSeriesStructureChange(input)
+				...change
 			}));
 			if (bytes.length > maxWire$2) invalid$16();
 			let keyPtr, keyLen;
@@ -4534,6 +4651,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 					});
 				}
 			}, bytes, (ptr, len) => {
+				if (xy) xyCapture = void 0;
 				const code = wasm[prefix$1 + "apply"](keyPtr, keyLen, ptr, len);
 				return code === 2 ? -1 : code;
 			}, "InvalidChartSeriesStructureOutcome");
@@ -4543,6 +4661,7 @@ function createHwpxChartSeriesStructureApi({ wasm, memory, check }) {
 }
 var prefix$1, encoder$33, maxWire$2, maxCapture, invalid$16, checkedChartSeriesStructureCapture, checkedChartSeriesPlotCapture;
 var init_hwpx_chart_series_structure = __esmMin((() => {
+	init_chart_create_decimal();
 	init_object_geometry_edit();
 	init_native_edit_outcome();
 	prefix$1 = "hwpx_edit_chart_series_structure_";

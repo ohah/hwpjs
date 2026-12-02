@@ -20,7 +20,9 @@ pub const Result = struct { xml: []u8, identity: Identity };
 
 const Site = struct { node: usize, order_node: usize, identity: Identity, style: ?usize };
 
-fn seriesXml(w: *Writer, data: model.Data, series: model.Series, id: Identity) !void {
+fn seriesXml(w: *Writer, data: model.Data, series: model.Series, id: Identity, profile: ?Profile) !void {
+    if (profile) |p| if (@import("chart_create_profile.zig").isXY(p.kind))
+        return @import("chart_create_xy.zig").writeSeries(w, series, p, id.index, id.order);
     try w.startSeriesWithIdentity(series, id.index, id.order);
     try w.categories(data, series);
     try w.close("ser");
@@ -120,7 +122,7 @@ fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []co
     } else same(expected_shell.before, actual_shell.before);
     if (!before_matches or !same(expected_shell.after, actual_shell.after)) return error.UnsupportedChartSeriesStructure;
 
-    try proveSeries(a, tree, rows, current, false);
+    try proveSeries(a, tree, rows, current, false, profile);
 }
 
 // The canonical writer escapes text, and emits only numeric attributes in
@@ -142,15 +144,18 @@ fn matchesSeriesSource(expected: []const u8, actual: []const u8, allow_empty_tag
     return offset == actual.len;
 }
 
-fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, allow_empty_tag_space: bool) !void {
+fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, allow_empty_tag_space: bool, profile: ?Profile) !void {
+    const xy = if (profile) |p| @import("chart_create_profile.zig").isXY(p.kind) else false;
     const xml = tree.source;
     var expected: Writer = .{ .a = a };
     defer expected.deinit();
     for (rows, current.series) |site, series| {
         expected.out.clearRetainingCapacity();
-        try seriesXml(&expected, current, series, site.identity);
+        try seriesXml(&expected, current, series, site.identity, profile);
         const element = tree.elements[site.node];
-        if (site.style) |style| {
+        if (xy) {
+            if (!same(expected.out.items, tree.sourceOf(site.node))) return error.SourceBindingMismatch;
+        } else if (site.style) |style| {
             try validateStyle(tree, style);
             const decoration = tree.elements[style];
             const prefix = xml[element.start_tag.start..decoration.start_tag.start];
@@ -176,7 +181,7 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
     if (!std.mem.eql(u8, &hash, &request.expected_xml_sha256)) return error.SourceBindingMismatch;
     const kind = if (request.profile) |p| p.kind else .barChart;
     switch (kind) {
-        .barChart, .lineChart, .areaChart, .doughnutChart => {},
+        .barChart, .lineChart, .areaChart, .doughnutChart, .scatterChart, .bubbleChart => {},
         else => return error.UnsupportedChartSeriesStructure,
     }
     var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
@@ -254,7 +259,7 @@ fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, order_i
     const after: model.Data = .{ .categories = current.categories, .series = next[0..len] };
     try model.validateFor(after, request.profile);
     if (request.change == .append) {
-        try seriesXml(&expected, after, after.series[len - 1], id);
+        try seriesXml(&expected, after, after.series[len - 1], id, request.profile);
         changes[0].serialized_xml = expected.out.items;
     }
     for (order_inventory) |site| {
@@ -294,6 +299,14 @@ fn option(a: std.mem.Allocator, tree: *const Tree, plot: usize, name: []const u8
 
 /// The caller provides a scoped allocator for the returned strings and arrays.
 pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
+    return readSingle(a, xml, false);
+}
+
+pub fn readXY(a: std.mem.Allocator, xml: []const u8) !Current {
+    return readSingle(a, xml, true);
+}
+
+fn readSingle(a: std.mem.Allocator, xml: []const u8, xy: bool) !Current {
     const profiles = @import("chart_create_profile.zig");
     const plot_kind = @import("chart_plot_kind.zig");
     var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
@@ -302,7 +315,7 @@ pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
     var p: Profile = undefined;
     for (tree.elements, 0..) |_, node| {
         const kind = plot_kind.selected(&tree, node) orelse continue;
-        if (plot != null) return error.UnsupportedChartSeriesStructure;
+        if (plot != null or profiles.isXY(kind) != xy) return error.UnsupportedChartSeriesStructure;
         plot = node;
         p = switch (kind) {
             .barChart => .{
@@ -311,7 +324,8 @@ pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
                 .grouping = try option(a, &tree, node, "grouping", profiles.Grouping),
             },
             .lineChart, .areaChart => .{ .kind = kind, .grouping = try option(a, &tree, node, "grouping", profiles.Grouping) },
-            .doughnutChart => .{ .kind = kind },
+            .doughnutChart, .bubbleChart => .{ .kind = kind },
+            .scatterChart => .{ .kind = kind, .scatter_style = try option(a, &tree, node, "scatterStyle", profiles.ScatterStyle) },
             else => return error.UnsupportedChartSeriesStructure,
         };
     }
@@ -319,7 +333,7 @@ pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
 
     var buffer: [model.max_series]Site = undefined;
     const rows = try sites(a, &tree, @tagName(p.kind), &buffer);
-    const current = try readRows(a, &tree, rows, null);
+    const current = if (xy) try readXYRows(a, &tree, rows, plot.?, p.kind == .bubbleChart) else try readRows(a, &tree, rows, null);
     const data = current.data;
     const identities = current.identities;
     // The original three-field creation wire used its own exact XML shell.
@@ -332,7 +346,9 @@ pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
     return .{ .data = data, .profile = p, .identities = identities };
 }
 
-fn readRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, plot: ?usize) !struct { data: model.Data, identities: []Identity } {
+const ReadRows = struct { data: model.Data, identities: []Identity };
+
+fn readRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, plot: ?usize) !ReadRows {
     var names = try @import("chart_series_text_values.zig").collect(a, tree, .{ .max_values = if (plot == null) model.max_series else 2 * model.max_series });
     defer names.deinit(a);
     var points = try @import("chart_point_values.zig").collect(a, tree, .{ .max_points = if (plot == null) 2 * model.max_points else 4 * model.max_points });
@@ -392,6 +408,49 @@ fn readRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, plot: ?
     } else if (cursor != roles.len) return error.UnsupportedChartSeriesStructure;
     const data: model.Data = .{ .series = series, .categories = categories };
     return .{ .data = data, .identities = identities };
+}
+
+const point_roles = @import("chart_point_roles.zig");
+const point_values = @import("chart_point_values.zig");
+const xy_unsupported = error.UnsupportedChartSeriesStructure;
+
+fn numericRole(a: std.mem.Allocator, points: []const point_values.Point, roles: []const point_roles.Binding, cursor: *usize, node: usize, plot: usize, role: point_roles.Role) ![]const []const u8 {
+    const start = cursor.*;
+    while (cursor.* < roles.len) : (cursor.* += 1) {
+        const binding = roles[cursor.*];
+        if (binding.series_node != node or binding.role != role) break;
+        const point = points[binding.point];
+        if (binding.plot_node != plot or point.kind != .numeric_literal or point.index != cursor.* - start or point.level_node != null) return xy_unsupported;
+    }
+    const length = cursor.* - start;
+    if (length == 0 or length > model.max_categories) return xy_unsupported;
+    const values = try a.alloc([]const u8, length);
+    for (roles[start..cursor.*], values) |binding, *value| value.* = try a.dupe(u8, points[binding.point].value);
+    return values;
+}
+
+fn readXYRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, plot: usize, bubble: bool) !ReadRows {
+    var names = try @import("chart_series_text_values.zig").collect(a, tree, .{ .max_values = model.max_series });
+    defer names.deinit(a);
+    if (names.items.len != rows.len) return xy_unsupported;
+    var points = try point_values.collect(a, tree, .{ .max_points = model.max_points });
+    defer points.deinit(a);
+    const roles = try point_roles.collect(a, tree, &points);
+    defer a.free(roles);
+    const series = try a.alloc(model.Series, rows.len);
+    const identities = try a.alloc(Identity, rows.len);
+    var cursor: usize = 0;
+    for (rows, names.items, series, identities) |row, name, *data, *identity| {
+        if (name.series_node != row.node) return xy_unsupported;
+        const x = try numericRole(a, points.points, roles, &cursor, row.node, plot, .x);
+        const y = try numericRole(a, points.points, roles, &cursor, row.node, plot, .y);
+        const sizes = if (bubble) try numericRole(a, points.points, roles, &cursor, row.node, plot, .bubble_size) else null;
+        if (x.len != y.len or (sizes != null and sizes.?.len != x.len)) return xy_unsupported;
+        data.* = .{ .name = try a.dupe(u8, name.text), .x_values = x, .values = y, .bubble_sizes = sizes };
+        identity.* = row.identity;
+    }
+    if (cursor != roles.len) return xy_unsupported;
+    return .{ .data = .{ .series = series, .categories = &.{} }, .identities = identities };
 }
 
 pub const PlotSelection = struct { node: usize, chart_sha256: [32]u8 };
@@ -519,7 +578,7 @@ fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo
         }
         _ = try shell(tree, rows);
         const data = try readRows(a, tree, rows, plot.node);
-        try proveSeries(a, tree, rows, data.data, true);
+        try proveSeries(a, tree, rows, data.data, true, null);
         if (common_categories) |expected| {
             if (expected.len != data.data.categories.len) return unsupported;
             for (expected, data.data.categories) |x, y| if (!same(x, y)) return unsupported;

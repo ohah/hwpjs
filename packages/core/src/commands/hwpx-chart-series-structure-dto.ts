@@ -32,3 +32,16 @@ export type ChartSeriesPlotCapture = ChartSeriesStructureCapture &
     plotNode: number;
     plotKind: ChartSeriesPlotKind;
   }>;
+
+export type ChartSeriesXYPoint = Readonly<{ x: string; y: string; size?: string }>;
+export type ChartSeriesXYChange =
+  | Readonly<{ add: Readonly<{ name: string; points: readonly ChartSeriesXYPoint[] }> }>
+  | Readonly<{ remove: number }>;
+export type ChartSeriesXYCapture = Readonly<{
+  schemaVersion: 1;
+  leaseKey: string;
+  plotKind: 'scatterChart' | 'bubbleChart';
+  scatterStyle: 'none' | 'marker' | 'line' | 'lineMarker' | 'smooth' | 'smoothMarker' | null;
+  series: readonly Readonly<{ idx: number; name: string; pointCount: number }>[];
+  maxAdditionalPoints: number;
+}>;
