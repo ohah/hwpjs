@@ -29,7 +29,7 @@ pub const Binding = struct {
     line_area_grouping_mode: bool = false,
     grouping_mode: bool = false,
     direction_mode: bool = false,
-    kind_mode: bool = false,
+    kind_mode: ?chart_kind.Dimension = null,
     right_axis_mode: bool = false,
     category_mode: bool = false,
     plot_node: ?usize = null,
@@ -49,26 +49,26 @@ pub const Request = struct {
 
     pub fn isLineAreaGrouping(self: Request) bool {
         const b = self.binding;
-        return b.line_area_grouping_mode and !b.grouping_mode and !b.direction_mode and !b.kind_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+        return b.line_area_grouping_mode and !b.grouping_mode and !b.direction_mode and b.kind_mode == null and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
             self.line_area_grouping_change != null and self.grouping_change == null and self.direction_change == null and self.kind_change == null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null;
     }
 
     pub fn isGrouping(self: Request) bool {
         const b = self.binding;
-        return b.grouping_mode and !b.line_area_grouping_mode and !b.direction_mode and !b.kind_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+        return b.grouping_mode and !b.line_area_grouping_mode and !b.direction_mode and b.kind_mode == null and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
             self.grouping_change != null and self.direction_change == null and self.kind_change == null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null and self.line_area_grouping_change == null;
     }
 
     pub fn isDirection(self: Request) bool {
         const b = self.binding;
-        return b.direction_mode and !b.line_area_grouping_mode and !b.grouping_mode and !b.kind_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+        return b.direction_mode and !b.line_area_grouping_mode and !b.grouping_mode and b.kind_mode == null and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
             self.direction_change != null and self.kind_change == null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null and self.grouping_change == null and self.line_area_grouping_change == null;
     }
 
     pub fn isKind(self: Request) bool {
         const b = self.binding;
-        return b.kind_mode and !b.line_area_grouping_mode and !b.grouping_mode and !b.direction_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
-            self.kind_change != null and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null and self.direction_change == null and self.grouping_change == null and self.line_area_grouping_change == null;
+        return b.kind_mode != null and !b.line_area_grouping_mode and !b.grouping_mode and !b.direction_mode and !b.right_axis_mode and !b.category_mode and b.plot_node == null and b.point_series_idx == null and b.xy_kind == null and
+            self.kind_change != null and self.kind_change.?.expected.dimension() == b.kind_mode.? and self.kind_change.?.value.dimension() == b.kind_mode.? and self.change == null and self.category_change == null and self.xy_point_change == null and self.right_axis_change == null and self.direction_change == null and self.grouping_change == null and self.line_area_grouping_change == null;
     }
 };
 pub const Series = struct { index: u32, name: []const u8, point_count: usize };
@@ -204,12 +204,12 @@ fn verifyGuardedBinding(before: []const u8, bound: *const guarded.Source, bindin
         return error.SourceBindingMismatch;
 }
 
-pub fn captureKind(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: u32, wrapper: u32) !Capture {
+pub fn captureKind(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: u32, wrapper: u32, dimension: chart_kind.Dimension) !Capture {
     var bound = try bindGuarded(a, session, section, wrapper, error.ProtectedChartKindOwner, .created);
     defer bound.deinit(a, session);
     var scratch = std.heap.ArenaAllocator.init(a);
     defer scratch.deinit();
-    const observed = try chart_kind.observe(scratch.allocator(), &bound.current);
+    const observed = try chart_kind.observe(scratch.allocator(), &bound.current, dimension);
     return .{
         .arena = std.heap.ArenaAllocator.init(a),
         .binding = .{
@@ -222,7 +222,7 @@ pub fn captureKind(a: std.mem.Allocator, session: *editor.Session, scope: u64, r
             .package_sha256 = hash(bound.bytes),
             .pair_sha256 = pairHash(&bound.saved.pair),
             .chart_sha256 = hash(bound.saved.xml),
-            .kind_mode = true,
+            .kind_mode = dimension,
         },
         .profile = null,
         .categories = &.{},
@@ -489,7 +489,7 @@ pub fn prepare(a: std.mem.Allocator, live: *editor.Session, before: []const u8, 
         return prepareDirection(a, live, before, binding, request.direction_change.?);
     }
     if (request.direction_change != null) return error.InvalidChartSeriesStructureCommand;
-    if (binding.kind_mode) {
+    if (binding.kind_mode != null) {
         if (!request.isKind()) return error.InvalidChartSeriesStructureCommand;
         return prepareKind(a, live, before, binding, request.kind_change.?);
     }

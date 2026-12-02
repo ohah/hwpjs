@@ -810,24 +810,28 @@ test('HWPX chart-kind conversion keeps grouping on the owner and sends one stand
   let current;
   const writes = [],
     released = [];
+  const kindPort = (depth) => ({
+    available: () => offered !== undefined,
+    async capture(target) {
+      assert.deepEqual(target, { section: 0, wrapper: 7 });
+      if (offered.kind.includes('3D') !== depth) throw new Error('unsupported kind');
+      return (current = { schemaVersion: 1, target, ...offered });
+    },
+    current: (owner) => owner === current,
+    async apply(owner, change) {
+      assert.equal(owner, current);
+      assert.equal(owner.kind.includes('3D'), depth);
+      writes.push([owner.grouping, change]);
+      return { status: 'committed-with-snapshot' };
+    },
+    release(owner) {
+      released.push(owner);
+    },
+  });
   const controller = createChartDataController({
     port: f.port,
-    kindPort: {
-      available: () => offered !== undefined,
-      async capture(target) {
-        assert.deepEqual(target, { section: 0, wrapper: 7 });
-        return (current = { schemaVersion: 1, target, ...offered });
-      },
-      current: (owner) => owner === current,
-      async apply(owner, change) {
-        assert.equal(owner, current);
-        writes.push([owner.grouping, change]);
-        return { status: 'committed-with-snapshot' };
-      },
-      release(owner) {
-        released.push(owner);
-      },
-    },
+    kindPort: kindPort(false),
+    kind3DPort: kindPort(true),
     createView: chartDataViewFactory(dom.root),
     onStatus() {},
     onClose() {},
@@ -844,12 +848,18 @@ test('HWPX chart-kind conversion keeps grouping on the owner and sends one stand
   for (const [kind, value, grouping] of [
     ['lineChart', 'areaChart', 'stacked'],
     ['areaChart', 'lineChart', 'percentStacked'],
+    ['line3DChart', 'area3DChart', 'standard'],
+    ['area3DChart', 'line3DChart', 'stacked'],
   ]) {
     offered = { kind, grouping };
     controller.open();
     await tick();
     const select = field('차트 종류');
     assert.equal(select.value, kind);
+    assert.deepEqual(
+      select.children.map((option) => option.value),
+      [kind, value],
+    );
     select.value = value;
     fire(select, 'change');
     const points = field('값 1');
@@ -868,7 +878,7 @@ test('HWPX chart-kind conversion keeps grouping on the owner and sends one stand
     assert.equal(writes.length, prior + 1);
     assert.deepEqual(writes[prior], [grouping, { expected: kind, value }]);
   }
-  assert.equal(released.length, 2);
+  assert.equal(released.length, 4);
 });
 
 test('HWPX bar direction keeps grouping on the owner and sends one standalone request', async (t) => {

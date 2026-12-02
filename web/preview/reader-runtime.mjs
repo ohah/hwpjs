@@ -10,6 +10,7 @@ import { createHwpxChartTitleCommands } from './hwpx-chart-title-commands.mjs';
 import { createHwpxChartLineAreaGroupingCommands } from './hwpx-chart-line-area-grouping-commands.mjs';
 import { createHwpxChartBarGroupingCommands } from './hwpx-chart-bar-grouping-commands.mjs';
 import { createHwpxChartBarDirectionCommands } from './hwpx-chart-bar-direction-commands.mjs';
+import { createHwpxChartKind3DCommands } from './hwpx-chart-kind-3d-commands.mjs';
 import { createHwpxChartKindCommands } from './hwpx-chart-kind-commands.mjs';
 import { createHwpxChartRightAxisBoundsCommands } from './hwpx-chart-right-axis-bounds-commands.mjs';
 import { createHwpxChartXYPointCommands } from './hwpx-chart-xy-point-commands.mjs';
@@ -370,6 +371,8 @@ export function createReaderRuntime({
     () => editor,
     chartBarDirectionAvailable,
   );
+  const chartKind3DAvailable = () => hwpxChartHistoryAvailable('chartKind3DVersion');
+  const chartKind3D = createHwpxChartKind3DCommands(() => editor, chartKind3DAvailable);
   const chartKindAvailable = () => hwpxChartHistoryAvailable('chartKindVersion');
   const chartKind = createHwpxChartKindCommands(() => editor, chartKindAvailable);
   const chartRightAxisBoundsAvailable = () =>
@@ -1421,6 +1424,7 @@ export function createReaderRuntime({
               chartLineAreaGroupingVersion: chartLineAreaGroupingAvailable() ? 1 : 0,
               chartBarGroupingVersion: chartBarGroupingAvailable() ? 1 : 0,
               chartBarDirectionVersion: chartBarDirectionAvailable() ? 1 : 0,
+              chartKind3DVersion: chartKind3DAvailable() ? 1 : 0,
               chartKindVersion: chartKindAvailable() ? 1 : 0,
               chartRightAxisBoundsVersion: chartRightAxisBoundsAvailable() ? 1 : 0,
               chartXYPointVersion: chartXYPointAvailable() ? 1 : 0,
@@ -3116,6 +3120,7 @@ export function createReaderRuntime({
         chartLineAreaGrouping.reset();
         chartBarGrouping.reset();
         chartBarDirection.reset();
+        chartKind3D.reset();
         chartKind.reset();
         chartRightAxisBounds.reset();
         chartXYPoint.reset();
@@ -4202,6 +4207,11 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwpx-chart-bar-direction-release') {
         chartBarDirection.release(message.leaseKey);
         reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-chart-kind-3d-capture') {
+        reply({ kind: message.kind, ...chartKind3D.capture(message.target) });
+      } else if (message.kind === 'hwpx-chart-kind-3d-release') {
+        chartKind3D.release(message.leaseKey);
+        reply({ kind: message.kind });
       } else if (message.kind === 'hwpx-chart-kind-capture') {
         reply({ kind: message.kind, ...chartKind.capture(message.target) });
       } else if (message.kind === 'hwpx-chart-kind-release') {
@@ -4217,18 +4227,21 @@ export function createReaderRuntime({
         message.kind === 'hwpx-chart-kind-apply' ||
         message.kind === 'hwpx-chart-bar-direction-apply' ||
         message.kind === 'hwpx-chart-bar-grouping-apply' ||
-        message.kind === 'hwpx-chart-line-area-grouping-apply'
+        message.kind === 'hwpx-chart-line-area-grouping-apply' ||
+        message.kind === 'hwpx-chart-kind-3d-apply'
       ) {
         const command =
-          message.kind === 'hwpx-chart-line-area-grouping-apply'
-            ? chartLineAreaGrouping
-            : message.kind === 'hwpx-chart-bar-grouping-apply'
-              ? chartBarGrouping
-              : message.kind === 'hwpx-chart-bar-direction-apply'
-                ? chartBarDirection
-                : message.kind === 'hwpx-chart-kind-apply'
-                  ? chartKind
-                  : chartRightAxisBounds;
+          message.kind === 'hwpx-chart-kind-3d-apply'
+            ? chartKind3D
+            : message.kind === 'hwpx-chart-line-area-grouping-apply'
+              ? chartLineAreaGrouping
+              : message.kind === 'hwpx-chart-bar-grouping-apply'
+                ? chartBarGrouping
+                : message.kind === 'hwpx-chart-bar-direction-apply'
+                  ? chartBarDirection
+                  : message.kind === 'hwpx-chart-kind-apply'
+                    ? chartKind
+                    : chartRightAxisBounds;
         atomicOutcome = command.apply(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
@@ -5336,6 +5349,7 @@ export function createReaderRuntime({
     chartLineAreaGrouping.reset();
     chartBarGrouping.reset();
     chartBarDirection.reset();
+    chartKind3D.reset();
     chartKind.reset();
     chartRightAxisBounds.reset();
     chartXYPoint.reset();

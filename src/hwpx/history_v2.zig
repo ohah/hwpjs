@@ -268,9 +268,9 @@ pub const History = struct {
         try self.admitChartSeriesCapture(session);
         return @import("chart_series_structure_history.zig").captureDirection(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
     }
-    pub fn captureChartKind(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
+    pub fn captureChartKind(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32, dimension: @import("chart_kind_edit.zig").Dimension) !@import("chart_series_structure_history.zig").Capture {
         try self.admitChartSeriesCapture(session);
-        return @import("chart_series_structure_history.zig").captureKind(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
+        return @import("chart_series_structure_history.zig").captureKind(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper, dimension);
     }
     pub fn captureChartRightAxis(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
         try self.admitChartSeriesCapture(session);
@@ -373,7 +373,7 @@ pub const History = struct {
                 if (change.expected == change.value) {
                     const section = std.math.cast(u32, request.binding.section) orelse return error.SourceBindingMismatch;
                     const wrapper = std.math.cast(u32, request.binding.live_wrapper) orelse return error.SourceBindingMismatch;
-                    var fresh = try self.captureChartKind(s, s.allocator, section, wrapper);
+                    var fresh = try self.captureChartKind(s, s.allocator, section, wrapper, request.binding.kind_mode.?);
                     defer fresh.deinit();
                     if (!std.meta.eql(fresh.binding, request.binding) or fresh.kind_observation.?.kind != change.expected)
                         return error.StaleChartKind;

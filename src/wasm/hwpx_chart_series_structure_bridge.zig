@@ -3,6 +3,7 @@ const std = @import("std");
 const editor = @import("../hwpx/editor_session.zig");
 const histories = @import("../hwpx/editor_history.zig");
 const structure_history = @import("../hwpx/chart_series_structure_history.zig");
+const chart_kind = @import("../hwpx/chart_kind_edit.zig");
 const wire = @import("../hwpx/chart_series_structure_wire.zig");
 const Generation = @import("../model/document_text_read_generation.zig").State;
 
@@ -48,7 +49,7 @@ pub const Store = struct {
             }, .{})
         else if (observed.kind_observation) |change|
             try std.json.Stringify.valueAlloc(a, .{
-                .schemaVersion = chart_kind_version,
+                .schemaVersion = if (observed.binding.kind_mode == .depth) chart_kind_3d_version else chart_kind_version,
                 .leaseKey = key,
                 .kind = change.kind,
                 .grouping = change.grouping,
@@ -221,12 +222,16 @@ pub fn captureDirection(a: std.mem.Allocator, store: *Store, context: Context, s
 }
 
 pub const chart_kind_version: u32 = 1;
+pub const chart_kind_3d_version: u32 = 1;
 
-pub fn captureKind(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+pub fn captureKind(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32, dimension: chart_kind.Dimension) ![]u8 {
     store.clear();
     const frame = try context.frame();
     const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
-    var observed = try context.history.captureChartKind(context.session, a, section, wrapper);
+    var observed = if (dimension == .flat)
+        try context.history.captureChartKind(context.session, a, section, wrapper)
+    else
+        try context.history.captureChartKind3D(context.session, a, section, wrapper);
     defer observed.deinit();
     return store.publish(a, &observed, frame, id);
 }
@@ -350,10 +355,10 @@ pub fn applyDirection(a: std.mem.Allocator, lease: Lease, context: Context, byte
     return true;
 }
 
-pub fn applyKind(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8) !bool {
+pub fn applyKind(a: std.mem.Allocator, lease: Lease, context: Context, bytes: []const u8, dimension: chart_kind.Dimension) !bool {
     try context.validate(lease);
-    if (!lease.binding.kind_mode) return error.InvalidChartSeriesCapture;
-    const change = try wire.parseChartKind(a, bytes);
+    if (lease.binding.kind_mode != dimension) return error.InvalidChartSeriesCapture;
+    const change = try wire.parseChartKind(a, bytes, dimension);
     const request: structure_history.Request = .{ .binding = lease.binding, .kind_change = change };
     if (change.expected == change.value) return context.history.apply(context.session, commandFor(&request));
     try applyRequest(context, &request);

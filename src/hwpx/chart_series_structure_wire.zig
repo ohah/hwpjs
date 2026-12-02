@@ -367,7 +367,7 @@ pub fn parseRightAxis(a: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(
 const chart_kind = @import("chart_kind_edit.zig");
 pub const max_chart_kind_body_bytes = 4096;
 
-pub fn parseChartKind(a: std.mem.Allocator, bytes: []const u8) !chart_kind.Change {
+pub fn parseChartKind(a: std.mem.Allocator, bytes: []const u8, dimension: chart_kind.Dimension) !chart_kind.Change {
     if (bytes.len == 0 or bytes.len > max_chart_kind_body_bytes) return error.LimitExceeded;
     const parsed = try std.json.parseFromSlice(std.json.Value, a, bytes, .{
         .duplicate_field_behavior = .@"error",
@@ -381,10 +381,10 @@ pub fn parseChartKind(a: std.mem.Allocator, bytes: []const u8) !chart_kind.Chang
     const expected = root.object.get("expected") orelse return invalid;
     const value = root.object.get("value") orelse return invalid;
     if (expected != .string or value != .string) return invalid;
-    return .{
-        .expected = std.meta.stringToEnum(chart_kind.Kind, expected.string) orelse return invalid,
-        .value = std.meta.stringToEnum(chart_kind.Kind, value.string) orelse return invalid,
-    };
+    const expected_kind = std.meta.stringToEnum(chart_kind.Kind, expected.string) orelse return invalid;
+    const value_kind = std.meta.stringToEnum(chart_kind.Kind, value.string) orelse return invalid;
+    if (expected_kind.dimension() != dimension or value_kind.dimension() != dimension) return invalid;
+    return .{ .expected = expected_kind, .value = value_kind };
 }
 
 const bar_direction = @import("chart_bar_direction_edit.zig");

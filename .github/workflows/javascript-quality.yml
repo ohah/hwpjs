@@ -362,9 +362,9 @@ jobs:
           node --test tools/tests/hwpx-combo-plot-sdk.test.mjs
           HWPJS_SERIES_WASM="$HWPJS_TEST_WASM" HWPJS_SERIES_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_SERIES_FIXTURES="$PWD/apps/docs/docs/public/editor/fixtures" \
             node --experimental-transform-types --test --test-name-pattern='ReleaseSmall (SDK|Core UI port|HWPX area|HWPX XY|HWPX categorical|HWPX category|HWPX individual XY points|HWPX right-axis bounds|HWPX chart kind|HWPX bar direction|HWPX bar grouping|HWPX line area grouping)' --test-reporter=tap tests/hwpx/chart-series-structure-release-wasm.test.mjs 2>&1 | tee "$RUNNER_TEMP/hwpx-single-series.tap"
-          grep -Eq '^# tests 38$' "$RUNNER_TEMP/hwpx-single-series.tap"
+          grep -Eq '^# tests 40$' "$RUNNER_TEMP/hwpx-single-series.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/hwpx-single-series.tap"
-          node --test tests/hwpx/chart-series-structure-wire.test.mjs tests/hwpx/chart-category-structure-wire.test.mjs tests/hwpx/chart-xy-point-wire.test.mjs tests/hwpx/chart-right-axis-bounds-wire.test.mjs tests/hwpx/chart-kind-wire.test.mjs tests/hwpx/chart-bar-direction-wire.test.mjs tests/hwpx/chart-bar-grouping-wire.test.mjs tests/hwpx/chart-line-area-grouping-wire.test.mjs
+          node --test tests/hwpx/chart-series-structure-wire.test.mjs tests/hwpx/chart-category-structure-wire.test.mjs tests/hwpx/chart-xy-point-wire.test.mjs tests/hwpx/chart-right-axis-bounds-wire.test.mjs tests/hwpx/chart-kind-wire.test.mjs tests/hwpx/chart-kind-3d-wire.test.mjs tests/hwpx/chart-bar-direction-wire.test.mjs tests/hwpx/chart-bar-grouping-wire.test.mjs tests/hwpx/chart-line-area-grouping-wire.test.mjs
           node --experimental-transform-types --test tools/tests/hwpx-chart-category-structure-sdk.test.mjs
           HWPJS_RENAME_WASM="$HWPJS_TEST_WASM" HWPJS_RENAME_WASM_SHA256="$HWPJS_TEST_WASM_SHA256" HWPJS_RENAME_COMBO="$HWPJS_TEST_RIGHT" \
             node --experimental-transform-types --test tests/hwpx/chart-series-rename-wasm.test.mjs

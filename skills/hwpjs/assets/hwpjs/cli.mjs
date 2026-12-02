@@ -2403,6 +2403,29 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_chart_kind_3d_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_kind_3d_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_kind_3d_apply: Object.freeze({
+			params: Object.freeze([
+				"i32",
+				"i32",
+				"i32",
+				"i32"
+			]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_kind_3d_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwpx_edit_chart_bar_direction_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -23108,6 +23131,64 @@ var init_hwpx_chart_bar_grouping = __esmMin((() => {
 	init_hwpx_chart_bar_direction();
 	checkedChartBarGroupingCapture = checkedChartBarDirectionCapture;
 }));
+// ../../js/hwpx-chart-kind-3d.mjs
+function checkedKind$1(value) {
+	if (value !== "line3DChart" && value !== "area3DChart") throw Error("InvalidChartKind3DWire");
+	return value;
+}
+function checkedChartKind3DCapture(input) {
+	const { schemaVersion, leaseKey, kind, grouping } = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"leaseKey",
+		"kind",
+		"grouping"
+	]);
+	if (schemaVersion !== 1 || ![
+		"standard",
+		"stacked",
+		"percentStacked"
+	].includes(grouping)) throw Error("InvalidChartKind3DWire");
+	return Object.freeze({
+		schemaVersion,
+		leaseKey: checkedChartStructureLeaseKey(leaseKey),
+		kind: checkedKind$1(kind),
+		grouping
+	});
+}
+function checkedChartKind3DChange(input, capture) {
+	const { expected, value } = ownObjectGeometryRecord(input, ["expected", "value"]);
+	if (checkedKind$1(expected) !== capture.kind) throw Error("ChartKind3DExpectedMismatch");
+	return Object.freeze({
+		expected,
+		value: checkedKind$1(value)
+	});
+}
+function createHwpxChartKind3DApi(options) {
+	const api = createHwpxChartStructuralEditApi(options, {
+		prefix: "hwpx_edit_chart_kind_3d_",
+		feature: "Kind3D",
+		captureArity: 2,
+		target(input) {
+			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+			return [section, wrapper];
+		},
+		checkedCapture: checkedChartKind3DCapture,
+		checkedChange: checkedChartKind3DChange,
+		stale: "StaleChartKind3DCapture",
+		supportsNoop: true
+	});
+	return {
+		chartKind3DVersion: api.version,
+		captureChartKind3D: api.capture,
+		applyChartKind3D: api.apply,
+		releaseChartKind3D: api.release
+	};
+}
+var init_hwpx_chart_kind_3d = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_chart_series_structure();
+	init_hwpx_chart_structural_edit_api();
+}));
 // ../../js/hwpx-chart-kind.mjs
 function checkedKind(value) {
 	if (value !== "lineChart" && value !== "areaChart") throw Error("InvalidChartKindWire");
@@ -26970,6 +27051,11 @@ async function createHwpxEditor(source) {
 			memory,
 			check: ready
 		}),
+		...createHwpxChartKind3DApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxChartKindApi({
 			wasm,
 			memory,
@@ -29471,6 +29557,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_hwpx_chart_line_area_grouping();
 	init_hwpx_chart_bar_grouping();
 	init_hwpx_chart_bar_direction();
+	init_hwpx_chart_kind_3d();
 	init_hwpx_chart_kind();
 	init_hwpx_chart_right_axis_bounds();
 	init_hwpx_chart_xy_point();

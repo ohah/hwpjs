@@ -543,6 +543,13 @@ export type {
   HwpxChartBarDirectionCapture,
   HwpxChartBarDirectionChange,
 } from './commands/hwpx-chart-bar-direction-dto.ts';
+export { createHwpxChartKind3DEditor } from './commands/hwpx-chart-kind-3d.ts';
+export type {
+  HwpxChartKind3D,
+  HwpxChartKind3DTarget,
+  HwpxChartKind3DCapture,
+  HwpxChartKind3DChange,
+} from './commands/hwpx-chart-kind-3d-dto.ts';
 export { createHwpxChartKindEditor } from './commands/hwpx-chart-kind.ts';
 export type {
   HwpxChartKind,

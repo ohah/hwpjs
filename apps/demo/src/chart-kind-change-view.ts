@@ -3,7 +3,7 @@ export type ChartChoiceChange<Choice extends string> = Readonly<{
   expected: Choice;
   value: Choice;
 }>;
-export type ChartKindChange = ChartChoiceChange<ConvertibleKind>;
+export type ChartKindChange = ChartChoiceChange<ConvertibleKind | Convertible3DKind>;
 export type BarDirection = 'col' | 'bar';
 export type LineAreaGrouping = 'standard' | 'stacked' | 'percentStacked';
 export type BarGrouping = 'clustered' | 'stacked' | 'percentStacked';
@@ -20,14 +20,21 @@ export function createChartKindChangeView(options: {
   return createChartChoiceChangeView({
     body: options.body,
     value: options.kind,
-    choices: [options.kind, options.kind === 'lineChart' ? 'areaChart' : 'lineChart'],
+    choices: [options.kind, oppositeChartKind[options.kind]],
     title: '차트 종류',
     labels,
     onChange: options.onChange,
   });
 }
 
-type Convertible3DKind = 'line3DChart' | 'area3DChart';
+export type Convertible3DKind = 'line3DChart' | 'area3DChart';
+
+export const oppositeChartKind = {
+  lineChart: 'areaChart',
+  areaChart: 'lineChart',
+  line3DChart: 'area3DChart',
+  area3DChart: 'line3DChart',
+} as const;
 
 export function createChart3DKindChangeView(options: {
   body: HTMLElement;
@@ -37,7 +44,7 @@ export function createChart3DKindChangeView(options: {
   return createChartChoiceChangeView<Convertible3DKind>({
     body: options.body,
     value: options.kind,
-    choices: [options.kind, options.kind === 'line3DChart' ? 'area3DChart' : 'line3DChart'],
+    choices: [options.kind, oppositeChartKind[options.kind]],
     title: '차트 종류',
     labels: { line3DChart: '3차원 꺾은선', area3DChart: '3차원 영역' },
     onChange: options.onChange,

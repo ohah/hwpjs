@@ -703,3 +703,47 @@ test "HWPX line area grouping preserves verified no-op redo and 3D reopen" {
     try t.expectEqual(.area3DChart, after.line_area_grouping_observation.?.plot_kind);
     try t.expectEqual(.percentStacked, after.line_area_grouping_observation.?.grouping);
 }
+
+test "HWPX chart 3D kind conversion managed redo survives verified no-op" {
+    const t = std.testing;
+    const kind = @import("chart_kind_edit.zig");
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/chart-create-line3DChart.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    try t.expectError(error.UnsupportedChartKindConversion, history.captureChartKind(&session, a, 0, @intCast(try wrapper(&session))));
+    var first = try history.captureChartKind3D(&session, a, 0, @intCast(try wrapper(&session)));
+    defer first.deinit();
+    try t.expectEqualDeep(kind.Observation{ .kind = .line3DChart, .grouping = .standard }, first.kind_observation.?);
+    var change: Request = .{ .binding = first.binding, .kind_change = .{ .expected = .line3DChart, .value = .area3DChart } };
+    try t.expect(try history.apply(&session, structureCommand(&change)));
+    const edited = try session.save();
+    defer a.free(edited);
+    try t.expectError(error.StaleChartSeriesStructure, history.apply(&session, structureCommand(&change)));
+    try t.expect(try history.undo(&session));
+    try expectSave(&session, input);
+    var fresh = try history.captureChartKind3D(&session, a, 0, @intCast(try wrapper(&session)));
+    defer fresh.deinit();
+    change = .{ .binding = fresh.binding, .kind_change = .{ .expected = .area3DChart, .value = .area3DChart } };
+    try t.expectError(error.StaleChartKind, history.apply(&session, structureCommand(&change)));
+    change.kind_change = .{ .expected = .line3DChart, .value = .line3DChart };
+    const serial = session.mutation_serial;
+    const revision = history.revision();
+    try t.expect(!try history.apply(&session, structureCommand(&change)));
+    try t.expectEqual(serial, session.mutation_serial);
+    try t.expectEqual(revision, history.revision());
+    try t.expect(try history.redo(&session));
+    try expectSave(&session, edited);
+
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    reopened.history_delta_managed = true;
+    var fresh_history = try histories.History.initV2(&reopened, .{});
+    defer fresh_history.deinit();
+    var captured = try fresh_history.captureChartKind3D(&reopened, a, 0, @intCast(try wrapper(&reopened)));
+    defer captured.deinit();
+    try t.expectEqualDeep(kind.Observation{ .kind = .area3DChart, .grouping = .standard }, captured.kind_observation.?);
+}

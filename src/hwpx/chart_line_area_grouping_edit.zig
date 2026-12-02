@@ -37,19 +37,9 @@ fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
     };
 }
 
-fn validateStack(data: model.Data) !void {
-    for (0..data.categories.len) |index| {
-        var cumulative: f64 = 0;
-        for (data.series) |series| {
-            cumulative += try std.fmt.parseFloat(f64, series.values[index]);
-            if (!std.math.isFinite(cumulative)) return error.ChartLineStackOverflow;
-        }
-    }
-}
-
 pub fn observe(a: std.mem.Allocator, tree: *const Tree) !Observation {
     const site = try read(a, tree);
-    if (site.observation.grouping == .stacked) try validateStack(site.data);
+    if (site.observation.grouping == .stacked) try kind_edit.validateStack(site.data);
     return site.observation;
 }
 
@@ -59,7 +49,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, change: Change, limit: usi
     const arena = scratch.allocator();
     const site = try read(arena, tree);
     if (site.observation.grouping != change.expected) return error.StaleChartLineAreaGrouping;
-    if (change.value == .stacked) try validateStack(site.data);
+    if (change.value == .stacked) try kind_edit.validateStack(site.data);
     const output = try @import("xml_source_writer.zig").write(a, tree.source, &.{.{
         .start = site.span.start,
         .end = site.span.end,

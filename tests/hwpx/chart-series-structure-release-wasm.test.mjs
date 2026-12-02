@@ -948,9 +948,11 @@ test(
   },
 );
 
-for (const [from, to, grouping] of [
-  ['lineChart', 'areaChart', 'stacked'],
-  ['areaChart', 'lineChart', 'percentStacked'],
+for (const [from, to, grouping, methodSuffix] of [
+  ['lineChart', 'areaChart', 'stacked', ''],
+  ['areaChart', 'lineChart', 'percentStacked', ''],
+  ['line3DChart', 'area3DChart', 'standard', '3D'],
+  ['area3DChart', 'line3DChart', 'standard', '3D'],
 ]) {
   test(
     `ReleaseSmall HWPX chart kind converts ${from} to ${to} and retains ${grouping}`,
@@ -961,13 +963,16 @@ for (const [from, to, grouping] of [
       try {
         editor.open(source);
         editor.enableHistoryDefault();
-        assert.equal(editor.chartKindVersion(), 1);
+        assert.equal(editor[`chartKind${methodSuffix}Version`](), 1);
         const target = { section: 0, wrapper: editor.chartNodes(0)[0] };
         const points = editor.chartPoints(target.section, target.wrapper).values.points;
-        const before = editor.captureChartKind(target);
+        const before = editor[`captureChartKind${methodSuffix}`](target);
         assert.equal(before.kind, from);
         assert.equal(before.grouping, grouping);
-        const changed = editor.applyChartKind(before.leaseKey, { expected: from, value: to });
+        const changed = editor[`applyChartKind${methodSuffix}`](before.leaseKey, {
+          expected: from,
+          value: to,
+        });
         assert.equal(changed.nativeCode, 1, changed.error);
         const saved = editor.save();
         assert.notDeepEqual(saved, source);
@@ -979,11 +984,14 @@ for (const [from, to, grouping] of [
         editor.open(saved);
         editor.enableHistoryDefault();
         const wrapper = editor.chartNodes(0)[0];
-        const current = editor.captureChartKind({ section: 0, wrapper });
+        const current = editor[`captureChartKind${methodSuffix}`]({ section: 0, wrapper });
         assert.equal(current.kind, to);
         assert.equal(current.grouping, grouping);
         assert.deepEqual(editor.chartPoints(0, wrapper).values.points, points);
-        const same = editor.applyChartKind(current.leaseKey, { expected: to, value: to });
+        const same = editor[`applyChartKind${methodSuffix}`](current.leaseKey, {
+          expected: to,
+          value: to,
+        });
         assert.equal(same.nativeCode, 2, same.error);
         assert.deepEqual(editor.save(), saved);
       } finally {

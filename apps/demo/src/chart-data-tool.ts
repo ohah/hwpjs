@@ -10,6 +10,7 @@ import type { Hwp5ChartCategoryUiPort } from './hwp5-chart-category-ui-port.ts';
 import type { HwpxChartBarGroupingUiPort } from './hwpx-chart-bar-grouping-ui-port.ts';
 import type { HwpxChartLineAreaGroupingUiPort } from './hwpx-chart-line-area-grouping-ui-port.ts';
 import type { HwpxChartBarDirectionUiPort } from './hwpx-chart-bar-direction-ui-port.ts';
+import type { Convertible3DKind } from './chart-kind-change-view.ts';
 import type { HwpxChartKindUiPort } from './hwpx-chart-kind-ui-port.ts';
 import type { HwpxChartRightAxisUiPort } from './hwpx-chart-right-axis-ui-port.ts';
 import type { HwpxChartPointUiPort } from './hwpx-chart-point-ui-port.ts';
@@ -30,6 +31,7 @@ export function createChartDataTool(options: {
   hwpxPointPort?: HwpxChartPointUiPort;
   hwpxRightAxisPort?: HwpxChartRightAxisUiPort;
   hwpxKindPort?: HwpxChartKindUiPort;
+  hwpxKind3DPort?: HwpxChartKindUiPort<Convertible3DKind>;
   hwpxBarDirectionPort?: HwpxChartBarDirectionUiPort;
   hwpxBarGroupingPort?: HwpxChartBarGroupingUiPort;
   hwpxLineAreaGroupingPort?: HwpxChartLineAreaGroupingUiPort;
@@ -42,6 +44,7 @@ export function createChartDataTool(options: {
     pointPort: options.hwpxPointPort,
     rightAxisPort: options.hwpxRightAxisPort,
     kindPort: options.hwpxKindPort,
+    kind3DPort: options.hwpxKind3DPort,
     directionPort: options.hwpxBarDirectionPort,
     groupingPort: options.hwpxBarGroupingPort,
     lineAreaGroupingPort: options.hwpxLineAreaGroupingPort,

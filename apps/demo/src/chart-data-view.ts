@@ -29,6 +29,7 @@ import {
   createChartBarGroupingChangeView,
   createChartLineAreaGroupingChangeView,
   createChartKindChangeView,
+  createChart3DKindChangeView,
 } from './chart-kind-change-view.ts';
 
 export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
@@ -44,7 +45,9 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
     let lineAreaGroupingView: ReturnType<typeof createChartLineAreaGroupingChangeView> | undefined;
     let groupingView: ReturnType<typeof createChartBarGroupingChangeView> | undefined;
     let directionView: ReturnType<typeof createChartBarDirectionChangeView> | undefined;
-    let kindView: ReturnType<typeof createChartKindChangeView> | undefined;
+    let kindView:
+      | ReturnType<typeof createChartKindChangeView | typeof createChart3DKindChangeView>
+      | undefined;
     let rightAxisView: ReturnType<typeof createChartRightValueAxisBoundsView> | undefined;
     const dismiss = () => {
       if (!composing && !key229 && !disposed) callbacks.onDismiss();
@@ -354,7 +357,9 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       showChartKind(kind) {
         kindView?.destroy();
         kindView = kind
-          ? createChartKindChangeView({ body: layer.body, kind, onChange: () => update() })
+          ? kind === 'line3DChart' || kind === 'area3DChart'
+            ? createChart3DKindChangeView({ body: layer.body, kind, onChange: () => update() })
+            : createChartKindChangeView({ body: layer.body, kind, onChange: () => update() })
           : undefined;
         update();
       },

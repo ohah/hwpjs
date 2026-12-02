@@ -43,6 +43,7 @@ import type {
   ChartChoiceChange,
   ChartKindChange,
   ConvertibleKind,
+  Convertible3DKind,
 } from './chart-kind-change-view.ts';
 import type {
   HwpxChartBarGroupingUiCapture,
@@ -56,7 +57,8 @@ import type {
   HwpxChartBarDirectionUiCapture,
   HwpxChartBarDirectionUiPort,
 } from './hwpx-chart-bar-direction-ui-port.ts';
-import type { HwpxChartKindUiCapture, HwpxChartKindUiPort } from './hwpx-chart-kind-ui-port.ts';
+import { oppositeChartKind } from './chart-kind-change-view.ts';
+import type { HwpxChartKindUiPort } from './hwpx-chart-kind-ui-port.ts';
 
 import {
   editableChartSeriesPlot,
@@ -97,7 +99,7 @@ export interface ChartDataView {
   showBarGrouping?(grouping: BarGrouping | null): void;
   showLineAreaGrouping?(grouping: LineAreaGrouping | null): void;
   showBarDirection?(direction: BarDirection | null): void;
-  showChartKind?(kind: ConvertibleKind | null): void;
+  showChartKind?(kind: ConvertibleKind | Convertible3DKind | null): void;
   showRightAxisBounds?(bounds: RightAxisBoundsViewValue | null): void;
   setPointAvailable?(available: boolean): void;
   showPointChoices?(choices: readonly ChartPointSeriesChoice[] | null): void;
@@ -143,6 +145,7 @@ export function createChartDataController(options: {
   pointPort?: HwpxChartPointUiPort;
   rightAxisPort?: HwpxChartRightAxisUiPort;
   kindPort?: HwpxChartKindUiPort;
+  kind3DPort?: HwpxChartKindUiPort<Convertible3DKind>;
   directionPort?: HwpxChartBarDirectionUiPort;
   groupingPort?: HwpxChartBarGroupingUiPort;
   lineAreaGroupingPort?: HwpxChartLineAreaGroupingUiPort;
@@ -164,7 +167,7 @@ export function createChartDataController(options: {
     category: HwpxChartCategoryUiCapture | null;
     point: HwpxChartPointUiCapture | null;
     rightAxis: HwpxChartRightAxisUiCapture | null;
-    kind: HwpxChartKindUiCapture | null;
+    kind: KindOwner | null;
     direction: HwpxChartBarDirectionUiCapture | null;
     grouping: HwpxChartBarGroupingUiCapture | null;
     lineAreaGrouping: HwpxChartLineAreaGroupingUiCapture | null;
@@ -532,11 +535,17 @@ export function createChartDataController(options: {
     current.rightAxis = owner;
     current.view.showRightAxisBounds?.(projectRightAxisBounds(owner));
   }
-  const kindPort = options.kindPort;
+  const { kindPort, kind3DPort } = options;
+  type KindOwner = {
+    kind: ConvertibleKind | Convertible3DKind;
+    current(): boolean;
+    convert(): ReturnType<HwpxChartKindUiPort['apply']>;
+    release(): void | Promise<unknown>;
+  };
   let kindWork = Promise.resolve();
-  async function releaseKind(owner: HwpxChartKindUiCapture) {
+  async function releaseKind(owner: KindOwner) {
     try {
-      await kindPort?.release(owner);
+      await owner.release();
     } catch {
       // The dialog has already cleared this owner.
     }
@@ -548,25 +557,52 @@ export function createChartDataController(options: {
     current.view.showChartKind?.(null);
   }
   async function captureKind(current: Session, chart: ChartCapture) {
-    if (!kindPort) return;
     const live = () =>
       !disposed && session === current && current.capture === chart && options.port.current(chart);
     await kindWork;
-    if (!live() || !kindPort.available()) return;
-    let owner: HwpxChartKindUiCapture;
-    try {
-      owner = await kindPort.capture(chart.target);
-    } catch {
-      // Readable charts can lack a supported conversion.
-      return;
+    async function captureWith<Kind extends ConvertibleKind | Convertible3DKind>(
+      port: HwpxChartKindUiPort<Kind> | undefined,
+      choices: Readonly<Record<Kind, Kind>>,
+    ): Promise<KindOwner | null> {
+      if (!live() || !port?.available()) return null;
+      let capture;
+      try {
+        capture = await port.capture(chart.target);
+      } catch {
+        // Readable charts can lack a supported conversion.
+        return null;
+      }
+      const expected = capture.kind;
+      const owner: KindOwner = {
+        kind: expected,
+        current: () => port.current(capture),
+        convert: () => port.apply(capture, { expected, value: choices[expected] }),
+        release: () => port.release(capture),
+      };
+      if (
+        !live() ||
+        !owner.current() ||
+        !Object.hasOwn(choices, expected) ||
+        capture.schemaVersion !== 1 ||
+        capture.target.section !== chart.target.section ||
+        capture.target.wrapper !== chart.target.wrapper
+      ) {
+        await releaseKind(owner);
+        return null;
+      }
+      return owner;
     }
-    if (
-      !live() ||
-      !kindPort.current(owner) ||
-      owner.schemaVersion !== 1 ||
-      owner.target.section !== chart.target.section ||
-      owner.target.wrapper !== chart.target.wrapper
-    ) {
+    const owner =
+      (await captureWith(kindPort, {
+        lineChart: oppositeChartKind.lineChart,
+        areaChart: oppositeChartKind.areaChart,
+      })) ??
+      (await captureWith(kind3DPort, {
+        line3DChart: oppositeChartKind.line3DChart,
+        area3DChart: oppositeChartKind.area3DChart,
+      }));
+    if (!owner) return;
+    if (!live() || !owner.current()) {
       await releaseKind(owner);
       return;
     }
@@ -787,7 +823,7 @@ export function createChartDataController(options: {
           return;
         }
       }
-      if (kindPort) {
+      if (kindPort || kind3DPort) {
         await captureKind(current, capture);
         if (disposed || current !== session || ticket !== epoch) return;
         if (!options.port.current(capture)) {
@@ -1136,14 +1172,11 @@ export function createChartDataController(options: {
         current.view.setStatus('차트 종류는 다른 차트 변경과 따로 적용하세요.');
         return;
       }
-      if (!kindOwner || !kindPort?.current(kindOwner) || !options.port.current(capture)) {
+      if (!kindOwner || !kindOwner.current() || !options.port.current(capture)) {
         clearKind(current);
         return;
       }
-      if (
-        kind.expected !== kindOwner.kind ||
-        kind.value !== (kindOwner.kind === 'lineChart' ? 'areaChart' : 'lineChart')
-      )
+      if (kind.expected !== kindOwner.kind || kind.value !== oppositeChartKind[kindOwner.kind])
         return;
     }
     let boundsValue: ReturnType<typeof checkedRightAxisBoundsDraft> | undefined;
@@ -1295,9 +1328,9 @@ export function createChartDataController(options: {
       } else if (direction && directionOwner && directionPort) {
         if (!options.port.current(capture) || !directionPort.current(directionOwner)) return;
         result = await directionPort.apply(directionOwner, direction);
-      } else if (kind && kindOwner && kindPort) {
-        if (!options.port.current(capture) || !kindPort.current(kindOwner)) return;
-        result = await kindPort.apply(kindOwner, kind);
+      } else if (kind && kindOwner) {
+        if (!options.port.current(capture) || !kindOwner.current()) return;
+        result = await kindOwner.convert();
       } else if (boundsValue && rightAxis && rightAxisPort) {
         if (!options.port.current(capture) || !rightAxisPort.current(rightAxis)) return;
         result = await rightAxisPort.apply(rightAxis, {
@@ -1492,7 +1525,7 @@ export function createChartDataController(options: {
     if (current.category && !categoryPort?.current(current.category)) clearCategory(current);
     if (current.point && !pointPort?.current(current.point)) clearPoint(current);
     if (current.rightAxis && !rightAxisPort?.current(current.rightAxis)) clearRightAxis(current);
-    if (current.kind && !kindPort?.current(current.kind)) clearKind(current);
+    if (current.kind && !current.kind.current()) clearKind(current);
     if (current.direction && !directionPort?.current(current.direction)) clearDirection(current);
     if (current.grouping && !groupingPort?.current(current.grouping)) clearGrouping(current);
     if (current.lineAreaGrouping && !lineAreaGroupingPort?.current(current.lineAreaGrouping))
@@ -1610,6 +1643,7 @@ export function createChartDataController(options: {
           pointPort ||
           rightAxisPort ||
           kindPort ||
+          kind3DPort ||
           directionPort ||
           groupingPort ||
           lineAreaGroupingPort

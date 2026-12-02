@@ -12,6 +12,7 @@ import { createHwpxChartTitleEditApi } from './hwpx-chart-title-edit.mjs';
 import { createHwpxChartLineAreaGroupingApi } from './hwpx-chart-line-area-grouping.mjs';
 import { createHwpxChartBarGroupingApi } from './hwpx-chart-bar-grouping.mjs';
 import { createHwpxChartBarDirectionApi } from './hwpx-chart-bar-direction.mjs';
+import { createHwpxChartKind3DApi } from './hwpx-chart-kind-3d.mjs';
 import { createHwpxChartKindApi } from './hwpx-chart-kind.mjs';
 import { createHwpxChartRightAxisBoundsApi } from './hwpx-chart-right-axis-bounds.mjs';
 import { createHwpxChartXYPointApi } from './hwpx-chart-xy-point.mjs';
@@ -272,6 +273,7 @@ export async function createHwpxEditor(source) {
     ...createHwpxChartLineAreaGroupingApi({ wasm, memory, check: ready }),
     ...createHwpxChartBarGroupingApi({ wasm, memory, check: ready }),
     ...createHwpxChartBarDirectionApi({ wasm, memory, check: ready }),
+    ...createHwpxChartKind3DApi({ wasm, memory, check: ready }),
     ...createHwpxChartKindApi({ wasm, memory, check: ready }),
     ...createHwpxChartRightAxisBoundsApi({ wasm, memory, check: ready }),
     ...createHwpxChartXYPointApi({ wasm, memory, check: ready }),

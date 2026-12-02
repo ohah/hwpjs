@@ -198,7 +198,11 @@ pub const History = struct {
     }
     pub fn captureChartKind(self: *History, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
-        return owned.captureChartKind(session, a, section, wrapper);
+        return owned.captureChartKind(session, a, section, wrapper, .flat);
+    }
+    pub fn captureChartKind3D(self: *History, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
+        const owned = self.owned orelse return error.HistoryProtocol2Required;
+        return owned.captureChartKind(session, a, section, wrapper, .depth);
     }
     pub fn captureChartRightAxis(self: *History, session: *editor.Session, a: std.mem.Allocator, section: u32, wrapper: u32) !@import("chart_series_structure_history.zig").Capture {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
