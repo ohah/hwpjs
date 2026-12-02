@@ -18,6 +18,7 @@ pub const Binding = struct {
     package_sha256: [32]u8,
     pair_sha256: [32]u8,
     chart_sha256: [32]u8,
+    plot_node: ?usize = null,
 };
 pub const Request = struct { binding: Binding, change: structure.Change };
 pub const Series = struct { index: u32, name: []const u8 };
@@ -57,6 +58,10 @@ fn livePair(a: std.mem.Allocator, session: *const editor.Session, section: usize
 }
 
 pub fn capture(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize) !Capture {
+    return captureSelected(a, session, scope, revision, section, wrapper, null);
+}
+
+pub fn captureSelected(a: std.mem.Allocator, session: *editor.Session, scope: u64, revision: u32, section: usize, wrapper: usize, selection: ?structure.PlotSelection) !Capture {
     var live = try livePair(a, session, section, wrapper);
     defer live.deinit(a);
     const bytes = try session.save();
@@ -66,7 +71,10 @@ pub fn capture(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
 
     var scratch = std.heap.ArenaAllocator.init(a);
     defer scratch.deinit();
-    const current = try structure.readCurrent(scratch.allocator(), source.xml);
+    const current = if (selection) |plot|
+        try structure.readCombo(scratch.allocator(), source.xml, plot)
+    else
+        try structure.readCurrent(scratch.allocator(), source.xml);
 
     var arena = std.heap.ArenaAllocator.init(a);
     errdefer arena.deinit();
@@ -89,6 +97,7 @@ pub fn capture(a: std.mem.Allocator, session: *editor.Session, scope: u64, revis
             .package_sha256 = hash(bytes),
             .pair_sha256 = pairHash(&source.pair),
             .chart_sha256 = hash(source.xml),
+            .plot_node = if (selection) |plot| plot.node else null,
         },
         .profile = current.profile,
         .categories = categories,
@@ -108,14 +117,18 @@ pub fn prepare(a: std.mem.Allocator, live: *const editor.Session, before: []cons
         !std.mem.eql(u8, &hash(source.xml), &binding.chart_sha256))
         return error.SourceBindingMismatch;
 
-    var scratch = std.heap.ArenaAllocator.init(a);
-    defer scratch.deinit();
-    const current = try structure.readCurrent(scratch.allocator(), source.xml);
-    const candidate = try transaction.build(a, before, &source, current.data, .{
-        .expected_xml_sha256 = binding.chart_sha256,
-        .profile = current.profile,
-        .change = request.change,
-    }, live.options.max_output_bytes);
+    const candidate = if (binding.plot_node) |node|
+        try transaction.buildCombo(a, before, &source, .{ .node = node, .chart_sha256 = binding.chart_sha256 }, request.change, live.options.max_output_bytes)
+    else blk: {
+        var scratch = std.heap.ArenaAllocator.init(a);
+        defer scratch.deinit();
+        const current = try structure.readCurrent(scratch.allocator(), source.xml);
+        break :blk try transaction.build(a, before, &source, current.data, .{
+            .expected_xml_sha256 = binding.chart_sha256,
+            .profile = current.profile,
+            .change = request.change,
+        }, live.options.max_output_bytes);
+    };
     defer a.free(candidate.bytes);
     return editor.open(a, candidate.bytes, live.options);
 }

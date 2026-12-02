@@ -242,11 +242,14 @@ pub const History = struct {
         return @import("picture_crop_edit.zig").observe(a, session, section, picture, self.stack.current.revision, try self.pictureCropTicket());
     }
     pub fn captureChartSeries(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
+        return self.captureChartSeriesSelected(session, a, section, wrapper, null);
+    }
+    pub fn captureChartSeriesSelected(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize, selection: ?@import("chart_series_structure.zig").PlotSelection) !@import("chart_series_structure_history.zig").Capture {
         try self.bind(session);
         if (!self.managed) return error.HistoryProtocol2Required;
         if (self.chart_series_structure_scope == 0)
             self.chart_series_structure_scope = try @import("../model/chart_series_structure_scope.zig").issue();
-        return @import("chart_series_structure_history.zig").capture(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper);
+        return @import("chart_series_structure_history.zig").captureSelected(a, session, self.chart_series_structure_scope, self.stack.current.revision, section, wrapper, selection);
     }
     pub fn applyBatch(self: *Self, s: *editor.Session, commands: []const commands_mod.Command) !bool {
         try self.bind(s);

@@ -156,6 +156,16 @@ pub fn prepare(a: std.mem.Allocator, input: []const u8, target: Target, current:
 pub fn build(a: std.mem.Allocator, input: []const u8, source: *const Source, current: @import("chart_create_data.zig").Data, request: structure.Request, max_output_bytes: usize) !Result {
     const edited = try structure.write(a, source.xml, current, request);
     defer a.free(edited.xml);
+    return buildEdited(a, input, source, edited, max_output_bytes);
+}
+
+pub fn buildCombo(a: std.mem.Allocator, input: []const u8, source: *const Source, selection: structure.PlotSelection, change: structure.Change, max_output_bytes: usize) !Result {
+    const edited = try structure.writeCombo(a, source.xml, selection, change);
+    defer a.free(edited.xml);
+    return buildEdited(a, input, source, edited, max_output_bytes);
+}
+
+fn buildEdited(a: std.mem.Allocator, input: []const u8, source: *const Source, edited: structure.Result, max_output_bytes: usize) !Result {
     const updated_ole = try @import("chart_ole_candidate.zig").prepare(a, source.fallback, source.xml, edited.xml, .{ .max_output_bytes = ole_limit });
     defer a.free(updated_ole.bytes);
     try verifyOle(a, updated_ole.bytes, edited.xml);

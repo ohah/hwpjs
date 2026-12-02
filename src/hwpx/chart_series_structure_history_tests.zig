@@ -192,3 +192,169 @@ test "series structure capture remaps a shifted wrapper in the saved candidate" 
     try std.testing.expect(try history.redo(&session));
     try expectSave(&session, after);
 }
+
+const combo_xml = @embedFile("../testing/fixtures/chart-combo-structure.xml");
+const transaction = @import("chart_series_structure_package.zig");
+
+fn comboArchive(xml: []const u8) ![]u8 {
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "fixtures/newcharts/chart-create-barChart.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var single = try editor.open(a, input, .{});
+    defer single.deinit();
+    var source = try transaction.load(a, input, 0, .{ .wrapper = try wrapper(&single) }, 1024 * 1024);
+    defer source.deinit(a);
+    const ole = try @import("chart_create_ole.zig").create(a, xml);
+    defer a.free(ole);
+    return @import("../zip/replace_writer.zig").write(a, input, &.{
+        .{ .entry_index = source.chart_index, .bytes = xml },
+        .{ .entry_index = source.ole_index, .bytes = ole },
+    }, .{});
+}
+
+fn terminalBarXml() ![]u8 {
+    var tree = try @import("chart_tree.zig").parse(a, combo_xml, 0, .{});
+    defer tree.deinit(a);
+    const tags = [_][]const u8{ "<c:order val=\"2\"/>", "<c:order val=\"3\"/>", "<c:order val=\"0\"/>", "<c:order val=\"1\"/>" };
+    var changes: [4]@import("xml_source_writer.zig").Change = undefined;
+    var count: usize = 0;
+    for (tree.elements) |node| {
+        if (!node.is(@import("chart_namespace.zig").uri, "order")) continue;
+        if (count == tags.len) return error.InvalidTestFixture;
+        changes[count] = .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = tags[count] };
+        count += 1;
+    }
+    try std.testing.expectEqual(tags.len, count);
+    return @import("xml_source_writer.zig").write(a, combo_xml, &changes, 1024 * 1024);
+}
+
+fn checkUnrelatedArchive(before: *const transaction.Source, after: *const transaction.Source) !void {
+    const old_entries = before.document.archive.entries;
+    const new_entries = after.document.archive.entries;
+    try std.testing.expectEqual(old_entries.len, new_entries.len);
+    for (old_entries, new_entries, 0..) |old, new, i| {
+        try std.testing.expectEqualStrings(old.name, new.name);
+        if (i == before.chart_index or i == before.ole_index) continue;
+        const previous = try before.document.archive.decode(old, 1024 * 1024);
+        defer a.free(previous);
+        const current = try after.document.archive.decode(new, 1024 * 1024);
+        defer a.free(current);
+        try std.testing.expectEqualSlices(u8, previous, current);
+    }
+}
+
+fn exerciseCombo(xml: []const u8, selected_index: usize) !void {
+    const input = try comboArchive(xml);
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    const chart = try wrapper(&session);
+    var before = try transaction.load(a, input, 0, .{ .wrapper = chart }, 1024 * 1024);
+    defer before.deinit(a);
+    var tree = try @import("chart_tree.zig").parse(a, before.xml, 0, .{});
+    defer tree.deinit(a);
+    var plots = try @import("chart_plot_values.zig").collect(a, &tree, .{});
+    defer plots.deinit(a);
+    const chosen = plots.plots[selected_index];
+    const peer = plots.plots[1 - selected_index];
+    const selection: structure.PlotSelection = .{ .node = chosen.node, .chart_sha256 = hash(before.xml) };
+    const v0 = history.revision();
+    try std.testing.expectError(error.UnsupportedChartSeriesStructure, history.captureChartSeries(&session, a, 0, chart));
+    try std.testing.expectError(error.UnsupportedChartSeriesOrderSeam, history.captureChartSeriesSelected(&session, a, 0, chart, .{ .node = peer.node, .chart_sha256 = selection.chart_sha256 }));
+    try std.testing.expectError(error.StaleChartPlotSelection, history.captureChartSeriesSelected(&session, a, 0, chart, .{ .node = chosen.node, .chart_sha256 = @splat(0) }));
+    try std.testing.expectError(error.InvalidChartPlotSelection, history.captureChartSeriesSelected(&session, a, 0, chart, .{ .node = chosen.series_nodes[0], .chart_sha256 = selection.chart_sha256 }));
+    try std.testing.expectEqual(v0, history.revision());
+    try expectSave(&session, input);
+    var captured = try history.captureChartSeriesSelected(&session, a, 0, chart, selection);
+    defer captured.deinit();
+    try std.testing.expectEqual(chosen.kind, captured.profile.?.kind);
+    try std.testing.expectEqual(chosen.node, captured.binding.plot_node.?);
+    try std.testing.expectEqual(@as(usize, 2), captured.series.len);
+    try std.testing.expectEqualStrings(if (selected_index == 0) "Bar A" else "Line A", captured.series[0].name);
+    const request: Request = .{ .binding = captured.binding, .change = .{ .append = .{ .name = "New", .values = &.{ "7", "-3", "15" } } } };
+    try std.testing.expect(try history.apply(&session, structureCommand(&request)));
+    const output = try session.save();
+    defer a.free(output);
+    try std.testing.expectError(error.StaleChartSeriesStructure, history.apply(&session, structureCommand(&request)));
+    try std.testing.expectError(error.StaleChartPlotSelection, history.captureChartSeriesSelected(&session, a, 0, try wrapper(&session), selection));
+    try expectSave(&session, output);
+
+    var reopened = try editor.open(a, output, .{});
+    defer reopened.deinit();
+    var saved = try transaction.load(a, output, 0, .{ .wrapper = try wrapper(&reopened) }, 1024 * 1024);
+    defer saved.deinit(a);
+    try checkUnrelatedArchive(&before, &saved);
+    var after_tree = try @import("chart_tree.zig").parse(a, saved.xml, 0, .{});
+    defer after_tree.deinit(a);
+    var after_plots = try @import("chart_plot_values.zig").collect(a, &after_tree, .{});
+    defer after_plots.deinit(a);
+    try std.testing.expectEqualStrings(tree.sourceOf(peer.node), after_tree.sourceOf(after_plots.plots[1 - selected_index].node));
+    const insertion = tree.elements[chosen.series_nodes[1]].end;
+    const inserted = after_plots.plots[selected_index].series_nodes;
+    try std.testing.expectEqual(@as(usize, 3), inserted.len);
+    const added = after_tree.sourceOf(inserted[2]);
+    try std.testing.expect(std.mem.startsWith(u8, added, "<c:ser><c:idx val=\"4\"/><c:order val=\"4\"/><c:tx><c:v>New</c:v>"));
+    const expected = try std.mem.concat(a, u8, &.{ before.xml[0..insertion], added, before.xml[insertion..] });
+    defer a.free(expected);
+    try std.testing.expectEqualStrings(expected, saved.xml);
+
+    try std.testing.expect(try history.undo(&session));
+    try expectSave(&session, input);
+    try std.testing.expect(try history.redo(&session));
+    try expectSave(&session, output);
+
+    var after_capture = try history.captureChartSeriesSelected(&session, a, 0, try wrapper(&session), .{ .node = after_plots.plots[selected_index].node, .chart_sha256 = hash(saved.xml) });
+    defer after_capture.deinit();
+    const remove: Request = .{ .binding = after_capture.binding, .change = .{ .remove = captured.series[0].index } };
+    try std.testing.expect(try history.apply(&session, structureCommand(&remove)));
+    const shortened = try session.save();
+    defer a.free(shortened);
+    var removed = try transaction.load(a, shortened, 0, .{ .wrapper = try wrapper(&session) }, 1024 * 1024);
+    defer removed.deinit(a);
+    try checkUnrelatedArchive(&saved, &removed);
+    var work = std.heap.ArenaAllocator.init(a);
+    defer work.deinit();
+    const remaining = try structure.readCombo(work.allocator(), removed.xml, .{ .node = chosen.node, .chart_sha256 = hash(removed.xml) });
+    try std.testing.expectEqual(@as(usize, 2), remaining.identities.len);
+    try std.testing.expectEqual(captured.series[1].index, remaining.identities[0].index);
+    try std.testing.expectEqual(@as(u32, 4), remaining.identities[1].index);
+    try std.testing.expectEqual(@as(u32, 2), remaining.identities[0].order);
+    try std.testing.expectEqual(@as(u32, 3), remaining.identities[1].order);
+    const removed_site = after_tree.elements[inserted[0]];
+    const kept = after_tree.elements[inserted[1]];
+    const added_site = after_tree.elements[inserted[2]];
+    const kept_order = after_tree.elements[after_tree.elements[kept.first_child.?].next_sibling.?];
+    const added_order = after_tree.elements[after_tree.elements[added_site.first_child.?].next_sibling.?];
+    const expected_remove = try std.mem.concat(a, u8, &.{
+        saved.xml[0..removed_site.start_tag.start], saved.xml[removed_site.end..kept_order.start_tag.start],
+        "<c:order val=\"2\"/>",                     saved.xml[kept_order.end..added_order.start_tag.start],
+        "<c:order val=\"3\"/>",                     saved.xml[added_order.end..],
+    });
+    defer a.free(expected_remove);
+    try std.testing.expectEqualStrings(expected_remove, removed.xml);
+    if (try @import("../testing/evidence_output.zig").Sink.fromEnviron(a, std.testing.io, std.testing.environ, "HWPJS_COMBO_SERIES_EVIDENCE")) |value| {
+        var sink = value;
+        defer sink.deinit();
+        if (selected_index == 0) {
+            try sink.writeFile("bar-original.hwpx", input);
+            try sink.writeFile("bar-appended.hwpx", output);
+            try sink.writeFile("bar-removed.hwpx", shortened);
+        } else {
+            try sink.writeFile("line-original.hwpx", input);
+            try sink.writeFile("line-appended.hwpx", output);
+            try sink.writeFile("line-removed.hwpx", shortened);
+        }
+    }
+}
+
+test "combo series structure managed archive edits selected terminal line" {
+    try exerciseCombo(combo_xml, 1);
+}
+
+test "combo series structure managed archive edits selected terminal bar" {
+    const xml = try terminalBarXml();
+    defer a.free(xml);
+    try exerciseCombo(xml, 0);
+}

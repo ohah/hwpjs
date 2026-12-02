@@ -33,6 +33,22 @@ fn scalar(a: std.mem.Allocator, tree: *const Tree, node: usize) !u32 {
     return @import("chart_cache.zig").unsigned(text, error.UnsupportedChartSeriesStructure);
 }
 
+fn readSite(a: std.mem.Allocator, tree: *const Tree, node: usize) !Site {
+    const element = tree.elements[node];
+    const index = element.first_child orelse return error.UnsupportedChartSeriesStructure;
+    const order = tree.elements[index].next_sibling orelse return error.UnsupportedChartSeriesStructure;
+    if (!tree.elements[index].is(uri, "idx") or !tree.elements[order].is(uri, "order"))
+        return error.UnsupportedChartSeriesStructure;
+    const id: Identity = .{ .index = try scalar(a, tree, index), .order = try scalar(a, tree, order) };
+    var style: ?usize = null;
+    const title = tree.elements[order].next_sibling orelse return error.UnsupportedChartSeriesStructure;
+    if (!tree.elements[title].is(uri, "tx")) return error.UnsupportedChartSeriesStructure;
+    if (tree.elements[title].next_sibling) |next| {
+        if (tree.elements[next].is(uri, "spPr")) style = next;
+    }
+    return .{ .node = node, .order_node = order, .identity = id, .style = style };
+}
+
 fn sites(a: std.mem.Allocator, tree: *const Tree, kind: []const u8, buffer: *[model.max_series]Site) ![]Site {
     var len: usize = 0;
     var plot: ?usize = null;
@@ -42,21 +58,11 @@ fn sites(a: std.mem.Allocator, tree: *const Tree, kind: []const u8, buffer: *[mo
         if (!tree.elements[parent].is(uri, kind) or (plot != null and plot.? != parent) or len == buffer.len)
             return error.UnsupportedChartSeriesStructure;
         plot = parent;
-        const index = element.first_child orelse return error.UnsupportedChartSeriesStructure;
-        const order = tree.elements[index].next_sibling orelse return error.UnsupportedChartSeriesStructure;
-        if (!tree.elements[index].is(uri, "idx") or !tree.elements[order].is(uri, "order"))
+        const site = try readSite(a, tree, node);
+        if (site.identity.order != len) return error.UnsupportedChartSeriesOrder;
+        for (buffer[0..len]) |previous| if (previous.identity.index == site.identity.index)
             return error.UnsupportedChartSeriesStructure;
-        const id: Identity = .{ .index = try scalar(a, tree, index), .order = try scalar(a, tree, order) };
-        if (id.order != len) return error.UnsupportedChartSeriesOrder;
-        for (buffer[0..len]) |previous| if (previous.identity.index == id.index)
-            return error.UnsupportedChartSeriesStructure;
-        var style: ?usize = null;
-        const title = tree.elements[order].next_sibling orelse return error.UnsupportedChartSeriesStructure;
-        if (!tree.elements[title].is(uri, "tx")) return error.UnsupportedChartSeriesStructure;
-        if (tree.elements[title].next_sibling) |next| {
-            if (tree.elements[next].is(uri, "spPr")) style = next;
-        }
-        buffer[len] = .{ .node = node, .order_node = order, .identity = id, .style = style };
+        buffer[len] = site;
         len += 1;
     }
     if (len == 0) return error.UnsupportedChartSeriesStructure;
@@ -93,7 +99,6 @@ fn validateStyle(tree: *const Tree, node: usize) !void {
 
 fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []const u8, current: model.Data, profile: ?Profile) !void {
     if (rows.len != current.series.len) return error.SourceBindingMismatch;
-    const xml = tree.source;
     const canonical = try create.createFor(a, current, profile);
     defer a.free(canonical);
     var generated = try @import("chart_tree.zig").parse(a, canonical, 0, .{ .max_xml_bytes = model.max_xml_bytes });
@@ -105,6 +110,11 @@ fn prove(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, kind: []co
     if (!same(expected_shell.before, actual_shell.before) or !same(expected_shell.after, actual_shell.after))
         return error.UnsupportedChartSeriesStructure;
 
+    try proveSeries(a, tree, rows, current);
+}
+
+fn proveSeries(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data) !void {
+    const xml = tree.source;
     var expected: Writer = .{ .a = a };
     defer expected.deinit();
     for (rows, current.series) |site, series| {
@@ -144,6 +154,17 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
     try prove(a, &tree, rows, @tagName(kind), current, request.profile);
     var max_index: u32 = 0;
     for (rows) |site| max_index = @max(max_index, site.identity.index);
+    const result = try editRows(a, &tree, rows, current, request, max_index, 0);
+    errdefer a.free(result.xml);
+    var checked = try @import("chart_tree.zig").parse(a, result.xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
+    defer checked.deinit(a);
+    const checked_rows = try sites(a, &checked, @tagName(kind), &buffer);
+    if (checked_rows.len != rows.len + @as(usize, @intFromBool(request.change == .append)) - @as(usize, @intFromBool(request.change == .remove)))
+        return error.SourceBindingMismatch;
+    return result;
+}
+
+fn editRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, current: model.Data, request: Request, max_index: u32, order_base: u32) !Result {
     var expected: Writer = .{ .a = a };
     defer expected.deinit();
     var next: [model.max_series]model.Series = undefined;
@@ -161,7 +182,7 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
             len += 1;
             id = .{
                 .index = std.math.add(u32, max_index, 1) catch return error.ChartSeriesIdentityExhausted,
-                .order = @intCast(len - 1),
+                .order = order_base + @as(u32, @intCast(len - 1)),
             };
             const at = tree.elements[rows[rows.len - 1].node].end;
             changes[0] = .{ .start = at, .end = at, .text = "" };
@@ -177,7 +198,7 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
                 changes[0] = .{ .start = element.start_tag.start, .end = element.end, .text = "" };
                 for (rows[i + 1 ..], i..) |later, ordinal| {
                     const order = tree.elements[later.order_node];
-                    const tag = try std.fmt.bufPrint(&order_tags[count], "<c:order val=\"{d}\"/>", .{ordinal});
+                    const tag = try std.fmt.bufPrint(&order_tags[count], "<c:order val=\"{d}\"/>", .{order_base + @as(u32, @intCast(ordinal))});
                     changes[count] = .{ .start = order.start_tag.start, .end = order.end, .text = "", .serialized_xml = tag };
                     count += 1;
                 }
@@ -193,12 +214,7 @@ pub fn write(a: std.mem.Allocator, xml: []const u8, current: model.Data, request
         try seriesXml(&expected, after, after.series[len - 1], id);
         changes[0].serialized_xml = expected.out.items;
     }
-    const output = try source_writer.write(a, xml, changes[0..count], model.max_xml_bytes);
-    errdefer a.free(output);
-    var checked = try @import("chart_tree.zig").parse(a, output, 0, .{ .max_xml_bytes = model.max_xml_bytes });
-    defer checked.deinit(a);
-    const checked_rows = try sites(a, &checked, @tagName(kind), &buffer);
-    if (checked_rows.len != len) return error.SourceBindingMismatch;
+    const output = try source_writer.write(a, tree.source, changes[0..count], model.max_xml_bytes);
     return .{ .xml = output, .identity = id };
 }
 
@@ -247,18 +263,42 @@ pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
 
     var buffer: [model.max_series]Site = undefined;
     const rows = try sites(a, &tree, @tagName(p.kind), &buffer);
-    var names = try @import("chart_series_text_values.zig").collect(a, &tree, .{ .max_values = model.max_series });
+    const current = try readRows(a, &tree, rows, null);
+    const data = current.data;
+    const identities = current.identities;
+    // The original three-field creation wire used its own exact XML shell.
+    if (p.kind == .barChart and p.bar_direction == .col and p.grouping == .clustered) {
+        if (prove(a, &tree, rows, @tagName(p.kind), data, null)) |_| {
+            return .{ .data = data, .profile = null, .identities = identities };
+        } else |err| if (err != error.UnsupportedChartSeriesStructure) return err;
+    }
+    try prove(a, &tree, rows, @tagName(p.kind), data, p);
+    return .{ .data = data, .profile = p, .identities = identities };
+}
+
+fn readRows(a: std.mem.Allocator, tree: *const Tree, rows: []const Site, plot: ?usize) !struct { data: model.Data, identities: []Identity } {
+    var names = try @import("chart_series_text_values.zig").collect(a, tree, .{ .max_values = if (plot == null) model.max_series else 2 * model.max_series });
     defer names.deinit(a);
-    var points = try @import("chart_point_values.zig").collect(a, &tree, .{ .max_points = 2 * model.max_points });
+    var points = try @import("chart_point_values.zig").collect(a, tree, .{ .max_points = if (plot == null) 2 * model.max_points else 4 * model.max_points });
     defer points.deinit(a);
-    const roles = try @import("chart_point_roles.zig").collect(a, &tree, &points);
+    const roles = try @import("chart_point_roles.zig").collect(a, tree, &points);
     defer a.free(roles);
-    if (names.items.len != rows.len) return error.UnsupportedChartSeriesStructure;
+    const first_name = if (plot == null) 0 else for (names.items, 0..) |name, i| {
+        if (name.series_node == rows[0].node) break i;
+    } else return error.UnsupportedChartSeriesStructure;
+    const selected_names = names.items[first_name..][0..@min(rows.len, names.items.len - first_name)];
+    if (selected_names.len != rows.len or (plot == null and names.items.len != rows.len))
+        return error.UnsupportedChartSeriesStructure;
     const series = try a.alloc(model.Series, rows.len);
     const identities = try a.alloc(Identity, rows.len);
     var categories: []const []const u8 = &.{};
-    var cursor: usize = 0;
-    for (rows, names.items, series, identities, 0..) |row, title, *data, *identity, ordinal| {
+    var cursor: usize = if (plot) |node|
+        for (roles, 0..) |role, i| {
+            if (role.plot_node == node) break i;
+        } else return error.UnsupportedChartSeriesStructure
+    else
+        0;
+    for (rows, selected_names, series, identities, 0..) |row, title, *data, *identity, ordinal| {
         if (title.series_node != row.node) return error.UnsupportedChartSeriesStructure;
         const category_start = cursor;
         while (cursor < roles.len and roles[cursor].series_node == row.node and roles[cursor].role == .category) : (cursor += 1) {
@@ -291,14 +331,174 @@ pub fn readCurrent(a: std.mem.Allocator, xml: []const u8) !Current {
         data.* = .{ .name = try a.dupe(u8, title.text), .values = values };
         identity.* = row.identity;
     }
-    if (cursor != roles.len) return error.UnsupportedChartSeriesStructure;
+    if (plot) |node| {
+        for (roles[cursor..]) |role| if (role.plot_node == node) return error.UnsupportedChartSeriesStructure;
+    } else if (cursor != roles.len) return error.UnsupportedChartSeriesStructure;
     const data: model.Data = .{ .series = series, .categories = categories };
-    // The original three-field creation wire used its own exact XML shell.
-    if (p.kind == .barChart and p.bar_direction == .col and p.grouping == .clustered) {
-        if (prove(a, &tree, rows, @tagName(p.kind), data, null)) |_| {
-            return .{ .data = data, .profile = null, .identities = identities };
-        } else |err| if (err != error.UnsupportedChartSeriesStructure) return err;
+    return .{ .data = data, .identities = identities };
+}
+
+pub const PlotSelection = struct { node: usize, chart_sha256: [32]u8 };
+
+const Combo = struct {
+    current: Current,
+    rows: []Site,
+    max_index: u32,
+    terminal: bool,
+};
+
+fn childrenAllowed(tree: *const Tree, parent: usize, comptime names: anytype) !void {
+    var child = tree.elements[parent].first_child;
+    while (child) |node| : (child = tree.elements[node].next_sibling) {
+        inline for (names) |name| {
+            if (tree.elements[node].is(uri, name)) break;
+        } else return error.UnsupportedChartSeriesStructure;
     }
-    try prove(a, &tree, rows, @tagName(p.kind), data, p);
-    return .{ .data = data, .profile = p, .identities = identities };
+}
+
+fn axisPair(axes: *const @import("chart_axis_values.zig").Values, area: usize, settings: @import("chart_plot_settings.zig").Settings) !struct { category: @import("chart_axis_values.zig").Axis, value: @import("chart_axis_values.zig").Axis } {
+    if (settings.axis_references.len != 2) return error.UnsupportedChartSeriesStructure;
+    var category: ?@import("chart_axis_values.zig").Axis = null;
+    var value: ?@import("chart_axis_values.zig").Axis = null;
+    for (settings.axis_references) |reference| {
+        const link = axes.resolve(area, reference.value);
+        const node = link.node orelse return error.UnsupportedChartSeriesStructure;
+        const axis = for (axes.items) |axis| {
+            if (axis.node == node) break axis;
+        } else unreachable;
+        switch (axis.kind) {
+            .catAx => if (category == null) {
+                category = axis;
+            } else return error.UnsupportedChartSeriesStructure,
+            .valAx => if (value == null) {
+                value = axis;
+            } else return error.UnsupportedChartSeriesStructure,
+            else => return error.UnsupportedChartSeriesStructure,
+        }
+    }
+    return .{ .category = category orelse return error.UnsupportedChartSeriesStructure, .value = value orelse return error.UnsupportedChartSeriesStructure };
+}
+
+fn inspectCombo(a: std.mem.Allocator, tree: *const Tree, selected: usize) !Combo {
+    const unsupported = error.UnsupportedChartSeriesStructure;
+    var inventory = try @import("chart_plot_values.zig").collect(a, tree, .{ .max_series = 2 * model.max_series });
+    defer inventory.deinit(a);
+    if (inventory.plots.len != 2) return unsupported;
+    const bar, const line = .{ inventory.plots[0], inventory.plots[1] };
+    if (bar.kind != .barChart or line.kind != .lineChart or bar.area_node != line.area_node) return unsupported;
+    if (selected != bar.node and selected != line.node) return error.InvalidChartPlotSelection;
+    const chart = tree.elements[bar.area_node].parent orelse return unsupported;
+    const root = tree.elements[chart].parent orelse return unsupported;
+    try childrenAllowed(tree, root, .{"chart"});
+    try childrenAllowed(tree, chart, .{ "plotArea", "legend", "plotVisOnly", "dispBlanksAs", "showDLblsOverMax" });
+    try childrenAllowed(tree, bar.area_node, .{ "layout", "barChart", "lineChart", "catAx", "valAx" });
+    try childrenAllowed(tree, bar.node, .{ "barDir", "grouping", "varyColors", "ser", "dLbls", "gapWidth", "overlap", "axId" });
+    try childrenAllowed(tree, line.node, .{ "grouping", "varyColors", "ser", "dLbls", "axId" });
+    for (tree.elements, 0..) |element, node| {
+        if (element.is(uri, "legend")) try childrenAllowed(tree, node, .{ "legendPos", "layout", "overlay" });
+        if (element.is(uri, "dLbls")) try childrenAllowed(tree, node, .{ "showLegendKey", "showVal", "showCatName", "showSerName", "showPercent", "showBubbleSize", "separator" });
+        if (element.is(uri, "extLst") or element.is(uri, "legendEntry") or element.is(uri, "externalData") or element.is(uri, "pivotSource"))
+            return unsupported;
+    }
+    const settings = @import("chart_plot_settings.zig");
+    var bars = try settings.read(a, tree, bar.node, .{});
+    defer bars.deinit(a);
+    var lines = try settings.read(a, tree, line.node, .{});
+    defer lines.deinit(a);
+    if (bars.direction == null or bars.direction.?.value != .col or bars.grouping == null or bars.grouping.?.value != .clustered or
+        lines.grouping == null or lines.grouping.?.value != .standard) return unsupported;
+    var axes = try @import("chart_axis_values.zig").collect(a, tree, .{});
+    defer axes.deinit(a);
+    const placement = try @import("chart_combo_axis_placement.zig").read(a, tree, axes.items) orelse return unsupported;
+    const left = try axisPair(&axes, bar.area_node, bars);
+    const right = try axisPair(&axes, line.area_node, lines);
+    if (left.category.node != right.category.node or left.category.position == null or left.category.position.?.value != .b or
+        left.value.position == null or left.value.position.?.value != .l or
+        left.category.cross_axis == null or left.category.cross_axis.?.value != left.value.id.?.value or
+        left.value.cross_axis == null or left.value.cross_axis.?.value != left.category.id.?.value or
+        right.value.cross_axis == null or right.value.cross_axis.?.value != left.category.id.?.value or
+        (placement == .shared and left.value.node != right.value.node) or
+        (placement == .distinct and (left.value.node == right.value.node or right.value.position == null or right.value.position.?.value != .r)))
+        return unsupported;
+
+    const total = bar.series_nodes.len + line.series_nodes.len;
+    var orders: [2 * model.max_series]bool = @splat(false);
+    var indices: [2 * model.max_series]u32 = undefined;
+    var count: usize = 0;
+    var maximum: u32 = 0;
+    var result: ?Combo = null;
+    var common_categories: ?[]const []const u8 = null;
+    for (inventory.plots) |plot| {
+        if (plot.series_nodes.len == 0 or plot.series_nodes.len > model.max_series) return unsupported;
+        const rows = try a.alloc(Site, plot.series_nodes.len);
+        for (plot.series_nodes, rows, 0..) |node, *row, i| {
+            row.* = try readSite(a, tree, node);
+            const id = row.identity;
+            if (id.order >= total or orders[id.order] or (i != 0 and id.order != rows[i - 1].identity.order + 1))
+                return error.UnsupportedChartSeriesOrder;
+            for (indices[0..count]) |index| if (index == id.index) return unsupported;
+            orders[id.order] = true;
+            indices[count] = id.index;
+            count += 1;
+            maximum = @max(maximum, id.index);
+        }
+        _ = try shell(tree, rows);
+        const data = try readRows(a, tree, rows, plot.node);
+        try proveSeries(a, tree, rows, data.data);
+        if (common_categories) |expected| {
+            if (expected.len != data.data.categories.len) return unsupported;
+            for (expected, data.data.categories) |x, y| if (!same(x, y)) return unsupported;
+        } else common_categories = data.data.categories;
+        const profile: Profile = if (plot.kind == .barChart)
+            .{ .kind = .barChart, .bar_direction = .col, .grouping = .clustered }
+        else
+            .{ .kind = .lineChart, .grouping = .standard };
+        try model.validateFor(data.data, profile);
+        if (plot.node == selected) result = .{
+            .current = .{ .profile = profile, .data = data.data, .identities = data.identities },
+            .rows = rows,
+            .max_index = 0,
+            .terminal = rows[rows.len - 1].identity.order == total - 1,
+        };
+    }
+    // Nested or foreign chart series cannot acquire or hide an order slot.
+    for (tree.elements) |element| if (element.is(uri, "ser") and element.parent != bar.node and element.parent != line.node)
+        return unsupported;
+    var combo = result.?;
+    combo.max_index = maximum;
+    return combo;
+}
+
+/// Scoped allocator owns the observation. A non-terminal selection is rejected.
+pub fn readCombo(a: std.mem.Allocator, xml: []const u8, selection: PlotSelection) !Current {
+    var hash: [32]u8 = undefined;
+    Sha256.hash(xml, &hash, .{});
+    if (!std.mem.eql(u8, &hash, &selection.chart_sha256)) return error.StaleChartPlotSelection;
+    var tree = try @import("chart_tree.zig").parse(a, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
+    defer tree.deinit(a);
+    const combo = try inspectCombo(a, &tree, selection.node);
+    if (!combo.terminal) return error.UnsupportedChartSeriesOrderSeam;
+    return combo.current;
+}
+
+pub fn writeCombo(a: std.mem.Allocator, xml: []const u8, selection: PlotSelection, change: Change) !Result {
+    var hash: [32]u8 = undefined;
+    Sha256.hash(xml, &hash, .{});
+    if (!std.mem.eql(u8, &hash, &selection.chart_sha256)) return error.StaleChartPlotSelection;
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var tree = try @import("chart_tree.zig").parse(arena, xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
+    const combo = try inspectCombo(arena, &tree, selection.node);
+    if (!combo.terminal) return error.UnsupportedChartSeriesOrderSeam;
+    const result = try editRows(a, &tree, combo.rows, combo.current.data, .{
+        .expected_xml_sha256 = selection.chart_sha256,
+        .profile = combo.current.profile,
+        .change = change,
+    }, combo.max_index, combo.rows[0].identity.order);
+    errdefer a.free(result.xml);
+    var checked = try @import("chart_tree.zig").parse(arena, result.xml, 0, .{ .max_xml_bytes = model.max_xml_bytes });
+    const reopened = try inspectCombo(arena, &checked, selection.node);
+    if (!reopened.terminal) return error.SourceBindingMismatch;
+    return result;
 }
