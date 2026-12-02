@@ -338,3 +338,28 @@ test('Core admits the HWP5 combination profile only with its independent capabil
   assert.deepEqual(insert.combo, options.combo);
   assert.deepEqual(insert.series, options.series);
 });
+
+test('Core HWP5 title is gated for both preview and mutation, and stays top level', () => {
+  const f = fixture();
+  const title = '  가나다 _x0041_ 😀  ';
+  const payload = captureInlineObjectInsertPayload(
+    { ...f.payload, options: { ...f.payload.options, title } },
+    'chart',
+  );
+  assert.throws(
+    () => hwp5ChartCreatePreviewMessage(payload, f.state),
+    /ChartCreateTitleUnavailable/,
+  );
+  assert.throws(
+    () => inlineObjectInsertMessage(payload, f.state, 'chart'),
+    /ChartCreateTitleUnavailable/,
+  );
+  const untitled = hwp5ChartCreatePreviewMessage(f.payload, f.state).request;
+  assert.equal(Object.hasOwn(untitled, 'title'), false);
+  f.state.content.hwp5ChartCreateTitleVersion = 1;
+  assert.deepEqual(hwp5ChartCreatePreviewMessage(payload, f.state).request, { ...untitled, title });
+  assert.deepEqual(inlineObjectInsertMessage(payload, f.state, 'chart').request, {
+    ...untitled,
+    title,
+  });
+});

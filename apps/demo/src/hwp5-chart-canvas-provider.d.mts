@@ -7,6 +7,7 @@ export interface Hwp5ChartCanvasProvider {
     pixels: ChartRasterPixels,
     current: () => boolean,
     profile?: Hwp5ChartCreateProfile,
+    expectedTitle?: string,
   ): Promise<ChartRasterPayload>;
 }
 export function createHwp5ChartCanvasProvider(

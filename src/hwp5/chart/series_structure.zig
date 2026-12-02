@@ -111,11 +111,11 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, binding: Binding, chang
         },
     };
     const count = if (inserted) original.series.len + 1 else original.series.len - 1;
-    const candidate = try @import("create_profile.zig").create(a, .{
+    const candidate = try @import("create_profile.zig").createWithTitle(a, .{
         .categories = original.categories,
         .series = next[0..count],
         .combo = original.combo,
-    }, .native_spec24_registered_png_column_line_combo);
+    }, .native_spec24_registered_png_column_line_combo, try xml_edit.authoredTitle(&before.values));
     defer a.free(candidate);
     var after = try xml_edit.prepare(a, candidate, digest(candidate), &.{}, limit);
     errdefer after.deinit(a);

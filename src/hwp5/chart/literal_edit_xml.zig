@@ -67,7 +67,7 @@ const Index = struct {
     }
 };
 fn index(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values) !Index {
-    if (values.bindings.len != values.points.points.len or values.rich_text.items.len != 0)
+    if (values.bindings.len != values.points.points.len)
         return error.UnsupportedChartLiteralEditProfile;
     const plots = values.plots.plots;
     var placement: ?AxisPlacement.Placement = null;
@@ -211,6 +211,18 @@ fn secondaryBounds(a: std.mem.Allocator, tree: *const Tree, values: *const commo
     return error.UnsupportedChartLiteralEditProfile;
 }
 
+/// The full canonical comparison in ownedData proves the title's direct
+/// placement, exact encoding and envelope along with the rest of the XML.
+pub fn authoredTitle(values: *const common.Values) !?[]const u8 {
+    const rich = values.rich_text.items;
+    if (rich.len == 0) return null;
+    if (rich.len != 1 or rich[0].owner_role != .chart_title or !rich[0].plain_text_complete)
+        return error.UnsupportedChartLiteralEditProfile;
+    @import("../../hwpx/chart_create_title.zig").validate(rich[0].text) catch
+        return error.UnsupportedChartLiteralEditProfile;
+    return rich[0].text;
+}
+
 fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Values, lookup: Index) !OwnedData {
     const cats = try a.alloc([]const u8, lookup.categories);
     errdefer a.free(cats);
@@ -278,7 +290,8 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
         .combo = if (lookup.combo_placement != null) .{ .secondary_axis = bounds } else null,
     };
     if (data.combo == null and !lookup.isXY() and stock_roles == null) try chart.validate(data);
-    const canonical = try create_profile.create(a, data, carrier);
+    const title = try authoredTitle(values);
+    const canonical = try create_profile.createWithTitle(a, data, carrier, title);
     defer a.free(canonical);
     // This rejects unknown styles/schema/streams rather than regenerating them.
     if (!std.mem.eql(u8, canonical, tree.source)) return error.UnsupportedChartLiteralEditProfile;

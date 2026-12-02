@@ -29,6 +29,7 @@ import { documentTextWindow } from './document-text-window.mjs';
 import {
   observedChartCreateProfileVersion,
   requireChartCreateProfile,
+  requireHwp5ChartCreateTitle,
 } from './chart-create-capability.mjs';
 import { sourceTableCellWidthPlanForFormat } from './source-table-cell-width-format.mjs';
 import {
@@ -478,6 +479,7 @@ export function createReaderRuntime({
       ? chartProfileVersion
       : 0;
     if (editor?.chartCreateComboVersion?.() === 1) content.hwp5ChartCreateComboVersion = 1;
+    if (editor?.chartCreateTitleVersion?.() === 1) content.hwp5ChartCreateTitleVersion = 1;
     content.chartCreationAvailable =
       historyEnabled &&
       !historyPoisoned &&
@@ -3299,6 +3301,7 @@ export function createReaderRuntime({
           typeof globalThis.OffscreenCanvas !== 'function'
         )
           throw Error('InlineObjectInsertionUnavailable');
+        requireHwp5ChartCreateTitle(editor, message.request);
         const ownedEditor = editor;
         atomicOutcome = await ownedEditor.createChart(message.request, {
           createCanvas: (width, height) => new globalThis.OffscreenCanvas(width, height),
@@ -4068,6 +4071,7 @@ export function createReaderRuntime({
           editor.supportsChartCreationAbi?.() !== true
         )
           throw Error('InlineObjectInsertionUnavailable');
+        requireHwp5ChartCreateTitle(editor, message.request);
         reply({
           kind: message.kind,
           requestId: message.requestId,

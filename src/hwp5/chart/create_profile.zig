@@ -178,6 +178,13 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
         try @import("create_pie_admission.zig").validate(data.series[0].values);
     }
 }
+pub fn createWithTitle(a: std.mem.Allocator, data: data_module.Data, profile: Profile, title: ?[]const u8) ![]u8 {
+    const xml = try create(a, data, profile);
+    const text = title orelse return xml;
+    defer a.free(xml);
+    return @import("../../hwpx/chart_create_title.zig").insert(a, xml, text);
+}
+
 pub fn create(a: std.mem.Allocator, data: data_module.Data, profile: Profile) ![]u8 {
     try validate(data, profile);
     return @import("../../hwpx/chart_create_xml.zig").createFor(a, data, chartProfile(profile));

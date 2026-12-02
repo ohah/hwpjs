@@ -35,6 +35,7 @@ export type Hwp5ChartCreateProfile =
   | 'spec24-registered-png-presentation-stock-ohlc-v1';
 export interface Hwp5ChartCreateOptions {
   readonly profile: Hwp5ChartCreateProfile;
+  readonly title?: string;
   readonly width: number;
   readonly height: number;
   readonly categories: readonly string[];

@@ -384,6 +384,11 @@ export function inlineObjectInsertMessage(
         throw Error('ChartCreateProfileUnavailable');
       const options = checkedHwp5ChartCreateOptions(payload.options);
       if (
+        options.title !== undefined &&
+        (state.content as Record<string, unknown>)?.hwp5ChartCreateTitleVersion !== 1
+      )
+        throw Error('ChartCreateTitleUnavailable');
+      if (
         options.profile === HWP5_COMBO_CHART_CREATE_PROFILE
           ? (state.content as Record<string, unknown>)?.hwp5ChartCreateComboVersion !== 1
           : !supportsHwp5ChartCreateProfile(version, options.profile)

@@ -138,11 +138,14 @@ export function createInlineObjectInsertPort(
         'HWP5 본문 또는 HWPX 본문·표 셀의 편집 가능한 위치에 선택 영역 없이 커서를 놓아주세요.',
     };
   };
+  const titleVersion = (state: EditorState) => {
+    const content = state.content as Record<string, unknown> | undefined;
+    if (content?.format === 'hwp5') return content.hwp5ChartCreateTitleVersion === 1 ? 1 : 0;
+    return content?.format === 'hwpx' && content.chartCreateTitleVersion === 1 ? 1 : 0;
+  };
   function chartCreateTitleVersion() {
     const state = editor.getEditorState();
-    const content = state.content as Record<string, unknown> | undefined;
-    return content?.format === 'hwpx' &&
-      content.chartCreateTitleVersion === 1 &&
+    return titleVersion(state) === 1 &&
       ((activeCapture?.state === state && activeCapture.caretCurrent?.() === true) ||
         inspect('chart').enabled) &&
       editor.getEditorState() === state
@@ -287,7 +290,7 @@ export function createInlineObjectInsertPort(
     ): Promise<CommandResult> {
       if (busy || !captures.has(capture) || capture.state !== editor.getEditorState())
         throw Error('StaleInlineObjectInsert');
-      if ('title' in options && (capture.kind !== 'chart' || chartCreateTitleVersion() !== 1))
+      if ('title' in options && (capture.kind !== 'chart' || titleVersion(capture.state) !== 1))
         throw Error('ChartCreateTitleUnavailable');
       if ('combo' in options) {
         const combination = core.getInlineObjectInsertAvailability?.(

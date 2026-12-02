@@ -34,6 +34,7 @@ const ROOT_KEYS = new Set([
   ...PLAIN_BOOLEAN_CAPABILITY_KEYS,
   'hwp5ChartCreateProfileVersion',
   'hwp5ChartCreateComboVersion',
+  'hwp5ChartCreateTitleVersion',
   'hwp5TextboxBodyFlowVersion',
   ...HWP5_CHART_PLAIN_ROOT_KEYS,
   'format',
@@ -303,6 +304,8 @@ export function isPlainOwnerBaseline(content: any, section: number, paragraph: n
           Object.is(content.hwp5ChartCreateProfileVersion, -0))) ||
       (Object.hasOwn(content, 'hwp5ChartCreateComboVersion') &&
         content.hwp5ChartCreateComboVersion !== 1) ||
+      (Object.hasOwn(content, 'hwp5ChartCreateTitleVersion') &&
+        content.hwp5ChartCreateTitleVersion !== 1) ||
       (Object.hasOwn(content, 'hwp5TextboxBodyFlowVersion') &&
         content.hwp5TextboxBodyFlowVersion !== 1) ||
       !hasCanonicalCreatedCellTypingScope(content) ||

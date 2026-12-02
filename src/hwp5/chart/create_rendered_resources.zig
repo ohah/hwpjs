@@ -13,7 +13,11 @@ pub fn validate(a: std.mem.Allocator, data: data_module.Data, rendered: Payload,
     return validateFor(a, data, .spec24_registered_png_presentation_v1, rendered, limits);
 }
 pub fn validateFor(a: std.mem.Allocator, data: data_module.Data, profile: @import("create_profile.zig").Profile, rendered: Payload, limits: resources.Limits) !void {
-    const xml = try @import("create_profile.zig").create(a, data, profile);
+    return validateForTitle(a, data, profile, null, rendered, limits);
+}
+
+pub fn validateForTitle(a: std.mem.Allocator, data: data_module.Data, profile: @import("create_profile.zig").Profile, title: ?[]const u8, rendered: Payload, limits: resources.Limits) !void {
+    const xml = try @import("create_profile.zig").createWithTitle(a, data, profile, title);
     defer a.free(xml);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(xml, &digest, .{});

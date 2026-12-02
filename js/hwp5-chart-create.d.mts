@@ -10,6 +10,7 @@ export function createHwp5ChartCreateApi(options: any): {
   supportsChartCreationAbi(): boolean;
   chartCreateProfileVersion(): number;
   chartCreateComboVersion(): number;
+  chartCreateTitleVersion(): 0 | 1;
   chartCreatePreview(input: unknown): Uint8Array;
   createChart(
     input: unknown,

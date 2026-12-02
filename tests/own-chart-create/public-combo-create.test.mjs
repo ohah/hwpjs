@@ -9,6 +9,10 @@ import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitiv
 import { createMemory } from '../../js/wasm-memory.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
 import { HWP5_COMBO_CHART_CREATE_PROFILE } from '../../js/hwp5-chart-create.mjs';
+import {
+  HWP5_LINE_CHART_CREATE_PROFILE,
+  HWP5_PIE_CHART_CREATE_PROFILE,
+} from '../../js/hwp5-chart-create-profiles.mjs';
 import { HWP5_CHART_LITERAL_COMBO_PROFILE } from '../../js/hwp5-chart-literal-profiles.mjs';
 import { createCanvasKitHwp5ChartCanvasProvider } from '../../packages/cli/src/hwp5-chart-canvaskit.ts';
 
@@ -236,6 +240,87 @@ for (const dual of [false, true]) {
         const base = process.env.HWPJS_H5_COMBO_OUTPUT_DIR + (dual ? '/dual' : '/shared');
         await writeFile(base + '.hwp', saved, { flag: 'wx' });
         await writeFile(base + '.png', png, { flag: 'wx' });
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}
+
+for (const [kind, profile] of [
+  ['combo', HWP5_COMBO_CHART_CREATE_PROFILE],
+  ['line', HWP5_LINE_CHART_CREATE_PROFILE],
+  ['pie', HWP5_PIE_CHART_CREATE_PROFILE],
+]) {
+  test(`a titled HWP5 ${kind} preserves its title through PNG generation and a data edit`, async () => {
+    const input = await createNewDocumentBytes(module, 'hwp5');
+    const title = '  실적 😀 <&> _x0041_  ';
+    const editor = await createExperimentalHwp5Editor(module, input);
+    try {
+      editor.enableHistoryV2();
+      assert.equal(editor.chartCreateTitleVersion(), 1);
+      const comboOptions = request(editor, true);
+      const { reference, start, width, height, preview: size, categories } = comboOptions;
+      const options =
+        kind === 'combo'
+          ? { ...comboOptions, title }
+          : {
+              reference,
+              start,
+              width,
+              height,
+              preview: size,
+              categories,
+              profile,
+              title,
+              series: [{ name: 'Data', values: [10, 20, 40] }],
+            };
+      const preview = JSON.parse(new TextDecoder().decode(editor.chartCreatePreview(options)));
+      const expectTitle = (data) => {
+        assert.deepEqual(
+          data.rich_text.filter((row) => row.owner_role === 'chart_title').map((row) => row.text),
+          [title],
+        );
+        const painted = chartPreviewPrimitives(data);
+        assert.equal(painted.state, 'ready');
+        assert.deepEqual(painted.title.lines, [title]);
+      };
+      expectTitle(preview.data);
+
+      assert.equal((await editor.createChart(options, provider)).changed, true);
+      const created = editor.save({ allowStaleLayout: true }).bytes;
+      const reopened = await createExperimentalHwp5Editor(module, created, {
+        chartLiteralCanvasProvider: provider,
+      });
+      try {
+        reopened.enableHistoryV2();
+        const [chart] = reopened.hwp5ChartCandidates().candidates;
+        const {
+          section,
+          owner: { control_node: control },
+        } = chart;
+        expectTitle(reopened.hwp5ChartDisplay(section, control).data);
+        const captured = reopened.captureHwp5ChartData(section, control);
+        const expected = captured.literals.series[0].values[0];
+        const edited = await reopened.editHwp5ChartData(captured, [
+          { value: { series: 0, category: 0, expected, value: '11' } },
+        ]);
+        assert.equal(edited.application, 'applied', edited.error);
+        const changed = reopened.save({ allowStaleLayout: true }).bytes;
+        const after = await createExperimentalHwp5Editor(module, changed);
+        try {
+          const [current] = after.hwp5ChartCandidates().candidates;
+          expectTitle(after.hwp5ChartDisplay(current.section, current.owner.control_node).data);
+          assert.deepEqual(after.save().bytes, changed);
+        } finally {
+          after.close();
+        }
+        assert.equal(await reopened.undo(), true);
+        assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, created);
+        assert.equal(await reopened.redo(), true);
+        assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, changed);
+      } finally {
+        reopened.close();
       }
     } finally {
       editor.close();

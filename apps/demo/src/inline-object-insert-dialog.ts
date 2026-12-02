@@ -80,7 +80,7 @@ export function createInlineObjectInsertDialog(
   const chart = kind === 'chart';
   const hwp5 = callbacks.format === 'hwp5',
     hwp5Chart = hwp5 && chart;
-  const hwpxChart = chart && callbacks.format === 'hwpx';
+  const titleChart = chart && (hwp5 || callbacks.format === 'hwpx');
   const hwp5Profiles = [
     [HWP5_CHART_CREATE_PROFILE, '기본 막대 차트'],
     [HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE, '세로 누적 막대 차트'],
@@ -206,8 +206,8 @@ export function createInlineObjectInsertDialog(
   }
   let titleVersion = callbacks.chartCreateTitleVersion;
   let titleComposing = false;
-  const titleAvailable = () => hwpxChart && titleVersion === 1;
-  const titleInput = hwpxChart ? field(data, 'title', '차트 제목 (선택)', '', true) : undefined;
+  const titleAvailable = () => titleChart && titleVersion === 1;
+  const titleInput = titleChart ? field(data, 'title', '차트 제목 (선택)', '', true) : undefined;
   if (titleInput) {
     (titleInput as HTMLTextAreaElement).rows = 1;
     titleInput.required = false;
@@ -394,7 +394,7 @@ export function createInlineObjectInsertDialog(
           ...size,
           ...data,
           ...(profile && profile !== 'combo' ? { chart: profile } : {}),
-          ...(title ? { title } : {}),
+          ...(!hwp5Chart && title ? { title } : {}),
         });
       } catch (error) {
         const message = (error as Error).message;
@@ -419,6 +419,7 @@ export function createInlineObjectInsertDialog(
             ...size,
             ...data,
             profile,
+            ...(title ? { title } : {}),
             preview: hwp5ChartRasterSize(size),
           });
         } catch (error) {
@@ -492,7 +493,7 @@ export function createInlineObjectInsertDialog(
     const blocked = busy || previewBusy || unavailable;
     const chosen = !hwp5Chart || selectedHwp5Profile() !== undefined;
     submit.disabled = blocked || !chosen || (titleAvailable() && titleComposing);
-    if (previewButton) previewButton.disabled = blocked || !chosen;
+    if (previewButton) previewButton.disabled = submit.disabled;
     if (profileChoice) profileChoice.disabled = blocked;
     cancel.disabled = busy;
     for (const input of fields.values()) input.disabled = blocked;
@@ -507,7 +508,7 @@ export function createInlineObjectInsertDialog(
     previewButton.type = 'button';
     previewButton.textContent = '미리보기';
     previewButton.addEventListener('click', () => {
-      if (busy || previewBusy || unavailable) return;
+      if (previewButton.disabled) return;
       try {
         callbacks.onPreview!(collect() as Hwp5ChartCreateOptions);
       } catch (error) {

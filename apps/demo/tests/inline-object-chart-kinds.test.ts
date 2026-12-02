@@ -415,9 +415,10 @@ test('HWPX create title rejects line breaks, invalid scalars and over-limit UTF-
   assert.equal(outputs[0].title, max);
 });
 
-test('HWP5 and old HWPX chart dialogs expose no optional title field', () => {
+test('old HWP5 and HWPX chart dialogs expose no optional title field', () => {
   for (const [format, version] of [
-    ['hwp5', 1],
+    ['hwp5', undefined],
+    ['hwp5', 2],
     ['hwpx', undefined],
   ] as const) {
     const f = fixture();
@@ -429,4 +430,46 @@ test('HWP5 and old HWPX chart dialogs expose no optional title field', () => {
     });
     assert.equal(f.nodes((n) => n.getAttribute('aria-label') === '차트 제목 (선택)').length, 0);
   }
+});
+
+test('HWP5 create sends exact optional title to preview and submit from the shared field', () => {
+  const f = fixture();
+  const outputs: any[] = [];
+  const previews: any[] = [];
+  const label = '차트 제목 (선택)';
+  const dialog = createInlineObjectInsertDialog(f.root, 'chart', {
+    format: 'hwp5',
+    chartCreateProfileVersion: 1,
+    onInsert: (o) => outputs.push(o),
+    onPreview: (o) => previews.push(o),
+    onDismiss() {},
+  });
+  const submit = () => fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+  assert.equal(f.nodes((n) => n.getAttribute('aria-label') === label).length, 0);
+  dialog.setChartTitleVersion(1);
+  const profile = f
+    .input('HWP5 차트 생성 방식')
+    .children.find((n) => n.textContent === '기본 막대 차트')!;
+  f.select('HWP5 차트 생성 방식', profile.value);
+  const title = '  한글 😀 <&>  ';
+  const input = f.edit(label, 'bad\nline');
+  fire(f.button('미리보기'), 'click');
+  submit();
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.deepEqual(previews, []);
+  assert.deepEqual(outputs, []);
+  f.edit(label, title);
+  fire(input, 'compositionstart');
+  assert.equal(f.button('미리보기').disabled, true);
+  submit();
+  assert.deepEqual(outputs, []);
+  fire(input, 'compositionend');
+  fire(f.button('미리보기'), 'click');
+  submit();
+  assert.equal(previews[0].title, title);
+  assert.deepEqual(outputs, previews);
+  dialog.setChartTitleVersion(0);
+  submit();
+  assert.equal(Object.hasOwn(outputs[1], 'title'), false);
+  dialog.destroy();
 });

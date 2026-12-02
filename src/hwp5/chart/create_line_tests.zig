@@ -786,3 +786,150 @@ test "H5 line chart combination Native creates registered PNG and OOXML, reopens
         }
     }
 }
+
+const title_text = "  실적 😀 _x0041_ & <끝>  ";
+const title_leaf = "<a:t>  실적 😀 _x0041_ &amp; &lt;끝&gt;  </a:t>";
+const TitlePreview = struct {
+    xml_sha256: [32]u8,
+    data: struct {
+        rich_text: []const struct {
+            owner_role: []const u8,
+            plain_text_complete: bool,
+            text: []const u8,
+        },
+    },
+};
+
+fn checkedTitleDigest(bytes: []const u8) ![32]u8 {
+    const parsed = try std.json.parseFromSlice(TitlePreview, a, bytes, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const rows = parsed.value.data.rich_text;
+    try std.testing.expectEqual(@as(usize, 1), rows.len);
+    try std.testing.expectEqualStrings("chart_title", rows[0].owner_role);
+    try std.testing.expect(rows[0].plain_text_complete);
+    try std.testing.expectEqualStrings(title_text, rows[0].text);
+    return parsed.value.xml_sha256;
+}
+
+fn titledLease(session: *edit.Session) !@import("literal_edit_lease.zig").Lease {
+    const rows = try session.hwp5ChartCandidates(a);
+    defer a.free(rows);
+    try std.testing.expectEqual(@as(usize, 1), rows.len);
+    var lease = try session.hwp5ChartLiteralEditLease(a, rows[0].section, rows[0].owner.control_node);
+    errdefer lease.deinit(a);
+    try std.testing.expectEqualStrings(title_text, (try @import("literal_edit_xml.zig").authoredTitle(&lease.context.patch.values)).?);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, lease.context.patch.xml, title_leaf));
+    return lease;
+}
+
+test "H5 chart authored title binds creation and survives literal edits and combo structure on shared and distinct axes" {
+    const types = @import("literal_edit_request.zig");
+    const structure = @import("series_structure.zig");
+    const combo = profile.Profile.native_spec24_registered_png_column_line_combo;
+    for ([_]bool{ false, true }) |dual| {
+        const payload: ChartData = .{
+            .categories = &.{ "A", "B" },
+            .series = &.{
+                .{ .name = "Column", .family = .column, .value_axis = .primary, .values = &.{ "10", "-2" } },
+                .{ .name = "Line", .family = .line, .value_axis = if (dual) .secondary else .primary, .values = &.{ "10", "20" } },
+            },
+            .combo = .{ .secondary_axis = if (dual) .{ .minimum = "0", .maximum = "100" } else null },
+        };
+        var fixture = try Fixture.open();
+        defer fixture.deinit();
+        const s = fixture.session;
+        const history = try History.create(a, s, .{});
+        defer history.deinit();
+        var create = try fixture.requestWithData(combo, payload);
+        create.title = title_text;
+        try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(s, &.{.{ .insert_chart = create }}));
+        const preview = try @import("create_preview.zig").writeForTitle(a, payload, combo, title_text, 1024 * 1024);
+        defer a.free(preview);
+        create.rendered.source_xml_sha256 = try checkedTitleDigest(preview);
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .insert_chart = create }}));
+        const created = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(created);
+        var reopened = try edit.Session.open(a, created);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        var base = try titledLease(reopened);
+        defer base.deinit(a);
+        try std.testing.expectEqual(create.rendered.source_xml_sha256, base.source_xml_sha256);
+        var live = try titledLease(s);
+        defer live.deinit(a);
+        const owner = live.target;
+        for ([_][]const types.Edit{
+            &.{ .{ .category = .{ .category = 0, .expected = "A", .value = "First" } }, .{ .value = .{ .series = 1, .category = 0, .expected = "10", .value = "12" } } },
+            &.{.{ .series_name = .{ .series = 0, .expected = "Column", .value = "Renamed" } }},
+        }) |edits| {
+            var current = try titledLease(s);
+            defer current.deinit(a);
+            const plan: types.Plan = .{ .profile = current.context.patch.profile, .binding = current.binding, .owners = &.{current.target}, .source_xml_sha256 = current.source_xml_sha256, .edits = edits };
+            const output = try s.hwp5ChartLiteralEditPreview(a, plan);
+            defer a.free(output);
+            var raster = create.rendered;
+            raster.source_xml_sha256 = try checkedTitleDigest(output);
+            try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan, .rendered = raster } }}));
+        }
+        var before = try titledLease(s);
+        defer before.deinit(a);
+        try std.testing.expectEqualStrings("First", before.context.patch.data.data.categories[0]);
+        try std.testing.expectEqualStrings("12", before.context.patch.data.data.series[1].values[0]);
+        try std.testing.expectEqualStrings("Renamed", before.context.patch.data.data.series[0].name);
+        var inventory = try s.hwp5ChartSeriesStructureDiscover(a, owner.section, owner.owner.control_node);
+        defer inventory.deinit();
+        const plot = inventory.plots[@intFromBool(dual)];
+        const change: structure.Change = .{ .append = .{ .name = "Extra", .values = &.{ "30", "50" } } };
+        const binding = try s.hwp5ChartSeriesStructureCapture(a, owner.section, owner.owner.control_node, plot.plotNode);
+        const output = try s.hwp5ChartSeriesStructurePreview(a, binding, change, 1024 * 1024);
+        defer a.free(output);
+        var raster = create.rendered;
+        raster.source_xml_sha256 = try checkedTitleDigest(output);
+        try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_series_structure = .{ .binding = binding, .change = change, .rendered = raster } }}));
+        const final = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(final);
+        const fresh = try edit.Session.open(a, final);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        var edited = try titledLease(fresh);
+        defer edited.deinit(a);
+        try std.testing.expectEqual(raster.source_xml_sha256, edited.source_xml_sha256);
+        try std.testing.expectEqual(before.context.patch.combo_placement, edited.context.patch.combo_placement);
+        try std.testing.expectEqual(@as(usize, 3), edited.context.patch.data.data.series.len);
+        try std.testing.expect(try history.undo(s));
+        var undone = try titledLease(s);
+        defer undone.deinit(a);
+        try std.testing.expectEqual(before.source_xml_sha256, undone.source_xml_sha256);
+        try std.testing.expect(try history.redo(s));
+        const redone = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, final, redone);
+
+        if (try @import("../../testing/evidence_output.zig").Sink.fromEnviron(a, std.testing.io, std.testing.environ, "HWPJS_H5_TITLE_EVIDENCE_DIR")) |value| {
+            var sink = value;
+            defer sink.deinit();
+            try sink.writeFile(if (dual) "titled-right-created.hwp" else "titled-shared-created.hwp", created);
+            try sink.writeFile(if (dual) "titled-right-edited.hwp" else "titled-shared-edited.hwp", final);
+        }
+    }
+}
+
+test "H5 chart authored title preserves omission and rejects invalid input and noncanonical title bytes" {
+    const base = try profile.create(a, data, line);
+    defer a.free(base);
+    const absent = try profile.createWithTitle(a, data, line, null);
+    defer a.free(absent);
+    try std.testing.expectEqualSlices(u8, base, absent);
+    const over_limit: [129]u8 = @splat(65);
+
+    for ([_][]const u8{ "", "two\nlines", &over_limit, "\xff" }) |invalid| {
+        try std.testing.expectError(error.InvalidChartCreateTitle, profile.createWithTitle(a, data, line, invalid));
+    }
+    const titled = try profile.createWithTitle(a, data, line, title_text);
+    defer a.free(titled);
+    const overlay = std.mem.indexOf(u8, titled, "<c:overlay val=\"0\"/>") orelse return error.MissingTitleOverlay;
+    const altered = try a.dupe(u8, titled);
+    defer a.free(altered);
+    altered[overlay + "<c:overlay val=\"".len] = '1';
+    try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, altered, digest(altered), &.{}, 1024 * 1024));
+}

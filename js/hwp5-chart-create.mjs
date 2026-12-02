@@ -1,7 +1,11 @@
 import { checkedHwp5PieValues, checkedHwp5SplitPieValues } from './hwp5-chart-pie-create.mjs';
 import { HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI } from './abi-schema.mjs';
 import { inlineInsertRecord } from './hwpx-inline-object-record.mjs';
-import { checkedChartCreateOptions, chartCreateWireData } from './hwpx-inline-object-insert.mjs';
+import {
+  checkedChartCreateOptions,
+  chartCreateWireData,
+  checkedHwpxChartCreateTitle,
+} from './hwpx-inline-object-insert.mjs';
 import { applyNativeEdit } from './native-edit-outcome.mjs';
 import { renderHwp5ChartCreatePreview } from '../web/preview/hwp5-chart-create-preview.mjs';
 
@@ -74,7 +78,11 @@ export function checkedHwp5ChartCreateOptions(input) {
     'categories',
     'series',
     'preview',
-    ...(input?.profile === HWP5_COMBO_CHART_CREATE_PROFILE ? ['combo'] : []),
+    ...(Object.getOwnPropertyDescriptor(input ?? {}, 'profile')?.value ===
+    HWP5_COMBO_CHART_CREATE_PROFILE
+      ? ['combo']
+      : []),
+    ...(Object.hasOwn(input ?? {}, 'title') ? ['title'] : []),
   ]);
   const combination = p.profile === HWP5_COMBO_CHART_CREATE_PROFILE;
   const kind = combination ? null : hwp5ChartCreateKind(p.profile);
@@ -130,6 +138,7 @@ export function checkedHwp5ChartCreateOptions(input) {
     width: values.width,
     height: values.height,
     profile: p.profile,
+    ...(Object.hasOwn(p, 'title') ? { title: checkedHwpxChartCreateTitle(p.title) } : {}),
     preview: Object.freeze({ width, height }),
     categories: Object.freeze([...values.categories]),
     ...(combination
@@ -197,6 +206,15 @@ export function createHwp5ChartCreateApi({
       ? 1
       : 0;
   };
+  const titleVersion = () => {
+    if (!profileVersion()) return 0;
+    const query = wasm.hwp5_edit_chart_create_title_version;
+    try {
+      return typeof query === 'function' && query.length === 0 && query() === 1 ? 1 : 0;
+    } catch {
+      return 0;
+    }
+  };
   const supportsProfile = (version, profile) =>
     profile === HWP5_COMBO_CHART_CREATE_PROFILE
       ? comboVersion() === 1
@@ -214,8 +232,14 @@ export function createHwp5ChartCreateApi({
       'categories',
       'series',
       'preview',
-      ...(input?.profile === HWP5_COMBO_CHART_CREATE_PROFILE ? ['combo'] : []),
+      ...(Object.getOwnPropertyDescriptor(input ?? {}, 'profile')?.value ===
+      HWP5_COMBO_CHART_CREATE_PROFILE
+        ? ['combo']
+        : []),
+      ...(Object.hasOwn(input ?? {}, 'title') ? ['title'] : []),
     ]);
+    if (Object.hasOwn(raw, 'title') && titleVersion() !== 1)
+      throw Error('ChartCreateTitleUnavailable');
     // encode owns the editor-scope fence; do not rebuild/strip the reference.
     const referenceBytes = encode(reference).slice();
     if (!['original', 'generated'].includes(reference.kind))
@@ -227,7 +251,15 @@ export function createHwp5ChartCreateApi({
     if (expected.length > 1024 * 1024) throw Error('ChartCreateExpectedTextLimit');
     const chart = structuredChartProfile(options.profile);
     const data = chartCreateWireData(chart ? { ...options, chart } : options);
-    const request = bytesFor({ start: unit, profile: options.profile, data }, 4 * 1024 * 1024);
+    const request = bytesFor(
+      {
+        start: unit,
+        profile: options.profile,
+        data,
+        ...(options.title === undefined ? {} : { title: options.title }),
+      },
+      4 * 1024 * 1024,
+    );
     const wire = memory.withBytes(referenceBytes, (refPtr, refSize) =>
       memory.withBytes(request, (ptr, size) =>
         output(() => wasm.hwp5_edit_chart_create_preview(refPtr, refSize, ptr, size)).bytes.slice(),
@@ -240,6 +272,7 @@ export function createHwp5ChartCreateApi({
       return profileVersion() !== 0;
     },
     chartCreateComboVersion: comboVersion,
+    chartCreateTitleVersion: titleVersion,
     chartCreateProfileVersion() {
       return profileVersion();
     },
@@ -257,6 +290,7 @@ export function createHwp5ChartCreateApi({
           ready();
           return (
             supportsProfile(profileVersion(), options.profile) &&
+            (options.title === undefined || titleVersion() === 1) &&
             (!renderer.current || renderer.current() === true) &&
             equal(expected, copyCurrentText(reference))
           );
@@ -272,6 +306,7 @@ export function createHwp5ChartCreateApi({
           current,
         },
         options.profile,
+        options.title,
       );
       if (!current()) throw Error('StaleChartCreatePreview');
       const body = bytesFor(
@@ -282,6 +317,7 @@ export function createHwp5ChartCreateApi({
           height: options.height,
           expected_text_utf16le: [...expected],
           data,
+          ...(options.title === undefined ? {} : { title: options.title }),
           source_xml_sha256: painted.source_xml_sha256,
           pixel_width: painted.pixel_width,
           pixel_height: painted.pixel_height,

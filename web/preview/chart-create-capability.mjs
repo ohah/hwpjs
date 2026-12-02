@@ -62,3 +62,8 @@ export function requireChartCreateProfile(
   )
     throw Error('ChartCreateProfileUnavailable');
 }
+
+export function requireHwp5ChartCreateTitle(editor, request) {
+  if (request && Object.hasOwn(request, 'title') && editor?.chartCreateTitleVersion?.() !== 1)
+    throw Error('ChartCreateTitleUnavailable');
+}

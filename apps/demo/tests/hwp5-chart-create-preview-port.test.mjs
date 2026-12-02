@@ -279,3 +279,44 @@ test('HWP5 combo preview checks its capability and preserves the same grid data'
   delete f.state.content.hwp5ChartCreateComboVersion;
   assert.equal(f.port.current(prepared), false);
 });
+
+test('H5 title preview requires negotiation and binds exact title across request and painter', async () => {
+  const f = fixture();
+  const title = '  한글 😀 <&>  ';
+  const input = { ...draft(), title };
+  await assert.rejects(f.port.prepare(f.capture, input, profile), /ChartCreateTitleUnavailable/);
+  assert.deepEqual(f.reads, []);
+  f.state.content.hwp5ChartCreateTitleVersion = 1;
+  let painted;
+  f.render(async (_wire, size, live, actualProfile, expectedTitle) => {
+    assert.equal(live(), true);
+    assert.equal(actualProfile, profile);
+    painted = expectedTitle;
+    return {
+      bytes: new Uint8Array([9]),
+      pixel_width: size.width,
+      pixel_height: size.height,
+    };
+  });
+  const out = await f.port.prepare(f.capture, input, profile);
+  assert.equal(f.reads[0].request.request.title, title);
+  assert.equal(painted, title);
+  assert.equal(f.port.take(out).options.title, title);
+});
+
+test('H5 titled preview loses its lease if title support expires while reading', async () => {
+  const f = fixture();
+  f.state.content.hwp5ChartCreateTitleVersion = 1;
+  let finish;
+  f.reply(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  f.render(() => assert.fail('expired title preview must not paint'));
+  const pending = f.port.prepare(f.capture, { ...draft(), title: 'title' }, profile);
+  f.state.content.hwp5ChartCreateTitleVersion = 0;
+  finish({ kind: 'hwp5-chart-create-preview', preview: new Uint8Array([1]) });
+  await assert.rejects(pending, /StaleChartCreateInput/);
+});

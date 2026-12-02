@@ -1,7 +1,9 @@
+import { checkedHwpxChartCreateTitle } from '../../js/hwpx-inline-object-insert.mjs';
 import { checkedHwp5PiePreviewData } from '../../js/hwp5-chart-pie-create.mjs';
 import { validateChartDisplayData } from '../../js/chart-display-data.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 import { paintChartPreview } from './chart-preview-paint.mjs';
+import { chartPreviewTitle } from './chart-preview-title.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
   HWP5_COMBO_CHART_CREATE_PROFILE,
@@ -60,7 +62,7 @@ async function renderPreview(
   payloadScope,
   expectedKind,
   horizontalBar,
-  { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile },
+  { scatterStyle, radarStyle, ofPieType, surfaceProfile, stackedBarProfile, expectedTitle },
 ) {
   if (!(wire instanceof Uint8Array) || wire.byteLength === 0 || wire.byteLength > 16 * 1024 * 1024)
     fail('InvalidChartCreatePreview');
@@ -85,6 +87,18 @@ async function renderPreview(
   )
     fail('InvalidChartCreatePreview');
   const data = validateChartDisplayData(preview.data);
+  const titled = data.rich_text.length !== 0;
+  if (titled || expectedTitle !== undefined) {
+    const { title } = chartPreviewTitle(data);
+    if (
+      data.rich_text.length !== 1 ||
+      title?.shortened !== false ||
+      title.lines.length !== 1 ||
+      (scope === 'hwp5-chart-create-preview' && title.lines[0] !== expectedTitle)
+    )
+      fail('ChartCreatePreviewTitleMismatch');
+    checkedHwpxChartCreateTitle(title.lines[0]);
+  }
   if (expectedKind === 'comboChart') {
     const shared = Object.hasOwn(data, 'combo_between_category_axes');
     const distinct = Object.hasOwn(data, 'combo_distinct_value_axes');
@@ -177,7 +191,6 @@ async function renderPreview(
       settings.spatial !== null ||
       data.view_3d !== null ||
       data.point_settings.length !== 0 ||
-      data.rich_text.length !== 0 ||
       data.series_settings.some((s) => s.marker !== null || s.smooth !== null)
     )
       fail('UnsupportedChartLiteralEditProfile');
@@ -193,8 +206,7 @@ async function renderPreview(
       settings.grouping?.value !== (stackedBarProfile?.grouping ?? 'clustered') ||
       settings.spatial !== null ||
       data.view_3d !== null ||
-      data.point_settings.length !== 0 ||
-      data.rich_text.length !== 0
+      data.point_settings.length !== 0
     )
       fail('UnsupportedChartLiteralEditProfile');
   }
@@ -204,7 +216,7 @@ async function renderPreview(
     expectedKind === 'ofPieChart' ||
     expectedKind === 'doughnutChart'
   )
-    checkedHwp5PiePreviewData(data, expectedKind, ofPieType);
+    checkedHwp5PiePreviewData(titled ? { ...data, rich_text: [] } : data, expectedKind, ofPieType);
   const primitives = chartPreviewPrimitives(data);
   if (primitives.state !== 'ready') fail(primitives.reason ?? 'ChartCreatePreviewUnavailable');
   if (expectedKind === 'bubbleChart' && primitives.missing_triples !== 0)
@@ -274,6 +286,7 @@ export function renderHwp5ChartCreatePreview(
   size,
   host,
   profile = HWP5_CHART_CREATE_PROFILE,
+  expectedTitle,
 ) {
   return renderPreview(
     wire,
@@ -290,6 +303,7 @@ export function renderHwp5ChartCreatePreview(
       ofPieType: hwp5ChartCreateOfPieType(profile),
       surfaceProfile: hwp5ChartCreateSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartCreateStackedBarProfile(profile),
+      expectedTitle,
     },
   );
 }

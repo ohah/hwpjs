@@ -10,6 +10,7 @@ import { chartFamilyFieldNames } from '../../js/chart-family-display-settings.mj
 import { camera, model, proposed, context } from '../hwpx/chart-family-model.mjs';
 import {
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE as horizontalProfile,
+  HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE as stackedProfile,
   HWP5_LINE_CHART_CREATE_PROFILE as lineProfile,
   HWP5_PIE_CHART_CREATE_PROFILE as pieProfile,
   HWP5_DOUGHNUT_CHART_CREATE_PROFILE as doughnutProfile,
@@ -43,15 +44,25 @@ function harness({
   scatterStyle = 'marker',
   ofPieType = 'pie',
   ofPieSplit = 'auto',
+  title,
+  titleVersion,
+  previewTitle = title,
+  pixels = 64,
 } = {}) {
   let next = 64,
     closed = false,
     epoch = '1',
     diagnostic = 'NativeRefused',
     calls = 0,
+    allocations = 0,
     applyCode = 1,
     cleanup = false,
     cleanupOnce = false;
+  const mockPng = png.slice();
+  // The stand-in encoder reports the raster dimensions. Native decoding is outside this test.
+  const header = new DataView(mockPng.buffer);
+  header.setUint32(16, pixels);
+  header.setUint32(20, pixels);
   const allocated = new Map();
   let outputBytes;
   const release = (ptr) => {
@@ -63,6 +74,7 @@ function harness({
   };
   const mem = {
     withBytes(bytes, action) {
+      allocations++;
       const ptr = next;
       next += bytes.length + 16;
       allocated.set(ptr, bytes.slice());
@@ -147,6 +159,21 @@ function harness({
       display.view_3d.perspective = { node: 956, value: 30 };
     }
   }
+  if (previewTitle !== undefined) {
+    display.rich_text = [
+      {
+        owner_role: 'chart_title',
+        plain_text_complete: true,
+        owner_node: 9000,
+        text_node: 9001,
+        rich_node: 9002,
+        paragraph_node: 9003,
+        run_node: 9004,
+        value_node: 9005,
+        text: previewTitle,
+      },
+    ];
+  }
   const categories = scatter || bubble ? [] : options().categories;
   const wireData = {
     categories,
@@ -178,10 +205,13 @@ function harness({
     hwp5_edit_chart_create_profile_version() {
       return version;
     },
+    ...(titleVersion === undefined ? {} : { hwp5_edit_chart_create_title_version: titleVersion }),
     hwp5_edit_chart_create_preview(rp, rs, p, _n) {
       assert.equal(parse(rp).epoch, epoch);
       assert.equal(parse(p).profile, authoringProfile);
       assert.deepEqual(parse(p).data, wireData);
+      assert.equal(Object.hasOwn(parse(p), 'title'), title !== undefined);
+      assert.equal(parse(p).title, title);
       outputBytes = encoder.encode(
         JSON.stringify({
           schemaVersion: 1,
@@ -200,8 +230,10 @@ function harness({
       assert.equal(request.profile, authoringProfile);
       assert.deepEqual(request.expected_text_utf16le, [13, 0]);
       assert.deepEqual(request.data, wireData);
+      assert.equal(Object.hasOwn(request, 'title'), title !== undefined);
+      assert.equal(request.title, title);
       assert.deepEqual(request.source_xml_sha256, Array(32).fill(7));
-      assert.deepEqual(allocated.get(ip), png);
+      assert.deepEqual(allocated.get(ip), mockPng);
       cleanupOnce = true;
       return applyCode;
     },
@@ -232,7 +264,7 @@ function harness({
       canvases++;
       return {
         getContext: () => record.ctx,
-        convertToBlob: async () => new Blob([png], { type: 'image/png' }),
+        convertToBlob: async () => new Blob([mockPng], { type: 'image/png' }),
       };
     },
     current: () => true,
@@ -245,6 +277,7 @@ function harness({
       reference,
       start: 0,
       ...options(),
+      preview: { width: pixels, height: pixels },
       profile: authoringProfile,
       categories,
       series,
@@ -254,6 +287,7 @@ function harness({
     display,
     allocated,
     calls: () => calls,
+    allocations: () => allocations,
     canvases: () => canvases,
     bump: () => {
       epoch = String(BigInt(epoch) + 1n);
@@ -934,5 +968,59 @@ test('3D line and area reject changed camera or grouping before painting', async
       'applied',
     );
     assert(good.record.calls.some(([name]) => name === 'lineTo'));
+  }
+});
+
+test('old title ABI rejects preview and create before reference or Native buffer allocation', async () => {
+  for (const titleVersion of [undefined, () => 2, (_unexpected) => 1]) {
+    const h = harness({ titleVersion });
+    const initial = h.allocations();
+    assert.equal(h.api.chartCreateTitleVersion(), 0);
+    const request = { ...h.request(), title: ' A ' };
+    assert.throws(() => h.api.chartCreatePreview(request), /ChartCreateTitleUnavailable/);
+    await assert.rejects(h.api.createChart(request, h.renderer), /ChartCreateTitleUnavailable/);
+    assert.equal(h.allocations(), initial);
+    assert.equal(h.canvases(), 0);
+    assert.equal(h.calls(), 0);
+    assert.equal((await h.api.createChart(h.request(), h.renderer)).application, 'applied');
+  }
+});
+
+for (const [authoringProfile, previewKind, grouping] of [
+  [profile, 'barChart', 'clustered'],
+  [pieProfile, 'pieChart', 'standard'],
+  [stackedProfile, 'barChart', 'stacked'],
+]) {
+  test(`authored ${previewKind} ${grouping} uses exact title in preview and commits the painted XML hash`, async () => {
+    const title = ' A ';
+    const h = harness({
+      title,
+      titleVersion: () => 1,
+      authoringProfile,
+      previewKind,
+      grouping,
+      version: 19,
+      pixels: 192,
+    });
+    assert.equal(h.api.chartCreateTitleVersion(), 1);
+    const out = await h.api.createChart({ ...h.request(), title }, h.renderer);
+    assert.equal(out.application, 'applied');
+    assert.ok(h.record.calls.some(([method, label]) => method === 'fillText' && label === title));
+    assert.equal(h.calls(), 1);
+    assert.equal(h.allocated.size, 0);
+  });
+}
+
+test('mismatched Native title is refused ahead of PNG drawing and current mutation', async () => {
+  const title = '  A ';
+  for (const previewTitle of ['A', '  _x0041_ ']) {
+    const h = harness({ title, previewTitle, titleVersion: () => 1 });
+    await assert.rejects(
+      h.api.createChart({ ...h.request(), title }, h.renderer),
+      /ChartCreatePreviewTitleMismatch/,
+    );
+    assert.equal(h.canvases(), 0);
+    assert.equal(h.calls(), 0);
+    assert.equal(h.allocated.size, 0);
   }
 });

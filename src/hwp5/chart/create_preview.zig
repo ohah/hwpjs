@@ -5,7 +5,11 @@ pub fn write(a: std.mem.Allocator, data: @import("../../hwpx/chart_create_data.z
     return writeFor(a, data, .spec24_registered_png_presentation_v1, limit);
 }
 pub fn writeFor(a: std.mem.Allocator, data: @import("../../hwpx/chart_create_data.zig").Data, profile: @import("create_profile.zig").Profile, limit: usize) ![]u8 {
-    const xml = try @import("create_profile.zig").create(a, data, profile);
+    return writeForTitle(a, data, profile, null, limit);
+}
+
+pub fn writeForTitle(a: std.mem.Allocator, data: @import("../../hwpx/chart_create_data.zig").Data, profile: @import("create_profile.zig").Profile, title: ?[]const u8, limit: usize) ![]u8 {
+    const xml = try @import("create_profile.zig").createWithTitle(a, data, profile, title);
     defer a.free(xml);
     var tree = try @import("../../hwpx/chart_tree.zig").parse(a, xml, 0, .{});
     defer tree.deinit(a);

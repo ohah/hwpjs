@@ -48,12 +48,19 @@ export function createHwp5ChartCreatePreviewPort(options: {
     size: ChartRasterPixels,
     current: () => boolean,
     profile: Hwp5ChartCreateProfile,
+    expectedTitle?: string,
   ): Promise<ChartRasterPayload>;
 }) {
-  type Wrapped = { capture: Capture; profile: Hwp5ChartCreateProfile; current(): boolean };
+  type Wrapped = {
+    capture: Capture;
+    profile: Hwp5ChartCreateProfile;
+    title?: string;
+    current(): boolean;
+  };
   const current = (
     capture: Capture,
     profile: Hwp5ChartCreateProfile = HWP5_CHART_CREATE_PROFILE,
+    titled = false,
   ) => {
     try {
       const state = options.editor.getEditorState(),
@@ -65,6 +72,7 @@ export function createHwp5ChartCreatePreviewPort(options: {
         state.status === 'ready' &&
         content?.format === 'hwp5' &&
         content.chartCreationAvailable === true &&
+        (!titled || content.hwp5ChartCreateTitleVersion === 1) &&
         (combo
           ? content.hwp5ChartCreateComboVersion === 1
           : supportsHwp5ChartCreateProfile(content.hwp5ChartCreateProfileVersion, profile)) &&
@@ -91,7 +99,7 @@ export function createHwp5ChartCreatePreviewPort(options: {
   };
   const lane = createHwp5ChartCreateInputLane<Wrapped>({
     preview: async (draft, wrapped) => {
-      if (!current(wrapped.capture, wrapped.profile)) throw Error('StaleChartCreateInput');
+      if (!wrapped.current()) throw Error('StaleChartCreateInput');
       const capture = wrapped.capture;
       const target = capture.target ?? (capture.state.selection as SelectionTarget | null);
       if (!target) throw Error('StaleChartCreateInput');
@@ -104,7 +112,7 @@ export function createHwp5ChartCreatePreviewPort(options: {
         capture.state,
       );
       const reply = await options.editor.readResource(request, { token: capture.state.token });
-      if (!current(capture, wrapped.profile)) throw Error('StaleChartCreateInput');
+      if (!wrapped.current()) throw Error('StaleChartCreateInput');
       if (
         reply.kind !== 'hwp5-chart-create-preview' ||
         reply.error ||
@@ -113,7 +121,8 @@ export function createHwp5ChartCreatePreviewPort(options: {
         throw Error('InvalidChartCreatePreview');
       return reply.preview;
     },
-    render: (wire, size, live, wrapped) => options.render(wire, size, live, wrapped.profile),
+    render: (wire, size, live, wrapped) =>
+      options.render(wire, size, live, wrapped.profile, wrapped.title),
   });
   type Prepared = Awaited<ReturnType<typeof lane.prepare>>;
   const issued = new WeakSet<Prepared>();
@@ -122,10 +131,14 @@ export function createHwp5ChartCreatePreviewPort(options: {
       if (!current(capture)) throw Error('StaleChartCreateInput');
       const checked = makeOptions(draft, profile);
       if (!current(capture, checked.profile)) throw Error('UnsupportedChartCreateProfile');
+      const titled = Object.hasOwn(checked, 'title');
+      if (titled && !current(capture, checked.profile, true))
+        throw Error('ChartCreateTitleUnavailable');
       const wrapped = Object.freeze({
         capture,
         profile: checked.profile,
-        current: () => current(capture, checked.profile),
+        title: checked.title,
+        current: () => current(capture, checked.profile, titled),
       });
       const value = await lane.prepare(wrapped, draft, checked.preview);
       issued.add(value);
