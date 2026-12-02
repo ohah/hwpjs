@@ -125,6 +125,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       prepareDocumentTextReadView: documentSearch.prepareRead,
       registerObjectPropertiesRequest: objectActivations.registerProperties,
       getSelectedObject: objectActivations.getSelectedObject,
+      hasSelectedChartPlaceholder: () =>
+        ref.current?.surface?.hasSelectedChartPlaceholder() ?? false,
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
       requestBehindTextObjectSelection: objectActivations.requestBehindTextObjectSelection,
       registerObjectPropertiesControl: objectActivations.registerObjectPropertiesControl,
@@ -231,6 +233,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       prepareDocumentTextReadView: documentSearch.prepareRead,
       registerObjectPropertiesRequest: objectActivations.registerProperties,
       getSelectedObject: objectActivations.getSelectedObject,
+      hasSelectedChartPlaceholder: () => surface?.hasSelectedChartPlaceholder() ?? false,
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
       requestBehindTextObjectSelection: objectActivations.requestBehindTextObjectSelection,
       registerObjectPropertiesControl: objectActivations.registerObjectPropertiesControl,

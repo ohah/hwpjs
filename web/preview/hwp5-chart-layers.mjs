@@ -1,3 +1,4 @@
+import { hwp5ChartDisplayMatchesTarget } from './hwp5-chart-resources.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
@@ -130,9 +131,15 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
     }
     if (resource.provisional === true) output.pending++;
     const primitives = chartPreviewPrimitives(resource.value.data);
-    if (primitives.state !== 'ready') {
+    const placeholder = primitives.state !== 'ready';
+    if (placeholder) {
       refuse(primitives.reason);
-      continue;
+      if (
+        resource.provisional ||
+        primitives.reason === 'MissingChartPlots' ||
+        !hwp5ChartDisplayMatchesTarget(resource.value, target)
+      )
+        continue;
     }
     const id = key(target.section, target.paragraph),
       hosts = rows.get(id) ?? [],
@@ -204,6 +211,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
     output.items.push({
       target,
       primitives,
+      placeholder,
       provisional: resource.provisional === true,
       x: rectangle.x,
       y: rectangle.y,

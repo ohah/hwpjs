@@ -135,6 +135,7 @@ export interface DemoHost
   capturePictureReplacementSelection?():
     | import('./picture-replacement-port.ts').PictureReplacementSelection
     | null;
+  hasSelectedChartPlaceholder?(): boolean;
   getSelectedObject?(): import('@hwpjs/vanilla').CanvasSelectedObject | null;
   requestSelectedObjectProperties?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
@@ -423,6 +424,11 @@ export async function mountDemo(
     },
     onPresentationChange: () => shell.update(),
   });
+  const chartPlaceholderReason = '이 차트의 Canvas 미리보기를 지원하지 않습니다.';
+  const chartDataPresentation = () =>
+    host?.hasSelectedChartPlaceholder?.()
+      ? { enabled: false, reason: chartPlaceholderReason }
+      : chartData.presentation();
   const chartProperties = createChartPropertiesTool({
     root,
     editor,
@@ -431,14 +437,15 @@ export async function mountDemo(
       host?.focus?.();
     },
     onEditData: (target) => chartData.open(target),
-    getDataEditAvailability: () => chartData.presentation(),
+    getDataEditAvailability: chartDataPresentation,
   });
   const hwp5ChartProperties = createHwp5ChartPropertiesTool({
     root,
     editor,
     onStatus: note,
     onEditData: (target) => chartData.open(target),
-    canEditData: (target) => chartData.canEditHwp5(target),
+    canEditData: async (target) =>
+      !host?.hasSelectedChartPlaceholder?.() && (await chartData.canEditHwp5(target)),
     onClose: () => {
       host?.focus?.();
     },
@@ -633,7 +640,7 @@ export async function mountDemo(
       'delete-note': noteDelete.presentation(),
       'insert-footnote': noteInsert.presentation(),
       'insert-endnote': noteInsert.presentation(),
-      'edit-chart-data': chartData.presentation(),
+      'edit-chart-data': chartDataPresentation(),
       'edit-equation': equation.presentation(),
       ...(host?.requestCellBlock
         ? { 'table-cell-block': cellBlock, 'table-cell-block-extend': cellBlock }
@@ -1010,6 +1017,10 @@ export async function mountDemo(
       return;
     }
     if (action.command === 'edit-chart-data') {
+      if (host?.hasSelectedChartPlaceholder?.()) {
+        note(chartPlaceholderReason);
+        return;
+      }
       const target = host?.getSelectedObject?.()?.target;
       if (target?.kind === 'hwp5-chart')
         chartData.open({ section: target.section, controlNode: target.controlNode });

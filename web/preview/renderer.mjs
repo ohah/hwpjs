@@ -972,7 +972,8 @@ export function createRenderer(
         });
       }
     }
-    const sourceSpacing = paintedCharts.filter(
+    const chartPreviews = paintedCharts.filter((item) => !item.placeholder);
+    const sourceSpacing = chartPreviews.filter(
       (item) =>
         item.primitives.spacing?.gap_width_defaulted === false &&
         item.primitives.spacing?.overlap_defaulted === false,
@@ -980,17 +981,17 @@ export function createRenderer(
     const sourcePagePlacement =
       layout.pageLayoutMode === 'measured-chart-body' &&
       layout.chartWrapReservations?.length > 0 &&
-      layout.chartWrapReservations.length === paintedCharts.length &&
+      layout.chartWrapReservations.length === chartPreviews.length &&
       chartLayers.pending === 0 &&
       !chartLayers.unavailable.length &&
       !chartPaintFailures.length;
     layout.chartCoverage = {
       total: chartLayers.total,
       pending: chartLayers.pending,
-      drawn: paintedCharts.length,
+      drawn: chartPreviews.length,
       sourceSpacing,
       sourcePagePlacement,
-      warnings: paintedCharts.map((item) => ({
+      warnings: chartPreviews.map((item) => ({
         section: item.target.section,
         wrapper: item.target.wrapper,
         codes: [...new Set(item.primitives.warnings ?? [])],
@@ -1000,7 +1001,7 @@ export function createRenderer(
       exact: false,
       mode: 'preview-overlay',
     };
-    canvas.dataset.chartPreviewCount = String(paintedCharts.length);
+    canvas.dataset.chartPreviewCount = String(chartPreviews.length);
     canvas.dataset.chartPreviewMode = 'preview-overlay';
     canvas.dataset.chartPagePlacement = sourcePagePlacement ? 'source' : 'preview';
     const paintedChartAnchors = new Set(

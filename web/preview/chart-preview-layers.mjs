@@ -1,3 +1,5 @@
+import { chartPreviewOwners } from './chart-preview-resource-reader.mjs';
+import { chartDisplayMatchesOle } from './chart-source-frame.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
@@ -19,6 +21,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
   };
   if (content.chartDisplayAvailable !== true) return output;
   const inline = inlineChartIndex(content, read);
+  let physicalOwners;
   for (const target of content.chartTargets ?? []) {
     output.total++;
     const refuse = (reason) =>
@@ -43,9 +46,13 @@ export function previewChartLayers(content, layout, columnWidth, read) {
     if (resource.provisional === true) output.pending++;
     const value = resource.value;
     const primitives = chartPreviewPrimitives(value);
-    if (primitives.state !== 'ready') {
+    const placeholder = primitives.state !== 'ready';
+    if (placeholder) {
       refuse(primitives.reason);
-      continue;
+      if (resource.provisional || primitives.reason === 'MissingChartPlots') continue;
+      physicalOwners ??= chartPreviewOwners(content);
+      const ole = physicalOwners.get(`${target.section}:${target.wrapper}`);
+      if (!chartDisplayMatchesOle(value, ole)) continue;
     }
     const owners = content.paragraphs.filter(
       (p) => p.section === target.section && p.paragraph === target.paragraph,
@@ -161,6 +168,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
     output.items.push({
       target,
       primitives,
+      placeholder,
       provisional: resource.provisional === true,
       ...placement.rectangle,
     });

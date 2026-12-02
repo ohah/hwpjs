@@ -22,10 +22,36 @@ export function paintChartPreview(ctx, item, scrollTop, report = () => {}) {
     !item ||
     ![item.x, item.y, item.width, item.height, scrollTop].every(Number.isFinite) ||
     item.width <= 0 ||
-    item.height <= 0 ||
-    item.primitives?.state !== 'ready'
+    item.height <= 0
   )
     return false;
+  if (item.placeholder === true && item.primitives?.state === 'unavailable') {
+    ctx.save();
+    try {
+      const y = item.y - scrollTop;
+      ctx.fillStyle = '#f1f4f8';
+      ctx.fillRect(item.x, y, item.width, item.height);
+      ctx.strokeStyle = '#697586';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(item.x, y, item.width, item.height);
+      if (item.width >= 24 && item.height >= 18) {
+        ctx.fillStyle = '#394352';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          '차트 미리보기 없음',
+          item.x + item.width / 2,
+          y + item.height / 2,
+          item.width - 12,
+        );
+      }
+    } finally {
+      ctx.restore();
+    }
+    return true;
+  }
+  if (item.primitives?.state !== 'ready') return false;
   const bars = item.primitives.bars ?? [],
     lines = item.primitives.lines ?? [];
   const empty = item.primitives.empty_circular;

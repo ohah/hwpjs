@@ -1,7 +1,7 @@
 import { hasOleSourceFrame } from '../../js/ole-source-frame.mjs';
 import { chartDisplayMatchesOle, sameChartSourceFrame } from './chart-source-frame.mjs';
 const key = (section, wrapper) => `${section}:${wrapper}`;
-function owners(content) {
+export function chartPreviewOwners(content) {
   const result = new Map(),
     targets = new Map(),
     paragraphs = new Map();
@@ -44,8 +44,8 @@ function owners(content) {
 
 /** A temporary preview lease, not a document/data/geometry authority. */
 export function compatibleChartPreviewKeys(before, after) {
-  const old = owners(before),
-    next = owners(after),
+  const old = chartPreviewOwners(before),
+    next = chartPreviewOwners(after),
     result = new Set();
   for (const [id, current] of next) {
     const previous = old.get(id);
@@ -69,7 +69,7 @@ export function createChartPreviewResourceReader(
   resources,
   { allowProvisional = true } = {},
 ) {
-  const current = owners(content),
+  const current = chartPreviewOwners(content),
     projected = new WeakMap();
   return (section, wrapper) => {
     const entry = resources.status(section, wrapper);

@@ -3418,6 +3418,11 @@ export function createCanvasSurface({
     getSelectedObject() {
       return objectSelection?.current() ?? null;
     },
+    /** Current Canvas presentation only. Data commands still require their own capture. */
+    hasSelectedChartPlaceholder(): boolean {
+      if (closed || !renderer.isPaintedFrameCurrent()) return false;
+      return renderer.paintedFrame()?.objectSelection?.rectangle?.placeholder === true;
+    },
     /** Explicit UI command, with the same current selection and callback owner as focused P. */
     requestBehindTextObjectSelection() {
       const scene = captureObjectScene();
