@@ -82,7 +82,9 @@ for (const [name, bytes, sourceValue, ratio] of [
 test('HWPX wholly omitted holeSize has no schema-supplied value', async (t) => {
   const { arcs, charts, observed } = await renderChart(t, withHoleElement(''));
   assert.equal(observed.plot_settings[0].hole_size, null);
-  assert.equal(charts.length, 0);
+  assert.equal(charts.length, 1);
+  assert.equal(charts[0].placeholder, true);
+  assert.equal(charts[0].primitives.state, 'unavailable');
   assert.deepEqual(arcs, []);
 });
 

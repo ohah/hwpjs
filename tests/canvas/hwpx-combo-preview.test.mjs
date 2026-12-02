@@ -112,7 +112,8 @@ for (const [variant, reason] of [
   test(`synthetic HWPX combo refuses ${variant} before painting either series`, async (t) => {
     const { chart, calls, observed } = await render(t, variant);
     assert.equal(observed.combo_between_category_axes, variant === 'mismatch' ? true : undefined);
-    assert.equal(chart, undefined);
+    assert.equal(chart?.placeholder, true);
+    assert.deepEqual(chart.primitives, { state: 'unavailable', reason });
     assert.equal(chartPreviewPrimitives(observed).reason, reason);
     assert.deepEqual(geometryCalls(calls), { columns: [], line: [] });
   });
@@ -242,7 +243,8 @@ for (const [variant, range, barValues, lineValues] of [
 for (const [variant, reason] of [['multi-missing', 'UnsupportedComboChartValues']]) {
   test(`signed/multi combo refuses ${variant}`, async (t) => {
     const { chart, observed } = await render(t, variant);
-    assert.equal(chart, undefined);
+    assert.equal(chart?.placeholder, true);
+    assert.deepEqual(chart.primitives, { state: 'unavailable', reason });
     assert.equal(chartPreviewPrimitives(observed).reason, reason);
   });
 }
@@ -326,7 +328,8 @@ for (const [variant, observation, reason] of [
   test(`distinct value axes refuse ${variant} without partial Canvas paint`, async (t) => {
     const { chart, calls, observed } = await render(t, variant);
     assert.equal(observed.combo_distinct_value_axes, observation);
-    assert.equal(chart, undefined);
+    assert.equal(chart?.placeholder, true);
+    assert.deepEqual(chart.primitives, { state: 'unavailable', reason });
     assert.equal(chartPreviewPrimitives(observed).reason, reason);
     assert.deepEqual(geometryCalls(calls), { columns: [], line: [] });
   });
