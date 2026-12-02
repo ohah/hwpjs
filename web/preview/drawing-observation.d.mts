@@ -4,6 +4,7 @@ export interface DrawingObservation {
     drawingNode: number;
     hostParagraph: number;
     anchorUnit: number;
+    source: Readonly<{ group_context?: unknown; text?: unknown }>;
   }>;
   readonly geometry: unknown;
   /** Proven current source geometry only; grants no selection, token or write authority. */
