@@ -31,7 +31,7 @@ function list(value, max, check) {
     Array.from({ length: value.length }, (_, i) => {
       const entry = descriptors[i];
       if (!entry || !('value' in entry)) invalid();
-      return check(entry.value);
+      return check(entry.value, i);
     }),
   );
 }
@@ -62,6 +62,8 @@ export function checkedChartSeriesStructureTarget(input) {
   const { section, wrapper } = record(input, ['section', 'wrapper']);
   return Object.freeze({ section: uint(section), wrapper: uint(wrapper) });
 }
+
+export { list as checkedChartSeriesList, text as checkedChartSeriesText };
 
 export function checkedChartSeriesStructureChange(input) {
   const change = record(input, ['add', 'remove'], []);
