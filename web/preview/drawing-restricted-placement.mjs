@@ -65,18 +65,24 @@ export function restrictDrawingPlacement(
     if (candidates.some((item) => overlaps(placed, item.rectangle)))
       return fail('UnresolvedDrawingCollision');
   }
+  const colliding = [...blockers].map((item) => ({
+    section: item.section,
+    pageOrdinal: item.pageOrdinal,
+    node: item.node,
+    kind: item.kind,
+    rectangle: { ...item.rectangle },
+  }));
   if (restrictToBody && placed.y + placed.height > body.y + body.height)
     return {
       ...fail('DrawingNeedsNextPage'),
       rectangle: placed,
       body: { ...body },
-      blockers: [...blockers].map((item) => ({
-        section: item.section,
-        pageOrdinal: item.pageOrdinal,
-        node: item.node,
-        kind: item.kind,
-        rectangle: { ...item.rectangle },
-      })),
+      blockers: colliding,
     };
-  return { state: 'placed', rectangle: placed, effectiveAllowOverlap: effectiveOverlap };
+  return {
+    state: 'placed',
+    rectangle: placed,
+    effectiveAllowOverlap: effectiveOverlap,
+    ...(colliding.length ? { blockers: colliding } : {}),
+  };
 }

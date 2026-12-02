@@ -59,12 +59,23 @@ export function layoutDrawingWrapBody(
       failure.pageOrdinal < 0
     )
       return false;
-    const owner = wrapped.find(
+    const polygon = wrapped.find(
       (drawing) =>
         drawing.section === failure.section &&
         drawing.drawingNode === failure.drawingNode &&
         drawing.source.hwpxPolygon === true,
     );
+    if (!polygon) return false;
+    const owner =
+      failure.deferDrawingNode === undefined
+        ? polygon
+        : drawings.find(
+            (drawing) =>
+              drawing.section === polygon.section &&
+              drawing.drawingNode === failure.deferDrawingNode &&
+              drawing.hostParagraph === polygon.hostParagraph &&
+              drawing.anchorUnit > polygon.anchorUnit,
+          );
     if (!owner) return false;
     const key = `${owner.section}:${owner.hostParagraph}`;
     if (deferred.has(key) || (anchorPages.get(key) ?? 0) > failure.pageOrdinal) return false;

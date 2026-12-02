@@ -282,9 +282,19 @@ test('real renderer projects direct behind textbox and paints its complete layer
   sameHost.paragraphs[2].text = 'Body on original page';
   sameHost.drawings[0].anchorUnit = 1;
   Object.assign(sameHost.polygons[0], { hostParagraph: 0, anchorUnit: 0 });
-  const blocked = layoutPageContent(sameHost, (text) => ({ width: text.length * 8, height: 18 }));
-  assert.equal(blocked.state, 'unavailable');
-  assert.equal(blocked.error, 'PolygonNeedsNextPage');
+  const reverse = layoutPageContent(sameHost, (text) => ({ width: text.length * 8, height: 18 }));
+  assert.equal(reverse.state, 'paginated', JSON.stringify(reverse));
+  assert.equal(reverse.placedDrawings[0].pageOrdinal, 1);
+  assert.equal(reverse.drawingWrapReservations[0].pageOrdinal, 0);
+  assert(
+    reverse.rows.some(
+      (row) =>
+        row.paragraph === 0 && row.startUnit === 0 && row.endUnit === 1 && row.pageOrdinal === 0,
+    ),
+  );
+  assert(
+    reverse.rows.some((row) => row.paragraph === 0 && row.startUnit === 1 && row.pageOrdinal === 1),
+  );
   const automatic = '\ufffc' + 'before '.repeat(20);
   sameHost.paragraphs[0].text = automatic + '\ufffcnext page';
   sameHost.drawings[0].anchorUnit = 0;

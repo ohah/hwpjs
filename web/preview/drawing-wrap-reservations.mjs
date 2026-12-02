@@ -64,12 +64,30 @@ export function resolveDrawingWrapReservations(drawings, paragraphs, body, conte
       if (scope.state !== 'scoped') return scope;
       const result = restrictDrawingLayout(item.drawing, item.result, scope.inventory, scope.body);
       const polygon = item.drawing.source.hwpxPolygon === true;
-      const nextPage = () => ({
-        ...fail('PolygonNeedsNextPage'),
-        section: item.drawing.section,
-        drawingNode: item.drawing.drawingNode,
-        pageOrdinal: item.result.pageOrdinal,
-      });
+      const nextPage = () => {
+        const later = (result.blockers ?? []).map((blocker) =>
+          blocker.kind === 'drawing' && blocker.section === item.drawing.section
+            ? selected.find(
+                (drawing) =>
+                  drawing.section === blocker.section &&
+                  drawing.drawingNode === blocker.node &&
+                  drawing.hostParagraph === item.drawing.hostParagraph &&
+                  drawing.anchorUnit > item.drawing.anchorUnit,
+              )
+            : null,
+        );
+        const defer =
+          later.length && later.every(Boolean)
+            ? later.reduce((first, peer) => (peer.anchorUnit < first.anchorUnit ? peer : first))
+            : null;
+        return {
+          ...fail('PolygonNeedsNextPage'),
+          section: item.drawing.section,
+          drawingNode: item.drawing.drawingNode,
+          pageOrdinal: item.result.pageOrdinal,
+          ...(defer ? { deferDrawingNode: defer.drawingNode } : {}),
+        };
+      };
       if (result.state !== 'placed')
         return polygon && result.error === 'DrawingNeedsNextPage' ? nextPage() : result;
       if (polygon && result.restrictedShiftY !== 0) {

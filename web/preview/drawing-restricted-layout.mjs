@@ -77,6 +77,7 @@ export function restrictDrawingLayout(drawing, prepared, inventory, body) {
       rows,
       collisionFootprint: result.rectangle,
       restrictedShiftY: shift,
+      ...(result.blockers ? { blockers: result.blockers } : {}),
     };
   } catch (error) {
     return fail(error.message);
