@@ -31,7 +31,11 @@ import { textRangeTarget } from '../../../web/preview/text-range-target.mjs';
 // @ts-ignore Existing client/scroll/scale projection, never a synthetic hit target.
 import { canvasDocumentPoint } from '../../../web/preview/canvas-pointer-coordinates.mjs';
 import { bindObjectActivation, type CanvasObjectActivation } from './object-activation.ts';
-import { planCellAppearanceSelection } from '@hwpjs/core';
+import {
+  deleteChartObject,
+  isChartObjectDeletionAvailable,
+  planCellAppearanceSelection,
+} from '@hwpjs/core';
 // @ts-ignore Pure format admission shared with Core and the Worker.
 import { sourceTableCellWidthPlanForFormat } from '../../../web/preview/source-table-cell-width-format.mjs';
 import { openPrintPreview } from '../../../web/preview/print-preview-dialog.mjs';
@@ -823,13 +827,8 @@ export function createCanvasSurface({
   const objectHostFocused = () =>
     ((canvas.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement) === canvas;
   const objectContextMenus = new Map<HTMLElement, () => boolean>();
-  const chartDeletionAvailable = () => {
-    const content = editor.getEditorState().content as {
-      readOnly?: boolean;
-      chartObjectDeletionAvailable?: boolean;
-    } | null;
-    return !closed && content?.chartObjectDeletionAvailable === true && content.readOnly !== true;
-  };
+  const chartDeletionAvailable = () =>
+    !closed && isChartObjectDeletionAvailable(editor.getEditorState());
   objectSelection = createObjectSelection<ObjectSceneState>({
     capture: captureObjectScene,
     hit: (_scene, x, y) =>
@@ -852,14 +851,7 @@ export function createCanvasSurface({
     deleteSelectedChart({ target, token }) {
       if (target.kind !== 'chart' && target.kind !== 'hwp5-chart') return false;
       if (!chartDeletionAvailable()) return false;
-      const objectNode = target.kind === 'chart' ? target.wrapper : target.controlNode;
-      void Promise.resolve()
-        .then(() =>
-          editor.requestExperimental(
-            { kind: 'delete-chart-object', section: target.section, objectNode },
-            { mutation: true, token },
-          ),
-        )
+      void deleteChartObject(editor, target, token)
         .then((reply) => {
           if (reply.status !== 'committed-with-snapshot')
             status(typeof reply.error === 'string' ? reply.error : '차트를 삭제하지 못했습니다.');

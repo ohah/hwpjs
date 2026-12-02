@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { createEditor } from '../../packages/core/dist/index.js';
+import {
+  createEditor,
+  deleteChartObject,
+  isChartObjectDeletionAvailable,
+} from '../../packages/core/dist/index.js';
 import { createReaderRuntimeFactory } from '../../packages/core/dist/runtime.js';
 
 const binary = await readFile(process.env.HWPJS_TEST_WASM);
@@ -40,10 +44,25 @@ for (const { format, fixture, targetKey, nodeKey } of [
         const [chart] = before.content[targetKey];
         assert(chart);
         const original = await save();
-        const result = await editor.requestExperimental(
-          { kind: 'delete-chart-object', section: chart.section, objectNode: chart[nodeKey] },
-          { mutation: true, token: before.token },
+        assert.equal(isChartObjectDeletionAvailable(before), true);
+        const target = {
+          kind: format === 'hwp5' ? 'hwp5-chart' : 'chart',
+          section: chart.section,
+          [nodeKey]: chart[nodeKey],
+        };
+        await assert.rejects(
+          deleteChartObject(editor, target, {
+            ...before.token,
+            operationRevision: before.token.operationRevision + 1,
+          }),
+          /StaleChartDeleteTarget/u,
         );
+        await assert.rejects(
+          deleteChartObject(editor, { ...target, [nodeKey]: chart[nodeKey] + 1 }, before.token),
+          /StaleChartDeleteTarget/u,
+        );
+        assert.deepEqual(await save(), original);
+        const result = await deleteChartObject(editor, target, before.token);
         assert.equal(result.status, 'committed-with-snapshot', result.error);
         assert.equal(result.state.content[targetKey]?.length ?? 0, 0);
         const removed = await save();

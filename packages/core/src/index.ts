@@ -376,6 +376,11 @@ export type {
   NoteKind,
 } from './commands/note-insert.ts';
 
+export {
+  deleteChartObject,
+  isChartObjectDeletionAvailable,
+  type ChartObjectDeletionTarget,
+} from './commands/chart-object-deletion.ts';
 export { createHwp5ChartDataEditor } from './commands/hwp5-chart-data.ts';
 export type {
   Hwp5ChartDataTarget,

@@ -330,6 +330,12 @@ HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categ
 
 일반 저장이 `LayoutReflowRequired`를 반환하면 레이아웃 변경 가능성을 확인하고 `save({ allowStaleLayout: true })`로 저장할 수 있습니다. [HWP5 차트 데모](../guide/demo.md#새-차트수식-만들기)에서 생성과 재열기 절차를 확인할 수 있습니다.
 
+## 차트 개체 삭제
+
+`isChartObjectDeletionAvailable(editor.getEditorState())`로 현재 문서의 지원 여부를 확인합니다. 같은 상태에서 조회한 차트 주소와 `state.token`을 `deleteChartObject(editor, target, state.token)`에 전달합니다. HWP5 주소는 `{ kind: 'hwp5-chart', section, controlNode }`, HWPX 주소는 `{ kind: 'chart', section, wrapper }`입니다.
+
+`committed-with-snapshot` 결과는 삭제가 적용된 새 상태를 반환합니다. 변경되기 전 상태의 토큰이나 최신 상태에서 확인되지 않는 주소는 거부됩니다. 성공한 삭제는 실행 취소 한 단계로 복원할 수 있습니다.
+
 ## 기존 HWP5 차트 데이터 편집
 
 검증한 격리 소스의 `createHwp5ChartDataEditor(editor)`는 내장 Worker에서 현재 Native 소유권과 원문이 확인된 표준 2D 세로·가로 묶은 막대, 꺾은선, 원형·도넛·영역 차트의 값과 기존 범주 이름을 편집합니다. npm 게시 상태와는 별개입니다. 먼저 `presentation().enabled`를 확인하고, `targets()`로 얻은 현재 대상을 `capture()`한 뒤 같은 capture에 변경 목록을 한 번 적용합니다.
@@ -371,7 +377,9 @@ export async function resizeObject(editor: HeadlessEditor, selector: ObjectGeome
     target: read.target,
     patch: {
       ...(read.observation.editable.size ? { width: 20000, height: 12000 } : {}),
-      ...(read.observation.editable.position ? { horizontalOffset: -500, verticalOffset: 300 } : {}),
+      ...(read.observation.editable.position
+        ? { horizontalOffset: -500, verticalOffset: 300 }
+        : {}),
     },
   });
 }
@@ -510,7 +518,11 @@ if (row) {
   await editor.setSelection(
     createParagraphSelection(state, { section, paragraph, startUnit: unit, endUnit: unit + 1 }),
   );
-  const read = await editor.getHwp5EquationScript({ section, equationNode, layout: 'version-only' });
+  const read = await editor.getHwp5EquationScript({
+    section,
+    equationNode,
+    layout: 'version-only',
+  });
   if (read.state === 'available') {
     const result = await editor.dispatchCommand(EDIT_HWP5_EQUATION_SCRIPT_COMMAND, {
       target: read.target,
