@@ -33,7 +33,7 @@
 
 - `shape_rectangle.zig`는 태그 79의 round_rate와 네 꼭짓점을 소유합니다. specified_axes/observed_points를 명시적으로 선택하며 대칭 좌표나 길이로 추정하지 않습니다. `shape_point.Point.read`는 signed XY 읽기를 일반 선과 공유하고 실패 시 커서를 보존합니다. `rectangle_validation`은 owned_record.find로 $rec의 직접 자식 한 개와 고아/누락/중복을 검사하며 문서 rectangle_layout 기본값은 observed_points입니다. round_rate>100은 원문을 보존하는 진단이며 조판 유효성 오류로 강제하지 않습니다.
 
-- `shape_ellipse.zig`는 태그 80의 속성과 center/axis1/axis2/start1/end1/start2/end2를 소유하고 Point.read를 공유합니다. bit 0/1/2~9 view와 unknownBits를 제공하되 원시 u32·모든 signed 좌표를 보존합니다. isArc=false여도 시작/끝 좌표를 지우지 않습니다. `ellipse_validation`은 $ell의 직접 자식 한 개와 고아/누락/중복을 문서에서 검사합니다. `owned_record.componentChild`를 사각형과 공유하며 좌표/속성 해석을 복제하지 않습니다. arcs/interval_updates는 독립 비트 진단이며 조판 의미 검증이 아닙니다.
+- `shape_ellipse.zig`는 태그 80의 속성과 center/axis1/axis2/start1/end1/start2/end2를 소유하고 Point.read를 공유합니다. bit 0/1/2~9 view와 unknownBits를 제공하되 원시 u32·모든 signed 좌표를 보존합니다. isArc=false여도 시작/끝 좌표를 지우지 않습니다. `ellipse_validation`은 $ell의 직접 자식 한 개와 고아/누락/중복을 문서에서 검사합니다. `owned_record.componentChild`를 사각형과 공유하며 좌표/속성 해석을 복제하지 않습니다. arcs/interval_updates는 독립 비트 진단이며 조판 의미 검증이 아닙니다. 닫힌 타원의 점 조회는 단독 도형과 소유권을 확인한 그룹 자식을 포함합니다. 그룹 자식의 `owner_node`는 직계 그룹 컴포넌트이며 형제 타원이 공유할 수 있습니다. 각 타원의 컴포넌트·타원 레코드 번호는 서로 달라야 합니다. 조회는 자식의 affine 변환을 적용한 점을 반환하며 Canvas는 최상위 그룹의 배치 원점을 더합니다.
 
 - `shape_arc.zig`는 태그 81의 명시적 specified_u32(28바이트)/reference_u8(25바이트) 배치를 구분합니다. Header tagged union으로 속성/종류 필드의 원시 폭을 보존하고 세 Point와 extra를 빌립니다. 명세 표 참조의 불일치를 타원 비트 규칙으로 추정 보정하지 않습니다. `arc_validation`은 owned_record.componentChild로 직접 소유권·누락·중복·고아를 항상 검사합니다. 문서 arc_layout 기본값 null은 unselected/원문 길이로 보고하며 parsed로 세지 않습니다. 명시적 배치 선택 시 잘림이 문서/CFB까지 전파됩니다. 실제 호 표본·조판 검증은 아직 없습니다.
 

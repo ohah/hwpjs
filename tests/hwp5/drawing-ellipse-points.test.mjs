@@ -23,12 +23,16 @@ const decode = (rows) =>
 test('preserves the native affine points independently of the raw ellipse coordinates', () => {
   assert.deepEqual(decode([row]), [row]);
   assert.deepEqual(decode([]), []);
+  const sibling = { ...row, component_node: 18, ellipse_node: 19 };
+  assert.deepEqual(decode([row, sibling]), [row, sibling]);
 });
 
 test('refuses ambiguous records and malformed ellipse point tuples', () => {
   for (const rows of [
     [row, row],
     [row, { ...row, owner_node: 17, component_node: 18, ellipse_node: 19 }],
+    [{ ...row, owner_node: 17, component_node: 18, ellipse_node: 19 }, row],
+    [row, { ...row, component_node: 17, ellipse_node: 18 }],
     [{ ...row, owner_node: 16 }],
     [{ ...row, schemaVersion: 1 }],
     [{ ...row, raw_points: row.points }],

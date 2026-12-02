@@ -9,6 +9,7 @@ const kinds = new Map([
   [0x24726563, 'rectangle'],
   [0x24706963, 'picture'],
   [0x246c696e, 'line'],
+  [0x24656c6c, 'ellipse'],
   [0x24706f6c, 'polygon'],
 ]);
 // 그룹 원점은 최상위 object_common만 소유합니다. 자식 행렬은 다시 부모와 곱하지 않습니다.
@@ -27,7 +28,8 @@ export function projectHwp5GroupGeometry(content) {
       rectangles = [],
       polygons = [],
       pictureBindings = [],
-      lineBindings = [];
+      lineBindings = [],
+      ellipseBindings = [];
     for (const section of new Set(
       (content.hwp5DrawingComponents ?? []).map((row) => row.section),
     )) {
@@ -36,12 +38,16 @@ export function projectHwp5GroupGeometry(content) {
       );
       const byNode = new Map(rows.map((row) => [row.component_node, row]));
       const rootFor = (row) => {
-        let current = row;
-        while (current.second_id === null) current = byNode.get(current.owner_node);
-        return current;
+        let current = row,
+          depth = 0;
+        while (current.second_id === null) {
+          current = byNode.get(current.owner_node);
+          depth++;
+        }
+        return { root: current, depth };
       };
       for (const row of rows) {
-        const root = rootFor(row);
+        const { root, depth } = rootFor(row);
         if (root.kind_id !== 0x24636f6e) continue;
         const kind = kinds.get(row.kind_id);
         if (!kind) throw new Error('UnsupportedHwp5GroupChild');
@@ -123,7 +129,15 @@ export function projectHwp5GroupGeometry(content) {
             rootAnchor: root.component_node,
             component: structuredClone(row),
           });
-        else
+        else if (kind === 'ellipse') {
+          ellipseBindings.push({
+            ...binding,
+            ellipseNode: row.component_node,
+            parentContainer: row.owner_node,
+            rootAnchor: root.component_node,
+            depth,
+          });
+        } else
           pictureBindings.push({
             ...binding,
             pictureNode: row.component_node,
@@ -140,7 +154,15 @@ export function projectHwp5GroupGeometry(content) {
       declaredRoots.length !== containers.filter((row) => row.source.group_context === null).length
     )
       throw new Error('IncompleteHwp5GroupRoots');
-    return { state: 'projected', containers, rectangles, polygons, pictureBindings, lineBindings };
+    return {
+      state: 'projected',
+      containers,
+      rectangles,
+      polygons,
+      pictureBindings,
+      lineBindings,
+      ellipseBindings,
+    };
   } catch (error) {
     return { state: 'unavailable', error: error.message };
   }

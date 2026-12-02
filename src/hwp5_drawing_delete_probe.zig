@@ -277,7 +277,7 @@ test "H5 drawing deletion removes the exact public nested group and keeps BinDat
     try std.testing.expectEqualSlices(u8, after, replayed);
 }
 
-test "H5 drawing deletion accepts proved polygon and ordinary line children" {
+test "H5 drawing deletion accepts proved polygon, ordinary line and full ellipse children" {
     const original = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(8 * 1024 * 1024));
     defer a.free(original);
     const Source = @import("hwp5/text_source.zig").Source;
@@ -311,12 +311,18 @@ test "H5 drawing deletion accepts proved polygon and ordinary line children" {
         .{ .words = &.{ 0, 0, 7200, 5400, 1 }, .supported = true, .tag = 78 },
         .{ .words = &.{ 0, 0, 7200, 5400, 2 }, .supported = false, .tag = 78 },
         .{ .words = &.{ 0, 0, 7200, 5400, 0x10000 }, .supported = false, .tag = 78 },
+        .{ .words = &.{ 0, 35000, 3000, 70000, 3000, 35000, 6000, 0, 0, 0, 0, 0, 0, 0, 0 }, .supported = true, .tag = 80 },
+        .{ .words = &.{ 2, 35000, 3000, 70000, 3000, 35000, 6000, 0, 0, 0, 0, 0, 0, 0, 0 }, .supported = false, .tag = 80 },
     };
     for (cases) |case| {
-        const id = if (case.tag == 78) "nil$" else "lop$";
+        const id = switch (case.tag) {
+            78 => "nil$",
+            80 => "lle$",
+            else => "lop$",
+        };
         @memcpy(root_payload[declaration_offset + 2 ..][0..4], id);
         @memcpy(child_payload[0..4], id);
-        var payload: [36]u8 = undefined;
+        var payload: [60]u8 = undefined;
         const words = case.words;
         for (words, 0..) |value, i| std.mem.writeInt(i32, payload[4 * i ..][0..4], value, .little);
         var records: std.ArrayList(u8) = .empty;
@@ -335,6 +341,17 @@ test "H5 drawing deletion accepts proved polygon and ordinary line children" {
         defer session.close();
         session.enableHistoryDelta();
         try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, session.hwp5DrawingDeletionTarget(a, 0, 14));
+        if (case.tag == 80) {
+            const rows = try @import("hwp5/edit/drawing_ellipse_points.zig").read(a, records.items, source.header.version());
+            defer a.free(rows);
+            try std.testing.expectEqual(@as(usize, @intFromBool(case.supported)), rows.len);
+            if (case.supported) {
+                try std.testing.expectEqual(@as(usize, 13), rows[0].owner_node);
+                try std.testing.expectEqual(@as(usize, 14), rows[0].component_node);
+                try std.testing.expectEqual(@as(usize, 15), rows[0].ellipse_node);
+                try std.testing.expectEqualDeep([3][2]i32{ .{ 35000, 3000 }, .{ 70000, 3000 }, .{ 35000, 6000 } }, rows[0].raw_points);
+            }
+        }
         if (case.supported) {
             const history = try History.create(a, session, .{});
             defer history.deinit();

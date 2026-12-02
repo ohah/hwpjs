@@ -8,10 +8,15 @@ const ellipseKind = 0x24656c6c;
 
 export function attachHwp5Ellipses(editor, content) {
   if (typeof editor?.drawingEllipsePoints !== 'function') return content;
-  const roots = (content.hwp5Drawings ?? []).filter((row) => row.source.kind_id === ellipseKind);
-  if (!roots.length) return content;
+  const roots = content.hwp5Drawings ?? [];
+  const standalone = roots.filter((row) => row.source.kind_id === ellipseKind);
+  const groups =
+    content.hwp5GroupGeometry?.state === 'projected'
+      ? content.hwp5GroupGeometry.ellipseBindings
+      : [];
+  if (!standalone.length && !groups?.length) return content;
   content.ellipses = [];
-  for (const section of new Set(roots.map((row) => row.section))) {
+  for (const section of new Set([...standalone, ...(groups ?? [])].map((row) => row.section))) {
     let points;
     try {
       points = editor.drawingEllipsePoints(section);
@@ -19,16 +24,35 @@ export function attachHwp5Ellipses(editor, content) {
       // Optional on older runtimes. Unprojected roots still count toward incomplete coverage.
       continue;
     }
-    for (const root of roots.filter((row) => row.section === section)) {
+    for (const root of standalone.filter((row) => row.section === section)) {
       const source = projectHwp5Ellipse(content, root, points);
+      if (source) content.ellipses.push({ section, source });
+    }
+    for (const group of (groups ?? []).filter((row) => row.section === section)) {
+      const matches = roots.filter(
+        (root) => root.section === section && root.componentNode === group.rootAnchor,
+      );
+      if (matches.length !== 1) continue;
+      const [root] = matches;
+      const source = projectHwp5Ellipse(content, root, points, group);
       if (source) content.ellipses.push({ section, source });
     }
   }
   return content;
 }
 
-function projectHwp5Ellipse(content, root, points) {
-  const { section, controlNode, componentNode, hostParagraph, anchorUnit, anchor, source } = root;
+function projectHwp5Ellipse(content, root, points, group = null) {
+  const { section, controlNode, hostParagraph, anchorUnit, anchor, source } = root;
+  const componentNode = group?.ellipseNode ?? root.componentNode,
+    ownerNode = group?.parentContainer ?? controlNode;
+  if (
+    group &&
+    (group.rootAnchor !== root.componentNode ||
+      root.source.kind_id !== 0x24636f6e ||
+      group.hostParagraph !== hostParagraph ||
+      group.anchorUnit !== anchorUnit)
+  )
+    return null;
   const components = (content.hwp5DrawingComponents ?? []).filter(
     (row) => row.section === section && row.component_node === componentNode,
   );
@@ -56,17 +80,17 @@ function projectHwp5Ellipse(content, root, points) {
     [flow] = flows,
     [raw] = observed;
   if (
-    component.owner_node !== controlNode ||
+    component.owner_node !== ownerNode ||
     component.kind_id !== ellipseKind ||
-    component.second_id !== ellipseKind ||
-    component.group_count !== 0 ||
+    component.second_id !== (group ? null : ellipseKind) ||
+    (!group && component.group_count !== 0) ||
     source.control_node !== controlNode ||
-    source.component_node !== componentNode ||
-    style.owner_node !== controlNode ||
-    raw.owner_node !== controlNode ||
+    source.component_node !== root.componentNode ||
+    style.owner_node !== ownerNode ||
+    raw.owner_node !== ownerNode ||
     raw.ellipse_node <= componentNode ||
     anchor?.control_node !== controlNode ||
-    anchor.component_node !== componentNode ||
+    anchor.component_node !== root.componentNode ||
     anchor.paragraph !== hostParagraph ||
     flow.source_node !== source.paragraph_node ||
     flow.top_level !== true ||
@@ -94,7 +118,10 @@ function projectHwp5Ellipse(content, root, points) {
     common.has_caption ||
     ![2, 3].includes(common.flow.text_wrap) ||
     (content.hwp5DrawingBodies ?? []).some(
-      (body) => body.section === section && body.controlNode === controlNode,
+      (body) =>
+        body.section === section &&
+        body.controlNode === controlNode &&
+        (!group || body.ownerNode === componentNode),
     )
   )
     return null;
@@ -122,8 +149,17 @@ function projectHwp5Ellipse(content, root, points) {
   return {
     node: componentNode,
     sourceOnly: true,
-    owner: { paragraph: hostParagraph + 1, anchor_node: componentNode, anchor_unit: anchorUnit },
-    common: { ...common, group_context: null },
+    owner: {
+      paragraph: hostParagraph + 1,
+      anchor_node: root.componentNode,
+      anchor_unit: anchorUnit,
+    },
+    common: {
+      ...common,
+      group_context: group
+        ? { parent_container: ownerNode, root_anchor: root.componentNode, depth: group.depth }
+        : null,
+    },
     hwp5: { points: raw.points, paintPlan },
   };
 }

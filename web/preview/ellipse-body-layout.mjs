@@ -119,7 +119,11 @@ export function layoutEllipseBody(content, measure, maxRows, layoutBody) {
     const paintPlan = ellipsePaintGeometry(placed)
       ? ellipsePaintPlan(content, item)
       : { state: 'unavailable', error: 'UnsupportedEllipseShearPaint' };
-    placements.push({ ...placed, paintPlan });
+    placements.push({
+      ...placed,
+      ...(group && content.format === 'hwp5' ? { rootNode: group.root_anchor } : {}),
+      paintPlan,
+    });
   }
   const pending = placements.filter((p) => p.paintPlan.state !== 'planned');
   return {

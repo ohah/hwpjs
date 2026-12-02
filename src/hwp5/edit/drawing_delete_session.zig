@@ -65,9 +65,8 @@ pub fn shape(tree: Tree, control: usize) !Shape {
         },
         .group => unreachable,
         .ellipse => {
-            const parsed = try ellipse.Ellipse.parse(payload);
-            if (leaf != comp + 1 or parsed.attributes != 0 or parsed.extra.len != 0)
-                return error.UnsupportedDrawingDeletionOwner;
+            if (leaf != comp + 1) return error.UnsupportedDrawingDeletionOwner;
+            try fullEllipse(payload);
         },
     }
     if (leaf == comp + 1) return .{ .component = comp, .kind = kind, .instance = common.instance_id };
@@ -80,6 +79,11 @@ fn ordinaryLine(payload: []const u8) !void {
     const parsed = try line.Line.parse(payload);
     if (parsed.attributes > 1 or (parsed.extra.len != 0 and !std.mem.eql(u8, parsed.extra, &.{ 0, 0 })))
         return error.UnsupportedDrawingDeletionOwner;
+}
+
+fn fullEllipse(payload: []const u8) !void {
+    const parsed = try ellipse.Ellipse.parse(payload);
+    if (parsed.attributes != 0 or parsed.extra.len != 0) return error.UnsupportedDrawingDeletionOwner;
 }
 
 fn plainBody(tree: Tree, comp: usize, leaf: usize) !usize {
@@ -165,6 +169,13 @@ fn groupBodyCount(tree: Tree, root: usize) !usize {
                     tree.nodes[leaf].record.framing.tag != line.tag)
                     return error.UnsupportedDrawingDeletionOwner;
                 try ordinaryLine(tree.nodes[leaf].record.framing.payload);
+            },
+            rules.id("$ell") => {
+                const leaf = index + 1;
+                if (node.subtree_end != index + 2 or tree.nodes[leaf].parent != index or
+                    tree.nodes[leaf].record.framing.tag != ellipse.tag)
+                    return error.UnsupportedDrawingDeletionOwner;
+                try fullEllipse(tree.nodes[leaf].record.framing.payload);
             },
             rules.id("$pol") => {
                 const leaf = index + 1;

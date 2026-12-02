@@ -26,7 +26,8 @@ export function decodeHwp5DrawingEllipsePoints(bytes) {
     throw new Error('InvalidHwp5DrawingEllipsePoints');
   };
   if (!Array.isArray(rows)) fail();
-  const nodes = new Set();
+  const owners = new Set(),
+    nodes = new Set();
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Object.keys(row).length !== 5) fail();
     const { owner_node: owner, component_node: component, ellipse_node: ellipse } = row;
@@ -38,8 +39,10 @@ export function decodeHwp5DrawingEllipsePoints(bytes) {
       !triplet(row.points, Number.isFinite)
     )
       fail();
-    for (const node of [owner, component, ellipse]) {
-      if (nodes.has(node)) fail();
+    if (nodes.has(owner)) fail();
+    owners.add(owner);
+    for (const node of [component, ellipse]) {
+      if (nodes.has(node) || owners.has(node)) fail();
       nodes.add(node);
     }
   }

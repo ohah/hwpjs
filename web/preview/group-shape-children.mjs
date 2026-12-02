@@ -32,7 +32,15 @@ export function groupShapeChildren(source, { allowCaptions = false } = {}) {
       throw new Error('InvalidGroupChildrenSource');
     if (native) {
       if (
-        !['container', 'rectangle', 'picture', 'line', 'polygon', 'unsupported'].includes(row.kind)
+        ![
+          'container',
+          'rectangle',
+          'picture',
+          'line',
+          'polygon',
+          'ellipse',
+          'unsupported',
+        ].includes(row.kind)
       )
         throw new Error('InvalidGroupChildrenSource');
       return { node: row.node, kind: row.kind };

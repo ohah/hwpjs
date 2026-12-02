@@ -141,7 +141,7 @@ export function paintedGroupFrames(
     if (geometry) add(line.section, root, { ...item, ...geometry }, 'lines');
   }
   for (const item of ellipses) {
-    if (content.format !== 'hwpx' || !uint(item.rootNode) || item.node === item.rootNode) continue;
+    if (!uint(item.rootNode) || item.node === item.rootNode) continue;
     const geometry = paintedEllipseHitGeometry(item);
     if (geometry) add(item.section, item.rootNode, { ...item, ...geometry }, 'ellipses');
   }
