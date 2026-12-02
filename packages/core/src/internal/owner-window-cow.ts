@@ -28,6 +28,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'hwpxPictureDeletionAvailable',
   'hwp5PictureDeletionAvailable',
   'hwp5DrawingDeletionAvailable',
+  'hwp5EquationColorAvailable',
   'hwp5EquationDeletionAvailable',
   'hwpxDrawingDeletionAvailable',
   'hwp5HyperlinkInsertAvailable',

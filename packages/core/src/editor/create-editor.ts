@@ -1,4 +1,14 @@
 import {
+  checkedHwp5EquationColorCapture,
+  checkedHwp5EquationColorChange,
+} from '../../../../js/hwp5-equation-color.mjs';
+import {
+  isHwp5EquationColorAvailable,
+  type Hwp5EquationColorCapture,
+  type Hwp5EquationColorChange,
+  type Hwp5EquationColorTarget,
+} from '../commands/hwp5-equation-color.ts';
+import {
   checkedHwpxTextboxInnerInsetsCapture,
   checkedHwpxTextboxInnerInsetsChange,
 } from '../../../../js/hwpx-textbox-inner-insets.mjs';
@@ -1388,6 +1398,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-equation-delete-apply',
             'hwpx-textbox-inner-insets-apply',
             'hwp5-equation-delete-apply',
+            'hwp5-equation-color-apply',
             'hwp5-drawing-delete-apply',
             'hwp5-picture-delete-apply',
             'hwpx-chart-kind-3d-apply',
@@ -3751,14 +3762,17 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-delete-capture',
         'hwpx-textbox-inner-insets-capture',
         'hwp5-equation-delete-capture',
+        'hwp5-equation-color-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
         'hwpx-textbox-inner-insets-apply',
         'hwp5-equation-delete-apply',
+        'hwp5-equation-color-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
         'hwpx-textbox-inner-insets-release',
         'hwp5-equation-delete-release',
+        'hwp5-equation-color-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -5585,6 +5599,155 @@ export function createEditor(options: CreateEditorOptions) {
       return releaseTextboxInsetsKey(owned);
     });
   }
+  type EquationColorReceipt = {
+    capture: Hwp5EquationColorCapture;
+    key: string;
+    snapshot: EditorState;
+    runtime: EditorRuntime;
+    current: () => boolean;
+  };
+  let equationColorReceipt: EquationColorReceipt | undefined;
+  const releaseEquationColorKey = async (
+    owned: Omit<EquationColorReceipt, 'capture' | 'current'>,
+  ) => {
+    if (
+      active !== owned.runtime ||
+      state.documentId !== owned.snapshot.documentId ||
+      state.generation !== owned.snapshot.generation
+    )
+      return false;
+    const kind = 'hwp5-equation-color-release';
+    const reply = await readRequest({ kind, leaseKey: owned.key }, state.token, undefined, true);
+    return reply.kind === kind && !reply.error;
+  };
+  const equationColorCurrent = (owned: EquationColorReceipt) =>
+    state === owned.snapshot &&
+    active === owned.runtime &&
+    isHwp5EquationColorAvailable(state) &&
+    owned.current() === true;
+  function isHwp5EquationColorCurrent(capture: Hwp5EquationColorCapture) {
+    try {
+      const owned = equationColorReceipt;
+      return owned?.capture === capture && equationColorCurrent(owned);
+    } catch {
+      return false;
+    }
+  }
+  function captureHwp5EquationColor(
+    input: Hwp5EquationColorTarget,
+    expected: StateToken,
+    current: () => boolean,
+  ): Promise<Hwp5EquationColorCapture> {
+    assertPublicMutation();
+    const target = checkedHwpxEquationDeletionTarget(input);
+    const snapshot = state,
+      runtime = active,
+      token = copyOwned(expected);
+    const matches = matchesHwpxEquationDeletionProjection(
+      snapshot.content as HwpxEquationDeletionProjection | undefined,
+      target,
+    );
+    const kind = 'hwp5-equation-color-capture';
+    const guard = () => {
+      requireReady(token, true);
+      if (
+        !matches ||
+        state !== snapshot ||
+        active !== runtime ||
+        !isHwp5EquationColorAvailable(state) ||
+        !hasRuntimeAdmission(runtime, kind) ||
+        typeof current !== 'function' ||
+        current() !== true
+      )
+        throw Error('StaleHwp5EquationColorCapture');
+    };
+    return enqueue(async () => {
+      guard();
+      // A newer capture supersedes the previous selection's lease.
+      const previous = equationColorReceipt;
+      equationColorReceipt = undefined;
+      if (previous) await releaseEquationColorKey(previous).catch(() => {});
+      const ctx = context(token);
+      const reply = await requestAtRuntimeAdmission(runtime!, { kind, target }, ctx, guard);
+      verifyReply(reply, ctx);
+      if (reply.error) throw Error(reply.error);
+      const raw = reply.capture as { schemaVersion?: unknown; lease?: unknown } | undefined;
+      const { leaseKey: key } = checkedHwpxPictureDeletionLease({
+        schemaVersion: raw?.schemaVersion,
+        leaseKey: raw?.lease,
+      });
+      try {
+        guard();
+        const observed = checkedHwpxEquationDeletionTarget(reply.target);
+        if (
+          reply.kind !== kind ||
+          observed.section !== target.section ||
+          observed.equationNode !== target.equationNode ||
+          reply.captureRevision !== snapshot.nativeHistoryRevision ||
+          reply.historyRevision !== snapshot.nativeHistoryRevision
+        )
+          throw Error('Hwp5EquationColorBindingMismatch');
+        const observedColor = checkedHwp5EquationColorCapture(raw);
+        if (
+          observedColor.section !== target.section ||
+          observedColor.equationNode !== target.equationNode ||
+          observedColor.historyRevision !== snapshot.nativeHistoryRevision
+        )
+          throw Error('Hwp5EquationColorBindingMismatch');
+        const capture = Object.freeze({
+          colorRgb: observedColor.colorRgb,
+        }) as Hwp5EquationColorCapture;
+        equationColorReceipt = { capture, key, snapshot, runtime: runtime!, current };
+        return capture;
+      } catch (error) {
+        await releaseEquationColorKey({ snapshot, runtime: runtime!, key }).catch(() => {});
+        throw error;
+      }
+    });
+  }
+  function applyHwp5EquationColor(
+    capture: Hwp5EquationColorCapture,
+    input: Hwp5EquationColorChange,
+  ): Promise<CommandResult> {
+    assertPublicMutation();
+    const previous = equationColorReceipt;
+    if (!previous || previous.capture !== capture) throw Error('StaleHwp5EquationColorCapture');
+    const change = checkedHwp5EquationColorChange(input, previous.capture);
+    return admit(async () => {
+      const owned = equationColorReceipt;
+      if (!owned || owned.capture !== capture) throw Error('StaleHwp5EquationColorCapture');
+      equationColorReceipt = undefined;
+      const kind = 'hwp5-equation-color-apply';
+      const guard = () => {
+        if (!equationColorCurrent(owned) || !hasRuntimeAdmission(owned.runtime, kind))
+          throw Error('StaleHwp5EquationColorCapture');
+      };
+      try {
+        guard();
+        const result = await mutate(
+          { kind, leaseKey: owned.key, change },
+          owned.snapshot.token,
+          false,
+          guard,
+        );
+        if (result.status === 'rejected-unapplied')
+          await releaseEquationColorKey(owned).catch(() => {});
+        return result;
+      } catch (error) {
+        await releaseEquationColorKey(owned).catch(() => {});
+        throw error;
+      }
+    });
+  }
+  function releaseHwp5EquationColor(capture: Hwp5EquationColorCapture): Promise<boolean> {
+    assertPublicMutation();
+    return enqueue(async () => {
+      const owned = equationColorReceipt;
+      if (!owned || owned.capture !== capture) return false;
+      equationColorReceipt = undefined;
+      return releaseEquationColorKey(owned);
+    });
+  }
   function getObjectGeometry(
     selector: ObjectGeometrySelector,
     options: { token?: StateToken } = {},
@@ -6493,14 +6656,17 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-delete-capture',
         'hwpx-textbox-inner-insets-capture',
         'hwp5-equation-delete-capture',
+        'hwp5-equation-color-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
         'hwpx-textbox-inner-insets-apply',
         'hwp5-equation-delete-apply',
+        'hwp5-equation-color-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
         'hwpx-textbox-inner-insets-release',
         'hwp5-equation-delete-release',
+        'hwp5-equation-color-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -7243,6 +7409,10 @@ export function createEditor(options: CreateEditorOptions) {
     isHwpxTextboxInnerInsetsCurrent,
     applyHwpxTextboxInnerInsets: geometryGuard(applyHwpxTextboxInnerInsets),
     releaseHwpxTextboxInnerInsets: geometryGuard(releaseHwpxTextboxInnerInsets),
+    captureHwp5EquationColor: geometryGuard(captureHwp5EquationColor),
+    isHwp5EquationColorCurrent,
+    applyHwp5EquationColor: geometryGuard(applyHwp5EquationColor),
+    releaseHwp5EquationColor: geometryGuard(releaseHwp5EquationColor),
     getObjectGeometry: geometryGuard(getObjectGeometry),
     getHwp5EquationScript: geometryGuard(getHwp5EquationScript),
     releaseHwp5EquationScript: geometryGuard(releaseHwp5EquationScript),

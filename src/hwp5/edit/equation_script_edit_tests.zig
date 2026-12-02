@@ -231,3 +231,141 @@ test "H5 equation script pending generated paragraph and body text survive sourc
     try std.testing.expect(try h.redo(s));
     try sameSave(s, after);
 }
+
+test "H5 equation script and color scoped foreground preserves every other byte and history" {
+    const s = try open();
+    defer s.close();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+
+    const selector = (try witness(s)).selector;
+    const captured = try s.observeEquationColorEdit(a, selector);
+    try std.testing.expectEqual(@as(u32, 0), captured.color_rgb);
+    const request: edit.ColorRequest = .{ .before = captured.before, .expected_color_rgb = 0, .color_rgb = 0x123456 };
+    try std.testing.expect(try h.apply(s, .{ .edit_equation_color = request }));
+    try std.testing.expectEqual(@as(usize, 1), h.stats().undoCount);
+    const after = try save(s);
+    defer a.free(after);
+
+    try expectColorOnly(raw_fixture, after, selector.equation_node);
+
+    const fresh = try Session.open(a, after);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    try std.testing.expectEqual(request.color_rgb, (try fresh.observeEquationColorEdit(a, selector)).color_rgb);
+    try std.testing.expectError(error.StaleMutationEpoch, h.apply(s, .{ .edit_equation_color = request }));
+    try sameSave(s, after);
+    try std.testing.expect(try h.undo(s));
+    try sameSave(s, raw_fixture);
+
+    var invalid = request;
+    invalid.before = (try s.observeEquationColorEdit(a, selector)).before;
+    invalid.expected_color_rgb = 1;
+    try std.testing.expectError(error.SourceBindingMismatch, h.apply(s, .{ .edit_equation_color = invalid }));
+    invalid.expected_color_rgb = 0;
+    invalid.color_rgb = 0x1000000;
+    try std.testing.expectError(error.InvalidCharacterColor, h.apply(s, .{ .edit_equation_color = invalid }));
+    invalid.color_rgb = 0;
+    try std.testing.expect(!try h.apply(s, .{ .edit_equation_color = invalid }));
+    try std.testing.expectEqual(@as(usize, 1), h.stats().redoCount);
+    try sameSave(s, raw_fixture);
+    try std.testing.expect(try h.redo(s));
+    try sameSave(s, after);
+}
+
+fn expectColorOnly(before: []const u8, after: []const u8, node: usize) !void {
+    const expected = try section(before);
+    defer a.free(expected);
+    var it = @import("../record.zig").Iterator.init(expected, .{});
+    for (0..node) |_| _ = (try it.next()).?;
+    const record = (try it.next()).?;
+    try std.testing.expectEqual(@as(u10, 88), record.tag);
+    const script_units = std.mem.readInt(u16, record.payload[4..6], .little);
+    const offset = record.offset + record.raw.len - record.payload.len + 10 + 2 * @as(usize, script_units);
+    @memcpy(expected[offset..][0..4], &[_]u8{ 0x12, 0x34, 0x56, 0 });
+    const actual = try section(after);
+    defer a.free(actual);
+    try std.testing.expectEqualSlices(u8, expected, actual);
+    try unselectedStreams(before, after);
+}
+
+test "H5 equation script and color public latex preserves nineteen peer equations" {
+    const before = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/latex.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(before);
+    const s = try Session.open(a, before);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+    const sites = try s.equationSites(a, 0);
+    defer a.free(sites);
+    try std.testing.expectEqual(@as(usize, 20), sites.len);
+    const captured = try s.observeEquationColorEdit(a, .{ .section = 0, .equation_node = 34, .layout = .version_only });
+    try std.testing.expectEqual(@as(u32, 0), captured.color_rgb);
+    try std.testing.expect(try h.apply(s, .{ .edit_equation_color = .{
+        .before = captured.before,
+        .expected_color_rgb = 0,
+        .color_rgb = 0x123456,
+    } }));
+    const after = try save(s);
+    defer a.free(after);
+    try expectColorOnly(before, after, 34);
+    const fresh = try Session.open(a, after);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    try std.testing.expectEqual(@as(u32, 0x123456), (try fresh.observeEquationColorEdit(a, captured.before.selector)).color_rgb);
+    try std.testing.expect(try h.undo(s));
+    try sameSave(s, before);
+    try std.testing.expect(try h.redo(s));
+    try sameSave(s, after);
+}
+
+test "H5 equation script and color refuses size protection and reserved color byte" {
+    const dir = @import("../text_source.zig");
+    var source = try dir.Source.open(a, raw_fixture);
+    defer source.deinit();
+    try std.testing.expect(!source.header.has(.compressed));
+    const original_section = try source.decodeSection(a, 0);
+    defer a.free(original_section);
+    const nodes = try source.file.toNodes(a);
+    defer a.free(nodes);
+    const stream_index = try source.file.nodeIndex((try source.file.findExact("/BodyText/Section0")).?);
+    const selector: edit.Selector = .{ .section = 0, .equation_node = 10, .layout = .with_font };
+    for ([_]bool{ true, false }) |locked| {
+        const raw = try a.dupe(u8, original_section);
+        defer a.free(raw);
+        var it = @import("../record.zig").Iterator.init(raw, .{});
+        const target = selector.equation_node - @intFromBool(locked);
+        for (0..target) |_| _ = (try it.next()).?;
+        const record = (try it.next()).?;
+        const start = record.offset + record.raw.len - record.payload.len;
+        if (locked) {
+            try std.testing.expectEqual(@as(u10, 71), record.tag);
+            const flags = raw[start + 4 ..][0..4];
+            const previous = std.mem.readInt(u32, flags, .little);
+            std.mem.writeInt(u32, flags, (previous & ~@as(u32, 3 << 3)) | (2 << 3) | (1 << 20), .little);
+        } else {
+            try std.testing.expectEqual(@as(u10, 88), record.tag);
+            const script_units = std.mem.readInt(u16, record.payload[4..6], .little);
+            raw[start + 13 + 2 * @as(usize, script_units)] = 1;
+        }
+        nodes[stream_index].content = raw;
+        const input = try @import("../../cfb/writer.zig").write(a, nodes, .{});
+        defer a.free(input);
+        const s = try Session.open(a, input);
+        defer s.close();
+        s.enableHistoryDelta();
+        var h = try History.initV2(a, s, .{});
+        defer h.deinit();
+        const expected_error = if (locked) error.UnsupportedEquationProtectedHost else error.InvalidCharacterColor;
+        try std.testing.expectError(expected_error, s.observeEquationColorEdit(a, selector));
+        const script_capture = try s.observeEquationScriptEdit(a, selector);
+        try std.testing.expectError(expected_error, h.apply(s, .{ .edit_equation_color = .{
+            .before = script_capture,
+            .expected_color_rgb = 0,
+            .color_rgb = 0x123456,
+        } }));
+        try std.testing.expectEqual(@as(usize, 0), h.stats().undoCount);
+        try sameSave(s, input);
+    }
+}

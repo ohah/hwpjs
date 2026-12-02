@@ -13,6 +13,7 @@ fn before() @import("../hwp5/edit/equation_script_edit.zig").Witness {
         .control_sha256 = @splat(3),
         .tail_sha256 = @splat(4),
         .attributes = 0,
+        .color = 0,
     };
 }
 fn frame() leases.Frame {
@@ -98,4 +99,40 @@ test "H5 equation script lease exact script unit limit and plus one fail before 
     const bytes = try std.json.Stringify.valueAlloc(a, wire.Commit{ .schemaVersion = 1, .lease = "1", .script = over }, .{});
     defer a.free(bytes);
     try std.testing.expectError(error.LimitExceeded, wire.parse(a, bytes));
+}
+
+test "H5 equation script lease sibling color wire uses strict RGB and decimal lease" {
+    const color = @import("hwp5_equation_color_wire.zig");
+    const token: u64 = 9007199254741001;
+    const capture = try color.capture(a, token, 0, 10, .with_font, 17, 0x123456);
+    defer a.free(capture);
+    try std.testing.expectEqualStrings(
+        \\{"schemaVersion":1,"lease":"9007199254741001","section":0,"equationNode":10,"layout":"with-font","historyRevision":17,"colorRgb":1193046}
+    , capture);
+    const parsed = try color.parseApply(a,
+        \\{"schemaVersion":1,"lease":"9007199254741001","expectedColorRgb":0,"colorRgb":1193046}
+    );
+    try std.testing.expectEqual(color.Apply{ .lease = token, .expected_color_rgb = 0, .color_rgb = 0x123456 }, parsed);
+    try std.testing.expectEqual(token, try color.parseRelease(a,
+        \\{"schemaVersion":1,"lease":"9007199254741001"}
+    ));
+    for ([_][]const u8{
+        \\{"schemaVersion":1,"lease":"1","expectedColorRgb":0,"colorRgb":1,"extra":true}
+        ,
+        \\{"schemaVersion":1,"lease":"1","expectedColorRgb":0}
+        ,
+        \\{"schemaVersion":1,"lease":"1","expectedColorRgb":0,"colorRgb":"1"}
+        ,
+        \\{"schemaVersion":1,"lease":"1","expectedColorRgb":0,"colorRgb":1e0}
+        ,
+    }) |bad| try std.testing.expectError(error.InvalidEquationColorWire, color.parseApply(a, bad));
+    try std.testing.expectError(error.InvalidCharacterColor, color.parseApply(a,
+        \\{"schemaVersion":1,"lease":"1","expectedColorRgb":16777216,"colorRgb":0}
+    ));
+    try std.testing.expectError(error.InvalidEquationColorLease, color.parseRelease(a,
+        \\{"schemaVersion":1,"lease":"01"}
+    ));
+    try std.testing.expectError(error.DuplicateField, color.parseRelease(a,
+        \\{"schemaVersion":1,"lease":"1","lease":"2"}
+    ));
 }

@@ -16,6 +16,7 @@ import {
   createHwpxChartSeriesRenameEditor,
   createHwpxChartTitleEditor,
   createHwpxTextboxInnerInsetsEditor,
+  createHwp5EquationColorEditor,
 } from '@hwpjs/core';
 import { createHyperlinkTool, type HyperlinkCommands } from './hyperlink-tool.ts';
 import {
@@ -134,6 +135,7 @@ import { getInitialAvailableFixtures, fetchAvailableFixtures } from './available
 // @ts-ignore Canonical fixture catalog is shared with the server.
 import { fixtureUrl } from '../../../web/preview/fixture-catalog.mjs';
 
+import { createEquationColorTool, type EquationColorSelection } from './equation-color-tool.ts';
 import type { DocumentSearchSelectionPort } from './document-search-controller.ts';
 
 export interface DemoHost
@@ -164,6 +166,7 @@ export interface DemoHost
   canDeleteSelectedPicture?(): boolean;
   canDeleteSelectedDrawing?(): boolean;
   canDeleteSelectedEquation?(): boolean;
+  captureSelectedHwp5EquationColor?(): EquationColorSelection | null;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
@@ -541,6 +544,12 @@ export async function mountDemo(
     },
     onPresentationChange: () => shell.update(),
   });
+  const equationColor = createEquationColorTool({
+    port: createHwp5EquationColorEditor(editor),
+    root,
+    editor,
+    onClose: () => host?.focus?.(),
+  });
   const symbolPort = createSymbolInsertionPort(editor);
   const symbols = createSymbolDialogController({
     root,
@@ -737,6 +746,9 @@ export async function mountDemo(
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
+      'edit-equation-color': {
+        enabled: equationColor.available() && host?.captureSelectedHwp5EquationColor?.() != null,
+      },
       'delete-equation-object': { enabled: host?.canDeleteSelectedEquation?.() === true },
       'delete-drawing-object': { enabled: host?.canDeleteSelectedDrawing?.() === true },
       'edit-equation': equation.presentation(),
@@ -1130,6 +1142,13 @@ export async function mountDemo(
     }
     if (action.command === 'object-properties') {
       host?.requestSelectedObjectProperties?.();
+      return;
+    }
+    if (action.command === 'edit-equation-color') {
+      if (!fromContext) return;
+      const owner = host;
+      const selected = owner?.captureSelectedHwp5EquationColor?.();
+      if (selected) equationColor.open(selected, () => host === owner && !closed);
       return;
     }
     if (action.command === 'delete-equation-object') {
@@ -1562,6 +1581,7 @@ export async function mountDemo(
     tableInsert.dispose();
     objectProperties.dispose();
     drawingProperties.dispose();
+    equationColor.dispose();
     chartProperties.dispose();
     hwp5ChartProperties.dispose();
     pageSettingsTool.dispose();
@@ -1626,6 +1646,7 @@ export async function mountDemo(
       tableInsert.dispose();
       objectProperties.dispose();
       drawingProperties.dispose();
+      equationColor.dispose();
       chartProperties.dispose();
       hwp5ChartProperties.dispose();
       pageSettingsTool.dispose();

@@ -3741,6 +3741,31 @@ export function createCanvasSurface({
     getSelectedObject() {
       return objectSelection?.current() ?? null;
     },
+    captureSelectedHwp5EquationColor() {
+      const scene = captureObjectScene();
+      const selection = objectSelection?.current();
+      const content = scene?.source as
+        | { format?: string; hwp5EquationColorAvailable?: boolean }
+        | undefined;
+      if (
+        !scene ||
+        content?.format !== 'hwp5' ||
+        content.hwp5EquationColorAvailable !== true ||
+        selection?.target.kind !== 'equation' ||
+        !renderer.isObjectSelectionPainted(selection.target)
+      )
+        return null;
+      return {
+        token: selection.token,
+        target: selection.target,
+        current: () =>
+          !closed &&
+          lease === scene.lease &&
+          scene.lease.isActive() &&
+          canvas.isConnected &&
+          editor.getEditorState() === scene.state,
+      };
+    },
     canDeleteSelectedEquation() {
       return objectSelection?.canRequestEquationDeletion() ?? false;
     },

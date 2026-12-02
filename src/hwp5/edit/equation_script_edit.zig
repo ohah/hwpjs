@@ -1,9 +1,10 @@
-//! Script-only edits of a currently owned EQEDIT. No font/layout guessing.
+//! Scoped edits of a currently owned EQEDIT. No font/layout guessing.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const query = @import("equation_sources.zig");
 const Version = @import("../version.zig").Version;
 const Ticket = @import("../../model/history_mutation_epoch.zig").Ticket;
+const rgb = @import("../../model/rgb_color.zig");
 pub const Selector = struct { section: usize, equation_node: usize, layout: @import("../body/equation.zig").Layout };
 pub const Witness = struct {
     selector: Selector,
@@ -13,9 +14,26 @@ pub const Witness = struct {
     payload_sha256: [32]u8,
     control_sha256: [32]u8,
     attributes: u32,
+    color: u32,
     tail_sha256: [32]u8,
 };
 pub const Request = struct { before: Witness, script: []const u8 };
+pub const ColorRequest = struct { before: Witness, expected_color_rgb: u32, color_rgb: u32 };
+pub const Mutation = union(enum) {
+    script: Request,
+    color: ColorRequest,
+
+    pub fn witness(self: Mutation) Witness {
+        return switch (self) {
+            inline else => |request| request.before,
+        };
+    }
+};
+
+pub fn colorRgb(before: Witness) !u32 {
+    try rgb.validate(before.color);
+    return rgb.hwp5(before.color);
+}
 pub fn digest(bytes: []const u8) [32]u8 {
     var value: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes, &value, .{});
@@ -33,6 +51,14 @@ fn selected(a: std.mem.Allocator, raw: []const u8, version: Version, current: mo
 }
 /// Ownership/protection is checked again at apply; a display node is no lease.
 pub fn observe(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, version: Version, selector: Selector, binding: Ticket) !Witness {
+    return observeScoped(a, decoded, document, version, selector, binding, false);
+}
+
+pub fn observeColor(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, version: Version, selector: Selector, binding: Ticket) !Witness {
+    return observeScoped(a, decoded, document, version, selector, binding, true);
+}
+
+fn observeScoped(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, version: Version, selector: Selector, binding: Ticket, check_object_protection: bool) !Witness {
     if (selector.section >= document.sections.len) return error.InvalidSection;
     if (decoded.len != document.sections.len) return error.SourceBindingMismatch;
     const current = document.sections[selector.section];
@@ -56,7 +82,13 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     defer tree.deinit(a);
     const node = tree.nodes[selector.equation_node];
     if (node.subtree_end != selector.equation_node + 1) return error.UnsupportedEquationRecordChildren;
-    const control_hash = digest(tree.nodes[site.control_node].record.framing.raw);
+    const control = tree.nodes[site.control_node].record;
+    if (check_object_protection) {
+        if (control.value != .control_header) return error.SourceBindingMismatch;
+        const object = try @import("../body/object_common.zig").parseControl(control.value.control_header);
+        if (object.sizeProtected()) return error.UnsupportedEquationProtectedHost;
+    }
+    const control_hash = digest(control.framing.raw);
     var matching: usize = 0;
     for (tree.nodes) |record| {
         if (record.record.framing.tag != 71) continue;
@@ -64,7 +96,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         if (std.mem.eql(u8, &control_hash, &hash)) matching += 1;
     }
     if (matching != 1) return error.UnsupportedEquationAmbiguousOwner;
-    return .{ .selector = selector, .binding = binding, .site = site, .section_sha256 = digest(raw), .payload_sha256 = digest(node.record.framing.payload), .control_sha256 = control_hash, .attributes = detail.attributes, .tail_sha256 = digest(node.record.framing.payload[6 + detail.script.len ..]) };
+    return .{ .selector = selector, .binding = binding, .site = site, .section_sha256 = digest(raw), .payload_sha256 = digest(node.record.framing.payload), .control_sha256 = control_hash, .attributes = detail.attributes, .color = detail.color, .tail_sha256 = digest(node.record.framing.payload[6 + detail.script.len ..]) };
 }
 /// Replaces only count+script. Every byte after the old script is retained.
 pub fn patch(a: std.mem.Allocator, raw: []const u8, version: Version, node_index: usize, layout: @import("../body/equation.zig").Layout, expected_payload: [32]u8, script: []const u8, limit: usize) !?[]u8 {
@@ -110,15 +142,35 @@ pub fn patch(a: std.mem.Allocator, raw: []const u8, version: Version, node_index
     if (!std.mem.eql(u8, result.script, bytes)) return error.EquationScriptVerificationFailed;
     return try out.toOwnedSlice(a);
 }
+fn patchColor(a: std.mem.Allocator, raw: []const u8, version: Version, request: ColorRequest, limit: usize) !?[]u8 {
+    try rgb.validate(request.color_rgb);
+    if (try colorRgb(request.before) != request.expected_color_rgb) return error.SourceBindingMismatch;
+    if (request.color_rgb == request.expected_color_rgb) return null;
+    if (raw.len > limit) return error.LimitExceeded;
+    const selector = request.before.selector;
+    var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    const record = tree.nodes[selector.equation_node].record.framing;
+    const detail = try query.readSelected(a, raw, version, selector.equation_node, selector.layout, .{});
+    const offset = record.offset + record.raw.len - record.payload.len + 10 + detail.script.len;
+    const bytes = try a.dupe(u8, raw);
+    std.mem.writeInt(u32, bytes[offset..][0..4], rgb.hwp5(request.color_rgb), .little);
+    return bytes;
+}
+
 /// No node count/order change: retain semantic intents and recompute byte offsets.
 /// Fixed object geometry and its line placements are unchanged, not remeasured.
-pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, version: Version, request: Request, binding: Ticket, style_count: usize, limit: usize) !?model.Section {
-    if (!std.meta.eql(request.before.binding.binding, binding.binding)) return error.SourceBindingMismatch;
-    if (request.before.binding.epoch != binding.epoch) return error.StaleMutationEpoch;
-    const actual = try observe(a, decoded, document, version, request.before.selector, binding);
-    if (!std.meta.eql(actual, request.before)) return error.SourceBindingMismatch;
+pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, version: Version, mutation: Mutation, binding: Ticket, style_count: usize, limit: usize) !?model.Section {
+    const before = mutation.witness();
+    if (!std.meta.eql(before.binding.binding, binding.binding)) return error.SourceBindingMismatch;
+    if (before.binding.epoch != binding.epoch) return error.StaleMutationEpoch;
+    const actual = try observeScoped(a, decoded, document, version, before.selector, binding, mutation == .color);
+    if (!std.meta.eql(actual, before)) return error.SourceBindingMismatch;
     const index = actual.selector.section;
-    const bytes = (try patch(a, decoded[index], version, actual.selector.equation_node, actual.selector.layout, actual.payload_sha256, request.script, limit)) orelse return null;
+    const bytes = (try switch (mutation) {
+        .script => |request| patch(a, decoded[index], version, actual.selector.equation_node, actual.selector.layout, actual.payload_sha256, request.script, limit),
+        .color => |request| patchColor(a, decoded[index], version, request, limit),
+    }) orelse return null;
     errdefer a.free(bytes);
     var offsets: std.ArrayList(usize) = .empty;
     defer offsets.deinit(a);
@@ -143,27 +195,47 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
 }
 
 /// Actual CFB save is parsed afresh before publication. No caller/native node remap.
-pub fn verifySaved(a: std.mem.Allocator, saved: []const u8, request: Request) !void {
+pub fn verifySaved(a: std.mem.Allocator, saved: []const u8, mutation: Mutation) !void {
+    const before = mutation.witness();
     var source = try @import("../text_source.zig").Source.open(a, saved);
     defer source.deinit();
-    const raw = try source.decodeSection(a, request.before.selector.section);
+    const raw = try source.decodeSection(a, before.selector.section);
     defer a.free(raw);
     const version = source.header.version();
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
-    const encoded = try std.unicode.utf8ToUtf16LeAlloc(a, request.script);
-    defer a.free(encoded);
     var found: usize = 0;
     for (tree.nodes, 0..) |node, index| {
         if (node.record.framing.tag != 88) continue;
         const parent = node.parent orelse return error.OrphanEquation;
         const hash = digest(tree.nodes[parent].record.framing.raw);
-        if (!std.mem.eql(u8, &hash, &request.before.control_sha256)) continue;
-        const row = try query.readSelected(a, raw, version, index, request.before.selector.layout, .{});
-        if (!std.mem.eql(u8, row.script, std.mem.sliceAsBytes(encoded))) return error.EquationScriptVerificationFailed;
-        const tail_hash = digest(node.record.framing.payload[6 + row.script.len ..]);
-        if (row.attributes != request.before.attributes or !std.mem.eql(u8, &tail_hash, &request.before.tail_sha256)) return error.EquationScriptVerificationFailed;
+        if (!std.mem.eql(u8, &hash, &before.control_sha256)) continue;
+        const row = try query.readSelected(a, raw, version, index, before.selector.layout, .{});
+        const payload = node.record.framing.payload;
+        switch (mutation) {
+            .script => |request| {
+                const encoded = try std.unicode.utf8ToUtf16LeAlloc(a, request.script);
+                defer a.free(encoded);
+                if (!std.mem.eql(u8, row.script, std.mem.sliceAsBytes(encoded))) return error.EquationScriptVerificationFailed;
+                const tail_hash = digest(payload[6 + row.script.len ..]);
+                if (row.attributes != before.attributes or !std.mem.eql(u8, &tail_hash, &before.tail_sha256)) return error.EquationScriptVerificationFailed;
+            },
+            .color => |request| {
+                if (row.color != rgb.hwp5(request.color_rgb)) return error.EquationColorVerificationFailed;
+                const offset = 10 + row.script.len;
+                var old_color: [4]u8 = undefined;
+                std.mem.writeInt(u32, &old_color, before.color, .little);
+                var original = std.crypto.hash.sha2.Sha256.init(.{});
+                original.update(payload[0..offset]);
+                original.update(&old_color);
+                original.update(payload[offset + 4 ..]);
+                if (!std.mem.eql(u8, &original.finalResult(), &before.payload_sha256)) return error.EquationColorVerificationFailed;
+            },
+        }
         found += 1;
     }
-    if (found != 1) return error.EquationScriptVerificationFailed;
+    if (found != 1) return switch (mutation) {
+        .script => error.EquationScriptVerificationFailed,
+        .color => error.EquationColorVerificationFailed,
+    };
 }

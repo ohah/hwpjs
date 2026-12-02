@@ -1494,6 +1494,13 @@ jobs:
           grep -Eq '^# tests 8$' "$RUNNER_TEMP/equation-delete.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-delete.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-delete.tap"
+      - name: Test HWP5 equation color wire and context tool
+        timeout-minutes: 2
+        run: |
+          node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/hwp5/equation-color-wire.test.mjs apps/demo/tests/equation-color-tool.test.mjs 2>&1 | tee "$RUNNER_TEMP/equation-color.tap"
+          grep -Eq '^# tests 5$' "$RUNNER_TEMP/equation-color.tap"
+          grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-color.tap"
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-color.tap"
       - name: Test HWPX textbox inner insets wire and properties form
         timeout-minutes: 2
         run: |

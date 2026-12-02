@@ -280,7 +280,12 @@ export function mountDemoContextMenu(options: {
     }
   };
   const commandIds = (target: ContextTarget) =>
-    textSelection ? surfaceTextContextCommandIds() : contextCommandIds(target.kind);
+    textSelection
+      ? surfaceTextContextCommandIds()
+      : contextCommandIds(target.kind).filter(
+          (id) =>
+            id !== 'edit-equation-color' || options.getState().actions?.[id]?.enabled === true,
+        );
   const control = createDocumentContextMenu({
     document: options.root.ownerDocument,
     targets: [options.root],

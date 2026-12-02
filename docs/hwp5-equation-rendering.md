@@ -32,3 +32,9 @@ HWP5의 편집 가능한 일반 본문에 커서를 두고 **입력 → 수식**
 ## 기존 수식 내용 편집 후속
 
 조회·생성과 별도로 [스크립트 편집 Native](hwp5-equation-script-edit.md)와 [Native 보관 lease ABI](hwp5-equation-script-edit-abi.md)를 격리 후보에서 준비한다. 기존 표시 snapshot과 구역별 Map 경로는 유지하며 새 capture를 inventory의 줄별 반복에 연결하지 않는다. 공용 SDK/UI와 실제 WASM의 추가 검증 완료를 뜻하지 않는다.
+
+## 선택한 원본 수식의 글자색
+
+일반 본문에서 직접 소유한 원본 EQEDIT 수식의 색을 24비트 RGB로 바꿀 수 있다. v1 SDK는 현재 구역·물리 수식 노드·레이아웃을 조회한 뒤 일회용 lease와 기존 RGB를 받은 경우에 적용한다. Native는 같은 이력·편집 세션에서 원본 EQEDIT 레코드와 실제 문단 앵커를 다시 확인한다. 새 값이 현재 값과 같으면 이력 항목 없이 성공한다. 취소 시 lease를 해제한다.
+
+`hwp5-equation-create.hwp`와 `latex.hwp`에서 색 변경 후 저장·재열기 및 바이트 단위 실행 취소·다시 실행을 확인했다. 독립 CFB 검사에서 선택한 EQEDIT의 COLORREF 네 바이트만 바뀌고 나머지 스트림과 `latex.hwp`의 다른 수식 19개가 보존됐다. 두 파일에서 저장하려면 줄 배치 변경 동의가 필요했다.

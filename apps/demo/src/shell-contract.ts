@@ -44,6 +44,7 @@ export type DemoCommand =
   | 'delete-chart-object'
   | 'delete-picture-object'
   | 'delete-equation-object'
+  | 'edit-equation-color'
   | 'delete-drawing-object'
   | 'edit-equation'
   | 'delete-note'

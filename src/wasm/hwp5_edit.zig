@@ -88,6 +88,8 @@ var chart_point_lease: ?ChartPointLease = null;
 
 const equation_script_lease = @import("hwp5_equation_script_edit_lease.zig");
 var equation_script_leases: equation_script_lease.Store = .{};
+var equation_color_leases: equation_script_lease.Store = .{};
+const equation_color_wire = @import("hwp5_equation_color_wire.zig");
 const picture_crop_bridge = @import("hwp5_picture_crop_edit_bridge.zig");
 var picture_crop_leases: picture_crop_bridge.Store = .{};
 
@@ -136,6 +138,7 @@ export fn hwp5_edit_close() void {
     chart_category_lease = null;
     chart_point_lease = null;
     equation_script_leases.clear();
+    equation_color_leases.clear();
     picture_crop_leases.clear();
     clearOriginalCellInsetsLease();
     original_table_default_insets_lease = null;
@@ -2419,6 +2422,69 @@ export fn hwp5_edit_equation_script_edit_commit(ptr: [*]const u8, size: usize) u
         return if (h.stats().poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
     };
     return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwp5_edit_equation_color_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_equation_color_capture(section: u32, node: u32, selected_layout: u32) u32 {
+    equation_color_leases.clear();
+    hwp5_edit_output_free();
+    const layout = @import("hwp5_equation_sources.zig").layout(selected_layout) catch |err| return fail(err);
+    const h = equationScriptEditHistory() catch |err| return fail(err);
+    const current = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const captured = current.observeEquationColorEdit(a, .{ .section = section, .equation_node = node, .layout = layout }) catch |err| return fail(err);
+    const frame: equation_script_lease.Frame = .{ .session = @intFromPtr(current), .view_epoch = view, .history_revision = h.revision() };
+    const id = equation_color_leases.retain(captured.before, frame) catch return fail(error.EquationColorLeaseExhausted);
+    output = equation_color_wire.capture(a, id, section, node, layout, h.revision(), captured.color_rgb) catch |err| {
+        equation_color_leases.clear();
+        return fail(err);
+    };
+    return 1;
+}
+
+fn validateEquationColorLease(lease: equation_script_lease.Lease, id: u64, h: *const History) !void {
+    const current = try session();
+    const frame: equation_script_lease.Frame = .{ .session = @intFromPtr(current), .view_epoch = try view_epoch.current(), .history_revision = h.revision() };
+    equation_script_lease.validate(lease, id, frame, try current.historyTicket()) catch |err| return switch (err) {
+        error.StaleEquationScriptLease => error.StaleEquationColorLease,
+        else => err,
+    };
+}
+
+export fn hwp5_edit_equation_color_apply(ptr: [*]const u8, size: usize) u32 {
+    // An apply attempt consumes the observation, including malformed input and no-op.
+    const retained = equation_color_leases.take();
+    hwp5_edit_output_free();
+    const lease = retained orelse return fail(error.StaleEquationColorLease);
+    const request = equation_color_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const h = equationScriptEditHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    validateEquationColorLease(lease, request.lease, h) catch |err| return fail(err);
+    const revision = h.revision();
+    apply(.{ .edit_equation_color = .{
+        .before = lease.before,
+        .expected_color_rgb = request.expected_color_rgb,
+        .color_rgb = request.color_rgb,
+    } }) catch |err| {
+        _ = fail(err);
+        return if (h.stats().poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwp5_edit_equation_color_release(ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    const id = equation_color_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = equation_color_leases.retained orelse return fail(error.StaleEquationColorLease);
+    const h = equationScriptEditHistory() catch |err| return fail(err);
+    validateEquationColorLease(lease, id, h) catch |err| return fail(err);
+    equation_color_leases.clear();
+    return 1;
 }
 
 // Optional fixed-shape chart literal editing. No existing export body is changed.

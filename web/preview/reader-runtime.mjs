@@ -427,6 +427,8 @@ export function createReaderRuntime({
     'Equation',
     checkedHwpxEquationDeletionTarget,
   );
+  const hwp5EquationColorAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5EquationColorVersion');
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
     () => editor,
     hwp5PictureDeletionAvailable,
@@ -1618,6 +1620,7 @@ export function createReaderRuntime({
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
                 hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
                 hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
+                hwp5EquationColorAvailable: hwp5EquationColorAvailable(),
                 hwp5PictureDeletionAvailable: hwp5PictureDeletionAvailable(),
                 hwp5HyperlinkDiscoveryAvailable:
                   !value.content.window &&
@@ -4449,6 +4452,33 @@ export function createReaderRuntime({
           displayResources.invalidate();
         }
         reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
+      } else if (message.kind === 'hwp5-equation-color-capture') {
+        if (!hwp5EquationColorAvailable()) throw Error('Hwp5EquationColorUnavailable');
+        const target = checkedHwpxEquationDeletionTarget(message.target);
+        const captureRevision = editor.historyRevision();
+        reply({
+          kind: message.kind,
+          target,
+          captureRevision,
+          capture: editor.captureHwp5EquationColor(target),
+        });
+      } else if (message.kind === 'hwp5-equation-color-release') {
+        editor?.releaseHwp5EquationColor?.(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (message.kind === 'hwp5-equation-color-apply') {
+        if (!hwp5EquationColorAvailable()) throw Error('Hwp5EquationColorUnavailable');
+        atomicOutcome = editor.applyHwp5EquationColor(message.leaseKey, message.change);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          hwp5PreviewDirty = true;
+          await refreshHwp5PreviewFallback();
+          displayResources.invalidate();
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwp5Display() }) });
       } else if (message.kind === 'hwpx-equation-delete-capture') {
         reply({ kind: message.kind, ...equationDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-equation-delete-release') {

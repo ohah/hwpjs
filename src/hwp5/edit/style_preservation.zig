@@ -17,6 +17,7 @@ const created_table_limits: @import("created_table_records.zig").Limits = .{ .ma
 pub const ParagraphInfo = struct { source_node: ?u32, parent_node: ?u32, style_id: u8 };
 pub const Command = union(enum) {
     edit_equation_script: @import("equation_script_edit.zig").Request,
+    edit_equation_color: @import("equation_script_edit.zig").ColorRequest,
     delete_created_table: @import("table_delete_created_session.zig").Observation,
     delete_table: @import("table_delete_session.zig").Observation,
     delete_drawing: @import("drawing_delete_session.zig").Observation,
@@ -1196,12 +1197,17 @@ pub const Session = opaque {
         return @import("equation_sources.zig").sites(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs, .{});
     }
     pub fn observeEquationScriptEdit(self: *const Session, a: std.mem.Allocator, selector: @import("equation_script_edit.zig").Selector) !@import("equation_script_edit.zig").Witness {
+        return self.observeEquationEdit(a, selector, false);
+    }
+    fn observeEquationEdit(self: *const Session, a: std.mem.Allocator, selector: @import("equation_script_edit.zig").Selector, color: bool) !@import("equation_script_edit.zig").Witness {
         try self.materializeLiveText();
         if (self.historyTransactionActive()) return error.MutationInProgress;
         const state = self.stateConst();
         if (state.formatting_batch != null) return error.MutationInProgress;
         if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedEquationSaveFeatures;
-        return @import("equation_script_edit.zig").observe(a, state.decoded, &state.document, state.source.header.version(), selector, try self.historyTicket());
+        const edit = @import("equation_script_edit.zig");
+        const observe = if (color) &edit.observeColor else &edit.observe;
+        return observe(a, state.decoded, &state.document, state.source.header.version(), selector, try self.historyTicket());
     }
     pub const EquationScriptEditCapture = struct {
         before: @import("equation_script_edit.zig").Witness,
@@ -1211,6 +1217,14 @@ pub const Session = opaque {
             self.* = undefined;
         }
     };
+    pub const EquationColorEditCapture = struct {
+        before: @import("equation_script_edit.zig").Witness,
+        color_rgb: u32,
+    };
+    pub fn observeEquationColorEdit(self: *const Session, allocator: std.mem.Allocator, selector: @import("equation_script_edit.zig").Selector) !EquationColorEditCapture {
+        const before = try self.observeEquationEdit(allocator, selector, true);
+        return .{ .before = before, .color_rgb = try @import("equation_script_edit.zig").colorRgb(before) };
+    }
     /// One explicit owner observation. Inventory/render paths never call this.
     pub fn captureEquationScriptEdit(self: *const Session, allocator: std.mem.Allocator, selector: @import("equation_script_edit.zig").Selector) !EquationScriptEditCapture {
         const before = try self.observeEquationScriptEdit(allocator, selector);
@@ -2813,16 +2827,23 @@ pub const Session = opaque {
                 std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
                 state.refreshSourceViews();
             },
-            .edit_equation_script => |request| {
+            .edit_equation_script, .edit_equation_color => {
+                const equation_edit = @import("equation_script_edit.zig");
+                const mutation: equation_edit.Mutation = switch (command) {
+                    .edit_equation_script => |request| .{ .script = request },
+                    .edit_equation_color => |request| .{ .color = request },
+                    else => unreachable,
+                };
+                const section = mutation.witness().selector.section;
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedEquationSaveFeatures;
-                var candidate = (try @import("equation_script_edit.zig").prepare(state.allocator, state.decoded, &state.document, state.source.header.version(), request, try self.historyTicket(), state.style_count, max_stream)) orelse return;
+                var candidate = (try equation_edit.prepare(state.allocator, state.decoded, &state.document, state.source.header.version(), mutation, try self.historyTicket(), state.style_count, max_stream)) orelse return;
                 defer candidate.deinit(state.allocator);
                 var prospective = state.*;
                 const sections = try state.allocator.dupe(model.Section, state.document.sections);
                 defer state.allocator.free(sections);
-                sections[request.before.selector.section] = candidate;
+                sections[section] = candidate;
                 prospective.document.sections = sections;
                 const decoded = try state.allocator.dupe([]u8, state.decoded);
                 defer state.allocator.free(decoded);
@@ -2834,9 +2855,9 @@ pub const Session = opaque {
                 const draft: *const Session = @ptrCast(&prospective);
                 const saved = try draft.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer state.allocator.free(saved.bytes);
-                try @import("equation_script_edit.zig").verifySaved(state.allocator, saved.bytes, request);
+                try equation_edit.verifySaved(state.allocator, saved.bytes, mutation);
                 // One publication after full save/reopen validation and allocation.
-                std.mem.swap(model.Section, &state.document.sections[request.before.selector.section], &candidate);
+                std.mem.swap(model.Section, &state.document.sections[section], &candidate);
                 state.refreshSourceViews();
             },
             .insert_equation => |request| {

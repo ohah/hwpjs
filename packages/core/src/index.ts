@@ -672,3 +672,10 @@ export {
   type HwpxTextboxInnerInsetsMargins,
   type HwpxTextboxInnerInsetsTarget,
 } from './commands/hwpx-textbox-inner-insets.ts';
+
+export {
+  createHwp5EquationColorEditor,
+  type Hwp5EquationColorTarget,
+  type Hwp5EquationColorCapture,
+  type Hwp5EquationColorChange,
+} from './commands/hwp5-equation-color.ts';
