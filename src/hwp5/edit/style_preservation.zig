@@ -1578,7 +1578,11 @@ pub const Session = opaque {
         inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
             if (state.source.header.has(flag)) return error.UnsupportedDrawingDeletionSaveFeatures;
         }
-        return @import("drawing_delete_session.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[section], section, component, try self.historyTicket());
+        return @import("drawing_delete_session.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[section], section, component, try self.historyTicket(), .{
+            .source = &state.source,
+            .docinfo = state.chart_resources.docinfo,
+            .max_stream = max_stream,
+        });
     }
 
     pub fn hwp5PictureDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("picture_delete_session.zig").Observation {

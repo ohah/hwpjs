@@ -336,7 +336,8 @@ pub fn refuseUnprovedConnectorDependencies(decoded: []const []u8) !void {
     }
 }
 
-fn refuseNumberDependencies(decoded: []const []u8, selected: usize, number_offset: usize, instance: u32) !void {
+fn precedingFigureCount(decoded: []const []u8, selected: usize, number_offset: usize, instance: u32) !usize {
+    var preceding: usize = 0;
     const numbers = @import("../body/number_control.zig");
     for (decoded, 0..) |raw, section| {
         var records = @import("../record.zig").Iterator.init(raw, .{});
@@ -350,7 +351,11 @@ fn refuseNumberDependencies(decoded: []const []u8, selected: usize, number_offse
                     .auto => |number| number.header.kind(),
                     .restart => |number| number.header.kind(),
                 };
-                if (kind == 3) return error.UnsupportedDrawingDeletionNumberDependency;
+                if (kind == 3) {
+                    if (typed != .auto or section != selected or record.offset >= number_offset)
+                        return error.UnsupportedDrawingDeletionNumberDependency;
+                    preceding += 1;
+                }
             }
             if (control.id != rules.id("%xrf")) continue;
             const properties = @import("../body/field_start.zig").Properties.parse(control.properties) catch
@@ -363,12 +368,91 @@ fn refuseNumberDependencies(decoded: []const []u8, selected: usize, number_offse
                 return error.UnsupportedDrawingDeletionNumberDependency;
         }
     }
+    return preceding;
 }
 
 pub fn ownsCaptionNumberLink(tree: Tree, group_control: usize, number: usize, link: @import("../body/control_links.zig").Link) bool {
     return link.control_node == number and tree.nodes[number].parent == link.paragraph_node and
         tree.nodes[link.paragraph_node].parent == group_control and link.code == 18 and
         link.id == auto_number and link.header_id == auto_number and link.identity == .exact;
+}
+
+pub const NumberingDocument = struct {
+    source: *const @import("../text_source.zig").Source,
+    docinfo: ?[]const u8,
+    max_stream: usize,
+};
+
+fn proveFigurePrefix(
+    a: std.mem.Allocator,
+    tree: Tree,
+    part: model.Section,
+    links: []const @import("../body/control_links.zig").Link,
+    target: @import("drawing_anchor_positions.zig").Anchor,
+    target_number: usize,
+    preceding: usize,
+    version: Version,
+    document: NumberingDocument,
+) !void {
+    const dependency = error.UnsupportedDrawingDeletionNumberDependency;
+    const borrowed = document.docinfo;
+    const owned = if (borrowed == null) try document.source.decodeDocInfo(a, document.max_stream) else null;
+    defer if (owned) |bytes| a.free(bytes);
+    const start = try @import("document_properties_snapshot.zig").read(borrowed orelse owned.?, version);
+    const definition = try @import("../body/section_validation.zig").definitionOwner(tree);
+    const section = try @import("../body/section_def.zig").Definition.parse(tree.nodes[definition].record.value.control_header.properties, version);
+    if (start.section_count != 1 or start.picture_start != 1 or section.picture_start != 0)
+        return dependency;
+    const numbers = @import("../body/number_control.zig");
+    const selected = try numbers.Auto.parse(tree.nodes[target_number].record.value.control_header.properties);
+    if (selected.header.number != preceding + 1) return dependency;
+
+    var owners = try @import("current_paragraph_sources.zig").build(a, part.paragraphs);
+    defer owners.deinit(a);
+    var control_links: std.AutoHashMapUnmanaged(usize, usize) = .empty;
+    defer control_links.deinit(a);
+    for (links, 0..) |link, index| {
+        if (link.id != rules.drawing_id) continue;
+        const entry = try control_links.getOrPut(a, link.control_node);
+        if (entry.found_existing) return dependency;
+        entry.value_ptr.* = index;
+    }
+
+    const target_host = tree.nodes[target.control_node].parent orelse return dependency;
+    var previous_host: ?usize = null;
+    var previous_paragraph: ?usize = null;
+    var proved: usize = 0;
+    for (links, 0..) |link, index| {
+        if (link.header_id != auto_number or link.control_node >= target_number) continue;
+        const number = try numbers.Auto.parse(tree.nodes[link.control_node].record.value.control_header.properties);
+        if (number.header.kind() != 3) continue;
+        const group_control = tree.nodes[link.paragraph_node].parent orelse return dependency;
+        const prior = shape(tree, group_control) catch return dependency;
+        if (prior.kind != .group or prior.caption_number != link.control_node or
+            !ownsCaptionNumberLink(tree, group_control, link.control_node, link) or
+            tree.nodes[group_control].subtree_end > target_host)
+            return dependency;
+        const root_index = control_links.get(group_control) orelse return dependency;
+        const root = links[root_index];
+        if (root.code != 11 or root.identity != .exact or root.header_id != rules.drawing_id or
+            tree.nodes[group_control].parent != root.paragraph_node or
+            tree.nodes[root.paragraph_node].parent != null or root.paragraph_node >= target_host)
+            return dependency;
+        if (previous_host) |host| if (root.paragraph_node <= host) return dependency;
+        const host = owners.get(@intCast(root.paragraph_node)) orelse return dependency;
+        const caption = owners.get(@intCast(link.paragraph_node)) orelse return dependency;
+        if (host >= caption or caption >= target.paragraph or part.paragraphs[host].parent_node != null or
+            part.paragraphs[caption].parent_node != @as(?u32, @intCast(group_control)))
+            return dependency;
+        if (previous_paragraph) |paragraph| if (host <= paragraph) return dependency;
+        _ = @import("current_control_anchor.zig").position(links, root_index, part.paragraphs[host]) catch return dependency;
+        _ = @import("current_control_anchor.zig").position(links, index, part.paragraphs[caption]) catch return dependency;
+        previous_host = root.paragraph_node;
+        previous_paragraph = caption;
+        proved += 1;
+        if (number.header.number != proved) return dependency;
+    }
+    if (proved != preceding) return dependency;
 }
 
 pub const Observation = struct {
@@ -381,7 +465,7 @@ pub const Observation = struct {
     owner: Shape,
 };
 
-pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, part: model.Section, section: usize, selector: usize, binding: Ticket) !Observation {
+pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, part: model.Section, section: usize, selector: usize, binding: Ticket, document: NumberingDocument) !Observation {
     const raw = decoded[section];
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -415,7 +499,11 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             link.code == 11 and link.identity == .exact and link.id == rules.drawing_id) break;
     } else return error.SourceBindingMismatch;
     if (owner.caption_number) |number| {
-        try refuseNumberDependencies(decoded, section, tree.nodes[number].record.framing.offset, owner.instance);
+        const preceding = try precedingFigureCount(decoded, section, tree.nodes[number].record.framing.offset, owner.instance);
+        if (preceding != 0) {
+            if (decoded.len != 1) return error.UnsupportedDrawingDeletionNumberDependency;
+            try proveFigurePrefix(a, tree, part, links.items, anchor, number, preceding, version, document);
+        }
         for (links.items, 0..) |link, i| {
             if (!ownsCaptionNumberLink(tree, control, number, link)) continue;
             const current = for (part.paragraphs) |paragraph| {
