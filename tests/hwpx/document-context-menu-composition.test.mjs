@@ -147,6 +147,26 @@ function fixture(keepsCellBlockFocus) {
   };
 }
 
+test('document menu viewport limits include its padding and border', () => {
+  const h = fixture();
+  try {
+    const style = h.document.head.children.find((child) => child.tag === 'style');
+    const menuRule = style.textContent.match(
+      /\.hwpjs-document-context-menu:not\(\[hidden\]\)\{([^}]*)\}/,
+    )[1];
+    assert.match(menuRule, /(?:^|;)box-sizing:border-box;/);
+    assert.match(menuRule, /(?:^|;)max-width:calc\(100vw - 8px\);/);
+    assert.match(menuRule, /(?:^|;)max-height:calc\(100vh - 8px\);/);
+    assert.match(menuRule, /(?:^|;)overflow:auto;/);
+
+    assert.equal(h.control.openAt(639, 479), true);
+    assert.equal(h.menu.style.left, '486px');
+    assert.equal(h.menu.style.top, '376px');
+  } finally {
+    h.control.close();
+  }
+});
+
 test('delegated non-bubbling blur clears only the composing child', () => {
   const h = fixture();
   try {
