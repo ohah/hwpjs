@@ -124,8 +124,44 @@ for (const [description, target, peer] of [
   });
 }
 
+test('HWPX drawing deletion removes an original captioned text box in one history step', async () => {
+  const source = await fixture(
+    'textbox',
+    '4072a0356a79ebcbe98dcd9a50d984e3b6e59d64400d154fcf2fbc342b17f5a5',
+  );
+  const editor = await open(source);
+  try {
+    assert.deepEqual(
+      editor.textOwners().map(({ drawing_node, kind }) => [drawing_node, kind]),
+      [
+        [31, 'text'],
+        [31, 'caption'],
+      ],
+    );
+    editor.enable();
+    const revision = editor.w.hwpx_edit_history_revision();
+    editor.ok(editor.remove(editor.capture(31)));
+    assert.equal(editor.w.hwpx_edit_history_revision(), revision + 1);
+    assert.deepEqual(editor.textOwners(), []);
+    const saved = editor.save();
+    assert.notDeepEqual(saved, source);
+    editor.ok(editor.w.hwpx_edit_undo());
+    assert.deepEqual(editor.save(), source);
+    editor.ok(editor.w.hwpx_edit_redo());
+    assert.deepEqual(editor.save(), saved);
+    const reopened = await open(saved);
+    try {
+      assert.deepEqual(reopened.textOwners(), []);
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwpx_edit_close();
+    }
+  } finally {
+    editor.w.hwpx_edit_close();
+  }
+});
+
 for (const [name, hash, node] of [
-  ['textbox', '4072a0356a79ebcbe98dcd9a50d984e3b6e59d64400d154fcf2fbc342b17f5a5', 31],
   ['shapecontainer-2', 'b357aab2a9a0cfbe8af671ec46d5bf6865fbb8c3f1a04fb17c89caa6f289b8af', 41],
 ]) {
   test(`HWPX drawing deletion refuses an unsupported owner in ${name}`, async () => {
