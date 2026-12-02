@@ -35,6 +35,8 @@ pub const Profile = enum {
     spec24_registered_png_presentation_stacked_bar_v1,
     spec24_registered_png_presentation_percent_stacked_column_v1,
     spec24_registered_png_presentation_percent_stacked_bar_v1,
+    // Native-only until the HWP5 wire and painter negotiate this profile.
+    native_spec24_registered_png_column_line_combo,
 };
 pub const version = 19;
 
@@ -116,7 +118,7 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_stacked_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .stacked },
         .spec24_registered_png_presentation_percent_stacked_column_v1 => .{ .kind = .barChart, .bar_direction = .col, .grouping = .percentStacked },
         .spec24_registered_png_presentation_percent_stacked_bar_v1 => .{ .kind = .barChart, .bar_direction = .bar, .grouping = .percentStacked },
-        .spec24_registered_png_presentation_v1 => null,
+        .spec24_registered_png_presentation_v1, .native_spec24_registered_png_column_line_combo => null,
         .spec24_registered_png_presentation_pie_v1 => .{ .kind = .pieChart },
         .spec24_registered_png_presentation_pie_3d_v1 => .{ .kind = .pie3DChart },
         .spec24_registered_png_presentation_pie_of_pie_v1 => .{ .kind = .ofPieChart, .of_pie_type = .pie },
@@ -143,6 +145,8 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
     };
 }
 pub fn validate(data: data_module.Data, profile: Profile) !void {
+    if ((data.combo != null) != (profile == .native_spec24_registered_png_column_line_combo)) return error.InvalidChartCombination;
+    if (data.combo != null and data.categories.len < 2) return error.InvalidChartCreateShape;
     const typed = chartProfile(profile);
     try data_module.validateFor(data, typed);
     if (typed) |chart| {

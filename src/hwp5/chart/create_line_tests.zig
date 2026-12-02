@@ -698,3 +698,91 @@ test "H5 line chart probe saves percent stacked columns and bars with original v
         }, kind));
     }
 }
+
+test "H5 line chart combination Native creates registered PNG and OOXML, reopens and retains history" {
+    const combo = profile.Profile.native_spec24_registered_png_column_line_combo;
+    try std.testing.expectError(error.UnsupportedChartCreateProfile, profile.decode(@tagName(combo)));
+    var evidence = try @import("../../testing/evidence_output.zig").Sink.fromEnviron(a, std.testing.io, std.testing.environ, "HWPJS_H5_COMBO_EVIDENCE_DIR");
+    defer if (evidence) |*sink| sink.deinit();
+    for ([_]bool{ false, true }) |dual| {
+        const series: []const @import("../../hwpx/chart_create_data.zig").Series = &.{
+            .{ .name = "Column", .family = .column, .value_axis = .primary, .values = &.{ "10", "-2", "20" } },
+            .{ .name = "Line", .family = .line, .value_axis = if (dual) .secondary else .primary, .values = if (dual) &.{ "1000", "1500", "1300" } else &.{ "10", "40", "5" } },
+        };
+        const payload: ChartData = .{
+            .categories = &.{ "A", "B", "C" },
+            .series = series,
+            .combo = .{ .secondary_axis = if (dual) .{ .minimum = "900", .maximum = "1700" } else null },
+        };
+        try std.testing.expectError(error.InvalidChartCombination, profile.validate(payload, bar));
+        try std.testing.expectError(error.InvalidChartCombination, profile.validate(data, combo));
+        const preview = try @import("create_preview.zig").writeFor(a, payload, combo, 1024 * 1024);
+        defer a.free(preview);
+        const parsed = try std.json.parseFromSlice(std.json.Value, a, preview, .{});
+        defer parsed.deinit();
+        const chart = parsed.value.object.get("data").?.object;
+        try std.testing.expect(chart.get(if (dual) "combo_distinct_value_axes" else "combo_between_category_axes").?.bool);
+
+        var fixture = try Fixture.open();
+        defer fixture.deinit();
+        const history = try History.create(a, fixture.session, .{});
+        defer history.deinit();
+        const request = try fixture.requestWithData(combo, payload);
+        var bad = request;
+        bad.rendered.source_xml_sha256[0] ^= 1;
+        try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(fixture.session, &.{.{ .insert_chart = bad }}));
+        try std.testing.expect(try history.applyBatch(fixture.session, &.{.{ .insert_chart = request }}));
+        const saved = try fixture.session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        var tmp = std.testing.tmpDir(.{});
+        defer tmp.cleanup();
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "combo.hwp", .data = saved.bytes });
+        const disk = try tmp.dir.readFileAlloc(std.testing.io, "combo.hwp", a, .limited(64 * 1024 * 1024));
+        defer a.free(disk);
+        const fresh = try edit.Session.open(a, disk);
+        defer fresh.close();
+        const rows = try fresh.hwp5ChartCandidatesWithLayout(a, .spec24);
+        defer a.free(rows);
+        try std.testing.expectEqual(@as(usize, 1), rows.len);
+        const owner = rows[0].owner;
+        var display = try fresh.hwp5ChartDisplayWithLayout(a, rows[0].section, owner.control_node, .spec24);
+        defer display.deinit(a);
+        try std.testing.expectEqual(@as(usize, 2), display.values.plots.plots.len);
+        try std.testing.expectEqual(.barChart, display.values.plots.plots[0].kind);
+        try std.testing.expectEqual(.lineChart, display.values.plots.plots[1].kind);
+        try std.testing.expectEqual(@as(usize, if (dual) 3 else 2), display.values.axes.items.len);
+        const ids = [_]u32{ 1, 2, 1, if (dual) 3 else 2 };
+        try std.testing.expectEqual(ids.len, display.values.axis_links.len);
+        for (display.values.axis_links, ids) |link, id| try std.testing.expectEqual(@as(?u32, id), link.id);
+        var point: usize = 0;
+        for (display.values.bindings, display.values.points.points) |binding, item| {
+            if (binding.role != .value) continue;
+            try std.testing.expect(point < 6);
+            try std.testing.expectEqualStrings(series[point / 3].values[point % 3], item.value);
+            point += 1;
+        }
+        try std.testing.expectEqual(@as(usize, 6), point);
+        const resource = try fresh.binaryResource(a, owner.ordinal, 1024 * 1024);
+        defer a.free(resource);
+        var ole = try @import("../../ole/container.zig").open(a, resource, .observed_size_prefix, .{ .strict = true });
+        defer ole.deinit();
+        const xml = try ole.findExact("/OOXMLChartContents") orelse return error.MissingChartXml;
+        try std.testing.expectEqual(request.rendered.source_xml_sha256, digest(ole.entries[xml].content));
+        const pres = try ole.findExact("/\x02OlePres000") orelse return error.MissingChartPresentation;
+        try @import("create_png_presentation.zig").verify(ole.entries[pres].content, png, 64, 64);
+        try std.testing.expectEqual(@as(?usize, null), try ole.findExact("/Contents"));
+        try std.testing.expect(try history.undo(fixture.session));
+        const undone = try fixture.session.save(a, .{});
+        defer a.free(undone.bytes);
+        try std.testing.expectEqualSlices(u8, fixture.input, undone.bytes);
+        try std.testing.expect(try history.redo(fixture.session));
+        const redone = try fixture.session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try std.testing.expectEqualSlices(u8, disk, redone.bytes);
+        if (evidence) |*sink| {
+            try sink.writeFile(if (dual) "dual.hwp" else "shared.hwp", disk);
+            try sink.writeFile(if (dual) "dual-preview.json" else "shared-preview.json", preview);
+            try sink.writeFile(if (dual) "dual-chart.xml" else "shared-chart.xml", ole.entries[xml].content);
+        }
+    }
+}
