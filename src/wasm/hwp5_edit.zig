@@ -29,6 +29,15 @@ const ChartDeleteLease = struct {
 };
 var chart_delete_serial: u64 = 0;
 var chart_delete_lease: ?ChartDeleteLease = null;
+const chart_series_wire = @import("hwp5_chart_series_structure_wire.zig");
+const ChartSeriesLease = struct {
+    key: u64,
+    view: u64,
+    binding: @import("../hwp5/chart/series_structure.zig").Binding,
+};
+var chart_series_serial: u64 = 0;
+var chart_series_lease: ?ChartSeriesLease = null;
+
 const equation_script_lease = @import("hwp5_equation_script_edit_lease.zig");
 var equation_script_leases: equation_script_lease.Store = .{};
 const picture_crop_bridge = @import("hwp5_picture_crop_edit_bridge.zig");
@@ -70,6 +79,7 @@ export fn hwp5_edit_reflow() u32 {
 }
 export fn hwp5_edit_close() void {
     chart_delete_lease = null;
+    chart_series_lease = null;
     equation_script_leases.clear();
     picture_crop_leases.clear();
     clearOriginalCellInsetsLease();
@@ -2380,6 +2390,91 @@ export fn hwp5_edit_delete_chart(ptr: [*]const u8, size: u32) u32 {
         _ = fail(err);
         return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
     };
+    return 1;
+}
+
+export fn hwp5_edit_chart_series_structure_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_chart_series_structure_discover(section: u32, control: u32) u32 {
+    hwp5_edit_output_free();
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    var inventory = s.hwp5ChartSeriesStructureDiscover(a, section, control) catch |err| return fail(err);
+    defer inventory.deinit();
+    output = @import("../json/bounded_stringify.zig").encode(a, .{
+        .schemaVersion = @as(u32, 1),
+        .categories = inventory.categories,
+        .plots = inventory.plots,
+    }, 8 * 1024 * 1024) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwp5_edit_chart_series_structure_capture(section: u32, control: u32, plot_node: u32) u32 {
+    hwp5_edit_output_free();
+    chart_series_lease = null;
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, chart_series_serial, 1) catch return fail(error.ChartSeriesCaptureExhausted);
+    const binding = s.hwp5ChartSeriesStructureCapture(a, section, control, plot_node) catch |err| return fail(err);
+    output = chart_series_wire.capture(a, key, binding) catch |err| return fail(err);
+    chart_series_serial = key;
+    chart_series_lease = .{ .key = key, .view = view, .binding = binding };
+    return 1;
+}
+
+fn chartSeriesLease(key: u64) !ChartSeriesLease {
+    const lease = chart_series_lease orelse return error.StaleChartSeriesCapture;
+    if (lease.key != key or lease.view != try view_epoch.current())
+        return error.StaleChartSeriesCapture;
+    return lease;
+}
+
+export fn hwp5_edit_chart_series_structure_preview(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const parsed = chart_series_wire.decode(a, ptr[0..size], false) catch |err| return fail(err);
+    defer parsed.deinit();
+    const lease = chartSeriesLease(parsed.key) catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    output = s.hwp5ChartSeriesStructurePreview(a, lease.binding, parsed.change, 16 * 1024 * 1024) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwp5_edit_chart_series_structure_commit(ptr: [*]const u8, size: u32, png_ptr: [*]const u8, png_len: u32) u32 {
+    hwp5_edit_output_free();
+    const parsed = chart_series_wire.decode(a, ptr[0..size], true) catch |err| return fail(err);
+    defer parsed.deinit();
+    const lease = chartSeriesLease(parsed.key) catch |err| return fail(err);
+    chart_series_lease = null;
+    if (png_len == 0 or png_len > 8 * 1024 * 1024) return fail(error.LimitExceeded);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    apply(.{ .edit_chart_series_structure = .{
+        .binding = lease.binding,
+        .change = parsed.change,
+        .rendered = .{
+            .source_xml_sha256 = parsed.digest.?,
+            .pixel_width = lease.binding.pixel_width,
+            .pixel_height = lease.binding.pixel_height,
+            .bytes = png_ptr[0..png_len],
+        },
+    } }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
+    };
+    return 1;
+}
+
+export fn hwp5_edit_chart_series_structure_release(ptr: [*]const u8, size: u32) u32 {
+    const key = @import("chart_object_delete_wire.zig").parseKey(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = chart_series_lease orelse return fail(error.StaleChartSeriesCapture);
+    if (lease.key != key) return fail(error.StaleChartSeriesCapture);
+    chart_series_lease = null;
     return 1;
 }
 

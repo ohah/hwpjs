@@ -8,6 +8,7 @@ import {
 import {
   isHwp5CircularLiteralProfile,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
+  HWP5_CHART_LITERAL_COMBO_PROFILE,
   isHwp5CoordinateLiteralProfile,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
 // @ts-ignore Raw decimal validation shared with the private JS transport.
@@ -18,17 +19,35 @@ import { createDialogLayer } from './dialog-layer.ts';
 import { createHwp5LiteralGridProjection } from '../../../web/preview/hwp5-literal-grid-projection.mjs';
 // @ts-ignore Existing shared DOM grid keeps its HWPX defaults.
 import { createChartPointGrid } from '../../../web/preview/chart-point-grid.mjs';
+import { createChartSeriesView } from './chart-series-view.ts';
+import {
+  chartSeriesAddInputError,
+  editableChartSeriesPlot,
+  matchesChartSeriesCategories,
+  type ChartSeriesCapture,
+  type ChartSeriesDraft,
+} from './chart-series-draft.ts';
+import type {
+  Hwp5ChartSeriesUiPort,
+  Hwp5SeriesCapture,
+  Hwp5SeriesChange,
+  Hwp5SeriesDiscovery,
+  Hwp5SeriesPlotOffer,
+} from './hwp5-chart-series-ui-port.ts';
+
 export function createHwp5ChartDataTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
   onStatus(text: string): void;
   onClose(): void;
   onPresentationChange?(): void;
+  seriesPort?: Hwp5ChartSeriesUiPort;
 }) {
   const api = createHwp5ChartDataEditor(options.editor);
   let disposed = false,
     busy = false,
     epoch = 0;
+  let seriesWork = Promise.resolve();
   type Session = {
     capture: Hwp5ChartDataCapture | null;
     layer: ReturnType<typeof createDialogLayer>;
@@ -80,6 +99,8 @@ export function createHwp5ChartDataTool(options: {
         }
         const capture = await api.capture(target);
         if (disposed || ticket !== epoch || !api.current(capture)) return;
+        const seriesPort =
+          capture.profile === HWP5_CHART_LITERAL_COMBO_PROFILE ? options.seriesPort : undefined;
         const coordinate = isHwp5CoordinateLiteralProfile(capture.profile);
         const bubble = capture.profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE;
         const projection = createHwp5LiteralGridProjection(capture.literals, capture.profile);
@@ -128,6 +149,31 @@ export function createHwp5ChartDataTool(options: {
           'previousRows' | 'nextRows' | 'previousColumns' | 'nextColumns',
           HTMLButtonElement
         >;
+        let structure: Hwp5SeriesCapture | null = null;
+        let seriesDisplay: ChartSeriesCapture | null = null;
+        let seriesDraft: ChartSeriesDraft | null = null;
+        let seriesTicket = 0;
+        type Choices = {
+          readonly owner: Hwp5SeriesDiscovery;
+          readonly plots: readonly (Hwp5SeriesPlotOffer & {
+            readonly canRemove: boolean;
+            readonly owner: Hwp5SeriesPlotOffer;
+          })[];
+        };
+        let choices: Choices | null = null;
+        const releaseSeries = async (owner: Hwp5SeriesCapture) => {
+          try {
+            await seriesPort?.release(owner);
+          } catch {
+            // The port retires a released lease even if its cleanup reply fails.
+          }
+        };
+        const clearSeries = () => {
+          const owner = structure;
+          if (owner) seriesWork = seriesWork.then(() => releaseSeries(owner));
+          structure = seriesDisplay = seriesDraft = null;
+          seriesView?.showSeriesDraft(null, null);
+        };
         const ready = () =>
           !disposed &&
           session === current &&
@@ -158,7 +204,103 @@ export function createHwp5ChartDataTool(options: {
             grid.reveal();
           },
         });
-        current.destroyGrid = () => grid.close();
+        layer.body.append(table, ...Object.values(pageButtons), note, input, status);
+        const seriesView = seriesPort
+          ? createChartSeriesView<Choices>({
+              body: layer.body,
+              apply,
+              inputDisabled: () => busy || session !== current || !api.current(capture),
+              actionsDisabled: () => !ready(),
+              onPlotSelect(discovery, offer) {
+                if (
+                  !ready() ||
+                  choices !== discovery ||
+                  !seriesPort.discoveryCurrent(discovery.owner)
+                )
+                  return;
+                const sequence = ++seriesTicket;
+                clearSeries();
+                update();
+                if (!offer) return;
+                const livePlot = () =>
+                  session === current &&
+                  sequence === seriesTicket &&
+                  api.current(capture) &&
+                  seriesPort.discoveryCurrent(discovery.owner);
+                seriesWork = seriesWork.then(async () => {
+                  try {
+                    if (!livePlot()) return;
+                    const owner = await seriesPort.capturePlot(discovery.owner, offer.owner);
+                    if (
+                      !livePlot() ||
+                      !seriesPort.current(owner) ||
+                      owner.plot.plotNode !== offer.plotNode ||
+                      owner.plot.kind !== offer.kind
+                    ) {
+                      await releaseSeries(owner);
+                      return;
+                    }
+                    const display = {
+                      plots: [
+                        {
+                          kind: owner.plot.kind,
+                          canAdd: owner.plot.canAdd,
+                          categories: owner.categories.map((name, index) => ({
+                            id: String(index),
+                            name,
+                          })),
+                          series: owner.plot.series.map((row) => ({
+                            id: String(row.seriesNode),
+                            name: row.name,
+                            canRemove: row.canRemove,
+                          })),
+                        },
+                      ],
+                    };
+                    if (!editableChartSeriesPlot(display)) {
+                      await releaseSeries(owner);
+                      return;
+                    }
+                    structure = owner;
+                    seriesDisplay = display;
+                    seriesView?.showSeriesDraft(display, null);
+                  } catch {
+                    if (session === current && sequence === seriesTicket)
+                      status.textContent = '선택한 차트 플롯의 계열을 편집할 수 없습니다.';
+                  }
+                });
+              },
+              onSeriesDraft(display, draft) {
+                if (
+                  session !== current ||
+                  busy ||
+                  !api.current(capture) ||
+                  display !== seriesDisplay ||
+                  !structure ||
+                  !seriesPort.current(structure)
+                )
+                  return;
+                if (!ready() && !(draft?.kind === 'add' && seriesDraft?.kind === 'add')) return;
+                const plot = editableChartSeriesPlot(display);
+                if (
+                  (draft?.kind === 'add' &&
+                    (!plot?.canAdd || !matchesChartSeriesCategories(plot, draft.values))) ||
+                  (draft?.kind === 'remove' &&
+                    !plot?.series.some((row) => row.id === draft.seriesId && row.canRemove))
+                )
+                  return;
+                seriesDraft = draft;
+                seriesView?.showSeriesDraft(display, draft);
+                update();
+              },
+            })
+          : null;
+        current.destroyGrid = () => {
+          seriesTicket++;
+          clearSeries();
+          seriesView?.destroy();
+          grid.close();
+        };
         const draftEdits = () => {
           const edits: Hwp5ChartLiteralEdit[] = [];
           for (const [id, value] of drafts) {
@@ -203,8 +345,9 @@ export function createHwp5ChartDataTool(options: {
             }
           }
           input.setAttribute('aria-invalid', String(!valid));
-          apply.disabled = !live || !valid || !drafts.size;
+          apply.disabled = !live || !valid || (!drafts.size && !seriesDraft);
           grid.refresh();
+          seriesView?.refresh();
         };
         input.value = projection.chart.values.points[selected].value;
         input.addEventListener('input', () => {
@@ -240,7 +383,45 @@ export function createHwp5ChartDataTool(options: {
         });
         apply.addEventListener('click', () => {
           void (async () => {
-            if (!ready() || !drafts.size) return;
+            if (!ready() || (!drafts.size && !seriesDraft)) return;
+            let change: Hwp5SeriesChange | null = null;
+            const owner = structure;
+            if (seriesDraft) {
+              if (drafts.size) {
+                status.textContent = '차트 값 변경과 계열 변경은 따로 적용하세요.';
+                return;
+              }
+              if (!seriesPort || !owner || !seriesPort.current(owner)) {
+                clearSeries();
+                update();
+                status.textContent = '차트 계열이 바뀌었습니다. 다시 선택하세요.';
+                return;
+              }
+              if (seriesDraft.kind === 'add') {
+                const error = chartSeriesAddInputError(seriesDraft);
+                if (error) {
+                  status.textContent = error;
+                  return;
+                }
+                change = {
+                  kind: 'append',
+                  name: seriesDraft.name,
+                  values: seriesDraft.values.map(({ value }) => value),
+                };
+              } else {
+                const id = seriesDraft.seriesId;
+                const row = owner.plot.series.find(
+                  (item) => String(item.seriesNode) === id && item.canRemove,
+                );
+                if (!row) return;
+                change = {
+                  kind: 'remove',
+                  seriesNode: row.seriesNode,
+                  index: row.index,
+                  order: row.order,
+                };
+              }
+            }
             const edits = draftEdits();
             if (circular || coordinate) {
               try {
@@ -254,12 +435,17 @@ export function createHwp5ChartDataTool(options: {
             update();
             options.onPresentationChange?.();
             try {
-              const result = await api.apply(capture, edits);
+              const result =
+                change && owner && seriesPort
+                  ? await seriesPort.apply(owner, change)
+                  : await api.apply(capture, edits);
               if (disposed || session !== current) return;
               close();
               options.onStatus(
                 result.status === 'committed-with-snapshot'
-                  ? '기존 HWP5 차트 데이터를 수정했습니다.'
+                  ? change
+                    ? '차트 계열을 변경했습니다.'
+                    : '기존 HWP5 차트 데이터를 수정했습니다.'
                   : result.status === 'known-no-op'
                     ? '차트 값이 같습니다. 변경하지 않았습니다.'
                     : result.status === 'rejected-unapplied'
@@ -279,11 +465,36 @@ export function createHwp5ChartDataTool(options: {
             }
           })();
         });
-        layer.body.append(table, ...Object.values(pageButtons), note, input, status);
         layer.footer.append(apply, cancel);
         busy = false;
         update();
         layer.show(input);
+        if (seriesPort && seriesView) {
+          seriesWork = seriesWork.then(async () => {
+            try {
+              if (session !== current || !api.current(capture)) return;
+              const discovery = await seriesPort.discover(capture);
+              if (
+                !discovery ||
+                session !== current ||
+                !api.current(capture) ||
+                !seriesPort.discoveryCurrent(discovery)
+              )
+                return;
+              const plots = discovery.plots.map((offer) => ({
+                ...offer,
+                owner: offer,
+                canRemove: offer.series.some((row) => row.canRemove),
+              }));
+              if (!plots.some((offer) => offer.canAdd || offer.canRemove)) return;
+              if (new Set(plots.map(({ plotNode }) => plotNode)).size !== plots.length) return;
+              choices = { owner: discovery, plots };
+              seriesView.showPlotChoices(choices);
+            } catch {
+              // A chart may allow literal edits without structural edits.
+            }
+          });
+        }
       } catch {
         const latest = options.editor.getEditorState();
         if (

@@ -4,6 +4,7 @@ import { createChartDataPort } from './chart-data-port.ts';
 import { createChartDataController } from './chart-data-controller.ts';
 import { createChartSeriesStructurePort } from './chart-series-structure-port.ts';
 import { chartDataViewFactory } from './chart-data-view.ts';
+import type { Hwp5ChartSeriesUiPort } from './hwp5-chart-series-ui-port.ts';
 
 export function createChartDataTool(options: {
   root: HTMLElement;
@@ -11,6 +12,7 @@ export function createChartDataTool(options: {
   onStatus(text: string): void;
   onPresentationChange?(): void;
   onClose(): void;
+  hwp5SeriesPort?: Hwp5ChartSeriesUiPort;
 }) {
   const hwpx = createChartDataController({
     ...options,
@@ -20,7 +22,7 @@ export function createChartDataTool(options: {
     ),
     createView: chartDataViewFactory(options.root),
   });
-  const hwp5 = createHwp5ChartDataTool(options);
+  const hwp5 = createHwp5ChartDataTool({ ...options, seriesPort: options.hwp5SeriesPort });
   const isHwp5 = () =>
     (options.editor.getEditorState().content as { format?: string } | undefined)?.format === 'hwp5';
   return {

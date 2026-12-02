@@ -629,3 +629,168 @@ test('bubble dialog preserves ragged X/Y/size columns and submits a nonnegative 
     tool.dispose();
   }
 });
+
+function structureDialog(profile = COMBO) {
+  const f = fixture(
+    true,
+    {
+      categories: ['A', 'B'],
+      series: [
+        { name: 'Bar', values: ['1', '2'] },
+        { name: 'Trend', values: ['10', '20'] },
+      ],
+    },
+    profile,
+  );
+  const dom = domFixture();
+  const categories = ['A', 'B'];
+  const bar = {
+    plotNode: 5,
+    kind: 'barChart',
+    canAdd: true,
+    series: [{ seriesNode: 15, index: 4, order: 0, name: 'Bar', canRemove: true }],
+  };
+  const line = {
+    plotNode: 6,
+    kind: 'lineChart',
+    canAdd: false,
+    series: [{ seriesNode: 19, index: 1, order: 1, name: 'Trend', canRemove: false }],
+  };
+  const discovery = { categories, plots: [bar, line] };
+  const writes = [],
+    released = [];
+  let issued,
+    delay,
+    discoveries = 0;
+  const tool = createHwp5ChartDataTool({
+    root: dom.root,
+    editor: f.editor,
+    onStatus() {},
+    onClose() {},
+    seriesPort: {
+      async discover() {
+        discoveries++;
+        return discovery;
+      },
+      discoveryCurrent: (d) => d === discovery,
+      async capturePlot(d, plot) {
+        assert.equal(d, discovery);
+        assert.equal(plot, bar);
+        if (delay) await delay;
+        return (issued = { categories, plot });
+      },
+      current: (capture) => capture === issued,
+      async apply(capture, change) {
+        assert.equal(capture, issued);
+        writes.push(change);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(capture) {
+        released.push(capture);
+      },
+    },
+  });
+  const nodes = () => all(dom.root);
+  const byText = (text) => nodes().find((n) => n.textContent === text);
+  const input = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const chooseBar = () => {
+    const select = input('계열을 변경할 플롯');
+    assert.equal(select.children[2].disabled, true);
+    select.value = String(bar.plotNode);
+    fire(select, 'change');
+  };
+  return {
+    f,
+    tool,
+    byText,
+    input,
+    settle,
+    chooseBar,
+    writes,
+    released,
+    discoveries: () => discoveries,
+    delay: (p) => {
+      delay = p;
+    },
+  };
+}
+
+test('H5 combo structure uses one owned append or remove and refuses mixed literal drafts', async () => {
+  const h = structureDialog();
+  await h.tool.open(h.f.target);
+  await h.settle();
+  h.chooseBar();
+  await h.settle();
+  fire(h.byText('계열 추가'), 'click');
+  for (const [label, value] of [
+    ['새 계열 이름', 'Added'],
+    ['1. A 값', '3'],
+    ['2. B 값', '4'],
+  ]) {
+    const input = h.input(label);
+    input.value = value;
+    fire(input, 'input');
+  }
+  const literal = h.input('선택한 차트 값');
+  literal.value = '9';
+  fire(literal, 'input');
+  fire(h.byText('변경 일괄 적용'), 'click');
+  assert.equal(h.writes.length, 0);
+  assert.equal(h.f.calls.filter(([kind]) => kind === 'write').length, 0);
+  literal.value = '1';
+  fire(literal, 'input');
+  const apply = h.byText('변경 일괄 적용');
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await h.settle();
+  assert.deepEqual(h.writes, [{ kind: 'append', name: 'Added', values: ['3', '4'] }]);
+  assert.equal(h.released.length, 1);
+
+  await h.tool.open(h.f.target);
+  await h.settle();
+  h.chooseBar();
+  await h.settle();
+  fire(h.byText('1. Bar 삭제'), 'click');
+  fire(h.byText('변경 일괄 적용'), 'click');
+  await h.settle();
+  assert.deepEqual(h.writes[1], { kind: 'remove', seriesNode: 15, index: 4, order: 0 });
+  assert.equal(h.writes.length, 2);
+  assert.equal(h.released.length, 2);
+  h.tool.dispose();
+});
+
+test('H5 stale plot capture is released and non-combo profiles keep only the literal lane', async () => {
+  const h = structureDialog();
+  let resolve;
+  h.delay(
+    new Promise((finish) => {
+      resolve = finish;
+    }),
+  );
+  await h.tool.open(h.f.target);
+  await h.settle();
+  h.chooseBar();
+  await h.settle();
+  h.f.replace();
+  resolve();
+  await h.settle();
+  assert.equal(h.byText('계열 추가'), undefined);
+  assert.equal(h.released.length, 1);
+  assert.deepEqual(h.writes, []);
+  h.tool.dispose();
+
+  const other = structureDialog(AREA);
+  await other.tool.open(other.f.target);
+  await other.settle();
+  assert.equal(other.discoveries(), 0);
+  assert.equal(other.input('계열을 변경할 플롯'), undefined);
+  const literal = other.input('선택한 차트 값');
+  literal.value = '7';
+  fire(literal, 'input');
+  fire(other.byText('변경 일괄 적용'), 'click');
+  await other.settle();
+  assert.equal(other.f.calls.filter(([kind]) => kind === 'write').length, 1);
+  assert.deepEqual(other.writes, []);
+  other.tool.dispose();
+});

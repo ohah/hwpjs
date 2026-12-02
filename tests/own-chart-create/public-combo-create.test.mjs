@@ -242,3 +242,92 @@ for (const dual of [false, true]) {
     }
   });
 }
+
+for (const axis of ['shared', 'dual']) {
+  for (const kind of ['barChart', 'lineChart']) {
+    test(`public HWP5 SDK changes ${kind} series in the ${axis}-axis gallery example`, async () => {
+      const source = new Uint8Array(
+        await readFile(
+          new URL(
+            `../../tools/pages-demo/fixtures/hwp5-editable-${axis}-axis-combo.hwp`,
+            import.meta.url,
+          ),
+        ),
+      );
+      const options = { chartLiteralCanvasProvider: provider };
+      const editor = await createExperimentalHwp5Editor(module, source, options);
+      const discover = (document) => {
+        const [chart] = document.hwp5ChartCandidates().candidates;
+        return document.discoverHwp5ChartSeries(chart.section, chart.owner.control_node);
+      };
+      try {
+        editor.enableHistoryV2();
+        assert.equal(editor.hwp5ChartSeriesStructureVersion(), 1);
+        const before = discover(editor);
+        const target = before.plots.find((plot) => plot.kind === kind);
+        const peer = before.plots.find((plot) => plot.kind !== kind);
+        const capture = editor.captureHwp5ChartSeries(before, target);
+        const values =
+          axis === 'dual' && kind === 'lineChart' ? ['1100', '1200', '1300'] : ['11', '22', '33'];
+        const append = { kind: 'append', name: 'SDK series', values };
+        const applied = await editor.editHwp5ChartSeries(capture, append);
+        assert.equal(applied.application, 'applied');
+        assert.equal(editor.isHwp5ChartSeriesCurrent(capture), false);
+        await assert.rejects(
+          editor.editHwp5ChartSeries(capture, append),
+          /StaleChartSeriesCapture/,
+        );
+        const added = editor.save({ allowStaleLayout: true }).bytes;
+        const after = discover(editor);
+        const grown = after.plots.find((plot) => plot.kind === kind);
+        assert.equal(grown.series.length, target.series.length + 1);
+        const [{ seriesNode, index, order }] = grown.series;
+        const removal = editor.captureHwp5ChartSeries(after, grown);
+        const removed = await editor.editHwp5ChartSeries(removal, {
+          kind: 'remove',
+          seriesNode,
+          index,
+          order,
+        });
+        assert.equal(removed.application, 'applied');
+        const edited = editor.save({ allowStaleLayout: true }).bytes;
+        await editor.undo();
+        assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, added);
+        await editor.undo();
+        assert.deepEqual(editor.save().bytes, source);
+        await editor.redo();
+        assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, added);
+        await editor.redo();
+        assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, edited);
+        const reopened = await createExperimentalHwp5Editor(module, edited, options);
+        try {
+          reopened.enableHistoryV2();
+          const final = discover(reopened);
+          assert.deepEqual(final.categories, before.categories);
+          assert.deepEqual(
+            final.plots.find((plot) => plot.kind === kind).series.map((row) => row.name),
+            [...target.series.slice(1).map((row) => row.name), append.name],
+          );
+          assert.deepEqual(
+            final.plots.find((plot) => plot.kind !== kind).series.map((row) => row.name),
+            peer.series.map((row) => row.name),
+          );
+          const [chart] = reopened.hwp5ChartCandidates().candidates;
+          const display = reopened.hwp5ChartDisplay(chart.section, chart.owner.control_node);
+          const plotted = display.data.plots.find((plot) => plot.kind === kind);
+          assert.ok(plotted);
+          const literals = reopened.captureHwp5ChartData(
+            chart.section,
+            chart.owner.control_node,
+          ).literals;
+          assert.deepEqual(literals.series.find((row) => row.name === append.name)?.values, values);
+          assert.deepEqual(reopened.save().bytes, edited);
+        } finally {
+          reopened.close();
+        }
+      } finally {
+        editor.close();
+      }
+    });
+  }
+}

@@ -18,6 +18,7 @@ pub const ParagraphInfo = struct { source_node: ?u32, parent_node: ?u32, style_i
 pub const Command = union(enum) {
     edit_equation_script: @import("equation_script_edit.zig").Request,
     delete_chart: @import("../chart/delete_request.zig").Request,
+    edit_chart_series_structure: @import("../chart/series_structure.zig").Request,
     edit_chart_literals: @import("../chart/literal_edit_request.zig").Request,
     insert_image: @import("image_create_request.zig").Request,
     replace_picture: @import("picture_replacement_current.zig").Request,
@@ -1465,19 +1466,35 @@ pub const Session = opaque {
         return @import("../chart/literal_edit_preview.zig").write(a, &prepared.patch, prepared.input.width, prepared.input.height, max_stream);
     }
     fn prepareChartLiteralEdit(self: *const Session, a: std.mem.Allocator, plan: @import("../chart/literal_edit_request.zig").Plan) !@import("../chart/literal_edit_context.zig").Prepared {
+        try self.requireChartResourceEditPolicy();
+        try @import("../chart/literal_edit_request.zig").validate(plan);
+        try self.admitChartLiteralOwners(a, plan.binding, plan.owners);
+        const bytes = try self.binaryResource(a, plan.owners[0].owner.ordinal, max_stream);
+        defer a.free(bytes);
+        var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, plan.owners[0].resource_sha256, max_stream);
+        errdefer input.deinit();
+        var patch = try @import("../chart/literal_edit_xml.zig").prepare(a, input.xml(), plan.source_xml_sha256, plan.edits, max_stream);
+        errdefer patch.deinit(a);
+        if (patch.profile != plan.profile) return error.UnsupportedChartLiteralEditProfile;
+        return .{ .input = input, .patch = patch };
+    }
+    fn requireChartResourceEditPolicy(self: *const Session) !void {
         try self.materializeLiveText();
         const state = self.stateConst();
         if (state.formatting_batch != null) return error.MutationInProgress;
         inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
             if (state.source.header.has(flag)) return error.UnsupportedChartSaveFeatures;
         }
-        try @import("../chart/literal_edit_request.zig").validate(plan);
+    }
+
+    fn admitChartLiteralOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target) !void {
+        const state = self.stateConst();
         const ticket = try self.historyTicket();
-        if (!std.meta.eql(plan.binding.binding, ticket.binding)) return error.SourceBindingMismatch;
-        if (plan.binding.epoch != ticket.epoch) return error.StaleMutationEpoch;
+        if (!std.meta.eql(binding.binding, ticket.binding)) return error.SourceBindingMismatch;
+        if (binding.epoch != ticket.epoch) return error.StaleMutationEpoch;
         const observations = try self.hwp5ChartCandidates(a);
         defer a.free(observations);
-        for (plan.owners) |target| {
+        for (targets) |target| {
             if (target.section >= state.document.sections.len) return error.InvalidSection;
             var matches: usize = 0;
             for (observations) |row| {
@@ -1502,15 +1519,54 @@ pub const Session = opaque {
                 if ((paragraph_index != span.begin.paragraph or unit >= span.begin.unit) and (paragraph_index != span.end.paragraph or unit <= span.end.unit)) return error.UnsupportedChartFieldHost;
             }
         }
-        const bytes = try self.binaryResource(a, plan.owners[0].owner.ordinal, max_stream);
-        defer a.free(bytes);
-        var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, plan.owners[0].resource_sha256, max_stream);
-        errdefer input.deinit();
-        var patch = try @import("../chart/literal_edit_xml.zig").prepare(a, input.xml(), plan.source_xml_sha256, plan.edits, max_stream);
-        errdefer patch.deinit(a);
-        if (patch.profile != plan.profile) return error.UnsupportedChartLiteralEditProfile;
-        return .{ .input = input, .patch = patch };
     }
+
+    pub fn hwp5ChartSeriesStructureDiscover(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/series_structure.zig").Inventory {
+        var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
+        defer lease.deinit(a);
+        return @import("../chart/series_structure.zig").inventory(a, &lease.context.patch);
+    }
+
+    pub fn hwp5ChartSeriesStructureCapture(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, plot_node: usize) !@import("../chart/series_structure.zig").Binding {
+        const structure = @import("../chart/series_structure.zig");
+        var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
+        defer lease.deinit(a);
+        var rows = try structure.inventory(a, &lease.context.patch);
+        defer rows.deinit();
+        for (rows.plots) |plot| {
+            if (plot.plotNode == plot_node) return .{
+                .ticket = lease.binding,
+                .target = lease.target,
+                .source_xml_sha256 = lease.source_xml_sha256,
+                .plot_node = plot_node,
+                .pixel_width = lease.context.input.width,
+                .pixel_height = lease.context.input.height,
+            };
+        }
+        return error.SourceBindingMismatch;
+    }
+
+    pub fn hwp5ChartSeriesStructurePreview(self: *const Session, a: std.mem.Allocator, binding: @import("../chart/series_structure.zig").Binding, change: @import("../chart/series_structure.zig").Change, output_limit: usize) ![]u8 {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        var context = try self.prepareChartSeriesStructure(a, binding, change);
+        defer context.deinit(a);
+        return @import("../chart/literal_edit_preview.zig").writeWithScope(a, &context.patch, binding.pixel_width, binding.pixel_height, output_limit, "hwp5-chart-series-structure-preview");
+    }
+
+    fn prepareChartSeriesStructure(self: *const Session, a: std.mem.Allocator, binding: @import("../chart/series_structure.zig").Binding, change: @import("../chart/series_structure.zig").Change) !@import("../chart/literal_edit_context.zig").Prepared {
+        try self.requireChartResourceEditPolicy();
+        const owner = binding.target.owner;
+        if (owner.ole_layout != .spec24 or owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
+            owner.ordinal == 0 or owner.geometry.instance_id == 0) return error.UnsupportedChartLiteralEditOwner;
+        try self.admitChartLiteralOwners(a, binding.ticket, &.{binding.target});
+        const bytes = try self.binaryResource(a, binding.target.owner.ordinal, max_stream);
+        defer a.free(bytes);
+        var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, binding.target.resource_sha256, max_stream);
+        errdefer input.deinit();
+        if (input.width != binding.pixel_width or input.height != binding.pixel_height) return error.SourceBindingMismatch;
+        return .{ .input = input, .patch = try @import("../chart/series_structure.zig").prepare(a, input.xml(), binding, change, max_stream) };
+    }
+
     pub fn hwp5ChartDisplayWithLayout(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, layout: @import("../body/ole.zig").Layout) !@import("../chart/display_snapshot.zig").Snapshot {
         return self.hwp5ChartDisplaySelected(a, section, control, .{ .explicit = layout });
     }
@@ -2029,13 +2085,13 @@ pub const Session = opaque {
 
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
-        if (command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart) return;
+        if (command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .edit_chart_series_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .edit_chart_series_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2065,6 +2121,39 @@ pub const Session = opaque {
         };
         try self.externalHistoryEnd(before, null);
     }
+    fn publishChartResourceChange(self: *Session, context: *const @import("../chart/literal_edit_context.zig").Prepared, targets: []const @import("../chart/literal_edit_request.zig").Target, rendered: @import("../chart/create_rendered_resources.zig").Payload) !void {
+        const state = self.getState();
+        const before_file = try self.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        defer state.allocator.free(before_file.bytes);
+        const info = if (state.chart_resources.docinfo) |bytes| try state.allocator.dupe(u8, bytes) else try state.source.decodeDocInfo(state.allocator, max_stream);
+        defer state.allocator.free(info);
+        var assets = try @import("../chart/literal_edit_resource.zig").prepare(state.allocator, &state.source.file, state.chart_resources, info, state.source.header.version(), &context.input, &context.patch, rendered, max_bytes);
+        defer assets.deinit(state.allocator);
+        var prepared = try @import("../chart/literal_edit_sections.zig").prepare(state.allocator, state.decoded, state.document.sections, state.style_offsets, state.source.header.version(), targets, assets.ordinal);
+        defer prepared.deinit(state.allocator);
+        var prospective = state.*;
+        const sections = try state.allocator.dupe(model.Section, state.document.sections);
+        defer state.allocator.free(sections);
+        for (prepared.sections) |part| sections[part.index] = part.value;
+        prospective.document.sections = sections;
+        const decoded = try state.allocator.dupe([]u8, state.decoded);
+        defer state.allocator.free(decoded);
+        const offsets = try state.allocator.dupe([]usize, state.style_offsets);
+        defer state.allocator.free(offsets);
+        prospective.decoded = decoded;
+        prospective.style_offsets = offsets;
+        prospective.chart_resources = assets.values;
+        prospective.refreshSourceViews();
+        const draft: *const Session = @ptrCast(&prospective);
+        const saved = try draft.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        defer state.allocator.free(saved.bytes);
+        try @import("../chart/literal_edit_verify.zig").verify(state.allocator, before_file.bytes, saved.bytes, targets, assets.values.entries[assets.values.entries.len - 1], max_bytes, max_stream);
+        // Exactly one publication. Existing History owns source bytes and COW resources together.
+        for (prepared.sections) |*part| std.mem.swap(model.Section, &state.document.sections[part.index], &part.value);
+        std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
+        state.refreshSourceViews();
+    }
+
     fn applyBody(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) anyerror!void {
         try self.materializeLiveText();
         // Formula-definition label rebasing with pending objects is not wired.
@@ -2140,35 +2229,13 @@ pub const Session = opaque {
                     return;
                 }
                 const rendered = request.rendered orelse return error.MissingChartLiteralEditRaster;
-                const before_file = try self.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
-                defer state.allocator.free(before_file.bytes);
-                const info = if (state.chart_resources.docinfo) |bytes| try state.allocator.dupe(u8, bytes) else try state.source.decodeDocInfo(state.allocator, max_stream);
-                defer state.allocator.free(info);
-                var assets = try @import("../chart/literal_edit_resource.zig").prepare(state.allocator, &state.source.file, state.chart_resources, info, state.source.header.version(), &context.input, &context.patch, rendered, max_bytes);
-                defer assets.deinit(state.allocator);
-                var prepared = try @import("../chart/literal_edit_sections.zig").prepare(state.allocator, state.decoded, state.document.sections, state.style_offsets, state.source.header.version(), request.plan.owners, assets.ordinal);
-                defer prepared.deinit(state.allocator);
-                var prospective = state.*;
-                const sections = try state.allocator.dupe(model.Section, state.document.sections);
-                defer state.allocator.free(sections);
-                for (prepared.sections) |part| sections[part.index] = part.value;
-                prospective.document.sections = sections;
-                const decoded = try state.allocator.dupe([]u8, state.decoded);
-                defer state.allocator.free(decoded);
-                const offsets = try state.allocator.dupe([]usize, state.style_offsets);
-                defer state.allocator.free(offsets);
-                prospective.decoded = decoded;
-                prospective.style_offsets = offsets;
-                prospective.chart_resources = assets.values;
-                prospective.refreshSourceViews();
-                const draft: *const Session = @ptrCast(&prospective);
-                const saved = try draft.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
-                defer state.allocator.free(saved.bytes);
-                try @import("../chart/literal_edit_verify.zig").verify(state.allocator, before_file.bytes, saved.bytes, request.plan.owners, assets.values.entries[assets.values.entries.len - 1], max_bytes, max_stream);
-                // Exactly one publication. Existing History owns source bytes and COW resources together.
-                for (prepared.sections) |*part| std.mem.swap(model.Section, &state.document.sections[part.index], &part.value);
-                std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
-                state.refreshSourceViews();
+                try self.publishChartResourceChange(&context, request.plan.owners, rendered);
+            },
+            .edit_chart_series_structure => |request| {
+                const a = self.getState().allocator;
+                var context = try self.prepareChartSeriesStructure(a, request.binding, request.change);
+                defer context.deinit(a);
+                try self.publishChartResourceChange(&context, &.{request.binding.target}, request.rendered);
             },
             .replace_picture => |request| {
                 const state = self.getState();

@@ -1,10 +1,14 @@
 //! Native data for the existing shared painter. Read preparation never grants edit authority.
 const std = @import("std");
 pub fn write(a: std.mem.Allocator, prepared: *const @import("literal_edit_xml.zig").Prepared, width: u32, height: u32, limit: usize) ![]u8 {
+    return writeWithScope(a, prepared, width, height, limit, "hwp5-chart-literal-edit-preview");
+}
+
+pub fn writeWithScope(a: std.mem.Allocator, prepared: *const @import("literal_edit_xml.zig").Prepared, width: u32, height: u32, limit: usize, scope: []const u8) ![]u8 {
     const v = &prepared.values;
     return @import("../../json/bounded_stringify.zig").encode(a, .{
         .schemaVersion = @as(u32, 1),
-        .scope = "hwp5-chart-literal-edit-preview",
+        .scope = scope,
         .executionAuthority = false,
         .changed = prepared.changed,
         .profile = prepared.profile,

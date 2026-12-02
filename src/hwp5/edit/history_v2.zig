@@ -137,6 +137,9 @@ pub const History = struct {
     }
     pub fn applyBatch(self: *Self, s: *edit.Session, commands: []const edit.Command) !bool {
         try self.bind(s);
+        for (commands) |command| if (command == .edit_chart_series_structure) {
+            if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
+        };
         for (commands) |command| if (command == .edit_page_restart) {
             if (commands.len != 1 or !self.managed) return error.HistoryProtocol2Required;
             if (!try s.validatePageRestart(command.edit_page_restart, self.stack.current.revision)) return false;

@@ -15,8 +15,13 @@ pub fn parseKey(a: std.mem.Allocator, bytes: []const u8) !u64 {
     if (root != .object or root.object.count() != 2) return error.InvalidChartDeleteRequest;
     const schema = root.object.get("schemaVersion") orelse return error.InvalidChartDeleteRequest;
     const key = root.object.get("leaseKey") orelse return error.InvalidChartDeleteRequest;
-    if (schema != .integer or schema.integer != 1 or key != .string or key.string.len == 0 or key.string.len > 20 or key.string[0] == '0')
+    if (schema != .integer or schema.integer != 1 or key != .string)
         return error.InvalidChartDeleteRequest;
-    for (key.string) |byte| if (!std.ascii.isDigit(byte)) return error.InvalidChartDeleteRequest;
-    return std.fmt.parseInt(u64, key.string, 10) catch error.InvalidChartDeleteRequest;
+    return parseTextKey(key.string);
+}
+
+pub fn parseTextKey(key: []const u8) !u64 {
+    if (key.len == 0 or key.len > 20 or key[0] == '0') return error.InvalidChartDeleteRequest;
+    for (key) |byte| if (!std.ascii.isDigit(byte)) return error.InvalidChartDeleteRequest;
+    return std.fmt.parseInt(u64, key, 10) catch error.InvalidChartDeleteRequest;
 }

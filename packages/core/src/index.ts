@@ -383,6 +383,14 @@ export {
   type ChartObjectDeletionTarget,
 } from './commands/chart-object-deletion.ts';
 export { createHwp5ChartDataEditor } from './commands/hwp5-chart-data.ts';
+export {
+  createHwp5ChartSeriesStructureEditor,
+  type Hwp5ChartSeriesChange,
+  type Hwp5ChartSeriesDiscovery,
+  type Hwp5ChartSeriesCapture,
+  type Hwp5ChartSeriesPlot,
+} from './commands/hwp5-chart-series-structure.ts';
+
 export type {
   Hwp5ChartDataTarget,
   Hwp5ChartLiterals,

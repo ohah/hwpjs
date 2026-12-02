@@ -1,3 +1,4 @@
+import { createHwp5ChartSeriesCommands } from './hwp5-chart-series-command.mjs';
 import {
   checkedHwp5TextboxBodyFlowRequest,
   hwp5TextboxBodyFlowOptions,
@@ -301,6 +302,15 @@ export function createReaderRuntime({
       hwp5PreviewDirty = false;
     }
   }
+  const hwp5ChartSeries = createHwp5ChartSeriesCommands(
+    () => editor,
+    () =>
+      format === 'hwp5' &&
+      historyEnabled &&
+      !historyPoisoned &&
+      !documentWindow &&
+      editor?.historyStats?.()?.protocolVersion === 2,
+  );
   const hwp5EquationScripts = createHwp5EquationScriptCommands(
     () => editor,
     () => format === 'hwp5' && historyEnabled && !historyPoisoned && !documentWindow,
@@ -1365,6 +1375,7 @@ export function createReaderRuntime({
                 editor?.supportsChartDeletionAbi?.() === true && {
                   chartObjectDeletionAvailable: true,
                 }),
+              ...(hwp5ChartSeries.available() && { hwp5ChartSeriesStructureAvailable: true }),
               ...(format === 'hwp5' && {
                 hwp5HyperlinkDiscoveryAvailable:
                   !value.content.window &&
@@ -3885,6 +3896,20 @@ export function createReaderRuntime({
           changed: applied,
           content: format === 'hwp5' ? hwp5Display() : hwpxDisplay(),
         });
+      } else if (
+        message.kind === 'hwp5-chart-series-discover' ||
+        message.kind === 'hwp5-chart-series-capture' ||
+        message.kind === 'hwp5-chart-series-release'
+      ) {
+        reply(hwp5ChartSeries.handle(message));
+      } else if (message.kind === 'hwp5-chart-series-apply') {
+        atomicOutcome = await hwp5ChartSeries.apply(message);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        reply({ kind: message.kind, changed: applied, content: hwp5Display() });
       } else if (message.kind === 'hwp5-chart-data-capture') {
         reply(hwp5ChartData.capture(message));
       } else if (message.kind === 'hwp5-chart-data-apply') {
