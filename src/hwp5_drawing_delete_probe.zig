@@ -394,9 +394,10 @@ test "H5 drawing deletion includes a plain or numbered root caption and preserve
     const list = [_]u8{ 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0x38, 0x21, 0, 0, 0x52, 3, 0x74, 0x4f, 0, 0 };
     const number_token = [_]u8{ 18, 0, 'o', 'n', 't', 'a', 0, 0, 0, 0, 0, 0, 0, 0, 18, 0 };
     const number_record = [_]u8{ 'o', 'n', 't', 'a', 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 };
-    for (0..4) |scenario| {
+    for (0..7) |scenario| {
         const numbered = scenario != 0;
         const paired = scenario >= 2;
+        const reset = scenario >= 4;
         var section: std.ArrayList(u8) = .empty;
         defer section.deinit(a);
         try section.appendSlice(a, raw[0..root.offset]);
@@ -429,6 +430,20 @@ test "H5 drawing deletion includes a plain or numbered root caption and preserve
             std.mem.writeInt(u32, header[18..22], 0x23456780, .little);
             const group = try a.dupe(u8, section.items[root.offset..]);
             defer a.free(group);
+            if (reset) {
+                const reset_text = [_]u8{ 'x', 0, 21, 0, 'o', 'n', 'w', 'n', 0, 0, 0, 0, 0, 0, 0, 0, 21, 0, 13, 0 };
+                const reset_control = [_]u8{ 'o', 'n', 'w', 'n', 3, 0, 0, 0, 7, 0 };
+                const reset_paragraph = try a.dupe(u8, header);
+                defer a.free(reset_paragraph);
+                Header.writeTextCounts(reset_paragraph, if (scenario == 6) 10 else 9, 1, 0);
+                std.mem.writeInt(u32, reset_paragraph[4..8], 1 << 21, .little);
+                reset_paragraph[11] = 0;
+                std.mem.writeInt(u32, reset_paragraph[18..22], 0x23456782, .little);
+                try append(a, &section, 66, 0, reset_paragraph, 1048576);
+                try append(a, &section, 67, 1, reset_text[if (scenario == 6) 0 else 2..], 1048576);
+                try append(a, &section, 68, 1, tree.nodes[2].record.framing.payload, 1048576);
+                try append(a, &section, 71, 1, &reset_control, 1048576);
+            }
             var it = @import("hwp5/record.zig").Iterator.init(group, .{});
             try append(a, &section, 66, 0, header, 1048576);
             const host_text = tree.nodes[1].record.framing.payload;
@@ -440,7 +455,12 @@ test "H5 drawing deletion includes a plain or numbered root caption and preserve
                 if (record.offset == 0)
                     std.mem.writeInt(u32, replacement[36..40], 0x23456781, .little);
                 if (record.tag == 71 and record.level == 3)
-                    std.mem.writeInt(u16, replacement[8..10], if (scenario == 2) 2 else 3, .little);
+                    std.mem.writeInt(u16, replacement[8..10], switch (scenario) {
+                        2 => 2,
+                        3 => 3,
+                        5 => 8,
+                        else => 7,
+                    }, .little);
                 try append(a, &section, record.tag, record.level, replacement, 1048576);
             }
         }
@@ -454,14 +474,16 @@ test "H5 drawing deletion includes a plain or numbered root caption and preserve
         const history = try History.create(a, session, .{});
         defer history.deinit();
         const count = try session.paragraphCount(0);
-        if (paired) try std.testing.expectError(error.UnsupportedDrawingDeletionNumberDependency, session.hwp5DrawingDeletionTarget(a, 0, 19));
+        if (paired and scenario != 4) try std.testing.expectError(error.UnsupportedDrawingDeletionNumberDependency, session.hwp5DrawingDeletionTarget(a, 0, 19));
+        if (scenario >= 5) continue;
         if (scenario == 3) {
             try std.testing.expectError(error.UnsupportedDrawingDeletionNumberDependency, session.hwp5DrawingDeletionTarget(a, 0, 49));
             continue;
         }
-        const target = try session.hwp5DrawingDeletionTarget(a, 0, if (paired) 49 else if (numbered) 19 else 18);
-        try std.testing.expectEqual(if (paired) @as(?usize, 48) else if (numbered) @as(?usize, 18) else null, target.owner.caption_number);
-        try std.testing.expectEqual(@as(?usize, if (paired) 43 else 13), target.owner.caption_list);
+        const second = paired and !reset;
+        const target = try session.hwp5DrawingDeletionTarget(a, 0, if (second) 49 else if (numbered) 19 else 18);
+        try std.testing.expectEqual(if (second) @as(?usize, 48) else if (numbered) @as(?usize, 18) else null, target.owner.caption_number);
+        try std.testing.expectEqual(@as(?usize, if (second) 43 else 13), target.owner.caption_list);
         try std.testing.expectEqual(@as(usize, 1), target.owner.caption_body_count);
         try std.testing.expectEqual(@as(usize, 2), target.owner.group_body_count);
         try std.testing.expect(try history.applyBatch(session, &.{.{ .delete_drawing = target }}));
@@ -470,8 +492,8 @@ test "H5 drawing deletion includes a plain or numbered root caption and preserve
             const remaining = try session.automaticNumberSources(a, 0);
             defer a.free(remaining);
             try std.testing.expectEqual(@as(usize, 1), remaining.len);
-            try std.testing.expectEqual(@as(u16, 1), remaining[0].number);
-            try std.testing.expectEqual(@as(usize, 18), remaining[0].control_node);
+            try std.testing.expectEqual(@as(u16, if (reset) 7 else 1), remaining[0].number);
+            try std.testing.expectEqual(@as(usize, if (reset) 24 else 18), remaining[0].control_node);
         }
         try std.testing.expect(try history.undo(session));
         try std.testing.expectEqual(count, try session.paragraphCount(0));

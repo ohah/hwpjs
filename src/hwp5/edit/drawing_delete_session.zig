@@ -336,8 +336,14 @@ pub fn refuseUnprovedConnectorDependencies(decoded: []const []u8) !void {
     }
 }
 
-fn precedingFigureCount(decoded: []const []u8, selected: usize, number_offset: usize, instance: u32) !usize {
-    var preceding: usize = 0;
+const FigureRun = struct {
+    preceding: usize = 0,
+    restart_offset: ?usize = null,
+    following: usize = 0,
+};
+
+fn inspectFigureRun(decoded: []const []u8, selected: usize, number_offset: usize, instance: u32) !FigureRun {
+    var run: FigureRun = .{};
     const numbers = @import("../body/number_control.zig");
     for (decoded, 0..) |raw, section| {
         var records = @import("../record.zig").Iterator.init(raw, .{});
@@ -352,9 +358,22 @@ fn precedingFigureCount(decoded: []const []u8, selected: usize, number_offset: u
                     .restart => |number| number.header.kind(),
                 };
                 if (kind == 3) {
-                    if (typed != .auto or section != selected or record.offset >= number_offset)
-                        return error.UnsupportedDrawingDeletionNumberDependency;
-                    preceding += 1;
+                    if (section != selected) return error.UnsupportedDrawingDeletionNumberDependency;
+                    switch (typed) {
+                        .auto => {
+                            if (record.offset < number_offset) {
+                                run.preceding += 1;
+                            } else {
+                                if (run.restart_offset == null) return error.UnsupportedDrawingDeletionNumberDependency;
+                                run.following += 1;
+                            }
+                        },
+                        .restart => {
+                            if (record.offset <= number_offset or run.restart_offset != null)
+                                return error.UnsupportedDrawingDeletionNumberDependency;
+                            run.restart_offset = record.offset;
+                        },
+                    }
                 }
             }
             if (control.id != rules.id("%xrf")) continue;
@@ -368,7 +387,9 @@ fn precedingFigureCount(decoded: []const []u8, selected: usize, number_offset: u
                 return error.UnsupportedDrawingDeletionNumberDependency;
         }
     }
-    return preceding;
+    if (run.restart_offset != null and run.following == 0)
+        return error.UnsupportedDrawingDeletionNumberDependency;
+    return run;
 }
 
 pub fn ownsCaptionNumberLink(tree: Tree, group_control: usize, number: usize, link: @import("../body/control_links.zig").Link) bool {
@@ -383,18 +404,79 @@ pub const NumberingDocument = struct {
     max_stream: usize,
 };
 
-fn proveFigurePrefix(
+const NumberOwners = std.AutoHashMapUnmanaged(u32, usize);
+const Link = @import("../body/control_links.zig").Link;
+const number_dependency = error.UnsupportedDrawingDeletionNumberDependency;
+
+const FigureRestart = struct { host: usize, paragraph: usize, start: u16 };
+
+fn proveFigureRestart(
+    a: std.mem.Allocator,
+    tree: Tree,
+    part: model.Section,
+    links: []const Link,
+    owners: NumberOwners,
+    offset: usize,
+    target_host: usize,
+    target_paragraph: usize,
+) !FigureRestart {
+    const selected = for (links) |link| {
+        if (tree.nodes[link.control_node].record.framing.offset == offset) break link;
+    } else return number_dependency;
+    const restart_id = rules.id("nwno");
+    if (selected.code != 21 or selected.id != restart_id or selected.header_id != restart_id or
+        selected.identity != .exact or selected.start_unit != 0)
+        return number_dependency;
+    const host = selected.paragraph_node;
+    const owner = tree.nodes[host];
+    const control = tree.nodes[selected.control_node];
+    if (host < tree.nodes[target_host].subtree_end or owner.parent != null or owner.record.value != .header or
+        control.parent != host or control.subtree_end != selected.control_node + 1)
+        return number_dependency;
+    const header = owner.record.value.header;
+    if (header.break_flags != 0 or header.control_mask != 1 << 21 or header.characterUnits() != 9 or
+        (header.merge_tracking orelse 0) != 0 or header.range_tag_count != 0 or header.extra.len != 0)
+        return number_dependency;
+    for (tree.nodes[host + 1 .. owner.subtree_end], host + 1..) |child, node| {
+        if (child.parent != host or child.subtree_end != node + 1) return number_dependency;
+        switch (child.record.value) {
+            .text, .char_runs, .line_segments => {},
+            .control_header => if (node != selected.control_node) return number_dependency,
+            else => return number_dependency,
+        }
+    }
+    const expected = [_]u8{ 21, 0, 'o', 'n', 'w', 'n', 0, 0, 0, 0, 0, 0, 0, 0, 21, 0, 13, 0 };
+    if (!std.mem.eql(u8, tree.nodes[selected.text_node].record.framing.payload, &expected))
+        return number_dependency;
+    const current = owners.get(@intCast(host)) orelse return number_dependency;
+    if (current <= target_paragraph or part.paragraphs[current].parent_node != null)
+        return number_dependency;
+    for (part.paragraphs) |paragraph| {
+        if (paragraph.header_template == @as(?u32, @intCast(host)) or
+            paragraph.restart_control_source == @as(?u32, @intCast(selected.control_node)))
+            return number_dependency;
+    }
+    const current_text = try @import("plain_text_content.zig").textBytes(a, part.paragraphs[current]);
+    defer a.free(current_text);
+    if (!std.mem.eql(u8, current_text, &expected)) return number_dependency;
+    const restart = try @import("../body/number_control.zig").Restart.parse(control.record.value.control_header.properties);
+    if (restart.header.attributes != 3 or restart.header.number == 0 or restart.extra.len != 0)
+        return number_dependency;
+    return .{ .host = host, .paragraph = current, .start = restart.header.number };
+}
+
+fn proveFigureRun(
     a: std.mem.Allocator,
     tree: Tree,
     part: model.Section,
     links: []const @import("../body/control_links.zig").Link,
     target: @import("drawing_anchor_positions.zig").Anchor,
     target_number: usize,
-    preceding: usize,
+    run: FigureRun,
     version: Version,
     document: NumberingDocument,
 ) !void {
-    const dependency = error.UnsupportedDrawingDeletionNumberDependency;
+    const dependency = number_dependency;
     const borrowed = document.docinfo;
     const owned = if (borrowed == null) try document.source.decodeDocInfo(a, document.max_stream) else null;
     defer if (owned) |bytes| a.free(bytes);
@@ -405,7 +487,7 @@ fn proveFigurePrefix(
         return dependency;
     const numbers = @import("../body/number_control.zig");
     const selected = try numbers.Auto.parse(tree.nodes[target_number].record.value.control_header.properties);
-    if (selected.header.number != preceding + 1) return dependency;
+    if (selected.header.number != run.preceding + 1) return dependency;
 
     var owners = try @import("current_paragraph_sources.zig").build(a, part.paragraphs);
     defer owners.deinit(a);
@@ -419,29 +501,33 @@ fn proveFigurePrefix(
     }
 
     const target_host = tree.nodes[target.control_node].parent orelse return dependency;
+    const restart = if (run.restart_offset) |offset|
+        try proveFigureRestart(a, tree, part, links, owners, offset, target_host, target.paragraph)
+    else
+        null;
     var previous_host: ?usize = null;
     var previous_paragraph: ?usize = null;
-    var proved: usize = 0;
+    var preceding: usize = 0;
+    var following: usize = 0;
     for (links, 0..) |link, index| {
-        if (link.header_id != auto_number or link.control_node >= target_number) continue;
+        if (link.header_id != auto_number or link.control_node == target_number) continue;
         const number = try numbers.Auto.parse(tree.nodes[link.control_node].record.value.control_header.properties);
         if (number.header.kind() != 3) continue;
         const group_control = tree.nodes[link.paragraph_node].parent orelse return dependency;
         const prior = shape(tree, group_control) catch return dependency;
         if (prior.kind != .group or prior.caption_number != link.control_node or
-            !ownsCaptionNumberLink(tree, group_control, link.control_node, link) or
-            tree.nodes[group_control].subtree_end > target_host)
+            !ownsCaptionNumberLink(tree, group_control, link.control_node, link))
             return dependency;
         const root_index = control_links.get(group_control) orelse return dependency;
         const root = links[root_index];
         if (root.code != 11 or root.identity != .exact or root.header_id != rules.drawing_id or
             tree.nodes[group_control].parent != root.paragraph_node or
-            tree.nodes[root.paragraph_node].parent != null or root.paragraph_node >= target_host)
+            tree.nodes[root.paragraph_node].parent != null)
             return dependency;
         if (previous_host) |host| if (root.paragraph_node <= host) return dependency;
         const host = owners.get(@intCast(root.paragraph_node)) orelse return dependency;
         const caption = owners.get(@intCast(link.paragraph_node)) orelse return dependency;
-        if (host >= caption or caption >= target.paragraph or part.paragraphs[host].parent_node != null or
+        if (host >= caption or part.paragraphs[host].parent_node != null or
             part.paragraphs[caption].parent_node != @as(?u32, @intCast(group_control)))
             return dependency;
         if (previous_paragraph) |paragraph| if (host <= paragraph) return dependency;
@@ -449,10 +535,20 @@ fn proveFigurePrefix(
         _ = @import("current_control_anchor.zig").position(links, index, part.paragraphs[caption]) catch return dependency;
         previous_host = root.paragraph_node;
         previous_paragraph = caption;
-        proved += 1;
-        if (number.header.number != proved) return dependency;
+        if (link.control_node < target_number) {
+            if (tree.nodes[root.paragraph_node].subtree_end > target_host or caption >= target.paragraph)
+                return dependency;
+            preceding += 1;
+            if (number.header.number != preceding) return dependency;
+        } else {
+            const boundary = restart orelse return dependency;
+            if (root.paragraph_node < tree.nodes[boundary.host].subtree_end or host <= boundary.paragraph or
+                number.header.number != @as(usize, boundary.start) + following)
+                return dependency;
+            following += 1;
+        }
     }
-    if (proved != preceding) return dependency;
+    if (preceding != run.preceding or following != run.following) return dependency;
 }
 
 pub const Observation = struct {
@@ -499,10 +595,10 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             link.code == 11 and link.identity == .exact and link.id == rules.drawing_id) break;
     } else return error.SourceBindingMismatch;
     if (owner.caption_number) |number| {
-        const preceding = try precedingFigureCount(decoded, section, tree.nodes[number].record.framing.offset, owner.instance);
-        if (preceding != 0) {
-            if (decoded.len != 1) return error.UnsupportedDrawingDeletionNumberDependency;
-            try proveFigurePrefix(a, tree, part, links.items, anchor, number, preceding, version, document);
+        const run = try inspectFigureRun(decoded, section, tree.nodes[number].record.framing.offset, owner.instance);
+        if (run.preceding != 0 or run.restart_offset != null) {
+            if (decoded.len != 1) return number_dependency;
+            try proveFigureRun(a, tree, part, links.items, anchor, number, run, version, document);
         }
         for (links.items, 0..) |link, i| {
             if (!ownsCaptionNumberLink(tree, control, number, link)) continue;
