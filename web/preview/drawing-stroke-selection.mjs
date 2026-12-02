@@ -1,6 +1,7 @@
 import { ellipsePaintGeometry } from './ellipse-paint.mjs';
 import { linePaintPoints } from './line-paint.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { drawingPathPoints } from './drawing-path-points.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 
 const uint = (value) => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff;
@@ -108,6 +109,31 @@ function segmentContains(points, x, y, tolerance) {
   if (!(squared > 0) || !Number.isFinite(squared)) return false;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / squared));
   return Math.hypot(x - ax - t * dx, y - ay - t * dy) <= tolerance;
+}
+
+export function paintedPolygonSelectionFrame(item, row, filled, outlined) {
+  if (
+    row?.source?.hwpxPolygon !== true ||
+    row.source !== item.drawing.source ||
+    (!filled && !outlined)
+  )
+    return null;
+  const source = row.source;
+  const points = drawingPathPoints(source, item.origin);
+  if (!points) return null;
+  const close = filled || source.polygon_closed;
+  const halfWidth = outlined ? Math.max(0.5, hwpUnitPixels(source.stroke.width)) / 2 : 0;
+  return {
+    drawing: row,
+    source,
+    rectangle: item.rectangle,
+    polygonBehind: source.flow.text_wrap === 2,
+    hit(x, y, tolerance) {
+      for (let i = 1; i < points.length; i++)
+        if (segmentContains([points[i - 1], points[i]], x, y, tolerance + halfWidth)) return true;
+      return close && segmentContains([points.at(-1), points[0]], x, y, tolerance + halfWidth);
+    },
+  };
 }
 
 export function paintedLineSelectionFrame(item, row) {

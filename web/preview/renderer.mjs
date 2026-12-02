@@ -3,6 +3,7 @@ import { createDrawingSelectionObservationQuery } from './drawing-observation.mj
 import {
   paintedEllipseSelectionFrame,
   paintedLineSelectionFrame,
+  paintedPolygonSelectionFrame,
   lineDrawingNode,
 } from './drawing-stroke-selection.mjs';
 import { paintChartResize } from './chart-resize-geometry.mjs';
@@ -765,7 +766,16 @@ export function createRenderer(
             ? item.rectangle
             : item.origin,
         );
-        if (!outlined) recordFilledRectangle(item, filled);
+        if (item.drawing.source.hwpxPolygon === true) {
+          recordStrokeFrame(
+            paintedPolygonSelectionFrame(
+              item,
+              strokeOwner(item.drawing.section, item.drawing.drawingNode),
+              filled,
+              outlined,
+            ),
+          );
+        } else if (!outlined) recordFilledRectangle(item, filled);
         else {
           const frame = outlinedRectangleSelectionFrame(item, outlined, display.format);
           if (frame) filledRectangles.push(frame);
@@ -2939,21 +2949,7 @@ export function createRenderer(
     },
     behindTextObjectAtLogicalPoint(x, y) {
       if (!isPaintedFrameCurrent() || draft) return null;
-      return objectActivationTarget(
-        {
-          behindTextOnly: true,
-          content,
-          layout,
-          charts: paintedCharts,
-          picture: hitPictureLayers(paintedPictures, x, y, () => true, {
-            paintOrder: picturePaintOrder,
-          }),
-          outlines: drawingOutlineLayers,
-          borderTolerance: 5 / viewScale,
-        },
-        x,
-        y,
-      );
+      return paintedFrame?.behindTextObjectIntentAtLogicalPoint(x, y) ?? null;
     },
     chartAtLogicalPoint: (x, y) => {
       flushProjection();

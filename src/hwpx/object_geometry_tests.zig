@@ -304,21 +304,28 @@ test "object geometry HX bare rectangle reuses scoped resize and move through ma
     try std.testing.expectEqualSlices(u8, edited, redo);
 }
 
-fn strokeEllipseFixture(rect: []const u8) ![]u8 {
+fn strokeFixture(rect: []const u8, polygon: bool) ![]u8 {
     var session = try editor.open(a, rect, .{});
     defer session.deinit();
     const tree = &session.sections[0].tree;
     const node = tree.elements[31];
     const raw = tree.sourceOf(31);
-    const ellipse_name = try std.mem.replaceOwned(u8, a, raw, "hp:rect", "hp:ellipse");
-    defer a.free(ellipse_name);
-    const attributes = try std.mem.replaceOwned(u8, a, ellipse_name, "<hp:ellipse ", "<hp:ellipse hasArcPr='0' arcType='NORMAL' intervalDirty='0' ");
+    const name = try std.mem.replaceOwned(u8, a, raw, "hp:rect", if (polygon) "hp:polygon" else "hp:ellipse");
+    defer a.free(name);
+    const attributes = if (polygon)
+        try std.mem.replaceOwned(u8, a, name, "IN_FRONT_OF_TEXT", "BEHIND_TEXT")
+    else
+        try std.mem.replaceOwned(u8, a, name, "<hp:ellipse ", "<hp:ellipse hasArcPr='0' arcType='NORMAL' intervalDirty='0' ");
     defer a.free(attributes);
     const start = std.mem.indexOf(u8, attributes, "<hc:pt0") orelse return error.ExpectedFixtureShape;
     const end = std.mem.indexOf(u8, attributes, "<hp:sz") orelse return error.ExpectedFixtureShape;
+    const points = if (polygon)
+        "<hc:pt x='0' y='0'/><hc:pt x='11865' y='0'/><hc:pt x='5932' y='8214'/><hc:pt x='0' y='0'/>"
+    else
+        "<hc:center x='5932' y='4107'/><hc:ax1 x='5932' y='0'/><hc:ax2 x='11865' y='4107'/>";
     const xml = try std.mem.concat(a, u8, &.{
-        tree.source[0..node.start_tag.start],                                                 attributes[0..start],
-        "<hc:center x='5932' y='4107'/><hc:ax1 x='5932' y='0'/><hc:ax2 x='11865' y='4107'/>", attributes[end..],
+        tree.source[0..node.start_tag.start], attributes[0..start],
+        points,                               attributes[end..],
         tree.source[node.end..],
     });
     defer a.free(xml);
@@ -330,9 +337,11 @@ test "object geometry HX stroke geometry changes sparse size and offsets with ex
     defer a.free(line);
     const rect = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shaperect.hwpx", a, .limited(8_000_000));
     defer a.free(rect);
-    const ellipse = try strokeEllipseFixture(rect);
+    const ellipse = try strokeFixture(rect, false);
     defer a.free(ellipse);
-    for ([_][]const u8{ line, line, ellipse }, [_]u32{ 31, 48, 31 }) |bytes, node| {
+    const polygon = try strokeFixture(rect, true);
+    defer a.free(polygon);
+    for ([_][]const u8{ line, line, ellipse, polygon }, [_]u32{ 31, 48, 31, 31 }) |bytes, node| {
         var session = try editor.open(a, bytes, .{});
         defer session.deinit();
         session.history_delta_managed = true;
@@ -360,6 +369,14 @@ test "object geometry HX stroke geometry changes sparse size and offsets with ex
         const family = stroke.kind(source, node).?;
         const old_projection = try stroke.projection(a, source, node, family, before.frame);
         const new_projection = try stroke.projection(a, &reopened.sections[0].tree, rebound.node, family, expected.expected);
+        if (family == .polygon) {
+            const geometry = @import("polygon_geometry_values.zig");
+            const before_points = try geometry.read(a, source, node, 4);
+            defer a.free(before_points);
+            const after_points = try geometry.read(a, &reopened.sections[0].tree, rebound.node, 4);
+            defer a.free(after_points);
+            try std.testing.expectEqualDeep(before_points, after_points);
+        }
         try std.testing.expectEqual(old_projection.scale[4], new_projection.scale[4]);
         try std.testing.expectEqual(old_projection.translation[5], new_projection.translation[5]);
         try std.testing.expect(try history.undo(&session));

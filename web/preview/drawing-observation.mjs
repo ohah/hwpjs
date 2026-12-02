@@ -420,6 +420,31 @@ function strokeProperties(stroke) {
   };
 }
 
+function directHwpxPolygons(content) {
+  const polygons = pair(content.polygons, 'section', 'drawingNode');
+  return (section, node) => {
+    const { first, count } = polygons.find(section, node);
+    if (
+      count !== 1 ||
+      first.anchorNode !== node ||
+      first.source?.hwpxPolygon !== true ||
+      first.source.group_context !== null ||
+      content.polygonSourceErrors?.some(
+        (entry) =>
+          entry.section === section && (entry.drawingNode == null || entry.drawingNode === node),
+      )
+    )
+      return null;
+    return {
+      row: first,
+      geometry: first.source.geometry,
+      geometryOnly: true,
+      activationSafe: true,
+      readText: () => noText,
+    };
+  };
+}
+
 export function createDrawingPropertiesObservationQuery(content) {
   const drawings = createDrawingObservationQuery(content);
   if (content?.format === 'hwp5') {
@@ -459,6 +484,7 @@ export function createDrawingPropertiesObservationQuery(content) {
   const bareRectangles = createBareHwpxRectangleQuery(content);
   const rectangles = pair(content.rectangles, 'section', 'drawingNode');
   const strokes = createDirectStrokeDrawingQuery(content);
+  const polygons = directHwpxPolygons(content);
   return {
     get(section, node) {
       if (drawingOwners.find(section, node).count !== 0) return drawings.get(section, node);
@@ -480,7 +506,7 @@ export function createDrawingPropertiesObservationQuery(content) {
         const rectangle = bareRectangles.get(section, node);
         return rectangle && !stroke ? { ...rectangle, geometryOnly: true } : null;
       }
-      if (!stroke) return null;
+      if (!stroke) return polygons(section, node);
       const errors =
         stroke.row.primitive === 'ellipse' ? content.ellipseSourceErrors : content.lineErrors;
       return affected(errors) ? null : strokeProperties(stroke);
@@ -502,6 +528,7 @@ export function createDrawingSelectionObservationQuery(content) {
   const rectangleOwners = pair(content.rectangles, 'section', 'drawingNode');
   const bareRectangles = createBareHwpxRectangleQuery(content);
   const strokes = createDirectStrokeDrawingQuery(content);
+  const polygons = directHwpxPolygons(content);
   return {
     get(section, drawingNode) {
       if (drawingOwners.find(section, drawingNode).count !== 0)
@@ -512,7 +539,7 @@ export function createDrawingSelectionObservationQuery(content) {
       if (content.format === 'hwp5') return strokes.get(section, drawingNode);
       if (rectangleOwners.find(section, drawingNode).count !== 0)
         return bareRectangles.get(section, drawingNode);
-      return strokes.get(section, drawingNode);
+      return strokes.get(section, drawingNode) ?? polygons(section, drawingNode);
     },
   };
 }

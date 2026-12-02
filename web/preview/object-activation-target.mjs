@@ -68,6 +68,8 @@ export function objectActivationTarget(
       .filter((p) => p.behindTextbox === true)
       .map((p) => `${p.section}:${p.drawingNode}`),
   );
+  for (const item of strokeFrames ?? [])
+    if (item.polygonBehind) behindOwners.add(`${item.drawing.section}:${item.drawing.drawingNode}`);
   let hitRow,
     hitRowReady = false,
     foregroundBorder = false;
@@ -114,8 +116,9 @@ export function objectActivationTarget(
   for (const item of [...(outlines?.front ?? []), ...(outlines?.behind ?? [])])
     drawing(item.drawing, item.origin);
   for (const item of filledRectangles ?? []) drawing(item.drawing, item.rectangle);
-  if (!explicitBehind && Number.isFinite(borderTolerance) && borderTolerance > 0)
-    for (const item of strokeFrames ?? []) drawing(item.drawing, item.rectangle, item.hit);
+  if (Number.isFinite(borderTolerance) && borderTolerance > 0)
+    for (const item of strokeFrames ?? [])
+      if (!explicitBehind || item.polygonBehind) drawing(item.drawing, item.rectangle, item.hit);
   // An overlapping different object is ambiguous; do not open a different owner's dialog.
   return !foregroundBorder && hits.size === 1 ? hits.values().next().value : null;
 }

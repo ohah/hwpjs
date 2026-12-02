@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { paintDrawingOutline } from '../../web/preview/drawing-outline-paint.mjs';
+import { createDrawingPropertiesObservationQuery } from '../../web/preview/drawing-observation.mjs';
+import { paintedPolygonSelectionFrame } from '../../web/preview/drawing-stroke-selection.mjs';
 import { attachHwpxPolygons } from '../../web/preview/polygon-content.mjs';
 
 test('HWPX polygon projects current source points once and preserves physical path order', () => {
@@ -31,6 +33,8 @@ test('HWPX polygon projects current source points once and preserves physical pa
     },
   };
   const content = {
+    format: 'hwpx',
+    drawings: [],
     paragraphs: [{ section: 0, paragraph: 0, text: 'a\ufffcb' }],
   };
   attachHwpxPolygons(
@@ -78,4 +82,17 @@ test('HWPX polygon projects current source points once and preserves physical pa
   ]);
   assert.equal(ctx.lineCap, 'round');
   assert.equal(ctx.lineWidth, 0.5);
+
+  const observed = createDrawingPropertiesObservationQuery(content).get(0, 12);
+  assert.equal(observed?.geometryOnly, true);
+  const item = {
+    drawing: polygon,
+    origin: { x: 10, y: 20 },
+    rectangle: { x: 11, y: 22, width: 8 / 3, height: 4 },
+  };
+  assert.equal(paintedPolygonSelectionFrame(item, observed.row, false, false), null);
+  const frame = paintedPolygonSelectionFrame(item, observed.row, true, true);
+  assert.equal(frame.polygonBehind, true);
+  assert.equal(frame.hit(11.65, 24, 0.1), true);
+  assert.equal(frame.hit(13.6, 25.9, 0.1), false);
 });

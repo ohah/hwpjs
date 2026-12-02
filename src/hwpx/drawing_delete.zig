@@ -22,7 +22,7 @@ pub const Binding = struct {
     package_sha256: [32]u8,
 };
 
-const Shape = enum { rect, line, ellipse, container, pic };
+const Shape = enum { rect, line, ellipse, polygon, container, pic };
 const Owner = struct { paragraph: usize, id: []const u8, shape: Shape };
 const Saved = struct { node: usize, paragraph: usize, entry: usize };
 
@@ -96,6 +96,7 @@ fn corePoints(shape: Shape) []const []const u8 {
     return switch (shape) {
         .rect => &.{ "pt0", "pt1", "pt2", "pt3" },
         .line => &.{ "startPt", "endPt" },
+        .polygon => &.{"pt"},
         .ellipse => &.{ "center", "ax1", "ax2", "start1", "end1", "start2", "end2" },
         .container, .pic => &.{},
     };
@@ -207,7 +208,7 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
             try validateText(a, tree, child);
             continue;
         }
-        const fill = (shape == .rect or shape == .ellipse) and element.is(xml.core_uri, "fillBrush");
+        const fill = (shape == .rect or shape == .ellipse or shape == .polygon) and element.is(xml.core_uri, "fillBrush");
         const rendering = element.is(xml.paragraph_uri, "renderingInfo");
         const image_rect = shape == .pic and element.is(xml.paragraph_uri, "imgRect");
         const picture_leaf = shape == .pic and (element.is(xml.core_uri, "img") or namedIn(element, xml.paragraph_uri, &.{ "imgClip", "inMargin", "effects" }));
@@ -243,6 +244,12 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
             if (std.meta.eql(endpoints[0], endpoints[1])) return unsupported;
         },
         .ellipse => try ellipseFull(a, tree, node),
+        .polygon => {
+            const points = try @import("polygon_geometry_values.zig").read(a, tree, node, 4096);
+            defer a.free(points);
+            if (points.len < 3) return unsupported;
+            for (points) |point| if (point.x == null or point.y == null) return unsupported;
+        },
     }
 }
 
@@ -251,6 +258,7 @@ pub fn validateStandaloneGeometryPayload(a: std.mem.Allocator, tree: *const Tree
         .rectangle => .rect,
         .line => .line,
         .ellipse => .ellipse,
+        .polygon => .polygon,
         else => return unsupported,
     };
     try validatePayload(a, tree, node, shape, 0);
@@ -261,6 +269,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
         .rectangle => .rect,
         .line => .line,
         .ellipse => .ellipse,
+        .polygon => .polygon,
         .container => .container,
         else => return unsupported,
     };
@@ -282,7 +291,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
     if ((try findIdentity(a, tree, shape, id)) != node) return ambiguous;
     switch (shape) {
         .container => try validateGroupSubjects(a, tree, node),
-        .ellipse, .line => try validateConnectorSubjects(a, tree, node, id),
+        .ellipse, .line, .polygon => try validateConnectorSubjects(a, tree, node, id),
         .rect => {},
         .pic => unreachable,
     }
@@ -309,7 +318,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
             const line = try @import("line_display_snapshot.zig").read(a, session, section, node);
             break :blk @import("rectangle_display_host.zig").Host{ .paragraph = line.paragraph, .anchor_unit = line.anchor_unit, .anchor_node = line.anchor_node };
         },
-        .ellipse, .container => try shapeHost(a, session, section, node, owner.shape),
+        .ellipse, .polygon, .container => try shapeHost(a, session, section, node, owner.shape),
         .pic => unreachable,
     };
     if (anchor.anchor_node != node) return unsupported;
@@ -322,7 +331,12 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
 fn shapeHost(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, shape: Shape) !@import("rectangle_display_host.zig").Host {
     const part = &session.sections[section];
     const source = @import("drawing_display_host.zig");
-    const policy: source.Policy = .{ .local = @tagName(shape), .kind = if (shape == .ellipse) .ellipse else .container, .invalid_node = unsupported, .switch_host = unsupported, .missing_paragraph = unsupported, .unsupported_anchor = unsupported };
+    const policy: source.Policy = .{ .local = @tagName(shape), .kind = switch (shape) {
+        .ellipse => .ellipse,
+        .polygon => .polygon,
+        .container => .container,
+        else => unreachable,
+    }, .invalid_node = unsupported, .switch_host = unsupported, .missing_paragraph = unsupported, .unsupported_anchor = unsupported };
     var current = try @import("display_current_paragraphs.zig").read(a, part, session.options);
     defer current.deinit(a);
     const paragraph = try source.currentOrdinal(&part.tree, current.paragraphs, part.first_paragraph, node, policy);

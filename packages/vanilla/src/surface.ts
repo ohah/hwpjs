@@ -3770,7 +3770,8 @@ export function createCanvasSurface({
         !scene ||
         !rangeWritable(scene.state) ||
         (scene.source as any).format !== 'hwpx' ||
-        !(scene.frame as any).layout?.placedDrawings?.some((p: any) => p.behindTextbox === true)
+        (!(scene.frame as any).layout?.placedDrawings?.some((p: any) => p.behindTextbox === true) &&
+          !(scene.frame as any).strokeFrames?.some((frame: any) => frame.polygonBehind === true))
       )
         return false;
       canvas.focus({ preventScroll: true });

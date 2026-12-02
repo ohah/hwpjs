@@ -48,8 +48,7 @@ fn shape(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, 
         const pair = .{ try std.fmt.allocPrint(a, "{d}", .{after.width}), try std.fmt.allocPrint(a, "{d}", .{after.height}) };
         const target = try child(tree, node, "sz");
         try add(a, changes, tree, target, try attrs.write(a, tree, target, &.{ "width", "height" }, pair, limit));
-        if (kind == .line or kind == .ellipse) {
-            const family: stroke.Kind = if (kind == .line) .line else .ellipse;
+        if (stroke.kind(tree, node)) |family| {
             const updated = (try stroke.projection(a, tree, node, family, before)).resized(before, after);
             const size = try child(tree, node, "curSz");
             const sized = if (before.width == after.width)
@@ -75,7 +74,7 @@ fn shape(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, 
 }
 
 // Preserve intrinsic points, dimensions and rotation center in their original basis.
-const Component = enum { chart, ole, rectangle, line, ellipse };
+const Component = enum { chart, ole, rectangle, line, ellipse, polygon };
 fn resizeComponent(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, after: t.Frame, pair: [2][]const u8, changes: *std.ArrayList(writer.Change), limit: usize) !void {
     const current_size = try child(tree, node, "curSz");
     try add(a, changes, tree, current_size, try attrs.write(a, tree, current_size, &.{ "width", "height" }, pair, limit));
@@ -83,7 +82,7 @@ fn resizeComponent(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: C
         .chart => try @import("picture_transform_values.zig").readChart(a, tree, node, 1024),
         .ole => try @import("picture_transform_values.zig").readOle(a, tree, node, 1024),
         .rectangle => try @import("picture_transform_values.zig").readRectangle(a, tree, node, 1024),
-        .line, .ellipse => unreachable,
+        .line, .ellipse, .polygon => unreachable,
     };
     defer transform.deinit(a);
     const total = try affine.renderingMatrix(&transform);
@@ -141,6 +140,7 @@ pub fn writeTree(a: std.mem.Allocator, tree: *const Tree, selector: t.Selector, 
         const component: Component = if (stroke.kind(tree, selector.node)) |family| switch (family) {
             .line => .line,
             .ellipse => .ellipse,
+            .polygon => .polygon,
         } else .rectangle;
         try shape(scratch, tree, selector.node, component, before, after, &changes, limit);
     }

@@ -187,6 +187,12 @@ export function matchesHwp5DrawingDeletionProjection(
 }
 
 export interface HwpxDrawingDeletionProjection {
+  readonly polygons?: readonly {
+    section?: number;
+    drawingNode?: number;
+    anchorNode?: number;
+    source?: { group_context?: unknown; hwpxPolygon?: boolean };
+  }[];
   readonly containers?: readonly {
     section?: number;
     containerNode?: number;
@@ -222,12 +228,19 @@ export function matchesHwpxDrawingDeletionProjection(
   content: HwpxDrawingDeletionProjection | undefined,
   target: HwpxDrawingDeletionTarget,
 ): boolean {
-  const { rectangles = [], lines = [], ellipses = [], containers = [] } = content ?? {};
+  const {
+    rectangles = [],
+    lines = [],
+    ellipses = [],
+    containers = [],
+    polygons = [],
+  } = content ?? {};
   if (
     !Array.isArray(rectangles) ||
     !Array.isArray(lines) ||
     !Array.isArray(ellipses) ||
-    !Array.isArray(containers)
+    !Array.isArray(containers) ||
+    !Array.isArray(polygons)
   )
     return false;
   const rects = rectangles.filter(
@@ -242,7 +255,19 @@ export function matchesHwpxDrawingDeletionProjection(
   const groups = containers.filter(
     (row) => row?.section === target.section && row.containerNode === target.drawingNode,
   );
-  if (rects.length + segments.length + ovals.length + groups.length !== 1) return false;
+  const paths = polygons.filter(
+    (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
+  );
+  if (rects.length + segments.length + ovals.length + groups.length + paths.length !== 1)
+    return false;
+
+  const [polygon] = paths;
+  if (polygon)
+    return (
+      polygon.anchorNode === target.drawingNode &&
+      polygon.source?.hwpxPolygon === true &&
+      polygon.source.group_context === null
+    );
 
   const [group] = groups;
   if (group)

@@ -1,4 +1,4 @@
-//! Verified bounds and resize for direct HWPX line and full ellipse components.
+//! Verified bounds and resize for direct HWPX line, full ellipse, and polygon components.
 const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const xml = @import("document_xml.zig");
@@ -6,13 +6,22 @@ const editor = @import("editor_session.zig");
 const t = @import("../model/object_geometry.zig");
 const affine = @import("picture_transform_affine.zig");
 
-pub const Kind = enum { line, ellipse };
+pub const Kind = enum { line, ellipse, polygon };
 pub fn kind(tree: *const Tree, node: usize) ?Kind {
     if (node >= tree.elements.len) return null;
     const element = tree.elements[node];
     if (element.is(xml.paragraph_uri, "line")) return .line;
     if (element.is(xml.paragraph_uri, "ellipse")) return .ellipse;
+    if (element.is(xml.paragraph_uri, "polygon")) return .polygon;
     return null;
+}
+
+pub fn anchorKind(family: Kind) @import("run_anchor.zig").Kind {
+    return switch (family) {
+        .line => .line,
+        .ellipse => .ellipse,
+        .polygon => .polygon,
+    };
 }
 
 const Host = @import("rectangle_display_host.zig").Host;
@@ -22,7 +31,7 @@ pub fn host(a: std.mem.Allocator, session: *const editor.Session, section: u32, 
     const invalid = error.InvalidObjectGeometryTarget;
     const policy: source.Policy = .{
         .local = @tagName(family),
-        .kind = if (family == .line) .line else .ellipse,
+        .kind = anchorKind(family),
         .invalid_node = invalid,
         .switch_host = invalid,
         .missing_paragraph = invalid,
@@ -42,11 +51,28 @@ pub fn frame(a: std.mem.Allocator, tree: *const Tree, node: usize, family: Kind)
     const geometry = @import("picture_geometry_values.zig");
     const position = @import("picture_position_values.zig");
     const flow = @import("picture_flow_values.zig");
-    const result = try @import("object_geometry_owner.zig").frame(if (family == .line) try geometry.readLine(a, tree, node) else try geometry.readEllipse(a, tree, node));
-    const placement = if (family == .line) try position.readLine(a, tree, node) else try position.readEllipse(a, tree, node);
-    const body_flow = if (family == .line) try flow.readLine(a, tree, node) else try flow.readEllipse(a, tree, node);
-    if (result.treatAsCharacter or body_flow.text_wrap != 3 or
-        !std.meta.eql(placement.relations, [4]?u32{ 0, 0, 0, 0 }))
+    const result = try @import("object_geometry_owner.zig").frame(switch (family) {
+        .line => try geometry.readLine(a, tree, node),
+        .ellipse => try geometry.readEllipse(a, tree, node),
+        .polygon => try geometry.readPolygon(a, tree, node),
+    });
+    const placement = switch (family) {
+        .line => try position.readLine(a, tree, node),
+        .ellipse => try position.readEllipse(a, tree, node),
+        .polygon => try position.readPolygon(a, tree, node),
+    };
+    const body_flow = switch (family) {
+        .line => try flow.readLine(a, tree, node),
+        .ellipse => try flow.readEllipse(a, tree, node),
+        .polygon => try flow.readPolygon(a, tree, node),
+    };
+    const permitted_wrap = body_flow.text_wrap == 3 or (family == .polygon and body_flow.text_wrap == 2);
+    const position_supported = if (family == .polygon)
+        placement.flags[0] == false and placement.relations[0] != null and placement.relations[0].? <= 2 and
+            placement.relations[1] != null and placement.relations[1].? <= 3 and placement.relations[2] == 0 and placement.relations[3] == 0
+    else
+        std.meta.eql(placement.relations, [4]?u32{ 0, 0, 0, 0 });
+    if (result.treatAsCharacter or !permitted_wrap or !position_supported)
         return error.InvalidObjectGeometryTarget;
     return result;
 }
@@ -63,6 +89,20 @@ fn sourceBounds(a: std.mem.Allocator, tree: *const Tree, node: usize, family: Ki
         const x2: f64 = @floatFromInt(end.x orelse return error.InvalidObjectGeometryTarget);
         const y2: f64 = @floatFromInt(end.y orelse return error.InvalidObjectGeometryTarget);
         return .{ .lower = .{ @min(x1, x2), @min(y1, y2) }, .size = .{ @abs(x2 - x1), @abs(y2 - y1) } };
+    }
+    if (family == .polygon) {
+        const points = try @import("polygon_geometry_values.zig").read(a, tree, node, 4096);
+        defer a.free(points);
+        if (points.len < 3) return error.InvalidObjectGeometryTarget;
+        var lower: [2]f64 = @splat(std.math.inf(f64));
+        var upper: [2]f64 = @splat(-std.math.inf(f64));
+        for (points) |point| {
+            const x: f64 = @floatFromInt(point.x orelse return error.InvalidObjectGeometryTarget);
+            const y: f64 = @floatFromInt(point.y orelse return error.InvalidObjectGeometryTarget);
+            lower = .{ @min(lower[0], x), @min(lower[1], y) };
+            upper = .{ @max(upper[0], x), @max(upper[1], y) };
+        }
+        return .{ .lower = lower, .size = .{ upper[0] - lower[0], upper[1] - lower[1] } };
     }
     var ellipse = try @import("ellipse_geometry_values.zig").read(a, tree, node);
     defer ellipse.deinit();
@@ -100,7 +140,11 @@ pub const Projection = struct {
 
 pub fn projection(a: std.mem.Allocator, tree: *const Tree, node: usize, family: Kind, declared: t.Frame) !Projection {
     const transforms = @import("picture_transform_values.zig");
-    var transform = if (family == .line) try transforms.readLine(a, tree, node, 3) else try transforms.readEllipse(a, tree, node, 3);
+    var transform = switch (family) {
+        .line => try transforms.readLine(a, tree, node, 3),
+        .ellipse => try transforms.readEllipse(a, tree, node, 3),
+        .polygon => try transforms.readPolygon(a, tree, node, 3),
+    };
     defer transform.deinit(a);
     const invalid = error.UnsupportedObjectGeometryTransform;
     if (transform.angle != 0 or transform.flip[0] != false or transform.flip[1] != false or

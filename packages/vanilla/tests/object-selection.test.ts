@@ -56,7 +56,12 @@ function fixture(
   chartContextEnabled = false,
   pictureDelete?: Pick<
     Parameters<typeof createObjectSelection<State>>[0],
-    'canDeleteQualifiedObject' | 'deleteQualifiedObject' | 'groupHit' | 'pendingGroupHit'
+    | 'canDeleteQualifiedObject'
+    | 'deleteQualifiedObject'
+    | 'groupHit'
+    | 'pendingGroupHit'
+    | 'behindTextHit'
+    | 'pendingBehindTextHit'
   >,
 ) {
   let state: State = { token: token(), stateVersion: 4, selection: { text: 'caret' } },
@@ -1306,6 +1311,28 @@ test('explicit group hit is one-shot and Escape or a new state retires the arm',
   assert.equal(f.actor.armGroupSelection(), true);
   const state = f.state();
   f.setState({ ...state, stateVersion: state.stateVersion + 1 });
+  assert.deepEqual((await f.select())?.target, picture());
+  f.actor.dispose();
+});
+
+test('explicit behind-text selection accepts a painted polygon without a textbox row', async () => {
+  const target = { kind: 'drawing' as const, section: 0, drawingNode: 31 };
+  const f = fixture(picture(), undefined, false, {
+    behindTextHit: () => target,
+    pendingBehindTextHit: () => target,
+  });
+  const polygon = {
+    section: 0,
+    drawingNode: 31,
+    anchorNode: 31,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    source: { hwpxPolygon: true, group_context: null, flow: { text_wrap: 2 } },
+  };
+  f.setSource({ ...f.source(), drawings: [], polygons: [polygon] });
+  assert.deepEqual((await f.select())?.target, picture());
+  assert.equal(f.actor.armBehindTextSelection(), true);
+  assert.deepEqual((await f.select())?.target, target);
   assert.deepEqual((await f.select())?.target, picture());
   f.actor.dispose();
 });

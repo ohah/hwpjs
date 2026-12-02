@@ -182,7 +182,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
         };
         if (!found) return error.MissingObjectGeometryOwner;
     } else if (stroke.kind(tree, selector.node)) |family| {
-        const ancestors_writable = try standaloneDrawing(a, tree, selector.node, @tagName(family), if (family == .line) .line else .ellipse);
+        const ancestors_writable = try standaloneDrawing(a, tree, selector.node, @tagName(family), stroke.anchorKind(family));
         const host = try stroke.host(a, session, selector.section, selector.node, family);
         if (host.anchor_node != selector.node) return error.InvalidObjectGeometryTarget;
         paragraph = host.paragraph;
