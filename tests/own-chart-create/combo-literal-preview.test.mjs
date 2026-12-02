@@ -11,7 +11,10 @@ import {
   HWP5_CHART_LITERAL_COMBO_PROFILE,
 } from '../../js/hwp5-chart-literal-profiles.mjs';
 import { createCanvasKitHwp5ChartCanvasProvider } from '../../packages/cli/src/hwp5-chart-canvaskit.ts';
-import { renderHwp5ChartLiteralEditPreview } from '../../web/preview/hwp5-chart-create-preview.mjs';
+import {
+  renderHwp5ChartLiteralEditPreview,
+  renderHwp5ChartSeriesStructurePreview,
+} from '../../web/preview/hwp5-chart-create-preview.mjs';
 
 // The shared chart data comes from the real checked-in OOXML reader. The outer
 // literal-edit envelope is synthetic here. Native HWP5 lease tests own its origin.
@@ -101,4 +104,29 @@ test('combo literal painter refuses wrong profile, no-op, conflicting or mistype
     { ...noFlags, combo_distinct_value_axes: 'true' },
   ])
     await assert.rejects(render({ ...packet, data }), /UnsupportedChartCreatePreviewKind/);
+});
+
+test('combination series preview requires its own scope and captured raster dimensions', async () => {
+  const packet = await preview(true);
+  const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+  const size = { width: packet.pixel_width, height: packet.pixel_height };
+  const canvas = { current: () => true, createCanvas: host.createCanvas };
+  await assert.rejects(
+    renderHwp5ChartSeriesStructurePreview(encode(packet), size, canvas),
+    /InvalidChartCreatePreview/u,
+  );
+  packet.scope = 'hwp5-chart-series-structure-preview';
+  await assert.rejects(
+    renderHwp5ChartSeriesStructurePreview(
+      encode(packet),
+      { ...size, width: size.width + 1 },
+      canvas,
+    ),
+    /InvalidChartCreatePreview/u,
+  );
+  const rendered = await renderHwp5ChartSeriesStructurePreview(encode(packet), size, canvas);
+  assert.equal(rendered.scope, 'hwp5-chart-series-structure-preview-payload');
+  assert.deepEqual(rendered.source_xml_sha256, packet.xml_sha256);
+  assert.equal(rendered.pixel_width, size.width);
+  assert.equal(rendered.pixel_height, size.height);
 });

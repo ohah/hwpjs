@@ -79,6 +79,11 @@ async function renderPreview(
     !preview.xml_sha256.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)
   )
     fail('InvalidChartCreatePreview');
+  if (
+    scope === 'hwp5-chart-series-structure-preview' &&
+    (preview.pixel_width !== width || preview.pixel_height !== height)
+  )
+    fail('InvalidChartCreatePreview');
   const data = validateChartDisplayData(preview.data);
   if (expectedKind === 'comboChart') {
     const shared = Object.hasOwn(data, 'combo_between_category_axes');
@@ -314,5 +319,18 @@ export function renderHwp5ChartLiteralEditPreview(
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
     },
+  );
+}
+
+export function renderHwp5ChartSeriesStructurePreview(wire, size, host) {
+  return renderPreview(
+    wire,
+    size,
+    host,
+    'hwp5-chart-series-structure-preview',
+    'hwp5-chart-series-structure-preview-payload',
+    'comboChart',
+    false,
+    {},
   );
 }
