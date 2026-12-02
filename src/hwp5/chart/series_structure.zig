@@ -1,4 +1,4 @@
-//! Series structure for exact registered HWP5 categorical author profiles.
+//! Series structure for exact registered HWP5 author profiles.
 const std = @import("std");
 const data = @import("../../hwpx/chart_create_data.zig");
 const xml_edit = @import("literal_edit_xml.zig");
@@ -17,6 +17,8 @@ pub const PlotKind = enum {
     radarChart,
     surfaceChart,
     surface3DChart,
+    scatterChart,
+    bubbleChart,
 
     fn minimumSeries(self: PlotKind) usize {
         return switch (self) {
@@ -28,6 +30,12 @@ pub const PlotKind = enum {
 pub const PlotOffer = struct { plotNode: usize, kind: PlotKind, canAdd: bool, series: []const Offer };
 pub const Change = union(enum) {
     append: struct { name: []const u8, values: []const []const u8 },
+    append_xy: struct {
+        name: []const u8,
+        x_values: []const []const u8,
+        values: []const []const u8,
+        bubble_sizes: ?[]const []const u8 = null,
+    },
     remove: PhysicalSeries,
 };
 pub const Binding = struct {
@@ -48,6 +56,7 @@ pub const Inventory = struct {
     categories: []const []const u8,
     rows: []Offer,
     single_profile: ?profiles.Profile,
+    max_append_points: ?usize,
     storage: std.heap.ArenaAllocator,
     pub fn deinit(self: *Inventory) void {
         self.storage.deinit();
@@ -78,6 +87,12 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
         .spec24_wireframe_surface_literals_v1,
         .spec24_filled_surface_3d_literals_v1,
         .spec24_wireframe_surface_3d_literals_v1,
+        .spec24_marker_scatter_literals_v1,
+        .spec24_line_scatter_literals_v1,
+        .spec24_line_marker_scatter_literals_v1,
+        .spec24_smooth_scatter_literals_v1,
+        .spec24_smooth_marker_scatter_literals_v1,
+        .spec24_standard_bubble_literals_v1,
         => 1,
         else => return error.UnsupportedChartSeriesStructure,
     };
@@ -89,8 +104,13 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
     const rows = try own.alloc(Offer, model.series.len);
     const categories = try own.alloc([]const u8, model.categories.len);
     for (categories, model.categories) |*out, text| out.* = try own.dupe(u8, text);
-    const can_add = rows.len < data.max_series and
-        2 * model.categories.len * (rows.len + 1) <= data.max_points;
+    const max_append_points: ?usize = if (profiles.isXY(current.profile)) blk: {
+        const slots: usize = if (profiles.hasSize(current.profile)) 3 else 2;
+        const capacity = @min(data.max_categories, (data.max_points -| current.values.points.points.len) / slots);
+        const minimum = @import("create_profile.zig").minimumCoordinatePoints(profiles.createProfile(current.profile));
+        break :blk if (rows.len >= data.max_series or capacity < minimum) 0 else capacity;
+    } else null;
+    const can_add = if (max_append_points) |remaining| remaining > 0 else rows.len < data.max_series and 2 * model.categories.len * (rows.len + 1) <= data.max_points;
     const offers = try own.alloc(PlotOffer, count);
     var ordinal: usize = 0;
     for (plots, offers) |plot, *offer| {
@@ -104,6 +124,8 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
             .radarChart => .radarChart,
             .surfaceChart => .surfaceChart,
             .surface3DChart => .surface3DChart,
+            .scatterChart => .scatterChart,
+            .bubbleChart => .bubbleChart,
             else => return error.UnsupportedChartSeriesStructure,
         };
         const minimum = kind.minimumSeries();
@@ -128,7 +150,7 @@ pub fn inventory(a: std.mem.Allocator, current: *const xml_edit.Prepared) !Inven
         };
     }
     if (ordinal != rows.len) return error.ChartSeriesStructureVerificationFailed;
-    return .{ .plots = offers, .categories = categories, .rows = rows, .single_profile = if (count == 1) current.profile else null, .storage = storage };
+    return .{ .plots = offers, .categories = categories, .rows = rows, .single_profile = if (count == 1) current.profile else null, .max_append_points = max_append_points, .storage = storage };
 }
 
 fn digest(bytes: []const u8) [32]u8 {
@@ -150,6 +172,7 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, binding: Binding, chang
     var next: [data.max_series]data.Series = undefined;
     const edit_index: usize, const inserted: bool = switch (change) {
         .append => |item| blk: {
+            if (rows.max_append_points != null) return error.InvalidChartSeriesStructureWire;
             if (!plot.canAdd) return error.LimitExceeded;
             const at = plot.series[plot.series.len - 1].order + 1;
             @memcpy(next[0..at], original.series[0..at]);
@@ -160,6 +183,14 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, binding: Binding, chang
                 .value_axis = if (original.combo) |combo| (if (selected == 1 and combo.secondary_axis != null) .secondary else .primary) else null,
             };
             @memcpy(next[at + 1 ..][0 .. original.series.len - at], original.series[at..]);
+            break :blk .{ at, true };
+        },
+        .append_xy => |item| blk: {
+            const max_points = rows.max_append_points orelse return error.InvalidChartSeriesStructureWire;
+            if (max_points == 0 or item.values.len > max_points) return error.LimitExceeded;
+            const at = original.series.len;
+            @memcpy(next[0..at], original.series);
+            next[at] = .{ .name = item.name, .x_values = item.x_values, .values = item.values, .bubble_sizes = item.bubble_sizes };
             break :blk .{ at, true };
         },
         .remove => |item| blk: {

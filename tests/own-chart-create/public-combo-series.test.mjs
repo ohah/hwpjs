@@ -178,6 +178,9 @@ for (const [suffix, kind] of [
   ['-radar', 'radarChart'],
   ['-surface-wireframe', 'surfaceChart'],
   ['-surface-3d', 'surface3DChart'],
+  ['-scatter', 'scatterChart'],
+  ['-scatter-curve', 'scatterChart'],
+  ['-bubble', 'bubbleChart'],
 ]) {
   test(`public HWP5 SDK adds and removes a series in a single ${suffix || 'column'} plot`, async () => {
     const source = new Uint8Array(
@@ -210,9 +213,27 @@ for (const [suffix, kind] of [
       assert.ok(count >= minimumSeries);
       for (const series of plot.series) assert.equal(series.canRemove, count > minimumSeries);
       const name = '새 계열 📊';
-      const values = literal.literals.categories.map((_, index) => String((index + 1) * 11));
+      const isCoordinate = kind === 'scatterChart' || kind === 'bubbleChart';
+      const xValues = isCoordinate ? ['-2', '8'] : null;
+      const bubbleSizes = kind === 'bubbleChart' ? ['2', '8'] : null;
+      const values = isCoordinate
+        ? ['11', '22']
+        : literal.literals.categories.map((_, index) => String((index + 1) * 11));
+      if (isCoordinate) {
+        assert.deepEqual(discovery.categories, []);
+        assert.ok(plot.maxAppendPoints >= values.length);
+      }
+      const change = xValues
+        ? {
+            kind: 'append_xy',
+            name,
+            x_values: xValues,
+            values,
+            ...(bubbleSizes ? { bubble_sizes: bubbleSizes } : {}),
+          }
+        : { kind: 'append', name, values };
       const capture = editor.captureHwp5ChartSeries(discovery, plot);
-      const add = await editor.editHwp5ChartSeries(capture, { kind: 'append', name, values });
+      const add = await editor.editHwp5ChartSeries(capture, change);
       assert.equal(add.application, 'applied', add.error);
       const added = editor.save({ allowStaleLayout: true }).bytes;
       const { discovery: grown } = read(editor);
@@ -247,7 +268,13 @@ for (const [suffix, kind] of [
         assert.deepEqual(final.literals.categories, literal.literals.categories);
         assert.deepEqual(final.literals.series, [
           ...literal.literals.series.slice(1),
-          { name, values, x_values: null, bubble_sizes: null, stock_role: null },
+          {
+            name,
+            values,
+            x_values: xValues,
+            ...(kind === 'scatterChart' ? {} : { bubble_sizes: bubbleSizes }),
+            ...(isCoordinate ? {} : { stock_role: null }),
+          },
         ]);
         assert.deepEqual(reopened.save().bytes, edited);
       } finally {

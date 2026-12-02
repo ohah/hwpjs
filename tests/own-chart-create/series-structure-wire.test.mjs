@@ -7,6 +7,7 @@ import { chartFamilyFieldNames } from '../../js/chart-family-display-settings.mj
 import { camera, context, model, proposed } from '../hwpx/chart-family-model.mjs';
 import {
   checkedHwp5ChartSeriesChange,
+  checkedHwp5ChartSeriesChangeForCapture,
   checkedHwp5ChartSeriesDiscovery,
 } from '../../js/hwp5-chart-series-wire.mjs';
 
@@ -19,6 +20,10 @@ import {
   HWP5_CHART_LITERAL_BAR_3D_PROFILE as bar3d,
   HWP5_CHART_LITERAL_LINE_3D_PROFILE as line3d,
   HWP5_CHART_LITERAL_AREA_3D_PROFILE as area3d,
+  HWP5_CHART_LITERAL_SCATTER_PROFILE as scatterMarker,
+  HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE as scatterLine,
+  HWP5_CHART_LITERAL_SCATTER_SMOOTH_PROFILE as scatterSmooth,
+  HWP5_CHART_LITERAL_BUBBLE_PROFILE as bubbleProfile,
   HWP5_CHART_LITERAL_RADAR_STANDARD_PROFILE as radarStandard,
   HWP5_CHART_LITERAL_RADAR_MARKER_PROFILE as radarMarker,
   HWP5_CHART_LITERAL_RADAR_FILLED_PROFILE as radarFilled,
@@ -120,10 +125,14 @@ function setup(
     radarStyle,
     wireframe,
     seriesCount = 2,
+    scatterStyle,
+    maxAppendPoints,
+    xyVersion = 1,
   } = {},
 ) {
+  const xy = kind === 'scatterChart' || kind === 'bubbleChart';
   const data = model(
-    kind,
+    xy ? 'bubbleChart' : kind,
     Array.from({ length: seriesCount }, (_, i) => [2 + i, 3, 4]),
   );
   const surface = kind === 'surfaceChart' || kind === 'surface3DChart';
@@ -152,6 +161,20 @@ function setup(
       data.view_3d.rotation_y.value = 20;
     }
   }
+  if (xy) {
+    const settings = data.plot_settings[0];
+    settings.grouping = null;
+    if (kind === 'bubbleChart') {
+      for (const key of chartFamilyFieldNames) settings[key] = null;
+      proposed(data);
+    } else {
+      data.plots[0].kind = kind;
+      settings.scatter_style = { node: 4, value: scatterStyle };
+      const bindings = data.bindings.filter(({ role }) => role !== 'bubble_size');
+      data.points = bindings.map(({ point }) => data.points[point]);
+      data.bindings = bindings.map((binding, point) => ({ ...binding, point }));
+    }
+  }
   const span = 192;
   const packet = {
     schemaVersion: 1,
@@ -163,7 +186,11 @@ function setup(
     pixel_height: span,
     data,
   };
-  const wire = singleton(profile, kind, ['A', 'B', 'C']);
+  const wire = singleton(profile, kind, xy ? [] : ['A', 'B', 'C']);
+  if (xy) {
+    wire.plots[0].maxAppendPoints = maxAppendPoints;
+    wire.plots[0].canAdd = maxAppendPoints > 0;
+  }
   wire.plots[0].series = Array.from({ length: seriesCount }, (_, index) =>
     row(3 + index, index, seriesCount > (surface ? 2 : 1)),
   );
@@ -179,6 +206,7 @@ function setup(
   const wasm = {
     hwp5_edit_history_revision: () => revision,
     hwp5_edit_chart_series_structure_version: () => 1,
+    ...(xyVersion ? { hwp5_edit_chart_series_structure_xy_version: () => xyVersion } : {}),
     hwp5_edit_chart_series_structure_discover(section, node) {
       assert.deepEqual([section, node], [0, 9]);
       outputValue = wire;
@@ -570,5 +598,145 @@ test('radar/surface refuses injected style, wireframe, profile and camera before
       ['preview', 'release'],
     );
     assert.equal(f.canvases(), 0);
+  }
+});
+
+const xyAppend = {
+  kind: 'append_xy',
+  name: '좌표',
+  x_values: ['-1', '2.50'],
+  values: ['3', '4e0'],
+};
+
+test('XY wire owns exact lexical coordinate vectors and requires aligned nonnegative bubble sizes', () => {
+  const bubble = { ...xyAppend, bubble_sizes: ['-0', '5.0'] };
+  const copy = checkedHwp5ChartSeriesChange(bubble);
+  assert.deepEqual(copy, bubble);
+  assert(Object.isFrozen(copy.bubble_sizes));
+  for (const invalid of [
+    { ...xyAppend, x_values: ['2'] },
+    { ...bubble, bubble_sizes: ['-0.1', '1'] },
+    { ...bubble, bubble_sizes: null },
+    { ...bubble, bubble_sizes: [1, 2] },
+    { ...xyAppend, x_values: ['1e999', '2'] },
+  ])
+    assert.throws(() => checkedHwp5ChartSeriesChange(invalid));
+});
+
+test('XY discovery requires empty categories, exact budget and optional ABI', () => {
+  const observed = singleton(scatterLine, 'scatterChart', []);
+  observed.plots[0].maxAppendPoints = 2;
+  assert.deepEqual(checkedHwp5ChartSeriesDiscovery(observed), observed);
+  for (const maxAppendPoints of [0, 1, 4097, '2']) {
+    const wrong = structuredClone(observed);
+    wrong.plots[0].maxAppendPoints = maxAppendPoints;
+    assert.throws(() => checkedHwp5ChartSeriesDiscovery(wrong), /InvalidHwp5ChartSeriesWire/);
+  }
+  const noRoom = structuredClone(observed);
+  noRoom.plots[0].canAdd = false;
+  noRoom.plots[0].maxAppendPoints = 0;
+  assert.deepEqual(checkedHwp5ChartSeriesDiscovery(noRoom), noRoom);
+  for (const xyVersion of [0, 2])
+    assert.throws(
+      () =>
+        setup(scatterLine, 'scatterChart', {
+          scatterStyle: 'line',
+          maxAppendPoints: 2,
+          xyVersion,
+        }),
+      /Hwp5ChartSeriesStructureXYUnavailable/,
+    );
+  const capture = { categories: [], plot: observed.plots[0] };
+  assert.throws(
+    () =>
+      checkedHwp5ChartSeriesChangeForCapture(
+        {
+          ...xyAppend,
+          x_values: ['1'],
+          values: ['2'],
+        },
+        capture,
+      ),
+    /InvalidHwp5ChartSeriesChange/,
+  );
+  assert.throws(
+    () =>
+      checkedHwp5ChartSeriesChangeForCapture(
+        {
+          ...xyAppend,
+          bubble_sizes: ['0', '2'],
+        },
+        capture,
+      ),
+    /InvalidHwp5ChartSeriesChange/,
+  );
+});
+
+for (const [profile, kind, appearance, change] of [
+  [scatterMarker, 'scatterChart', { scatterStyle: 'marker' }, xyAppend],
+  [scatterSmooth, 'scatterChart', { scatterStyle: 'smooth' }, xyAppend],
+  [bubbleProfile, 'bubbleChart', {}, { ...xyAppend, bubble_sizes: ['0', '5'] }],
+]) {
+  test(`XY ${profile} transports append and remove with the bound preview hash`, async () => {
+    for (const operation of [change, { kind: 'remove', seriesNode: 3, index: 0, order: 0 }]) {
+      const f = setup(profile, kind, { ...appearance, maxAppendPoints: 2 });
+      assert.equal(
+        (
+          await f.worker.apply({
+            kind: 'hwp5-chart-series-apply',
+            key: f.capture.key,
+            change: operation,
+          })
+        ).application,
+        'applied',
+      );
+      assert.deepEqual(f.calls[1], [
+        'commit',
+        {
+          schemaVersion: 1,
+          leaseKey: '8',
+          change: operation,
+          candidateXmlSha256: Array(32).fill(7),
+        },
+      ]);
+      assert.equal(f.canvases(), 1);
+    }
+  });
+}
+
+test('XY painter rejects changed scatter style or bubble metadata before raster', async () => {
+  for (const [profile, kind, appearance, mutate] of [
+    [
+      scatterLine,
+      'scatterChart',
+      { scatterStyle: 'line' },
+      (packet) => {
+        packet.data.plot_settings[0].scatter_style.value = 'marker';
+      },
+    ],
+    [
+      bubbleProfile,
+      'bubbleChart',
+      {},
+      (packet) => {
+        packet.data.plot_settings[0].bubble_scale.value = 99;
+      },
+    ],
+  ]) {
+    const f = setup(profile, kind, { ...appearance, maxAppendPoints: 2 });
+    mutate(f.packet);
+    await assert.rejects(
+      f.worker.apply({
+        kind: 'hwp5-chart-series-apply',
+        key: f.capture.key,
+        change: { kind: 'remove', seriesNode: 3, index: 0, order: 0 },
+      }),
+      /UnsupportedChartCreatePreviewKind/,
+    );
+    assert.equal(f.canvases(), 0);
+    assert.deepEqual(
+      f.calls.map(([kind]) => kind),
+      ['preview', 'release'],
+    );
   }
 });

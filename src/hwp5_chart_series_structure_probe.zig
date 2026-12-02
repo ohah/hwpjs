@@ -473,3 +473,60 @@ test "H5 single series structure authored radar and surface variants keep title 
         try exerciseRadarSurface(raw, fixture.kind, fixture.profile, 3, title);
     }
 }
+
+fn xyDigest(bytes: []const u8) [32]u8 {
+    var result: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &result, .{});
+    return result;
+}
+
+test "H5 XY series structure discovery measures retained caches and line-only minimum" {
+    const chart = @import("hwpx/chart_create_data.zig");
+    const writer = @import("hwp5/chart/create_profile.zig");
+    const literal = @import("hwp5/chart/literal_edit_xml.zig");
+    const many = try a.alloc([]const u8, 4096);
+    defer a.free(many);
+    @memset(many, "1");
+    for ([_]struct { profile: writer.Profile, retained_points: []const usize, expected: usize }{
+        .{ .profile = .spec24_registered_png_presentation_scatter_line_v1, .retained_points = &.{ 4096, 4095 }, .expected = 0 },
+        .{ .profile = .spec24_registered_png_presentation_scatter_line_v1, .retained_points = &.{ 4096, 4094 }, .expected = 2 },
+        .{ .profile = .spec24_registered_png_presentation_scatter_v1, .retained_points = &.{ 4096, 4095 }, .expected = 1 },
+        .{ .profile = .spec24_registered_png_presentation_bubble_v1, .retained_points = &.{ 2730, 2730 }, .expected = 1 },
+        .{ .profile = .spec24_registered_png_presentation_scatter_v1, .retained_points = &(@as([64]usize, @splat(1))), .expected = 0 },
+    }) |case| {
+        var series: [chart.max_series]chart.Series = undefined;
+        for (series[0..case.retained_points.len], case.retained_points) |*row, length| {
+            row.* = .{
+                .name = "Own",
+                .values = many[0..length],
+                .x_values = many[0..length],
+                .bubble_sizes = if (case.profile == .spec24_registered_png_presentation_bubble_v1) many[0..length] else null,
+            };
+        }
+        const xml = try writer.create(a, .{ .series = series[0..case.retained_points.len], .categories = &.{} }, case.profile);
+        defer a.free(xml);
+        var prepared = try literal.prepare(a, xml, xyDigest(xml), &.{}, chart.max_xml_bytes);
+        defer prepared.deinit(a);
+        var inventory = try structure.inventory(a, &prepared);
+        defer inventory.deinit();
+        try std.testing.expectEqual(@as(?usize, case.expected), inventory.max_append_points);
+        try std.testing.expectEqual(case.expected != 0, inventory.plots[0].canAdd);
+        try std.testing.expectEqual(@as(usize, 0), inventory.categories.len);
+        if (case.expected == 2) {
+            // XML-only prepare consumes only the source digest and physical plot.
+            var binding: structure.Binding = undefined;
+            binding.source_xml_sha256 = xyDigest(xml);
+            binding.plot_node = inventory.plots[0].plotNode;
+            var append: structure.Change = .{ .append_xy = .{ .name = "Peer", .values = many[0..3], .x_values = many[0..3] } };
+            try std.testing.expectError(error.LimitExceeded, structure.prepare(a, xml, binding, append, chart.max_xml_bytes));
+            append.append_xy.values = many[0..2];
+            append.append_xy.x_values = many[0..2];
+            var at_limit = try structure.prepare(a, xml, binding, append, chart.max_xml_bytes);
+            defer at_limit.deinit(a);
+            var next = try structure.inventory(a, &at_limit);
+            defer next.deinit();
+            try std.testing.expectEqual(@as(?usize, 0), next.max_append_points);
+            try std.testing.expect(!next.plots[0].canAdd);
+        }
+    }
+}

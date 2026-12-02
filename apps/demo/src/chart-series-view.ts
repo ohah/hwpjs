@@ -1,9 +1,14 @@
 import {
   chartSeriesDisplayNames,
   editableChartSeriesPlot,
+  emptyChartSeriesXyPoint,
   type ChartSeriesCapture,
   type ChartSeriesDraft,
+  type ChartSeriesXyDraft,
 } from './chart-series-draft.ts';
+import { createChartSeriesXyFields } from './chart-series-xy-fields.ts';
+
+type SeriesDraft = ChartSeriesDraft | ChartSeriesXyDraft;
 
 const plotNames: Readonly<Record<string, string>> = Object.freeze({
   barChart: '막대',
@@ -15,6 +20,8 @@ const plotNames: Readonly<Record<string, string>> = Object.freeze({
   radarChart: '방사형',
   surfaceChart: '표면형',
   surface3DChart: '3D 표면형',
+  scatterChart: '분산형',
+  bubbleChart: '버블',
 });
 
 interface PlotChoice {
@@ -34,6 +41,7 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
   actionsDisabled(): boolean;
   onPlotSelect?(discovery: Discovery, offer: Discovery['plots'][number] | null): void;
   onSeriesDraft?(capture: ChartSeriesCapture, draft: ChartSeriesDraft | null): void;
+  onXySeriesDraft?(capture: ChartSeriesCapture, draft: ChartSeriesXyDraft): void;
   addBudgetError?(
     plot: NonNullable<ReturnType<typeof editableChartSeriesPlot>>,
   ): string | undefined;
@@ -42,11 +50,12 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
   const doc = body.ownerDocument;
   let disposed = false;
   let series: ChartSeriesCapture | null = null;
-  let draft: ChartSeriesDraft | null = null;
+  let draft: SeriesDraft | null = null;
   let seriesButtons: HTMLButtonElement[] = [];
   const seriesListeners: (() => void)[] = [];
   const seriesPanel = doc.createElement('section');
   let categoryFields: { categoryId: string; input: HTMLInputElement }[] = [];
+  let xyFields: ReturnType<typeof createChartSeriesXyFields> | undefined;
   const seriesValues = doc.createElement('div');
   const seriesActions = doc.createElement('div');
   const seriesStatus = doc.createElement('p');
@@ -79,6 +88,7 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
     clear.disabled = actionsDisabled;
     name.disabled = disposed || options.inputDisabled();
     for (const { input } of categoryFields) input.disabled = name.disabled;
+    xyFields?.refresh(name.disabled, actionsDisabled);
   };
   const removals: (() => void)[] = [];
   const listen = (node: EventTarget, kind: string, fn: (event: any) => void) => {
@@ -92,19 +102,25 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
   });
   function releaseSeriesActions() {
     for (const remove of seriesListeners.splice(0)) remove();
+    xyFields?.destroy();
+    xyFields = undefined;
     seriesActions.replaceChildren();
     seriesValues.replaceChildren();
     seriesButtons = [];
     categoryFields = [];
   }
-  function seriesButton(text: string, capture: ChartSeriesCapture, next: ChartSeriesDraft) {
+  function stageDraft(capture: ChartSeriesCapture, next: SeriesDraft) {
+    if (next.kind === 'add-xy') options.onXySeriesDraft?.(capture, next);
+    else options.onSeriesDraft?.(capture, next);
+  }
+  function seriesButton(text: string, capture: ChartSeriesCapture, next: SeriesDraft) {
     const button = doc.createElement('button');
     button.type = 'button';
     button.textContent = text;
     const stage = () => {
       if (disposed || button.disabled || series !== capture) return;
-      options.onSeriesDraft?.(capture, next);
-      if (next.kind === 'add' && draft?.kind === 'add') name.focus();
+      stageDraft(capture, next);
+      if (next.kind !== 'remove' && draft?.kind === next.kind) name.focus();
     };
     button.addEventListener('click', stage);
     seriesListeners.push(() => button.removeEventListener('click', stage));
@@ -112,7 +128,10 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
     seriesButtons.push(button);
   }
   function updateAddDraft() {
-    if (!disposed && !name.disabled && series && draft?.kind === 'add') {
+    if (disposed || name.disabled || !series) return;
+    if (draft?.kind === 'add-xy') {
+      stageDraft(series, { ...draft, name: name.value });
+    } else if (draft?.kind === 'add') {
       options.onSeriesDraft?.(series, {
         kind: 'add',
         name: name.value,
@@ -130,7 +149,7 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
       !event.isComposing &&
       event.keyCode !== 229 &&
       event.key === 'Enter' &&
-      draft?.kind === 'add'
+      (draft?.kind === 'add' || draft?.kind === 'add-xy')
     ) {
       event.preventDefault();
       target.focus();
@@ -139,7 +158,7 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
   if (options.onSeriesDraft) {
     listen(name, 'input', updateAddDraft);
     listen(name, 'keydown', (event: KeyboardEvent) =>
-      focusOnEnter(event, categoryFields[0]?.input ?? apply),
+      focusOnEnter(event, xyFields?.first() ?? categoryFields[0]?.input ?? apply),
     );
     listen(clear, 'click', () => {
       if (!disposed && !clear.disabled && series && draft) options.onSeriesDraft?.(series, null);
@@ -165,13 +184,32 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
       plotSelect.value = '';
       refresh();
     },
-    showSeriesDraft(capture: ChartSeriesCapture | null, next: ChartSeriesDraft | null) {
+    showSeriesDraft(capture: ChartSeriesCapture | null, next: SeriesDraft | null) {
       if (!options.onSeriesDraft) return;
       if (capture !== series) {
         releaseSeriesActions();
         const plot = editableChartSeriesPlot(capture);
         if (capture && plot) {
-          if (plot.canAdd && plot.categories.length && !options.addBudgetError?.(plot)) {
+          if (plot.canAdd && plot.xy && options.onXySeriesDraft) {
+            const { bubble, minPoints, maxPoints } = plot.xy;
+            seriesButton('계열 추가', capture, {
+              kind: 'add-xy',
+              name: '',
+              points: Array.from({ length: minPoints }, () => emptyChartSeriesXyPoint(bubble)),
+            });
+            xyFields = createChartSeriesXyFields({
+              host: seriesValues,
+              bubble,
+              minPoints,
+              maxPoints,
+              update(points) {
+                if (series === capture && draft?.kind === 'add-xy')
+                  stageDraft(capture, { ...draft, points });
+              },
+              focusNext: focusOnEnter,
+              apply,
+            });
+          } else if (plot.canAdd && plot.categories.length && !options.addBudgetError?.(plot)) {
             seriesButton('계열 추가', capture, {
               kind: 'add',
               name: '',
@@ -212,10 +250,14 @@ export function createChartSeriesView<Discovery extends PlotDiscovery>(options: 
       const plot = editableChartSeriesPlot(capture);
       const addBudgetError = plot?.canAdd ? options.addBudgetError?.(plot) : undefined;
       seriesPanel.hidden = seriesButtons.length === 0 && !addBudgetError;
-      name.hidden = seriesValues.hidden = draft?.kind !== 'add';
+      seriesHint.textContent = plot?.xy
+        ? '새 계열에 포함할 점의 좌표를 입력합니다.'
+        : '새 계열의 값은 표시된 범주 순서대로 입력합니다.';
+      name.hidden = seriesValues.hidden = draft?.kind !== 'add' && draft?.kind !== 'add-xy';
+      xyFields?.show(draft?.kind === 'add-xy' ? draft.points : []);
       clear.hidden = !draft;
+      if (draft && draft.kind !== 'remove' && name.value !== draft.name) name.value = draft.name;
       if (draft?.kind === 'add') {
-        if (name.value !== draft.name) name.value = draft.name;
         for (const [index, { input }] of categoryFields.entries()) {
           const value = draft.values[index].value;
           if (input.value !== value) input.value = value;

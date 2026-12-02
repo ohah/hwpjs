@@ -1,5 +1,5 @@
 import {
-  checkedHwp5ChartSeriesChange,
+  checkedHwp5ChartSeriesChangeForCapture,
   checkedHwp5ChartSeriesDiscovery,
 } from '../../../../js/hwp5-chart-series-wire.mjs';
 import type { HeadlessEditor } from '../editor/create-editor.ts';
@@ -8,6 +8,13 @@ import type { Hwp5ChartDataCapture } from './hwp5-chart-data.ts';
 
 export type Hwp5ChartSeriesChange =
   | { readonly kind: 'append'; readonly name: string; readonly values: readonly string[] }
+  | {
+      readonly kind: 'append_xy';
+      readonly name: string;
+      readonly x_values: readonly string[];
+      readonly values: readonly string[];
+      readonly bubble_sizes?: readonly string[];
+    }
   | {
       readonly kind: 'remove';
       readonly seriesNode: number;
@@ -25,8 +32,11 @@ export type Hwp5ChartSeriesPlot = Readonly<{
     | 'area3DChart'
     | 'radarChart'
     | 'surfaceChart'
-    | 'surface3DChart';
+    | 'surface3DChart'
+    | 'scatterChart'
+    | 'bubbleChart';
   profile?: string;
+  maxAppendPoints?: number;
   canAdd: boolean;
   series: readonly Readonly<{
     seriesNode: number;
@@ -141,7 +151,7 @@ export function createHwp5ChartSeriesStructureEditor(
       const owned = active;
       if (busy || owned?.value !== capture || !freshness(owned.state))
         throw Error('StaleChartSeriesCapture');
-      const change = checkedHwp5ChartSeriesChange(supplied);
+      const change = checkedHwp5ChartSeriesChangeForCapture(supplied, capture);
       active = undefined;
       busy = true;
       try {

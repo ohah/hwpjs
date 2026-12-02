@@ -1,7 +1,7 @@
 import { HWP5_CHART_LITERAL_COMBO_PROFILE } from './hwp5-chart-literal-profiles.mjs';
 import { HWP5_CHART_SERIES_STRUCTURE_ABI } from './abi-schema.mjs';
 import {
-  checkedHwp5ChartSeriesChange,
+  checkedHwp5ChartSeriesChangeForCapture,
   checkedHwp5ChartSeriesDiscovery,
 } from './hwp5-chart-series-wire.mjs';
 import { ownObjectGeometryRecord as record } from './object-geometry-edit.mjs';
@@ -40,6 +40,10 @@ export function createHwp5ChartSeriesStructureApi({
         typeof globalThis.OffscreenCanvas === 'function')
     );
   };
+  const xySupported = () => {
+    const version = wasm[prefix + 'xy_version'];
+    return typeof version === 'function' && version.length === 0 && version() === 1;
+  };
   const revision = () => wasm.hwp5_edit_history_revision() >>> 0;
   const withJson = (value, invoke) => {
     const bytes = encoder.encode(JSON.stringify(value));
@@ -60,7 +64,12 @@ export function createHwp5ChartSeriesStructureApi({
   }
   const leaseCurrent = (capture) => {
     try {
-      return active?.capture === capture && active.revision === revision() && available();
+      return (
+        active?.capture === capture &&
+        active.revision === revision() &&
+        available() &&
+        (capture.plot.maxAppendPoints === undefined || xySupported())
+      );
     } catch {
       return false;
     }
@@ -68,6 +77,7 @@ export function createHwp5ChartSeriesStructureApi({
 
   return {
     hwp5ChartSeriesStructureVersion: () => (available() ? 1 : 0),
+    hwp5ChartSeriesStructureXYVersion: () => (available() && xySupported() ? 1 : 0),
     discoverHwp5ChartSeries(section, controlNode) {
       if (!available() || busy) throw Error('Hwp5ChartSeriesStructureUnavailable');
       const id = u32(section, 'section'),
@@ -75,6 +85,8 @@ export function createHwp5ChartSeriesStructureApi({
       const result = checkedHwp5ChartSeriesDiscovery(
         decoded(() => wasm[prefix + 'discover'](id, node)),
       );
+      if (result.plots[0].maxAppendPoints !== undefined && !xySupported())
+        throw Error('Hwp5ChartSeriesStructureXYUnavailable');
       discoveries.set(result, { section: id, controlNode: node, revision: revision(), sequence });
       return result;
     },
@@ -86,7 +98,8 @@ export function createHwp5ChartSeriesStructureApi({
         !source ||
         source.sequence !== sequence ||
         source.revision !== revision() ||
-        !discovery.plots.includes(plot)
+        !discovery.plots.includes(plot) ||
+        (plot.maxAppendPoints !== undefined && !xySupported())
       )
         throw Error('StaleChartSeriesDiscovery');
       active = undefined;
@@ -134,22 +147,7 @@ export function createHwp5ChartSeriesStructureApi({
     async editHwp5ChartSeries(capture, input) {
       if (busy || !leaseCurrent(capture)) throw Error('StaleChartSeriesCapture');
       const { key, size, expectedProfile } = active;
-      const change = checkedHwp5ChartSeriesChange(input);
-      const plot = capture.plot;
-      if (change.kind === 'append') {
-        if (!plot.canAdd || change.values.length !== capture.categories.length)
-          throw Error('InvalidHwp5ChartSeriesChange');
-      } else if (
-        !plot.series.some(
-          (row) =>
-            row.canRemove &&
-            row.seriesNode === change.seriesNode &&
-            row.index === change.index &&
-            row.order === change.order,
-        )
-      ) {
-        throw Error('InvalidHwp5ChartSeriesChange');
-      }
+      const change = checkedHwp5ChartSeriesChangeForCapture(input, capture);
       const body = request(key, { change });
       busy = true;
       try {

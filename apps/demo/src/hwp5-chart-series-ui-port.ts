@@ -18,7 +18,10 @@ export interface Hwp5SeriesPlotOffer {
     | 'area3DChart'
     | 'radarChart'
     | 'surfaceChart'
-    | 'surface3DChart';
+    | 'surface3DChart'
+    | 'scatterChart'
+    | 'bubbleChart';
+  readonly maxAppendPoints?: number;
   readonly canAdd: boolean;
   readonly series: readonly SeriesRow[];
 }
@@ -32,6 +35,13 @@ export interface Hwp5SeriesCapture {
 }
 export type Hwp5SeriesChange =
   | { readonly kind: 'append'; readonly name: string; readonly values: readonly string[] }
+  | {
+      readonly kind: 'append_xy';
+      readonly name: string;
+      readonly x_values: readonly string[];
+      readonly values: readonly string[];
+      readonly bubble_sizes?: readonly string[];
+    }
   | {
       readonly kind: 'remove';
       readonly seriesNode: number;

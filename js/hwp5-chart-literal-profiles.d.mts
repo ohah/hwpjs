@@ -121,4 +121,6 @@ export function hwp5ChartSeriesSingletonKind(
   | 'radarChart'
   | 'surfaceChart'
   | 'surface3DChart'
+  | 'scatterChart'
+  | 'bubbleChart'
   | null;

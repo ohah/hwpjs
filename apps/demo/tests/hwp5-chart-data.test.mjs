@@ -8,6 +8,7 @@ import {
   HWP5_CHART_LITERAL_AREA_PROFILE as AREA,
   HWP5_CHART_LITERAL_COMBO_PROFILE as COMBO,
   HWP5_CHART_LITERAL_SCATTER_PROFILE as SCATTER,
+  HWP5_CHART_LITERAL_SCATTER_LINE_PROFILE as SCATTER_LINE,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE as BUBBLE,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
 import { installFormattingTestStyles } from './formatting-style-preload.mjs';
@@ -636,25 +637,39 @@ test('bubble dialog preserves ragged X/Y/size columns and submits a nonnegative 
   }
 });
 
-function structureDialog(profile = COMBO, renameAvailable = false) {
+function structureDialog(profile = COMBO, renameAvailable = false, maxAppendPoints = 2) {
+  const isBubble = profile === BUBBLE;
+  const isCoordinate = isBubble || profile === SCATTER || profile === SCATTER_LINE;
+  const categories = isCoordinate ? [] : ['A', 'B'];
   const f = fixture(
     true,
     {
-      categories: ['A', 'B'],
+      categories,
       series: [
-        { name: 'Bar', values: ['1', '2'] },
-        ...(profile === PIE ? [] : [{ name: 'Trend', values: ['10', '20'] }]),
+        {
+          name: 'Bar',
+          values: ['1', '2'],
+          ...(isCoordinate ? { x_values: ['3', '4'] } : {}),
+          ...(isBubble ? { bubble_sizes: ['5', '6'] } : {}),
+        },
+        ...(profile === PIE || isCoordinate ? [] : [{ name: 'Trend', values: ['10', '20'] }]),
       ],
     },
     profile,
     renameAvailable,
   );
   const dom = domFixture();
-  const categories = ['A', 'B'];
   const primary = {
     plotNode: 5,
-    kind: profile === AREA ? 'areaChart' : 'barChart',
-    canAdd: true,
+    kind: isBubble
+      ? 'bubbleChart'
+      : isCoordinate
+        ? 'scatterChart'
+        : profile === AREA
+          ? 'areaChart'
+          : 'barChart',
+    canAdd: !isCoordinate || maxAppendPoints > 0,
+    ...(isCoordinate ? { maxAppendPoints } : {}),
     series: [{ seriesNode: 15, index: 4, order: 0, name: 'Bar', canRemove: true }],
   };
   const line = {
@@ -663,7 +678,10 @@ function structureDialog(profile = COMBO, renameAvailable = false) {
     canAdd: false,
     series: [{ seriesNode: 19, index: 1, order: 1, name: 'Trend', canRemove: false }],
   };
-  const discovery = { categories, plots: profile === AREA ? [primary] : [primary, line] };
+  const discovery = {
+    categories,
+    plots: profile === AREA || isCoordinate ? [primary] : [primary, line],
+  };
   const writes = [],
     released = [];
   let issued,
@@ -815,6 +833,81 @@ test('H5 single area plot offers the correct label and sends an owned series edi
   );
   h.choosePlot();
   await h.settle();
+  fire(h.byText('1. Bar 삭제'), 'click');
+  fire(h.byText('변경 일괄 적용'), 'click');
+  await h.settle();
+  assert.deepEqual(h.writes, [{ kind: 'remove', seriesNode: 15, index: 4, order: 0 }]);
+});
+
+test('H5 bubble structure stages variable X/Y/size rows and rejects mixed or negative edits', async (t) => {
+  const h = structureDialog(BUBBLE);
+  t.after(() => h.tool.dispose());
+  await h.tool.open(h.f.target);
+  await h.settle();
+  h.choosePlot();
+  await h.settle();
+  fire(h.byText('계열 추가'), 'click');
+  assert.equal(h.byText('점 1 삭제').disabled, true);
+  fire(h.byText('점 추가'), 'click');
+  assert.equal(h.byText('점 추가').disabled, true);
+  const oldField = h.input('점 2 크기');
+  fire(h.byText('점 2 삭제'), 'click');
+  assert.equal(h.input('점 2 크기'), undefined);
+  fire(oldField, 'input');
+  fire(h.byText('점 추가'), 'click');
+  const fill = (label, value) => {
+    const input = h.input(label);
+    input.value = value;
+    fire(input, 'input');
+  };
+  for (const [label, value] of Object.entries({
+    '새 계열 이름': ' 좌표 ',
+    '점 1 X': '-3.50',
+    '점 1 Y': '9e0',
+    '점 1 크기': '-1e-999',
+    '점 2 X': '4',
+    '점 2 Y': '8',
+    '점 2 크기': '0',
+  }))
+    fill(label, value);
+  const apply = h.byText('변경 일괄 적용');
+  fire(apply, 'click');
+  assert.deepEqual(h.writes, []);
+  fill('점 1 크기', '0.25');
+  const literal = h.input('선택한 차트 좌표');
+  const original = literal.value;
+  fill('선택한 차트 좌표', '6');
+  fire(apply, 'click');
+  assert.deepEqual(h.writes, []);
+  fill('선택한 차트 좌표', original);
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await h.settle();
+  assert.deepEqual(h.writes, [
+    {
+      kind: 'append_xy',
+      name: ' 좌표 ',
+      x_values: ['-3.50', '4'],
+      values: ['9e0', '8'],
+      bubble_sizes: ['0.25', '0'],
+    },
+  ]);
+  assert.equal(h.released.length, 1);
+});
+
+test('H5 line scatter enforces two points and remove keeps exact captured series identity', async (t) => {
+  const h = structureDialog(SCATTER_LINE);
+  t.after(() => h.tool.dispose());
+  await h.tool.open(h.f.target);
+  await h.settle();
+  h.choosePlot();
+  await h.settle();
+  fire(h.byText('계열 추가'), 'click');
+  assert(h.input('점 2 X'));
+  assert.equal(h.input('점 2 크기'), undefined);
+  assert.equal(h.byText('점 2 삭제').disabled, true);
+  assert.equal(h.byText('점 추가').disabled, true);
+  fire(h.byText('계열 변경 취소'), 'click');
   fire(h.byText('1. Bar 삭제'), 'click');
   fire(h.byText('변경 일괄 적용'), 'click');
   await h.settle();

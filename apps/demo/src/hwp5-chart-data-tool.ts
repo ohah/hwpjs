@@ -10,6 +10,7 @@ import {
   isHwp5CircularLiteralProfile,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
   HWP5_CHART_LITERAL_COMBO_PROFILE,
+  hwp5ChartLiteralScatterStyle,
   hwp5ChartSeriesSingletonKind,
   isHwp5CoordinateLiteralProfile,
 } from '../../../js/hwp5-chart-literal-profiles.mjs';
@@ -24,11 +25,14 @@ import { createChartPointGrid } from '../../../web/preview/chart-point-grid.mjs'
 import { createChartSeriesView } from './chart-series-view.ts';
 import {
   chartSeriesAddInputError,
+  chartSeriesXyInputError,
   chartSeriesDisplayNames,
   editableChartSeriesPlot,
   matchesChartSeriesCategories,
+  matchesChartSeriesXy,
   type ChartSeriesCapture,
   type ChartSeriesDraft,
+  type ChartSeriesXyDraft,
 } from './chart-series-draft.ts';
 import type {
   Hwp5ChartSeriesUiPort,
@@ -93,13 +97,16 @@ export function createHwp5ChartDataTool(options: {
         }
         const capture = await api.capture(target);
         if (disposed || ticket !== epoch || !api.current(capture)) return;
+        const coordinate = isHwp5CoordinateLiteralProfile(capture.profile);
         const seriesPort =
+          coordinate ||
           capture.profile === HWP5_CHART_LITERAL_COMBO_PROFILE ||
           hwp5ChartSeriesSingletonKind(capture.profile)
             ? options.seriesPort
             : undefined;
-        const coordinate = isHwp5CoordinateLiteralProfile(capture.profile);
         const bubble = capture.profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE;
+        const scatterStyle = hwp5ChartLiteralScatterStyle(capture.profile);
+        const minXyPoints = scatterStyle === 'line' || scatterStyle === 'smooth' ? 2 : 1;
         const projection = createHwp5LiteralGridProjection(capture.literals, capture.profile);
         let composing = false,
           key229 = false,
@@ -148,7 +155,7 @@ export function createHwp5ChartDataTool(options: {
         >;
         let structure: Hwp5SeriesCapture | null = null;
         let seriesDisplay: ChartSeriesCapture | null = null;
-        let seriesDraft: ChartSeriesDraft | null = null;
+        let seriesDraft: ChartSeriesDraft | ChartSeriesXyDraft | null = null;
         let seriesTicket = 0;
         type Choices = {
           readonly owner: Hwp5SeriesDiscovery;
@@ -235,6 +242,35 @@ export function createHwp5ChartDataTool(options: {
           renameView.showName(sourceSeries[0].name);
         }
         layer.body.append(status);
+        const stageSeriesDraft = (
+          display: ChartSeriesCapture,
+          draft: ChartSeriesDraft | ChartSeriesXyDraft | null,
+        ) => {
+          if (
+            session !== current ||
+            busy ||
+            !api.current(capture) ||
+            display !== seriesDisplay ||
+            !structure ||
+            !seriesPort?.current(structure)
+          )
+            return;
+          if (!ready() && !(draft && draft.kind !== 'remove' && seriesDraft?.kind === draft.kind))
+            return;
+          const plot = editableChartSeriesPlot(display);
+          if (!plot) return;
+          if (
+            (draft?.kind === 'add' &&
+              (!plot.canAdd || !matchesChartSeriesCategories(plot, draft.values))) ||
+            (draft?.kind === 'add-xy' && (!plot.canAdd || !matchesChartSeriesXy(plot, draft))) ||
+            (draft?.kind === 'remove' &&
+              !plot.series.some((row) => row.id === draft.seriesId && row.canRemove))
+          )
+            return;
+          seriesDraft = draft;
+          seriesView?.showSeriesDraft(display, draft);
+          update();
+        };
         const seriesView = seriesPort
           ? createChartSeriesView<Choices>({
               body: layer.body,
@@ -265,7 +301,15 @@ export function createHwp5ChartDataTool(options: {
                       !livePlot() ||
                       !seriesPort.current(owner) ||
                       owner.plot.plotNode !== offer.plotNode ||
-                      owner.plot.kind !== offer.kind
+                      owner.plot.kind !== offer.kind ||
+                      owner.plot.maxAppendPoints !== offer.maxAppendPoints
+                    ) {
+                      await releaseSeries(owner);
+                      return;
+                    }
+                    if (
+                      coordinate &&
+                      owner.plot.kind !== (bubble ? 'bubbleChart' : 'scatterChart')
                     ) {
                       await releaseSeries(owner);
                       return;
@@ -275,6 +319,15 @@ export function createHwp5ChartDataTool(options: {
                         {
                           kind: owner.plot.kind,
                           canAdd: owner.plot.canAdd,
+                          ...(coordinate && owner.plot.maxAppendPoints !== undefined
+                            ? {
+                                xy: {
+                                  bubble,
+                                  minPoints: minXyPoints,
+                                  maxPoints: owner.plot.maxAppendPoints,
+                                },
+                              }
+                            : {}),
                           categories: owner.categories.map((name, index) => ({
                             id: String(index),
                             name,
@@ -300,29 +353,8 @@ export function createHwp5ChartDataTool(options: {
                   }
                 });
               },
-              onSeriesDraft(display, draft) {
-                if (
-                  session !== current ||
-                  busy ||
-                  !api.current(capture) ||
-                  display !== seriesDisplay ||
-                  !structure ||
-                  !seriesPort.current(structure)
-                )
-                  return;
-                if (!ready() && !(draft?.kind === 'add' && seriesDraft?.kind === 'add')) return;
-                const plot = editableChartSeriesPlot(display);
-                if (
-                  (draft?.kind === 'add' &&
-                    (!plot?.canAdd || !matchesChartSeriesCategories(plot, draft.values))) ||
-                  (draft?.kind === 'remove' &&
-                    !plot?.series.some((row) => row.id === draft.seriesId && row.canRemove))
-                )
-                  return;
-                seriesDraft = draft;
-                seriesView?.showSeriesDraft(display, draft);
-                update();
-              },
+              onSeriesDraft: stageSeriesDraft,
+              onXySeriesDraft: stageSeriesDraft,
             })
           : null;
         current.destroyGrid = () => {
@@ -457,6 +489,22 @@ export function createHwp5ChartDataTool(options: {
                   kind: 'append',
                   name: seriesDraft.name,
                   values: seriesDraft.values.map(({ value }) => value),
+                };
+              } else if (seriesDraft.kind === 'add-xy') {
+                const plot = editableChartSeriesPlot(seriesDisplay);
+                if (!plot?.canAdd || !matchesChartSeriesXy(plot, seriesDraft)) return;
+                const error = chartSeriesXyInputError(seriesDraft);
+                if (error) {
+                  status.textContent = error;
+                  return;
+                }
+                const { name, points } = seriesDraft;
+                change = {
+                  kind: 'append_xy',
+                  name,
+                  x_values: points.map(({ x }) => x),
+                  values: points.map(({ y }) => y),
+                  ...(bubble ? { bubble_sizes: points.map(({ size }) => size!) } : {}),
                 };
               } else {
                 const id = seriesDraft.seriesId;

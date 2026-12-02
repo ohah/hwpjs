@@ -346,6 +346,9 @@ pub const hwp5_chart_series_structure_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_chart_series_structure_commit", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_chart_series_structure_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwp5_chart_series_structure_xy_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_chart_series_structure_xy_version", .params = &.{}, .results = &.{"i32"} },
+};
 pub const hwp5_chart_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_chart_delete_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_chart_delete_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },

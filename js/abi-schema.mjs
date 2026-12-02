@@ -489,7 +489,7 @@ export const HWPX_CHART_SERIES_STRUCTURE_FUNCTIONS = Object.freeze(
   Object.keys(HWPX_CHART_SERIES_STRUCTURE_ABI),
 );
 
-// Optional, source-bound chart object deletion.
+// Optional, source-bound chart series editing.
 export const HWP5_CHART_SERIES_STRUCTURE_ABI = Object.freeze({
   hwp5_edit_chart_series_structure_version: Object.freeze({
     params: Object.freeze([]),
@@ -517,6 +517,14 @@ export const HWP5_CHART_SERIES_STRUCTURE_ABI = Object.freeze({
   }),
 });
 
+export const HWP5_CHART_SERIES_STRUCTURE_XY_ABI = Object.freeze({
+  hwp5_edit_chart_series_structure_xy_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+});
+
+// Optional, source-bound chart object deletion.
 export const HWP5_CHART_DELETE_ABI = Object.freeze({
   hwp5_edit_chart_delete_version: Object.freeze({
     params: Object.freeze([]),

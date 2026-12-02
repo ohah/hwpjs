@@ -2497,6 +2497,10 @@ export fn hwp5_edit_chart_series_structure_version() u32 {
     return 1;
 }
 
+export fn hwp5_edit_chart_series_structure_xy_version() u32 {
+    return 1;
+}
+
 export fn hwp5_edit_chart_series_structure_discover(section: u32, control: u32) u32 {
     hwp5_edit_output_free();
     _ = requireChartManagedHistory() catch |err| return fail(err);

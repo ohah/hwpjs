@@ -148,6 +148,13 @@ pub fn chartProfile(profile: Profile) ?chart_profiles.Profile {
         .spec24_registered_png_presentation_line_v1 => .{ .kind = .lineChart, .grouping = .standard },
     };
 }
+pub fn minimumCoordinatePoints(profile: Profile) usize {
+    return switch (profile) {
+        .spec24_registered_png_presentation_scatter_line_v1, .spec24_registered_png_presentation_scatter_smooth_v1 => 2,
+        else => 1,
+    };
+}
+
 pub fn validate(data: data_module.Data, profile: Profile) !void {
     if ((data.combo != null) != (profile == .native_spec24_registered_png_column_line_combo)) return error.InvalidChartCombination;
     if (data.combo != null and data.categories.len < 2) return error.InvalidChartCreateShape;
@@ -167,11 +174,10 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
             else => {},
         }
         if (chart.kind == .radarChart and data.categories.len < 3) return error.InvalidChartCreateShape;
-        if (chart.scatter_style == .line or chart.scatter_style == .smooth) {
-            for (data.series) |series| {
-                if (series.values.len < 2) return error.InvalidChartCreateShape;
-            }
-        }
+        const minimum = minimumCoordinatePoints(profile);
+        if (minimum > 1) for (data.series) |series| {
+            if (series.values.len < minimum) return error.InvalidChartCreateShape;
+        };
     }
     if (profile == .spec24_registered_png_presentation_pie_v1 or profile == .spec24_registered_png_presentation_pie_3d_v1 or profile == .spec24_registered_png_presentation_doughnut_v1) {
         if (data.series.len != 1) return error.InvalidChartCreateShape;

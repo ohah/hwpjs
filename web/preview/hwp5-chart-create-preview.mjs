@@ -136,7 +136,7 @@ async function renderPreview(
       expectedKind,
     );
     const grouping =
-      surfaceProfile || expectedKind === 'radarChart'
+      surfaceProfile || ['radarChart', 'scatterChart', 'bubbleChart'].includes(expectedKind)
         ? null
         : (stackedBarProfile?.grouping ?? (bar ? 'clustered' : 'standard'));
     if (
@@ -399,6 +399,7 @@ export function renderHwp5ChartSeriesStructurePreview(
       expectedSeriesProfile,
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(expectedSeriesProfile),
       radarStyle: hwp5ChartLiteralRadarStyle(expectedSeriesProfile),
+      scatterStyle: hwp5ChartLiteralScatterStyle(expectedSeriesProfile),
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(expectedSeriesProfile),
     },
   );

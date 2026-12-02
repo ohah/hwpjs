@@ -26456,6 +26456,10 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		})
 	});
+	Object.freeze({ hwp5_edit_chart_series_structure_xy_version: Object.freeze({
+		params: Object.freeze([]),
+		results: Object.freeze(["i32"])
+	}) });
 	HWP5_CHART_DELETE_ABI = Object.freeze({
 		hwp5_edit_chart_delete_version: Object.freeze({
 			params: Object.freeze([]),
@@ -28188,6 +28192,7 @@ var init_created_table_default_insets = __esmMin((() => {
 function hwp5ChartSeriesSingletonKind(profile) {
 	if (hwp5ChartLiteralStackedBarProfile(profile)) return "barChart";
 	if (hwp5ChartLiteralRadarStyle(profile)) return "radarChart";
+	if (isHwp5CoordinateLiteralProfile(profile)) return hwp5ChartLiteralKind(profile);
 	const surface = hwp5ChartLiteralSurfaceProfile(profile);
 	if (surface) return surface.kind;
 	switch (profile) {
@@ -28365,6 +28370,41 @@ var init_hwp5_chart_literal_profiles = __esmMin((() => {
 		})]
 	]);
 }));
+// ../../js/chart-create-decimal.mjs
+function parseChartDecimal(text) {
+	if (typeof text !== "string" || text.length === 0 || text.length > 128) throw Error("InvalidChartNumber");
+	const match = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?)(\d+))?$/.exec(text);
+	if (!match) throw Error("InvalidChartNumber");
+	let exponent = 0;
+	for (const digit of match[6] ?? "") {
+		exponent = exponent * 10 + digit.charCodeAt(0) - 48;
+		if (exponent > 1e4) throw Error("InvalidChartNumber");
+	}
+	if (match[5] === "-") exponent = -exponent;
+	const fraction = match[3] ?? match[4] ?? "";
+	const digits = ((match[2] ?? "") + fraction).replace(/^0+/, "");
+	return {
+		negative: match[1] === "-" && digits.length !== 0,
+		digits,
+		scale: digits.length === 0 ? 0 : exponent - fraction.length + digits.length
+	};
+}
+function compareChartDecimals(left, right) {
+	const x = parseChartDecimal(left), y = parseChartDecimal(right);
+	if (x.negative !== y.negative) return x.negative ? -1 : 1;
+	let order = 0;
+	if (x.digits.length === 0 || y.digits.length === 0) order = Math.sign(x.digits.length - y.digits.length);
+	else if (x.scale !== y.scale) order = Math.sign(x.scale - y.scale);
+	else for (let i = 0; i < Math.max(x.digits.length, y.digits.length); ++i) {
+		const xd = x.digits[i] ?? "0", yd = y.digits[i] ?? "0";
+		if (xd !== yd) {
+			order = xd < yd ? -1 : 1;
+			break;
+		}
+	}
+	return order === 0 ? 0 : x.negative ? -order : order;
+}
+var init_chart_create_decimal = __esmMin((() => {}));
 // ../../js/hwpx-chart-series-structure.mjs
 function leaseKey(value) {
 	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value) || /\s/u.test(value) || value.length === 20 && value > "18446744073709551615") invalid$16();
@@ -28621,7 +28661,9 @@ function checkedHwp5ChartSeriesChange(input) {
 		"values",
 		"seriesNode",
 		"index",
-		"order"
+		"order",
+		"x_values",
+		"bubble_sizes"
 	], ["kind"]);
 	if (change.kind === "append") {
 		const { name, values } = ownObjectGeometryRecord(change, [
@@ -28638,6 +28680,35 @@ function checkedHwp5ChartSeriesChange(input) {
 			...add
 		});
 	}
+	if (change.kind === "append_xy") {
+		const hasSizes = Object.hasOwn(change, "bubble_sizes");
+		const { name, values, x_values, bubble_sizes } = ownObjectGeometryRecord(change, [
+			"kind",
+			"name",
+			"values",
+			"x_values",
+			...hasSizes ? ["bubble_sizes"] : []
+		]);
+		const { add } = checkedChartSeriesStructureChange({ add: {
+			name,
+			values
+		} });
+		const x = checkedChartSeriesStructureChange({ add: {
+			name,
+			values: x_values
+		} }).add.values;
+		const sizes = hasSizes ? checkedChartSeriesStructureChange({ add: {
+			name,
+			values: bubble_sizes
+		} }).add.values : void 0;
+		if (x.length !== add.values.length || sizes && (sizes.length !== x.length || sizes.some((size) => parseChartDecimal(size).negative))) fail$7();
+		return Object.freeze({
+			kind: "append_xy",
+			...add,
+			x_values: x,
+			...sizes ? { bubble_sizes: sizes } : {}
+		});
+	}
 	if (change.kind !== "remove") fail$7();
 	const { seriesNode, index, order } = ownObjectGeometryRecord(change, [
 		"kind",
@@ -28652,6 +28723,20 @@ function checkedHwp5ChartSeriesChange(input) {
 		order: uint$67(order)
 	});
 }
+function xyMinPoints(profile) {
+	const style = hwp5ChartLiteralScatterStyle(profile);
+	return style === "line" || style === "smooth" ? 2 : 1;
+}
+function checkedHwp5ChartSeriesChangeForCapture(input, capture) {
+	const change = checkedHwp5ChartSeriesChange(input);
+	const { plot, categories } = capture;
+	if (change.kind === "append_xy") {
+		if (!xyKind(plot.kind) || !plot.canAdd || change.values.length < xyMinPoints(plot.profile) || !Number.isSafeInteger(plot.maxAppendPoints) || change.values.length > plot.maxAppendPoints || Object.hasOwn(change, "bubble_sizes") !== (plot.kind === "bubbleChart")) throw Error("InvalidHwp5ChartSeriesChange");
+	} else if (change.kind === "append") {
+		if (xyKind(plot.kind) || !plot.canAdd || change.values.length !== categories.length) throw Error("InvalidHwp5ChartSeriesChange");
+	} else if (!plot.series.some((row) => row.canRemove && row.seriesNode === change.seriesNode && row.index === change.index && row.order === change.order)) throw Error("InvalidHwp5ChartSeriesChange");
+	return change;
+}
 function checkedHwp5ChartSeriesDiscovery(input) {
 	const { schemaVersion, categories, plots } = ownObjectGeometryRecord(input, [
 		"schemaVersion",
@@ -28661,21 +28746,25 @@ function checkedHwp5ChartSeriesDiscovery(input) {
 	if (schemaVersion !== 1) fail$7();
 	const nodes = /* @__PURE__ */ new Set();
 	let ordinal = 0;
-	const ownedCategories = list$2(categories, 4096, text$4);
+	const emptyCategories = Array.isArray(categories) && categories.length === 0 && Reflect.ownKeys(categories).length === 1;
+	const ownedCategories = emptyCategories ? Object.freeze([]) : list$2(categories, 4096, text$4);
 	if (!Array.isArray(plots) || plots.length < 1 || plots.length > 2) fail$7();
 	const combination = plots.length === 2;
 	const ownedPlots = list$2(plots, 2, (plot, position) => {
-		const { plotNode, kind, canAdd, series, profile } = ownObjectGeometryRecord(plot, [
+		const xy = !combination && xyKind(Object.getOwnPropertyDescriptor(plot ?? {}, "kind")?.value);
+		const { plotNode, kind, canAdd, series, profile, maxAppendPoints } = ownObjectGeometryRecord(plot, [
 			"plotNode",
 			"kind",
 			"canAdd",
 			"series",
-			...combination ? [] : ["profile"]
+			...combination ? [] : ["profile"],
+			...xy ? ["maxAppendPoints"] : []
 		]);
 		uint$67(plotNode);
 		const minSeries = kind === "surfaceChart" || kind === "surface3DChart" ? 2 : 1;
 		const minCategories = kind === "radarChart" ? 3 : !combination && (kind === "barChart" || kind === "bar3DChart") ? 1 : 2;
-		if (nodes.has(plotNode) || (combination ? kind !== (position === 0 ? "barChart" : "lineChart") : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) || ownedCategories.length < minCategories || !Array.isArray(series) || series.length < minSeries || typeof canAdd !== "boolean") fail$7();
+		if (nodes.has(plotNode) || (combination ? kind !== (position === 0 ? "barChart" : "lineChart") : hwp5ChartSeriesSingletonKind(profile) !== kind || kind === null) || (xy ? !emptyCategories : ownedCategories.length < minCategories) || !Array.isArray(series) || series.length < minSeries || typeof canAdd !== "boolean") fail$7();
+		if (xy && (uint$67(maxAppendPoints) > 4096 || maxAppendPoints > 0 && maxAppendPoints < xyMinPoints(profile) || canAdd !== maxAppendPoints > 0 || series.length === 64 && canAdd)) fail$7();
 		nodes.add(plotNode);
 		const rows = list$2(series, 64, (row) => {
 			const { seriesNode, index, order, name, canRemove } = ownObjectGeometryRecord(row, [
@@ -28702,7 +28791,8 @@ function checkedHwp5ChartSeriesDiscovery(input) {
 			kind,
 			canAdd,
 			series: rows,
-			...combination ? {} : { profile }
+			...combination ? {} : { profile },
+			...xy ? { maxAppendPoints } : {}
 		});
 	});
 	if (ordinal > 64 || ordinal * ownedCategories.length > 16384) fail$7();
@@ -28712,8 +28802,9 @@ function checkedHwp5ChartSeriesDiscovery(input) {
 		plots: ownedPlots
 	});
 }
-var fail$7, uint$67;
+var fail$7, uint$67, xyKind;
 var init_hwp5_chart_series_wire = __esmMin((() => {
+	init_chart_create_decimal();
 	init_hwp5_chart_literal_profiles();
 	init_hwpx_chart_series_structure();
 	init_object_geometry_edit();
@@ -28724,6 +28815,7 @@ var init_hwp5_chart_series_wire = __esmMin((() => {
 		if (!Number.isSafeInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) fail$7();
 		return value;
 	};
+	xyKind = (kind) => kind === "scatterChart" || kind === "bubbleChart";
 }));
 // ../../js/hwpx-inline-object-record.mjs
 /** Strict data-only record; shared by creation payload and owner contracts. */
@@ -28889,41 +28981,6 @@ var init_hwpx_inline_object_placement = __esmMin((() => {
 		return value;
 	};
 }));
-// ../../js/chart-create-decimal.mjs
-function parseChartDecimal(text) {
-	if (typeof text !== "string" || text.length === 0 || text.length > 128) throw Error("InvalidChartNumber");
-	const match = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?)(\d+))?$/.exec(text);
-	if (!match) throw Error("InvalidChartNumber");
-	let exponent = 0;
-	for (const digit of match[6] ?? "") {
-		exponent = exponent * 10 + digit.charCodeAt(0) - 48;
-		if (exponent > 1e4) throw Error("InvalidChartNumber");
-	}
-	if (match[5] === "-") exponent = -exponent;
-	const fraction = match[3] ?? match[4] ?? "";
-	const digits = ((match[2] ?? "") + fraction).replace(/^0+/, "");
-	return {
-		negative: match[1] === "-" && digits.length !== 0,
-		digits,
-		scale: digits.length === 0 ? 0 : exponent - fraction.length + digits.length
-	};
-}
-function compareChartDecimals(left, right) {
-	const x = parseChartDecimal(left), y = parseChartDecimal(right);
-	if (x.negative !== y.negative) return x.negative ? -1 : 1;
-	let order = 0;
-	if (x.digits.length === 0 || y.digits.length === 0) order = Math.sign(x.digits.length - y.digits.length);
-	else if (x.scale !== y.scale) order = Math.sign(x.scale - y.scale);
-	else for (let i = 0; i < Math.max(x.digits.length, y.digits.length); ++i) {
-		const xd = x.digits[i] ?? "0", yd = y.digits[i] ?? "0";
-		if (xd !== yd) {
-			order = xd < yd ? -1 : 1;
-			break;
-		}
-	}
-	return order === 0 ? 0 : x.negative ? -order : order;
-}
-var init_chart_create_decimal = __esmMin((() => {}));
 // ../../js/hwpx-inline-object-insert.mjs
 function integer$4(value, min = 0, max = 4294967295) {
 	if (!Number.isSafeInteger(value) || value < min || value > max || Object.is(value, -0)) throw Error("InvalidInlineObjectInteger");
@@ -34106,7 +34163,11 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 			"area3DChart",
 			"surface3DChart"
 		].includes(expectedKind);
-		const grouping = surfaceProfile || expectedKind === "radarChart" ? null : stackedBarProfile?.grouping ?? (bar ? "clustered" : "standard");
+		const grouping = surfaceProfile || [
+			"radarChart",
+			"scatterChart",
+			"bubbleChart"
+		].includes(expectedKind) ? null : stackedBarProfile?.grouping ?? (bar ? "clustered" : "standard");
 		if (Object.hasOwn(data, "combo_between_category_axes") || Object.hasOwn(data, "combo_distinct_value_axes") || (grouping === null ? settings.grouping !== null : settings.grouping?.value !== grouping) || (bar ? settings.direction?.value !== (stackedBarProfile?.bar_direction ?? (horizontalBar ? "bar" : "col")) : settings.direction !== null) || !spatial && (settings.spatial !== null || data.view_3d !== null)) fail$5("UnsupportedChartCreatePreviewKind");
 	}
 	if (expectedKind === "scatterChart" && data.plot_settings[0].scatter_style?.value !== scatterStyle) fail$5("UnsupportedChartCreatePreviewKind");
@@ -34225,6 +34286,7 @@ function renderHwp5ChartSeriesStructurePreview(wire, size, host, expectedSeriesP
 		expectedSeriesProfile,
 		stackedBarProfile: hwp5ChartLiteralStackedBarProfile(expectedSeriesProfile),
 		radarStyle: hwp5ChartLiteralRadarStyle(expectedSeriesProfile),
+		scatterStyle: hwp5ChartLiteralScatterStyle(expectedSeriesProfile),
 		surfaceProfile: hwp5ChartLiteralSurfaceProfile(expectedSeriesProfile)
 	});
 }
@@ -34266,6 +34328,10 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 		check();
 		return Object.entries(HWP5_CHART_SERIES_STRUCTURE_ABI).every(([name, shape]) => typeof wasm[name] === "function" && wasm[name].length === shape.params.length) && typeof wasm.hwp5_edit_history_revision === "function" && wasm[prefix + "version"]() === 1 && (typeof canvasProvider?.createCanvas === "function" || typeof globalThis.OffscreenCanvas === "function");
 	};
+	const xySupported = () => {
+		const version = wasm[prefix + "xy_version"];
+		return typeof version === "function" && version.length === 0 && version() === 1;
+	};
 	const revision = () => wasm.hwp5_edit_history_revision() >>> 0;
 	const withJson = (value, invoke) => {
 		const bytes = encoder$32.encode(JSON.stringify(value));
@@ -34283,17 +34349,19 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 	}
 	const leaseCurrent = (capture) => {
 		try {
-			return active?.capture === capture && active.revision === revision() && available();
+			return active?.capture === capture && active.revision === revision() && available() && (capture.plot.maxAppendPoints === void 0 || xySupported());
 		} catch {
 			return false;
 		}
 	};
 	return {
 		hwp5ChartSeriesStructureVersion: () => available() ? 1 : 0,
+		hwp5ChartSeriesStructureXYVersion: () => available() && xySupported() ? 1 : 0,
 		discoverHwp5ChartSeries(section, controlNode) {
 			if (!available() || busy) throw Error("Hwp5ChartSeriesStructureUnavailable");
 			const id = u32(section, "section"), node = u32(controlNode, "controlNode");
 			const result = checkedHwp5ChartSeriesDiscovery(decoded(() => wasm[prefix + "discover"](id, node)));
+			if (result.plots[0].maxAppendPoints !== void 0 && !xySupported()) throw Error("Hwp5ChartSeriesStructureXYUnavailable");
 			discoveries.set(result, {
 				section: id,
 				controlNode: node,
@@ -34304,7 +34372,7 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 		},
 		captureHwp5ChartSeries(discovery, plot) {
 			const source = discoveries.get(discovery);
-			if (!available() || busy || !source || source.sequence !== sequence || source.revision !== revision() || !discovery.plots.includes(plot)) throw Error("StaleChartSeriesDiscovery");
+			if (!available() || busy || !source || source.sequence !== sequence || source.revision !== revision() || !discovery.plots.includes(plot) || plot.maxAppendPoints !== void 0 && !xySupported()) throw Error("StaleChartSeriesDiscovery");
 			active = void 0;
 			const response = decoded(() => wasm[prefix + "capture"](source.section, source.controlNode, plot.plotNode));
 			const key = response?.leaseKey;
@@ -34348,11 +34416,7 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 		async editHwp5ChartSeries(capture, input) {
 			if (busy || !leaseCurrent(capture)) throw Error("StaleChartSeriesCapture");
 			const { key, size, expectedProfile } = active;
-			const change = checkedHwp5ChartSeriesChange(input);
-			const plot = capture.plot;
-			if (change.kind === "append") {
-				if (!plot.canAdd || change.values.length !== capture.categories.length) throw Error("InvalidHwp5ChartSeriesChange");
-			} else if (!plot.series.some((row) => row.canRemove && row.seriesNode === change.seriesNode && row.index === change.index && row.order === change.order)) throw Error("InvalidHwp5ChartSeriesChange");
+			const change = checkedHwp5ChartSeriesChangeForCapture(input, capture);
 			const body = request$1(key, { change });
 			busy = true;
 			try {

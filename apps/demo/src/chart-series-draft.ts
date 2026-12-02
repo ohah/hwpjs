@@ -1,8 +1,15 @@
+import { parseChartDecimal } from '../../../js/chart-create-decimal.mjs';
+
 // UI adapter contract only. IDs belong to the current injected capture; they are
 // never interpreted as chart XML addresses or reused after a mutation.
-interface ChartSeriesPlot {
+export interface ChartSeriesPlot {
   readonly kind: string;
   readonly canAdd: boolean;
+  readonly xy?: {
+    readonly bubble: boolean;
+    readonly minPoints: number;
+    readonly maxPoints: number;
+  };
   readonly categories: readonly { readonly id: string; readonly name: string | null }[];
   readonly series: readonly {
     readonly id: string;
@@ -20,6 +27,35 @@ export type ChartSeriesDraft =
       readonly values: readonly { readonly categoryId: string; readonly value: string }[];
     }
   | { readonly kind: 'remove'; readonly seriesId: string };
+
+export interface ChartSeriesXyPoint {
+  readonly x: string;
+  readonly y: string;
+  readonly size?: string;
+}
+export interface ChartSeriesXyDraft {
+  readonly kind: 'add-xy';
+  readonly name: string;
+  readonly points: readonly ChartSeriesXyPoint[];
+}
+
+export function emptyChartSeriesXyPoint(bubble: boolean): ChartSeriesXyPoint {
+  return { x: '', y: '', ...(bubble ? { size: '' } : {}) };
+}
+
+export function matchesChartSeriesXy(plot: ChartSeriesPlot, draft: ChartSeriesXyDraft): boolean {
+  return (
+    !!plot.xy &&
+    draft.points.length >= plot.xy.minPoints &&
+    draft.points.length <= plot.xy.maxPoints &&
+    draft.points.every(
+      ({ x, y, size }) =>
+        typeof x === 'string' &&
+        typeof y === 'string' &&
+        (plot.xy?.bubble ? typeof size === 'string' : size === undefined),
+    )
+  );
+}
 
 const supportedPlots = new Set([
   'barChart',
@@ -40,9 +76,21 @@ const uniqueIds = (rows: readonly { id: string }[]) =>
 export function editableChartSeriesPlot(capture: ChartSeriesCapture | null) {
   if (capture?.plots.length !== 1) return null;
   const [plot] = capture.plots;
-  return supportedPlots.has(plot.kind) && uniqueIds(plot.categories) && uniqueIds(plot.series)
-    ? plot
-    : null;
+  if (!uniqueIds(plot.series)) return null;
+  if (plot.kind === 'scatterChart' || plot.kind === 'bubbleChart') {
+    const xy = plot.xy;
+    return xy &&
+      xy.bubble === (plot.kind === 'bubbleChart') &&
+      Number.isSafeInteger(xy.maxPoints) &&
+      (xy.minPoints === 1 || xy.minPoints === 2) &&
+      (xy.maxPoints === 0 || xy.maxPoints >= xy.minPoints) &&
+      xy.maxPoints <= maxCategories &&
+      xy.maxPoints > 0 === plot.canAdd &&
+      plot.categories.length === 0
+      ? plot
+      : null;
+  }
+  return !plot.xy && supportedPlots.has(plot.kind) && uniqueIds(plot.categories) ? plot : null;
 }
 
 export function matchesChartSeriesCategories(
@@ -76,10 +124,7 @@ export function chartSeriesAddBudgetError(plot: ChartSeriesPlot): string | undef
     return '새 계열을 추가하면 범주·값 슬롯 한도(16,384개)를 초과합니다.';
 }
 
-export function chartSeriesAddInputError(
-  draft: Extract<ChartSeriesDraft, { kind: 'add' }>,
-): string | undefined {
-  const { name } = draft;
+function chartSeriesNameError(name: string): string | undefined {
   if (typeof name !== 'string' || !name.trim()) return '계열 이름을 입력하세요.';
   // XML 1.0, preserving legal tabs, line breaks, and Unicode scalars.
   // eslint-disable-next-line no-control-regex
@@ -87,15 +132,44 @@ export function chartSeriesAddInputError(
     return '계열 이름에 XML에서 사용할 수 없는 문자가 있습니다.';
   if (name.length > maxNameBytes || encoder.encode(name).length > maxNameBytes)
     return '계열 이름은 UTF-8 4,096바이트 이하여야 합니다.';
+}
+
+function chartSeriesNumberError(value: string, label: string): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return `${label}을 입력하세요.`;
+  if (value.length > maxNumberBytes)
+    return `${label}은 ASCII 숫자 표기로 128바이트 이하여야 합니다.`;
+  if (!decimal.test(value) || !Number.isFinite(Number(value)))
+    return `${label}에 유한한 숫자를 입력하세요.`;
+}
+
+export function chartSeriesAddInputError(
+  draft: Extract<ChartSeriesDraft, { kind: 'add' }>,
+): string | undefined {
+  const nameError = chartSeriesNameError(draft.name);
+  if (nameError) return nameError;
   for (const [index, { value }] of draft.values.entries()) {
-    const label = `범주 ${index + 1} 값`;
-    if (typeof value !== 'string' || !value.trim()) return `${label}을 입력하세요.`;
-    // The Native wire uses ASCII decimal syntax and finite f64 admission.
-    // The create decimal parser also bounds the explicit exponent, which the wire does not.
-    if (value.length > maxNumberBytes)
-      return `${label}은 ASCII 숫자 표기로 128바이트 이하여야 합니다.`;
-    if (!decimal.test(value) || !Number.isFinite(Number(value)))
-      return `${label}에 유한한 숫자를 입력하세요.`;
+    const error = chartSeriesNumberError(value, `범주 ${index + 1} 값`);
+    if (error) return error;
+  }
+}
+
+export function chartSeriesXyInputError(draft: ChartSeriesXyDraft): string | undefined {
+  const nameError = chartSeriesNameError(draft.name);
+  if (nameError) return nameError;
+  for (const [index, { x, y, size }] of draft.points.entries()) {
+    const label = `점 ${index + 1}`;
+    const error =
+      chartSeriesNumberError(x, `${label} X 값`) ?? chartSeriesNumberError(y, `${label} Y 값`);
+    if (error) return error;
+    if (size !== undefined) {
+      const sizeError = chartSeriesNumberError(size, `${label} 크기`);
+      if (sizeError) return sizeError;
+      try {
+        if (parseChartDecimal(size).negative) return `${label} 크기는 0 이상이어야 합니다.`;
+      } catch {
+        return `${label} 크기 표기를 확인하세요.`;
+      }
+    }
   }
 }
 
