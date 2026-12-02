@@ -19,6 +19,7 @@ pub const Command = union(enum) {
     edit_equation_script: @import("equation_script_edit.zig").Request,
     delete_created_table: @import("table_delete_created_session.zig").Observation,
     delete_table: @import("table_delete_session.zig").Observation,
+    delete_picture: @import("picture_delete_session.zig").Observation,
     delete_chart: @import("../chart/delete_request.zig").Request,
     edit_chart_series_structure: @import("../chart/series_structure.zig").Request,
     edit_chart_category_structure: @import("../chart/category_structure.zig").Request,
@@ -1555,6 +1556,25 @@ pub const Session = opaque {
         return @import("table_delete_session.zig").observe(a, state.decoded[section], header.version(), section, table_node, try self.historyTicket());
     }
 
+    pub fn hwp5PictureDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("picture_delete_session.zig").Observation {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        return self.observePictureDeletion(a, section, node);
+    }
+
+    fn observePictureDeletion(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("picture_delete_session.zig").Observation {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
+            if (state.source.header.has(flag)) return error.UnsupportedPictureDeletionSaveFeatures;
+        }
+        const result = try @import("picture_delete_session.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[section], section, node, try self.historyTicket());
+        const resource = try self.binaryResource(a, result.resource_ordinal, max_stream);
+        defer a.free(resource);
+        return result;
+    }
+
     fn observeChartDeletion(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
         try self.materializeLiveText();
         const state = self.stateConst();
@@ -2325,16 +2345,45 @@ pub const Session = opaque {
         try @import("h5cell_fill_batch.zig").apply(state.allocator, &state.cell_backgrounds, state.decoded, state.source.header.version(), &state.document, original.bytes, edits, max_stream);
     }
 
+    fn publishDrawingDeletion(self: *Session, a: std.mem.Allocator, section: usize, before: []const u8, prepared: *@import("../chart/create_session.zig").Prepared) !void {
+        const state = self.getState();
+        var prospective = state.*;
+        const sections = try a.dupe(model.Section, state.document.sections);
+        defer a.free(sections);
+        sections[section] = prepared.section;
+        prospective.document.sections = sections;
+        const tables = try a.dupe(@import("created_table_values.zig").Values, state.created_tables);
+        defer a.free(tables);
+        tables[section] = prepared.tables;
+        prospective.created_tables = tables;
+        prospective.cell_backgrounds = prepared.backgrounds;
+        const decoded = try a.dupe([]u8, state.decoded);
+        defer a.free(decoded);
+        const offsets = try a.dupe([]usize, state.style_offsets);
+        defer a.free(offsets);
+        prospective.decoded = decoded;
+        prospective.style_offsets = offsets;
+        prospective.refreshSourceViews();
+        const draft: *const Session = @ptrCast(&prospective);
+        const after = try draft.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        defer a.free(after.bytes);
+        try @import("../chart/delete_verify.zig").verify(a, before, after.bytes, section);
+        std.mem.swap(model.Section, &state.document.sections[section], &prepared.section);
+        std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[section], &prepared.tables);
+        std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.backgrounds);
+        state.refreshSourceViews();
+    }
+
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
         const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
-        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure and command != .edit_chart_category_structure and command != .edit_chart_point_structure) return;
+        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_picture and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure and command != .edit_chart_category_structure and command != .edit_chart_point_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure or command == .edit_chart_category_structure or command == .edit_chart_point_structure) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_picture or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure or command == .edit_chart_category_structure or command == .edit_chart_point_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -2492,31 +2541,25 @@ pub const Session = opaque {
                 var prepared = try @import("../chart/create_session.zig").prepareDelete(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), actual.target, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(a);
 
-                var prospective = state.*;
-                const sections = try a.dupe(model.Section, state.document.sections);
-                defer a.free(sections);
-                sections[section] = prepared.section;
-                prospective.document.sections = sections;
-                const tables = try a.dupe(@import("created_table_values.zig").Values, state.created_tables);
-                defer a.free(tables);
-                tables[section] = prepared.tables;
-                prospective.created_tables = tables;
-                prospective.cell_backgrounds = prepared.backgrounds;
-                const decoded = try a.dupe([]u8, state.decoded);
-                defer a.free(decoded);
-                const offsets = try a.dupe([]usize, state.style_offsets);
-                defer a.free(offsets);
-                prospective.decoded = decoded;
-                prospective.style_offsets = offsets;
-                prospective.refreshSourceViews();
-                const draft: *const Session = @ptrCast(&prospective);
-                const after = try draft.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
-                defer a.free(after.bytes);
-                try @import("../chart/delete_verify.zig").verify(a, before.bytes, after.bytes, section);
-                std.mem.swap(model.Section, &state.document.sections[section], &prepared.section);
-                std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[section], &prepared.tables);
-                std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.backgrounds);
-                state.refreshSourceViews();
+                try self.publishDrawingDeletion(a, section, before.bytes, &prepared);
+            },
+            .delete_picture => |request| {
+                const state = self.getState();
+                const a = state.allocator;
+                const ticket = try self.historyTicket();
+                if (!std.meta.eql(ticket.binding, request.binding.binding)) return error.SourceBindingMismatch;
+                if (ticket.epoch != request.binding.epoch) return error.StaleMutationEpoch;
+                const section = request.section;
+                const actual = try self.observePictureDeletion(a, section, request.picture_node);
+                if (!std.meta.eql(actual, request)) return error.SourceBindingMismatch;
+                const before = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+                defer a.free(before.bytes);
+                var prepared = try @import("../chart/create_session.zig").prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control_node, .picture, self.createdTableResources(), created_table_limits);
+                defer prepared.deinit(a);
+                self.publishDrawingDeletion(a, section, before.bytes, &prepared) catch |err| switch (err) {
+                    error.ChartDeletionVerificationFailed => return error.PictureDeletionVerificationFailed,
+                    else => return err,
+                };
             },
             .edit_chart_literals => |request| {
                 const state = self.getState();

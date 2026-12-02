@@ -6,7 +6,6 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 const invalid = () => {
   throw Error('InvalidHwpxPictureDeletionWire');
 };
-const prefix = 'hwpx_edit_picture_delete_';
 function checkedLease(value) {
   if (
     typeof value !== 'string' ||
@@ -36,7 +35,11 @@ export function checkedHwpxPictureDeletionLease(input) {
 const encode = (key) =>
   encoder.encode(JSON.stringify({ schemaVersion: 1, leaseKey: checkedLease(key) }));
 
-export function createHwpxPictureDeletionApi({ wasm, memory, check }) {
+function createPictureDeletionApi({ wasm, memory, check }, format) {
+  const base = format + '_edit_';
+  const prefix = base + 'picture_delete_';
+  const label = format === 'hwp5' ? 'Hwp5' : 'Hwpx';
+  const remove = wasm[base + 'delete_picture'];
   let key;
   function version() {
     check();
@@ -46,14 +49,14 @@ export function createHwpxPictureDeletionApi({ wasm, memory, check }) {
       wasm[prefix + 'capture'].length === 2 &&
       typeof wasm[prefix + 'release'] === 'function' &&
       wasm[prefix + 'release'].length === 2 &&
-      typeof wasm.hwpx_edit_delete_picture === 'function' &&
-      wasm.hwpx_edit_delete_picture.length === 2 &&
+      typeof remove === 'function' &&
+      remove.length === 2 &&
       wasm[prefix + 'version']() === 1
       ? 1
       : 0;
   }
   function requireAbi() {
-    if (version() !== 1) throw Error('HwpxPictureDeletionUnavailable');
+    if (version() !== 1) throw Error(label + 'PictureDeletionUnavailable');
   }
   function release(leaseKey) {
     requireAbi();
@@ -64,8 +67,8 @@ export function createHwpxPictureDeletionApi({ wasm, memory, check }) {
     });
   }
   return {
-    hwpxPictureDeletionVersion: version,
-    captureHwpxPictureDeletion(input) {
+    version,
+    capture(input) {
       requireAbi();
       const { section, pictureNode } = checkedHwpxPictureDeletionTarget(input);
       if (key !== undefined) release(key);
@@ -74,13 +77,13 @@ export function createHwpxPictureDeletionApi({ wasm, memory, check }) {
         let captured;
         try {
           if (wasm[prefix + 'capture'](section, pictureNode) !== 1) throw memory.error();
-          const len = wasm.hwpx_edit_output_len();
+          const len = wasm[base + 'output_len']();
           if (!Number.isInteger(len) || len < 1 || len > 4096) invalid();
-          const raw = JSON.parse(decoder.decode(memory.copy(wasm.hwpx_edit_output_ptr(), len)));
+          const raw = JSON.parse(decoder.decode(memory.copy(wasm[base + 'output_ptr'](), len)));
           observedKey = checkedLease(raw?.leaseKey);
           captured = checkedHwpxPictureDeletionLease(raw);
         } finally {
-          wasm.hwpx_edit_output_free();
+          wasm[base + 'output_free']();
         }
         key = captured.leaseKey;
         return captured;
@@ -95,20 +98,41 @@ export function createHwpxPictureDeletionApi({ wasm, memory, check }) {
         throw error;
       }
     },
-    deleteHwpxPicture(leaseKey) {
+    apply(leaseKey) {
       requireAbi();
-      if (key === undefined || key !== leaseKey) throw Error('StaleHwpxPictureDeletionCapture');
+      if (key === undefined || key !== leaseKey)
+        throw Error('Stale' + label + 'PictureDeletionCapture');
       return applyNativeEdit(
         memory,
         encode(leaseKey),
         (ptr, len) => {
           key = undefined;
-          const status = wasm.hwpx_edit_delete_picture(ptr, len);
+          const status = remove(ptr, len);
           return status === 2 ? -1 : status;
         },
-        'InvalidHwpxPictureDeletionOutcome',
+        'Invalid' + label + 'PictureDeletionOutcome',
       );
     },
-    releaseHwpxPictureDeletion: release,
+    release,
+  };
+}
+
+export function createHwpxPictureDeletionApi(options) {
+  const api = createPictureDeletionApi(options, 'hwpx');
+  return {
+    hwpxPictureDeletionVersion: api.version,
+    captureHwpxPictureDeletion: api.capture,
+    deleteHwpxPicture: api.apply,
+    releaseHwpxPictureDeletion: api.release,
+  };
+}
+
+export function createHwp5PictureDeletionApi(options) {
+  const api = createPictureDeletionApi(options, 'hwp5');
+  return {
+    hwp5PictureDeletionVersion: api.version,
+    captureHwp5PictureDeletion: api.capture,
+    deleteHwp5Picture: api.apply,
+    releaseHwp5PictureDeletion: api.release,
   };
 }

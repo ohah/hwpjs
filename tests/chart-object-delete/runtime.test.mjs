@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   createEditor,
   createHwpxPictureDeletionEditor,
+  createHwp5PictureDeletionEditor,
   deleteChartObject,
   isChartObjectDeletionAvailable,
   listChartObjectDeletionTargets,
@@ -88,46 +89,59 @@ for (const { format, fixture, targetKey, nodeKey } of [
   );
 }
 
-test('selected HWPX picture deletion settles input before using its painted receipt', async () => {
-  const source = await readFile(
-    new URL('../../apps/docs/docs/public/editor/fixtures/anchored-picture.hwpx', import.meta.url),
-  );
-  const qualified = await createWasmModuleLoader({ fetch: async () => new Response(binary) })();
-  const editor = createEditor({
-    runtimeFactory: createReaderRuntimeFactory({ wasmModule: qualified }),
-  });
-  try {
-    await editor.load(source, { format: 'hwpx' });
-    let painted = true;
-    const settlements = [];
-    editor.acquireInputSurface({
-      commitComposition(operation) {
-        settlements.push(operation);
-        if (operation !== 'picture-delete') painted = false;
-        return 'unchanged';
-      },
-      cancelComposition() {
-        painted = false;
-      },
+for (const [format, factory] of [
+  ['hwpx', createHwpxPictureDeletionEditor],
+  ['hwp5', createHwp5PictureDeletionEditor],
+]) {
+  const extension = format === 'hwp5' ? 'hwp' : 'hwpx';
+  test(format + ' picture deletion settles input before using its painted receipt', async () => {
+    const source = await readFile(
+      new URL(
+        '../../apps/docs/docs/public/editor/fixtures/anchored-picture.' + extension,
+        import.meta.url,
+      ),
+    );
+    const qualified = await createWasmModuleLoader({ fetch: async () => new Response(binary) })();
+    const editor = createEditor({
+      runtimeFactory: createReaderRuntimeFactory({ wasmModule: qualified }),
     });
-    const state = editor.getEditorState();
-    const [picture] = state.content.pictures;
-    assert(picture);
-    const deletion = createHwpxPictureDeletionEditor(editor);
-    const target = { kind: 'picture', section: picture.section, pictureNode: picture.pictureNode };
-    const capture = await deletion.capture(target, state.token, () => painted);
-    assert(deletion.current(capture));
-    const result = await deletion.apply(capture);
-    assert.equal(result.status, 'committed-with-snapshot', result.error);
-    assert.deepEqual(settlements, ['picture-delete']);
-    assert.equal(result.state.content.pictures?.length ?? 0, 0);
+    try {
+      await editor.load(source, { format });
+      let painted = true;
+      const settlements = [];
+      editor.acquireInputSurface({
+        commitComposition(operation) {
+          settlements.push(operation);
+          if (operation !== 'picture-delete') painted = false;
+          return 'unchanged';
+        },
+        cancelComposition() {
+          painted = false;
+        },
+      });
+      const state = editor.getEditorState();
+      const [picture] = state.content.pictures;
+      assert(picture);
+      const deletion = factory(editor);
+      const target = {
+        kind: 'picture',
+        section: picture.section,
+        pictureNode: format === 'hwp5' ? picture.recordNode : picture.pictureNode,
+      };
+      const capture = await deletion.capture(target, state.token, () => painted);
+      assert(deletion.current(capture));
+      const result = await deletion.apply(capture);
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+      assert.deepEqual(settlements, ['picture-delete']);
+      assert.equal(result.state.content.pictures?.length ?? 0, 0);
 
-    assert.equal((await editor.undo()).status, 'committed-with-snapshot');
-    assert.deepEqual(settlements, ['picture-delete', undefined]);
-    assert.equal(painted, false);
-    const saved = await editor.save();
-    assert.deepEqual(Buffer.from(saved.bytes), source);
-  } finally {
-    await editor.dispose();
-  }
-});
+      assert.equal((await editor.undo()).status, 'committed-with-snapshot');
+      assert.deepEqual(settlements, ['picture-delete', undefined]);
+      assert.equal(painted, false);
+      const saved = await editor.save();
+      assert.deepEqual(Buffer.from(saved.bytes), source);
+    } finally {
+      await editor.dispose();
+    }
+  });
+}

@@ -1,6 +1,7 @@
 import { checkedHwpxPictureDeletionTarget } from '../../js/hwpx-picture-deletion.mjs';
 
-export function createHwpxPictureDeletionCommands(current, available) {
+export function createHwpxPictureDeletionCommands(current, available, format = 'hwpx') {
+  const label = format === 'hwp5' ? 'Hwp5' : 'Hwpx';
   let held;
   function requireEditor() {
     const editor = current();
@@ -9,7 +10,7 @@ export function createHwpxPictureDeletionCommands(current, available) {
   }
   function discard({ editor, leaseKey }) {
     try {
-      editor.releaseHwpxPictureDeletion(leaseKey);
+      editor['release' + label + 'PictureDeletion'](leaseKey);
     } catch {
       /* Retired lease. */
     }
@@ -24,7 +25,7 @@ export function createHwpxPictureDeletionCommands(current, available) {
       const revision = editor.historyRevision();
       if (held?.editor === editor) discard(held);
       held = undefined;
-      const lease = editor.captureHwpxPictureDeletion(target);
+      const lease = editor['capture' + label + 'PictureDeletion'](target);
       held = { editor, leaseKey: lease.leaseKey, revision };
       return { lease, target, captureRevision: revision };
     },
@@ -37,7 +38,7 @@ export function createHwpxPictureDeletionCommands(current, available) {
       try {
         if (owned.revision !== editor.historyRevision())
           throw Error('StaleHwpxPictureDeletionCapture');
-        return editor.deleteHwpxPicture(key);
+        return editor['delete' + label + 'Picture'](key);
       } catch (error) {
         discard(owned);
         throw error;

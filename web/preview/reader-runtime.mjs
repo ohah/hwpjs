@@ -359,6 +359,26 @@ export function createReaderRuntime({
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxPictureDeletionVersion');
   const pictureDeletion = createHwpxPictureDeletionCommands(() => editor, pictureDeletionAvailable);
+  const hwp5PictureDeletionAvailable = () => {
+    if (
+      format !== 'hwp5' ||
+      !historyEnabled ||
+      historyPoisoned ||
+      documentWindow ||
+      readonlyTextReader ||
+      hwp5DisplayProjection()?.readOnly === true ||
+      preview?.limited ||
+      editor?.hwp5PictureDeletionVersion?.() !== 1
+    )
+      return false;
+    const stats = editor.historyStats?.();
+    return stats?.protocolVersion === 2 && stats.poisoned !== true;
+  };
+  const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
+    () => editor,
+    hwp5PictureDeletionAvailable,
+    'hwp5',
+  );
   const chartSeriesStructureAvailable = () =>
     hwpxChartHistoryAvailable('chartSeriesStructureVersion');
   const chartLineAreaGroupingAvailable = () =>
@@ -1538,6 +1558,7 @@ export function createReaderRuntime({
               ...(hwp5ChartCategory.available() && { hwp5ChartCategoryStructureAvailable: true }),
               ...(format === 'hwp5' && {
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
+                hwp5PictureDeletionAvailable: hwp5PictureDeletionAvailable(),
                 hwp5HyperlinkDiscoveryAvailable:
                   !value.content.window &&
                   !historyPoisoned &&
@@ -3128,6 +3149,7 @@ export function createReaderRuntime({
         chartBarGrouping.reset();
         chartBarDirection.reset();
         chartKind3D.reset();
+        hwp5PictureDeletion.reset();
         pictureDeletion.reset();
         chartKind.reset();
         chartRightAxisBounds.reset();
@@ -4293,6 +4315,24 @@ export function createReaderRuntime({
         preview = reader.readTextEvents(editor.saveForDisplay());
         displayResources.invalidate();
         reply({ kind: message.kind, changed: applied, content: hwpxDisplay() });
+      } else if (message.kind === 'hwp5-picture-delete-capture') {
+        reply({ kind: message.kind, ...hwp5PictureDeletion.capture(message.target) });
+      } else if (message.kind === 'hwp5-picture-delete-release') {
+        hwp5PictureDeletion.release(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (message.kind === 'hwp5-picture-delete-apply') {
+        atomicOutcome = hwp5PictureDeletion.apply(message.leaseKey);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          hwp5PreviewDirty = true;
+          await refreshHwp5PreviewFallback();
+          displayResources.invalidate();
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwp5Display() }) });
       } else if (message.kind === 'hwpx-picture-delete-capture') {
         reply({ kind: message.kind, ...pictureDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-picture-delete-release') {
@@ -5376,6 +5416,7 @@ export function createReaderRuntime({
     chartBarGrouping.reset();
     chartBarDirection.reset();
     chartKind3D.reset();
+    hwp5PictureDeletion.reset();
     pictureDeletion.reset();
     chartKind.reset();
     chartRightAxisBounds.reset();

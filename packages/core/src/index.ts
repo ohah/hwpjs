@@ -634,9 +634,13 @@ export {
 } from './commands/created-table-delete.ts';
 export {
   createHwpxPictureDeletionEditor,
+  createHwp5PictureDeletionEditor,
+  isHwp5PictureDeletionAvailable,
   isHwpxPictureDeletionAvailable,
 } from './commands/hwpx-picture-deletion.ts';
 export type {
   HwpxPictureDeletionTarget,
+  Hwp5PictureDeletionTarget,
+  Hwp5PictureDeletionCapture,
   HwpxPictureDeletionCapture,
 } from './commands/hwpx-picture-deletion.ts';

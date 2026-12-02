@@ -29,11 +29,12 @@ pub fn removeNote(a: std.mem.Allocator, raw: []const u8, version: Version, curre
     return rewrite(a, raw, version, current, index, unit, .remove_note, char_count, limit);
 }
 
-pub fn removeChart(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, control: usize, char_count: usize, limit: usize) !Result {
-    return rewrite(a, raw, version, current, index, unit, .{ .remove_chart = control }, char_count, limit);
+pub const DrawingKind = enum { chart, picture };
+pub fn removeDrawing(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, control: usize, kind: DrawingKind, char_count: usize, limit: usize) !Result {
+    return rewrite(a, raw, version, current, index, unit, .{ .remove_drawing = .{ .control = control, .kind = kind } }, char_count, limit);
 }
 
-const Edit = union(enum) { insert: Fragment, remove_note, remove_chart: usize };
+const Edit = union(enum) { insert: Fragment, remove_note, remove_drawing: struct { control: usize, kind: DrawingKind } };
 fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, unit: u32, edit: Edit, char_count: usize, limit: usize) !Result {
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -63,12 +64,14 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
         const matches = switch (edit) {
             .insert => continue,
             .remove_note => if (link.code == 17) @import("../body/note_control.zig").kind(link.id) != null else continue,
-            .remove_chart => |control| if (link.code == 11) link.control_node == control and link.id == rules.drawing_id else continue,
+            .remove_drawing => |drawing| if (link.code == 11) link.control_node == drawing.control and link.id == rules.drawing_id else continue,
         };
         if (matches and link.start_unit == unit and link.identity == .exact) {
-            if (edit == .remove_chart and removed != null) return error.SourceBindingMismatch;
+            if (edit == .remove_drawing and removed != null) return error.SourceBindingMismatch;
             removed = link;
-        } else retained_control = true;
+        } else if (!(edit == .remove_drawing and edit.remove_drawing.kind == .picture) or link.code == 11) {
+            retained_control = true;
+        }
     }
     if (unit < prefix_end) return error.InvalidInlineCaret;
     const draft_mod = @import("created_table_host_draft.zig");
@@ -77,13 +80,15 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     var code: u16 = 0;
     const remove_begin: usize = if (edit != .insert) (removed orelse return if (edit == .remove_note) error.MissingNoteAnchor else error.SourceBindingMismatch).control_node else tree.nodes.len;
     const remove_end = if (edit != .insert) tree.nodes[remove_begin].subtree_end else remove_begin;
-    if (edit == .remove_chart) {
+    if (edit == .remove_drawing) {
+        const kind = edit.remove_drawing.kind;
+        const leaf: u10 = if (kind == .chart) 84 else 85;
         if (remove_end - remove_begin != 3 or
             tree.nodes[remove_begin + 1].parent != remove_begin or
             tree.nodes[remove_begin + 2].parent != remove_begin + 1 or
             tree.nodes[remove_begin + 1].record.framing.tag != 76 or
-            tree.nodes[remove_begin + 2].record.framing.tag != 84)
-            return error.UnsupportedChartDeletionOwner;
+            tree.nodes[remove_begin + 2].record.framing.tag != leaf)
+            return if (kind == .chart) error.UnsupportedChartDeletionOwner else error.UnsupportedPictureDeletionOwner;
     }
     var draft = switch (edit) {
         .insert => |fragment| blk: {
@@ -98,7 +103,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
             }
             break :blk try draft_mod.prepareExtended(a, p, unit, parts.metadata.ranges, char_count, limit, fragment.anchor);
         },
-        .remove_note, .remove_chart => blk: {
+        .remove_note, .remove_drawing => blk: {
             const link = removed.?;
             const offset = link.start_unit * 2;
             const payload = tree.nodes[link.text_node].record.framing.payload;
@@ -169,7 +174,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     if (checked.nodes.len != emitted) return error.SourceBindingMismatch;
     var actual_links = try @import("../body/control_links.zig").Links.build(a, checked);
     defer actual_links.deinit(a);
-    if (edit == .remove_chart) {
+    if (edit == .remove_drawing) {
         if (actual_links.items.len + 1 != links.items.len) return error.SourceBindingMismatch;
         var next_index: usize = 0;
         for (links.items) |link| {

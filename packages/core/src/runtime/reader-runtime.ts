@@ -141,8 +141,11 @@ export function createReaderEditorRuntime(options: ReaderRuntimeOptions = {}): E
       ) ||
         verticalValid()) &&
       (![
+        'hwp5-picture-delete-capture',
         'hwpx-picture-delete-capture',
+        'hwp5-picture-delete-apply',
         'hwpx-picture-delete-apply',
+        'hwp5-picture-delete-release',
         'hwpx-picture-delete-release',
         'picture-crop-query',
         'picture-crop-set',

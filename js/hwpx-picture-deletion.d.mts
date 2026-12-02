@@ -13,3 +13,14 @@ export function createHwpxPictureDeletionApi(options: {
   deleteHwpxPicture(leaseKey: string): NativeEditOutcome;
   releaseHwpxPictureDeletion(leaseKey: string): boolean;
 };
+
+export function createHwp5PictureDeletionApi(options: {
+  wasm: unknown;
+  memory: NativeEditMemory & { copy(ptr: number, len: number): Uint8Array };
+  check(): void;
+}): {
+  hwp5PictureDeletionVersion(): 0 | 1;
+  captureHwp5PictureDeletion(target: HwpxPictureDeletionTarget): Lease;
+  deleteHwp5Picture(leaseKey: string): NativeEditOutcome;
+  releaseHwp5PictureDeletion(leaseKey: string): boolean;
+};

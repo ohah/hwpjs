@@ -38,6 +38,7 @@ import { bindObjectActivation, type CanvasObjectActivation } from './object-acti
 import {
   deleteChartObject,
   createHwpxPictureDeletionEditor,
+  createHwp5PictureDeletionEditor,
   type HwpxPictureDeletionCapture,
   isChartObjectDeletionAvailable,
   planCellAppearanceSelection,
@@ -837,20 +838,25 @@ export function createCanvasSurface({
   const objectContextMenus = new Map<HTMLElement, () => boolean>();
   const chartDeletionAvailable = () =>
     !closed && isChartObjectDeletionAvailable(editor.getEditorState());
-  const pictureDeletion = createHwpxPictureDeletionEditor(editor);
+  const hxPictureDeletion = createHwpxPictureDeletionEditor(editor);
+  const h5PictureDeletion = createHwp5PictureDeletionEditor(editor);
   let pictureDeleteOffer: {
     selection: CanvasSelectedObject;
+    port: typeof hxPictureDeletion;
     current(): boolean;
     capture?: HwpxPictureDeletionCapture;
   } | null = null;
   let pictureDeletePending: (() => boolean) | null = null;
-  function releasePictureDelete(capture: HwpxPictureDeletionCapture) {
-    void Promise.resolve(pictureDeletion.release(capture)).catch(() => {});
+  function releasePictureDelete(
+    port: typeof hxPictureDeletion,
+    capture: HwpxPictureDeletionCapture,
+  ) {
+    void port.release(capture).catch(() => {});
   }
   function clearPictureDeleteOffer() {
-    const capture = pictureDeleteOffer?.capture;
+    const offer = pictureDeleteOffer;
     pictureDeleteOffer = null;
-    if (capture) releasePictureDelete(capture);
+    if (offer?.capture) releasePictureDelete(offer.port, offer.capture);
   }
   function notifyObjectSelection() {
     for (const listener of Array.from(objectSelectionListeners)) {
@@ -866,22 +872,28 @@ export function createCanvasSurface({
     const selection = objectSelection?.current();
     if (pictureDeleteOffer?.selection === selection) return;
     clearPictureDeleteOffer();
-    if (
-      pictureDeletePending ||
-      selection?.target.kind !== 'picture' ||
-      !pictureDeletion.available()
-    )
-      return;
+    if (pictureDeletePending || selection?.target.kind !== 'picture') return;
     const scene = captureObjectScene();
+    if (!scene) return;
+    const format = (scene.source as { format?: unknown }).format;
+    const port =
+      format === 'hwp5' ? h5PictureDeletion : format === 'hwpx' ? hxPictureDeletion : null;
+    if (!port?.available()) return;
     const receipt = renderer.capturePictureSelection?.();
-    if (
-      !scene ||
-      (scene.source as { format?: unknown }).format !== 'hwpx' ||
-      !receipt ||
-      receipt.section !== selection.target.section ||
-      receipt.pictureNode !== selection.target.pictureNode
-    )
-      return;
+    if (!receipt || receipt.section !== selection.target.section) return;
+    if (format === 'hwpx' && receipt.pictureNode !== selection.target.pictureNode) return;
+    if (format === 'hwp5') {
+      // Canvas tracks the shape component. The edit owns its actual SHAPE_PICTURE record.
+      const row = renderer.selectedPicture?.();
+      if (
+        row?.section !== receipt.section ||
+        row.pictureNode !== selection.target.pictureNode ||
+        row.recordNode !== receipt.pictureNode ||
+        row.source?.component_node !== selection.target.pictureNode ||
+        row.source?.picture_node !== receipt.pictureNode
+      )
+        return;
+    }
     const current = () =>
       !closed &&
       objectSelection?.current() === selection &&
@@ -889,13 +901,18 @@ export function createCanvasSurface({
       lease === scene.lease &&
       receipt.current();
     if (!current()) return;
-    const offer: NonNullable<typeof pictureDeleteOffer> = { selection, current };
+    const offer: NonNullable<typeof pictureDeleteOffer> = { selection, port, current };
     pictureDeleteOffer = offer;
-    void pictureDeletion
-      .capture(selection.target, selection.token, current)
+    const target = {
+      kind: 'picture' as const,
+      section: receipt.section,
+      pictureNode: receipt.pictureNode,
+    };
+    void port
+      .capture(target, selection.token, current)
       .then((capture) => {
-        if (pictureDeleteOffer !== offer || !current() || !pictureDeletion.current(capture)) {
-          releasePictureDelete(capture);
+        if (pictureDeleteOffer !== offer || !current() || !port.current(capture)) {
+          releasePictureDelete(port, capture);
           return;
         }
         offer.capture = capture;
@@ -912,7 +929,7 @@ export function createCanvasSurface({
       offer?.selection === selection &&
       offer.capture !== undefined &&
       offer.current() &&
-      pictureDeletion.current(offer.capture)
+      offer.port.current(offer.capture)
     );
   };
   objectSelection = createObjectSelection<ObjectSceneState>({
@@ -953,7 +970,7 @@ export function createCanvasSurface({
       if (!offer || !capture || !canDeletePicture(selection)) return false;
       pictureDeleteOffer = null;
       pictureDeletePending = offer.current;
-      void pictureDeletion
+      void offer.port
         .apply(capture)
         .then((reply) => {
           if (closed || reply.status === 'committed-with-snapshot') return;
@@ -966,7 +983,7 @@ export function createCanvasSurface({
         })
         .finally(() => {
           pictureDeletePending = null;
-          releasePictureDelete(capture);
+          releasePictureDelete(offer.port, capture);
           if (!closed) notifyObjectSelection();
         });
       return true;

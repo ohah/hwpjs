@@ -27,22 +27,28 @@ const DeleteIntent = struct {
     target: struct { section: usize, anchor: @import("../edit/created_table_anchor.zig").Anchor },
     expected_text_utf16le: []const u8,
     control: usize,
+    kind: @import("../edit/inline_create_section.zig").DrawingKind,
 };
 
 pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, target: @import("literal_edit_request.zig").Target, resources: records.Resources, limits: records.Limits) !Prepared {
-    if (target.section >= document.sections.len) return error.InvalidSection;
-    const current = document.sections[target.section];
-    if (target.owner.paragraph >= current.paragraphs.len) return error.SourceBindingMismatch;
-    const p = current.paragraphs[target.owner.paragraph];
+    return prepareDeleteDrawing(a, decoded, document, pending, backgrounds, version, target.section, target.owner.paragraph, target.owner.current_unit, target.owner.control_node, .chart, resources, limits);
+}
+
+pub fn prepareDeleteDrawing(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, kind: @import("../edit/inline_create_section.zig").DrawingKind, resources: records.Resources, limits: records.Limits) !Prepared {
+    if (section >= document.sections.len) return error.InvalidSection;
+    const current = document.sections[section];
+    if (paragraph >= current.paragraphs.len) return error.SourceBindingMismatch;
+    const p = current.paragraphs[paragraph];
     const text = try @import("../edit/plain_text_content.zig").textBytes(a, p);
     defer a.free(text);
     const request: DeleteIntent = .{
-        .target = .{ .section = target.section, .anchor = .{
+        .target = .{ .section = section, .anchor = .{
             .host = .{ .original_node = try p.originalNode() },
-            .unit = target.owner.current_unit,
+            .unit = unit,
         } },
         .expected_text_utf16le = text,
-        .control = target.owner.control_node,
+        .control = control,
+        .kind = kind,
     };
     return prepareWith(a, decoded, document, pending, backgrounds, version, request, 0, resources, limits, DeleteAuthor);
 }
@@ -187,7 +193,7 @@ const DeleteAuthor = struct {
     fn validate(_: DeleteIntent) !void {}
     fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, request: DeleteIntent, _: u32, _: u16, char_count: usize, limit: usize) !@import("../edit/inline_create_section.zig").Result {
         const inline_writer = @import("../edit/inline_create_section.zig");
-        var result = try inline_writer.removeChart(a, raw, version, current, index, request.target.anchor.unit, request.control, char_count, limit);
+        var result = try inline_writer.removeDrawing(a, raw, version, current, index, request.target.anchor.unit, request.control, request.kind, char_count, limit);
         errdefer result.deinit(a);
         if (result.control_node != request.control) return error.SourceBindingMismatch;
         return result;
