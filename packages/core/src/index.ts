@@ -522,6 +522,13 @@ export type {
   Hwp5ChartPointCapture,
   Hwp5ChartPointChange,
 } from './commands/hwp5-chart-point-structure-dto.ts';
+export { createHwpxChartLineAreaGroupingEditor } from './commands/hwpx-chart-line-area-grouping.ts';
+export type {
+  HwpxChartLineAreaGrouping,
+  HwpxChartLineAreaGroupingTarget,
+  HwpxChartLineAreaGroupingCapture,
+  HwpxChartLineAreaGroupingChange,
+} from './commands/hwpx-chart-line-area-grouping-dto.ts';
 export { createHwpxChartBarGroupingEditor } from './commands/hwpx-chart-bar-grouping.ts';
 export type {
   HwpxChartBarGrouping,

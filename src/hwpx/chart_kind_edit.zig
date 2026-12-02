@@ -17,13 +17,35 @@ const Site = struct {
     close: Span,
 };
 
-fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
+pub fn proveLineArea(a: std.mem.Allocator, tree: *const Tree, allow_depth: bool) !struct { plot: usize, current: structure.Current } {
     const plot = for (tree.elements, 0..) |_, node| {
         const candidate = @import("chart_plot_kind.zig").selected(tree, node) orelse continue;
-        if (candidate != .lineChart and candidate != .areaChart) return unsupported;
+        switch (candidate) {
+            .lineChart, .areaChart => {},
+            .line3DChart, .area3DChart => if (!allow_depth) return unsupported,
+            else => return unsupported,
+        }
         break node;
     } else return unsupported;
     const current = try structure.readCurrent(a, tree.source);
+    // readCurrent proves the full shell and each row, with one exception for
+    // inline spPr. Keep conversion scoped to exact authored rows.
+    var plot_child = tree.elements[plot].first_child;
+    while (plot_child) |row| : (plot_child = tree.elements[row].next_sibling) {
+        if (!tree.elements[row].is(uri, "ser")) continue;
+        var series_child = tree.elements[row].first_child;
+        while (series_child) |child| : (series_child = tree.elements[child].next_sibling) {
+            if (tree.elements[child].is(uri, "spPr")) return unsupported;
+        }
+    }
+
+    return .{ .plot = plot, .current = current };
+}
+
+fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
+    const proof = try proveLineArea(a, tree, false);
+    const plot = proof.plot;
+    const current = proof.current;
     const profile = current.profile orelse return unsupported;
     const kind: Kind = switch (profile.kind) {
         .lineChart => .lineChart,
@@ -36,17 +58,6 @@ fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
         .percentStacked => .percentStacked,
         else => return unsupported,
     };
-
-    // readCurrent proves the full shell and each row, with one exception for
-    // inline spPr. Keep conversion scoped to exact authored rows.
-    var plot_child = tree.elements[plot].first_child;
-    while (plot_child) |row| : (plot_child = tree.elements[row].next_sibling) {
-        if (!tree.elements[row].is(uri, "ser")) continue;
-        var series_child = tree.elements[row].first_child;
-        while (series_child) |child| : (series_child = tree.elements[child].next_sibling) {
-            if (tree.elements[child].is(uri, "spPr")) return unsupported;
-        }
-    }
 
     const element = tree.elements[plot];
     const start = element.start_tag;

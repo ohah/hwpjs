@@ -7,6 +7,7 @@ import {
 } from '../../js/hwp5-textbox-body-flow.mjs';
 import { createHwpxChartSeriesRenameCommands } from './hwpx-chart-series-rename-commands.mjs';
 import { createHwpxChartTitleCommands } from './hwpx-chart-title-commands.mjs';
+import { createHwpxChartLineAreaGroupingCommands } from './hwpx-chart-line-area-grouping-commands.mjs';
 import { createHwpxChartBarGroupingCommands } from './hwpx-chart-bar-grouping-commands.mjs';
 import { createHwpxChartBarDirectionCommands } from './hwpx-chart-bar-direction-commands.mjs';
 import { createHwpxChartKindCommands } from './hwpx-chart-kind-commands.mjs';
@@ -353,6 +354,12 @@ export function createReaderRuntime({
   };
   const chartSeriesStructureAvailable = () =>
     hwpxChartHistoryAvailable('chartSeriesStructureVersion');
+  const chartLineAreaGroupingAvailable = () =>
+    hwpxChartHistoryAvailable('chartLineAreaGroupingVersion');
+  const chartLineAreaGrouping = createHwpxChartLineAreaGroupingCommands(
+    () => editor,
+    chartLineAreaGroupingAvailable,
+  );
   const chartBarGroupingAvailable = () => hwpxChartHistoryAvailable('chartBarGroupingVersion');
   const chartBarGrouping = createHwpxChartBarGroupingCommands(
     () => editor,
@@ -1411,6 +1418,7 @@ export function createReaderRuntime({
             ...value,
             content: {
               ...value.content,
+              chartLineAreaGroupingVersion: chartLineAreaGroupingAvailable() ? 1 : 0,
               chartBarGroupingVersion: chartBarGroupingAvailable() ? 1 : 0,
               chartBarDirectionVersion: chartBarDirectionAvailable() ? 1 : 0,
               chartKindVersion: chartKindAvailable() ? 1 : 0,
@@ -3105,6 +3113,7 @@ export function createReaderRuntime({
         hwp5ChartData.reset();
         hwp5ChartPoint.reset();
         hwp5ChartCategory.reset();
+        chartLineAreaGrouping.reset();
         chartBarGrouping.reset();
         chartBarDirection.reset();
         chartKind.reset();
@@ -4178,6 +4187,11 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwpx-chart-series-structure-release') {
         chartSeriesStructure.release(message.leaseKey);
         reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-chart-line-area-grouping-capture') {
+        reply({ kind: message.kind, ...chartLineAreaGrouping.capture(message.target) });
+      } else if (message.kind === 'hwpx-chart-line-area-grouping-release') {
+        chartLineAreaGrouping.release(message.leaseKey);
+        reply({ kind: message.kind });
       } else if (message.kind === 'hwpx-chart-bar-grouping-capture') {
         reply({ kind: message.kind, ...chartBarGrouping.capture(message.target) });
       } else if (message.kind === 'hwpx-chart-bar-grouping-release') {
@@ -4202,16 +4216,19 @@ export function createReaderRuntime({
         message.kind === 'hwpx-chart-right-axis-bounds-apply' ||
         message.kind === 'hwpx-chart-kind-apply' ||
         message.kind === 'hwpx-chart-bar-direction-apply' ||
-        message.kind === 'hwpx-chart-bar-grouping-apply'
+        message.kind === 'hwpx-chart-bar-grouping-apply' ||
+        message.kind === 'hwpx-chart-line-area-grouping-apply'
       ) {
         const command =
-          message.kind === 'hwpx-chart-bar-grouping-apply'
-            ? chartBarGrouping
-            : message.kind === 'hwpx-chart-bar-direction-apply'
-              ? chartBarDirection
-              : message.kind === 'hwpx-chart-kind-apply'
-                ? chartKind
-                : chartRightAxisBounds;
+          message.kind === 'hwpx-chart-line-area-grouping-apply'
+            ? chartLineAreaGrouping
+            : message.kind === 'hwpx-chart-bar-grouping-apply'
+              ? chartBarGrouping
+              : message.kind === 'hwpx-chart-bar-direction-apply'
+                ? chartBarDirection
+                : message.kind === 'hwpx-chart-kind-apply'
+                  ? chartKind
+                  : chartRightAxisBounds;
         atomicOutcome = command.apply(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
@@ -5316,6 +5333,7 @@ export function createReaderRuntime({
     hwp5ChartData.reset();
     hwp5ChartPoint.reset();
     hwp5ChartCategory.reset();
+    chartLineAreaGrouping.reset();
     chartBarGrouping.reset();
     chartBarDirection.reset();
     chartKind.reset();

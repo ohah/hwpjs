@@ -26547,6 +26547,29 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_chart_line_area_grouping_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_line_area_grouping_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_line_area_grouping_apply: Object.freeze({
+			params: Object.freeze([
+				"i32",
+				"i32",
+				"i32",
+				"i32"
+			]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_line_area_grouping_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwpx_edit_chart_xy_point_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -47002,6 +47025,65 @@ var init_hwpx_chart_structural_edit_api = __esmMin((() => {
 	init_native_edit_outcome();
 	encoder$8 = new TextEncoder();
 }));
+// ../../js/hwpx-chart-line-area-grouping.mjs
+function checkedChartLineAreaGroupingCapture(input) {
+	const { schemaVersion, leaseKey, plotKind, grouping } = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"leaseKey",
+		"plotKind",
+		"grouping"
+	]);
+	if (schemaVersion !== 1 || ![
+		"lineChart",
+		"areaChart",
+		"line3DChart",
+		"area3DChart"
+	].includes(plotKind)) throw Error("InvalidChartLineAreaGroupingWire");
+	return Object.freeze({
+		schemaVersion,
+		leaseKey: checkedChartStructureLeaseKey(leaseKey),
+		plotKind,
+		grouping: checkedGrouping$1(grouping)
+	});
+}
+function checkedGrouping$1(value) {
+	if (value !== "standard" && value !== "stacked" && value !== "percentStacked") throw Error("InvalidChartLineAreaGroupingWire");
+	return value;
+}
+function checkedChartLineAreaGroupingChange(input, capture) {
+	const { expected, value } = ownObjectGeometryRecord(input, ["expected", "value"]);
+	if (checkedGrouping$1(expected) !== capture.grouping) throw Error("ChartLineAreaGroupingExpectedMismatch");
+	return Object.freeze({
+		expected,
+		value: checkedGrouping$1(value)
+	});
+}
+function createHwpxChartLineAreaGroupingApi(options) {
+	const api = createHwpxChartStructuralEditApi(options, {
+		prefix: "hwpx_edit_chart_line_area_grouping_",
+		feature: "LineAreaGrouping",
+		captureArity: 2,
+		target(input) {
+			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
+			return [section, wrapper];
+		},
+		checkedCapture: checkedChartLineAreaGroupingCapture,
+		checkedChange: checkedChartLineAreaGroupingChange,
+		stale: "StaleChartLineAreaGroupingCapture",
+		supportsNoop: true
+	});
+	return {
+		chartLineAreaGroupingVersion: api.version,
+		captureChartLineAreaGrouping: api.capture,
+		applyChartLineAreaGrouping: api.apply,
+		releaseChartLineAreaGrouping: api.release
+	};
+}
+var init_hwpx_chart_line_area_grouping = __esmMin((() => {
+	init_object_geometry_edit();
+	init_hwpx_chart_series_structure();
+	init_hwpx_chart_structural_edit_api();
+}));
 // ../../js/hwpx-chart-bar-direction.mjs
 function checkedDirection(value) {
 	if (value !== "col" && value !== "bar") throw Error("InvalidChartBarDirectionWire");
@@ -50951,6 +51033,11 @@ async function createHwpxEditor(source) {
 			check: ready,
 			prefix: "hwpx_edit"
 		}),
+		...createHwpxChartLineAreaGroupingApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxChartBarGroupingApi({
 			wasm,
 			memory,
@@ -53459,6 +53546,7 @@ var init_hwpx_editor = __esmMin((() => {
 	init_created_cell_insets_api();
 	init_hwpx_chart_series_rename$1();
 	init_hwpx_chart_title_edit();
+	init_hwpx_chart_line_area_grouping();
 	init_hwpx_chart_bar_grouping();
 	init_hwpx_chart_bar_direction();
 	init_hwpx_chart_kind();

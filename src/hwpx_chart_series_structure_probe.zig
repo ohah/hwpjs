@@ -5,6 +5,7 @@ test {
     _ = @import("hwpx/chart_kind_edit.zig");
     _ = @import("hwpx/chart_bar_direction_edit.zig");
     _ = @import("hwpx/chart_bar_grouping_edit.zig");
+    _ = @import("hwpx/chart_line_area_grouping_edit.zig");
 
     _ = @import("hwpx/chart_xy_point_structure.zig");
 

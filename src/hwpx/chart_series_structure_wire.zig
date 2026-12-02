@@ -432,3 +432,26 @@ pub fn parseChartBarGrouping(a: std.mem.Allocator, bytes: []const u8) !bar_group
         .value = std.meta.stringToEnum(bar_grouping.Grouping, value.string) orelse return invalid,
     };
 }
+
+const line_area_grouping = @import("chart_line_area_grouping_edit.zig");
+pub const max_line_area_grouping_body_bytes = 4096;
+
+pub fn parseChartLineAreaGrouping(a: std.mem.Allocator, bytes: []const u8) !line_area_grouping.Change {
+    if (bytes.len == 0 or bytes.len > max_line_area_grouping_body_bytes) return error.LimitExceeded;
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, bytes, .{
+        .duplicate_field_behavior = .@"error",
+    });
+    defer parsed.deinit();
+    const invalid = error.InvalidChartLineAreaGroupingWire;
+    const root = parsed.value;
+    if (root != .object or root.object.count() != 3) return invalid;
+    const version = root.object.get("schemaVersion") orelse return invalid;
+    if (version != .integer or version.integer != schema_version) return error.UnsupportedChartLineAreaGroupingWire;
+    const expected = root.object.get("expected") orelse return invalid;
+    const value = root.object.get("value") orelse return invalid;
+    if (expected != .string or value != .string) return invalid;
+    return .{
+        .expected = std.meta.stringToEnum(line_area_grouping.Grouping, expected.string) orelse return invalid,
+        .value = std.meta.stringToEnum(line_area_grouping.Grouping, value.string) orelse return invalid,
+    };
+}

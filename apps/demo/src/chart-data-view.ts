@@ -27,6 +27,7 @@ import {
 import {
   createChartBarDirectionChangeView,
   createChartBarGroupingChangeView,
+  createChartLineAreaGroupingChangeView,
   createChartKindChangeView,
 } from './chart-kind-change-view.ts';
 
@@ -40,6 +41,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       key229 = false;
     let fields: HTMLInputElement[] = [];
     let draft: ChartSeriesEditDraft | null = null;
+    let lineAreaGroupingView: ReturnType<typeof createChartLineAreaGroupingChangeView> | undefined;
     let groupingView: ReturnType<typeof createChartBarGroupingChangeView> | undefined;
     let directionView: ReturnType<typeof createChartBarDirectionChangeView> | undefined;
     let kindView: ReturnType<typeof createChartKindChangeView> | undefined;
@@ -148,10 +150,12 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         !!bounds ||
         !!kindView?.change() ||
         !!directionView?.change() ||
-        !!groupingView?.change();
+        !!groupingView?.change() ||
+        !!lineAreaGroupingView?.change();
       rightAxisView?.refresh(busy || !chartShown, boundsError);
       kindView?.refresh(busy || !chartShown || composing || key229);
       directionView?.refresh(busy || !chartShown || composing || key229);
+      lineAreaGroupingView?.refresh(busy || !chartShown || composing || key229);
       groupingView?.refresh(busy || !chartShown || composing || key229);
       apply.disabled =
         busy ||
@@ -193,7 +197,8 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
       const kind = kindView?.change();
       const direction = directionView?.change();
       const grouping = groupingView?.change();
-      if (point || category || bounds || kind || direction || grouping)
+      const lineAreaGrouping = lineAreaGroupingView?.change();
+      if (point || category || bounds || kind || direction || grouping || lineAreaGrouping)
         callbacks.onApply(
           values,
           renameDraft,
@@ -203,6 +208,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
           kind ?? undefined,
           direction ?? undefined,
           grouping ?? undefined,
+          lineAreaGrouping ?? undefined,
         );
       else if (renameDraft) callbacks.onApply(values, renameDraft);
       else callbacks.onApply(values);
@@ -323,6 +329,17 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
           : undefined;
         update();
       },
+      showLineAreaGrouping(grouping) {
+        lineAreaGroupingView?.destroy();
+        lineAreaGroupingView = grouping
+          ? createChartLineAreaGroupingChangeView({
+              body: layer.body,
+              grouping,
+              onChange: () => update(),
+            })
+          : undefined;
+        update();
+      },
       showBarDirection(direction) {
         directionView?.destroy();
         directionView = direction
@@ -377,6 +394,7 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         kindView?.destroy();
         directionView?.destroy();
         groupingView?.destroy();
+        lineAreaGroupingView?.destroy();
         layer.destroy();
       },
     };

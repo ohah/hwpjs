@@ -5,6 +5,7 @@ export type ChartChoiceChange<Choice extends string> = Readonly<{
 }>;
 export type ChartKindChange = ChartChoiceChange<ConvertibleKind>;
 export type BarDirection = 'col' | 'bar';
+export type LineAreaGrouping = 'standard' | 'stacked' | 'percentStacked';
 export type BarGrouping = 'clustered' | 'stacked' | 'percentStacked';
 const labels: Readonly<Record<ConvertibleKind, string>> = {
   lineChart: '꺾은선',
@@ -52,6 +53,21 @@ export function createChartBarGroupingChangeView(options: {
     choices: ['clustered', 'stacked', 'percentStacked'],
     title: '막대 그룹 방식',
     labels: { clustered: '묶은 막대', stacked: '누적 막대', percentStacked: '100% 누적 막대' },
+    onChange: options.onChange,
+  });
+}
+
+export function createChartLineAreaGroupingChangeView(options: {
+  body: HTMLElement;
+  grouping: LineAreaGrouping;
+  onChange(): void;
+}) {
+  return createChartChoiceChangeView<LineAreaGrouping>({
+    body: options.body,
+    value: options.grouping,
+    choices: ['standard', 'stacked', 'percentStacked'],
+    title: '선·영역 그룹 방식',
+    labels: { standard: '표준', stacked: '누적', percentStacked: '100% 누적' },
     onChange: options.onChange,
   });
 }

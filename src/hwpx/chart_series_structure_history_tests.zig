@@ -664,3 +664,42 @@ test "HWPX bar grouping observed overlap roundtrips through one managed history 
     defer original_chart.deinit(a);
     try t.expectEqualStrings(original_chart.tree.source, reverse_pair.tree.source);
 }
+
+test "HWPX line area grouping preserves verified no-op redo and 3D reopen" {
+    const t = std.testing;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/chart-create-area3DChart.hwpx", a, .limited(1024 * 1024));
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    const node: u32 = @intCast(try wrapper(&session));
+    var first = try history.captureChartLineAreaGrouping(&session, a, 0, node);
+    defer first.deinit();
+    try t.expectEqual(.area3DChart, first.line_area_grouping_observation.?.plot_kind);
+    try t.expectEqual(.standard, first.line_area_grouping_observation.?.grouping);
+    var request: Request = .{ .binding = first.binding, .line_area_grouping_change = .{ .expected = .standard, .value = .percentStacked } };
+    try t.expect(try history.apply(&session, structureCommand(&request)));
+    const edited = try session.save();
+    defer a.free(edited);
+    try t.expect(try history.undo(&session));
+    try expectSave(&session, input);
+    var fresh = try history.captureChartLineAreaGrouping(&session, a, 0, node);
+    defer fresh.deinit();
+    request = .{ .binding = fresh.binding, .line_area_grouping_change = .{ .expected = .stacked, .value = .stacked } };
+    try t.expectError(error.StaleChartLineAreaGrouping, history.apply(&session, structureCommand(&request)));
+    request.line_area_grouping_change = .{ .expected = .standard, .value = .standard };
+    try t.expect(!try history.apply(&session, structureCommand(&request)));
+    try t.expect(try history.redo(&session));
+    try expectSave(&session, edited);
+    var reopened = try editor.open(a, edited, .{});
+    defer reopened.deinit();
+    reopened.history_delta_managed = true;
+    var fresh_history = try histories.History.initV2(&reopened, .{});
+    defer fresh_history.deinit();
+    var after = try fresh_history.captureChartLineAreaGrouping(&reopened, a, 0, node);
+    defer after.deinit();
+    try t.expectEqual(.area3DChart, after.line_area_grouping_observation.?.plot_kind);
+    try t.expectEqual(.percentStacked, after.line_area_grouping_observation.?.grouping);
+}
