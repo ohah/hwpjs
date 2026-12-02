@@ -933,3 +933,96 @@ test "H5 chart authored title preserves omission and rejects invalid input and n
     altered[overlay + "<c:overlay val=\"".len] = '1';
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, @import("literal_edit_xml.zig").prepare(a, altered, digest(altered), &.{}, 1024 * 1024));
 }
+
+test "H5 guarded chart title replacement changes one text leaf and saves with exact history" {
+    const types = @import("literal_edit_request.zig");
+    const literal_xml = @import("literal_edit_xml.zig");
+    const title_editor = @import("../../hwpx/chart_create_title.zig");
+    const replacement = "  새 😀 _x0041_ & <값>  ";
+    var fixture = try Fixture.open();
+    defer fixture.deinit();
+    const s = fixture.session;
+    const history = try History.create(a, s, .{});
+    defer history.deinit();
+
+    const plain = try profile.create(a, data, line);
+    defer a.free(plain);
+    const changed_xml = try title_editor.insert(a, plain, replacement);
+    defer a.free(changed_xml);
+    const original_xml = try title_editor.insert(a, plain, title_text);
+    defer a.free(original_xml);
+
+    var create = try fixture.requestWithData(line, data);
+    create.title = title_text;
+    create.rendered.source_xml_sha256 = digest(original_xml);
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .insert_chart = create }}));
+    var previous = try titledLease(s);
+    defer previous.deinit(a);
+    const original = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+    defer a.free(original);
+
+    const rename: types.Edit = .{ .chart_title = .{ .expected = title_text, .value = replacement } };
+    var plan: types.Plan = .{
+        .profile = previous.context.patch.profile,
+        .binding = previous.binding,
+        .owners = &.{previous.target},
+        .source_xml_sha256 = previous.source_xml_sha256,
+        .edits = &.{rename},
+    };
+    try std.testing.expectError(error.UnsupportedChartTitleEdit, literal_xml.prepare(a, plain, digest(plain), &.{rename}, 1024 * 1024));
+    var refused = plan;
+    refused.edits = &.{.{ .chart_title = .{ .expected = "stale", .value = replacement } }};
+    try std.testing.expectError(error.SourceBindingMismatch, s.hwp5ChartLiteralEditPreview(a, refused));
+    refused.edits = &.{.{ .chart_title = .{ .expected = title_text, .value = "" } }};
+    try std.testing.expectError(error.InvalidChartCreateTitle, s.hwp5ChartLiteralEditPreview(a, refused));
+    refused.edits = &.{ rename, rename };
+    try std.testing.expectError(error.InvalidChartTitleBatch, s.hwp5ChartLiteralEditPreview(a, refused));
+
+    var noop = plan;
+    noop.edits = &.{.{ .chart_title = .{ .expected = title_text, .value = title_text } }};
+    try std.testing.expect(!try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = noop } }}));
+
+    const preview = try s.hwp5ChartLiteralEditPreview(a, plan);
+    defer a.free(preview);
+    const projected = try std.json.parseFromSlice(TitlePreview, a, preview, .{ .ignore_unknown_fields = true });
+    defer projected.deinit();
+    try std.testing.expectEqual(digest(changed_xml), projected.value.xml_sha256);
+    try std.testing.expectEqual(@as(usize, 1), projected.value.data.rich_text.len);
+    try std.testing.expectEqualStrings(replacement, projected.value.data.rich_text[0].text);
+
+    var raster = create.rendered;
+    raster.bytes = @embedFile("test_fixtures/create-transport-bars-64.png");
+    try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan, .rendered = raster } }}));
+    const after_refusal = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+    defer a.free(after_refusal);
+    try std.testing.expectEqualSlices(u8, original, after_refusal);
+    plan.binding = try s.historyTicket();
+    raster.source_xml_sha256 = projected.value.xml_sha256;
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .edit_chart_literals = .{ .plan = plan, .rendered = raster } }}));
+    const saved = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+    defer a.free(saved);
+    const fresh = try edit.Session.open(a, saved);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    const rows = try fresh.hwp5ChartCandidates(a);
+    defer a.free(rows);
+    try std.testing.expectEqual(@as(usize, 1), rows.len);
+    var current = try fresh.hwp5ChartLiteralEditLease(a, rows[0].section, rows[0].owner.control_node);
+    defer current.deinit(a);
+    try std.testing.expectEqualStrings(changed_xml, current.context.patch.xml);
+    try std.testing.expectEqualStrings(replacement, (try literal_xml.authoredTitle(&current.context.patch.values)).?);
+    const input = current.context.input;
+    try @import("create_png_presentation.zig").verify(input.file.entries[input.presentation_entry].content, raster.bytes, 64, 64);
+    const retained = try fresh.binaryResource(a, previous.target.owner.ordinal, 1024 * 1024);
+    defer a.free(retained);
+    try std.testing.expectEqual(previous.target.resource_sha256, digest(retained));
+    try std.testing.expectError(error.StaleMutationEpoch, s.hwp5ChartLiteralEditPreview(a, plan));
+    try std.testing.expect(try history.undo(s));
+    const undone = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, original, undone);
+    try std.testing.expect(try history.redo(s));
+    const redone = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, saved, redone);
+}

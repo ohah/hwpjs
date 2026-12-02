@@ -276,14 +276,14 @@ for (const [kind, profile] of [
               series: [{ name: 'Data', values: [10, 20, 40] }],
             };
       const preview = JSON.parse(new TextDecoder().decode(editor.chartCreatePreview(options)));
-      const expectTitle = (data) => {
+      const expectTitle = (data, expectedTitle = title) => {
         assert.deepEqual(
           data.rich_text.filter((row) => row.owner_role === 'chart_title').map((row) => row.text),
-          [title],
+          [expectedTitle],
         );
         const painted = chartPreviewPrimitives(data);
         assert.equal(painted.state, 'ready');
-        assert.deepEqual(painted.title.lines, [title]);
+        assert.deepEqual(painted.title.lines, [expectedTitle]);
       };
       expectTitle(preview.data);
 
@@ -319,6 +319,34 @@ for (const [kind, profile] of [
         assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, created);
         assert.equal(await reopened.redo(), true);
         assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, changed);
+
+        const renameCapture = reopened.captureHwp5ChartData(section, control);
+        assert.equal(renameCapture.chartTitle, title);
+        const replacement = '  새 제목 & < 😀 >  ';
+        const renamed = await reopened.editHwp5ChartData(renameCapture, [
+          { chart_title: { expected: title, value: replacement } },
+        ]);
+        assert.equal(renamed.application, 'applied', renamed.error);
+        const renamedBytes = reopened.save({ allowStaleLayout: true }).bytes;
+        const renamedFresh = await createExperimentalHwp5Editor(module, renamedBytes);
+        try {
+          renamedFresh.enableHistoryV2();
+          const [current] = renamedFresh.hwp5ChartCandidates().candidates;
+          expectTitle(
+            renamedFresh.hwp5ChartDisplay(current.section, current.owner.control_node).data,
+            replacement,
+          );
+          assert.deepEqual(
+            renamedFresh.captureHwp5ChartData(current.section, current.owner.control_node).literals,
+            renameCapture.literals,
+          );
+        } finally {
+          renamedFresh.close();
+        }
+        assert.equal(await reopened.undo(), true);
+        assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, changed);
+        assert.equal(await reopened.redo(), true);
+        assert.deepEqual(reopened.save({ allowStaleLayout: true }).bytes, renamedBytes);
       } finally {
         reopened.close();
       }

@@ -1,3 +1,4 @@
+import { checkedHwpxChartCreateTitle } from '../../../../js/hwpx-inline-object-insert.mjs';
 import type { HeadlessEditor } from '../editor/create-editor.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import type { CommandResult } from '../editor/create-editor.ts';
@@ -27,6 +28,7 @@ export type Hwp5ChartLiterals = Readonly<{
   }[];
 }>;
 export type Hwp5ChartLiteralEdit =
+  | Readonly<{ chart_title: { expected: string; value: string } }>
   | Readonly<{ series_name: { series: number; expected: string; value: string } }>
   | Readonly<{ category: { category: number; expected: string; value: string } }>
   | Readonly<{ value: { series: number; category: number; expected: string; value: string } }>
@@ -45,6 +47,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   literals: Hwp5ChartLiterals;
   profile?: string;
   seriesRenameAvailable?: boolean;
+  chartTitle?: string | null;
 }>;
 type Editor = Pick<
   HeadlessEditor,
@@ -240,6 +243,12 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           state,
           target: Object.freeze({ ...target }),
           literals,
+          ...(Object.hasOwn(reply, 'chartTitle')
+            ? {
+                chartTitle:
+                  reply.chartTitle === null ? null : checkedHwpxChartCreateTitle(reply.chartTitle),
+              }
+            : {}),
           ...(reply.seriesRenameAvailable === true ? { seriesRenameAvailable: true } : {}),
           ...(profile === undefined ? {} : { profile }),
         });
@@ -256,8 +265,12 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         capture.profile,
         capture.literals,
         capture.seriesRenameAvailable,
+        capture.chartTitle,
       );
-      if (isHwp5CircularLiteralProfile(capture.profile))
+      if (
+        !(changes[0] && 'chart_title' in changes[0]) &&
+        isHwp5CircularLiteralProfile(capture.profile)
+      )
         checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
       const leaseKey = captures.get(capture)!;
       captures.delete(capture);

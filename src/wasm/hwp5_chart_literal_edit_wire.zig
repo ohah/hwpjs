@@ -99,6 +99,7 @@ pub fn lease(a: std.mem.Allocator, value: *const @import("../hwp5/chart/literal_
         .executionAuthority = false,
         .witness = Witness{ .profile = value.context.patch.profile, .ticket = Ticket.from(value.binding), .viewEpoch = Words.from(view), .historyRevision = revision, .owners = &.{value.target}, .source_xml_sha256 = value.source_xml_sha256, .pixel_width = value.context.input.width, .pixel_height = value.context.input.height },
         .literals = .{ .categories = data.categories, .series = series[0..data.series.len] },
+        .chartTitle = try @import("../hwp5/chart/literal_edit_xml.zig").authoredTitle(&value.context.patch.values),
         .limits = .{ .owners = types.max_owners, .logicalEdits = types.max_edits, .inputValueBytes = types.max_input_bytes, .requestBytes = max_request_bytes, .replyBytes = max_reply_bytes, .pngBytes = max_png_bytes },
     }, max_reply_bytes);
 }

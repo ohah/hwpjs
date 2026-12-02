@@ -1,4 +1,5 @@
 import {
+  createHwp5ChartDataEditor,
   createHwp5ChartSeriesStructureEditor,
   DELETE_ORIGINAL_TABLE_COMMAND,
   DELETE_CREATED_TABLE_COMMAND,
@@ -474,13 +475,18 @@ export async function mountDemo(
     onEditData: (target) => chartData.open(target),
     getDataEditAvailability: chartDataPresentation,
   });
+  const hwp5ChartTitleEditor = createHwp5ChartDataEditor(editor);
   const hwp5ChartProperties = createHwp5ChartPropertiesTool({
+    titlePort: {
+      current: hwp5ChartTitleEditor.current,
+      apply: hwp5ChartTitleEditor.apply,
+      capture: async (target) =>
+        host?.hasSelectedChartPlaceholder?.() ? null : hwp5ChartTitleEditor.capture(target),
+    },
     root,
     editor,
     onStatus: note,
     onEditData: (target) => chartData.open(target),
-    canEditData: async (target) =>
-      !host?.hasSelectedChartPlaceholder?.() && (await chartData.canEditHwp5(target)),
     onClose: () => {
       host?.focus?.();
     },

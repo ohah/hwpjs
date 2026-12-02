@@ -30,7 +30,6 @@ export function createChartDataTool(options: {
     (options.editor.getEditorState().content as { format?: string } | undefined)?.format === 'hwp5';
   return {
     presentation: () => (isHwp5() ? hwp5.presentation() : hwpx.presentation()),
-    canEditHwp5: (target: { section: number; controlNode: number }) => hwp5.canEdit(target),
     open(target?: { section: number; wrapper: number } | { section: number; controlNode: number }) {
       if (isHwp5()) {
         if (target && !('controlNode' in target)) {

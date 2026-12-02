@@ -1,4 +1,7 @@
-import type { HeadlessEditor } from '@hwpjs/core';
+import type { HeadlessEditor, Hwp5ChartDataCapture, Hwp5ChartDataEditor } from '@hwpjs/core';
+import { checkedHwpxChartCreateTitle } from '../../../js/hwpx-inline-object-insert.mjs';
+import { createChartPropertiesTitleView } from './chart-properties-title-view.ts';
+import { createObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
 import { createObjectGeometryForm } from './object-geometry-form.ts';
 import { createDialogLayer } from './dialog-layer.ts';
 import { pictureMillimeters } from './object-properties-input.ts';
@@ -7,7 +10,22 @@ import {
   type Hwp5ChartPropertiesTarget,
 } from './hwp5-chart-properties-port.ts';
 
-/** Read-only display identity and independent fresh Native geometry authority. */
+export interface Hwp5ChartPropertiesTitlePort extends Pick<
+  Hwp5ChartDataEditor,
+  'current' | 'apply'
+> {
+  capture(target: Hwp5ChartPropertiesTarget): Promise<Hwp5ChartDataCapture | null>;
+}
+
+function validTitle(value: string) {
+  try {
+    return checkedHwpxChartCreateTitle(value) === value;
+  } catch {
+    return false;
+  }
+}
+
+/** Read-only display identity and independent fresh Native edit authority. */
 export function createHwp5ChartPropertiesTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
@@ -15,28 +33,46 @@ export function createHwp5ChartPropertiesTool(options: {
   onClose(): void;
   onEditData?(target: Hwp5ChartPropertiesTarget): void;
   canEditData?(target: Hwp5ChartPropertiesTarget): Promise<boolean>;
+  titlePort?: Hwp5ChartPropertiesTitlePort;
 }) {
   const port = createHwp5ChartPropertiesPort(options.editor);
   type Observation = ReturnType<typeof port.observe>;
+  const titlePort = options.titlePort;
   let closed = false;
   let session: {
     observation: Observation;
     layer: ReturnType<typeof createDialogLayer>;
     geometry?: ReturnType<typeof createObjectGeometryForm>;
+    titleView?: ReturnType<typeof createChartPropertiesTitleView>;
   } | null = null;
   const close = (restore = false) => {
     const old = session;
     session = null;
+    old?.titleView?.dispose();
     old?.geometry?.dispose();
     old?.layer.destroy();
     if (restore && old && !closed && port.current(old.observation)) options.onClose();
   };
+  const sameDocument = (observation: Observation) => {
+    const now = options.editor.getEditorState();
+    return (
+      now.editorId === observation.state.editorId &&
+      now.documentId === observation.state.documentId &&
+      now.generation === observation.state.generation &&
+      now.status === 'ready'
+    );
+  };
   const unsubscribe = port.subscribe(() => {
-    if (session && !port.current(session.observation)) close();
+    if (
+      session &&
+      !port.current(session.observation) &&
+      (!session.titleView?.applying || !sameDocument(session.observation))
+    )
+      close();
   });
   return {
     open(target: Hwp5ChartPropertiesTarget) {
-      if (closed) return;
+      if (closed || session?.titleView?.applying) return;
       let observation: Observation;
       try {
         observation = port.observe(target);
@@ -56,7 +92,9 @@ export function createHwp5ChartPropertiesTool(options: {
         role: 'hwp5-chart-properties',
         title: 'HWP5 차트 속성',
         mode: 'modal',
-        onDismiss: () => close(true),
+        onDismiss: () => {
+          if (session === current && !current.titleView?.applying) close(true);
+        },
       });
       const current: NonNullable<typeof session> = { observation, layer };
       session = current;
@@ -69,7 +107,7 @@ export function createHwp5ChartPropertiesTool(options: {
       button.type = 'button';
       button.textContent = '닫기';
       button.addEventListener('click', () => {
-        if (session === current) close(true);
+        if (session === current && !current.titleView?.applying) close(true);
       });
       layer.body.append(rows, status);
       layer.footer.append(button);
@@ -82,14 +120,23 @@ export function createHwp5ChartPropertiesTool(options: {
         .capture(observation)
         .then((capture) => {
           if (closed || session !== current || !port.current(observation)) return;
+          const gate = createObjectPropertiesEditGate();
+          const live = () => !closed && session === current && port.current(observation);
+          let editableCapture: Hwp5ChartDataCapture | null = null;
+          let edit: HTMLButtonElement | undefined;
+          const refresh = () => {
+            button.disabled = current.titleView?.applying === true;
+            if (edit) edit.disabled = !!current.titleView?.composing || !gate.allowed('geometry');
+          };
           const row = (name: string, value: string) => {
             const dt = doc.createElement('dt'),
               dd = doc.createElement('dd');
             dt.textContent = name;
             dd.textContent = value;
             rows.append(dt, dd);
+            return [dt, dd] as const;
           };
-          row(
+          const titleRow = row(
             capture.title?.shortened ? '제목 (일부)' : '제목',
             capture.title?.lines.join('\n') ?? '확인할 수 없음',
           );
@@ -103,25 +150,99 @@ export function createHwp5ChartPropertiesTool(options: {
             () => {
               if (session === current) close(true);
             },
+            gate,
           );
           status.textContent =
             '크기와 위치는 현재 개체의 편집 가능 여부에 따라 변경할 수 있습니다.';
-          if (options.canEditData && options.onEditData)
+          const showDataEdit = () => {
+            if (!options.onEditData || !live()) return;
+            edit = doc.createElement('button');
+            edit.type = 'button';
+            edit.textContent = '차트 데이터 편집';
+            edit.addEventListener('click', () => {
+              if (!live() || edit?.disabled) return;
+              close();
+              options.onEditData?.(observation.target);
+            });
+            layer.footer.append(edit);
+            refresh();
+            status.textContent =
+              '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기와 위치는 현재 개체의 편집 가능 여부를 따릅니다.';
+          };
+          if (titlePort) {
+            current.titleView = createChartPropertiesTitleView({
+              body: layer.body,
+              footer: layer.footer,
+              rows: 1,
+              gate,
+              onChange: refresh,
+              async onApply(value) {
+                const retained = editableCapture;
+                const expected = retained?.chartTitle;
+                if (
+                  !retained ||
+                  typeof expected !== 'string' ||
+                  value === expected ||
+                  !validTitle(value)
+                )
+                  return;
+                try {
+                  if (!live() || !titlePort.current(retained) || !live()) {
+                    if (session === current) close(true);
+                    return;
+                  }
+                  editableCapture = null;
+                  const result = await titlePort.apply(retained, [
+                    { chart_title: { expected, value } },
+                  ]);
+                  if (closed || session !== current || !sameDocument(observation)) return;
+                  close(result.status === 'known-no-op' || result.status === 'rejected-unapplied');
+                  options.onStatus(
+                    result.status === 'committed-with-snapshot'
+                      ? '차트 제목을 변경했습니다.'
+                      : result.status === 'known-no-op'
+                        ? (result.error ?? '차트 제목이 같습니다. 변경하지 않았습니다.')
+                        : result.status === 'rejected-unapplied'
+                          ? (result.error ??
+                            '차트 제목을 변경할 수 없습니다. 개체 속성을 다시 열어주세요.')
+                          : '차트 제목이 반영됐을 수 있습니다. 문서와 표시를 확인하세요.',
+                  );
+                } catch {
+                  if (!closed && session === current) {
+                    close();
+                    options.onStatus(
+                      '차트 제목 변경 결과를 확인할 수 없습니다. 문서를 확인하세요.',
+                    );
+                  }
+                }
+              },
+            });
+            void titlePort
+              .capture(observation.target)
+              .then((retained) => {
+                if (
+                  !retained ||
+                  retained.state !== observation.state ||
+                  retained.target.section !== observation.target.section ||
+                  retained.target.controlNode !== observation.target.controlNode ||
+                  !live() ||
+                  !titlePort.current(retained) ||
+                  !live()
+                )
+                  return;
+                editableCapture = retained;
+                showDataEdit();
+                if (typeof retained.chartTitle === 'string' && validTitle(retained.chartTitle)) {
+                  for (const element of titleRow) element.hidden = true;
+                  current.titleView?.show(retained.chartTitle, validTitle);
+                }
+              })
+              .catch(() => {});
+          } else if (options.canEditData && options.onEditData)
             void options
-              .canEditData(target)
+              .canEditData(observation.target)
               .then((enabled) => {
-                if (!enabled || closed || session !== current || !port.current(observation)) return;
-                const edit = doc.createElement('button');
-                edit.type = 'button';
-                edit.textContent = '차트 데이터 편집';
-                edit.addEventListener('click', () => {
-                  if (session !== current || !port.current(observation)) return;
-                  close();
-                  options.onEditData?.(target);
-                });
-                layer.footer.append(edit);
-                status.textContent =
-                  '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기와 위치는 현재 개체의 편집 가능 여부를 따릅니다.';
+                if (enabled) showDataEdit();
               })
               .catch(() => {});
         })

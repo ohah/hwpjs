@@ -297,6 +297,19 @@ fn ownedData(a: std.mem.Allocator, tree: *const Tree, values: *const common.Valu
     if (!std.mem.eql(u8, canonical, tree.source)) return error.UnsupportedChartLiteralEditProfile;
     return .{ .data = data };
 }
+fn writeChartTitle(
+    a: std.mem.Allocator,
+    tree: *const Tree,
+    values: *const common.Values,
+    edit: @import("literal_edit_request.zig").ChartTitle,
+    limit: usize,
+) ![]u8 {
+    const current = try authoredTitle(values) orelse return error.UnsupportedChartTitleEdit;
+    if (!std.mem.eql(u8, current, edit.expected)) return error.SourceBindingMismatch;
+    try @import("../../hwpx/chart_create_title.zig").validate(edit.value);
+    return @import("../../hwpx/chart_rich_text_write.zig").write(a, tree, &values.rich_text, 0, edit.value, limit);
+}
+
 fn writeSeriesName(
     a: std.mem.Allocator,
     tree: *const Tree,
@@ -325,6 +338,7 @@ fn writePoints(a: std.mem.Allocator, tree: *const Tree, values: *const common.Va
     defer seen.deinit(a);
     for (edits) |edit| {
         const series, const ci, const expected, const value, const role: Role = switch (edit) {
+            .chart_title => return error.InvalidChartTitleBatch,
             .series_name => return error.InvalidChartSeriesNameBatch,
             .category => |v| .{ @as(usize, 0), v.category, v.expected, v.value, .category },
             .value => |v| .{ @as(usize, v.series), v.category, v.expected, v.value, .value },
@@ -360,10 +374,11 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, expected_sha256: [32]u8
     var before = try ownedData(a, &tree, &values, lookup);
     defer before.deinit(a);
     const bound = @min(limit, chart.max_xml_bytes);
-    const xml = if (edits.len == 1 and edits[0] == .series_name)
-        try writeSeriesName(a, &tree, &values.series_text, &lookup, edits[0].series_name, bound)
-    else
-        try writePoints(a, &tree, &values, &lookup, edits, bound);
+    const xml = if (edits.len == 1) switch (edits[0]) {
+        .chart_title => |edit| try writeChartTitle(a, &tree, &values, edit, bound),
+        .series_name => |edit| try writeSeriesName(a, &tree, &values.series_text, &lookup, edit, bound),
+        else => try writePoints(a, &tree, &values, &lookup, edits, bound),
+    } else try writePoints(a, &tree, &values, &lookup, edits, bound);
     errdefer a.free(xml);
     var after_tree = try @import("../../hwpx/chart_tree.zig").parse(a, xml, 0, .{});
     defer after_tree.deinit(a);

@@ -372,12 +372,14 @@ function geometryDialog(options = {}) {
     return { status: 'committed-with-snapshot' };
   };
   const data = [];
+  const statuses = [];
   const tool = createHwp5ChartPropertiesTool({
     root,
     editor: f.editor,
-    onStatus() {},
+    onStatus: (value) => statuses.push(value),
     onClose() {},
-    canEditData: async () => true,
+    titlePort: options.titlePort?.(f),
+    canEditData: options.canEditData ?? (async () => true),
     onEditData: (value) => data.push(value),
   });
   tool.open(address);
@@ -388,6 +390,7 @@ function geometryDialog(options = {}) {
     calls,
     target,
     data,
+    statuses,
     finish: () => finish(),
     input: (field) => all(root, (n) => n.dataset.role === 'object-geometry-' + field)[0],
     button: () => all(root, (n) => n.dataset.role === 'object-geometry-apply')[0],
@@ -610,4 +613,124 @@ test('H5 chart applies floating placement, size and offset in a single command',
   } finally {
     h.tool.dispose();
   }
+});
+
+const titleField = (h) => all(h.root, (n) => n.dataset.role === 'chart-properties-title')[0];
+const titleApply = (h) => all(h.root, (n) => n.dataset.role === 'chart-properties-apply-title')[0];
+const dataAction = (h) => all(h.root, (n) => n.textContent === '차트 데이터 편집')[0];
+const editTitle = (h, value) => {
+  titleField(h).value = value;
+  titleField(h).dispatchEvent(new Event('input'));
+};
+
+test('H5 Properties applies one retained exact title without mixing geometry or data', async () => {
+  const opened = [];
+  const writes = [];
+  let finish;
+  const before = '  원본 😀  ';
+  const after = '  바뀐 <&>  ';
+  let retained;
+  const h = geometryDialog({
+    canEditData: () => assert.fail('title receipt already determines data availability'),
+    titlePort: (f) => ({
+      async capture(target) {
+        opened.push(target);
+        retained = Object.freeze({ chartTitle: before, state: f.getState(), target });
+        return retained;
+      },
+      current: (capture) => capture === retained,
+      apply(...args) {
+        writes.push(args);
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      },
+    }),
+  });
+  await tick();
+  assert.deepEqual(opened, [address]);
+  assert.equal(titleField(h).value, before);
+  assert.equal(titleField(h).rows, 1);
+  assert.equal(titleApply(h).disabled, true);
+  for (const invalid of ['', 'a\nb', 'a\tb', '😀'.repeat(129)]) {
+    editTitle(h, invalid);
+    assert.equal(titleApply(h).disabled, true);
+  }
+  editTitle(h, after);
+  const width = h.input('width');
+  const originalWidth = width.value;
+  width.value = '88.2';
+  width.dispatchEvent(new Event('input'));
+  assert.equal(titleApply(h).disabled, true);
+  assert.equal(h.button().disabled, true);
+  width.value = originalWidth;
+  width.dispatchEvent(new Event('input'));
+  assert.equal(titleApply(h).disabled, false);
+  assert.equal(dataAction(h).disabled, true);
+  dataAction(h).dispatchEvent(new Event('click'));
+  assert.deepEqual(h.data, []);
+  titleField(h).dispatchEvent(new Event('compositionstart'));
+  titleApply(h).dispatchEvent(new Event('click'));
+  assert.deepEqual(writes, []);
+  titleField(h).dispatchEvent(new Event('compositionend'));
+  titleApply(h).dispatchEvent(new Event('click'));
+  titleApply(h).dispatchEvent(new Event('click'));
+  assert.deepEqual(writes, [[retained, [{ chart_title: { expected: before, value: after } }]]]);
+  h.replaceState({ ...h.getState() });
+  for (const listener of h.listeners) listener();
+  finish({ status: 'committed-with-snapshot' });
+  await tick();
+  assert.deepEqual(h.statuses, ['차트 제목을 변경했습니다.']);
+  assert.equal(h.root.children.length, 0);
+  h.tool.dispose();
+});
+
+test('H5 Properties keeps data handoff on old and untitled charts while title stays hidden', async () => {
+  for (const retained of [{}, { chartTitle: null }]) {
+    const h = geometryDialog({
+      canEditData: () => assert.fail('title port capture suffices'),
+      titlePort: (f) => ({
+        capture: async (target) => ({ ...retained, state: f.getState(), target }),
+        current: () => true,
+        apply: () => assert.fail('old/untitled charts cannot replace titles'),
+      }),
+    });
+    await tick();
+    assert.equal(titleApply(h).hidden, true);
+    dataAction(h).dispatchEvent(new Event('click'));
+    assert.deepEqual(h.data, [address]);
+    h.tool.dispose();
+  }
+});
+
+test('H5 Properties discards a delayed title capture and fences expired authority', async () => {
+  let finish;
+  let alive = true;
+  const titlePort = (f) => ({
+    capture: (target) =>
+      new Promise((resolve) => {
+        const state = f.getState();
+        finish = () => resolve({ chartTitle: '기존', state, target });
+      }),
+    current: () => alive,
+    apply: () => assert.fail('stale title cannot write'),
+  });
+  const stale = geometryDialog({ titlePort });
+  await tick();
+  stale.replaceState({ ...stale.getState(), documentId: 'another' });
+  for (const listener of stale.listeners) listener();
+  finish();
+  await tick();
+  assert.equal(stale.root.children.length, 0);
+  stale.tool.dispose();
+
+  const expired = geometryDialog({ titlePort });
+  await tick();
+  finish();
+  await tick();
+  editTitle(expired, '새 제목');
+  alive = false;
+  titleApply(expired).dispatchEvent(new Event('click'));
+  assert.equal(expired.root.children.length, 0);
+  expired.tool.dispose();
 });

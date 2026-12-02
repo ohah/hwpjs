@@ -7,7 +7,9 @@ pub const Target = struct { section: usize, owner: @import("ole_sites.zig").Site
 pub const Leaf = struct { category: u32, expected: []const u8, value: []const u8 };
 pub const Axis = enum { x, y, size };
 pub const SeriesName = struct { series: u32, expected: []const u8, value: []const u8 };
+pub const ChartTitle = struct { expected: []const u8, value: []const u8 };
 pub const Edit = union(enum) {
+    chart_title: ChartTitle,
     series_name: SeriesName,
     category: Leaf,
     value: struct { series: u32, category: u32, expected: []const u8, value: []const u8 },
@@ -31,6 +33,13 @@ pub fn validate(plan: Plan) !void {
     }
     for (plan.edits) |edit| {
         const expected, const value, const numeric = switch (edit) {
+            .chart_title => |v| blk: {
+                if (plan.edits.len != 1) return error.InvalidChartTitleBatch;
+                const title = @import("../../hwpx/chart_create_title.zig");
+                try title.validate(v.expected);
+                try title.validate(v.value);
+                break :blk .{ v.expected, v.value, false };
+            },
             .series_name => |v| blk: {
                 if (plan.edits.len != 1) return error.InvalidChartSeriesNameBatch;
                 break :blk .{ v.expected, v.value, false };

@@ -1,3 +1,4 @@
+import { checkedHwpxChartCreateTitle } from './hwpx-inline-object-insert.mjs';
 import { parseChartDecimal } from './chart-create-decimal.mjs';
 import { checkedHwp5PieLiteralEdits } from './hwp5-chart-pie-literal.mjs';
 import { HWP5_CHART_LITERAL_EDIT_ABI } from './abi-schema.mjs';
@@ -7,6 +8,7 @@ import { renderHwp5ChartLiteralEditPreview } from '../web/preview/hwp5-chart-cre
 import {
   supportsHwp5ChartLiteralProfile,
   hwp5ChartSeriesRenameVersion,
+  hwp5ChartTitleReplaceVersion,
   HWP5_CHART_LITERAL_BAR_PROFILE,
   HWP5_CHART_LITERAL_BUBBLE_PROFILE,
   isHwp5CoordinateLiteralProfile,
@@ -93,12 +95,19 @@ const editIndices = {
   value: ['series', 'category'],
   series_name: ['series'],
   coordinate: ['series', 'point'],
+  chart_title: [],
 };
 export function captureHwp5LiteralEdits(input) {
   return captureLiteralEdits(input);
 }
-export function checkedHwp5LiteralEdits(input, profile, literals, seriesRenameAvailable = false) {
-  return captureLiteralEdits(input, { profile, literals, seriesRenameAvailable });
+export function checkedHwp5LiteralEdits(
+  input,
+  profile,
+  literals,
+  seriesRenameAvailable = false,
+  chartTitle,
+) {
+  return captureLiteralEdits(input, { profile, literals, seriesRenameAvailable, chartTitle });
 }
 function captureLiteralEdits(input, target) {
   if (!Array.isArray(input) || input.length > 20480) throw Error('InvalidChartLiteralEdits');
@@ -109,13 +118,16 @@ function captureLiteralEdits(input, target) {
     const [kind] = Object.keys(e);
     const coordinate = kind === 'coordinate';
     const rename = kind === 'series_name';
+    const title = kind === 'chart_title';
     const { profile, literals } = target ?? {};
     if (
       Object.keys(e).length !== 1 ||
       !Object.hasOwn(editIndices, kind) ||
-      (rename
-        ? input.length !== 1 || (target && !target.seriesRenameAvailable)
-        : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))
+      (title
+        ? !target || input.length !== 1
+        : rename
+          ? input.length !== 1 || (target && !target.seriesRenameAvailable)
+          : target && coordinate !== isHwp5CoordinateLiteralProfile(profile))
     )
       throw Error('InvalidChartLiteralEdits');
     const indices = editIndices[kind];
@@ -125,6 +137,14 @@ function captureLiteralEdits(input, target) {
       'value',
       ...(coordinate ? ['axis'] : []),
     ]);
+    if (title) {
+      checkedHwpxChartCreateTitle(raw.expected);
+      checkedHwpxChartCreateTitle(raw.value);
+      if (target && typeof target.chartTitle !== 'string')
+        throw Error('ChartTitleReplacementUnavailable');
+      if (target && raw.expected !== target.chartTitle) throw Error('ChartTitleExpectedMismatch');
+      return { chart_title: raw };
+    }
     for (const key of indices)
       if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || Object.is(raw[key], -0))
         throw Error('InvalidChartLiteralEdits');
@@ -223,7 +243,13 @@ export function createHwp5ChartLiteralEditApi({
     const own = captures.get(capture);
     if (!own) return false;
     try {
-      return JSON.stringify(query(capture.section, capture.controlNode).witness) === own.stamp;
+      const lease = query(capture.section, capture.controlNode);
+      return (
+        JSON.stringify(lease.witness) === own.stamp &&
+        (!Object.hasOwn(capture, 'chartTitle') ||
+          (wasm.hwp5_edit_chart_literal_edit_profile_version() === hwp5ChartTitleReplaceVersion &&
+            lease.chartTitle === capture.chartTitle))
+      );
     } catch {
       return false;
     }
@@ -232,15 +258,22 @@ export function createHwp5ChartLiteralEditApi({
     supportsHwp5ChartLiteralEditAbi: supported,
     captureHwp5ChartData(section, controlNode) {
       const lease = query(section, controlNode);
+      const version = wasm.hwp5_edit_chart_literal_edit_profile_version();
+      const titleSupported = version >= hwp5ChartTitleReplaceVersion;
+      if (titleSupported && !Object.hasOwn(lease, 'chartTitle'))
+        throw Error('InvalidChartLiteralLease');
+      const chartTitle =
+        titleSupported && lease.chartTitle !== null
+          ? checkedHwpxChartCreateTitle(lease.chartTitle)
+          : null;
       const capture = freeze({
         section,
         controlNode,
         literals: structuredClone(lease.literals),
         historyRevision: lease.witness.historyRevision,
         profile: lease.witness.profile,
-        ...(wasm.hwp5_edit_chart_literal_edit_profile_version() >= hwp5ChartSeriesRenameVersion
-          ? { seriesRenameAvailable: true }
-          : {}),
+        ...(titleSupported ? { chartTitle } : {}),
+        ...(version >= hwp5ChartSeriesRenameVersion ? { seriesRenameAvailable: true } : {}),
       });
       captures.set(capture, {
         witness: structuredClone(lease.witness),
@@ -258,8 +291,10 @@ export function createHwp5ChartLiteralEditApi({
         own.witness.profile,
         capture.literals,
         capture.seriesRenameAvailable,
+        capture.chartTitle,
       );
-      if (isHwp5CircularLiteralProfile(own.witness.profile))
+      const titleChange = changes[0]?.chart_title;
+      if (!titleChange && isHwp5CircularLiteralProfile(own.witness.profile))
         checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
       if (!changes.length) return { application: 'unapplied', nativeCode: 2, changed: false };
       const request = { schemaVersion: 1, witness: own.witness, edits: changes };
@@ -290,6 +325,7 @@ export function createHwp5ChartLiteralEditApi({
                 : new globalThis.OffscreenCanvas(width, height),
           },
           own.witness.profile,
+          titleChange?.value,
         );
       }
       if (!current(capture)) throw Error('StaleChartLiteralCapture');

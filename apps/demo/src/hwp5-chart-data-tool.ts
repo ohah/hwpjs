@@ -74,15 +74,6 @@ export function createHwp5ChartDataTool(options: {
         ? { enabled: false, reason: '차트 데이터를 처리하고 있습니다.' }
         : api.presentation();
     },
-    async canEdit(target: Hwp5ChartDataTarget) {
-      if (disposed || busy || !api.presentation().enabled) return false;
-      try {
-        const c = await api.capture(target);
-        return !disposed && api.current(c);
-      } catch {
-        return false;
-      }
-    },
     async open(target?: Hwp5ChartDataTarget) {
       if (disposed || busy) return;
       if (session) {

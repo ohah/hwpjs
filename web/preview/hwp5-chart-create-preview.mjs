@@ -94,7 +94,8 @@ async function renderPreview(
       data.rich_text.length !== 1 ||
       title?.shortened !== false ||
       title.lines.length !== 1 ||
-      (scope === 'hwp5-chart-create-preview' && title.lines[0] !== expectedTitle)
+      ((scope === 'hwp5-chart-create-preview' || expectedTitle !== undefined) &&
+        title.lines[0] !== expectedTitle)
     )
       fail('ChartCreatePreviewTitleMismatch');
     checkedHwpxChartCreateTitle(title.lines[0]);
@@ -311,6 +312,7 @@ export function renderHwp5ChartLiteralEditPreview(
   wire,
   host,
   profile = HWP5_CHART_LITERAL_BAR_PROFILE,
+  expectedTitle,
 ) {
   if (!(wire instanceof Uint8Array) || !wire.byteLength || wire.byteLength > 16 * 1024 * 1024)
     throw Error('InvalidChartLiteralPreview');
@@ -332,6 +334,7 @@ export function renderHwp5ChartLiteralEditPreview(
       ofPieType: hwp5ChartLiteralOfPieType(profile),
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
+      expectedTitle,
     },
   );
 }

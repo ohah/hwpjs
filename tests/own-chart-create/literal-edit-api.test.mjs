@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   createHwp5ChartLiteralEditApi,
   checkedHwp5LiteralEdits,
+  captureHwp5LiteralEdits,
 } from '../../js/hwp5-chart-literal-edit.mjs';
 import { createHwp5ChartDataCommands } from '../../web/preview/hwp5-chart-data-command.mjs';
 import {
@@ -35,6 +36,8 @@ function fixture({
   mutateData = () => {},
   seriesCount = 1,
   scatterStyle = 'marker',
+  chartTitle,
+  previewTitle,
 } = {}) {
   let epoch = 1,
     next,
@@ -87,6 +90,7 @@ function fixture({
     scope: 'hwp5-chart-literal-edit-lease',
     executionAuthority: false,
     witness: witness(),
+    ...(chartTitle === undefined ? {} : { chartTitle }),
     literals:
       scatter || bubble
         ? scatterLiterals
@@ -146,6 +150,21 @@ function fixture({
     const bindings = data.bindings.filter(({ role }) => role !== 'bubble_size');
     data.points = bindings.map(({ point }) => data.points[point]);
     data.bindings = bindings.map((binding, point) => ({ ...binding, point }));
+  }
+  if (previewTitle !== undefined) {
+    data.rich_text = [
+      {
+        owner_role: 'chart_title',
+        plain_text_complete: true,
+        owner_node: 9000,
+        text_node: 9001,
+        rich_node: 9002,
+        paragraph_node: 9003,
+        run_node: 9004,
+        value_node: 9005,
+        text: previewTitle,
+      },
+    ];
   }
   mutateData(data);
   const memory = {
@@ -1021,4 +1040,94 @@ test('HWP5 series rename requires an advertised capability and one current label
   assert.deepEqual(checkedHwp5LiteralEdits([rename('')], BAR, current.literals, true), [
     rename(''),
   ]);
+});
+
+const titleEdit = (value, expected = ' A ') => ({ chart_title: { expected, value } });
+
+test('title replacement is version-gated, nullable only in observations, and remains standalone', async () => {
+  for (const [version, chartTitle] of [
+    [21, ' A '],
+    [22, null],
+  ]) {
+    const f = fixture({ version, chartTitle });
+    const capture = f.api.captureHwp5ChartData(0, 9);
+    assert.equal(Object.hasOwn(capture, 'chartTitle'), version === 22);
+    assert.equal(capture.chartTitle, version === 22 ? null : undefined);
+    await assert.rejects(
+      f.api.editHwp5ChartData(capture, [titleEdit('B')]),
+      /ChartTitleReplacementUnavailable/,
+    );
+    assert.equal(f.requests.length, 0);
+  }
+  const f = fixture({ version: 22, chartTitle: ' A ' });
+  const capture = f.api.captureHwp5ChartData(0, 9);
+  for (const value of ['', null, 'a\nb', '😀'.repeat(129)])
+    await assert.rejects(
+      f.api.editHwp5ChartData(capture, [titleEdit(value)]),
+      /InvalidChartCreateTitle/,
+    );
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [titleEdit('B', 'A')]),
+    /ChartTitleExpectedMismatch/,
+  );
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [titleEdit('B'), ...edits]),
+    /InvalidChartLiteralEdits/,
+  );
+  assert.throws(() => captureHwp5LiteralEdits([titleEdit('B')]), /InvalidChartLiteralEdits/);
+  assert.equal(f.requests.length, 0);
+  assert.throws(
+    () => fixture({ version: 22 }).api.captureHwp5ChartData(0, 9),
+    /InvalidChartLiteralLease/,
+  );
+});
+
+for (const profile of [BAR, PIE, SCATTER]) {
+  test(`title-only ${profile} paints the new text with the exact XML hash and lease`, async () => {
+    const value = ' B ';
+    const f = fixture({ version: 22, profile, chartTitle: ' A ', previewTitle: value });
+    const commands = createHwp5ChartDataCommands(
+      () => f.api,
+      () => true,
+    );
+    const capture = commands.capture({
+      kind: 'hwp5-chart-data-capture',
+      section: 0,
+      controlNode: 9,
+    });
+    assert.equal(capture.chartTitle, ' A ');
+    const changes = [titleEdit(value)];
+    await withCanvas(f, async () => {
+      const result = await commands.apply({
+        kind: 'hwp5-chart-data-apply',
+        leaseKey: capture.leaseKey,
+        edits: changes,
+      });
+      assert.equal(result.application, 'applied');
+    });
+    assert.equal(f.stats().commits, 1);
+    assert.deepEqual(f.requests[0].edits, changes);
+    assert.deepEqual(f.stats().finalBody.edits, changes);
+    assert.deepEqual(f.stats().finalBody.rendered.source_xml_sha256, Array(32).fill(7));
+    assert.ok(f.drawing.calls.some(([name, text]) => name === 'fillText' && text === value));
+    await assert.rejects(
+      commands.apply({ kind: 'hwp5-chart-data-apply', leaseKey: capture.leaseKey, edits: changes }),
+      /StaleChartLiteralCapture/,
+    );
+  });
+}
+
+test('a stale or omitted title in the changed preview refuses raster and commit', async () => {
+  for (const previewTitle of ['B', undefined]) {
+    const f = fixture({ version: 22, chartTitle: ' A ', previewTitle });
+    const capture = f.api.captureHwp5ChartData(0, 9);
+    await withCanvas(f, async () =>
+      assert.rejects(
+        f.api.editHwp5ChartData(capture, [titleEdit(' B ')]),
+        /ChartCreatePreviewTitleMismatch/,
+      ),
+    );
+    assert.equal(f.stats().commits, 0);
+    assert.deepEqual(f.canvases, []);
+  }
 });

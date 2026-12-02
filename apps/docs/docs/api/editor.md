@@ -363,6 +363,8 @@ export async function editChartValue(editor: HeadlessEditor) {
 
 분산형 차트에서는 `capture.literals.series[series].x_values`에서 X 원문을, `values`에서 Y 원문을 확인합니다. 좌표 변경은 `{ coordinate: { axis: 'x', series: 0, point: 0, expected: '-3', value: '-4.25' } }` 형식이며 같은 점의 X와 Y를 한 번에 변경할 수 있습니다. 거품형에서는 `bubble_sizes`로 원문 크기를 읽고 `axis: 'size'`로 크기도 함께 편집할 수 있습니다.
 
+지원 엔진에서 `capture.chartTitle`이 문자열이면 기존 한 줄 제목을 `[{ chart_title: { expected: capture.chartTitle, value: '새 제목' } }]`로 변경할 수 있습니다. 제목 변경은 별도 호출로 적용합니다. 값은 공백을 포함한 원문 그대로 비교하고, 최대 128자 및 UTF-8 512바이트까지 허용합니다.
+
 ## 차트·글상자의 크기와 위치 {#object-geometry}
 
 최신 소스의 `getObjectGeometry(selector)`는 현재 Native 소유자와 크기·위치를 조회하고 불투명한 편집 대상을 반환합니다. 선택자에는 현재 문서에서 관측한 `kind`, `section`, `node`를 사용합니다. 이전 파일의 번호나 Canvas 사각형을 수정 권한으로 사용하지 않습니다. npm 게시 상태는 소스 지원과 별도로 확인하세요.
