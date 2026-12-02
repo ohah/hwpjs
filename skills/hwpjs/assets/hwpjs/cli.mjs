@@ -1891,6 +1891,10 @@ var init_abi_schema = __esmMin((() => {
 		"hwpx_edit_inline_object_placement_version",
 		"hwpx_edit_inline_object_owner"
 	]);
+	Object.freeze({ hwpx_edit_chart_create_combo_version: Object.freeze({
+		params: Object.freeze([]),
+		results: Object.freeze(["i32"])
+	}) });
 	HWP5_CHART_CREATE_ABI = Object.freeze({
 		hwp5_edit_chart_create_profile_version: Object.freeze({
 			params: Object.freeze([]),
@@ -17228,9 +17232,9 @@ function checkedChartCreateProfile(input) {
 	if (p.grouping === "clustered" && !["barChart", "bar3DChart"].includes(kind)) throw Error("InvalidChartCreateProfile");
 	return p;
 }
-function profileData(input, chart, strings) {
+function profileData(input, chart, strings, combination) {
 	const p = inlineInsertRecord(input, ["categories", "series"]);
-	const kind = chart.kind, xy = ["scatterChart", "bubbleChart"].includes(kind);
+	const kind = chart?.kind, xy = ["scatterChart", "bubbleChart"].includes(kind);
 	const pie = [
 		"pieChart",
 		"pie3DChart",
@@ -17238,7 +17242,7 @@ function profileData(input, chart, strings) {
 		"doughnutChart"
 	].includes(kind);
 	const stock = kind === "stockChart";
-	const roles = chart.stock_layout === "openHighLowClose" ? [
+	const roles = chart?.stock_layout === "openHighLowClose" ? [
 		"open",
 		"high",
 		"low",
@@ -17264,7 +17268,8 @@ function profileData(input, chart, strings) {
 			"values",
 			...xy ? ["x_values"] : [],
 			...kind === "bubbleChart" ? ["bubble_sizes"] : [],
-			...stock ? ["stock_role"] : []
+			...stock ? ["stock_role"] : [],
+			...combination ? ["family", "value_axis"] : []
 		]);
 		const name = text$3(row.name, 4096);
 		bytes += new TextEncoder().encode(name).length;
@@ -17285,6 +17290,10 @@ function profileData(input, chart, strings) {
 			if (result.bubble_sizes.length !== values.length) throw Error("InvalidChartCreateShape");
 		}
 		if (stock) result.stock_role = row.stock_role;
+		if (combination) {
+			result.family = row.family;
+			result.value_axis = row.value_axis;
+		}
 		return result;
 	});
 	if (pie && kind !== "doughnutChart" && series.length !== 1) throw Error("InvalidChartCreateShape");
@@ -17299,13 +17308,61 @@ function profileData(input, chart, strings) {
 			if (compareChartDecimals(low, high) > 0 || compareChartDecimals(close, low) < 0 || compareChartDecimals(close, high) > 0 || compareChartDecimals(open, low) < 0 || compareChartDecimals(open, high) > 0) throw Error("InvalidChartStockValues");
 		}
 	}
+	let combo;
+	if (combination) {
+		const bounds = Object.hasOwn(combination, "secondary_axis") ? inlineInsertRecord(combination.secondary_axis, ["minimum", "maximum"]) : null;
+		if (bounds) {
+			numeric(bounds.minimum);
+			numeric(bounds.maximum);
+			if (compareChartDecimals(String(bounds.minimum), String(bounds.maximum)) >= 0) throw Error("InvalidChartCombinationBounds");
+		}
+		let columns = 0, lines = 0;
+		for (const row of series) if (row.family === "column" && lines === 0 && row.value_axis === "primary") columns++;
+		else if (row.family === "line" && row.value_axis === (bounds ? "secondary" : "primary")) {
+			lines++;
+			if (bounds && row.values.some((value) => compareChartDecimals(String(value), String(bounds.minimum)) < 0 || compareChartDecimals(String(value), String(bounds.maximum)) > 0)) throw Error("InvalidChartCombinationBounds");
+		} else throw Error("InvalidChartCombination");
+		if (!columns || !lines) throw Error("InvalidChartCombination");
+		combo = bounds ? { secondary_axis: bounds } : {};
+	}
 	if (bytes > 4194304) throw Error("ChartInputLimitExceeded");
 	return {
 		categories,
-		series
+		series,
+		...combo ? { combo } : {}
 	};
 }
+function comboData(input, strings) {
+	const p = inlineInsertRecord(input, [
+		"categories",
+		"series",
+		"combo"
+	]);
+	const combo = inlineInsertRecord(p.combo, Object.hasOwn(p.combo ?? {}, "secondary_axis") ? ["secondary_axis"] : []);
+	return profileData({
+		categories: p.categories,
+		series: p.series
+	}, void 0, strings, combo);
+}
 function checkedChartCreateOptions(input) {
+	if (Object.hasOwn(input ?? {}, "combo")) {
+		const p = inlineInsertRecord(input, [
+			"width",
+			"height",
+			"categories",
+			"series",
+			"combo"
+		]);
+		return {
+			width: integer$3(p.width, 1, maxInt),
+			height: integer$3(p.height, 1, maxInt),
+			...comboData({
+				categories: p.categories,
+				series: p.series,
+				combo: p.combo
+			}, false)
+		};
+	}
 	if (!hasChart(input)) return legacyChartCreateOptions(input);
 	const p = inlineInsertRecord(input, [
 		"width",
@@ -17326,22 +17383,25 @@ function checkedChartCreateOptions(input) {
 	};
 }
 function checkedChartCreateRequest(input) {
-	if (!hasChart(input)) return legacyChartCreateRequest(input);
+	if (!hasChart(input) && !hasComboData(input)) return legacyChartCreateRequest(input);
 	const p = inlineInsertRecord(input, [
 		"target",
 		"size",
 		"data",
-		"chart"
+		...hasChart(input) ? ["chart"] : []
 	]);
 	const target = checkedInlineObjectTarget(p.target);
 	const size = inlineInsertRecord(p.size, ["width", "height"]);
-	const chart = checkedChartCreateProfile(p.chart);
 	return {
 		target: {
 			...target,
 			expected_text: text$3(target.expected_text, 8388608, true)
 		},
-		...profileChartCreatePayload(size, p.data, chart)
+		...checkedChartCreatePayload({
+			size,
+			data: p.data,
+			...hasChart(p) ? { chart: p.chart } : {}
+		})
 	};
 }
 function profileChartCreatePayload(size, data, chart) {
@@ -17354,8 +17414,23 @@ function profileChartCreatePayload(size, data, chart) {
 		chart
 	};
 }
+function hasComboData(input) {
+	const data = Object.getOwnPropertyDescriptor(input ?? {}, "data")?.value;
+	return Object.hasOwn(data ?? {}, "combo");
+}
 /** Validate lexical chart data independently of any physical insert target. */
 function checkedChartCreatePayload(input) {
+	if (hasComboData(input)) {
+		const p = inlineInsertRecord(input, ["size", "data"]);
+		const size = inlineInsertRecord(p.size, ["width", "height"]);
+		return {
+			size: {
+				width: integer$3(size.width, 1, maxInt),
+				height: integer$3(size.height, 1, maxInt)
+			},
+			data: comboData(p.data, true)
+		};
+	}
 	if (!hasChart(input)) return legacyChartCreatePayload(input);
 	const p = inlineInsertRecord(input, [
 		"size",
@@ -17370,9 +17445,17 @@ function checkedChartCreatePayload(input) {
 function chartCreateWireData(options) {
 	return {
 		categories: options.categories,
+		...options.combo ? { combo: options.combo.secondary_axis ? { secondary_axis: {
+			minimum: String(options.combo.secondary_axis.minimum),
+			maximum: String(options.combo.secondary_axis.maximum)
+		} } : {} } : {},
 		series: options.series.map((s) => ({
 			name: s.name,
 			values: s.values.map(String),
+			...options.combo ? {
+				family: s.family,
+				value_axis: s.value_axis
+			} : {},
 			...options.chart && Object.hasOwn(s, "x_values") ? { x_values: s.x_values.map(String) } : {},
 			...options.chart && Object.hasOwn(s, "bubble_sizes") ? { bubble_sizes: s.bubble_sizes.map(String) } : {},
 			...options.chart && Object.hasOwn(s, "stock_role") ? { stock_role: s.stock_role } : {}
@@ -17380,14 +17463,16 @@ function chartCreateWireData(options) {
 	};
 }
 function createHwpxInlineObjectInsertApi({ wasm, memory, check }) {
-	const profileVersion = () => {
+	const chartVersion = (name) => {
 		check();
 		try {
-			return typeof wasm.hwpx_edit_create_chart === "function" && typeof wasm.hwpx_edit_chart_create_profile_version === "function" && wasm.hwpx_edit_chart_create_profile_version() === 1 ? 1 : 0;
+			return typeof wasm.hwpx_edit_create_chart === "function" && typeof wasm[name] === "function" && wasm[name]() === 1 ? 1 : 0;
 		} catch {
 			return 0;
 		}
 	};
+	const profileVersion = () => chartVersion("hwpx_edit_chart_create_profile_version");
+	const comboVersion = () => chartVersion("hwpx_edit_chart_create_combo_version");
 	const insert = (name, request) => {
 		check();
 		if (typeof wasm[name] !== "function") throw Error("InlineObjectInsertionUnavailable");
@@ -17418,9 +17503,11 @@ function createHwpxInlineObjectInsertApi({ wasm, memory, check }) {
 		supportsChartCreationAbi: () => typeof wasm.hwpx_edit_create_chart === "function",
 		insertEquation: (input) => insert("hwpx_edit_insert_equation", checkedEquationInsertRequest(input)),
 		chartCreateProfileVersion: () => profileVersion(),
+		chartCreateComboVersion: () => comboVersion(),
 		supportsChartCreateProfileAbi: () => profileVersion() === 1,
 		createChart: (input) => {
 			const request = checkedChartCreateRequest(input);
+			if (request.data.combo && comboVersion() !== 1) throw Error("ChartCreateComboUnavailable");
 			if (request.chart) {
 				if (profileVersion() !== 1) throw Error("ChartCreateProfileUnavailable");
 			}

@@ -23,9 +23,15 @@ assert.equal(createHash('sha256').update(pinned).digest('hex'), candidateSha);
 const built = await readFile(new URL('../../packages/core/dist/hwpjs.wasm', import.meta.url));
 assert.deepEqual(built, pinned, 'CoreBuildMustUseCandidateWasm');
 const candidate = await WebAssembly.compile(pinned);
-const baseline = await WebAssembly.compile(
-  await readFile(new URL('../../apps/docs/docs/public/editor/hwpjs/hwpjs.wasm', import.meta.url)),
+const baselinePath = process.env.HWPJS_TEST_OLD_WASM;
+assert(baselinePath, 'ExplicitBaselineWasmRequired');
+const baselineBytes = await readFile(baselinePath);
+assert.equal(
+  createHash('sha256').update(baselineBytes).digest('hex'),
+  'f9b921aa0e80a81807893a4729470eb89657d40d219c22f85113ecbc7219b9b4',
+  'BaselineMustPrecedeComboCreation',
 );
+const baseline = await WebAssembly.compile(baselineBytes);
 const seed = await readFile(
   new URL('./fixtures/inline-object-caret/caret-after-split.hwpx', import.meta.url),
 );

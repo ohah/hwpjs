@@ -332,14 +332,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 bun test --no-install ./apps/demo/tests/chart-integration-tool.test.ts ./apps/demo/tests/inline-object-chart-kinds.test.ts ./packages/core/tests/commands/inline-object-chart-kinds.test.ts 2>&1 | tee "$RUNNER_TEMP/chart-family-source-bun.log"
-          grep -Eq '^[[:space:]]*17 pass$' "$RUNNER_TEMP/chart-family-source-bun.log"
+          NO_COLOR=1 FORCE_COLOR=0 bun test --no-install ./apps/demo/tests/chart-integration-tool.test.ts ./apps/demo/tests/inline-object-chart-kinds.test.ts ./packages/core/tests/commands/inline-object-chart-kinds.test.ts ./tests/hwpx/chart-combination-create-transport.test.mjs 2>&1 | tee "$RUNNER_TEMP/chart-family-source-bun.log"
+          grep -Eq '^[[:space:]]*23 pass$' "$RUNNER_TEMP/chart-family-source-bun.log"
           grep -Eq '^[[:space:]]*0 fail$' "$RUNNER_TEMP/chart-family-source-bun.log"
           ! grep -Eq '[1-9][0-9]* skip' "$RUNNER_TEMP/chart-family-source-bun.log"
           node --test --test-concurrency=1 --test-reporter=tap tests/hwpx/chart-capability-runtime.test.mjs tests/hwpx/chart-create-decimal.test.mjs tests/hwpx/chart-family-completion.test.mjs tests/hwpx/chart-family-display-contract.test.mjs tests/hwpx/chart-kinds-js-contract.test.mjs tests/hwpx/chart-native-family-bridge.test.mjs tests/hwpx/chart-profile-abi.test.mjs tests/hwpx/chart-scatter-none.test.mjs tests/hwpx/chart-family-3d-linear.test.mjs 2>&1 | tee "$RUNNER_TEMP/chart-family-source-node.tap"
-          grep -Eq '^# tests 95$' "$RUNNER_TEMP/chart-family-source-node.tap"
+          grep -Eq '^# tests 96$' "$RUNNER_TEMP/chart-family-source-node.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/chart-family-source-node.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/chart-family-source-node.tap"
+
+      - name: Test HWPX combination chart creation and saved history
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous_engine=e5f2329940ce0e5616949b09f290b63b39f4de3a
+          if ! git cat-file -e "$previous_engine^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$previous_engine"
+          fi
+          export HWPJS_TEST_OLD_WASM="$RUNNER_TEMP/hwpjs-before-combo-create.wasm"
+          git show "$previous_engine:apps/docs/docs/public/editor/hwpjs/hwpjs.wasm" > "$HWPJS_TEST_OLD_WASM"
+          export HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm"
+          export HWPJS_TEST_WASM_SHA256="$(node tools/tests/helpers/native-wasm-pin.mjs --manifest packages/core/dist/build-manifest.json)"
+          node --experimental-transform-types --test tests/hwpx/chart-combination-create-native.test.mjs tools/tests/chart-combination-create-sdk.test.mts
 
       - name: Test chart typing display continuity
         run: node --test tests/hwpx/chart-display-continuity.test.mjs
