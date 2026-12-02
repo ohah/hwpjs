@@ -17,7 +17,7 @@ import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import { createMeasuredFontWidth } from './measured-font-width.mjs';
 export function withDraftText(paragraph, text) {
-  const projectEquationRows = (rows) =>
+  const projectParagraphUnits = (rows) =>
     rows
       ? projectDraftAnchoredObjects(
           { paragraphs: [paragraph] },
@@ -44,8 +44,8 @@ export function withDraftText(paragraph, text) {
             }),
           )
       : undefined;
-  const equations = projectEquationRows(paragraph.equations);
-  const equationPaint = projectEquationRows(paragraph.equationPaint);
+  const equations = projectParagraphUnits(paragraph.equations);
+  const equationPaint = projectParagraphUnits(paragraph.equationPaint);
   const numbers = paragraph.automaticNumbers;
   const dutmal = paragraph.dutmal
     ? projectDraftAnchoredObjects(
@@ -106,6 +106,13 @@ export function withDraftText(paragraph, text) {
     ...(dutmal ? { dutmal } : {}),
     ...(equations ? { equations } : {}),
     ...(equationPaint ? { equationPaint } : {}),
+    ...(paragraph.floatingPolygonUnits
+      ? {
+          floatingPolygonUnits: projectParagraphUnits(
+            paragraph.floatingPolygonUnits.map((unit) => ({ unit })),
+          ).map(({ unit }) => unit),
+        }
+      : {}),
   };
 }
 

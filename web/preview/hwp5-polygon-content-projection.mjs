@@ -1,0 +1,120 @@
+import { hwp5PolygonPathSource } from './hwp5-polygon-path-source.mjs';
+import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
+import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
+
+export function projectHwp5PolygonRoots(content, roots) {
+  const fail = (error) => ({ state: 'unavailable', error });
+  try {
+    const rootKeys = new Set(roots.map((row) => `${row.section}:${row.componentNode}`));
+    if (rootKeys.size !== roots.length) return fail('AmbiguousHwp5PolygonRoot');
+    const polygons = (content.polygons ?? []).filter(
+      (row) => !rootKeys.has(`${row.section}:${row.drawingNode}`),
+    );
+    const anchors = new Map();
+    for (const root of roots) {
+      const hosts = content.paragraphs.filter(
+        (row) => row.section === root.section && row.paragraph === root.hostParagraph,
+      );
+      if (
+        hosts.length !== 1 ||
+        hosts[0].clipped ||
+        hosts[0].tableCell ||
+        hosts[0].drawingText ||
+        root.source.control_node !== root.controlNode ||
+        root.source.component_node !== root.componentNode ||
+        root.anchor?.control_node !== root.controlNode ||
+        root.anchor.component_node !== root.componentNode ||
+        root.anchor.paragraph !== root.hostParagraph ||
+        hosts[0].text?.[root.anchorUnit] !== '\ufffc' ||
+        (content.hwp5DrawingBodies ?? []).some(
+          (body) => body.section === root.section && body.controlNode === root.controlNode,
+        )
+      )
+        return fail('UnsupportedHwp5PolygonAnchor');
+      const rows = (content.hwp5PolygonPoints ?? []).filter(
+        (row) => row.section === root.section && row.component_node === root.componentNode,
+      );
+      const locals = (content.hwp5DrawingLocalTransforms ?? []).filter(
+        (row) => row.section === root.section && row.component_node === root.componentNode,
+      );
+      const styles = (content.hwp5DrawingStyles ?? []).filter(
+        (row) =>
+          row.section === root.section &&
+          row.component_node === root.componentNode &&
+          row.owner_node === root.controlNode,
+      );
+      if (
+        rows.length !== 1 ||
+        locals.length !== 1 ||
+        locals[0].owner_node !== root.controlNode ||
+        styles.length !== 1
+      )
+        return fail('MissingHwp5GroupedPolygonSource');
+      const path = hwp5PolygonPathSource(rows[0]);
+      if (path.state !== 'planned') return path;
+      if (
+        root.source.rotation_angle !== 0 ||
+        root.source.component_attributes !== 0 ||
+        !Array.isArray(locals[0].matrix) ||
+        locals[0].matrix.length !== 6 ||
+        !Array.from(locals[0].matrix).every((value, i) => value === [1, 0, 0, 0, 1, 0][i])
+      )
+        return fail('UnsupportedHwp5GroupedPolygonTransform');
+      const source = hwp5DrawingGeometry(root.source),
+        { width, height } = source.geometry;
+      if (
+        source.has_caption ||
+        source.affect_line_spacing ||
+        source.geometry.treat_as_character ||
+        ![2, 3].includes(source.text_wrap) ||
+        rows[0].points.some(([x, y]) => x < 0 || y < 0 || x > width || y > height)
+      )
+        return fail('UnsupportedHwp5GroupedPolygonFlow');
+      const paint = hwp5DrawingPaintPlan(styles[0]);
+      if (paint.state !== 'planned') return paint;
+      if (path.source.rendering_polygon.length === 2 && paint.fill.state !== 'none')
+        return fail('UnsupportedHwp5PolylineFill');
+      Object.assign(source, path.source, {
+        group_context: null,
+        text: null,
+        caption: null,
+        rendering: {
+          matrix: [...locals[0].matrix],
+          angle: 0,
+          flip: [false, false],
+          reverse: null,
+          unknown_component_attributes: 0,
+        },
+        rendering_corners: [
+          [0, 0],
+          [width, 0],
+          [width, height],
+          [0, height],
+        ],
+        stroke: paint.stroke,
+        paint: { shadow_type: paint.shadowType },
+      });
+      const host = hosts[0];
+      let units = anchors.get(host);
+      if (!units) anchors.set(host, (units = new Set()));
+      if (units.has(root.anchorUnit)) return fail('AmbiguousHwp5PolygonAnchor');
+      units.add(root.anchorUnit);
+      polygons.push({
+        section: root.section,
+        drawingNode: root.componentNode,
+        controlNode: root.controlNode,
+        hostParagraph: root.hostParagraph,
+        anchorUnit: root.anchorUnit,
+        source,
+        hwp5Style: structuredClone(styles[0]),
+      });
+    }
+    const paragraphs = content.paragraphs.map((paragraph) => {
+      const units = anchors.get(paragraph);
+      return units ? { ...paragraph, floatingPolygonUnits: [...units] } : paragraph;
+    });
+    return { state: 'projected', content: { ...content, paragraphs, polygons } };
+  } catch (error) {
+    return fail(error.message);
+  }
+}

@@ -1889,6 +1889,26 @@ export function createRenderer(
       lines: projectDraftAnchoredObjects(content, content.lines, draft),
       drawings: projectDraftDrawings(content, draft),
       rectangles: projectDraftDrawings({ ...content, drawings: content.rectangles }, draft),
+      polygons: projectDraftDrawings(
+        { ...content, drawings: content.polygons },
+        draft,
+        (drawing) => drawing.source.group_context === null,
+      ),
+      ...(draft && content.format === 'hwp5' && content.polygons?.length
+        ? {
+            hwp5Drawings: projectDraftDrawings(
+              { ...content, drawings: content.hwp5Drawings },
+              draft,
+              (drawing) =>
+                content.polygons.some(
+                  (polygon) =>
+                    polygon.section === drawing.section &&
+                    polygon.drawingNode === drawing.componentNode &&
+                    polygon.source.group_context === null,
+                ),
+            ),
+          }
+        : {}),
       checkBoxes: projectDraftAnchoredObjects(content, content.checkBoxes, draft, 'siteState'),
     };
     chartPreviewRead = createChartPreviewResourceReader(pictureDisplay, chartResources, {

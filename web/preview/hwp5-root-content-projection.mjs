@@ -1,3 +1,4 @@
+import { projectHwp5PolygonRoots } from './hwp5-polygon-content-projection.mjs';
 import { projectedHwp5ChartRootKeys } from './hwp5-chart-roots.mjs';
 import { projectHwp5RectangleContent } from './hwp5-rectangle-content-projection.mjs';
 import { projectHwp5GroupContent } from './hwp5-group-content-projection.mjs';
@@ -75,6 +76,15 @@ export function projectHwp5RootContent(content) {
     )
   )
     return projectHwp5GroupedMixedContent(content);
+  const polygons = roots.filter((row) => row.source?.kind_id === 0x24706f6c);
+  if (polygons.length) {
+    const projected = projectHwp5RootContent({
+      ...content,
+      hwp5Drawings: roots.filter((row) => row.source?.kind_id !== 0x24706f6c),
+    });
+    if (projected.state !== 'projected') return projected;
+    return projectHwp5PolygonRoots({ ...projected.content, hwp5Drawings: roots }, polygons);
+  }
   if (roots.every((row) => row.source?.kind_id === 0x24726563))
     return projectHwp5RectangleContent(content);
   if (roots.every((row) => row.source?.kind_id === 0x24636f6e))

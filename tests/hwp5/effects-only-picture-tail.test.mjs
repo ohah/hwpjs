@@ -5,6 +5,10 @@ import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
 import { inspect, records } from './style-preservation/text-record-oracle.mjs';
 import { workerCanvasHarness } from '../canvas/worker-harness.mjs';
 import { projectHwp5PictureGeometry } from '../../web/preview/hwp5-picture-geometry.mjs';
+import { projectHwp5RootContent } from '../../web/preview/hwp5-root-content-projection.mjs';
+import { measureDisplayRun } from '../../web/preview/text-measurement.mjs';
+import { withDraftText } from '../../web/preview/text-style.mjs';
+import { projectDraftDrawings } from '../../web/preview/drawing-draft.mjs';
 import { attachHwp5PictureTails } from '../../web/preview/hwp5-picture-tail-content.mjs';
 
 test('5.0.3.0 actual effects-only tails match all fourteen independent 82-byte records', async () => {
@@ -49,6 +53,56 @@ test('effects-only Worker preserves absence and eliminates unselected-tail paint
   assert.equal(reply.error, undefined);
   assert.deepEqual(reply.content.hwp5PictureTailErrors, []);
   assert.equal(reply.content.hwp5PictureTails.length, 14);
+  const content = reply.content;
+  const polygonRoots = content.hwp5Drawings.filter((row) => row.source.kind_id === 0x24706f6c);
+  assert.equal(polygonRoots.length, 1);
+  const isolated = {
+    ...content,
+    hwp5Drawings: polygonRoots,
+    currentParagraphFlows: content.currentParagraphFlows.filter((row) => row.host !== 'drawing'),
+    polygons: [],
+  };
+  const polygons = projectHwp5RootContent(isolated);
+  assert.equal(polygons.state, 'projected', polygons.error);
+  assert.deepEqual(
+    polygons.content.polygons.map((row) => [row.drawingNode, row.source.rendering_polygon]),
+    [
+      [
+        13,
+        [
+          [2896, 5],
+          [0, 5],
+          [0, 58102],
+          [41998, 58102],
+          [41998, 5],
+          [39096, 0],
+        ],
+      ],
+    ],
+  );
+  assert.notEqual(
+    projectHwp5RootContent({ ...isolated, hwp5PolygonPoints: [] }).state,
+    'projected',
+  );
+  const [polygon] = polygons.content.polygons;
+  const host = polygons.content.paragraphs.find(
+    (row) => row.section === polygon.section && row.paragraph === polygon.hostParagraph,
+  );
+  assert.equal(host.text[polygon.anchorUnit], '\ufffc');
+  assert.equal(measureDisplayRun('\ufffc', host, polygon.anchorUnit, 'text', () => 8).width, 0);
+  const text = `😀${host.text}`;
+  const draft = { section: host.section, paragraph: host.paragraph, text };
+  const draftHost = withDraftText(host, text);
+  const draftRoots = projectDraftDrawings({ ...polygons.content, drawings: polygonRoots }, draft);
+  const pending = projectHwp5RootContent({
+    ...polygons.content,
+    hwp5Drawings: draftRoots,
+    paragraphs: polygons.content.paragraphs.map((row) => (row === host ? draftHost : row)),
+  });
+  assert.equal(pending.state, 'projected', pending.error);
+  assert.equal(pending.content.polygons[0].anchorUnit, polygon.anchorUnit + 2);
+  assert.deepEqual(draftHost.floatingPolygonUnits, [polygon.anchorUnit + 2]);
+  assert.deepEqual(draftRoots[0].anchor, polygonRoots[0].anchor);
   const projected = projectHwp5PictureGeometry(reply.content);
   assert.equal(projected.state, 'projected', projected.error);
   assert.equal(projected.pictures.length, 14);

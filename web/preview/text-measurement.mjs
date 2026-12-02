@@ -15,6 +15,7 @@ export const displayRunText = (
   if (text === '\ufffc' && kind === 'text') {
     if (
       isStructuralAnchor(paragraph, unit) ||
+      paragraph?.floatingPolygonUnits?.includes(unit) ||
       paragraph?.pageControls?.some(
         (control) =>
           control.unit === unit &&
