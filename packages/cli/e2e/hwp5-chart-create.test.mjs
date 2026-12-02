@@ -42,12 +42,13 @@ def decode(raw):
     require(u32(raw, 0) == len(raw) - 4, "invalid OLE envelope")
     return Cfb(raw[4:]).streams
 
-source = chart_resources(sys.argv[1])
+profile, *paths = sys.argv[1:]
+source = chart_resources(paths[0])
 [raw] = source.values()
 ole = decode(raw)
-edited = len(sys.argv) == 3
+edited = len(paths) == 2
 if edited:
-    output = chart_resources(sys.argv[2])
+    output = chart_resources(paths[1])
     require(all(output.get(k) == v for k, v in source.items()), "source OLE changed")
     [latest] = [v for k, v in output.items() if k not in source]
     updated = decode(latest)
@@ -64,10 +65,16 @@ if edited:
     ole = updated
 
 ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
-bar = ET.fromstring(ole["OOXMLChartContents"]).find(".//c:barChart", ns)
+root = ET.fromstring(ole["OOXMLChartContents"])
+bar = root.find(".//c:barChart", ns)
 require(bar.find("c:barDir", ns).get("val") == "col", "direction")
-require(bar.find("c:grouping", ns).get("val") == "percentStacked", "grouping")
+require(bar.find("c:grouping", ns).get("val") == ("clustered" if profile == "combo" else "percentStacked"), "grouping")
 rows = bar.findall("c:ser", ns)
+if profile == "combo":
+    line = root.find(".//c:lineChart", ns)
+    require(line is not None and len(rows) == 1, "missing combination plot")
+    require([e.get("val") for e in bar.findall("c:axId", ns)] == [e.get("val") for e in line.findall("c:axId", ns)], "shared axis references")
+    rows += line.findall("c:ser", ns)
 values = [[v.text for v in r.findall("./c:val//c:pt/c:v", ns)] for r in rows]
 require(values == [["-2", "3", "0"], ["-7.25" if edited else "5", "4", "0"]], "raw values")
 for row in rows:
@@ -90,8 +97,8 @@ while offset < len(png):
 require(offset == len(png) and kind == b"IEND" and zlib.decompress(b"".join(idat)), "PNG raster")
 `;
 
-function verifyChart(...paths) {
-  const independent = spawnSync('python3', ['-B', '-c', oracle, ...paths], {
+function verifyChart(profile, ...paths) {
+  const independent = spawnSync('python3', ['-B', '-c', oracle, profile, ...paths], {
     encoding: 'utf8',
     env: { ...process.env, PYTHONPATH: helpers },
     timeout: 15000,
@@ -100,7 +107,7 @@ function verifyChart(...paths) {
   assert.equal(independent.status, 0, independent.stderr);
 }
 
-test('built CLI and MCP create and edit an identical HWP5 chart with a Node-encoded PNG', async (t) => {
+async function verifyCliMcpRoundTrip(t, profile) {
   assert.ok(wasm, 'HWPJS_TEST_WASM required');
   assert.match(expectedWasm ?? '', /^[0-9a-f]{64}$/u);
   assert.equal(sha(await readFile(wasm)), expectedWasm);
@@ -132,14 +139,26 @@ test('built CLI and MCP create and edit an identical HWP5 chart with a Node-enco
     unit: expectedText.length - 1,
     expectedText,
     payload: {
-      profile: 'spec24-registered-png-presentation-percent-stacked-column-v1',
+      profile:
+        profile === 'combo'
+          ? 'spec24-registered-png-presentation-column-line-combo-v1'
+          : 'spec24-registered-png-presentation-percent-stacked-column-v1',
+      ...(profile === 'combo' ? { combo: {} } : {}),
       width: 14000,
       height: 8000,
       preview: { width: 350, height: 200 },
       categories: ['혼합', '양수', '영'],
       series: [
-        { name: '계열 A', values: [-2, 3, 0] },
-        { name: '계열 B', values: [5, 4, 0] },
+        {
+          name: '계열 A',
+          ...(profile === 'combo' ? { family: 'column', value_axis: 'primary' } : {}),
+          values: [-2, 3, 0],
+        },
+        {
+          name: '계열 B',
+          ...(profile === 'combo' ? { family: 'line', value_axis: 'primary' } : {}),
+          values: [5, 4, 0],
+        },
       ],
     },
   };
@@ -282,6 +301,11 @@ test('built CLI and MCP create and edit an identical HWP5 chart with a Node-enco
     await assert.rejects(readFile(file), { code: 'ENOENT' });
   assert.deepEqual(await readFile(cliOutput), originalChart);
   assert.deepEqual(await readFile(editedCLI), await readFile(editedMCP));
-  verifyChart(cliOutput);
-  verifyChart(cliOutput, editedCLI);
-});
+  verifyChart(profile, cliOutput);
+  verifyChart(profile, cliOutput, editedCLI);
+}
+
+for (const profile of ['stacked', 'combo']) {
+  test(`built CLI and MCP create and edit an identical HWP5 ${profile} chart`, (t) =>
+    verifyCliMcpRoundTrip(t, profile));
+}
