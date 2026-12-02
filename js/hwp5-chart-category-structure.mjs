@@ -8,12 +8,9 @@ import {
   isHwp5CoordinateLiteralProfile,
 } from './hwp5-chart-literal-profiles.mjs';
 import { ownObjectGeometryRecord as record } from './object-geometry-edit.mjs';
-import { applyNativeEdit } from './native-edit-outcome.mjs';
+import { createHwp5ChartStructureApi } from './hwp5-chart-structure-api.mjs';
 import { renderHwp5ChartCategoryStructurePreview } from '../web/preview/hwp5-chart-create-preview.mjs';
 
-const prefix = 'hwp5_edit_chart_category_structure_';
-const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8', { fatal: true });
 const invalid = () => {
   throw Error('InvalidHwp5ChartCategoryWire');
 };
@@ -22,15 +19,6 @@ function uint(value) {
     invalid();
   return value;
 }
-function goodKey(key) {
-  return (
-    typeof key === 'string' &&
-    /^[1-9][0-9]{0,19}$/u.test(key) &&
-    !/\s/u.test(key) &&
-    (key.length < 20 || key <= '18446744073709551615')
-  );
-}
-const pixel = (value) => Number.isInteger(value) && value >= 64 && value <= 2048;
 const captureFields = ['profile', 'categories', 'series', 'minCategories', 'maxCategories'];
 
 export function checkedHwp5ChartCategoryCapture(input) {
@@ -104,155 +92,20 @@ export function checkedHwp5ChartCategoryChange(input, capture) {
   });
 }
 
-const request = (key, fields = {}) => ({ schemaVersion: 1, leaseKey: key, ...fields });
-
-export function createHwp5ChartCategoryStructureApi({
-  wasm,
-  memory,
-  check,
-  output,
-  u32,
-  canvasProvider,
-}) {
-  let active;
-  let busy = false;
-  function available() {
-    check();
-    return (
-      Object.entries({ version: 0, capture: 2, preview: 2, commit: 4, release: 2 }).every(
-        ([name, arity]) =>
-          typeof wasm[prefix + name] === 'function' && wasm[prefix + name].length === arity,
-      ) &&
-      typeof wasm.hwp5_edit_history_revision === 'function' &&
-      wasm[prefix + 'version']() === 1 &&
-      (typeof canvasProvider?.createCanvas === 'function' ||
-        typeof globalThis.OffscreenCanvas === 'function')
-    );
-  }
-  const revision = () => wasm.hwp5_edit_history_revision() >>> 0;
-  function withJson(value, invoke) {
-    const bytes = encoder.encode(JSON.stringify(value));
-    if (bytes.length > 4 * 1024 * 1024) invalid();
-    return memory.withBytes(bytes, invoke);
-  }
-  const release = (key) =>
-    withJson(request(key), (ptr, len) => wasm[prefix + 'release'](ptr, len) === 1);
-  function tryRelease(key) {
-    try {
-      release(key);
-    } catch {
-      /* Preserve the operation result. */
-    }
-  }
-  function current(capture) {
-    try {
-      return active?.capture === capture && active.revision === revision() && available();
-    } catch {
-      return false;
-    }
-  }
+export function createHwp5ChartCategoryStructureApi(options) {
+  const api = createHwp5ChartStructureApi({
+    ...options,
+    kind: 'category',
+    captureFields,
+    validateCapture: checkedHwp5ChartCategoryCapture,
+    validateChange: checkedHwp5ChartCategoryChange,
+    render: renderHwp5ChartCategoryStructurePreview,
+  });
   return {
-    hwp5ChartCategoryStructureVersion: () => (available() ? 1 : 0),
-    captureHwp5ChartCategories(section, controlNode) {
-      if (!available() || busy) throw Error('Hwp5ChartCategoryStructureUnavailable');
-      const address = [u32(section, 'section'), u32(controlNode, 'controlNode')];
-      if (active) {
-        const { key } = active;
-        active = undefined;
-        tryRelease(key);
-      }
-      const bytes = output(() => wasm[prefix + 'capture'](...address)).bytes;
-      if (!(bytes instanceof Uint8Array) || bytes.length > 16 * 1024 * 1024) invalid();
-      const parsed = JSON.parse(decoder.decode(bytes));
-      const key = parsed?.leaseKey;
-      try {
-        const { schemaVersion, leaseKey, pixelWidth, pixelHeight, ...view } = record(parsed, [
-          'schemaVersion',
-          'leaseKey',
-          'pixelWidth',
-          'pixelHeight',
-          ...captureFields,
-        ]);
-        if (schemaVersion !== 1 || !goodKey(leaseKey) || !pixel(pixelWidth) || !pixel(pixelHeight))
-          invalid();
-        const capture = checkedHwp5ChartCategoryCapture(view);
-        active = {
-          capture,
-          key,
-          revision: revision(),
-          size: { width: pixelWidth, height: pixelHeight },
-        };
-        return capture;
-      } catch (error) {
-        if (goodKey(key)) tryRelease(key);
-        throw error;
-      }
-    },
-    isHwp5ChartCategoriesCurrent: current,
-    releaseHwp5ChartCategories(capture) {
-      if (busy || active?.capture !== capture) return false;
-      check();
-      const { key } = active;
-      active = undefined;
-      return release(key);
-    },
-    async editHwp5ChartCategories(capture, input) {
-      if (busy || !current(capture)) throw Error('StaleChartCategoryCapture');
-      const { key, size } = active;
-      const change = checkedHwp5ChartCategoryChange(input, capture);
-      const body = request(key, { change });
-      busy = true;
-      try {
-        const wire = withJson(
-          body,
-          (ptr, len) => output(() => wasm[prefix + 'preview'](ptr, len)).bytes,
-        );
-        const raster = await renderHwp5ChartCategoryStructurePreview(
-          wire,
-          size,
-          {
-            current: () => current(capture),
-            createCanvas: (width, height) =>
-              canvasProvider
-                ? canvasProvider.createCanvas(width, height)
-                : new globalThis.OffscreenCanvas(width, height),
-          },
-          capture.profile,
-        );
-        if (!current(capture)) throw Error('StaleChartCategoryCapture');
-        const commit = encoder.encode(
-          JSON.stringify({ ...body, candidateXmlSha256: raster.source_xml_sha256 }),
-        );
-        if (commit.length > 4 * 1024 * 1024) invalid();
-        let outcome;
-        try {
-          return memory.withBytes(raster.bytes, (ptr, len) => {
-            outcome = applyNativeEdit(
-              memory,
-              commit,
-              (bodyPtr, bodyLen) => {
-                active = undefined;
-                return wasm[prefix + 'commit'](bodyPtr, bodyLen, ptr, len);
-              },
-              'InvalidHwp5ChartCategoryResult',
-            );
-            return outcome;
-          });
-        } catch (error) {
-          if (!outcome) throw error;
-          return {
-            ...outcome,
-            cleanupError: error?.message || String(error),
-            refreshRequired: true,
-          };
-        }
-      } finally {
-        busy = false;
-        if (active?.capture === capture) {
-          active = undefined;
-          tryRelease(key);
-        }
-      }
-    },
+    hwp5ChartCategoryStructureVersion: api.version,
+    captureHwp5ChartCategories: api.capture,
+    isHwp5ChartCategoriesCurrent: api.current,
+    editHwp5ChartCategories: api.edit,
+    releaseHwp5ChartCategories: api.release,
   };
 }

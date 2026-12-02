@@ -160,20 +160,25 @@ export function chartSeriesAddInputError(
 export function chartSeriesXyInputError(draft: ChartSeriesXyDraft): string | undefined {
   const nameError = chartSeriesNameError(draft.name);
   if (nameError) return nameError;
-  for (const [index, { x, y, size }] of draft.points.entries()) {
-    const label = `점 ${index + 1}`;
-    const error =
-      chartSeriesNumberError(x, `${label} X 값`) ?? chartSeriesNumberError(y, `${label} Y 값`);
+  for (const [index, point] of draft.points.entries()) {
+    const error = chartSeriesXyPointError(point, `점 ${index + 1}`);
     if (error) return error;
-    if (size !== undefined) {
-      const sizeError = chartSeriesNumberError(size, `${label} 크기`);
-      if (sizeError) return sizeError;
-      try {
-        if (parseChartDecimal(size).negative) return `${label} 크기는 0 이상이어야 합니다.`;
-      } catch {
-        return `${label} 크기 표기를 확인하세요.`;
-      }
-    }
+  }
+}
+
+export function chartSeriesXyPointError(
+  { x, y, size }: ChartSeriesXyPoint,
+  label: string,
+): string | undefined {
+  const error =
+    chartSeriesNumberError(x, `${label} X 값`) ?? chartSeriesNumberError(y, `${label} Y 값`);
+  if (error || size === undefined) return error;
+  const sizeError = chartSeriesNumberError(size, `${label} 크기`);
+  if (sizeError) return sizeError;
+  try {
+    if (parseChartDecimal(size).negative) return `${label} 크기는 0 이상이어야 합니다.`;
+  } catch {
+    return `${label} 크기 표기를 확인하세요.`;
   }
 }
 

@@ -206,7 +206,7 @@ pub fn build(b: *std.Build) void {
         }, .step = "test-noori-source-columns", .description = "Verify bounded source column edits, retained pictures and pinned public Noori originals" },
         .{ .path = "src/hwp5_chart_delete_probe.zig", .filters = &.{"H5 chart deletion"}, .step = "test-hwp5-chart-delete", .description = "Verify chart deletion, storage retention and managed history in HWP5" },
         .{ .path = "src/hwp5_chart_literal_edit_probe.zig", .filters = &.{"H5 chart literal edit"}, .step = "test-hwp5-chart-literal-edit", .description = "Verify synthetic HWP5 chart literal edits, resource COW and atomic history" },
-        .{ .path = "src/hwp5_chart_series_structure_probe.zig", .filters = &.{ "H5 combo series structure", "H5 single series structure", "H5 XY series structure", "H5 category structure" }, .step = "test-hwp5-chart-series-structure", .description = "Verify canonical HWP5 chart series structure, raw preservation and history" },
+        .{ .path = "src/hwp5_chart_series_structure_probe.zig", .filters = &.{ "H5 combo series structure", "H5 single series structure", "H5 XY series structure", "H5 category structure", "H5 point structure" }, .step = "test-hwp5-chart-series-structure", .description = "Verify canonical HWP5 chart series structure, raw preservation and history" },
         .{ .path = "src/hwp5_chart_literal_edit_lease_probe.zig", .filters = &.{"H5 chart literal lease ABI"}, .step = "test-hwp5-chart-literal-edit-lease", .description = "Verify synthetic HWP5 chart literal lease fences and optional wire transport" },
         .{ .path = "src/hwp5_chart_read_only_probe.zig", .filters = &.{
             "H5 OOXML resource reads owned tree and reports backups without interpreting or changing them",

@@ -5,6 +5,7 @@ export function createChartSeriesXyFields(options: {
   bubble: boolean;
   minPoints: number;
   maxPoints: number;
+  fixedRows?: boolean;
   update(points: readonly ChartSeriesXyPoint[]): void;
   focusNext(event: KeyboardEvent, target: HTMLElement): void;
   apply: HTMLButtonElement;
@@ -15,7 +16,8 @@ export function createChartSeriesXyFields(options: {
   const add = doc.createElement('button');
   add.type = 'button';
   add.textContent = '점 추가';
-  host.append(rows, add);
+  host.append(rows);
+  if (!options.fixedRows) host.append(add);
 
   const axes = bubble ? (['x', 'y', 'size'] as const) : (['x', 'y'] as const);
   let fields: HTMLInputElement[][] = [];
@@ -51,7 +53,8 @@ export function createChartSeriesXyFields(options: {
           const controls = axes.map((axis, column) => {
             const label = doc.createElement('label');
             const input = doc.createElement('input');
-            const text = `점 ${index + 1} ${axis === 'size' ? '크기' : axis.toUpperCase()}`;
+            const prefix = options.fixedRows ? '새 점' : `점 ${index + 1}`;
+            const text = `${prefix} ${axis === 'size' ? '크기' : axis.toUpperCase()}`;
             label.textContent = text + ' ';
             input.type = 'text';
             input.inputMode = 'decimal';
@@ -83,7 +86,7 @@ export function createChartSeriesXyFields(options: {
               Math.min(index, points.length - 2),
             );
           });
-          row.append(remove);
+          if (!options.fixedRows) row.append(remove);
           rows.append(row);
           fields.push(controls);
           removes.push(remove);

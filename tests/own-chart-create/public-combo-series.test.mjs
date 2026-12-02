@@ -362,3 +362,72 @@ for (const axis of ['shared', 'dual']) {
     }
   });
 }
+
+for (const kind of ['scatter', 'scatter-curve', 'bubble']) {
+  test(`public HWP5 SDK changes only the selected ${kind} series points`, async () => {
+    const source = new Uint8Array(
+      await readFile(
+        new URL(
+          `../../apps/docs/docs/public/editor/fixtures/hwp5-chart-create-${kind}.hwp`,
+          import.meta.url,
+        ),
+      ),
+    );
+    const options = { chartLiteralCanvasProvider: provider };
+    const editor = await createExperimentalHwp5Editor(module, source, options);
+    const capture = (document) => {
+      const [chart] = document.hwp5ChartCandidates().candidates;
+      return document.captureHwp5ChartPoints(chart.section, chart.owner.control_node);
+    };
+    try {
+      editor.enableHistoryV2();
+      assert.equal(editor.hwp5ChartPointStructureVersion(), 1);
+      const before = capture(editor);
+      assert.equal(before.series.length, 2);
+      const [selected, peer] = before.series;
+      const point = { x: '-7.50', y: '11', ...(kind === 'bubble' ? { size: '4' } : {}) };
+      const append = await editor.editHwp5ChartPoints(before, {
+        kind: 'append_point',
+        seriesNode: selected.seriesNode,
+        point,
+      });
+      assert.equal(append.application, 'applied', append.error);
+      const added = editor.save({ allowStaleLayout: true }).bytes;
+      const grown = capture(editor);
+      assert.deepEqual(grown.series[0].points, [...selected.points, point]);
+      assert.deepEqual(grown.series[1].points, peer.points);
+      const remove = await editor.editHwp5ChartPoints(grown, {
+        kind: 'remove_point',
+        seriesNode: grown.series[0].seriesNode,
+        pointIndex: 1,
+        expected: selected.points[1],
+      });
+      assert.equal(remove.application, 'applied', remove.error);
+      const removed = editor.save({ allowStaleLayout: true }).bytes;
+      for (const expected of [added, source]) {
+        assert.equal(await editor.undo(), true);
+        assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, expected);
+      }
+      for (const expected of [added, removed]) {
+        assert.equal(await editor.redo(), true);
+        assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, expected);
+      }
+      const fresh = await createExperimentalHwp5Editor(module, removed, options);
+      try {
+        fresh.enableHistoryV2();
+        const after = capture(fresh);
+        assert.equal(after.profile, before.profile);
+        assert.deepEqual(after.series[0].points, [
+          selected.points[0],
+          ...selected.points.slice(2),
+          point,
+        ]);
+        assert.deepEqual(after.series[1].points, peer.points);
+      } finally {
+        fresh.close();
+      }
+    } finally {
+      editor.close();
+    }
+  });
+}

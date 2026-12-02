@@ -684,3 +684,139 @@ test "H5 category structure retains family category floors and post-change numer
     try std.testing.expectEqualStrings("B", after.data.data.categories[1]);
     for (after.data.data.series, source.series) |current, prior| try std.testing.expectEqual(prior.stock_role, current.stock_role);
 }
+
+const points = @import("hwp5/chart/point_structure.zig");
+
+fn pointRequest(session: *Session, source: *const LiteralLease, binding: points.Binding, change: points.Change) !points.Request {
+    const output = try session.hwp5ChartPointStructurePreview(a, binding, change, 8 * 1024 * 1024);
+    defer a.free(output);
+    const preview = try std.json.parseFromSlice(struct { scope: []const u8, xml_sha256: [32]u8, changed: bool }, a, output, .{ .ignore_unknown_fields = true });
+    defer preview.deinit();
+    try std.testing.expectEqualStrings("hwp5-chart-point-structure-preview", preview.value.scope);
+    try std.testing.expect(preview.value.changed);
+    const input = source.context.input;
+    return .{
+        .binding = binding,
+        .change = change,
+        .rendered = .{
+            .source_xml_sha256 = preview.value.xml_sha256,
+            .pixel_width = binding.pixel_width,
+            .pixel_height = binding.pixel_height,
+            .bytes = input.file.entries[input.presentation_entry].content[40..],
+        },
+    };
+}
+
+test "H5 point structure public scatter and bubble preserve peer rows save and history" {
+    for ([_][]const u8{ "scatter", "scatter-curve", "bubble" }) |kind| {
+        const path = try std.fmt.allocPrint(a, "tools/pages-demo/fixtures/hwp5-chart-create-{s}.hwp", .{kind});
+        defer a.free(path);
+        const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(8 * 1024 * 1024));
+        defer a.free(input);
+        const session = try Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        const before = try saved(session);
+        defer a.free(before);
+        var original = try lease(session);
+        defer original.deinit(a);
+        const section = original.target.section;
+        const control = original.target.owner.control_node;
+        var current = try session.hwp5ChartPointStructureCapture(a, section, control);
+        defer current.deinit();
+        try std.testing.expectEqual(@as(usize, 2), current.series.len);
+        const selected = current.series[0];
+        try std.testing.expectEqual(@as(usize, 1), selected.minPoints);
+        try std.testing.expectEqual(@as(usize, 4096), selected.maxPoints);
+        const bubble = std.mem.eql(u8, kind, "bubble");
+        const next: points.Point = .{ .x = selected.points[0].x, .y = "-20.5", .size = if (bubble) "1.25" else null };
+        var append: points.Change = .{ .append_point = .{ .seriesNode = selected.seriesNode, .point = next } };
+        append.append_point.point.size = if (bubble) null else "20";
+        try std.testing.expectError(error.InvalidChartPointStructure, session.hwp5ChartPointStructurePreview(a, current.binding, append, 8192));
+        if (bubble) {
+            append.append_point.point.size = "-1";
+            try std.testing.expectError(error.InvalidChartNumericValue, session.hwp5ChartPointStructurePreview(a, current.binding, append, 8192));
+        }
+        append.append_point.point = next;
+        const add = try pointRequest(session, &original, current.binding, append);
+        try std.testing.expectError(error.HistoryProtocol2Required, session.apply(.{ .edit_chart_point_structure = add }));
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_point_structure = add }}));
+        try std.testing.expectError(error.StaleMutationEpoch, session.hwp5ChartPointStructurePreview(a, current.binding, append, 8192));
+        const added = try saved(session);
+        defer a.free(added);
+        var after = try session.hwp5ChartPointStructureCapture(a, section, control);
+        defer after.deinit();
+        try std.testing.expectEqualDeep(next, after.series[0].points[selected.points.len]);
+        try std.testing.expectEqualDeep(current.series[1].points, after.series[1].points);
+        var active = try lease(session);
+        defer active.deinit(a);
+        var remove: points.Change = .{ .remove_point = .{
+            .seriesNode = after.series[0].seriesNode,
+            .pointIndex = 1,
+            .expected = after.series[0].points[1],
+        } };
+        remove.remove_point.expected.y = "999999";
+        try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartPointStructurePreview(a, after.binding, remove, 8192));
+        remove.remove_point.expected = after.series[0].points[1];
+        const drop = try pointRequest(session, &active, after.binding, remove);
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_point_structure = drop }}));
+        const removed = try saved(session);
+        defer a.free(removed);
+        const reopened = try Session.open(a, removed);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        var disk = try reopened.hwp5ChartPointStructureCapture(a, section, control);
+        defer disk.deinit();
+        try std.testing.expectEqualDeep(after.series[0].points[0], disk.series[0].points[0]);
+        try std.testing.expectEqualDeep(after.series[0].points[2..], disk.series[0].points[1..]);
+        try std.testing.expectEqualDeep(current.series[1].points, disk.series[1].points);
+        try std.testing.expectEqualSlices(u8, &original.target.resource_sha256, &(try retainedDigest(reopened, original.target.owner.ordinal)));
+        try std.testing.expect(try history.undo(session));
+        const undo_added = try saved(session);
+        defer a.free(undo_added);
+        try std.testing.expectEqualSlices(u8, added, undo_added);
+        try std.testing.expect(try history.undo(session));
+        const undo_before = try saved(session);
+        defer a.free(undo_before);
+        try std.testing.expectEqualSlices(u8, before, undo_before);
+        try std.testing.expect(try history.redo(session));
+        try std.testing.expect(try history.redo(session));
+        const redo_removed = try saved(session);
+        defer a.free(redo_removed);
+        try std.testing.expectEqualSlices(u8, removed, redo_removed);
+    }
+}
+
+test "H5 point structure preserves line-only minima and distinguishes exact duplicate-coordinate tuples" {
+    const creator = @import("hwp5/chart/create_profile.zig");
+    const model = @import("hwpx/chart_create_data.zig");
+    const literal = @import("hwp5/chart/literal_edit_xml.zig");
+    for ([_]creator.Profile{ .spec24_registered_png_presentation_scatter_line_v1, .spec24_registered_png_presentation_scatter_smooth_v1 }) |profile| {
+        const data: model.Data = .{ .categories = &.{}, .series = &.{.{
+            .name = "Coordinates",
+            .x_values = &.{ "-0", "-0" },
+            .values = &.{ "1.00", "2" },
+        }} };
+        const base = try creator.createWithTitle(a, data, profile, "  좌표 😀 &  ");
+        defer a.free(base);
+        var binding: points.Binding = undefined;
+        binding.source_xml_sha256 = xyDigest(base);
+        var before = try literal.prepare(a, base, binding.source_xml_sha256, &.{}, model.max_xml_bytes);
+        defer before.deinit(a);
+        const node = before.values.plots.plots[0].series_nodes[0];
+        const remove: points.Change = .{ .remove_point = .{ .seriesNode = node, .pointIndex = 0, .expected = .{ .x = "-0", .y = "1.00" } } };
+        try std.testing.expectError(error.CannotRemoveBelowChartPointMinimum, points.prepare(a, base, binding, remove, model.max_xml_bytes));
+        var added = try points.prepare(a, base, binding, .{ .append_point = .{ .seriesNode = node, .point = .{ .x = "-0", .y = "3" } } }, model.max_xml_bytes);
+        defer added.deinit(a);
+        binding.source_xml_sha256 = added.sha256;
+        var incorrect = remove;
+        incorrect.remove_point.expected.y = "1";
+        try std.testing.expectError(error.SourceBindingMismatch, points.prepare(a, added.xml, binding, incorrect, model.max_xml_bytes));
+        var removed = try points.prepare(a, added.xml, binding, remove, model.max_xml_bytes);
+        defer removed.deinit(a);
+        try std.testing.expectEqualDeep(@as([]const []const u8, &.{ "2", "3" }), removed.data.data.series[0].values);
+        try std.testing.expectEqualStrings("  좌표 😀 &  ", (try literal.authoredTitle(&removed.values)).?);
+    }
+}

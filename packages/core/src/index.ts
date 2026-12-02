@@ -512,6 +512,12 @@ export {
   type HwpxChartTitleCapture,
   type HwpxChartTitleChange,
 } from './commands/hwpx-chart-title-edit.ts';
+export { createHwp5ChartPointStructureEditor } from './commands/hwp5-chart-point-structure.ts';
+export type {
+  Hwp5ChartPoint,
+  Hwp5ChartPointCapture,
+  Hwp5ChartPointChange,
+} from './commands/hwp5-chart-point-structure-dto.ts';
 export { createHwpxChartCategoryStructureEditor } from './commands/hwpx-chart-category-structure.ts';
 export type {
   HwpxChartCategoryStructureCapture,

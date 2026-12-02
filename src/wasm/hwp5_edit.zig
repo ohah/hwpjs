@@ -59,6 +59,15 @@ const ChartCategoryLease = struct {
 var chart_category_serial: u64 = 0;
 var chart_category_lease: ?ChartCategoryLease = null;
 
+const chart_point_wire = @import("hwp5_chart_point_structure_wire.zig");
+const ChartPointLease = struct {
+    key: u64,
+    view: u64,
+    binding: @import("../hwp5/chart/category_structure.zig").Binding,
+};
+var chart_point_serial: u64 = 0;
+var chart_point_lease: ?ChartPointLease = null;
+
 const equation_script_lease = @import("hwp5_equation_script_edit_lease.zig");
 var equation_script_leases: equation_script_lease.Store = .{};
 const picture_crop_bridge = @import("hwp5_picture_crop_edit_bridge.zig");
@@ -104,6 +113,7 @@ export fn hwp5_edit_close() void {
     created_table_delete_lease = null;
     chart_series_lease = null;
     chart_category_lease = null;
+    chart_point_lease = null;
     equation_script_leases.clear();
     picture_crop_leases.clear();
     clearOriginalCellInsetsLease();
@@ -2656,6 +2666,77 @@ export fn hwp5_edit_chart_category_structure_release(ptr: [*]const u8, size: u32
     const key = @import("chart_object_delete_wire.zig").parseKey(a, ptr[0..size]) catch return fail(error.InvalidChartCategoryStructureWire);
     _ = chartCategoryLease(key) catch |err| return fail(err);
     chart_category_lease = null;
+    return 1;
+}
+
+export fn hwp5_edit_chart_point_structure_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_chart_point_structure_capture(section: u32, control: u32) u32 {
+    hwp5_edit_output_free();
+    chart_point_lease = null;
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, chart_point_serial, 1) catch return fail(error.ChartPointCaptureExhausted);
+    var observed = s.hwp5ChartPointStructureCapture(a, section, control) catch |err| return fail(err);
+    defer observed.deinit();
+    output = chart_point_wire.capture(a, key, &observed) catch |err| return fail(err);
+    chart_point_serial = key;
+    chart_point_lease = .{ .key = key, .view = view, .binding = observed.binding };
+    return 1;
+}
+
+fn chartPointLease(key: u64) !ChartPointLease {
+    const lease = chart_point_lease orelse return error.StaleChartPointCapture;
+    if (lease.key != key or lease.view != try view_epoch.current())
+        return error.StaleChartPointCapture;
+    return lease;
+}
+
+export fn hwp5_edit_chart_point_structure_preview(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const parsed = chart_point_wire.decode(a, ptr[0..size], false) catch |err| return fail(err);
+    defer parsed.deinit();
+    const lease = chartPointLease(parsed.key) catch |err| return fail(err);
+    const s = session() catch |err| return fail(err);
+    output = s.hwp5ChartPointStructurePreview(a, lease.binding, parsed.change, 16 * 1024 * 1024) catch |err| return fail(err);
+    return 1;
+}
+
+export fn hwp5_edit_chart_point_structure_commit(ptr: [*]const u8, size: u32, png_ptr: [*]const u8, png_len: u32) u32 {
+    hwp5_edit_output_free();
+    const parsed = chart_point_wire.decode(a, ptr[0..size], true) catch |err| return fail(err);
+    defer parsed.deinit();
+    const lease = chartPointLease(parsed.key) catch |err| return fail(err);
+    chart_point_lease = null;
+    if (png_len == 0 or png_len > 8 * 1024 * 1024) return fail(error.LimitExceeded);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    apply(.{ .edit_chart_point_structure = .{
+        .binding = lease.binding,
+        .change = parsed.change,
+        .rendered = .{
+            .source_xml_sha256 = parsed.digest.?,
+            .pixel_width = lease.binding.pixel_width,
+            .pixel_height = lease.binding.pixel_height,
+            .bytes = png_ptr[0..png_len],
+        },
+    } }) catch |err| {
+        _ = fail(err);
+        return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
+    };
+    return 1;
+}
+
+export fn hwp5_edit_chart_point_structure_release(ptr: [*]const u8, size: u32) u32 {
+    const key = @import("chart_object_delete_wire.zig").parseKey(a, ptr[0..size]) catch return fail(error.InvalidChartPointStructureWire);
+    _ = chartPointLease(key) catch |err| return fail(err);
+    chart_point_lease = null;
     return 1;
 }
 

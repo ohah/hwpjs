@@ -6,6 +6,7 @@ import {
   HWP5_CHART_SERIES_STRUCTURE_ABI,
   HWP5_CHART_SERIES_STRUCTURE_XY_ABI,
   HWP5_CHART_CATEGORY_STRUCTURE_ABI,
+  HWP5_CHART_POINT_STRUCTURE_ABI,
   HWP5_CHART_DELETE_ABI,
   HWP5_TABLE_DELETE_ABI,
   HWPX_TABLE_DELETE_ABI,
@@ -470,6 +471,14 @@ const generated =
   '};\n' +
   'pub const hwp5_chart_category_structure_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWP5_CHART_CATEGORY_STRUCTURE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwp5_chart_point_structure_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWP5_CHART_POINT_STRUCTURE_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

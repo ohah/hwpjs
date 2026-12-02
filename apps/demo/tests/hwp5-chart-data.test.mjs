@@ -1109,3 +1109,128 @@ test('H5 chart-wide categories preserve captured series order and refuse mixed o
   });
   assert.equal(released.length, 2);
 });
+
+test('H5 XY point edits target a captured series and occurrence with standalone validation', async (t) => {
+  const literals = {
+    categories: [],
+    series: [
+      { name: 'One', x_values: ['1'], values: ['2'], bubble_sizes: ['1'] },
+      { name: 'Two', x_values: ['7', '7'], values: ['8', '8'], bubble_sizes: ['9', '9'] },
+    ],
+  };
+  const f = fixture(true, literals, BUBBLE);
+  const dom = domFixture();
+  let owner;
+  const writes = [],
+    released = [];
+  const tool = createHwp5ChartDataTool({
+    root: dom.root,
+    editor: f.editor,
+    onStatus() {},
+    onClose() {},
+    pointPort: {
+      available: () => true,
+      async capture(literal) {
+        assert.equal(literal.profile, BUBBLE);
+        return (owner = {
+          profile: BUBBLE,
+          series: [
+            {
+              seriesNode: 18,
+              name: 'One',
+              points: [{ x: '1', y: '2', size: '1' }],
+              minPoints: 1,
+              maxPoints: 1,
+            },
+            {
+              seriesNode: 8,
+              name: 'Two',
+              points: [
+                { x: '7', y: '8', size: '9' },
+                { x: '7', y: '8', size: '9' },
+              ],
+              minPoints: 1,
+              maxPoints: 3,
+            },
+          ],
+        });
+      },
+      current: (capture) => owner === capture,
+      async apply(capture, change) {
+        assert.equal(capture, owner);
+        writes.push(change);
+        return { status: 'committed-with-snapshot' };
+      },
+      release(capture) {
+        released.push(capture);
+      },
+    },
+  });
+  t.after(() => tool.dispose());
+  const nodes = () => all(dom.root);
+  const button = (text) => nodes().find((n) => n.tagName === 'BUTTON' && n.textContent === text);
+  const input = (label) => nodes().find((n) => n.getAttribute('aria-label') === label);
+  const fill = (label, value) => {
+    const field = input(label);
+    field.value = value;
+    fire(field, 'input');
+  };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const open = async () => {
+    await tool.open(f.target);
+    await tick();
+    fire(button('차트 점 변경'), 'click');
+    await tick();
+  };
+  const select = (label, value) => {
+    const field = input(label);
+    field.value = value;
+    fire(field, 'change');
+  };
+  await open();
+  assert.equal(button('선택 계열에 점 추가').disabled, true);
+  assert.equal(button('선택 점 삭제').disabled, true);
+  select('점을 변경할 계열', '1');
+  fire(button('선택 계열에 점 추가'), 'click');
+  fill('새 점 X', '-2.50');
+  fill('새 점 Y', '+7e0');
+  fill('새 점 크기', '-1e-999');
+  const apply = button('변경 일괄 적용');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fill('새 점 크기', '0');
+  const original = input('선택한 차트 좌표').value;
+  fill('선택한 차트 좌표', '10');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fill('선택한 차트 좌표', original);
+  const dialog = dom.role('hwp5-chart-data');
+  fire(dialog, 'compositionstart');
+  fire(apply, 'click');
+  assert.deepEqual(writes, []);
+  fire(dialog, 'compositionend');
+  fire(apply, 'click');
+  fire(apply, 'click');
+  await tick();
+  assert.deepEqual(writes, [
+    {
+      kind: 'append_point',
+      seriesNode: 8,
+      point: { x: '-2.50', y: '+7e0', size: '0' },
+    },
+  ]);
+  await open();
+  select('점을 변경할 계열', '1');
+  select('삭제할 점', '1');
+  fire(button('선택 점 삭제'), 'click');
+  select('삭제할 점', '0');
+  fire(button('변경 일괄 적용'), 'click');
+  await tick();
+  assert.deepEqual(writes[1], {
+    kind: 'remove_point',
+    seriesNode: 8,
+    pointIndex: 1,
+    expected: { x: '7', y: '8', size: '9' },
+  });
+  assert.equal(released.length, 2);
+});

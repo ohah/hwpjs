@@ -1,3 +1,4 @@
+import { createHwp5ChartPointStructureApi } from './hwp5-chart-point-structure.mjs';
 import { createHwp5ChartCategoryStructureApi } from './hwp5-chart-category-structure.mjs';
 import { createCreatedTableDefaultInsetsApi } from './created-table-default-insets.mjs';
 import { createOriginalTableDefaultInsetsApi } from './original-table-default-insets.mjs';
@@ -412,6 +413,14 @@ export async function createExperimentalHwp5Editor(
       canvasProvider: chartLiteralCanvasProvider,
     }),
     ...createHwp5ChartCategoryStructureApi({
+      wasm,
+      memory,
+      check,
+      output,
+      u32,
+      canvasProvider: chartLiteralCanvasProvider,
+    }),
+    ...createHwp5ChartPointStructureApi({
       wasm,
       memory,
       check,

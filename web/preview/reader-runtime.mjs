@@ -1,3 +1,4 @@
+import { createHwp5ChartPointCommands } from './hwp5-chart-point-command.mjs';
 import { createHwp5ChartCategoryCommands } from './hwp5-chart-category-command.mjs';
 import { createHwp5ChartSeriesCommands } from './hwp5-chart-series-command.mjs';
 import {
@@ -316,6 +317,10 @@ export function createReaderRuntime({
     editor?.historyStats?.()?.protocolVersion === 2;
   const hwp5ChartSeries = createHwp5ChartSeriesCommands(() => editor, hwp5ChartStructureWritable);
   const hwp5ChartCategory = createHwp5ChartCategoryCommands(
+    () => editor,
+    () => hwp5ChartStructureWritable() && preview?.readOnly !== true,
+  );
+  const hwp5ChartPoint = createHwp5ChartPointCommands(
     () => editor,
     () => hwp5ChartStructureWritable() && preview?.readOnly !== true,
   );
@@ -1480,6 +1485,7 @@ export function createReaderRuntime({
                   chartObjectDeletionAvailable: true,
                 }),
               ...(hwp5ChartSeries.available() && { hwp5ChartSeriesStructureAvailable: true }),
+              ...(hwp5ChartPoint.available() && { hwp5ChartPointStructureAvailable: true }),
               ...(hwp5ChartCategory.available() && { hwp5ChartCategoryStructureAvailable: true }),
               ...(format === 'hwp5' && {
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
@@ -3067,6 +3073,7 @@ export function createReaderRuntime({
       }
       if (message.kind === 'load') {
         hwp5ChartData.reset();
+        hwp5ChartPoint.reset();
         hwp5ChartCategory.reset();
         chartCategoryStructure.reset();
         chartSeriesStructure.reset();
@@ -4194,16 +4201,26 @@ export function createReaderRuntime({
       ) {
         reply(hwp5ChartSeries.handle(message));
       } else if (
+        message.kind === 'hwp5-chart-point-capture' ||
+        message.kind === 'hwp5-chart-point-release'
+      ) {
+        reply(hwp5ChartPoint.handle(message));
+      } else if (
         message.kind === 'hwp5-chart-category-capture' ||
         message.kind === 'hwp5-chart-category-release'
       ) {
         reply(hwp5ChartCategory.handle(message));
       } else if (
         message.kind === 'hwp5-chart-series-apply' ||
-        message.kind === 'hwp5-chart-category-apply'
+        message.kind === 'hwp5-chart-category-apply' ||
+        message.kind === 'hwp5-chart-point-apply'
       ) {
         const lane =
-          message.kind === 'hwp5-chart-category-apply' ? hwp5ChartCategory : hwp5ChartSeries;
+          message.kind === 'hwp5-chart-point-apply'
+            ? hwp5ChartPoint
+            : message.kind === 'hwp5-chart-category-apply'
+              ? hwp5ChartCategory
+              : hwp5ChartSeries;
         atomicOutcome = await lane.apply(message);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
@@ -5208,6 +5225,7 @@ export function createReaderRuntime({
   let disposal;
   function clear() {
     hwp5ChartData.reset();
+    hwp5ChartPoint.reset();
     hwp5ChartCategory.reset();
     chartCategoryStructure.reset();
     chartSeriesStructure.reset();

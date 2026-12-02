@@ -93,8 +93,9 @@ async function renderPreview(
     fail('InvalidChartCreatePreview');
   if (
     (scope === 'hwp5-chart-series-structure-preview' ||
-      scope === 'hwp5-chart-category-structure-preview') &&
-    ((scope === 'hwp5-chart-category-structure-preview' && preview.changed !== true) ||
+      scope === 'hwp5-chart-category-structure-preview' ||
+      scope === 'hwp5-chart-point-structure-preview') &&
+    ((scope !== 'hwp5-chart-series-structure-preview' && preview.changed !== true) ||
       preview.pixel_width !== width ||
       preview.pixel_height !== height ||
       preview.profile !== expectedSeriesProfile)
@@ -133,7 +134,8 @@ async function renderPreview(
   }
   if (
     (scope === 'hwp5-chart-series-structure-preview' ||
-      scope === 'hwp5-chart-category-structure-preview') &&
+      scope === 'hwp5-chart-category-structure-preview' ||
+      scope === 'hwp5-chart-point-structure-preview') &&
     expectedKind !== 'comboChart' &&
     hwp5ChartSeriesSingletonKind(expectedSeriesProfile)
   ) {
@@ -428,6 +430,22 @@ export function renderHwp5ChartCategoryStructurePreview(wire, size, host, profil
       ofPieType: hwp5ChartLiteralOfPieType(profile),
       surfaceProfile: hwp5ChartLiteralSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartLiteralStackedBarProfile(profile),
+    },
+  );
+}
+
+export function renderHwp5ChartPointStructurePreview(wire, size, host, profile) {
+  return renderPreview(
+    wire,
+    size,
+    host,
+    'hwp5-chart-point-structure-preview',
+    'hwp5-chart-point-structure-preview-payload',
+    hwp5ChartLiteralKind(profile),
+    false,
+    {
+      expectedSeriesProfile: profile,
+      scatterStyle: hwp5ChartLiteralScatterStyle(profile),
     },
   );
 }
