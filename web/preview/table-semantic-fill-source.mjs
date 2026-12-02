@@ -1,3 +1,4 @@
+import { selectedGradientSource } from './drawing-gradient-source.mjs';
 import { DRAWING_PATTERN_KINDS } from './drawing-pattern-fill.mjs';
 import { rgbCss } from './rgb-css.mjs';
 import { colorrefCss } from './colorref-css.mjs';
@@ -14,6 +15,78 @@ const slots = Object.freeze({
   'color.value': 13,
 });
 const fail = () => ({ state: 'unavailable', error: 'InvalidTableSemanticFillColors' });
+
+const canonicalInteger = (raw, lo, hi) =>
+  typeof raw === 'string' &&
+  /^(?:0|[1-9][0-9]{0,2})$/.test(raw) &&
+  Number(raw) >= lo &&
+  Number(raw) <= hi;
+
+const exactCounts = (actual, expected) =>
+  Array.isArray(actual) &&
+  actual.length === expected.length &&
+  expected.every((value, index) => actual[index] === value);
+
+function authoredOpaqueLinear(style, selected, color) {
+  const { report, brush, nodes } = selected;
+  const profile = style.source_color_profile;
+  const root = nodes[0];
+  if (
+    profile?.id !== 'hwpjs-authored-v1-rgb24' ||
+    profile.encoding !== 'rgb24' ||
+    profile.verified !== true ||
+    style.unknown_attributes !== 0 ||
+    style.unknown_children !== 0 ||
+    !Array.isArray(style.semantic_face_colors) ||
+    style.semantic_face_colors.length !== 0 ||
+    report.header_and_sections !== 1 ||
+    report.master_pages !== 0 ||
+    report.other_attributes !== 0 ||
+    report.unknown_enums !== 0 ||
+    report.non_six_hex_colors !== 0 ||
+    report.direct_children !== 3 ||
+    report.color_count_mismatch !== 0 ||
+    !exactCounts(report.kind_counts, [0, 1, 0, 2, 0]) ||
+    brush.part_item_index !== 0 ||
+    !exactCounts(brush.child_counts, [0, 1, 0]) ||
+    nodes.length !== 3 ||
+    root.kind !== 'gradation' ||
+    root.recognized_children !== 2
+  )
+    return undefined;
+  const source = selectedGradientSource(selected);
+  if (
+    source.state !== 'gradient_source' ||
+    source.type !== 'LINEAR' ||
+    source.alpha !== null ||
+    source.center[0] !== '0' ||
+    source.center[1] !== '0' ||
+    !canonicalInteger(source.angle, 0, 359) ||
+    !canonicalInteger(source.step, 2, 100) ||
+    !canonicalInteger(source.stepCenter, 0, 100) ||
+    root.raw[9] !== '2' ||
+    root.raw.slice(0, 4).some((value) => value !== null) ||
+    root.raw.slice(11).some((value) => value !== null)
+  )
+    return undefined;
+  const rootBytes = root.raw.slice(4, 11).reduce((sum, value) => sum + value.length, 0);
+  if (root.attribute_bytes !== rootBytes || report.attribute_bytes !== rootBytes + 14)
+    return undefined;
+  for (const leaf of nodes.slice(1)) {
+    if (
+      leaf.kind !== 'color' ||
+      leaf.recognized_children !== 0 ||
+      leaf.unknown_enums !== 0 ||
+      leaf.non_six_hex_colors !== 0 ||
+      leaf.attribute_bytes !== 7 ||
+      leaf.raw.some((value, slot) => slot !== 13 && value !== null) ||
+      color(leaf, 'color.value') !== rgbCss(parseCharacterColor(leaf.raw[13]))
+    )
+      return undefined;
+  }
+  // Normalize the detached plan input only after the exact table resource proof.
+  return { ...source, alpha: '0' };
+}
 
 /** Validate Native's owner-bound canonical values; never classify or decode XML. */
 export function tableSemanticFillProjection(style, selected) {
@@ -199,8 +272,12 @@ export function tableSemanticFillProjection(style, selected) {
     values.size === 2 &&
     /^#[0-9a-f]{6}$/i.test(minimal.raw[1] ?? '') &&
     color(minimal, 'winBrush.hatchColor') === rgbCss(parseCharacterColor(minimal.raw[1]));
+  const linear = authoredOpaqueLinear(style, selected, color);
   return {
     state: 'ready',
+    ...(linear && {
+      selectGradient: (input) => (input === selected ? linear : selectedGradientSource(input)),
+    }),
     project(source) {
       if (source.state === 'unavailable' && source.error === 'UnsupportedDrawingPatternFill') {
         if (ownWriterMinimalSolid)

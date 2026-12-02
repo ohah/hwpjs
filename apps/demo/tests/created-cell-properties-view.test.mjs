@@ -447,3 +447,84 @@ test('generated hatch waits for two colors and pattern, then sends only the sele
   assert.equal(calls.length, 2);
   view.destroy();
 });
+
+test('generated linear fill validates authored bounds and ignores parked fields in other modes', () => {
+  const { dom, calls, view } = noneFixture();
+  const mode = dom.role('created-cell-fill-mode');
+  const apply = dom.role('created-cell-apply');
+  const fields = {
+    fill: '123456',
+    'gradient-end-color': 'fedcba',
+    'gradient-angle': '359',
+    'gradient-step': '2',
+    'gradient-step-center': '0',
+  };
+  const edit = (name, value, type = 'input') => {
+    const input = dom.role(`created-cell-${name}`);
+    input.value = value;
+    fire(input, type);
+  };
+  assert.equal(dom.role('created-cell-gradient-end-color').disabled, true);
+  edit('fill-mode', 'linear', 'change');
+  assert.equal(dom.role('created-cell-gradient-end-color').disabled, false);
+  assert.equal(apply.disabled, true);
+  for (const [name, value] of Object.entries(fields)) edit(name, value);
+  assert.equal(mode.value, 'linear');
+  assert.equal(dom.role('created-cell-hatch-color').disabled, true);
+  assert.equal(apply.disabled, false);
+  for (const [name, value] of [
+    ['gradient-end-color', 'bad'],
+    ['gradient-angle', '360'],
+    ['gradient-step', '1'],
+    ['gradient-step', '101'],
+    ['gradient-step-center', '101'],
+  ]) {
+    edit(name, value);
+    assert.equal(apply.disabled, true);
+    fire(apply, 'click');
+    edit(name, fields[name]);
+    assert.equal(apply.disabled, false);
+  }
+  assert.deepEqual(calls, []);
+  fire(apply, 'click');
+  const fill = {
+    kind: 'linear',
+    colors: [0x123456, 0xfedcba],
+    angle: 359,
+    centerX: 0,
+    centerY: 0,
+    step: 2,
+    stepCenter: 0,
+  };
+  assert.deepEqual(calls, [{ appearance: { fill } }]);
+  const captured = captureCreatedCellPropertiesRequest({
+    section: 0,
+    identity: '1',
+    row: 0,
+    column: 0,
+    expected: { width: 10000, height: 2000 },
+    ...calls[0],
+  });
+  assert.deepEqual(captured.appearance.fill, fill);
+  edit('gradient-step', '100');
+  edit('gradient-step-center', '100');
+  assert.equal(apply.disabled, false);
+  edit('gradient-step', 'invalid');
+  edit('fill-mode', 'hatch', 'change');
+  assert.equal(dom.role('created-cell-gradient-step').disabled, true);
+  edit('hatch-color', 'abcdef');
+  edit('hatch-style', 'CROSS', 'change');
+  fire(apply, 'click');
+  assert.deepEqual(calls[1], {
+    appearance: { fill: { kind: 'hatch', face: 0x123456, hatch: 0xabcdef, style: 'CROSS' } },
+  });
+  edit('fill-mode', '', 'change');
+  assert.equal(apply.disabled, true);
+  edit('fill-mode', 'none', 'change');
+  fire(apply, 'click');
+  assert.deepEqual(calls[2], { appearance: { fill: { kind: 'none' } } });
+  view.setStale();
+  fire(apply, 'click');
+  assert.equal(calls.length, 3);
+  view.destroy();
+});

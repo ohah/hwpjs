@@ -44,7 +44,7 @@ export function tableBorderPaintPlan(style) {
       fill = projection;
       return fail();
     }
-    fill = selectedFillPlan(selected, projection.project);
+    fill = selectedFillPlan(selected, projection.project, projection.selectGradient);
     if (fill.state === 'unavailable') {
       const image = selectedTableImageFill(selected);
       if (image.state === 'image') fill = image;

@@ -453,3 +453,100 @@ test('linear missing alpha remains outside the authored hatch exception', () => 
   s.fill_report.nodes[0].raw[11] = null;
   assert.equal(unavailable(s).fill.error, 'UnsupportedDrawingGradientPlan');
 });
+
+function authoredOpaqueLinearFixture() {
+  const s = genericGradient();
+  s.source_color_profile = { id: 'hwpjs-authored-v1-rgb24', encoding: 'rgb24', verified: true };
+  s.semantic_fill_colors = [
+    semantic(13, 'color.value', 0x123456),
+    semantic(14, 'color.value', 0x873421),
+  ];
+  Object.assign(s.fill_report, {
+    header_and_sections: 1,
+    master_pages: 0,
+    kind_counts: [0, 1, 0, 2, 0],
+    other_attributes: 0,
+    unknown_enums: 0,
+    non_six_hex_colors: 0,
+    attribute_bytes: 28,
+    direct_children: 3,
+    color_count_mismatch: 0,
+  });
+  Object.assign(s.fill_report.brushes[0], { part_item_index: 0, child_counts: [0, 1, 0] });
+  const [root, first, last] = s.fill_report.nodes;
+  root.raw[5] = '30';
+  root.raw[11] = null;
+  root.attribute_bytes = 14;
+  root.recognized_children = 2;
+  first.raw[13] = '#123456';
+  last.raw[13] = '#873421';
+  for (const leaf of [first, last]) {
+    leaf.attribute_bytes = 7;
+    leaf.recognized_children = 0;
+  }
+  return s;
+}
+
+test('exact authored opaque linear table reaches existing stop planner without changing the DTO', () => {
+  const style = freeze(authoredOpaqueLinearFixture());
+  const sel = selected(style);
+  assert.deepEqual(selectedFillPlan(sel), {
+    state: 'unavailable',
+    error: 'UnsupportedDrawingGradientPlan',
+  });
+  const paint = tableBorderPaintPlan(style).fill;
+  assert.deepEqual(paint, {
+    state: 'linear_gradient',
+    angle: 30,
+    stops: [
+      { offset: 0, color: '#123456' },
+      { offset: 0.25, color: '#123456' },
+      { offset: 0.25, color: '#4d343c' },
+      { offset: 0.75, color: '#4d343c' },
+      { offset: 0.75, color: '#873421' },
+      { offset: 1, color: '#873421' },
+    ],
+    rasterParity: 'unverified',
+  });
+  assert.equal(style.fill_report.nodes[0].raw[11], null);
+
+  for (const step of ['2', '100']) {
+    const boundary = authoredOpaqueLinearFixture();
+    const root = boundary.fill_report.nodes[0];
+    const difference = step.length - root.raw[8].length;
+    root.raw[8] = step;
+    root.attribute_bytes += difference;
+    boundary.fill_report.attribute_bytes += difference;
+    assert.equal(tableBorderPaintPlan(boundary).fill.stops.length, 2 * Number(step));
+  }
+});
+
+test('authored opaque linear rejects unsupported centers, step, profiles and nonexact color ancestry', () => {
+  for (const change of [
+    (s) => delete s.source_color_profile,
+    (s) => (s.source_color_profile.verified = false),
+    (s) => (s.source_color_profile.encoding = 'colorref24'),
+    (s) => (s.source_color_profile.id = 'unknown'),
+    (s) => (s.fill_report.kind_counts[3] = '2'),
+    (s) => (s.fill_report.brushes[0].parent_element_index = 999),
+    (s) => (s.fill_report.nodes[0].raw[4] = 'RADIAL'),
+    (s) => (s.fill_report.nodes[0].raw[5] = '360'),
+    (s) => (s.fill_report.nodes[0].raw[6] = '1'),
+    (s) => (s.fill_report.nodes[0].raw[7] = '1'),
+    (s) => (s.fill_report.nodes[0].raw[8] = '0'),
+    (s) => (s.fill_report.nodes[0].raw[8] = '1'),
+    (s) => (s.fill_report.nodes[0].raw[8] = '101'),
+    (s) => (s.fill_report.nodes[0].raw[9] = '02'),
+    (s) => (s.fill_report.nodes[0].raw[10] = '101'),
+    (s) => (s.fill_report.nodes[0].raw[11] = '1'),
+    (s) => (s.fill_report.nodes[0].raw[12] = '0'),
+    (s) => (s.fill_report.nodes[1].parent_node_index = null),
+    (s) => (s.fill_report.nodes[2].raw[14] = '0'),
+    (s) => (s.fill_report.nodes[2].other_attributes = 1),
+    (s) => (s.semantic_fill_colors[1].rgb = 0x123487),
+  ]) {
+    const style = authoredOpaqueLinearFixture();
+    change(style);
+    assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
+  }
+});

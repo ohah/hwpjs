@@ -4,13 +4,17 @@ import { selectedPatternFill } from './drawing-pattern-fill.mjs';
 import { gradientStepStops } from './gradient-step-stops.mjs';
 
 // Consume verified source selection from either a drawing or a table resource.
-export function selectedFillPlan(selected, projectSource = (source) => source) {
+export function selectedFillPlan(
+  selected,
+  projectSource = (source) => source,
+  selectGradient = selectedGradientSource,
+) {
   const solid = selectedSolidFill(selected);
   if (solid.error === 'UnsupportedDrawingSolidFill')
     return projectSource(selectedPatternFill(selected));
   if (solid.state !== 'unavailable' || solid.error !== 'UnsupportedDrawingFillVariant')
     return projectSource(solid);
-  let source = selectedGradientSource(selected);
+  let source = selectGradient(selected);
   if (source.state !== 'gradient_source') return source;
   if (
     source.type !== 'LINEAR' ||

@@ -76,11 +76,12 @@ export function createCreatedCellPropertiesView(
   });
   vertical.value = alignment?.value == null ? '' : String(alignment.value);
   const alignmentAvailable = alignment?.value != null && alignment.writable;
-  const fillMode = add('fill-mode', '채우기', ['', 'none', 'solid', 'hatch']);
+  const fillMode = add('fill-mode', '채우기', ['', 'none', 'solid', 'hatch', 'linear']);
   for (const option of Array.from(fillMode.children)) {
     if ((option as HTMLOptionElement).value === 'none') option.textContent = '채우기 없음';
     if ((option as HTMLOptionElement).value === 'solid') option.textContent = '단색';
     if ((option as HTMLOptionElement).value === 'hatch') option.textContent = '무늬';
+    if ((option as HTMLOptionElement).value === 'linear') option.textContent = '선형 그라데이션';
   }
   const fill = add('fill', '배경색 RGB (변경할 때만 6자리 입력)');
   const hatchColor = add('hatch-color', '무늬색 RGB (6자리 입력)');
@@ -91,6 +92,11 @@ export function createCreatedCellPropertiesView(
   );
   for (const [index, option] of Array.from(hatchStyle.children).entries())
     option.textContent = tableCellHatchOptions[index][1];
+  const endColor = add('gradient-end-color', '그라데이션 끝 색 RGB (6자리 입력)');
+  const angle = add('gradient-angle', '그라데이션 각도 (0–359)');
+  const step = add('gradient-step', '그라데이션 단계 (2–100)');
+  const stepCenter = add('gradient-step-center', '그라데이션 단계 중심 (0–100)');
+  const gradientInputs = [endColor, angle, step, stepCenter];
 
   const style = add('border-style', '바깥 테두리 종류', ['', 'NONE', 'SOLID', 'DOUBLE_SLIM']);
   const borderWidth = add('border-width', '바깥 테두리 굵기 (0.01mm)', [
@@ -153,25 +159,46 @@ export function createCreatedCellPropertiesView(
       ...(borderWidth.value ? { width: Number(borderWidth.value) } : {}),
       ...(borderColor.value ? { color: rgb(borderColor.value) } : {}),
     };
-    const fillKind = fillMode.value;
-    const selectedHatch = tableCellHatchOptions.find(([value]) => value === hatchStyle.value)?.[0];
-    if (fillKind === 'hatch' && !selectedHatch) throw Error('무늬 모양을 선택하세요.');
+    let background;
+    switch (fillMode.value) {
+      case 'none':
+        background = { kind: 'none' };
+        break;
+      case 'solid':
+        background = { kind: 'solid', color: rgb(fill.value) };
+        break;
+      case 'hatch': {
+        const pattern = tableCellHatchOptions.find(([value]) => value === hatchStyle.value)?.[0];
+        if (!pattern) throw Error('무늬 모양을 선택하세요.');
+        background = tableCellFillValue({
+          kind: 'hatch',
+          dirty: true,
+          color: `#${fill.value}`,
+          hatchColor: `#${hatchColor.value}`,
+          hatchStyle: pattern,
+        });
+        break;
+      }
+      case 'linear': {
+        const gradient = tableCellFillValue({
+          kind: 'linear',
+          dirty: true,
+          color: `#${fill.value}`,
+          endColor: `#${endColor.value}`,
+          angle: angle.value,
+          centerX: '0',
+          centerY: '0',
+          step: step.value,
+          stepCenter: stepCenter.value,
+        });
+        if (gradient.step === undefined || gradient.step < 2)
+          throw Error('그라데이션 단계는 2 이상이어야 합니다.');
+        background = gradient;
+        break;
+      }
+    }
     const appearance = {
-      ...(fillKind === 'none'
-        ? { fill: { kind: 'none' } }
-        : fillKind === 'solid'
-          ? { fill: { kind: 'solid', color: rgb(fill.value) } }
-          : fillKind === 'hatch'
-            ? {
-                fill: tableCellFillValue({
-                  kind: 'hatch',
-                  dirty: true,
-                  color: `#${fill.value}`,
-                  hatchColor: `#${hatchColor.value}`,
-                  hatchStyle: selectedHatch || undefined,
-                }),
-              }
-            : {}),
+      ...(background ? { fill: background } : {}),
       ...(Object.keys(stroke).length
         ? {
             borders: Object.fromEntries(
@@ -229,10 +256,15 @@ export function createCreatedCellPropertiesView(
     );
     diagonalFields?.setDisabled(disposed || busy || stale || composing);
     fill.disabled = blocked || fillMode.value === 'none';
-    const hatch = fillMode.value === 'hatch';
-    for (const input of [hatchColor, hatchStyle]) {
-      input.disabled = blocked || !hatch;
-      if (input.parentElement) input.parentElement.hidden = !hatch;
+    for (const [mode, inputs] of [
+      ['hatch', [hatchColor, hatchStyle]],
+      ['linear', gradientInputs],
+    ] as const) {
+      const active = fillMode.value === mode;
+      for (const input of inputs) {
+        input.disabled = blocked || !active;
+        if (input.parentElement) input.parentElement.hidden = !active;
+      }
     }
     vertical.disabled = blocked || !alignmentAvailable;
     apply.disabled = disposed || busy || stale || composing || !!error;
@@ -256,6 +288,7 @@ export function createCreatedCellPropertiesView(
     fill,
     hatchColor,
     hatchStyle,
+    ...gradientInputs,
     style,
     borderWidth,
     borderColor,

@@ -279,7 +279,7 @@ function hxFill(style) {
     if (expected !== (value.rgb === null ? null : rgbCss(value.rgb)))
       return fail('SourceColorProfileMismatch');
   }
-  const plan = selectedFillPlan(selected, projection.project);
+  const plan = selectedFillPlan(selected, projection.project, projection.selectGradient);
   if (plan.state === 'solid')
     return { state: 'known', kind: 'solid', color: plan.color.toLowerCase(), raw };
   if (plan.state === 'pattern')
