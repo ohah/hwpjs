@@ -7,6 +7,7 @@ const Tree = @import("xml_part_tree.zig").Tree;
 const writer = @import("xml_source_writer.zig");
 const attrs = @import("xml_scalar_attributes_upsert.zig");
 const fields = @import("table_xml_fields.zig");
+const stroke = @import("object_stroke_geometry.zig");
 const affine = @import("picture_transform_affine.zig");
 fn child(tree: *const Tree, node: usize, name: []const u8) !usize {
     var missing: usize = 0;
@@ -47,8 +48,25 @@ fn shape(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, 
         const pair = .{ try std.fmt.allocPrint(a, "{d}", .{after.width}), try std.fmt.allocPrint(a, "{d}", .{after.height}) };
         const target = try child(tree, node, "sz");
         try add(a, changes, tree, target, try attrs.write(a, tree, target, &.{ "width", "height" }, pair, limit));
-        if (kind != .chart or !try owners.scalarChart(a, tree, node))
+        if (kind == .line or kind == .ellipse) {
+            const family: stroke.Kind = if (kind == .line) .line else .ellipse;
+            const updated = (try stroke.projection(a, tree, node, family, before)).resized(before, after);
+            const size = try child(tree, node, "curSz");
+            const sized = if (before.width == after.width)
+                try attrs.write(a, tree, size, &.{"height"}, .{pair[1]}, limit)
+            else if (before.height == after.height)
+                try attrs.write(a, tree, size, &.{"width"}, .{pair[0]}, limit)
+            else
+                try attrs.write(a, tree, size, &.{ "width", "height" }, pair, limit);
+            try add(a, changes, tree, size, sized);
+            const rendering = try child(tree, node, "renderingInfo");
+            const translation = tree.elements[rendering].first_child orelse return error.MissingPictureMatrix;
+            const scale = tree.elements[translation].next_sibling orelse return error.MissingPictureMatrix;
+            try add(a, changes, tree, translation, try @import("picture_matrix_write.zig").write(a, tree, translation, updated.translation, limit));
+            try add(a, changes, tree, scale, try @import("picture_matrix_write.zig").write(a, tree, scale, updated.scale, limit));
+        } else if (kind != .chart or !try owners.scalarChart(a, tree, node)) {
             try resizeComponent(a, tree, node, kind, after, pair, changes, limit);
+        }
     }
     if (before.horizontalOffset != after.horizontalOffset or before.verticalOffset != after.verticalOffset or before.treatAsCharacter != after.treatAsCharacter) {
         const position = try child(tree, node, "pos");
@@ -57,7 +75,7 @@ fn shape(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, 
 }
 
 // Preserve intrinsic points, dimensions and rotation center in their original basis.
-const Component = enum { chart, ole, rectangle };
+const Component = enum { chart, ole, rectangle, line, ellipse };
 fn resizeComponent(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: Component, after: t.Frame, pair: [2][]const u8, changes: *std.ArrayList(writer.Change), limit: usize) !void {
     const current_size = try child(tree, node, "curSz");
     try add(a, changes, tree, current_size, try attrs.write(a, tree, current_size, &.{ "width", "height" }, pair, limit));
@@ -65,6 +83,7 @@ fn resizeComponent(a: std.mem.Allocator, tree: *const Tree, node: usize, kind: C
         .chart => try @import("picture_transform_values.zig").readChart(a, tree, node, 1024),
         .ole => try @import("picture_transform_values.zig").readOle(a, tree, node, 1024),
         .rectangle => try @import("picture_transform_values.zig").readRectangle(a, tree, node, 1024),
+        .line, .ellipse => unreachable,
     };
     defer transform.deinit(a);
     const total = try affine.renderingMatrix(&transform);
@@ -118,7 +137,13 @@ pub fn writeTree(a: std.mem.Allocator, tree: *const Tree, selector: t.Selector, 
         const pair = try @import("chart_pair_target.zig").objects(tree, selector.node);
         try shape(scratch, tree, pair.chart, .chart, before, after, &changes, limit);
         try shape(scratch, tree, pair.ole, .ole, before, after, &changes, limit);
-    } else try shape(scratch, tree, selector.node, .rectangle, before, after, &changes, limit);
+    } else {
+        const component: Component = if (stroke.kind(tree, selector.node)) |family| switch (family) {
+            .line => .line,
+            .ellipse => .ellipse,
+        } else .rectangle;
+        try shape(scratch, tree, selector.node, component, before, after, &changes, limit);
+    }
     // At most14 tags. Ordering only these bounded edits is independent of document size.
     std.mem.sort(writer.Change, changes.items, {}, struct {
         fn less(_: void, l: writer.Change, r: writer.Change) bool {
@@ -140,7 +165,20 @@ pub fn prepare(a: std.mem.Allocator, before: []const u8, request: t.Request, opt
     defer a.free(bytes);
     const package = try @import("../zip/replace_writer.zig").write(a, before, &.{.{ .entry_index = current.sections[request.selector.section].entry_index, .bytes = bytes }}, .{ .max_output_bytes = options.max_output_bytes });
     defer a.free(package);
-    return try editor.open(a, package, options);
+    var candidate = try editor.open(a, package, options);
+    errdefer candidate.deinit();
+    if (selector.kind == .drawing) {
+        if (stroke.kind(tree, selector.node)) |family| {
+            var expected = request;
+            expected.expected = after;
+            expected.patch = .{};
+            const rebound = try rebindSaved(a, &candidate, expected);
+            const original = try stroke.projection(a, tree, selector.node, family, request.expected);
+            const updated = try stroke.projection(a, &candidate.sections[selector.section].tree, rebound.node, family, after);
+            try stroke.verify(original, updated, request.expected, after);
+        }
+    }
+    return candidate;
 }
 
 /// Shared saved-source link/anchor rebind; never assumes old XML node numbers survive save.
@@ -155,7 +193,7 @@ pub fn rebindSaved(a: std.mem.Allocator, current: *const editor.Session, request
     // O(N) link scan. Do not repeatedly build current paragraphs/package views per node.
     for (tree.elements, 0..) |element, node| {
         if (request.selector.kind == .drawing) {
-            if (!element.is(@import("document_xml.zig").paragraph_uri, "rect")) continue;
+            if (!element.is(@import("document_xml.zig").paragraph_uri, "rect") and stroke.kind(tree, node) == null) continue;
         } else if (!@import("run_switch_anchor.zig").supported(tree, node)) continue;
         const candidate: t.Selector = .{ .kind = request.selector.kind, .section = request.selector.section, .node = @intCast(node) };
         const source_link = owners.link(a, tree, candidate) catch |err| switch (err) {
@@ -167,7 +205,10 @@ pub fn rebindSaved(a: std.mem.Allocator, current: *const editor.Session, request
         try candidates.append(a, node);
         try eligible.put(candidate.node, {});
     }
-    if (request.selector.kind == .drawing) {
+    if (request.selector.kind == .drawing and candidates.items.len != 0 and stroke.kind(tree, candidates.items[0]) != null) {
+        if (candidates.items.len != 1) return error.AmbiguousObjectGeometryOwner;
+        selected = .{ .kind = .drawing, .section = request.selector.section, .node = @intCast(candidates.items[0]) };
+    } else if (request.selector.kind == .drawing) {
         const hosts = try @import("rectangle_display_host.zig").readMany(a, current, request.selector.section, candidates.items);
         defer a.free(hosts);
         for (hosts, candidates.items) |host, node| {

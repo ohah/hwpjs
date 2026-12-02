@@ -61,7 +61,7 @@ function tokenFor(state: State): DrawingPropertiesToken | null {
 const sameToken = (a: DrawingPropertiesToken, b: DrawingPropertiesToken) =>
   keys.every((key) => a[key] === b[key]);
 
-/** Current Native drawing or bare rectangle ownership; no raw runtime queries. */
+/** Current Native drawing or bare shape ownership; no raw runtime queries. */
 export function createDrawingPropertiesPort(
   editor: DrawingPropertiesEditor,
 ): DrawingPropertiesPort {

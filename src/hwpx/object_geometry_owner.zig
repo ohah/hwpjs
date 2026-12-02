@@ -4,6 +4,7 @@ const t = @import("../model/object_geometry.zig");
 const editor = @import("editor_session.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
+const stroke = @import("object_stroke_geometry.zig");
 const pair = @import("chart_pair_target.zig");
 pub fn frame(value: @import("picture_geometry_values.zig").Values) !t.Frame {
     if (value.width_relative != 4 or value.height_relative != 2) return error.UnsupportedRelativeObjectGeometry;
@@ -36,10 +37,11 @@ pub fn link(a: std.mem.Allocator, tree: *const Tree, selector: t.Selector) ![]u8
         // Length framing avoids delimiter collisions in source attributes.
         return std.fmt.allocPrint(a, "chart:{d}:{s}{d}:{s}", .{ chart.len, chart, ole.len, ole });
     }
-    if (!fields.childIs(tree, selector.node, "rect")) return error.InvalidObjectGeometryTarget;
+    const kind = if (stroke.kind(tree, selector.node)) |family| @tagName(family) else "rect";
+    if (!fields.childIs(tree, selector.node, kind)) return error.InvalidObjectGeometryTarget;
     const id = try attribute(a, tree, selector.node, "id");
     defer a.free(id);
-    return std.fmt.allocPrint(a, "rect:{s}", .{id});
+    return std.fmt.allocPrint(a, "{s}:{s}", .{ kind, id });
 }
 pub const Protection = struct { size: bool, locked: bool };
 pub fn protection(a: std.mem.Allocator, tree: *const Tree, node: usize) !Protection {
@@ -96,9 +98,9 @@ fn scalarChartFallback(a: std.mem.Allocator, tree: *const Tree, chart: usize, ol
     return true;
 }
 
-fn standalonePlainRectangle(a: std.mem.Allocator, tree: *const Tree, node: usize) !bool {
+fn standaloneDrawing(a: std.mem.Allocator, tree: *const Tree, node: usize, element_name: []const u8, anchor: @import("run_anchor.zig").Kind) !bool {
     const xml = @import("document_xml.zig");
-    if (@import("run_anchor.zig").kind(tree, node) != .rectangle) return error.InvalidObjectGeometryTarget;
+    if (@import("run_anchor.zig").kind(tree, node) != anchor) return error.InvalidObjectGeometryTarget;
     const run = tree.elements[node].parent.?;
     const paragraph = tree.elements[run].parent.?;
     const section = tree.elements[paragraph].parent orelse return error.InvalidObjectGeometryTarget;
@@ -108,12 +110,12 @@ fn standalonePlainRectangle(a: std.mem.Allocator, tree: *const Tree, node: usize
     const id = try attribute(a, tree, node, "id");
     defer a.free(id);
     const support = @import("drawing_delete.zig");
-    support.validateRectanglePayload(a, tree, node) catch |err| switch (err) {
+    support.validateStandaloneGeometryPayload(a, tree, node, anchor) catch |err| switch (err) {
         error.UnsupportedDrawingDeleteOwner => return error.InvalidObjectGeometryTarget,
         else => return err,
     };
     for (tree.elements, 0..) |element, candidate| {
-        if (candidate == node or !element.is(xml.paragraph_uri, "rect")) continue;
+        if (candidate == node or !element.is(xml.paragraph_uri, element_name)) continue;
         const raw = try tree.attributeValue(a, candidate, "", "id") orelse continue;
         const value = try raw.toUtf8(a, 4096);
         defer a.free(value);
@@ -142,7 +144,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
     var safe = true;
     var size_protected = false;
     var locked = false;
-    var plain_rectangle = false;
+    var fixed_placement = false;
     if (selector.kind == .chart) {
         // Validate actual OPF/archive association as well as XML wrapper shape.
         var document = try @import("package.zig").inspectDocument(a, session.source, .{});
@@ -179,6 +181,18 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
             unit = site.anchorUnit orelse return error.MissingObjectGeometryOwner;
         };
         if (!found) return error.MissingObjectGeometryOwner;
+    } else if (stroke.kind(tree, selector.node)) |family| {
+        const ancestors_writable = try standaloneDrawing(a, tree, selector.node, @tagName(family), if (family == .line) .line else .ellipse);
+        const host = try stroke.host(a, session, selector.section, selector.node, family);
+        if (host.anchor_node != selector.node) return error.InvalidObjectGeometryTarget;
+        paragraph = host.paragraph;
+        unit = host.anchor_unit;
+        current = try stroke.frame(a, tree, selector.node, family);
+        _ = try stroke.projection(a, tree, selector.node, family, current);
+        const guards = try protection(a, tree, selector.node);
+        size_protected = guards.size;
+        locked = guards.locked or !ancestors_writable;
+        fixed_placement = true;
     } else {
         const host = try @import("rectangle_display_host.zig").read(a, session, selector.section, selector.node);
         paragraph = host.paragraph;
@@ -191,8 +205,8 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
         var transform = try @import("picture_transform_values.zig").readRectangle(a, tree, selector.node, 1024);
         defer transform.deinit(a);
         safe = source.group_context == null and try supportedTransform(&transform);
-        plain_rectangle = (try @import("drawing_text_values.zig").read(a, tree, selector.node)) == null;
-        if (plain_rectangle) {
+        fixed_placement = (try @import("drawing_text_values.zig").read(a, tree, selector.node)) == null;
+        if (fixed_placement) {
             if (host.anchor_node != selector.node or current.treatAsCharacter) return error.InvalidObjectGeometryTarget;
             if (source.rendering_corners) |points| {
                 const left = points[0][0];
@@ -203,7 +217,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
                     std.meta.eql(points[1], [2]f64{ right, top }) and
                     std.meta.eql(points[3], [2]f64{ left, bottom });
             } else safe = false;
-            const ancestors_writable = try standalonePlainRectangle(a, tree, selector.node);
+            const ancestors_writable = try standaloneDrawing(a, tree, selector.node, "rect", .rectangle);
             locked = locked or !ancestors_writable;
         }
     }
@@ -219,7 +233,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: t
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
     const serial_binding = try a.dupe(u8, binding.serial);
-    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected, .position = editable, .inlinePlacement = if (plain_rectangle) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
+    return .{ .format = .hwpx, .selector = selector, .owner = .{ .ownerNode = @intCast(owner_node), .componentNode = component_node, .paragraph = @intCast(paragraph), .anchorUnit = @intCast(unit), .sourceSha256 = digest, .link = source_link }, .frame = current, .editable = .{ .size = editable and !size_protected, .position = editable, .inlinePlacement = if (fixed_placement) false else null }, .reason = if (!safe) "UnsupportedObjectGeometryTransform" else if (locked) "ObjectGeometryReadOnly" else if (size_protected) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = serial_binding } };
 }
 /// Known non-grouped, non-rotated transforms use the existing affine resize math.
 /// Unknown rotation/group is never treated as identity or granted write authority.

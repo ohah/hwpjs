@@ -52,6 +52,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, selector: g
     errdefer current.deinit(a);
     if (!current.editable.position) return error.ObjectGeometryReadOnly;
     const tree = &session.sections[selector.section].tree;
+    if (!fields.childIs(tree, selector.node, "rect")) return error.UnsupportedObjectOuterMargins;
     _ = try @import("drawing_text_values.zig").read(a, tree, selector.node) orelse return error.MissingDrawingText;
     const existing = try readVerified(a, tree, selector.node);
     return .{ .geometry = current, .margins = existing.margins, .verticalOnly = existing.verticalOnly };

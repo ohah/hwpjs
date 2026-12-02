@@ -27,7 +27,7 @@ export function createDrawingPropertiesView(
   });
   const scope = doc.createElement('p');
   scope.textContent = capture.geometryOnly
-    ? '현재 사각형의 크기와 위치를 확인하거나 변경할 수 있습니다.'
+    ? '현재 개체의 크기와 위치를 확인하거나 변경할 수 있습니다.'
     : '아래 내용은 현재 문서에서 조회한 정보입니다. 크기와 위치, 바깥 여백, 본문 배치는 편집 가능한 경우 하나씩 적용할 수 있습니다.';
   const values = doc.createElement('dl');
   for (const field of capture.fields) {

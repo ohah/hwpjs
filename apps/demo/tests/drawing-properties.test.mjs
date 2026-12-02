@@ -512,3 +512,88 @@ test('HWP5 bare rectangle Properties preserve textbox behavior and require a cur
   f.state = { ...f.state, content: { ...bare, hwp5DrawingBodyErrors: [{ section: row.section }] } };
   assert.equal(f.port.capture(current).capture, null);
 });
+
+test('direct HWPX line and full ellipse Properties use the selected physical owner only', () => {
+  const line = {
+    section: 0,
+    lineNode: 10,
+    anchorNode: 10,
+    paragraph: 0,
+    anchorUnit: 0,
+    state: 'located',
+    groupContext: null,
+    placement: {
+      flow: { textWrap: 3 },
+      geometry: {
+        width: 7200,
+        height: 3600,
+        widthRelative: 4,
+        heightRelative: 2,
+        treatAsCharacter: false,
+      },
+    },
+  };
+  const source = {
+    node: 11,
+    sourceOnly: true,
+    owner: { paragraph: 1, anchor_node: 11, anchor_unit: 1 },
+    common: {
+      group_context: null,
+      flow: { text_wrap: 3 },
+      geometry: {
+        width: 7200,
+        height: 3600,
+        width_relative: 4,
+        height_relative: 2,
+        treat_as_character: false,
+      },
+    },
+    geometry: { has_arc_properties: '0', arc_type: 'NORMAL' },
+  };
+  const ellipse = { section: 0, source };
+  const content = {
+    format: 'hwpx',
+    drawings: [],
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc\ufffc' }],
+    lines: [line],
+    ellipses: [ellipse],
+  };
+  const f = fixture({ content });
+  const token = f.state.token;
+  for (const drawingNode of [10, 11]) {
+    assert.equal(f.port.capture({ section: 0, drawingNode }).capture, null);
+    const capture = f.port.capture({ section: 0, drawingNode, token }).capture;
+    assert.equal(capture.geometryOnly, true);
+    assert.equal(capture.text, null);
+    assert.deepEqual(capture.fields.slice(0, 2), [
+      { label: '너비', value: '25.4 mm' },
+      { label: '높이', value: '12.7 mm' },
+    ]);
+  }
+  for (const [drawingNode, changes] of [
+    [10, { lines: [line, line] }],
+    [10, { lines: [{ ...line, anchorNode: 9 }] }],
+    [
+      11,
+      {
+        ellipses: [
+          {
+            ...ellipse,
+            source: { ...source, geometry: { ...source.geometry, has_arc_properties: '1' } },
+          },
+        ],
+      },
+    ],
+    [
+      11,
+      {
+        ellipses: [
+          { ...ellipse, source: { ...source, owner: { ...source.owner, anchor_node: 9 } } },
+        ],
+      },
+    ],
+  ]) {
+    f.state = { ...f.state, content: { ...content, ...changes } };
+    assert.equal(f.port.capture({ section: 0, drawingNode, token }).capture, null);
+  }
+});

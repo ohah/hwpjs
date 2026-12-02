@@ -303,3 +303,72 @@ test "object geometry HX bare rectangle reuses scoped resize and move through ma
     defer a.free(redo);
     try std.testing.expectEqualSlices(u8, edited, redo);
 }
+
+fn strokeEllipseFixture(rect: []const u8) ![]u8 {
+    var session = try editor.open(a, rect, .{});
+    defer session.deinit();
+    const tree = &session.sections[0].tree;
+    const node = tree.elements[31];
+    const raw = tree.sourceOf(31);
+    const ellipse_name = try std.mem.replaceOwned(u8, a, raw, "hp:rect", "hp:ellipse");
+    defer a.free(ellipse_name);
+    const attributes = try std.mem.replaceOwned(u8, a, ellipse_name, "<hp:ellipse ", "<hp:ellipse hasArcPr='0' arcType='NORMAL' intervalDirty='0' ");
+    defer a.free(attributes);
+    const start = std.mem.indexOf(u8, attributes, "<hc:pt0") orelse return error.ExpectedFixtureShape;
+    const end = std.mem.indexOf(u8, attributes, "<hp:sz") orelse return error.ExpectedFixtureShape;
+    const xml = try std.mem.concat(a, u8, &.{
+        tree.source[0..node.start_tag.start],                                                 attributes[0..start],
+        "<hc:center x='5932' y='4107'/><hc:ax1 x='5932' y='0'/><hc:ax2 x='11865' y='4107'/>", attributes[end..],
+        tree.source[node.end..],
+    });
+    defer a.free(xml);
+    return replaceSection(rect, session.sections[0].entry_index, xml);
+}
+
+test "object geometry HX stroke geometry changes sparse size and offsets with exact history" {
+    const line = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapeline.hwpx", a, .limited(8_000_000));
+    defer a.free(line);
+    const rect = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shaperect.hwpx", a, .limited(8_000_000));
+    defer a.free(rect);
+    const ellipse = try strokeEllipseFixture(rect);
+    defer a.free(ellipse);
+    for ([_][]const u8{ line, line, ellipse }, [_]u32{ 31, 48, 31 }) |bytes, node| {
+        var session = try editor.open(a, bytes, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try History.initV2(&session, .{});
+        defer history.deinit();
+        const selector: t.Selector = .{ .kind = .drawing, .section = 0, .node = node };
+        var before = try owners.observe(a, &session, selector, history.revision(), .{ .session = "native-test", .serial = "0" });
+        defer before.deinit(a);
+        try std.testing.expect(before.editable.size and before.editable.position and before.editable.inlinePlacement == false);
+        const r = request(before, .{ .width = before.frame.width + 123, .horizontalOffset = before.frame.horizontalOffset - 321 });
+        try std.testing.expect(try history.apply(&session, .{ .kind = .object_geometry, .object_geometry = &r, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "" }));
+        try std.testing.expectEqual(@as(u32, 1), history.revision());
+        const edited = try session.save();
+        defer a.free(edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        var expected = r;
+        expected.patch = .{};
+        expected.expected = try t.after(before.frame, r.patch);
+        const rebound = try @import("object_geometry_write.zig").rebindSaved(a, &reopened, expected);
+        var original = try editor.open(a, bytes, .{});
+        defer original.deinit();
+        const stroke = @import("object_stroke_geometry.zig");
+        const source = &original.sections[0].tree;
+        const family = stroke.kind(source, node).?;
+        const old_projection = try stroke.projection(a, source, node, family, before.frame);
+        const new_projection = try stroke.projection(a, &reopened.sections[0].tree, rebound.node, family, expected.expected);
+        try std.testing.expectEqual(old_projection.scale[4], new_projection.scale[4]);
+        try std.testing.expectEqual(old_projection.translation[5], new_projection.translation[5]);
+        try std.testing.expect(try history.undo(&session));
+        const undo = try session.save();
+        defer a.free(undo);
+        try std.testing.expectEqualSlices(u8, bytes, undo);
+        try std.testing.expect(try history.redo(&session));
+        const redo = try session.save();
+        defer a.free(redo);
+        try std.testing.expectEqualSlices(u8, edited, redo);
+    }
+}

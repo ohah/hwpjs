@@ -246,8 +246,14 @@ fn validatePayload(a: std.mem.Allocator, tree: *const Tree, node: usize, shape: 
     }
 }
 
-pub fn validateRectanglePayload(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
-    try validatePayload(a, tree, node, .rect, 0);
+pub fn validateStandaloneGeometryPayload(a: std.mem.Allocator, tree: *const Tree, node: usize, anchor: @import("run_anchor.zig").Kind) !void {
+    const shape: Shape = switch (anchor) {
+        .rectangle => .rect,
+        .line => .line,
+        .ellipse => .ellipse,
+        else => return unsupported,
+    };
+    try validatePayload(a, tree, node, shape, 0);
 }
 
 fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {

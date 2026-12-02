@@ -432,6 +432,8 @@ export function createDrawingPropertiesObservationQuery(content) {
     return drawings;
   const drawingOwners = pair(content.drawings, 'section', 'drawingNode');
   const bareRectangles = createBareHwpxRectangleQuery(content);
+  const rectangles = pair(content.rectangles, 'section', 'drawingNode');
+  const strokes = createDirectStrokeDrawingQuery(content);
   return {
     get(section, node) {
       if (drawingOwners.find(section, node).count !== 0) return drawings.get(section, node);
@@ -440,7 +442,6 @@ export function createDrawingPropertiesObservationQuery(content) {
       if (
         affected(content.drawingTextBindingErrors) ||
         affected(content.drawingTextSnapshotErrors) ||
-        affected(content.rectangleSourceErrors) ||
         content.paragraphs?.some(
           (row) =>
             row.section === section &&
@@ -448,8 +449,32 @@ export function createDrawingPropertiesObservationQuery(content) {
         )
       )
         return null;
-      const rectangle = bareRectangles.get(section, node);
-      return rectangle ? { ...rectangle, geometryOnly: true } : null;
+      const stroke = strokes.get(section, node);
+      if (rectangles.find(section, node).count !== 0) {
+        if (affected(content.rectangleSourceErrors)) return null;
+        const rectangle = bareRectangles.get(section, node);
+        return rectangle && !stroke ? { ...rectangle, geometryOnly: true } : null;
+      }
+      if (!stroke) return null;
+      const { primitive, source } = stroke.row;
+      if (primitive === 'ellipse') {
+        if (affected(content.ellipseSourceErrors)) return null;
+        return { ...stroke, geometry: source.common?.geometry, geometryOnly: true };
+      }
+      if (affected(content.lineErrors) || source.placementError) return null;
+      const geometry = source.placement?.geometry;
+      if (!geometry) return null;
+      return {
+        ...stroke,
+        geometry: {
+          width: geometry.width,
+          height: geometry.height,
+          width_relative: geometry.widthRelative,
+          height_relative: geometry.heightRelative,
+          treat_as_character: geometry.treatAsCharacter,
+        },
+        geometryOnly: true,
+      };
     },
   };
 }
