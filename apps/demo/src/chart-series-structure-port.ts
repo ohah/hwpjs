@@ -11,7 +11,16 @@ export function createChartSeriesStructurePort(port: CorePort): ChartSeriesPort 
   return {
     async capture(chart) {
       if (!port.available()) return null;
-      const owner = await port.capture(chart.target);
+      let owner: CoreCapture;
+      try {
+        owner = await port.capture(chart.target);
+      } catch (error) {
+        // Point editing has its own source contract. Multi-plot charts can
+        // edit existing values even when the series structure is ineligible.
+        if (error instanceof Error && error.message === 'UnsupportedChartSeriesStructure')
+          return null;
+        throw error;
+      }
       const display = Object.freeze({
         plots: Object.freeze([
           Object.freeze({
