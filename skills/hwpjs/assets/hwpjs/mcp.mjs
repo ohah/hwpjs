@@ -25844,7 +25844,7 @@ function checkedReport(lines, maxOutputBytes) {
 	return text;
 }
 // ../../js/abi-schema.mjs
-var CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI, HWP5_CHART_LITERAL_EDIT_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWPX_CHART_SERIES_PLOT_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
+var CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI, HWP5_CHART_LITERAL_EDIT_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_DELETE_ABI, HWPX_CHART_DELETE_ABI, HWPX_CHART_SERIES_PLOT_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
 var init_abi_schema = __esmMin((() => {
 	Object.freeze([
 		"hwp5_read_open",
@@ -26363,6 +26363,36 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze(Object.keys(HWPX_CHART_SERIES_STRUCTURE_ABI));
+	HWP5_CHART_DELETE_ABI = Object.freeze({
+		hwp5_edit_chart_delete_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_chart_delete_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_delete_chart: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze(Object.keys(HWP5_CHART_DELETE_ABI));
+	HWPX_CHART_DELETE_ABI = Object.freeze({
+		hwpx_edit_chart_delete_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_delete_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_delete_chart: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze(Object.keys(HWPX_CHART_DELETE_ABI));
 	HWPX_CHART_SERIES_PLOT_ABI = Object.freeze({
 		hwpx_edit_chart_series_plot_version: Object.freeze({
 			params: Object.freeze([]),
@@ -27667,6 +27697,57 @@ function applyNativeEdit(memory, bytes, invoke, invalidResult) {
 	}
 }
 var init_native_edit_outcome = __esmMin((() => {}));
+// ../../js/chart-object-delete.mjs
+function checkedIndex(value) {
+	if (!Number.isInteger(value) || value < 0 || value > 4294967295 || Object.is(value, -0)) throw Error("InvalidChartDeletionTarget");
+	return value;
+}
+function createChartObjectDeleteApi({ format, wasm, memory, check }) {
+	const prefix = format + "_edit_";
+	const version = prefix + "chart_delete_version";
+	const capture = prefix + "chart_delete_capture";
+	const apply = prefix + "delete_chart";
+	const outputPtr = prefix + "output_ptr";
+	const outputLen = prefix + "output_len";
+	const outputFree = prefix + "output_free";
+	const signature = (name, length) => typeof wasm[name] === "function" && wasm[name].length === length;
+	function supportsChartDeletionAbi() {
+		check();
+		return signature(version, 0) && signature(capture, 2) && signature(apply, 2) && signature(outputPtr, 0) && signature(outputLen, 0) && signature(outputFree, 0) && wasm[version]() === 1;
+	}
+	return {
+		supportsChartDeletionAbi,
+		deleteChartObject(section, objectNode) {
+			if (!supportsChartDeletionAbi()) throw Error("ChartDeletionUnavailable");
+			const sectionIndex = checkedIndex(section);
+			const nodeIndex = checkedIndex(objectNode);
+			let leaseKey;
+			try {
+				if (wasm[capture](sectionIndex, nodeIndex) !== 1) throw memory.error();
+				const length = wasm[outputLen]();
+				if (!Number.isInteger(length) || length <= 0 || length > maxCaptureBytes) throw Error("InvalidChartDeletionCapture");
+				const reply = ownObjectGeometryRecord(JSON.parse(decoder$11.decode(memory.copy(wasm[outputPtr](), length))), ["schemaVersion", "leaseKey"]);
+				leaseKey = reply.leaseKey;
+				if (reply.schemaVersion !== 1 || typeof leaseKey !== "string" || !/^[1-9][0-9]{0,19}$/u.test(leaseKey) || /\s/u.test(leaseKey) || leaseKey.length === 20 && leaseKey > maxLeaseKey) throw Error("InvalidChartDeletionCapture");
+			} finally {
+				wasm[outputFree]();
+			}
+			return applyNativeEdit(memory, encoder$30.encode(JSON.stringify({
+				schemaVersion: 1,
+				leaseKey
+			})), (ptr, length) => wasm[apply](ptr, length), "InvalidChartDeletionResult");
+		}
+	};
+}
+var decoder$11, encoder$30, maxCaptureBytes, maxLeaseKey;
+var init_chart_object_delete = __esmMin((() => {
+	init_object_geometry_edit();
+	init_native_edit_outcome();
+	decoder$11 = new TextDecoder("utf-8", { fatal: true });
+	encoder$30 = new TextEncoder();
+	maxCaptureBytes = 256;
+	maxLeaseKey = "18446744073709551615";
+}));
 // ../../js/object-body-flow.mjs
 function checkedObjectBodyFlow(value) {
 	const flow = ownObjectGeometryRecord(value, ["textWrap", "textFlow"]);
@@ -35570,7 +35651,29 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}) {
 		item.width,
 		item.height,
 		scrollTop
-	].every(Number.isFinite) || item.width <= 0 || item.height <= 0 || item.primitives?.state !== "ready") return false;
+	].every(Number.isFinite) || item.width <= 0 || item.height <= 0) return false;
+	if (item.placeholder === true && item.primitives?.state === "unavailable") {
+		ctx.save();
+		try {
+			const y = item.y - scrollTop;
+			ctx.fillStyle = "#f1f4f8";
+			ctx.fillRect(item.x, y, item.width, item.height);
+			ctx.strokeStyle = "#697586";
+			ctx.lineWidth = 1;
+			ctx.strokeRect(item.x, y, item.width, item.height);
+			if (item.width >= 24 && item.height >= 18) {
+				ctx.fillStyle = "#394352";
+				ctx.font = "12px sans-serif";
+				ctx.textAlign = "center";
+				ctx.textBaseline = "middle";
+				ctx.fillText("차트 미리보기 없음", item.x + item.width / 2, y + item.height / 2, item.width - 12);
+			}
+		} finally {
+			ctx.restore();
+		}
+		return true;
+	}
+	if (item.primitives?.state !== "ready") return false;
 	const bars = item.primitives.bars ?? [], lines = item.primitives.lines ?? [];
 	const empty = item.primitives.empty_circular;
 	if (empty !== void 0 && (!validEmptyCircularPreview(empty) || bars.length || lines.length || [
@@ -43008,6 +43111,12 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			output,
 			u32: u32$2
 		}),
+		...createChartObjectDeleteApi({
+			format: "hwp5",
+			wasm,
+			memory,
+			check
+		}),
 		...createHwp5ChartLiteralEditApi({
 			wasm,
 			memory,
@@ -43925,6 +44034,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 }
 var encoder$10, decoder, u32$2;
 var init_hwp5_editor = __esmMin((() => {
+	init_chart_object_delete();
 	init_hwp5_textbox_body_flow();
 	init_picture_crop_edit();
 	init_hwp5_equation_script_edit();
@@ -48003,6 +48113,12 @@ async function createHwpxEditor(source) {
 			memory,
 			check: ready
 		}),
+		...createChartObjectDeleteApi({
+			format: "hwpx",
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createPictureAnchoredResizeApi({
 			wasm,
 			memory,
@@ -50432,6 +50548,7 @@ async function createHwpxEditor(source) {
 	};
 }
 var init_hwpx_editor = __esmMin((() => {
+	init_chart_object_delete();
 	init_hwpx_hyperlink_api();
 	init_hwpx_chart_series_structure();
 	init_picture_crop_edit();
