@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "5652bd253f181f71928231eb86da32a65a17e6b1",
+  "parent": {
+    "id": "chart-create-barChart.hwpx",
+    "name": "chart-create-barChart.hwpx",
+    "label": "[기능 예제] 가로 막대 · 100% 누적",
+    "path": "fixtures/chart-create-barChart.hwpx",
+    "bytes": 14080,
+    "sha256": "99fe14cdef403cb8d6a0c45e40ce44213ca4c50ce786a886746436269c1101ef"
+  },
+  "inputs": [
+    {
+      "row": {
+        "id": "chart-create-barChart.hwpx",
+        "name": "chart-create-barChart.hwpx",
+        "label": "[기능 예제] 가로 막대 · 100% 누적",
+        "path": "fixtures/chart-create-barChart.hwpx",
+        "bytes": 14080,
+        "sha256": "99fe14cdef403cb8d6a0c45e40ce44213ca4c50ce786a886746436269c1101ef"
+      },
+      "generatorPath": "fixtures/newcharts/chart-create-barChart.hwpx"
+    },
+    {
+      "row": {
+        "id": "chart-create-lineChart.hwpx",
+        "name": "chart-create-lineChart.hwpx",
+        "label": "[기능 예제] 누적 꺾은선",
+        "path": "fixtures/chart-create-lineChart.hwpx",
+        "bytes": 14009,
+        "sha256": "d11f648efc906d6b057e059132f8d569cecdd7f9bc304f4ab326726711f82812"
+      },
+      "generatorPath": "fixtures/newcharts/chart-create-lineChart.hwpx"
+    }
+  ],
+  "generator": {
+    "path": "tests/canvas/hwpx-combo-fixture.py",
+    "argument": "same",
+    "sha256": "1faa5308b1953a62124a627d4084762a720dea4624b1ca32ab451ee33d58206a"
+  },
+  "output": {
+    "id": "hwpx-same-axis-combo.hwpx",
+    "name": "hwpx-same-axis-combo.hwpx",
+    "label": "[기능 예제] HWPX 같은 축 세로 막대·꺾은선 차트",
+    "path": "fixtures/hwpx-same-axis-combo.hwpx",
+    "bytes": 14679,
+    "sha256": "8b672eefcc3ac018c3f2a24bf2745d49d1334c8201f7aab76b6adbe918b21cd8"
+  },
+  "verification": {
+    "zipXml": {
+      "changedPart": "Chart/hwpjs-created-0.xml",
+      "barValues": [
+        1.5,
+        20,
+        0
+      ],
+      "lineValues": [
+        10,
+        40,
+        5
+      ],
+      "categoryAxisId": 1,
+      "valueAxisId": 2
+    },
+    "open": {
+      "path": "apps/docs/docs/public/editor/hwpjs/hwpjs.wasm",
+      "sha256": "648c297f67fd6c6d830d52fe82030ef404c72833e343914bd636422c7d6c873c",
+      "entrypoint": "createHwpxEditor.open",
+      "sectionCount": 1
+    }
+  }
+}

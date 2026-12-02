@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "feature": "hwpx-same-axis-combo",
+  "baseCount": 163,
+  "targetCount": 164,
+  "baseManifestSHA256": "fccdc40866e6cd3f15f04e6fca43adad41bc0b8d0d79481223403f9701a53b9e",
+  "basePolicySHA256": "29f9c5c9e05c1b0e75af97ea28c42074029d6e8e7a392a685882bb77d7dfd89a",
+  "baseCatalogSHA256": "0a141f7ed522a7c808d0cb26e805a63a64dbfa37c3ded2e7edd0fc6cf54b273c",
+  "targetPolicyPath": "tools/pages-demo/hwpx-same-axis-combo-fixture-policy.json",
+  "targetPolicySHA256": "bd982636fc3e83f7de4e971778c4287b6dcd51d33ec4b7c7159a97387291ab88",
+  "targetCatalogSHA256": "b3a60425df2f8d817fc362288e3901a307a43b5eae4e9d053da0d7e1bba44974",
+  "additions": [
+    {
+      "row": {
+        "id": "hwpx-same-axis-combo.hwpx",
+        "name": "hwpx-same-axis-combo.hwpx",
+        "label": "[기능 예제] HWPX 같은 축 세로 막대·꺾은선 차트",
+        "path": "fixtures/hwpx-same-axis-combo.hwpx",
+        "bytes": 14679,
+        "sha256": "8b672eefcc3ac018c3f2a24bf2745d49d1334c8201f7aab76b6adbe918b21cd8"
+      },
+      "sourcePath": "tools/pages-demo/fixtures/hwpx-same-axis-combo.hwpx",
+      "parentId": "chart-create-barChart.hwpx",
+      "parentBytes": 14080,
+      "parentSHA256": "99fe14cdef403cb8d6a0c45e40ce44213ca4c50ce786a886746436269c1101ef",
+      "provenanceSHA256": "62623b953d0c6f9965102b4c8bafeb8a446330024cf7bf22a4c2c90538177b0c"
+    }
+  ]
+}

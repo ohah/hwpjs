@@ -946,3 +946,45 @@ test('fixture policy registers both browser-saved table creation examples', asyn
     );
   }
 });
+
+test('same-axis HWPX combo receipt selects immutable163 and appends one gallery row', async () => {
+  const feature = 'hwpx-same-axis-combo';
+  const receiptName = feature + '-fixture-receipt.json';
+  const [baseline, receiptBytes, targetBytes, provenanceBytes] = await Promise.all([
+    loadPublicFixtureBaselinePolicy({
+      root,
+      receiptPath: resolve(root, 'tools/pages-demo', receiptName),
+      read: readFile,
+    }),
+    bytes(receiptName),
+    bytes(feature + '-fixture-policy.json'),
+    bytes(feature + '-fixture-provenance.json'),
+  ]);
+  const base = JSON.parse(baseline);
+  const receipt = JSON.parse(receiptBytes);
+  const target = JSON.parse(targetBytes);
+  const provenance = JSON.parse(provenanceBytes);
+  const [addition] = receipt.additions;
+  assert.equal(base.files.length, 163);
+  assert.equal(receipt.additions.length, 1);
+  assert.equal(sha(baseline), receipt.basePolicySHA256);
+  assert.equal(sha(targetBytes), receipt.targetPolicySHA256);
+  assert.equal(sha(provenanceBytes), addition.provenanceSHA256);
+  assert.deepEqual(provenance.output, addition.row);
+  assert.equal(
+    sha(await readFile(resolve(root, provenance.generator.path))),
+    provenance.generator.sha256,
+  );
+  assert.deepEqual(target.files, [...base.files, addition.row]);
+  assert.equal(addition.row.id, feature + '.hwpx');
+  const sample = await readFile(resolve(root, addition.sourcePath));
+  assert.equal(sample.length, addition.row.bytes);
+  assert.equal(sha(sample), addition.row.sha256);
+  for (const { row, generatorPath } of provenance.inputs) {
+    assert.deepEqual(
+      base.files.find(({ id }) => id === row.id),
+      row,
+    );
+    assert.equal(sha(await readFile(resolve(root, generatorPath))), row.sha256);
+  }
+});
