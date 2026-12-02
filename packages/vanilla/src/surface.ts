@@ -1,3 +1,6 @@
+import { createChartResizeControls } from './chart-resize-controls.ts';
+// @ts-ignore Canonical current chart owner lookup.
+import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
 import { imageInsertProjectionAllowed } from '../../../js/live-image-insertion.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
@@ -325,6 +328,7 @@ export function createCanvasSurface({
     selectionKey = '',
     observedStateVersion = -1;
   let checkBoxControls: any, formTextControls: any;
+  let chartResizeControls: ReturnType<typeof createChartResizeControls> | undefined;
   let pictureResizeControls: ReturnType<typeof createSurfacePictureResizeControls> | undefined;
   let documentReadPermit: ReturnType<typeof createDocumentTextReadPermit> | undefined;
   let nonTextHistoryAdmissionReady = false;
@@ -596,6 +600,7 @@ export function createCanvasSurface({
     // can repeat a snapshot the listener rendered, or arrive after a newer one.
     if (state.stateVersion <= observedStateVersion) return;
     observedStateVersion = state.stateVersion;
+    chartResizeControls?.invalidate();
     // Invalidation may never repaint (loading/error/refresh-required or revoked
     // lease). Subscribers must observe null without waiting for a layout callback.
     notifyPageStatus();
@@ -960,6 +965,7 @@ export function createCanvasSurface({
     if (closed) return;
     closed = true;
     unbindObjectSelection();
+    chartResizeControls?.close();
     pictureResizeControls?.close();
     objectPropertiesControls.dispose();
     objectSelectionListeners.clear();
@@ -1430,6 +1436,43 @@ export function createCanvasSurface({
         );
       },
     });
+    chartResizeControls = createChartResizeControls({
+      canvas,
+      viewport,
+      window: realm,
+      editor,
+      scale: () => renderer.viewScale(),
+      repaint: () => renderer.repaintChartResize(),
+      track(task) {
+        void trackFormattingTask(task)
+          .then((result) => {
+            if (!closed && result.status === 'rejected-unapplied')
+              status('차트 크기 변경을 적용할 수 없습니다.');
+          })
+          .catch((error) => {
+            if (!closed) status(String(error));
+          });
+      },
+      scope() {
+        const scene = captureObjectScene();
+        if (!scene || !objectHostFocused() || !rangeWritable(scene.state)) return null;
+        const selection = objectSelection?.current();
+        if (!selection) return null;
+        const target = selection.target;
+        if (target.kind !== 'chart' && target.kind !== 'hwp5-chart') return null;
+        const node =
+          target.kind === 'chart'
+            ? target.wrapper
+            : currentHwp5ChartTarget(scene.source, target)?.componentNode;
+        if (typeof node !== 'number') return null;
+        return {
+          state: scene.state,
+          selection,
+          selector: { kind: 'chart', section: target.section, node },
+        };
+      },
+    });
+    renderer.chartResizeSelection(chartResizeControls.paint);
     unbindObjectSelection = bindObjectSelection();
     const resource = async (kind: string, payload: Record<string, number>, field: string) => {
       const token = editor.getEditorState().token;

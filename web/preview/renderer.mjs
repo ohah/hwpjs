@@ -1,3 +1,4 @@
+import { paintChartResize } from './chart-resize-geometry.mjs';
 import { isInlineTableHostUnit } from './inline-table-host-run.mjs';
 import { capturePictureSelection } from './picture-selection-capture.mjs';
 import {
@@ -277,6 +278,7 @@ export function createRenderer(
   let selectedObject = null,
     selectedObjectSource = null,
     selectedObjectEpoch = null;
+  let chartResizeSelection = null;
   let pictureResizeSelection = null,
     pictureResizeGuide = null;
   let tableBackgroundReader = null;
@@ -1700,6 +1702,14 @@ export function createRenderer(
     // Host resize scopes require the completed frame and its private paint receipt.
     // Querying while paintedStamp is cleared would reject every handle and can
     // destructively retire the host's existing selected object.
+    if (!output && chartResizeSelection && isPaintedFrameCurrent()) {
+      const rectangle = objectSelectionPaint?.rectangle;
+      const resize = chartResizeSelection(rectangle);
+      if (resize)
+        paintRowTransform(ctx, { pageClip: resize.basis.pageClip }, viewport.scrollTop, () =>
+          paintChartResize(ctx, resize.basis, resize.patch, viewport.scrollTop),
+        );
+    }
     if (!output && pictureResizeSelection && isPaintedFrameCurrent()) {
       const resize = pictureResizeSelection?.();
       if (resize) {
@@ -2384,6 +2394,13 @@ export function createRenderer(
               item.picture.pictureNode === selectedPicture.pictureNode,
           ) ?? null)
         : null;
+    },
+    chartResizeSelection(read) {
+      chartResizeSelection = read;
+      schedule();
+    },
+    repaintChartResize() {
+      schedule();
     },
     pictureResizeSelection(read) {
       pictureResizeSelection = read;
