@@ -823,6 +823,13 @@ export function createCanvasSurface({
   const objectHostFocused = () =>
     ((canvas.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement) === canvas;
   const objectContextMenus = new Map<HTMLElement, () => boolean>();
+  const chartDeletionAvailable = () => {
+    const content = editor.getEditorState().content as {
+      readOnly?: boolean;
+      chartObjectDeletionAvailable?: boolean;
+    } | null;
+    return !closed && content?.chartObjectDeletionAvailable === true && content.readOnly !== true;
+  };
   objectSelection = createObjectSelection<ObjectSceneState>({
     capture: captureObjectScene,
     hit: (_scene, x, y) =>
@@ -841,14 +848,10 @@ export function createCanvasSurface({
     acknowledgePaint: (previous, next, target) =>
       renderer.canAcknowledgeObjectSelectionPaint(previous.frame, next.frame, target),
     hostFocused: objectHostFocused,
+    canDeleteSelectedChart: () => chartDeletionAvailable(),
     deleteSelectedChart({ target, token }) {
       if (target.kind !== 'chart' && target.kind !== 'hwp5-chart') return false;
-      const state = editor.getEditorState();
-      const content = state.content as {
-        readOnly?: boolean;
-        chartObjectDeletionAvailable?: boolean;
-      } | null;
-      if (content?.chartObjectDeletionAvailable !== true || content.readOnly === true) return false;
+      if (!chartDeletionAvailable()) return false;
       const objectNode = target.kind === 'chart' ? target.wrapper : target.controlNode;
       void Promise.resolve()
         .then(() =>
@@ -3417,6 +3420,12 @@ export function createCanvasSurface({
     /** Object mode identity only. Existing property ports retain all mutation admission. */
     getSelectedObject() {
       return objectSelection?.current() ?? null;
+    },
+    canDeleteSelectedChart() {
+      return objectSelection?.canRequestChartDeletion() ?? false;
+    },
+    requestDeleteSelectedChart() {
+      return objectSelection?.requestChartDeletion() ?? false;
     },
     /** Current Canvas presentation only. Data commands still require their own capture. */
     hasSelectedChartPlaceholder(): boolean {

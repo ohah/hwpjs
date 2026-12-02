@@ -128,6 +128,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       hasSelectedChartPlaceholder: () =>
         ref.current?.surface?.hasSelectedChartPlaceholder() ?? false,
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
+      canDeleteSelectedChart: objectActivations.canDeleteSelectedChart,
+      requestDeleteSelectedChart: objectActivations.requestDeleteSelectedChart,
       requestBehindTextObjectSelection: objectActivations.requestBehindTextObjectSelection,
       registerObjectPropertiesControl: objectActivations.registerObjectPropertiesControl,
       registerObjectContextMenu: objectActivations.registerObjectContextMenu,
@@ -235,6 +237,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       getSelectedObject: objectActivations.getSelectedObject,
       hasSelectedChartPlaceholder: () => surface?.hasSelectedChartPlaceholder() ?? false,
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,
+      canDeleteSelectedChart: objectActivations.canDeleteSelectedChart,
+      requestDeleteSelectedChart: objectActivations.requestDeleteSelectedChart,
       requestBehindTextObjectSelection: objectActivations.requestBehindTextObjectSelection,
       registerObjectPropertiesControl: objectActivations.registerObjectPropertiesControl,
       registerObjectContextMenu: objectActivations.registerObjectContextMenu,

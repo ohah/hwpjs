@@ -51,6 +51,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'insert-chart': entry('차트', '삽입', true),
   'insert-equation': entry('수식', '삽입', true),
   'edit-chart-data': entry('기존 차트 데이터 편집', '개체'),
+  'delete-chart-object': entry('차트 삭제', '개체'),
   'edit-equation': entry('기존 수식 편집', '개체'),
   'delete-note': entry('현재 주석 삭제', '삽입', true),
   'insert-footnote': entry('각주', '삽입', true),
@@ -279,6 +280,7 @@ const pictureContextCommands: readonly ContextCommand[] = Object.freeze([
 const chartContextCommands: readonly ContextCommand[] = Object.freeze([
   ...pictureContextCommands,
   'edit-chart-data',
+  'delete-chart-object',
 ]);
 export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   ...tableCellContextCommands,
@@ -288,6 +290,7 @@ export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   'generated-table-delete-column',
   'object-properties',
   'edit-chart-data',
+  'delete-chart-object',
 ]);
 /** 목록은 표시 범위만 정하며 실행 시 기존 가용성·대상 검증을 유지합니다. */
 export function contextCommandIds(kind: ContextTargetKind): readonly ContextCommand[] {

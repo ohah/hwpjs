@@ -479,6 +479,14 @@ test('Delete only consumes a current Canvas chart through an admitted deletion h
   assert.equal(f.actor.current(), null);
   assert.equal(f.actor.keyDown(p({ key: 'Delete' })), false);
 
+  const menu = fixture(chart(), erase);
+  await menu.select();
+  assert.equal(menu.actor.canRequestChartDeletion(), true);
+  assert.equal(menu.actor.requestChartDeletion(), true);
+  assert.equal(menu.actor.canRequestChartDeletion(), false);
+  assert.equal(menu.actor.requestChartDeletion(), false);
+  assert.equal(calls.length, 2);
+
   const blocked = fixture(chart(), () => false);
   await blocked.select();
   assert.equal(blocked.actor.keyDown(p({ key: 'Delete' })), false);
@@ -487,7 +495,7 @@ test('Delete only consumes a current Canvas chart through an admitted deletion h
   const other = fixture(picture(), erase);
   await other.select();
   assert.equal(other.actor.keyDown(p({ key: 'Delete' })), false);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
 });
 
 test('pressing Shift on a selected picture keeps the selection receipt for aspect-locked drag', async () => {

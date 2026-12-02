@@ -38,6 +38,7 @@ export type DemoCommand =
   | 'insert-chart'
   | 'insert-equation'
   | 'edit-chart-data'
+  | 'delete-chart-object'
   | 'edit-equation'
   | 'delete-note'
   | 'insert-footnote'

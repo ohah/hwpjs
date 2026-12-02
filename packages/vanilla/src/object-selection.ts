@@ -189,6 +189,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     current(): boolean;
     confirm(scene: ObjectSelectionScene<State>): object | null;
   }): Promise<object | null>;
+  canDeleteSelectedChart?(value: CanvasSelectedObject): boolean;
   deleteSelectedChart?(value: CanvasSelectedObject): boolean;
   onClear?(): void;
   /** Presentation notification only; observers receive no selection or mutation authority. */
@@ -390,6 +391,23 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
       dispatching = false;
       if (!closed && exactCurrent(saved.scene, value.token)) failure(error);
     }
+    return true;
+  }
+
+  function chartToDelete() {
+    if (!options.deleteSelectedChart || down || committing || continuation || dispatching)
+      return null;
+    const value = current();
+    if (!value || (value.target.kind !== 'chart' && value.target.kind !== 'hwp5-chart'))
+      return null;
+    return options.canDeleteSelectedChart?.(value) === false ? null : value;
+  }
+
+  function requestChartDeletion() {
+    if (!options.hostFocused()) return false;
+    const value = chartToDelete();
+    if (!value || options.deleteSelectedChart?.(value) !== true) return false;
+    clear('delete');
     return true;
   }
 
@@ -730,25 +748,10 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
         dispatching
       )
         return false;
-      if (key === 'p') return requestProperties('properties-shortcut');
-      if (
-        !options.deleteSelectedChart ||
-        down ||
-        committing ||
-        continuation ||
-        !options.hostFocused()
-      )
-        return false;
-      const value = current();
-      if (
-        !value ||
-        (value.target.kind !== 'chart' && value.target.kind !== 'hwp5-chart') ||
-        !options.deleteSelectedChart(value)
-      )
-        return false;
-      clear('delete');
-      return true;
+      return key === 'p' ? requestProperties('properties-shortcut') : requestChartDeletion();
     },
+    canRequestChartDeletion: () => chartToDelete() !== null,
+    requestChartDeletion,
     requestProperties: () => requestProperties('properties-command'),
     registerPropertiesRequest(
       callback: (event: CanvasObjectPropertiesRequest) => void | Promise<void>,

@@ -138,6 +138,8 @@ export interface DemoHost
   hasSelectedChartPlaceholder?(): boolean;
   getSelectedObject?(): import('@hwpjs/vanilla').CanvasSelectedObject | null;
   requestSelectedObjectProperties?(): boolean;
+  canDeleteSelectedChart?(): boolean;
+  requestDeleteSelectedChart?(): boolean;
   requestBehindTextObjectSelection?(): boolean;
   registerObjectPropertiesControl?(element: HTMLElement): () => void;
   subscribeObjectSelection?(listener: () => void): () => void;
@@ -641,6 +643,7 @@ export async function mountDemo(
       'insert-footnote': noteInsert.presentation(),
       'insert-endnote': noteInsert.presentation(),
       'edit-chart-data': chartDataPresentation(),
+      'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'edit-equation': equation.presentation(),
       ...(host?.requestCellBlock
         ? { 'table-cell-block': cellBlock, 'table-cell-block-extend': cellBlock }
@@ -994,6 +997,10 @@ export async function mountDemo(
     }
     if (action.command === 'object-properties') {
       host?.requestSelectedObjectProperties?.();
+      return;
+    }
+    if (action.command === 'delete-chart-object') {
+      host?.requestDeleteSelectedChart?.();
       return;
     }
     if (action.command === 'insert-image') {
