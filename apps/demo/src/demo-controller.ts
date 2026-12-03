@@ -2,6 +2,7 @@ import { createObjectColorTool, type ObjectColorSelection } from './object-color
 import {
   createHwp5ChartDataEditor,
   createHwpxDrawingOutlineColorEditor,
+  createHwp5DrawingOutlineColorEditor,
   type HwpxDrawingOutlineColorTarget,
   createHwp5ChartCategoryStructureEditor,
   createHwp5ChartPointStructureEditor,
@@ -147,6 +148,9 @@ import { fixtureUrl } from '../../../web/preview/fixture-catalog.mjs';
 import { createEquationColorTool, type EquationColorSelection } from './equation-color-tool.ts';
 import type { DocumentSearchSelectionPort } from './document-search-controller.ts';
 
+type DrawingOutlineColorSelection = ObjectColorSelection<HwpxDrawingOutlineColorTarget> &
+  Readonly<{ format: 'hwp5' | 'hwpx' }>;
+
 export interface DemoHost
   extends
     SurfaceFormattingHost,
@@ -176,7 +180,7 @@ export interface DemoHost
   canDeleteSelectedDrawing?(): boolean;
   canDeleteSelectedEquation?(): boolean;
   captureSelectedEquationColor?(): EquationColorSelection | null;
-  captureSelectedDrawingOutlineColor?(): ObjectColorSelection<HwpxDrawingOutlineColorTarget> | null;
+  captureSelectedDrawingOutlineColor?(): DrawingOutlineColorSelection | null;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
@@ -577,17 +581,27 @@ export async function mountDemo(
     editor,
     onClose: () => host?.focus?.(),
   });
-  const drawingOutlineColor = createObjectColorTool({
+  const drawingOutlineColorOptions = {
     root,
     editor,
-    port: createHwpxDrawingOutlineColorEditor(editor),
     onClose: () => host?.focus?.(),
-    role: () => 'hwpx-drawing-outline-color',
     title: '윤곽선 색상',
     subject: '선',
     fieldLabel: '윤곽선 색',
     fieldPrefix: 'drawing-outline',
+  };
+  const hwpxDrawingOutlineColor = createObjectColorTool({
+    ...drawingOutlineColorOptions,
+    port: createHwpxDrawingOutlineColorEditor(editor),
+    role: () => 'hwpx-drawing-outline-color',
   });
+  const hwp5DrawingOutlineColor = createObjectColorTool({
+    ...drawingOutlineColorOptions,
+    port: createHwp5DrawingOutlineColorEditor(editor),
+    role: () => 'hwp5-drawing-outline-color',
+  });
+  const drawingOutlineColorFor = (format: DrawingOutlineColorSelection['format']) =>
+    format === 'hwp5' ? hwp5DrawingOutlineColor : hwpxDrawingOutlineColor;
   const equationColorFor = (format: EquationColorSelection['format']) =>
     format === 'hwp5' ? hwp5EquationColor : hwpxEquationColor;
   const symbolPort = createSymbolInsertionPort(editor);
@@ -787,8 +801,10 @@ export async function mountDemo(
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
       'edit-drawing-outline-color': {
-        enabled:
-          drawingOutlineColor.available() && host?.captureSelectedDrawingOutlineColor?.() != null,
+        enabled: (() => {
+          const selected = host?.captureSelectedDrawingOutlineColor?.();
+          return !!selected && drawingOutlineColorFor(selected.format).available();
+        })(),
       },
       'edit-equation-color': {
         enabled: (() => {
@@ -1195,7 +1211,8 @@ export async function mountDemo(
       if (!fromContext) return;
       const owner = host;
       const selected = owner?.captureSelectedDrawingOutlineColor?.();
-      if (selected) drawingOutlineColor.open(selected, () => host === owner && !closed);
+      if (selected)
+        drawingOutlineColorFor(selected.format).open(selected, () => host === owner && !closed);
       return;
     }
     if (action.command === 'edit-equation-color') {
@@ -1638,7 +1655,8 @@ export async function mountDemo(
     drawingProperties.dispose();
     hwp5EquationColor.dispose();
     hwpxEquationColor.dispose();
-    drawingOutlineColor.dispose();
+    hwpxDrawingOutlineColor.dispose();
+    hwp5DrawingOutlineColor.dispose();
     chartProperties.dispose();
     hwp5ChartProperties.dispose();
     pageSettingsTool.dispose();
@@ -1705,7 +1723,8 @@ export async function mountDemo(
       drawingProperties.dispose();
       hwp5EquationColor.dispose();
       hwpxEquationColor.dispose();
-      drawingOutlineColor.dispose();
+      hwpxDrawingOutlineColor.dispose();
+      hwp5DrawingOutlineColor.dispose();
       chartProperties.dispose();
       hwp5ChartProperties.dispose();
       pageSettingsTool.dispose();

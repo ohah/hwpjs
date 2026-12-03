@@ -71,6 +71,7 @@ pub const Command = union(enum) {
     edit_object_geometry: *const @import("../../model/object_geometry.zig").Request,
     edit_object_outer_margins: @import("object_outer_margins.zig").Request,
     edit_object_vertical_margins: @import("object_outer_margins.zig").Request,
+    edit_drawing_outline_color: @import("drawing_outline_color.zig").Request,
     edit_table_caption_side: @import("table_caption_side.zig").Request,
     edit_textbox_inner_insets: @import("textbox_inner_insets.zig").Request,
     edit_textbox_body_flow: @import("textbox_body_flow.zig").Request,
@@ -1283,6 +1284,15 @@ pub const Session = opaque {
         const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
         return @import("object_outer_margins.zig").readObservedVertical(state.allocator, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector, ticket, read_only);
     }
+    pub fn drawingOutlineColor(self: *const Session, section: u32, component_node: u32) !@import("drawing_outline_color.zig").Binding {
+        if (self.historyTransactionActive()) return error.MutationInProgress;
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
+        return @import("drawing_outline_color.zig").observe(state.allocator, state.decoded, state.source.header.version(), state.document.sections[section], section, component_node, try self.historyTicket(), read_only);
+    }
     pub fn tableCaptionSide(self: *const Session, section: u32, table_node: u32) !@import("table_caption_side.zig").Binding {
         return self.observeTableCaptionPlacement(section, table_node, .vertical);
     }
@@ -2463,13 +2473,13 @@ pub const Session = opaque {
     /// Check before any external-history barrier, lazy materialization or cache invalidation.
     fn requireManagedAnchoredDispatch(self: *const Session, command: Command) !void {
         const generated_insets = command == .edit_created_cell_properties and command.edit_created_cell_properties.insets != null;
-        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_table_caption_side and command != .edit_textbox_inner_insets and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_picture and command != .delete_drawing and command != .delete_equation and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure and command != .edit_chart_category_structure and command != .edit_chart_point_structure) return;
+        if (!generated_insets and command != .set_created_table_default_insets and command != .resize_picture_anchored and command != .set_picture_crop and command != .edit_drawing_outline_color and command != .edit_table_caption_side and command != .edit_textbox_inner_insets and command != .edit_textbox_body_flow and command != .delete_chart and command != .delete_picture and command != .delete_drawing and command != .delete_equation and command != .delete_table and command != .delete_created_table and command != .edit_chart_series_structure and command != .edit_chart_category_structure and command != .edit_chart_point_structure) return;
         if (!self.historyTransactionActive() or self.stateConst().history_poison_observer == null) return error.HistoryProtocol2Required;
     }
     pub fn apply(self: *Session, command: Command) !void {
         if (command == .edit_page_restart) return error.HistoryProtocol2Required;
         if (command == .set_cell_vertical_alignment_block or command == .set_cell_insets or command == .set_table_default_insets) return error.HistoryProtocol2Required;
-        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_table_caption_side or command == .edit_textbox_inner_insets or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_picture or command == .delete_drawing or command == .delete_equation or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure or command == .edit_chart_category_structure or command == .edit_chart_point_structure) return error.HistoryProtocol2Required;
+        if (command == .resize_picture_anchored or command == .set_picture_crop or command == .edit_drawing_outline_color or command == .edit_table_caption_side or command == .edit_textbox_inner_insets or command == .edit_textbox_body_flow or command == .delete_chart or command == .delete_picture or command == .delete_drawing or command == .delete_equation or command == .delete_table or command == .delete_created_table or command == .edit_chart_series_structure or command == .edit_chart_category_structure or command == .edit_chart_point_structure) return error.HistoryProtocol2Required;
         return self.applyWithFontCache(command, null);
     }
     pub fn applyWithFontCache(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) !void {
@@ -3138,6 +3148,16 @@ pub const Session = opaque {
                 section.rebased_source = .{ .bytes = bytes, .style_offsets = offsets, .original_record_count = if (previous) |basis| basis.original_record_count else section.source_record_count };
                 state.refreshSourceViews();
                 if (previous) |*basis| basis.deinit(a);
+            },
+            .edit_drawing_outline_color => |request| {
+                const state = self.getState();
+                if (state.formatting_batch != null) return error.MutationInProgress;
+                const index = request.binding.section;
+                if (index >= state.document.sections.len) return error.InvalidSection;
+                const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
+                const bytes = (try @import("drawing_outline_color.zig").write(state.allocator, state.decoded, state.source.header.version(), state.document.sections[index], request, try self.historyTicket(), read_only)) orelse return;
+                errdefer state.allocator.free(bytes);
+                try self.publishFixedSection(index, bytes, .keep);
             },
             .edit_table_caption_side => |request| {
                 const state = self.getState();

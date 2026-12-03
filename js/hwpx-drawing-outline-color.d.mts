@@ -30,3 +30,17 @@ export function createHwpxDrawingOutlineColorApi(options: {
   ): NativeEditOutcome;
   releaseHwpxDrawingOutlineColor(lease: string): boolean;
 };
+
+export function createHwp5DrawingOutlineColorApi(options: {
+  wasm: unknown;
+  memory: NativeEditMemory & { copy(ptr: number, len: number): Uint8Array };
+  check(): void;
+}): {
+  hwp5DrawingOutlineColorVersion(): 0 | 1;
+  captureHwp5DrawingOutlineColor(target: HwpxDrawingOutlineColorTarget): NativeCapture;
+  applyHwp5DrawingOutlineColor(
+    lease: string,
+    change: HwpxDrawingOutlineColorChange,
+  ): NativeEditOutcome;
+  releaseHwp5DrawingOutlineColor(lease: string): boolean;
+};

@@ -39,7 +39,7 @@ function fixture(format = 'hwp5', drawing = false) {
     format,
     token,
     target: drawing
-      ? { kind: 'drawing', section: 0, drawingNode: 48 }
+      ? { kind: 'drawing', section: 0, drawingNode: format === 'hwp5' ? 16 : 48 }
       : { kind: 'equation', section: 0, equationNode: 88 },
     current: () => live,
   };
@@ -92,7 +92,7 @@ function fixture(format = 'hwp5', drawing = false) {
   const tool = drawing
     ? createObjectColorTool({
         ...options,
-        role: () => 'hwpx-drawing-outline-color',
+        role: () => format + '-drawing-outline-color',
         title: '윤곽선 색상',
         subject: '선',
         fieldLabel: '윤곽선 색',
@@ -173,23 +173,28 @@ test('equation color refuses missing capability and releases late capture after 
   assert.deepEqual(f.count(), { captureCount: 1, closeCount: 1 });
 });
 
-test('drawing outline uses the same exact HEX validator with an independent physical drawing target', async () => {
-  const f = fixture('hwpx', true);
-  f.tool.open(f.selection, () => true);
-  f.capture();
-  await flush();
-  assert.equal(f.hex().value, '#123456');
-  f.hex().value = '#125';
-  f.hex().dispatchEvent(new Event('input'));
-  assert.equal(f.button().disabled, true);
-  f.hex().value = '#1263e5';
-  f.hex().dispatchEvent(new Event('input'));
-  assert.equal(f.input().value.toLowerCase(), '#1263e5');
-  assert.equal(f.button().disabled, false);
-  f.button().dispatchEvent(new Event('click'));
-  f.button().dispatchEvent(new Event('click'));
-  assert.deepEqual(f.changes, [{ expectedColorRgb: 0x123456, colorRgb: 0x1263e5 }]);
-  f.finish();
-  await flush();
-  assert.deepEqual(f.releases, [f.lease]);
-});
+for (const format of ['hwp5', 'hwpx'])
+  test(
+    format +
+      ' drawing outline uses the same exact HEX validator with an independent physical drawing target',
+    async () => {
+      const f = fixture(format, true);
+      f.tool.open(f.selection, () => true);
+      f.capture();
+      await flush();
+      assert.equal(f.hex().value, '#123456');
+      f.hex().value = '#125';
+      f.hex().dispatchEvent(new Event('input'));
+      assert.equal(f.button().disabled, true);
+      f.hex().value = '#1263e5';
+      f.hex().dispatchEvent(new Event('input'));
+      assert.equal(f.input().value.toLowerCase(), '#1263e5');
+      assert.equal(f.button().disabled, false);
+      f.button().dispatchEvent(new Event('click'));
+      f.button().dispatchEvent(new Event('click'));
+      assert.deepEqual(f.changes, [{ expectedColorRgb: 0x123456, colorRgb: 0x1263e5 }]);
+      f.finish();
+      await flush();
+      assert.deepEqual(f.releases, [f.lease]);
+    },
+  );

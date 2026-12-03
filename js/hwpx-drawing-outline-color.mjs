@@ -34,14 +34,14 @@ export function checkedHwpxDrawingOutlineColorChange(input, capture) {
   return Object.freeze({ expectedColorRgb, colorRgb });
 }
 
-export function createHwpxDrawingOutlineColorApi({ wasm, memory, check }) {
-  const {
-    hwpx_edit_drawing_outline_color_version: version,
-    hwpx_edit_drawing_outline_color_capture: capture,
-    hwpx_edit_drawing_outline_color_apply: apply,
-    hwpx_edit_drawing_outline_color_release: release,
-  } = wasm;
-  const label = 'HwpxDrawingOutlineColor';
+function createDrawingOutlineColorApi({ wasm, memory, check }, format) {
+  const prefix = format + '_edit_';
+  const scope = prefix + 'drawing_outline_color_';
+  const label = (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + 'DrawingOutlineColor';
+  const version = wasm[scope + 'version'],
+    capture = wasm[scope + 'capture'],
+    apply = wasm[scope + 'apply'],
+    release = wasm[scope + 'release'];
   let active;
   function available() {
     check();
@@ -59,8 +59,8 @@ export function createHwpxDrawingOutlineColorApi({ wasm, memory, check }) {
   }
   const releaseKey = (lease) => memory.withBytes(body({ schemaVersion: 1, lease }), release) === 1;
   return {
-    hwpxDrawingOutlineColorVersion: () => (available() ? 1 : 0),
-    captureHwpxDrawingOutlineColor(input) {
+    version: () => (available() ? 1 : 0),
+    capture(input) {
       requireAbi();
       const { section, drawingNode } = checkedHwpxDrawingDeletionTarget(input);
       if (active) {
@@ -72,17 +72,17 @@ export function createHwpxDrawingOutlineColorApi({ wasm, memory, check }) {
       try {
         try {
           if (capture(section, drawingNode) !== 1) throw memory.error();
-          const len = wasm.hwpx_edit_output_len();
+          const len = wasm[prefix + 'output_len']();
           if (!Number.isSafeInteger(len) || len < 1 || len > 4096)
             throw Error('Invalid' + label + 'Capture');
-          const raw = JSON.parse(decoder.decode(memory.copy(wasm.hwpx_edit_output_ptr(), len)));
+          const raw = JSON.parse(decoder.decode(memory.copy(wasm[prefix + 'output_ptr'](), len)));
           lease = leaseOf(raw?.schemaVersion, raw?.lease);
           const observed = checkedHwpxDrawingOutlineColorCapture(raw);
           if (observed.section !== section || observed.drawingNode !== drawingNode)
             throw Error(label + 'BindingMismatch');
           active = observed;
         } finally {
-          wasm.hwpx_edit_output_free();
+          wasm[prefix + 'output_free']();
         }
       } catch (error) {
         active = undefined;
@@ -97,7 +97,7 @@ export function createHwpxDrawingOutlineColorApi({ wasm, memory, check }) {
       }
       return active;
     },
-    applyHwpxDrawingOutlineColor(lease, input) {
+    apply(lease, input) {
       requireAbi();
       if (!active || active.lease !== lease) throw Error('Stale' + label + 'Capture');
       const change = checkedHwpxDrawingOutlineColorChange(input, active);
@@ -111,11 +111,31 @@ export function createHwpxDrawingOutlineColorApi({ wasm, memory, check }) {
         'Invalid' + label + 'Outcome',
       );
     },
-    releaseHwpxDrawingOutlineColor(lease) {
+    release(lease) {
       requireAbi();
       if (!active || active.lease !== lease) return false;
       active = undefined;
       return releaseKey(lease);
     },
+  };
+}
+
+export function createHwpxDrawingOutlineColorApi(options) {
+  const api = createDrawingOutlineColorApi(options, 'hwpx');
+  return {
+    hwpxDrawingOutlineColorVersion: api.version,
+    captureHwpxDrawingOutlineColor: api.capture,
+    applyHwpxDrawingOutlineColor: api.apply,
+    releaseHwpxDrawingOutlineColor: api.release,
+  };
+}
+
+export function createHwp5DrawingOutlineColorApi(options) {
+  const api = createDrawingOutlineColorApi(options, 'hwp5');
+  return {
+    hwp5DrawingOutlineColorVersion: api.version,
+    captureHwp5DrawingOutlineColor: api.capture,
+    applyHwp5DrawingOutlineColor: api.apply,
+    releaseHwp5DrawingOutlineColor: api.release,
   };
 }

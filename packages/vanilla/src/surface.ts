@@ -3775,12 +3775,21 @@ export function createCanvasSurface({
       const scene = captureObjectScene();
       const selection = objectSelection?.current();
       const content = scene?.source as
-        | { format?: string; hwpxDrawingOutlineColorAvailable?: boolean }
+        | {
+            format?: string;
+            hwpxDrawingOutlineColorAvailable?: boolean;
+            hwp5DrawingOutlineColorAvailable?: boolean;
+          }
         | undefined;
+      if (!scene || !content) return null;
+      const format = content.format;
+      const supported =
+        format === 'hwp5'
+          ? content.hwp5DrawingOutlineColorAvailable === true
+          : format === 'hwpx' && content.hwpxDrawingOutlineColorAvailable === true;
       if (
-        !scene ||
-        content?.format !== 'hwpx' ||
-        content.hwpxDrawingOutlineColorAvailable !== true ||
+        !supported ||
+        (format !== 'hwpx' && format !== 'hwp5') ||
         selection?.target.kind !== 'drawing' ||
         !renderer.isObjectSelectionPainted(selection.target)
       )
@@ -3795,6 +3804,7 @@ export function createCanvasSurface({
       )
         return null;
       return {
+        format,
         token: selection.token,
         target,
         current: () =>

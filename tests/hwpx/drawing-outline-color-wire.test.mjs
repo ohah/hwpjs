@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEditor } from '../../packages/core/src/editor/create-editor.ts';
-import { projectedHwpxDrawingOutlineColor } from '../../packages/core/src/commands/hwpx-drawing-outline-color.ts';
-import { createHwpxDrawingOutlineColorApi } from '../../js/hwpx-drawing-outline-color.mjs';
+import {
+  projectedHwpxDrawingOutlineColor,
+  projectedHwp5DrawingOutlineColor,
+} from '../../packages/core/src/commands/hwpx-drawing-outline-color.ts';
+import {
+  createHwpxDrawingOutlineColorApi,
+  createHwp5DrawingOutlineColorApi,
+} from '../../js/hwpx-drawing-outline-color.mjs';
 const target = { kind: 'drawing', section: 0, drawingNode: 31 };
 const capture = {
   schemaVersion: 1,
@@ -13,12 +19,15 @@ const capture = {
   colorRgb: 0x010203,
 };
 const change = { expectedColorRgb: capture.colorRgb, colorRgb: 0x102030 };
-function harness(code, value = capture) {
+function harness(code, value = capture, format = 'hwpx') {
+  const prefix = format + '_edit_';
+  const create =
+    format === 'hwpx' ? createHwpxDrawingOutlineColorApi : createHwp5DrawingOutlineColorApi;
   const bytes = new TextEncoder().encode(JSON.stringify(value)),
     writes = [],
     releases = [];
   let body;
-  const api = createHwpxDrawingOutlineColorApi({
+  const api = create({
     check() {},
     memory: {
       copy: () => bytes,
@@ -29,21 +38,21 @@ function harness(code, value = capture) {
       },
     },
     wasm: {
-      hwpx_edit_drawing_outline_color_version: () => 1,
-      hwpx_edit_drawing_outline_color_capture(section, node) {
+      [prefix + 'drawing_outline_color_version']: () => 1,
+      [prefix + 'drawing_outline_color_capture'](section, node) {
         assert.deepEqual([section, node], [0, 31]);
         return 1;
       },
-      hwpx_edit_output_ptr: () => 0,
-      hwpx_edit_output_len: () => bytes.length,
-      hwpx_edit_output_free() {},
-      hwpx_edit_drawing_outline_color_apply(ptr, len) {
+      [prefix + 'output_ptr']: () => 0,
+      [prefix + 'output_len']: () => bytes.length,
+      [prefix + 'output_free']() {},
+      [prefix + 'drawing_outline_color_apply'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         writes.push(body);
         return code;
       },
-      hwpx_edit_drawing_outline_color_release(ptr, len) {
+      [prefix + 'drawing_outline_color_release'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         releases.push(body);
@@ -129,4 +138,48 @@ test('Core only accepts an exact direct visible line and rejects raw operation',
   } finally {
     await editor.dispose();
   }
+});
+
+test('HWP5 outline binds the direct line component and preserves canonical RGB', () => {
+  const h = harness(1, capture, 'hwp5');
+  assert.equal(h.api.hwp5DrawingOutlineColorVersion(), 1);
+  assert.deepEqual(h.api.captureHwp5DrawingOutlineColor(target), capture);
+  assert.equal(h.api.applyHwp5DrawingOutlineColor(capture.lease, change).nativeCode, 1);
+  assert.throws(
+    () => h.api.applyHwp5DrawingOutlineColor(capture.lease, change),
+    /StaleHwp5DrawingOutlineColorCapture/,
+  );
+  const owner = { component_node: 31, control_node: 30 };
+  const root = {
+    section: 0,
+    componentNode: 31,
+    controlNode: 30,
+    anchor: owner,
+    source: { ...owner, kind_id: 0x246c696e },
+  };
+  const line = {
+    section: 0,
+    lineNode: 32,
+    anchorNode: 31,
+    state: 'located',
+    rawSource: { component_node: 31, owner_node: 30, line_node: 32 },
+    stroke: { color: 0xff9900, width: 33, style: 1 },
+  };
+  const content = { hwp5Drawings: [root], lines: [line] };
+  assert.equal(projectedHwp5DrawingOutlineColor(content, target), 0xff9900);
+  assert.equal(projectedHwp5DrawingOutlineColor(content, { ...target, drawingNode: 32 }), null);
+  assert.equal(
+    projectedHwp5DrawingOutlineColor(
+      { ...content, lines: [{ ...line, groupContext: {} }] },
+      target,
+    ),
+    null,
+  );
+  assert.equal(
+    projectedHwp5DrawingOutlineColor(
+      { ...content, lines: [{ ...line, rawSource: { ...line.rawSource, owner_node: 29 } }] },
+      target,
+    ),
+    null,
+  );
 });
