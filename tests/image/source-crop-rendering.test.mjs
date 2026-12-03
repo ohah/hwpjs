@@ -62,3 +62,12 @@ test('explicit noncanonical original references are preserved by the existing re
   const picture = contractPicture([0, 12800, 0, 6400], [12800, 6400]);
   assert.deepEqual(draw(picture).slice(1), [0, 0, 64, 32, 10, 20, 96, 48]);
 });
+
+test('an explicit whole raster with a fractional source scale retains exact pixel bounds', () => {
+  const result = pictureCropRect([0, 54600, 0, 54660], 728, 729, {
+    referenceWidth: 54600,
+    referenceHeight: 54660,
+  });
+  assert.equal(result.outsideSource, false);
+  assert.deepEqual(result.rectangle, { x: 0, y: 0, width: 728, height: 729 });
+});

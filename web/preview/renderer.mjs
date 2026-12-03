@@ -75,6 +75,7 @@ import { formattingMarkPlans } from './formatting-mark-plan.mjs';
 import { createFormattingMarkCellScope } from './formatting-mark-cell-scope.mjs';
 import { paintFormattingMarks } from './formatting-mark-paint.mjs';
 import { decodeTableImageTone } from './table-image-tone.mjs';
+import { decodeLegacyWatermarkTone, LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import {
   tableBackgroundTargets,
   tableBackgroundCoverage,
@@ -409,6 +410,11 @@ export function createRenderer(
   const formGeometryWatchers = new Set();
   let pictureDecoder = (bytes) => createImageBitmap(new Blob([bytes]));
   const decodedResourceGeometry = createDecodedResourceGeometryEpoch(realm);
+  let pictureTones = new Map();
+  const bitmapDecodeOptions = {
+    decode: (bytes) => pictureDecoder(bytes),
+    createSurface: (width, height) => new OffscreenCanvas(width, height),
+  };
   const pictureResources = createPictureResources({
     read: (section, node) =>
       pictureReader
@@ -421,15 +427,13 @@ export function createRenderer(
     decodeIdentity: (source) =>
       source.kind === 'table-background'
         ? (tableBackgroundFillForSource(tableBorders, source.section, source.node).tone ?? null)
-        : null,
+        : (pictureTones.get(`${source.section}:${source.node}`) ?? null),
     decode: (bytes, source) => {
+      if (source.kind === 'picture' && source.identity === LEGACY_WATERMARK_TONE)
+        return decodeLegacyWatermarkTone(bytes, bitmapDecodeOptions);
       if (source.kind === 'table-background') {
         const tone = source.identity;
-        if (tone)
-          return decodeTableImageTone(bytes, tone, {
-            decode: (value) => pictureDecoder(value),
-            createSurface: (width, height) => new OffscreenCanvas(width, height),
-          });
+        if (tone) return decodeTableImageTone(bytes, tone, bitmapDecodeOptions);
       }
       return pictureDecoder(bytes);
     },
@@ -2734,7 +2738,16 @@ export function createRenderer(
         nextGeometryEvidence,
         nextProviderEpoch,
       );
-      const retainNativePictures = nativeContinuity && pictureResources.canRetainSettled();
+      const nextPictureTones = new Map();
+      for (const picture of value.pictures ?? [])
+        if (picture.bitmapTone)
+          nextPictureTones.set(`${picture.section}:${picture.pictureNode}`, picture.bitmapTone);
+      const pictureTonesChanged =
+        nextPictureTones.size !== pictureTones.size ||
+        [...nextPictureTones].some(([key, tone]) => tone !== pictureTones.get(key));
+      pictureTones = nextPictureTones;
+      const retainNativePictures =
+        !pictureTonesChanged && nativeContinuity && pictureResources.canRetainSettled();
       const retainNativeGeometry =
         nativeContinuity && (retainNativePictures || pictureResources.hasOnlyNullBitmaps());
       if (changedResourceDocument) {
@@ -2752,7 +2765,7 @@ export function createRenderer(
         const resetWidth = canvas.width;
         canvas.width = resetWidth;
       } else if (
-        (nextResourceEpoch !== resourceEpoch || providerEpochChanged) &&
+        (nextResourceEpoch !== resourceEpoch || providerEpochChanged || pictureTonesChanged) &&
         !retainNativePictures
       ) {
         // An unverified/in-flight provider cannot preserve geometry from its prior bytes.

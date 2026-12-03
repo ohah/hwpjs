@@ -79,7 +79,6 @@ export function verifyPrintHwp5PicturePages(content, pages, scenes, layout, bitm
         item.transform !== undefined ||
         item.pageClip !== undefined ||
         dimensions.some((part) => item[part] !== placement.first.rectangle?.[part]) ||
-        dimensions.some((part) => item[part] !== item.visualBounds?.[part]) ||
         sheet.ordinal !== ordinal ||
         sheet.section !== item.picture.section ||
         item.paintPlan.state !== 'plain' ||

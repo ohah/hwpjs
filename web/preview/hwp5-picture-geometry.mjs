@@ -1,6 +1,7 @@
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { validateHwp5PictureSources } from '../../js/hwp5-picture-sources.mjs';
 import { validateHwp5DrawingLocalTransforms } from '../../js/hwp5-drawing-local-transforms.mjs';
+import { legacyWatermarkTone } from './legacy-watermark-tone.mjs';
 import { affinePoint } from './affine-point-geometry.mjs';
 import { validateHwp5PictureTailSources } from '../../js/hwp5-picture-tail-sources.mjs';
 import { hwp5PictureGeometryOwner } from './hwp5-picture-geometry-owner.mjs';
@@ -84,6 +85,11 @@ export function projectHwp5PictureGeometry(content) {
         transform: { angle: owner.angle, flip },
         renderingCorners: corners,
       });
+      const tone = legacyWatermarkTone(raw, tail, {
+        direct: !owner.grouped && !g.treat_as_character,
+        identity,
+        behind: source.text_wrap === 2,
+      });
       pictures.push({
         section: item.section,
         pictureNode: item.pictureNode,
@@ -132,8 +138,9 @@ export function projectHwp5PictureGeometry(content) {
           unknownComponentAttributes: (owner.attributes & ~3) >>> 0,
         },
         renderingCorners: corners,
+        ...(tone ? { bitmapTone: tone } : {}),
         paintError:
-          raw.contrast !== 0 || raw.brightness !== 0 || raw.effect !== 0
+          !tone && (raw.contrast !== 0 || raw.brightness !== 0 || raw.effect !== 0)
             ? 'UnsupportedHwp5PictureAdjustment'
             : absent && (raw.border_width !== 0 || raw.border_attributes !== 0)
               ? 'UnsupportedHwp5PictureBorder'

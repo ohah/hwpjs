@@ -33,8 +33,9 @@ export function pictureCropRect(
   if (right <= left || bottom <= top) return { state: 'empty', rectangle: null, basis };
   const x = left / scaleX,
     y = top / scaleY,
-    width = (right - left) / scaleX,
-    height = (bottom - top) / scaleY;
+    // A span equal to the declared reference maps to exactly one whole pixel axis.
+    width = right - left === referenceWidth ? pixelWidth : (right - left) / scaleX,
+    height = bottom - top === referenceHeight ? pixelHeight : (bottom - top) / scaleY;
   if (![x, y, width, height].every(Number.isFinite)) throw new Error('InvalidPictureCropGeometry');
   return {
     state: 'mapped',

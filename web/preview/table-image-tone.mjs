@@ -1,3 +1,5 @@
+import { decodeBitmapTone } from './bitmap-tone.mjs';
+
 // Display-only effects verified against independent image/PDF pixels.
 const TABLE_IMAGE_TONES = Object.freeze(['brightness10', 'grayscale601']);
 export function validTableImageTone(tone) {
@@ -20,48 +22,13 @@ export function applyTableImageTone(pixels, tone) {
   }
   return output;
 }
-export async function decodeTableImageTone(
-  bytes,
-  tone,
-  { decode, createSurface, maxPixels = 16000000 },
-) {
-  if (!validTableImageTone(tone)) throw Error('UnsupportedTableImageTone');
-  if (
-    !(bytes instanceof Uint8Array) ||
-    typeof decode !== 'function' ||
-    typeof createSurface !== 'function' ||
-    !Number.isSafeInteger(maxPixels) ||
-    maxPixels < 1
-  )
-    throw Error('InvalidTableImageToneDecoder');
-  const source = await decode(bytes);
-  let surface;
-  try {
-    const { width, height } = source;
-    if (
-      !Number.isSafeInteger(width) ||
-      !Number.isSafeInteger(height) ||
-      width < 1 ||
-      height < 1 ||
-      width > maxPixels / height
-    )
-      throw Error('TableImageTonePixelLimitExceeded');
-    surface = createSurface(width, height);
-    const ctx = surface.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw Error('TableImageToneContextUnavailable');
-    ctx.drawImage(source, 0, 0);
-    const image = ctx.getImageData(0, 0, width, height);
-    if (image.data.length !== width * height * 4) throw Error('InvalidTableImagePixelCount');
-    image.data.set(applyTableImageTone(image.data, tone));
-    ctx.putImageData(image, 0, 0);
-    return surface.transferToImageBitmap();
-  } finally {
-    source.close();
-    if (surface) {
-      surface.width = 0;
-      surface.height = 0;
-    }
-  }
+export function decodeTableImageTone(bytes, tone, options) {
+  if (!validTableImageTone(tone)) return Promise.reject(Error('UnsupportedTableImageTone'));
+  return decodeBitmapTone(
+    bytes,
+    (pixels) => pixels.set(applyTableImageTone(pixels, tone)),
+    options,
+  );
 }
 
 export function applyTableImageTone10(pixels) {
