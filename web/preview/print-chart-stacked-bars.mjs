@@ -1,0 +1,87 @@
+import { chartBarSegments } from './chart-bar-segments.mjs';
+import { chartBarSpacing } from './chart-bar-spacing.mjs';
+import { createChartValueScale } from './chart-value-scale.mjs';
+import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
+
+export function supportedPrintStackedBars(primitives) {
+  const { direction, grouping, categories, bars, spacing } = primitives;
+  if (
+    !['col', 'bar'].includes(direction) ||
+    !['stacked', 'percentStacked'].includes(grouping) ||
+    primitives.value_reversed !== false ||
+    primitives.category_reversed !== false ||
+    primitives.warnings?.some((warning) => warning !== 'SourceStylesNotApplied') ||
+    spacing?.gap_width_defaulted !== false ||
+    spacing.overlap_defaulted !== false ||
+    spacing.overlap !== 100 ||
+    !Array.isArray(categories) ||
+    !categories.length ||
+    !Array.isArray(bars) ||
+    !bars.length ||
+    bars.length > chartFamilyCellBudget ||
+    bars.length % categories.length !== 0
+  )
+    return false;
+
+  const count = categories.length;
+  const series = [];
+  const seen = new Set();
+  for (let first = 0; first < bars.length; first += count) {
+    const node = bars[first]?.series_node;
+    if (!Number.isSafeInteger(node) || seen.has(node)) return false;
+    seen.add(node);
+    const points = [];
+    for (let i = 0; i < count; i++) {
+      const bar = bars[first + i];
+      const index = categories[i]?.index;
+      if (
+        bar?.kind !== 'bar' ||
+        bar.series_node !== node ||
+        !Number.isSafeInteger(index) ||
+        (i > 0 && categories[i - 1].index >= index) ||
+        bar.index !== index ||
+        !Number.isFinite(bar.value)
+      )
+        return false;
+      points.push({
+        index,
+        value: { ordinal: bar.ordinal, number: { kind: 'finite', value: bar.value } },
+      });
+    }
+    series.push({ node, points });
+  }
+  const segments = chartBarSegments(series, grouping);
+  if (segments.state !== 'ready') return false;
+  const scale = createChartValueScale(segments.domain);
+  const { band, inset, state } = chartBarSpacing(
+    { gap_width: { value: spacing.gap_width }, overlap: { value: spacing.overlap } },
+    series.length,
+    count,
+    grouping,
+  );
+  return (
+    state === 'ready' &&
+    scale.state === 'ready' &&
+    scale.minimum === primitives.minimum &&
+    scale.maximum === primitives.maximum &&
+    segments.segments.some(({ start, end }) => start !== end) &&
+    segments.segments.every((segment, i) => {
+      const { normalized_value, start, end } = segment;
+      const bar = bars[i];
+      const r = bar.rectangle;
+      const from = scale.project(start);
+      const to = scale.project(end);
+      const low = Math.min(from, to);
+      const extent = Math.abs(to - from);
+      const slot = (i % count) / count + inset;
+      return (
+        bar.normalized_value === normalized_value &&
+        bar.start_value === start &&
+        bar.end_value === end &&
+        (direction === 'col'
+          ? r?.x === slot && r.y === 1 - low - extent && r.width === band && r.height === extent
+          : r?.x === low && r.y === 1 - slot - band && r.width === extent && r.height === band)
+      );
+    })
+  );
+}

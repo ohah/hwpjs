@@ -237,7 +237,7 @@
     {
       "path": "api/main.js",
       "bytes": 21607,
-      "sha256": "6e363e2adc1d7955d632712a902c7673cbeb6faa535b838948d04682292b4ea3"
+      "sha256": "75f4745bcc895575be42734575c79514953218dee7ea5685f0b2215add12df1b"
     },
     {
       "path": "api/playground.js",
@@ -15985,6 +15985,11 @@
       "sha256": "592be19ef03949683fa26be7e0c648f075477d567f7fd60cf767d6caefa1455d"
     },
     {
+      "path": "assets/main-DO3-Vf01.js",
+      "bytes": 1196633,
+      "sha256": "ad691e67c9cce8f36a0c30c01b288ce0f047eadd614913e62a30c98467bd4428"
+    },
+    {
       "path": "assets/main-DO7yO-fk.js",
       "bytes": 1165869,
       "sha256": "825f0e89c5a541d89265de21fa742b4cd3db4db6739ea9b0aea9835bdba295fe"
@@ -20285,6 +20290,11 @@
       "sha256": "ec82fb86d34815f81430600a927c1a76b066e581eee34b690c167cbec78f7aa3"
     },
     {
+      "path": "assets/vanilla-dist-BXqYr82U.js",
+      "bytes": 1595928,
+      "sha256": "c7bcac1ba58ad13fa033217143fa5ebb56c8d76e50150c08a8c535e72b28df0e"
+    },
+    {
       "path": "assets/vanilla-dist-BYL1ZR6Y.js",
       "bytes": 1507222,
       "sha256": "50bd2cbf841a69b1e38756f45bfd12d1b8abedef05bcc7dd5b21452f92d3a7ef"
@@ -20423,6 +20433,11 @@
       "path": "assets/vanilla-dist-CIuCB6Lb.js",
       "bytes": 65,
       "sha256": "356a39f6ced874022ccc41d8bd27d2a7a8f713f7f9ff19f2508d5aae3ae81b51"
+    },
+    {
+      "path": "assets/vanilla-dist-CJh95rst.js",
+      "bytes": 65,
+      "sha256": "a7ca63a9d8f3635e3e7b50921d4499af786b991e06c5ba676e5b6c46fed49d40"
     },
     {
       "path": "assets/vanilla-dist-Cjof1IYA.js",
@@ -20817,22 +20832,22 @@
     {
       "path": "demo/headless/index.html",
       "bytes": 1299,
-      "sha256": "5d48e1ab6e18bc48476d5048379d1f8b201644658774221f89cf95fc2ae46b76"
+      "sha256": "e02d4c7a741e11438bd015c8da4c50c24ffcda590cc86cd06b03a932506153f6"
     },
     {
       "path": "demo/react/index.html",
       "bytes": 1299,
-      "sha256": "5d48e1ab6e18bc48476d5048379d1f8b201644658774221f89cf95fc2ae46b76"
+      "sha256": "e02d4c7a741e11438bd015c8da4c50c24ffcda590cc86cd06b03a932506153f6"
     },
     {
       "path": "demo/svelte/index.html",
       "bytes": 1299,
-      "sha256": "5d48e1ab6e18bc48476d5048379d1f8b201644658774221f89cf95fc2ae46b76"
+      "sha256": "e02d4c7a741e11438bd015c8da4c50c24ffcda590cc86cd06b03a932506153f6"
     },
     {
       "path": "demo/vanilla/index.html",
       "bytes": 1299,
-      "sha256": "5d48e1ab6e18bc48476d5048379d1f8b201644658774221f89cf95fc2ae46b76"
+      "sha256": "e02d4c7a741e11438bd015c8da4c50c24ffcda590cc86cd06b03a932506153f6"
     },
     {
       "path": "fixture-catalog.json",
@@ -21702,7 +21717,7 @@
     {
       "path": "index.html",
       "bytes": 1251,
-      "sha256": "0ab5e5bd0329eb8fa56fd58952921d206eae2b0cbf58cdf52a0784a78a79bf43"
+      "sha256": "496785b27965bbfe47c6f462aaf7de3de4942428dc4ec6e15b6d009452c55c3f"
     },
     {
       "path": "LICENSE.txt",

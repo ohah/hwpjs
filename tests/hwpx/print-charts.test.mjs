@@ -9,6 +9,8 @@ import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-
 import { addChartAreaBand, chartAreaPrimitives } from '../../web/preview/chart-area-primitives.mjs';
 import { supportedPrintArea } from '../../web/preview/print-chart-area.mjs';
 import { model } from './chart-family-model.mjs';
+import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
+import { supportedPrintStackedBars } from '../../web/preview/print-chart-stacked-bars.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
   const target = {
@@ -217,4 +219,30 @@ test('2D area print checks complete signed and one-series percent bands', () => 
   for (let i = 1; i < row.points.length; i++)
     addChartAreaBand(distorted.family_geometry, row.points[i - 1], row.points[i], row.series_node);
   assert.equal(supportedPrintArea(distorted, false), false);
+});
+
+test('HWP5 stacked chart print retains both sign stacks and genuine zero slots', () => {
+  for (const direction of ['bar', 'col']) {
+    for (const grouping of ['stacked', 'percentStacked']) {
+      const display = model('areaChart', [
+        [3, -2, 0],
+        [4, -5, 6],
+      ]);
+      display.plots[0].kind = 'barChart';
+      Object.assign(display.plot_settings[0], {
+        direction: { value: direction },
+        grouping: { value: grouping },
+        gap_width: { value: 150 },
+        overlap: { value: 100 },
+      });
+      const bars = chartBarLayout(display, 3);
+      assert.equal(supportedPrintStackedBars(bars), true);
+      const missingZero = structuredClone(bars);
+      missingZero.bars.splice(2, 1);
+      assert.equal(supportedPrintStackedBars(missingZero), false);
+      const changedBaseline = structuredClone(bars);
+      changedBaseline.bars[4].start_value = 0;
+      assert.equal(supportedPrintStackedBars(changedBaseline), false);
+    }
+  }
 });
