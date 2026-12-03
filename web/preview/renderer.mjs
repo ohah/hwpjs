@@ -799,6 +799,7 @@ export function createRenderer(
     const paintedGroupEllipses = [];
     const paintedGroupCurves = [];
     const paintedEquations = [];
+    const paintedInlinePictures = output ? new Set() : null;
     const printedDrawingParts = output ? [] : null;
     const printedEquations = output ? new Set() : null;
     const printedCheckBoxes = output ? new Set() : null;
@@ -1429,15 +1430,36 @@ export function createRenderer(
               )
             )
               continue;
-            const picture = pictures.get(
-              picturePositionKey(row.section, row.paragraph, start.unit),
-            );
+            const inlinePictureKey = picturePositionKey(row.section, row.paragraph, start.unit);
+            const picture = pictures.get(inlinePictureKey);
             const inlinePlacement = picture && inlinePictureRowPlacement(picture, row, i);
+            const proveInline = output && pictureDisplay.format === 'hwp5' && picture;
+            const printPicture = proveInline
+              ? output.scene.inlinePictures.get(inlinePictureKey)
+              : null;
+            if (
+              proveInline &&
+              (printPicture?.item !== picture ||
+                printPicture.row !== row ||
+                inlinePlacement.state !== 'placed' ||
+                inlinePlacement.origin.x !== printPicture.placement.origin.x ||
+                inlinePlacement.origin.y !== printPicture.placement.origin.y ||
+                row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) !== '\ufffc' ||
+                end.unit !== start.unit + 1 ||
+                paintedInlinePictures.has(printPicture))
+            )
+              throw Error(
+                `PrintPicturePaintIncomplete:${picture.picture.section}:${picture.picture.pictureNode}`,
+              );
             if (picture && inlinePlacement.state === 'placed') {
               const x = inlinePlacement.origin.x,
                 y = inlinePlacement.origin.y - viewport.scrollTop;
               const resource = pictureStatus(picture.picture.section, picture.picture.pictureNode),
                 bitmap = resource?.bitmap;
+              if (printPicture && (bitmap !== printPicture.bitmap || resource?.refreshing))
+                throw Error(
+                  `PrintPicturePaintIncomplete:${picture.picture.section}:${picture.picture.pictureNode}`,
+                );
               if (resource?.refreshing) {
                 paintPendingPicture(picture, x, y, true);
                 continue;
@@ -1460,6 +1482,7 @@ export function createRenderer(
                       transform: row.transform,
                       pageClip: row.pageClip,
                     };
+                    if (printPicture) paintedInlinePictures.add(printPicture);
                     paintedPictures.front.push(item);
                     picturePaintOrder.push({ kind: 'picture', item });
                     continue;
@@ -1855,6 +1878,8 @@ export function createRenderer(
         throw Error('PrintEquationPaintIncomplete');
       if (chartPreviews.length !== output.scene.charts.length)
         throw Error('PrintChartPaintIncomplete');
+      if (paintedInlinePictures.size !== output.scene.inlinePictures.size)
+        throw Error('PrintPicturePaintIncomplete:inline');
       for (const layer of ['behind', 'front']) {
         const completed = new Set(paintedPictures[layer]);
         for (const item of output.scene[layer])
@@ -3164,12 +3189,13 @@ export function createRenderer(
               { key: 'prefixes', items: layout.hostNumberPrefixes ?? [], bounds },
               { key: 'separators', items: layout.noteSeparators ?? [], bounds },
             ]);
-            verifyPrintPicturePages(
+            const inlinePictures = verifyPrintPicturePages(
               pictureDisplay,
               pages,
               pageScenes,
               layout,
               (picture) => pictureStatus(picture.section, picture.pictureNode)?.bitmap,
+              pictures,
             );
             const paragraphs = new Map(
               display.paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]),
@@ -3196,6 +3222,7 @@ export function createRenderer(
                 return paint({
                   scene: {
                     ...pageScenes[page.ordinal],
+                    inlinePictures: inlinePictures[page.ordinal],
                     ...pageRectangles[page.ordinal],
                     lines: pageLines[page.ordinal],
                     charts: pageCharts[page.ordinal],

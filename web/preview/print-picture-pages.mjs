@@ -6,10 +6,27 @@ import { pictureCropSourceOptions } from './picture-crop-source.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
+import { inlinePictureIndex, picturePositionKey } from './picture-inline.mjs';
+import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { rowTop } from './row-geometry.mjs';
 
 const keyOf = ({ section, pictureNode }) => `${section}:${pictureNode}`;
 
 function hwp5PrintPictureLayer(picture) {
+  if (picture.geometry?.treatAsCharacter === true) {
+    const { widthRelative, heightRelative, horizontalOffset, verticalOffset } = picture.geometry;
+    const margins = picture.flow?.outsideMargins;
+    return picture.flow?.textWrap === 0 &&
+      widthRelative === 4 &&
+      heightRelative === 2 &&
+      horizontalOffset === 0 &&
+      verticalOffset === 0 &&
+      margins?.length === 4 &&
+      margins.every((value) => value === 0)
+      ? 'inline'
+      : null;
+  }
+  if (picture.geometry?.treatAsCharacter !== false) return null;
   switch (picture.flow?.textWrap) {
     case 0:
     case 1:
@@ -54,9 +71,8 @@ export function printHwp5PictureSources(content) {
       picture.owner?.paragraph !== paragraph ||
       picture.owner?.anchorUnit !== anchorUnit ||
       picture.state !== 'located' ||
-      picture.geometry?.treatAsCharacter !== false ||
       !layer ||
-      (layer === 'front' && picture.bitmapTone !== undefined) ||
+      (layer !== 'behind' && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
       picturePaintPlan(picture).state !== 'plain' ||
@@ -76,7 +92,8 @@ export function needsPrintPictureProof(format, picture) {
   return format === 'hwp5' || picture.bitmapTone === LEGACY_WATERMARK_TONE;
 }
 
-export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFor) {
+export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFor, inline) {
+  const inlinePages = pages.map(() => new Map());
   const expected = printHwp5PictureSources(content);
   if (content.format === 'hwpx') {
     for (const picture of content.pictures ?? []) {
@@ -86,7 +103,7 @@ export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFo
       expected.set(key, picture);
     }
   }
-  if (!expected.size && content.format !== 'hwp5') return;
+  if (!expected.size && content.format !== 'hwp5') return inlinePages;
   const placements = createProjectionPairIndex(layout.flowPictures ?? [], 'section', 'pictureNode');
   const dimensions = ['x', 'y', 'width', 'height'];
   for (const [ordinal, scene] of scenes.entries()) {
@@ -124,7 +141,63 @@ export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFo
       }
     }
   }
-  if (expected.size) throw Error(`PrintPicturePaintIncomplete:${expected.keys().next().value}`);
+  const rowsByParagraph = new Map();
+  if (expected.size && content.format === 'hwp5')
+    for (const [index, row] of (layout.rows ?? []).entries()) {
+      if (row.kind !== 'text') continue;
+      const key = `${row.section}:${row.paragraph}`;
+      let rows = rowsByParagraph.get(key);
+      if (!rows) rowsByParagraph.set(key, (rows = []));
+      rows.push({ row, index });
+    }
+  for (const [key, picture] of expected) {
+    const error = () => Error(`PrintPicturePaintIncomplete:${key}`);
+    if (content.format !== 'hwp5' || hwp5PrintPictureLayer(picture) !== 'inline') throw error();
+    inline ??= inlinePictureIndex(content);
+    const anchor = picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit);
+    const item = inline.get(anchor);
+    const hostRows = rowsByParagraph
+      .get(`${picture.section}:${picture.paragraph}`)
+      ?.filter(
+        ({ row }) => row.startUnit <= picture.anchorUnit && row.endUnit > picture.anchorUnit,
+      );
+    if (
+      item?.picture !== picture ||
+      item.paintPlan.state !== 'plain' ||
+      hostRows?.length !== 1 ||
+      content.hwp5ChartTargets?.some(
+        (target) =>
+          picturePositionKey(target.section, target.paragraph, target.anchorUnit) === anchor,
+      )
+    )
+      throw error();
+    const [{ row, index }] = hostRows;
+    const placement = inlinePictureRowPlacement(item, row, index);
+    const page = pages[row.pageOrdinal];
+    const bitmap = bitmapFor(picture);
+    if (
+      placement.state !== 'placed' ||
+      !page ||
+      page.ordinal !== row.pageOrdinal ||
+      page.section !== picture.section ||
+      row.transform !== undefined ||
+      row.pageClip !== undefined ||
+      row.text?.[picture.anchorUnit - row.startUnit] !== '\ufffc' ||
+      !fullRaster(picture, bitmap)
+    )
+      throw error();
+    const { x, y, width, height } = placement.rectangle;
+    const at = row.boundaries.findIndex(({ unit }) => unit === picture.anchorUnit);
+    if (
+      !Number.isFinite(row.height) ||
+      row.boundaries[at + 1].x !== row.boundaries[at].x + width ||
+      y + height > rowTop(row, index) + row.height ||
+      !printBoundsContain(page, x, y, x + width, y + height)
+    )
+      throw error();
+    inlinePages[page.ordinal].set(anchor, { item, row, placement, bitmap });
+  }
+  return inlinePages;
 }
 
 function fullRaster(picture, bitmap) {

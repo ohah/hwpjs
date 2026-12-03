@@ -107,3 +107,59 @@ test('HWP5 front picture print requires exactly one paint in the front layer', (
   picture.flow.textWrap = 3;
   assert.throws(() => verify([], [item]), /PrintObjectCoverageUnverified:hwp5Pictures/);
 });
+
+test('HWP5 inline picture print binds its full bitmap to one original anchor row', () => {
+  const { content, picture, page } = pictureScene();
+  picture.geometry = {
+    treatAsCharacter: true,
+    width: 3000,
+    height: 3750,
+    widthRelative: 4,
+    heightRelative: 2,
+    horizontalOffset: 0,
+    verticalOffset: 0,
+  };
+  picture.flow = { textWrap: 0, outsideMargins: [0, 0, 0, 0] };
+  content.paragraphs = [{ section: 0, paragraph: 0, text: 'ab\ufffc' }];
+  const row = {
+    kind: 'text',
+    pageOrdinal: 0,
+    section: 0,
+    paragraph: 0,
+    startUnit: 2,
+    endUnit: 3,
+    text: '\ufffc',
+    boundaries: [
+      { unit: 2, x: 0 },
+      { unit: 3, x: 40 },
+    ],
+    x: 25,
+    y: 30,
+    height: 50,
+    textHeight: 50,
+    textTop: 0,
+  };
+  const bitmap = { width: 8, height: 10 };
+  const verify = (rows) =>
+    verifyPrintPicturePages(content, [page], [{ behind: [], front: [] }], { rows }, () => bitmap);
+  const receipt = verify([row])[0].get('0:0:2');
+  assert.equal(receipt.row, row);
+  assert.equal(receipt.bitmap, bitmap);
+  assert.deepEqual(receipt.placement.rectangle, { x: 25, y: 30, width: 40, height: 50 });
+  for (const invalid of [
+    [row, row],
+    [{ ...row, pageOrdinal: 1 }],
+    [{ ...row, pageClip: page }],
+    [{ ...row, height: 49 }],
+    [
+      {
+        ...row,
+        boundaries: [
+          { unit: 2, x: 0 },
+          { unit: 3, x: 39 },
+        ],
+      },
+    ],
+  ])
+    assert.throws(() => verify(invalid), /PrintPicturePaintIncomplete:0:14/);
+});
