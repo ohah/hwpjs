@@ -17,7 +17,7 @@ fn expectSaved(s: *Session, expected: []const u8, consent: bool) !void {
     try std.testing.expectEqual(consent, saved.layout_requires_reflow);
 }
 
-fn expectListOnly(before: []const u8, after: []const u8, margins: insets.Margins) !void {
+fn expectListOnly(before: []const u8, after: []const u8, list_node: usize, margins: insets.Margins) !void {
     var old = try Source.open(a, before);
     defer old.deinit();
     var current = try Source.open(a, after);
@@ -27,7 +27,7 @@ fn expectListOnly(before: []const u8, after: []const u8, margins: insets.Margins
     const actual = try current.decodeSection(a, 0);
     defer a.free(actual);
     var records = @import("../record.zig").Iterator.init(expected, .{});
-    for (0..13) |_| _ = (try records.next()).?;
+    for (0..list_node) |_| _ = (try records.next()).?;
     const list = (try records.next()).?;
     try std.testing.expectEqual(@as(u10, 72), list.tag);
     try std.testing.expectEqual(@as(usize, 33), list.payload.len);
@@ -49,7 +49,20 @@ fn expectListOnly(before: []const u8, after: []const u8, margins: insets.Margins
 }
 
 test "H5 textbox inner insets exact cached Square source, consent and one history entry" {
-    const input = try fixture("tools/pages-demo/fixtures/hwp5-textbox-outer-margins.hwp");
+    try roundTrip("tools/pages-demo/fixtures/hwp5-textbox-outer-margins.hwp", 12, 13);
+}
+
+test "H5 textbox inner insets observed raw1 leaves external reservation inputs exact" {
+    try roundTrip("tools/pages-demo/fixtures/hwp5-textbox-vertical-margins.hwp", 12, 13);
+}
+
+test "H5 textbox inner insets captioned raw3 leaves separate caption and figure token exact" {
+    try roundTrip("apps/docs/docs/public/editor/fixtures/textbox.hwp", 19, 20);
+}
+
+fn roundTrip(path: []const u8, component: u32, list_node: usize) !void {
+    const target: @TypeOf(selector) = .{ .section = 0, .kind = .textbox, .node = component };
+    const input = try fixture(path);
     defer a.free(input);
     const s = try Session.open(a, input);
     defer s.close();
@@ -57,8 +70,8 @@ test "H5 textbox inner insets exact cached Square source, consent and one histor
     var h = try History.initV2(a, s, .{});
     defer h.deinit();
     try expectSaved(s, input, false);
-    const before = try s.textboxInnerInsets(selector);
-    try std.testing.expectEqual(@as(usize, 13), before.list_node);
+    const before = try s.textboxInnerInsets(target);
+    try std.testing.expectEqual(list_node, before.list_node);
     try std.testing.expectEqual(@as(u32, 11763), before.width);
     try std.testing.expectEqual(@as(u32, 5476), before.height);
     try std.testing.expectEqual(insets.Margins{ .left = 283, .right = 283, .top = 283, .bottom = 283 }, before.margins);
@@ -75,16 +88,16 @@ test "H5 textbox inner insets exact cached Square source, consent and one histor
     const saved = try s.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
     try std.testing.expect(saved.layout_requires_reflow);
-    try expectListOnly(input, saved.bytes, request.margins);
+    try expectListOnly(input, saved.bytes, list_node, request.margins);
     const reopened = try Session.open(a, saved.bytes);
     defer reopened.close();
     reopened.enableHistoryDelta();
-    try std.testing.expectEqual(request.margins, (try reopened.textboxInnerInsets(selector)).margins);
+    try std.testing.expectEqual(request.margins, (try reopened.textboxInnerInsets(target)).margins);
     try expectSaved(reopened, saved.bytes, false);
     try std.testing.expect(try h.undo(s));
     try expectSaved(s, input, false);
     try std.testing.expectError(error.StaleMutationEpoch, h.apply(s, .{ .edit_textbox_inner_insets = request }));
-    const restored = try s.textboxInnerInsets(selector);
+    const restored = try s.textboxInnerInsets(target);
     try std.testing.expect(!try h.apply(s, .{ .edit_textbox_inner_insets = .{
         .binding = restored,
         .expected = restored.margins,
@@ -120,12 +133,48 @@ test "H5 textbox inner insets rejects wrong source selectors, witnesses and inva
     try std.testing.expectError(error.InvalidTextboxInnerInsets, h.apply(s, .{ .edit_textbox_inner_insets = invalid }));
     try std.testing.expectEqual(@as(usize, 0), h.stats().undoCount);
     try expectSaved(s, input, false);
+}
 
-    const vertical = try fixture("tools/pages-demo/fixtures/hwp5-textbox-vertical-margins.hwp");
-    defer a.free(vertical);
-    const unsupported = try Session.open(a, vertical);
-    defer unsupported.close();
-    unsupported.enableHistoryDelta();
-    try std.testing.expectError(error.UnsupportedTextboxInnerInsetsOwner, unsupported.textboxInnerInsets(selector));
-    try expectSaved(unsupported, vertical, false);
+fn alteredWord(input: []const u8, node: usize, payload_offset: usize, value: u32) ![]u8 {
+    var source = try Source.open(a, input);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var it = @import("../record.zig").Iterator.init(raw, .{});
+    for (0..node) |_| _ = (try it.next()).?;
+    const record = (try it.next()).?;
+    const offset = record.offset + record.raw.len - record.payload.len + payload_offset;
+    std.mem.writeInt(u32, raw[offset..][0..4], value, .little);
+    const compressed = if (source.header.has(.compressed))
+        try @import("../../compression/raw_deflate.zig").encodeStored(a, raw, 1024 * 1024)
+    else
+        null;
+    defer if (compressed) |bytes| a.free(bytes);
+    const nodes = try source.file.toNodes(a);
+    defer a.free(nodes);
+    const section = try source.file.nodeIndex((try source.file.findExact("/BodyText/Section0")).?);
+    nodes[section].content = compressed orelse raw;
+    return @import("../../cfb/writer.zig").write(a, nodes, .{});
+}
+
+test "H5 textbox inner insets alternate placement flags and non-figure captions refuse exactly" {
+    const raw1 = "tools/pages-demo/fixtures/hwp5-textbox-vertical-margins.hwp";
+    const raw3 = "apps/docs/docs/public/editor/fixtures/textbox.hwp";
+    const cases = .{
+        .{ raw1, @as(usize, 11), @as(u32, 0x012a0310), @as(u32, 12), error.UnsupportedTextboxInnerInsetsOwner },
+        .{ raw1, @as(usize, 11), @as(u32, 0x002a0210), @as(u32, 12), error.UnsupportedTextboxInnerInsetsOwner },
+        .{ raw3, @as(usize, 12), @as(u32, 0x246a0000), @as(u32, 19), error.UnsupportedTextboxInnerInsetsOwner },
+        .{ raw3, @as(usize, 18), @as(u32, 4), @as(u32, 19), error.UnsupportedDrawingDeletionOwner },
+    };
+    inline for (cases) |case| {
+        const original = try fixture(case[0]);
+        defer a.free(original);
+        const bytes = try alteredWord(original, case[1], 4, case[2]);
+        defer a.free(bytes);
+        const s = try Session.open(a, bytes);
+        defer s.close();
+        s.enableHistoryDelta();
+        try std.testing.expectError(case[4], s.textboxInnerInsets(.{ .section = 0, .kind = .textbox, .node = case[3] }));
+        try expectSaved(s, bytes, false);
+    }
 }

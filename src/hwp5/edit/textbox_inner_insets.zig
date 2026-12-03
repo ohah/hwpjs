@@ -1,4 +1,4 @@
-//! Fixed Table 90 margins of one directly owned floating Square text body.
+//! Fixed Table 90 margins of one directly owned floating text body.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const Ticket = @import("../../model/history_mutation_epoch.zig").Ticket;
@@ -28,7 +28,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, cu
     if (selector.kind != .textbox) return unsupported;
     if (selector.section >= decoded.len) return error.InvalidSection;
     const raw = decoded[selector.section];
-    const placement = try owner.read(a, raw, version, current, selector, ticket, read_only);
+    const placement = try owner.readForTextboxInnerInsets(a, raw, version, current, selector, ticket, read_only);
     if (!placement.editable) return if (read_only or std.mem.eql(u8, placement.reason orelse "", "OuterMarginsReadOnly"))
         error.TextboxInnerInsetsReadOnly
     else
@@ -42,10 +42,26 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, cu
     defer tree.deinit(a);
     const shape = try drawings.shape(tree, placement.target.control_node);
     const body = shape.body orelse return unsupported;
-    if (shape.kind != .rectangle or shape.component != selector.node or shape.caption_list != null) return unsupported;
+    if (shape.kind != .rectangle or shape.component != selector.node) return unsupported;
+    if (placement.wrap_ordinal != 0) {
+        const control = placement.target.control_node;
+        const drawing_id = @import("../body/control_rules.zig").drawing_id;
+        var links = try @import("../body/control_links.zig").Links.build(a, tree);
+        defer links.deinit(a);
+        for (links.items) |link| {
+            if (link.control_node == control and link.paragraph_node == placement.target.paragraph_node and
+                link.code == 11 and link.identity == .exact and link.id == drawing_id and link.header_id == drawing_id) break;
+        } else return error.SourceBindingMismatch;
+        if (placement.wrap_ordinal == 3) {
+            if (shape.caption_list == null or shape.caption_body_count != 1) return unsupported;
+            const number = shape.caption_number orelse return unsupported;
+            try drawings.validateCaptionNumberLink(tree, current, links.items, control, number);
+        }
+    }
     const body_range = (try drawings.ownedBodyRange(current, tree, shape, placement.target.paragraph)) orelse return unsupported;
-    if (body_range.first >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
-    if (protection.protected_paragraphs[body_range.first]) return error.TextboxInnerInsetsReadOnly;
+    if (body_range.end > protection.protected_paragraphs.len) return error.SourceBindingMismatch;
+    for (protection.protected_paragraphs[body_range.first..body_range.end]) |protected|
+        if (protected) return error.TextboxInnerInsetsReadOnly;
     const list = shape.component + 1;
     if (list + 1 != body) return error.SourceBindingMismatch;
     const header = try tree.nodes[list].record.value.list_header.view(.observed8);

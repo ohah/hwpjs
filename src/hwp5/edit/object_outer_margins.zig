@@ -45,7 +45,7 @@ pub const Observation = struct {
 };
 pub const Request = struct { target: Target, expected: [4]i16, margins: [4]i16 };
 
-const Policy = enum { square_v1, observed_vertical_v1, textbox_body_flow_v1 };
+const Policy = enum { square_v1, observed_vertical_v1, textbox_body_flow_v1, textbox_inner_insets_v1 };
 /// Legacy Square-v1 admission stays independent of the new negotiated policy.
 pub fn read(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool) !Observation {
     return readPolicy(a, raw, version, current, selector, ticket, read_only, .square_v1);
@@ -59,6 +59,13 @@ pub fn readForTextboxBodyFlow(a: std.mem.Allocator, raw: []const u8, version: Ve
     if (selector.kind != .textbox) return error.InvalidTextboxBodyFlowTarget;
     return readPolicy(a, raw, version, current, selector, ticket, read_only, .textbox_body_flow_v1);
 }
+/// Inner insets share the physical owner proof. Only the observed additional
+/// flag tuples are admitted, independently of the outer-margin write policies.
+pub fn readForTextboxInnerInsets(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool) !Observation {
+    if (selector.kind != .textbox) return error.InvalidOuterMarginTarget;
+    return readPolicy(a, raw, version, current, selector, ticket, read_only, .textbox_inner_insets_v1);
+}
+
 fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool, policy: Policy) !Observation {
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -124,6 +131,14 @@ fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: 
         .square_v1 => ordinal == 0,
         .observed_vertical_v1 => ordinal == 1,
         .textbox_body_flow_v1 => ordinal == 0 or ordinal == 3,
+        // Raw1 uses the observed paragraph-relative, no-overlap reservation;
+        // captioned raw3 uses the observed paper-relative overlap placement.
+        .textbox_inner_insets_v1 => switch (ordinal) {
+            0 => !caption and !properties.hasCaption(),
+            1 => properties.flags == 0x002a0310 and !caption,
+            3 => properties.flags == 0x246a4000 and caption,
+            else => false,
+        },
     };
     const spans = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, current);
     defer a.free(spans);
@@ -140,7 +155,8 @@ fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: 
         .square_v1 => "OuterMarginsNoCurrentExclusionEffect",
         .observed_vertical_v1 => "VerticalMarginsRequiresObservedRaw1",
         .textbox_body_flow_v1 => "UnsupportedTextboxBodyFlowMode",
-    }) else if (caption or properties.hasCaption()) "UnsupportedOuterMarginCaptionFlow" else null;
+        .textbox_inner_insets_v1 => "UnsupportedTextboxInnerInsetsOwner",
+    }) else if (policy != .textbox_inner_insets_v1 and (caption or properties.hasCaption())) "UnsupportedOuterMarginCaptionFlow" else null;
     return .{ .target = .{ .selector = selector, .control_node = @intCast(source.control_node), .component_node = @intCast(selected_component), .paragraph_node = @intCast(source.paragraph_node), .paragraph = @intCast(anchor.paragraph), .anchor_unit = anchor.current_unit, .instance_id = properties.instance_id, .source_sha256 = digest, .ticket = ticket }, .margins = properties.margins, .flags = properties.flags, .wrap_ordinal = ordinal, .table70_name = table70Name(ordinal), .current_renderer_margin_policy = if (!renderer_flags_supported) .unsupported else if (inline_object) .inline_unverified else switch (ordinal) {
         0 => .square_exclusion,
         1 => .compact_vertical_exclusion,

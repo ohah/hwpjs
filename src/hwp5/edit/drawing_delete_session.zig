@@ -404,6 +404,19 @@ pub fn ownsCaptionNumberLink(tree: Tree, group_control: usize, number: usize, li
         link.id == auto_number and link.header_id == auto_number and link.identity == .exact;
 }
 
+pub fn validateCaptionNumberLink(tree: Tree, part: model.Section, links: []const @import("../body/control_links.zig").Link, control: usize, number: usize) !void {
+    for (links, 0..) |link, i| {
+        if (!ownsCaptionNumberLink(tree, control, number, link)) continue;
+        const current = for (part.paragraphs) |paragraph| {
+            const physical = paragraph.source_node orelse continue;
+            if (physical == link.paragraph_node) break paragraph;
+        } else return error.SourceBindingMismatch;
+        _ = try @import("current_control_anchor.zig").position(links, i, current);
+        return;
+    }
+    return error.SourceBindingMismatch;
+}
+
 pub const NumberingDocument = struct {
     source: *const @import("../text_source.zig").Source,
     docinfo: ?[]const u8,
@@ -627,15 +640,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             if (decoded.len != 1) return number_dependency;
             try proveFigureRun(a, tree, part, links.items, anchor, number, run, version, document);
         }
-        for (links.items, 0..) |link, i| {
-            if (!ownsCaptionNumberLink(tree, control, number, link)) continue;
-            const current = for (part.paragraphs) |paragraph| {
-                const physical = paragraph.source_node orelse continue;
-                if (physical == link.paragraph_node) break paragraph;
-            } else return error.SourceBindingMismatch;
-            _ = try @import("current_control_anchor.zig").position(links.items, i, current);
-            break;
-        } else return error.SourceBindingMismatch;
+        try validateCaptionNumberLink(tree, part, links.items, control, number);
     } else if (owner.kind == .rectangle and owner.caption_list != null) {
         _ = try inspectFigureRun(decoded, section, null, owner.instance);
     }
