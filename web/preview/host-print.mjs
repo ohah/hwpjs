@@ -11,6 +11,7 @@ import { printEquationSources } from './print-equations.mjs';
 import { printChartSource } from './print-charts.mjs';
 import { printCheckBoxSources } from './print-checkboxes.mjs';
 import { printTextboxSources } from './print-textboxes.mjs';
+import { printGroupSource } from './print-groups.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
 const DEADLINE_MS = 30000;
@@ -30,15 +31,20 @@ function assertOutputContent(content) {
     throw Error('IncompletePrintSnapshot');
   const chart = printChartSource(content);
   // Keep document output inside verified source and paint coverage.
-  for (const key of ['curves', 'containers', 'oles', 'hwp5Memos', 'equationErrors']) {
+  for (const key of ['curves', 'oles', 'hwp5Memos', 'equationErrors']) {
     if (content[key]?.length && !(key === 'oles' && chart?.ole))
       throw Error(`PrintObjectCoverageUnverified:${key}`);
   }
   printEquationSources(content);
   printCheckBoxSources(content);
   const textboxes = printTextboxSources(content);
-  const rectangles = printRectangleSources(content, textboxes);
-  const lines = printLineSources(content);
+  const group = printGroupSource(content);
+  const rectangles = group
+    ? new Map([[`${group.rectangle.section}:${group.rectangle.drawingNode}`, { fill: group.fill }]])
+    : printRectangleSources(content, textboxes);
+  const lines = group
+    ? new Map([[`${group.line.section}:${group.line.lineNode}`, group.line]])
+    : printLineSources(content);
   const ellipses = printEllipseSources(content);
   const polygons = printPolygonSources(content);
   const pictures = printHwp5PictureSources(content);

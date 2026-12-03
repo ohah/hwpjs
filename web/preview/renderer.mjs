@@ -209,6 +209,7 @@ import {
 import { printTextboxGlyphText } from './print-textbox-caption.mjs';
 import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
+import { indexPrintGroups, printGroupSource } from './print-groups.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
 import { paintPagePaper } from './page-paper-paint.mjs';
@@ -770,13 +771,9 @@ export function createRenderer(
         ),
     );
     const rectangleLayers = previewRectangleLayers(pictureDisplay, layout);
-    const groupCommands = groupedPaintOrder(
-      pictureDisplay,
-      layout,
-      rectangleLayers,
-      pagePictures,
-      lineLayers,
-    );
+    const groupCommands =
+      output?.scene.groups.commands ??
+      groupedPaintOrder(pictureDisplay, layout, rectangleLayers, pagePictures, lineLayers);
     const behindTextboxes = behindTextboxScene(layout, drawingOutlineLayers);
     const groupTextKeys = new Set(
       groupCommands
@@ -796,6 +793,8 @@ export function createRenderer(
     };
     const paintedGroupRectangles = [];
     const paintedGroupLines = [];
+    const paintedPrintLines = output ? new Set() : null;
+    let printGroupAnchorSeen = false;
     const paintedGroupEllipses = [];
     const paintedGroupCurves = [];
     const paintedEquations = [];
@@ -1227,6 +1226,15 @@ export function createRenderer(
                 ))
             )
               continue;
+            if (
+              output?.scene.groups.anchor?.row === row &&
+              output.scene.groups.anchor.unit === start.unit &&
+              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc'
+            ) {
+              if (printGroupAnchorSeen) throw Error('PrintGroupPaintIncomplete:anchor');
+              printGroupAnchorSeen = true;
+              continue;
+            }
             if (
               layout.groupReservations?.some(
                 (group) =>
@@ -1718,8 +1726,10 @@ export function createRenderer(
       if (command.kind === 'rectangle') paintRectangles([command.item], true);
       else if (command.kind === 'picture') paintPictures([command.item]);
       else if (command.kind === 'line') {
-        if (paintLine(ctx, command.item.line, command.item.origin, viewport.scrollTop))
+        if (paintLine(ctx, command.item.line, command.item.origin, viewport.scrollTop)) {
           paintedGroupLines.push(command.item);
+          paintedPrintLines?.add(printLineKey(command.item.line));
+        }
       } else if (command.kind === 'ellipse') {
         if (paintEllipse(ctx, command.item, viewport.scrollTop))
           paintedGroupEllipses.push(command.item);
@@ -1823,7 +1833,6 @@ export function createRenderer(
         ctx.restore();
       }
     }
-    const paintedPrintLines = output ? new Set() : null;
     for (const item of output?.scene.lines ?? lineLayers.front) {
       if (
         groupCommands.some((command) => command.item === item) ||
@@ -1878,6 +1887,8 @@ export function createRenderer(
         throw Error('PrintEquationPaintIncomplete');
       if (chartPreviews.length !== output.scene.charts.length)
         throw Error('PrintChartPaintIncomplete');
+      if (output.scene.groups.anchor && !printGroupAnchorSeen)
+        throw Error('PrintGroupPaintIncomplete:anchor');
       if (paintedInlinePictures.size !== output.scene.inlinePictures.size)
         throw Error('PrintPicturePaintIncomplete:inline');
       for (const layer of ['behind', 'front']) {
@@ -3092,8 +3103,11 @@ export function createRenderer(
             for (const [frame, { key, cellRows }] of headerTableOverhangs)
               for (const row of cellRows) headerCellRows.set(row, { key, frame });
             const textboxes = printTextboxSources(pictureDisplay);
-            const rectangles = printRectangleSources(pictureDisplay, textboxes);
-            const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
+            const group = printGroupSource(pictureDisplay);
+            const rectangles = group ? new Map() : printRectangleSources(pictureDisplay, textboxes);
+            const pageLines = group
+              ? pages.map(() => [])
+              : indexPrintLines(pages, pictureDisplay, lineLayers);
             const pageCharts = indexPrintCharts(pages, pictureDisplay, layout, chartLayers);
             const pageEquations = indexPrintEquations(pages, pictureDisplay, layout.rows);
             const pageEllipses = indexPrintEllipses(
@@ -3103,6 +3117,14 @@ export function createRenderer(
               layout.rows,
             );
             const layers = previewRectangleLayers(pictureDisplay, layout);
+            const pageGroups = indexPrintGroups(
+              pictureDisplay,
+              group,
+              layout,
+              pages,
+              layers,
+              lineLayers,
+            );
             const polygons = printPolygonSources(pictureDisplay);
             const polygonItem = (item) =>
               item.drawing.source.hwpxPolygon === true || item.drawing.source.hwp5Polygon === true;
@@ -3113,7 +3135,7 @@ export function createRenderer(
             const separateRectangles = {
               ...layers,
               behind: layers.behind.filter((item) => !polygonItem(item)),
-              front: layers.front.filter((item) => !polygonItem(item)),
+              front: group ? [] : layers.front.filter((item) => !polygonItem(item)),
             };
             const placedDrawings = layout.placedDrawings ?? [];
             const isTextbox = (row) => textboxes.has(printDrawingKey(row));
@@ -3223,6 +3245,7 @@ export function createRenderer(
                   scene: {
                     ...pageScenes[page.ordinal],
                     inlinePictures: inlinePictures[page.ordinal],
+                    groups: pageGroups[page.ordinal],
                     ...pageRectangles[page.ordinal],
                     lines: pageLines[page.ordinal],
                     charts: pageCharts[page.ordinal],
