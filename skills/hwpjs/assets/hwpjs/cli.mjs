@@ -19119,6 +19119,39 @@ function decodeHwp5DrawingAnchors(bytes) {
 	return validateHwp5DrawingAnchors(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
 }
 var init_hwp5_drawing_anchors = __esmMin((() => {}));
+// ../../js/hwp5-drawing-list-print-sources.mjs
+function decodeHwp5DrawingListPrintSources(bytes) {
+	const fail = () => {
+		throw new Error("InvalidHwp5DrawingListPrintSources");
+	};
+	if (!(bytes instanceof Uint8Array) || bytes.length > 24e6) return fail();
+	let value;
+	try {
+		value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+	} catch {
+		return fail();
+	}
+	if (value?.schemaVersion !== 1 || Object.keys(value).length !== 2 || !Array.isArray(value.rows)) return fail();
+	let previous = -1;
+	for (const row of value.rows) {
+		if (!row || Object.keys(row).length !== indexFields.length + 1 || !indexFields.every((key) => Number.isInteger(row[key]) && row[key] >= 0 && row[key] <= 4294967295) || row.plain_unlinked_group_text !== true || !(row.control_node < row.root_node && row.root_node <= row.parent_container_node && row.parent_container_node < row.owner_node && row.owner_node < row.list_node && row.list_node < row.paragraph_node) || row.list_node <= previous) return fail();
+		previous = row.list_node;
+		Object.freeze(row);
+	}
+	return Object.freeze(value.rows);
+}
+var indexFields;
+var init_hwp5_drawing_list_print_sources = __esmMin((() => {
+	indexFields = [
+		"control_node",
+		"root_node",
+		"parent_container_node",
+		"owner_node",
+		"list_node",
+		"paragraph_node",
+		"paragraph"
+	];
+}));
 // ../../js/hwp5-drawing-list-sources.mjs
 function validateHwp5DrawingListSources(rows) {
 	const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 4294967295;
@@ -23400,6 +23433,12 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (typeof wasm.hwp5_edit_drawing_list_sources !== "function") throw new Error("Hwp5DrawingListSourcesAbiUnavailable");
 			return decodeHwp5DrawingListSources(output(() => wasm.hwp5_edit_drawing_list_sources(index)).bytes);
 		},
+		drawingListPrintSources(section) {
+			check();
+			const index = u32$2(section, "section");
+			if (typeof wasm.hwp5_edit_drawing_list_print_sources !== "function") return [];
+			return decodeHwp5DrawingListPrintSources(output(() => wasm.hwp5_edit_drawing_list_print_sources(index)).bytes);
+		},
 		drawingMatrixSources(section) {
 			check();
 			const index = u32$2(section, "section");
@@ -23949,6 +23988,7 @@ var init_hwp5_editor = __esmMin((() => {
 	init_hwp5_drawing_object_extras();
 	init_hwp5_drawing_component_sources();
 	init_hwp5_drawing_anchors();
+	init_hwp5_drawing_list_print_sources();
 	init_hwp5_drawing_list_sources();
 	init_hwp5_drawing_matrix_sources();
 	init_hwp5_drawing_local_transforms();
@@ -25835,7 +25875,7 @@ function validDrawingTextValues(text, drawingNode) {
 }
 var init_hwpx_drawing_text_values = __esmMin((() => {}));
 // ../../js/hwpx-drawing-text-snapshot.mjs
-function decodeDrawingTextSnapshot(bytes) {
+function decodeDrawingTextSnapshot(bytes, { includeGroupTextPrintSource = false } = {}) {
 	const fail = () => {
 		throw new Error("InvalidDrawingTextSnapshot");
 	};
@@ -25929,6 +25969,10 @@ function decodeDrawingTextSnapshot(bytes) {
 		const p = value.paint;
 		if (!p || ![p.fill_node, p.shadow_node].every((v) => optional(v, uint)) || !optional(p.shadow_type, (n) => uint(n) && n <= 14) || p.shadow_node === null && p.shadow_type !== null) return fail();
 	}
+	if (Object.hasOwn(value, "plain_unlinked_group_text")) {
+		if (value.plain_unlinked_group_text !== true) return fail();
+		if (!includeGroupTextPrintSource) delete value.plain_unlinked_group_text;
+	}
 	return value;
 }
 var init_hwpx_drawing_text_snapshot = __esmMin((() => {
@@ -25955,7 +25999,7 @@ function drawingTextRequest(nodes, limit) {
 		bytes: new TextEncoder().encode(JSON.stringify(requested))
 	};
 }
-function decodeDrawingTextRequested(bytes, requested) {
+function decodeDrawingTextRequested(bytes, requested, options) {
 	const fail = () => {
 		throw Error("InvalidDrawingTextRequested");
 	};
@@ -25978,7 +26022,7 @@ function decodeDrawingTextRequested(bytes, requested) {
 			};
 		}
 		if (!Object.hasOwn(row, "source")) fail();
-		const source = decodeDrawingTextSnapshot(encoder.encode(JSON.stringify(row.source)));
+		const source = decodeDrawingTextSnapshot(encoder.encode(JSON.stringify(row.source)), options);
 		if (source.drawing_node !== row.node) fail();
 		return {
 			node: row.node,
@@ -27803,13 +27847,13 @@ function decodeDrawingTextBindings(bytes) {
 }
 var init_hwpx_drawing_text_bindings = __esmMin((() => {}));
 // ../../js/hwpx-drawing-text-snapshots.mjs
-function decodeDrawingTextSnapshots(bytes) {
+function decodeDrawingTextSnapshots(bytes, options) {
 	if (!(bytes instanceof Uint8Array)) throw new Error("InvalidDrawingTextSnapshots");
 	const rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	if (!Array.isArray(rows) || rows.length > 1e5) throw new Error("InvalidDrawingTextSnapshots");
 	const encoder = new TextEncoder();
 	return rows.map((row, index) => {
-		const value = decodeDrawingTextSnapshot(encoder.encode(JSON.stringify(row)));
+		const value = decodeDrawingTextSnapshot(encoder.encode(JSON.stringify(row)), options);
 		if (index && value.drawing_node <= rows[index - 1].drawing_node) throw new Error("InvalidDrawingTextSnapshots");
 		return value;
 	});
@@ -29794,41 +29838,41 @@ async function createHwpxEditor(source) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
-		drawingTextSnapshot(section, drawingNode) {
+		drawingTextSnapshot(section, drawingNode, options) {
 			ready();
 			uint(section);
 			uint(drawingNode);
 			if (typeof wasm.hwpx_edit_drawing_text_snapshot !== "function") throw new Error("HwpxDrawingTextSnapshotAbiUnavailable");
 			try {
 				if (!wasm.hwpx_edit_drawing_text_snapshot(section, drawingNode)) throw memory.error();
-				return decodeDrawingTextSnapshot(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+				return decodeDrawingTextSnapshot(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), options);
 			} finally {
 				wasm.hwpx_edit_output_free();
 			}
 		},
 		...typeof wasm.hwpx_edit_drawing_text_requested === "function" && typeof wasm.hwpx_edit_drawing_text_requested_max_nodes === "function" ? {
 			drawingTextRequestedMaxNodes: wasm.hwpx_edit_drawing_text_requested_max_nodes(),
-			drawingTextRequested(section, nodes) {
+			drawingTextRequested(section, nodes, options) {
 				ready();
 				uint(section);
 				const { requested, bytes } = drawingTextRequest(nodes, wasm.hwpx_edit_drawing_text_requested_max_nodes());
 				return memory.withBytes(bytes, (ptr, size) => {
 					try {
 						if (!wasm.hwpx_edit_drawing_text_requested(section, ptr, size)) throw memory.error();
-						return decodeDrawingTextRequested(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), requested);
+						return decodeDrawingTextRequested(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), requested, options);
 					} finally {
 						wasm.hwpx_edit_output_free();
 					}
 				});
 			}
 		} : {},
-		drawingTextSnapshots(section) {
+		drawingTextSnapshots(section, options) {
 			ready();
 			uint(section);
 			if (typeof wasm.hwpx_edit_drawing_text_snapshots !== "function") throw new Error("HwpxDrawingTextSnapshotsAbiUnavailable");
 			try {
 				if (!wasm.hwpx_edit_drawing_text_snapshots(section)) throw memory.error();
-				return decodeDrawingTextSnapshots(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+				return decodeDrawingTextSnapshots(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), options);
 			} finally {
 				wasm.hwpx_edit_output_free();
 			}

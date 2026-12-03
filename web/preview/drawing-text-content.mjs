@@ -1,4 +1,6 @@
 import { readCurveTextSource } from './curve-text-content.mjs';
+
+const printSourceOptions = Object.freeze({ includeGroupTextPrintSource: true });
 export function attachDrawingTextBindings(editor, content) {
   content.drawingTextBindingErrors = [];
   content.drawingTextSnapshotErrors = [];
@@ -42,7 +44,7 @@ export function attachDrawingTextBindings(editor, content) {
         requested = new Map();
         for (let start = 0; start < nodes.length; start += limit) {
           const chunk = nodes.slice(start, start + limit);
-          const result = editor.drawingTextRequested(section, chunk);
+          const result = editor.drawingTextRequested(section, chunk, printSourceOptions);
           if (!Array.isArray(result) || result.length !== chunk.length)
             throw Error('InvalidDrawingTextRequested');
           for (let index = 0; index < chunk.length; index++) {
@@ -60,13 +62,19 @@ export function attachDrawingTextBindings(editor, content) {
       } else if (rows.length && typeof editor.drawingTextSnapshots === 'function') {
         try {
           batch = new Map(
-            editor.drawingTextSnapshots(section).map((row) => [row.drawing_node, row]),
+            editor
+              .drawingTextSnapshots(section, printSourceOptions)
+              .map((row) => [row.drawing_node, row]),
           );
         } catch {
           /* 구형 ABI의 개별 진단 경로를 그대로 유지합니다. */
         }
       }
+      const bindingsByDrawing = new Map();
       for (const row of rows) {
+        const bindings = bindingsByDrawing.get(row.drawingNode) ?? [];
+        bindings.push(row);
+        bindingsByDrawing.set(row.drawingNode, bindings);
         const paragraph = paragraphs.get(`${section}:${row.paragraph - 1}`);
         if (row.kind === 'caption')
           paragraph.drawingCaption = {
@@ -88,18 +96,31 @@ export function attachDrawingTextBindings(editor, content) {
           if (entry && Object.hasOwn(entry, 'unavailable')) throw Error(entry.unavailable);
           const source = requested
             ? entry.source
-            : (batch?.get(drawingNode) ?? editor.drawingTextSnapshot(section, drawingNode));
+            : (batch?.get(drawingNode) ??
+              editor.drawingTextSnapshot(section, drawingNode, printSourceOptions));
           if (
             source.drawing_node !== drawingNode ||
             !paragraphs.has(`${section}:${source.paragraph - 1}`)
           )
             throw new Error('DrawingTextDisplayBindingMismatch');
+          const bindings = bindingsByDrawing.get(drawingNode);
+          const binding = bindings[0];
+          const plainUnlinkedGroupText =
+            source.plain_unlinked_group_text === true &&
+            source.group_context != null &&
+            source.caption == null &&
+            bindings.length === 1 &&
+            binding.kind !== 'caption' &&
+            binding.textNode === source.text.node &&
+            binding.listNode === source.text.list_node &&
+            !paragraphs.get(`${section}:${binding.paragraph - 1}`).clipped;
           content.drawings.push({
             section,
             drawingNode,
             hostParagraph: source.paragraph - 1,
             anchorUnit: source.anchor_unit,
             source,
+            ...(plainUnlinkedGroupText ? { plainUnlinkedGroupText: true } : {}),
           });
         } catch (error) {
           if (usingRequested && error.message === 'OutOfMemory') throw error;
@@ -108,7 +129,7 @@ export function attachDrawingTextBindings(editor, content) {
               editor,
               section,
               drawingNode,
-              rows.filter((row) => row.drawingNode === drawingNode),
+              bindingsByDrawing.get(drawingNode),
               paragraphs,
             );
             if (curve.state === 'bound') {

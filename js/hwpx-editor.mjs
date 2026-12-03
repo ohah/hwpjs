@@ -1398,7 +1398,7 @@ export async function createHwpxEditor(source) {
         wasm.hwpx_edit_output_free();
       }
     },
-    drawingTextSnapshot(section, drawingNode) {
+    drawingTextSnapshot(section, drawingNode, options) {
       ready();
       uint(section);
       uint(drawingNode);
@@ -1408,6 +1408,7 @@ export async function createHwpxEditor(source) {
         if (!wasm.hwpx_edit_drawing_text_snapshot(section, drawingNode)) throw memory.error();
         return decodeDrawingTextSnapshot(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          options,
         );
       } finally {
         wasm.hwpx_edit_output_free();
@@ -1417,7 +1418,7 @@ export async function createHwpxEditor(source) {
     typeof wasm.hwpx_edit_drawing_text_requested_max_nodes === 'function'
       ? {
           drawingTextRequestedMaxNodes: wasm.hwpx_edit_drawing_text_requested_max_nodes(),
-          drawingTextRequested(section, nodes) {
+          drawingTextRequested(section, nodes, options) {
             ready();
             uint(section);
             const { requested, bytes } = drawingTextRequest(
@@ -1431,6 +1432,7 @@ export async function createHwpxEditor(source) {
                 return decodeDrawingTextRequested(
                   memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
                   requested,
+                  options,
                 );
               } finally {
                 wasm.hwpx_edit_output_free();
@@ -1439,7 +1441,7 @@ export async function createHwpxEditor(source) {
           },
         }
       : {}),
-    drawingTextSnapshots(section) {
+    drawingTextSnapshots(section, options) {
       ready();
       uint(section);
       if (typeof wasm.hwpx_edit_drawing_text_snapshots !== 'function')
@@ -1448,6 +1450,7 @@ export async function createHwpxEditor(source) {
         if (!wasm.hwpx_edit_drawing_text_snapshots(section)) throw memory.error();
         return decodeDrawingTextSnapshots(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          options,
         );
       } finally {
         wasm.hwpx_edit_output_free();

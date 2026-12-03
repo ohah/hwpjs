@@ -12,6 +12,7 @@ import { printChartSource } from './print-charts.mjs';
 import { printCheckBoxSources } from './print-checkboxes.mjs';
 import { printTextboxSources } from './print-textboxes.mjs';
 import { printGroupSource } from './print-groups.mjs';
+import { selectFrontGroupPicture } from './front-group-picture.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
 const DEADLINE_MS = 30000;
@@ -37,7 +38,8 @@ function assertOutputContent(content) {
   }
   printEquationSources(content);
   printCheckBoxSources(content);
-  const textboxes = printTextboxSources(content);
+  const nested = selectFrontGroupPicture(content, { allowTextbox: true })?.textbox;
+  const textboxes = printTextboxSources(content, nested);
   const group = printGroupSource(content);
   const rectangles = group
     ? new Map([[`${group.rectangle.section}:${group.rectangle.drawingNode}`, { fill: group.fill }]])
@@ -54,7 +56,7 @@ function assertOutputContent(content) {
     group ? new Map() : rectangles,
     ellipses,
     polygons,
-    textboxes,
+    group?.textbox ? new Map() : textboxes,
     pictures,
     chart?.root,
     group?.root,

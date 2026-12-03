@@ -82,6 +82,7 @@ import { decodeHwp5DrawingSources } from './hwp5-drawing-sources.mjs';
 import { decodeHwp5DrawingObjectExtras } from './hwp5-drawing-object-extras.mjs';
 import { decodeHwp5DrawingComponentSources } from './hwp5-drawing-component-sources.mjs';
 import { decodeHwp5DrawingAnchors } from './hwp5-drawing-anchors.mjs';
+import { decodeHwp5DrawingListPrintSources } from './hwp5-drawing-list-print-sources.mjs';
 import { decodeHwp5DrawingListSources } from './hwp5-drawing-list-sources.mjs';
 import { decodeHwp5DrawingMatrixSources } from './hwp5-drawing-matrix-sources.mjs';
 import { decodeHwp5DrawingLocalTransforms } from './hwp5-drawing-local-transforms.mjs';
@@ -1025,6 +1026,14 @@ export async function createExperimentalHwp5Editor(
         throw new Error('Hwp5DrawingListSourcesAbiUnavailable');
       return decodeHwp5DrawingListSources(
         output(() => wasm.hwp5_edit_drawing_list_sources(index)).bytes,
+      );
+    },
+    drawingListPrintSources(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_drawing_list_print_sources !== 'function') return [];
+      return decodeHwp5DrawingListPrintSources(
+        output(() => wasm.hwp5_edit_drawing_list_print_sources(index)).bytes,
       );
     },
     drawingMatrixSources(section) {

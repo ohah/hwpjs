@@ -1,7 +1,7 @@
 import { validateTableCaption } from './hwpx-table-caption.mjs';
 import { validateShapeSourceValues } from './hwpx-shape-source-values.mjs';
 import { validDrawingTextValues } from './hwpx-drawing-text-values.mjs';
-export function decodeDrawingTextSnapshot(bytes) {
+export function decodeDrawingTextSnapshot(bytes, { includeGroupTextPrintSource = false } = {}) {
   const fail = () => {
     throw new Error('InvalidDrawingTextSnapshot');
   };
@@ -153,6 +153,10 @@ export function decodeDrawingTextSnapshot(bytes) {
       (p.shadow_node === null && p.shadow_type !== null)
     )
       return fail();
+  }
+  if (Object.hasOwn(value, 'plain_unlinked_group_text')) {
+    if (value.plain_unlinked_group_text !== true) return fail();
+    if (!includeGroupTextPrintSource) delete value.plain_unlinked_group_text;
   }
   return value;
 }

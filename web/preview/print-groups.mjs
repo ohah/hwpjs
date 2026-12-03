@@ -26,14 +26,14 @@ export function printGroupSource(content) {
   const error = () => Error('PrintObjectCoverageUnverified:containers');
   if (content.containerSourceErrors?.length) throw error();
   if (!roots.length) return null;
-  const pictureGroup = selectFrontGroupPicture(content);
+  const pictureGroup = selectFrontGroupPicture(content, { allowTextbox: true });
+  const textbox = pictureGroup?.textbox;
   if (
     (!h5 && content.format !== 'hwpx') ||
-    roots.length !== 1 ||
-    content.rectangles?.length !== 1 ||
+    (!pictureGroup && (roots.length !== 1 || content.rectangles?.length !== 1)) ||
     (!pictureGroup && (content.lines?.length !== 1 || content.pictures?.length)) ||
+    (!textbox && content.drawings?.length) ||
     [
-      'drawings',
       'polygons',
       'ellipses',
       'curves',
@@ -48,12 +48,12 @@ export function printGroupSource(content) {
     ].some((key) => content[key]?.length)
   )
     throw error();
-  const [root] = roots;
+  const root = pictureGroup?.root ?? roots[0];
   const { source, section, containerNode, hostParagraph, anchorUnit } = root;
   const hosts = ((h5 ? content.currentParagraphFlows : content.paragraphFlows) ?? []).filter(
     (flow) => flow.section === section && flow.paragraph === hostParagraph,
   );
-  const [rectangle] = content.rectangles;
+  const rectangle = pictureGroup?.rectangle ?? content.rectangles[0];
   const [line] = content.lines ?? [];
   const picture = pictureGroup?.picture;
   const child = rectangle.source;
@@ -133,7 +133,7 @@ export function printGroupSource(content) {
     throw error();
   }
   if (
-    children.length !== 2 ||
+    children.length !== (textbox ? 3 : 2) ||
     children[0].kind !== 'rectangle' ||
     children[0].node !== rectangle.drawingNode ||
     children[1].kind !== (picture ? 'picture' : 'line') ||
@@ -142,7 +142,7 @@ export function printGroupSource(content) {
     throw error();
   const fill = drawingFillPlan(content, rectangle);
   if (fill.state !== 'solid') throw error();
-  return { root, rectangle, fill, line, picture };
+  return { root, rectangle, fill, line, picture, textbox };
 }
 
 export function indexPrintGroups(
@@ -157,7 +157,7 @@ export function indexPrintGroups(
 ) {
   const result = pages.map(() => ({ commands: [], anchor: null }));
   if (!group) return result;
-  const { root, rectangle, fill, line, picture } = group;
+  const { root, rectangle, fill, line, picture, textbox } = group;
   const error = () => Error(`PrintGroupPaintIncomplete:${root.section}:${root.containerNode}`);
   if (
     rectangles.behind.length ||
@@ -258,8 +258,35 @@ export function indexPrintGroups(
       throw error();
   }
   const commands = groupedPaintOrder(content, layout, rectangles, pictures ?? { front: [] }, lines);
-  if (commands.length !== 2 || commands[0].item !== rectItem || commands[1].item !== other)
+  if (
+    commands.length !== (textbox ? 3 : 2) ||
+    commands[0].item !== rectItem ||
+    commands[1].item !== other
+  )
     throw error();
+  if (textbox) {
+    const { kind, section, node, rootNode, item } = commands[2];
+    const projected = projectGroupedRectangle(
+      textbox,
+      root.source,
+      content.paragraphs,
+      layout.rows,
+    );
+    if (
+      kind !== 'text' ||
+      section !== textbox.section ||
+      node !== textbox.drawingNode ||
+      rootNode !== root.containerNode ||
+      item.pageOrdinal !== page.ordinal ||
+      item.hostParagraph !== root.hostParagraph ||
+      item.anchorUnit !== root.anchorUnit ||
+      projected.state !== 'placed' ||
+      projected.pageOrdinal !== page.ordinal ||
+      !sameFields(item.rectangle, projected.rectangle, frameFields) ||
+      !contains(page, projected.rectangle)
+    )
+      throw error();
+  }
   result[page.ordinal] = {
     commands,
     anchor: { row: host, unit: root.anchorUnit },

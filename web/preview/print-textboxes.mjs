@@ -21,7 +21,7 @@ import { printTextboxCaptionSource } from './print-textbox-caption.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowVisualHeight } from './row-geometry.mjs';
 
-export function printTextboxSources(content) {
+export function printTextboxSources(content, groupedTextbox) {
   const rows = (content.drawings ?? []).filter((row) => row.source?.text != null);
   const expected = new Map();
   if (!rows.length) return expected;
@@ -45,6 +45,35 @@ export function printTextboxSources(content) {
   for (const row of rows) {
     const { section, drawingNode, source } = row;
     const key = printDrawingKey(row);
+    if (row === groupedTextbox) {
+      const owned = content.paragraphs.filter(
+        (paragraph) =>
+          paragraph.section === section && paragraph.drawingText?.drawingNode === drawingNode,
+      );
+      const [text] = owned;
+      if (
+        row.plainUnlinkedGroupText !== true ||
+        owned.length !== 1 ||
+        text.drawingText.listNode !== source.text.list_node ||
+        paragraphs.find(section, text.paragraph).count !== 1 ||
+        text.clipped ||
+        !text.text.trim() ||
+        Array.from(text.text).some((unit) => unit.charCodeAt(0) < 32) ||
+        text.text.includes('\ufffc') ||
+        captions.has(key) ||
+        source.caption != null ||
+        source.stroke?.style !== 0 ||
+        source.text.text_direction !== 0 ||
+        source.text.line_wrap !== 0 ||
+        source.rectangle_ratio_invalid ||
+        (h5 ? source.round_rate : (source.rectangle_ratio ?? 0)) !== 0 ||
+        !drawingHasNoShadow(source.paint) ||
+        drawingFillPlan(content, row).state !== 'none'
+      )
+        throw Error('PrintObjectCoverageUnverified:textboxes');
+      expected.set(key, { row, text, outline: 'none', fill: { state: 'none' } });
+      continue;
+    }
     const observed = query.get(section, drawingNode);
     const owned = observed?.readText();
     const host = flows.find(section, row.hostParagraph);

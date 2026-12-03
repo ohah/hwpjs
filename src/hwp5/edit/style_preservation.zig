@@ -1509,6 +1509,12 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("drawing_list_sources.zig").read(a, state.decoded[section], state.source.header.version());
     }
+    pub fn drawingListPrintSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("drawing_list_print_sources.zig").Source {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        return @import("drawing_list_print_sources.zig").read(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs);
+    }
     pub fn drawingMatrixSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("drawing_matrix_sources.zig").Source {
         try self.materializeLiveText();
         const state = self.stateConst();

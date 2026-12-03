@@ -15,7 +15,7 @@ export function drawingTextRequest(nodes, limit) {
   if (nodes.length !== count) throw Error('InvalidDrawingTextRequest');
   return { requested, bytes: new TextEncoder().encode(JSON.stringify(requested)) };
 }
-export function decodeDrawingTextRequested(bytes, requested) {
+export function decodeDrawingTextRequested(bytes, requested, options) {
   const fail = () => {
     throw Error('InvalidDrawingTextRequested');
   };
@@ -47,7 +47,7 @@ export function decodeDrawingTextRequested(bytes, requested) {
       return { node: row.node, unavailable: row.unavailable };
     }
     if (!Object.hasOwn(row, 'source')) fail();
-    const source = decodeDrawingTextSnapshot(encoder.encode(JSON.stringify(row.source)));
+    const source = decodeDrawingTextSnapshot(encoder.encode(JSON.stringify(row.source)), options);
     if (source.drawing_node !== row.node) fail();
     return { node: row.node, source };
   });

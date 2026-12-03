@@ -776,7 +776,9 @@ export function createRenderer(
     const groupCommands =
       output?.scene.groups.commands ??
       groupedPaintOrder(pictureDisplay, layout, rectangleLayers, pagePictures, lineLayers);
-    const previewGroup = output ? null : selectFrontGroupPicture(pictureDisplay);
+    const previewGroup = output
+      ? null
+      : selectFrontGroupPicture(pictureDisplay, { allowTextbox: true });
     const previewGroupRectangle = groupCommands.find(
       (command) =>
         command.kind === 'rectangle' &&
@@ -3141,7 +3143,8 @@ export function createRenderer(
             const headerCellRows = new Map();
             for (const [frame, { key, cellRows }] of headerTableOverhangs)
               for (const row of cellRows) headerCellRows.set(row, { key, frame });
-            const textboxes = printTextboxSources(pictureDisplay);
+            const nested = selectFrontGroupPicture(pictureDisplay, { allowTextbox: true })?.textbox;
+            const textboxes = printTextboxSources(pictureDisplay, nested);
             const group = printGroupSource(pictureDisplay);
             const rectangles = group ? new Map() : printRectangleSources(pictureDisplay, textboxes);
             const pageLines = group

@@ -56,10 +56,48 @@ export function attachHwp5DrawingBodies(editor, content) {
         )
       )
         throw new Error('IncompleteHwp5DrawingBodies');
+      // The optional print proof cannot make legacy body projection unavailable.
+      attachPrintProofs(editor, section, prepared, members, content.hwp5Drawings);
       content.hwp5DrawingBodies.push(...prepared);
     } catch (error) {
       content.hwp5DrawingBodyErrors.push({ section, error: error.message });
     }
   }
   return content;
+}
+
+function attachPrintProofs(editor, section, bodies, members, roots) {
+  if (typeof editor.drawingListPrintSources !== 'function' || !bodies.length) return;
+  let rows;
+  try {
+    rows = editor.drawingListPrintSources(section);
+  } catch {
+    return;
+  }
+  const byList = new Map(rows.map((row) => [row.list_node, row]));
+  const byParagraph = new Map(members.map((row) => [row.paragraph, row]));
+  const byControl = new Map();
+  for (const root of roots ?? []) {
+    if (root.section !== section) continue;
+    byControl.set(root.controlNode, byControl.has(root.controlNode) ? null : root);
+  }
+  for (const body of bodies) {
+    const proof = byList.get(body.listNode);
+    const root = byControl.get(body.controlNode);
+    const flow = byParagraph.get(body.paragraphs[0]);
+    if (
+      proof?.plain_unlinked_group_text === true &&
+      body.kind === 'body' &&
+      body.paragraphs.length === 1 &&
+      body.source.paragraph_count === 1 &&
+      proof.control_node === body.controlNode &&
+      proof.owner_node === body.ownerNode &&
+      proof.paragraph === body.paragraphs[0] &&
+      root?.componentNode === proof.root_node &&
+      root.source.kind_id === 0x24636f6e &&
+      flow?.source_node === proof.paragraph_node &&
+      flow.top_level === false
+    )
+      body.groupTextPrintProof = proof;
+  }
 }

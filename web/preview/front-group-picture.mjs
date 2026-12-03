@@ -1,19 +1,44 @@
-import { groupShapeChildren } from './group-shape-children.mjs';
+import { groupedDescendants } from './grouped-descendants.mjs';
 import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
 
-export function selectFrontGroupPicture(content) {
+export function selectFrontGroupPicture(content, { allowTextbox = false } = {}) {
+  const [textbox] = content.drawings ?? [];
+  const hasTextbox =
+    allowTextbox && content.drawings?.length === 1 && textbox.plainUnlinkedGroupText === true;
   if (
-    content.containers?.length !== 1 ||
+    content.containers?.length !== (hasTextbox ? 2 : 1) ||
     content.pictures?.length !== 1 ||
-    content.rectangles?.length !== 1 ||
-    ['tables', 'drawings', 'lines', 'polygons', 'ellipses', 'curves', 'oles'].some(
+    (!hasTextbox && content.drawings?.length) ||
+    ['tables', 'lines', 'polygons', 'ellipses', 'curves', 'oles'].some(
       (key) => content[key]?.length,
     )
   )
     return null;
-  const [root] = content.containers;
-  const [rectangle] = content.rectangles;
+  const roots = content.containers.filter((container) => container.source?.group_context === null);
+  if (roots.length !== 1) return null;
+  const [root] = roots;
+  const rectangleAliases = (content.rectangles ?? []).filter(
+    (rectangle) => hasTextbox && rectangle.drawingNode === textbox.drawingNode,
+  );
+  const rectangles = (content.rectangles ?? []).filter(
+    (rectangle) => !rectangleAliases.includes(rectangle),
+  );
+  if (
+    rectangles.length !== 1 ||
+    rectangleAliases.length > 1 ||
+    rectangleAliases.some(
+      (rectangle) =>
+        rectangle.section !== textbox.section ||
+        rectangle.hostParagraph !== textbox.hostParagraph ||
+        rectangle.anchorUnit !== textbox.anchorUnit ||
+        rectangle.source?.group_context?.root_anchor !== root.containerNode ||
+        rectangle.source.group_context.parent_container !==
+          textbox.source?.group_context?.parent_container,
+    )
+  )
+    return null;
+  const [rectangle] = rectangles;
   const [picture] = content.pictures;
   const { section, containerNode, hostParagraph, anchorUnit, source } = root;
   if (
@@ -67,14 +92,34 @@ export function selectFrontGroupPicture(content) {
       return null;
   } else return null;
   try {
-    const children = groupShapeChildren(source).filter(({ kind }) => kind !== 'metadata');
-    return children.length === 2 &&
-      children[0].kind === 'rectangle' &&
-      children[0].node === rectangle.drawingNode &&
-      children[1].kind === 'picture' &&
-      children[1].node === picture.pictureNode
-      ? { root, picture }
-      : null;
+    const children = groupedDescendants(root, content.containers);
+    const [rectChild, pictureChild, nested, textChild] = children;
+    if (
+      children.length !== (hasTextbox ? 4 : 2) ||
+      rectChild.kind !== 'rectangle' ||
+      rectChild.node !== rectangle.drawingNode ||
+      rectChild.parent !== containerNode ||
+      pictureChild.kind !== 'picture' ||
+      pictureChild.node !== picture.pictureNode ||
+      pictureChild.parent !== containerNode
+    )
+      return null;
+    if (
+      hasTextbox &&
+      (nested.kind !== 'container' ||
+        nested.parent !== containerNode ||
+        textChild.kind !== 'rectangle' ||
+        textChild.parent !== nested.node ||
+        textChild.node !== textbox.drawingNode ||
+        textbox.section !== section ||
+        textbox.hostParagraph !== hostParagraph ||
+        textbox.anchorUnit !== anchorUnit ||
+        textbox.source?.group_context?.root_anchor !== containerNode ||
+        textbox.source.group_context.parent_container !== nested.node ||
+        textbox.source.group_context.depth !== 2)
+    )
+      return null;
+    return { root, picture, rectangle, textbox: hasTextbox ? textbox : undefined };
   } catch {
     return null;
   }

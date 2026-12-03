@@ -78,6 +78,11 @@ export function assembleHwp5GroupContent(content) {
   const rectangles = [...rootDrawings],
     polygons = [],
     drawings = [...rootDrawings];
+  const printBodies = new Map(
+    (content.hwp5DrawingBodies ?? [])
+      .filter((body) => body.groupTextPrintProof)
+      .map((body) => [`${body.section}:${body.listNode}`, body]),
+  );
   for (const shape of [...geometry.rectangles, ...geometry.polygons]) {
     const styles = (content.hwp5DrawingStyles ?? []).filter(
       (row) =>
@@ -103,11 +108,23 @@ export function assembleHwp5GroupContent(content) {
       stroke: paint.stroke,
       paint: { shadow_type: paint.shadowType },
     };
+    const group = source.group_context;
+    const printBody = printBodies.get(`${shape.section}:${source.text?.list_node}`);
+    const proof = printBody?.groupTextPrintProof;
+    const plainUnlinkedGroupText =
+      !polygon &&
+      group &&
+      proof &&
+      proof.owner_node === shape.drawingNode &&
+      proof.root_node === group.root_anchor &&
+      proof.parent_container_node === group.parent_container &&
+      source.component.owner_node === proof.parent_container_node;
     const current = {
       ...shape,
       source,
       hwp5Style: structuredClone(styles[0]),
       fillPlan: paint.fill,
+      ...(plainUnlinkedGroupText ? { plainUnlinkedGroupText: true } : {}),
     };
     (polygon ? polygons : rectangles).push(current);
     if (bindings.length) drawings.push(current);
