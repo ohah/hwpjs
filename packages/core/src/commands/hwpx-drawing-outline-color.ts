@@ -22,12 +22,28 @@ export type HwpxDrawingOutlineColorCapture = Readonly<{
   colorRgb: number;
 }>;
 
-export function isDrawingOutlineColorAvailable(
+export type DrawingOutlineWidthTarget = HwpxDrawingOutlineColorTarget;
+export type DrawingOutlineWidthChange = Readonly<{ expectedWidth: number; width: number }>;
+declare const drawingOutlineWidthCapture: unique symbol;
+export type DrawingOutlineWidthCapture = Readonly<{
+  [drawingOutlineWidthCapture]: true;
+  width: number;
+  maxWidth: number;
+}>;
+
+export type DrawingStrokePart = 'outline-color' | 'fill-color' | 'outline-width';
+export function isDrawingStrokeEditAvailable(
   state: EditorState,
   format: 'hwpx' | 'hwp5',
-  fill = false,
+  part: DrawingStrokePart,
 ): boolean {
   const content = state.content as Record<string, unknown> | undefined;
+  const capability =
+    part === 'outline-width'
+      ? 'DrawingOutlineWidthAvailable'
+      : part === 'fill-color'
+        ? 'DrawingFillColorAvailable'
+        : 'DrawingOutlineColorAvailable';
   return (
     state.status === 'ready' &&
     !state.historyRecoveryRequired &&
@@ -35,8 +51,7 @@ export function isDrawingOutlineColorAvailable(
     state.nativeHistoryStats.poisoned !== true &&
     state.nativeHistoryRevision !== undefined &&
     content?.format === format &&
-    content[format + (fill ? 'DrawingFillColorAvailable' : 'DrawingOutlineColorAvailable')] ===
-      true &&
+    content[format + capability] === true &&
     content.readOnly !== true &&
     !content.window &&
     content.limited !== true
@@ -63,6 +78,7 @@ export type Hwp5DrawingOutlineColorProjection = Omit<Hwp5DrawingDeletionProjecti
 export function projectedHwp5DrawingOutlineColor(
   content: Hwp5DrawingOutlineColorProjection | undefined,
   target: HwpxDrawingOutlineColorTarget,
+  channel: 'color' | 'width' = 'color',
 ): number | null {
   if (
     !Array.isArray(content?.hwp5Drawings) ||
@@ -72,7 +88,7 @@ export function projectedHwp5DrawingOutlineColor(
   const root = content.hwp5Drawings.find(
     (row) => row?.section === target.section && row.componentNode === target.drawingNode,
   );
-  if (root?.source?.kind_id === 0x24726563) {
+  if (root?.source?.kind_id === 0x24726563 && channel === 'color') {
     const rectangle = content.drawings?.find(
       (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
     );
@@ -82,21 +98,25 @@ export function projectedHwp5DrawingOutlineColor(
   const line = content.lines?.find(
     (row) => row?.section === target.section && row.anchorNode === target.drawingNode,
   );
-  return line?.state === 'located' ? visibleColor(line.stroke) : null;
+  return line?.state === 'located' ? visibleStrokeValue(line.stroke, channel) : null;
 }
 export function projectedHwpxDrawingOutlineColor(
   content: HwpxDrawingOutlineColorProjection | undefined,
   target: HwpxDrawingOutlineColorTarget,
+  channel: 'color' | 'width' = 'color',
 ): number | null {
   if (!content || !matchesHwpxDrawingDeletionProjection(content, target)) return null;
   const rectangle = content.rectangles?.find(
     (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
   );
-  if (rectangle) return projectedBareRectangleOutlineColor(content, target, rectangle);
+  if (rectangle)
+    return channel === 'color'
+      ? projectedBareRectangleOutlineColor(content, target, rectangle)
+      : null;
   const line = content.lines?.find(
     (row) => row?.section === target.section && row.lineNode === target.drawingNode,
   );
-  return line?.state === 'located' ? visibleColor(line.stroke) : null;
+  return line?.state === 'located' ? visibleStrokeValue(line.stroke, channel) : null;
 }
 function projectedBareRectangleOutlineColor(
   content: HwpxDrawingOutlineColorProjection | Hwp5DrawingOutlineColorProjection,
@@ -106,10 +126,10 @@ function projectedBareRectangleOutlineColor(
   if (!rectangle) return null;
   const observation = createDrawingPropertiesObservationQuery(content).get(section, drawingNode);
   if (observation?.geometryOnly !== true || observation.row !== rectangle) return null;
-  return visibleColor(rectangle.source?.stroke);
+  return visibleStrokeValue(rectangle.source?.stroke, 'color');
 }
 
-function visibleColor(stroke: Stroke | undefined): number | null {
+function visibleStrokeValue(stroke: Stroke | undefined, channel: 'color' | 'width'): number | null {
   const { color, width, style } = stroke ?? {};
   return typeof color === 'number' &&
     Number.isSafeInteger(color) &&
@@ -123,7 +143,9 @@ function visibleColor(stroke: Stroke | undefined): number | null {
     Number.isSafeInteger(style) &&
     style >= 1 &&
     style <= 5
-    ? color
+    ? channel === 'color'
+      ? color
+      : width
     : null;
 }
 export function createHwpxDrawingOutlineColorEditor(
@@ -137,7 +159,7 @@ export function createHwpxDrawingOutlineColorEditor(
   >,
 ) {
   return {
-    available: () => isDrawingOutlineColorAvailable(editor.getEditorState(), 'hwpx'),
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwpx', 'outline-color'),
     capture: editor.captureHwpxDrawingOutlineColor,
     current: editor.isHwpxDrawingOutlineColorCurrent,
     apply: editor.applyHwpxDrawingOutlineColor,
@@ -156,7 +178,7 @@ export function createHwp5DrawingOutlineColorEditor(
   >,
 ) {
   return {
-    available: () => isDrawingOutlineColorAvailable(editor.getEditorState(), 'hwp5'),
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwp5', 'outline-color'),
     capture: editor.captureHwp5DrawingOutlineColor,
     current: editor.isHwp5DrawingOutlineColorCurrent,
     apply: editor.applyHwp5DrawingOutlineColor,
@@ -179,7 +201,7 @@ export function createHwpxDrawingFillColorEditor(
   >,
 ) {
   return {
-    available: () => isDrawingOutlineColorAvailable(editor.getEditorState(), 'hwpx', true),
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwpx', 'fill-color'),
     capture: editor.captureHwpxDrawingFillColor,
     current: editor.isHwpxDrawingFillColorCurrent,
     apply: editor.applyHwpxDrawingFillColor,
@@ -231,7 +253,7 @@ export function createHwp5DrawingFillColorEditor(
   >,
 ) {
   return {
-    available: () => isDrawingOutlineColorAvailable(editor.getEditorState(), 'hwp5', true),
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwp5', 'fill-color'),
     capture: editor.captureHwp5DrawingFillColor,
     current: editor.isHwp5DrawingFillColorCurrent,
     apply: editor.applyHwp5DrawingFillColor,
@@ -274,3 +296,48 @@ export function projectedHwp5DrawingFillColor(
     ? Number.parseInt(fill.color.slice(1), 16)
     : null;
 }
+
+export function createHwpxDrawingOutlineWidthEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwpxDrawingOutlineWidth'
+    | 'isHwpxDrawingOutlineWidthCurrent'
+    | 'applyHwpxDrawingOutlineWidth'
+    | 'releaseHwpxDrawingOutlineWidth'
+  >,
+) {
+  return {
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwpx', 'outline-width'),
+    capture: editor.captureHwpxDrawingOutlineWidth,
+    current: editor.isHwpxDrawingOutlineWidthCurrent,
+    apply: editor.applyHwpxDrawingOutlineWidth,
+    release: editor.releaseHwpxDrawingOutlineWidth,
+  };
+}
+
+export function createHwp5DrawingOutlineWidthEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwp5DrawingOutlineWidth'
+    | 'isHwp5DrawingOutlineWidthCurrent'
+    | 'applyHwp5DrawingOutlineWidth'
+    | 'releaseHwp5DrawingOutlineWidth'
+  >,
+) {
+  return {
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwp5', 'outline-width'),
+    capture: editor.captureHwp5DrawingOutlineWidth,
+    current: editor.isHwp5DrawingOutlineWidthCurrent,
+    apply: editor.applyHwp5DrawingOutlineWidth,
+    release: editor.releaseHwp5DrawingOutlineWidth,
+  };
+}
+
+export type HwpxDrawingOutlineWidthTarget = DrawingOutlineWidthTarget;
+export type Hwp5DrawingOutlineWidthTarget = DrawingOutlineWidthTarget;
+export type HwpxDrawingOutlineWidthCapture = DrawingOutlineWidthCapture;
+export type Hwp5DrawingOutlineWidthCapture = DrawingOutlineWidthCapture;
+export type HwpxDrawingOutlineWidthChange = DrawingOutlineWidthChange;
+export type Hwp5DrawingOutlineWidthChange = DrawingOutlineWidthChange;

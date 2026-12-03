@@ -67,6 +67,10 @@ fn readOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
     return source;
 }
 
+pub fn validateOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
+    _ = try readOutline(a, tree, node);
+}
+
 fn readRectangleOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !strokes.Values {
     if ((try @import("drawing_text_values.zig").read(a, tree, node)) != null) return unsupported;
     const rectangle = try @import("rectangle_rendering_source.zig").read(a, tree, node);
@@ -119,7 +123,7 @@ fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, part: Part) !Sourc
     return if (part == .outline) readOutline(a, tree, node) else readFill(a, tree, node);
 }
 
-fn owner(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, revision: u32, paint_part: Part) !geometry.Observation {
+pub fn observeOwner(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, revision: u32, paint_part: Part) !geometry.Observation {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     const part = &session.sections[section];
     try part.validateSourceBasis();
@@ -143,7 +147,7 @@ pub fn observePart(a: std.mem.Allocator, session: *const editor.Session, scope: 
     for (session.sections) |part| {
         if (part.created_tables.entries.items.len != 0) return error.UnsupportedInsertPendingTable;
     }
-    var observed = try owner(a, session, section, node, revision, paint_part);
+    var observed = try observeOwner(a, session, section, node, revision, paint_part);
     defer observed.deinit(a);
     const source = try read(a, &session.sections[section].tree, node, paint_part);
     return .{
@@ -164,7 +168,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const binding = request.binding;
     const stale = binding.part.stale();
     if (session.mutation_serial != binding.serial or request.expected_color_rgb != binding.color_rgb) return stale;
-    var observed = try owner(a, session, binding.section, binding.node, binding.revision, binding.part);
+    var observed = try observeOwner(a, session, binding.section, binding.node, binding.revision, binding.part);
     defer observed.deinit(a);
     if (!std.mem.eql(u8, &observed.owner.sourceSha256, &binding.source_sha256)) return stale;
     const query: geometry.Request = .{

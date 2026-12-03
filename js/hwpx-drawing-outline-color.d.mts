@@ -1,5 +1,6 @@
 import type {
   HwpxDrawingOutlineColorCapture,
+  DrawingOutlineWidthChange,
   HwpxDrawingOutlineColorChange,
   HwpxDrawingOutlineColorTarget,
 } from '../packages/core/src/commands/hwpx-drawing-outline-color.ts';
@@ -72,4 +73,31 @@ export function createHwp5DrawingFillColorApi(options: {
     change: HwpxDrawingOutlineColorChange,
   ): NativeEditOutcome;
   releaseHwp5DrawingFillColor(lease: string): boolean;
+};
+
+type NativeWidthCapture = Readonly<
+  Omit<NativeCapture, 'colorRgb'> & {
+    width: number;
+    maxWidth: number;
+  }
+>;
+type Options = Parameters<typeof createHwpxDrawingOutlineColorApi>[0];
+export function checkedDrawingOutlineWidthCapture(input: unknown): NativeWidthCapture;
+export function checkedDrawingOutlineWidthChange(
+  input: unknown,
+  capture: Pick<NativeWidthCapture, 'width' | 'maxWidth'>,
+): DrawingOutlineWidthChange;
+
+export function createHwpxDrawingOutlineWidthApi(options: Options): {
+  hwpxDrawingOutlineWidthVersion(): 0 | 1;
+  captureHwpxDrawingOutlineWidth(target: HwpxDrawingOutlineColorTarget): NativeWidthCapture;
+  applyHwpxDrawingOutlineWidth(lease: string, change: DrawingOutlineWidthChange): NativeEditOutcome;
+  releaseHwpxDrawingOutlineWidth(lease: string): boolean;
+};
+
+export function createHwp5DrawingOutlineWidthApi(options: Options): {
+  hwp5DrawingOutlineWidthVersion(): 0 | 1;
+  captureHwp5DrawingOutlineWidth(target: HwpxDrawingOutlineColorTarget): NativeWidthCapture;
+  applyHwp5DrawingOutlineWidth(lease: string, change: DrawingOutlineWidthChange): NativeEditOutcome;
+  releaseHwp5DrawingOutlineWidth(lease: string): boolean;
 };

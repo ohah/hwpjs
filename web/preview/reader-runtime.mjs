@@ -378,6 +378,10 @@ export function createReaderRuntime({
     !readonlyTextReader &&
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxDrawingOutlineColorVersion');
+  const drawingOutlineWidthAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxDrawingOutlineWidthVersion');
   const drawingFillColorAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -458,6 +462,23 @@ export function createReaderRuntime({
     hwp5StandaloneDeletionAvailable('hwp5TableCaptionLateralVersion');
   const hwp5DrawingOutlineColorAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5DrawingOutlineColorVersion');
+  const hwp5DrawingOutlineWidthAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5DrawingOutlineWidthVersion');
+  function requireOutlineStrokeAvailable(hwp5, width) {
+    const available = width
+      ? hwp5
+        ? hwp5DrawingOutlineWidthAvailable
+        : drawingOutlineWidthAvailable
+      : hwp5
+        ? hwp5DrawingOutlineColorAvailable
+        : drawingOutlineColorAvailable;
+    if (!available())
+      throw Error(
+        (hwp5 ? 'Hwp5' : 'Hwpx') +
+          (width ? 'DrawingOutlineWidth' : 'DrawingOutlineColor') +
+          'Unavailable',
+      );
+  }
   const hwp5DrawingFillColorAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5DrawingFillColorVersion');
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
@@ -1537,6 +1558,7 @@ export function createReaderRuntime({
               ...value.content,
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
               hwpxDrawingOutlineColorAvailable: drawingOutlineColorAvailable(),
+              hwpxDrawingOutlineWidthAvailable: drawingOutlineWidthAvailable(),
               hwpxDrawingFillColorAvailable: drawingFillColorAvailable(),
               hwpxEquationDeletionAvailable: equationDeletionAvailable(),
               hwpxTableCaptionSideAvailable: tableCaptionSideAvailable(),
@@ -1656,6 +1678,7 @@ export function createReaderRuntime({
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
                 hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
                 hwp5DrawingOutlineColorAvailable: hwp5DrawingOutlineColorAvailable(),
+                hwp5DrawingOutlineWidthAvailable: hwp5DrawingOutlineWidthAvailable(),
                 hwp5DrawingFillColorAvailable: hwp5DrawingFillColorAvailable(),
                 hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
                 hwp5TextboxInnerInsetsAvailable: hwp5TextboxInnerInsetsAvailable(),
@@ -4677,43 +4700,57 @@ export function createReaderRuntime({
         });
       } else if (
         message.kind === 'hwpx-drawing-outline-color-capture' ||
-        message.kind === 'hwp5-drawing-outline-color-capture'
+        message.kind === 'hwp5-drawing-outline-color-capture' ||
+        message.kind === 'hwpx-drawing-outline-width-capture' ||
+        message.kind === 'hwp5-drawing-outline-width-capture'
       ) {
         const hwp5 = message.kind.startsWith('hwp5-');
-        if (!(hwp5 ? hwp5DrawingOutlineColorAvailable() : drawingOutlineColorAvailable()))
-          throw Error(
-            hwp5 ? 'Hwp5DrawingOutlineColorUnavailable' : 'HwpxDrawingOutlineColorUnavailable',
-          );
+        const width = message.kind.includes('-outline-width-');
+        requireOutlineStrokeAvailable(hwp5, width);
         const target = checkedHwpxDrawingDeletionTarget(message.target);
         const captureRevision = editor.historyRevision();
         reply({
           kind: message.kind,
           target,
           captureRevision,
-          capture: hwp5
-            ? editor.captureHwp5DrawingOutlineColor(target)
-            : editor.captureHwpxDrawingOutlineColor(target),
+          capture: width
+            ? hwp5
+              ? editor.captureHwp5DrawingOutlineWidth(target)
+              : editor.captureHwpxDrawingOutlineWidth(target)
+            : hwp5
+              ? editor.captureHwp5DrawingOutlineColor(target)
+              : editor.captureHwpxDrawingOutlineColor(target),
         });
       } else if (
         message.kind === 'hwpx-drawing-outline-color-release' ||
-        message.kind === 'hwp5-drawing-outline-color-release'
+        message.kind === 'hwp5-drawing-outline-color-release' ||
+        message.kind === 'hwpx-drawing-outline-width-release' ||
+        message.kind === 'hwp5-drawing-outline-width-release'
       ) {
-        if (message.kind === 'hwp5-drawing-outline-color-release')
+        if (message.kind === 'hwp5-drawing-outline-width-release')
+          editor?.releaseHwp5DrawingOutlineWidth?.(message.leaseKey);
+        else if (message.kind === 'hwpx-drawing-outline-width-release')
+          editor?.releaseHwpxDrawingOutlineWidth?.(message.leaseKey);
+        else if (message.kind === 'hwp5-drawing-outline-color-release')
           editor?.releaseHwp5DrawingOutlineColor?.(message.leaseKey);
         else editor?.releaseHwpxDrawingOutlineColor?.(message.leaseKey);
         reply({ kind: message.kind });
       } else if (
         message.kind === 'hwpx-drawing-outline-color-apply' ||
-        message.kind === 'hwp5-drawing-outline-color-apply'
+        message.kind === 'hwp5-drawing-outline-color-apply' ||
+        message.kind === 'hwpx-drawing-outline-width-apply' ||
+        message.kind === 'hwp5-drawing-outline-width-apply'
       ) {
         const hwp5 = message.kind.startsWith('hwp5-');
-        if (!(hwp5 ? hwp5DrawingOutlineColorAvailable() : drawingOutlineColorAvailable()))
-          throw Error(
-            hwp5 ? 'Hwp5DrawingOutlineColorUnavailable' : 'HwpxDrawingOutlineColorUnavailable',
-          );
-        atomicOutcome = hwp5
-          ? editor.applyHwp5DrawingOutlineColor(message.leaseKey, message.change)
-          : editor.applyHwpxDrawingOutlineColor(message.leaseKey, message.change);
+        const width = message.kind.includes('-outline-width-');
+        requireOutlineStrokeAvailable(hwp5, width);
+        atomicOutcome = width
+          ? hwp5
+            ? editor.applyHwp5DrawingOutlineWidth(message.leaseKey, message.change)
+            : editor.applyHwpxDrawingOutlineWidth(message.leaseKey, message.change)
+          : hwp5
+            ? editor.applyHwp5DrawingOutlineColor(message.leaseKey, message.change)
+            : editor.applyHwpxDrawingOutlineColor(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

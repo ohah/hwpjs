@@ -8,6 +8,8 @@ import {
 import {
   createHwpxDrawingOutlineColorApi,
   createHwp5DrawingOutlineColorApi,
+  createHwpxDrawingOutlineWidthApi,
+  createHwp5DrawingOutlineWidthApi,
 } from '../../js/hwpx-drawing-outline-color.mjs';
 const target = { kind: 'drawing', section: 0, drawingNode: 31 };
 const capture = {
@@ -19,10 +21,17 @@ const capture = {
   colorRgb: 0x010203,
 };
 const change = { expectedColorRgb: capture.colorRgb, colorRgb: 0x102030 };
-function harness(code, value = capture, format = 'hwpx') {
+function harness(code, value = capture, format = 'hwpx', part = 'color') {
   const prefix = format + '_edit_';
   const create =
-    format === 'hwpx' ? createHwpxDrawingOutlineColorApi : createHwp5DrawingOutlineColorApi;
+    part === 'width'
+      ? format === 'hwpx'
+        ? createHwpxDrawingOutlineWidthApi
+        : createHwp5DrawingOutlineWidthApi
+      : format === 'hwpx'
+        ? createHwpxDrawingOutlineColorApi
+        : createHwp5DrawingOutlineColorApi;
+  const scope = prefix + 'drawing_outline_' + part + '_';
   const bytes = new TextEncoder().encode(JSON.stringify(value)),
     writes = [],
     releases = [];
@@ -38,21 +47,21 @@ function harness(code, value = capture, format = 'hwpx') {
       },
     },
     wasm: {
-      [prefix + 'drawing_outline_color_version']: () => 1,
-      [prefix + 'drawing_outline_color_capture'](section, node) {
+      [scope + 'version']: () => 1,
+      [scope + 'capture'](section, node) {
         assert.deepEqual([section, node], [0, 31]);
         return 1;
       },
       [prefix + 'output_ptr']: () => 0,
       [prefix + 'output_len']: () => bytes.length,
       [prefix + 'output_free']() {},
-      [prefix + 'drawing_outline_color_apply'](ptr, len) {
+      [scope + 'apply'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         writes.push(body);
         return code;
       },
-      [prefix + 'drawing_outline_color_release'](ptr, len) {
+      [scope + 'release'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         releases.push(body);
@@ -103,6 +112,7 @@ test('Core only accepts an exact direct visible line and rejects raw operation',
     stroke: { color: 0, width: 100, style: 1 },
   };
   assert.equal(projectedHwpxDrawingOutlineColor({ lines: [line] }, target), 0);
+  assert.equal(projectedHwpxDrawingOutlineColor({ lines: [line] }, target, 'width'), 100);
   for (const lines of [
     [line, line],
     [{ ...line, groupContext: {} }],
@@ -113,6 +123,7 @@ test('Core only accepts an exact direct visible line and rejects raw operation',
     [{ ...line, stroke: { ...line.stroke, color: null } }],
   ]) {
     assert.equal(projectedHwpxDrawingOutlineColor({ lines }, target), null);
+    assert.equal(projectedHwpxDrawingOutlineColor({ lines }, target, 'width'), null);
   }
   assert.equal(
     projectedHwpxDrawingOutlineColor(
@@ -127,8 +138,13 @@ test('Core only accepts an exact direct visible line and rejects raw operation',
   );
   const editor = createEditor({ runtimeFactory: () => assert.fail('no runtime') });
   try {
-    for (const name of ['capture', 'apply', 'release']) {
-      const kind = 'hwpx-drawing-outline-color-' + name;
+    for (const kind of [
+      'hwpx-drawing-outline-color',
+      'hwp5-drawing-outline-width',
+      'hwpx-drawing-outline-width',
+    ].flatMap((prefix) =>
+      ['capture', 'apply', 'release'].map((operation) => prefix + '-' + operation),
+    )) {
       assert.throws(
         () => editor.requestExperimental({ kind, target }, { mutation: true }),
         /UseTypedEditorOperation/,
@@ -167,6 +183,7 @@ test('HWP5 outline binds the direct line component and preserves canonical RGB',
   };
   const content = { hwp5Drawings: [root], lines: [line] };
   assert.equal(projectedHwp5DrawingOutlineColor(content, target), 0xff9900);
+  assert.equal(projectedHwp5DrawingOutlineColor(content, target, 'width'), 33);
   assert.equal(projectedHwp5DrawingOutlineColor(content, { ...target, drawingNode: 32 }), null);
   assert.equal(
     projectedHwp5DrawingOutlineColor(
@@ -182,4 +199,68 @@ test('HWP5 outline binds the direct line component and preserves canonical RGB',
     ),
     null,
   );
+});
+
+test('line outline width uses independent ABI, captured limit and exact one-shot writes', () => {
+  const observed = {
+    schemaVersion: 1,
+    lease: '17',
+    section: 0,
+    drawingNode: 31,
+    historyRevision: 2,
+    width: 33,
+    maxWidth: 18700,
+  };
+  for (const [format, label, create] of [
+    ['hwpx', 'Hwpx', createHwpxDrawingOutlineWidthApi],
+    ['hwp5', 'Hwp5', createHwp5DrawingOutlineWidthApi],
+  ]) {
+    assert.equal(
+      create({ wasm: {}, memory: {}, check() {} })[format + 'DrawingOutlineWidthVersion'](),
+      0,
+    );
+    for (const [code, application] of [
+      [0, 'unapplied'],
+      [1, 'applied'],
+      [2, 'unapplied'],
+      [3, 'unknown'],
+    ]) {
+      const { api, writes } = harness(code, observed, format, 'width');
+      const captureWidth = api['capture' + label + 'DrawingOutlineWidth'];
+      const applyWidth = api['apply' + label + 'DrawingOutlineWidth'];
+      assert.deepEqual(captureWidth(target), observed);
+      for (const width of [0, -0, 0.5, -1, 18701, Infinity, '33']) {
+        assert.throws(
+          () => applyWidth('17', { expectedWidth: 33, width }),
+          /InvalidDrawingOutlineWidth/,
+        );
+      }
+      assert.throws(
+        () => applyWidth('17', { expectedWidth: 34, width: 18700 }),
+        /StaleDrawingOutlineWidthValue/,
+      );
+      let getterCalls = 0;
+      assert.throws(() =>
+        applyWidth('17', {
+          expectedWidth: 33,
+          get width() {
+            getterCalls++;
+            return 34;
+          },
+        }),
+      );
+      assert.equal(getterCalls, 0);
+      assert.deepEqual(writes, []);
+      const change = { expectedWidth: 33, width: code === 2 ? 33 : 18700 };
+      assert.equal(applyWidth('17', change).application, application);
+      assert.deepEqual(writes, [{ schemaVersion: 1, lease: '17', ...change }]);
+      assert.throws(() => applyWidth('17', change), /Stale.*DrawingOutlineWidthCapture/);
+    }
+    const invalid = harness(1, { ...observed, maxWidth: 32 }, format, 'width');
+    assert.throws(
+      () => invalid.api['capture' + label + 'DrawingOutlineWidth'](target),
+      /InvalidDrawingOutlineWidthCapture/,
+    );
+    assert.deepEqual(invalid.releases, [{ schemaVersion: 1, lease: '17' }]);
+  }
 });

@@ -502,6 +502,12 @@ pub const hwpx_drawing_outline_color_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_drawing_outline_color_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_drawing_outline_color_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwpx_drawing_outline_width_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_drawing_outline_width_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_drawing_outline_width_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_drawing_outline_width_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_drawing_outline_width_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_drawing_fill_color_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_drawing_fill_color_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_drawing_fill_color_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
@@ -519,6 +525,12 @@ pub const hwp5_drawing_outline_color_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_drawing_outline_color_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_drawing_outline_color_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_drawing_outline_color_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
+pub const hwp5_drawing_outline_width_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_drawing_outline_width_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_drawing_outline_width_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_drawing_outline_width_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_drawing_outline_width_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
 pub const hwp5_equation_color_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_equation_color_version", .params = &.{}, .results = &.{"i32"} },

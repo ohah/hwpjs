@@ -1,4 +1,4 @@
-//! Fixed COLORREF edits of supported standalone original drawings.
+//! Fixed paint-field edits of supported standalone original drawings.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const rgb = @import("../../model/rgb_color.zig");
@@ -34,9 +34,82 @@ pub const Binding = struct {
     color_rgb: u32,
 };
 pub const Request = struct { binding: Binding, expected_color_rgb: u32, color_rgb: u32 };
-const Plan = struct { binding: Binding, offset: usize };
+pub const WidthBinding = struct { target: Binding, width: u32, max_width: u32 };
+pub const WidthRequest = struct { binding: WidthBinding, expected_width: u32, width: u32 };
+const Width = struct { current: u32, maximum: u32 };
+const Plan = struct { binding: Binding, offset: usize, width: ?Width };
 
-fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool, kind: Kind) !Plan {
+fn requireWidthBodyColumn(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, links: []const @import("../body/control_links.zig").Link, host: usize, anchor: u32) !void {
+    const unsupported = error.UnsupportedDrawingOutlineWidthOwner;
+    const flows = try @import("paragraph_flow_snapshot.zig").read(a, raw, version, current);
+    defer a.free(flows);
+    const columns = @import("column_sources_snapshot.zig");
+    const declarations = try columns.read(a, raw, version);
+    defer columns.free(a, declarations);
+    if (declarations.len != 1) return unsupported;
+    try columns.bindCurrent(a, declarations, flows);
+    const column = declarations[0];
+    if (column.flags != 0x1004 or column.count != 1 or column.spacing != 0 or column.extra_bytes != 0)
+        return unsupported;
+    const declared_at = column.current_paragraph orelse return unsupported;
+    if (declared_at > host or !flows[declared_at].top_level or flows[declared_at].generated) return unsupported;
+    const unit = for (links, 0..) |link, index| {
+        if (link.control_node != column.source_node) continue;
+        if (link.paragraph_node != column.paragraph_node or link.code != 2 or link.identity != .exact or
+            link.id != rules.column_id or link.header_id != rules.column_id) return error.SourceBindingMismatch;
+        break try @import("current_control_anchor.zig").position(links, index, current.paragraphs[declared_at]);
+    } else return error.SourceBindingMismatch;
+    if (declared_at == host and unit >= anchor) return unsupported;
+    for (flows[declared_at + 1 .. host + 1]) |flow| {
+        if (flow.top_level and (flow.multicolumn_break or flow.section_break)) return unsupported;
+    }
+}
+
+fn lineWidth(a: std.mem.Allocator, raw: []const u8, version: Version, owner: usize, node: u32, common: @import("../body/object_common.zig").Properties, component: @import("../body/shape_component.zig").Component, current: i32) !Width {
+    // Observed absolute dimensions, relative to the paper's top left, floating
+    // in front of text with overlap enabled. The owner still supplies the page.
+    if (common.flags != 0x046a4000 or common.width == 0 or common.height == 0 or
+        common.width != component.current_width or common.height != component.current_height)
+        return error.UnsupportedDrawingOutlineWidthOwner;
+    for (common.margins) |margin| if (margin < 0) return error.UnsupportedDrawingOutlineWidthOwner;
+
+    const page = try @import("page_settings_snapshot.zig").read(a, raw, version);
+    if (page.flags != 0 or page.gutter != 0 or page.extra_bytes != 0 or page.width == 0 or page.height == 0)
+        return error.UnsupportedDrawingOutlineWidthOwner;
+    const endpoints = try @import("drawing_line_endpoints.zig").read(a, raw, version);
+    defer a.free(endpoints);
+    const line = for (endpoints) |row| {
+        if (row.component_node == node and row.owner_node == owner and row.line_node == @as(usize, node) + 1) break row;
+    } else return error.SourceBindingMismatch;
+    if (std.meta.eql(line.points[0], line.points[1])) return error.UnsupportedDrawingOutlineWidthOwner;
+
+    const epsilon = 1e-7; // Round-off at an integral HWPUNIT edge only.
+    const frame_width: f64 = @floatFromInt(common.width);
+    const frame_height: f64 = @floatFromInt(common.height);
+    for (line.points) |point| {
+        if (point[0] < -epsilon or point[0] > frame_width + epsilon or point[1] < -epsilon or point[1] > frame_height + epsilon)
+            return error.UnsupportedDrawingOutlineWidthOwner;
+    }
+
+    // Match the centered half-width expansion in lineCollisionFootprint.
+    const x: f64 = @floatFromInt(common.offset_x);
+    const y: f64 = @floatFromInt(common.offset_y);
+    const left = x + @min(line.points[0][0], line.points[1][0]) - @as(f64, @floatFromInt(common.margins[0]));
+    const right = x + @max(line.points[0][0], line.points[1][0]) + @as(f64, @floatFromInt(common.margins[1]));
+    const top = y + @min(line.points[0][1], line.points[1][1]) - @as(f64, @floatFromInt(common.margins[2]));
+    const bottom = y + @max(line.points[0][1], line.points[1][1]) + @as(f64, @floatFromInt(common.margins[3]));
+    const body_left: f64 = @floatFromInt(page.left);
+    const body_top: f64 = @floatFromInt(@as(u64, page.top) + page.header);
+    const body_right: f64 = @as(f64, @floatFromInt(page.width)) - @as(f64, @floatFromInt(page.right));
+    const body_bottom: f64 = @as(f64, @floatFromInt(page.height)) - @as(f64, @floatFromInt(@as(u64, page.bottom) + page.footer));
+    if (body_left >= body_right or body_top >= body_bottom) return error.UnsupportedDrawingOutlineWidthOwner;
+    const clearance = @min(left - body_left, top - body_top, body_right - right, body_bottom - bottom);
+    const maximum = @min(@floor(2 * clearance + epsilon), @as(f64, @floatFromInt(std.math.maxInt(i32))));
+    if (maximum < @as(f64, @floatFromInt(current))) return error.DrawingOutlineWidthDoesNotFit;
+    return .{ .current = @intCast(current), .maximum = @intFromFloat(maximum) };
+}
+
+fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool, kind: Kind, width_profile: bool) !Plan {
     const unsupported = kind.unsupported();
     if (read_only) return kind.readOnly();
     if (section >= decoded.len) return error.InvalidSection;
@@ -56,6 +129,7 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
     if (common.hasCaption()) return unsupported;
     const shape = try @import("drawing_delete_session.zig").shape(tree, control_node);
     const bare_rectangle = shape.kind == .rectangle and shape.body == null;
+    if (width_profile and shape.kind != .line) return unsupported;
     if (shape.component != component_node or switch (kind) {
         .outline => shape.kind != .line and !bare_rectangle,
         .fill => !bare_rectangle,
@@ -143,6 +217,7 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
         const after_start = span.end.paragraph > host_index or (span.end.paragraph == host_index and span.end.unit >= unit);
         if (before_end and after_start) return kind.readOnly();
     }
+    if (width_profile) try requireWidthBodyColumn(a, raw, version, current, links.items, host_index, unit);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
     return .{
@@ -158,22 +233,55 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
             .color_rgb = rgb.hwp5(color),
         },
         .offset = record.offset + record.raw.len - component.extra.len + style_offset,
+        .width = if (width_profile) try lineWidth(a, raw, version, control_node, component_node, common, component, line.width) else null,
     };
 }
 
 pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool, kind: Kind) !Binding {
-    return (try plan(a, decoded, version, current, section, component_node, ticket, read_only, kind)).binding;
+    return (try plan(a, decoded, version, current, section, component_node, ticket, read_only, kind, false)).binding;
 }
 
 pub fn write(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, request: Request, ticket: Ticket, read_only: bool, kind: Kind) !?[]u8 {
     if (request.binding.kind != kind or !std.meta.eql(request.binding.ticket, ticket)) return kind.stale();
     const section = request.binding.section;
-    const actual = try plan(a, decoded, version, current, section, request.binding.component_node, ticket, read_only, kind);
+    const actual = try plan(a, decoded, version, current, section, request.binding.component_node, ticket, read_only, kind, false);
     if (!std.meta.eql(actual.binding, request.binding) or actual.binding.color_rgb != request.expected_color_rgb)
         return kind.stale();
     try rgb.validate(request.color_rgb);
     if (request.expected_color_rgb == request.color_rgb) return null;
     const output = try a.dupe(u8, decoded[section]);
     std.mem.writeInt(u32, output[actual.offset..][0..4], rgb.hwp5(request.color_rgb), .little);
+    return output;
+}
+
+fn widthPlan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool) !Plan {
+    return plan(a, decoded, version, current, section, component_node, ticket, read_only, .outline, true) catch |err| switch (err) {
+        error.UnsupportedDrawingOutlineColorOwner => error.UnsupportedDrawingOutlineWidthOwner,
+        error.DrawingOutlineColorReadOnly => error.DrawingOutlineWidthReadOnly,
+        else => err,
+    };
+}
+
+fn widthBinding(prepared: Plan) WidthBinding {
+    const width = prepared.width.?;
+    return .{ .target = prepared.binding, .width = width.current, .max_width = width.maximum };
+}
+
+pub fn observeWidth(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool) !WidthBinding {
+    return widthBinding(try widthPlan(a, decoded, version, current, section, component_node, ticket, read_only));
+}
+
+pub fn writeWidth(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, request: WidthRequest, ticket: Ticket, read_only: bool) !?[]u8 {
+    const target = request.binding.target;
+    if (!std.meta.eql(target.ticket, ticket)) return error.StaleDrawingOutlineWidthLease;
+    const actual = try widthPlan(a, decoded, version, current, target.section, target.component_node, ticket, read_only);
+    const binding = widthBinding(actual);
+    if (!std.meta.eql(binding, request.binding) or binding.width != request.expected_width)
+        return error.StaleDrawingOutlineWidthLease;
+    if (request.width == 0) return error.InvalidDrawingOutlineWidthRequest;
+    if (request.width > binding.max_width) return error.DrawingOutlineWidthDoesNotFit;
+    if (request.width == binding.width) return null;
+    const output = try a.dupe(u8, decoded[target.section]);
+    std.mem.writeInt(i32, output[actual.offset + 4 ..][0..4], @intCast(request.width), .little);
     return output;
 }

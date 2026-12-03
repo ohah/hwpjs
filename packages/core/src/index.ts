@@ -709,6 +709,17 @@ export {
 
 export {
   createHwpxDrawingOutlineColorEditor,
+  createHwpxDrawingOutlineWidthEditor,
+  createHwp5DrawingOutlineWidthEditor,
+  type DrawingOutlineWidthTarget,
+  type DrawingOutlineWidthCapture,
+  type DrawingOutlineWidthChange,
+  type HwpxDrawingOutlineWidthTarget,
+  type HwpxDrawingOutlineWidthCapture,
+  type HwpxDrawingOutlineWidthChange,
+  type Hwp5DrawingOutlineWidthTarget,
+  type Hwp5DrawingOutlineWidthCapture,
+  type Hwp5DrawingOutlineWidthChange,
   createHwpxDrawingFillColorEditor,
   createHwp5DrawingFillColorEditor,
   type Hwp5DrawingFillColorTarget,

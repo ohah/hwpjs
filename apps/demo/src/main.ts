@@ -131,6 +131,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.captureSelectedEquationColor() ?? null,
       captureSelectedDrawingOutlineColor: () =>
         ref.current?.surface?.captureSelectedDrawingOutlineColor() ?? null,
+      captureSelectedDrawingOutlineWidth: () =>
+        ref.current?.surface?.captureSelectedDrawingOutlineWidth() ?? null,
       captureSelectedDrawingFillColor: () =>
         ref.current?.surface?.captureSelectedDrawingFillColor() ?? null,
       prepareChartContextMenu: (event) => ref.current?.surface?.prepareChartContextMenu(event),
@@ -256,6 +258,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       captureSelectedEquationColor: () => surface?.captureSelectedEquationColor() ?? null,
       captureSelectedDrawingOutlineColor: () =>
         surface?.captureSelectedDrawingOutlineColor() ?? null,
+      captureSelectedDrawingOutlineWidth: () =>
+        surface?.captureSelectedDrawingOutlineWidth() ?? null,
       captureSelectedDrawingFillColor: () => surface?.captureSelectedDrawingFillColor() ?? null,
       prepareChartContextMenu: (event) => surface?.prepareChartContextMenu(event),
       hasSelectedChartPlaceholder: () => surface?.hasSelectedChartPlaceholder() ?? false,

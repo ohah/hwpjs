@@ -845,6 +845,60 @@ export function createCanvasSurface({
   };
   const objectHostFocused = () =>
     ((canvas.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement) === canvas;
+  function captureSelectedDrawingStroke(edit: 'color' | 'width') {
+    const scene = captureObjectScene();
+    const selection = objectSelection?.current();
+    const content = scene?.source as
+      | {
+          format?: string;
+          hwpxDrawingOutlineColorAvailable?: boolean;
+          hwp5DrawingOutlineColorAvailable?: boolean;
+          hwp5DrawingOutlineWidthAvailable?: boolean;
+          hwpxDrawingOutlineWidthAvailable?: boolean;
+        }
+      | undefined;
+    if (!scene || !content) return null;
+    const format = content.format;
+    const supported =
+      edit === 'width'
+        ? format === 'hwp5'
+          ? content.hwp5DrawingOutlineWidthAvailable === true
+          : content.hwpxDrawingOutlineWidthAvailable === true
+        : format === 'hwp5'
+          ? content.hwp5DrawingOutlineColorAvailable === true
+          : content.hwpxDrawingOutlineColorAvailable === true;
+    if (
+      !supported ||
+      (format !== 'hwpx' && format !== 'hwp5') ||
+      selection?.target.kind !== 'drawing' ||
+      !renderer.isObjectSelectionPainted(selection.target)
+    )
+      return null;
+    const target = selection.target;
+    const line = createDirectStrokeDrawingQuery(content).get(target.section, target.drawingNode);
+    const paintedDirectLine =
+      line?.row.primitive === 'line' &&
+      line.row.source.state === 'located' &&
+      line.row.source.stroke?.width > 0 &&
+      [1, 2, 3, 4, 5].includes(line.row.source.stroke.style);
+    if (
+      !paintedDirectLine &&
+      (edit === 'width' ||
+        !paintedBareRectangleOutline(content, scene.frame?.rectangleOutlinePaints, target))
+    )
+      return null;
+    return {
+      format,
+      token: selection.token,
+      target,
+      current: () =>
+        !closed &&
+        lease === scene.lease &&
+        scene.lease.isActive() &&
+        canvas.isConnected &&
+        editor.getEditorState() === scene.state,
+    } as const;
+  }
   const objectContextMenus = new Map<HTMLElement, () => boolean>();
   const chartDeletionAvailable = () =>
     !closed && isChartObjectDeletionAvailable(editor.getEditorState());
@@ -3812,51 +3866,10 @@ export function createCanvasSurface({
       } as const;
     },
     captureSelectedDrawingOutlineColor() {
-      const scene = captureObjectScene();
-      const selection = objectSelection?.current();
-      const content = scene?.source as
-        | {
-            format?: string;
-            hwpxDrawingOutlineColorAvailable?: boolean;
-            hwp5DrawingOutlineColorAvailable?: boolean;
-          }
-        | undefined;
-      if (!scene || !content) return null;
-      const format = content.format;
-      const supported =
-        format === 'hwp5'
-          ? content.hwp5DrawingOutlineColorAvailable === true
-          : format === 'hwpx' && content.hwpxDrawingOutlineColorAvailable === true;
-      if (
-        !supported ||
-        (format !== 'hwpx' && format !== 'hwp5') ||
-        selection?.target.kind !== 'drawing' ||
-        !renderer.isObjectSelectionPainted(selection.target)
-      )
-        return null;
-      const target = selection.target;
-      const line = createDirectStrokeDrawingQuery(content).get(target.section, target.drawingNode);
-      const paintedDirectLine =
-        line?.row.primitive === 'line' &&
-        line.row.source.state === 'located' &&
-        line.row.source.stroke?.width > 0 &&
-        [1, 2, 3, 4, 5].includes(line.row.source.stroke.style);
-      if (
-        !paintedDirectLine &&
-        !paintedBareRectangleOutline(content, scene.frame?.rectangleOutlinePaints, target)
-      )
-        return null;
-      return {
-        format,
-        token: selection.token,
-        target,
-        current: () =>
-          !closed &&
-          lease === scene.lease &&
-          scene.lease.isActive() &&
-          canvas.isConnected &&
-          editor.getEditorState() === scene.state,
-      } as const;
+      return captureSelectedDrawingStroke('color');
+    },
+    captureSelectedDrawingOutlineWidth() {
+      return captureSelectedDrawingStroke('width');
     },
     captureSelectedEquationColor() {
       const scene = captureObjectScene();

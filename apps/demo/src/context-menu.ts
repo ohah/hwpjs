@@ -286,6 +286,7 @@ export function mountDemoContextMenu(options: {
           (id) =>
             (id !== 'edit-equation-color' &&
               id !== 'edit-drawing-outline-color' &&
+              id !== 'edit-drawing-outline-width' &&
               id !== 'edit-drawing-fill-color') ||
             options.getState().actions?.[id]?.enabled === true,
         );
