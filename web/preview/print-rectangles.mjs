@@ -9,11 +9,17 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { printDrawingKey } from './print-page-scene.mjs';
 
-export function printRectangleSources(content) {
+export function printRectangleSources(content, textboxes = new Map()) {
   const h5 = content.format === 'hwp5';
-  const rows = (h5 ? content.drawings : content.rectangles) ?? [];
-  if (!Array.isArray(rows) || (h5 ? content.rectangles?.length : content.drawings?.length))
+  const inventory = (h5 ? content.drawings : content.rectangles) ?? [];
+  if (
+    !Array.isArray(inventory) ||
+    (h5
+      ? content.rectangles?.length
+      : content.drawings?.some((row) => !textboxes.has(printDrawingKey(row))))
+  )
     throw Error('PrintObjectCoverageUnverified:drawings');
+  const rows = inventory.filter((row) => !textboxes.has(printDrawingKey(row)));
   const expected = new Map();
   if (!rows.length) return expected;
   const query = createDrawingSelectionObservationQuery(content);

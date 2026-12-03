@@ -192,6 +192,11 @@ import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { paintEllipse } from './ellipse-paint.mjs';
 import { indexPrintEllipses, printEllipseKey } from './print-ellipses.mjs';
 import { indexPrintPolygons, printPolygonSources } from './print-polygons.mjs';
+import {
+  assertPrintTextboxGlyph,
+  indexPrintTextboxes,
+  printTextboxSources,
+} from './print-textboxes.mjs';
 import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
@@ -1129,6 +1134,8 @@ export function createRenderer(
       : null;
     const outputFlowPictureAnchors = output?.flowPictureAnchors;
     const paintTextRow = (row, i) => {
+      const textbox = output?.scene.textboxRows.get(row);
+      let textboxGlyphs = 0;
       if (output && row.memoPane) return;
       if (row.kind === 'gap') return;
       if (
@@ -1154,7 +1161,7 @@ export function createRenderer(
               rectangle: drawing.rectangle,
             });
       }
-      paintRowTransform(ctx, row, viewport.scrollTop, () => {
+      const painted = paintRowTransform(ctx, row, viewport.scrollTop, () => {
         paintTextSelectionBackground(
           ctx,
           rowSelectionRects(row, i, paintSelection.anchor, paintSelection.focus, displayRanges),
@@ -1397,6 +1404,7 @@ export function createRenderer(
                 paintSelection.focus,
                 displayRanges,
               );
+              if (shade && textbox) throw Error(`PrintTextboxTextEffectsUnverified:${textbox.key}`);
               if (shade && !selected && text !== '\ufffc') {
                 ctx.save();
                 ctx.fillStyle = shade;
@@ -1438,11 +1446,19 @@ export function createRenderer(
                     paintX,
                     paintY,
                   )
-                )
+                ) {
+                  if (textbox) {
+                    if (glyphText !== row.text.slice(start.unit, end.unit)) return;
+                    assertPrintTextboxGlyph(textbox, geometry, x, glyphY + viewport.scrollTop);
+                    textboxGlyphs++;
+                  }
                   ctx.fillText(glyphText, paintX, paintY);
+                }
               });
             }
             const underline = fontAt.underline(paragraph, start.unit);
+            if (underline && textbox)
+              throw Error(`PrintTextboxTextEffectsUnverified:${textbox.key}`);
             if (underline)
               paintUnderline(
                 ctx,
@@ -1455,6 +1471,7 @@ export function createRenderer(
                 rowLeft(row),
               );
             const strike = fontAt.strike(paragraph, start.unit);
+            if (strike && textbox) throw Error(`PrintTextboxTextEffectsUnverified:${textbox.key}`);
             if (strike)
               paintUnderline(
                 ctx,
@@ -1489,6 +1506,8 @@ export function createRenderer(
             rowTop(row, i) - viewport.scrollTop + rowTextTop(row),
           );
       });
+      if (textbox && painted && textboxGlyphs === row.boundaries.length - 1)
+        printedDrawingParts.push(`${textbox.key}:text`);
     };
     paintBehindTextboxScene(behindTextboxes, {
       fill(item) {
@@ -2801,7 +2820,8 @@ export function createRenderer(
             );
           },
           preparePages(pages) {
-            const rectangles = printRectangleSources(pictureDisplay);
+            const textboxes = printTextboxSources(pictureDisplay);
+            const rectangles = printRectangleSources(pictureDisplay, textboxes);
             const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
             const pageEllipses = indexPrintEllipses(
               pages,
@@ -2822,19 +2842,39 @@ export function createRenderer(
               behind: layers.behind.filter((item) => !polygonItem(item)),
               front: layers.front.filter((item) => !polygonItem(item)),
             };
+            const placedDrawings = layout.placedDrawings ?? [];
+            const isTextbox = (row) => textboxes.has(printDrawingKey(row));
+            const pageTextboxes = indexPrintTextboxes(
+              pages,
+              textboxes,
+              placedDrawings.filter(isTextbox),
+              drawingOutlineLayers.front.filter((item) => isTextbox(item.drawing)),
+              layout.rows,
+            );
             const pageRectangles = indexPrintRectangles(
               pages,
               pictureDisplay,
               rectangles,
               separateRectangles,
-              layout.placedDrawings ?? [],
-              drawingOutlineLayers,
+              placedDrawings.filter((row) => !isTextbox(row)),
+              {
+                ...drawingOutlineLayers,
+                front: drawingOutlineLayers.front.filter((item) => !isTextbox(item.drawing)),
+              },
+            );
+            const outlineOrder = new Map(
+              drawingOutlineLayers.front.map((item, index) => [item, index]),
             );
             for (const [index, page] of pageRectangles.entries()) {
               page.rectangles = [...page.rectangles, ...pagePolygons[index].front].sort(
                 (a, b) => a.zOrder - b.zOrder,
               );
               page.behindPolygons = pagePolygons[index].behind;
+              page.drawingOutlines = [
+                ...page.drawingOutlines,
+                ...pageTextboxes[index].outlines,
+              ].sort((a, b) => outlineOrder.get(a) - outlineOrder.get(b));
+              page.textboxRows = pageTextboxes[index].rows;
             }
             const commands = tablePaintScene(
               [...(layout.boxes ?? []), ...(layout.repeatedTableHeaderBoxes ?? [])],

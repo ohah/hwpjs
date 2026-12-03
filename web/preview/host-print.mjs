@@ -6,6 +6,7 @@ import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mj
 import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
 import { printPolygonSources } from './print-polygons.mjs';
+import { printTextboxSources } from './print-textboxes.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
 const DEADLINE_MS = 30000;
@@ -38,12 +39,13 @@ function assertOutputContent(content) {
   }
   if (content.paragraphs.some((paragraph) => paragraph.equations?.length))
     throw Error('PrintObjectCoverageUnverified:equations');
-  const rectangles = printRectangleSources(content);
+  const textboxes = printTextboxSources(content);
+  const rectangles = printRectangleSources(content, textboxes);
   const lines = printLineSources(content);
   const ellipses = printEllipseSources(content);
   const polygons = printPolygonSources(content);
-  assertPrintDrawingRoots(content, lines, rectangles, ellipses, polygons);
-  return { lines, rectangles, ellipses, polygons };
+  assertPrintDrawingRoots(content, lines, rectangles, ellipses, polygons, textboxes);
+  return { lines, rectangles, ellipses, polygons, textboxes };
 }
 
 function assertPaintCoverage(content, pictures) {
@@ -143,12 +145,17 @@ export async function capturePrintPages(
       lines: unpaintedLines,
       rectangles,
       polygons,
+      textboxes,
       ellipses: unpaintedEllipses,
     } = assertOutputContent(content);
     const unpaintedDrawingParts = new Set();
     for (const [key, rectangle] of [...rectangles, ...polygons]) {
       if (rectangle.fill.state === 'solid') unpaintedDrawingParts.add(`${key}:fill`);
       if (rectangle.outline) unpaintedDrawingParts.add(`${key}:outline`);
+    }
+    for (const key of textboxes.keys()) {
+      unpaintedDrawingParts.add(`${key}:outline`);
+      unpaintedDrawingParts.add(`${key}:text`);
     }
     await wait(document.fonts.ready);
     const measurement = document.createElement('canvas');

@@ -1,3 +1,7 @@
+import {
+  assertPrintTextboxGlyph,
+  indexPrintTextboxes,
+} from '../../web/preview/print-textboxes.mjs';
 import { indexPrintPolygons, printPolygonSources } from '../../web/preview/print-polygons.mjs';
 import { createPictureBitmapDecoder } from '../../web/preview/picture-bitmap-decoder.mjs';
 import { indexPrintEllipses } from '../../web/preview/print-ellipses.mjs';
@@ -456,6 +460,78 @@ test('print retains open polygon ink on its own sheet and rejects unsafe joins',
     () =>
       printPolygonSources({ ...content, polygonSourceErrors: [{ section: 0, drawingNode: 31 }] }),
     /PrintObjectCoverageUnverified:polygons/,
+  );
+});
+
+test('print binds actual textbox glyph bounds and the complete text row to its own outline', () => {
+  const drawing = {
+    section: 0,
+    drawingNode: 10,
+    hostParagraph: 1,
+    anchorUnit: 0,
+    source: {
+      stroke: { color: 0, width: 75, style: 1 },
+      rendering_corners: [
+        [0, 0],
+        [7500, 0],
+        [7500, 3750],
+        [0, 3750],
+      ],
+    },
+  };
+  const key = '0:10';
+  const expected = new Map([[key, { row: drawing, text: { paragraph: 2, text: 'a' } }]]);
+  const { pages: sheets } = planPrintRaster({ state: 'paginated', pages: pages(2) });
+  const frame = { x: 100, y: 1300, width: 100, height: 50 };
+  const layout = {
+    section: 0,
+    drawingNode: 10,
+    hostParagraph: 1,
+    anchorUnit: 0,
+    pageOrdinal: 1,
+    rectangle: frame,
+    fill: { state: 'none' },
+  };
+  const outline = { drawing, origin: frame, zOrder: 2 };
+  const row = {
+    kind: 'text',
+    section: 0,
+    drawingNode: 10,
+    paragraph: 2,
+    pageOrdinal: 1,
+    x: 102,
+    y: 1310,
+    width: 96,
+    height: 15,
+    text: 'a',
+    startUnit: 0,
+    endUnit: 1,
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 8 },
+    ],
+  };
+  const index = (rows) => indexPrintTextboxes(sheets, expected, [layout], [outline], rows);
+  const scenes = index([row]);
+  assert.deepEqual(scenes[0].outlines, []);
+  assert.deepEqual(scenes[1].outlines, [outline]);
+  assert.deepEqual(scenes[1].rows.get(row), { key, frame });
+  assert.throws(() => index([{ ...row, endUnit: 0 }]), /PrintTextboxPaintIncomplete:0:10/);
+  assert.throws(() => index([{ ...row, pageOrdinal: 0 }]), /PrintTextboxPaintIncomplete:0:10/);
+  const geometry = {
+    horizontalScale: 1,
+    calibration: 1,
+    metrics: {
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: 8,
+      actualBoundingBoxAscent: -1,
+      actualBoundingBoxDescent: 12,
+    },
+  };
+  assert.doesNotThrow(() => assertPrintTextboxGlyph({ key, frame }, geometry, 102, 1310));
+  assert.throws(
+    () => assertPrintTextboxGlyph({ key, frame }, { ...geometry, horizontalScale: 2 }, 190, 1310),
+    /PrintTextboxGlyphOutsideFrame:0:10/,
   );
 });
 

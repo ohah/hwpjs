@@ -80,12 +80,14 @@ export function assertPrintDrawingRoots(
   rectangles,
   ellipses,
   polygons = new Map(),
+  textboxes = new Map(),
 ) {
   if (content.format !== 'hwp5') return;
   const keys = [
     ...rectangles.keys(),
     ...ellipses.keys(),
     ...polygons.keys(),
+    ...textboxes.keys(),
     ...Array.from(lines.values(), (line) => `${line.section}:${line.anchorNode}`),
   ];
   const remaining = new Set(keys);
