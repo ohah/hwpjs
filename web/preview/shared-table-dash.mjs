@@ -1,18 +1,18 @@
 import { tableBorderPlanForBox } from './table-border-plan.mjs';
-import { hwpxSharedDash } from './table-border-stroke.mjs';
+import { sharedDottedBorder } from './table-border-stroke.mjs';
 
 const epsilon = 1e-7;
 const same = (a, b) => Math.abs(a - b) <= epsilon;
 const yAtEdge = (box, edge) => box.y + (edge === 3 ? box.height : 0);
 const inside = (bounds, x, y, right) =>
   x >= bounds.x &&
-  y - hwpxSharedDash.width / 2 >= bounds.y &&
+  y - sharedDottedBorder.width / 2 >= bounds.y &&
   right <= bounds.x + bounds.width &&
-  y + hwpxSharedDash.width / 2 <= bounds.y + bounds.height;
+  y + sharedDottedBorder.width / 2 <= bounds.y + bounds.height;
 
 function validEdge(box, y, sheet) {
-  const left = box.x - hwpxSharedDash.startExtension;
-  const right = box.x + box.width + hwpxSharedDash.startExtension;
+  const left = box.x - sharedDottedBorder.startExtension;
+  const right = box.x + box.width + sharedDottedBorder.startExtension;
   return (
     [box.x, box.y, box.width, box.height, y, right].every(Number.isFinite) &&
     [box.section, box.pageOrdinal, box.tableNode, box.listNode].every(Number.isSafeInteger) &&
@@ -49,7 +49,7 @@ export function sharedTableDashPlans(scene, tableBorders, sheet) {
   for (const cells of tables.values()) {
     const edges = cells.flatMap(({ box, plan }) =>
       (plan.strokes ?? [])
-        .filter((stroke) => stroke.pattern === 'DASH')
+        .filter((stroke) => stroke.pattern === 'dotted')
         .map((stroke) => ({ box, plan, stroke, y: yAtEdge(box, stroke.edge) })),
     );
     const omitted = new Map();

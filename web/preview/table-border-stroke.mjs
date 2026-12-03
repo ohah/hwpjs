@@ -2,7 +2,7 @@ const mm = (value) => (value * 96) / 25.4;
 
 // Hancom PDF for 복학원서.hwpx emits 0.36 pt butt strokes with 0.48 pt ink,
 // 0.72 pt gaps and a 0.12 pt head overhang for the shared 0.12 mm DASH edge.
-export const hwpxSharedDash = Object.freeze({
+export const sharedDottedBorder = Object.freeze({
   width: 0.48,
   dash: Object.freeze([0.64, 0.96]),
   offset: 0,
@@ -18,11 +18,11 @@ export const hwpxSharedDash = Object.freeze({
 export function tableBorderStrokeParts(stroke) {
   if (!Number.isFinite(stroke?.width) || stroke.width <= 0) return null;
   if (stroke.pattern !== undefined)
-    return stroke.pattern === 'DASH' &&
+    return stroke.pattern === 'dotted' &&
       stroke.compound === undefined &&
       stroke.width === mm(0.12) &&
       [2, 3].includes(stroke.edge)
-      ? [hwpxSharedDash]
+      ? [sharedDottedBorder]
       : null;
   if (stroke.compound === undefined) return [{ width: stroke.width, offset: 0, extension: 0 }];
   if (stroke.compound !== 'DOUBLE_SLIM' || stroke.width !== mm(0.5)) return null;

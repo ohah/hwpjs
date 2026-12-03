@@ -106,7 +106,7 @@ function hwpxBorderStroke(edge, index) {
     width,
     color: edge.color,
     ...(edge.style === 'DOUBLE_SLIM' ? { compound: 'DOUBLE_SLIM' } : {}),
-    ...(edge.style === 'DASH' ? { pattern: 'DASH' } : {}),
+    ...(edge.style === 'DASH' ? { pattern: 'dotted' } : {}),
   };
   return tableBorderStrokeParts(stroke) ? stroke : null;
 }
@@ -127,7 +127,7 @@ export function tableBorderPaintIndex(content) {
         ? { state: 'unavailable', error: 'AmbiguousTableBorderPaint' }
         : tableBorderPaintPlan(cell.style_index === null ? null : report.styles[cell.style_index]);
       index.cells.set(identity, plan);
-      if (plan.strokes?.some((stroke) => stroke.pattern === 'DASH')) index.hasSharedDashes = true;
+      if (plan.strokes?.some((stroke) => stroke.pattern === 'dotted')) index.hasSharedDashes = true;
     }
   }
   return addCreatedCellPaintIndex(index, content);

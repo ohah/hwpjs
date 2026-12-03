@@ -1,3 +1,4 @@
+import { hwp5TableBorderPaintPlan } from '../../web/preview/hwp5-table-border-plan.mjs';
 import { sharedTableDashPlans } from '../../web/preview/shared-table-dash.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -297,4 +298,29 @@ test('a measured shared HWPX DASH edge emits one physical dotted stroke with pha
   assert(
     clipped.get(upper)?.state === 'unavailable' && clipped.get(lower)?.state === 'unavailable',
   );
+});
+
+test('HWP5 raw dotted style admits only the measured horizontal width', () => {
+  const style = {
+    fill_known: true,
+    unknown_fill_bytes: null,
+    extra_bytes: 0,
+    fill_flags: 0,
+    additional_bytes: 0,
+    pattern: null,
+    gradient: null,
+    image: null,
+    attributes: 0,
+    borders: Array.from({ length: 5 }, () => ({ kind: 0, width: 0, color: 0 })),
+  };
+  style.borders[3] = { kind: 3, width: 1, color: 0 };
+  assert.deepEqual(hwp5TableBorderPaintPlan(style), {
+    state: 'strokes',
+    strokes: [{ edge: 3, width: (0.12 * 96) / 25.4, color: '#000000', pattern: 'dotted' }],
+  });
+  style.borders[3].width = 2;
+  assert.equal(hwp5TableBorderPaintPlan(style).state, 'unavailable');
+  style.borders[3] = { kind: 0, width: 0, color: 0 };
+  style.borders[0] = { kind: 3, width: 1, color: 0 };
+  assert.equal(hwp5TableBorderPaintPlan(style).state, 'unavailable');
 });
