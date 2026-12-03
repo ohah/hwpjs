@@ -52,6 +52,10 @@ const drawing_outline_width = @import("../hwpx/drawing_outline_width.zig");
 const drawing_outline_width_wire = @import("drawing_outline_width_wire.zig");
 const DrawingOutlineWidthLease = struct { key: u64, view: u64, binding: drawing_outline_width.Binding };
 var drawing_outline_width_lease: ?DrawingOutlineWidthLease = null;
+const drawing_outline_style = @import("../hwpx/drawing_outline_style.zig");
+const drawing_outline_style_wire = @import("drawing_outline_style_wire.zig");
+const DrawingOutlineStyleLease = struct { key: u64, view: u64, binding: drawing_outline_style.Binding };
+var drawing_outline_style_lease: ?DrawingOutlineStyleLease = null;
 const DrawingColorLease = struct { key: u64, view: u64, binding: drawing_color.Binding };
 var drawing_outline_color_lease: ?DrawingColorLease = null;
 var drawing_fill_color_lease: ?DrawingColorLease = null;
@@ -146,6 +150,7 @@ export fn hwpx_edit_close() void {
     equation_color_lease = null;
     drawing_outline_color_lease = null;
     drawing_outline_width_lease = null;
+    drawing_outline_style_lease = null;
     drawing_fill_color_lease = null;
     drawing_delete_lease = null;
     textbox_inner_insets_lease = null;
@@ -1265,7 +1270,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -5022,5 +5027,71 @@ export fn hwpx_edit_drawing_outline_width_release(ptr: [*]const u8, size: usize)
     const h = requireManagedHistory() catch |err| return fail(err);
     validateDrawingOutlineWidthLease(lease, key, h) catch |err| return fail(err);
     drawing_outline_width_lease = null;
+    return 1;
+}
+
+export fn hwpx_edit_drawing_outline_style_version() u32 {
+    return 1;
+}
+
+export fn hwpx_edit_drawing_outline_style_capture(section: u32, drawing_node: u32) u32 {
+    drawing_outline_style_lease = null;
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    if (!h.ownsSession(session)) return fail(error.SourceBindingMismatch);
+    const view = document_text_generation.current() catch |err| return fail(err);
+    const key = std.math.add(u64, shape_lease_serial, 1) catch return fail(error.DrawingOutlineStyleLeaseExhausted);
+    const binding = h.captureDrawingOutlineStyle(session, a, section, drawing_node) catch |err| return fail(err);
+    output = drawing_outline_style_wire.capture(a, key, binding.section, binding.node, binding.revision, binding.style) catch |err| return fail(err);
+    shape_lease_serial = key;
+    drawing_outline_style_lease = .{ .key = key, .view = view, .binding = binding };
+    return 1;
+}
+
+fn validateDrawingOutlineStyleLease(lease: DrawingOutlineStyleLease, key: u64, h: *histories.History) !void {
+    const session = if (active) |*value| value else return error.EditorNotOpen;
+    if (key != lease.key or !h.ownsSession(session) or lease.binding.revision != h.revision() or lease.binding.serial != session.mutation_serial)
+        return error.StaleDrawingOutlineStyleLease;
+    document_text_generation.assertCurrent(lease.view) catch return error.StaleDrawingOutlineStyleLease;
+}
+
+export fn hwpx_edit_drawing_outline_style_apply(ptr: [*]const u8, size: usize) u32 {
+    const retained = drawing_outline_style_lease;
+    drawing_outline_style_lease = null;
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const lease = retained orelse return fail(error.StaleDrawingOutlineStyleLease);
+    const values = drawing_outline_style_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const h = requireManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    validateDrawingOutlineStyleLease(lease, values.lease, h) catch |err| return fail(err);
+    const request: drawing_outline_style.Request = .{ .binding = lease.binding, .expected_style = values.expected_style, .style = values.style };
+    const revision = h.revision();
+    apply(.{
+        .kind = .drawing_outline_style,
+        .section = lease.binding.section,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .drawing_outline_style = &request,
+    }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwpx_edit_drawing_outline_style_release(ptr: [*]const u8, size: usize) u32 {
+    hwpx_edit_output_free();
+    const key = drawing_outline_style_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = drawing_outline_style_lease orelse return fail(error.StaleDrawingOutlineStyleLease);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    validateDrawingOutlineStyleLease(lease, key, h) catch |err| return fail(err);
+    drawing_outline_style_lease = null;
     return 1;
 }

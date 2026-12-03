@@ -845,7 +845,7 @@ export function createCanvasSurface({
   };
   const objectHostFocused = () =>
     ((canvas.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement) === canvas;
-  function captureSelectedDrawingStroke(edit: 'color' | 'width') {
+  function captureSelectedDrawingStroke(edit: 'color' | 'width' | 'style') {
     const scene = captureObjectScene();
     const selection = objectSelection?.current();
     const content = scene?.source as
@@ -855,20 +855,28 @@ export function createCanvasSurface({
           hwp5DrawingOutlineColorAvailable?: boolean;
           hwp5DrawingOutlineWidthAvailable?: boolean;
           hwpxDrawingOutlineWidthAvailable?: boolean;
+          hwp5DrawingOutlineStyleAvailable?: boolean;
+          hwpxDrawingOutlineStyleAvailable?: boolean;
         }
       | undefined;
     if (!scene || !content) return null;
     const format = content.format;
-    const supported =
-      edit === 'width'
-        ? format === 'hwp5'
-          ? content.hwp5DrawingOutlineWidthAvailable === true
-          : content.hwpxDrawingOutlineWidthAvailable === true
-        : format === 'hwp5'
-          ? content.hwp5DrawingOutlineColorAvailable === true
-          : content.hwpxDrawingOutlineColorAvailable === true;
+    const supported = {
+      width:
+        format === 'hwp5'
+          ? content.hwp5DrawingOutlineWidthAvailable
+          : content.hwpxDrawingOutlineWidthAvailable,
+      style:
+        format === 'hwp5'
+          ? content.hwp5DrawingOutlineStyleAvailable
+          : content.hwpxDrawingOutlineStyleAvailable,
+      color:
+        format === 'hwp5'
+          ? content.hwp5DrawingOutlineColorAvailable
+          : content.hwpxDrawingOutlineColorAvailable,
+    };
     if (
-      !supported ||
+      supported[edit] !== true ||
       (format !== 'hwpx' && format !== 'hwp5') ||
       selection?.target.kind !== 'drawing' ||
       !renderer.isObjectSelectionPainted(selection.target)
@@ -883,7 +891,7 @@ export function createCanvasSurface({
       [1, 2, 3, 4, 5].includes(line.row.source.stroke.style);
     if (
       !paintedDirectLine &&
-      (edit === 'width' ||
+      (edit !== 'color' ||
         !paintedBareRectangleOutline(content, scene.frame?.rectangleOutlinePaints, target))
     )
       return null;
@@ -3870,6 +3878,9 @@ export function createCanvasSurface({
     },
     captureSelectedDrawingOutlineWidth() {
       return captureSelectedDrawingStroke('width');
+    },
+    captureSelectedDrawingOutlineStyle() {
+      return captureSelectedDrawingStroke('style');
     },
     captureSelectedEquationColor() {
       const scene = captureObjectScene();

@@ -10,6 +10,9 @@ import {
   createHwp5DrawingOutlineColorApi,
   createHwpxDrawingOutlineWidthApi,
   createHwp5DrawingOutlineWidthApi,
+  createHwpxDrawingOutlineStyleApi,
+  createHwp5DrawingOutlineStyleApi,
+  drawingOutlineStyleForDisplayId,
 } from '../../js/hwpx-drawing-outline-color.mjs';
 const target = { kind: 'drawing', section: 0, drawingNode: 31 };
 const capture = {
@@ -23,14 +26,18 @@ const capture = {
 const change = { expectedColorRgb: capture.colorRgb, colorRgb: 0x102030 };
 function harness(code, value = capture, format = 'hwpx', part = 'color') {
   const prefix = format + '_edit_';
-  const create =
-    part === 'width'
-      ? format === 'hwpx'
-        ? createHwpxDrawingOutlineWidthApi
-        : createHwp5DrawingOutlineWidthApi
-      : format === 'hwpx'
-        ? createHwpxDrawingOutlineColorApi
-        : createHwp5DrawingOutlineColorApi;
+  const create = {
+    hwpx: {
+      color: createHwpxDrawingOutlineColorApi,
+      width: createHwpxDrawingOutlineWidthApi,
+      style: createHwpxDrawingOutlineStyleApi,
+    },
+    hwp5: {
+      color: createHwp5DrawingOutlineColorApi,
+      width: createHwp5DrawingOutlineWidthApi,
+      style: createHwp5DrawingOutlineStyleApi,
+    },
+  }[format][part];
   const scope = prefix + 'drawing_outline_' + part + '_';
   const bytes = new TextEncoder().encode(JSON.stringify(value)),
     writes = [],
@@ -113,6 +120,15 @@ test('Core only accepts an exact direct visible line and rejects raw operation',
   };
   assert.equal(projectedHwpxDrawingOutlineColor({ lines: [line] }, target), 0);
   assert.equal(projectedHwpxDrawingOutlineColor({ lines: [line] }, target, 'width'), 100);
+  assert.equal(projectedHwpxDrawingOutlineColor({ lines: [line] }, target, 'style'), 1);
+  assert.equal(
+    projectedHwpxDrawingOutlineColor(
+      { lines: [{ ...line, stroke: { ...line.stroke, style: 3 } }] },
+      target,
+      'style',
+    ),
+    3,
+  );
   for (const lines of [
     [line, line],
     [{ ...line, groupContext: {} }],
@@ -124,6 +140,7 @@ test('Core only accepts an exact direct visible line and rejects raw operation',
   ]) {
     assert.equal(projectedHwpxDrawingOutlineColor({ lines }, target), null);
     assert.equal(projectedHwpxDrawingOutlineColor({ lines }, target, 'width'), null);
+    assert.equal(projectedHwpxDrawingOutlineColor({ lines }, target, 'style'), null);
   }
   assert.equal(
     projectedHwpxDrawingOutlineColor(
@@ -142,6 +159,8 @@ test('Core only accepts an exact direct visible line and rejects raw operation',
       'hwpx-drawing-outline-color',
       'hwp5-drawing-outline-width',
       'hwpx-drawing-outline-width',
+      'hwp5-drawing-outline-style',
+      'hwpx-drawing-outline-style',
     ].flatMap((prefix) =>
       ['capture', 'apply', 'release'].map((operation) => prefix + '-' + operation),
     )) {
@@ -184,6 +203,7 @@ test('HWP5 outline binds the direct line component and preserves canonical RGB',
   const content = { hwp5Drawings: [root], lines: [line] };
   assert.equal(projectedHwp5DrawingOutlineColor(content, target), 0xff9900);
   assert.equal(projectedHwp5DrawingOutlineColor(content, target, 'width'), 33);
+  assert.equal(projectedHwp5DrawingOutlineColor(content, target, 'style'), 1);
   assert.equal(projectedHwp5DrawingOutlineColor(content, { ...target, drawingNode: 32 }), null);
   assert.equal(
     projectedHwp5DrawingOutlineColor(
@@ -260,6 +280,63 @@ test('line outline width uses independent ABI, captured limit and exact one-shot
     assert.throws(
       () => invalid.api['capture' + label + 'DrawingOutlineWidth'](target),
       /InvalidDrawingOutlineWidthCapture/,
+    );
+    assert.deepEqual(invalid.releases, [{ schemaVersion: 1, lease: '17' }]);
+  }
+});
+
+test('line outline style binds canonical display IDs and a separate one-shot ABI', () => {
+  const styles = ['solid', 'dot', 'dash', 'dash-dot', 'dash-dot-dot'];
+  assert.deepEqual(
+    styles.map((_, i) => drawingOutlineStyleForDisplayId(i + 1)),
+    styles,
+  );
+  for (const invalid of [null, 0, 6, -1, 1.5, '1'])
+    assert.equal(drawingOutlineStyleForDisplayId(invalid), null);
+  const observed = {
+    schemaVersion: 1,
+    lease: '17',
+    section: 0,
+    drawingNode: 31,
+    historyRevision: 2,
+    style: 'dot',
+  };
+  for (const [format, label, create] of [
+    ['hwpx', 'Hwpx', createHwpxDrawingOutlineStyleApi],
+    ['hwp5', 'Hwp5', createHwp5DrawingOutlineStyleApi],
+  ]) {
+    const old = create({ wasm: {}, memory: {}, check() {} });
+    assert.equal(old[format + 'DrawingOutlineStyleVersion'](), 0);
+    for (const [code, expected, style] of [
+      [0, 'unapplied', 'solid'],
+      [1, 'applied', 'dash'],
+      [2, 'unapplied', 'dot'],
+      [3, 'unknown', 'dash-dot'],
+      [1, 'applied', 'dash-dot-dot'],
+    ]) {
+      const { api, writes } = harness(code, observed, format, 'style');
+      const captureStyle = api['capture' + label + 'DrawingOutlineStyle'];
+      const applyStyle = api['apply' + label + 'DrawingOutlineStyle'];
+      assert.deepEqual(captureStyle(target), observed);
+      for (const invalid of ['none', 'DASH', 'dot ', null, 2, ['dash']])
+        assert.throws(
+          () => applyStyle('17', { expectedStyle: 'dot', style: invalid }),
+          /InvalidDrawingOutlineStyle/,
+        );
+      assert.throws(
+        () => applyStyle('17', { expectedStyle: 'dash', style }),
+        /StaleDrawingOutlineStyleValue/,
+      );
+      assert.deepEqual(writes, []);
+      const change = { expectedStyle: 'dot', style };
+      assert.equal(applyStyle('17', change).application, expected);
+      assert.deepEqual(writes, [{ schemaVersion: 1, lease: '17', ...change }]);
+      assert.throws(() => applyStyle('17', change), /Stale.*DrawingOutlineStyleCapture/);
+    }
+    const invalid = harness(1, { ...observed, style: 'none' }, format, 'style');
+    assert.throws(
+      () => invalid.api['capture' + label + 'DrawingOutlineStyle'](target),
+      /InvalidDrawingOutlineStyleCapture/,
     );
     assert.deepEqual(invalid.releases, [{ schemaVersion: 1, lease: '17' }]);
   }

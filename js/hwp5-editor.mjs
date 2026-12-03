@@ -1,6 +1,7 @@
 import {
   createHwp5DrawingOutlineColorApi,
   createHwp5DrawingOutlineWidthApi,
+  createHwp5DrawingOutlineStyleApi,
   createHwp5DrawingFillColorApi,
 } from './hwpx-drawing-outline-color.mjs';
 import {
@@ -451,6 +452,7 @@ export async function createExperimentalHwp5Editor(
     ...createHwp5DrawingFillColorApi({ wasm, memory, check }),
     ...createHwp5DrawingOutlineColorApi({ wasm, memory, check }),
     ...createHwp5DrawingOutlineWidthApi({ wasm, memory, check }),
+    ...createHwp5DrawingOutlineStyleApi({ wasm, memory, check }),
     ...createHwp5DrawingDeletionApi({ wasm, memory, check }),
     ...createHwp5PictureDeletionApi({ wasm, memory, check }),
     ...createHwp5TableCreationApi({ wasm, memory, check, output, u32 }),

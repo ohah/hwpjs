@@ -2879,6 +2879,24 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_drawing_outline_style_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_outline_style_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_outline_style_apply: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_outline_style_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwpx_edit_drawing_fill_color_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -2946,6 +2964,24 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		}),
 		hwp5_edit_drawing_outline_width_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
+		hwp5_edit_drawing_outline_style_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_outline_style_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_outline_style_apply: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_outline_style_release: Object.freeze({
 			params: Object.freeze(["i32", "i32"]),
 			results: Object.freeze(["i32"])
 		})
@@ -4642,12 +4678,41 @@ function checkedDrawingOutlineWidthChange(input, capture) {
 		width
 	});
 }
+function checkedDrawingOutlineStyleCapture(input) {
+	const value = ownObjectGeometryRecord(input, [
+		"schemaVersion",
+		"lease",
+		"section",
+		"drawingNode",
+		"historyRevision",
+		"style"
+	]);
+	const { schemaVersion, lease, section, drawingNode, historyRevision, style } = value;
+	leaseOf$2(schemaVersion, lease);
+	checkedHwpxDrawingDeletionTarget({
+		kind: "drawing",
+		section,
+		drawingNode
+	});
+	if (!unsigned$1(historyRevision, 4294967294) || typeof style !== "string" || !outlineStyleValues.includes(style)) throw Error("InvalidDrawingOutlineStyleCapture");
+	return Object.freeze(value);
+}
+function checkedDrawingOutlineStyleChange(input, capture) {
+	const { expectedStyle, style } = ownObjectGeometryRecord(input, ["expectedStyle", "style"]);
+	if (typeof expectedStyle !== "string" || !outlineStyleValues.includes(expectedStyle) || typeof style !== "string" || !outlineStyleValues.includes(style)) throw Error("InvalidDrawingOutlineStyle");
+	if (expectedStyle !== capture.style) throw Error("StaleDrawingOutlineStyleValue");
+	return Object.freeze({
+		expectedStyle,
+		style
+	});
+}
 function createDrawingOutlineColorApi({ wasm, memory, check }, format, part = "outline-color") {
 	const prefix = format + "_edit_";
 	const scope = prefix + "drawing_" + part.replace("-", "_") + "_";
 	const width = part === "outline-width";
+	const style = part === "outline-style";
 	const fill = part === "fill-color";
-	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + (width ? "DrawingOutlineWidth" : fill ? "DrawingFillColor" : "DrawingOutlineColor");
+	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + (style ? "DrawingOutlineStyle" : width ? "DrawingOutlineWidth" : fill ? "DrawingFillColor" : "DrawingOutlineColor");
 	const version = wasm[scope + "version"], capture = wasm[scope + "capture"], apply = wasm[scope + "apply"], release = wasm[scope + "release"];
 	let active;
 	function available() {
@@ -4684,7 +4749,7 @@ function createDrawingOutlineColorApi({ wasm, memory, check }, format, part = "o
 					if (!Number.isSafeInteger(len) || len < 1 || len > 4096) throw Error("Invalid" + label + "Capture");
 					const raw = JSON.parse(decoder$22.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
 					lease = leaseOf$2(raw?.schemaVersion, raw?.lease);
-					const observed = width ? checkedDrawingOutlineWidthCapture(raw) : checkedHwpxDrawingOutlineColorCapture(raw);
+					const observed = style ? checkedDrawingOutlineStyleCapture(raw) : width ? checkedDrawingOutlineWidthCapture(raw) : checkedHwpxDrawingOutlineColorCapture(raw);
 					if (observed.section !== section || observed.drawingNode !== drawingNode) throw Error(label + "BindingMismatch");
 					active = observed;
 				} finally {
@@ -4702,7 +4767,7 @@ function createDrawingOutlineColorApi({ wasm, memory, check }, format, part = "o
 		apply(lease, input) {
 			requireAbi();
 			if (!active || active.lease !== lease) throw Error("Stale" + label + "Capture");
-			const change = width ? checkedDrawingOutlineWidthChange(input, active) : checkedHwpxDrawingOutlineColorChange(input, active, fill);
+			const change = style ? checkedDrawingOutlineStyleChange(input, active) : width ? checkedDrawingOutlineWidthChange(input, active) : checkedHwpxDrawingOutlineColorChange(input, active, fill);
 			return applyNativeEdit(memory, body$2({
 				schemaVersion: 1,
 				lease,
@@ -4774,7 +4839,25 @@ function createHwp5DrawingOutlineWidthApi(options) {
 		releaseHwp5DrawingOutlineWidth: api.release
 	};
 }
-var unsigned$1, rgb$3, encoder$41, decoder$22, leaseOf$2, body$2;
+function createHwpxDrawingOutlineStyleApi(options) {
+	const api = createDrawingOutlineColorApi(options, "hwpx", "outline-style");
+	return {
+		hwpxDrawingOutlineStyleVersion: api.version,
+		captureHwpxDrawingOutlineStyle: api.capture,
+		applyHwpxDrawingOutlineStyle: api.apply,
+		releaseHwpxDrawingOutlineStyle: api.release
+	};
+}
+function createHwp5DrawingOutlineStyleApi(options) {
+	const api = createDrawingOutlineColorApi(options, "hwp5", "outline-style");
+	return {
+		hwp5DrawingOutlineStyleVersion: api.version,
+		captureHwp5DrawingOutlineStyle: api.capture,
+		applyHwp5DrawingOutlineStyle: api.apply,
+		releaseHwp5DrawingOutlineStyle: api.release
+	};
+}
+var unsigned$1, rgb$3, encoder$41, decoder$22, leaseOf$2, body$2, outlineStyleValues;
 var init_hwpx_drawing_outline_color = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwpx_drawing_deletion();
@@ -4789,6 +4872,14 @@ var init_hwpx_drawing_outline_color = __esmMin((() => {
 		leaseKey: lease
 	}).leaseKey;
 	body$2 = (input) => encoder$41.encode(JSON.stringify(input));
+	outlineStyleValues = [
+		null,
+		"solid",
+		"dot",
+		"dash",
+		"dash-dot",
+		"dash-dot-dot"
+	];
 }));
 // ../../js/hwpx-table-caption-side.mjs
 function checkedHwpxTableCaptionSideTarget(input) {
@@ -22788,6 +22879,11 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check
 		}),
+		...createHwp5DrawingOutlineStyleApi({
+			wasm,
+			memory,
+			check
+		}),
 		...createHwp5DrawingDeletionApi({
 			wasm,
 			memory,
@@ -28504,6 +28600,11 @@ async function createHwpxEditor(source) {
 			check: ready
 		}),
 		...createHwpxDrawingOutlineWidthApi({
+			wasm,
+			memory,
+			check: ready
+		}),
+		...createHwpxDrawingOutlineStyleApi({
 			wasm,
 			memory,
 			check: ready

@@ -60,6 +60,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'edit-equation-color': entry('수식 색상', '개체'),
   'edit-drawing-outline-color': entry('윤곽선 색상', '개체'),
   'edit-drawing-outline-width': entry('윤곽선 두께', '개체'),
+  'edit-drawing-outline-style': entry('윤곽선 스타일', '개체'),
   'edit-drawing-fill-color': entry('채우기 색상', '개체'),
   'delete-drawing-object': entry('도형 삭제', '개체'),
   'edit-equation': entry('기존 수식 편집', '개체'),
@@ -306,6 +307,7 @@ const drawingContextCommands: readonly ContextCommand[] = Object.freeze([
   ...objectContextCommands,
   'edit-drawing-outline-color',
   'edit-drawing-outline-width',
+  'edit-drawing-outline-style',
   'edit-drawing-fill-color',
   'delete-drawing-object',
 ]);
@@ -333,6 +335,7 @@ export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   'delete-picture-object',
   'edit-drawing-outline-color',
   'edit-drawing-outline-width',
+  'edit-drawing-outline-style',
   'edit-drawing-fill-color',
   'delete-drawing-object',
   'edit-equation-color',

@@ -53,6 +53,9 @@ var drawing_paint_color_serial: u64 = 0;
 const drawing_outline_width_wire = @import("drawing_outline_width_wire.zig");
 const DrawingOutlineWidthLease = struct { key: u64, view: u64, revision: u32, binding: drawing_outline_color.WidthBinding };
 var drawing_outline_width_lease: ?DrawingOutlineWidthLease = null;
+const drawing_outline_style_wire = @import("drawing_outline_style_wire.zig");
+const DrawingOutlineStyleLease = struct { key: u64, view: u64, revision: u32, binding: drawing_outline_color.StyleBinding };
+var drawing_outline_style_lease: ?DrawingOutlineStyleLease = null;
 var drawing_outline_color_lease: ?DrawingPaintColorLease = null;
 var drawing_fill_color_lease: ?DrawingPaintColorLease = null;
 
@@ -158,6 +161,7 @@ export fn hwp5_edit_close() void {
     table_caption_side_lease = null;
     drawing_outline_color_lease = null;
     drawing_outline_width_lease = null;
+    drawing_outline_style_lease = null;
     drawing_fill_color_lease = null;
     table_caption_lateral_lease = null;
     created_table_delete_lease = null;
@@ -2890,6 +2894,66 @@ export fn hwp5_edit_drawing_outline_width_release(ptr: [*]const u8, size: usize)
     const h = requireChartManagedHistory() catch |err| return fail(err);
     validateDrawingOutlineWidthLease(lease, key, h) catch |err| return fail(err);
     drawing_outline_width_lease = null;
+    return 1;
+}
+
+export fn hwp5_edit_drawing_outline_style_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_drawing_outline_style_capture(section: u32, component_node: u32) u32 {
+    drawing_outline_style_lease = null;
+    hwp5_edit_output_free();
+    const h = requireChartManagedHistory() catch |err| return fail(err);
+    const revision = h.revision();
+    if (revision == std.math.maxInt(u32)) return fail(error.HistoryRevisionExhausted);
+    const current = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, drawing_paint_color_serial, 1) catch return fail(error.DrawingOutlineStyleLeaseExhausted);
+    const binding = current.drawingOutlineStyle(section, component_node) catch |err| return fail(err);
+    output = drawing_outline_style_wire.capture(a, key, section, component_node, revision, binding.style) catch |err| return fail(err);
+    drawing_paint_color_serial = key;
+    drawing_outline_style_lease = .{ .key = key, .view = view, .revision = revision, .binding = binding };
+    return 1;
+}
+
+fn validateDrawingOutlineStyleLease(lease: DrawingOutlineStyleLease, key: u64, h: *const History) !void {
+    const current = try session();
+    if (lease.key != key or lease.revision != h.revision() or lease.view != try view_epoch.current() or
+        !std.meta.eql(lease.binding.target.ticket, try current.historyTicket()))
+        return error.StaleDrawingOutlineStyleLease;
+}
+
+export fn hwp5_edit_drawing_outline_style_apply(ptr: [*]const u8, size: usize) u32 {
+    const retained = drawing_outline_style_lease;
+    drawing_outline_style_lease = null;
+    hwp5_edit_output_free();
+    const lease = retained orelse return fail(error.StaleDrawingOutlineStyleLease);
+    const request = drawing_outline_style_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    validateDrawingOutlineStyleLease(lease, request.lease, h) catch |err| return fail(err);
+    const revision = h.revision();
+    apply(.{ .edit_drawing_outline_style = .{
+        .binding = lease.binding,
+        .expected_style = request.expected_style,
+        .style = request.style,
+    } }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwp5_edit_drawing_outline_style_release(ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    const key = drawing_outline_style_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = drawing_outline_style_lease orelse return fail(error.StaleDrawingOutlineStyleLease);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
+    validateDrawingOutlineStyleLease(lease, key, h) catch |err| return fail(err);
+    drawing_outline_style_lease = null;
     return 1;
 }
 

@@ -1,6 +1,7 @@
 import {
   createHwpxDrawingOutlineColorApi,
   createHwpxDrawingOutlineWidthApi,
+  createHwpxDrawingOutlineStyleApi,
   createHwpxDrawingFillColorApi,
 } from './hwpx-drawing-outline-color.mjs';
 import {
@@ -297,6 +298,7 @@ export async function createHwpxEditor(source) {
     ...createHwpxDrawingFillColorApi({ wasm, memory, check: ready }),
     ...createHwpxDrawingOutlineColorApi({ wasm, memory, check: ready }),
     ...createHwpxDrawingOutlineWidthApi({ wasm, memory, check: ready }),
+    ...createHwpxDrawingOutlineStyleApi({ wasm, memory, check: ready }),
     ...createHwpxDrawingDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxPictureDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxChartKindApi({ wasm, memory, check: ready }),

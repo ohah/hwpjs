@@ -72,14 +72,62 @@ export function checkedDrawingOutlineWidthChange(input, capture) {
   return Object.freeze({ expectedWidth, width });
 }
 
+// Display stroke IDs are NONE, SOLID, DOT, DASH, DASH_DOT, DASH_DOT_DOT.
+const outlineStyleValues = [null, 'solid', 'dot', 'dash', 'dash-dot', 'dash-dot-dot'];
+
+export function drawingOutlineStyleForDisplayId(id) {
+  return Number.isInteger(id) && id >= 1 && id <= 5 ? outlineStyleValues[id] : null;
+}
+
+export function checkedDrawingOutlineStyleCapture(input) {
+  const value = record(input, [
+    'schemaVersion',
+    'lease',
+    'section',
+    'drawingNode',
+    'historyRevision',
+    'style',
+  ]);
+  const { schemaVersion, lease, section, drawingNode, historyRevision, style } = value;
+  leaseOf(schemaVersion, lease);
+  checkedHwpxDrawingDeletionTarget({ kind: 'drawing', section, drawingNode });
+  if (
+    !unsigned(historyRevision, 0xfffffffe) ||
+    typeof style !== 'string' ||
+    !outlineStyleValues.includes(style)
+  )
+    throw Error('InvalidDrawingOutlineStyleCapture');
+  return Object.freeze(value);
+}
+
+export function checkedDrawingOutlineStyleChange(input, capture) {
+  const { expectedStyle, style } = record(input, ['expectedStyle', 'style']);
+  if (
+    typeof expectedStyle !== 'string' ||
+    !outlineStyleValues.includes(expectedStyle) ||
+    typeof style !== 'string' ||
+    !outlineStyleValues.includes(style)
+  )
+    throw Error('InvalidDrawingOutlineStyle');
+  if (expectedStyle !== capture.style) throw Error('StaleDrawingOutlineStyleValue');
+  return Object.freeze({ expectedStyle, style });
+}
+
 function createDrawingOutlineColorApi({ wasm, memory, check }, format, part = 'outline-color') {
   const prefix = format + '_edit_';
   const scope = prefix + 'drawing_' + part.replace('-', '_') + '_';
   const width = part === 'outline-width';
+  const style = part === 'outline-style';
   const fill = part === 'fill-color';
   const label =
     (format === 'hwp5' ? 'Hwp5' : 'Hwpx') +
-    (width ? 'DrawingOutlineWidth' : fill ? 'DrawingFillColor' : 'DrawingOutlineColor');
+    (style
+      ? 'DrawingOutlineStyle'
+      : width
+        ? 'DrawingOutlineWidth'
+        : fill
+          ? 'DrawingFillColor'
+          : 'DrawingOutlineColor');
   const version = wasm[scope + 'version'],
     capture = wasm[scope + 'capture'],
     apply = wasm[scope + 'apply'],
@@ -119,9 +167,11 @@ function createDrawingOutlineColorApi({ wasm, memory, check }, format, part = 'o
             throw Error('Invalid' + label + 'Capture');
           const raw = JSON.parse(decoder.decode(memory.copy(wasm[prefix + 'output_ptr'](), len)));
           lease = leaseOf(raw?.schemaVersion, raw?.lease);
-          const observed = width
-            ? checkedDrawingOutlineWidthCapture(raw)
-            : checkedHwpxDrawingOutlineColorCapture(raw);
+          const observed = style
+            ? checkedDrawingOutlineStyleCapture(raw)
+            : width
+              ? checkedDrawingOutlineWidthCapture(raw)
+              : checkedHwpxDrawingOutlineColorCapture(raw);
           if (observed.section !== section || observed.drawingNode !== drawingNode)
             throw Error(label + 'BindingMismatch');
           active = observed;
@@ -144,9 +194,11 @@ function createDrawingOutlineColorApi({ wasm, memory, check }, format, part = 'o
     apply(lease, input) {
       requireAbi();
       if (!active || active.lease !== lease) throw Error('Stale' + label + 'Capture');
-      const change = width
-        ? checkedDrawingOutlineWidthChange(input, active)
-        : checkedHwpxDrawingOutlineColorChange(input, active, fill);
+      const change = style
+        ? checkedDrawingOutlineStyleChange(input, active)
+        : width
+          ? checkedDrawingOutlineWidthChange(input, active)
+          : checkedHwpxDrawingOutlineColorChange(input, active, fill);
       return applyNativeEdit(
         memory,
         body({ schemaVersion: 1, lease, ...change }),
@@ -223,5 +275,25 @@ export function createHwp5DrawingOutlineWidthApi(options) {
     captureHwp5DrawingOutlineWidth: api.capture,
     applyHwp5DrawingOutlineWidth: api.apply,
     releaseHwp5DrawingOutlineWidth: api.release,
+  };
+}
+
+export function createHwpxDrawingOutlineStyleApi(options) {
+  const api = createDrawingOutlineColorApi(options, 'hwpx', 'outline-style');
+  return {
+    hwpxDrawingOutlineStyleVersion: api.version,
+    captureHwpxDrawingOutlineStyle: api.capture,
+    applyHwpxDrawingOutlineStyle: api.apply,
+    releaseHwpxDrawingOutlineStyle: api.release,
+  };
+}
+
+export function createHwp5DrawingOutlineStyleApi(options) {
+  const api = createDrawingOutlineColorApi(options, 'hwp5', 'outline-style');
+  return {
+    hwp5DrawingOutlineStyleVersion: api.version,
+    captureHwp5DrawingOutlineStyle: api.capture,
+    applyHwp5DrawingOutlineStyle: api.apply,
+    releaseHwp5DrawingOutlineStyle: api.release,
   };
 }

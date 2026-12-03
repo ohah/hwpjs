@@ -36,8 +36,12 @@ pub const Binding = struct {
 pub const Request = struct { binding: Binding, expected_color_rgb: u32, color_rgb: u32 };
 pub const WidthBinding = struct { target: Binding, width: u32, max_width: u32 };
 pub const WidthRequest = struct { binding: WidthBinding, expected_width: u32, width: u32 };
+pub const OutlineStyle = @import("../../model/drawing_outline_style.zig").Style;
+pub const StyleBinding = struct { target: Binding, style: OutlineStyle };
+pub const StyleRequest = struct { binding: StyleBinding, expected_style: OutlineStyle, style: OutlineStyle };
+const Profile = enum { color, width, style };
 const Width = struct { current: u32, maximum: u32 };
-const Plan = struct { binding: Binding, offset: usize, width: ?Width };
+const Plan = struct { binding: Binding, offset: usize, width: ?Width, outline_style: ?OutlineStyle };
 
 fn requireWidthBodyColumn(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, links: []const @import("../body/control_links.zig").Link, host: usize, anchor: u32) !void {
     const unsupported = error.UnsupportedDrawingOutlineWidthOwner;
@@ -109,7 +113,7 @@ fn lineWidth(a: std.mem.Allocator, raw: []const u8, version: Version, owner: usi
     return .{ .current = @intCast(current), .maximum = @intFromFloat(maximum) };
 }
 
-fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool, kind: Kind, width_profile: bool) !Plan {
+fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool, kind: Kind, profile: Profile) !Plan {
     const unsupported = kind.unsupported();
     if (read_only) return kind.readOnly();
     if (section >= decoded.len) return error.InvalidSection;
@@ -129,7 +133,7 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
     if (common.hasCaption()) return unsupported;
     const shape = try @import("drawing_delete_session.zig").shape(tree, control_node);
     const bare_rectangle = shape.kind == .rectangle and shape.body == null;
-    if (width_profile and shape.kind != .line) return unsupported;
+    if (profile != .color and shape.kind != .line) return unsupported;
     if (shape.component != component_node or switch (kind) {
         .outline => shape.kind != .line and !bare_rectangle,
         .fill => !bare_rectangle,
@@ -217,7 +221,7 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
         const after_start = span.end.paragraph > host_index or (span.end.paragraph == host_index and span.end.unit >= unit);
         if (before_end and after_start) return kind.readOnly();
     }
-    if (width_profile) try requireWidthBodyColumn(a, raw, version, current, links.items, host_index, unit);
+    if (profile == .width) try requireWidthBodyColumn(a, raw, version, current, links.items, host_index, unit);
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
     return .{
@@ -233,18 +237,19 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
             .color_rgb = rgb.hwp5(color),
         },
         .offset = record.offset + record.raw.len - component.extra.len + style_offset,
-        .width = if (width_profile) try lineWidth(a, raw, version, control_node, component_node, common, component, line.width) else null,
+        .width = if (profile == .width) try lineWidth(a, raw, version, control_node, component_node, common, component, line.width) else null,
+        .outline_style = if (profile == .style) decodeOutlineStyle(line_type) else null,
     };
 }
 
 pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool, kind: Kind) !Binding {
-    return (try plan(a, decoded, version, current, section, component_node, ticket, read_only, kind, false)).binding;
+    return (try plan(a, decoded, version, current, section, component_node, ticket, read_only, kind, .color)).binding;
 }
 
 pub fn write(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, request: Request, ticket: Ticket, read_only: bool, kind: Kind) !?[]u8 {
     if (request.binding.kind != kind or !std.meta.eql(request.binding.ticket, ticket)) return kind.stale();
     const section = request.binding.section;
-    const actual = try plan(a, decoded, version, current, section, request.binding.component_node, ticket, read_only, kind, false);
+    const actual = try plan(a, decoded, version, current, section, request.binding.component_node, ticket, read_only, kind, .color);
     if (!std.meta.eql(actual.binding, request.binding) or actual.binding.color_rgb != request.expected_color_rgb)
         return kind.stale();
     try rgb.validate(request.color_rgb);
@@ -255,7 +260,7 @@ pub fn write(a: std.mem.Allocator, decoded: []const []u8, version: Version, curr
 }
 
 fn widthPlan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool) !Plan {
-    return plan(a, decoded, version, current, section, component_node, ticket, read_only, .outline, true) catch |err| switch (err) {
+    return plan(a, decoded, version, current, section, component_node, ticket, read_only, .outline, .width) catch |err| switch (err) {
         error.UnsupportedDrawingOutlineColorOwner => error.UnsupportedDrawingOutlineWidthOwner,
         error.DrawingOutlineColorReadOnly => error.DrawingOutlineWidthReadOnly,
         else => err,
@@ -283,5 +288,60 @@ pub fn writeWidth(a: std.mem.Allocator, decoded: []const []u8, version: Version,
     if (request.width == binding.width) return null;
     const output = try a.dupe(u8, decoded[target.section]);
     std.mem.writeInt(i32, output[actual.offset + 4 ..][0..4], @intCast(request.width), .little);
+    return output;
+}
+
+fn decodeOutlineStyle(line_type: u6) ?OutlineStyle {
+    return switch (line_type) {
+        1 => .solid,
+        2 => .dash,
+        3 => .dot,
+        4 => .@"dash-dot",
+        5 => .@"dash-dot-dot",
+        else => null,
+    };
+}
+
+fn encodeOutlineStyle(style: OutlineStyle) u8 {
+    return switch (style) {
+        .solid => 1,
+        .dash => 2,
+        .dot => 3,
+        .@"dash-dot" => 4,
+        .@"dash-dot-dot" => 5,
+    };
+}
+
+fn stylePlan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool) !Plan {
+    return plan(a, decoded, version, current, section, component_node, ticket, read_only, .outline, .style) catch |err| switch (err) {
+        error.UnsupportedDrawingOutlineColorOwner => error.UnsupportedDrawingOutlineStyleOwner,
+        error.DrawingOutlineColorReadOnly => error.DrawingOutlineStyleReadOnly,
+        else => err,
+    };
+}
+
+fn styleBinding(prepared: Plan) !StyleBinding {
+    return .{
+        .target = prepared.binding,
+        .style = prepared.outline_style orelse return error.UnsupportedDrawingOutlineStyleOwner,
+    };
+}
+
+pub fn observeStyle(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, section: u32, component_node: u32, ticket: Ticket, read_only: bool) !StyleBinding {
+    return styleBinding(try stylePlan(a, decoded, version, current, section, component_node, ticket, read_only));
+}
+
+pub fn writeStyle(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, request: StyleRequest, ticket: Ticket, read_only: bool) !?[]u8 {
+    const target = request.binding.target;
+    if (!std.meta.eql(target.ticket, ticket)) return error.StaleDrawingOutlineStyleLease;
+    const actual = try stylePlan(a, decoded, version, current, target.section, target.component_node, ticket, read_only);
+    const binding = try styleBinding(actual);
+    if (!std.meta.eql(binding, request.binding) or binding.style != request.expected_style)
+        return error.StaleDrawingOutlineStyleLease;
+    if (request.style == binding.style) return null;
+    const output = try a.dupe(u8, decoded[target.section]);
+    // The low six bits of the little-endian border attributes hold the line type.
+    const attrs = &output[actual.offset + 8];
+    attrs.* = (attrs.* & 0xc0) | encodeOutlineStyle(request.style);
     return output;
 }

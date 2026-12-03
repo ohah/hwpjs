@@ -1499,8 +1499,8 @@ jobs:
       - name: Test HWP5 and HWPX equation color and drawing style wire and context tools
         timeout-minutes: 2
         run: |
-          node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/hwp5/equation-color-wire.test.mjs apps/demo/tests/equation-color-tool.test.mjs tests/hwpx/drawing-outline-color-wire.test.mjs tests/hwpx/drawing-fill-color-wire.test.mjs apps/demo/tests/drawing-outline-width-tool.test.mjs 2>&1 | tee "$RUNNER_TEMP/equation-color.tap"
-          grep -Eq '^# tests 19$' "$RUNNER_TEMP/equation-color.tap"
+          node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/hwp5/equation-color-wire.test.mjs apps/demo/tests/equation-color-tool.test.mjs tests/hwpx/drawing-outline-color-wire.test.mjs tests/hwpx/drawing-fill-color-wire.test.mjs apps/demo/tests/drawing-outline-width-tool.test.mjs apps/demo/tests/drawing-outline-style-tool.test.mjs 2>&1 | tee "$RUNNER_TEMP/equation-color.tap"
+          grep -Eq '^# tests 23$' "$RUNNER_TEMP/equation-color.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-color.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-color.tap"
       - name: Test HWP5 and HWPX textbox inner insets wire and properties form

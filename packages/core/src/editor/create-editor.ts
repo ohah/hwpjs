@@ -1,4 +1,7 @@
 import {
+  checkedDrawingOutlineStyleCapture,
+  checkedDrawingOutlineStyleChange,
+  drawingOutlineStyleForDisplayId,
   checkedDrawingOutlineWidthCapture,
   checkedDrawingOutlineWidthChange,
   checkedHwpxDrawingOutlineColorCapture,
@@ -7,6 +10,8 @@ import {
 import {
   isDrawingStrokeEditAvailable,
   type DrawingStrokePart,
+  type DrawingOutlineStyleCapture,
+  type DrawingOutlineStyleChange,
   type DrawingOutlineWidthCapture,
   type DrawingOutlineWidthChange,
   projectedHwp5DrawingOutlineColor,
@@ -1447,10 +1452,12 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-equation-color-apply',
             'hwpx-drawing-outline-color-apply',
             'hwpx-drawing-outline-width-apply',
+            'hwpx-drawing-outline-style-apply',
             'hwpx-drawing-fill-color-apply',
             'hwp5-drawing-fill-color-apply',
             'hwp5-drawing-outline-color-apply',
             'hwp5-drawing-outline-width-apply',
+            'hwp5-drawing-outline-style-apply',
             'hwpx-table-caption-side-apply',
             'hwpx-table-caption-lateral-apply',
             'hwp5-table-caption-side-apply',
@@ -3823,10 +3830,12 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-color-capture',
         'hwpx-drawing-outline-color-capture',
         'hwpx-drawing-outline-width-capture',
+        'hwpx-drawing-outline-style-capture',
         'hwpx-drawing-fill-color-capture',
         'hwp5-drawing-fill-color-capture',
         'hwp5-drawing-outline-color-capture',
         'hwp5-drawing-outline-width-capture',
+        'hwp5-drawing-outline-style-capture',
         'hwpx-table-caption-side-capture',
         'hwpx-table-caption-lateral-capture',
         'hwp5-table-caption-side-capture',
@@ -3840,10 +3849,12 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-color-apply',
         'hwpx-drawing-outline-color-apply',
         'hwpx-drawing-outline-width-apply',
+        'hwpx-drawing-outline-style-apply',
         'hwpx-drawing-fill-color-apply',
         'hwp5-drawing-fill-color-apply',
         'hwp5-drawing-outline-color-apply',
         'hwp5-drawing-outline-width-apply',
+        'hwp5-drawing-outline-style-apply',
         'hwpx-table-caption-side-apply',
         'hwpx-table-caption-lateral-apply',
         'hwp5-table-caption-side-apply',
@@ -3857,10 +3868,12 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-color-release',
         'hwpx-drawing-outline-color-release',
         'hwpx-drawing-outline-width-release',
+        'hwpx-drawing-outline-style-release',
         'hwpx-drawing-fill-color-release',
         'hwp5-drawing-fill-color-release',
         'hwp5-drawing-outline-color-release',
         'hwp5-drawing-outline-width-release',
+        'hwp5-drawing-outline-style-release',
         'hwpx-table-caption-side-release',
         'hwpx-table-caption-lateral-release',
         'hwp5-table-caption-side-release',
@@ -5882,7 +5895,10 @@ export function createEditor(options: CreateEditorOptions) {
     });
   }
   type DrawingStrokeFormat = 'hwp5' | 'hwpx';
-  type DrawingStrokeCapture = HwpxDrawingOutlineColorCapture | DrawingOutlineWidthCapture;
+  type DrawingStrokeCapture =
+    | HwpxDrawingOutlineColorCapture
+    | DrawingOutlineWidthCapture
+    | DrawingOutlineStyleCapture;
   type DrawingStrokeReceipt = {
     format: DrawingStrokeFormat;
     part: DrawingStrokePart;
@@ -5894,11 +5910,12 @@ export function createEditor(options: CreateEditorOptions) {
   };
   const drawingStrokeLabel = (format: DrawingStrokeFormat, part: DrawingStrokePart) =>
     (format === 'hwp5' ? 'Hwp5' : 'Hwpx') +
-    (part === 'outline-width'
-      ? 'DrawingOutlineWidth'
-      : part === 'fill-color'
-        ? 'DrawingFillColor'
-        : 'DrawingOutlineColor');
+    {
+      'outline-width': 'DrawingOutlineWidth',
+      'outline-style': 'DrawingOutlineStyle',
+      'outline-color': 'DrawingOutlineColor',
+      'fill-color': 'DrawingFillColor',
+    }[part];
   const drawingStrokeReceipts = new Map<DrawingStrokePart, DrawingStrokeReceipt>();
   const drawingStrokeKind = (
     format: DrawingStrokeFormat,
@@ -5944,7 +5961,14 @@ export function createEditor(options: CreateEditorOptions) {
   ): Promise<DrawingOutlineWidthCapture>;
   function captureDrawingStroke(
     format: DrawingStrokeFormat,
-    part: Exclude<DrawingStrokePart, 'outline-width'>,
+    part: 'outline-style',
+    input: HwpxDrawingOutlineColorTarget,
+    expected: StateToken,
+    current: () => boolean,
+  ): Promise<DrawingOutlineStyleCapture>;
+  function captureDrawingStroke(
+    format: DrawingStrokeFormat,
+    part: Extract<DrawingStrokePart, 'outline-color' | 'fill-color'>,
     input: HwpxDrawingOutlineColorTarget,
     expected: StateToken,
     current: () => boolean,
@@ -5961,6 +5985,8 @@ export function createEditor(options: CreateEditorOptions) {
     const snapshot = state,
       runtime = active,
       token = copyOwned(expected);
+    const channel =
+      part === 'outline-width' ? 'width' : part === 'outline-style' ? 'style' : 'color';
     const projected =
       part === 'fill-color'
         ? format === 'hwp5'
@@ -5976,12 +6002,12 @@ export function createEditor(options: CreateEditorOptions) {
           ? projectedHwp5DrawingOutlineColor(
               snapshot.content as Hwp5DrawingOutlineColorProjection | undefined,
               target,
-              part === 'outline-width' ? 'width' : 'color',
+              channel,
             )
           : projectedHwpxDrawingOutlineColor(
               snapshot.content as HwpxDrawingOutlineColorProjection | undefined,
               target,
-              part === 'outline-width' ? 'width' : 'color',
+              channel,
             );
     const kind = drawingStrokeKind(format, part, 'capture');
     const guard = () => {
@@ -6024,23 +6050,29 @@ export function createEditor(options: CreateEditorOptions) {
         )
           throw Error(drawingStrokeLabel(format, part) + 'BindingMismatch');
         const native =
-          part === 'outline-width'
-            ? checkedDrawingOutlineWidthCapture(raw)
-            : checkedHwpxDrawingOutlineColorCapture(raw);
+          part === 'outline-style'
+            ? checkedDrawingOutlineStyleCapture(raw)
+            : part === 'outline-width'
+              ? checkedDrawingOutlineWidthCapture(raw)
+              : checkedHwpxDrawingOutlineColorCapture(raw);
         if (
           native.section !== target.section ||
           native.drawingNode !== target.drawingNode ||
           native.historyRevision !== snapshot.nativeHistoryRevision ||
-          ('width' in native ? native.width : native.colorRgb) !== projected
+          ('style' in native
+            ? native.style !== drawingOutlineStyleForDisplayId(projected)
+            : ('width' in native ? native.width : native.colorRgb) !== projected)
         )
           throw Error(drawingStrokeLabel(format, part) + 'BindingMismatch');
         const capture =
-          'width' in native
-            ? (Object.freeze({
-                width: native.width,
-                maxWidth: native.maxWidth,
-              }) as DrawingOutlineWidthCapture)
-            : (Object.freeze({ colorRgb: native.colorRgb }) as HwpxDrawingOutlineColorCapture);
+          'style' in native
+            ? (Object.freeze({ style: native.style }) as DrawingOutlineStyleCapture)
+            : 'width' in native
+              ? (Object.freeze({
+                  width: native.width,
+                  maxWidth: native.maxWidth,
+                }) as DrawingOutlineWidthCapture)
+              : (Object.freeze({ colorRgb: native.colorRgb }) as HwpxDrawingOutlineColorCapture);
         drawingStrokeReceipts.set(part, {
           format,
           part,
@@ -6063,16 +6095,18 @@ export function createEditor(options: CreateEditorOptions) {
     format: DrawingStrokeFormat,
     part: DrawingStrokePart,
     capture: DrawingStrokeCapture,
-    input: HwpxDrawingOutlineColorChange | DrawingOutlineWidthChange,
+    input: HwpxDrawingOutlineColorChange | DrawingOutlineWidthChange | DrawingOutlineStyleChange,
   ): Promise<CommandResult> {
     assertPublicMutation();
     const previous = drawingStrokeReceipts.get(part);
     if (!previous || previous.format !== format || previous.capture !== capture)
       throw Error('Stale' + drawingStrokeLabel(format, part) + 'Capture');
     const change =
-      'width' in previous.capture
-        ? checkedDrawingOutlineWidthChange(input, previous.capture)
-        : checkedHwpxDrawingOutlineColorChange(input, previous.capture, part === 'fill-color');
+      'style' in previous.capture
+        ? checkedDrawingOutlineStyleChange(input, previous.capture)
+        : 'width' in previous.capture
+          ? checkedDrawingOutlineWidthChange(input, previous.capture)
+          : checkedHwpxDrawingOutlineColorChange(input, previous.capture, part === 'fill-color');
     return admit(async () => {
       const owned = drawingStrokeReceipts.get(part);
       if (!owned || owned.format !== format || owned.capture !== capture)
@@ -7225,10 +7259,12 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-color-capture',
         'hwpx-drawing-outline-color-capture',
         'hwpx-drawing-outline-width-capture',
+        'hwpx-drawing-outline-style-capture',
         'hwpx-drawing-fill-color-capture',
         'hwp5-drawing-fill-color-capture',
         'hwp5-drawing-outline-color-capture',
         'hwp5-drawing-outline-width-capture',
+        'hwp5-drawing-outline-style-capture',
         'hwpx-table-caption-side-capture',
         'hwpx-table-caption-lateral-capture',
         'hwp5-table-caption-side-capture',
@@ -7242,10 +7278,12 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-color-apply',
         'hwpx-drawing-outline-color-apply',
         'hwpx-drawing-outline-width-apply',
+        'hwpx-drawing-outline-style-apply',
         'hwpx-drawing-fill-color-apply',
         'hwp5-drawing-fill-color-apply',
         'hwp5-drawing-outline-color-apply',
         'hwp5-drawing-outline-width-apply',
+        'hwp5-drawing-outline-style-apply',
         'hwpx-table-caption-side-apply',
         'hwpx-table-caption-lateral-apply',
         'hwp5-table-caption-side-apply',
@@ -7259,10 +7297,12 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-equation-color-release',
         'hwpx-drawing-outline-color-release',
         'hwpx-drawing-outline-width-release',
+        'hwpx-drawing-outline-style-release',
         'hwpx-drawing-fill-color-release',
         'hwp5-drawing-fill-color-release',
         'hwp5-drawing-outline-color-release',
         'hwp5-drawing-outline-width-release',
+        'hwp5-drawing-outline-style-release',
         'hwpx-table-caption-side-release',
         'hwpx-table-caption-lateral-release',
         'hwp5-table-caption-side-release',
@@ -8197,6 +8237,23 @@ export function createEditor(options: CreateEditorOptions) {
     releaseHwpxDrawingOutlineWidth: geometryGuard((capture: DrawingOutlineWidthCapture) =>
       releaseDrawingStroke('hwpx', 'outline-width', capture),
     ),
+    captureHwpxDrawingOutlineStyle: geometryGuard(
+      (
+        target: HwpxDrawingOutlineColorTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<DrawingOutlineStyleCapture> =>
+        captureDrawingStroke('hwpx', 'outline-style', target, token, current),
+    ),
+    isHwpxDrawingOutlineStyleCurrent: (capture: DrawingOutlineStyleCapture) =>
+      isDrawingStrokeCurrent('hwpx', 'outline-style', capture),
+    applyHwpxDrawingOutlineStyle: geometryGuard(
+      (capture: DrawingOutlineStyleCapture, change: DrawingOutlineStyleChange) =>
+        applyDrawingStroke('hwpx', 'outline-style', capture, change),
+    ),
+    releaseHwpxDrawingOutlineStyle: geometryGuard((capture: DrawingOutlineStyleCapture) =>
+      releaseDrawingStroke('hwpx', 'outline-style', capture),
+    ),
     captureHwp5DrawingOutlineColor: geometryGuard(
       (
         target: HwpxDrawingOutlineColorTarget,
@@ -8230,6 +8287,23 @@ export function createEditor(options: CreateEditorOptions) {
     ),
     releaseHwp5DrawingOutlineWidth: geometryGuard((capture: DrawingOutlineWidthCapture) =>
       releaseDrawingStroke('hwp5', 'outline-width', capture),
+    ),
+    captureHwp5DrawingOutlineStyle: geometryGuard(
+      (
+        target: HwpxDrawingOutlineColorTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<DrawingOutlineStyleCapture> =>
+        captureDrawingStroke('hwp5', 'outline-style', target, token, current),
+    ),
+    isHwp5DrawingOutlineStyleCurrent: (capture: DrawingOutlineStyleCapture) =>
+      isDrawingStrokeCurrent('hwp5', 'outline-style', capture),
+    applyHwp5DrawingOutlineStyle: geometryGuard(
+      (capture: DrawingOutlineStyleCapture, change: DrawingOutlineStyleChange) =>
+        applyDrawingStroke('hwp5', 'outline-style', capture, change),
+    ),
+    releaseHwp5DrawingOutlineStyle: geometryGuard((capture: DrawingOutlineStyleCapture) =>
+      releaseDrawingStroke('hwp5', 'outline-style', capture),
     ),
     captureHwpxDrawingFillColor: geometryGuard(
       (

@@ -21,6 +21,12 @@ fn widthOffset(record: @import("../record.zig").Record) !usize {
 }
 
 fn widthOnly(before: []const u8, after: []const u8, component: u32, width: u32) !void {
+    return strokeOnly(before, after, component, .{ .width = width });
+}
+
+const StrokeChange = union(enum) { width: u32, style: u8 };
+
+fn strokeOnly(before: []const u8, after: []const u8, component: u32, change: StrokeChange) !void {
     var original = try Source.open(a, before);
     defer original.deinit();
     var changed = try Source.open(a, after);
@@ -32,7 +38,10 @@ fn widthOnly(before: []const u8, after: []const u8, component: u32, width: u32) 
     var iter = @import("../record.zig").Iterator.init(expected, .{});
     for (0..component) |_| _ = (try iter.next()).?;
     const offset = try widthOffset((try iter.next()).?);
-    std.mem.writeInt(i32, expected[offset..][0..4], @intCast(width), .little);
+    switch (change) {
+        .width => |width| std.mem.writeInt(i32, expected[offset..][0..4], @intCast(width), .little),
+        .style => |raw| expected[offset + 4] = (expected[offset + 4] & 0xc0) | raw,
+    }
     try std.testing.expectEqualSlices(u8, expected, actual);
     var old_count: usize = 0;
     var new_count: usize = 0;
@@ -110,6 +119,61 @@ test "HWP5 drawing outline width rejects bare rectangles while outline color adm
     for ([_]u32{ 24, 27 }) |component| {
         _ = try s.drawingOutlineColor(0, component);
         try std.testing.expectError(error.UnsupportedDrawingOutlineWidthOwner, s.drawingOutlineWidth(0, component));
+    }
+    try sameFile(s, file, false);
+}
+
+test "HWP5 drawing outline style public lines preserve cap, peer records and history" {
+    const file = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, fixture, a, .limited(2 * 1024 * 1024));
+    defer a.free(file);
+    const patterns = [_]outline.OutlineStyle{ .dash, .dot, .@"dash-dot", .@"dash-dot-dot" };
+    for (patterns, 2..) |pattern, raw| {
+        const component: u32 = if (raw % 2 == 0) 13 else 16;
+        const peer: u32 = if (component == 13) 16 else 13;
+        const s = try Session.open(a, file);
+        defer s.close();
+        s.enableHistoryDelta();
+        var h = try History.initV2(a, s, .{});
+        defer h.deinit();
+        const original = try s.drawingOutlineStyle(0, component);
+        try std.testing.expectEqual(outline.OutlineStyle.solid, original.style);
+        var request: outline.StyleRequest = .{ .binding = original, .expected_style = .dot, .style = pattern };
+        try std.testing.expectError(error.HistoryProtocol2Required, s.apply(.{ .edit_drawing_outline_style = request }));
+        try std.testing.expectError(error.StaleDrawingOutlineStyleLease, h.apply(s, .{ .edit_drawing_outline_style = request }));
+        try sameFile(s, file, false);
+        request.expected_style = .solid;
+        try std.testing.expect(try h.apply(s, .{ .edit_drawing_outline_style = request }));
+        try std.testing.expectEqual(@as(usize, 1), h.stats().undoCount);
+        try std.testing.expectError(error.LayoutReflowRequired, s.save(a, .{}));
+        const after = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(after.bytes);
+        try strokeOnly(file, after.bytes, component, .{ .style = @intCast(raw) });
+        const reopened = try Session.open(a, after.bytes);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        try std.testing.expectEqual(pattern, (try reopened.drawingOutlineStyle(0, component)).style);
+        try std.testing.expectEqual(outline.OutlineStyle.solid, (try reopened.drawingOutlineStyle(0, peer)).style);
+        try sameFile(reopened, after.bytes, false);
+        try std.testing.expect(try h.undo(s));
+        try sameFile(s, file, false);
+        try std.testing.expectError(error.StaleDrawingOutlineStyleLease, h.apply(s, .{ .edit_drawing_outline_style = request }));
+        request.binding = try s.drawingOutlineStyle(0, component);
+        request.style = .solid;
+        try std.testing.expect(!try h.apply(s, .{ .edit_drawing_outline_style = request }));
+        try std.testing.expect(try h.redo(s));
+        try sameFile(s, after.bytes, true);
+    }
+}
+
+test "HWP5 drawing outline style rejects bare rectangles while outline color admits them" {
+    const file = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, rectangle_fixture, a, .limited(2 * 1024 * 1024));
+    defer a.free(file);
+    const s = try Session.open(a, file);
+    defer s.close();
+    s.enableHistoryDelta();
+    for ([_]u32{ 24, 27 }) |component| {
+        _ = try s.drawingOutlineColor(0, component);
+        try std.testing.expectError(error.UnsupportedDrawingOutlineStyleOwner, s.drawingOutlineStyle(0, component));
     }
     try sameFile(s, file, false);
 }

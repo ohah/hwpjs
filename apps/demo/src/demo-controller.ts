@@ -2,6 +2,10 @@ import {
   createDrawingOutlineWidthTool,
   type DrawingOutlineWidthSelection,
 } from './drawing-outline-width-tool.ts';
+import {
+  createDrawingOutlineStyleTool,
+  type DrawingOutlineStyleSelection,
+} from './drawing-outline-style-tool.ts';
 import { createObjectColorTool, type ObjectColorSelection } from './object-color-tool.ts';
 import {
   createHwp5ChartDataEditor,
@@ -11,7 +15,9 @@ import {
   type HwpxDrawingFillColorTarget,
   createHwp5DrawingOutlineColorEditor,
   createHwp5DrawingOutlineWidthEditor,
+  createHwp5DrawingOutlineStyleEditor,
   createHwpxDrawingOutlineWidthEditor,
+  createHwpxDrawingOutlineStyleEditor,
   type HwpxDrawingOutlineColorTarget,
   createHwp5ChartCategoryStructureEditor,
   createHwp5ChartPointStructureEditor,
@@ -194,6 +200,7 @@ export interface DemoHost
   captureSelectedEquationColor?(): EquationColorSelection | null;
   captureSelectedDrawingOutlineColor?(): DrawingOutlineColorSelection | null;
   captureSelectedDrawingOutlineWidth?(): DrawingOutlineWidthSelection | null;
+  captureSelectedDrawingOutlineStyle?(): DrawingOutlineStyleSelection | null;
   captureSelectedDrawingFillColor?(): DrawingFillColorSelection | null;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
@@ -625,6 +632,15 @@ export async function mountDemo(
       hwpx: createHwpxDrawingOutlineWidthEditor(editor),
     },
   });
+  const drawingOutlineStyle = createDrawingOutlineStyleTool({
+    root,
+    editor,
+    onClose: () => host?.focus?.(),
+    ports: {
+      hwp5: createHwp5DrawingOutlineStyleEditor(editor),
+      hwpx: createHwpxDrawingOutlineStyleEditor(editor),
+    },
+  });
   const drawingOutlineColorOptions = {
     root,
     editor,
@@ -854,6 +870,12 @@ export async function mountDemo(
         enabled: (() => {
           const selected = host?.captureSelectedDrawingOutlineWidth?.();
           return !!selected && drawingOutlineWidth.available(selected.format);
+        })(),
+      },
+      'edit-drawing-outline-style': {
+        enabled: (() => {
+          const selected = host?.captureSelectedDrawingOutlineStyle?.();
+          return !!selected && drawingOutlineStyle.available(selected.format);
         })(),
       },
       'edit-drawing-outline-color': {
@@ -1276,6 +1298,13 @@ export async function mountDemo(
       const owner = host;
       const selected = owner?.captureSelectedDrawingOutlineWidth?.();
       if (selected) drawingOutlineWidth.open(selected, () => host === owner && !closed);
+      return;
+    }
+    if (action.command === 'edit-drawing-outline-style') {
+      if (!fromContext) return;
+      const owner = host;
+      const selected = owner?.captureSelectedDrawingOutlineStyle?.();
+      if (selected) drawingOutlineStyle.open(selected, () => host === owner && !closed);
       return;
     }
     if (action.command === 'edit-drawing-outline-color') {
@@ -1729,6 +1758,7 @@ export async function mountDemo(
     hwpxDrawingFillColor.dispose();
     hwp5DrawingFillColor.dispose();
     drawingOutlineWidth.dispose();
+    drawingOutlineStyle.dispose();
     hwpxDrawingOutlineColor.dispose();
     hwp5DrawingOutlineColor.dispose();
     chartProperties.dispose();
@@ -1800,6 +1830,7 @@ export async function mountDemo(
       hwpxDrawingFillColor.dispose();
       hwp5DrawingFillColor.dispose();
       drawingOutlineWidth.dispose();
+      drawingOutlineStyle.dispose();
       hwpxDrawingOutlineColor.dispose();
       hwp5DrawingOutlineColor.dispose();
       chartProperties.dispose();

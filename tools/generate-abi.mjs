@@ -26,10 +26,12 @@ import {
   HWPX_EQUATION_COLOR_ABI,
   HWPX_DRAWING_OUTLINE_COLOR_ABI,
   HWPX_DRAWING_OUTLINE_WIDTH_ABI,
+  HWPX_DRAWING_OUTLINE_STYLE_ABI,
   HWPX_DRAWING_FILL_COLOR_ABI,
   HWP5_DRAWING_FILL_COLOR_ABI,
   HWP5_DRAWING_OUTLINE_COLOR_ABI,
   HWP5_DRAWING_OUTLINE_WIDTH_ABI,
+  HWP5_DRAWING_OUTLINE_STYLE_ABI,
   HWP5_EQUATION_COLOR_ABI,
   HWP5_EQUATION_DELETE_ABI,
   HWP5_DRAWING_DELETE_ABI,
@@ -692,6 +694,14 @@ const generated =
     )
     .join('') +
   '};\n' +
+  'pub const hwpx_drawing_outline_style_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_DRAWING_OUTLINE_STYLE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
   'pub const hwpx_drawing_fill_color_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_DRAWING_FILL_COLOR_ABI)
     .map(
@@ -718,6 +728,14 @@ const generated =
   '};\n' +
   'pub const hwp5_drawing_outline_width_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWP5_DRAWING_OUTLINE_WIDTH_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwp5_drawing_outline_style_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWP5_DRAWING_OUTLINE_STYLE_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

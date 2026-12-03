@@ -47,6 +47,7 @@ export type DemoCommand =
   | 'edit-equation-color'
   | 'edit-drawing-outline-color'
   | 'edit-drawing-outline-width'
+  | 'edit-drawing-outline-style'
   | 'edit-drawing-fill-color'
   | 'delete-drawing-object'
   | 'edit-equation'

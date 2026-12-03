@@ -31,19 +31,31 @@ export type DrawingOutlineWidthCapture = Readonly<{
   maxWidth: number;
 }>;
 
-export type DrawingStrokePart = 'outline-color' | 'fill-color' | 'outline-width';
+export type DrawingOutlineStyleTarget = HwpxDrawingOutlineColorTarget;
+export type DrawingOutlineStyleValue = 'solid' | 'dash' | 'dot' | 'dash-dot' | 'dash-dot-dot';
+export type DrawingOutlineStyleChange = Readonly<{
+  expectedStyle: DrawingOutlineStyleValue;
+  style: DrawingOutlineStyleValue;
+}>;
+declare const drawingOutlineStyleCapture: unique symbol;
+export type DrawingOutlineStyleCapture = Readonly<{
+  [drawingOutlineStyleCapture]: true;
+  style: DrawingOutlineStyleValue;
+}>;
+
+export type DrawingStrokePart = 'outline-color' | 'fill-color' | 'outline-width' | 'outline-style';
 export function isDrawingStrokeEditAvailable(
   state: EditorState,
   format: 'hwpx' | 'hwp5',
   part: DrawingStrokePart,
 ): boolean {
   const content = state.content as Record<string, unknown> | undefined;
-  const capability =
-    part === 'outline-width'
-      ? 'DrawingOutlineWidthAvailable'
-      : part === 'fill-color'
-        ? 'DrawingFillColorAvailable'
-        : 'DrawingOutlineColorAvailable';
+  const capability = {
+    'outline-color': 'DrawingOutlineColorAvailable',
+    'fill-color': 'DrawingFillColorAvailable',
+    'outline-width': 'DrawingOutlineWidthAvailable',
+    'outline-style': 'DrawingOutlineStyleAvailable',
+  }[part];
   return (
     state.status === 'ready' &&
     !state.historyRecoveryRequired &&
@@ -78,7 +90,7 @@ export type Hwp5DrawingOutlineColorProjection = Omit<Hwp5DrawingDeletionProjecti
 export function projectedHwp5DrawingOutlineColor(
   content: Hwp5DrawingOutlineColorProjection | undefined,
   target: HwpxDrawingOutlineColorTarget,
-  channel: 'color' | 'width' = 'color',
+  channel: 'color' | 'width' | 'style' = 'color',
 ): number | null {
   if (
     !Array.isArray(content?.hwp5Drawings) ||
@@ -103,7 +115,7 @@ export function projectedHwp5DrawingOutlineColor(
 export function projectedHwpxDrawingOutlineColor(
   content: HwpxDrawingOutlineColorProjection | undefined,
   target: HwpxDrawingOutlineColorTarget,
-  channel: 'color' | 'width' = 'color',
+  channel: 'color' | 'width' | 'style' = 'color',
 ): number | null {
   if (!content || !matchesHwpxDrawingDeletionProjection(content, target)) return null;
   const rectangle = content.rectangles?.find(
@@ -129,7 +141,10 @@ function projectedBareRectangleOutlineColor(
   return visibleStrokeValue(rectangle.source?.stroke, 'color');
 }
 
-function visibleStrokeValue(stroke: Stroke | undefined, channel: 'color' | 'width'): number | null {
+function visibleStrokeValue(
+  stroke: Stroke | undefined,
+  channel: 'color' | 'width' | 'style',
+): number | null {
   const { color, width, style } = stroke ?? {};
   return typeof color === 'number' &&
     Number.isSafeInteger(color) &&
@@ -143,9 +158,7 @@ function visibleStrokeValue(stroke: Stroke | undefined, channel: 'color' | 'widt
     Number.isSafeInteger(style) &&
     style >= 1 &&
     style <= 5
-    ? channel === 'color'
-      ? color
-      : width
+    ? { color, width, style }[channel]
     : null;
 }
 export function createHwpxDrawingOutlineColorEditor(
@@ -341,3 +354,48 @@ export type HwpxDrawingOutlineWidthCapture = DrawingOutlineWidthCapture;
 export type Hwp5DrawingOutlineWidthCapture = DrawingOutlineWidthCapture;
 export type HwpxDrawingOutlineWidthChange = DrawingOutlineWidthChange;
 export type Hwp5DrawingOutlineWidthChange = DrawingOutlineWidthChange;
+
+export function createHwpxDrawingOutlineStyleEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwpxDrawingOutlineStyle'
+    | 'isHwpxDrawingOutlineStyleCurrent'
+    | 'applyHwpxDrawingOutlineStyle'
+    | 'releaseHwpxDrawingOutlineStyle'
+  >,
+) {
+  return {
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwpx', 'outline-style'),
+    capture: editor.captureHwpxDrawingOutlineStyle,
+    current: editor.isHwpxDrawingOutlineStyleCurrent,
+    apply: editor.applyHwpxDrawingOutlineStyle,
+    release: editor.releaseHwpxDrawingOutlineStyle,
+  };
+}
+
+export function createHwp5DrawingOutlineStyleEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwp5DrawingOutlineStyle'
+    | 'isHwp5DrawingOutlineStyleCurrent'
+    | 'applyHwp5DrawingOutlineStyle'
+    | 'releaseHwp5DrawingOutlineStyle'
+  >,
+) {
+  return {
+    available: () => isDrawingStrokeEditAvailable(editor.getEditorState(), 'hwp5', 'outline-style'),
+    capture: editor.captureHwp5DrawingOutlineStyle,
+    current: editor.isHwp5DrawingOutlineStyleCurrent,
+    apply: editor.applyHwp5DrawingOutlineStyle,
+    release: editor.releaseHwp5DrawingOutlineStyle,
+  };
+}
+
+export type HwpxDrawingOutlineStyleTarget = DrawingOutlineStyleTarget;
+export type Hwp5DrawingOutlineStyleTarget = DrawingOutlineStyleTarget;
+export type HwpxDrawingOutlineStyleCapture = DrawingOutlineStyleCapture;
+export type Hwp5DrawingOutlineStyleCapture = DrawingOutlineStyleCapture;
+export type HwpxDrawingOutlineStyleChange = DrawingOutlineStyleChange;
+export type Hwp5DrawingOutlineStyleChange = DrawingOutlineStyleChange;

@@ -382,6 +382,10 @@ export function createReaderRuntime({
     !readonlyTextReader &&
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxDrawingOutlineWidthVersion');
+  const drawingOutlineStyleAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxDrawingOutlineStyleVersion');
   const drawingFillColorAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -464,20 +468,33 @@ export function createReaderRuntime({
     hwp5StandaloneDeletionAvailable('hwp5DrawingOutlineColorVersion');
   const hwp5DrawingOutlineWidthAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5DrawingOutlineWidthVersion');
-  function requireOutlineStrokeAvailable(hwp5, width) {
-    const available = width
-      ? hwp5
-        ? hwp5DrawingOutlineWidthAvailable
-        : drawingOutlineWidthAvailable
-      : hwp5
-        ? hwp5DrawingOutlineColorAvailable
-        : drawingOutlineColorAvailable;
-    if (!available())
-      throw Error(
-        (hwp5 ? 'Hwp5' : 'Hwpx') +
-          (width ? 'DrawingOutlineWidth' : 'DrawingOutlineColor') +
-          'Unavailable',
-      );
+  const hwp5DrawingOutlineStyleAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5DrawingOutlineStyleVersion');
+  const outlineStrokeOperations = {
+    'outline-color': {
+      label: 'DrawingOutlineColor',
+      hwp5: hwp5DrawingOutlineColorAvailable,
+      hwpx: drawingOutlineColorAvailable,
+    },
+    'outline-width': {
+      label: 'DrawingOutlineWidth',
+      hwp5: hwp5DrawingOutlineWidthAvailable,
+      hwpx: drawingOutlineWidthAvailable,
+    },
+    'outline-style': {
+      label: 'DrawingOutlineStyle',
+      hwp5: hwp5DrawingOutlineStyleAvailable,
+      hwpx: drawingOutlineStyleAvailable,
+    },
+  };
+  function outlineStrokeOperation(kind) {
+    const hwp5 = kind.startsWith('hwp5-');
+    const part = kind.slice(kind.indexOf('-outline-') + 1, kind.lastIndexOf('-'));
+    const operation = outlineStrokeOperations[part];
+    return {
+      label: (hwp5 ? 'Hwp5' : 'Hwpx') + operation.label,
+      available: hwp5 ? operation.hwp5 : operation.hwpx,
+    };
   }
   const hwp5DrawingFillColorAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5DrawingFillColorVersion');
@@ -1559,6 +1576,7 @@ export function createReaderRuntime({
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
               hwpxDrawingOutlineColorAvailable: drawingOutlineColorAvailable(),
               hwpxDrawingOutlineWidthAvailable: drawingOutlineWidthAvailable(),
+              hwpxDrawingOutlineStyleAvailable: drawingOutlineStyleAvailable(),
               hwpxDrawingFillColorAvailable: drawingFillColorAvailable(),
               hwpxEquationDeletionAvailable: equationDeletionAvailable(),
               hwpxTableCaptionSideAvailable: tableCaptionSideAvailable(),
@@ -1679,6 +1697,7 @@ export function createReaderRuntime({
                 hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
                 hwp5DrawingOutlineColorAvailable: hwp5DrawingOutlineColorAvailable(),
                 hwp5DrawingOutlineWidthAvailable: hwp5DrawingOutlineWidthAvailable(),
+                hwp5DrawingOutlineStyleAvailable: hwp5DrawingOutlineStyleAvailable(),
                 hwp5DrawingFillColorAvailable: hwp5DrawingFillColorAvailable(),
                 hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
                 hwp5TextboxInnerInsetsAvailable: hwp5TextboxInnerInsetsAvailable(),
@@ -4702,55 +4721,43 @@ export function createReaderRuntime({
         message.kind === 'hwpx-drawing-outline-color-capture' ||
         message.kind === 'hwp5-drawing-outline-color-capture' ||
         message.kind === 'hwpx-drawing-outline-width-capture' ||
-        message.kind === 'hwp5-drawing-outline-width-capture'
+        message.kind === 'hwp5-drawing-outline-width-capture' ||
+        message.kind === 'hwpx-drawing-outline-style-capture' ||
+        message.kind === 'hwp5-drawing-outline-style-capture'
       ) {
-        const hwp5 = message.kind.startsWith('hwp5-');
-        const width = message.kind.includes('-outline-width-');
-        requireOutlineStrokeAvailable(hwp5, width);
+        const operation = outlineStrokeOperation(message.kind);
+        if (!operation.available()) throw Error(operation.label + 'Unavailable');
         const target = checkedHwpxDrawingDeletionTarget(message.target);
         const captureRevision = editor.historyRevision();
         reply({
           kind: message.kind,
           target,
           captureRevision,
-          capture: width
-            ? hwp5
-              ? editor.captureHwp5DrawingOutlineWidth(target)
-              : editor.captureHwpxDrawingOutlineWidth(target)
-            : hwp5
-              ? editor.captureHwp5DrawingOutlineColor(target)
-              : editor.captureHwpxDrawingOutlineColor(target),
+          capture: editor['capture' + operation.label](target),
         });
       } else if (
         message.kind === 'hwpx-drawing-outline-color-release' ||
         message.kind === 'hwp5-drawing-outline-color-release' ||
         message.kind === 'hwpx-drawing-outline-width-release' ||
-        message.kind === 'hwp5-drawing-outline-width-release'
+        message.kind === 'hwp5-drawing-outline-width-release' ||
+        message.kind === 'hwpx-drawing-outline-style-release' ||
+        message.kind === 'hwp5-drawing-outline-style-release'
       ) {
-        if (message.kind === 'hwp5-drawing-outline-width-release')
-          editor?.releaseHwp5DrawingOutlineWidth?.(message.leaseKey);
-        else if (message.kind === 'hwpx-drawing-outline-width-release')
-          editor?.releaseHwpxDrawingOutlineWidth?.(message.leaseKey);
-        else if (message.kind === 'hwp5-drawing-outline-color-release')
-          editor?.releaseHwp5DrawingOutlineColor?.(message.leaseKey);
-        else editor?.releaseHwpxDrawingOutlineColor?.(message.leaseKey);
+        const operation = outlineStrokeOperation(message.kind);
+        editor?.['release' + operation.label]?.(message.leaseKey);
         reply({ kind: message.kind });
       } else if (
         message.kind === 'hwpx-drawing-outline-color-apply' ||
         message.kind === 'hwp5-drawing-outline-color-apply' ||
         message.kind === 'hwpx-drawing-outline-width-apply' ||
-        message.kind === 'hwp5-drawing-outline-width-apply'
+        message.kind === 'hwp5-drawing-outline-width-apply' ||
+        message.kind === 'hwpx-drawing-outline-style-apply' ||
+        message.kind === 'hwp5-drawing-outline-style-apply'
       ) {
         const hwp5 = message.kind.startsWith('hwp5-');
-        const width = message.kind.includes('-outline-width-');
-        requireOutlineStrokeAvailable(hwp5, width);
-        atomicOutcome = width
-          ? hwp5
-            ? editor.applyHwp5DrawingOutlineWidth(message.leaseKey, message.change)
-            : editor.applyHwpxDrawingOutlineWidth(message.leaseKey, message.change)
-          : hwp5
-            ? editor.applyHwp5DrawingOutlineColor(message.leaseKey, message.change)
-            : editor.applyHwpxDrawingOutlineColor(message.leaseKey, message.change);
+        const operation = outlineStrokeOperation(message.kind);
+        if (!operation.available()) throw Error(operation.label + 'Unavailable');
+        atomicOutcome = editor['apply' + operation.label](message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
