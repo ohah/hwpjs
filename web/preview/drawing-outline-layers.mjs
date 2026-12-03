@@ -10,7 +10,7 @@ import { groupedPaintLayer } from './grouped-paint-layer.mjs';
 function headerOutlinePlacements(drawing, owner, hosts, layout) {
   const cell = owner.tableCell;
   if (layout.state !== 'paginated' || !cell) return null;
-  const ordinals = new Set();
+  const ordinals = new Map();
   for (const host of hosts) {
     const ordinal = host.pageOrdinal;
     const page = layout.pages?.[ordinal];
@@ -19,14 +19,21 @@ function headerOutlinePlacements(drawing, owner, hosts, layout) {
       ordinal < 0 ||
       ordinals.has(ordinal) ||
       page?.ordinal !== ordinal ||
-      page.section !== drawing.section ||
+      page.section !== (host.sheetSection ?? drawing.section) ||
+      (host.sheetSection !== undefined &&
+        !layout.inheritedHeaderPages?.some(
+          (item) =>
+            item.sourceSection === drawing.section &&
+            item.pageOrdinal === ordinal &&
+            item.sheetSection === host.sheetSection,
+        )) ||
       !page.header ||
       host.pageArea !== 'header' ||
       host.tableNode !== cell.tableNode ||
       host.listNode !== cell.listNode
     )
       return null;
-    ordinals.add(ordinal);
+    ordinals.set(ordinal, host.sheetSection);
   }
   const placements = (layout.placedDrawings ?? []).filter(
     (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
@@ -34,13 +41,15 @@ function headerOutlinePlacements(drawing, owner, hosts, layout) {
   if (placements.length !== ordinals.size) return null;
   for (const item of placements) {
     if (
-      !ordinals.delete(item.pageOrdinal) ||
+      !ordinals.has(item.pageOrdinal) ||
+      ordinals.get(item.pageOrdinal) !== item.sheetSection ||
       item.hostParagraph !== drawing.hostParagraph ||
       item.anchorUnit !== drawing.anchorUnit ||
       item.pageArea !== 'header' ||
       (item.source !== undefined && item.source !== drawing.source)
     )
       return null;
+    ordinals.delete(item.pageOrdinal);
   }
   return placements;
 }

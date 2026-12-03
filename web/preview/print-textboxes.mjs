@@ -192,7 +192,8 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
       textRows.size !== (owner.caption ? 2 : 1) ||
       (expectsOutline && (!outline || outline.drawing !== owner.row)) ||
       sheet?.ordinal !== placement.pageOrdinal ||
-      sheet.section !== placement.section ||
+      sheet.section !== (placement.sheetSection ?? placement.section) ||
+      (!owner.header && placement.sheetSection !== undefined) ||
       placement.hostParagraph !== owner.row.hostParagraph ||
       placement.anchorUnit !== owner.row.anchorUnit ||
       placement.fill?.state !== 'none' ||

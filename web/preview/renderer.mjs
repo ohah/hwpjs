@@ -38,6 +38,7 @@ import {
   printLineKey,
 } from './print-page-scene.mjs';
 import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
+import { projectHwpxInheritedHeaders } from './hwpx-inherited-headers.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
 import { richTypingOwnerAllowed } from './caret-formatting-intent.mjs';
 import {
@@ -2195,8 +2196,10 @@ export function createRenderer(
           ),
       };
     layout = projectVisibleOverflowCells(content, layout, display);
-    if (pictureDisplay.format === 'hwpx')
+    if (pictureDisplay.format === 'hwpx') {
       layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
+      layout = projectHwpxInheritedHeaders(pictureDisplay, layout, measure);
+    }
     layout = retainOverflowPreviewBarrier(content, layout, previousOverflowLayout);
     overflowPreviewDocument = resourceDocument;
     pictureLayers = previewPictureLayers(pictureDisplay, layout, logicalWidth);

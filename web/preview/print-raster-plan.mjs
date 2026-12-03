@@ -8,6 +8,8 @@ const MAX_PAGES = 200;
 export function planPrintRaster(layout, scale = 1, singleSection, content) {
   if (layout.pageNumberSourceUnavailable) throw Error('HwpxPageNumberDisplaySourceAbiUnavailable');
   if (layout.pageNumberError) throw Error(`IncompletePrintPageNumbers:${layout.pageNumberError}`);
+  if (layout.pageAreaInheritanceError)
+    throw Error(`IncompletePrintLayout:${layout.pageAreaInheritanceError}`);
   if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 1 || scale > 3)
     throw Error('InvalidPrintScale');
   if (

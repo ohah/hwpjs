@@ -32,7 +32,8 @@ export function attachHwpxPageNumbers(content, layout, measure) {
         section.startPage ||
         section.hideFirst ||
         section.parity !== 'BOTH',
-    )
+    ) &&
+    !layout.pageAreaDeclarationPages?.length
   )
     return layout;
   if (content.window || content.limited || layout.state !== 'paginated' || layout.limited)
@@ -72,11 +73,18 @@ export function attachHwpxPageNumbers(content, layout, measure) {
         if (position < 0 || !activeOwner) return fail('UnsupportedHwpxPageNumberPosition');
       }
     }
-    const { restart, hide } = controlsByPage.get(ordinal) ?? {};
+    const { restart, hide, hideHeader, hideFooter } = controlsByPage.get(ordinal) ?? {};
     if (restart !== undefined) counter = restart;
     if (counter > 0xffffffff) return fail('HwpxPageNumberOverflow');
     const hidden = Boolean(hide || (first && declaration.hideFirst));
-    const page = { ...paperPage, section, number: counter++, hidePageNumber: hidden };
+    const page = {
+      ...paperPage,
+      section,
+      number: counter++,
+      hidePageNumber: hidden,
+      ...(hideHeader ? { hideHeader: true } : {}),
+      ...(hideFooter ? { hideFooter: true } : {}),
+    };
     pages.push(page);
     if (!position || hidden) continue;
     const formatted = formatNumber(page.number, active.format);

@@ -97,11 +97,40 @@ export function printHeaderTextboxPages(owner, layout) {
     declarations,
   });
   if (selection.state !== 'prepared') return null;
+  const inherited = new Map();
+  for (const item of layout.inheritedHeaderPages ?? []) {
+    if (!item || inherited.has(item.pageOrdinal) || !pages.has(item.pageOrdinal)) return null;
+    inherited.set(item.pageOrdinal, item);
+  }
+  const headerSections = new Set(
+    owner.groups.filter((group) => group.host === 'header').map((group) => group.section),
+  );
   const ordinals = [];
+  let previousSource;
   for (const page of layout.pages) {
-    const selected = selection.select(page);
+    if (headerSections.has(page.section)) previousSource = page.section;
+    const instance = inherited.get(page.ordinal);
+    if (
+      instance &&
+      (instance.sourceSection !== previousSource ||
+        instance.sheetSection !== page.section ||
+        headerSections.has(page.section) ||
+        !page.header)
+    )
+      return null;
+    const selected = selection.select(
+      instance ? { ...page, section: instance.sourceSection } : page,
+    );
     if (selected.state !== 'selected') return null;
-    if (selected.areas.includes(owner.group)) ordinals.push(page.ordinal);
+    const header = selected.areas.find((area) => area.host === 'header');
+    if (
+      instance &&
+      (!header ||
+        header.area.owner_node !== instance.ownerNode ||
+        header.area.list_node !== instance.listNode)
+    )
+      return null;
+    if (header === owner.group) ordinals.push(page.ordinal);
   }
   return ordinals;
 }
@@ -114,22 +143,24 @@ export function verifyPrintHeaderTextbox(
   layout,
   selectedPages = printHeaderTextboxPages(owner, layout),
 ) {
-  const { section, pageOrdinal } = placement;
+  const { section, pageOrdinal, sheetSection } = placement;
   const { address, declaration } = owner;
   if (
     !selectedPages?.includes(pageOrdinal) ||
     section !== declaration.section ||
+    row.sheetSection !== sheetSection ||
     placement.pageArea !== 'header' ||
     row.pageArea !== 'header'
   )
     return false;
   const sheet = layout.pages.find(
-    (page) => page.section === section && page.ordinal === pageOrdinal,
+    (page) => page.section === (sheetSection ?? section) && page.ordinal === pageOrdinal,
   );
   const cells = (layout.boxes ?? []).filter(
     (box) =>
       box.section === section &&
       box.pageOrdinal === pageOrdinal &&
+      box.sheetSection === sheetSection &&
       box.pageArea === 'header' &&
       box.tableNode === address.tableNode &&
       box.listNode === address.listNode,
