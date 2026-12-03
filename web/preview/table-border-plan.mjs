@@ -92,7 +92,7 @@ export function tableBorderPaintPlan(style) {
 // Border XML colors are canonical RGB, independent of the fill source profile.
 function hwpxBorderStroke(edge, index) {
   if (
-    !['SOLID', 'DOUBLE_SLIM'].includes(edge?.style) ||
+    !['SOLID', 'DOUBLE_SLIM', 'DASH'].includes(edge?.style) ||
     typeof edge.width !== 'string' ||
     !/^(?:0|[1-9]\d*)(?:\.\d+)? mm$/.test(edge.width) ||
     typeof edge.color !== 'string' ||
@@ -106,6 +106,7 @@ function hwpxBorderStroke(edge, index) {
     width,
     color: edge.color,
     ...(edge.style === 'DOUBLE_SLIM' ? { compound: 'DOUBLE_SLIM' } : {}),
+    ...(edge.style === 'DASH' ? { pattern: 'DASH' } : {}),
   };
   return tableBorderStrokeParts(stroke) ? stroke : null;
 }
@@ -113,19 +114,20 @@ const key = (box) => `${box.section}:${box.tableNode}:${box.listNode}`;
 export function tableBorderPaintIndex(content) {
   if (Array.isArray(content.hwp5BorderFillSources))
     return addCreatedCellPaintIndex(hwp5TableBorderPaintIndex(content), content);
-  const index = { available: Array.isArray(content.tableBorderSources), cells: new Map() };
+  const index = {
+    available: Array.isArray(content.tableBorderSources),
+    cells: new Map(),
+    hasSharedDashes: false,
+  };
   for (const report of content.tableBorderSources ?? []) {
     if (report.sourceOnly !== true) continue;
     for (const cell of report.cells) {
       const identity = `${report.section}:${cell.table_node}:${cell.list_node}`;
-      index.cells.set(
-        identity,
-        index.cells.has(identity)
-          ? { state: 'unavailable', error: 'AmbiguousTableBorderPaint' }
-          : tableBorderPaintPlan(
-              cell.style_index === null ? null : report.styles[cell.style_index],
-            ),
-      );
+      const plan = index.cells.has(identity)
+        ? { state: 'unavailable', error: 'AmbiguousTableBorderPaint' }
+        : tableBorderPaintPlan(cell.style_index === null ? null : report.styles[cell.style_index]);
+      index.cells.set(identity, plan);
+      if (plan.strokes?.some((stroke) => stroke.pattern === 'DASH')) index.hasSharedDashes = true;
     }
   }
   return addCreatedCellPaintIndex(index, content);

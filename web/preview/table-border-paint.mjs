@@ -118,15 +118,21 @@ export function paintTableBorder(
     if (!paintTableDiagonals(ctx, box, diagonals, scrollTop)) return false;
     ctx.setLineDash([]);
     ctx.lineCap = 'butt';
+    let dash;
     for (const [index, stroke] of strokes.entries()) {
       ctx.strokeStyle = stroke.color;
       const [x1, y1, x2, y2] = ends[stroke.edge];
       for (const part of parts[index]) {
+        if (dash !== part.dash) {
+          dash = part.dash;
+          ctx.setLineDash(dash ?? []);
+          ctx.lineDashOffset = 0;
+        }
         ctx.lineWidth = part.width;
         const vertical = stroke.edge < 2;
         ctx.beginPath();
         ctx.moveTo(
-          x1 + (vertical ? part.offset : -part.extension),
+          x1 + (vertical ? part.offset : -part.extension - (part.startExtension ?? 0)),
           y1 + (vertical ? -part.extension : part.offset),
         );
         ctx.lineTo(

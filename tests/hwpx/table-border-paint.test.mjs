@@ -1,3 +1,4 @@
+import { sharedTableDashPlans } from '../../web/preview/shared-table-dash.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -225,4 +226,75 @@ test('solid table border paint uses millimeters source colors one scroll and bal
   };
   assert.throws(() => paintTableBorder(throwing, box, plan, 5), /paint/);
   assert.deepEqual(calls, [['restored']]);
+});
+
+test('a measured shared HWPX DASH edge emits one physical dotted stroke with phase', () => {
+  const bottom = source();
+  const top = source();
+  bottom.edges[3] = top.edges[2] = { style: 'DASH', width: '0.12 mm', color: '#000000' };
+  const upper = {
+    section: 0,
+    tableNode: 10,
+    listNode: 11,
+    pageOrdinal: 0,
+    x: 40,
+    y: 50,
+    width: 70,
+    height: 30,
+  };
+  const lower = { ...upper, listNode: 12, y: 80 };
+  const index = {
+    available: true,
+    hasSharedDashes: true,
+    cells: new Map([
+      ['0:10:11', tableBorderPaintPlan(bottom)],
+      ['0:10:12', tableBorderPaintPlan(top)],
+    ]),
+  };
+  const sheet = { section: 0, ordinal: 0, x: 20, y: 20, width: 200, height: 300 };
+  const scene = [upper, lower].map((item) => ({ kind: 'box', item }));
+  const resolved = sharedTableDashPlans(scene, index, sheet);
+  assert.equal(resolved.get(upper)?.state, 'none');
+  assert.equal(resolved.has(lower), false);
+  const operations = [];
+  const ctx = new Proxy(
+    {},
+    {
+      set(target, key, value) {
+        target[key] = value;
+        operations.push([key, value]);
+        return true;
+      },
+      get(target, key) {
+        return target[key] ?? ((...args) => operations.push([key, ...args]));
+      },
+    },
+  );
+  assert.equal(paintTableBorder(ctx, upper, resolved.get(upper), 20), true);
+  assert.equal(paintTableBorder(ctx, lower, index.cells.get('0:10:12'), 20), true);
+  assert.equal(operations.filter(([name]) => name === 'stroke').length, 1);
+  assert.deepEqual(
+    operations.findLast(([name]) => name === 'setLineDash'),
+    ['setLineDash', [0.64, 0.96]],
+  );
+  assert.deepEqual(
+    operations.find(([name]) => name === 'lineWidth'),
+    ['lineWidth', 0.48],
+  );
+  assert.deepEqual(
+    operations.find(([name]) => name === 'moveTo'),
+    ['moveTo', 39.84, 60],
+  );
+  assert.deepEqual(
+    operations.find(([name]) => name === 'lineTo'),
+    ['lineTo', 110, 60],
+  );
+  for (const invalid of [[scene[0]], [{ ...scene[0], item: { ...upper, x: 41 } }, scene[1]]]) {
+    const result = sharedTableDashPlans(invalid, index, sheet);
+    assert(invalid.every(({ item }) => result.get(item)?.state === 'unavailable'));
+  }
+  const clipped = sharedTableDashPlans(scene, index, { ...sheet, x: 40 });
+  assert(
+    clipped.get(upper)?.state === 'unavailable' && clipped.get(lower)?.state === 'unavailable',
+  );
 });
