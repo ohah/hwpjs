@@ -16,6 +16,7 @@ import {
   createHwpxChartSeriesRenameEditor,
   createHwpxChartTitleEditor,
   createHwpxTextboxInnerInsetsEditor,
+  createHwpxTableCaptionSideEditor,
   createHwp5TextboxInnerInsetsEditor,
   createHwp5EquationColorEditor,
   createHwpxEquationColorEditor,
@@ -463,6 +464,7 @@ export async function mountDemo(
       : null;
   };
   const tableCellProperties = createTableCellPropertiesTool({
+    captionSideEditor: createHwpxTableCaptionSideEditor(editor),
     root,
     editor,
     core: cellCore,

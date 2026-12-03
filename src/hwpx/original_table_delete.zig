@@ -39,7 +39,7 @@ fn sectionEntry(document: *const package.Document, tree: *const Tree) !usize {
     return entry;
 }
 
-fn findUnique(a: std.mem.Allocator, tree: *const Tree, id: u32) !usize {
+pub fn findUnique(a: std.mem.Allocator, tree: *const Tree, id: u32) !usize {
     var found: ?usize = null;
     for (tree.elements, 0..) |_, i| {
         if (!fields.childIs(tree, i, "tbl") or try fields.optionalUnsigned(a, tree, i, "id", 4096) != id) continue;
@@ -49,7 +49,7 @@ fn findUnique(a: std.mem.Allocator, tree: *const Tree, id: u32) !usize {
     return found orelse error.MissingTableDeletionTarget;
 }
 
-fn tableId(a: std.mem.Allocator, tree: *const Tree, node: usize) !u32 {
+pub fn tableId(a: std.mem.Allocator, tree: *const Tree, node: usize) !u32 {
     if (node >= tree.elements.len or !fields.childIs(tree, node, "tbl")) return error.InvalidTableDeletionTarget;
     const id = try fields.optionalUnsigned(a, tree, node, "id", 4096) orelse return error.UnsupportedTableDeletionIdentity;
     if (try findUnique(a, tree, id) != node) return error.SourceBindingMismatch;

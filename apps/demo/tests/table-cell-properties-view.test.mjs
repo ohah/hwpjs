@@ -330,3 +330,42 @@ test('다중 셀의 서로 다른 세로 정렬을 표시하고 크기 변경 �
     view.destroy();
   }
 });
+
+test('original table caption side only applies independently of cell size and IME', () => {
+  const f = fixture();
+  const dom = documentFixture();
+  const capture = createTableCellPropertiesPort(f.editor, f.api).capture();
+  const calls = [];
+  const view = createTableCellPropertiesView(dom.root, capture, {
+    apply: () => assert.fail('caption must not dispatch a size change'),
+    dismiss: () => {},
+    captionSide: {
+      value: 'top',
+      bindDialog: (element) => element.open,
+      apply: (side) => calls.push(side),
+    },
+  });
+  const side = dom.role('table-caption-side');
+  const apply = dom.role('apply-table-caption-side');
+  assert.equal(side.value, 'top');
+  assert.equal(apply.disabled, true);
+  side.value = 'bottom';
+  fire(side, 'change');
+  assert.equal(apply.disabled, false);
+  assert.equal(dom.role('cell-properties-apply').disabled, true);
+  dom.role('cell-width').value = '42';
+  fire(dom.role('cell-width'), 'input');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  assert.deepEqual(calls, []);
+  dom.role('cell-width').value = '13.33';
+  fire(dom.role('cell-width'), 'input');
+  assert.equal(apply.disabled, false);
+  fire(dom.role('table-cell-properties-dialog'), 'compositionstart');
+  assert.equal(apply.disabled, true);
+  fire(dom.role('table-cell-properties-dialog'), 'compositionend');
+  assert.equal(apply.disabled, false);
+  fire(apply, 'click');
+  assert.deepEqual(calls, ['bottom']);
+  view.destroy();
+});

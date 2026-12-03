@@ -1,3 +1,4 @@
+import { checkedHwpxTableCaptionSideTarget } from '../../js/hwpx-table-caption-side.mjs';
 import { checkedHwpxEquationDeletionTarget } from '../../js/hwpx-equation-deletion.mjs';
 import { checkedHwpxDrawingDeletionTarget } from '../../js/hwpx-drawing-deletion.mjs';
 import {
@@ -365,6 +366,10 @@ export function createReaderRuntime({
     !readonlyTextReader &&
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxEquationColorVersion');
+  const tableCaptionSideAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxTableCaptionSideVersion');
   const drawingDeletionAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -1512,6 +1517,7 @@ export function createReaderRuntime({
               ...value.content,
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
               hwpxEquationDeletionAvailable: equationDeletionAvailable(),
+              hwpxTableCaptionSideAvailable: tableCaptionSideAvailable(),
               hwpxEquationColorAvailable: hwpxEquationColorAvailable(),
               hwpxTextboxInnerInsetsAvailable: textboxInnerInsetsAvailable(),
               hwpxPictureDeletionAvailable: pictureDeletionAvailable(),
@@ -4547,6 +4553,33 @@ export function createReaderRuntime({
           changed: applied,
           ...(applied && { content: hwp5 ? hwp5Display() : hwpxDisplay() }),
         });
+      } else if (message.kind === 'hwpx-table-caption-side-capture') {
+        if (!tableCaptionSideAvailable()) throw Error('HwpxTableCaptionSideUnavailable');
+        const target = checkedHwpxTableCaptionSideTarget(message.target);
+        const captureRevision = editor.historyRevision();
+        reply({
+          kind: message.kind,
+          target,
+          captureRevision,
+          capture: editor.captureHwpxTableCaptionSide(target),
+        });
+      } else if (message.kind === 'hwpx-table-caption-side-release') {
+        editor?.releaseHwpxTableCaptionSide?.(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-table-caption-side-apply') {
+        if (!tableCaptionSideAvailable()) throw Error('HwpxTableCaptionSideUnavailable');
+        atomicOutcome = editor.applyHwpxTableCaptionSide(message.leaseKey, message.change);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+          displayResources.invalidate();
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
       } else if (message.kind === 'hwpx-equation-delete-capture') {
         reply({ kind: message.kind, ...equationDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-equation-delete-release') {

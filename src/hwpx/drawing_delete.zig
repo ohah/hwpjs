@@ -51,10 +51,10 @@ pub fn validateUnlinkedDrawingText(a: std.mem.Allocator, tree: *const Tree, text
             list = node;
         } else return unsupported;
     }
-    try validatePlainList(a, tree, text, list orelse return unsupported, false);
+    try validatePlainList(a, tree, text, list orelse return unsupported, null);
 }
 
-fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner: usize, numbered_caption: bool) !void {
+pub fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner: usize, number_type: ?[]const u8) !void {
     const gaps = @import("element_whitespace_gaps.zig");
     if (!gaps.empty(tree, owner)) return unsupported;
     if (try tree.attributeValue(a, owner, "", "id")) |raw| {
@@ -82,8 +82,8 @@ fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner
             if (!namedIn(tree.elements[child], xml.paragraph_uri, &.{"run"}) or !gaps.empty(tree, child)) return unsupported;
             var runs = tree.elements[child].first_child;
             while (runs) |run_child| : (runs = tree.elements[run_child].next_sibling) {
-                if (numbered_caption and !has_label and @import("run_anchor.zig").kind(tree, run_child) == .automatic_number) {
-                    try validateCaptionNumber(a, tree, run_child);
+                if (number_type != null and !has_label and @import("run_anchor.zig").kind(tree, run_child) == .automatic_number) {
+                    try validateCaptionNumber(a, tree, run_child, number_type.?);
                     has_label = true;
                     continue;
                 }
@@ -102,7 +102,7 @@ fn validatePlainList(a: std.mem.Allocator, tree: *const Tree, text: usize, owner
     }
 }
 
-fn validateCaptionNumber(a: std.mem.Allocator, tree: *const Tree, control: usize) !void {
+fn validateCaptionNumber(a: std.mem.Allocator, tree: *const Tree, control: usize, number_type: []const u8) !void {
     var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, control);
     defer tag.deinit(a);
     for (tag.attributes) |attribute| {
@@ -115,7 +115,7 @@ fn validateCaptionNumber(a: std.mem.Allocator, tree: *const Tree, control: usize
         else => return unsupported,
     };
     if (number.values.other_attributes != 0 or number.format.other_attributes != 0 or
-        (number.values.num orelse 0) <= 0 or !std.mem.eql(u8, number.values.get(.num_type) orelse "", "PICTURE") or
+        (number.values.num orelse 0) <= 0 or !std.mem.eql(u8, number.values.get(.num_type) orelse "", number_type) or
         !std.mem.eql(u8, number.format.get(.type) orelse "", "DIGIT") or
         number.format.get(.prefix_char) == null or number.format.get(.suffix_char) == null or
         number.format.supscript == null) return unsupported;
@@ -166,7 +166,7 @@ fn validateOwnedCaption(a: std.mem.Allocator, tree: *const Tree, owner: usize, c
     if (direct != caption or !tree.elements[list].is(xml.paragraph_uri, "subList") or
         tree.elements[list].next_sibling != null or !@import("element_whitespace_gaps.zig").empty(tree, caption) or
         tree.elements[list].first_child == null) return unsupported;
-    try validatePlainList(a, tree, caption, list, true);
+    try validatePlainList(a, tree, caption, list, "PICTURE");
 }
 
 fn corePoints(shape: Shape) []const []const u8 {

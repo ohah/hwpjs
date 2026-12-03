@@ -1,3 +1,4 @@
+import { createHwpxTableCaptionSideApi } from './hwpx-table-caption-side.mjs';
 import { createHwpxEquationColorApi } from './hwp5-equation-color.mjs';
 import { createHwpxTextboxInnerInsetsApi } from './hwpx-textbox-inner-insets.mjs';
 import { createHwpxEquationDeletionApi } from './hwpx-equation-deletion.mjs';
@@ -283,6 +284,7 @@ export async function createHwpxEditor(source) {
     ...createHwpxEquationDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxTextboxInnerInsetsApi({ wasm, memory, check: ready }),
     ...createHwpxEquationColorApi({ wasm, memory, check: ready }),
+    ...createHwpxTableCaptionSideApi({ wasm, memory, check: ready }),
     ...createHwpxDrawingDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxPictureDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxChartKindApi({ wasm, memory, check: ready }),

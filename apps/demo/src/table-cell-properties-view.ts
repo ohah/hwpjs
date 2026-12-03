@@ -1,4 +1,4 @@
-import type { CellInsetsPatch, CellInsetsValue } from '@hwpjs/core';
+import type { CellInsetsPatch, CellInsetsValue, HwpxTableCaptionSide } from '@hwpjs/core';
 import {
   createCellInsetsFields,
   createTableDefaultInsetsFields,
@@ -33,6 +33,11 @@ export function createTableCellPropertiesView(
       margins: CellInsetsValue['effective'];
       bindDialog(element: HTMLDialogElement): boolean;
       apply(patch: TableDefaultInsetsPatch): void;
+    };
+    captionSide?: {
+      value: HwpxTableCaptionSide;
+      bindDialog(element: HTMLDialogElement): boolean;
+      apply(side: HwpxTableCaptionSide): void;
     };
     verticalAlignment?: {
       value: OriginalCellAlignment | null | 'mixed';
@@ -108,6 +113,33 @@ export function createTableCellPropertiesView(
   verticalLabel.append(vertical);
   verticalGroup.className = 'hwp-table-cell-properties-group';
   verticalGroup.append(verticalLegend, verticalLabel, verticalHint);
+  const captionGroup = !batch && callbacks.captionSide ? doc.createElement('fieldset') : undefined;
+  const captionSelect = doc.createElement('select');
+  const captionApply = doc.createElement('button');
+  let captionAvailable = false;
+  if (captionGroup && callbacks.captionSide) {
+    const legend = doc.createElement('legend');
+    legend.textContent = '표 캡션 위치';
+    captionGroup.className = 'hwp-table-cell-properties-group';
+    captionSelect.dataset.role = 'table-caption-side';
+    captionSelect.setAttribute('aria-label', '표 캡션 위치');
+    for (const [value, text] of [
+      ['top', '표 위'],
+      ['bottom', '표 아래'],
+    ] as const) {
+      const option = doc.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      captionSelect.append(option);
+    }
+    captionSelect.value = callbacks.captionSide.value;
+    captionApply.type = 'button';
+    captionApply.dataset.role = 'apply-table-caption-side';
+    captionApply.textContent = '캡션 위치 적용';
+    captionGroup.append(legend, captionSelect, captionApply);
+  }
+  const captionChanged = () =>
+    captionAvailable && captionSelect.value !== callbacks.captionSide?.value;
   const insetFields = createCellInsetsFields(doc, callbacks.insets?.observation, refresh);
   const tableInsets =
     !batch && callbacks.tableDefaultInsets
@@ -287,7 +319,20 @@ export function createTableCellPropertiesView(
         ? `선택한 셀 ${cellCount}개에 같은 정렬을 적용합니다.`
         : '현재 원본 셀 하나에 적용합니다. 크기와 세로 정렬은 따로 적용하세요.'
       : '현재 셀의 세로 정렬을 변경할 수 없습니다.';
-    apply.disabled = disposed || busy || composing || !!reason || !!invalid;
+    const otherDraft =
+      dimensionsChanged || verticalChanged() || insetsChanged() || tableInsetsChanged();
+    const captionBlocked = disposed || busy || composing || !!stale || !captionAvailable;
+    captionSelect.disabled = captionBlocked;
+    captionApply.disabled =
+      captionBlocked ||
+      !captionChanged() ||
+      !!otherDraft ||
+      (captionSelect.value !== 'top' && captionSelect.value !== 'bottom');
+    if (captionChanged()) {
+      reason = stale;
+      invalid = otherDraft ? '표 캡션 위치는 다른 속성 변경과 따로 적용하세요.' : '';
+    }
+    apply.disabled = disposed || busy || composing || !!reason || !!invalid || captionChanged();
     for (const field of [width, height, mode]) field.disabled = blocked();
     unit.disabled = blocked() || composing;
     status.textContent = reason ? tableCellReason(reason) : invalid;
@@ -302,7 +347,8 @@ export function createTableCellPropertiesView(
         callbacks.appearanceEnabled === false ||
         verticalChanged() ||
         insetsChanged() ||
-        tableInsetsChanged() === true;
+        tableInsetsChanged() === true ||
+        captionChanged();
     cancel.textContent = busy ? '닫기 (접수된 작업은 계속)' : '취소';
   }
   for (const [axis, input] of [
@@ -320,6 +366,12 @@ export function createTableCellPropertiesView(
   }
   for (const event of ['input', 'change']) mode.addEventListener(event, refresh);
   vertical.addEventListener('change', refresh);
+  captionSelect.addEventListener('change', refresh);
+  captionApply.addEventListener('click', () => {
+    const side = captionSelect.value;
+    if (!captionApply.disabled && (side === 'top' || side === 'bottom'))
+      callbacks.captionSide?.apply(side);
+  });
   unit.addEventListener('change', (event) => {
     if (blocked() || composing || (event as any).isComposing) {
       unit.value = sizes.read().unit;
@@ -367,6 +419,7 @@ export function createTableCellPropertiesView(
   cancel.addEventListener('click', callbacks.dismiss);
   layer.body.append(verticalGroup, insetFields.element);
   if (tableInsets) layer.body.append(tableInsets.element);
+  if (captionGroup) layer.body.append(captionGroup);
   if (!batch) layer.body.append(note);
   layer.body.append(status);
   if (appearance) layer.footer.append(appearance);
@@ -415,6 +468,18 @@ export function createTableCellPropertiesView(
     } catch {
       tableInsetsAvailable = false;
     }
+  }
+  if (
+    captionGroup &&
+    callbacks.captionSide &&
+    !['ReadOnlyDocument', 'HistoryRecoveryRequired'].includes(capture.writeReason ?? '')
+  ) {
+    try {
+      captionAvailable = callbacks.captionSide.bindDialog(layer.element);
+    } catch {
+      captionAvailable = false;
+    }
+    captionGroup.hidden = !captionAvailable;
   }
   refresh();
   return {

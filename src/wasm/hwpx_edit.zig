@@ -63,6 +63,10 @@ const ChartDeleteLease = struct { key: u64, view: u64, binding: chart_delete.Bin
 var chart_delete_serial: u64 = 0;
 var chart_delete_lease: ?ChartDeleteLease = null;
 const original_table_delete = @import("../hwpx/original_table_delete.zig");
+const table_caption_side = @import("../hwpx/table_caption_side.zig");
+const table_caption_side_wire = @import("hwpx_table_caption_side_wire.zig");
+const TableCaptionSideLease = struct { key: u64, view: u64, binding: table_caption_side.Binding };
+var table_caption_side_lease: ?TableCaptionSideLease = null;
 var table_delete_serial: u64 = 0;
 var table_delete_lease: ?struct {
     key: u64,
@@ -133,6 +137,7 @@ export fn hwpx_edit_close() void {
     drawing_delete_lease = null;
     textbox_inner_insets_lease = null;
     table_delete_lease = null;
+    table_caption_side_lease = null;
     created_table_delete_lease = null;
     chart_series_structure_leases.clear();
     chart_category_structure_leases.clear();
@@ -1246,7 +1251,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_delete, .chart_title_presence, .original_table_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -4710,5 +4715,71 @@ export fn hwpx_edit_equation_color_release(ptr: [*]const u8, size: usize) u32 {
     const h = requireManagedHistory() catch |err| return fail(err);
     _ = requireEquationColorLease(lease, key, h) catch |err| return fail(err);
     equation_color_lease = null;
+    return 1;
+}
+
+export fn hwpx_edit_table_caption_side_version() u32 {
+    return 1;
+}
+
+export fn hwpx_edit_table_caption_side_capture(section: u32, table_node: u32) u32 {
+    table_caption_side_lease = null;
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    if (!h.ownsSession(session)) return fail(error.SourceBindingMismatch);
+    const view = document_text_generation.current() catch |err| return fail(err);
+    const key = std.math.add(u64, table_delete_serial, 1) catch return fail(error.TableCaptionSideLeaseExhausted);
+    const binding = h.captureTableCaptionSide(session, a, section, table_node) catch |err| return fail(err);
+    output = table_caption_side_wire.capture(a, key, binding) catch |err| return fail(err);
+    table_delete_serial = key;
+    table_caption_side_lease = .{ .key = key, .view = view, .binding = binding };
+    return 1;
+}
+
+fn validateTableCaptionSideLease(lease: TableCaptionSideLease, key: u64, h: *histories.History) !void {
+    const session = if (active) |*value| value else return error.EditorNotOpen;
+    if (key != lease.key or !h.ownsSession(session) or lease.binding.revision != h.revision() or lease.binding.serial != session.mutation_serial)
+        return error.StaleTableCaptionSideLease;
+    document_text_generation.assertCurrent(lease.view) catch return error.StaleTableCaptionSideLease;
+}
+
+export fn hwpx_edit_table_caption_side_apply(ptr: [*]const u8, size: usize) u32 {
+    const retained = table_caption_side_lease;
+    table_caption_side_lease = null;
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const lease = retained orelse return fail(error.StaleTableCaptionSideLease);
+    const values = table_caption_side_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const h = requireManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    validateTableCaptionSideLease(lease, values.lease, h) catch |err| return fail(err);
+    const request: table_caption_side.Request = .{ .binding = lease.binding, .expected = values.expected, .side = values.side };
+    const revision = h.revision();
+    apply(.{
+        .kind = .table_caption_side,
+        .section = lease.binding.section,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .table_caption_side = &request,
+    }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwpx_edit_table_caption_side_release(ptr: [*]const u8, size: usize) u32 {
+    hwpx_edit_output_free();
+    const key = table_caption_side_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = table_caption_side_lease orelse return fail(error.StaleTableCaptionSideLease);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    validateTableCaptionSideLease(lease, key, h) catch |err| return fail(err);
+    table_caption_side_lease = null;
     return 1;
 }

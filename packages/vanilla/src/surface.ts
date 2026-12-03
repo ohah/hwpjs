@@ -2976,6 +2976,17 @@ export function createCanvasSurface({
         selector,
         target,
         tableDefaultInsets,
+        captionSideTarget:
+          (state.content as any)?.format === 'hwpx' &&
+          (state.content as any)?.hwpxTableCaptionSideAvailable === true &&
+          table &&
+          (table.sourceCaption?.side === 2 || table.sourceCaption?.side === 3)
+            ? Object.freeze({
+                kind: 'table' as const,
+                section: selector.section,
+                tableNode: selector.tableNode,
+              })
+            : undefined,
         current,
         bindDialog(element: HTMLDialogElement) {
           return modal.bind(element, current);

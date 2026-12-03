@@ -688,3 +688,11 @@ export {
   type Hwp5EquationColorCapture,
   type Hwp5EquationColorChange,
 } from './commands/hwp5-equation-color.ts';
+
+export {
+  createHwpxTableCaptionSideEditor,
+  type HwpxTableCaptionSideTarget,
+  type HwpxTableCaptionSideCapture,
+  type HwpxTableCaptionSideChange,
+  type HwpxTableCaptionSide,
+} from './commands/hwpx-table-caption-side.ts';

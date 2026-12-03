@@ -1,3 +1,4 @@
+import type { HwpxTableCaptionSideTarget } from '@hwpjs/core';
 import {
   SET_ORIGINAL_CELL_INSETS_COMMAND,
   SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND,
@@ -43,6 +44,7 @@ export type TableCellCore = Pick<
     state: EditorState;
     target: OriginalCellSelectionTarget;
     tableDefaultInsets?: OriginalTableDefaultInsetsSelection | null;
+    captionSideTarget?: HwpxTableCaptionSideTarget;
     current(): boolean;
     bindDialog(element: HTMLDialogElement): boolean;
   } | null;

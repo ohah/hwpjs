@@ -1,4 +1,11 @@
-import type { CellInsetsPatch, HeadlessEditor, OriginalCellAlignment } from '@hwpjs/core';
+import type {
+  CellInsetsPatch,
+  createHwpxTableCaptionSideEditor,
+  HeadlessEditor,
+  HwpxTableCaptionSide,
+  HwpxTableCaptionSideCapture,
+  OriginalCellAlignment,
+} from '@hwpjs/core';
 import {
   createTableCellPropertiesPort,
   tableCellReason,
@@ -13,9 +20,12 @@ import {
   type TableCellPropertiesView,
 } from './table-cell-properties-view.ts';
 
+type CaptionSideEditor = ReturnType<typeof createHwpxTableCaptionSideEditor>;
+
 export function createTableCellPropertiesController(options: {
   root: HTMLElement;
   port: TableCellPropertiesPort;
+  captionSideEditor?: CaptionSideEditor;
   onStatus: (value: string) => void;
   onClose: () => void;
   onPresentationChange?: () => void;
@@ -39,6 +49,11 @@ export function createTableCellPropertiesController(options: {
   type InsetsCapture = Extract<InsetsRead, { state: 'available' }>['capture'];
   type TableInsetsRead = Awaited<ReturnType<TableCellPropertiesPort['captureTableDefaultInsets']>>;
   type TableInsetsCapture = Extract<TableInsetsRead, { state: 'available' }>['capture'];
+  const captionSide = options.captionSideEditor;
+  let captionCaptured: HwpxTableCaptionSideCapture | undefined;
+  const releaseCaption = (capture: HwpxTableCaptionSideCapture) => {
+    void captionSide?.release(capture).catch(() => {});
+  };
   let tableInsetsCaptured: TableInsetsCapture | undefined;
   let insetsCaptured: InsetsCapture | undefined;
   let view: TableCellPropertiesView | undefined,
@@ -57,6 +72,8 @@ export function createTableCellPropertiesController(options: {
     verticalCaptured = undefined;
     insetsCaptured = undefined;
     tableInsetsCaptured = undefined;
+    if (captionCaptured) releaseCaption(captionCaptured);
+    captionCaptured = undefined;
     opening = false;
     try {
       old?.destroy();
@@ -78,9 +95,13 @@ export function createTableCellPropertiesController(options: {
       | TableCellDraft
       | { verticalAlignment: OriginalCellAlignment }
       | { insets: CellInsetsPatch }
-      | { tableDefaultInsets: TableDefaultInsetsPatch },
+      | { tableDefaultInsets: TableDefaultInsetsPatch }
+      | { captionSide: HwpxTableCaptionSide },
   ) {
     if (disposed || pending || !view || !captured) return;
+    const caption = 'captionSide' in draft;
+    const captionLease = captionCaptured;
+    if (caption && (!captionSide || !captionLease || !captionSide.current(captionLease))) return;
     const tableInsets = 'tableDefaultInsets' in draft;
     const tableInsetLease = tableInsetsCaptured;
     if (tableInsets && !tableInsetLease) return;
@@ -97,13 +118,18 @@ export function createTableCellPropertiesController(options: {
     currentView.setBusy(true);
     options.onPresentationChange?.();
     try {
-      const result = tableInsets
-        ? await options.port.applyTableDefaultInsets(tableInsetLease!, draft.tableDefaultInsets)
-        : insets
-          ? await options.port.applyInsets(insetLease!, draft.insets)
-          : alignment
-            ? await options.port.applyVerticalAlignment(verticalLease!, draft.verticalAlignment)
-            : await options.port.apply(lease, draft);
+      const result = caption
+        ? await captionSide!.apply(captionLease!, {
+            expected: captionLease!.side,
+            side: draft.captionSide,
+          })
+        : tableInsets
+          ? await options.port.applyTableDefaultInsets(tableInsetLease!, draft.tableDefaultInsets)
+          : insets
+            ? await options.port.applyInsets(insetLease!, draft.insets)
+            : alignment
+              ? await options.port.applyVerticalAlignment(verticalLease!, draft.verticalAlignment)
+              : await options.port.apply(lease, draft);
       if (disposed || ticket !== epoch || !sameDocument(lease, options.port.capture())) return;
       const status = 'status' in result && typeof result.status === 'string' ? result.status : '';
       if (status.startsWith('committed')) {
@@ -114,21 +140,25 @@ export function createTableCellPropertiesController(options: {
         const completed = epoch;
         options.onStatus(
           status === 'committed-with-snapshot'
-            ? (tableInsets
-                ? '표 기본 안쪽 여백을 적용했습니다.'
-                : insets
-                  ? '셀 안쪽 여백을 적용했습니다.'
-                  : alignment
-                    ? '셀 세로 정렬을 적용했습니다.'
-                    : '셀 크기를 적용했습니다.') +
+            ? (caption
+                ? '표 캡션 위치를 적용했습니다.'
+                : tableInsets
+                  ? '표 기본 안쪽 여백을 적용했습니다.'
+                  : insets
+                    ? '셀 안쪽 여백을 적용했습니다.'
+                    : alignment
+                      ? '셀 세로 정렬을 적용했습니다.'
+                      : '셀 크기를 적용했습니다.') +
                 (restored || block ? '' : ' 커서 위치를 다시 선택해주세요.')
-            : (tableInsets
-                ? '표 기본 안쪽 여백은'
-                : insets
-                  ? '안쪽 여백은'
-                  : alignment
-                    ? '정렬은'
-                    : '크기는') + ' 반영됐지만 표시 확인이 필요합니다. 다시 적용하지 마세요.',
+            : (caption
+                ? '표 캡션 위치는'
+                : tableInsets
+                  ? '표 기본 안쪽 여백은'
+                  : insets
+                    ? '안쪽 여백은'
+                    : alignment
+                      ? '정렬은'
+                      : '크기는') + ' 반영됐지만 표시 확인이 필요합니다. 다시 적용하지 마세요.',
         );
         if (
           restored &&
@@ -140,13 +170,15 @@ export function createTableCellPropertiesController(options: {
         )
           options.onClose();
       } else if (status === 'known-no-op') close(true);
-      else if (alignment || insets || tableInsets) {
+      else if (caption || alignment || insets || tableInsets) {
         // The retained Native alignment lease is single-use even on refusal.
         close(false);
         options.onStatus(
-          tableInsets
-            ? '표 기본 안쪽 여백을 적용하지 못했습니다. 표를 확인하고 속성을 다시 열어주세요.'
-            : '셀 변경을 적용하지 못했습니다. 셀을 확인하고 속성을 다시 열어주세요.',
+          caption
+            ? '표 캡션 위치를 적용하지 못했습니다. 표 속성을 다시 열어주세요.'
+            : tableInsets
+              ? '표 기본 안쪽 여백을 적용하지 못했습니다. 표를 확인하고 속성을 다시 열어주세요.'
+              : '셀 변경을 적용하지 못했습니다. 셀을 확인하고 속성을 다시 열어주세요.',
         );
       } else
         currentView.setStatus(
@@ -242,15 +274,19 @@ export function createTableCellPropertiesController(options: {
       }
       captured = lease;
       const ticket = ++epoch;
+      const propertiesSelection = options.port.capturePropertiesSelection?.();
       const mount = (
         vertical?: VerticalCapture,
         insets?: InsetsRead,
         tableInsets?: TableInsetsRead,
+        captionLease?: HwpxTableCaptionSideCapture,
       ) => {
         if (disposed || ticket !== epoch || !options.port.isCurrent(lease)) {
+          if (captionLease) releaseCaption(captionLease);
           if (ticket === epoch) close(false);
           return;
         }
+        captionCaptured = captionLease;
         const selector = vertical?.selector;
         verticalCaptured =
           vertical &&
@@ -279,6 +315,19 @@ export function createTableCellPropertiesController(options: {
           return bound;
         };
         view = (options.createView ?? createTableCellPropertiesView)(options.root, lease, {
+          captionSide: captionCaptured
+            ? {
+                value: captionCaptured.side,
+                bindDialog: (element) =>
+                  !!captionCaptured &&
+                  !!propertiesSelection &&
+                  bindOnce(element, () => propertiesSelection.bindDialog(element)),
+                apply: (value) => {
+                  if (bound && captionCaptured && propertiesSelection?.current())
+                    void submit({ captionSide: value });
+                },
+              }
+            : undefined,
           tableDefaultInsets: tableMargins
             ? {
                 margins: tableMargins,
@@ -340,7 +389,6 @@ export function createTableCellPropertiesController(options: {
         opening = false;
       };
       // One modal owner capture, independent optional feature reads; no capability flag grants authority.
-      const propertiesSelection = options.port.capturePropertiesSelection?.();
       const capabilities = lease.state.capabilities as any;
       if (propertiesSelection) {
         opening = true;
@@ -352,8 +400,17 @@ export function createTableCellPropertiesController(options: {
         const tableInsets = propertiesSelection.tableDefaultInsets
           ? options.port.captureTableDefaultInsets(propertiesSelection).catch(() => undefined)
           : Promise.resolve(undefined);
-        void Promise.all([vertical, insets, tableInsets])
-          .then(([v, i, t]) => mount(v?.state === 'available' ? v.capture : undefined, i, t))
+        const target = propertiesSelection.captionSideTarget;
+        const caption =
+          target && captionSide?.available() && propertiesSelection.current()
+            ? captionSide
+                .capture(target, propertiesSelection.state.token, () =>
+                  propertiesSelection.current(),
+                )
+                .catch(() => undefined)
+            : Promise.resolve(undefined);
+        void Promise.all([vertical, insets, tableInsets, caption])
+          .then(([v, i, t, c]) => mount(v?.state === 'available' ? v.capture : undefined, i, t, c))
           .catch(() => {
             if (!disposed && ticket === epoch) close(false);
           });
@@ -385,6 +442,7 @@ export function createTableCellPropertiesTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
   core: Partial<TableCellCore>;
+  captionSideEditor?: CaptionSideEditor;
   onStatus: (value: string) => void;
   onClose: () => void;
   onPresentationChange?: () => void;
