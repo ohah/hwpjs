@@ -132,7 +132,7 @@ function supportedPrintPrimitives(primitives, isHwp5) {
   }
   if (primitives.lines) return supportedPrintLine(primitives, isHwp5);
   return (
-    primitives.direction === (isHwp5 ? 'col' : 'bar') &&
+    (primitives.direction === 'bar' || (isHwp5 && primitives.direction === 'col')) &&
     primitives.grouping === (isHwp5 ? 'clustered' : 'percentStacked') &&
     Array.isArray(primitives.bars) &&
     primitives.bars.some(({ rectangle }) => rectangle?.width > 0 && rectangle.height > 0) &&

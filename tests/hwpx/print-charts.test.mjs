@@ -85,6 +85,15 @@ test('print joins a direct HWP5 inline chart to one exact measured paper positio
   const layout = { rows: [row] };
   const layers = { total: 1, items: [item], pending: 0, unavailable: [] };
   assert.deepEqual(indexPrintCharts(pages, content, layout, layers), [[item]]);
+  const horizontal = { ...item, primitives: { ...item.primitives, direction: 'bar' } };
+  assert.deepEqual(indexPrintCharts(pages, content, layout, { ...layers, items: [horizontal] }), [
+    [horizontal],
+  ]);
+  const stacked = { ...horizontal, primitives: { ...horizontal.primitives, grouping: 'stacked' } };
+  assert.throws(
+    () => indexPrintCharts(pages, content, layout, { ...layers, items: [stacked] }),
+    /PrintChartPaintIncomplete/,
+  );
   assert.throws(
     () =>
       indexPrintCharts(pages, content, layout, { ...layers, items: [{ ...item, x: item.x + 1 }] }),
