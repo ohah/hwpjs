@@ -799,9 +799,10 @@ export function createRenderer(
     const printedDrawingParts = output ? [] : null;
     const printedEquations = output ? new Set() : null;
     const paintedOverhangs = new Set();
+    const createPrintPatternCanvas = output ? () => new OffscreenCanvas(1, 1) : undefined;
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
-        const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
+        const filled = paintDrawingFill(ctx, item, viewport.scrollTop, createPrintPatternCanvas);
         if (filled) recordFill(item);
         const outlined = paintDrawingOutline(
           ctx,
@@ -897,7 +898,7 @@ export function createRenderer(
     for (const drawing of output?.scene.drawingFills ?? layout.placedDrawings ?? []) {
       if (groupTextKeys.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
       if (behindTextboxes.owners.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
-      const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop);
+      const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop, createPrintPatternCanvas);
       if (filled && printedDrawingParts)
         printedDrawingParts.push(`${printDrawingKey(drawing)}:fill`);
       else if (filled && display.format === 'hwp5') {

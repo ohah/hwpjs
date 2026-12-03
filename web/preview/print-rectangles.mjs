@@ -4,7 +4,8 @@ import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
-import { drawingSolidFill } from './drawing-solid-fill.mjs';
+import { selectDrawingBrush, selectedSolidFill } from './drawing-solid-fill.mjs';
+import { selectedPatternFill } from './drawing-pattern-fill.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { printDrawingKey } from './print-page-scene.mjs';
@@ -53,17 +54,25 @@ export function printRectangleSources(content, textboxes = new Map()) {
       !drawingHasNoShadow(source.paint)
     )
       throw Error('PrintObjectCoverageUnverified:drawings');
-    const fill = h5 ? drawingFillPlan(content, row) : drawingSolidFill(content, row);
+    const fill = h5 ? drawingFillPlan(content, row) : hwpxPrintRectangleFill(content, row);
+    const paintableFill =
+      fill.state === 'solid' || (fill.state === 'pattern' && fill.kind === 'CROSS_DIAGONAL');
     const outline = source.stroke?.style !== 0;
     if (
       (h5 && ![0, 1].includes(row.hwp5Style?.fill_flags)) ||
-      (fill.state !== 'none' && (fill.state !== 'solid' || !validDrawingFill(fill))) ||
+      (fill.state !== 'none' && (!paintableFill || !validDrawingFill(fill))) ||
       (outline ? !drawingOutlinePoints(source, { x: 0, y: 0 }) : fill.state === 'none')
     )
       throw Error('PrintObjectCoverageUnverified:drawings');
     expected.set(key, { row, fill, outline });
   }
   return expected;
+}
+
+function hwpxPrintRectangleFill(content, row) {
+  const source = selectDrawingBrush(content, row);
+  const solid = selectedSolidFill(source);
+  return solid.error === 'UnsupportedDrawingSolidFill' ? selectedPatternFill(source) : solid;
 }
 
 const frameKeys = ['x', 'y', 'width', 'height'];
@@ -90,7 +99,10 @@ function assertFrame(sheet, placement, expected) {
     x + width + half > sheet.x + sheet.width ||
     y + height + half > sheet.y + sheet.height ||
     placement.fill?.state !== expected.fill.state ||
-    (expected.fill.state === 'solid' && placement.fill.color !== expected.fill.color)
+    (expected.fill.state !== 'none' && placement.fill.color !== expected.fill.color) ||
+    (expected.fill.state === 'pattern' &&
+      (placement.fill.kind !== expected.fill.kind ||
+        placement.fill.background !== expected.fill.background))
   )
     throw Error(`PrintRectanglePaintIncomplete:${printDrawingKey(expected.row)}`);
 }
@@ -129,7 +141,7 @@ export function indexPrintRectangles(
     assertFrame(pages[item.pageOrdinal], item, owner);
     placements.set(key, item);
     if (!h5) scenes[item.pageOrdinal].rectangles.push(item);
-    else if (owner.fill.state === 'solid') scenes[item.pageOrdinal].drawingFills.push(item);
+    else if (owner.fill.state !== 'none') scenes[item.pageOrdinal].drawingFills.push(item);
   }
   const outlined = new Set();
   for (const item of outlines.front) {

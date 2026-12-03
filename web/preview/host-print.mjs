@@ -163,7 +163,7 @@ export async function capturePrintPages(
     } = assertOutputContent(content);
     const unpaintedDrawingParts = new Set();
     for (const [key, rectangle] of [...rectangles, ...polygons]) {
-      if (rectangle.fill.state === 'solid') unpaintedDrawingParts.add(`${key}:fill`);
+      if (rectangle.fill.state !== 'none') unpaintedDrawingParts.add(`${key}:fill`);
       if (rectangle.outline) unpaintedDrawingParts.add(`${key}:outline`);
     }
     await wait(document.fonts.ready);

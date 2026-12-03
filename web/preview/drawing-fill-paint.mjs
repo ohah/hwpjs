@@ -1,7 +1,7 @@
 import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { createDrawingPattern } from './drawing-pattern-fill.mjs';
 import { drawingPathPoints, traceDrawingPath } from './drawing-path-points.mjs';
-export function paintDrawingFill(ctx, drawing, scrollTop) {
+export function paintDrawingFill(ctx, drawing, scrollTop, createPatternCanvas) {
   if (!validDrawingFill(drawing.fill)) return false;
   const r = drawing.rectangle;
   if (
@@ -27,7 +27,7 @@ export function paintDrawingFill(ctx, drawing, scrollTop) {
     }
     if (drawing.fill.state === 'solid') ctx.fillStyle = drawing.fill.color;
     else if (drawing.fill.state === 'pattern') {
-      const pattern = createDrawingPattern(ctx, drawing.fill);
+      const pattern = createDrawingPattern(ctx, drawing.fill, createPatternCanvas);
       if (!pattern) return false;
       ctx.fillStyle = pattern;
     } else {

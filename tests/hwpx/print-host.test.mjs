@@ -233,6 +233,59 @@ test('print accepts a bare rectangle only on its owning sheet with complete pain
       }),
     /PrintObjectCoverageUnverified:drawings/,
   );
+  const patterned = Object.freeze({
+    ...drawing,
+    source: { ...drawing.source, paint: { shadow_type: 0, fill_node: 84 } },
+  });
+  const brush = {
+    kind: 'win_brush',
+    brush_index: 0,
+    direct_children: 0,
+    other_attributes: 0,
+    unknown_enums: 0,
+    non_six_hex_colors: 0,
+    raw: ['#FFFFFF', '#000000', 'CROSS_DIAGONAL', '0'],
+  };
+  const withPattern = {
+    ...content,
+    rectangles: [patterned],
+    fillBrushReports: [
+      {
+        section: 0,
+        report: {
+          brushes: [
+            {
+              element_index: 84,
+              parent_element_index: 83,
+              part_kind: 'section',
+              section_ordinal: 0,
+              direct_children: 1,
+              other_attributes: 0,
+            },
+          ],
+          nodes: [brush],
+        },
+      },
+    ],
+  };
+  const patternedSources = printRectangleSources(withPattern);
+  const fill = patternedSources.get('0:83').fill;
+  assert.equal(fill.kind, 'CROSS_DIAGONAL');
+  const patternedPlacement = { ...placement, drawing: patterned, fill };
+  const indexPattern = (item) =>
+    indexPrintRectangles(
+      raster.pages,
+      withPattern,
+      patternedSources,
+      { ...empty, front: [item] },
+      [],
+      empty,
+    );
+  assert.deepEqual(indexPattern(patternedPlacement)[1].rectangles, [patternedPlacement]);
+  assert.throws(
+    () => indexPattern({ ...patternedPlacement, fill: { ...fill, background: '#FFFF00' } }),
+    /PrintRectanglePaintIncomplete:0:83/,
+  );
 });
 
 test('print admits only a visible complete ellipse with exact source and bounded paper ink', () => {
