@@ -552,12 +552,10 @@ test('다른 Canvas 컨텍스트의 원시 포트는 재사용하지 않는다',
   assert.equal(b.calls, 1);
 });
 
-test('Hancom dotted line units share half-em measurement and seven-dot paint', async () => {
-  const { canvasGlyphGeometry, paintCanvasGlyph } =
-    await import('../../web/preview/canvas-glyph-geometry.mjs');
+function hancomSymbolFixture(code) {
   const c = fixture();
   const p = c.paragraphs[0];
-  p.text = String.fromCodePoint(0xf081c);
+  p.text = String.fromCodePoint(code);
   c.currentParagraphFlows = [{ section: 0, paragraph: 0, host: 'body', top_level: true }];
   c.characterFontReferences = [{ id: 0, fontIds: [0, 0, 0, 0, 0, 0, 0] }];
   c.fontFaces = [{ language: 'other', id: 0, name: '한양신명조' }];
@@ -573,6 +571,13 @@ test('Hancom dotted line units share half-em measurement and seven-dot paint', a
       },
     },
   ];
+  return { c, p };
+}
+
+test('Hancom dotted line units share half-em measurement and seven-dot paint', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  const { c, p } = hancomSymbolFixture(0xf081c);
   const ctx = context();
   const dots = [];
   ctx.fillRect = (...values) => dots.push(values);
@@ -586,5 +591,25 @@ test('Hancom dotted line units share half-em measurement and seven-dot paint', a
     assert.deepEqual(dots[i].slice(1), dots[0].slice(1));
   }
   c.currentParagraphFlows[0].top_level = false;
+  assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
+});
+
+test('Hancom seal has its source one-em advance and a circle with a visible 인', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  const { c, p } = hancomSymbolFixture(0xf012b);
+  c.currentParagraphFlows[0].top_level = false;
+  p.tableCell = { rowSpan: 1, columnSpan: 1 };
+  const ctx = context();
+  const operations = [];
+  for (const method of ['setLineDash', 'beginPath', 'ellipse', 'stroke', 'moveTo', 'lineTo'])
+    ctx[method] = (...values) => operations.push([method, ...values]);
+  const geometry = canvasGlyphGeometry(ctx, createTextStyle(c, '10pt serif'), p, 0, 'text', p.text);
+  assert(Math.abs(geometry.width - 40 / 3) < 1e-12);
+  assert.equal(ctx.calls, 0);
+  assert(paintCanvasGlyph(ctx, geometry, 10, 20, () => assert.fail('used fallback glyph')));
+  assert.equal(operations.filter(([method]) => method === 'ellipse').length, 2);
+  assert.equal(operations.filter(([method]) => method === 'lineTo').length, 3);
+  p.tableCell.columnSpan = 2;
   assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
 });

@@ -4,18 +4,15 @@ import { horizontalGlyphWidth, paintHorizontalGlyph } from './glyph-horizontal-s
 // Vertical metrics remain those of the actual Canvas font, not an outline claim.
 export function canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText) {
   const projection = fontAt.displayGlyph?.(paragraph, unit, kind, text) ?? null;
-  if (projection?.dots) {
-    const { count, left, top, size, step } = projection.dots;
+  if (projection?.dots || projection?.seal) {
+    const metrics = projection.dots
+      ? dottedInkMetrics(projection)
+      : sealInkMetrics(projection.seal);
     const scale = fontAt.horizontalScale(paragraph, unit, kind);
     return {
       dots: projection.dots,
-      metrics: {
-        width: projection.width,
-        actualBoundingBoxLeft: -left,
-        actualBoundingBoxRight: left + (count - 1) * step + size,
-        actualBoundingBoxAscent: -top,
-        actualBoundingBoxDescent: top + size,
-      },
+      seal: projection.seal,
+      metrics,
       horizontalScale: scale,
       calibration: 1,
       measured: true,
@@ -59,6 +56,7 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
       for (let i = 0; i < count; i++) ctx.fillRect(px + left + i * step, py + top, size, size);
       return true;
     }
+    if (geometry.seal) return paintSeal(ctx, px, py, geometry.seal);
     if (geometry.calibration === 1) return paint(px, py, geometry.paintText);
     ctx.save();
     try {
@@ -69,4 +67,51 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
       ctx.restore();
     }
   });
+}
+
+function dottedInkMetrics({ width, dots: { count, left, top, size, step } }) {
+  return {
+    width,
+    actualBoundingBoxLeft: -left,
+    actualBoundingBoxRight: left + (count - 1) * step + size,
+    actualBoundingBoxAscent: -top,
+    actualBoundingBoxDescent: top + size,
+  };
+}
+
+function sealInkMetrics(em) {
+  return {
+    width: em,
+    actualBoundingBoxLeft: -0.048 * em,
+    actualBoundingBoxRight: 0.948 * em,
+    actualBoundingBoxAscent: 0.0444 * em,
+    actualBoundingBoxDescent: 0.8506 * em,
+  };
+}
+
+function paintSeal(ctx, x, y, em) {
+  // Approximate the circled 인 with geometric strokes at the source's one-em advance.
+  ctx.save();
+  try {
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([]);
+    ctx.lineWidth = 0.028 * em;
+    ctx.beginPath();
+    ctx.ellipse(x + 0.498 * em, y + 0.4031 * em, 0.436 * em, 0.4335 * em, 0, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.lineWidth = 0.039 * em;
+    ctx.beginPath();
+    ctx.ellipse(x + 0.349 * em, y + 0.316 * em, 0.153 * em, 0.126 * em, 0, 0, 2 * Math.PI);
+    ctx.moveTo(x + 0.713 * em, y + 0.061 * em);
+    ctx.lineTo(x + 0.713 * em, y + 0.581 * em);
+    ctx.moveTo(x + 0.395 * em, y + 0.558 * em);
+    ctx.lineTo(x + 0.395 * em, y + 0.731 * em);
+    ctx.lineTo(x + 0.758 * em, y + 0.731 * em);
+    ctx.stroke();
+    return true;
+  } finally {
+    ctx.restore();
+  }
 }

@@ -20,7 +20,9 @@ export function createHancomLineSymbol(content) {
     )
       return null;
     const code = paragraph.text.codePointAt(unit);
-    if ((code !== 0xf080f && code !== 0xf081c) || text !== String.fromCodePoint(code)) return null;
+    const seal = code === 0xf012b;
+    if ((!seal && code !== 0xf080f && code !== 0xf081c) || text !== String.fromCodePoint(code))
+      return null;
     const shape = resolveShape(paragraph, unit, kind);
     if (
       shape?.bold !== false ||
@@ -31,10 +33,11 @@ export function createHancomLineSymbol(content) {
       return null;
     const source = sourceAt(shape.id, paragraph.text, unit),
       metadata = source?.metadata;
-    if (code === 0xf081c) {
+    if (seal || code === 0xf081c) {
+      const simpleCell = paragraph.tableCell?.rowSpan === 1 && paragraph.tableCell.columnSpan === 1;
       if (
-        !body.has(`${paragraph.section}:${paragraph.paragraph}`) ||
-        !dottedLineFont(content.format, source) ||
+        (!body.has(`${paragraph.section}:${paragraph.paragraph}`) && !(seal && simpleCell)) ||
+        !hancomSymbolFont(content.format, source) ||
         shape.height !== 1000 ||
         !neutralMetrics(metrics.get(shape.id)) ||
         resolveFont.relief?.(paragraph, unit, kind) ||
@@ -44,7 +47,8 @@ export function createHancomLineSymbol(content) {
       const script = resolveFont.script?.(paragraph, unit, kind);
       if (script && script.state !== 'none') return null;
       const size = canvasFontSize(resolveFont(paragraph, unit, kind));
-      return size ? dottedLineProjection(size.pixels) : null;
+      if (!size) return null;
+      return seal ? { width: size.pixels, seal: size.pixels } : dottedLineProjection(size.pixels);
     }
     if (!['한컴바탕', 'Haansoft Batang'].includes(source?.name) || metadata?.substitute !== null)
       return null;
@@ -65,7 +69,7 @@ export function createHancomLineSymbol(content) {
   };
 }
 
-function dottedLineFont(format, source) {
+function hancomSymbolFont(format, source) {
   const metadata = source?.metadata;
   return (
     source?.name === '한양신명조' &&
