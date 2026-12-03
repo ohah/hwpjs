@@ -40,22 +40,32 @@ function hwp5PrintPictureLayer(picture) {
   }
 }
 
-function hwp5ScaledPicturePlan(picture, plan) {
+function hwp5PrintPictureQuad(picture, plan) {
   if (
     picture.flow?.textWrap !== 1 ||
     picture.geometry?.treatAsCharacter !== false ||
     picture.geometry.widthRelative !== 4 ||
     picture.geometry.heightRelative !== 2 ||
-    plan.state !== 'quad' ||
-    ![0x20000000, 0x24000000].includes(picture.transform?.unknownComponentAttributes)
+    plan.state !== 'quad'
   )
     return null;
-  return plan;
+  const { angle, unknownComponentAttributes } = picture.transform;
+  if (angle === 0 && [0x20000000, 0x24000000].includes(unknownComponentAttributes)) return plan;
+  if (
+    angle === 90 &&
+    unknownComponentAttributes === 0x26080000 &&
+    plan.bounds?.x === 0 &&
+    plan.bounds.y === 0 &&
+    plan.bounds.width === plan.width &&
+    plan.bounds.height === plan.height
+  )
+    return plan;
+  return null;
 }
 
-function matchesScaledPicture(item, layout, paragraphs, ordinal) {
+function matchesPictureQuad(item, layout, paragraphs, ordinal) {
   const { picture, paintPlan, x, y, width, height } = item;
-  const source = hwp5ScaledPicturePlan(picture, picturePaintPlan(picture));
+  const source = hwp5PrintPictureQuad(picture, picturePaintPlan(picture));
   if (
     !source ||
     paintPlan.state !== source.state ||
@@ -82,7 +92,10 @@ function matchesScaledPicture(item, layout, paragraphs, ordinal) {
   )
     return false;
   const affine = pictureQuadTransform(source.corners, { x, y });
-  const expected = [width, 0, 0, height, x, y];
+  const expected =
+    picture.transform.angle === 90
+      ? [0, height, -width, 0, x + width, y]
+      : [width, 0, 0, height, x, y];
   return (
     affine.state === 'mapped' && affine.matrix.every((value, index) => value === expected[index])
   );
@@ -127,7 +140,7 @@ export function printHwp5PictureSources(content, groupedPicture) {
       (layer !== 'behind' && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
-      (paintPlan.state !== 'plain' && !hwp5ScaledPicturePlan(picture, paintPlan)) ||
+      (paintPlan.state !== 'plain' && !hwp5PrintPictureQuad(picture, paintPlan)) ||
       hwp5PictureBorderPlan(picture).state !== 'none' ||
       hwp5PictureShadowPlan(picture).state !== 'none' ||
       expected.has(keyOf(picture))
@@ -194,7 +207,7 @@ export function verifyPrintPicturePages(
           (item.paintPlan.state !== 'plain' &&
             (content.format !== 'hwp5' ||
               layer !== 'front' ||
-              !matchesScaledPicture(item, layout, content.paragraphs, ordinal))) ||
+              !matchesPictureQuad(item, layout, content.paragraphs, ordinal))) ||
           width <= 0 ||
           height <= 0 ||
           !printBoundsContain(sheet, x, y, x + width, y + height) ||
