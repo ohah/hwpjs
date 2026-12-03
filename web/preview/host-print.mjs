@@ -174,10 +174,10 @@ export async function capturePrintPages(
     const output = renderer.documentOutputPort;
     const sections = new Set(content.paragraphs.map((paragraph) => paragraph.section));
     const singleSection = sections.size === 1 ? sections.values().next().value : undefined;
-    planPrintRaster(renderer.show(content), scale, singleSection);
+    planPrintRaster(renderer.show(content), scale, singleSection, content);
     await wait(output.settleResources());
     await wait(document.fonts.ready);
-    const plan = planPrintRaster(output.reflow(), scale, singleSection);
+    const plan = planPrintRaster(output.reflow(), scale, singleSection, content);
     const generations = output.generations();
     await wait(output.settleResources());
     await wait(document.fonts.ready);

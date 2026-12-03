@@ -1,9 +1,11 @@
+import { verifyPrintHeaderTableOverhangs } from './print-header-table-overhang.mjs';
+
 const MAX_EDGE = 8192;
 const MAX_PAGE_PIXELS = 8_000_000;
 const MAX_JOB_PIXELS = 80_000_000;
 const MAX_PAGES = 200;
 
-export function planPrintRaster(layout, scale = 1, singleSection) {
+export function planPrintRaster(layout, scale = 1, singleSection, content) {
   if (layout.pageNumberSourceUnavailable) throw Error('HwpxPageNumberDisplaySourceAbiUnavailable');
   if (layout.pageNumberError) throw Error(`IncompletePrintPageNumbers:${layout.pageNumberError}`);
   if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 1 || scale > 3)
@@ -15,7 +17,7 @@ export function planPrintRaster(layout, scale = 1, singleSection) {
     layout.sourceCoverage === 'incomplete' ||
     layout.documentPageNumbersExact === false ||
     layout.previewReadOnlyTables?.length ||
-    layout.pageAreaOverflow?.length ||
+    (layout.pageAreaOverflow?.length && !verifyPrintHeaderTableOverhangs(layout, content)) ||
     layout.unverifiedTableSources?.length ||
     layout.unverifiedDrawingSources?.length ||
     layout.unverifiedSectionSources?.length ||
