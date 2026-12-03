@@ -14,6 +14,7 @@ import {
   paintTransparentTableLines,
 } from '../../web/preview/table-border-paint.mjs';
 import { paintTableDiagonals } from '../../web/preview/table-diagonal-paint.mjs';
+import { decodeTableBorderSources } from '../../js/hwpx-table-border-sources.mjs';
 const source = (slash = 'NONE', back_slash = 'NONE') => ({
   fill_node: null,
   unknown_children: 0,
@@ -171,6 +172,40 @@ test('HWPX unsupported shape and missing scalars keep regular edges and validate
     assert.equal(ctx.calls.filter((c) => c[0] === 'stroke').length, 4);
   }
 });
+test('a native blank-diagonal proof preserves all four original edges', () => {
+  const style = {
+    ...source(null, null),
+    id: 0,
+    node: 12,
+    slash_node: null,
+    back_slash_node: null,
+    slash_crooked: null,
+    slash_is_counter: null,
+    back_slash_crooked: null,
+    back_slash_is_counter: null,
+    diagonal: null,
+    created_cell_blank_diagonal: true,
+  };
+  const decode = (row) =>
+    decodeTableBorderSources(
+      new TextEncoder().encode(JSON.stringify({ sourceOnly: true, cells: [], styles: [row] })),
+    ).styles[0];
+  const old = { ...style };
+  delete old.created_cell_blank_diagonal;
+  const unknown = tableBorderPaintPlan(decode(old));
+  assert.equal(unknown.diagonalDiagnostic.reason, 'UnsupportedTableDiagonalShape');
+  assert.deepEqual(tableBorderPaintPlan(decode(style)), {
+    state: 'strokes',
+    strokes: unknown.strokes,
+  });
+  assert.throws(
+    () => decode({ ...style, created_cell_blank_diagonal: 'true' }),
+    /InvalidTableBorderSources/,
+  );
+  const conflict = tableBorderPaintPlan({ ...style, diagonal: source().diagonal });
+  assert.deepEqual(conflict, unknown);
+});
+
 test('legacy missing shape scalars preserve regular paint but report unknown geometry; effects stay diagnostic', () => {
   const old = source();
   for (const k of [

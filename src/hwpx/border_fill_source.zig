@@ -28,6 +28,7 @@ pub const Source = struct {
     semantic_fill_colors: ?[]@import("source_color_profile.zig").SemanticFillColor = null,
     semantic_face_colors: ?[]@import("source_color_profile.zig").SemanticFaceColor = null,
     source_color_profile: ?@import("source_color_profile.zig").Profile = null,
+    created_cell_blank_diagonal: bool = false,
     unknown_children: usize = 0,
     unknown_attributes: usize = 0,
     pub fn jsonStringify(self: Source, writer: anytype) !void {
@@ -35,6 +36,11 @@ pub const Source = struct {
         inline for (@import("../reflection.zig").fields(Source)) |field| {
             if (comptime std.mem.eql(u8, field.name, "arena")) {
                 // Arena is ownership, not wire data.
+            } else if (comptime std.mem.eql(u8, field.name, "created_cell_blank_diagonal")) {
+                if (self.created_cell_blank_diagonal) {
+                    try writer.objectField(field.name);
+                    try writer.write(true);
+                }
             } else if (comptime std.mem.eql(u8, field.name, "semantic_fill_colors") or std.mem.eql(u8, field.name, "semantic_face_colors") or std.mem.eql(u8, field.name, "source_color_profile")) {
                 if (@field(self, field.name)) |value| {
                     try writer.objectField(field.name);

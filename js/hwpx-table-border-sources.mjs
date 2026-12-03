@@ -41,6 +41,8 @@ export function decodeTableBorderSources(bytes) {
         'break_cell_separate_line',
       ].every((k) => !Object.hasOwn(style, k) || text(style[k])) ||
       !['slash_node', 'back_slash_node', 'fill_node'].every((k) => optionalUint(style[k])) ||
+      (Object.hasOwn(style, 'created_cell_blank_diagonal') &&
+        typeof style.created_cell_blank_diagonal !== 'boolean') ||
       !uint(style.unknown_children) ||
       (style.unknown_attributes !== undefined && !uint(style.unknown_attributes))
     )

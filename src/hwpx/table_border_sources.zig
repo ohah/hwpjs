@@ -45,6 +45,16 @@ pub fn readTrees(a: std.mem.Allocator, section: *const Tree, header: *const Tree
                 if (source_index == null) source_index = borders.Index.init(a, header);
                 var style = try borders.readWithIndex(a, header, key, &source_index.?);
                 errdefer style.deinit();
+                // Attach the exact original-resource proof only to table
+                // observations. Mutation admission remains independently owned.
+                if (style.diagonal == null and style.slash_node == null and style.back_slash_node == null and
+                    style.fill_node == null and style.unknown_attributes == 0 and style.unknown_children == 0)
+                {
+                    style.created_cell_blank_diagonal = @import("created_cell_diagonal_seed.zig").matches(a, header, style.node) catch |err| switch (err) {
+                        error.OutOfMemory => return err,
+                        else => false,
+                    };
+                }
                 const next = styles.items.len;
                 try indices.put(key, next);
                 try styles.append(a, style);

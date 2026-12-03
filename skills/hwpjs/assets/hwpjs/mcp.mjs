@@ -50374,7 +50374,7 @@ function decodeTableBorderSources(bytes) {
 			"slash_node",
 			"back_slash_node",
 			"fill_node"
-		].every((k) => optionalUint(style[k])) || !uint(style.unknown_children) || style.unknown_attributes !== void 0 && !uint(style.unknown_attributes)) fail();
+		].every((k) => optionalUint(style[k])) || Object.hasOwn(style, "created_cell_blank_diagonal") && typeof style.created_cell_blank_diagonal !== "boolean" || !uint(style.unknown_children) || style.unknown_attributes !== void 0 && !uint(style.unknown_attributes)) fail();
 		ids.add(style.id);
 		nodes.add(style.node);
 		if (style.fill_report !== void 0 && style.fill_report !== null) {

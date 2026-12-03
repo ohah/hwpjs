@@ -71,7 +71,12 @@ export function tableBorderPaintPlan(style) {
   )
     return fail();
   // Missing versioned shape scalars are unknown, including inactive-looking type fields.
-  const direction = hwpxDiagonalDirections(style);
+  const blankDiagonal =
+    style.created_cell_blank_diagonal === true &&
+    style.slash === null &&
+    style.back_slash === null &&
+    style.diagonal === null;
+  const direction = blankDiagonal ? 'none' : hwpxDiagonalDirections(style);
   const source = style.diagonal;
   const stroke = source?.style === 'NONE' ? { none: true } : hwpxBorderStroke(source);
   diagonal = tableDiagonalPaintPlan(direction, stroke);
