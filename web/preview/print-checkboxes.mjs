@@ -1,5 +1,6 @@
+import { inlineHwpxFormTextIndex } from './hwpx-form-inline.mjs';
 import { inlineCheckBoxIndex, checkBoxPositionKey } from './checkbox-inline-layout.mjs';
-import { FORM_CHOICE_GAP, FORM_CHOICE_SIZE } from './form-face-geometry.mjs';
+import { FORM_CHOICE_GAP, FORM_CHOICE_SIZE, FORM_TEXT_CLIP } from './form-face-geometry.mjs';
 import { formPositionKey, inlineHwp5FormIndex } from './hwp5-form-inline.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
@@ -26,18 +27,20 @@ function printHwp5CheckBoxSources(content) {
     const host = flows.find(form.section, form.paragraph);
     const preview = previews.get(key);
     const fields = form.properties?.fields ?? [];
+    const button = form.source?.kind === 'push_button';
     if (
       sources.has(key) ||
       formNodes.has(node) ||
-      !['check_box', 'radio_button'].includes(form.source?.kind) ||
+      !['check_box', 'radio_button', 'push_button'].includes(form.source?.kind) ||
       (form.source.kind === 'radio_button' &&
         !fields.some(
           ({ field, kind, units }) =>
             field === 'radio_group_name' && kind === 'wstring' && units.length === 0,
         )) ||
       preview?.form !== form ||
-      preview.checkBox?.triState !== false ||
-      !['CHECKED', 'UNCHECKED'].includes(preview.checkBox.state) ||
+      (!button &&
+        (preview.checkBox?.triState !== false ||
+          !['CHECKED', 'UNCHECKED'].includes(preview.checkBox.state))) ||
       preview.sourceAutoSize !== false ||
       !preview.drawFrame ||
       !preview.label.trim() ||
@@ -48,7 +51,10 @@ function printHwp5CheckBoxSources(content) {
       ) ||
       !fields.some(
         ({ field, kind, units }) =>
-          field === 'border_type' && kind === 'integer' && units.length === 1 && units[0] === 48,
+          field === 'border_type' &&
+          kind === 'integer' &&
+          units.length === 1 &&
+          units[0] === (button ? 52 : 48),
       ) ||
       !fields.some(
         ({ field, kind, units }) => field === 'command' && kind === 'wstring' && units.length === 0,
@@ -68,14 +74,15 @@ function printHwp5CheckBoxSources(content) {
 export function printCheckBoxSources(content) {
   if (content.format === 'hwp5') return printHwp5CheckBoxSources(content);
   const sites = content.hwpxFormSites ?? [];
-  const rows = content.checkBoxes ?? [];
+  const rows = [...(content.checkBoxes ?? []), ...(content.formButtons ?? [])];
   const error = () => Error('PrintObjectCoverageUnverified:checkBoxes');
   const sources = new Map();
   if (content.formTexts?.length || sites.length !== rows.length) throw error();
   if (!rows.length) return sources;
   if (content.format !== 'hwpx' || content.checkBoxStateAvailable !== true) throw error();
   const previews = inlineCheckBoxIndex(content);
-  if (previews.unavailable.length || previews.size !== rows.length) throw error();
+  const buttons = inlineHwpxFormTextIndex(content);
+  if (previews.unavailable.length || buttons.unavailable.length) throw error();
   const flows = createProjectionPairIndex(content.paragraphFlows ?? [], 'section', 'paragraph');
   const owners = new Map(rows.map((row) => [`${row.section}:${row.formNode}`, row]));
   if (owners.size !== rows.length) throw error();
@@ -84,11 +91,12 @@ export function printCheckBoxSources(content) {
     const row = owners.get(`${section}:${formNode}`);
     const key = checkBoxPositionKey(section, paragraph, anchorUnit);
     const host = flows.find(section, paragraph);
-    const preview = previews.get(key);
+    const button = site.kind === 'button';
+    const preview = button ? buttons.get(key) : previews.get(key);
     if (
       !row ||
       sources.has(key) ||
-      !['check_button', 'radio_button'].includes(site.kind) ||
+      !['check_button', 'radio_button', 'button'].includes(site.kind) ||
       site.state !== 'located' ||
       site.paragraph !== paragraph + 1 ||
       row.kind !== site.kind ||
@@ -102,17 +110,8 @@ export function printCheckBoxSources(content) {
       row.sourceAttrs?.kind !== site.kind ||
       row.sourceAttrs.booleans?.printable !== true ||
       row.sourceAttrs.booleans.drawFrame !== true ||
-      row.sourceAttrs.booleans.triState !== false ||
-      row.sourceAttrs.integers?.borderTypeIDRef !== 0 ||
+      (button ? preview?.pushButtonOwner !== row : !supportedHwpxChoice(row, preview)) ||
       row.sourceAttrs.strings?.command !== '' ||
-      (site.kind === 'radio_button' && row.sourceAttrs.strings.radioGroupName !== '') ||
-      row.sourceAttrs.strings.value !== row.state ||
-      row.sourceAttrs.strings.caption !== row.caption ||
-      !['CHECKED', 'UNCHECKED'].includes(row.state) ||
-      row.backStyle !== 'OPAQUE' ||
-      !row.caption?.trim() ||
-      /[\r\n\t]/u.test(row.caption) ||
-      preview?.checkBox !== row ||
       host.count !== 1 ||
       host.first.host !== 'body' ||
       host.first.top_level !== true
@@ -121,6 +120,21 @@ export function printCheckBoxSources(content) {
     sources.set(key, { ...preview, form: row });
   }
   return sources;
+}
+
+function supportedHwpxChoice(row, preview) {
+  return (
+    row.sourceAttrs.booleans.triState === false &&
+    row.sourceAttrs.integers?.borderTypeIDRef === 0 &&
+    (row.kind !== 'radio_button' || row.sourceAttrs.strings?.radioGroupName === '') &&
+    row.sourceAttrs.strings?.value === row.state &&
+    row.sourceAttrs.strings.caption === row.caption &&
+    ['CHECKED', 'UNCHECKED'].includes(row.state) &&
+    row.backStyle === 'OPAQUE' &&
+    row.caption?.trim() &&
+    !/[\r\n\t]/u.test(row.caption) &&
+    preview?.checkBox === row
+  );
 }
 
 export function indexPrintCheckBoxes(pages, content, rows, inlineForms) {
@@ -141,7 +155,7 @@ export function indexPrintCheckBoxes(pages, content, rows, inlineForms) {
     const sheet = pages[row?.pageOrdinal];
     const error = () => Error(`PrintCheckBoxPaintIncomplete:${key}`);
     if (
-      (form?.form ?? form?.checkBox) !== source.form ||
+      (form?.pushButtonOwner ?? form?.form ?? form?.checkBox) !== source.form ||
       !host ||
       sheet?.ordinal !== row.pageOrdinal ||
       sheet.section !== section ||
@@ -151,7 +165,8 @@ export function indexPrintCheckBoxes(pages, content, rows, inlineForms) {
       form.width !== source.width ||
       form.height !== source.height ||
       form.font !== source.font ||
-      form.checkBox?.state !== source.checkBox.state
+      form.checkBox?.state !== source.checkBox?.state ||
+      form.label !== source.label
     )
       throw error();
     const placement = inlinePictureRowPlacement({ ...form, picture: source.form }, row, host.index);
@@ -168,16 +183,19 @@ export function indexPrintCheckBoxes(pages, content, rows, inlineForms) {
   return byPage;
 }
 
-export function assertPrintCheckBoxCaption(ctx, { form, width, height }, key) {
+export function assertPrintFormCaption(ctx, { form, width, height }, key) {
   ctx.save();
   try {
     ctx.font = form.font;
     ctx.textBaseline = 'middle';
-    const caption = ctx.measureText(form.checkBox.caption);
-    const x = Math.min(FORM_CHOICE_SIZE, width, height) + FORM_CHOICE_GAP;
+    const choice = form.checkBox;
+    if (!choice) ctx.textAlign = 'center';
+    const caption = ctx.measureText(choice?.caption ?? form.label);
+    const x = choice ? Math.min(FORM_CHOICE_SIZE, width, height) + FORM_CHOICE_GAP : width / 2;
+    const inset = choice ? 0 : FORM_TEXT_CLIP;
     if (
       !printBoundsContain(
-        { x: 0, y: 0, width, height },
+        { x: inset, y: 0, width: width - 2 * inset, height },
         x - caption.actualBoundingBoxLeft,
         height / 2 - caption.actualBoundingBoxAscent,
         x + caption.actualBoundingBoxRight,

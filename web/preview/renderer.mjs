@@ -89,7 +89,7 @@ import { createPreviewTextMeasure } from './preview-text-measure.mjs';
 import { createRendererGlyphMetrics } from './renderer-glyph-metrics.mjs';
 import { inlineHwp5FormIndex, formPositionKey } from './hwp5-form-inline.mjs';
 import { inlineHwpxFormTextIndex } from './hwpx-form-inline.mjs';
-import { assertPrintCheckBoxCaption, indexPrintCheckBoxes } from './print-checkboxes.mjs';
+import { assertPrintFormCaption, indexPrintCheckBoxes } from './print-checkboxes.mjs';
 import { paintHwp5Form } from './hwp5-form-paint.mjs';
 import { visiblePictureTargets } from './visible-picture-targets.mjs';
 import {
@@ -1308,7 +1308,7 @@ export function createRenderer(
                   printedCheckBoxes.has(formKey)
                 )
                   throw Error(`PrintCheckBoxPaintIncomplete:${formKey}`);
-                assertPrintCheckBoxCaption(ctx, receipt, formKey);
+                assertPrintFormCaption(ctx, receipt, formKey);
                 if (!paintHwp5Form(ctx, form, x, y))
                   throw Error(`PrintCheckBoxPaintIncomplete:${formKey}`);
                 printedCheckBoxes.add(formKey);
@@ -1317,7 +1317,7 @@ export function createRenderer(
               if (paintHwp5Form(ctx, form, x, y)) {
                 paintedForms.add(formKey);
                 // Transformed rows need transformed hit geometry before editing.
-                if (row.transform === undefined) {
+                if (row.transform === undefined && !form.pushButtonOwner) {
                   const target = {
                     form,
                     row,
@@ -1739,7 +1739,8 @@ export function createRenderer(
     if (output && display.format === 'hwpx') {
       for (const [key, receipt] of output.scene.checkBoxes) {
         if (!printedCheckBoxes.has(key)) throw Error(`PrintCheckBoxPaintIncomplete:${key}`);
-        assertPrintCheckBoxCaption(ctx, receipt, key);
+        if (receipt.form.pushButtonOwner) continue;
+        assertPrintFormCaption(ctx, receipt, key);
         paintSourceCheckBox(
           ctx,
           { ...receipt, font: receipt.form.font, checkBox: receipt.form.checkBox },
@@ -3003,7 +3004,7 @@ export function createRenderer(
               pages,
               pictureDisplay,
               layout.rows,
-              pictureDisplay.format === 'hwp5' ? inlineForms : inlineCheckBoxes,
+              new Map([...inlineForms, ...inlineCheckBoxes]),
             );
             const pageTextboxes = indexPrintTextboxes(
               pages,

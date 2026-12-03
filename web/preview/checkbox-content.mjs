@@ -3,6 +3,7 @@ export function attachCheckBoxes(editor, content, available) {
   content.checkBoxStateAvailable = available;
   content.checkBoxes = [];
   content.formTexts = [];
+  content.formButtons = [];
   content.hwpxFormSites = [];
   content.hwpxFormTextEditAvailable =
     editor.supportsFormTextEdit?.() === true && editor.supportsFormTextLayoutRetention?.() === true;
@@ -12,9 +13,10 @@ export function attachCheckBoxes(editor, content, available) {
       for (const site of editor.formSites(section)) {
         const paragraph = site.paragraph === null ? null : site.paragraph - 1;
         content.hwpxFormSites.push({ section, paragraph, site });
-        const radio = site.kind === 'radio_button',
+        const button = site.kind === 'button',
+          radio = site.kind === 'radio_button',
           text = ['edit_box', 'combo_box'].includes(site.kind);
-        if (site.kind !== 'check_button' && !radio && !text) continue;
+        if (site.kind !== 'check_button' && !radio && !text && !button) continue;
         const row = {
           format: 'hwpx',
           kind: site.kind,
@@ -50,12 +52,14 @@ export function attachCheckBoxes(editor, content, available) {
           row.backStyle = source.strings.backStyle ?? null;
           row.triState = source.booleans.triState === true;
           if (site.state === 'located') {
-            row.state = text
-              ? null
-              : radio
-                ? editor.radioButtonState(section, site.formNode)
-                : editor.checkBoxState(section, site.formNode);
+            row.state =
+              text || button
+                ? null
+                : radio
+                  ? editor.radioButtonState(section, site.formNode)
+                  : editor.checkBoxState(section, site.formNode);
             row.editable =
+              !button &&
               source.booleans.enabled === true &&
               source.booleans.editable === true &&
               (text
@@ -72,7 +76,7 @@ export function attachCheckBoxes(editor, content, available) {
         } catch (error) {
           row.error = error.message;
         }
-        (text ? content.formTexts : content.checkBoxes).push(row);
+        (button ? content.formButtons : text ? content.formTexts : content.checkBoxes).push(row);
       }
     };
     if (typeof editor.withReadObservations === 'function')

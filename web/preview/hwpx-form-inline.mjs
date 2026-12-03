@@ -5,7 +5,7 @@ export function inlineHwpxFormTextIndex(
   { autoSizeFrames, requestAutoSize, measurementSnapshot = content } = {},
 ) {
   const geometry = inlineCheckBoxIndex(
-      { ...content, checkBoxes: content.formTexts ?? [] },
+      { ...content, checkBoxes: [...(content.formTexts ?? []), ...(content.formButtons ?? [])] },
       { allowFormTextWrap: true, autoSizeFrames, requestAutoSize, measurementSnapshot },
     ),
     result = new Map();
@@ -16,9 +16,11 @@ export function inlineHwpxFormTextIndex(
       continue;
     }
     const row = box.checkBox;
+    const button = row.kind === 'button';
     const multiline = row.kind === 'edit_box' && row.sourceAttrs?.booleans?.multiLine === true;
     if (
       typeof row.drawFrame !== 'boolean' ||
+      (button && !fixedHwpxPushButton(row)) ||
       (!multiline && /[\r\n]/.test(row.caption)) ||
       (multiline &&
         (/\t/.test(row.caption) || !Number.isFinite(box.fontHeight) || box.fontHeight <= 0))
@@ -52,8 +54,32 @@ export function inlineHwpxFormTextIndex(
       multiline,
       wordWrap: multiline && row.sourceLayout.character.word_wrap === true,
       lineHeight: multiline ? (box.lineHeight ?? box.fontHeight) : null,
-      form: { ...row, source: row.sourceAttrs },
+      form: button
+        ? { ...row, source: { ...row.sourceAttrs, kind: 'push_button' } }
+        : { ...row, source: row.sourceAttrs },
+      ...(button ? { pushButtonOwner: row, readOnly: true } : {}),
     });
   }
   return result;
+}
+
+function fixedHwpxPushButton(row) {
+  const attributes = row.sourceAttrs;
+  return (
+    !row.error &&
+    !row.layoutError &&
+    row.sourceLayout?.formNode === row.formNode &&
+    row.sourceLayout.kind === 'button' &&
+    row.sourceLayout.character?.auto_size === false &&
+    row.sourceLayout.character.word_wrap === false &&
+    attributes?.kind === 'button' &&
+    attributes.booleans?.enabled === true &&
+    attributes.booleans.drawFrame === true &&
+    attributes.integers?.borderTypeIDRef === 4 &&
+    attributes.strings?.command === '' &&
+    attributes.strings.value === 'UNCHECKED' &&
+    attributes.strings.caption === row.caption &&
+    row.caption.trim() &&
+    !/[\r\n\t]/u.test(row.caption)
+  );
 }
