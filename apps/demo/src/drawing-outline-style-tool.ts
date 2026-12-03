@@ -45,8 +45,7 @@ export function createDrawingOutlineStyleTool(options: {
       return;
 
     let active = true,
-      applying = false,
-      composing = false;
+      applying = false;
     let capture: StyleCapture | undefined;
     const current = () =>
       active && ownerCurrent() && selected.current() && editor.getEditorState() === state;
@@ -88,7 +87,7 @@ export function createDrawingOutlineStyleTool(options: {
     field.disabled = true;
     label.append(field);
     status.setAttribute('role', 'status');
-    status.textContent = '현재 선의 스타일를 확인하고 있습니다.';
+    status.textContent = '현재 선의 스타일을 확인하고 있습니다.';
     apply.type = cancel.type = 'button';
     apply.textContent = '스타일 적용';
     apply.dataset.role = 'apply-drawing-outline-style';
@@ -155,7 +154,7 @@ export function createDrawingOutlineStyleTool(options: {
         refresh();
         field.focus();
       } catch {
-        if (current()) status.textContent = '현재 선의 스타일를 확인할 수 없습니다.';
+        if (current()) status.textContent = '현재 선의 스타일을 확인할 수 없습니다.';
         else if (active) dismiss();
       }
     })();

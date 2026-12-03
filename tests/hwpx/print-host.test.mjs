@@ -1,3 +1,7 @@
+import {
+  indexPrintRectangles,
+  printRectangleSources,
+} from '../../web/preview/print-rectangles.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
@@ -144,6 +148,72 @@ test('print binds a direct line to one physical sheet in paint order', () => {
         layers,
       ),
     /PrintObjectCoverageUnverified:lines/,
+  );
+});
+
+test('print accepts a bare rectangle only on its owning sheet with complete paint bounds', () => {
+  const points = [
+    [0, 0],
+    [7500, 0],
+    [7500, 3750],
+    [0, 3750],
+  ];
+  const drawing = Object.freeze({
+    section: 0,
+    drawingNode: 83,
+    anchorNode: 83,
+    hostParagraph: 2,
+    anchorUnit: 0,
+    source: {
+      group_context: null,
+      geometry: { width: 7500, height: 3750, treat_as_character: false },
+      rendering: { angle: 0, matrix: [1, 0, 0, 0, 1, 0], flip: [false, false], reverse: null },
+      rendering_corners: points,
+      rectangle: { points },
+      paint: { shadow_type: 0, fill_node: null },
+      stroke: { color: 0, width: 75, style: 3 },
+      flow: { text_wrap: 3 },
+    },
+  });
+  const content = {
+    format: 'hwpx',
+    drawings: [],
+    rectangles: [drawing],
+    paragraphs: [{ section: 0, paragraph: 2, text: '\ufffc' }],
+    paragraphFlows: [{ section: 0, paragraph: 2, host: 'body', top_level: true }],
+  };
+  const raster = planPrintRaster({ state: 'paginated', pages: pages(2) });
+  const placement = {
+    drawing,
+    pageOrdinal: 1,
+    rectangle: { x: 100, y: 1300, width: 100, height: 50 },
+    origin: { x: 100, y: 1300 },
+    fill: { state: 'none' },
+  };
+  const empty = { behind: [], front: [], unavailable: [] };
+  const expected = printRectangleSources(content);
+  const index = (front) =>
+    indexPrintRectangles(raster.pages, content, expected, { ...empty, front }, [], empty);
+  assert.deepEqual(
+    index([placement]).map((page) => page.rectangles),
+    [[], [placement]],
+  );
+  assert.throws(() => index([]), /PrintRectanglePaintIncomplete:0:83/);
+  assert.throws(() => index([placement, placement]), /PrintRectanglePaintIncomplete:0:83/);
+  assert.throws(
+    () =>
+      index([
+        { ...placement, rectangle: { ...placement.rectangle, x: 20 }, origin: { x: 20, y: 1300 } },
+      ]),
+    /PrintRectanglePaintIncomplete:0:83/,
+  );
+  assert.throws(
+    () =>
+      printRectangleSources({
+        ...content,
+        rectangles: [Object.freeze({ ...drawing, source: { ...drawing.source, text: {} } })],
+      }),
+    /PrintObjectCoverageUnverified:drawings/,
   );
 });
 

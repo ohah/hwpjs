@@ -32,6 +32,11 @@ import { measureSourceTableCellHeights } from './source-table-cell-height-measur
 import { tableCellBlockContainsBox } from './table-cell-block.mjs';
 import { getScenePageText, pageTextUnavailable } from './page-text-scene.mjs';
 import { indexPrintLines, indexPrintPageScene, printLineKey } from './print-page-scene.mjs';
+import {
+  indexPrintRectangles,
+  printRectangleKey,
+  printRectangleSources,
+} from './print-rectangles.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
 import { richTypingOwnerAllowed } from './caret-formatting-intent.mjs';
 import {
@@ -771,6 +776,7 @@ export function createRenderer(
     const paintedGroupEllipses = [];
     const paintedGroupCurves = [];
     const paintedEquations = [];
+    const printedRectangles = output ? [] : null;
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
@@ -784,6 +790,11 @@ export function createRenderer(
             ? item.rectangle
             : item.origin,
         );
+        if (printedRectangles) {
+          const key = printRectangleKey(item.drawing);
+          if (filled) printedRectangles.push(`${key}:fill`);
+          if (outlined) printedRectangles.push(`${key}:outline`);
+        }
         const source = item.drawing.source;
         const polygon = source.hwpxPolygon === true || source.hwp5Polygon === true;
         if (polygon) {
@@ -808,7 +819,7 @@ export function createRenderer(
         }
       }
     };
-    paintRectangles(rectangleLayers.behind);
+    if (!output) paintRectangles(rectangleLayers.behind);
     for (const item of (layout.placedEllipses ?? [])
       .filter((p) => p.layer === 'behind')
       .toSorted((a, b) => a.zOrder - b.zOrder))
@@ -858,14 +869,15 @@ export function createRenderer(
     }
     for (const item of output ? [] : lineLayers.behind)
       paintLine(ctx, item.line, item.origin, viewport.scrollTop);
-    for (const item of drawingOutlineLayers.behind)
+    for (const item of output ? [] : drawingOutlineLayers.behind)
       if (!behindTextboxes.owners.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
-    for (const drawing of layout.placedDrawings ?? []) {
+    for (const drawing of output?.scene.drawingFills ?? layout.placedDrawings ?? []) {
       if (groupTextKeys.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
       if (behindTextboxes.owners.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
       const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop);
-      if (filled && display.format === 'hwp5') {
+      if (filled && printedRectangles) printedRectangles.push(`${printRectangleKey(drawing)}:fill`);
+      else if (filled && display.format === 'hwp5') {
         const source = display.drawings?.find(
           (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
         );
@@ -1527,7 +1539,8 @@ export function createRenderer(
     }
     paintPictures(pagePictures.front.filter((item) => !groupCommands.some((c) => c.item === item)));
     paintRectangles(
-      rectangleLayers.front.filter((item) => !groupCommands.some((c) => c.item === item)),
+      output?.scene.rectangles ??
+        rectangleLayers.front.filter((item) => !groupCommands.some((c) => c.item === item)),
     );
     for (const item of (layout.placedEllipses ?? [])
       .filter((p) => p.layer === 'front' && !groupCommands.some((c) => c.item === p))
@@ -1577,9 +1590,14 @@ export function createRenderer(
           ),
         );
     }
-    for (const item of drawingOutlineLayers.front)
-      if (!groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
-        paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
+    for (const item of output?.scene.drawingOutlines ?? drawingOutlineLayers.front) {
+      if (groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`)) continue;
+      if (
+        paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop) &&
+        printedRectangles
+      )
+        printedRectangles.push(`${printRectangleKey(item.drawing)}:outline`);
+    }
     for (const box of checkBoxProxyBoxes(pictureDisplay, layout)) {
       if (
         paintRowTransform(ctx, box, viewport.scrollTop, () =>
@@ -1598,6 +1616,7 @@ export function createRenderer(
           ),
         ),
         lines: paintedPrintLines,
+        rectangles: printedRectangles,
         tableBorders: layout.tableBorderCoverage,
       };
     }
@@ -2769,7 +2788,16 @@ export function createRenderer(
             );
           },
           preparePages(pages) {
-            const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
+            const rectangles = printRectangleSources(pictureDisplay);
+            const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers, rectangles);
+            const pageRectangles = indexPrintRectangles(
+              pages,
+              pictureDisplay,
+              rectangles,
+              previewRectangleLayers(pictureDisplay, layout),
+              layout.placedDrawings ?? [],
+              drawingOutlineLayers,
+            );
             const commands = tablePaintScene(
               [...(layout.boxes ?? []), ...(layout.repeatedTableHeaderBoxes ?? [])],
               [...layout.rows, ...(layout.repeatedTableHeaderRows ?? [])],
@@ -2814,7 +2842,11 @@ export function createRenderer(
               visits,
               paintPage(page, context) {
                 return paint({
-                  scene: { ...pageScenes[page.ordinal], lines: pageLines[page.ordinal] },
+                  scene: {
+                    ...pageScenes[page.ordinal],
+                    ...pageRectangles[page.ordinal],
+                    lines: pageLines[page.ordinal],
+                  },
                   context,
                   paragraphs,
                   paragraphLookup,

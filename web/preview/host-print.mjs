@@ -3,6 +3,7 @@ import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
 import { printLineSources } from './print-page-scene.mjs';
+import { printRectangleSources } from './print-rectangles.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
 const DEADLINE_MS = 30000;
@@ -23,8 +24,6 @@ function assertOutputContent(content) {
   // Keep document output inside verified source and paint coverage.
   for (const key of [
     'chartTargets',
-    'drawings',
-    'rectangles',
     'ellipses',
     'curves',
     'polygons',
@@ -39,7 +38,8 @@ function assertOutputContent(content) {
   }
   if (content.paragraphs.some((paragraph) => paragraph.equations?.length))
     throw Error('PrintObjectCoverageUnverified:equations');
-  return printLineSources(content);
+  const rectangles = printRectangleSources(content);
+  return { lines: printLineSources(content, rectangles), rectangles };
 }
 
 function assertPaintCoverage(content, pictures) {
@@ -135,7 +135,12 @@ export async function capturePrintPages(
       }
     });
     const { content, token } = snapshot.state;
-    const unpaintedLines = assertOutputContent(content);
+    const { lines: unpaintedLines, rectangles } = assertOutputContent(content);
+    const unpaintedRectangles = new Set();
+    for (const [key, rectangle] of rectangles) {
+      if (rectangle.fill.state === 'solid') unpaintedRectangles.add(`${key}:fill`);
+      if (rectangle.outline) unpaintedRectangles.add(`${key}:outline`);
+    }
     await wait(document.fonts.ready);
     const measurement = document.createElement('canvas');
     measurement.lang = language;
@@ -192,6 +197,9 @@ export async function capturePrintPages(
       for (const id of evidence.lines ?? []) {
         if (!unpaintedLines.delete(id)) throw Error(`PrintLinePaintIncomplete:${id}`);
       }
+      for (const id of evidence.rectangles) {
+        if (!unpaintedRectangles.delete(id)) throw Error(`PrintRectanglePaintIncomplete:${id}`);
+      }
       if (target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
       const blob = await wait(pageCanvas.convertToBlob({ type, quality: 0.96 }));
       pageCanvas.width = pageCanvas.height = 0;
@@ -213,6 +221,8 @@ export async function capturePrintPages(
     assertPaintCoverage(content, painted);
     if (unpaintedLines.size)
       throw Error(`PrintLinePaintIncomplete:${unpaintedLines.keys().next().value}`);
+    if (unpaintedRectangles.size)
+      throw Error(`PrintRectanglePaintIncomplete:${unpaintedRectangles.keys().next().value}`);
     await wait(snapshot.confirmCurrent());
     return Object.freeze({
       kind: 'paginated-canvas-print-pages',
