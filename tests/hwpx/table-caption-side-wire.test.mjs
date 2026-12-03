@@ -4,6 +4,7 @@ import { createEditor } from '../../packages/core/src/editor/create-editor.ts';
 import { projectedHwpxTableCaption } from '../../packages/core/src/commands/hwpx-table-caption-side.ts';
 import {
   createHwpxTableCaptionSideApi,
+  createHwp5TableCaptionSideApi,
   checkedHwpxTableCaptionSideChange,
 } from '../../js/hwpx-table-caption-side.mjs';
 const target = { kind: 'table', section: 0, tableNode: 31 };
@@ -16,12 +17,14 @@ const dto = {
   historyRevision: 2,
   side: 'top',
 };
-function harness(code, value = dto) {
+function harness(code, value = dto, format = 'hwpx') {
+  const prefix = format + '_edit_';
+  const create = format === 'hwp5' ? createHwp5TableCaptionSideApi : createHwpxTableCaptionSideApi;
   const bytes = new TextEncoder().encode(JSON.stringify(value)),
     writes = [],
     releases = [];
   let packet;
-  const api = createHwpxTableCaptionSideApi({
+  const api = create({
     check() {},
     memory: {
       copy: () => bytes,
@@ -32,21 +35,21 @@ function harness(code, value = dto) {
       },
     },
     wasm: {
-      hwpx_edit_table_caption_side_version: () => 1,
-      hwpx_edit_table_caption_side_capture(section, node) {
+      [prefix + 'table_caption_side_version']: () => 1,
+      [prefix + 'table_caption_side_capture'](section, node) {
         assert.deepEqual([section, node], [0, 31]);
         return 1;
       },
-      hwpx_edit_output_ptr: () => 0,
-      hwpx_edit_output_len: () => bytes.length,
-      hwpx_edit_output_free() {},
-      hwpx_edit_table_caption_side_apply(ptr, len) {
+      [prefix + 'output_ptr']: () => 0,
+      [prefix + 'output_len']: () => bytes.length,
+      [prefix + 'output_free']() {},
+      [prefix + 'table_caption_side_apply'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         writes.push(packet);
         return code;
       },
-      hwpx_edit_table_caption_side_release(ptr, len) {
+      [prefix + 'table_caption_side_release'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         releases.push(packet);
@@ -134,4 +137,37 @@ test('Core requires a unique original top/bottom table and complete matching cap
   } finally {
     await editor.dispose();
   }
+});
+
+test('HWP5 caption side uses independent lease and exact LIST caption identity', () => {
+  const h = harness(1, dto, 'hwp5');
+  assert.equal(h.api.hwp5TableCaptionSideVersion(), 1);
+  assert.deepEqual(h.api.captureHwp5TableCaptionSide(target), dto);
+  assert.equal(
+    h.api.applyHwp5TableCaptionSide(dto.lease, { expected: 'top', side: 'bottom' }).nativeCode,
+    1,
+  );
+  assert.throws(
+    () => h.api.applyHwp5TableCaptionSide(dto.lease, { expected: 'top', side: 'bottom' }),
+    /StaleHwp5TableCaptionSideCapture/,
+  );
+  const table = {
+    section: 0,
+    tableNode: 31,
+    captionParagraphs: [3],
+    sourceCaption: { caption_node: 32, list_node: 32, side: 2 },
+  };
+  const paragraph = {
+    section: 0,
+    paragraph: 3,
+    tableCaption: { tableNode: 31, captionNode: 32, listNode: 32 },
+  };
+  assert.deepEqual(
+    projectedHwpxTableCaption({ tables: [table], paragraphs: [paragraph] }, target, 'hwp5'),
+    { captionNode: 32, side: 'top' },
+  );
+  const bad = structuredClone({ tables: [table], paragraphs: [paragraph] });
+  bad.tables[0].sourceCaption.list_node = 34;
+  bad.paragraphs[0].tableCaption.listNode = 34;
+  assert.equal(projectedHwpxTableCaption(bad, target, 'hwp5'), null);
 });

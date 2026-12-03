@@ -21,11 +21,15 @@ import {
 } from './table-cell-properties-view.ts';
 
 type CaptionSideEditor = ReturnType<typeof createHwpxTableCaptionSideEditor>;
+type CaptionSideLease = Readonly<{
+  editor: CaptionSideEditor;
+  capture: HwpxTableCaptionSideCapture;
+}>;
 
 export function createTableCellPropertiesController(options: {
   root: HTMLElement;
   port: TableCellPropertiesPort;
-  captionSideEditor?: CaptionSideEditor;
+  captionSideEditors?: Partial<Record<'hwp5' | 'hwpx', CaptionSideEditor>>;
   onStatus: (value: string) => void;
   onClose: () => void;
   onPresentationChange?: () => void;
@@ -49,10 +53,9 @@ export function createTableCellPropertiesController(options: {
   type InsetsCapture = Extract<InsetsRead, { state: 'available' }>['capture'];
   type TableInsetsRead = Awaited<ReturnType<TableCellPropertiesPort['captureTableDefaultInsets']>>;
   type TableInsetsCapture = Extract<TableInsetsRead, { state: 'available' }>['capture'];
-  const captionSide = options.captionSideEditor;
-  let captionCaptured: HwpxTableCaptionSideCapture | undefined;
-  const releaseCaption = (capture: HwpxTableCaptionSideCapture) => {
-    void captionSide?.release(capture).catch(() => {});
+  let captionCaptured: CaptionSideLease | undefined;
+  const releaseCaption = ({ editor, capture }: CaptionSideLease) => {
+    void editor.release(capture).catch(() => {});
   };
   let tableInsetsCaptured: TableInsetsCapture | undefined;
   let insetsCaptured: InsetsCapture | undefined;
@@ -101,7 +104,7 @@ export function createTableCellPropertiesController(options: {
     if (disposed || pending || !view || !captured) return;
     const caption = 'captionSide' in draft;
     const captionLease = captionCaptured;
-    if (caption && (!captionSide || !captionLease || !captionSide.current(captionLease))) return;
+    if (caption && (!captionLease || !captionLease.editor.current(captionLease.capture))) return;
     const tableInsets = 'tableDefaultInsets' in draft;
     const tableInsetLease = tableInsetsCaptured;
     if (tableInsets && !tableInsetLease) return;
@@ -119,8 +122,8 @@ export function createTableCellPropertiesController(options: {
     options.onPresentationChange?.();
     try {
       const result = caption
-        ? await captionSide!.apply(captionLease!, {
-            expected: captionLease!.side,
+        ? await captionLease!.editor.apply(captionLease!.capture, {
+            expected: captionLease!.capture.side,
             side: draft.captionSide,
           })
         : tableInsets
@@ -279,7 +282,7 @@ export function createTableCellPropertiesController(options: {
         vertical?: VerticalCapture,
         insets?: InsetsRead,
         tableInsets?: TableInsetsRead,
-        captionLease?: HwpxTableCaptionSideCapture,
+        captionLease?: CaptionSideLease,
       ) => {
         if (disposed || ticket !== epoch || !options.port.isCurrent(lease)) {
           if (captionLease) releaseCaption(captionLease);
@@ -317,7 +320,7 @@ export function createTableCellPropertiesController(options: {
         view = (options.createView ?? createTableCellPropertiesView)(options.root, lease, {
           captionSide: captionCaptured
             ? {
-                value: captionCaptured.side,
+                value: captionCaptured.capture.side,
                 bindDialog: (element) =>
                   !!captionCaptured &&
                   !!propertiesSelection &&
@@ -400,13 +403,15 @@ export function createTableCellPropertiesController(options: {
         const tableInsets = propertiesSelection.tableDefaultInsets
           ? options.port.captureTableDefaultInsets(propertiesSelection).catch(() => undefined)
           : Promise.resolve(undefined);
-        const target = propertiesSelection.captionSideTarget;
+        const offered = propertiesSelection.captionSide;
+        const editor = offered && options.captionSideEditors?.[offered.format];
         const caption =
-          target && captionSide?.available() && propertiesSelection.current()
-            ? captionSide
-                .capture(target, propertiesSelection.state.token, () =>
+          offered && editor?.available() && propertiesSelection.current()
+            ? editor
+                .capture(offered.target, propertiesSelection.state.token, () =>
                   propertiesSelection.current(),
                 )
+                .then((capture) => ({ editor, capture }))
                 .catch(() => undefined)
             : Promise.resolve(undefined);
         void Promise.all([vertical, insets, tableInsets, caption])
@@ -442,7 +447,7 @@ export function createTableCellPropertiesTool(options: {
   root: HTMLElement;
   editor: HeadlessEditor;
   core: Partial<TableCellCore>;
-  captionSideEditor?: CaptionSideEditor;
+  captionSideEditors?: Partial<Record<'hwp5' | 'hwpx', CaptionSideEditor>>;
   onStatus: (value: string) => void;
   onClose: () => void;
   onPresentationChange?: () => void;

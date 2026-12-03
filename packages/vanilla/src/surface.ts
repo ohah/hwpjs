@@ -2953,11 +2953,19 @@ export function createCanvasSurface({
       if (!current()) return null;
       const target = lease?.captureOriginalCellProperties?.(selector, current);
       if (!target || !current()) return null;
-      const tables = (state.content as any)?.tables?.filter(
+      const content = state.content as any;
+      const tables = content?.tables?.filter(
         (table: any) =>
           table.section === selector.section && table.tableNode === selector.tableNode,
       );
       const table = tables?.length === 1 ? tables[0] : undefined;
+      const format: unknown = content?.format;
+      const captionSideFormat =
+        format === 'hwpx' && content.hwpxTableCaptionSideAvailable === true
+          ? format
+          : format === 'hwp5' && content.hwp5TableCaptionSideAvailable === true
+            ? format
+            : undefined;
       const tableDefaultInsets = table
         ? lease?.captureOriginalTableDefaultInsets?.(
             {
@@ -2976,15 +2984,18 @@ export function createCanvasSurface({
         selector,
         target,
         tableDefaultInsets,
-        captionSideTarget:
-          (state.content as any)?.format === 'hwpx' &&
-          (state.content as any)?.hwpxTableCaptionSideAvailable === true &&
+        captionSide:
+          captionSideFormat &&
+          table &&
           table &&
           (table.sourceCaption?.side === 2 || table.sourceCaption?.side === 3)
             ? Object.freeze({
-                kind: 'table' as const,
-                section: selector.section,
-                tableNode: selector.tableNode,
+                format: captionSideFormat,
+                target: Object.freeze({
+                  kind: 'table' as const,
+                  section: selector.section,
+                  tableNode: selector.tableNode,
+                }),
               })
             : undefined,
         current,

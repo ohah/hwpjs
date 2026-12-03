@@ -6,7 +6,7 @@ import { fixture, changed } from './table-cell-properties-fixture.mjs';
 const tick = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
-function setup(onStatus, captionSideEditor) {
+function setup(onStatus, captionSideEditors) {
   const f = fixture(),
     port = createTableCellPropertiesPort(f.editor, f.api),
     messages = [],
@@ -16,7 +16,7 @@ function setup(onStatus, captionSideEditor) {
   const controller = createTableCellPropertiesController({
     root: { querySelector: () => null },
     port,
-    captionSideEditor,
+    captionSideEditors,
     onStatus: (s) => {
       messages.push(s);
       onStatus?.();
@@ -159,58 +159,66 @@ test('성공 알림에서 문서를 교체하면 이전 셀 focus를 되찾지 �
   s.controller.dispose();
 });
 
-test('caption route binds the current modal, applies one lease and releases it on close', async () => {
-  const capture = { side: 'top', captionNode: 35 };
-  const target = { kind: 'table', section: 0, tableNode: 31 };
-  const changes = [],
-    releases = [];
-  let bound = false,
-    current = true;
-  const port = {
-    available: () => true,
-    capture: async (selected, token, valid) => {
-      assert.equal(selected, target);
-      assert.equal(token, s.f.state.token);
-      assert.equal(valid(), true);
-      return capture;
+for (const format of ['hwp5', 'hwpx'])
+  test(
+    format + ' caption route binds the current modal, applies one lease and releases it on close',
+    async () => {
+      const capture = { side: 'top', captionNode: 35 };
+      const target = { kind: 'table', section: 0, tableNode: 31 };
+      const changes = [],
+        releases = [];
+      let bound = false,
+        current = true;
+      const port = {
+        available: () => true,
+        capture: async (selected, token, valid) => {
+          assert.equal(selected, target);
+          assert.equal(token, s.f.state.token);
+          assert.equal(valid(), true);
+          return capture;
+        },
+        current: (value) => current && value === capture,
+        apply: async (value, change) => {
+          assert.equal(value, capture);
+          assert.equal(bound, true);
+          changes.push(change);
+          return { status: 'known-no-op' };
+        },
+        release: async (value) => {
+          releases.push(value);
+        },
+      };
+      const other = format === 'hwp5' ? 'hwpx' : 'hwp5';
+      const s = setup(undefined, {
+        [format]: port,
+        [other]: { available: () => assert.fail('caption must use the captured format') },
+      });
+      s.f.api.captureOriginalCellPropertiesSelection = () => ({
+        state: s.f.state,
+        target: {},
+        captionSide: { format, target },
+        current: () => current,
+        bindDialog: () => {
+          bound = true;
+          return true;
+        },
+      });
+      s.controller.open();
+      await tick();
+      const side = s.handlers.captionSide;
+      assert.equal(side.value, 'top');
+      side.apply('bottom');
+      assert.deepEqual(changes, []);
+      assert.equal(side.bindDialog({}), true);
+      current = false;
+      side.apply('bottom');
+      assert.deepEqual(changes, []);
+      current = true;
+      side.apply('bottom');
+      side.apply('bottom');
+      await tick();
+      assert.deepEqual(changes, [{ expected: 'top', side: 'bottom' }]);
+      assert.deepEqual(releases, [capture]);
+      s.controller.dispose();
     },
-    current: (value) => current && value === capture,
-    apply: async (value, change) => {
-      assert.equal(value, capture);
-      assert.equal(bound, true);
-      changes.push(change);
-      return { status: 'known-no-op' };
-    },
-    release: async (value) => {
-      releases.push(value);
-    },
-  };
-  const s = setup(undefined, port);
-  s.f.api.captureOriginalCellPropertiesSelection = () => ({
-    state: s.f.state,
-    target: {},
-    captionSideTarget: target,
-    current: () => current,
-    bindDialog: () => {
-      bound = true;
-      return true;
-    },
-  });
-  s.controller.open();
-  await tick();
-  const side = s.handlers.captionSide;
-  assert.equal(side.value, 'top');
-  side.apply('bottom');
-  assert.deepEqual(changes, []);
-  assert.equal(side.bindDialog({}), true);
-  current = false;
-  side.apply('bottom');
-  assert.deepEqual(changes, []);
-  current = true;
-  side.apply('bottom');
-  side.apply('bottom');
-  await tick();
-  assert.deepEqual(changes, [{ expected: 'top', side: 'bottom' }]);
-  assert.deepEqual(releases, [capture]);
-  s.controller.dispose();
-});
+  );

@@ -30,6 +30,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'hwp5DrawingDeletionAvailable',
   'hwp5EquationColorAvailable',
   'hwp5TextboxInnerInsetsAvailable',
+  'hwp5TableCaptionSideAvailable',
   'hwp5EquationDeletionAvailable',
   'hwpxDrawingDeletionAvailable',
   'hwp5HyperlinkInsertAvailable',

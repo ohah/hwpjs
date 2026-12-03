@@ -29,3 +29,14 @@ export function createHwpxTableCaptionSideApi(options: {
   applyHwpxTableCaptionSide(lease: string, change: HwpxTableCaptionSideChange): NativeEditOutcome;
   releaseHwpxTableCaptionSide(lease: string): boolean;
 };
+
+export function createHwp5TableCaptionSideApi(options: {
+  wasm: unknown;
+  memory: NativeEditMemory & { copy(ptr: number, len: number): Uint8Array };
+  check(): void;
+}): {
+  hwp5TableCaptionSideVersion(): 0 | 1;
+  captureHwp5TableCaptionSide(target: HwpxTableCaptionSideTarget): NativeCapture;
+  applyHwp5TableCaptionSide(lease: string, change: HwpxTableCaptionSideChange): NativeEditOutcome;
+  releaseHwp5TableCaptionSide(lease: string): boolean;
+};

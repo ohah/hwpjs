@@ -44,13 +44,13 @@ export function checkedHwpxTableCaptionSideChange(input, capture) {
   if (expected !== capture.side) throw Error('StaleHwpxTableCaptionSideValue');
   return Object.freeze({ expected, side });
 }
-export function createHwpxTableCaptionSideApi({ wasm, memory, check }) {
-  const {
-    hwpx_edit_table_caption_side_version: version,
-    hwpx_edit_table_caption_side_capture: capture,
-    hwpx_edit_table_caption_side_apply: apply,
-    hwpx_edit_table_caption_side_release: release,
-  } = wasm;
+function createTableCaptionSideApi({ wasm, memory, check }, format) {
+  const prefix = format + '_edit_';
+  const label = (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + 'TableCaptionSide';
+  const version = wasm[prefix + 'table_caption_side_version'],
+    capture = wasm[prefix + 'table_caption_side_capture'],
+    apply = wasm[prefix + 'table_caption_side_apply'],
+    release = wasm[prefix + 'table_caption_side_release'];
   let active;
   function available() {
     check();
@@ -64,12 +64,12 @@ export function createHwpxTableCaptionSideApi({ wasm, memory, check }) {
     );
   }
   function requireAbi() {
-    if (!available()) throw Error('HwpxTableCaptionSideUnavailable');
+    if (!available()) throw Error(label + 'Unavailable');
   }
   const releaseKey = (lease) => memory.withBytes(body({ schemaVersion: 1, lease }), release) === 1;
   return {
-    hwpxTableCaptionSideVersion: () => (available() ? 1 : 0),
-    captureHwpxTableCaptionSide(input) {
+    version: () => (available() ? 1 : 0),
+    capture(input) {
       requireAbi();
       const { section, tableNode } = checkedHwpxTableCaptionSideTarget(input);
       if (active) {
@@ -81,17 +81,17 @@ export function createHwpxTableCaptionSideApi({ wasm, memory, check }) {
       try {
         try {
           if (capture(section, tableNode) !== 1) throw memory.error();
-          const len = wasm.hwpx_edit_output_len();
+          const len = wasm[prefix + 'output_len']();
           if (!uint(len) || len === 0 || len > 4096)
             throw Error('InvalidHwpxTableCaptionSideCapture');
-          const raw = JSON.parse(decoder.decode(memory.copy(wasm.hwpx_edit_output_ptr(), len)));
+          const raw = JSON.parse(decoder.decode(memory.copy(wasm[prefix + 'output_ptr'](), len)));
           lease = leaseOf(raw?.schemaVersion, raw?.lease);
           const observed = checkedHwpxTableCaptionSideCapture(raw);
           if (observed.section !== section || observed.tableNode !== tableNode)
-            throw Error('HwpxTableCaptionSideBindingMismatch');
+            throw Error(label + 'BindingMismatch');
           active = observed;
         } finally {
-          wasm.hwpx_edit_output_free();
+          wasm[prefix + 'output_free']();
         }
       } catch (error) {
         active = undefined;
@@ -106,9 +106,9 @@ export function createHwpxTableCaptionSideApi({ wasm, memory, check }) {
       }
       return active;
     },
-    applyHwpxTableCaptionSide(lease, input) {
+    apply(lease, input) {
       requireAbi();
-      if (!active || active.lease !== lease) throw Error('StaleHwpxTableCaptionSideCapture');
+      if (!active || active.lease !== lease) throw Error('Stale' + label + 'Capture');
       const change = checkedHwpxTableCaptionSideChange(input, active);
       return applyNativeEdit(
         memory,
@@ -120,11 +120,31 @@ export function createHwpxTableCaptionSideApi({ wasm, memory, check }) {
         'InvalidHwpxTableCaptionSideOutcome',
       );
     },
-    releaseHwpxTableCaptionSide(lease) {
+    release(lease) {
       requireAbi();
       if (!active || active.lease !== lease) return false;
       active = undefined;
       return releaseKey(lease);
     },
+  };
+}
+
+export function createHwpxTableCaptionSideApi(options) {
+  const api = createTableCaptionSideApi(options, 'hwpx');
+  return {
+    hwpxTableCaptionSideVersion: api.version,
+    captureHwpxTableCaptionSide: api.capture,
+    applyHwpxTableCaptionSide: api.apply,
+    releaseHwpxTableCaptionSide: api.release,
+  };
+}
+
+export function createHwp5TableCaptionSideApi(options) {
+  const api = createTableCaptionSideApi(options, 'hwp5');
+  return {
+    hwp5TableCaptionSideVersion: api.version,
+    captureHwp5TableCaptionSide: api.capture,
+    applyHwp5TableCaptionSide: api.apply,
+    releaseHwp5TableCaptionSide: api.release,
   };
 }

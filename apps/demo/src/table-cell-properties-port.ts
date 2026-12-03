@@ -44,7 +44,10 @@ export type TableCellCore = Pick<
     state: EditorState;
     target: OriginalCellSelectionTarget;
     tableDefaultInsets?: OriginalTableDefaultInsetsSelection | null;
-    captionSideTarget?: HwpxTableCaptionSideTarget;
+    captionSide?: Readonly<{
+      format: 'hwpx' | 'hwp5';
+      target: HwpxTableCaptionSideTarget;
+    }>;
     current(): boolean;
     bindDialog(element: HTMLDialogElement): boolean;
   } | null;

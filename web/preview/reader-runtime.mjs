@@ -440,6 +440,8 @@ export function createReaderRuntime({
     hwp5StandaloneDeletionAvailable('hwp5EquationColorVersion');
   const hwp5TextboxInnerInsetsAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5TextboxInnerInsetsVersion');
+  const hwp5TableCaptionSideAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5TableCaptionSideVersion');
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
     () => editor,
     hwp5PictureDeletionAvailable,
@@ -1634,6 +1636,7 @@ export function createReaderRuntime({
                 hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
                 hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
                 hwp5TextboxInnerInsetsAvailable: hwp5TextboxInnerInsetsAvailable(),
+                hwp5TableCaptionSideAvailable: hwp5TableCaptionSideAvailable(),
                 hwp5EquationColorAvailable: hwp5EquationColorAvailable(),
                 hwp5PictureDeletionAvailable: hwp5PictureDeletionAvailable(),
                 hwp5HyperlinkDiscoveryAvailable:
@@ -4553,33 +4556,61 @@ export function createReaderRuntime({
           changed: applied,
           ...(applied && { content: hwp5 ? hwp5Display() : hwpxDisplay() }),
         });
-      } else if (message.kind === 'hwpx-table-caption-side-capture') {
-        if (!tableCaptionSideAvailable()) throw Error('HwpxTableCaptionSideUnavailable');
+      } else if (
+        message.kind === 'hwpx-table-caption-side-capture' ||
+        message.kind === 'hwp5-table-caption-side-capture'
+      ) {
+        const hwp5 = message.kind.startsWith('hwp5-');
+        if (!(hwp5 ? hwp5TableCaptionSideAvailable() : tableCaptionSideAvailable()))
+          throw Error(hwp5 ? 'Hwp5TableCaptionSideUnavailable' : 'HwpxTableCaptionSideUnavailable');
         const target = checkedHwpxTableCaptionSideTarget(message.target);
         const captureRevision = editor.historyRevision();
         reply({
           kind: message.kind,
           target,
           captureRevision,
-          capture: editor.captureHwpxTableCaptionSide(target),
+          capture: hwp5
+            ? editor.captureHwp5TableCaptionSide(target)
+            : editor.captureHwpxTableCaptionSide(target),
         });
-      } else if (message.kind === 'hwpx-table-caption-side-release') {
-        editor?.releaseHwpxTableCaptionSide?.(message.leaseKey);
+      } else if (
+        message.kind === 'hwpx-table-caption-side-release' ||
+        message.kind === 'hwp5-table-caption-side-release'
+      ) {
+        if (message.kind === 'hwp5-table-caption-side-release')
+          editor?.releaseHwp5TableCaptionSide?.(message.leaseKey);
+        else editor?.releaseHwpxTableCaptionSide?.(message.leaseKey);
         reply({ kind: message.kind });
-      } else if (message.kind === 'hwpx-table-caption-side-apply') {
-        if (!tableCaptionSideAvailable()) throw Error('HwpxTableCaptionSideUnavailable');
-        atomicOutcome = editor.applyHwpxTableCaptionSide(message.leaseKey, message.change);
+      } else if (
+        message.kind === 'hwpx-table-caption-side-apply' ||
+        message.kind === 'hwp5-table-caption-side-apply'
+      ) {
+        const hwp5 = message.kind.startsWith('hwp5-');
+        if (!(hwp5 ? hwp5TableCaptionSideAvailable() : tableCaptionSideAvailable()))
+          throw Error(hwp5 ? 'Hwp5TableCaptionSideUnavailable' : 'HwpxTableCaptionSideUnavailable');
+        atomicOutcome = hwp5
+          ? editor.applyHwp5TableCaptionSide(message.leaseKey, message.change)
+          : editor.applyHwpxTableCaptionSide(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          if (hwp5) {
+            hwp5PreviewDirty = true;
+            await refreshHwp5PreviewFallback();
+          } else {
+            reader = await createHwpxReader(module);
+            preview = reader.readTextEvents(editor.saveForDisplay());
+          }
           displayResources.invalidate();
         }
-        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
+        reply({
+          kind: message.kind,
+          changed: applied,
+          ...(applied && { content: hwp5 ? hwp5Display() : hwpxDisplay() }),
+        });
       } else if (message.kind === 'hwpx-equation-delete-capture') {
         reply({ kind: message.kind, ...equationDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-equation-delete-release') {
@@ -4608,11 +4639,20 @@ export function createReaderRuntime({
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          if (hwp5) {
+            hwp5PreviewDirty = true;
+            await refreshHwp5PreviewFallback();
+          } else {
+            reader = await createHwpxReader(module);
+            preview = reader.readTextEvents(editor.saveForDisplay());
+          }
           displayResources.invalidate();
         }
-        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
+        reply({
+          kind: message.kind,
+          changed: applied,
+          ...(applied && { content: hwp5 ? hwp5Display() : hwpxDisplay() }),
+        });
       } else if (message.kind === 'delete-chart-object') {
         if (
           !editor ||
@@ -4633,8 +4673,13 @@ export function createReaderRuntime({
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         displayResources.invalidate();
         if (format === 'hwpx') {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          if (hwp5) {
+            hwp5PreviewDirty = true;
+            await refreshHwp5PreviewFallback();
+          } else {
+            reader = await createHwpxReader(module);
+            preview = reader.readTextEvents(editor.saveForDisplay());
+          }
         }
         reply({
           kind: message.kind,

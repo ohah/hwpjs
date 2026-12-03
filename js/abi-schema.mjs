@@ -881,6 +881,25 @@ export const HWPX_EQUATION_DELETE_ABI = Object.freeze({
   }),
 });
 
+export const HWP5_TABLE_CAPTION_SIDE_ABI = Object.freeze({
+  hwp5_edit_table_caption_side_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_table_caption_side_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_table_caption_side_apply: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_table_caption_side_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 export const HWPX_TABLE_CAPTION_SIDE_ABI = Object.freeze({
   hwpx_edit_table_caption_side_version: Object.freeze({
     params: Object.freeze([]),

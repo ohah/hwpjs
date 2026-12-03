@@ -18,7 +18,7 @@ export type HwpxTableCaptionSideCapture = Readonly<{
   side: HwpxTableCaptionSide;
 }>;
 
-export function isHwpxTableCaptionSideAvailable(state: EditorState): boolean {
+export function isTableCaptionSideAvailable(state: EditorState, format: 'hwpx' | 'hwp5'): boolean {
   const content = state.content as Record<string, unknown> | undefined;
   return (
     state.status === 'ready' &&
@@ -26,8 +26,8 @@ export function isHwpxTableCaptionSideAvailable(state: EditorState): boolean {
     state.nativeHistoryStats?.protocolVersion === 2 &&
     state.nativeHistoryStats.poisoned !== true &&
     state.nativeHistoryRevision !== undefined &&
-    content?.format === 'hwpx' &&
-    content.hwpxTableCaptionSideAvailable === true &&
+    content?.format === format &&
+    content[format + 'TableCaptionSideAvailable'] === true &&
     content.readOnly !== true &&
     !content.window &&
     content.limited !== true
@@ -55,6 +55,7 @@ const uint = (n: unknown): n is number =>
 export function projectedHwpxTableCaption(
   content: HwpxTableCaptionSideProjection | undefined,
   target: HwpxTableCaptionSideTarget,
+  format: 'hwpx' | 'hwp5' = 'hwpx',
 ): { captionNode: number; side: HwpxTableCaptionSide } | null {
   if (!Array.isArray(content?.tables) || !Array.isArray(content.paragraphs)) return null;
   const rows = content.tables.filter(
@@ -70,6 +71,7 @@ export function projectedHwpxTableCaption(
     !side ||
     !uint(source?.caption_node) ||
     !uint(source?.list_node) ||
+    (format === 'hwp5' && source.caption_node !== source.list_node) ||
     !Array.isArray(table.captionParagraphs) ||
     !table.captionParagraphs.length
   )
@@ -105,10 +107,34 @@ export function createHwpxTableCaptionSideEditor(
   >,
 ) {
   return {
-    available: () => isHwpxTableCaptionSideAvailable(editor.getEditorState()),
+    available: () => isTableCaptionSideAvailable(editor.getEditorState(), 'hwpx'),
     capture: editor.captureHwpxTableCaptionSide,
     current: editor.isHwpxTableCaptionSideCurrent,
     apply: editor.applyHwpxTableCaptionSide,
     release: editor.releaseHwpxTableCaptionSide,
   };
 }
+
+export function createHwp5TableCaptionSideEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwp5TableCaptionSide'
+    | 'isHwp5TableCaptionSideCurrent'
+    | 'applyHwp5TableCaptionSide'
+    | 'releaseHwp5TableCaptionSide'
+  >,
+) {
+  return {
+    available: () => isTableCaptionSideAvailable(editor.getEditorState(), 'hwp5'),
+    capture: editor.captureHwp5TableCaptionSide,
+    current: editor.isHwp5TableCaptionSideCurrent,
+    apply: editor.applyHwp5TableCaptionSide,
+    release: editor.releaseHwp5TableCaptionSide,
+  };
+}
+
+export type Hwp5TableCaptionSideTarget = HwpxTableCaptionSideTarget;
+export type Hwp5TableCaptionSideCapture = HwpxTableCaptionSideCapture;
+export type Hwp5TableCaptionSideChange = HwpxTableCaptionSideChange;
+export type Hwp5TableCaptionSide = HwpxTableCaptionSide;

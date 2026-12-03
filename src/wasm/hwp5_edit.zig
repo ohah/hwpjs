@@ -47,6 +47,12 @@ var drawing_delete_lease: ?struct {
     view: u64,
     request: @import("../hwp5/edit/drawing_delete_session.zig").Observation,
 } = null;
+const table_caption_side = @import("../hwp5/edit/table_caption_side.zig");
+const table_caption_side_wire = @import("hwpx_table_caption_side_wire.zig");
+const TableCaptionSideLease = struct { key: u64, view: u64, revision: u32, binding: table_caption_side.Binding };
+var table_caption_side_serial: u64 = 0;
+var table_caption_side_lease: ?TableCaptionSideLease = null;
+
 var table_delete_serial: u64 = 0;
 var table_delete_lease: ?struct {
     key: u64,
@@ -138,6 +144,7 @@ export fn hwp5_edit_close() void {
     equation_delete_lease = null;
     drawing_delete_lease = null;
     table_delete_lease = null;
+    table_caption_side_lease = null;
     created_table_delete_lease = null;
     chart_series_lease = null;
     chart_category_lease = null;
@@ -2502,6 +2509,82 @@ fn requireChartManagedHistory() !*History {
     try h.owned.?.validateCurrentForLayout(try session());
     return h;
 }
+export fn hwp5_edit_table_caption_side_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_table_caption_side_capture(section: u32, table_node: u32) u32 {
+    table_caption_side_lease = null;
+    hwp5_edit_output_free();
+    const h = requireChartManagedHistory() catch |err| return fail(err);
+    const revision = h.revision();
+    if (revision == std.math.maxInt(u32)) return fail(error.HistoryRevisionExhausted);
+    const current = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, table_caption_side_serial, 1) catch return fail(error.TableCaptionSideLeaseExhausted);
+    const binding = current.tableCaptionSide(section, table_node) catch |err| return fail(err);
+    var buffer: [20]u8 = undefined;
+    const token = std.fmt.bufPrint(&buffer, "{d}", .{key}) catch unreachable;
+    output = @import("../json/bounded_stringify.zig").encode(a, .{
+        .schemaVersion = 1,
+        .lease = token,
+        .section = binding.section,
+        .tableNode = binding.table_node,
+        .captionNode = binding.caption_node,
+        .historyRevision = revision,
+        .side = @tagName(binding.side),
+    }, 256) catch |err| return fail(err);
+    table_caption_side_serial = key;
+    table_caption_side_lease = .{ .key = key, .view = view, .revision = revision, .binding = binding };
+    return 1;
+}
+
+fn validateTableCaptionSideLease(lease: TableCaptionSideLease, key: u64, h: *const History) !void {
+    const current = try session();
+    if (lease.key != key or lease.revision != h.revision() or lease.view != try view_epoch.current() or
+        !std.meta.eql(lease.binding.ticket, try current.historyTicket()))
+        return error.StaleTableCaptionSideLease;
+}
+
+export fn hwp5_edit_table_caption_side_apply(ptr: [*]const u8, size: usize) u32 {
+    const retained = table_caption_side_lease;
+    table_caption_side_lease = null;
+    hwp5_edit_output_free();
+    const lease = retained orelse return fail(error.StaleTableCaptionSideLease);
+    const values = table_caption_side_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    validateTableCaptionSideLease(lease, values.lease, h) catch |err| return fail(err);
+    const revision = h.revision();
+    apply(.{ .edit_table_caption_side = .{
+        .binding = lease.binding,
+        .expected = switch (values.expected) {
+            .top => .top,
+            .bottom => .bottom,
+        },
+        .side = switch (values.side) {
+            .top => .top,
+            .bottom => .bottom,
+        },
+    } }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwp5_edit_table_caption_side_release(ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    const key = table_caption_side_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = table_caption_side_lease orelse return fail(error.StaleTableCaptionSideLease);
+    const h = requireChartManagedHistory() catch |err| return fail(err);
+    validateTableCaptionSideLease(lease, key, h) catch |err| return fail(err);
+    table_caption_side_lease = null;
+    return 1;
+}
+
 export fn hwp5_edit_textbox_inner_insets_version() u32 {
     return 1;
 }
