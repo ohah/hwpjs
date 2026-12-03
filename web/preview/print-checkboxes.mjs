@@ -29,7 +29,12 @@ function printHwp5CheckBoxSources(content) {
     if (
       sources.has(key) ||
       formNodes.has(node) ||
-      form.source?.kind !== 'check_box' ||
+      !['check_box', 'radio_button'].includes(form.source?.kind) ||
+      (form.source.kind === 'radio_button' &&
+        !fields.some(
+          ({ field, kind, units }) =>
+            field === 'radio_group_name' && kind === 'wstring' && units.length === 0,
+        )) ||
       preview?.form !== form ||
       preview.checkBox?.triState !== false ||
       !['CHECKED', 'UNCHECKED'].includes(preview.checkBox.state) ||
@@ -83,7 +88,7 @@ export function printCheckBoxSources(content) {
     if (
       !row ||
       sources.has(key) ||
-      site.kind !== 'check_button' ||
+      !['check_button', 'radio_button'].includes(site.kind) ||
       site.state !== 'located' ||
       site.paragraph !== paragraph + 1 ||
       row.kind !== site.kind ||
@@ -100,6 +105,7 @@ export function printCheckBoxSources(content) {
       row.sourceAttrs.booleans.triState !== false ||
       row.sourceAttrs.integers?.borderTypeIDRef !== 0 ||
       row.sourceAttrs.strings?.command !== '' ||
+      (site.kind === 'radio_button' && row.sourceAttrs.strings.radioGroupName !== '') ||
       row.sourceAttrs.strings.value !== row.state ||
       row.sourceAttrs.strings.caption !== row.caption ||
       !['CHECKED', 'UNCHECKED'].includes(row.state) ||
