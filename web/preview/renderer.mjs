@@ -31,7 +31,7 @@ import { createCanvasFormAutoSizer } from './form-autosize-provider.mjs';
 import { measureSourceTableCellHeights } from './source-table-cell-height-measurement.mjs';
 import { tableCellBlockContainsBox } from './table-cell-block.mjs';
 import { getScenePageText, pageTextUnavailable } from './page-text-scene.mjs';
-import { indexPrintPageScene } from './print-page-scene.mjs';
+import { indexPrintLines, indexPrintPageScene, printLineKey } from './print-page-scene.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
 import { richTypingOwnerAllowed } from './caret-formatting-intent.mjs';
 import {
@@ -856,7 +856,7 @@ export function createRenderer(
       if (top + separator.height < 0 || top > height) continue;
       paintNoteSeparator(ctx, separator, viewport.scrollTop);
     }
-    for (const item of lineLayers.behind)
+    for (const item of output ? [] : lineLayers.behind)
       paintLine(ctx, item.line, item.origin, viewport.scrollTop);
     for (const item of drawingOutlineLayers.behind)
       if (!behindTextboxes.owners.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
@@ -1561,17 +1561,22 @@ export function createRenderer(
             paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
       }
     }
-    for (const item of lineLayers.front)
+    const paintedPrintLines = output ? new Set() : null;
+    for (const item of output?.scene.lines ?? lineLayers.front) {
       if (
-        !groupCommands.some((command) => command.item === item) &&
-        paintLine(ctx, item.line, item.origin, viewport.scrollTop)
+        groupCommands.some((command) => command.item === item) ||
+        !paintLine(ctx, item.line, item.origin, viewport.scrollTop)
       )
+        continue;
+      if (paintedPrintLines) paintedPrintLines.add(printLineKey(item.line));
+      else
         recordStrokeFrame(
           paintedLineSelectionFrame(
             item,
             strokeOwner(item.line.section, lineDrawingNode(item.line, content.format)),
           ),
         );
+    }
     for (const item of drawingOutlineLayers.front)
       if (!groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`))
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
@@ -1592,6 +1597,7 @@ export function createRenderer(
             ({ picture }) => `${picture.section}:${picture.pictureNode}`,
           ),
         ),
+        lines: paintedPrintLines,
         tableBorders: layout.tableBorderCoverage,
       };
     }
@@ -2763,6 +2769,7 @@ export function createRenderer(
             );
           },
           preparePages(pages) {
+            const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
             const commands = tablePaintScene(
               [...(layout.boxes ?? []), ...(layout.repeatedTableHeaderBoxes ?? [])],
               [...layout.rows, ...(layout.repeatedTableHeaderRows ?? [])],
@@ -2807,7 +2814,7 @@ export function createRenderer(
               visits,
               paintPage(page, context) {
                 return paint({
-                  scene: pageScenes[page.ordinal],
+                  scene: { ...pageScenes[page.ordinal], lines: pageLines[page.ordinal] },
                   context,
                   paragraphs,
                   paragraphLookup,

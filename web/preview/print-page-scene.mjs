@@ -1,3 +1,7 @@
+import { lineCollisionFootprint } from './line-collision-footprint.mjs';
+import { createDirectStrokeDrawingQuery, lineDrawingNode } from './drawing-stroke-selection.mjs';
+import { createProjectionPairIndex } from './projection-pair-index.mjs';
+
 const MAX_PAGE_VISITS = 250000;
 
 /** Preserve compositor order while indexing visible items by world-space paper bounds. */
@@ -27,4 +31,83 @@ export function indexPrintPageScene(pages, groups) {
     }
   }
   return { pageScenes, visits };
+}
+
+export function printLineKey({ section, lineNode }) {
+  return `${section}:${lineNode}`;
+}
+
+export function printLineSources(content) {
+  const expected = new Map();
+  const lines = content.lines ?? [];
+  if (!Array.isArray(lines)) throw Error('PrintObjectCoverageUnverified:lines');
+  if (!lines.length) {
+    if (content.hwp5Drawings?.length) throw Error('PrintObjectCoverageUnverified:hwp5Drawings');
+    return expected;
+  }
+  const query = createDirectStrokeDrawingQuery(content);
+  const paragraphFlows =
+    content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows;
+  const flows = createProjectionPairIndex(paragraphFlows ?? [], 'section', 'paragraph');
+  const roots = new Set();
+  for (const line of lines) {
+    const node = lineDrawingNode(line, content.format);
+    const source = query.get(line.section, node)?.row;
+    const host = source && flows.find(line.section, source.hostParagraph);
+    if (
+      line.state !== 'located' ||
+      source?.primitive !== 'line' ||
+      source.source !== line ||
+      host?.count !== 1 ||
+      host.first.host !== 'body' ||
+      host.first.top_level !== true ||
+      line.placement?.geometry?.treatAsCharacter !== false ||
+      !Number.isSafeInteger(line.lineNode) ||
+      line.lineNode < 0 ||
+      !Array.isArray(line.endpoints) ||
+      line.endpoints.length !== 2 ||
+      (line.endpoints[0]?.[0] === line.endpoints[1]?.[0] &&
+        line.endpoints[0]?.[1] === line.endpoints[1]?.[1]) ||
+      expected.has(printLineKey(line))
+    )
+      throw Error('PrintObjectCoverageUnverified:lines');
+    expected.set(printLineKey(line), line);
+    roots.add(`${line.section}:${node}`);
+  }
+  for (const { section, componentNode } of content.hwp5Drawings ?? []) {
+    if (!roots.delete(`${section}:${componentNode}`))
+      throw Error('PrintObjectCoverageUnverified:hwp5Drawings');
+  }
+  return expected;
+}
+
+/** Bind each standalone line to its owning sheet before running the clipped painter. */
+export function indexPrintLines(pages, content, layers) {
+  const expected = printLineSources(content);
+  if (layers.behind.length || layers.unavailable.length || layers.front.length !== expected.size)
+    throw Error('PrintLinePaintIncomplete');
+  const result = pages.map(() => []);
+  for (const item of layers.front) {
+    const key = printLineKey(item.line);
+    const sheet = pages[item.pageOrdinal];
+    const footprint = lineCollisionFootprint(item.line, item);
+    if (
+      expected.get(key) !== item.line ||
+      !footprint ||
+      sheet?.ordinal !== item.pageOrdinal ||
+      sheet.section !== item.line.section
+    )
+      throw Error(`PrintLinePaintIncomplete:${key}`);
+    const { x, y, width, height } = footprint.rectangle;
+    if (
+      x < sheet.x ||
+      y < sheet.y ||
+      x + width > sheet.x + sheet.width ||
+      y + height > sheet.y + sheet.height
+    )
+      throw Error(`PrintLineOutsidePaper:${key}`);
+    result[item.pageOrdinal].push(item);
+    expected.delete(key);
+  }
+  return result;
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
-import { indexPrintPageScene } from '../../web/preview/print-page-scene.mjs';
+import { indexPrintLines, indexPrintPageScene } from '../../web/preview/print-page-scene.mjs';
 import { createPrintPdf } from '../../web/preview/print-pdf.mjs';
 
 const pages = (count, width = 794, height = 1123) =>
@@ -51,6 +51,102 @@ test('index preserves source paint order, handles cross-page objects, and exclud
     /PrintSceneVisitBudgetExceeded/,
   );
 });
+test('print binds a direct line to one physical sheet in paint order', () => {
+  const source = {
+    section: 0,
+    lineNode: 31,
+    anchorNode: 31,
+    anchorUnit: 0,
+    paragraph: 2,
+    state: 'located',
+    endpoints: [
+      [0, 0],
+      [4200, 4100],
+    ],
+    stroke: { color: 0x1263e5, width: 850, style: 1 },
+    placement: {
+      geometry: { treatAsCharacter: false },
+      flow: { textWrap: 3, outsideMargins: [0, 0, 0, 0] },
+    },
+  };
+  const content = {
+    format: 'hwpx',
+    paragraphs: [{ section: 0, paragraph: 2, text: '\ufffc' }],
+    paragraphFlows: [{ section: 0, paragraph: 2, top_level: true, host: 'body' }],
+    lines: [source],
+  };
+  const plan = planPrintRaster({ state: 'paginated', pages: pages(2) });
+  const item = { line: source, pageOrdinal: 1, origin: { x: 100, y: 1300 } };
+  const layers = { behind: [], front: [item], unavailable: [] };
+  assert.deepEqual(indexPrintLines(plan.pages, content, layers), [[], [item]]);
+  const hwp5Line = {
+    ...source,
+    lineNode: 14,
+    anchorNode: 13,
+    rawSource: { owner_node: 12, component_node: 13, line_node: 14 },
+  };
+  const hwp5Content = {
+    format: 'hwp5',
+    paragraphs: content.paragraphs,
+    currentParagraphFlows: content.paragraphFlows,
+    lines: [hwp5Line],
+    hwp5Drawings: [
+      {
+        section: 0,
+        componentNode: 13,
+        controlNode: 12,
+        hostParagraph: 2,
+        anchorUnit: 0,
+        source: { kind_id: 0x246c696e },
+      },
+    ],
+  };
+  const hwp5Item = { ...item, line: hwp5Line };
+  const hwp5Layers = { ...layers, front: [hwp5Item] };
+  assert.deepEqual(indexPrintLines(plan.pages, hwp5Content, hwp5Layers), [[], [hwp5Item]]);
+  assert.throws(
+    () =>
+      indexPrintLines(
+        plan.pages,
+        {
+          ...hwp5Content,
+          currentParagraphFlows: [{ ...content.paragraphFlows[0], host: 'header' }],
+        },
+        hwp5Layers,
+      ),
+    /PrintObjectCoverageUnverified:lines/,
+  );
+  assert.throws(
+    () => indexPrintLines(plan.pages, content, { ...layers, front: [] }),
+    /PrintLinePaintIncomplete/,
+  );
+  assert.throws(
+    () =>
+      indexPrintLines(plan.pages, content, {
+        ...layers,
+        front: [{ ...item, origin: { x: 20, y: 1300 } }],
+      }),
+    /PrintLineOutsidePaper:0:31/,
+  );
+  assert.throws(
+    () => indexPrintLines(plan.pages, content, { ...layers, front: [{ ...item, pageOrdinal: 0 }] }),
+    /PrintLineOutsidePaper:0:31/,
+  );
+  assert.throws(
+    () => indexPrintLines(plan.pages, { ...content, lines: [source, { ...source }] }, layers),
+    /PrintObjectCoverageUnverified:lines/,
+  );
+  assert.throws(
+    () =>
+      indexPrintLines(
+        plan.pages,
+        { ...content, paragraphFlows: [{ ...content.paragraphFlows[0], host: 'header' }] },
+        layers,
+      ),
+    /PrintObjectCoverageUnverified:lines/,
+  );
+});
+
 // Minimal 2 × 3 RGB JPEG for SOF geometry and binary xref checks.
 const jpeg = new Blob(
   [

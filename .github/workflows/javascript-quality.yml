@@ -96,6 +96,9 @@ jobs:
       - name: Test current public demo dependency notices
         run: node --test tools/tests/ui-license-inputs.test.mjs
 
+      - name: Test Canvas print page ownership and PDF packaging
+        run: node --test tests/hwpx/print-host.test.mjs tests/hwpx/browser-print-target.test.mjs
+
       - name: Existing PAGE restart SDK issuer source tests
         run: node --test tools/tests/page-restart-api.test.mjs
       - name: Test headless generated-cell source authority and public Core types

@@ -2,6 +2,7 @@ import { createHostEpochReaders, HOST_EPOCH_KEYS } from './host-epoch-readers.mj
 import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
+import { printLineSources } from './print-page-scene.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
 const DEADLINE_MS = 30000;
@@ -19,14 +20,15 @@ function assertOutputContent(content) {
     content.paragraphs.some((paragraph) => paragraph.clipped)
   )
     throw Error('IncompletePrintSnapshot');
-  // Keep document output inside the verified body/table/picture subset.
+  // Keep document output inside verified source and paint coverage.
   for (const key of [
     'chartTargets',
     'drawings',
     'rectangles',
-    'lines',
     'ellipses',
     'curves',
+    'polygons',
+    'containers',
     'oles',
     'checkBoxes',
     'hwp5Forms',
@@ -37,6 +39,7 @@ function assertOutputContent(content) {
   }
   if (content.paragraphs.some((paragraph) => paragraph.equations?.length))
     throw Error('PrintObjectCoverageUnverified:equations');
+  return printLineSources(content);
 }
 
 function assertPaintCoverage(content, pictures) {
@@ -132,7 +135,7 @@ export async function capturePrintPages(
       }
     });
     const { content, token } = snapshot.state;
-    assertOutputContent(content);
+    const unpaintedLines = assertOutputContent(content);
     await wait(document.fonts.ready);
     const measurement = document.createElement('canvas');
     measurement.lang = language;
@@ -186,6 +189,9 @@ export async function capturePrintPages(
       const evidence = batch.paintPage(page, target);
       assertTableCoverage(evidence.tableBorders);
       for (const id of evidence.pictures) painted.add(id);
+      for (const id of evidence.lines ?? []) {
+        if (!unpaintedLines.delete(id)) throw Error(`PrintLinePaintIncomplete:${id}`);
+      }
       if (target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
       const blob = await wait(pageCanvas.convertToBlob({ type, quality: 0.96 }));
       pageCanvas.width = pageCanvas.height = 0;
@@ -205,6 +211,8 @@ export async function capturePrintPages(
       );
     }
     assertPaintCoverage(content, painted);
+    if (unpaintedLines.size)
+      throw Error(`PrintLinePaintIncomplete:${unpaintedLines.keys().next().value}`);
     await wait(snapshot.confirmCurrent());
     return Object.freeze({
       kind: 'paginated-canvas-print-pages',
