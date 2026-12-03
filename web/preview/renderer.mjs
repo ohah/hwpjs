@@ -89,6 +89,7 @@ import { createPreviewTextMeasure } from './preview-text-measure.mjs';
 import { createRendererGlyphMetrics } from './renderer-glyph-metrics.mjs';
 import { inlineHwp5FormIndex, formPositionKey } from './hwp5-form-inline.mjs';
 import { inlineHwpxFormTextIndex } from './hwpx-form-inline.mjs';
+import { assertPrintCheckBoxCaption, indexPrintHwp5CheckBoxes } from './print-hwp5-checkboxes.mjs';
 import { paintHwp5Form } from './hwp5-form-paint.mjs';
 import { visiblePictureTargets } from './visible-picture-targets.mjs';
 import {
@@ -798,6 +799,7 @@ export function createRenderer(
     const paintedEquations = [];
     const printedDrawingParts = output ? [] : null;
     const printedEquations = output ? new Set() : null;
+    const printedCheckBoxes = output ? new Set() : null;
     const paintedOverhangs = new Set();
     const createPrintPatternCanvas = output ? () => new OffscreenCanvas(1, 1) : undefined;
     const paintRectangles = (list, group = false) => {
@@ -1290,39 +1292,57 @@ export function createRenderer(
               y = rowTop(row, i) - viewport.scrollTop + rowTextTop(row);
             let glyphMetrics;
             const glyphY = y + (fontAt.script(paragraph, start.unit)?.offset ?? 0);
-            const form = inlineForms.get(formPositionKey(row.section, row.paragraph, start.unit));
+            const formKey = formPositionKey(row.section, row.paragraph, start.unit);
+            const form = inlineForms.get(formKey);
             if (
               form &&
-              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
-              paintHwp5Form(ctx, form, x, y)
+              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc'
             ) {
-              paintedForms.add(formPositionKey(row.section, row.paragraph, start.unit));
-              // Transformed rows need transformed hit geometry before editing.
-              if (row.transform === undefined) {
-                const target = {
-                  form,
-                  row,
-                  x,
-                  y: y + viewport.scrollTop,
-                  width: form.width,
-                  height: form.height,
-                };
-                paintedFormTargets.push(target);
-                paintedFormTargetSet.add(target);
-                if (form.autoSizeOwner)
-                  paintedFormTargetByOwner.set(
-                    form.autoSizeOwner,
-                    paintedFormTargetByOwner.has(form.autoSizeOwner) ? null : target,
-                  );
-                if (form.checkBox)
-                  paintedCheckBoxes.push({
-                    ...target,
-                    pageClip: row.pageClip,
-                    checkBox: form.checkBox,
-                    sourceSized: true,
-                  });
+              if (output) {
+                const receipt = output.scene.checkBoxes.get(formKey);
+                if (
+                  receipt?.form !== form ||
+                  receipt.row !== row ||
+                  receipt.x !== x ||
+                  Math.abs(receipt.y - (y + viewport.scrollTop)) > 1e-7 ||
+                  printedCheckBoxes.has(formKey)
+                )
+                  throw Error(`PrintCheckBoxPaintIncomplete:${formKey}`);
+                assertPrintCheckBoxCaption(ctx, receipt, formKey);
+                if (!paintHwp5Form(ctx, form, x, y))
+                  throw Error(`PrintCheckBoxPaintIncomplete:${formKey}`);
+                printedCheckBoxes.add(formKey);
+                continue;
               }
-              continue;
+              if (paintHwp5Form(ctx, form, x, y)) {
+                paintedForms.add(formKey);
+                // Transformed rows need transformed hit geometry before editing.
+                if (row.transform === undefined) {
+                  const target = {
+                    form,
+                    row,
+                    x,
+                    y: y + viewport.scrollTop,
+                    width: form.width,
+                    height: form.height,
+                  };
+                  paintedFormTargets.push(target);
+                  paintedFormTargetSet.add(target);
+                  if (form.autoSizeOwner)
+                    paintedFormTargetByOwner.set(
+                      form.autoSizeOwner,
+                      paintedFormTargetByOwner.has(form.autoSizeOwner) ? null : target,
+                    );
+                  if (form.checkBox)
+                    paintedCheckBoxes.push({
+                      ...target,
+                      pageClip: row.pageClip,
+                      checkBox: form.checkBox,
+                      sourceSized: true,
+                    });
+                }
+                continue;
+              }
             }
             const equation = equationPaintAt(paragraph, start.unit);
             if (equation) {
@@ -1713,6 +1733,8 @@ export function createRenderer(
         paintedCheckBoxes.push(box);
     }
     if (output) {
+      if (printedCheckBoxes.size !== output.scene.checkBoxes.size)
+        throw Error('PrintCheckBoxPaintIncomplete');
       if (printedEquations.size !== output.scene.equations.size)
         throw Error('PrintEquationPaintIncomplete');
       if (chartPreviews.length !== output.scene.charts.length)
@@ -2952,6 +2974,12 @@ export function createRenderer(
             };
             const placedDrawings = layout.placedDrawings ?? [];
             const isTextbox = (row) => textboxes.has(printDrawingKey(row));
+            const pageCheckBoxes = indexPrintHwp5CheckBoxes(
+              pages,
+              pictureDisplay,
+              layout.rows,
+              inlineForms,
+            );
             const pageTextboxes = indexPrintTextboxes(
               pages,
               textboxes,
@@ -3054,6 +3082,7 @@ export function createRenderer(
                     lines: pageLines[page.ordinal],
                     charts: pageCharts[page.ordinal],
                     equations: pageEquations[page.ordinal],
+                    checkBoxes: pageCheckBoxes[page.ordinal],
                     ellipses: pageEllipses[page.ordinal],
                   },
                   context,

@@ -1,0 +1,123 @@
+import { FORM_CHOICE_GAP, FORM_CHOICE_SIZE } from './form-face-geometry.mjs';
+import { formPositionKey, inlineHwp5FormIndex } from './hwp5-form-inline.mjs';
+import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { printBoundsContain } from './print-page-scene.mjs';
+import { createProjectionPairIndex } from './projection-pair-index.mjs';
+
+export function printHwp5CheckBoxSources(content) {
+  const forms = content.hwp5Forms ?? [];
+  const error = () => Error('PrintObjectCoverageUnverified:hwp5Forms');
+  const sources = new Map();
+  if (content.hwp5FormErrors?.length || content.hwp5FormPropertyErrors?.length) throw error();
+  if (!forms.length) return sources;
+  if (content.format !== 'hwp5') throw error();
+  const previews = inlineHwp5FormIndex(content);
+  if (previews.unavailable.length || previews.size !== forms.length) throw error();
+  const flows = createProjectionPairIndex(
+    content.currentParagraphFlows ?? [],
+    'section',
+    'paragraph',
+  );
+  const formNodes = new Set();
+  for (const form of forms) {
+    const key = formPositionKey(form.section, form.paragraph, form.anchorUnit);
+    const node = `${form.section}:${form.formNode}`;
+    const host = flows.find(form.section, form.paragraph);
+    const preview = previews.get(key);
+    const fields = form.properties?.fields ?? [];
+    if (
+      sources.has(key) ||
+      formNodes.has(node) ||
+      form.source?.kind !== 'check_box' ||
+      preview?.form !== form ||
+      preview.checkBox?.triState !== false ||
+      !['CHECKED', 'UNCHECKED'].includes(preview.checkBox.state) ||
+      preview.sourceAutoSize !== false ||
+      !preview.drawFrame ||
+      !preview.label.trim() ||
+      form.properties.deferred_nodes !== 0 ||
+      !fields.some(
+        ({ field, kind, units }) =>
+          field === 'printable' && kind === 'boolean' && units.length === 1 && units[0] === 49,
+      ) ||
+      !fields.some(
+        ({ field, kind, units }) => field === 'command' && kind === 'wstring' && units.length === 0,
+      ) ||
+      host.count !== 1 ||
+      host.first.host !== 'body' ||
+      host.first.top_level !== true ||
+      host.first.source_node !== form.source.paragraph_node
+    )
+      throw error();
+    sources.set(key, preview);
+    formNodes.add(node);
+  }
+  return sources;
+}
+
+export function indexPrintHwp5CheckBoxes(pages, content, rows, inlineForms) {
+  const byPage = pages.map(() => new Map());
+  const sources = printHwp5CheckBoxSources(content);
+  if (!sources.size) return byPage;
+  const hosts = new Map();
+  for (const [index, row] of rows.entries()) {
+    if (row.kind !== 'text') continue;
+    const key = `${row.section}:${row.paragraph}`;
+    hosts.set(key, hosts.has(key) ? null : { row, index });
+  }
+  for (const [key, source] of sources) {
+    const form = inlineForms.get(key);
+    const { section, paragraph, anchorUnit } = source.form;
+    const host = hosts.get(`${section}:${paragraph}`);
+    const row = host?.row;
+    const sheet = pages[row?.pageOrdinal];
+    const error = () => Error(`PrintCheckBoxPaintIncomplete:${key}`);
+    if (
+      form?.form !== source.form ||
+      !host ||
+      sheet?.ordinal !== row.pageOrdinal ||
+      sheet.section !== section ||
+      row.transform !== undefined ||
+      row.pageClip !== undefined ||
+      row.text?.[anchorUnit - row.startUnit] !== '\ufffc' ||
+      form.width !== source.width ||
+      form.height !== source.height ||
+      form.font !== source.font ||
+      form.checkBox?.state !== source.checkBox.state
+    )
+      throw error();
+    const placement = inlinePictureRowPlacement({ ...form, picture: source.form }, row, host.index);
+    const at = row.boundaries?.findIndex((boundary) => boundary.unit === anchorUnit);
+    if (
+      placement.state !== 'placed' ||
+      Math.abs(row.boundaries[at + 1].x - row.boundaries[at].x - form.width) > 1e-7
+    )
+      throw error();
+    const { x, y, width, height } = placement.rectangle;
+    if (!printBoundsContain(sheet, x, y, x + width, y + height)) throw error();
+    byPage[sheet.ordinal].set(key, { form, row, x, y, width, height });
+  }
+  return byPage;
+}
+
+export function assertPrintCheckBoxCaption(ctx, { form, width, height }, key) {
+  ctx.save();
+  try {
+    ctx.font = form.font;
+    ctx.textBaseline = 'middle';
+    const caption = ctx.measureText(form.checkBox.caption);
+    const x = Math.min(FORM_CHOICE_SIZE, width, height) + FORM_CHOICE_GAP;
+    if (
+      !printBoundsContain(
+        { x: 0, y: 0, width, height },
+        x - caption.actualBoundingBoxLeft,
+        height / 2 - caption.actualBoundingBoxAscent,
+        x + caption.actualBoundingBoxRight,
+        height / 2 + caption.actualBoundingBoxDescent,
+      )
+    )
+      throw Error(`PrintCheckBoxCaptionOutsideFrame:${key}`);
+  } finally {
+    ctx.restore();
+  }
+}
