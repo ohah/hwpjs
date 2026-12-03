@@ -1,6 +1,7 @@
 import { createPageAreaDeclarationSelection } from './page-area-declaration-selection.mjs';
 import { partitionPageAreaOwnership } from './page-area-ownership.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
+import { originalTableCellTextbox } from './print-table-cell-textbox.mjs';
 
 export function printHeaderTextboxOwner(content, row, flow) {
   if (
@@ -14,43 +15,14 @@ export function printHeaderTextboxOwner(content, row, flow) {
     content.tableBindingsErrors?.length
   )
     return null;
-  const { section, hostParagraph, anchorUnit } = row;
-  const hosts = content.paragraphs.filter(
-    (p) => p.section === section && p.paragraph === hostParagraph,
-  );
-  const host = hosts[0];
-  const address = host?.tableCell;
-  if (
-    hosts.length !== 1 ||
-    host.clipped ||
-    host.drawingCaption ||
-    host.drawingText ||
-    host.text?.[anchorUnit] !== '\ufffc' ||
-    !address ||
-    address.rowSpan !== 1 ||
-    address.columnSpan !== 1
-  )
-    return null;
-  const tables = (content.tables ?? []).filter(
-    (table) => table.section === section && table.tableNode === address.tableNode,
-  );
-  const table = tables[0];
-  const cells = table?.cells?.filter(
-    (cell) =>
-      cell.listNode === address.listNode &&
-      cell.row === address.row &&
-      cell.column === address.column &&
-      cell.paragraphs?.length === 1 &&
-      cell.paragraphs[0] === hostParagraph,
-  );
-  if (tables.length !== 1 || cells?.length !== 1) return null;
+  const owner = originalTableCellTextbox(content, row);
+  if (!owner || owner.cell.paragraphs.length !== 1) return null;
+  const { section } = row;
+  const { address, table } = owner;
   const headerFlows = content.paragraphFlows.filter(
     (candidate) => candidate.section === section && candidate.paragraph === table.hostParagraph,
   );
   const header = headerFlows[0];
-  const headerParagraphs = content.paragraphs.filter(
-    (p) => p.section === section && p.paragraph === table.hostParagraph,
-  );
   const declarations = (content.pageAreaDeclarations ?? []).filter(
     (item) => item.section === section && item.sourceElement === header?.page_area?.owner_node,
   );
@@ -58,9 +30,6 @@ export function printHeaderTextboxOwner(content, row, flow) {
     headerFlows.length !== 1 ||
     header.host !== 'header' ||
     !header.page_area ||
-    headerParagraphs.length !== 1 ||
-    headerParagraphs[0].clipped ||
-    headerParagraphs[0].text?.[table.anchorUnit] !== '\ufffc' ||
     declarations.length !== 1
   )
     return null;

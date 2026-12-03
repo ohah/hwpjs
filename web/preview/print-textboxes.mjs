@@ -11,6 +11,10 @@ import {
   printHeaderTextboxPages,
   verifyPrintHeaderTextbox,
 } from './print-header-textbox.mjs';
+import {
+  printBodyTableCellTextboxOwner,
+  verifyPrintBodyTableCellTextbox,
+} from './print-table-cell-textbox.mjs';
 import { printTextboxCaptionSource } from './print-textbox-caption.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowVisualHeight } from './row-geometry.mjs';
@@ -48,8 +52,12 @@ export function printTextboxSources(content) {
     const isBody = host.count === 1 && host.first.host === 'body' && host.first.top_level === true;
     const header =
       !isBody && host.count === 1 ? printHeaderTextboxOwner(content, row, host.first) : null;
+    const bodyCell =
+      !isBody && !header && host.count === 1
+        ? printBodyTableCellTextboxOwner(content, row, host.first)
+        : null;
     const outline =
-      header && source.stroke?.style === 0
+      (header || bodyCell) && source.stroke?.style === 0
         ? 'none'
         : drawingOutlinePoints(source, { x: 0, y: 0 }) && 'stroke';
     const text = owned?.paragraphs?.[0];
@@ -66,7 +74,7 @@ export function printTextboxSources(content) {
       expected.has(key) ||
       observed?.row !== row ||
       !observed.activationSafe ||
-      (!isBody && !header) ||
+      (!isBody && !header && !bodyCell) ||
       source.group_context !== null ||
       !caption ||
       (caption.caption && wrap !== 3) ||
@@ -92,7 +100,15 @@ export function printTextboxSources(content) {
           common.first.anchorUnit !== row.anchorUnit)
     )
       throw Error('PrintObjectCoverageUnverified:textboxes');
-    expected.set(key, { row, text, caption: caption.caption, header, pageField, outline });
+    expected.set(key, {
+      row,
+      text,
+      caption: caption.caption,
+      header,
+      bodyCell,
+      pageField,
+      outline,
+    });
   }
   return expected;
 }
@@ -206,24 +222,30 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
     const text = textRows.get(owner.text.paragraph);
     if (!text || !sameTextRow(text, owner.text, placement.pageOrdinal, frame))
       throw Error(`PrintTextboxPaintIncomplete:${key}`);
+    const bounds = [
+      Math.min(frame.x, ...corners.map(([x]) => x - half)),
+      Math.min(frame.y, ...corners.map(([, y]) => y - half)),
+      Math.max(frame.x + frame.width, ...corners.map(([x]) => x + half)),
+      Math.max(frame.y + frame.height, ...corners.map(([, y]) => y + half)),
+    ];
     if (
       owner.header
         ? !verifyPrintHeaderTextbox(
             owner.header,
             placement,
             text,
-            [
-              Math.min(frame.x, ...corners.map(([x]) => x - half)),
-              Math.min(frame.y, ...corners.map(([, y]) => y - half)),
-              Math.max(frame.x + frame.width, ...corners.map(([x]) => x + half)),
-              Math.max(frame.y + frame.height, ...corners.map(([, y]) => y + half)),
-            ],
+            bounds,
             layout,
             selectedPages.get(printDrawingKey(placement)),
           )
         : placement.pageArea !== undefined || text.pageArea !== undefined
     )
       throw Error(`PrintTextboxPageAreaUnverified:${key}`);
+    if (
+      owner.bodyCell &&
+      !verifyPrintBodyTableCellTextbox(owner.bodyCell, placement, text, bounds, layout)
+    )
+      throw Error(`PrintTextboxTableCellUnverified:${key}`);
     const scene = scenes[placement.pageOrdinal];
     const field = text.hwpxHeaderTextboxPageField;
     const pageNumber = owner.pageField && layout.pages[placement.pageOrdinal]?.number;
