@@ -1,10 +1,84 @@
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
+import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
+import { colorrefCss } from './colorref-css.mjs';
+import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { hwp5DrawingPaintPlan } from './hwp5-drawing-paint-plan.mjs';
 import { strokeDashPattern } from './stroke-dash-pattern.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceDisplayPosition } from './text-offsets.mjs';
 
 const ellipseKind = 0x24656c6c;
+const observedHairlineVersion = 0x05000400;
+
+function isObservedHairlineBase(style) {
+  return (
+    style?.fileVersion === observedHairlineVersion &&
+    style.borderLayout === 'observed13' &&
+    style.tailLayout === 'fill_only' &&
+    style.fill_known &&
+    style.fill_flags === 0 &&
+    style.additional_bytes === 0 &&
+    style.extra_bytes === 22 &&
+    style.border.width === 0 &&
+    style.border.outline === 0 &&
+    style.border.attributes.raw === 0xc0000041
+  );
+}
+
+function observedHairlineStyles(editor, content, section, roots) {
+  if (
+    typeof editor.fileVersion !== 'function' ||
+    editor.fileVersion() !== observedHairlineVersion ||
+    typeof editor.drawingStyleSources !== 'function' ||
+    !(content.hwp5DrawingStyles ?? []).some(
+      (style) =>
+        style.section === section &&
+        isObservedHairlineBase(style) &&
+        roots.some(
+          (root) =>
+            root.componentNode === style.component_node && root.controlNode === style.owner_node,
+        ),
+    )
+  )
+    return [];
+  try {
+    return validateHwp5DrawingStyleSources(
+      editor.drawingStyleSources(section, { border: 'observed13', tail: 'alpha_shadow_metadata' }),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function observedHairlinePaint(style, selectedStyles) {
+  if (!isObservedHairlineBase(style)) return null;
+  const matched = selectedStyles.filter((row) => row.component_node === style.component_node);
+  if (matched.length !== 1) return null;
+  const [selected] = matched;
+  if (
+    selected.owner_node !== style.owner_node ||
+    selected.border.width !== style.border.width ||
+    selected.border.attributes.raw !== style.border.attributes.raw ||
+    selected.border.outline !== style.border.outline ||
+    selected.border.color !== style.border.color ||
+    selected.fill_flags !== style.fill_flags ||
+    selected.additional_bytes !== style.additional_bytes ||
+    selected.metadata?.shadow_alpha !== 0 ||
+    hwp5DrawingPaintTail(selected).state !== 'selected'
+  )
+    return null;
+  const strokeColor = colorrefCss(style.border.color);
+  if (!strokeColor) return null;
+  return {
+    state: 'planned',
+    fill: { state: 'none' },
+    strokeEnabled: true,
+    strokeColor,
+    // The paired 5.0.4.0 export uses a solid 0.12 pt stroke for this source profile.
+    lineWidth: 0.16,
+    dash: [],
+  };
+}
 
 export function attachHwp5Ellipses(editor, content) {
   if (typeof editor?.drawingEllipsePoints !== 'function') return content;
@@ -24,8 +98,12 @@ export function attachHwp5Ellipses(editor, content) {
       // Optional on older runtimes. Unprojected roots still count toward incomplete coverage.
       continue;
     }
-    for (const root of standalone.filter((row) => row.section === section)) {
-      const source = projectHwp5Ellipse(content, root, points);
+    const direct = standalone.filter((row) => row.section === section);
+    const selectedStyles = direct.length
+      ? observedHairlineStyles(editor, content, section, direct)
+      : [];
+    for (const root of direct) {
+      const source = projectHwp5Ellipse(content, root, points, null, selectedStyles);
       if (source) content.ellipses.push({ section, source });
     }
     for (const group of (groups ?? []).filter((row) => row.section === section)) {
@@ -41,7 +119,7 @@ export function attachHwp5Ellipses(editor, content) {
   return content;
 }
 
-function projectHwp5Ellipse(content, root, points, group = null) {
+function projectHwp5Ellipse(content, root, points, group = null, selectedStyles = []) {
   const { section, controlNode, hostParagraph, anchorUnit, anchor, source } = root;
   const componentNode = group?.ellipseNode ?? root.componentNode,
     ownerNode = group?.parentContainer ?? controlNode;
@@ -125,27 +203,12 @@ function projectHwp5Ellipse(content, root, points, group = null) {
     )
   )
     return null;
-  const plan = hwp5DrawingPaintPlan(style);
-  if (
-    plan.state !== 'planned' ||
-    style.metadata?.shadow_alpha ||
-    !['none', 'solid'].includes(plan.fill.state)
-  )
-    return null;
-  const { stroke, fill } = plan;
-  const dash = strokeDashPattern(stroke.style);
-  if (stroke.style === 0 ? fill.state !== 'solid' : !dash) return null;
-  const paintPlan =
-    stroke.style === 0
-      ? { state: 'planned', fill, strokeEnabled: false }
-      : {
-          state: 'planned',
-          fill,
-          strokeEnabled: true,
-          strokeColor: `#${stroke.color.toString(16).padStart(6, '0')}`,
-          lineWidth: Math.max(0.5, hwpUnitPixels(stroke.width)),
-          dash,
-        };
+  const hairline =
+    !group && raw.ellipse_node === componentNode + 1
+      ? observedHairlinePaint(style, selectedStyles)
+      : null;
+  const paintPlan = hairline ?? ellipsePaintPlan(style);
+  if (!paintPlan) return null;
   return {
     node: componentNode,
     sourceOnly: true,
@@ -162,4 +225,27 @@ function projectHwp5Ellipse(content, root, points, group = null) {
     },
     hwp5: { points: raw.points, paintPlan },
   };
+}
+
+function ellipsePaintPlan(style) {
+  const plan = hwp5DrawingPaintPlan(style);
+  if (
+    plan.state !== 'planned' ||
+    style.metadata?.shadow_alpha ||
+    !['none', 'solid'].includes(plan.fill.state)
+  )
+    return null;
+  const { stroke, fill } = plan;
+  const dash = strokeDashPattern(stroke.style);
+  if (stroke.style === 0 ? fill.state !== 'solid' : !dash) return null;
+  return stroke.style === 0
+    ? { state: 'planned', fill, strokeEnabled: false }
+    : {
+        state: 'planned',
+        fill,
+        strokeEnabled: true,
+        strokeColor: `#${stroke.color.toString(16).padStart(6, '0')}`,
+        lineWidth: Math.max(0.5, hwpUnitPixels(stroke.width)),
+        dash,
+      };
 }
