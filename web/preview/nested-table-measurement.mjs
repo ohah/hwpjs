@@ -277,6 +277,11 @@ export function measureNestedTable(
                   {
                     documentBody: true,
                     compactLines: true,
+                    // These standalone measurements are consecutive paragraphs in one cell.
+                    compactTerminalAdvance:
+                      paragraph.paragraphShape?.spacingFormat !== 'hwpx' ||
+                      paragraph === input.paragraphs.at(-1) ||
+                      paragraphFloats.length > 0,
                     includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
                   },
                 );

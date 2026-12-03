@@ -34,12 +34,14 @@ export function layoutContent(
     paragraphMarkers = false,
     noWrap = false,
     compactLines = false,
+    compactTerminalAdvance = true,
     includeTerminalAfter = true,
   } = {},
 ) {
   if (!Number.isFinite(width) || width <= 0 || !Number.isInteger(maxRows) || maxRows < 1)
     throw new RangeError('InvalidLayoutBounds');
-  if (typeof includeTerminalAfter !== 'boolean') throw new RangeError('InvalidLayoutBounds');
+  if (typeof includeTerminalAfter !== 'boolean' || typeof compactTerminalAdvance !== 'boolean')
+    throw new RangeError('InvalidLayoutBounds');
   const rows = [];
   const segments = createNativeGraphemeSegmenter();
   let limited = content.limited,
@@ -87,6 +89,7 @@ export function layoutContent(
     paragraphMarkers,
     noWrap,
     compactLines,
+    compactTerminalAdvance,
     includeTerminalAfter,
   });
   outer: for (const p of content.paragraphs) {
@@ -330,5 +333,7 @@ export function layoutContent(
         0,
       )
     : 0;
-  return compactLines ? compactTerminalTextFlow(flow, pictureExtent) : flow;
+  return compactLines && compactTerminalAdvance
+    ? compactTerminalTextFlow(flow, pictureExtent)
+    : flow;
 }

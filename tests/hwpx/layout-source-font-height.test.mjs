@@ -32,3 +32,32 @@ test('explicit paragraph format retains document font heights through a sectionl
   );
   assert.ok(prototype.rows.every((row) => row.textHeight === 20));
 });
+
+test('a continuing cell paragraph keeps its declared advance independently of visible ink', () => {
+  const measure = () => ({ width: 10, height: 50 });
+  for (const [percent, continuation] of [
+    [0, 0],
+    [180, 90],
+  ]) {
+    const content = {
+      paragraphs: [
+        {
+          section: 0,
+          paragraph: 0,
+          text: 'Cell',
+          paragraphShape: { spacingFormat: 'hwpx', legacySpacingKind: 0, legacySpacing: percent },
+        },
+      ],
+    };
+    const options = { documentBody: true, compactLines: true };
+    const standalone = layoutContent(content, 100, measure, 100, options);
+    const continuing = layoutContent(content, 100, measure, 100, {
+      ...options,
+      compactTerminalAdvance: false,
+    });
+    assert.equal(standalone.height, 50);
+    assert.equal(continuing.height, continuation);
+    assert.equal(continuing.rows[0].textHeight, 50);
+    assert.equal(continuing.rows[0].text, standalone.rows[0].text);
+  }
+});
