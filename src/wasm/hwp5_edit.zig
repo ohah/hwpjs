@@ -48,9 +48,10 @@ var drawing_delete_lease: ?struct {
     request: @import("../hwp5/edit/drawing_delete_session.zig").Observation,
 } = null;
 const drawing_outline_color = @import("../hwp5/edit/drawing_outline_color.zig");
-const DrawingOutlineColorLease = struct { key: u64, view: u64, revision: u32, binding: drawing_outline_color.Binding };
-var drawing_outline_color_serial: u64 = 0;
-var drawing_outline_color_lease: ?DrawingOutlineColorLease = null;
+const DrawingPaintColorLease = struct { key: u64, view: u64, revision: u32, binding: drawing_outline_color.Binding };
+var drawing_paint_color_serial: u64 = 0;
+var drawing_outline_color_lease: ?DrawingPaintColorLease = null;
+var drawing_fill_color_lease: ?DrawingPaintColorLease = null;
 
 const table_caption_side = @import("../hwp5/edit/table_caption_side.zig");
 const table_caption_side_wire = @import("hwpx_table_caption_side_wire.zig");
@@ -153,6 +154,7 @@ export fn hwp5_edit_close() void {
     table_delete_lease = null;
     table_caption_side_lease = null;
     drawing_outline_color_lease = null;
+    drawing_fill_color_lease = null;
     table_caption_lateral_lease = null;
     created_table_delete_lease = null;
     chart_series_lease = null;
@@ -2719,16 +2721,32 @@ export fn hwp5_edit_drawing_outline_color_version() u32 {
     return 1;
 }
 
+export fn hwp5_edit_drawing_fill_color_version() u32 {
+    return 1;
+}
+
 export fn hwp5_edit_drawing_outline_color_capture(section: u32, component_node: u32) u32 {
-    drawing_outline_color_lease = null;
+    return captureDrawingPaintColor(section, component_node, .outline, &drawing_outline_color_lease);
+}
+
+export fn hwp5_edit_drawing_fill_color_capture(section: u32, component_node: u32) u32 {
+    return captureDrawingPaintColor(section, component_node, .fill, &drawing_fill_color_lease);
+}
+
+fn captureDrawingPaintColor(section: u32, component_node: u32, kind: drawing_outline_color.Kind, slot: *?DrawingPaintColorLease) u32 {
+    slot.* = null;
     hwp5_edit_output_free();
     const h = requireChartManagedHistory() catch |err| return fail(err);
     const revision = h.revision();
     if (revision == std.math.maxInt(u32)) return fail(error.HistoryRevisionExhausted);
     const current = session() catch |err| return fail(err);
     const view = view_epoch.current() catch |err| return fail(err);
-    const key = std.math.add(u64, drawing_outline_color_serial, 1) catch return fail(error.DrawingOutlineColorLeaseExhausted);
-    const binding = current.drawingOutlineColor(section, component_node) catch |err| return fail(err);
+    const key = std.math.add(u64, drawing_paint_color_serial, 1) catch
+        return fail(if (kind == .outline) error.DrawingOutlineColorLeaseExhausted else error.DrawingFillColorLeaseExhausted);
+    const binding = (switch (kind) {
+        .outline => current.drawingOutlineColor(section, component_node),
+        .fill => current.drawingFillColor(section, component_node),
+    }) catch |err| return fail(err);
     var buffer: [20]u8 = undefined;
     const token = std.fmt.bufPrint(&buffer, "{d}", .{key}) catch unreachable;
     output = @import("../json/bounded_stringify.zig").encode(a, .{
@@ -2739,42 +2757,54 @@ export fn hwp5_edit_drawing_outline_color_capture(section: u32, component_node: 
         .historyRevision = revision,
         .colorRgb = binding.color_rgb,
     }, equation_color_wire.max_request_bytes) catch |err| return fail(err);
-    drawing_outline_color_serial = key;
-    drawing_outline_color_lease = .{ .key = key, .view = view, .revision = revision, .binding = binding };
+    drawing_paint_color_serial = key;
+    slot.* = .{ .key = key, .view = view, .revision = revision, .binding = binding };
     return 1;
 }
 
-fn validateDrawingOutlineColorLease(lease: DrawingOutlineColorLease, key: u64, h: *const History) !void {
+fn validateDrawingPaintColorLease(lease: DrawingPaintColorLease, key: u64, h: *const History) !void {
     const current = try session();
     if (lease.key != key or lease.revision != h.revision() or lease.view != try view_epoch.current() or
         !std.meta.eql(lease.binding.ticket, try current.historyTicket()))
-        return error.StaleDrawingOutlineColorLease;
+        return lease.binding.kind.stale();
 }
 
-fn drawingOutlineColorWireError(err: anyerror) anyerror {
+fn drawingPaintColorWireError(kind: drawing_outline_color.Kind, err: anyerror) anyerror {
     return switch (err) {
-        error.InvalidEquationColorWire, error.InvalidEquationColorLease => error.InvalidDrawingOutlineColorRequest,
+        error.InvalidEquationColorWire, error.InvalidEquationColorLease => if (kind == .outline) error.InvalidDrawingOutlineColorRequest else error.InvalidDrawingFillColorRequest,
         else => err,
     };
 }
 
 export fn hwp5_edit_drawing_outline_color_apply(ptr: [*]const u8, size: usize) u32 {
-    const retained = drawing_outline_color_lease;
-    drawing_outline_color_lease = null;
+    return applyDrawingPaintColor(ptr[0..size], .outline, &drawing_outline_color_lease);
+}
+
+export fn hwp5_edit_drawing_fill_color_apply(ptr: [*]const u8, size: usize) u32 {
+    return applyDrawingPaintColor(ptr[0..size], .fill, &drawing_fill_color_lease);
+}
+
+fn applyDrawingPaintColor(bytes: []const u8, kind: drawing_outline_color.Kind, slot: *?DrawingPaintColorLease) u32 {
+    const retained = slot.*;
+    slot.* = null;
     hwp5_edit_output_free();
-    const lease = retained orelse return fail(error.StaleDrawingOutlineColorLease);
-    const request = equation_color_wire.parseApply(a, ptr[0..size]) catch |err| return fail(drawingOutlineColorWireError(err));
+    const lease = retained orelse return fail(kind.stale());
+    const request = equation_color_wire.parseApply(a, bytes) catch |err| return fail(drawingPaintColorWireError(kind, err));
     const h = requireChartManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
     };
-    validateDrawingOutlineColorLease(lease, request.lease, h) catch |err| return fail(err);
+    validateDrawingPaintColorLease(lease, request.lease, h) catch |err| return fail(err);
     const revision = h.revision();
-    apply(.{ .edit_drawing_outline_color = .{
+    const edit_request: drawing_outline_color.Request = .{
         .binding = lease.binding,
         .expected_color_rgb = request.expected_color_rgb,
         .color_rgb = request.color_rgb,
-    } }) catch |err| {
+    };
+    apply(switch (kind) {
+        .outline => .{ .edit_drawing_outline_color = edit_request },
+        .fill => .{ .edit_drawing_fill_color = edit_request },
+    }) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
     };
@@ -2782,12 +2812,20 @@ export fn hwp5_edit_drawing_outline_color_apply(ptr: [*]const u8, size: usize) u
 }
 
 export fn hwp5_edit_drawing_outline_color_release(ptr: [*]const u8, size: usize) u32 {
+    return releaseDrawingPaintColor(ptr[0..size], .outline, &drawing_outline_color_lease);
+}
+
+export fn hwp5_edit_drawing_fill_color_release(ptr: [*]const u8, size: usize) u32 {
+    return releaseDrawingPaintColor(ptr[0..size], .fill, &drawing_fill_color_lease);
+}
+
+fn releaseDrawingPaintColor(bytes: []const u8, kind: drawing_outline_color.Kind, slot: *?DrawingPaintColorLease) u32 {
     hwp5_edit_output_free();
-    const key = equation_color_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(drawingOutlineColorWireError(err));
-    const lease = drawing_outline_color_lease orelse return fail(error.StaleDrawingOutlineColorLease);
+    const key = equation_color_wire.parseRelease(a, bytes) catch |err| return fail(drawingPaintColorWireError(kind, err));
+    const lease = slot.* orelse return fail(kind.stale());
     const h = requireChartManagedHistory() catch |err| return fail(err);
-    validateDrawingOutlineColorLease(lease, key, h) catch |err| return fail(err);
-    drawing_outline_color_lease = null;
+    validateDrawingPaintColorLease(lease, key, h) catch |err| return fail(err);
+    slot.* = null;
     return 1;
 }
 

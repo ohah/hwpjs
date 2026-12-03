@@ -1,4 +1,7 @@
-import { createHwpxDrawingOutlineColorApi } from './hwpx-drawing-outline-color.mjs';
+import {
+  createHwpxDrawingOutlineColorApi,
+  createHwpxDrawingFillColorApi,
+} from './hwpx-drawing-outline-color.mjs';
 import {
   createHwpxTableCaptionSideApi,
   createHwpxTableCaptionLateralApi,
@@ -290,6 +293,7 @@ export async function createHwpxEditor(source) {
     ...createHwpxEquationColorApi({ wasm, memory, check: ready }),
     ...createHwpxTableCaptionLateralApi({ wasm, memory, check: ready }),
     ...createHwpxTableCaptionSideApi({ wasm, memory, check: ready }),
+    ...createHwpxDrawingFillColorApi({ wasm, memory, check: ready }),
     ...createHwpxDrawingOutlineColorApi({ wasm, memory, check: ready }),
     ...createHwpxDrawingDeletionApi({ wasm, memory, check: ready }),
     ...createHwpxPictureDeletionApi({ wasm, memory, check: ready }),

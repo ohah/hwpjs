@@ -97,7 +97,12 @@ export function filledRectangleSelectionFrame(item, filled, format) {
     !rectangle(item.rectangle)
   )
     return null;
-  return { source, rectangle: item.rectangle, drawing: item.drawing };
+  return {
+    source,
+    rectangle: item.rectangle,
+    drawing: item.drawing,
+    ...(item.fill?.state === 'solid' ? { solidFillColor: item.fill.color } : {}),
+  };
 }
 
 /** Outlined direct HWPX rectangles can enter selection only after the outline paints. */

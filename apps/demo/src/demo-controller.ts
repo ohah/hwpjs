@@ -2,6 +2,9 @@ import { createObjectColorTool, type ObjectColorSelection } from './object-color
 import {
   createHwp5ChartDataEditor,
   createHwpxDrawingOutlineColorEditor,
+  createHwpxDrawingFillColorEditor,
+  createHwp5DrawingFillColorEditor,
+  type HwpxDrawingFillColorTarget,
   createHwp5DrawingOutlineColorEditor,
   type HwpxDrawingOutlineColorTarget,
   createHwp5ChartCategoryStructureEditor,
@@ -151,6 +154,9 @@ import type { DocumentSearchSelectionPort } from './document-search-controller.t
 type DrawingOutlineColorSelection = ObjectColorSelection<HwpxDrawingOutlineColorTarget> &
   Readonly<{ format: 'hwp5' | 'hwpx' }>;
 
+type DrawingFillColorSelection = ObjectColorSelection<HwpxDrawingFillColorTarget> &
+  Readonly<{ format: 'hwp5' | 'hwpx' }>;
+
 export interface DemoHost
   extends
     SurfaceFormattingHost,
@@ -181,6 +187,7 @@ export interface DemoHost
   canDeleteSelectedEquation?(): boolean;
   captureSelectedEquationColor?(): EquationColorSelection | null;
   captureSelectedDrawingOutlineColor?(): DrawingOutlineColorSelection | null;
+  captureSelectedDrawingFillColor?(): DrawingFillColorSelection | null;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
@@ -581,6 +588,27 @@ export async function mountDemo(
     editor,
     onClose: () => host?.focus?.(),
   });
+  const drawingFillColorOptions = {
+    root,
+    editor,
+    onClose: () => host?.focus?.(),
+    title: '채우기 색상',
+    subject: '도형',
+    fieldLabel: '채우기 색',
+    fieldPrefix: 'drawing-fill',
+  };
+  const hwpxDrawingFillColor = createObjectColorTool({
+    ...drawingFillColorOptions,
+    port: createHwpxDrawingFillColorEditor(editor),
+    role: () => 'hwpx-drawing-fill-color',
+  });
+  const hwp5DrawingFillColor = createObjectColorTool({
+    ...drawingFillColorOptions,
+    port: createHwp5DrawingFillColorEditor(editor),
+    role: () => 'hwp5-drawing-fill-color',
+  });
+  const drawingFillColorFor = (format: DrawingFillColorSelection['format']) =>
+    format === 'hwp5' ? hwp5DrawingFillColor : hwpxDrawingFillColor;
   const drawingOutlineColorOptions = {
     root,
     editor,
@@ -800,6 +828,12 @@ export async function mountDemo(
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
+      'edit-drawing-fill-color': {
+        enabled: (() => {
+          const selected = host?.captureSelectedDrawingFillColor?.();
+          return !!selected && drawingFillColorFor(selected.format).available();
+        })(),
+      },
       'edit-drawing-outline-color': {
         enabled: (() => {
           const selected = host?.captureSelectedDrawingOutlineColor?.();
@@ -1205,6 +1239,14 @@ export async function mountDemo(
     }
     if (action.command === 'object-properties') {
       host?.requestSelectedObjectProperties?.();
+      return;
+    }
+    if (action.command === 'edit-drawing-fill-color') {
+      if (!fromContext) return;
+      const owner = host;
+      const selected = owner?.captureSelectedDrawingFillColor?.();
+      if (selected)
+        drawingFillColorFor(selected.format).open(selected, () => host === owner && !closed);
       return;
     }
     if (action.command === 'edit-drawing-outline-color') {
@@ -1655,6 +1697,8 @@ export async function mountDemo(
     drawingProperties.dispose();
     hwp5EquationColor.dispose();
     hwpxEquationColor.dispose();
+    hwpxDrawingFillColor.dispose();
+    hwp5DrawingFillColor.dispose();
     hwpxDrawingOutlineColor.dispose();
     hwp5DrawingOutlineColor.dispose();
     chartProperties.dispose();
@@ -1723,6 +1767,8 @@ export async function mountDemo(
       drawingProperties.dispose();
       hwp5EquationColor.dispose();
       hwpxEquationColor.dispose();
+      hwpxDrawingFillColor.dispose();
+      hwp5DrawingFillColor.dispose();
       hwpxDrawingOutlineColor.dispose();
       hwp5DrawingOutlineColor.dispose();
       chartProperties.dispose();

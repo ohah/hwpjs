@@ -863,7 +863,10 @@ export function createRenderer(
         const source = display.drawings?.find(
           (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
         );
-        recordFilledRectangle({ drawing: source, rectangle: drawing.rectangle }, filled);
+        recordFilledRectangle(
+          { drawing: source, rectangle: drawing.rectangle, fill: drawing.fill },
+          filled,
+        );
       }
     }
     ctx.font = FONT;

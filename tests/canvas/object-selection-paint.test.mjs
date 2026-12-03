@@ -1,3 +1,4 @@
+import { paintedBareDrawingSolidFill } from '../../web/preview/drawing-solid-fill.mjs';
 import { paintedCurveChild } from '../../web/preview/curve-paint.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -666,4 +667,97 @@ test('grouped curve hit delegates the painted cubic and exact fill/stroke policy
     ),
     null,
   );
+});
+
+test('bare solid fill requires one current completed fill frame and rejects every other owner/brush', () => {
+  const target = { kind: 'drawing', section: 0, drawingNode: 31 };
+  const source = { group_context: null, stroke: { style: 0 }, paint: { fill_node: 42 } };
+  const row = { section: 0, drawingNode: 31, anchorNode: 31, source };
+  const brush = {
+    element_index: 42,
+    parent_element_index: 31,
+    part_kind: 'section',
+    section_ordinal: 0,
+    direct_children: 1,
+    other_attributes: 0,
+  };
+  const node = {
+    brush_index: 0,
+    kind: 'win_brush',
+    direct_children: 0,
+    other_attributes: 0,
+    unknown_enums: 0,
+    raw: ['#FFCC66', '#000000', null, '0'],
+  };
+  const content = {
+    format: 'hwpx',
+    rectangles: [row],
+    drawings: [],
+    fillBrushReports: [{ section: 0, report: { brushes: [brush], nodes: [node] } }],
+  };
+  const frame = { drawing: row, source, solidFillColor: '#FFCC66' };
+  assert.deepEqual(paintedBareDrawingSolidFill(content, [frame], target), {
+    state: 'solid',
+    color: '#FFCC66',
+  });
+  assert.equal(paintedBareDrawingSolidFill(content, [], target), null);
+  assert.equal(paintedBareDrawingSolidFill(content, [frame, frame], target), null);
+  assert.equal(
+    paintedBareDrawingSolidFill(content, [{ ...frame, source: { ...source } }], target),
+    null,
+  );
+  assert.equal(paintedBareDrawingSolidFill({ ...content, format: 'hwp5' }, [frame], target), null);
+  assert.equal(paintedBareDrawingSolidFill({ ...content, drawings: [row] }, [frame], target), null);
+  assert.equal(
+    paintedBareDrawingSolidFill({ ...content, rectangles: [row, row] }, [frame], target),
+    null,
+  );
+  source.stroke.style = 1;
+  assert.equal(paintedBareDrawingSolidFill(content, [frame], target), null);
+  source.stroke.style = 0;
+  for (const [kind, hatch, alpha] of [
+    ['gradation', null, '0'],
+    ['win_brush', 'CROSS', '0'],
+    ['win_brush', null, '12'],
+  ]) {
+    node.kind = kind;
+    node.raw[2] = hatch;
+    node.raw[3] = alpha;
+    assert.equal(paintedBareDrawingSolidFill(content, [frame], target), null);
+  }
+});
+
+test('H5 fill receipt maps exact source component and uncaptioned bare root', () => {
+  const target = { kind: 'drawing', section: 0, drawingNode: 13 };
+  const source = {
+    text: null,
+    caption: null,
+    group_context: null,
+    stroke: { style: 0 },
+    flow: { text_wrap: 3 },
+  };
+  const fill = { state: 'solid', color: '#66ccff' };
+  const row = { section: 0, drawingNode: 13, controlNode: 12, source, fillPlan: fill };
+  const root = { section: 0, componentNode: 13, controlNode: 12, source: { kind_id: 0x24726563 } };
+  const frame = filledRectangleSelectionFrame(
+    { drawing: row, rectangle: rect, fill },
+    true,
+    'hwp5',
+  );
+  const content = { format: 'hwp5', drawings: [row], hwp5Drawings: [root] };
+  assert.equal(paintedBareDrawingSolidFill(content, [frame], target), fill);
+  assert.equal(
+    paintedBareDrawingSolidFill(content, [{ ...frame, solidFillColor: '#ffcc66' }], target),
+    null,
+  );
+  assert.equal(
+    paintedBareDrawingSolidFill(
+      { ...content, hwp5Drawings: [{ ...root, controlNode: 99 }] },
+      [frame],
+      target,
+    ),
+    null,
+  );
+  source.text = {};
+  assert.equal(paintedBareDrawingSolidFill(content, [frame], target), null);
 });

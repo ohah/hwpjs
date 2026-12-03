@@ -1,4 +1,7 @@
-import { createHwp5DrawingOutlineColorApi } from './hwpx-drawing-outline-color.mjs';
+import {
+  createHwp5DrawingOutlineColorApi,
+  createHwp5DrawingFillColorApi,
+} from './hwpx-drawing-outline-color.mjs';
 import {
   createHwp5TableCaptionSideApi,
   createHwp5TableCaptionLateralApi,
@@ -444,6 +447,7 @@ export async function createExperimentalHwp5Editor(
     ...createHwp5TextboxInnerInsetsApi({ wasm, memory, check }),
     ...createHwp5TableCaptionLateralApi({ wasm, memory, check: check }),
     ...createHwp5TableCaptionSideApi({ wasm, memory, check }),
+    ...createHwp5DrawingFillColorApi({ wasm, memory, check }),
     ...createHwp5DrawingOutlineColorApi({ wasm, memory, check }),
     ...createHwp5DrawingDeletionApi({ wasm, memory, check }),
     ...createHwp5PictureDeletionApi({ wasm, memory, check }),

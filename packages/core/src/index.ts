@@ -709,6 +709,14 @@ export {
 
 export {
   createHwpxDrawingOutlineColorEditor,
+  createHwpxDrawingFillColorEditor,
+  createHwp5DrawingFillColorEditor,
+  type Hwp5DrawingFillColorTarget,
+  type Hwp5DrawingFillColorCapture,
+  type Hwp5DrawingFillColorChange,
+  type HwpxDrawingFillColorTarget,
+  type HwpxDrawingFillColorCapture,
+  type HwpxDrawingFillColorChange,
   createHwp5DrawingOutlineColorEditor,
   type Hwp5DrawingOutlineColorTarget,
   type Hwp5DrawingOutlineColorCapture,

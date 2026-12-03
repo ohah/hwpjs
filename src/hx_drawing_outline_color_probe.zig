@@ -1,14 +1,14 @@
 const std = @import("std");
 const editor = @import("hwpx/editor_session.zig");
 const histories = @import("hwpx/editor_history.zig");
-const color = @import("hwpx/drawing_outline_color.zig");
+const color = @import("hwpx/drawing_color.zig");
 const a = std.testing.allocator;
 
 fn load(comptime fixture: []const u8) ![]u8 {
     return std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/" ++ fixture ++ ".hwpx", a, .limited(8 * 1024 * 1024));
 }
 fn command(request: *const color.Request) histories.Command {
-    return .{ .kind = .drawing_outline_color, .section = request.binding.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .drawing_outline_color = request };
+    return .{ .kind = .drawing_color, .section = request.binding.section, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .drawing_color = request };
 }
 fn exactSave(s: *const editor.Session, expected: []const u8) !void {
     const bytes = try s.save();

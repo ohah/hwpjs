@@ -16,6 +16,7 @@ export function checkedHwpxDrawingOutlineColorCapture(input: unknown): NativeCap
 export function checkedHwpxDrawingOutlineColorChange(
   input: unknown,
   capture: Pick<HwpxDrawingOutlineColorCapture, 'colorRgb'>,
+  fill?: boolean,
 ): HwpxDrawingOutlineColorChange;
 export function createHwpxDrawingOutlineColorApi(options: {
   wasm: unknown;
@@ -43,4 +44,32 @@ export function createHwp5DrawingOutlineColorApi(options: {
     change: HwpxDrawingOutlineColorChange,
   ): NativeEditOutcome;
   releaseHwp5DrawingOutlineColor(lease: string): boolean;
+};
+
+export function createHwpxDrawingFillColorApi(options: {
+  wasm: unknown;
+  memory: NativeEditMemory & { copy(ptr: number, len: number): Uint8Array };
+  check(): void;
+}): {
+  hwpxDrawingFillColorVersion(): 0 | 1;
+  captureHwpxDrawingFillColor(target: HwpxDrawingOutlineColorTarget): NativeCapture;
+  applyHwpxDrawingFillColor(
+    lease: string,
+    change: HwpxDrawingOutlineColorChange,
+  ): NativeEditOutcome;
+  releaseHwpxDrawingFillColor(lease: string): boolean;
+};
+
+export function createHwp5DrawingFillColorApi(options: {
+  wasm: unknown;
+  memory: NativeEditMemory & { copy(ptr: number, len: number): Uint8Array };
+  check(): void;
+}): {
+  hwp5DrawingFillColorVersion(): 0 | 1;
+  captureHwp5DrawingFillColor(target: HwpxDrawingOutlineColorTarget): NativeCapture;
+  applyHwp5DrawingFillColor(
+    lease: string,
+    change: HwpxDrawingOutlineColorChange,
+  ): NativeEditOutcome;
+  releaseHwp5DrawingFillColor(lease: string): boolean;
 };

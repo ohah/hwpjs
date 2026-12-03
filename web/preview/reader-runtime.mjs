@@ -378,6 +378,10 @@ export function createReaderRuntime({
     !readonlyTextReader &&
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxDrawingOutlineColorVersion');
+  const drawingFillColorAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxDrawingFillColorVersion');
   const drawingDeletionAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -454,6 +458,8 @@ export function createReaderRuntime({
     hwp5StandaloneDeletionAvailable('hwp5TableCaptionLateralVersion');
   const hwp5DrawingOutlineColorAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5DrawingOutlineColorVersion');
+  const hwp5DrawingFillColorAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5DrawingFillColorVersion');
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
     () => editor,
     hwp5PictureDeletionAvailable,
@@ -1531,6 +1537,7 @@ export function createReaderRuntime({
               ...value.content,
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
               hwpxDrawingOutlineColorAvailable: drawingOutlineColorAvailable(),
+              hwpxDrawingFillColorAvailable: drawingFillColorAvailable(),
               hwpxEquationDeletionAvailable: equationDeletionAvailable(),
               hwpxTableCaptionSideAvailable: tableCaptionSideAvailable(),
               hwpxTableCaptionLateralAvailable: hwpxTableCaptionLateralAvailable(),
@@ -1649,6 +1656,7 @@ export function createReaderRuntime({
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
                 hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
                 hwp5DrawingOutlineColorAvailable: hwp5DrawingOutlineColorAvailable(),
+                hwp5DrawingFillColorAvailable: hwp5DrawingFillColorAvailable(),
                 hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
                 hwp5TextboxInnerInsetsAvailable: hwp5TextboxInnerInsetsAvailable(),
                 hwp5TableCaptionSideAvailable: hwp5TableCaptionSideAvailable(),
@@ -4706,6 +4714,61 @@ export function createReaderRuntime({
         atomicOutcome = hwp5
           ? editor.applyHwp5DrawingOutlineColor(message.leaseKey, message.change)
           : editor.applyHwpxDrawingOutlineColor(message.leaseKey, message.change);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          if (hwp5) {
+            hwp5PreviewDirty = true;
+            await refreshHwp5PreviewFallback();
+          } else {
+            reader = await createHwpxReader(module);
+            preview = reader.readTextEvents(editor.saveForDisplay());
+          }
+          displayResources.invalidate();
+        }
+        reply({
+          kind: message.kind,
+          changed: applied,
+          ...(applied && { content: hwp5 ? hwp5Display() : hwpxDisplay() }),
+        });
+      } else if (
+        message.kind === 'hwpx-drawing-fill-color-capture' ||
+        message.kind === 'hwp5-drawing-fill-color-capture'
+      ) {
+        const hwp5 = message.kind.startsWith('hwp5-');
+        if (!(hwp5 ? hwp5DrawingFillColorAvailable() : drawingFillColorAvailable()))
+          throw Error(hwp5 ? 'Hwp5DrawingFillColorUnavailable' : 'HwpxDrawingFillColorUnavailable');
+        const target = checkedHwpxDrawingDeletionTarget(message.target);
+        const captureRevision = editor.historyRevision();
+        reply({
+          kind: message.kind,
+          target,
+          captureRevision,
+          capture: hwp5
+            ? editor.captureHwp5DrawingFillColor(target)
+            : editor.captureHwpxDrawingFillColor(target),
+        });
+      } else if (
+        message.kind === 'hwpx-drawing-fill-color-release' ||
+        message.kind === 'hwp5-drawing-fill-color-release'
+      ) {
+        if (message.kind === 'hwp5-drawing-fill-color-release')
+          editor?.releaseHwp5DrawingFillColor?.(message.leaseKey);
+        else editor?.releaseHwpxDrawingFillColor?.(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (
+        message.kind === 'hwpx-drawing-fill-color-apply' ||
+        message.kind === 'hwp5-drawing-fill-color-apply'
+      ) {
+        const hwp5 = message.kind.startsWith('hwp5-');
+        if (!(hwp5 ? hwp5DrawingFillColorAvailable() : drawingFillColorAvailable()))
+          throw Error(hwp5 ? 'Hwp5DrawingFillColorUnavailable' : 'HwpxDrawingFillColorUnavailable');
+        atomicOutcome = hwp5
+          ? editor.applyHwp5DrawingFillColor(message.leaseKey, message.change)
+          : editor.applyHwpxDrawingFillColor(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

@@ -1,5 +1,7 @@
 // @ts-ignore Shared exact direct stroke inventory.
 import { createDirectStrokeDrawingQuery } from '../../../web/preview/drawing-stroke-selection.mjs';
+// @ts-ignore Existing completed fill frame and exact brush projection.
+import { paintedBareDrawingSolidFill } from '../../../web/preview/drawing-solid-fill.mjs';
 import { createChartResizeControls } from './chart-resize-controls.ts';
 // @ts-ignore Canonical current chart owner lookup.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
@@ -3770,6 +3772,42 @@ export function createCanvasSurface({
     /** Object mode identity only. Existing property ports retain all mutation admission. */
     getSelectedObject() {
       return objectSelection?.current() ?? null;
+    },
+    captureSelectedDrawingFillColor() {
+      const scene = captureObjectScene();
+      const selection = objectSelection?.current();
+      const content = scene?.source as
+        | {
+            format?: string;
+            hwpxDrawingFillColorAvailable?: boolean;
+            hwp5DrawingFillColorAvailable?: boolean;
+          }
+        | undefined;
+      if (!scene || !content) return null;
+      const format = content.format;
+      const supported =
+        format === 'hwp5'
+          ? content.hwp5DrawingFillColorAvailable === true
+          : format === 'hwpx' && content.hwpxDrawingFillColorAvailable === true;
+      if (
+        !supported ||
+        (format !== 'hwp5' && format !== 'hwpx') ||
+        selection?.target.kind !== 'drawing' ||
+        !renderer.isObjectSelectionPainted(selection.target) ||
+        !paintedBareDrawingSolidFill(content, scene.frame?.filledRectangles, selection.target)
+      )
+        return null;
+      return {
+        format,
+        token: selection.token,
+        target: selection.target,
+        current: () =>
+          !closed &&
+          lease === scene.lease &&
+          scene.lease.isActive() &&
+          canvas.isConnected &&
+          editor.getEditorState() === scene.state,
+      } as const;
     },
     captureSelectedDrawingOutlineColor() {
       const scene = captureObjectScene();

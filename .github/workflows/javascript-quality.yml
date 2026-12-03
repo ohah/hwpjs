@@ -268,7 +268,7 @@ jobs:
           export HWPJS_TEST_CORE_DIST="$PWD/packages/core/dist"
           export HWPJS_TEST_WASM="$PWD/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap packages/vanilla/tests/object-selection.test.ts tests/canvas/object-selection-paint.test.mjs tests/canvas/hwpx-polygon-content.test.mjs tests/canvas/object-selection-direct-input.test.mjs tests/canvas/hwp5-chart-selection.test.mjs tests/canvas/chart-resize-geometry.test.mjs packages/vanilla/tests/chart-pointer-controls.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-p.tap"
-          grep -Eq '^# tests 67$' "$RUNNER_TEMP/object-selection-p.tap"
+          grep -Eq '^# tests 69$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/object-selection-p.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/object-selection-p.tap"
           node --experimental-transform-types --import ./tools/renderer-test-core-provider.mjs --test --test-concurrency=1 --test-reporter=tap tests/canvas/object-selection-frame-currentness.test.mjs tests/canvas/picture-resize-completed-paint.test.mjs 2>&1 | tee "$RUNNER_TEMP/object-selection-frame10.tap"
@@ -1496,11 +1496,11 @@ jobs:
           grep -Eq '^# tests 8$' "$RUNNER_TEMP/equation-delete.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-delete.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-delete.tap"
-      - name: Test HWP5 and HWPX equation and line color wire and context tools
+      - name: Test HWP5 and HWPX equation and drawing color wire and context tools
         timeout-minutes: 2
         run: |
-          node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/hwp5/equation-color-wire.test.mjs apps/demo/tests/equation-color-tool.test.mjs tests/hwpx/drawing-outline-color-wire.test.mjs 2>&1 | tee "$RUNNER_TEMP/equation-color.tap"
-          grep -Eq '^# tests 12$' "$RUNNER_TEMP/equation-color.tap"
+          node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/hwp5/equation-color-wire.test.mjs apps/demo/tests/equation-color-tool.test.mjs tests/hwpx/drawing-outline-color-wire.test.mjs tests/hwpx/drawing-fill-color-wire.test.mjs 2>&1 | tee "$RUNNER_TEMP/equation-color.tap"
+          grep -Eq '^# tests 15$' "$RUNNER_TEMP/equation-color.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-color.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-color.tap"
       - name: Test HWP5 and HWPX textbox inner insets wire and properties form

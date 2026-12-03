@@ -1,4 +1,4 @@
-//! RGB-only edit for the visible outline of an original standalone drawing.
+//! RGB-only edit for a proved visible part of an original standalone drawing.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const geometry = @import("../model/object_geometry.zig");
@@ -10,7 +10,18 @@ const xml = @import("../xml/root.zig");
 const writer = @import("xml_source_writer.zig");
 const strokes = @import("line_stroke_values.zig");
 const unsupported = error.UnsupportedDrawingOutlineColorOwner;
-const stale = error.StaleDrawingOutlineColorLease;
+pub const Part = enum {
+    outline,
+    fill,
+
+    pub fn stale(self: Part) anyerror {
+        return if (self == .outline) error.StaleDrawingOutlineColorLease else error.StaleDrawingFillColorLease;
+    }
+
+    fn unsupportedOwner(self: Part) anyerror {
+        return if (self == .outline) unsupported else error.UnsupportedDrawingFillColorOwner;
+    }
+};
 
 pub const Binding = struct {
     section: u32,
@@ -20,12 +31,13 @@ pub const Binding = struct {
     serial: u64,
     source_sha256: [32]u8,
     color_rgb: u32,
+    part: Part = .outline,
 };
 pub const Request = struct { binding: Binding, expected_color_rgb: u32, color_rgb: u32 };
 const Source = struct { start: usize, color: u32 };
 const placeholder: geometry.Binding = .{ .session = "drawing-outline-color", .serial = "0" };
 
-fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
+fn readOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
     if (@import("run_anchor.zig").kind(tree, node) != .line) return unsupported;
     const stroke = try strokes.read(a, tree, node);
     if ((stroke.style orelse 0) == 0 or (stroke.width orelse 0) == 0) return unsupported;
@@ -46,38 +58,77 @@ fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
         } else false;
         if (!known) return unsupported;
     }
-    const attr = (try tree.attributeValue(a, line_shape, "", "color")) orelse return unsupported;
-    const raw = attr.borrowedNormalizedUtf8() orelse return unsupported;
-    const color = rgb.xml(raw) orelse return unsupported;
-    if (stroke.color != color) return unsupported;
+    const source = try readRgb(a, tree, line_shape, "color", unsupported);
+    if (stroke.color != source.color) return unsupported;
+    return source;
+}
+
+fn readFill(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
+    const invalid = error.UnsupportedDrawingFillColorOwner;
+    if (@import("run_anchor.zig").kind(tree, node) != .rectangle) return invalid;
+    if ((try @import("drawing_text_values.zig").read(a, tree, node)) != null) return invalid;
+    const rectangle = try @import("rectangle_rendering_source.zig").read(a, tree, node);
+    if (rectangle.stroke_error != null or (rectangle.stroke orelse return invalid).style != 0 or
+        rectangle.flow.text_wrap != 3 or rectangle.group_context != null) return invalid;
+    const brush = rectangle.paint.fill_node orelse return invalid;
+    var report = try @import("fill_brush.zig").inspectBrush(a, tree, brush, .{});
+    defer report.deinit(a);
+    if (report.brushes.len != 1 or report.nodes.len != 1) return invalid;
+    const source = report.brushes[0];
+    const win = report.nodes[0];
+    if (source.element_index != brush or source.parent_element_index != node or
+        source.other_attributes != 0 or source.direct_children != 1 or
+        win.kind != .win_brush or win.brush_index != 0 or win.parent_node_index != null or
+        tree.elements[win.element_index].parent != brush or win.other_attributes != 0 or
+        win.direct_children != 0 or win.unknown_enums != 0 or win.get(.hatch_style) != null or
+        !std.mem.eql(u8, win.get(.win_alpha) orelse "", "0"))
+        return invalid;
+    const whitespace = @import("element_whitespace_gaps.zig");
+    if (!whitespace.empty(tree, brush) or !whitespace.empty(tree, win.element_index)) return invalid;
+    return readRgb(a, tree, win.element_index, "faceColor", invalid);
+}
+
+fn readRgb(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8, invalid: anyerror) !Source {
+    const attr = (try tree.attributeValue(a, node, "", name)) orelse return invalid;
+    const raw = attr.borrowedNormalizedUtf8() orelse return invalid;
+    const color = rgb.xml(raw) orelse return invalid;
     const start = @intFromPtr(raw.ptr) - @intFromPtr(tree.source.ptr);
-    const span = tree.elements[line_shape].start_tag;
-    if (start <= span.start or start + raw.len >= span.end) return unsupported;
+    const span = tree.elements[node].start_tag;
+    if (start <= span.start or start + raw.len >= span.end) return invalid;
     return .{ .start = start, .color = color };
 }
 
-fn owner(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, revision: u32) !geometry.Observation {
+fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, part: Part) !Source {
+    return if (part == .outline) readOutline(a, tree, node) else readFill(a, tree, node);
+}
+
+fn owner(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, revision: u32, paint_part: Part) !geometry.Observation {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     const part = &session.sections[section];
     try part.validateSourceBasis();
-    if (part.original_basis == null) return unsupported;
+    const invalid = paint_part.unsupportedOwner();
+    if (part.original_basis == null) return invalid;
     const tree = &part.tree;
-    if (@import("run_anchor.zig").kind(tree, node) != .line) return unsupported;
+    const expected: @import("run_anchor.zig").Kind = if (paint_part == .outline) .line else .rectangle;
+    if (@import("run_anchor.zig").kind(tree, node) != expected) return invalid;
     var observed = try owners.observe(a, session, .{ .kind = .drawing, .section = section, .node = node }, revision, placeholder);
     errdefer observed.deinit(a);
-    if (!observed.editable.position or !observed.editable.size) return error.DrawingOutlineColorReadOnly;
-    // This is the fixed-placement route for direct body lines.
-    if (observed.editable.inlinePlacement != false or observed.owner.ownerNode != node) return unsupported;
+    if (!observed.editable.position or !observed.editable.size) return if (paint_part == .outline) error.DrawingOutlineColorReadOnly else error.DrawingFillColorReadOnly;
+    if (observed.editable.inlinePlacement != false or observed.owner.ownerNode != node) return invalid;
     return observed;
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32) !Binding {
+    return observePart(a, session, scope, revision, section, node, .outline);
+}
+
+pub fn observePart(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32, paint_part: Part) !Binding {
     for (session.sections) |part| {
         if (part.created_tables.entries.items.len != 0) return error.UnsupportedInsertPendingTable;
     }
-    var observed = try owner(a, session, section, node, revision);
+    var observed = try owner(a, session, section, node, revision, paint_part);
     defer observed.deinit(a);
-    const source = try read(a, &session.sections[section].tree, node);
+    const source = try read(a, &session.sections[section].tree, node, paint_part);
     return .{
         .section = section,
         .node = node,
@@ -86,6 +137,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
         .serial = session.mutation_serial,
         .source_sha256 = observed.owner.sourceSha256,
         .color_rgb = source.color,
+        .part = paint_part,
     };
 }
 
@@ -93,8 +145,9 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     try rgb.validate(request.expected_color_rgb);
     try rgb.validate(request.color_rgb);
     const binding = request.binding;
+    const stale = binding.part.stale();
     if (session.mutation_serial != binding.serial or request.expected_color_rgb != binding.color_rgb) return stale;
-    var observed = try owner(a, session, binding.section, binding.node, binding.revision);
+    var observed = try owner(a, session, binding.section, binding.node, binding.revision, binding.part);
     defer observed.deinit(a);
     if (!std.mem.eql(u8, &observed.owner.sourceSha256, &binding.source_sha256)) return stale;
     const query: geometry.Request = .{
@@ -111,7 +164,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const rebound = try publish.rebindSaved(a, &current, query);
     const tree = &current.sections[binding.section].tree;
     if (!std.mem.eql(u8, session.sections[binding.section].tree.sourceOf(binding.node), tree.sourceOf(rebound.node))) return stale;
-    const previous = try read(a, tree, rebound.node);
+    const previous = try read(a, tree, rebound.node, binding.part);
     if (previous.color != request.expected_color_rgb) return stale;
     var doc = try package.inspectDocument(a, before, .{});
     defer doc.deinit(a);
@@ -119,10 +172,10 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     try security.validate(a, &doc, session.options.max_xml_bytes);
     if (current.original_header) |*header| try security.validateTree(header);
     for (current.sections) |part| try security.validateTree(&part.tree);
-    const entry = try @import("original_object_delete_package.zig").sectionEntry(&doc, tree, error.AmbiguousDrawingOutlineColorOwner);
+    const entry = try @import("original_object_delete_package.zig").sectionEntry(&doc, tree, if (binding.part == .outline) error.AmbiguousDrawingOutlineColorOwner else error.AmbiguousDrawingFillColorOwner);
     if (previous.color == request.color_rgb) return null;
 
-    // Only RGB changes. Outline geometry, style, width and all caches stay valid.
+    // The paint color does not change geometry, stroke metrics, or line caches.
     var buffer: [6]u8 = undefined;
     const hex = std.fmt.bufPrint(&buffer, "{x:0>6}", .{request.color_rgb}) catch unreachable;
     const changed = try writer.write(a, tree.source, &.{.{
@@ -136,10 +189,11 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     defer a.free(bytes);
     var candidate = try editor.open(a, bytes, session.options);
     errdefer candidate.deinit();
-    if (candidate.sections.len != session.sections.len) return error.InvalidDrawingOutlineColorResult;
+    const invalid = if (binding.part == .outline) error.InvalidDrawingOutlineColorResult else error.InvalidDrawingFillColorResult;
+    if (candidate.sections.len != session.sections.len) return invalid;
     const written = try publish.rebindSaved(a, &candidate, query);
     const after = &candidate.sections[binding.section].tree;
-    if (!std.mem.eql(u8, after.source, changed) or (try read(a, after, written.node)).color != request.color_rgb)
-        return error.InvalidDrawingOutlineColorResult;
+    if (!std.mem.eql(u8, after.source, changed) or (try read(a, after, written.node, binding.part)).color != request.color_rgb)
+        return invalid;
     return candidate;
 }

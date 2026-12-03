@@ -54,3 +54,46 @@ export function selectedSolidFill(selected) {
     return fail('UnsupportedDrawingSolidFill');
   return { state: 'solid', color: n.raw[0] };
 }
+
+/** Bind an existing opaque brush to one completed fill-only rectangle frame. */
+export function paintedBareDrawingSolidFill(content, frames, target) {
+  const h5 = content?.format === 'hwp5';
+  if (
+    (!h5 && content?.format !== 'hwpx') ||
+    target?.kind !== 'drawing' ||
+    !Array.isArray(content.drawings) ||
+    !Array.isArray(frames)
+  )
+    return null;
+  const matches = (row) =>
+    row?.section === target.section && row.drawingNode === target.drawingNode;
+  const owners = h5 ? content.drawings : content.rectangles;
+  if (!Array.isArray(owners)) return null;
+  const rectangles = owners.filter(matches);
+  if (rectangles.length !== 1 || (!h5 && content.drawings.some(matches))) return null;
+  const [drawing] = rectangles;
+  const painted = frames.filter((frame) => matches(frame?.drawing));
+  if (
+    painted.length !== 1 ||
+    painted[0].source !== drawing.source ||
+    !/^#[0-9a-f]{6}$/i.test(painted[0].solidFillColor ?? '') ||
+    drawing.source?.group_context !== null ||
+    drawing.source?.stroke?.style !== 0
+  )
+    return null;
+  if (h5) {
+    const roots = content.hwp5Drawings?.filter(
+      (row) => row.section === target.section && row.componentNode === target.drawingNode,
+    );
+    if (
+      roots?.length !== 1 ||
+      roots[0].controlNode !== drawing.controlNode ||
+      roots[0].source?.kind_id !== 0x24726563 ||
+      drawing.source.text !== null ||
+      drawing.source.caption !== null
+    )
+      return null;
+  } else if (drawing.anchorNode !== target.drawingNode) return null;
+  const fill = h5 ? drawing.fillPlan : drawingSolidFill(content, drawing);
+  return fill?.state === 'solid' && fill.color === painted[0].solidFillColor ? fill : null;
+}

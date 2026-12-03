@@ -2861,6 +2861,42 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_drawing_fill_color_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_fill_color_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_fill_color_apply: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_drawing_fill_color_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
+		hwp5_edit_drawing_fill_color_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_fill_color_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_fill_color_apply: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_drawing_fill_color_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwp5_edit_drawing_outline_color_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -4532,19 +4568,19 @@ function checkedHwpxDrawingOutlineColorCapture(input) {
 	if (!unsigned$1(historyRevision, 4294967294) || !rgb$3(colorRgb)) throw Error("InvalidHwpxDrawingOutlineColorCapture");
 	return Object.freeze(value);
 }
-function checkedHwpxDrawingOutlineColorChange(input, capture) {
+function checkedHwpxDrawingOutlineColorChange(input, capture, fill = false) {
 	const { expectedColorRgb, colorRgb } = ownObjectGeometryRecord(input, ["expectedColorRgb", "colorRgb"]);
-	if (!rgb$3(expectedColorRgb) || !rgb$3(colorRgb)) throw Error("InvalidHwpxDrawingOutlineColor");
-	if (expectedColorRgb !== capture.colorRgb) throw Error("StaleHwpxDrawingOutlineColorValue");
+	if (!rgb$3(expectedColorRgb) || !rgb$3(colorRgb)) throw Error(fill ? "InvalidHwpxDrawingFillColor" : "InvalidHwpxDrawingOutlineColor");
+	if (expectedColorRgb !== capture.colorRgb) throw Error(fill ? "StaleHwpxDrawingFillColorValue" : "StaleHwpxDrawingOutlineColorValue");
 	return Object.freeze({
 		expectedColorRgb,
 		colorRgb
 	});
 }
-function createDrawingOutlineColorApi({ wasm, memory, check }, format) {
+function createDrawingOutlineColorApi({ wasm, memory, check }, format, fill = false) {
 	const prefix = format + "_edit_";
-	const scope = prefix + "drawing_outline_color_";
-	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + "DrawingOutlineColor";
+	const scope = prefix + (fill ? "drawing_fill_color_" : "drawing_outline_color_");
+	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + (fill ? "DrawingFillColor" : "DrawingOutlineColor");
 	const version = wasm[scope + "version"], capture = wasm[scope + "capture"], apply = wasm[scope + "apply"], release = wasm[scope + "release"];
 	let active;
 	function available() {
@@ -4599,7 +4635,7 @@ function createDrawingOutlineColorApi({ wasm, memory, check }, format) {
 		apply(lease, input) {
 			requireAbi();
 			if (!active || active.lease !== lease) throw Error("Stale" + label + "Capture");
-			const change = checkedHwpxDrawingOutlineColorChange(input, active);
+			const change = checkedHwpxDrawingOutlineColorChange(input, active, fill);
 			return applyNativeEdit(memory, body$2({
 				schemaVersion: 1,
 				lease,
@@ -4633,6 +4669,24 @@ function createHwp5DrawingOutlineColorApi(options) {
 		captureHwp5DrawingOutlineColor: api.capture,
 		applyHwp5DrawingOutlineColor: api.apply,
 		releaseHwp5DrawingOutlineColor: api.release
+	};
+}
+function createHwpxDrawingFillColorApi(options) {
+	const api = createDrawingOutlineColorApi(options, "hwpx", true);
+	return {
+		hwpxDrawingFillColorVersion: api.version,
+		captureHwpxDrawingFillColor: api.capture,
+		applyHwpxDrawingFillColor: api.apply,
+		releaseHwpxDrawingFillColor: api.release
+	};
+}
+function createHwp5DrawingFillColorApi(options) {
+	const api = createDrawingOutlineColorApi(options, "hwp5", true);
+	return {
+		hwp5DrawingFillColorVersion: api.version,
+		captureHwp5DrawingFillColor: api.capture,
+		applyHwp5DrawingFillColor: api.apply,
+		releaseHwp5DrawingFillColor: api.release
 	};
 }
 var unsigned$1, rgb$3, encoder$41, decoder$22, leaseOf$2, body$2;
@@ -22634,6 +22688,11 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check
 		}),
+		...createHwp5DrawingFillColorApi({
+			wasm,
+			memory,
+			check
+		}),
 		...createHwp5DrawingOutlineColorApi({
 			wasm,
 			memory,
@@ -28340,6 +28399,11 @@ async function createHwpxEditor(source) {
 			check: ready
 		}),
 		...createHwpxTableCaptionSideApi({
+			wasm,
+			memory,
+			check: ready
+		}),
+		...createHwpxDrawingFillColorApi({
 			wasm,
 			memory,
 			check: ready
