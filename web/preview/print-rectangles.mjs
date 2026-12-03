@@ -7,8 +7,7 @@ import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { drawingSolidFill } from './drawing-solid-fill.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
-
-export const printRectangleKey = ({ section, drawingNode }) => `${section}:${drawingNode}`;
+import { printDrawingKey } from './print-page-scene.mjs';
 
 export function printRectangleSources(content) {
   const h5 = content.format === 'hwp5';
@@ -25,7 +24,7 @@ export function printRectangleSources(content) {
   );
   for (const row of rows) {
     const { section, drawingNode, source } = row;
-    const key = printRectangleKey(row);
+    const key = printDrawingKey(row);
     const observed = query.get(section, drawingNode);
     const host = flows.find(section, row.hostParagraph);
     if (
@@ -85,7 +84,7 @@ function assertFrame(sheet, placement, expected) {
     placement.fill?.state !== expected.fill.state ||
     (expected.fill.state === 'solid' && placement.fill.color !== expected.fill.color)
   )
-    throw Error(`PrintRectanglePaintIncomplete:${printRectangleKey(expected.row)}`);
+    throw Error(`PrintRectanglePaintIncomplete:${printDrawingKey(expected.row)}`);
 }
 
 export function indexPrintRectangles(
@@ -108,7 +107,7 @@ export function indexPrintRectangles(
   )
     throw Error('PrintRectanglePaintIncomplete');
   for (const item of h5 ? placedDrawings : rectangles.front) {
-    const key = printRectangleKey(h5 ? item : item.drawing);
+    const key = printDrawingKey(h5 ? item : item.drawing);
     const owner = expected.get(key);
     if (
       !owner ||
@@ -126,7 +125,7 @@ export function indexPrintRectangles(
   }
   const outlined = new Set();
   for (const item of outlines.front) {
-    const key = printRectangleKey(item.drawing);
+    const key = printDrawingKey(item.drawing);
     const placement = placements.get(key);
     const owner = expected.get(key);
     if (

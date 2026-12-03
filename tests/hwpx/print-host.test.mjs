@@ -1,3 +1,4 @@
+import { indexPrintPolygons, printPolygonSources } from '../../web/preview/print-polygons.mjs';
 import { createPictureBitmapDecoder } from '../../web/preview/picture-bitmap-decoder.mjs';
 import { indexPrintEllipses } from '../../web/preview/print-ellipses.mjs';
 import {
@@ -404,6 +405,58 @@ test('the shared preview and print decoder loads Native only for PCX and can ret
     ],
   );
   assert.equal(attempts, 2);
+});
+
+test('print retains open polygon ink on its own sheet and rejects unsafe joins', () => {
+  const points = [
+    [0, 0],
+    [7500, 0],
+    [4000, 3750],
+  ];
+  const drawing = Object.freeze({
+    section: 0,
+    drawingNode: 31,
+    anchorNode: 31,
+    hostParagraph: 2,
+    anchorUnit: 0,
+    source: {
+      hwpxPolygon: true,
+      group_context: null,
+      polygon_closed: false,
+      polygon_line_cap: 'butt',
+      geometry: { treat_as_character: false },
+      flow: { text_wrap: 3 },
+      paint: { fill_node: null, shadow_type: 0 },
+      stroke: { color: 0xa02070, width: 150, style: 1 },
+      rendering_polygon: points,
+    },
+  });
+  const content = {
+    format: 'hwpx',
+    drawings: [],
+    polygons: [drawing],
+    paragraphs: [{ section: 0, paragraph: 2, text: '\ufffc' }],
+    paragraphFlows: [{ section: 0, paragraph: 2, top_level: true, host: 'body' }],
+  };
+  const expected = printPolygonSources(content);
+  const { pages: sheets } = planPrintRaster({ state: 'paginated', pages: pages(2) });
+  const item = { drawing, origin: { x: 100, y: 1300 }, pageOrdinal: 1, fill: { state: 'none' } };
+  const index = (front) => indexPrintPolygons(sheets, expected, { behind: [], front });
+  assert.deepEqual(
+    index([item]).map((page) => page.front),
+    [[], [item]],
+  );
+  assert.throws(
+    () => index([{ ...item, origin: { x: 39, y: 1300 } }]),
+    /PrintPolygonOutsidePaper:0:31/,
+  );
+  assert.throws(() => index([item, item]), /PrintPolygonPaintIncomplete:0:31/);
+  assert.throws(() => index([]), /PrintPolygonPaintIncomplete:0:31/);
+  assert.throws(
+    () =>
+      printPolygonSources({ ...content, polygonSourceErrors: [{ section: 0, drawingNode: 31 }] }),
+    /PrintObjectCoverageUnverified:polygons/,
+  );
 });
 
 // Minimal 2 × 3 RGB JPEG for SOF geometry and binary xref checks.

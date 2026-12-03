@@ -5,6 +5,7 @@ import { planPrintRaster } from './print-raster-plan.mjs';
 import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mjs';
 import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
+import { printPolygonSources } from './print-polygons.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
 const DEADLINE_MS = 30000;
@@ -26,7 +27,6 @@ function assertOutputContent(content) {
   for (const key of [
     'chartTargets',
     'curves',
-    'polygons',
     'containers',
     'oles',
     'checkBoxes',
@@ -41,8 +41,9 @@ function assertOutputContent(content) {
   const rectangles = printRectangleSources(content);
   const lines = printLineSources(content);
   const ellipses = printEllipseSources(content);
-  assertPrintDrawingRoots(content, lines, rectangles, ellipses);
-  return { lines, rectangles, ellipses };
+  const polygons = printPolygonSources(content);
+  assertPrintDrawingRoots(content, lines, rectangles, ellipses, polygons);
+  return { lines, rectangles, ellipses, polygons };
 }
 
 function assertPaintCoverage(content, pictures) {
@@ -141,12 +142,13 @@ export async function capturePrintPages(
     const {
       lines: unpaintedLines,
       rectangles,
+      polygons,
       ellipses: unpaintedEllipses,
     } = assertOutputContent(content);
-    const unpaintedRectangles = new Set();
-    for (const [key, rectangle] of rectangles) {
-      if (rectangle.fill.state === 'solid') unpaintedRectangles.add(`${key}:fill`);
-      if (rectangle.outline) unpaintedRectangles.add(`${key}:outline`);
+    const unpaintedDrawingParts = new Set();
+    for (const [key, rectangle] of [...rectangles, ...polygons]) {
+      if (rectangle.fill.state === 'solid') unpaintedDrawingParts.add(`${key}:fill`);
+      if (rectangle.outline) unpaintedDrawingParts.add(`${key}:outline`);
     }
     await wait(document.fonts.ready);
     const measurement = document.createElement('canvas');
@@ -204,8 +206,8 @@ export async function capturePrintPages(
       for (const id of evidence.lines ?? []) {
         if (!unpaintedLines.delete(id)) throw Error(`PrintLinePaintIncomplete:${id}`);
       }
-      for (const id of evidence.rectangles) {
-        if (!unpaintedRectangles.delete(id)) throw Error(`PrintRectanglePaintIncomplete:${id}`);
+      for (const id of evidence.drawingParts) {
+        if (!unpaintedDrawingParts.delete(id)) throw Error(`PrintDrawingPaintIncomplete:${id}`);
       }
       for (const id of evidence.ellipses) {
         if (!unpaintedEllipses.delete(id)) throw Error(`PrintEllipsePaintIncomplete:${id}`);
@@ -231,8 +233,8 @@ export async function capturePrintPages(
     assertPaintCoverage(content, painted);
     if (unpaintedLines.size)
       throw Error(`PrintLinePaintIncomplete:${unpaintedLines.keys().next().value}`);
-    if (unpaintedRectangles.size)
-      throw Error(`PrintRectanglePaintIncomplete:${unpaintedRectangles.keys().next().value}`);
+    if (unpaintedDrawingParts.size)
+      throw Error(`PrintDrawingPaintIncomplete:${unpaintedDrawingParts.keys().next().value}`);
     if (unpaintedEllipses.size)
       throw Error(`PrintEllipsePaintIncomplete:${unpaintedEllipses.keys().next().value}`);
     await wait(snapshot.confirmCurrent());

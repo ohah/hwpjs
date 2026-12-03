@@ -33,6 +33,8 @@ export function indexPrintPageScene(pages, groups) {
   return { pageScenes, visits };
 }
 
+export const printDrawingKey = ({ section, drawingNode }) => `${section}:${drawingNode}`;
+
 export function printLineKey({ section, lineNode }) {
   return `${section}:${lineNode}`;
 }
@@ -72,11 +74,18 @@ export function printLineSources(content) {
   return expected;
 }
 
-export function assertPrintDrawingRoots(content, lines, rectangles, ellipses) {
+export function assertPrintDrawingRoots(
+  content,
+  lines,
+  rectangles,
+  ellipses,
+  polygons = new Map(),
+) {
   if (content.format !== 'hwp5') return;
   const keys = [
     ...rectangles.keys(),
     ...ellipses.keys(),
+    ...polygons.keys(),
     ...Array.from(lines.values(), (line) => `${line.section}:${line.anchorNode}`),
   ];
   const remaining = new Set(keys);

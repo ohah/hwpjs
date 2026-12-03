@@ -31,12 +31,13 @@ import { createCanvasFormAutoSizer } from './form-autosize-provider.mjs';
 import { measureSourceTableCellHeights } from './source-table-cell-height-measurement.mjs';
 import { tableCellBlockContainsBox } from './table-cell-block.mjs';
 import { getScenePageText, pageTextUnavailable } from './page-text-scene.mjs';
-import { indexPrintLines, indexPrintPageScene, printLineKey } from './print-page-scene.mjs';
 import {
-  indexPrintRectangles,
-  printRectangleKey,
-  printRectangleSources,
-} from './print-rectangles.mjs';
+  indexPrintLines,
+  indexPrintPageScene,
+  printDrawingKey,
+  printLineKey,
+} from './print-page-scene.mjs';
+import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
 import { richTypingOwnerAllowed } from './caret-formatting-intent.mjs';
 import {
@@ -190,6 +191,7 @@ import { drawingFillOccluder } from './drawing-fill-occluder.mjs';
 import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { paintEllipse } from './ellipse-paint.mjs';
 import { indexPrintEllipses, printEllipseKey } from './print-ellipses.mjs';
+import { indexPrintPolygons, printPolygonSources } from './print-polygons.mjs';
 import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
@@ -778,7 +780,7 @@ export function createRenderer(
     const paintedGroupEllipses = [];
     const paintedGroupCurves = [];
     const paintedEquations = [];
-    const printedRectangles = output ? [] : null;
+    const printedDrawingParts = output ? [] : null;
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
@@ -792,10 +794,10 @@ export function createRenderer(
             ? item.rectangle
             : item.origin,
         );
-        if (printedRectangles) {
-          const key = printRectangleKey(item.drawing);
-          if (filled) printedRectangles.push(`${key}:fill`);
-          if (outlined) printedRectangles.push(`${key}:outline`);
+        if (printedDrawingParts) {
+          const key = printDrawingKey(item.drawing);
+          if (filled) printedDrawingParts.push(`${key}:fill`);
+          if (outlined) printedDrawingParts.push(`${key}:outline`);
         }
         const source = item.drawing.source;
         const polygon = source.hwpxPolygon === true || source.hwp5Polygon === true;
@@ -821,7 +823,7 @@ export function createRenderer(
         }
       }
     };
-    if (!output) paintRectangles(rectangleLayers.behind);
+    paintRectangles(output?.scene.behindPolygons ?? rectangleLayers.behind);
     for (const item of (output ? [] : (layout.placedEllipses ?? []))
       .filter((p) => p.layer === 'behind')
       .toSorted((a, b) => a.zOrder - b.zOrder))
@@ -878,7 +880,8 @@ export function createRenderer(
       if (groupTextKeys.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
       if (behindTextboxes.owners.has(`${drawing.section}:${drawing.drawingNode}`)) continue;
       const filled = paintDrawingFill(ctx, drawing, viewport.scrollTop);
-      if (filled && printedRectangles) printedRectangles.push(`${printRectangleKey(drawing)}:fill`);
+      if (filled && printedDrawingParts)
+        printedDrawingParts.push(`${printDrawingKey(drawing)}:fill`);
       else if (filled && display.format === 'hwp5') {
         const source = display.drawings?.find(
           (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
@@ -1603,9 +1606,9 @@ export function createRenderer(
       if (groupTextKeys.has(`${item.drawing.section}:${item.drawing.drawingNode}`)) continue;
       if (
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop) &&
-        printedRectangles
+        printedDrawingParts
       )
-        printedRectangles.push(`${printRectangleKey(item.drawing)}:outline`);
+        printedDrawingParts.push(`${printDrawingKey(item.drawing)}:outline`);
     }
     for (const box of checkBoxProxyBoxes(pictureDisplay, layout)) {
       if (
@@ -1625,7 +1628,7 @@ export function createRenderer(
           ),
         ),
         lines: paintedPrintLines,
-        rectangles: printedRectangles,
+        drawingParts: printedDrawingParts,
         ellipses: printedEllipses,
         tableBorders: layout.tableBorderCoverage,
       };
@@ -2806,14 +2809,33 @@ export function createRenderer(
               layout.placedEllipses ?? [],
               layout.rows,
             );
+            const layers = previewRectangleLayers(pictureDisplay, layout);
+            const polygons = printPolygonSources(pictureDisplay);
+            const polygonItem = (item) =>
+              item.drawing.source.hwpxPolygon === true || item.drawing.source.hwp5Polygon === true;
+            const pagePolygons = indexPrintPolygons(pages, polygons, {
+              behind: layers.behind.filter(polygonItem),
+              front: layers.front.filter(polygonItem),
+            });
+            const separateRectangles = {
+              ...layers,
+              behind: layers.behind.filter((item) => !polygonItem(item)),
+              front: layers.front.filter((item) => !polygonItem(item)),
+            };
             const pageRectangles = indexPrintRectangles(
               pages,
               pictureDisplay,
               rectangles,
-              previewRectangleLayers(pictureDisplay, layout),
+              separateRectangles,
               layout.placedDrawings ?? [],
               drawingOutlineLayers,
             );
+            for (const [index, page] of pageRectangles.entries()) {
+              page.rectangles = [...page.rectangles, ...pagePolygons[index].front].sort(
+                (a, b) => a.zOrder - b.zOrder,
+              );
+              page.behindPolygons = pagePolygons[index].behind;
+            }
             const commands = tablePaintScene(
               [...(layout.boxes ?? []), ...(layout.repeatedTableHeaderBoxes ?? [])],
               [...layout.rows, ...(layout.repeatedTableHeaderRows ?? [])],
