@@ -143,7 +143,15 @@ function sameTextRow(row, owned, page, frame) {
   );
 }
 
-export function indexPrintTextboxes(pages, expected, placements, outlines, rows, layout) {
+export function indexPrintTextboxes(
+  pages,
+  expected,
+  placements,
+  outlines,
+  rows,
+  layout,
+  headerTableOverhangs,
+) {
   const scenes = pages.map(() => ({ outlines: [], outlineParts: new Map(), rows: new Map() }));
   const selectedPages = new Map();
   const pending = new Map();
@@ -238,6 +246,7 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
             bounds,
             layout,
             selectedPages.get(printDrawingKey(placement)),
+            headerTableOverhangs,
           )
         : placement.pageArea !== undefined || text.pageArea !== undefined
     )

@@ -188,7 +188,7 @@ export async function capturePrintPages(
       output.generations().every((value, i) => value === generations[i]);
     check();
 
-    const batch = output.preparePages(plan.pages);
+    const batch = output.preparePages(plan.pages, plan.headerTableOverhangs);
     for (const part of batch.textboxParts) {
       if (unpaintedDrawingParts.has(part)) throw Error(`PrintDrawingPaintIncomplete:${part}`);
       unpaintedDrawingParts.add(part);

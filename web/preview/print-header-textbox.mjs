@@ -142,6 +142,7 @@ export function verifyPrintHeaderTextbox(
   bounds,
   layout,
   selectedPages = printHeaderTextboxPages(owner, layout),
+  headerTableOverhangs,
 ) {
   const { section, pageOrdinal, sheetSection } = placement;
   const { address, declaration } = owner;
@@ -172,6 +173,10 @@ export function verifyPrintHeaderTextbox(
     cell.transform === undefined &&
     cell.pageClip === undefined &&
     printBoundsContain(cell, ...bounds) &&
-    printBoundsContain(sheet.header, ...bounds)
+    (headerTableOverhangs?.has(cell)
+      ? printBoundsContain(sheet.paper, ...bounds) &&
+        bounds[1] >= sheet.header.y &&
+        bounds[3] <= sheet.header.y + sheet.header.height
+      : printBoundsContain(sheet.header, ...bounds))
   );
 }

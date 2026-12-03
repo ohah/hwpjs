@@ -14,8 +14,11 @@ const inside = (outer, box) =>
 const intersects = (box, left, top, rightEdge, bottomEdge) =>
   box.x < rightEdge && right(box) > left && box.y < bottomEdge && bottom(box) > top;
 
-function ownsCurrentHeaderTable(layout, owner, table, cell, rectangle, page) {
-  const matchesPage = (item) => item.section === page.section && item.pageOrdinal === page.ordinal;
+function ownsCurrentHeaderTable(layout, owner, table, cell, rectangle, page, sheetSection) {
+  const matchesPage = (item) =>
+    item.section === owner.section &&
+    item.sheetSection === sheetSection &&
+    item.pageOrdinal === page.ordinal;
   const boxes = (layout.boxes ?? []).filter(
     (box) => matchesPage(box) && box.tableNode === table.tableNode,
   );
@@ -55,7 +58,7 @@ function ownsCurrentHeaderTable(layout, owner, table, cell, rectangle, page) {
         !source.source.text ||
         source.hostParagraph !== drawing.hostParagraph ||
         source.anchorUnit !== drawing.anchorUnit ||
-        !inside(page.header, drawing.rectangle)
+        !inside(box, drawing.rectangle)
       );
     })
   )
@@ -67,6 +70,7 @@ function ownsCurrentHeaderTable(layout, owner, table, cell, rectangle, page) {
       row.startUnit <= table.anchorUnit &&
       table.anchorUnit < row.endUnit,
   );
+  const cellRows = [];
   if (
     tableHosts.length !== 1 ||
     sourceRows.get(table.hostParagraph)?.text[table.anchorUnit] !== '\ufffc' ||
@@ -85,45 +89,60 @@ function ownsCurrentHeaderTable(layout, owner, table, cell, rectangle, page) {
         return (
           source.drawingText?.drawingNode !== row.drawingNode ||
           !drawings.has(row.drawingNode) ||
-          !printBoundsContain(page.header, row.x, row.y, right(row), rowBottom)
+          !printBoundsContain(box, row.x, row.y, right(row), rowBottom)
         );
-      // Slot-only rows have nominal frame width but emit no glyph.
-      if (row.text !== '\ufffc' || source.text[row.startUnit] !== '\ufffc') return true;
       if (row.paragraph === table.hostParagraph)
         return (
           row.startUnit !== table.anchorUnit ||
+          row.text !== '\ufffc' ||
           !printBoundsContain(page.header, row.x, row.y, row.x, rowBottom)
         );
-      const hosts = ownedDrawings.filter(
-        (drawing) =>
-          drawing.hostParagraph === row.paragraph && drawing.anchorUnit === row.startUnit,
-      );
-      return (
+      const hosts = ownedDrawings.filter((drawing) => drawing.hostParagraph === row.paragraph);
+      const units = new Set(hosts.map((drawing) => drawing.anchorUnit));
+      if (
         row.listNode !== cell.listNode ||
-        hosts.length !== 1 ||
-        !printBoundsContain(box, row.x, row.y, row.x, rowBottom)
-      );
+        row.tableNode !== table.tableNode ||
+        row.text !== source.text.slice(row.startUnit, row.endUnit) ||
+        !printBoundsContain(box, row.x, row.y, row.x, rowBottom) ||
+        [...row.text].filter((unit) => unit === '\ufffc').length !== units.size ||
+        [...units].some((unit) => row.text[unit - row.startUnit] !== '\ufffc') ||
+        (row.tabPlacements?.length ?? 0) !== row.text.split('\t').length - 1 ||
+        row.tabPlacements?.some(
+          (tab) => tab.state !== 'placed' || tab.leader !== 'NONE' || tab.source !== 'declared',
+        )
+      )
+        return true;
+      cellRows.push(row);
+      return false;
     })
   )
     return null;
-  return box;
+  return { box, cellRows };
 }
 
 /** Check the settled physical geometry for a narrow right overhang of an original header cell. */
-export function verifyPrintHeaderTableOverhangs(layout, content) {
-  if (content?.format !== 'hwpx' || content.tableBindingsErrors?.length) return false;
+export function printHeaderTableOverhangs(layout, content) {
+  if (content?.format !== 'hwpx' || content.tableBindingsErrors?.length) return null;
   const partition = partitionPageAreaOwnership(content);
-  if (partition.state !== 'partitioned') return false;
+  if (partition.state !== 'partitioned') return null;
   const borders = tableBorderPaintIndex(content);
   const seen = new Set();
-  for (const { section, pageOrdinal, tableNode, pageArea, rectangle } of layout.pageAreaOverflow) {
+  const checked = new Map();
+  for (const {
+    section,
+    pageOrdinal,
+    tableNode,
+    pageArea,
+    rectangle,
+    sheetSection,
+  } of layout.pageAreaOverflow) {
     const key = `${section}:${pageOrdinal}:${tableNode}`;
     const page = layout.pages?.[pageOrdinal];
     const band = page?.header;
     if (
       seen.has(key) ||
       pageArea !== 'header' ||
-      page?.section !== section ||
+      page?.section !== (sheetSection ?? section) ||
       page.ordinal !== pageOrdinal ||
       !band ||
       !rectangle ||
@@ -132,7 +151,7 @@ export function verifyPrintHeaderTableOverhangs(layout, content) {
       bottom(rectangle) > bottom(band) ||
       !inside(page.paper, rectangle)
     )
-      return false;
+      return null;
     seen.add(key);
     const groups = partition.areas.filter(
       (area) =>
@@ -148,7 +167,7 @@ export function verifyPrintHeaderTableOverhangs(layout, content) {
       group.lines.length ||
       group.containers.length
     )
-      return false;
+      return null;
     const declarations = content.pageAreaDeclarations ?? [];
     const matches = declarations.filter(
       (item) => item.section === section && item.sourceElement === group.area.owner_node,
@@ -160,7 +179,7 @@ export function verifyPrintHeaderTableOverhangs(layout, content) {
         layout,
       )?.includes(pageOrdinal)
     )
-      return false;
+      return null;
     const [table] = group.tables;
     const source = table.sourceGeometry;
     const width = source?.geometry?.width;
@@ -188,14 +207,23 @@ export function verifyPrintHeaderTableOverhangs(layout, content) {
       cell.columnSpan !== 1 ||
       cell.width !== width
     )
-      return false;
-    const box = ownsCurrentHeaderTable(layout, group, table, cell, rectangle, page);
+      return null;
+    const result = ownsCurrentHeaderTable(
+      layout,
+      group,
+      table,
+      cell,
+      rectangle,
+      page,
+      sheetSection,
+    );
+    if (!result) return null;
+    const { box, cellRows } = result;
     if (
-      !box ||
       !close(box.referenceBoxes?.column?.x, band.x) ||
       !close(box.referenceBoxes?.column?.width, nominalWidth)
     )
-      return false;
+      return null;
     const border = tableBorderPlanForBox(borders, box);
     const [stroke] = border.strokes ?? [];
     if (
@@ -217,27 +245,26 @@ export function verifyPrintHeaderTableOverhangs(layout, content) {
       ) ||
       bottom(rectangle) + stroke.width / 2 > bottom(band)
     )
-      return false;
+      return null;
     const paintTop = rectangle.y - stroke.width / 2;
     const paintBottom = bottom(rectangle) + stroke.width / 2;
     if (
       layout.boxes.some(
         (foreign) =>
           foreign !== box &&
-          foreign.section === section &&
           foreign.pageOrdinal === pageOrdinal &&
           intersects(foreign, nominalRight, paintTop, right(rectangle), paintBottom),
       ) ||
       (layout.placedDrawings ?? []).some(
         (foreign) =>
-          foreign.section === section &&
           foreign.pageOrdinal === pageOrdinal &&
           foreign.pageArea !== 'header' &&
           foreign.rectangle &&
           intersects(foreign.rectangle, nominalRight, paintTop, right(rectangle), paintBottom),
       )
     )
-      return false;
+      return null;
+    checked.set(box, { key, cellRows });
   }
-  return seen.size > 0;
+  return checked.size ? checked : null;
 }

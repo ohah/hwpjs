@@ -789,6 +789,7 @@ export function createRenderer(
     const paintedGroupCurves = [];
     const paintedEquations = [];
     const printedDrawingParts = output ? [] : null;
+    const paintedOverhangs = new Set();
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
         const filled = paintDrawingFill(ctx, item, viewport.scrollTop);
@@ -1018,6 +1019,12 @@ export function createRenderer(
               coverage.partial++;
             } else {
               coverage[border.state === 'none' && !border.diagonals?.length ? 'none' : 'source']++;
+              const overhang = output?.headerTableOverhangs?.get(box);
+              if (overhang) {
+                if (box.pageOrdinal !== output.sheet.ordinal || paintedOverhangs.has(box))
+                  throw Error(`PrintHeaderTablePaintIncomplete:${overhang.key}`);
+                paintedOverhangs.add(box);
+              }
             }
           }
           return;
@@ -1146,6 +1153,8 @@ export function createRenderer(
     );
     const paintTextRow = (row, i) => {
       const textbox = output?.scene.textboxRows.get(row);
+      const overhangCell = output?.headerCellRows.get(row);
+      const paintBounds = textbox ?? overhangCell;
       let textboxGlyphs = 0;
       if (output && row.memoPane) return;
       if (row.kind === 'gap') return;
@@ -1427,9 +1436,9 @@ export function createRenderer(
               if (shade && !selected && text !== '\ufffc') {
                 const shadeWidth = end.x - start.x;
                 const shadeHeight = fontAt.fontHeight(paragraph, start.unit);
-                if (textbox)
+                if (paintBounds)
                   assertPrintTextboxShade(
-                    textbox,
+                    paintBounds,
                     shade,
                     x,
                     glyphY + viewport.scrollTop,
@@ -1442,6 +1451,9 @@ export function createRenderer(
                 ctx.restore();
               }
               const relief = fontAt.relief(paragraph, start.unit);
+              const outlineStyle = fontAt.outlineStyle(paragraph, start.unit);
+              if (overhangCell && (relief || outlineStyle))
+                throw Error(`PrintHeaderCellTextEffectsUnverified:${overhangCell.key}`);
               if (row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\t') {
                 const tab = row.tabPlacements?.find(
                   (tab) => tab.unit === start.unit && tab.state === 'placed',
@@ -1468,28 +1480,22 @@ export function createRenderer(
               glyphMetrics = geometry.metrics;
               paintCanvasGlyph(ctx, geometry, x, glyphY, (paintX, paintY, glyphText = text) => {
                 if (relief) paintCharacterRelief(ctx, relief, glyphText, paintX, paintY);
-                else if (
-                  !paintCharacterOutline(
-                    ctx,
-                    fontAt.outlineStyle(paragraph, start.unit),
-                    glyphText,
-                    paintX,
-                    paintY,
-                  )
-                ) {
+                else if (!paintCharacterOutline(ctx, outlineStyle, glyphText, paintX, paintY)) {
                   if (textbox) {
                     if (glyphText !== printTextboxGlyphText(textbox, row, start.unit, end.unit))
                       return;
                     assertPrintTextboxGlyph(textbox, geometry, x, glyphY + viewport.scrollTop);
                     textboxGlyphs++;
                   }
+                  if (overhangCell && glyphText.trim())
+                    assertPrintTextboxGlyph(overhangCell, geometry, x, glyphY + viewport.scrollTop);
                   ctx.fillText(glyphText, paintX, paintY);
                 }
               });
             }
             const underline = fontAt.underline(paragraph, start.unit);
-            if (underline && textbox)
-              throw Error(`PrintTextboxTextEffectsUnverified:${textbox.key}`);
+            if (underline && paintBounds)
+              throw Error(`PrintTextboxTextEffectsUnverified:${paintBounds.key}`);
             if (underline)
               paintUnderline(
                 ctx,
@@ -1502,7 +1508,8 @@ export function createRenderer(
                 rowLeft(row),
               );
             const strike = fontAt.strike(paragraph, start.unit);
-            if (strike && textbox) throw Error(`PrintTextboxTextEffectsUnverified:${textbox.key}`);
+            if (strike && paintBounds)
+              throw Error(`PrintTextboxTextEffectsUnverified:${paintBounds.key}`);
             if (strike)
               paintUnderline(
                 ctx,
@@ -1673,6 +1680,10 @@ export function createRenderer(
         paintedCheckBoxes.push(box);
     }
     if (output) {
+      for (const [box, { key }] of output.headerTableOverhangs) {
+        if (box.pageOrdinal === output.sheet.ordinal && !paintedOverhangs.has(box))
+          throw Error(`PrintHeaderTablePaintIncomplete:${key}`);
+      }
       return {
         pictures: new Set(
           [...paintedPictures.behind, ...paintedPictures.front].map(
@@ -2854,7 +2865,10 @@ export function createRenderer(
               }),
             );
           },
-          preparePages(pages) {
+          preparePages(pages, headerTableOverhangs = new Map()) {
+            const headerCellRows = new Map();
+            for (const [frame, { key, cellRows }] of headerTableOverhangs)
+              for (const row of cellRows) headerCellRows.set(row, { key, frame });
             const textboxes = printTextboxSources(pictureDisplay);
             const rectangles = printRectangleSources(pictureDisplay, textboxes);
             const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
@@ -2886,6 +2900,7 @@ export function createRenderer(
               drawingOutlineLayers.front.filter((item) => isTextbox(item.drawing)),
               layout.rows,
               layout,
+              headerTableOverhangs,
             );
             const pageRectangles = indexPrintRectangles(
               pages,
@@ -2971,6 +2986,8 @@ export function createRenderer(
                   context,
                   sheet: page,
                   paragraphs,
+                  headerCellRows,
+                  headerTableOverhangs,
                   paragraphLookup,
                   flowPictureAnchors,
                   scaleX: page.pixelWidth / page.width,

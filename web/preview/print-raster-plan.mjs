@@ -1,4 +1,4 @@
-import { verifyPrintHeaderTableOverhangs } from './print-header-table-overhang.mjs';
+import { printHeaderTableOverhangs } from './print-header-table-overhang.mjs';
 
 const MAX_EDGE = 8192;
 const MAX_PAGE_PIXELS = 8_000_000;
@@ -12,6 +12,9 @@ export function planPrintRaster(layout, scale = 1, singleSection, content) {
     throw Error(`IncompletePrintLayout:${layout.pageAreaInheritanceError}`);
   if (typeof scale !== 'number' || !Number.isFinite(scale) || scale < 1 || scale > 3)
     throw Error('InvalidPrintScale');
+  const headerTableOverhangs = layout.pageAreaOverflow?.length
+    ? printHeaderTableOverhangs(layout, content)
+    : null;
   if (
     layout.state !== 'paginated' ||
     layout.limited ||
@@ -19,7 +22,7 @@ export function planPrintRaster(layout, scale = 1, singleSection, content) {
     layout.sourceCoverage === 'incomplete' ||
     layout.documentPageNumbersExact === false ||
     layout.previewReadOnlyTables?.length ||
-    (layout.pageAreaOverflow?.length && !verifyPrintHeaderTableOverhangs(layout, content)) ||
+    (layout.pageAreaOverflow?.length && !headerTableOverhangs) ||
     layout.unverifiedTableSources?.length ||
     layout.unverifiedDrawingSources?.length ||
     layout.unverifiedSectionSources?.length ||
@@ -62,5 +65,10 @@ export function planPrintRaster(layout, scale = 1, singleSection, content) {
       return { ordinal, section, x, y, width, height, pixelWidth, pixelHeight };
     },
   );
-  return { pages, totalPixels, maxPagePixels };
+  return {
+    pages,
+    totalPixels,
+    maxPagePixels,
+    ...(headerTableOverhangs ? { headerTableOverhangs } : {}),
+  };
 }
