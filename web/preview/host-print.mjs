@@ -43,11 +43,11 @@ function assertOutputContent(content) {
     ? new Map([[`${group.rectangle.section}:${group.rectangle.drawingNode}`, { fill: group.fill }]])
     : printRectangleSources(content, textboxes);
   const lines = group
-    ? new Map([[`${group.line.section}:${group.line.lineNode}`, group.line]])
+    ? new Map(group.line ? [[`${group.line.section}:${group.line.lineNode}`, group.line]] : [])
     : printLineSources(content);
   const ellipses = printEllipseSources(content);
   const polygons = printPolygonSources(content);
-  const pictures = printHwp5PictureSources(content);
+  const pictures = printHwp5PictureSources(content, group?.picture);
   assertPrintDrawingRoots(
     content,
     group ? new Map() : lines,

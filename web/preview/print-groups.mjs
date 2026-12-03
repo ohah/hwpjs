@@ -1,3 +1,7 @@
+import { selectFrontGroupPicture } from './front-group-picture.mjs';
+import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
+import { pictureQuadTransform } from './picture-quad-transform.mjs';
+import { fullRaster } from './print-picture-pages.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
@@ -22,14 +26,14 @@ export function printGroupSource(content) {
   const error = () => Error('PrintObjectCoverageUnverified:containers');
   if (content.containerSourceErrors?.length) throw error();
   if (!roots.length) return null;
+  const pictureGroup = selectFrontGroupPicture(content);
   if (
     (!h5 && content.format !== 'hwpx') ||
     roots.length !== 1 ||
     content.rectangles?.length !== 1 ||
-    content.lines?.length !== 1 ||
+    (!pictureGroup && (content.lines?.length !== 1 || content.pictures?.length)) ||
     [
       'drawings',
-      'pictures',
       'polygons',
       'ellipses',
       'curves',
@@ -50,15 +54,16 @@ export function printGroupSource(content) {
     (flow) => flow.section === section && flow.paragraph === hostParagraph,
   );
   const [rectangle] = content.rectangles;
-  const [line] = content.lines;
+  const [line] = content.lines ?? [];
+  const picture = pictureGroup?.picture;
   const child = rectangle.source;
   const group = child?.group_context;
   const transform = h5 ? source?.rendering : source?.transform;
   const relations = source?.position?.relations;
-  const lineNode = h5 ? line.anchorNode : line.lineNode;
+  const lineNode = h5 ? line?.anchorNode : line?.lineNode;
   const rootOwner = h5 ? content.hwp5Drawings?.[0] : null;
   const h5LineBound =
-    line.groupContext?.rootAnchor === containerNode &&
+    line?.groupContext?.rootAnchor === containerNode &&
     line.groupContext.parentContainer === containerNode &&
     line.rawSource?.component_node === lineNode &&
     line.rawSource.owner_node === containerNode &&
@@ -108,16 +113,17 @@ export function printGroupSource(content) {
     child.rectangle_ratio_invalid ||
     (h5 ? child.round_rate : (child.rectangle_ratio ?? 0)) !== 0 ||
     !drawingHasNoShadow(child.paint) ||
-    line.section !== section ||
-    line.paragraph !== hostParagraph ||
-    line.anchorUnit !== anchorUnit ||
-    line.state !== 'located' ||
-    (h5
-      ? !h5LineBound
-      : line.anchorNode !== containerNode ||
-        line.sourceStroke?.attributes?.endCap !== 'FLAT' ||
-        line.sourceStroke.attributes.headStyle !== 'NORMAL' ||
-        line.sourceStroke.attributes.tailStyle !== 'NORMAL')
+    (!picture &&
+      (line.section !== section ||
+        line.paragraph !== hostParagraph ||
+        line.anchorUnit !== anchorUnit ||
+        line.state !== 'located' ||
+        (h5
+          ? !h5LineBound
+          : line.anchorNode !== containerNode ||
+            line.sourceStroke?.attributes?.endCap !== 'FLAT' ||
+            line.sourceStroke.attributes.headStyle !== 'NORMAL' ||
+            line.sourceStroke.attributes.tailStyle !== 'NORMAL')))
   )
     throw error();
   let children;
@@ -130,19 +136,28 @@ export function printGroupSource(content) {
     children.length !== 2 ||
     children[0].kind !== 'rectangle' ||
     children[0].node !== rectangle.drawingNode ||
-    children[1].kind !== 'line' ||
-    children[1].node !== lineNode
+    children[1].kind !== (picture ? 'picture' : 'line') ||
+    children[1].node !== (picture ? picture.pictureNode : lineNode)
   )
     throw error();
   const fill = drawingFillPlan(content, rectangle);
   if (fill.state !== 'solid') throw error();
-  return { root, rectangle, fill, line };
+  return { root, rectangle, fill, line, picture };
 }
 
-export function indexPrintGroups(content, group, layout, pages, rectangles, lines) {
+export function indexPrintGroups(
+  content,
+  group,
+  layout,
+  pages,
+  rectangles,
+  lines,
+  pictures,
+  bitmapFor,
+) {
   const result = pages.map(() => ({ commands: [], anchor: null }));
   if (!group) return result;
-  const { root, rectangle, fill, line } = group;
+  const { root, rectangle, fill, line, picture } = group;
   const error = () => Error(`PrintGroupPaintIncomplete:${root.section}:${root.containerNode}`);
   if (
     rectangles.behind.length ||
@@ -150,11 +165,13 @@ export function indexPrintGroups(content, group, layout, pages, rectangles, line
     rectangles.front.length !== 1 ||
     lines.behind.length ||
     lines.unavailable.length ||
-    lines.front.length !== 1
+    lines.front.length !== (line ? 1 : 0) ||
+    (pictures?.behind.length ?? 0) ||
+    (pictures?.front.length ?? 0) !== (picture ? 1 : 0)
   )
     throw error();
   const [rectItem] = rectangles.front;
-  const [lineItem] = lines.front;
+  const other = line ? lines.front[0] : pictures.front[0];
   const anchor = drawingPageAnchor(rectangle, content.paragraphs, layout.rows);
   if (anchor.state !== 'selected') throw error();
   const { host } = anchor;
@@ -167,43 +184,86 @@ export function indexPrintGroups(content, group, layout, pages, rectangles, line
     host.transform !== undefined ||
     host.text?.[root.anchorUnit - host.startUnit] !== '\ufffc' ||
     rectItem.drawing !== rectangle ||
-    lineItem.line !== line ||
     rectItem.pageOrdinal !== page.ordinal ||
-    lineItem.pageOrdinal !== page.ordinal ||
     rectItem.pageClip !== undefined ||
-    lineItem.pageClip !== undefined ||
+    other.pageClip !== undefined ||
     rectItem.transform !== undefined ||
-    lineItem.transform !== undefined
+    other.transform !== undefined
   )
     throw error();
-  const placedRoot = placeGroupedRoot(root.source, host.referenceBoxes, host, {
-    section: root.section,
-    paragraph: root.hostParagraph,
-    unit: root.anchorUnit,
-  });
   const placedRect = projectGroupedRectangle(
     rectangle,
     root.source,
     content.paragraphs,
     layout.rows,
   );
-  const footprint = lineCollisionFootprint(line, lineItem);
   if (
-    placedRoot.state !== 'placed' ||
     placedRect.state !== 'placed' ||
     !sameFields(rectItem.origin, placedRect.origin, ['x', 'y']) ||
     !sameFields(rectItem.rectangle, placedRect.rectangle, frameFields) ||
-    !sameFields(lineItem.origin, placedRoot.rectangle, frameFields) ||
     rectItem.fill?.state !== 'solid' ||
     rectItem.fill.color !== fill.color ||
-    !footprint ||
-    !contains(page, rectItem.rectangle) ||
-    !contains(page, footprint.rectangle)
+    !contains(page, rectItem.rectangle)
   )
     throw error();
-  const commands = groupedPaintOrder(content, layout, rectangles, { front: [] }, lines);
-  if (commands.length !== 2 || commands[0].item !== rectItem || commands[1].item !== lineItem)
+  let bitmap;
+  if (line) {
+    const placedRoot = placeGroupedRoot(root.source, host.referenceBoxes, host, {
+      section: root.section,
+      paragraph: root.hostParagraph,
+      unit: root.anchorUnit,
+    });
+    const footprint = lineCollisionFootprint(line, other);
+    if (
+      other.line !== line ||
+      other.pageOrdinal !== page.ordinal ||
+      placedRoot.state !== 'placed' ||
+      !sameFields(other.origin, placedRoot.rectangle, frameFields) ||
+      !footprint ||
+      !contains(page, footprint.rectangle)
+    )
+      throw error();
+  } else {
+    const placed = projectGroupedPicturePage(
+      picture,
+      content.containers,
+      content.paragraphs,
+      layout.rows,
+    );
+    bitmap = bitmapFor(picture);
+    if (
+      other.picture !== picture ||
+      placed.state !== 'placed' ||
+      placed.paintLayer !== 'front' ||
+      placed.pageOrdinal !== page.ordinal ||
+      !sameFields(other, placed.rectangle, frameFields) ||
+      !sameFields(other.visualBounds, placed.rectangle, frameFields) ||
+      !sameFields(other.paintOrigin, placed.origin, ['x', 'y']) ||
+      other.paintPlan?.state !== 'quad' ||
+      other.paintPlan.corners !== picture.renderingCorners ||
+      !fullRaster(picture, bitmap)
+    )
+      throw error();
+    const placement = pictureQuadTransform(picture.renderingCorners, placed.origin);
+    if (placement.state !== 'mapped') throw error();
+    const [width, b, c, height, x, y] = placement.matrix;
+    if (
+      b !== 0 ||
+      c !== 0 ||
+      width <= 0 ||
+      height <= 0 ||
+      !contains(page, placed.rectangle) ||
+      !printBoundsContain(page, x, y, x + width, y + height)
+    )
+      throw error();
+  }
+  const commands = groupedPaintOrder(content, layout, rectangles, pictures ?? { front: [] }, lines);
+  if (commands.length !== 2 || commands[0].item !== rectItem || commands[1].item !== other)
     throw error();
-  result[page.ordinal] = { commands, anchor: { row: host, unit: root.anchorUnit } };
+  result[page.ordinal] = {
+    commands,
+    anchor: { row: host, unit: root.anchorUnit },
+    pictureReceipt: picture ? { item: other, bitmap } : null,
+  };
   return result;
 }

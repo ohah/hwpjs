@@ -10,6 +10,7 @@ import { layoutPageSections } from './page-section-layout.mjs';
 import { layoutTableBodyContent } from './table-body-content-layout.mjs';
 import { layoutDrawingBodyContent } from './drawing-body-content-layout.mjs';
 import { layoutPictureBodyContent } from './picture-body-content-layout.mjs';
+import { selectFrontGroupPicture } from './front-group-picture.mjs';
 import { layoutMixedInlineBody } from './mixed-inline-body-layout.mjs';
 import { layoutNoteBodyPages } from './note-body-page-layout.mjs';
 import { layoutObjectFootnoteContent } from './object-footnote-content-layout.mjs';
@@ -395,6 +396,34 @@ export function layoutPageContent(
       columnBottom,
       paginateRows,
     });
+  const frontGroup = selectFrontGroupPicture(content);
+  if (frontGroup) {
+    const { section, hostParagraph, anchorUnit, containerNode } = frontGroup.root;
+    const body = {
+      ...content,
+      pictures: [],
+      floatingDrawingAnchors: [
+        ...(content.floatingDrawingAnchors ?? []),
+        { section, paragraph: hostParagraph, anchorUnit, node: containerNode },
+      ],
+    };
+    const bodyMeasure = (text, paragraph, unit, kind) =>
+      kind === 'text' &&
+      text === '\ufffc' &&
+      paragraph.section === section &&
+      paragraph.paragraph === hostParagraph &&
+      unit === anchorUnit
+        ? { width: 0, height: textMeasurement(measure('', paragraph, unit, kind)).height }
+        : measure(text, paragraph, unit, kind);
+    return layoutPageContent(body, bodyMeasure, maxRows, {
+      rowY,
+      minimumRowPage,
+      columnBottom,
+      paginateRows,
+      oversizeInlineTablePreview,
+      pageNumbers,
+    });
+  }
   if (content.pictures?.length)
     return layoutPictureBodyContent(content, measure, maxRows, {
       rowY,

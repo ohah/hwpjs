@@ -209,6 +209,8 @@ import {
 import { printTextboxGlyphText } from './print-textbox-caption.mjs';
 import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
+import { selectFrontGroupPicture } from './front-group-picture.mjs';
+import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { indexPrintGroups, printGroupSource } from './print-groups.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
 import { groupedLayoutCoverage } from './grouped-layout-coverage.mjs';
@@ -774,6 +776,24 @@ export function createRenderer(
     const groupCommands =
       output?.scene.groups.commands ??
       groupedPaintOrder(pictureDisplay, layout, rectangleLayers, pagePictures, lineLayers);
+    const previewGroup = output ? null : selectFrontGroupPicture(pictureDisplay);
+    const previewGroupRectangle = groupCommands.find(
+      (command) =>
+        command.kind === 'rectangle' &&
+        command.section === previewGroup?.root.section &&
+        command.rootNode === previewGroup.root.containerNode,
+    );
+    const previewGroupAnchor =
+      previewGroupRectangle &&
+      groupCommands.some(
+        (command) => command.kind === 'picture' && command.item.picture === previewGroup.picture,
+      )
+        ? drawingPageAnchor(
+            previewGroupRectangle.item.drawing,
+            pictureDisplay.paragraphs,
+            layout.rows,
+          )
+        : null;
     const behindTextboxes = behindTextboxScene(layout, drawingOutlineLayers);
     const groupTextKeys = new Set(
       groupCommands
@@ -1235,6 +1255,14 @@ export function createRenderer(
               printGroupAnchorSeen = true;
               continue;
             }
+            if (
+              previewGroupAnchor?.state === 'selected' &&
+              previewGroupAnchor.host === row &&
+              previewGroupRectangle.item.pageOrdinal === row.pageOrdinal &&
+              previewGroup.root.anchorUnit === start.unit &&
+              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc'
+            )
+              continue;
             if (
               layout.groupReservations?.some(
                 (group) =>
@@ -1724,8 +1752,19 @@ export function createRenderer(
     }
     for (const command of groupCommands) {
       if (command.kind === 'rectangle') paintRectangles([command.item], true);
-      else if (command.kind === 'picture') paintPictures([command.item]);
-      else if (command.kind === 'line') {
+      else if (command.kind === 'picture') {
+        const receipt = output?.scene.groups.pictureReceipt;
+        const picture = command.item.picture;
+        if (
+          receipt &&
+          (receipt.item !== command.item ||
+            pictureStatus(picture.section, picture.pictureNode)?.bitmap !== receipt.bitmap)
+        )
+          throw Error(`PrintPicturePaintIncomplete:${picture.section}:${picture.pictureNode}`);
+        paintPictures([command.item]);
+        if (receipt && !paintedPictures.front.includes(command.item))
+          throw Error(`PrintPicturePaintIncomplete:${picture.section}:${picture.pictureNode}`);
+      } else if (command.kind === 'line') {
         if (paintLine(ctx, command.item.line, command.item.origin, viewport.scrollTop)) {
           paintedGroupLines.push(command.item);
           paintedPrintLines?.add(printLineKey(command.item.line));
@@ -3117,6 +3156,8 @@ export function createRenderer(
               layout.rows,
             );
             const layers = previewRectangleLayers(pictureDisplay, layout);
+            const bitmapFor = (picture) =>
+              pictureStatus(picture.section, picture.pictureNode)?.bitmap;
             const pageGroups = indexPrintGroups(
               pictureDisplay,
               group,
@@ -3124,6 +3165,8 @@ export function createRenderer(
               pages,
               layers,
               lineLayers,
+              pictureLayers,
+              bitmapFor,
             );
             const polygons = printPolygonSources(pictureDisplay);
             const polygonItem = (item) =>
@@ -3206,7 +3249,11 @@ export function createRenderer(
             const { pageScenes, visits } = indexPrintPageScene(pages, [
               { key: 'commands', items: commands, bounds: commandBounds },
               { key: 'behind', items: pictureLayers.behind, bounds: pictureBounds },
-              { key: 'front', items: pictureLayers.front, bounds: pictureBounds },
+              {
+                key: 'front',
+                items: pictureLayers.front.filter(({ picture }) => picture !== group?.picture),
+                bounds: pictureBounds,
+              },
               { key: 'glyphs', items: layout.pageNumberGlyphs ?? [], bounds },
               { key: 'prefixes', items: layout.hostNumberPrefixes ?? [], bounds },
               { key: 'separators', items: layout.noteSeparators ?? [], bounds },
@@ -3216,8 +3263,9 @@ export function createRenderer(
               pages,
               pageScenes,
               layout,
-              (picture) => pictureStatus(picture.section, picture.pictureNode)?.bitmap,
+              bitmapFor,
               pictures,
+              group?.picture,
             );
             const paragraphs = new Map(
               display.paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]),

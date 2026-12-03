@@ -38,7 +38,7 @@ function hwp5PrintPictureLayer(picture) {
   }
 }
 
-export function printHwp5PictureSources(content) {
+export function printHwp5PictureSources(content, groupedPicture) {
   const expected = new Map();
   if (content.format !== 'hwp5') return expected;
   const roots = createProjectionPairIndex(content.hwp5Drawings ?? [], 'section', 'componentNode');
@@ -51,6 +51,7 @@ export function printHwp5PictureSources(content) {
   if (content.hwp5PictureErrors?.length || content.hwp5PictureTailErrors?.length)
     throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
   for (const picture of content.pictures ?? []) {
+    if (picture === groupedPicture) continue;
     const { section, pictureNode, paragraph, anchorUnit } = picture;
     const root = roots.find(section, pictureNode);
     const raw = sources.find(section, pictureNode);
@@ -83,7 +84,7 @@ export function printHwp5PictureSources(content) {
       throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
     expected.set(keyOf(picture), picture);
   }
-  if (expected.size !== (content.hwp5Pictures?.length ?? 0))
+  if (expected.size + Number(!!groupedPicture) !== (content.hwp5Pictures?.length ?? 0))
     throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
   return expected;
 }
@@ -92,9 +93,17 @@ export function needsPrintPictureProof(format, picture) {
   return format === 'hwp5' || picture.bitmapTone === LEGACY_WATERMARK_TONE;
 }
 
-export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFor, inline) {
+export function verifyPrintPicturePages(
+  content,
+  pages,
+  scenes,
+  layout,
+  bitmapFor,
+  inline,
+  groupedPicture,
+) {
   const inlinePages = pages.map(() => new Map());
-  const expected = printHwp5PictureSources(content);
+  const expected = printHwp5PictureSources(content, groupedPicture);
   if (content.format === 'hwpx') {
     for (const picture of content.pictures ?? []) {
       if (!needsPrintPictureProof(content.format, picture)) continue;
@@ -200,7 +209,7 @@ export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFo
   return inlinePages;
 }
 
-function fullRaster(picture, bitmap) {
+export function fullRaster(picture, bitmap) {
   if (!bitmap) return false;
   const { width, height } = bitmap;
   const crop = pictureCropRect(
