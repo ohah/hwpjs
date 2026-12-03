@@ -13,7 +13,13 @@ export const formPositionKey = (section, paragraph, unit) => `${section}:${parag
 /** Source-sized static preview only. Native owns values; no event is executed. */
 export function inlineHwp5FormIndex(
   content,
-  { draft, autoSizeFrames, requestAutoSize, measurementSnapshot = content } = {},
+  {
+    draft,
+    autoSizeFrames,
+    requestAutoSize,
+    measurementSnapshot = content,
+    deferComboMeasurement = false,
+  } = {},
 ) {
   const result = new Map(),
     fontAt = createTextStyle(content, FONT),
@@ -99,12 +105,17 @@ export function inlineHwp5FormIndex(
         return value;
       };
       const sourceAutoSize = number('auto_size', 'boolean', 1) === 1;
+      const pendingMeasurement =
+        deferComboMeasurement && sourceAutoSize && source.kind === 'combo_box';
       const multiline = source.kind === 'edit' && number('multi_line', 'boolean', 1) === 1;
       const wordWrap = number('word_wrap', 'boolean', 1) === 1;
       // Radio selection never edits Caption; retain the source box explicitly
       // rather than pretending current font metrics reproduce AutoSize.
       if (
-        (sourceAutoSize && source.kind !== 'radio_button' && !autoSizeFrames) ||
+        (sourceAutoSize &&
+          source.kind !== 'radio_button' &&
+          !autoSizeFrames &&
+          !pendingMeasurement) ||
         (wordWrap && !multiline)
       )
         throw Error('UnsupportedFormPreviewAutosize');
@@ -153,16 +164,17 @@ export function inlineHwp5FormIndex(
         wordWrap,
         storedFrame,
       });
-      const autoSizeFrame = sourceAutoSize
-        ? requestFormAutoSizeFrame(
-            autoSizeFrames,
-            measurementSnapshot,
-            form,
-            autoSizeContext,
-            requestAutoSize,
-          )
-        : null;
-      if (sourceAutoSize && source.kind !== 'radio_button' && !autoSizeFrame)
+      const autoSizeFrame =
+        sourceAutoSize && !pendingMeasurement
+          ? requestFormAutoSizeFrame(
+              autoSizeFrames,
+              measurementSnapshot,
+              form,
+              autoSizeContext,
+              requestAutoSize,
+            )
+          : null;
+      if (sourceAutoSize && source.kind !== 'radio_button' && !autoSizeFrame && !pendingMeasurement)
         throw Error('FormAutoSizeGeometryUnavailable');
       let checkBox = null;
       if (source.kind === 'check_box' || source.kind === 'radio_button') {

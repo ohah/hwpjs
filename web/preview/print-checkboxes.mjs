@@ -19,7 +19,7 @@ function printHwp5CheckBoxSources(content) {
   if (content.hwp5FormErrors?.length || content.hwp5FormPropertyErrors?.length) throw error();
   if (!forms.length) return sources;
   if (content.format !== 'hwp5') throw error();
-  const previews = inlineHwp5FormIndex(content);
+  const previews = inlineHwp5FormIndex(content, { deferComboMeasurement: true });
   if (previews.unavailable.length || previews.size !== forms.length) throw error();
   const flows = createProjectionPairIndex(
     content.currentParagraphFlows ?? [],
@@ -50,7 +50,7 @@ function printHwp5CheckBoxSources(content) {
         !textField &&
         (preview.checkBox?.triState !== false ||
           !['CHECKED', 'UNCHECKED'].includes(preview.checkBox.state))) ||
-      preview.sourceAutoSize !== false ||
+      (preview.sourceAutoSize && (kind !== 'combo_box' || !preview.label.trim())) ||
       !preview.drawFrame ||
       (!textField && !preview.label.trim()) ||
       (textField && (preview.multiline || preview.wordWrap)) ||
@@ -200,8 +200,7 @@ export function indexPrintCheckBoxes(pages, content, rows, inlineForms) {
       row.transform !== undefined ||
       row.pageClip !== undefined ||
       row.text?.[anchorUnit - row.startUnit] !== '\ufffc' ||
-      form.width !== source.width ||
-      form.height !== source.height ||
+      !matchesPrintFormDimensions(form, source) ||
       form.font !== source.font ||
       form.checkBox?.state !== source.checkBox?.state ||
       form.label !== source.label
@@ -219,6 +218,18 @@ export function indexPrintCheckBoxes(pages, content, rows, inlineForms) {
     byPage[sheet.ordinal].set(key, { form, row, x, y, width, height });
   }
   return byPage;
+}
+
+function matchesPrintFormDimensions(form, source) {
+  if (source.sourceAutoSize === true)
+    return (
+      form.sourceAutoSize === true &&
+      form.autoSizeOwner === source.form &&
+      form.frameBasis === 'current-autosize-measurement' &&
+      form.storedFrame?.width === source.width &&
+      form.storedFrame?.height === source.height
+    );
+  return form.width === source.width && form.height === source.height;
 }
 
 function matchesPrintFormOwner(preview, source) {
@@ -258,7 +269,7 @@ export function assertPrintFormCaption(ctx, { form, width, height }, key) {
       ? Math.min(FORM_CHOICE_SIZE, width, height) + FORM_CHOICE_GAP
       : button
         ? width / 2
-        : FORM_TEXT_LEFT;
+        : (form.textOffset ?? FORM_TEXT_LEFT);
     const inset = choice ? 0 : FORM_TEXT_CLIP;
     const clipWidth = width - (combo ? FORM_COMBO_TEXT_CUT : 2 * inset);
     if (
