@@ -163,3 +163,72 @@ test('HWP5 inline picture print binds its full bitmap to one original anchor row
   ])
     assert.throws(() => verify(invalid), /PrintPicturePaintIncomplete:0:14/);
 });
+
+test('HWP5 scaled picture print requires the source quad and independently placed frame', () => {
+  const { content, picture, page, item, layout } = pictureScene();
+  picture.geometry = {
+    width: 3000,
+    height: 3750,
+    widthRelative: 4,
+    heightRelative: 2,
+    treatAsCharacter: false,
+    horizontalOffset: 0,
+    verticalOffset: 0,
+  };
+  picture.flow.textWrap = 1;
+  picture.position = { relations: [2, 2, 0, 0] };
+  picture.transform = {
+    identity: false,
+    angle: 0,
+    reverse: null,
+    reverseApplicable: false,
+    flip: [false, false],
+    unknownMatrixNodes: 0,
+    unknownComponentAttributes: 0x24000000,
+  };
+  picture.renderingCorners = [
+    [0, 0],
+    [3000, 0],
+    [3000, 3750],
+    [0, 3750],
+  ];
+  item.paintPlan = { state: 'quad', corners: picture.renderingCorners, width: 40, height: 50 };
+  content.paragraphs = [{ section: 0, paragraph: 0, text: 'ab\ufffc' }];
+  layout.rows = [
+    {
+      kind: 'text',
+      section: 0,
+      paragraph: 0,
+      pageOrdinal: 0,
+      startUnit: 0,
+      endUnit: 3,
+      text: 'ab\ufffc',
+      x: 25,
+      y: 30,
+      width: 40,
+      height: 16,
+      referenceBoxes: { column: { x: 25, y: 20, width: 90, height: 100 } },
+    },
+  ];
+  const verify = (front) =>
+    verifyPrintPicturePages(content, [page], [{ behind: [], front: [front] }], layout, () => ({
+      width: 8,
+      height: 10,
+    }));
+  verify(item);
+  for (const altered of [
+    { ...item, paintPlan: { state: 'plain' } },
+    { ...item, paintOrigin: { x: item.x + 1, y: item.y } },
+    {
+      ...item,
+      paintPlan: { ...item.paintPlan, corners: structuredClone(picture.renderingCorners) },
+    },
+  ])
+    assert.throws(() => verify(altered), /PrintPicturePaintIncomplete:0:14/);
+  const shiftedFrame = { ...item.visualBounds, x: item.x + 1 };
+  layout.flowPictures[0].rectangle = shiftedFrame;
+  assert.throws(
+    () => verify({ ...item, ...shiftedFrame, visualBounds: shiftedFrame }),
+    /PrintPicturePaintIncomplete:0:14/,
+  );
+});

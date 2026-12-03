@@ -4,6 +4,8 @@ import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
 import { pictureCropRect } from './picture-crop-geometry.mjs';
 import { pictureCropSourceOptions } from './picture-crop-source.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
+import { projectFloatingPicturePage } from './picture-page-projection.mjs';
+import { pictureQuadTransform } from './picture-quad-transform.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 import { inlinePictureIndex, picturePositionKey } from './picture-inline.mjs';
@@ -38,6 +40,54 @@ function hwp5PrintPictureLayer(picture) {
   }
 }
 
+function hwp5ScaledPicturePlan(picture, plan) {
+  if (
+    picture.flow?.textWrap !== 1 ||
+    picture.geometry?.treatAsCharacter !== false ||
+    picture.geometry.widthRelative !== 4 ||
+    picture.geometry.heightRelative !== 2 ||
+    plan.state !== 'quad' ||
+    ![0x20000000, 0x24000000].includes(picture.transform?.unknownComponentAttributes)
+  )
+    return null;
+  return plan;
+}
+
+function matchesScaledPicture(item, layout, paragraphs, ordinal) {
+  const { picture, paintPlan, x, y, width, height } = item;
+  const source = hwp5ScaledPicturePlan(picture, picturePaintPlan(picture));
+  if (
+    !source ||
+    paintPlan.state !== source.state ||
+    paintPlan.corners !== source.corners ||
+    width !== source.width ||
+    height !== source.height ||
+    paintPlan.width !== width ||
+    paintPlan.height !== height ||
+    item.paintOrigin !== undefined ||
+    item.visualBounds?.x !== x ||
+    item.visualBounds?.y !== y ||
+    item.visualBounds?.width !== width ||
+    item.visualBounds?.height !== height
+  )
+    return false;
+  const projected = projectFloatingPicturePage(picture, paragraphs, layout.rows);
+  if (
+    projected.state !== 'placed' ||
+    projected.pageOrdinal !== ordinal ||
+    projected.rectangle.x !== x ||
+    projected.rectangle.y !== y ||
+    projected.rectangle.width !== width ||
+    projected.rectangle.height !== height
+  )
+    return false;
+  const affine = pictureQuadTransform(source.corners, { x, y });
+  const expected = [width, 0, 0, height, x, y];
+  return (
+    affine.state === 'mapped' && affine.matrix.every((value, index) => value === expected[index])
+  );
+}
+
 export function printHwp5PictureSources(content, groupedPicture) {
   const expected = new Map();
   if (content.format !== 'hwp5') return expected;
@@ -57,6 +107,7 @@ export function printHwp5PictureSources(content, groupedPicture) {
     const raw = sources.find(section, pictureNode);
     const host = hosts.find(section, paragraph);
     const layer = hwp5PrintPictureLayer(picture);
+    const paintPlan = picturePaintPlan(picture);
     if (
       root?.count !== 1 ||
       raw?.count !== 1 ||
@@ -76,7 +127,7 @@ export function printHwp5PictureSources(content, groupedPicture) {
       (layer !== 'behind' && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
-      picturePaintPlan(picture).state !== 'plain' ||
+      (paintPlan.state !== 'plain' && !hwp5ScaledPicturePlan(picture, paintPlan)) ||
       hwp5PictureBorderPlan(picture).state !== 'none' ||
       hwp5PictureShadowPlan(picture).state !== 'none' ||
       expected.has(keyOf(picture))
@@ -139,7 +190,11 @@ export function verifyPrintPicturePages(
           dimensions.some((part) => item[part] !== placement.first.rectangle?.[part]) ||
           sheet.ordinal !== ordinal ||
           sheet.section !== item.picture.section ||
-          item.paintPlan.state !== 'plain' ||
+          item.paintPlan.state !== picturePaintPlan(item.picture).state ||
+          (item.paintPlan.state !== 'plain' &&
+            (content.format !== 'hwp5' ||
+              layer !== 'front' ||
+              !matchesScaledPicture(item, layout, content.paragraphs, ordinal))) ||
           width <= 0 ||
           height <= 0 ||
           !printBoundsContain(sheet, x, y, x + width, y + height) ||
