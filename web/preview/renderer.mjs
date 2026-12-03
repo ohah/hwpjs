@@ -1850,12 +1850,14 @@ export function createRenderer(
         throw Error('PrintEquationPaintIncomplete');
       if (chartPreviews.length !== output.scene.charts.length)
         throw Error('PrintChartPaintIncomplete');
-      const completed = new Set(paintedPictures.behind);
-      for (const item of output.scene.behind)
-        if (needsPrintPictureProof(pictureDisplay.format, item.picture) && !completed.has(item))
-          throw Error(
-            `PrintPicturePaintIncomplete:${item.picture.section}:${item.picture.pictureNode}`,
-          );
+      for (const layer of ['behind', 'front']) {
+        const completed = new Set(paintedPictures[layer]);
+        for (const item of output.scene[layer])
+          if (needsPrintPictureProof(pictureDisplay.format, item.picture) && !completed.has(item))
+            throw Error(
+              `PrintPicturePaintIncomplete:${item.picture.section}:${item.picture.pictureNode}`,
+            );
+      }
       for (const [box, { key }] of output.headerTableOverhangs) {
         if (box.pageOrdinal === output.sheet.ordinal && !paintedOverhangs.has(box))
           throw Error(`PrintHeaderTablePaintIncomplete:${key}`);

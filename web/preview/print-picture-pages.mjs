@@ -42,7 +42,8 @@ export function printHwp5PictureSources(content) {
       picture.owner?.anchorUnit !== anchorUnit ||
       picture.state !== 'located' ||
       picture.geometry?.treatAsCharacter !== false ||
-      picture.flow?.textWrap !== 2 ||
+      ![0, 2].includes(picture.flow?.textWrap) ||
+      (picture.flow.textWrap === 0 && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
       picturePaintPlan(picture).state !== 'plain' ||
@@ -77,36 +78,37 @@ export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFo
   const dimensions = ['x', 'y', 'width', 'height'];
   for (const [ordinal, scene] of scenes.entries()) {
     const sheet = pages[ordinal];
-    for (const item of scene.behind) {
-      if (!needsPrintPictureProof(content.format, item.picture)) continue;
-      const key = keyOf(item.picture);
-      const { x, y, width, height } = item;
-      const placement = placements.find(item.picture.section, item.picture.pictureNode);
-      const bitmap = bitmapFor(item.picture);
-      if (
-        expected.get(key) !== item.picture ||
-        placement?.count !== 1 ||
-        placement.first.paragraph !== item.picture.paragraph ||
-        placement.first.anchorUnit !== item.picture.anchorUnit ||
-        placement.first.pageOrdinal !== ordinal ||
-        item.pageOrdinal !== ordinal ||
-        item.transform !== undefined ||
-        item.pageClip !== undefined ||
-        dimensions.some((part) => item[part] !== placement.first.rectangle?.[part]) ||
-        sheet.ordinal !== ordinal ||
-        sheet.section !== item.picture.section ||
-        item.paintPlan.state !== 'plain' ||
-        width <= 0 ||
-        height <= 0 ||
-        !printBoundsContain(sheet, x, y, x + width, y + height) ||
-        !fullRaster(item.picture, bitmap)
-      )
-        throw Error(`PrintPicturePaintIncomplete:${key}`);
-      expected.delete(key);
+    for (const layer of ['behind', 'front']) {
+      for (const item of scene[layer]) {
+        if (!needsPrintPictureProof(content.format, item.picture)) continue;
+        const key = keyOf(item.picture);
+        const { x, y, width, height } = item;
+        const placement = placements.find(item.picture.section, item.picture.pictureNode);
+        const bitmap = bitmapFor(item.picture);
+        const front = content.format === 'hwp5' && item.picture.flow?.textWrap === 0;
+        if (
+          expected.get(key) !== item.picture ||
+          layer !== (front ? 'front' : 'behind') ||
+          placement?.count !== 1 ||
+          placement.first.paragraph !== item.picture.paragraph ||
+          placement.first.anchorUnit !== item.picture.anchorUnit ||
+          placement.first.pageOrdinal !== ordinal ||
+          item.pageOrdinal !== ordinal ||
+          item.transform !== undefined ||
+          item.pageClip !== undefined ||
+          dimensions.some((part) => item[part] !== placement.first.rectangle?.[part]) ||
+          sheet.ordinal !== ordinal ||
+          sheet.section !== item.picture.section ||
+          item.paintPlan.state !== 'plain' ||
+          width <= 0 ||
+          height <= 0 ||
+          !printBoundsContain(sheet, x, y, x + width, y + height) ||
+          !fullRaster(item.picture, bitmap)
+        )
+          throw Error(`PrintPicturePaintIncomplete:${key}`);
+        expected.delete(key);
+      }
     }
-    for (const item of scene.front)
-      if (needsPrintPictureProof(content.format, item.picture))
-        throw Error(`PrintPicturePaintIncomplete:${keyOf(item.picture)}`);
   }
   if (expected.size) throw Error(`PrintPicturePaintIncomplete:${expected.keys().next().value}`);
 }
