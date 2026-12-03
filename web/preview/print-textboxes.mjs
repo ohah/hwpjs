@@ -21,7 +21,7 @@ import { printTextboxCaptionSource } from './print-textbox-caption.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowVisualHeight } from './row-geometry.mjs';
 
-export function printTextboxSources(content, groupedTextbox) {
+export function printTextboxSources(content, groupedTextboxes = []) {
   const rows = (content.drawings ?? []).filter((row) => row.source?.text != null);
   const expected = new Map();
   if (!rows.length) return expected;
@@ -45,7 +45,7 @@ export function printTextboxSources(content, groupedTextbox) {
   for (const row of rows) {
     const { section, drawingNode, source } = row;
     const key = printDrawingKey(row);
-    if (row === groupedTextbox) {
+    if (groupedTextboxes.includes(row)) {
       const owned = content.paragraphs.filter(
         (paragraph) =>
           paragraph.section === section && paragraph.drawingText?.drawingNode === drawingNode,

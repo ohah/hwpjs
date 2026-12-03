@@ -3143,7 +3143,9 @@ export function createRenderer(
             const headerCellRows = new Map();
             for (const [frame, { key, cellRows }] of headerTableOverhangs)
               for (const row of cellRows) headerCellRows.set(row, { key, frame });
-            const nested = selectFrontGroupPicture(pictureDisplay, { allowTextbox: true })?.textbox;
+            const nested = selectFrontGroupPicture(pictureDisplay, {
+              allowTextbox: true,
+            })?.textboxes;
             const textboxes = printTextboxSources(pictureDisplay, nested);
             const group = printGroupSource(pictureDisplay);
             const rectangles = group ? new Map() : printRectangleSources(pictureDisplay, textboxes);

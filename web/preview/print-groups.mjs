@@ -27,12 +27,12 @@ export function printGroupSource(content) {
   if (content.containerSourceErrors?.length) throw error();
   if (!roots.length) return null;
   const pictureGroup = selectFrontGroupPicture(content, { allowTextbox: true });
-  const textbox = pictureGroup?.textbox;
+  const textboxes = pictureGroup?.textboxes ?? [];
   if (
     (!h5 && content.format !== 'hwpx') ||
     (!pictureGroup && (roots.length !== 1 || content.rectangles?.length !== 1)) ||
     (!pictureGroup && (content.lines?.length !== 1 || content.pictures?.length)) ||
-    (!textbox && content.drawings?.length) ||
+    (!textboxes.length && content.drawings?.length) ||
     [
       'polygons',
       'ellipses',
@@ -133,7 +133,7 @@ export function printGroupSource(content) {
     throw error();
   }
   if (
-    children.length !== (textbox ? 3 : 2) ||
+    children.length !== (textboxes.length ? 3 : 2) ||
     children[0].kind !== 'rectangle' ||
     children[0].node !== rectangle.drawingNode ||
     children[1].kind !== (picture ? 'picture' : 'line') ||
@@ -142,7 +142,7 @@ export function printGroupSource(content) {
     throw error();
   const fill = drawingFillPlan(content, rectangle);
   if (fill.state !== 'solid') throw error();
-  return { root, rectangle, fill, line, picture, textbox };
+  return { root, rectangle, fill, line, picture, textboxes };
 }
 
 export function indexPrintGroups(
@@ -157,7 +157,7 @@ export function indexPrintGroups(
 ) {
   const result = pages.map(() => ({ commands: [], anchor: null }));
   if (!group) return result;
-  const { root, rectangle, fill, line, picture, textbox } = group;
+  const { root, rectangle, fill, line, picture, textboxes } = group;
   const error = () => Error(`PrintGroupPaintIncomplete:${root.section}:${root.containerNode}`);
   if (
     rectangles.behind.length ||
@@ -259,13 +259,13 @@ export function indexPrintGroups(
   }
   const commands = groupedPaintOrder(content, layout, rectangles, pictures ?? { front: [] }, lines);
   if (
-    commands.length !== (textbox ? 3 : 2) ||
+    commands.length !== 2 + textboxes.length ||
     commands[0].item !== rectItem ||
     commands[1].item !== other
   )
     throw error();
-  if (textbox) {
-    const { kind, section, node, rootNode, item } = commands[2];
+  for (const [index, textbox] of textboxes.entries()) {
+    const { kind, section, node, rootNode, item } = commands[index + 2];
     const projected = projectGroupedRectangle(
       textbox,
       root.source,

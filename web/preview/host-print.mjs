@@ -38,7 +38,7 @@ function assertOutputContent(content) {
   }
   printEquationSources(content);
   printCheckBoxSources(content);
-  const nested = selectFrontGroupPicture(content, { allowTextbox: true })?.textbox;
+  const nested = selectFrontGroupPicture(content, { allowTextbox: true })?.textboxes;
   const textboxes = printTextboxSources(content, nested);
   const group = printGroupSource(content);
   const rectangles = group
@@ -56,7 +56,7 @@ function assertOutputContent(content) {
     group ? new Map() : rectangles,
     ellipses,
     polygons,
-    group?.textbox ? new Map() : textboxes,
+    group?.textboxes.length ? new Map() : textboxes,
     pictures,
     chart?.root,
     group?.root,
