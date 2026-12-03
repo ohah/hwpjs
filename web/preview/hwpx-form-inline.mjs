@@ -8,7 +8,7 @@ export function inlineHwpxFormTextIndex(
       { ...content, checkBoxes: [...(content.formTexts ?? []), ...(content.formButtons ?? [])] },
       {
         allowFormTextWrap: true,
-        allowImplicitEditBackStyle: true,
+        allowImplicitTextBackStyle: true,
         autoSizeFrames,
         requestAutoSize,
         measurementSnapshot,

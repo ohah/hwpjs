@@ -106,12 +106,12 @@ export function printCheckBoxSources(content) {
     const key = checkBoxPositionKey(section, paragraph, anchorUnit);
     const host = flows.find(section, paragraph);
     const button = site.kind === 'button';
-    const edit = site.kind === 'edit_box';
-    const preview = button || edit ? fields.get(key) : previews.get(key);
+    const textField = site.kind === 'edit_box' || site.kind === 'combo_box';
+    const preview = button || textField ? fields.get(key) : previews.get(key);
     if (
       !row ||
       sources.has(key) ||
-      !['check_button', 'radio_button', 'button', 'edit_box'].includes(site.kind) ||
+      !['check_button', 'radio_button', 'button', 'edit_box', 'combo_box'].includes(site.kind) ||
       site.state !== 'located' ||
       site.paragraph !== paragraph + 1 ||
       row.kind !== site.kind ||
@@ -126,8 +126,8 @@ export function printCheckBoxSources(content) {
       row.sourceAttrs.booleans?.printable !== true ||
       row.sourceAttrs.booleans.drawFrame !== true ||
       (button && preview?.pushButtonOwner !== row) ||
-      (edit && !supportedHwpxEdit(row, preview)) ||
-      (!button && !edit && !supportedHwpxChoice(row, preview)) ||
+      (textField && !supportedHwpxTextField(row, preview)) ||
+      (!button && !textField && !supportedHwpxChoice(row, preview)) ||
       row.sourceAttrs.strings?.command !== '' ||
       host.count !== 1 ||
       host.first.host !== 'body' ||
@@ -154,14 +154,16 @@ function supportedHwpxChoice(row, preview) {
   );
 }
 
-function supportedHwpxEdit(row, preview) {
+function supportedHwpxTextField(row, preview) {
   return (
     row.sourceLayout.character?.auto_size === false &&
     row.sourceLayout.character.word_wrap === false &&
-    row.sourceAttrs.booleans.multiLine === false &&
-    row.sourceAttrs.booleans.numOnly === false &&
     row.sourceAttrs.integers?.borderTypeIDRef === 5 &&
-    row.sourceAttrs.strings.passwordChar === '' &&
+    (row.kind === 'combo_box'
+      ? row.sourceAttrs.booleans.editEnable === true && row.sourceAttrs.strings.selectedValue === ''
+      : row.sourceAttrs.booleans.multiLine === false &&
+        row.sourceAttrs.booleans.numOnly === false &&
+        row.sourceAttrs.strings.passwordChar === '') &&
     preview?.form.source === row.sourceAttrs &&
     preview.label === row.caption &&
     !preview.multiline &&
@@ -222,7 +224,7 @@ function matchesPrintFormOwner(preview, source) {
     preview?.pushButtonOwner === source
   )
     return true;
-  if (source.kind === 'edit_box')
+  if (source.kind === 'edit_box' || source.kind === 'combo_box')
     return (
       preview?.form.source === source.sourceAttrs &&
       preview.form.sourceLayout === source.sourceLayout &&

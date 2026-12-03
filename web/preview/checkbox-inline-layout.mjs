@@ -9,7 +9,7 @@ export function inlineCheckBoxIndex(
   content,
   {
     allowFormTextWrap = false,
-    allowImplicitEditBackStyle = false,
+    allowImplicitTextBackStyle = false,
     autoSizeFrames,
     requestAutoSize,
     measurementSnapshot = content,
@@ -108,8 +108,8 @@ export function inlineCheckBoxIndex(
       ) ||
       (!['OPAQUE', 'TRANSPARENT'].includes(row.backStyle) &&
         !(
-          allowImplicitEditBackStyle &&
-          row.kind === 'edit_box' &&
+          allowImplicitTextBackStyle &&
+          ['edit_box', 'combo_box'].includes(row.kind) &&
           row.backStyle === null &&
           row.sourceAttrs?.integers?.borderTypeIDRef === 5
         ))
