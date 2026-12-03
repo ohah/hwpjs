@@ -48,6 +48,10 @@ export function printTextboxSources(content) {
     const isBody = host.count === 1 && host.first.host === 'body' && host.first.top_level === true;
     const header =
       !isBody && host.count === 1 ? printHeaderTextboxOwner(content, row, host.first) : null;
+    const outline =
+      header && source.stroke?.style === 0
+        ? 'none'
+        : drawingOutlinePoints(source, { x: 0, y: 0 }) && 'stroke';
     const text = owned?.paragraphs?.[0];
     const current = header && text ? paragraphs.find(section, text.paragraph) : null;
     const pageField =
@@ -70,7 +74,7 @@ export function printTextboxSources(content) {
       !source.rectangle?.points ||
       !drawingAxisGeometry(source) ||
       !drawingHasNoShadow(source.paint) ||
-      !drawingOutlinePoints(source, { x: 0, y: 0 }) ||
+      !outline ||
       source.text.text_direction !== 0 ||
       source.text.line_wrap !== 0 ||
       owned?.state !== 'available' ||
@@ -88,7 +92,7 @@ export function printTextboxSources(content) {
           common.first.anchorUnit !== row.anchorUnit)
     )
       throw Error('PrintObjectCoverageUnverified:textboxes');
-    expected.set(key, { row, text, caption: caption.caption, header, pageField });
+    expected.set(key, { row, text, caption: caption.caption, header, pageField, outline });
   }
   return expected;
 }
@@ -144,7 +148,7 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
   const outlineByKey = new Map();
   for (const item of outlines) {
     const key = instanceKey(item.drawing, item.pageOrdinal);
-    if (!pending.has(key) || outlineByKey.has(key))
+    if (!pending.has(key) || pending.get(key).outline === 'none' || outlineByKey.has(key))
       throw Error(`PrintTextboxPaintIncomplete:${key}`);
     outlineByKey.set(key, item);
   }
@@ -165,12 +169,12 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
     const outline = outlineByKey.get(key);
     const sheet = pages[placement.pageOrdinal];
     const frame = placement.rectangle;
+    const expectsOutline = owner?.outline !== 'none';
     if (
       !owner ||
       !textRows ||
       textRows.size !== (owner.caption ? 2 : 1) ||
-      !outline ||
-      outline.drawing !== owner.row ||
+      (expectsOutline && (!outline || outline.drawing !== owner.row)) ||
       sheet?.ordinal !== placement.pageOrdinal ||
       sheet.section !== placement.section ||
       placement.hostParagraph !== owner.row.hostParagraph ||
@@ -178,15 +182,22 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
       placement.fill?.state !== 'none' ||
       !frame ||
       !dimensions.every(
-        (field) => Number.isFinite(frame[field]) && frame[field] === outline.origin?.[field],
+        (field) =>
+          Number.isFinite(frame[field]) &&
+          (!expectsOutline || frame[field] === outline.origin?.[field]),
       ) ||
       frame.width <= 0 ||
       frame.height <= 0
     )
       throw Error(`PrintTextboxPaintIncomplete:${key}`);
     const source = owner.row.source;
-    const half = hwpUnitPixels(source.stroke.width) / 2;
-    const corners = drawingOutlinePoints(source, outline.origin);
+    const half = expectsOutline ? hwpUnitPixels(source.stroke.width) / 2 : 0;
+    const corners = expectsOutline
+      ? drawingOutlinePoints(source, outline.origin)
+      : [
+          [frame.x, frame.y],
+          [frame.x + frame.width, frame.y + frame.height],
+        ];
     if (
       !corners ||
       corners.some(([x, y]) => !printBoundsContain(sheet, x - half, y - half, x + half, y + half))
@@ -224,8 +235,10 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
         : field !== undefined
     )
       throw Error(`PrintTextboxPageNumberUnverified:${key}`);
-    scene.outlines.push(outline);
-    scene.outlineParts.set(outline, `${key}:outline`);
+    if (outline) {
+      scene.outlines.push(outline);
+      scene.outlineParts.set(outline, `${key}:outline`);
+    }
     scene.rows.set(text, { key, frame, part: 'text', ...(field ? { number: field } : {}) });
     if (owner.caption) {
       const row = textRows.get(owner.caption.paragraph);
