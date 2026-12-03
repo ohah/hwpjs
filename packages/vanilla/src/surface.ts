@@ -3741,21 +3741,30 @@ export function createCanvasSurface({
     getSelectedObject() {
       return objectSelection?.current() ?? null;
     },
-    captureSelectedHwp5EquationColor() {
+    captureSelectedEquationColor() {
       const scene = captureObjectScene();
       const selection = objectSelection?.current();
       const content = scene?.source as
-        | { format?: string; hwp5EquationColorAvailable?: boolean }
+        | {
+            format?: string;
+            hwp5EquationColorAvailable?: boolean;
+            hwpxEquationColorAvailable?: boolean;
+          }
         | undefined;
+      const supported =
+        content?.format === 'hwp5'
+          ? content.hwp5EquationColorAvailable === true
+          : content?.format === 'hwpx' && content.hwpxEquationColorAvailable === true;
       if (
         !scene ||
-        content?.format !== 'hwp5' ||
-        content.hwp5EquationColorAvailable !== true ||
+        !supported ||
+        (content?.format !== 'hwp5' && content?.format !== 'hwpx') ||
         selection?.target.kind !== 'equation' ||
         !renderer.isObjectSelectionPainted(selection.target)
       )
         return null;
       return {
+        format: content.format,
         token: selection.token,
         target: selection.target,
         current: () =>

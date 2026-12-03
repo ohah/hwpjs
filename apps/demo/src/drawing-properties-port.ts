@@ -171,11 +171,11 @@ export function createDrawingPropertiesPort(
         textTruncated,
         ...(observed.geometryOnly === true ? { geometryOnly: true as const } : {}),
         ...(expected &&
-          content.format === 'hwpx' &&
-          content.hwpxTextboxInnerInsetsAvailable === true &&
-          observed.activationSafe &&
-          observed.row.source.group_context === null &&
-          observed.row.source.text != null
+        content.format === 'hwpx' &&
+        content.hwpxTextboxInnerInsetsAvailable === true &&
+        observed.activationSafe &&
+        observed.row.source.group_context === null &&
+        observed.row.source.text != null
           ? { innerInsets: true as const }
           : {}),
       });

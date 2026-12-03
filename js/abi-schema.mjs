@@ -862,6 +862,25 @@ export const HWPX_EQUATION_DELETE_ABI = Object.freeze({
   }),
 });
 
+export const HWPX_EQUATION_COLOR_ABI = Object.freeze({
+  hwpx_edit_equation_color_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_equation_color_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_equation_color_apply: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_equation_color_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 export const HWP5_EQUATION_COLOR_ABI = Object.freeze({
   hwp5_edit_equation_color_version: Object.freeze({
     params: Object.freeze([]),

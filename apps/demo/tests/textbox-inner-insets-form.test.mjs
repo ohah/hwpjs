@@ -23,7 +23,9 @@ test('textbox insets apply only through the current modal lease and a standalone
   const owner = { innerInsets: true, target: { section: 0, drawingNode: 31 }, token: {} };
   const margins = { left: 283, right: 284, top: 285, bottom: 286 };
   const capture = { margins, width: 11763, height: 5476 };
-  let live = true, applied = 0, released = 0;
+  let live = true,
+    applied = 0,
+    released = 0;
   const port = {
     available: () => true,
     capture: async (selector, token, current) => {
@@ -44,7 +46,15 @@ test('textbox insets apply only through the current modal lease and a standalone
       ++released;
     },
   };
-  const form = createTextboxInnerInsetsForm(root, footer, port, owner, () => live, gate, () => {});
+  const form = createTextboxInnerInsetsForm(
+    root,
+    footer,
+    port,
+    owner,
+    () => live,
+    gate,
+    () => {},
+  );
   await new Promise((done) => setImmediate(done));
   const apply = all(footer, (n) => n.dataset.role === 'textbox-inner-insets-apply')[0];
   const left = all(root, (n) => n.dataset.role === 'textbox-inner-insets-left')[0];

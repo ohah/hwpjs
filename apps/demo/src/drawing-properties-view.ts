@@ -1,4 +1,7 @@
-import { createTextboxInnerInsetsForm, type TextboxInnerInsetsEditor } from './textbox-inner-insets-form.ts';
+import {
+  createTextboxInnerInsetsForm,
+  type TextboxInnerInsetsEditor,
+} from './textbox-inner-insets-form.ts';
 import { createObjectBodyFlowForm, type ObjectBodyFlowEditor } from './object-body-flow-form.ts';
 import { createObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
 import {
@@ -118,7 +121,13 @@ export function createDrawingPropertiesView(
         capture.format,
       );
   const innerInsets = createTextboxInnerInsetsForm(
-    layer.body, layer.footer, innerInsetsEditor, capture, drawingCurrent, editGate, onDismiss,
+    layer.body,
+    layer.footer,
+    innerInsetsEditor,
+    capture,
+    drawingCurrent,
+    editGate,
+    onDismiss,
   );
   let disposed = false;
   return {

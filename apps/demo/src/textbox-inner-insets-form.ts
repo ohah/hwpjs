@@ -21,7 +21,9 @@ export function textboxInsetUnits(raw: string): number {
 
 export function textboxInsetMillimeters(units: number): string {
   const thousandths = (BigInt(units) * 127n + 18n) / 36n;
-  const decimal = String(thousandths % 1000n).padStart(3, '0').replace(/0+$/, '');
+  const decimal = String(thousandths % 1000n)
+    .padStart(3, '0')
+    .replace(/0+$/, '');
   return String(thousandths / 1000n) + (decimal ? '.' + decimal : '');
 }
 
@@ -78,8 +80,16 @@ export function createTextboxInnerInsetsForm(
         ? source.margins[field]
         : textboxInsetUnits(value);
     };
-    const margins = { left: read('left'), right: read('right'), top: read('top'), bottom: read('bottom') };
-    if (margins.left + margins.right >= source.width || margins.top + margins.bottom >= source.height)
+    const margins = {
+      left: read('left'),
+      right: read('right'),
+      top: read('top'),
+      bottom: read('bottom'),
+    };
+    if (
+      margins.left + margins.right >= source.width ||
+      margins.top + margins.bottom >= source.height
+    )
       throw Error('InvalidTextboxInnerInset');
     return margins;
   };
@@ -93,57 +103,99 @@ export function createTextboxInnerInsetsForm(
         changed = outerMarginFields.some((field) => values[field] !== owned.margins[field]);
       } catch {}
     }
-    apply.disabled = !valid || !changed || busy || composing || legacyIME || !gate.allowed('innerInsets');
+    apply.disabled =
+      !valid || !changed || busy || composing || legacyIME || !gate.allowed('innerInsets');
     for (const field of outerMarginFields) inputs[field].disabled = busy || !valid || gate.busy;
   }
   const events = new AbortController(),
     listen = { signal: events.signal },
     unsubscribe = gate.subscribe(refresh);
-  group.addEventListener('input', () => {
-    const original = capture?.margins;
-    gate.setDirty('innerInsets', !!original &&
-      outerMarginFields.some((field) => inputs[field].value.trim() !== textboxInsetMillimeters(original[field])));
-    status.textContent = '';
-    refresh();
-  }, listen);
-  group.addEventListener('compositionstart', () => { composing = true; refresh(); }, listen);
-  group.addEventListener('compositionend', () => { composing = legacyIME = false; refresh(); }, listen);
-  group.addEventListener('keydown', (event) => {
-    if (event.isComposing || event.keyCode === 229) { legacyIME = true; refresh(); }
-  }, listen);
-  group.addEventListener('keyup', (event) => {
-    legacyIME = event.isComposing;
-    refresh();
-  }, listen);
-  apply.addEventListener('click', async () => {
-    const owned = capture;
-    if (apply.disabled || !owned || !current() || !port.current(owned)) return;
-    let margins: Capture['margins'];
-    try {
-      margins = draft(owned);
-    } catch {
-      status.textContent = '각 방향에 0 이상인 mm 값을 입력하세요. 양쪽 여백의 합은 글상자 크기보다 작아야 합니다.';
+  group.addEventListener(
+    'input',
+    () => {
+      const original = capture?.margins;
+      gate.setDirty(
+        'innerInsets',
+        !!original &&
+          outerMarginFields.some(
+            (field) => inputs[field].value.trim() !== textboxInsetMillimeters(original[field]),
+          ),
+      );
+      status.textContent = '';
       refresh();
-      return;
-    }
-    if (!gate.begin('innerInsets')) return;
-    capture = undefined;
-    busy = true;
-    refresh();
-    try {
-      const reply = await port.apply(owned, { expected: owned.margins, margins });
-      if (disposed) return;
-      if (reply.status === 'committed-with-snapshot' || reply.status === 'known-no-op') onApplied();
-      else status.textContent = '안쪽 여백 적용 상태를 확인하려면 개체 속성을 다시 열어주세요.';
-    } catch {
-      if (!disposed) status.textContent = '안쪽 여백을 확인하지 못했습니다. 개체 속성을 다시 열어주세요.';
-    } finally {
-      void port.release(owned).catch(() => {});
-      busy = false;
-      gate.end('innerInsets');
-      if (!disposed) refresh();
-    }
-  }, listen);
+    },
+    listen,
+  );
+  group.addEventListener(
+    'compositionstart',
+    () => {
+      composing = true;
+      refresh();
+    },
+    listen,
+  );
+  group.addEventListener(
+    'compositionend',
+    () => {
+      composing = legacyIME = false;
+      refresh();
+    },
+    listen,
+  );
+  group.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.isComposing || event.keyCode === 229) {
+        legacyIME = true;
+        refresh();
+      }
+    },
+    listen,
+  );
+  group.addEventListener(
+    'keyup',
+    (event) => {
+      legacyIME = event.isComposing;
+      refresh();
+    },
+    listen,
+  );
+  apply.addEventListener(
+    'click',
+    async () => {
+      const owned = capture;
+      if (apply.disabled || !owned || !current() || !port.current(owned)) return;
+      let margins: Capture['margins'];
+      try {
+        margins = draft(owned);
+      } catch {
+        status.textContent =
+          '각 방향에 0 이상인 mm 값을 입력하세요. 양쪽 여백의 합은 글상자 크기보다 작아야 합니다.';
+        refresh();
+        return;
+      }
+      if (!gate.begin('innerInsets')) return;
+      capture = undefined;
+      busy = true;
+      refresh();
+      try {
+        const reply = await port.apply(owned, { expected: owned.margins, margins });
+        if (disposed) return;
+        if (reply.status === 'committed-with-snapshot' || reply.status === 'known-no-op')
+          onApplied();
+        else status.textContent = '안쪽 여백 적용 상태를 확인하려면 개체 속성을 다시 열어주세요.';
+      } catch {
+        if (!disposed)
+          status.textContent = '안쪽 여백을 확인하지 못했습니다. 개체 속성을 다시 열어주세요.';
+      } finally {
+        void port.release(owned).catch(() => {});
+        busy = false;
+        gate.end('innerInsets');
+        if (!disposed) refresh();
+      }
+    },
+    listen,
+  );
   void (async () => {
     try {
       const owned = await port.capture({ kind: 'drawing', ...owner.target }, owner.token, current);
@@ -152,7 +204,8 @@ export function createTextboxInnerInsetsForm(
         return;
       }
       capture = owned;
-      for (const field of outerMarginFields) inputs[field].value = textboxInsetMillimeters(owned.margins[field]);
+      for (const field of outerMarginFields)
+        inputs[field].value = textboxInsetMillimeters(owned.margins[field]);
       status.textContent = '';
     } catch {
       if (!disposed) {

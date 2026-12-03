@@ -17,6 +17,7 @@ import {
   createHwpxChartTitleEditor,
   createHwpxTextboxInnerInsetsEditor,
   createHwp5EquationColorEditor,
+  createHwpxEquationColorEditor,
 } from '@hwpjs/core';
 import { createHyperlinkTool, type HyperlinkCommands } from './hyperlink-tool.ts';
 import {
@@ -166,7 +167,7 @@ export interface DemoHost
   canDeleteSelectedPicture?(): boolean;
   canDeleteSelectedDrawing?(): boolean;
   canDeleteSelectedEquation?(): boolean;
-  captureSelectedHwp5EquationColor?(): EquationColorSelection | null;
+  captureSelectedEquationColor?(): EquationColorSelection | null;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
@@ -544,12 +545,20 @@ export async function mountDemo(
     },
     onPresentationChange: () => shell.update(),
   });
-  const equationColor = createEquationColorTool({
+  const hwp5EquationColor = createEquationColorTool({
     port: createHwp5EquationColorEditor(editor),
     root,
     editor,
     onClose: () => host?.focus?.(),
   });
+  const hwpxEquationColor = createEquationColorTool({
+    port: createHwpxEquationColorEditor(editor),
+    root,
+    editor,
+    onClose: () => host?.focus?.(),
+  });
+  const equationColorFor = (format: EquationColorSelection['format']) =>
+    format === 'hwp5' ? hwp5EquationColor : hwpxEquationColor;
   const symbolPort = createSymbolInsertionPort(editor);
   const symbols = createSymbolDialogController({
     root,
@@ -747,7 +756,10 @@ export async function mountDemo(
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
       'edit-equation-color': {
-        enabled: equationColor.available() && host?.captureSelectedHwp5EquationColor?.() != null,
+        enabled: (() => {
+          const selected = host?.captureSelectedEquationColor?.();
+          return !!selected && equationColorFor(selected.format).available();
+        })(),
       },
       'delete-equation-object': { enabled: host?.canDeleteSelectedEquation?.() === true },
       'delete-drawing-object': { enabled: host?.canDeleteSelectedDrawing?.() === true },
@@ -1147,8 +1159,9 @@ export async function mountDemo(
     if (action.command === 'edit-equation-color') {
       if (!fromContext) return;
       const owner = host;
-      const selected = owner?.captureSelectedHwp5EquationColor?.();
-      if (selected) equationColor.open(selected, () => host === owner && !closed);
+      const selected = owner?.captureSelectedEquationColor?.();
+      if (selected)
+        equationColorFor(selected.format).open(selected, () => host === owner && !closed);
       return;
     }
     if (action.command === 'delete-equation-object') {
@@ -1581,7 +1594,8 @@ export async function mountDemo(
     tableInsert.dispose();
     objectProperties.dispose();
     drawingProperties.dispose();
-    equationColor.dispose();
+    hwp5EquationColor.dispose();
+    hwpxEquationColor.dispose();
     chartProperties.dispose();
     hwp5ChartProperties.dispose();
     pageSettingsTool.dispose();
@@ -1646,7 +1660,8 @@ export async function mountDemo(
       tableInsert.dispose();
       objectProperties.dispose();
       drawingProperties.dispose();
-      equationColor.dispose();
+      hwp5EquationColor.dispose();
+      hwpxEquationColor.dispose();
       chartProperties.dispose();
       hwp5ChartProperties.dispose();
       pageSettingsTool.dispose();

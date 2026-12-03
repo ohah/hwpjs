@@ -44,8 +44,10 @@ export function connectObjectActivation(
         target.drawingNode,
       );
       if (!observed?.activationSafe) return;
-      if (observed.geometryOnly === true ||
-          (content?.format === 'hwpx' && content.hwpxTextboxInnerInsetsAvailable === true))
+      if (
+        observed.geometryOnly === true ||
+        (content?.format === 'hwpx' && content.hwpxTextboxInnerInsetsAvailable === true)
+      )
         drawingToken = token;
     } else {
       const [rows, field] =

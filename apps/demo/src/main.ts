@@ -127,8 +127,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       prepareDocumentTextReadView: documentSearch.prepareRead,
       registerObjectPropertiesRequest: objectActivations.registerProperties,
       getSelectedObject: objectActivations.getSelectedObject,
-      captureSelectedHwp5EquationColor: () =>
-        ref.current?.surface?.captureSelectedHwp5EquationColor() ?? null,
+      captureSelectedEquationColor: () =>
+        ref.current?.surface?.captureSelectedEquationColor() ?? null,
       prepareChartContextMenu: (event) => ref.current?.surface?.prepareChartContextMenu(event),
       hasSelectedChartPlaceholder: () =>
         ref.current?.surface?.hasSelectedChartPlaceholder() ?? false,
@@ -249,7 +249,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       prepareDocumentTextReadView: documentSearch.prepareRead,
       registerObjectPropertiesRequest: objectActivations.registerProperties,
       getSelectedObject: objectActivations.getSelectedObject,
-      captureSelectedHwp5EquationColor: () => surface?.captureSelectedHwp5EquationColor() ?? null,
+      captureSelectedEquationColor: () => surface?.captureSelectedEquationColor() ?? null,
       prepareChartContextMenu: (event) => surface?.prepareChartContextMenu(event),
       hasSelectedChartPlaceholder: () => surface?.hasSelectedChartPlaceholder() ?? false,
       requestSelectedObjectProperties: objectActivations.requestSelectedObjectProperties,

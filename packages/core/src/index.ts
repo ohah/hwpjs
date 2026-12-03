@@ -675,6 +675,10 @@ export {
 
 export {
   createHwp5EquationColorEditor,
+  createHwpxEquationColorEditor,
+  type HwpxEquationColorTarget,
+  type HwpxEquationColorCapture,
+  type HwpxEquationColorChange,
   type Hwp5EquationColorTarget,
   type Hwp5EquationColorCapture,
   type Hwp5EquationColorChange,

@@ -6,7 +6,7 @@ export type Hwp5EquationColorChange = Readonly<{ expectedColorRgb: number; color
 declare const equationColorCapture: unique symbol;
 export type Hwp5EquationColorCapture = Readonly<{ [equationColorCapture]: true; colorRgb: number }>;
 
-export function isHwp5EquationColorAvailable(state: EditorState): boolean {
+export function isEquationColorAvailable(state: EditorState, format: 'hwp5' | 'hwpx'): boolean {
   const content = state.content as Record<string, unknown> | undefined;
   return (
     state.status === 'ready' &&
@@ -14,8 +14,8 @@ export function isHwp5EquationColorAvailable(state: EditorState): boolean {
     state.nativeHistoryStats?.protocolVersion === 2 &&
     state.nativeHistoryStats.poisoned !== true &&
     state.nativeHistoryRevision !== undefined &&
-    content?.format === 'hwp5' &&
-    content.hwp5EquationColorAvailable === true &&
+    content?.format === format &&
+    content[format + 'EquationColorAvailable'] === true &&
     content.readOnly !== true &&
     !content.window &&
     content.limited !== true
@@ -32,10 +32,33 @@ export function createHwp5EquationColorEditor(
   >,
 ) {
   return {
-    available: () => isHwp5EquationColorAvailable(editor.getEditorState()),
+    available: () => isEquationColorAvailable(editor.getEditorState(), 'hwp5'),
     capture: editor.captureHwp5EquationColor,
     current: editor.isHwp5EquationColorCurrent,
     apply: editor.applyHwp5EquationColor,
     release: editor.releaseHwp5EquationColor,
   };
 }
+
+export function createHwpxEquationColorEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwpxEquationColor'
+    | 'isHwpxEquationColorCurrent'
+    | 'applyHwpxEquationColor'
+    | 'releaseHwpxEquationColor'
+  >,
+) {
+  return {
+    available: () => isEquationColorAvailable(editor.getEditorState(), 'hwpx'),
+    capture: editor.captureHwpxEquationColor,
+    current: editor.isHwpxEquationColorCurrent,
+    apply: editor.applyHwpxEquationColor,
+    release: editor.releaseHwpxEquationColor,
+  };
+}
+
+export type HwpxEquationColorTarget = Hwp5EquationColorTarget;
+export type HwpxEquationColorCapture = Hwp5EquationColorCapture;
+export type HwpxEquationColorChange = Hwp5EquationColorChange;

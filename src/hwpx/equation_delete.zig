@@ -24,7 +24,7 @@ pub const Binding = struct {
 };
 
 const Owner = struct { paragraph: usize, id: []const u8 };
-const Saved = struct { node: usize, paragraph: usize, entry: usize };
+pub const Saved = struct { node: usize, paragraph: usize, entry: usize };
 
 fn digest(bytes: []const u8) [32]u8 {
     var hash: [32]u8 = undefined;
@@ -169,16 +169,20 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
     };
 }
 
-pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, binding: Binding) !editor.Session {
+pub fn bindSaved(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, binding: Binding, document: *const package.Document, saved: *const Tree) !Saved {
     if (session.mutation_serial != binding.serial or !std.mem.eql(u8, &digest(before), &binding.package_sha256)) return stale;
     const owner = try validateLive(a, session, binding.section, binding.equation_node);
     defer a.free(owner.id);
     const source = &session.sections[binding.section].tree;
     if (!std.mem.eql(u8, &digest(source.source), &binding.source_sha256)) return stale;
+    return savedOwner(a, document, source, binding.equation_node, owner.id, saved);
+}
+
+pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, binding: Binding) !editor.Session {
     var document = try package.inspectDocument(a, before, .{});
     defer document.deinit(a);
     var saved = try document.readSectionTree(a, binding.section, .{});
     defer saved.deinit(a);
-    const target = try savedOwner(a, &document, source, binding.equation_node, owner.id, &saved);
+    const target = try bindSaved(a, session, before, binding, &document, &saved);
     return publication.remove(a, session, before, binding.section, target.entry, &saved, target.paragraph, target.node, error.InvalidEquationDeleteResult);
 }

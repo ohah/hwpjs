@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEditor } from '../../packages/core/src/editor/create-editor.ts';
-import { createHwp5EquationColorApi } from '../../js/hwp5-equation-color.mjs';
+import {
+  createHwp5EquationColorApi,
+  createHwpxEquationColorApi,
+} from '../../js/hwp5-equation-color.mjs';
 const target = { kind: 'equation', section: 0, equationNode: 34 };
 const capture = {
   schemaVersion: 1,
@@ -14,12 +17,14 @@ const capture = {
 };
 const change = { expectedColorRgb: capture.colorRgb, colorRgb: 0xa012ef };
 const stale = /StaleHwp5EquationColorCapture/;
-function harness(code, raw = capture) {
+function harness(code, raw = capture, format = 'hwp5') {
+  const makeApi = format === 'hwp5' ? createHwp5EquationColorApi : createHwpxEquationColorApi;
+  const prefix = format + '_edit_';
   const bytes = new TextEncoder().encode(JSON.stringify(raw));
   let packet;
   const writes = [],
     releases = [];
-  const api = createHwp5EquationColorApi({
+  const api = makeApi({
     check() {},
     memory: {
       error: () => Error('NativeColorRejected'),
@@ -30,26 +35,32 @@ function harness(code, raw = capture) {
       },
     },
     wasm: {
-      hwp5_edit_equation_color_version: () => 1,
-      hwp5_edit_equation_color_capture(section, node, layout) {
-        assert.deepEqual([section, node, layout], [0, 34, 0]);
-        return 1;
-      },
-      hwp5_edit_equation_color_apply(ptr, len) {
+      [prefix + 'equation_color_version']: () => 1,
+      [prefix + 'equation_color_capture']:
+        format === 'hwp5'
+          ? (section, node, layout) => {
+              assert.deepEqual([section, node, layout], [0, 34, 0]);
+              return 1;
+            }
+          : (section, node) => {
+              assert.deepEqual([section, node], [0, 34]);
+              return 1;
+            },
+      [prefix + 'equation_color_apply'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         writes.push(packet);
         return code;
       },
-      hwp5_edit_equation_color_release(ptr, len) {
+      [prefix + 'equation_color_release'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         releases.push(packet);
         return 1;
       },
-      hwp5_edit_output_ptr: () => 0,
-      hwp5_edit_output_len: () => bytes.length,
-      hwp5_edit_output_free() {},
+      [prefix + 'output_ptr']: () => 0,
+      [prefix + 'output_len']: () => bytes.length,
+      [prefix + 'output_free']() {},
     },
   });
   return { api, writes, releases };
@@ -115,4 +126,21 @@ test('H5 equation color is only reachable via the typed Core port', async () => 
   } finally {
     await editor.dispose();
   }
+});
+
+test('HWPX color captures without a layout word and consumes format-local lease', () => {
+  const { layout, ...raw } = capture;
+  const h = harness(1, raw, 'hwpx');
+  assert.equal(h.api.hwpxEquationColorVersion(), 1);
+  assert.deepEqual(h.api.captureHwpxEquationColor(target), raw);
+  assert.equal(h.api.applyHwpxEquationColor(raw.lease, change).application, 'applied');
+  assert.deepEqual(h.writes, [{ schemaVersion: 1, lease: raw.lease, ...change }]);
+  assert.throws(
+    () => h.api.applyHwpxEquationColor(raw.lease, change),
+    /StaleHwpxEquationColorCapture/,
+  );
+
+  const wrong = harness(1, { ...raw, layout }, 'hwpx');
+  assert.throws(() => wrong.api.captureHwpxEquationColor(target), /InvalidObjectGeometryRequest/);
+  assert.deepEqual(wrong.releases, [{ schemaVersion: 1, lease: raw.lease }]);
 });

@@ -45,6 +45,9 @@ const chart_delete_wire = @import("chart_object_delete_wire.zig");
 const picture_delete = @import("../hwpx/picture_delete.zig");
 const PictureDeleteLease = struct { key: u64, view: u64, binding: picture_delete.Binding };
 const equation_delete = @import("../hwpx/equation_delete.zig");
+const equation_color = @import("../hwpx/equation_color.zig");
+const equation_color_wire = @import("hwpx_equation_color_wire.zig");
+var equation_color_lease: ?EquationDeleteLease = null;
 const EquationDeleteLease = struct { key: u64, view: u64, binding: equation_delete.Binding };
 const drawing_delete = @import("../hwpx/drawing_delete.zig");
 const textbox_inner_insets = @import("../hwpx/textbox_inner_insets.zig");
@@ -126,6 +129,7 @@ export fn hwpx_edit_close() void {
     chart_delete_lease = null;
     picture_delete_lease = null;
     equation_delete_lease = null;
+    equation_color_lease = null;
     drawing_delete_lease = null;
     textbox_inner_insets_lease = null;
     table_delete_lease = null;
@@ -1242,7 +1246,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .drawing_delete, .chart_title_presence, .original_table_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_delete, .chart_title_presence, .original_table_delete, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },
@@ -4638,5 +4642,73 @@ export fn hwpx_edit_textbox_inner_insets_release(ptr: [*]const u8, size: u32) u3
     const lease = textbox_inner_insets_lease orelse return fail(error.StaleTextboxInnerInsets);
     if (lease.key != key) return fail(error.StaleTextboxInnerInsets);
     textbox_inner_insets_lease = null;
+    return 1;
+}
+
+export fn hwpx_edit_equation_color_version() u32 {
+    return 1;
+}
+
+export fn hwpx_edit_equation_color_capture(section: u32, equation_node: u32) u32 {
+    equation_color_lease = null;
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    if (!h.ownsSession(session)) return fail(error.SourceBindingMismatch);
+    const view = document_text_generation.current() catch |err| return fail(err);
+    const key = std.math.add(u64, shape_lease_serial, 1) catch return fail(error.EquationColorLeaseExhausted);
+    const binding = h.captureEquationDelete(session, a, section, equation_node) catch |err| return fail(err);
+    const color = equation_color.current(a, session, binding) catch |err| return fail(err);
+    output = equation_color_wire.capture(a, key, binding.section, binding.equation_node, binding.revision, color) catch |err| return fail(err);
+    shape_lease_serial = key;
+    equation_color_lease = .{ .key = key, .view = view, .binding = binding };
+    return 1;
+}
+
+fn requireEquationColorLease(lease: EquationDeleteLease, key: u64, h: *histories.History) !*editor.Session {
+    const session = if (active) |*value| value else return error.EditorNotOpen;
+    if (key != lease.key or !h.ownsSession(session) or lease.binding.revision != h.revision() or lease.binding.serial != session.mutation_serial)
+        return error.StaleEquationColorLease;
+    document_text_generation.assertCurrent(lease.view) catch return error.StaleEquationColorLease;
+    return session;
+}
+
+export fn hwpx_edit_equation_color_apply(ptr: [*]const u8, size: usize) u32 {
+    const retained = equation_color_lease;
+    equation_color_lease = null;
+    hwpx_edit_output_free();
+    requireNoReadScope() catch |err| return fail(err);
+    const lease = retained orelse return fail(error.StaleEquationColorLease);
+    const value = equation_color_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const h = requireManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    _ = requireEquationColorLease(lease, value.lease, h) catch |err| return fail(err);
+    const request: equation_color.Request = .{ .before = lease.binding, .expected_color_rgb = value.expected_color_rgb, .color_rgb = value.color_rgb };
+    const revision = h.revision();
+    apply(.{
+        .kind = .equation_color,
+        .section = lease.binding.section,
+        .paragraph = 0,
+        .start = 0,
+        .deleted = 0,
+        .inserted = "",
+        .equation_color = &request,
+    }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwpx_edit_equation_color_release(ptr: [*]const u8, size: usize) u32 {
+    hwpx_edit_output_free();
+    const key = equation_color_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
+    const lease = equation_color_lease orelse return fail(error.StaleEquationColorLease);
+    const h = requireManagedHistory() catch |err| return fail(err);
+    _ = requireEquationColorLease(lease, key, h) catch |err| return fail(err);
+    equation_color_lease = null;
     return 1;
 }

@@ -1,26 +1,35 @@
-import type {
-  createHwp5EquationColorEditor,
-  HeadlessEditor,
-  Hwp5EquationColorTarget,
-  StateToken,
-} from '@hwpjs/core';
+import type { HeadlessEditor, Hwp5EquationColorTarget, StateToken } from '@hwpjs/core';
 // @ts-ignore Shared exact RGB parser.
 import { parseCharacterColor } from '../../../js/character-color-args.mjs';
 import { createDialogLayer } from './dialog-layer.ts';
 
 export type EquationColorSelection = Readonly<{
+  format: 'hwp5' | 'hwpx';
   token: StateToken;
   target: Hwp5EquationColorTarget;
   current(): boolean;
 }>;
 
-type Port = ReturnType<typeof createHwp5EquationColorEditor>;
+type Port<Capture> = {
+  available(): boolean;
+  capture(
+    target: Hwp5EquationColorTarget,
+    token: StateToken,
+    current: () => boolean,
+  ): Promise<Capture>;
+  current(capture: Capture): boolean;
+  apply(
+    capture: Capture,
+    change: { expectedColorRgb: number; colorRgb: number },
+  ): Promise<{ status: string }>;
+  release(capture: Capture): Promise<unknown>;
+};
 
-export function createEquationColorTool(options: {
+export function createEquationColorTool<Capture extends { readonly colorRgb: number }>(options: {
   root: HTMLElement;
   editor: Pick<HeadlessEditor, 'getEditorState' | 'registerStateListener'>;
   onClose: () => void;
-  port: Port;
+  port: Port<Capture>;
   dialog?: typeof createDialogLayer;
 }) {
   const { root, editor, onClose } = options;
@@ -45,10 +54,10 @@ export function createEquationColorTool(options: {
     let busy = true;
     let applying = false;
     let composing = false;
-    let capture: Awaited<ReturnType<Port['capture']>> | undefined;
+    let capture: Capture | undefined;
     const current = () =>
       active && ownerCurrent() && selection.current() && editor.getEditorState() === state;
-    const release = (owned: Awaited<ReturnType<Port['capture']>>) => {
+    const release = (owned: Capture) => {
       void port.release(owned).catch(() => {});
     };
     const dismiss = () => {
@@ -62,7 +71,7 @@ export function createEquationColorTool(options: {
       if (ownerCurrent()) onClose();
     };
     const layer = createDialog(root, {
-      role: 'hwp5-equation-color',
+      role: selection.format === 'hwp5' ? 'hwp5-equation-color' : 'hwpx-equation-color',
       title: '수식 색상',
       mode: 'modal',
       onDismiss: () => {

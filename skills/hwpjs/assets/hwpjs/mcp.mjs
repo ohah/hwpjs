@@ -26833,6 +26833,24 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwpx_edit_equation_color_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_equation_color_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_equation_color_apply: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_equation_color_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwp5_edit_equation_color_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -28467,44 +28485,42 @@ var init_hwpx_equation_deletion = __esmMin((() => {
 	init_hwpx_picture_deletion();
 }));
 // ../../js/hwp5-equation-color.mjs
-function checkedHwp5EquationColorCapture(input) {
-	const { schemaVersion, lease, section, equationNode, layout, historyRevision, colorRgb } = ownObjectGeometryRecord(input, [
+function checkedEquationColorCapture(input, format) {
+	const fields = [
 		"schemaVersion",
 		"lease",
 		"section",
 		"equationNode",
-		"layout",
 		"historyRevision",
 		"colorRgb"
-	]);
+	];
+	const hwp5 = format === "hwp5";
+	const value = ownObjectGeometryRecord(input, hwp5 ? [...fields, "layout"] : fields);
+	const { schemaVersion, lease, section, equationNode, layout, historyRevision, colorRgb } = value;
 	leaseOf(schemaVersion, lease);
 	checkedHwpxEquationDeletionTarget({
 		kind: "equation",
 		section,
 		equationNode
 	});
-	if (layout !== "version-only" || !unsigned(historyRevision, 4294967294) || !rgb$2(colorRgb)) throw Error("InvalidHwp5EquationColorCapture");
-	return Object.freeze({
-		schemaVersion,
-		lease,
-		section,
-		equationNode,
-		layout,
-		historyRevision,
-		colorRgb
-	});
+	if (hwp5 && layout !== "version-only" || !unsigned(historyRevision, 4294967294) || !rgb$2(colorRgb)) throw Error("Invalid" + formatLabel(format) + "EquationColorCapture");
+	return Object.freeze(value);
 }
-function checkedHwp5EquationColorChange(input, capture) {
+function checkedHwp5EquationColorChange(input, capture, format = "hwp5") {
 	const { expectedColorRgb, colorRgb } = ownObjectGeometryRecord(input, ["expectedColorRgb", "colorRgb"]);
-	if (!rgb$2(expectedColorRgb) || !rgb$2(colorRgb)) throw Error("InvalidHwp5EquationColor");
-	if (expectedColorRgb !== capture.colorRgb) throw Error("StaleHwp5EquationColorValue");
+	if (!rgb$2(expectedColorRgb) || !rgb$2(colorRgb)) throw Error("Invalid" + formatLabel(format) + "EquationColor");
+	if (expectedColorRgb !== capture.colorRgb) throw Error("Stale" + formatLabel(format) + "EquationColorValue");
 	return Object.freeze({
 		expectedColorRgb,
 		colorRgb
 	});
 }
-function createHwp5EquationColorApi({ wasm, memory, check }) {
-	const { hwp5_edit_equation_color_version: version, hwp5_edit_equation_color_capture: capture, hwp5_edit_equation_color_apply: apply, hwp5_edit_equation_color_release: release } = wasm;
+function createEquationColorApi({ wasm, memory, check }, format) {
+	const prefix = format + "_edit_";
+	const eq = prefix + "equation_color_";
+	const label = formatLabel(format) + "EquationColor";
+	const hwp5 = format === "hwp5";
+	const version = wasm[eq + "version"], capture = wasm[eq + "capture"], apply = wasm[eq + "apply"], release = wasm[eq + "release"];
 	let active;
 	function available() {
 		check();
@@ -28513,18 +28529,18 @@ function createHwp5EquationColorApi({ wasm, memory, check }) {
 			capture,
 			apply,
 			release
-		].every((fn) => typeof fn === "function") && version.length === 0 && capture.length === 3 && apply.length === 2 && release.length === 2 && version() === 1;
+		].every((fn) => typeof fn === "function") && version.length === 0 && capture.length === (hwp5 ? 3 : 2) && apply.length === 2 && release.length === 2 && version() === 1;
 	}
 	function requireAbi() {
-		if (!available()) throw Error("Hwp5EquationColorUnavailable");
+		if (!available()) throw Error(label + "Unavailable");
 	}
 	const releaseKey = (lease) => memory.withBytes(body({
 		schemaVersion: 1,
 		lease
 	}), release) === 1;
 	return {
-		hwp5EquationColorVersion: () => available() ? 1 : 0,
-		captureHwp5EquationColor(input) {
+		version: () => available() ? 1 : 0,
+		capture(input) {
 			requireAbi();
 			const { section, equationNode } = checkedHwpxEquationDeletionTarget(input);
 			if (active) {
@@ -28535,16 +28551,16 @@ function createHwp5EquationColorApi({ wasm, memory, check }) {
 			let lease;
 			try {
 				try {
-					if (capture(section, equationNode, 0) !== 1) throw memory.error();
-					const len = wasm.hwp5_edit_output_len();
-					if (!Number.isSafeInteger(len) || len < 1 || len > 4096) throw Error("InvalidHwp5EquationColorCapture");
-					const raw = JSON.parse(decoder$20.decode(memory.copy(wasm.hwp5_edit_output_ptr(), len)));
+					if ((hwp5 ? capture(section, equationNode, 0) : capture(section, equationNode)) !== 1) throw memory.error();
+					const len = wasm[prefix + "output_len"]();
+					if (!Number.isSafeInteger(len) || len < 1 || len > 4096) throw Error("Invalid" + label + "Capture");
+					const raw = JSON.parse(decoder$20.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
 					lease = leaseOf(raw?.schemaVersion, raw?.lease);
-					const observed = checkedHwp5EquationColorCapture(raw);
-					if (observed.section !== section || observed.equationNode !== equationNode) throw Error("Hwp5EquationColorBindingMismatch");
+					const observed = checkedEquationColorCapture(raw, format);
+					if (observed.section !== section || observed.equationNode !== equationNode) throw Error(label + "BindingMismatch");
 					active = observed;
 				} finally {
-					wasm.hwp5_edit_output_free();
+					wasm[prefix + "output_free"]();
 				}
 			} catch (error) {
 				active = void 0;
@@ -28555,10 +28571,10 @@ function createHwp5EquationColorApi({ wasm, memory, check }) {
 			}
 			return active;
 		},
-		applyHwp5EquationColor(lease, input) {
+		apply(lease, input) {
 			requireAbi();
-			if (!active || active.lease !== lease) throw Error("StaleHwp5EquationColorCapture");
-			const change = checkedHwp5EquationColorChange(input, active);
+			if (!active || active.lease !== lease) throw Error("Stale" + label + "Capture");
+			const change = checkedHwp5EquationColorChange(input, active, format);
 			return applyNativeEdit(memory, body({
 				schemaVersion: 1,
 				lease,
@@ -28566,9 +28582,9 @@ function createHwp5EquationColorApi({ wasm, memory, check }) {
 			}), (ptr, len) => {
 				active = void 0;
 				return apply(ptr, len);
-			}, "InvalidHwp5EquationColorOutcome");
+			}, "Invalid" + label + "Outcome");
 		},
-		releaseHwp5EquationColor(lease) {
+		release(lease) {
 			requireAbi();
 			if (!active || active.lease !== lease) return false;
 			active = void 0;
@@ -28576,7 +28592,25 @@ function createHwp5EquationColorApi({ wasm, memory, check }) {
 		}
 	};
 }
-var unsigned, rgb$2, encoder$39, decoder$20, leaseOf, body;
+function createHwp5EquationColorApi(options) {
+	const api = createEquationColorApi(options, "hwp5");
+	return {
+		hwp5EquationColorVersion: api.version,
+		captureHwp5EquationColor: api.capture,
+		applyHwp5EquationColor: api.apply,
+		releaseHwp5EquationColor: api.release
+	};
+}
+function createHwpxEquationColorApi(options) {
+	const api = createEquationColorApi(options, "hwpx");
+	return {
+		hwpxEquationColorVersion: api.version,
+		captureHwpxEquationColor: api.capture,
+		applyHwpxEquationColor: api.apply,
+		releaseHwpxEquationColor: api.release
+	};
+}
+var unsigned, rgb$2, encoder$39, decoder$20, leaseOf, body, formatLabel;
 var init_hwp5_equation_color = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwpx_equation_deletion();
@@ -28591,6 +28625,7 @@ var init_hwp5_equation_color = __esmMin((() => {
 		leaseKey: lease
 	}).leaseKey;
 	body = (input) => encoder$39.encode(JSON.stringify(input));
+	formatLabel = (format) => format === "hwp5" ? "Hwp5" : "Hwpx";
 }));
 // ../../js/hwpx-drawing-deletion.mjs
 function checkedHwpxDrawingDeletionTarget(input) {
@@ -51919,6 +51954,11 @@ async function createHwpxEditor(source) {
 			memory,
 			check: ready
 		}),
+		...createHwpxEquationColorApi({
+			wasm,
+			memory,
+			check: ready
+		}),
 		...createHwpxDrawingDeletionApi({
 			wasm,
 			memory,
@@ -54431,6 +54471,7 @@ async function createHwpxEditor(source) {
 	};
 }
 var init_hwpx_editor = __esmMin((() => {
+	init_hwp5_equation_color();
 	init_hwpx_textbox_inner_insets();
 	init_hwpx_equation_deletion();
 	init_hwpx_drawing_deletion();

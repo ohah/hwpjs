@@ -13,7 +13,7 @@ const hook = registerHooks({
 const { createEquationColorTool } = await import('../src/equation-color-tool.ts');
 hook.deregister();
 
-function fixture() {
+function fixture(format = 'hwp5') {
   const doc = new Document();
   const root = doc.createElement('div');
   const token = {
@@ -35,6 +35,7 @@ function fixture() {
   const releases = [],
     changes = [];
   const selection = {
+    format,
     token,
     target: { kind: 'equation', section: 0, equationNode: 88 },
     current: () => live,
@@ -109,38 +110,39 @@ function fixture() {
 
 const flush = () => new Promise((done) => setImmediate(done));
 
-test('equation color applies exactly one packed RGB change and releases its lease', async () => {
-  const f = fixture();
-  f.tool.open(f.selection, () => true);
-  assert.equal(f.button().disabled, true);
-  f.capture();
-  await flush();
-  assert.equal(f.input().value, '#123456');
-  assert.equal(f.hex().value, '#123456');
-  assert.equal(f.button().disabled, true);
-  f.hex().value = '#d9';
-  f.hex().dispatchEvent(new Event('input'));
-  assert.equal(f.button().disabled, true);
-  assert.equal(f.input().value, '#123456');
-  f.hex().value = '#F02030';
-  f.hex().dispatchEvent(new Event('input'));
-  assert.equal(f.input().value.toLowerCase(), '#f02030');
-  assert.equal(f.button().disabled, false);
-  f.input().value = '#d92374';
-  f.input().dispatchEvent(new Event('input'));
-  assert.equal(f.hex().value, '#d92374');
-  f.hex().dispatchEvent(new Event('compositionstart'));
-  assert.equal(f.button().disabled, true);
-  f.hex().dispatchEvent(new Event('compositionend'));
-  assert.equal(f.button().disabled, false);
-  f.button().dispatchEvent(new Event('click'));
-  f.button().dispatchEvent(new Event('click'));
-  assert.deepEqual(f.changes, [{ expectedColorRgb: 0x123456, colorRgb: 0xd92374 }]);
-  f.finish();
-  await flush();
-  assert.deepEqual(f.releases, [f.lease]);
-  assert.deepEqual(f.count(), { captureCount: 1, closeCount: 1 });
-});
+for (const format of ['hwp5', 'hwpx'])
+  test(`${format} equation color applies exactly one packed RGB change and releases its lease`, async () => {
+    const f = fixture(format);
+    f.tool.open(f.selection, () => true);
+    assert.equal(f.button().disabled, true);
+    f.capture();
+    await flush();
+    assert.equal(f.input().value, '#123456');
+    assert.equal(f.hex().value, '#123456');
+    assert.equal(f.button().disabled, true);
+    f.hex().value = '#d9';
+    f.hex().dispatchEvent(new Event('input'));
+    assert.equal(f.button().disabled, true);
+    assert.equal(f.input().value, '#123456');
+    f.hex().value = '#F02030';
+    f.hex().dispatchEvent(new Event('input'));
+    assert.equal(f.input().value.toLowerCase(), '#f02030');
+    assert.equal(f.button().disabled, false);
+    f.input().value = '#d92374';
+    f.input().dispatchEvent(new Event('input'));
+    assert.equal(f.hex().value, '#d92374');
+    f.hex().dispatchEvent(new Event('compositionstart'));
+    assert.equal(f.button().disabled, true);
+    f.hex().dispatchEvent(new Event('compositionend'));
+    assert.equal(f.button().disabled, false);
+    f.button().dispatchEvent(new Event('click'));
+    f.button().dispatchEvent(new Event('click'));
+    assert.deepEqual(f.changes, [{ expectedColorRgb: 0x123456, colorRgb: 0xd92374 }]);
+    f.finish();
+    await flush();
+    assert.deepEqual(f.releases, [f.lease]);
+    assert.deepEqual(f.count(), { captureCount: 1, closeCount: 1 });
+  });
 
 test('equation color refuses missing capability and releases late capture after stale selection', async () => {
   const old = fixture();
