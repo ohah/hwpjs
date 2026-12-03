@@ -1,3 +1,5 @@
+import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
+
 /** Native-derived picture locations only; image decoding and layout stay separate. */
 export function attachHwpxPictures(editor, content) {
   content.pictures = [];
@@ -21,7 +23,11 @@ export function attachHwpxPictures(editor, content) {
       sites.some((site) => site.state === 'located' || site.state === 'unsupported_anchor')
     ) {
       try {
-        owners = new Map(editor.pictureOwners(section).map((row) => [row.pictureNode, row]));
+        owners = new Map(
+          editor
+            .pictureOwners(section, { includeImageSource: true })
+            .map((row) => [row.pictureNode, row]),
+        );
       } catch (error) {
         if (error.message !== 'HwpxPictureOwnersAbiUnavailable') ownerBatchError = error.message;
       }
@@ -57,6 +63,7 @@ export function attachHwpxPictures(editor, content) {
             if (!row) throw new Error('MissingPictureOwnerBatchRow');
             if (row.error !== null) throw new Error(row.error);
             owner = row.owner;
+            if (row.imageSource) picture.imageSource = row.imageSource;
           } else {
             if (typeof editor.pictureOwner !== 'function')
               throw new Error('HwpxPictureOwnerAbiUnavailable');
@@ -130,4 +137,59 @@ export function attachHwpxPictures(editor, content) {
     }
   }
   return content;
+}
+
+export function attachHwpxPictureWatermarks(content) {
+  const holders = new Map(
+    content.paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row]),
+  );
+  if (
+    holders.size !== content.paragraphs.length ||
+    !content.pictureCaptionAvailable ||
+    content.pictureCaptionErrors?.length
+  )
+    return;
+  for (const picture of content.pictures ?? []) {
+    const { imageSource, owner, geometry, transform, crop } = picture;
+    const paragraph = holders.get(`${picture.section}:${picture.paragraph}`);
+    if (
+      imageSource?.state !== 'observed' ||
+      !imageSource.resourceId ||
+      imageSource.brightRaw !== '70' ||
+      imageSource.contrastRaw !== '-50' ||
+      imageSource.effectRaw !== 'GRAY_SCALE' ||
+      imageSource.alphaRaw !== '0' ||
+      imageSource.unknownAttributes !== 0 ||
+      !['absent', 'empty'].includes(imageSource.effectsState) ||
+      imageSource.borderState !== 'absent' ||
+      picture.state !== 'located' ||
+      owner?.anchorNode !== picture.pictureNode ||
+      owner?.paragraph !== picture.paragraph ||
+      owner?.anchorUnit !== picture.anchorUnit ||
+      !paragraph ||
+      paragraph.clipped ||
+      paragraph.tableCell ||
+      paragraph.tableCaption ||
+      paragraph.drawingText ||
+      paragraph.drawingCaption ||
+      paragraph.text?.[picture.anchorUnit] !== '￼' ||
+      picture.caption ||
+      picture.captionPartial ||
+      picture.flow?.textWrap !== 2 ||
+      geometry?.treatAsCharacter !== false ||
+      geometry.widthRelative !== 4 ||
+      geometry.heightRelative !== 2 ||
+      transform?.identity !== true ||
+      transform.angle !== 0 ||
+      crop?.imageDimensions?.length !== 2 ||
+      crop.clip?.length !== 4 ||
+      !crop.imageDimensions.every((value) => Number.isSafeInteger(value) && value > 0) ||
+      crop.clip[0] !== 0 ||
+      crop.clip[2] !== 0 ||
+      crop.clip[1] !== crop.imageDimensions[0] ||
+      crop.clip[3] !== crop.imageDimensions[1]
+    )
+      continue;
+    picture.bitmapTone = LEGACY_WATERMARK_TONE;
+  }
 }

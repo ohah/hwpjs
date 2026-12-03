@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   printHwp5PictureSources,
-  verifyPrintHwp5PicturePages,
-} from '../../web/preview/print-hwp5-pictures.mjs';
+  verifyPrintPicturePages,
+} from '../../web/preview/print-picture-pages.mjs';
 
 function pictureScene() {
   const picture = {
@@ -60,7 +60,7 @@ test('HWP5 picture print binds a direct body owner and one paper-contained behin
   const { content, picture, page, item, layout } = pictureScene();
   assert.equal(printHwp5PictureSources(content).get('0:14'), picture);
   const verify = (behind) =>
-    verifyPrintHwp5PicturePages(content, [page], [{ behind, front: [] }], layout, () => ({
+    verifyPrintPicturePages(content, [page], [{ behind, front: [] }], layout, () => ({
       width: 8,
       height: 10,
     }));

@@ -1922,7 +1922,7 @@ export async function createHwpxEditor(source) {
         wasm.hwpx_edit_output_free();
       }
     },
-    pictureOwners(section) {
+    pictureOwners(section, options) {
       ready();
       uint(section);
       if (typeof wasm.hwpx_edit_picture_owners !== 'function')
@@ -1931,6 +1931,7 @@ export async function createHwpxEditor(source) {
         if (!wasm.hwpx_edit_picture_owners(section)) throw memory.error();
         return decodePictureOwners(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          options,
         );
       } finally {
         wasm.hwpx_edit_output_free();

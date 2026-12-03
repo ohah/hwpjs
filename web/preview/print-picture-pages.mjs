@@ -1,3 +1,4 @@
+import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
 import { pictureCropRect } from './picture-crop-geometry.mjs';
@@ -57,14 +58,27 @@ export function printHwp5PictureSources(content) {
   return expected;
 }
 
-export function verifyPrintHwp5PicturePages(content, pages, scenes, layout, bitmapFor) {
-  if (content.format !== 'hwp5') return;
+export function needsPrintPictureProof(format, picture) {
+  return format === 'hwp5' || picture.bitmapTone === LEGACY_WATERMARK_TONE;
+}
+
+export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFor) {
   const expected = printHwp5PictureSources(content);
+  if (content.format === 'hwpx') {
+    for (const picture of content.pictures ?? []) {
+      if (!needsPrintPictureProof(content.format, picture)) continue;
+      const key = keyOf(picture);
+      if (expected.has(key)) throw Error(`PrintPicturePaintIncomplete:${key}`);
+      expected.set(key, picture);
+    }
+  }
+  if (!expected.size && content.format !== 'hwp5') return;
   const placements = createProjectionPairIndex(layout.flowPictures ?? [], 'section', 'pictureNode');
   const dimensions = ['x', 'y', 'width', 'height'];
   for (const [ordinal, scene] of scenes.entries()) {
     const sheet = pages[ordinal];
     for (const item of scene.behind) {
+      if (!needsPrintPictureProof(content.format, item.picture)) continue;
       const key = keyOf(item.picture);
       const { x, y, width, height } = item;
       const placement = placements.find(item.picture.section, item.picture.pictureNode);
@@ -90,7 +104,9 @@ export function verifyPrintHwp5PicturePages(content, pages, scenes, layout, bitm
         throw Error(`PrintPicturePaintIncomplete:${key}`);
       expected.delete(key);
     }
-    if (scene.front.length) throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
+    for (const item of scene.front)
+      if (needsPrintPictureProof(content.format, item.picture))
+        throw Error(`PrintPicturePaintIncomplete:${keyOf(item.picture)}`);
   }
   if (expected.size) throw Error(`PrintPicturePaintIncomplete:${expected.keys().next().value}`);
 }

@@ -1,4 +1,4 @@
-export function decodePictureOwners(bytes) {
+export function decodePictureOwners(bytes, { includeImageSource = false } = {}) {
   const fail = () => {
     throw new Error('InvalidPictureOwners');
   };
@@ -37,6 +37,44 @@ export function decodePictureOwners(bytes) {
         anchorUnit: row.owner.anchor_unit,
       },
       error: null,
+      ...(includeImageSource && Object.hasOwn(row, 'image_source') && row.image_source !== null
+        ? { imageSource: decodeImageSource(row.image_source, uint) }
+        : {}),
     };
   });
+}
+
+function decodeImageSource(source, uint) {
+  const reason = (value) => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9]{0,127}$/.test(value);
+  if (source?.state === 'unsupported' && reason(source.reason))
+    return { state: 'unsupported', reason: source.reason };
+  const raw = (value) => value === null || (typeof value === 'string' && value.length <= 256);
+  if (
+    source?.state !== 'observed' ||
+    !uint(source.image_node) ||
+    !(
+      source.resource_id === null ||
+      (typeof source.resource_id === 'string' && source.resource_id.length <= 4096)
+    ) ||
+    !raw(source.bright_raw) ||
+    !raw(source.contrast_raw) ||
+    !raw(source.effect_raw) ||
+    !raw(source.alpha_raw) ||
+    !uint(source.unknown_attributes) ||
+    !['absent', 'empty', 'unsupported'].includes(source.effects_state) ||
+    !['absent', 'unsupported'].includes(source.border_state)
+  )
+    return { state: 'unsupported', reason: 'InvalidPictureImageSource' };
+  return {
+    state: 'observed',
+    imageNode: source.image_node,
+    resourceId: source.resource_id,
+    brightRaw: source.bright_raw,
+    contrastRaw: source.contrast_raw,
+    effectRaw: source.effect_raw,
+    alphaRaw: source.alpha_raw,
+    unknownAttributes: source.unknown_attributes,
+    effectsState: source.effects_state,
+    borderState: source.border_state,
+  };
 }

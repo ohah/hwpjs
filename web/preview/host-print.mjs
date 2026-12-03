@@ -3,7 +3,7 @@ import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
 import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mjs';
-import { printHwp5PictureSources } from './print-hwp5-pictures.mjs';
+import { printHwp5PictureSources } from './print-picture-pages.mjs';
 import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
 import { printPolygonSources } from './print-polygons.mjs';

@@ -139,7 +139,7 @@ import {
 } from './automatic-number-content.mjs';
 import { createAutomaticNumberDisplaySnapshot } from './automatic-number-display-snapshot.mjs';
 import { attachNoteReferences } from './note-reference-content.mjs';
-import { attachHwpxPictures } from './hwpx-picture-content.mjs';
+import { attachHwpxPictures, attachHwpxPictureWatermarks } from './hwpx-picture-content.mjs';
 import { attachHwpxPictureCaptions } from './hwpx-picture-captions.mjs';
 import { attachHwpxLines } from './hwpx-line-content.mjs';
 import { attachHwpxConnectors } from './hwpx-connector-content.mjs';
@@ -1472,6 +1472,7 @@ export function createReaderRuntime({
         ),
       ),
     );
+    attachHwpxPictureWatermarks(displayed);
     attachHwpxPageAreaDeclarations(
       editor,
       displayed,

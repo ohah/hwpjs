@@ -1,0 +1,134 @@
+const std = @import("std");
+const xml = @import("../xml/root.zig");
+const doc = @import("document_xml.zig");
+const trees = @import("xml_part_tree.zig");
+const attrs = @import("xml_part_attributes.zig");
+const gaps = @import("element_whitespace_gaps.zig");
+
+const Observed = struct {
+    state: []const u8 = "observed",
+    image_node: usize,
+    resource_id: ?[]const u8 = null,
+    bright_raw: ?[]const u8 = null,
+    contrast_raw: ?[]const u8 = null,
+    effect_raw: ?[]const u8 = null,
+    alpha_raw: ?[]const u8 = null,
+    unknown_attributes: usize = 0,
+    effects_state: enum { absent, empty, unsupported } = .absent,
+    border_state: enum { absent, unsupported } = .absent,
+};
+
+pub fn observe(a: std.mem.Allocator, tree: *const trees.Tree, picture: usize) !Observed {
+    var image_node: ?usize = null;
+    var effects_node: ?usize = null;
+    var unsupported_effects = false;
+    var has_border = false;
+    var child = tree.elements[picture].first_child;
+    while (child) |node| : (child = tree.elements[node].next_sibling) {
+        const element = tree.elements[node];
+        if (element.name.local.equals("img", false)) {
+            if (!element.is(doc.core_uri, "img")) return error.UnsupportedPictureImageNamespace;
+            if (image_node != null) return error.AmbiguousPictureImage;
+            image_node = node;
+        }
+        if (element.name.local.equals("effects", false)) {
+            if (!element.is(doc.paragraph_uri, "effects") or effects_node != null) {
+                unsupported_effects = true;
+            } else {
+                effects_node = node;
+            }
+        }
+        if (element.name.local.equals("lineShape", false)) has_border = true;
+    }
+    const image = image_node orelse return error.MissingPictureImage;
+    if (tree.elements[image].first_child != null or !gaps.empty(tree, image)) return error.UnsupportedPictureImageContent;
+
+    var result: Observed = .{ .image_node = image };
+    if (has_border) result.border_state = .unsupported;
+    var tag = try attrs.parseStartTag(a, tree, image);
+    defer tag.deinit(a);
+    for (tag.attributes) |attribute| {
+        if (try xml.namespaces.isDeclaration(attribute.name)) continue;
+        const name = try xml.qname.parse(attribute.name);
+        if (name.prefix == null) {
+            const fields = .{
+                .{ "binaryItemIDRef", "resource_id", 4096 },
+                .{ "bright", "bright_raw", 256 },
+                .{ "contrast", "contrast_raw", 256 },
+                .{ "effect", "effect_raw", 256 },
+                .{ "alpha", "alpha_raw", 256 },
+            };
+            var known = false;
+            inline for (fields) |field| {
+                if (name.local.equals(field[0], false)) {
+                    if (@field(result, field[1]) != null) return error.AmbiguousPictureImageAttribute;
+                    @field(result, field[1]) = try attribute.value.toUtf8(a, field[2]);
+                    known = true;
+                }
+            }
+            if (known) continue;
+        }
+        result.unknown_attributes += 1;
+    }
+    if (unsupported_effects) {
+        result.effects_state = .unsupported;
+    } else if (effects_node) |node| {
+        result.effects_state = if (try emptyEffects(a, tree, node)) .empty else .unsupported;
+    }
+    return result;
+}
+
+fn emptyEffects(a: std.mem.Allocator, tree: *const trees.Tree, node: usize) !bool {
+    if (tree.elements[node].first_child != null or !gaps.empty(tree, node)) return false;
+    var tag = try attrs.parseStartTag(a, tree, node);
+    defer tag.deinit(a);
+    for (tag.attributes) |attribute| {
+        if (!try xml.namespaces.isDeclaration(attribute.name)) return false;
+    }
+    return true;
+}
+
+test "picture image source reads exact direct scalars and distinguishes paint controls" {
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    const a = scratch.allocator();
+    const source =
+        \\<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core"><hp:pic>
+        \\  <hc:img binaryItemIDRef="image2" bright="&#55;0" contrast="-50" effect="GRAY_SCALE" alpha="0" hc:bright="99"/>
+        \\  <hp:effects/>
+        \\</hp:pic></hs:sec>
+    ;
+    var tree = try trees.parse(a, source, .section, 0, 0, .{});
+    defer tree.deinit(a);
+    const result = try observe(a, &tree, 1);
+    try std.testing.expectEqual(@as(usize, 2), result.image_node);
+    try std.testing.expectEqualStrings("image2", result.resource_id.?);
+    try std.testing.expectEqualStrings("70", result.bright_raw.?);
+    try std.testing.expectEqualStrings("-50", result.contrast_raw.?);
+    try std.testing.expectEqualStrings("GRAY_SCALE", result.effect_raw.?);
+    try std.testing.expectEqualStrings("0", result.alpha_raw.?);
+    try std.testing.expectEqual(@as(usize, 1), result.unknown_attributes);
+    try std.testing.expectEqual(.empty, result.effects_state);
+    try std.testing.expectEqual(.absent, result.border_state);
+}
+
+test "picture image source refuses missing or non-leaf image and flags occupied controls" {
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    const a = scratch.allocator();
+    const start = "<hs:sec xmlns:hs=\"http://www.hancom.co.kr/hwpml/2011/section\" xmlns:hp=\"http://www.hancom.co.kr/hwpml/2011/paragraph\" xmlns:hc=\"http://www.hancom.co.kr/hwpml/2011/core\"><hp:pic>";
+    const end = "</hp:pic></hs:sec>";
+    const missing = try trees.parse(a, start ++ "<hp:effects><hc:img/></hp:effects>" ++ end, .section, 0, 0, .{});
+    try std.testing.expectError(error.MissingPictureImage, observe(a, &missing, 1));
+    const nested = try trees.parse(a, start ++ "<hc:img><hp:t/></hc:img>" ++ end, .section, 0, 0, .{});
+    try std.testing.expectError(error.UnsupportedPictureImageContent, observe(a, &nested, 1));
+    const occupied = try trees.parse(a, start ++ "<hc:img/><hp:lineShape/><hp:effects kind=\"other\"/>" ++ end, .section, 0, 0, .{});
+    const result = try observe(a, &occupied, 1);
+    try std.testing.expectEqual(.unsupported, result.effects_state);
+    try std.testing.expectEqual(.unsupported, result.border_state);
+    try std.testing.expectEqual(@as(?[]const u8, null), result.effect_raw);
+    const absent = try trees.parse(a, start ++ "<hc:img effect=\"\"/>" ++ end, .section, 0, 0, .{});
+    const absent_result = try observe(a, &absent, 1);
+    try std.testing.expectEqual(.absent, absent_result.effects_state);
+    try std.testing.expectEqualStrings("", absent_result.effect_raw.?);
+}

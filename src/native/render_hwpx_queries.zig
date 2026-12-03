@@ -219,10 +219,7 @@ pub fn picture_sites(a: std.mem.Allocator, session: *const Session, section: u32
     return result_bytes;
 }
 pub fn picture_owners(a: std.mem.Allocator, session: *const Session, section: u32) ![]u8 {
-    const rows = try @import("../hwpx/picture_owner_batch_report.zig").read(a, session, section);
-    defer a.free(rows);
-    const result_bytes = try std.json.Stringify.valueAlloc(a, rows, .{});
-    return result_bytes;
+    return @import("../hwpx/picture_owner_batch_report.zig").encode(a, session, section);
 }
 pub fn picture_caption_bindings(a: std.mem.Allocator, session: *const Session, section: u32) ![]u8 {
     const bindings = try @import("../hwpx/picture_caption_bindings.zig").read(a, session, section);

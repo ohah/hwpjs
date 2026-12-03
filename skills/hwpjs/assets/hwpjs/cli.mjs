@@ -27067,7 +27067,7 @@ var init_hwpx_chart_api = __esmMin((() => {
 	init_hwpx_chart_display();
 }));
 // ../../js/hwpx-picture-owners.mjs
-function decodePictureOwners(bytes) {
+function decodePictureOwners(bytes, { includeImageSource = false } = {}) {
 	const fail = () => {
 		throw new Error("InvalidPictureOwners");
 	};
@@ -27100,9 +27100,38 @@ function decodePictureOwners(bytes) {
 				anchorNode: row.owner.anchor_node,
 				anchorUnit: row.owner.anchor_unit
 			},
-			error: null
+			error: null,
+			...includeImageSource && Object.hasOwn(row, "image_source") && row.image_source !== null ? { imageSource: decodeImageSource(row.image_source, uint) } : {}
 		};
 	});
+}
+function decodeImageSource(source, uint) {
+	const reason = (value) => typeof value === "string" && /^[A-Za-z][A-Za-z0-9]{0,127}$/.test(value);
+	if (source?.state === "unsupported" && reason(source.reason)) return {
+		state: "unsupported",
+		reason: source.reason
+	};
+	const raw = (value) => value === null || typeof value === "string" && value.length <= 256;
+	if (source?.state !== "observed" || !uint(source.image_node) || !(source.resource_id === null || typeof source.resource_id === "string" && source.resource_id.length <= 4096) || !raw(source.bright_raw) || !raw(source.contrast_raw) || !raw(source.effect_raw) || !raw(source.alpha_raw) || !uint(source.unknown_attributes) || ![
+		"absent",
+		"empty",
+		"unsupported"
+	].includes(source.effects_state) || !["absent", "unsupported"].includes(source.border_state)) return {
+		state: "unsupported",
+		reason: "InvalidPictureImageSource"
+	};
+	return {
+		state: "observed",
+		imageNode: source.image_node,
+		resourceId: source.resource_id,
+		brightRaw: source.bright_raw,
+		contrastRaw: source.contrast_raw,
+		effectRaw: source.effect_raw,
+		alphaRaw: source.alpha_raw,
+		unknownAttributes: source.unknown_attributes,
+		effectsState: source.effects_state,
+		borderState: source.border_state
+	};
 }
 var init_hwpx_picture_owners = __esmMin((() => {}));
 // ../../js/hwpx-inline-string-sources.mjs
@@ -30082,13 +30111,13 @@ async function createHwpxEditor(source) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
-		pictureOwners(section) {
+		pictureOwners(section, options) {
 			ready();
 			uint(section);
 			if (typeof wasm.hwpx_edit_picture_owners !== "function") throw new Error("HwpxPictureOwnersAbiUnavailable");
 			try {
 				if (!wasm.hwpx_edit_picture_owners(section)) throw memory.error();
-				return decodePictureOwners(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+				return decodePictureOwners(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), options);
 			} finally {
 				wasm.hwpx_edit_output_free();
 			}

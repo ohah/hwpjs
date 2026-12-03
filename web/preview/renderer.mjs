@@ -37,7 +37,7 @@ import {
   printDrawingKey,
   printLineKey,
 } from './print-page-scene.mjs';
-import { verifyPrintHwp5PicturePages } from './print-hwp5-pictures.mjs';
+import { needsPrintPictureProof, verifyPrintPicturePages } from './print-picture-pages.mjs';
 import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
 import { projectHwpxInheritedHeaders } from './hwpx-inherited-headers.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
@@ -1685,14 +1685,12 @@ export function createRenderer(
         paintedCheckBoxes.push(box);
     }
     if (output) {
-      if (pictureDisplay.format === 'hwp5') {
-        const completed = new Set(paintedPictures.behind);
-        for (const item of output.scene.behind)
-          if (!completed.has(item))
-            throw Error(
-              `PrintPicturePaintIncomplete:${item.picture.section}:${item.picture.pictureNode}`,
-            );
-      }
+      const completed = new Set(paintedPictures.behind);
+      for (const item of output.scene.behind)
+        if (needsPrintPictureProof(pictureDisplay.format, item.picture) && !completed.has(item))
+          throw Error(
+            `PrintPicturePaintIncomplete:${item.picture.section}:${item.picture.pictureNode}`,
+          );
       for (const [box, { key }] of output.headerTableOverhangs) {
         if (box.pageOrdinal === output.sheet.ordinal && !paintedOverhangs.has(box))
           throw Error(`PrintHeaderTablePaintIncomplete:${key}`);
@@ -2977,7 +2975,7 @@ export function createRenderer(
               { key: 'prefixes', items: layout.hostNumberPrefixes ?? [], bounds },
               { key: 'separators', items: layout.noteSeparators ?? [], bounds },
             ]);
-            verifyPrintHwp5PicturePages(
+            verifyPrintPicturePages(
               pictureDisplay,
               pages,
               pageScenes,

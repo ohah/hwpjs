@@ -64,3 +64,34 @@ test('picture owner response rejects every truncation and unsafe numeric field',
     0xffffffff,
   );
 });
+
+test('picture owner keeps its legacy result when optional image source data is invalid', () => {
+  const image_source = {
+    state: 'observed',
+    image_node: 6,
+    resource_id: 'image2',
+    bright_raw: '70',
+    contrast_raw: '-50',
+    effect_raw: 'GRAY_SCALE',
+    alpha_raw: '0',
+    unknown_attributes: 0,
+    effects_state: 'empty',
+    border_state: 'absent',
+  };
+  const [observed, invalid] = decodePictureOwners(
+    wire([
+      { ...row, image_source },
+      { ...row, picture_node: 7, image_source: { ...image_source, bright_raw: 70 } },
+    ]),
+    { includeImageSource: true },
+  );
+  assert.equal(decodePictureOwners(wire([{ ...row, image_source }]))[0].imageSource, undefined);
+  assert.equal(observed.imageSource.brightRaw, '70');
+  assert.equal(observed.imageSource.borderState, 'absent');
+  assert.deepEqual(invalid.owner, observed.owner);
+  assert.equal(invalid.error, null);
+  assert.deepEqual(invalid.imageSource, {
+    state: 'unsupported',
+    reason: 'InvalidPictureImageSource',
+  });
+});

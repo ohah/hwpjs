@@ -21,3 +21,99 @@ pub fn read(a: std.mem.Allocator, session: *const @import("editor_session.zig").
     }
     return rows;
 }
+
+const image_source = @import("picture_image_source.zig");
+const trees = @import("xml_part_tree.zig");
+
+// Bound optional metadata separately from the existing owner report. Rows
+// whose image metadata exceeds the budget still retain their owner identity.
+const image_source_budget = 8 * 1024 * 1024;
+
+pub fn encode(a: std.mem.Allocator, session: *const @import("editor_session.zig").Session, section: usize) ![]u8 {
+    const rows = try read(a, session, section);
+    defer a.free(rows);
+    return encodeRows(a, &session.sections[section].tree, rows, image_source_budget);
+}
+
+fn encodeRows(a: std.mem.Allocator, tree: *const trees.Tree, rows: []const Row, budget: usize) ![]u8 {
+    var output: std.Io.Writer.Allocating = .init(a);
+    defer output.deinit();
+    var json: std.json.Stringify = .{ .writer = &output.writer };
+    var remaining = budget;
+    try json.beginArray();
+    for (rows) |row| {
+        if (row.owner == null) {
+            try json.write(row);
+            continue;
+        }
+        try json.beginObject();
+        try json.objectField("picture_node");
+        try json.write(row.picture_node);
+        try json.objectField("owner");
+        try json.write(row.owner);
+        try json.objectField("failure");
+        try json.write(row.failure);
+        try json.objectField("image_source");
+        try writeImageSource(a, tree, row.picture_node, &remaining, &json);
+        try json.endObject();
+    }
+    try json.endArray();
+    return output.toOwnedSlice();
+}
+
+fn writeImageSource(a: std.mem.Allocator, tree: *const trees.Tree, node: usize, remaining: *usize, json: *std.json.Stringify) !void {
+    const budget_error = .{ .state = "unsupported", .reason = "PictureImageSourceBudgetExceeded" };
+    if (remaining.* == 0) return json.write(budget_error);
+
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const temporary = scratch.allocator();
+    const observed = image_source.observe(temporary, tree, node) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return json.write(.{ .state = "unsupported", .reason = @errorName(err) }),
+    };
+    const encoded = try std.json.Stringify.valueAlloc(temporary, observed, .{});
+    if (encoded.len > remaining.*) {
+        remaining.* = 0;
+        return json.write(budget_error);
+    }
+    remaining.* -= encoded.len;
+    try json.print("{s}", .{encoded});
+}
+
+test "picture owner report retains owner and failure rows across image source refusal" {
+    const a = std.testing.allocator;
+    const source =
+        \\<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core"><hp:p>
+        \\  <hp:pic><hc:img binaryItemIDRef="image1"/></hp:pic>
+        \\  <hp:pic/>
+        \\  <hp:pic/>
+        \\</hp:p></hs:sec>
+    ;
+    var tree = try trees.parse(a, source, .section, 0, 0, .{});
+    defer tree.deinit(a);
+    const owner: owners.Owner = .{ .paragraph = 1, .anchor_node = 2, .anchor_unit = 1 };
+    const rows: []const Row = &.{
+        .{ .picture_node = 2, .owner = owner },
+        .{ .picture_node = 4, .owner = owner },
+        .{ .picture_node = 5, .failure = "TestOwnerFailure" },
+    };
+    for ([_]usize{ image_source_budget, 0 }) |budget| {
+        const bytes = try encodeRows(a, &tree, rows, budget);
+        defer a.free(bytes);
+        const parsed = try std.json.parseFromSlice(std.json.Value, a, bytes, .{});
+        defer parsed.deinit();
+        const items = parsed.value.array.items;
+        try std.testing.expectEqual(@as(usize, 3), items.len);
+        try std.testing.expectEqual(@as(i64, 1), items[0].object.get("owner").?.object.get("anchor_unit").?.integer);
+        const metadata = items[0].object.get("image_source").?.object;
+        if (budget != 0) {
+            try std.testing.expectEqualStrings("image1", metadata.get("resource_id").?.string);
+            try std.testing.expectEqualStrings("MissingPictureImage", items[1].object.get("image_source").?.object.get("reason").?.string);
+        } else {
+            try std.testing.expectEqualStrings("PictureImageSourceBudgetExceeded", metadata.get("reason").?.string);
+        }
+        try std.testing.expectEqualStrings("TestOwnerFailure", items[2].object.get("failure").?.string);
+        try std.testing.expect(items[2].object.get("image_source") == null);
+    }
+}
