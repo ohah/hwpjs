@@ -8,7 +8,7 @@ export function inlineHwpxFormTextIndex(
       { ...content, checkBoxes: [...(content.formTexts ?? []), ...(content.formButtons ?? [])] },
       {
         allowFormTextWrap: true,
-        allowImplicitTextBackStyle: true,
+        allowImplicitFormBackStyle: true,
         autoSizeFrames,
         requestAutoSize,
         measurementSnapshot,
@@ -83,7 +83,7 @@ function fixedHwpxPushButton(row) {
     attributes.booleans.drawFrame === true &&
     attributes.integers?.borderTypeIDRef === 4 &&
     attributes.strings?.command === '' &&
-    attributes.strings.value === 'UNCHECKED' &&
+    (attributes.strings.value === 'UNCHECKED' || attributes.strings.value === null) &&
     attributes.strings.caption === row.caption &&
     row.caption.trim() &&
     !/[\r\n\t]/u.test(row.caption)

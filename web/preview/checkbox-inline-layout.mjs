@@ -9,7 +9,7 @@ export function inlineCheckBoxIndex(
   content,
   {
     allowFormTextWrap = false,
-    allowImplicitTextBackStyle = false,
+    allowImplicitFormBackStyle = false,
     autoSizeFrames,
     requestAutoSize,
     measurementSnapshot = content,
@@ -108,10 +108,11 @@ export function inlineCheckBoxIndex(
       ) ||
       (!['OPAQUE', 'TRANSPARENT'].includes(row.backStyle) &&
         !(
-          allowImplicitTextBackStyle &&
-          ['edit_box', 'combo_box'].includes(row.kind) &&
+          allowImplicitFormBackStyle &&
           row.backStyle === null &&
-          row.sourceAttrs?.integers?.borderTypeIDRef === 5
+          ((['edit_box', 'combo_box'].includes(row.kind) &&
+            row.sourceAttrs?.integers?.borderTypeIDRef === 5) ||
+            (row.kind === 'button' && row.sourceAttrs?.integers?.borderTypeIDRef === 4))
         ))
     ) {
       fail('UnsupportedFormColor');

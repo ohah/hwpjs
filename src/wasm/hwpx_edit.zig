@@ -365,6 +365,12 @@ export fn hwpx_edit_form_sites(section: u32) u32 {
     output = std.json.Stringify.valueAlloc(a, sites, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwpx_edit_form_empty_static_display(section: u32, node: u32) u32 {
+    hwpx_edit_output_free();
+    const session = if (active) |*value| value else return fail(error.EditorNotOpen);
+    const empty = @import("../hwpx/form_empty_static_display.zig").read(a, session, section, node) catch |err| return fail(err);
+    return if (empty) 1 else 2;
+}
 export fn hwpx_edit_form_source_attributes(section: u32, node: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);

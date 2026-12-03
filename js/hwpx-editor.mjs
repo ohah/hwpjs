@@ -2883,6 +2883,17 @@ export async function createHwpxEditor(source) {
         throw new Error('HwpxRadioSelectAbiUnavailable');
       if (!wasm.hwpx_edit_select_form_radio(section, formNode)) throw memory.error();
     },
+    formEmptyStaticDisplay(section, formNode) {
+      ready();
+      [section, formNode].forEach(uint);
+      const read = wasm.hwpx_edit_form_empty_static_display;
+      if (typeof read !== 'function') return false;
+      const status = read(section, formNode);
+      if (status === 1) return true;
+      if (status === 2) return false;
+      if (status === 0) throw memory.error();
+      throw new Error('InvalidHwpxFormEmptyStaticDisplayStatus');
+    },
     formText(section, formNode) {
       ready();
       [section, formNode].forEach(uint);
