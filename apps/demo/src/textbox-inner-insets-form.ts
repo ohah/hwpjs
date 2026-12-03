@@ -1,12 +1,32 @@
-import type { createHwpxTextboxInnerInsetsEditor } from '@hwpjs/core';
+import type {
+  createHwp5TextboxInnerInsetsEditor,
+  createHwpxTextboxInnerInsetsEditor,
+} from '@hwpjs/core';
 import type { DrawingPropertiesCapture } from './drawing-properties-port.ts';
 import type { ObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
 import { outerMarginFields } from './object-outer-margins-input.ts';
 
-export type TextboxInnerInsetsEditor = ReturnType<typeof createHwpxTextboxInnerInsetsEditor>;
-type Capture = Awaited<ReturnType<TextboxInnerInsetsEditor['capture']>>;
+export type TextboxInnerInsetsEditors = {
+  hwp5?: ReturnType<typeof createHwp5TextboxInnerInsetsEditor>;
+  hwpx?: ReturnType<typeof createHwpxTextboxInnerInsetsEditor>;
+};
+type HwpxEditor = NonNullable<TextboxInnerInsetsEditors['hwpx']>;
+type InsetsObservation = Pick<
+  Awaited<ReturnType<HwpxEditor['capture']>>,
+  'margins' | 'width' | 'height'
+>;
+type InsetsPort<Capture> = {
+  available: HwpxEditor['available'];
+  capture(...args: Parameters<HwpxEditor['capture']>): Promise<Capture>;
+  current(capture: Capture): boolean;
+  apply(
+    capture: Capture,
+    change: Parameters<HwpxEditor['apply']>[1],
+  ): ReturnType<HwpxEditor['apply']>;
+  release(capture: Capture): Promise<unknown>;
+};
 
-export function textboxInsetUnits(raw: string): number {
+export function textboxInsetUnits(raw: string, maxUnits = 0xffffffff): number {
   const text = raw.trim();
   if (text.length > 40 || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text))
     throw Error('InvalidTextboxInnerInset');
@@ -15,7 +35,7 @@ export function textboxInsetUnits(raw: string): number {
   if (exact.length > 3) throw Error('InvalidTextboxInnerInset');
   const thousandths = BigInt(whole || '0') * 1000n + BigInt(exact.padEnd(3, '0'));
   const units = (thousandths * 36n + 63n) / 127n;
-  if (units > 0xffffffffn) throw Error('InvalidTextboxInnerInset');
+  if (units > BigInt(maxUnits)) throw Error('InvalidTextboxInnerInset');
   return Number(units);
 }
 
@@ -27,10 +47,10 @@ export function textboxInsetMillimeters(units: number): string {
   return String(thousandths / 1000n) + (decimal ? '.' + decimal : '');
 }
 
-export function createTextboxInnerInsetsForm(
+export function createTextboxInnerInsetsForm<Capture extends InsetsObservation>(
   root: HTMLElement,
   footer: HTMLElement,
-  port: TextboxInnerInsetsEditor | undefined,
+  port: InsetsPort<Capture> | undefined,
   owner: DrawingPropertiesCapture,
   ownerCurrent: () => boolean,
   gate: ObjectPropertiesEditGate,
@@ -73,12 +93,13 @@ export function createTextboxInnerInsetsForm(
     composing = false,
     legacyIME = false;
   const current = () => !disposed && ownerCurrent();
+  const maxUnits = owner.format === 'hwp5' ? 0x7fff : 0xffffffff;
   const draft = (source: Capture) => {
     const read = (field: (typeof outerMarginFields)[number]) => {
       const value = inputs[field].value.trim();
       return value === textboxInsetMillimeters(source.margins[field])
         ? source.margins[field]
-        : textboxInsetUnits(value);
+        : textboxInsetUnits(value, maxUnits);
     };
     const margins = {
       left: read('left'),

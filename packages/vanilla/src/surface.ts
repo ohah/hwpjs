@@ -3773,7 +3773,7 @@ export function createCanvasSurface({
           scene.lease.isActive() &&
           canvas.isConnected &&
           editor.getEditorState() === scene.state,
-      };
+      } as const;
     },
     canDeleteSelectedEquation() {
       return objectSelection?.canRequestEquationDeletion() ?? false;

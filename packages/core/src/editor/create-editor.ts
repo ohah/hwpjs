@@ -14,7 +14,9 @@ import {
   checkedHwpxTextboxInnerInsetsChange,
 } from '../../../../js/hwpx-textbox-inner-insets.mjs';
 import {
-  isHwpxTextboxInnerInsetsAvailable,
+  isTextboxInnerInsetsAvailable,
+  matchesHwp5TextboxInnerInsetsProjection,
+  type Hwp5TextboxInnerInsetsProjection,
   matchesHwpxTextboxInnerInsetsProjection,
   type HwpxTextboxInnerInsetsCapture,
   type HwpxTextboxInnerInsetsChange,
@@ -1398,6 +1400,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwpx-drawing-delete-apply',
             'hwpx-equation-delete-apply',
             'hwpx-textbox-inner-insets-apply',
+            'hwp5-textbox-inner-insets-apply',
             'hwp5-equation-delete-apply',
             'hwp5-equation-color-apply',
             'hwpx-equation-color-apply',
@@ -3763,18 +3766,21 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-drawing-delete-capture',
         'hwpx-equation-delete-capture',
         'hwpx-textbox-inner-insets-capture',
+        'hwp5-textbox-inner-insets-capture',
         'hwp5-equation-delete-capture',
         'hwp5-equation-color-capture',
         'hwpx-equation-color-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
         'hwpx-textbox-inner-insets-apply',
+        'hwp5-textbox-inner-insets-apply',
         'hwp5-equation-delete-apply',
         'hwp5-equation-color-apply',
         'hwpx-equation-color-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
         'hwpx-textbox-inner-insets-release',
+        'hwp5-textbox-inner-insets-release',
         'hwp5-equation-delete-release',
         'hwp5-equation-color-release',
         'hwpx-equation-color-release',
@@ -5462,13 +5468,21 @@ export function createEditor(options: CreateEditorOptions) {
         );
     });
   }
+  type TextboxInsetsFormat = 'hwp5' | 'hwpx';
   type TextboxInsetsReceipt = {
+    format: TextboxInsetsFormat;
     capture: HwpxTextboxInnerInsetsCapture;
     key: string;
     snapshot: EditorState;
     runtime: EditorRuntime;
     current: () => boolean;
   };
+  const staleTextboxInsets = (format: TextboxInsetsFormat) =>
+    Error(
+      format === 'hwp5'
+        ? 'StaleHwp5TextboxInnerInsetsCapture'
+        : 'StaleHwpxTextboxInnerInsetsCapture',
+    );
   let textboxInsetsReceipt: TextboxInsetsReceipt | undefined;
   const releaseTextboxInsetsKey = async (
     owned: Omit<TextboxInsetsReceipt, 'capture' | 'current'>,
@@ -5479,24 +5493,28 @@ export function createEditor(options: CreateEditorOptions) {
       state.generation !== owned.snapshot.generation
     )
       return false;
-    const kind = 'hwpx-textbox-inner-insets-release';
+    const kind = owned.format + '-textbox-inner-insets-release';
     const reply = await readRequest({ kind, leaseKey: owned.key }, state.token, undefined, true);
     return reply.kind === kind && !reply.error;
   };
   const textboxInsetsCurrent = (owned: TextboxInsetsReceipt) =>
     state === owned.snapshot &&
     active === owned.runtime &&
-    isHwpxTextboxInnerInsetsAvailable(state) &&
+    isTextboxInnerInsetsAvailable(state, owned.format) &&
     owned.current() === true;
-  function isHwpxTextboxInnerInsetsCurrent(capture: HwpxTextboxInnerInsetsCapture) {
+  function isTextboxInnerInsetsCurrent(
+    format: TextboxInsetsFormat,
+    capture: HwpxTextboxInnerInsetsCapture,
+  ) {
     try {
       const owned = textboxInsetsReceipt;
-      return owned?.capture === capture && textboxInsetsCurrent(owned);
+      return owned?.format === format && owned.capture === capture && textboxInsetsCurrent(owned);
     } catch {
       return false;
     }
   }
-  function captureHwpxTextboxInnerInsets(
+  function captureTextboxInnerInsets(
+    format: TextboxInsetsFormat,
     input: HwpxTextboxInnerInsetsTarget,
     expected: StateToken,
     current: () => boolean,
@@ -5506,23 +5524,29 @@ export function createEditor(options: CreateEditorOptions) {
     const snapshot = state,
       runtime = active,
       token = copyOwned(expected);
-    const matches = matchesHwpxTextboxInnerInsetsProjection(
-      snapshot.content as HwpxTextboxInnerInsetsProjection | undefined,
-      target,
-    );
-    const kind = 'hwpx-textbox-inner-insets-capture';
+    const matches =
+      format === 'hwp5'
+        ? matchesHwp5TextboxInnerInsetsProjection(
+            snapshot.content as Hwp5TextboxInnerInsetsProjection | undefined,
+            target,
+          )
+        : matchesHwpxTextboxInnerInsetsProjection(
+            snapshot.content as HwpxTextboxInnerInsetsProjection | undefined,
+            target,
+          );
+    const kind = format + '-textbox-inner-insets-capture';
     const guard = () => {
       requireReady(token, true);
       if (
         !matches ||
         state !== snapshot ||
         active !== runtime ||
-        !isHwpxTextboxInnerInsetsAvailable(state) ||
+        !isTextboxInnerInsetsAvailable(state, format) ||
         !hasRuntimeAdmission(runtime, kind) ||
         typeof current !== 'function' ||
         current() !== true
       )
-        throw Error('StaleHwpxTextboxInnerInsetsCapture');
+        throw staleTextboxInsets(format);
     };
     return enqueue(async () => {
       guard();
@@ -5549,34 +5573,40 @@ export function createEditor(options: CreateEditorOptions) {
           reply.captureRevision !== snapshot.nativeHistoryRevision ||
           reply.historyRevision !== snapshot.nativeHistoryRevision
         )
-          throw Error('HwpxTextboxInnerInsetsBindingMismatch');
-        const { margins, width, height } = checkedHwpxTextboxInnerInsetsCapture(raw);
+          throw Error(
+            format === 'hwp5'
+              ? 'Hwp5TextboxInnerInsetsBindingMismatch'
+              : 'HwpxTextboxInnerInsetsBindingMismatch',
+          );
+        const { margins, width, height } = checkedHwpxTextboxInnerInsetsCapture(raw, format);
         const capture = Object.freeze({ margins, width, height }) as HwpxTextboxInnerInsetsCapture;
-        textboxInsetsReceipt = { capture, key, snapshot, runtime: runtime!, current };
+        textboxInsetsReceipt = { format, capture, key, snapshot, runtime: runtime!, current };
         return capture;
       } catch (error) {
-        await releaseTextboxInsetsKey({ snapshot, runtime: runtime!, key }).catch(() => {});
+        await releaseTextboxInsetsKey({ format, snapshot, runtime: runtime!, key }).catch(() => {});
         throw error;
       }
     });
   }
-  function applyHwpxTextboxInnerInsets(
+  function applyTextboxInnerInsets(
+    format: TextboxInsetsFormat,
     capture: HwpxTextboxInnerInsetsCapture,
     input: HwpxTextboxInnerInsetsChange,
   ): Promise<CommandResult> {
     assertPublicMutation();
     const previous = textboxInsetsReceipt;
-    if (!previous || previous.capture !== capture)
-      throw Error('StaleHwpxTextboxInnerInsetsCapture');
-    const change = checkedHwpxTextboxInnerInsetsChange(input, previous.capture);
+    if (!previous || previous.format !== format || previous.capture !== capture)
+      throw staleTextboxInsets(format);
+    const change = checkedHwpxTextboxInnerInsetsChange(input, previous.capture, format);
     return admit(async () => {
       const owned = textboxInsetsReceipt;
-      if (!owned || owned.capture !== capture) throw Error('StaleHwpxTextboxInnerInsetsCapture');
+      if (!owned || owned.format !== format || owned.capture !== capture)
+        throw staleTextboxInsets(format);
       textboxInsetsReceipt = undefined;
-      const kind = 'hwpx-textbox-inner-insets-apply';
+      const kind = format + '-textbox-inner-insets-apply';
       const guard = () => {
         if (!textboxInsetsCurrent(owned) || !hasRuntimeAdmission(owned.runtime, kind))
-          throw Error('StaleHwpxTextboxInnerInsetsCapture');
+          throw staleTextboxInsets(format);
       };
       try {
         guard();
@@ -5595,11 +5625,14 @@ export function createEditor(options: CreateEditorOptions) {
       }
     });
   }
-  function releaseHwpxTextboxInnerInsets(capture: HwpxTextboxInnerInsetsCapture): Promise<boolean> {
+  function releaseTextboxInnerInsets(
+    format: TextboxInsetsFormat,
+    capture: HwpxTextboxInnerInsetsCapture,
+  ): Promise<boolean> {
     assertPublicMutation();
     return enqueue(async () => {
       const owned = textboxInsetsReceipt;
-      if (!owned || owned.capture !== capture) return false;
+      if (!owned || owned.format !== format || owned.capture !== capture) return false;
       textboxInsetsReceipt = undefined;
       return releaseTextboxInsetsKey(owned);
     });
@@ -6674,18 +6707,21 @@ export function createEditor(options: CreateEditorOptions) {
         'hwpx-drawing-delete-capture',
         'hwpx-equation-delete-capture',
         'hwpx-textbox-inner-insets-capture',
+        'hwp5-textbox-inner-insets-capture',
         'hwp5-equation-delete-capture',
         'hwp5-equation-color-capture',
         'hwpx-equation-color-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
         'hwpx-textbox-inner-insets-apply',
+        'hwp5-textbox-inner-insets-apply',
         'hwp5-equation-delete-apply',
         'hwp5-equation-color-apply',
         'hwpx-equation-color-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
         'hwpx-textbox-inner-insets-release',
+        'hwp5-textbox-inner-insets-release',
         'hwp5-equation-delete-release',
         'hwp5-equation-color-release',
         'hwpx-equation-color-release',
@@ -7427,10 +7463,40 @@ export function createEditor(options: CreateEditorOptions) {
       releaseObjectDeletion('hwp5-drawing', capture),
     ),
     getAnchoredPictureResize: geometryGuard(getAnchoredPictureResize),
-    captureHwpxTextboxInnerInsets: geometryGuard(captureHwpxTextboxInnerInsets),
-    isHwpxTextboxInnerInsetsCurrent,
-    applyHwpxTextboxInnerInsets: geometryGuard(applyHwpxTextboxInnerInsets),
-    releaseHwpxTextboxInnerInsets: geometryGuard(releaseHwpxTextboxInnerInsets),
+    captureHwpxTextboxInnerInsets: geometryGuard(
+      (
+        target: HwpxTextboxInnerInsetsTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<HwpxTextboxInnerInsetsCapture> =>
+        captureTextboxInnerInsets('hwpx', target, token, current),
+    ),
+    isHwpxTextboxInnerInsetsCurrent: (capture: HwpxTextboxInnerInsetsCapture) =>
+      isTextboxInnerInsetsCurrent('hwpx', capture),
+    applyHwpxTextboxInnerInsets: geometryGuard(
+      (capture: HwpxTextboxInnerInsetsCapture, change: HwpxTextboxInnerInsetsChange) =>
+        applyTextboxInnerInsets('hwpx', capture, change),
+    ),
+    releaseHwpxTextboxInnerInsets: geometryGuard((capture: HwpxTextboxInnerInsetsCapture) =>
+      releaseTextboxInnerInsets('hwpx', capture),
+    ),
+    captureHwp5TextboxInnerInsets: geometryGuard(
+      (
+        target: HwpxTextboxInnerInsetsTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<HwpxTextboxInnerInsetsCapture> =>
+        captureTextboxInnerInsets('hwp5', target, token, current),
+    ),
+    isHwp5TextboxInnerInsetsCurrent: (capture: HwpxTextboxInnerInsetsCapture) =>
+      isTextboxInnerInsetsCurrent('hwp5', capture),
+    applyHwp5TextboxInnerInsets: geometryGuard(
+      (capture: HwpxTextboxInnerInsetsCapture, change: HwpxTextboxInnerInsetsChange) =>
+        applyTextboxInnerInsets('hwp5', capture, change),
+    ),
+    releaseHwp5TextboxInnerInsets: geometryGuard((capture: HwpxTextboxInnerInsetsCapture) =>
+      releaseTextboxInnerInsets('hwp5', capture),
+    ),
     captureHwp5EquationColor: geometryGuard(
       (
         target: Hwp5EquationColorTarget,

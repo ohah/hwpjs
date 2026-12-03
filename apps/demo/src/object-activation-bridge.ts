@@ -46,7 +46,8 @@ export function connectObjectActivation(
       if (!observed?.activationSafe) return;
       if (
         observed.geometryOnly === true ||
-        (content?.format === 'hwpx' && content.hwpxTextboxInnerInsetsAvailable === true)
+        (content?.format === 'hwpx' && content.hwpxTextboxInnerInsetsAvailable === true) ||
+        (content?.format === 'hwp5' && content.hwp5TextboxInnerInsetsAvailable === true)
       )
         drawingToken = token;
     } else {

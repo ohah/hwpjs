@@ -308,17 +308,20 @@ test('Main P dispatcher consumes H5 common query with exact component target and
   );
   h.emitProperties({ type: 'properties-shortcut', token, target });
   assert.deepEqual(calls, [{ section: row.section, drawingNode: row.drawingNode }]);
+  content.hwp5TextboxInnerInsetsAvailable = true;
+  h.emitProperties({ type: 'properties-shortcut', token, target });
+  assert.deepEqual(calls[1], { section: row.section, drawingNode: row.drawingNode, token });
   h.emitProperties({
     type: 'properties-shortcut',
     token,
     target: { ...target, drawingNode: row.controlNode },
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   content.hwp5DrawingComponents[0].rotation_angle = undefined;
   h.emitProperties({ type: 'properties-shortcut', token, target });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   state = { ...state, generation: 2, token: { ...token, generation: 2 } };
   h.emitProperties({ type: 'properties-shortcut', token, target });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   stop();
 });

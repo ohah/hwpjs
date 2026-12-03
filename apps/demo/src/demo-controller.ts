@@ -16,6 +16,7 @@ import {
   createHwpxChartSeriesRenameEditor,
   createHwpxChartTitleEditor,
   createHwpxTextboxInnerInsetsEditor,
+  createHwp5TextboxInnerInsetsEditor,
   createHwp5EquationColorEditor,
   createHwpxEquationColorEditor,
 } from '@hwpjs/core';
@@ -538,7 +539,10 @@ export async function mountDemo(
   const drawingProperties = createDrawingPropertiesTool({
     root,
     editor,
-    innerInsets: createHwpxTextboxInnerInsetsEditor(editor),
+    innerInsets: {
+      hwpx: createHwpxTextboxInnerInsetsEditor(editor),
+      hwp5: createHwp5TextboxInnerInsetsEditor(editor),
+    },
     onStatus: note,
     onClose: () => {
       host?.focus?.();

@@ -433,6 +433,8 @@ export function createReaderRuntime({
   );
   const hwp5EquationColorAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5EquationColorVersion');
+  const hwp5TextboxInnerInsetsAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5TextboxInnerInsetsVersion');
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
     () => editor,
     hwp5PictureDeletionAvailable,
@@ -1625,6 +1627,7 @@ export function createReaderRuntime({
                 hwp5TableDeletionAvailable: tableDeletionAvailable,
                 hwp5DrawingDeletionAvailable: hwp5DrawingDeletionAvailable(),
                 hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
+                hwp5TextboxInnerInsetsAvailable: hwp5TextboxInnerInsetsAvailable(),
                 hwp5EquationColorAvailable: hwp5EquationColorAvailable(),
                 hwp5PictureDeletionAvailable: hwp5PictureDeletionAvailable(),
                 hwp5HyperlinkDiscoveryAvailable:
@@ -4430,33 +4433,65 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwpx-drawing-delete-release') {
         drawingDeletion.release(message.leaseKey);
         reply({ kind: message.kind });
-      } else if (message.kind === 'hwpx-textbox-inner-insets-capture') {
-        if (!textboxInnerInsetsAvailable()) throw Error('HwpxTextboxInnerInsetsUnavailable');
+      } else if (
+        message.kind === 'hwpx-textbox-inner-insets-capture' ||
+        message.kind === 'hwp5-textbox-inner-insets-capture'
+      ) {
+        const hwp5 = message.kind.startsWith('hwp5-');
+        if (!(hwp5 ? hwp5TextboxInnerInsetsAvailable() : textboxInnerInsetsAvailable()))
+          throw Error(
+            hwp5 ? 'Hwp5TextboxInnerInsetsUnavailable' : 'HwpxTextboxInnerInsetsUnavailable',
+          );
         const target = checkedHwpxDrawingDeletionTarget(message.target);
         const captureRevision = editor.historyRevision();
         reply({
           kind: message.kind,
           target,
           captureRevision,
-          capture: editor.captureHwpxTextboxInnerInsets(target),
+          capture: hwp5
+            ? editor.captureHwp5TextboxInnerInsets(target)
+            : editor.captureHwpxTextboxInnerInsets(target),
         });
-      } else if (message.kind === 'hwpx-textbox-inner-insets-release') {
-        editor?.releaseHwpxTextboxInnerInsets?.(message.leaseKey);
+      } else if (
+        message.kind === 'hwpx-textbox-inner-insets-release' ||
+        message.kind === 'hwp5-textbox-inner-insets-release'
+      ) {
+        if (message.kind === 'hwp5-textbox-inner-insets-release')
+          editor?.releaseHwp5TextboxInnerInsets?.(message.leaseKey);
+        else editor?.releaseHwpxTextboxInnerInsets?.(message.leaseKey);
         reply({ kind: message.kind });
-      } else if (message.kind === 'hwpx-textbox-inner-insets-apply') {
-        if (!textboxInnerInsetsAvailable()) throw Error('HwpxTextboxInnerInsetsUnavailable');
-        atomicOutcome = editor.applyHwpxTextboxInnerInsets(message.leaseKey, message.change);
+      } else if (
+        message.kind === 'hwpx-textbox-inner-insets-apply' ||
+        message.kind === 'hwp5-textbox-inner-insets-apply'
+      ) {
+        const hwp5 = message.kind.startsWith('hwp5-');
+        if (!(hwp5 ? hwp5TextboxInnerInsetsAvailable() : textboxInnerInsetsAvailable()))
+          throw Error(
+            hwp5 ? 'Hwp5TextboxInnerInsetsUnavailable' : 'HwpxTextboxInnerInsetsUnavailable',
+          );
+        atomicOutcome = hwp5
+          ? editor.applyHwp5TextboxInnerInsets(message.leaseKey, message.change)
+          : editor.applyHwpxTextboxInnerInsets(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;
         if (atomicOutcome.error || atomicOutcome.cleanupError)
           throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
         if (applied) {
-          reader = await createHwpxReader(module);
-          preview = reader.readTextEvents(editor.saveForDisplay());
+          if (hwp5) {
+            hwp5PreviewDirty = true;
+            await refreshHwp5PreviewFallback();
+          } else {
+            reader = await createHwpxReader(module);
+            preview = reader.readTextEvents(editor.saveForDisplay());
+          }
           displayResources.invalidate();
         }
-        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
+        reply({
+          kind: message.kind,
+          changed: applied,
+          ...(applied && { content: hwp5 ? hwp5Display() : hwpxDisplay() }),
+        });
       } else if (
         message.kind === 'hwp5-equation-color-capture' ||
         message.kind === 'hwpx-equation-color-capture'

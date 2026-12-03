@@ -8,13 +8,14 @@ const uint = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff && !Obj
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-function checkedMargins(value) {
+function checkedMargins(value, format) {
   const margins = record(value, fields);
-  if (!fields.every((key) => uint(margins[key]))) throw Error('InvalidTextboxInnerInsets');
+  if (!fields.every((key) => uint(margins[key]) && (format !== 'hwp5' || margins[key] <= 32767)))
+    throw Error('InvalidTextboxInnerInsets');
   return Object.freeze(margins);
 }
 
-export function checkedHwpxTextboxInnerInsetsCapture(input) {
+export function checkedHwpxTextboxInnerInsetsCapture(input, format = 'hwpx') {
   const { schemaVersion, leaseKey, margins, width, height } = record(input, [
     'schemaVersion',
     'leaseKey',
@@ -25,13 +26,13 @@ export function checkedHwpxTextboxInnerInsetsCapture(input) {
   const lease = checkedHwpxPictureDeletionLease({ schemaVersion, leaseKey });
   if (!uint(width) || !uint(height) || !width || !height)
     throw Error('InvalidTextboxInnerInsetsFrame');
-  return Object.freeze({ ...lease, margins: checkedMargins(margins), width, height });
+  return Object.freeze({ ...lease, margins: checkedMargins(margins, format), width, height });
 }
 
-export function checkedHwpxTextboxInnerInsetsChange(input, capture) {
+export function checkedHwpxTextboxInnerInsetsChange(input, capture, format = 'hwpx') {
   const body = record(input, ['expected', 'margins']);
-  const expected = checkedMargins(body.expected),
-    margins = checkedMargins(body.margins);
+  const expected = checkedMargins(body.expected, format),
+    margins = checkedMargins(body.margins, format);
   if (!fields.every((key) => expected[key] === capture.margins[key]))
     throw Error('StaleTextboxInnerInsetsMargins');
   if (
@@ -42,13 +43,13 @@ export function checkedHwpxTextboxInnerInsetsChange(input, capture) {
   return Object.freeze({ expected, margins });
 }
 
-export function createHwpxTextboxInnerInsetsApi({ wasm, memory, check }) {
-  const {
-    hwpx_edit_textbox_inner_insets_version: version,
-    hwpx_edit_textbox_inner_insets_capture: capture,
-    hwpx_edit_set_textbox_inner_insets: apply,
-    hwpx_edit_textbox_inner_insets_release: release,
-  } = wasm;
+function createTextboxInnerInsetsApi({ wasm, memory, check }, format) {
+  const prefix = format + '_edit_';
+  const label = (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + 'TextboxInnerInsets';
+  const version = wasm[prefix + 'textbox_inner_insets_version'],
+    capture = wasm[prefix + 'textbox_inner_insets_capture'],
+    apply = wasm[prefix + 'set_textbox_inner_insets'],
+    release = wasm[prefix + 'textbox_inner_insets_release'];
   let active;
   function available() {
     check();
@@ -62,15 +63,15 @@ export function createHwpxTextboxInnerInsetsApi({ wasm, memory, check }) {
     );
   }
   function requireAbi() {
-    if (!available()) throw Error('HwpxTextboxInnerInsetsUnavailable');
+    if (!available()) throw Error(label + 'Unavailable');
   }
   function releaseKey(leaseKey) {
     const body = checkedHwpxPictureDeletionLease({ schemaVersion: 1, leaseKey });
     return memory.withBytes(encoder.encode(JSON.stringify(body)), release) === 1;
   }
   return {
-    hwpxTextboxInnerInsetsVersion: () => (available() ? 1 : 0),
-    captureHwpxTextboxInnerInsets(input) {
+    version: () => (available() ? 1 : 0),
+    capture(input) {
       requireAbi();
       const target = checkedHwpxDrawingDeletionTarget(input);
       if (active) {
@@ -82,17 +83,17 @@ export function createHwpxTextboxInnerInsetsApi({ wasm, memory, check }) {
       try {
         try {
           if (capture(target.section, target.drawingNode) !== 1) throw memory.error();
-          const len = wasm.hwpx_edit_output_len();
+          const len = wasm[prefix + 'output_len']();
           if (!Number.isSafeInteger(len) || len < 1 || len > 4096)
             throw Error('InvalidTextboxInnerInsetsCapture');
-          const raw = JSON.parse(decoder.decode(memory.copy(wasm.hwpx_edit_output_ptr(), len)));
+          const raw = JSON.parse(decoder.decode(memory.copy(wasm[prefix + 'output_ptr'](), len)));
           ({ leaseKey } = checkedHwpxPictureDeletionLease({
             schemaVersion: raw?.schemaVersion,
             leaseKey: raw?.leaseKey,
           }));
-          active = checkedHwpxTextboxInnerInsetsCapture(raw);
+          active = checkedHwpxTextboxInnerInsetsCapture(raw, format);
         } finally {
-          wasm.hwpx_edit_output_free();
+          wasm[prefix + 'output_free']();
         }
       } catch (error) {
         active = undefined;
@@ -107,11 +108,10 @@ export function createHwpxTextboxInnerInsetsApi({ wasm, memory, check }) {
       }
       return active;
     },
-    applyHwpxTextboxInnerInsets(leaseKey, input) {
+    apply(leaseKey, input) {
       requireAbi();
-      if (active?.leaseKey !== leaseKey || !active)
-        throw Error('StaleHwpxTextboxInnerInsetsCapture');
-      const change = checkedHwpxTextboxInnerInsetsChange(input, active);
+      if (active?.leaseKey !== leaseKey || !active) throw Error('Stale' + label + 'Capture');
+      const change = checkedHwpxTextboxInnerInsetsChange(input, active, format);
       return applyNativeEdit(
         memory,
         encoder.encode(JSON.stringify({ schemaVersion: 1, leaseKey, ...change })),
@@ -122,11 +122,31 @@ export function createHwpxTextboxInnerInsetsApi({ wasm, memory, check }) {
         'InvalidTextboxInnerInsetsOutcome',
       );
     },
-    releaseHwpxTextboxInnerInsets(leaseKey) {
+    release(leaseKey) {
       requireAbi();
       if (!active || active.leaseKey !== leaseKey) return false;
       active = undefined;
       return releaseKey(leaseKey);
     },
+  };
+}
+
+export function createHwpxTextboxInnerInsetsApi(options) {
+  const api = createTextboxInnerInsetsApi(options, 'hwpx');
+  return {
+    hwpxTextboxInnerInsetsVersion: api.version,
+    captureHwpxTextboxInnerInsets: api.capture,
+    applyHwpxTextboxInnerInsets: api.apply,
+    releaseHwpxTextboxInnerInsets: api.release,
+  };
+}
+
+export function createHwp5TextboxInnerInsetsApi(options) {
+  const api = createTextboxInnerInsetsApi(options, 'hwp5');
+  return {
+    hwp5TextboxInnerInsetsVersion: api.version,
+    captureHwp5TextboxInnerInsets: api.capture,
+    applyHwp5TextboxInnerInsets: api.apply,
+    releaseHwp5TextboxInnerInsets: api.release,
   };
 }

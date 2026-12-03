@@ -1,6 +1,6 @@
 import {
   createTextboxInnerInsetsForm,
-  type TextboxInnerInsetsEditor,
+  type TextboxInnerInsetsEditors,
 } from './textbox-inner-insets-form.ts';
 import { createObjectBodyFlowForm, type ObjectBodyFlowEditor } from './object-body-flow-form.ts';
 import { createObjectPropertiesEditGate } from './object-properties-edit-gate.ts';
@@ -21,7 +21,7 @@ export function createDrawingPropertiesView(
   marginsEditor?: ObjectOuterMarginsEditor,
   drawingCurrent: () => boolean = () => true,
   bodyFlowEditor?: ObjectBodyFlowEditor,
-  innerInsetsEditor?: TextboxInnerInsetsEditor,
+  innerInsetsEditor?: TextboxInnerInsetsEditors,
 ): DrawingPropertiesView {
   const doc = root.ownerDocument;
   const layer = createDialogLayer(root, {
@@ -120,15 +120,26 @@ export function createDrawingPropertiesView(
         onDismiss,
         capture.format,
       );
-  const innerInsets = createTextboxInnerInsetsForm(
-    layer.body,
-    layer.footer,
-    innerInsetsEditor,
-    capture,
-    drawingCurrent,
-    editGate,
-    onDismiss,
-  );
+  const innerInsets =
+    capture.format === 'hwp5'
+      ? createTextboxInnerInsetsForm(
+          layer.body,
+          layer.footer,
+          innerInsetsEditor?.hwp5,
+          capture,
+          drawingCurrent,
+          editGate,
+          onDismiss,
+        )
+      : createTextboxInnerInsetsForm(
+          layer.body,
+          layer.footer,
+          innerInsetsEditor?.hwpx,
+          capture,
+          drawingCurrent,
+          editGate,
+          onDismiss,
+        );
   let disposed = false;
   return {
     show() {

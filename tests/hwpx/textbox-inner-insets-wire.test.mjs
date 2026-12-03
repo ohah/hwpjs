@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEditor } from '../../packages/core/src/editor/create-editor.ts';
-import { matchesHwpxTextboxInnerInsetsProjection } from '../../packages/core/src/commands/hwpx-textbox-inner-insets.ts';
+import {
+  matchesHwpxTextboxInnerInsetsProjection,
+  matchesHwp5TextboxInnerInsetsProjection,
+} from '../../packages/core/src/commands/hwpx-textbox-inner-insets.ts';
 import {
   createHwpxTextboxInnerInsetsApi,
+  createHwp5TextboxInnerInsetsApi,
   checkedHwpxTextboxInnerInsetsChange,
 } from '../../js/hwpx-textbox-inner-insets.mjs';
 
@@ -13,7 +17,10 @@ const next = { ...margins, left: 15 };
 const raw = { schemaVersion: 1, leaseKey: '19', margins, width: 100, height: 120 };
 const input = { expected: margins, margins: next };
 const stale = /StaleHwpxTextboxInnerInsetsCapture/;
-function harness(code) {
+function harness(code, format = 'hwpx') {
+  const prefix = format + '_edit_';
+  const create =
+    format === 'hwpx' ? createHwpxTextboxInnerInsetsApi : createHwp5TextboxInnerInsetsApi;
   const bytes = new TextEncoder().encode(JSON.stringify(raw));
   let payload,
     writes = [],
@@ -27,27 +34,27 @@ function harness(code) {
       return body(0, data.length);
     },
   };
-  const api = createHwpxTextboxInnerInsetsApi({
+  const api = create({
     check() {},
     memory,
     wasm: {
-      hwpx_edit_textbox_inner_insets_version: () => 1,
-      hwpx_edit_textbox_inner_insets_capture(section, node) {
+      [prefix + 'textbox_inner_insets_version']: () => 1,
+      [prefix + 'textbox_inner_insets_capture'](section, node) {
         assert.deepEqual([section, node], [0, 52]);
         return 1;
       },
-      hwpx_edit_output_len: () => bytes.length,
-      hwpx_edit_output_ptr: () => 0,
-      hwpx_edit_output_free() {
+      [prefix + 'output_len']: () => bytes.length,
+      [prefix + 'output_ptr']: () => 0,
+      [prefix + 'output_free']() {
         freed++;
       },
-      hwpx_edit_set_textbox_inner_insets(ptr, len) {
+      [prefix + 'set_textbox_inner_insets'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len > 0);
         writes.push(payload);
         return code;
       },
-      hwpx_edit_textbox_inner_insets_release(ptr, len) {
+      [prefix + 'textbox_inner_insets_release'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len > 0);
         releases.push(payload);
@@ -144,4 +151,74 @@ test('Core pins exactly one standalone projected textbox and blocks private raw 
   } finally {
     await editor.dispose();
   }
+});
+
+test('HWP5 inner insets use an independent ABI and reject signed-field overflow', () => {
+  const h = harness(1, 'hwp5');
+  assert.equal(h.api.hwp5TextboxInnerInsetsVersion(), 1);
+  assert.deepEqual(h.api.captureHwp5TextboxInnerInsets(target), raw);
+  assert.equal(h.api.applyHwp5TextboxInnerInsets('19', input).nativeCode, 1);
+  assert.deepEqual(h.writes, [{ schemaVersion: 1, leaseKey: '19', ...input }]);
+  const wide = { ...raw, width: 100000 };
+  const draft = { expected: margins, margins: { ...margins, left: 32768 } };
+  assert.deepEqual(checkedHwpxTextboxInnerInsetsChange(draft, wide), draft);
+  assert.throws(
+    () => checkedHwpxTextboxInnerInsetsChange(draft, wide, 'hwp5'),
+    /InvalidTextboxInnerInsets/,
+  );
+  assert.equal(
+    checkedHwpxTextboxInnerInsetsChange(
+      { ...draft, margins: { ...margins, left: 32767 } },
+      wide,
+      'hwp5',
+    ).margins.left,
+    32767,
+  );
+});
+
+test('HWP5 inner insets pin exact direct rectangle control, anchor and body list', () => {
+  const section = 0,
+    drawingNode = 52,
+    controlNode = 51,
+    listNode = 53;
+  const target = { kind: 'drawing', section, drawingNode };
+  const binding = { section, controlNode, hostParagraph: 0, anchorUnit: 8 };
+  const node = { component_node: drawingNode, control_node: controlNode };
+  const root = {
+    ...binding,
+    componentNode: drawingNode,
+    source: { ...node, kind_id: 0x24726563 },
+    anchor: node,
+  };
+  const drawing = {
+    ...binding,
+    drawingNode,
+    source: { group_context: null, text: { list_node: listNode } },
+  };
+  const body = {
+    section,
+    controlNode,
+    listNode,
+    kind: 'body',
+    ownerNode: drawingNode,
+    source: {
+      kind: 'body',
+      owner_node: drawingNode,
+      control_node: controlNode,
+      list_node: listNode,
+    },
+  };
+  const content = { drawings: [drawing], hwp5Drawings: [root], hwp5DrawingBodies: [body] };
+  assert.equal(matchesHwp5TextboxInnerInsetsProjection(content, target), true);
+  for (const invalid of [
+    { ...content, hwp5Drawings: [root, root] },
+    { ...content, hwp5DrawingBodies: [body, body] },
+    {
+      ...content,
+      hwp5DrawingBodies: [{ ...body, source: { ...body.source, list_node: listNode + 1 } }],
+    },
+    { ...content, drawings: [{ ...drawing, anchorUnit: 9 }] },
+    { ...content, drawings: [{ ...drawing, source: { ...drawing.source, text: null } }] },
+  ])
+    assert.equal(matchesHwp5TextboxInnerInsetsProjection(invalid, target), false);
 });

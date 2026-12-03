@@ -86,6 +86,11 @@ const ChartPointLease = struct {
 var chart_point_serial: u64 = 0;
 var chart_point_lease: ?ChartPointLease = null;
 
+const textbox_inner_insets = @import("../hwp5/edit/textbox_inner_insets.zig");
+const TextboxInnerInsetsLease = struct { key: u64, view: u64, binding: textbox_inner_insets.Binding };
+var textbox_inner_insets_lease: ?TextboxInnerInsetsLease = null;
+var textbox_inner_insets_serial: u64 = 0;
+
 const equation_script_lease = @import("hwp5_equation_script_edit_lease.zig");
 var equation_script_leases: equation_script_lease.Store = .{};
 var equation_color_leases: equation_script_lease.Store = .{};
@@ -139,6 +144,7 @@ export fn hwp5_edit_close() void {
     chart_point_lease = null;
     equation_script_leases.clear();
     equation_color_leases.clear();
+    textbox_inner_insets_lease = null;
     picture_crop_leases.clear();
     clearOriginalCellInsetsLease();
     original_table_default_insets_lease = null;
@@ -2496,6 +2502,69 @@ fn requireChartManagedHistory() !*History {
     try h.owned.?.validateCurrentForLayout(try session());
     return h;
 }
+export fn hwp5_edit_textbox_inner_insets_version() u32 {
+    return 1;
+}
+
+export fn hwp5_edit_textbox_inner_insets_capture(section: u32, component_node: u32) u32 {
+    hwp5_edit_output_free();
+    textbox_inner_insets_lease = null;
+    _ = requireChartManagedHistory() catch |err| return fail(err);
+    const current = session() catch |err| return fail(err);
+    const view = view_epoch.current() catch |err| return fail(err);
+    const key = std.math.add(u64, textbox_inner_insets_serial, 1) catch return fail(error.TextboxInnerInsetsCaptureExhausted);
+    const binding = current.textboxInnerInsets(.{ .section = section, .kind = .textbox, .node = component_node }) catch |err| return fail(err);
+    var buffer: [20]u8 = undefined;
+    const key_text = std.fmt.bufPrint(&buffer, "{d}", .{key}) catch unreachable;
+    output = std.json.Stringify.valueAlloc(a, .{
+        .schemaVersion = @as(u32, 1),
+        .leaseKey = key_text,
+        .margins = binding.margins,
+        .width = binding.width,
+        .height = binding.height,
+    }, .{}) catch |err| return fail(err);
+    textbox_inner_insets_serial = key;
+    textbox_inner_insets_lease = .{ .key = key, .view = view, .binding = binding };
+    return 1;
+}
+
+fn textboxInnerInsetsMargins(values: anytype) textbox_inner_insets.Margins {
+    return .{ .left = values.left, .right = values.right, .top = values.top, .bottom = values.bottom };
+}
+
+export fn hwp5_edit_set_textbox_inner_insets(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const values = @import("textbox_inner_insets_wire.zig").parse(a, ptr[0..size]) catch return fail(error.InvalidTextboxInnerInsetsRequest);
+    const lease = textbox_inner_insets_lease orelse return fail(error.StaleTextboxInnerInsets);
+    if (lease.key != values.key) return fail(error.StaleTextboxInnerInsets);
+    textbox_inner_insets_lease = null;
+    const view = view_epoch.current() catch |err| return fail(err);
+    if (lease.view != view) return fail(error.StaleTextboxInnerInsets);
+    const h = requireChartManagedHistory() catch |err| {
+        _ = fail(err);
+        return if (err == error.HistoryMutationUncertain) 3 else 0;
+    };
+    const revision = h.revision();
+    apply(.{ .edit_textbox_inner_insets = .{
+        .binding = lease.binding,
+        .expected = textboxInnerInsetsMargins(values.expected),
+        .margins = textboxInnerInsetsMargins(values.margins),
+    } }) catch |err| {
+        _ = fail(err);
+        return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
+    };
+    return if (h.revision() == revision) 2 else 1;
+}
+
+export fn hwp5_edit_textbox_inner_insets_release(ptr: [*]const u8, size: u32) u32 {
+    hwp5_edit_output_free();
+    const key = chart_delete_wire.parseKey(a, ptr[0..size]) catch return fail(error.InvalidTextboxInnerInsetsRequest);
+    const lease = textbox_inner_insets_lease orelse return fail(error.StaleTextboxInnerInsets);
+    if (lease.key != key) return fail(error.StaleTextboxInnerInsets);
+    textbox_inner_insets_lease = null;
+    return 1;
+}
+
 export fn hwp5_edit_chart_delete_version() u32 {
     return 1;
 }

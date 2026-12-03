@@ -1,3 +1,8 @@
+import {
+  matchesHwp5DrawingDeletionProjection,
+  type Hwp5DrawingProjectionRow,
+  type Hwp5DrawingRootRow,
+} from './hwpx-drawing-deletion.ts';
 import type { HeadlessEditor } from '../editor/create-editor.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import type { HwpxDrawingDeletionTarget } from './hwpx-drawing-deletion.ts';
@@ -21,7 +26,10 @@ export type HwpxTextboxInnerInsetsCapture = Readonly<{
   height: number;
 }>;
 
-export function isHwpxTextboxInnerInsetsAvailable(state: EditorState): boolean {
+export function isTextboxInnerInsetsAvailable(
+  state: EditorState,
+  format: 'hwpx' | 'hwp5',
+): boolean {
   const content = state.content as Record<string, unknown> | undefined;
   return (
     state.status === 'ready' &&
@@ -29,8 +37,8 @@ export function isHwpxTextboxInnerInsetsAvailable(state: EditorState): boolean {
     state.nativeHistoryStats?.protocolVersion === 2 &&
     state.nativeHistoryStats.poisoned !== true &&
     state.nativeHistoryRevision !== undefined &&
-    content?.format === 'hwpx' &&
-    content.hwpxTextboxInnerInsetsAvailable === true &&
+    content?.format === format &&
+    content[format + 'TextboxInnerInsetsAvailable'] === true &&
     content.readOnly !== true &&
     !content.window &&
     content.limited !== true
@@ -76,6 +84,73 @@ export function matchesHwpxTextboxInnerInsetsProjection(
   );
 }
 
+type Hwp5TextboxRow = Hwp5DrawingProjectionRow & {
+  hostParagraph?: number;
+  anchorUnit?: number;
+  source?: { group_context?: unknown; text?: { list_node?: number } | null };
+};
+export interface Hwp5TextboxInnerInsetsProjection {
+  readonly drawings?: readonly Hwp5TextboxRow[];
+  readonly hwp5Drawings?: readonly Hwp5DrawingRootRow[];
+  readonly hwp5DrawingBodies?: readonly {
+    section?: number;
+    kind?: string;
+    ownerNode?: number;
+    controlNode?: number;
+    listNode?: number;
+    source?: { kind?: string; owner_node?: number; control_node?: number; list_node?: number };
+  }[];
+}
+export function matchesHwp5TextboxInnerInsetsProjection(
+  content: Hwp5TextboxInnerInsetsProjection | undefined,
+  target: HwpxTextboxInnerInsetsTarget,
+): boolean {
+  if (
+    !Array.isArray(content?.hwp5Drawings) ||
+    !Array.isArray(content.drawings) ||
+    !Array.isArray(content.hwp5DrawingBodies)
+  )
+    return false;
+  const { drawings, hwp5Drawings, hwp5DrawingBodies } = content;
+  const { section, drawingNode } = target;
+  const root = hwp5Drawings.find(
+    (row) => row?.section === section && row.componentNode === drawingNode,
+  );
+  if (
+    root?.source?.kind_id !== 0x24726563 ||
+    !matchesHwp5DrawingDeletionProjection(drawings, hwp5Drawings, target)
+  )
+    return false;
+  const drawing = drawings.find(
+    (row) => row?.section === section && row.drawingNode === drawingNode,
+  );
+  const list = drawing?.source?.text?.list_node;
+  if (
+    !Number.isSafeInteger(list) ||
+    list < 0 ||
+    !Number.isSafeInteger(drawing.hostParagraph) ||
+    drawing.hostParagraph < 0 ||
+    !Number.isSafeInteger(drawing.anchorUnit) ||
+    drawing.anchorUnit < 0 ||
+    drawing.hostParagraph !== root.hostParagraph ||
+    drawing.anchorUnit !== root.anchorUnit
+  )
+    return false;
+  const bodies = hwp5DrawingBodies.filter(
+    (row) => row?.section === section && row.ownerNode === drawingNode && row.kind === 'body',
+  );
+  const body = bodies[0];
+  return (
+    bodies.length === 1 &&
+    body.controlNode === root.controlNode &&
+    body.listNode === list &&
+    body.source?.kind === 'body' &&
+    body.source.owner_node === drawingNode &&
+    body.source.control_node === root.controlNode &&
+    body.source.list_node === list
+  );
+}
+
 export function createHwpxTextboxInnerInsetsEditor(
   editor: Pick<
     HeadlessEditor,
@@ -87,10 +162,34 @@ export function createHwpxTextboxInnerInsetsEditor(
   >,
 ) {
   return {
-    available: () => isHwpxTextboxInnerInsetsAvailable(editor.getEditorState()),
+    available: () => isTextboxInnerInsetsAvailable(editor.getEditorState(), 'hwpx'),
     capture: editor.captureHwpxTextboxInnerInsets,
     current: editor.isHwpxTextboxInnerInsetsCurrent,
     apply: editor.applyHwpxTextboxInnerInsets,
     release: editor.releaseHwpxTextboxInnerInsets,
   };
 }
+
+export function createHwp5TextboxInnerInsetsEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwp5TextboxInnerInsets'
+    | 'isHwp5TextboxInnerInsetsCurrent'
+    | 'applyHwp5TextboxInnerInsets'
+    | 'releaseHwp5TextboxInnerInsets'
+  >,
+) {
+  return {
+    available: () => isTextboxInnerInsetsAvailable(editor.getEditorState(), 'hwp5'),
+    capture: editor.captureHwp5TextboxInnerInsets,
+    current: editor.isHwp5TextboxInnerInsetsCurrent,
+    apply: editor.applyHwp5TextboxInnerInsets,
+    release: editor.releaseHwp5TextboxInnerInsets,
+  };
+}
+
+export type Hwp5TextboxInnerInsetsTarget = HwpxTextboxInnerInsetsTarget;
+export type Hwp5TextboxInnerInsetsCapture = HwpxTextboxInnerInsetsCapture;
+export type Hwp5TextboxInnerInsetsChange = HwpxTextboxInnerInsetsChange;
+export type Hwp5TextboxInnerInsetsMargins = HwpxTextboxInnerInsetsMargins;

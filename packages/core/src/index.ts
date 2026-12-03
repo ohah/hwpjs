@@ -667,6 +667,11 @@ export {
 
 export {
   createHwpxTextboxInnerInsetsEditor,
+  createHwp5TextboxInnerInsetsEditor,
+  type Hwp5TextboxInnerInsetsTarget,
+  type Hwp5TextboxInnerInsetsCapture,
+  type Hwp5TextboxInnerInsetsChange,
+  type Hwp5TextboxInnerInsetsMargins,
   type HwpxTextboxInnerInsetsCapture,
   type HwpxTextboxInnerInsetsChange,
   type HwpxTextboxInnerInsetsMargins,
