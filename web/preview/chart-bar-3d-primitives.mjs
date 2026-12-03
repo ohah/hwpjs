@@ -23,22 +23,47 @@ export function chartBar3DPrimitives(display, plotNode) {
   if (!Number.isInteger(gap) || gap < 0 || gap > 500) return unavailable('MissingChart3DGapDepth');
   const layout = chartBarLayout(display, plotNode);
   if (layout.state !== 'ready') return layout;
+  const camera = {
+    depth_percent: view.depth_percent.value,
+    height_percent: view.height_percent.value,
+    rotation_x: view.rotation_x.value,
+    rotation_y: view.rotation_y.value,
+    gap_depth: gap,
+  };
+  const geometry = projectRightAngleChartBarFaces(layout.bars, layout.direction, camera);
+  const { bars: _geometryBars, ...metadata } = layout;
+  return {
+    ...metadata,
+    axes_hidden: { value: true, category: true },
+    warnings: [
+      ...layout.warnings,
+      'PreviewRightAngleShear',
+      'PreviewNormalized3DDepth',
+      'Preview3DFaceOrder',
+      'Preview3DAxesOmitted',
+    ],
+    bar_3d: { ...geometry, camera, base_bars: layout.bars },
+  };
+}
+
+export function projectRightAngleChartBarFaces(bars, direction, view) {
+  const gap = view.gap_depth;
   // The reference plane is normalized, not a claim about source physical depth.
-  const band = layout.bars.reduce(
+  const band = bars.reduce(
     (maximum, bar) =>
-      Math.max(maximum, layout.direction === 'col' ? bar.rectangle.width : bar.rectangle.height),
+      Math.max(maximum, direction === 'col' ? bar.rectangle.width : bar.rectangle.height),
     0,
   );
-  const depth = (band * (view.depth_percent.value / 100)) / (1 + gap / 100);
-  const height = view.height_percent.value / 100;
-  const dx = depth * Math.sin((view.rotation_y.value * Math.PI) / 180);
-  const dy = -depth * Math.sin((view.rotation_x.value * Math.PI) / 180);
+  const depth = (band * (view.depth_percent / 100)) / (1 + gap / 100);
+  const height = view.height_percent / 100;
+  const dx = depth * Math.sin((view.rotation_y * Math.PI) / 180);
+  const dy = -depth * Math.sin((view.rotation_x * Math.PI) / 180);
   const project = (x, y, z) => ({
     x: (x + z * dx - Math.min(0, dx)) / (1 + Math.abs(dx)),
     y: (y * height + z * dy - Math.min(0, dy)) / (height + Math.abs(dy)),
   });
   const faces = [];
-  for (const bar of layout.bars) {
+  for (const bar of bars) {
     const r = bar.rectangle;
     if (r.width === 0 || r.height === 0) continue;
     const x0 = r.x,
@@ -82,17 +107,5 @@ export function chartBar3DPrimitives(display, plotNode) {
     }
   }
   faces.sort((a, b) => b.depth - a.depth);
-  const { bars: _geometryBars, ...metadata } = layout;
-  return {
-    ...metadata,
-    axes_hidden: { value: true, category: true },
-    warnings: [
-      ...layout.warnings,
-      'PreviewRightAngleShear',
-      'PreviewNormalized3DDepth',
-      'Preview3DFaceOrder',
-      'Preview3DAxesOmitted',
-    ],
-    bar_3d: { faces, offset: { x: dx, y: dy }, depth, height },
-  };
+  return { faces, offset: { x: dx, y: dy }, depth, height };
 }

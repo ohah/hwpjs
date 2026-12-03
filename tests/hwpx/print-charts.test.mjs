@@ -8,7 +8,9 @@ import {
 import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
 import { addChartAreaBand, chartAreaPrimitives } from '../../web/preview/chart-area-primitives.mjs';
 import { supportedPrintArea } from '../../web/preview/print-chart-area.mjs';
-import { model, proposed } from './chart-family-model.mjs';
+import { camera, model, proposed } from './chart-family-model.mjs';
+import { chartBar3DPrimitives } from '../../web/preview/chart-bar-3d-primitives.mjs';
+import { supportedPrintBar3D } from '../../web/preview/print-chart-bar-3d.mjs';
 import { chartDoughnutPrimitives } from '../../web/preview/chart-doughnut-primitives.mjs';
 import { supportedPrintDoughnut } from '../../web/preview/print-chart-doughnut.mjs';
 import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
@@ -313,4 +315,28 @@ test('doughnut print binds each visible sector to its original ring and slot', (
   const wrongSlot = structuredClone(twoRings);
   wrongSlot.family_geometry.sectors[1].color_index++;
   assert.equal(supportedPrintDoughnut(wrongSlot, false), false);
+});
+
+test('right-angle 3D bar print verifies signed source bars and every box face', () => {
+  for (const isHwp5 of [true, false]) {
+    const display = camera(model('bar3DChart', [isHwp5 ? [2, -3, 0] : [1.5, 20, 0]]));
+    display.view_3d.rotation_x.value = 15;
+    display.view_3d.rotation_y.value = 20;
+    Object.assign(display.plot_settings[0], {
+      direction: { value: isHwp5 ? 'bar' : 'col' },
+      grouping: { value: isHwp5 ? 'clustered' : 'stacked' },
+      gap_width: { value: 150 },
+      spatial: { shape: { value: 'box' }, gap_depth: { value: 150 } },
+    });
+    const preview = chartBar3DPrimitives(display, 3);
+    assert.equal(printChartResourceSupported({ plots: [{ kind: 'bar3DChart' }] }), true);
+    assert.equal(supportedPrintBar3D(preview, isHwp5), true);
+    assert.equal(preview.bar_3d.faces.length, 6);
+    const reversed = structuredClone(preview);
+    reversed.bar_3d.faces.reverse();
+    assert.equal(supportedPrintBar3D(reversed, isHwp5), false);
+    const phantom = structuredClone(preview);
+    phantom.bar_3d.base_bars[2].value = 1;
+    assert.equal(supportedPrintBar3D(phantom, isHwp5), false);
+  }
 });

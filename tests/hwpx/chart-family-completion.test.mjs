@@ -704,11 +704,18 @@ for (const kind of [
       a = baselineGoldens[kind].geometry,
       b = chartPreviewPrimitives(d);
     assert.equal(a.state, 'ready', JSON.stringify(a));
-    assert.deepEqual(b, a);
+    if (kind === 'bar3DChart') {
+      const { camera, base_bars, ...geometry } = b.bar_3d;
+      assert.equal(camera.rotation_x, d.view_3d.rotation_x.value);
+      assert.equal(base_bars.length, b.categories.length);
+      assert.deepEqual({ ...b, bar_3d: geometry }, a);
+    } else {
+      assert.deepEqual(b, a);
+    }
     assert.deepEqual(d, before);
     const ca = baselineGoldens[kind],
       cb = context(),
-      item = { x: 2, y: 3, width: 600, height: 400, primitives: a };
+      item = { x: 2, y: 3, width: 600, height: 400, primitives: b };
     assert.equal(ca.paintResult, true);
     assert.equal(paintChartPreview(cb.ctx, item, 0), true);
     assert.deepEqual(cb.calls, ca.canvasCalls);

@@ -4,6 +4,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 import { supportedPrintHwpxClusteredColumn } from './print-chart-clustered-column.mjs';
+import { supportedPrintBar3D } from './print-chart-bar-3d.mjs';
 import { supportedPrintDoughnut } from './print-chart-doughnut.mjs';
 import { supportedPrintArea } from './print-chart-area.mjs';
 import { supportedPrintStackedBars } from './print-chart-stacked-bars.mjs';
@@ -58,7 +59,7 @@ export function printChartSource(content) {
 export function printChartResourceSupported(display) {
   return (
     display?.plots?.length === 1 &&
-    ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart'].includes(
+    ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
       display.plots[0]?.kind,
     )
   );
@@ -137,6 +138,7 @@ function supportedPrintPrimitives(primitives, isHwp5) {
     );
   }
   if (primitives.lines) return supportedPrintLine(primitives, isHwp5);
+  if (primitives.bar_3d) return supportedPrintBar3D(primitives, isHwp5);
   if (primitives.family_geometry?.kind === 'doughnutChart')
     return supportedPrintDoughnut(primitives, isHwp5);
   if (primitives.family_geometry) return supportedPrintArea(primitives, isHwp5);
