@@ -4,7 +4,7 @@ import { shortChartLabel, chartPreviewLegendLayout } from './chart-preview-legen
 import { chartPieTextLayout } from './chart-pie-text-layout.mjs';
 const fontHeight = 12;
 /** Preview text layout only; source font/number format/legend settings are pending. */
-export function chartPreviewTextLayout(item, measure) {
+export function chartPreviewTextLayout(item, measure, { requireTitleFit = false } = {}) {
   const title = item.primitives.title;
   if (title == null) return chartPreviewBodyTextLayout(item, measure);
   if (
@@ -23,7 +23,12 @@ export function chartPreviewTextLayout(item, measure) {
     return { state: 'unavailable', reason: 'InvalidChartPreviewTitle' };
   for (const line of title.lines) {
     const width = measure(line);
-    if (typeof width !== 'number' || !Number.isFinite(width) || width < 0)
+    if (
+      typeof width !== 'number' ||
+      !Number.isFinite(width) ||
+      width < 0 ||
+      (requireTitleFit && width > item.width - 16)
+    )
       return { state: 'unavailable', reason: 'ChartPreviewTextSpaceUnavailable' };
   }
   const height = title.lines.length * 16 + 8;

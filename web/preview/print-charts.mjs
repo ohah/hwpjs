@@ -3,6 +3,7 @@ import { rowTextHeight } from './row-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
+import { supportedPrintHwpxClusteredColumn } from './print-chart-clustered-column.mjs';
 import { supportedPrintArea } from './print-chart-area.mjs';
 import { supportedPrintStackedBars } from './print-chart-stacked-bars.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
@@ -135,6 +136,8 @@ function supportedPrintPrimitives(primitives, isHwp5) {
   if (primitives.lines) return supportedPrintLine(primitives, isHwp5);
   if (primitives.family_geometry) return supportedPrintArea(primitives, isHwp5);
   if (isHwp5 && primitives.grouping !== 'clustered') return supportedPrintStackedBars(primitives);
+  if (!isHwp5 && primitives.grouping === 'clustered')
+    return supportedPrintHwpxClusteredColumn(primitives);
   return (
     (primitives.direction === 'bar' || (isHwp5 && primitives.direction === 'col')) &&
     primitives.grouping === (isHwp5 ? 'clustered' : 'percentStacked') &&

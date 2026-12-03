@@ -11,6 +11,8 @@ import { supportedPrintArea } from '../../web/preview/print-chart-area.mjs';
 import { model } from './chart-family-model.mjs';
 import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
 import { supportedPrintStackedBars } from '../../web/preview/print-chart-stacked-bars.mjs';
+import { supportedPrintHwpxClusteredColumn } from '../../web/preview/print-chart-clustered-column.mjs';
+import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
   const target = {
@@ -245,4 +247,37 @@ test('HWP5 stacked chart print retains both sign stacks and genuine zero slots',
       assert.equal(supportedPrintStackedBars(changedBaseline), false);
     }
   }
+});
+
+test('HWPX clustered column print requires one series and a complete fitting title', () => {
+  const display = model('areaChart', [[10, 20, 30]]);
+  display.plots[0].kind = 'barChart';
+  Object.assign(display.plot_settings[0], {
+    direction: { value: 'col' },
+    grouping: { value: 'clustered' },
+    gap_width: { value: 150 },
+  });
+  const projected = chartBarLayout(display, 3);
+  const title = { owner_node: 3, lines: ['차트 데이터 편집 예제'], shortened: false };
+  const chart = {
+    ...projected,
+    title,
+    warnings: [...projected.warnings, 'PreviewPlainChartTitle'],
+  };
+  assert.equal(supportedPrintHwpxClusteredColumn(chart), true);
+  const extraSeries = structuredClone(chart);
+  extraSeries.bars[1].series_node++;
+  assert.equal(supportedPrintHwpxClusteredColumn(extraSeries), false);
+  assert.equal(
+    supportedPrintHwpxClusteredColumn({ ...chart, title: { ...title, shortened: true } }),
+    false,
+  );
+  const item = { width: 240, height: 200, primitives: chart };
+  const measure = (text) => (text === title.lines[0] ? 225 : 10);
+  assert.equal(chartPreviewTextLayout(item, measure).state, 'ready');
+  assert.equal(
+    chartPreviewTextLayout(item, measure, { requireTitleFit: true }).state,
+    'unavailable',
+  );
+  assert.equal(chartPreviewTextLayout(item, () => 10, { requireTitleFit: true }).state, 'ready');
 });

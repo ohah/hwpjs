@@ -10462,7 +10462,7 @@ var init_chart_pie_text_layout = __esmMin((() => {
 }));
 // ../../web/preview/chart-preview-text-layout.mjs
 /** Preview text layout only; source font/number format/legend settings are pending. */
-function chartPreviewTextLayout(item, measure) {
+function chartPreviewTextLayout(item, measure, { requireTitleFit = false } = {}) {
 	const title = item.primitives.title;
 	if (title == null) return chartPreviewBodyTextLayout(item, measure);
 	if (!Array.isArray(title.lines) || title.lines.length < 1 || title.lines.length > 3 || title.lines.some((line) => typeof line !== "string" || line.length > 258 || !line.isWellFormed() || /[\r\n]/.test(line) || [...line].length > 129)) return {
@@ -10471,7 +10471,7 @@ function chartPreviewTextLayout(item, measure) {
 	};
 	for (const line of title.lines) {
 		const width = measure(line);
-		if (typeof width !== "number" || !Number.isFinite(width) || width < 0) return {
+		if (typeof width !== "number" || !Number.isFinite(width) || width < 0 || requireTitleFit && width > item.width - 16) return {
 			state: "unavailable",
 			reason: "ChartPreviewTextSpaceUnavailable"
 		};
@@ -11180,7 +11180,7 @@ var init_chart_pie_3d_paint = __esmMin((() => {
 }));
 // ../../web/preview/chart-preview-paint.mjs
 /** Preview colors only. Source chart style, axes and labels are not applied yet. */
-function paintChartPreview(ctx, item, scrollTop, report = () => {}) {
+function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTitleFit = false } = {}) {
 	if (!item || ![
 		item.x,
 		item.y,
@@ -11269,7 +11269,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}) {
 	ctx.save();
 	try {
 		ctx.font = "12px sans-serif";
-		const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width);
+		const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width, { requireTitleFit });
 		if (presentation.state !== "ready") return false;
 		const tickPlan = chartMajorTickSegments(presentation, item.primitives);
 		if (tickPlan.state !== "ready") return false;

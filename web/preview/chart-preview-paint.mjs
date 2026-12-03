@@ -17,7 +17,13 @@ import { validChartPie3D, paintChartPie3D } from './chart-pie-3d-paint.mjs';
 import { validEmptyCircularPreview } from './chart-empty-circular.mjs';
 const palette = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'];
 /** Preview colors only. Source chart style, axes and labels are not applied yet. */
-export function paintChartPreview(ctx, item, scrollTop, report = () => {}) {
+export function paintChartPreview(
+  ctx,
+  item,
+  scrollTop,
+  report = () => {},
+  { requireTitleFit = false } = {},
+) {
   if (
     !item ||
     ![item.x, item.y, item.width, item.height, scrollTop].every(Number.isFinite) ||
@@ -145,7 +151,9 @@ export function paintChartPreview(ctx, item, scrollTop, report = () => {}) {
   ctx.save();
   try {
     ctx.font = '12px sans-serif';
-    const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width);
+    const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width, {
+      requireTitleFit,
+    });
     if (presentation.state !== 'ready') return false;
     const tickPlan = chartMajorTickSegments(presentation, item.primitives);
     if (tickPlan.state !== 'ready') return false;

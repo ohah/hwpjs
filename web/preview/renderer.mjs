@@ -1085,12 +1085,17 @@ export function createRenderer(
         continue;
       try {
         if (
-          paintChartPreview(ctx, item, viewport.scrollTop, (summary) =>
-            chartAnnotations.push({
-              section: item.target.section,
-              wrapper: item.target.wrapper,
-              ...summary,
-            }),
+          paintChartPreview(
+            ctx,
+            item,
+            viewport.scrollTop,
+            (summary) =>
+              chartAnnotations.push({
+                section: item.target.section,
+                wrapper: item.target.wrapper,
+                ...summary,
+              }),
+            { requireTitleFit: !!output },
           )
         )
           paintedCharts.push(item);
