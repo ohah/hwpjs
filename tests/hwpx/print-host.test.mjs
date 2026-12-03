@@ -1,3 +1,4 @@
+import { resolveHwpxHeaderTextboxPageField } from '../../web/preview/hwpx-header-textbox-page-field.mjs';
 import {
   printHeaderTextboxPages,
   verifyPrintHeaderTextbox,
@@ -666,6 +667,38 @@ test('print admits a selected header textbox only within its own table cell and 
     }),
     false,
   );
+});
+
+test('a header textbox PAGE marker takes the effective number while its stored source stays intact', () => {
+  const source = {
+    number_node: 44,
+    anchor_node: 43,
+    values: { raw: ['1', 'PAGE'], num: 1, type_known: true, other_attributes: 0 },
+    format: {
+      raw: ['DIGIT', '', '', '', '0'],
+      type_known: true,
+      other_attributes: 0,
+      supscript: false,
+    },
+  };
+  const number = { numberNode: 44, anchorNode: 43, unit: 4, source };
+  const paragraph = {
+    drawingText: { drawingNode: 26, listNode: 39 },
+    text: '쪽 1 \ufffc',
+    automaticNumbers: [number],
+  };
+  assert.deepEqual(resolveHwpxHeaderTextboxPageField(paragraph, 10), {
+    unit: 4,
+    text: '10',
+    number,
+  });
+  assert.equal(source.values.num, 1);
+  assert.equal(resolveHwpxHeaderTextboxPageField({ ...paragraph, text: '쪽 1 1' }, 10), null);
+  assert.equal(
+    resolveHwpxHeaderTextboxPageField({ ...paragraph, automaticNumbers: [number, number] }, 10),
+    null,
+  );
+  assert.equal(resolveHwpxHeaderTextboxPageField(paragraph, 0), null);
 });
 
 // Minimal 2 × 3 RGB JPEG for SOF geometry and binary xref checks.

@@ -1,3 +1,4 @@
+import { resolveHwpxHeaderTextboxPageField } from './hwpx-header-textbox-page-field.mjs';
 import { drawingColumnContext } from './drawing-column-context.mjs';
 import { projectDrawingTextPage } from './drawing-text-page-projection.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
@@ -69,6 +70,31 @@ export function projectPageAreaDrawings(content, area, tables, page, measure, ma
     )
       return fail('ConflictingPageAreaInstance');
     for (const drawing of area.drawings) {
+      const pageFields = new Map();
+      const paragraphs =
+        content.format === 'hwpx' && area.host === 'header'
+          ? area.paragraphs.map((paragraph) => {
+              if (
+                paragraph.section !== drawing.section ||
+                paragraph.drawingText?.drawingNode !== drawing.drawingNode ||
+                paragraph.drawingText.listNode !== drawing.source.text?.list_node
+              )
+                return paragraph;
+              const field = resolveHwpxHeaderTextboxPageField(paragraph, page.number);
+              if (!field) return paragraph;
+              pageFields.set(paragraph.paragraph, { unit: field.unit, text: field.text });
+              const { source } = field.number;
+              return {
+                ...paragraph,
+                automaticNumbers: [
+                  {
+                    ...field.number,
+                    source: { ...source, values: { ...source.values, num: page.number } },
+                  },
+                ],
+              };
+            })
+          : area.paragraphs;
       const fill = drawingFillPlan(content, drawing);
       if (fill.state === 'unavailable') return fill;
       const policy = drawingPagePolicyError(
@@ -86,7 +112,7 @@ export function projectPageAreaDrawings(content, area, tables, page, measure, ma
       const result = projectDrawingTextPage(
         drawing,
         [],
-        area.paragraphs,
+        paragraphs,
         columns.declaration,
         hosts,
         measure,
@@ -124,6 +150,7 @@ export function projectPageAreaDrawings(content, area, tables, page, measure, ma
         fill,
         result,
         host,
+        pageFields,
         footprint: {
           section: drawing.section,
           node: drawing.drawingNode,
@@ -170,7 +197,17 @@ export function projectPageAreaDrawings(content, area, tables, page, measure, ma
         };
       if (result.collisionFootprint) item.footprint.rectangle = result.collisionFootprint;
       rows.push(
-        ...result.rows.map((row) => ({ ...row, pageArea: area.host, pageNumber: page.number })),
+        ...result.rows.map((row) => {
+          const field = item.pageFields.get(row.paragraph);
+          return {
+            ...row,
+            pageArea: area.host,
+            pageNumber: page.number,
+            ...(field && field.unit >= row.startUnit && field.unit < row.endUnit
+              ? { hwpxHeaderTextboxPageField: field }
+              : {}),
+          };
+        }),
       );
       placedDrawings.push({
         section: item.drawing.section,

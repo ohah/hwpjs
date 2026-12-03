@@ -431,7 +431,9 @@ function collectScene(content, layout) {
         const raw = owner.text.slice(start.unit, end.unit);
         const text =
           raw === '\ufffc'
-            ? (automaticNumberText(owner.paragraph, start.unit, row.pageNumber) ?? '')
+            ? row.hwpxHeaderTextboxPageField?.unit === start.unit
+              ? row.hwpxHeaderTextboxPageField.text
+              : (automaticNumberText(owner.paragraph, start.unit, row.pageNumber) ?? '')
             : raw.replaceAll('\ufffc', '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
         if (!text) {
           const previous = fragments.at(-1);

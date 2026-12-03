@@ -1255,13 +1255,17 @@ export function createRenderer(
               continue;
             ctx.font = fontAt(paragraph, start.unit);
             ctx.fillStyle = fontAt.color(paragraph, start.unit) ?? '#172b3b';
-            const text = displayRunText(
-              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit),
-              paragraph,
-              start.unit,
-              'text',
-              row.pageNumber,
-            );
+            const field = row.hwpxHeaderTextboxPageField;
+            const text =
+              field?.unit === start.unit && end.unit === start.unit + 1
+                ? field.text
+                : displayRunText(
+                    row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit),
+                    paragraph,
+                    start.unit,
+                    'text',
+                    row.pageNumber,
+                  );
             const x = rowLeft(row) + start.x,
               y = rowTop(row, i) - viewport.scrollTop + rowTextTop(row);
             let glyphMetrics;

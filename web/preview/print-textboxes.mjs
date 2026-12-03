@@ -3,6 +3,7 @@ import { createDrawingObservationQuery } from './drawing-observation.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
+import { hwpxHeaderTextboxPageField } from './hwpx-header-textbox-page-field.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { printBoundsContain, printDrawingKey } from './print-page-scene.mjs';
 import {
@@ -27,6 +28,7 @@ export function printTextboxSources(content) {
   );
   const aliases = createProjectionPairIndex(content.rectangles ?? [], 'section', 'drawingNode');
   const captions = new Map();
+  const paragraphs = createProjectionPairIndex(content.paragraphs, 'section', 'paragraph');
   for (const paragraph of content.paragraphs) {
     if (!paragraph.drawingCaption) continue;
     const key = printDrawingKey({ section: paragraph.section, ...paragraph.drawingCaption });
@@ -46,6 +48,16 @@ export function printTextboxSources(content) {
     const isBody = host.count === 1 && host.first.host === 'body' && host.first.top_level === true;
     const header =
       !isBody && host.count === 1 ? printHeaderTextboxOwner(content, row, host.first) : null;
+    const text = owned?.paragraphs?.[0];
+    const current = header && text ? paragraphs.find(section, text.paragraph) : null;
+    const pageField =
+      current?.count === 1 &&
+      current.first.text === text.text &&
+      current.first.drawingText?.drawingNode === drawingNode &&
+      current.first.drawingText.listNode === source.text.list_node &&
+      !content.automaticNumberErrors?.some((error) => error.section === section)
+        ? hwpxHeaderTextboxPageField(current.first)
+        : null;
     if (
       expected.has(key) ||
       observed?.row !== row ||
@@ -63,10 +75,9 @@ export function printTextboxSources(content) {
       source.text.line_wrap !== 0 ||
       owned?.state !== 'available' ||
       owned.paragraphs.length !== 1 ||
-      !owned.paragraphs[0].text.trim() ||
-      Array.from(owned.paragraphs[0].text).some(
-        (unit) => unit.charCodeAt(0) < 32 || unit === '\ufffc',
-      ) ||
+      !text.text.trim() ||
+      Array.from(text.text).some((unit) => unit.charCodeAt(0) < 32) ||
+      (text.text.includes('\ufffc') && !pageField) ||
       (wrap !== 3 && !isFixedNoOverlapTextboxWrap(source)) ||
       (h5
         ? row.hwp5Style?.fill_flags !== 0
@@ -77,7 +88,7 @@ export function printTextboxSources(content) {
           common.first.anchorUnit !== row.anchorUnit)
     )
       throw Error('PrintObjectCoverageUnverified:textboxes');
-    expected.set(key, { row, text: owned.paragraphs[0], caption: caption.caption, header });
+    expected.set(key, { row, text, caption: caption.caption, header, pageField });
   }
   return expected;
 }
@@ -203,9 +214,19 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
     )
       throw Error(`PrintTextboxPageAreaUnverified:${key}`);
     const scene = scenes[placement.pageOrdinal];
+    const field = text.hwpxHeaderTextboxPageField;
+    const pageNumber = owner.pageField && layout.pages[placement.pageOrdinal]?.number;
+    if (
+      owner.pageField
+        ? !Number.isSafeInteger(pageNumber) ||
+          field?.unit !== owner.pageField.unit ||
+          field.text !== String(pageNumber)
+        : field !== undefined
+    )
+      throw Error(`PrintTextboxPageNumberUnverified:${key}`);
     scene.outlines.push(outline);
     scene.outlineParts.set(outline, `${key}:outline`);
-    scene.rows.set(text, { key, frame, part: 'text' });
+    scene.rows.set(text, { key, frame, part: 'text', ...(field ? { number: field } : {}) });
     if (owner.caption) {
       const row = textRows.get(owner.caption.paragraph);
       const caption = placement.captionRectangle;
