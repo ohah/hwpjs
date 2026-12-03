@@ -4,6 +4,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 import { supportedPrintHwpxClusteredColumn } from './print-chart-clustered-column.mjs';
+import { supportedPrintDoughnut } from './print-chart-doughnut.mjs';
 import { supportedPrintArea } from './print-chart-area.mjs';
 import { supportedPrintStackedBars } from './print-chart-stacked-bars.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
@@ -57,7 +58,9 @@ export function printChartSource(content) {
 export function printChartResourceSupported(display) {
   return (
     display?.plots?.length === 1 &&
-    ['barChart', 'pieChart', 'lineChart', 'areaChart'].includes(display.plots[0]?.kind)
+    ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart'].includes(
+      display.plots[0]?.kind,
+    )
   );
 }
 
@@ -134,6 +137,8 @@ function supportedPrintPrimitives(primitives, isHwp5) {
     );
   }
   if (primitives.lines) return supportedPrintLine(primitives, isHwp5);
+  if (primitives.family_geometry?.kind === 'doughnutChart')
+    return supportedPrintDoughnut(primitives, isHwp5);
   if (primitives.family_geometry) return supportedPrintArea(primitives, isHwp5);
   if (isHwp5 && primitives.grouping !== 'clustered') return supportedPrintStackedBars(primitives);
   if (!isHwp5 && primitives.grouping === 'clustered')

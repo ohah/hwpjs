@@ -51,6 +51,11 @@ export function chartDoughnutPrimitives(display, node) {
       inner_radius: inner,
       outer_radius: outer,
       empty: intervals.empty,
+      points: row.points.map(({ index, value, value_ordinal: ordinal }) => ({
+        index,
+        value,
+        ordinal,
+      })),
     });
     for (const [j, point] of row.points.entries()) {
       if (point.value === 0) continue;
@@ -73,6 +78,8 @@ export function chartDoughnutPrimitives(display, node) {
     exact: false,
     family_geometry: g,
     rings,
+    hole_size: settings.hole_size,
+    first_slice_angle: data.first_slice_angle?.value ?? null,
     warnings: [
       ...familyWarnings,
       'PreviewConcentricRings',

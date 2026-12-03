@@ -8,7 +8,9 @@ import {
 import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
 import { addChartAreaBand, chartAreaPrimitives } from '../../web/preview/chart-area-primitives.mjs';
 import { supportedPrintArea } from '../../web/preview/print-chart-area.mjs';
-import { model } from './chart-family-model.mjs';
+import { model, proposed } from './chart-family-model.mjs';
+import { chartDoughnutPrimitives } from '../../web/preview/chart-doughnut-primitives.mjs';
+import { supportedPrintDoughnut } from '../../web/preview/print-chart-doughnut.mjs';
 import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
 import { supportedPrintStackedBars } from '../../web/preview/print-chart-stacked-bars.mjs';
 import { supportedPrintHwpxClusteredColumn } from '../../web/preview/print-chart-clustered-column.mjs';
@@ -192,7 +194,7 @@ test('print joins a direct HWP5 inline chart to one exact measured paper positio
   assert.throws(() => printChartSource(content), /PrintObjectCoverageUnverified/);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'barChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'pieChart' }] }), true);
-  assert.equal(printChartResourceSupported({ plots: [{ kind: 'doughnutChart' }] }), false);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'doughnutChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'lineChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'line3DChart' }] }), false);
 });
@@ -280,4 +282,35 @@ test('HWPX clustered column print requires one series and a complete fitting tit
     'unavailable',
   );
   assert.equal(chartPreviewTextLayout(item, () => 10, { requireTitleFit: true }).state, 'ready');
+});
+
+test('doughnut print binds each visible sector to its original ring and slot', () => {
+  const doughnut = (rows) => {
+    const display = proposed(model('doughnutChart', rows));
+    display.plot_settings[0].first_slice_angle = { node: 823, value: 0 };
+    return chartDoughnutPrimitives(display, 3);
+  };
+  assert.equal(supportedPrintDoughnut(doughnut([[1, 2, 3]]), true), true);
+  const twoRings = doughnut([
+    [1.5, 20, 0],
+    [3, 4, 5],
+  ]);
+  assert.equal(supportedPrintDoughnut(twoRings, false), true);
+  assert.equal(supportedPrintDoughnut(twoRings, true), false);
+  assert.equal(
+    supportedPrintDoughnut(
+      doughnut([
+        [1.5, 20, 0],
+        [0, 0, 0],
+      ]),
+      false,
+    ),
+    false,
+  );
+  const missingSector = structuredClone(twoRings);
+  missingSector.family_geometry.sectors.pop();
+  assert.equal(supportedPrintDoughnut(missingSector, false), false);
+  const wrongSlot = structuredClone(twoRings);
+  wrongSlot.family_geometry.sectors[1].color_index++;
+  assert.equal(supportedPrintDoughnut(wrongSlot, false), false);
 });
