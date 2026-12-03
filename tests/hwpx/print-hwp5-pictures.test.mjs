@@ -92,14 +92,18 @@ test('HWP5 picture print refuses missing and mismatched sources', () => {
 
 test('HWP5 front picture print requires exactly one paint in the front layer', () => {
   const { content, picture, page, item, layout } = pictureScene();
-  picture.flow.textWrap = 0;
   const verify = (behind, front) =>
     verifyPrintPicturePages(content, [page], [{ behind, front }], layout, () => ({
       width: 8,
       height: 10,
     }));
-  verify([], [item]);
-  assert.throws(() => verify([item], []), /PrintPicturePaintIncomplete:0:14/);
-  assert.throws(() => verify([], [item, item]), /PrintPicturePaintIncomplete:0:14/);
-  assert.throws(() => verify([], []), /PrintPicturePaintIncomplete:0:14/);
+  for (const wrap of [0, 1]) {
+    picture.flow.textWrap = wrap;
+    verify([], [item]);
+    assert.throws(() => verify([item], []), /PrintPicturePaintIncomplete:0:14/);
+    assert.throws(() => verify([], [item, item]), /PrintPicturePaintIncomplete:0:14/);
+    assert.throws(() => verify([], []), /PrintPicturePaintIncomplete:0:14/);
+  }
+  picture.flow.textWrap = 3;
+  assert.throws(() => verify([], [item]), /PrintObjectCoverageUnverified:hwp5Pictures/);
 });

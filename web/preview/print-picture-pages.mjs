@@ -9,6 +9,18 @@ import { printBoundsContain } from './print-page-scene.mjs';
 
 const keyOf = ({ section, pictureNode }) => `${section}:${pictureNode}`;
 
+function hwp5PrintPictureLayer(picture) {
+  switch (picture.flow?.textWrap) {
+    case 0:
+    case 1:
+      return 'front';
+    case 2:
+      return 'behind';
+    default:
+      return null;
+  }
+}
+
 export function printHwp5PictureSources(content) {
   const expected = new Map();
   if (content.format !== 'hwp5') return expected;
@@ -26,6 +38,7 @@ export function printHwp5PictureSources(content) {
     const root = roots.find(section, pictureNode);
     const raw = sources.find(section, pictureNode);
     const host = hosts.find(section, paragraph);
+    const layer = hwp5PrintPictureLayer(picture);
     if (
       root?.count !== 1 ||
       raw?.count !== 1 ||
@@ -42,8 +55,8 @@ export function printHwp5PictureSources(content) {
       picture.owner?.anchorUnit !== anchorUnit ||
       picture.state !== 'located' ||
       picture.geometry?.treatAsCharacter !== false ||
-      ![0, 2].includes(picture.flow?.textWrap) ||
-      (picture.flow.textWrap === 0 && picture.bitmapTone !== undefined) ||
+      !layer ||
+      (layer === 'front' && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
       picturePaintPlan(picture).state !== 'plain' ||
@@ -85,10 +98,11 @@ export function verifyPrintPicturePages(content, pages, scenes, layout, bitmapFo
         const { x, y, width, height } = item;
         const placement = placements.find(item.picture.section, item.picture.pictureNode);
         const bitmap = bitmapFor(item.picture);
-        const front = content.format === 'hwp5' && item.picture.flow?.textWrap === 0;
+        const expectedLayer =
+          content.format === 'hwp5' ? hwp5PrintPictureLayer(item.picture) : 'behind';
         if (
           expected.get(key) !== item.picture ||
-          layer !== (front ? 'front' : 'behind') ||
+          layer !== expectedLayer ||
           placement?.count !== 1 ||
           placement.first.paragraph !== item.picture.paragraph ||
           placement.first.anchorUnit !== item.picture.anchorUnit ||
