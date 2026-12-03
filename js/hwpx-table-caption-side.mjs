@@ -4,7 +4,8 @@ import { applyNativeEdit } from './native-edit-outcome.mjs';
 
 const uint = (n, max = 0xffffffff) =>
   Number.isSafeInteger(n) && n >= 0 && n <= max && !Object.is(n, -0);
-const sideOk = (side) => side === 'top' || side === 'bottom';
+const sideOk = (side, lateral) =>
+  lateral ? side === 'left' || side === 'right' : side === 'top' || side === 'bottom';
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
 const body = (input) => encoder.encode(JSON.stringify(input));
@@ -16,7 +17,7 @@ export function checkedHwpxTableCaptionSideTarget(input) {
     throw Error('InvalidHwpxTableCaptionSideTarget');
   return Object.freeze({ kind, section, tableNode });
 }
-export function checkedHwpxTableCaptionSideCapture(input) {
+function checkedTableCaptionCapture(input, lateral) {
   const value = record(input, [
     'schemaVersion',
     'lease',
@@ -33,24 +34,35 @@ export function checkedHwpxTableCaptionSideCapture(input) {
     !uint(tableNode) ||
     !uint(captionNode) ||
     !uint(historyRevision, 0xfffffffe) ||
-    !sideOk(side)
+    !sideOk(side, lateral)
   )
     throw Error('InvalidHwpxTableCaptionSideCapture');
   return Object.freeze(value);
 }
-export function checkedHwpxTableCaptionSideChange(input, capture) {
+function checkedTableCaptionChange(input, capture, lateral) {
   const { expected, side } = record(input, ['expected', 'side']);
-  if (!sideOk(expected) || !sideOk(side)) throw Error('InvalidHwpxTableCaptionSide');
+  if (!sideOk(expected, lateral) || !sideOk(side, lateral))
+    throw Error('InvalidHwpxTableCaptionSide');
   if (expected !== capture.side) throw Error('StaleHwpxTableCaptionSideValue');
   return Object.freeze({ expected, side });
 }
-function createTableCaptionSideApi({ wasm, memory, check }, format) {
+export const checkedHwpxTableCaptionSideCapture = (input) =>
+  checkedTableCaptionCapture(input, false);
+export const checkedHwpxTableCaptionLateralCapture = (input) =>
+  checkedTableCaptionCapture(input, true);
+export const checkedHwpxTableCaptionSideChange = (input, capture) =>
+  checkedTableCaptionChange(input, capture, false);
+export const checkedHwpxTableCaptionLateralChange = (input, capture) =>
+  checkedTableCaptionChange(input, capture, true);
+function createTableCaptionSideApi({ wasm, memory, check }, format, lateral = false) {
   const prefix = format + '_edit_';
-  const label = (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + 'TableCaptionSide';
-  const version = wasm[prefix + 'table_caption_side_version'],
-    capture = wasm[prefix + 'table_caption_side_capture'],
-    apply = wasm[prefix + 'table_caption_side_apply'],
-    release = wasm[prefix + 'table_caption_side_release'];
+  const label =
+    (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + (lateral ? 'TableCaptionLateral' : 'TableCaptionSide');
+  const scope = prefix + (lateral ? 'table_caption_lateral_' : 'table_caption_side_');
+  const version = wasm[scope + 'version'],
+    capture = wasm[scope + 'capture'],
+    apply = wasm[scope + 'apply'],
+    release = wasm[scope + 'release'];
   let active;
   function available() {
     check();
@@ -86,7 +98,7 @@ function createTableCaptionSideApi({ wasm, memory, check }, format) {
             throw Error('InvalidHwpxTableCaptionSideCapture');
           const raw = JSON.parse(decoder.decode(memory.copy(wasm[prefix + 'output_ptr'](), len)));
           lease = leaseOf(raw?.schemaVersion, raw?.lease);
-          const observed = checkedHwpxTableCaptionSideCapture(raw);
+          const observed = checkedTableCaptionCapture(raw, lateral);
           if (observed.section !== section || observed.tableNode !== tableNode)
             throw Error(label + 'BindingMismatch');
           active = observed;
@@ -109,7 +121,7 @@ function createTableCaptionSideApi({ wasm, memory, check }, format) {
     apply(lease, input) {
       requireAbi();
       if (!active || active.lease !== lease) throw Error('Stale' + label + 'Capture');
-      const change = checkedHwpxTableCaptionSideChange(input, active);
+      const change = checkedTableCaptionChange(input, active, lateral);
       return applyNativeEdit(
         memory,
         body({ schemaVersion: 1, lease, ...change }),
@@ -146,5 +158,25 @@ export function createHwp5TableCaptionSideApi(options) {
     captureHwp5TableCaptionSide: api.capture,
     applyHwp5TableCaptionSide: api.apply,
     releaseHwp5TableCaptionSide: api.release,
+  };
+}
+
+export function createHwpxTableCaptionLateralApi(options) {
+  const api = createTableCaptionSideApi(options, 'hwpx', true);
+  return {
+    hwpxTableCaptionLateralVersion: api.version,
+    captureHwpxTableCaptionLateral: api.capture,
+    applyHwpxTableCaptionLateral: api.apply,
+    releaseHwpxTableCaptionLateral: api.release,
+  };
+}
+
+export function createHwp5TableCaptionLateralApi(options) {
+  const api = createTableCaptionSideApi(options, 'hwp5', true);
+  return {
+    hwp5TableCaptionLateralVersion: api.version,
+    captureHwp5TableCaptionLateral: api.capture,
+    applyHwp5TableCaptionLateral: api.apply,
+    releaseHwp5TableCaptionLateral: api.release,
   };
 }

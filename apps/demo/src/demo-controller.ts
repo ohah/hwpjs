@@ -18,6 +18,8 @@ import {
   createHwpxTextboxInnerInsetsEditor,
   createHwpxTableCaptionSideEditor,
   createHwp5TableCaptionSideEditor,
+  createHwp5TableCaptionLateralEditor,
+  createHwpxTableCaptionLateralEditor,
   createHwp5TextboxInnerInsetsEditor,
   createHwp5EquationColorEditor,
   createHwpxEquationColorEditor,
@@ -468,6 +470,10 @@ export async function mountDemo(
     captionSideEditors: {
       hwpx: createHwpxTableCaptionSideEditor(editor),
       hwp5: createHwp5TableCaptionSideEditor(editor),
+    },
+    captionLateralEditors: {
+      hwpx: createHwpxTableCaptionLateralEditor(editor),
+      hwp5: createHwp5TableCaptionLateralEditor(editor),
     },
     root,
     editor,

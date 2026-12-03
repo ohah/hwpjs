@@ -1,4 +1,7 @@
-import { createHwp5TableCaptionSideApi } from './hwpx-table-caption-side.mjs';
+import {
+  createHwp5TableCaptionSideApi,
+  createHwp5TableCaptionLateralApi,
+} from './hwpx-table-caption-side.mjs';
 import { createHwp5TextboxInnerInsetsApi } from './hwpx-textbox-inner-insets.mjs';
 import { createHwp5EquationColorApi } from './hwp5-equation-color.mjs';
 import { createHwp5EquationDeletionApi } from './hwpx-equation-deletion.mjs';
@@ -438,6 +441,7 @@ export async function createExperimentalHwp5Editor(
     ...createHwp5EquationDeletionApi({ wasm, memory, check }),
     ...createHwp5EquationColorApi({ wasm, memory, check }),
     ...createHwp5TextboxInnerInsetsApi({ wasm, memory, check }),
+    ...createHwp5TableCaptionLateralApi({ wasm, memory, check: check }),
     ...createHwp5TableCaptionSideApi({ wasm, memory, check }),
     ...createHwp5DrawingDeletionApi({ wasm, memory, check }),
     ...createHwp5PictureDeletionApi({ wasm, memory, check }),

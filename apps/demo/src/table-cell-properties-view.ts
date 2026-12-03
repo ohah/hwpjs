@@ -1,4 +1,4 @@
-import type { CellInsetsPatch, CellInsetsValue, HwpxTableCaptionSide } from '@hwpjs/core';
+import type { CellInsetsPatch, CellInsetsValue } from '@hwpjs/core';
 import {
   createCellInsetsFields,
   createTableDefaultInsetsFields,
@@ -13,6 +13,7 @@ import {
   type TableCellCapture,
   type TableCellDraft,
   type TableDefaultInsetsPatch,
+  type TableCaptionPosition,
 } from './table-cell-properties-port.ts';
 
 export function createTableCellPropertiesView(
@@ -35,9 +36,9 @@ export function createTableCellPropertiesView(
       apply(patch: TableDefaultInsetsPatch): void;
     };
     captionSide?: {
-      value: HwpxTableCaptionSide;
+      value: TableCaptionPosition;
       bindDialog(element: HTMLDialogElement): boolean;
-      apply(side: HwpxTableCaptionSide): void;
+      apply(side: TableCaptionPosition): void;
     };
     verticalAlignment?: {
       value: OriginalCellAlignment | null | 'mixed';
@@ -116,6 +117,18 @@ export function createTableCellPropertiesView(
   const captionGroup = !batch && callbacks.captionSide ? doc.createElement('fieldset') : undefined;
   const captionSelect = doc.createElement('select');
   const captionApply = doc.createElement('button');
+  const captionOptions: readonly (readonly [TableCaptionPosition, string])[] =
+    callbacks.captionSide?.value === 'left' || callbacks.captionSide?.value === 'right'
+      ? [
+          ['left', '표 왼쪽'],
+          ['right', '표 오른쪽'],
+        ]
+      : [
+          ['top', '표 위'],
+          ['bottom', '표 아래'],
+        ];
+  const isCaptionOption = (side: string): side is TableCaptionPosition =>
+    captionOptions.some(([value]) => value === side);
   let captionAvailable = false;
   if (captionGroup && callbacks.captionSide) {
     const legend = doc.createElement('legend');
@@ -123,10 +136,7 @@ export function createTableCellPropertiesView(
     captionGroup.className = 'hwp-table-cell-properties-group';
     captionSelect.dataset.role = 'table-caption-side';
     captionSelect.setAttribute('aria-label', '표 캡션 위치');
-    for (const [value, text] of [
-      ['top', '표 위'],
-      ['bottom', '표 아래'],
-    ] as const) {
+    for (const [value, text] of captionOptions) {
       const option = doc.createElement('option');
       option.value = value;
       option.textContent = text;
@@ -324,10 +334,7 @@ export function createTableCellPropertiesView(
     const captionBlocked = disposed || busy || composing || !!stale || !captionAvailable;
     captionSelect.disabled = captionBlocked;
     captionApply.disabled =
-      captionBlocked ||
-      !captionChanged() ||
-      !!otherDraft ||
-      (captionSelect.value !== 'top' && captionSelect.value !== 'bottom');
+      captionBlocked || !captionChanged() || !!otherDraft || !isCaptionOption(captionSelect.value);
     if (captionChanged()) {
       reason = stale;
       invalid = otherDraft ? '표 캡션 위치는 다른 속성 변경과 따로 적용하세요.' : '';
@@ -369,8 +376,7 @@ export function createTableCellPropertiesView(
   captionSelect.addEventListener('change', refresh);
   captionApply.addEventListener('click', () => {
     const side = captionSelect.value;
-    if (!captionApply.disabled && (side === 'top' || side === 'bottom'))
-      callbacks.captionSide?.apply(side);
+    if (!captionApply.disabled && isCaptionOption(side)) callbacks.captionSide?.apply(side);
   });
   unit.addEventListener('change', (event) => {
     if (blocked() || composing || (event as any).isComposing) {

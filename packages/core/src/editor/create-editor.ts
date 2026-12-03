@@ -1,11 +1,16 @@
 import {
   checkedHwpxTableCaptionSideTarget,
   checkedHwpxTableCaptionSideCapture,
+  checkedHwpxTableCaptionLateralCapture,
   checkedHwpxTableCaptionSideChange,
+  checkedHwpxTableCaptionLateralChange,
 } from '../../../../js/hwpx-table-caption-side.mjs';
 import {
   isTableCaptionSideAvailable,
   projectedHwpxTableCaption,
+  projectedTableCaptionLateral,
+  type TableCaptionLateralCapture,
+  type TableCaptionLateralChange,
   type HwpxTableCaptionSideProjection,
   type HwpxTableCaptionSideCapture,
   type HwpxTableCaptionSideChange,
@@ -1418,7 +1423,9 @@ export function createEditor(options: CreateEditorOptions) {
             'hwp5-equation-color-apply',
             'hwpx-equation-color-apply',
             'hwpx-table-caption-side-apply',
+            'hwpx-table-caption-lateral-apply',
             'hwp5-table-caption-side-apply',
+            'hwp5-table-caption-lateral-apply',
             'hwp5-drawing-delete-apply',
             'hwp5-picture-delete-apply',
             'hwpx-chart-kind-3d-apply',
@@ -3786,7 +3793,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-color-capture',
         'hwpx-equation-color-capture',
         'hwpx-table-caption-side-capture',
+        'hwpx-table-caption-lateral-capture',
         'hwp5-table-caption-side-capture',
+        'hwp5-table-caption-lateral-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
         'hwpx-textbox-inner-insets-apply',
@@ -3795,7 +3804,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-color-apply',
         'hwpx-equation-color-apply',
         'hwpx-table-caption-side-apply',
+        'hwpx-table-caption-lateral-apply',
         'hwp5-table-caption-side-apply',
+        'hwp5-table-caption-lateral-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
         'hwpx-textbox-inner-insets-release',
@@ -3804,7 +3815,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-color-release',
         'hwpx-equation-color-release',
         'hwpx-table-caption-side-release',
+        'hwpx-table-caption-lateral-release',
         'hwp5-table-caption-side-release',
+        'hwp5-table-caption-lateral-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -5824,17 +5837,23 @@ export function createEditor(options: CreateEditorOptions) {
   type TableCaptionSideFormat = 'hwp5' | 'hwpx';
   type TableCaptionSideReceipt = {
     format: TableCaptionSideFormat;
-    capture: HwpxTableCaptionSideCapture;
+    lateral: boolean;
+    capture: HwpxTableCaptionSideCapture | TableCaptionLateralCapture;
     key: string;
     snapshot: EditorState;
     runtime: EditorRuntime;
     current: () => boolean;
   };
-  const staleTableCaptionSide = (format: TableCaptionSideFormat) =>
-    Error(
-      format === 'hwp5' ? 'StaleHwp5TableCaptionSideCapture' : 'StaleHwpxTableCaptionSideCapture',
-    );
-  let tableCaptionSideReceipt: TableCaptionSideReceipt | undefined;
+  const tableCaptionLabel = (format: TableCaptionSideFormat, lateral: boolean) =>
+    (format === 'hwp5' ? 'Hwp5' : 'Hwpx') + (lateral ? 'TableCaptionLateral' : 'TableCaptionSide');
+  const staleTableCaptionSide = (format: TableCaptionSideFormat, lateral: boolean) =>
+    Error('Stale' + tableCaptionLabel(format, lateral) + 'Capture');
+  const tableCaptionReceipts = new Map<boolean, TableCaptionSideReceipt>();
+  const captionKind = (
+    format: TableCaptionSideFormat,
+    lateral: boolean,
+    phase: 'capture' | 'apply' | 'release',
+  ) => format + '-table-caption-' + (lateral ? 'lateral' : 'side') + '-' + phase;
   const releaseTableCaptionSideKey = async (
     owned: Omit<TableCaptionSideReceipt, 'capture' | 'current'>,
   ) => {
@@ -5844,21 +5863,22 @@ export function createEditor(options: CreateEditorOptions) {
       state.generation !== owned.snapshot.generation
     )
       return false;
-    const kind = owned.format + '-table-caption-side-release';
+    const kind = captionKind(owned.format, owned.lateral, 'release');
     const reply = await readRequest({ kind, leaseKey: owned.key }, state.token, undefined, true);
     return reply.kind === kind && !reply.error;
   };
   const tableCaptionSideCurrent = (owned: TableCaptionSideReceipt) =>
     state === owned.snapshot &&
     active === owned.runtime &&
-    isTableCaptionSideAvailable(state, owned.format) &&
+    isTableCaptionSideAvailable(state, owned.format, owned.lateral) &&
     owned.current() === true;
   function isTableCaptionSideCurrent(
     format: TableCaptionSideFormat,
-    capture: HwpxTableCaptionSideCapture,
+    lateral: boolean,
+    capture: HwpxTableCaptionSideCapture | TableCaptionLateralCapture,
   ) {
     try {
-      const owned = tableCaptionSideReceipt;
+      const owned = tableCaptionReceipts.get(lateral);
       return (
         owned?.format === format && owned.capture === capture && tableCaptionSideCurrent(owned)
       );
@@ -5868,39 +5888,40 @@ export function createEditor(options: CreateEditorOptions) {
   }
   function captureTableCaptionSide(
     format: TableCaptionSideFormat,
+    lateral: boolean,
     input: HwpxTableCaptionSideTarget,
     expected: StateToken,
     current: () => boolean,
-  ): Promise<HwpxTableCaptionSideCapture> {
+  ): Promise<HwpxTableCaptionSideCapture | TableCaptionLateralCapture> {
     assertPublicMutation();
     const target = checkedHwpxTableCaptionSideTarget(input);
     const snapshot = state,
       runtime = active,
       token = copyOwned(expected);
-    const projected = projectedHwpxTableCaption(
+    const projected = (lateral ? projectedTableCaptionLateral : projectedHwpxTableCaption)(
       snapshot.content as HwpxTableCaptionSideProjection | undefined,
       target,
       format,
     );
-    const kind = format + '-table-caption-side-capture';
+    const kind = captionKind(format, lateral, 'capture');
     const guard = () => {
       requireReady(token, true);
       if (
         !projected ||
         state !== snapshot ||
         active !== runtime ||
-        !isTableCaptionSideAvailable(state, format) ||
+        !isTableCaptionSideAvailable(state, format, lateral) ||
         !hasRuntimeAdmission(runtime, kind) ||
         typeof current !== 'function' ||
         current() !== true
       )
-        throw staleTableCaptionSide(format);
+        throw staleTableCaptionSide(format, lateral);
     };
     return enqueue(async () => {
       guard();
       // A newer capture supersedes the previous selection's lease.
-      const previous = tableCaptionSideReceipt;
-      tableCaptionSideReceipt = undefined;
+      const previous = tableCaptionReceipts.get(lateral);
+      tableCaptionReceipts.delete(lateral);
       if (previous) await releaseTableCaptionSideKey(previous).catch(() => {});
       const ctx = context(token);
       const reply = await requestAtRuntimeAdmission(runtime!, { kind, target }, ctx, guard);
@@ -5921,12 +5942,10 @@ export function createEditor(options: CreateEditorOptions) {
           reply.captureRevision !== snapshot.nativeHistoryRevision ||
           reply.historyRevision !== snapshot.nativeHistoryRevision
         )
-          throw Error(
-            format === 'hwp5'
-              ? 'Hwp5TableCaptionSideBindingMismatch'
-              : 'HwpxTableCaptionSideBindingMismatch',
-          );
-        const native = checkedHwpxTableCaptionSideCapture(raw);
+          throw Error(tableCaptionLabel(format, lateral) + 'BindingMismatch');
+        const native = lateral
+          ? checkedHwpxTableCaptionLateralCapture(raw)
+          : checkedHwpxTableCaptionSideCapture(raw);
         if (
           native.section !== target.section ||
           native.tableNode !== target.tableNode ||
@@ -5934,44 +5953,55 @@ export function createEditor(options: CreateEditorOptions) {
           native.captionNode !== projected?.captionNode ||
           native.side !== projected.side
         )
-          throw Error(
-            format === 'hwp5'
-              ? 'Hwp5TableCaptionSideBindingMismatch'
-              : 'HwpxTableCaptionSideBindingMismatch',
-          );
+          throw Error(tableCaptionLabel(format, lateral) + 'BindingMismatch');
         const capture = Object.freeze({
           captionNode: native.captionNode,
           side: native.side,
-        }) as HwpxTableCaptionSideCapture;
-        tableCaptionSideReceipt = { format, capture, key, snapshot, runtime: runtime!, current };
+        }) as HwpxTableCaptionSideCapture | TableCaptionLateralCapture;
+        tableCaptionReceipts.set(lateral, {
+          format,
+          lateral,
+          capture,
+          key,
+          snapshot,
+          runtime: runtime!,
+          current,
+        });
         return capture;
       } catch (error) {
-        await releaseTableCaptionSideKey({ format, snapshot, runtime: runtime!, key }).catch(
-          () => {},
-        );
+        await releaseTableCaptionSideKey({
+          format,
+          lateral,
+          snapshot,
+          runtime: runtime!,
+          key,
+        }).catch(() => {});
         throw error;
       }
     });
   }
   function applyTableCaptionSide(
     format: TableCaptionSideFormat,
-    capture: HwpxTableCaptionSideCapture,
-    input: HwpxTableCaptionSideChange,
+    lateral: boolean,
+    capture: HwpxTableCaptionSideCapture | TableCaptionLateralCapture,
+    input: HwpxTableCaptionSideChange | TableCaptionLateralChange,
   ): Promise<CommandResult> {
     assertPublicMutation();
-    const previous = tableCaptionSideReceipt;
+    const previous = tableCaptionReceipts.get(lateral);
     if (!previous || previous.format !== format || previous.capture !== capture)
-      throw staleTableCaptionSide(format);
-    const change = checkedHwpxTableCaptionSideChange(input, previous.capture);
+      throw staleTableCaptionSide(format, lateral);
+    const change = lateral
+      ? checkedHwpxTableCaptionLateralChange(input, previous.capture as TableCaptionLateralCapture)
+      : checkedHwpxTableCaptionSideChange(input, previous.capture as HwpxTableCaptionSideCapture);
     return admit(async () => {
-      const owned = tableCaptionSideReceipt;
+      const owned = tableCaptionReceipts.get(lateral);
       if (!owned || owned.format !== format || owned.capture !== capture)
-        throw staleTableCaptionSide(format);
-      tableCaptionSideReceipt = undefined;
-      const kind = format + '-table-caption-side-apply';
+        throw staleTableCaptionSide(format, lateral);
+      tableCaptionReceipts.delete(lateral);
+      const kind = captionKind(format, lateral, 'apply');
       const guard = () => {
         if (!tableCaptionSideCurrent(owned) || !hasRuntimeAdmission(owned.runtime, kind))
-          throw staleTableCaptionSide(format);
+          throw staleTableCaptionSide(format, lateral);
       };
       try {
         guard();
@@ -5992,13 +6022,14 @@ export function createEditor(options: CreateEditorOptions) {
   }
   function releaseTableCaptionSide(
     format: TableCaptionSideFormat,
-    capture: HwpxTableCaptionSideCapture,
+    lateral: boolean,
+    capture: HwpxTableCaptionSideCapture | TableCaptionLateralCapture,
   ): Promise<boolean> {
     assertPublicMutation();
     return enqueue(async () => {
-      const owned = tableCaptionSideReceipt;
+      const owned = tableCaptionReceipts.get(lateral);
       if (!owned || owned.format !== format || owned.capture !== capture) return false;
-      tableCaptionSideReceipt = undefined;
+      tableCaptionReceipts.delete(lateral);
       return releaseTableCaptionSideKey(owned);
     });
   }
@@ -6914,7 +6945,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-color-capture',
         'hwpx-equation-color-capture',
         'hwpx-table-caption-side-capture',
+        'hwpx-table-caption-lateral-capture',
         'hwp5-table-caption-side-capture',
+        'hwp5-table-caption-lateral-capture',
         'hwpx-drawing-delete-apply',
         'hwpx-equation-delete-apply',
         'hwpx-textbox-inner-insets-apply',
@@ -6923,7 +6956,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-color-apply',
         'hwpx-equation-color-apply',
         'hwpx-table-caption-side-apply',
+        'hwpx-table-caption-lateral-apply',
         'hwp5-table-caption-side-apply',
+        'hwp5-table-caption-lateral-apply',
         'hwpx-drawing-delete-release',
         'hwpx-equation-delete-release',
         'hwpx-textbox-inner-insets-release',
@@ -6932,7 +6967,9 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-color-release',
         'hwpx-equation-color-release',
         'hwpx-table-caption-side-release',
+        'hwpx-table-caption-lateral-release',
         'hwp5-table-caption-side-release',
+        'hwp5-table-caption-lateral-release',
         'hwpx-picture-delete-capture',
         'hwpx-picture-delete-apply',
         'hwpx-picture-delete-release',
@@ -7743,16 +7780,45 @@ export function createEditor(options: CreateEditorOptions) {
         token: StateToken,
         current: () => boolean,
       ): Promise<HwpxTableCaptionSideCapture> =>
-        captureTableCaptionSide('hwpx', target, token, current),
+        captureTableCaptionSide(
+          'hwpx',
+          false,
+          target,
+          token,
+          current,
+        ) as Promise<HwpxTableCaptionSideCapture>,
     ),
     isHwpxTableCaptionSideCurrent: (capture: HwpxTableCaptionSideCapture) =>
-      isTableCaptionSideCurrent('hwpx', capture),
+      isTableCaptionSideCurrent('hwpx', false, capture),
     applyHwpxTableCaptionSide: geometryGuard(
       (capture: HwpxTableCaptionSideCapture, change: HwpxTableCaptionSideChange) =>
-        applyTableCaptionSide('hwpx', capture, change),
+        applyTableCaptionSide('hwpx', false, capture, change),
     ),
     releaseHwpxTableCaptionSide: geometryGuard((capture: HwpxTableCaptionSideCapture) =>
-      releaseTableCaptionSide('hwpx', capture),
+      releaseTableCaptionSide('hwpx', false, capture),
+    ),
+    captureHwpxTableCaptionLateral: geometryGuard(
+      (
+        target: HwpxTableCaptionSideTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<TableCaptionLateralCapture> =>
+        captureTableCaptionSide(
+          'hwpx',
+          true,
+          target,
+          token,
+          current,
+        ) as Promise<TableCaptionLateralCapture>,
+    ),
+    isHwpxTableCaptionLateralCurrent: (capture: TableCaptionLateralCapture) =>
+      isTableCaptionSideCurrent('hwpx', true, capture),
+    applyHwpxTableCaptionLateral: geometryGuard(
+      (capture: TableCaptionLateralCapture, change: TableCaptionLateralChange) =>
+        applyTableCaptionSide('hwpx', true, capture, change),
+    ),
+    releaseHwpxTableCaptionLateral: geometryGuard((capture: TableCaptionLateralCapture) =>
+      releaseTableCaptionSide('hwpx', true, capture),
     ),
     captureHwp5TableCaptionSide: geometryGuard(
       (
@@ -7760,16 +7826,45 @@ export function createEditor(options: CreateEditorOptions) {
         token: StateToken,
         current: () => boolean,
       ): Promise<HwpxTableCaptionSideCapture> =>
-        captureTableCaptionSide('hwp5', target, token, current),
+        captureTableCaptionSide(
+          'hwp5',
+          false,
+          target,
+          token,
+          current,
+        ) as Promise<HwpxTableCaptionSideCapture>,
     ),
     isHwp5TableCaptionSideCurrent: (capture: HwpxTableCaptionSideCapture) =>
-      isTableCaptionSideCurrent('hwp5', capture),
+      isTableCaptionSideCurrent('hwp5', false, capture),
     applyHwp5TableCaptionSide: geometryGuard(
       (capture: HwpxTableCaptionSideCapture, change: HwpxTableCaptionSideChange) =>
-        applyTableCaptionSide('hwp5', capture, change),
+        applyTableCaptionSide('hwp5', false, capture, change),
     ),
     releaseHwp5TableCaptionSide: geometryGuard((capture: HwpxTableCaptionSideCapture) =>
-      releaseTableCaptionSide('hwp5', capture),
+      releaseTableCaptionSide('hwp5', false, capture),
+    ),
+    captureHwp5TableCaptionLateral: geometryGuard(
+      (
+        target: HwpxTableCaptionSideTarget,
+        token: StateToken,
+        current: () => boolean,
+      ): Promise<TableCaptionLateralCapture> =>
+        captureTableCaptionSide(
+          'hwp5',
+          true,
+          target,
+          token,
+          current,
+        ) as Promise<TableCaptionLateralCapture>,
+    ),
+    isHwp5TableCaptionLateralCurrent: (capture: TableCaptionLateralCapture) =>
+      isTableCaptionSideCurrent('hwp5', true, capture),
+    applyHwp5TableCaptionLateral: geometryGuard(
+      (capture: TableCaptionLateralCapture, change: TableCaptionLateralChange) =>
+        applyTableCaptionSide('hwp5', true, capture, change),
+    ),
+    releaseHwp5TableCaptionLateral: geometryGuard((capture: TableCaptionLateralCapture) =>
+      releaseTableCaptionSide('hwp5', true, capture),
     ),
     getObjectGeometry: geometryGuard(getObjectGeometry),
     getHwp5EquationScript: geometryGuard(getHwp5EquationScript),

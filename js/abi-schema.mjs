@@ -899,6 +899,24 @@ export const HWP5_TABLE_CAPTION_SIDE_ABI = Object.freeze({
     results: Object.freeze(['i32']),
   }),
 });
+export const HWP5_TABLE_CAPTION_LATERAL_ABI = Object.freeze({
+  hwp5_edit_table_caption_lateral_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_table_caption_lateral_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_table_caption_lateral_apply: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwp5_edit_table_caption_lateral_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
 
 export const HWPX_TABLE_CAPTION_SIDE_ABI = Object.freeze({
   hwpx_edit_table_caption_side_version: Object.freeze({
@@ -914,6 +932,24 @@ export const HWPX_TABLE_CAPTION_SIDE_ABI = Object.freeze({
     results: Object.freeze(['i32']),
   }),
   hwpx_edit_table_caption_side_release: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+export const HWPX_TABLE_CAPTION_LATERAL_ABI = Object.freeze({
+  hwpx_edit_table_caption_lateral_version: Object.freeze({
+    params: Object.freeze([]),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_table_caption_lateral_capture: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_table_caption_lateral_apply: Object.freeze({
+    params: Object.freeze(['i32', 'i32']),
+    results: Object.freeze(['i32']),
+  }),
+  hwpx_edit_table_caption_lateral_release: Object.freeze({
     params: Object.freeze(['i32', 'i32']),
     results: Object.freeze(['i32']),
   }),

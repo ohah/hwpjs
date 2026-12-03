@@ -369,3 +369,36 @@ test('original table caption side only applies independently of cell size and IM
   assert.deepEqual(calls, ['bottom']);
   view.destroy();
 });
+
+test('lateral caption view offers only left and right, and rejects forged vertical values', () => {
+  const f = fixture();
+  const dom = documentFixture();
+  const capture = createTableCellPropertiesPort(f.editor, f.api).capture();
+  const calls = [];
+  const view = createTableCellPropertiesView(dom.root, capture, {
+    apply: () => assert.fail(),
+    dismiss: () => {},
+    captionSide: {
+      value: 'left',
+      bindDialog: (element) => element.open,
+      apply: (side) => calls.push(side),
+    },
+  });
+  const side = dom.role('table-caption-side');
+  const apply = dom.role('apply-table-caption-side');
+  assert.deepEqual(
+    Array.from(side.children, (option) => option.value),
+    ['left', 'right'],
+  );
+  side.value = 'bottom';
+  fire(side, 'change');
+  assert.equal(apply.disabled, true);
+  fire(apply, 'click');
+  assert.deepEqual(calls, []);
+  side.value = 'right';
+  fire(side, 'change');
+  assert.equal(apply.disabled, false);
+  fire(apply, 'click');
+  assert.deepEqual(calls, ['right']);
+  view.destroy();
+});

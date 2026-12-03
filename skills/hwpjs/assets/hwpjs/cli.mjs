@@ -2771,6 +2771,24 @@ var init_abi_schema = __esmMin((() => {
 		})
 	});
 	Object.freeze({
+		hwp5_edit_table_caption_lateral_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_table_caption_lateral_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_table_caption_lateral_apply: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwp5_edit_table_caption_lateral_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
 		hwpx_edit_table_caption_side_version: Object.freeze({
 			params: Object.freeze([]),
 			results: Object.freeze(["i32"])
@@ -2784,6 +2802,24 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		}),
 		hwpx_edit_table_caption_side_release: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		})
+	});
+	Object.freeze({
+		hwpx_edit_table_caption_lateral_version: Object.freeze({
+			params: Object.freeze([]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_table_caption_lateral_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_table_caption_lateral_apply: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_table_caption_lateral_release: Object.freeze({
 			params: Object.freeze(["i32", "i32"]),
 			results: Object.freeze(["i32"])
 		})
@@ -4418,7 +4454,7 @@ function checkedHwpxTableCaptionSideTarget(input) {
 		tableNode
 	});
 }
-function checkedHwpxTableCaptionSideCapture(input) {
+function checkedTableCaptionCapture(input, lateral) {
 	const value = ownObjectGeometryRecord(input, [
 		"schemaVersion",
 		"lease",
@@ -4430,22 +4466,23 @@ function checkedHwpxTableCaptionSideCapture(input) {
 	]);
 	const { schemaVersion, lease, section, tableNode, captionNode, historyRevision, side } = value;
 	leaseOf$1(schemaVersion, lease);
-	if (!uint$78(section) || !uint$78(tableNode) || !uint$78(captionNode) || !uint$78(historyRevision, 4294967294) || !sideOk(side)) throw Error("InvalidHwpxTableCaptionSideCapture");
+	if (!uint$78(section) || !uint$78(tableNode) || !uint$78(captionNode) || !uint$78(historyRevision, 4294967294) || !sideOk(side, lateral)) throw Error("InvalidHwpxTableCaptionSideCapture");
 	return Object.freeze(value);
 }
-function checkedHwpxTableCaptionSideChange(input, capture) {
+function checkedTableCaptionChange(input, capture, lateral) {
 	const { expected, side } = ownObjectGeometryRecord(input, ["expected", "side"]);
-	if (!sideOk(expected) || !sideOk(side)) throw Error("InvalidHwpxTableCaptionSide");
+	if (!sideOk(expected, lateral) || !sideOk(side, lateral)) throw Error("InvalidHwpxTableCaptionSide");
 	if (expected !== capture.side) throw Error("StaleHwpxTableCaptionSideValue");
 	return Object.freeze({
 		expected,
 		side
 	});
 }
-function createTableCaptionSideApi({ wasm, memory, check }, format) {
+function createTableCaptionSideApi({ wasm, memory, check }, format, lateral = false) {
 	const prefix = format + "_edit_";
-	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + "TableCaptionSide";
-	const version = wasm[prefix + "table_caption_side_version"], capture = wasm[prefix + "table_caption_side_capture"], apply = wasm[prefix + "table_caption_side_apply"], release = wasm[prefix + "table_caption_side_release"];
+	const label = (format === "hwp5" ? "Hwp5" : "Hwpx") + (lateral ? "TableCaptionLateral" : "TableCaptionSide");
+	const scope = prefix + (lateral ? "table_caption_lateral_" : "table_caption_side_");
+	const version = wasm[scope + "version"], capture = wasm[scope + "capture"], apply = wasm[scope + "apply"], release = wasm[scope + "release"];
 	let active;
 	function available() {
 		check();
@@ -4481,7 +4518,7 @@ function createTableCaptionSideApi({ wasm, memory, check }, format) {
 					if (!uint$78(len) || len === 0 || len > 4096) throw Error("InvalidHwpxTableCaptionSideCapture");
 					const raw = JSON.parse(decoder$21.decode(memory.copy(wasm[prefix + "output_ptr"](), len)));
 					lease = leaseOf$1(raw?.schemaVersion, raw?.lease);
-					const observed = checkedHwpxTableCaptionSideCapture(raw);
+					const observed = checkedTableCaptionCapture(raw, lateral);
 					if (observed.section !== section || observed.tableNode !== tableNode) throw Error(label + "BindingMismatch");
 					active = observed;
 				} finally {
@@ -4499,7 +4536,7 @@ function createTableCaptionSideApi({ wasm, memory, check }, format) {
 		apply(lease, input) {
 			requireAbi();
 			if (!active || active.lease !== lease) throw Error("Stale" + label + "Capture");
-			const change = checkedHwpxTableCaptionSideChange(input, active);
+			const change = checkedTableCaptionChange(input, active, lateral);
 			return applyNativeEdit(memory, body$1({
 				schemaVersion: 1,
 				lease,
@@ -4535,13 +4572,31 @@ function createHwp5TableCaptionSideApi(options) {
 		releaseHwp5TableCaptionSide: api.release
 	};
 }
+function createHwpxTableCaptionLateralApi(options) {
+	const api = createTableCaptionSideApi(options, "hwpx", true);
+	return {
+		hwpxTableCaptionLateralVersion: api.version,
+		captureHwpxTableCaptionLateral: api.capture,
+		applyHwpxTableCaptionLateral: api.apply,
+		releaseHwpxTableCaptionLateral: api.release
+	};
+}
+function createHwp5TableCaptionLateralApi(options) {
+	const api = createTableCaptionSideApi(options, "hwp5", true);
+	return {
+		hwp5TableCaptionLateralVersion: api.version,
+		captureHwp5TableCaptionLateral: api.capture,
+		applyHwp5TableCaptionLateral: api.apply,
+		releaseHwp5TableCaptionLateral: api.release
+	};
+}
 var uint$78, sideOk, decoder$21, encoder$40, body$1, leaseOf$1;
 var init_hwpx_table_caption_side = __esmMin((() => {
 	init_object_geometry_edit();
 	init_hwpx_picture_deletion();
 	init_native_edit_outcome();
 	uint$78 = (n, max = 4294967295) => Number.isSafeInteger(n) && n >= 0 && n <= max && !Object.is(n, -0);
-	sideOk = (side) => side === "top" || side === "bottom";
+	sideOk = (side, lateral) => lateral ? side === "left" || side === "right" : side === "top" || side === "bottom";
 	decoder$21 = new TextDecoder("utf-8", { fatal: true });
 	encoder$40 = new TextEncoder();
 	body$1 = (input) => encoder$40.encode(JSON.stringify(input));
@@ -22394,6 +22449,11 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			memory,
 			check
 		}),
+		...createHwp5TableCaptionLateralApi({
+			wasm,
+			memory,
+			check
+		}),
 		...createHwp5TableCaptionSideApi({
 			wasm,
 			memory,
@@ -28089,6 +28149,11 @@ async function createHwpxEditor(source) {
 			check: ready
 		}),
 		...createHwpxEquationColorApi({
+			wasm,
+			memory,
+			check: ready
+		}),
+		...createHwpxTableCaptionLateralApi({
 			wasm,
 			memory,
 			check: ready

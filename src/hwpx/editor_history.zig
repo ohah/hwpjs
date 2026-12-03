@@ -198,6 +198,10 @@ pub const History = struct {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
         return owned.captureTableCaptionSide(session, a, section, node);
     }
+    pub fn captureTableCaptionLateral(self: *History, session: *editor.Session, a: std.mem.Allocator, section: u32, node: u32) !@import("table_caption_side.zig").Binding {
+        const owned = self.owned orelse return error.HistoryProtocol2Required;
+        return owned.captureTableCaptionLateral(session, a, section, node);
+    }
     pub fn captureChartSeries(self: *History, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
         const owned = self.owned orelse return error.HistoryProtocol2Required;
         return owned.captureChartSeries(session, a, section, wrapper);

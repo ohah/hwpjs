@@ -4,7 +4,7 @@ import { reserveTableCaptionSpace } from '../../web/preview/table-caption-page-r
 import { projectTablePageCaption } from '../../web/preview/table-caption-page-projection.mjs';
 import { tableCollisionFootprints } from '../../web/preview/table-collision-footprints.mjs';
 
-test('caption page projection preserves paragraph identity and rejects split overflow and budget', () => {
+test('caption page projection preserves paragraph identity and enforces fragment and fit rules', () => {
   const table = {
     section: 0,
     tableNode: 2,
@@ -92,13 +92,29 @@ test('caption page projection preserves paragraph identity and rejects split ove
     ).error,
     'TableCaptionPageProjectionLimit',
   );
-  assert.equal(
-    projectTablePageCaption(table, reservation, {
-      ...layout,
-      boxes: [...layout.boxes, { ...layout.boxes[0], pageOrdinal: 2 }],
-    }).error,
-    'UnsupportedSplitTableCaption',
-  );
+  const split = {
+    ...layout,
+    boxes: [...layout.boxes, { ...layout.boxes[0], pageOrdinal: 2 }],
+  };
+  const bottomOnLastPage = projectTablePageCaption(table, reservation, split);
+  assert.equal(bottomOnLastPage.state, 'placed', bottomOnLastPage.error);
+  assert.equal(bottomOnLastPage.rows[0].pageOrdinal, 2);
+  assert.equal(bottomOnLastPage.rows[0].paragraph, 5);
+  for (const side of [0, 1]) {
+    const lateral = { ...table, sourceCaption: { ...table.sourceCaption, side, width: 3000 } };
+    const lateralReservation = reserveTableCaptionSpace(
+      lateral,
+      paragraphs,
+      { x: 100, y: 100, width: 80, height: 60 },
+      () => 8,
+      0,
+    );
+    assert.equal(projectTablePageCaption(lateral, lateralReservation, layout).state, 'placed');
+    assert.equal(
+      projectTablePageCaption(lateral, lateralReservation, split).error,
+      'UnsupportedSplitTableCaption',
+    );
+  }
   assert.equal(
     projectTablePageCaption(table, reservation, {
       ...layout,

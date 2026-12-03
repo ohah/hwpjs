@@ -11,6 +11,17 @@ export type HwpxTableCaptionSideChange = Readonly<{
   expected: HwpxTableCaptionSide;
   side: HwpxTableCaptionSide;
 }>;
+export type TableCaptionLateral = 'left' | 'right';
+export type TableCaptionLateralChange = Readonly<{
+  expected: TableCaptionLateral;
+  side: TableCaptionLateral;
+}>;
+declare const tableCaptionLateralCapture: unique symbol;
+export type TableCaptionLateralCapture = Readonly<{
+  [tableCaptionLateralCapture]: true;
+  captionNode: number;
+  side: TableCaptionLateral;
+}>;
 declare const tableCaptionSideCapture: unique symbol;
 export type HwpxTableCaptionSideCapture = Readonly<{
   [tableCaptionSideCapture]: true;
@@ -18,7 +29,11 @@ export type HwpxTableCaptionSideCapture = Readonly<{
   side: HwpxTableCaptionSide;
 }>;
 
-export function isTableCaptionSideAvailable(state: EditorState, format: 'hwpx' | 'hwp5'): boolean {
+export function isTableCaptionSideAvailable(
+  state: EditorState,
+  format: 'hwpx' | 'hwp5',
+  lateral = false,
+): boolean {
   const content = state.content as Record<string, unknown> | undefined;
   return (
     state.status === 'ready' &&
@@ -27,7 +42,8 @@ export function isTableCaptionSideAvailable(state: EditorState, format: 'hwpx' |
     state.nativeHistoryStats.poisoned !== true &&
     state.nativeHistoryRevision !== undefined &&
     content?.format === format &&
-    content[format + 'TableCaptionSideAvailable'] === true &&
+    content[format + (lateral ? 'TableCaptionLateralAvailable' : 'TableCaptionSideAvailable')] ===
+      true &&
     content.readOnly !== true &&
     !content.window &&
     content.limited !== true
@@ -52,11 +68,12 @@ export interface HwpxTableCaptionSideProjection {
 }
 const uint = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff;
-export function projectedHwpxTableCaption(
+function projectedTableCaption(
   content: HwpxTableCaptionSideProjection | undefined,
   target: HwpxTableCaptionSideTarget,
-  format: 'hwpx' | 'hwp5' = 'hwpx',
-): { captionNode: number; side: HwpxTableCaptionSide } | null {
+  format: 'hwpx' | 'hwp5',
+  lateral: boolean,
+): { captionNode: number; side: HwpxTableCaptionSide | TableCaptionLateral } | null {
   if (!Array.isArray(content?.tables) || !Array.isArray(content.paragraphs)) return null;
   const rows = content.tables.filter(
     (row) => row?.section === target.section && row.tableNode === target.tableNode,
@@ -64,7 +81,17 @@ export function projectedHwpxTableCaption(
   if (rows.length !== 1) return null;
   const table = rows[0];
   const source = table.sourceCaption;
-  const side = source?.side === 2 ? 'top' : source?.side === 3 ? 'bottom' : null;
+  const side = lateral
+    ? source?.side === 0
+      ? 'left'
+      : source?.side === 1
+        ? 'right'
+        : null
+    : source?.side === 2
+      ? 'top'
+      : source?.side === 3
+        ? 'bottom'
+        : null;
   if (
     table.partial ||
     table.createdTableIdentity != null ||
@@ -96,6 +123,22 @@ export function projectedHwpxTableCaption(
   return remaining.size === 0 ? { captionNode: source.caption_node, side } : null;
 }
 
+export function projectedHwpxTableCaption(
+  content: HwpxTableCaptionSideProjection | undefined,
+  target: HwpxTableCaptionSideTarget,
+  format: 'hwpx' | 'hwp5' = 'hwpx',
+) {
+  const projected = projectedTableCaption(content, target, format, false);
+  return projected as { captionNode: number; side: HwpxTableCaptionSide } | null;
+}
+export function projectedTableCaptionLateral(
+  content: HwpxTableCaptionSideProjection | undefined,
+  target: HwpxTableCaptionSideTarget,
+  format: 'hwpx' | 'hwp5',
+) {
+  const projected = projectedTableCaption(content, target, format, true);
+  return projected as { captionNode: number; side: TableCaptionLateral } | null;
+}
 export function createHwpxTableCaptionSideEditor(
   editor: Pick<
     HeadlessEditor,
@@ -138,3 +181,41 @@ export type Hwp5TableCaptionSideTarget = HwpxTableCaptionSideTarget;
 export type Hwp5TableCaptionSideCapture = HwpxTableCaptionSideCapture;
 export type Hwp5TableCaptionSideChange = HwpxTableCaptionSideChange;
 export type Hwp5TableCaptionSide = HwpxTableCaptionSide;
+
+export function createHwpxTableCaptionLateralEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwpxTableCaptionLateral'
+    | 'isHwpxTableCaptionLateralCurrent'
+    | 'applyHwpxTableCaptionLateral'
+    | 'releaseHwpxTableCaptionLateral'
+  >,
+) {
+  return {
+    available: () => isTableCaptionSideAvailable(editor.getEditorState(), 'hwpx', true),
+    capture: editor.captureHwpxTableCaptionLateral,
+    current: editor.isHwpxTableCaptionLateralCurrent,
+    apply: editor.applyHwpxTableCaptionLateral,
+    release: editor.releaseHwpxTableCaptionLateral,
+  };
+}
+
+export function createHwp5TableCaptionLateralEditor(
+  editor: Pick<
+    HeadlessEditor,
+    | 'getEditorState'
+    | 'captureHwp5TableCaptionLateral'
+    | 'isHwp5TableCaptionLateralCurrent'
+    | 'applyHwp5TableCaptionLateral'
+    | 'releaseHwp5TableCaptionLateral'
+  >,
+) {
+  return {
+    available: () => isTableCaptionSideAvailable(editor.getEditorState(), 'hwp5', true),
+    capture: editor.captureHwp5TableCaptionLateral,
+    current: editor.isHwp5TableCaptionLateralCurrent,
+    apply: editor.applyHwp5TableCaptionLateral,
+    release: editor.releaseHwp5TableCaptionLateral,
+  };
+}

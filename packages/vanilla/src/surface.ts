@@ -2960,12 +2960,20 @@ export function createCanvasSurface({
       );
       const table = tables?.length === 1 ? tables[0] : undefined;
       const format: unknown = content?.format;
+      const side = table?.sourceCaption?.side;
+      const captionAxis =
+        side === 2 || side === 3 ? 'vertical' : side === 0 || side === 1 ? 'lateral' : undefined;
       const captionSideFormat =
-        format === 'hwpx' && content.hwpxTableCaptionSideAvailable === true
+        (format === 'hwpx' || format === 'hwp5') &&
+        captionAxis &&
+        content[
+          format +
+            (captionAxis === 'vertical'
+              ? 'TableCaptionSideAvailable'
+              : 'TableCaptionLateralAvailable')
+        ] === true
           ? format
-          : format === 'hwp5' && content.hwp5TableCaptionSideAvailable === true
-            ? format
-            : undefined;
+          : undefined;
       const tableDefaultInsets = table
         ? lease?.captureOriginalTableDefaultInsets?.(
             {
@@ -2985,12 +2993,10 @@ export function createCanvasSurface({
         target,
         tableDefaultInsets,
         captionSide:
-          captionSideFormat &&
-          table &&
-          table &&
-          (table.sourceCaption?.side === 2 || table.sourceCaption?.side === 3)
+          captionSideFormat && captionAxis
             ? Object.freeze({
                 format: captionSideFormat,
+                axis: captionAxis,
                 target: Object.freeze({
                   kind: 'table' as const,
                   section: selector.section,

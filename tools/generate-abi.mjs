@@ -20,7 +20,9 @@ import {
   HWPX_TEXTBOX_INNER_INSETS_ABI,
   HWPX_EQUATION_DELETE_ABI,
   HWP5_TABLE_CAPTION_SIDE_ABI,
+  HWP5_TABLE_CAPTION_LATERAL_ABI,
   HWPX_TABLE_CAPTION_SIDE_ABI,
+  HWPX_TABLE_CAPTION_LATERAL_ABI,
   HWPX_EQUATION_COLOR_ABI,
   HWP5_EQUATION_COLOR_ABI,
   HWP5_EQUATION_DELETE_ABI,
@@ -636,8 +638,24 @@ const generated =
     )
     .join('') +
   '};\n' +
+  'pub const hwp5_table_caption_lateral_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWP5_TABLE_CAPTION_LATERAL_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
   'pub const hwpx_table_caption_side_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWPX_TABLE_CAPTION_SIDE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwpx_table_caption_lateral_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWPX_TABLE_CAPTION_LATERAL_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

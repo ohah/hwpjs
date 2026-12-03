@@ -8,7 +8,20 @@ const Link = @import("../body/control_links.zig").Link;
 const rules = @import("../body/control_rules.zig");
 const unsupported = error.UnsupportedTableCaptionSideOwner;
 
-pub const Side = enum(u2) { top = 2, bottom = 3 };
+pub const Axis = enum { vertical, lateral };
+pub const Side = enum(u2) {
+    left = 0,
+    right = 1,
+    top = 2,
+    bottom = 3,
+
+    pub fn axis(self: Side) Axis {
+        return switch (self) {
+            .left, .right => .lateral,
+            .top, .bottom => .vertical,
+        };
+    }
+};
 pub const Binding = struct {
     ticket: Ticket,
     section: u32,
@@ -61,7 +74,43 @@ fn linkedUnit(links: []const Link, owner: usize, paragraph_node: usize, id: u32,
     return current orelse error.SourceBindingMismatch;
 }
 
-fn plan(a: std.mem.Allocator, decoded: []const []const u8, version: Version, current: model.Section, section: u32, table_node: u32, ticket: Ticket, read_only: bool) !Plan {
+fn proveLateralEnvelope(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, flows: []const @import("paragraph_flow_snapshot.zig").Flow, links: []const Link, host: usize, anchor: u32, common: @import("../body/object_common.zig").Properties, caption: @import("../body/caption.zig").Caption) !void {
+    const page = try @import("page_settings_snapshot.zig").read(a, raw, version);
+    if (page.flags != 0 or page.gutter != 0 or page.extra_bytes != 0) return unsupported;
+    const columns = @import("column_sources_snapshot.zig");
+    const declarations = try columns.read(a, raw, version);
+    defer columns.free(a, declarations);
+    if (declarations.len != 1) return unsupported;
+    try columns.bindCurrent(a, declarations, flows);
+    const column = declarations[0];
+    if (column.flags != 0x1004 or column.count != 1 or column.spacing != 0 or column.extra_bytes != 0)
+        return unsupported;
+    const declared_at = column.current_paragraph orelse return unsupported;
+    if (declared_at > host or !flows[declared_at].top_level or flows[declared_at].generated) return unsupported;
+    const unit = try linkedUnit(links, column.source_node, column.paragraph_node, rules.column_id, 2, current.paragraphs[declared_at]);
+    if (declared_at == host and unit >= anchor) return unsupported;
+    for (flows[declared_at + 1 .. host + 1]) |flow| {
+        if (flow.top_level and (flow.multicolumn_break or flow.section_break)) return unsupported;
+    }
+
+    // Both sides reserve the same total width with symmetric outer margins.
+    // Measured vertical content and the whole-table pagination policy are unaffected.
+    const inset: u64 = @intCast(common.margins[0]);
+    const overhang = @as(u64, caption.width) + @as(u64, @intCast(caption.gap));
+    const required = @as(u64, common.width) + @max(inset, overhang) + inset;
+    if (required + page.left + page.right > page.width) return error.TableCaptionLateralDoesNotFit;
+}
+
+fn plainCell(paragraph: model.Paragraph) bool {
+    for (paragraph.tokens) |token| {
+        if (token.encoding != .utf16le) return false;
+        if (token.kind == .text) continue;
+        if (!std.mem.eql(u8, token.raw, &.{ 13, 0 })) return false;
+    }
+    return true;
+}
+
+fn plan(a: std.mem.Allocator, decoded: []const []const u8, version: Version, current: model.Section, section: u32, table_node: u32, ticket: Ticket, read_only: bool, axis: Axis) !Plan {
     if (read_only) return error.TableCaptionSideReadOnly;
     if (section >= decoded.len) return error.InvalidSection;
     const payload_len: usize = switch (version.raw) {
@@ -69,6 +118,7 @@ fn plan(a: std.mem.Allocator, decoded: []const []const u8, version: Version, cur
         0x05010001 => 30,
         else => return unsupported,
     };
+    if (axis == .lateral and payload_len != 22) return unsupported;
     const raw = decoded[section];
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -97,15 +147,40 @@ fn plan(a: std.mem.Allocator, decoded: []const []const u8, version: Version, cur
     if (record.payload.len != payload_len or list.count_raw != 1 or list_node.subtree_end != selected.node + 1)
         return unsupported;
     const view = try list.view(.observed8);
-    if (view.attributes != 0 or view.unknown != 0) return unsupported;
+    if (view.unknown != 0 or switch (axis) {
+        .vertical => view.attributes != 0,
+        .lateral => !(view.attributes == 0 or view.attributes == 0x20 or view.attributes == 0x40),
+    }) return unsupported;
     const value = try @import("../body/caption.zig").Caption.parse(view.extra);
     if (value.flags & ~@as(u32, 7) != 0 or value.width == 0 or value.gap < 0 or
-        value.max_text_width != common.width or !std.mem.allEqual(u8, value.extra, 0)) return unsupported;
-    const side: Side = switch (value.flags & 3) {
-        2 => .top,
-        3 => .bottom,
-        else => return unsupported,
-    };
+        !std.mem.allEqual(u8, value.extra, 0)) return unsupported;
+    const side: Side = @fromBackingInt(@intCast(@as(u2, @truncate(value.flags))));
+    if (side.axis() != axis) return unsupported;
+    var lateral_cell: ?usize = null;
+    switch (axis) {
+        .vertical => if (value.max_text_width != common.width) return unsupported,
+        .lateral => {
+            const table = marker.record.value.table;
+            if (value.flags & 4 != 0 or value.width > std.math.maxInt(i32) or value.max_text_width != value.width or
+                common.width == 0 or common.height == 0 or common.offset_x != 0 or common.offset_y != 0 or
+                common.margins[0] != common.margins[1] or common.margins[0] < 0 or common.margins[2] < 0 or common.margins[3] < 0 or
+                table.row_count != 1 or table.column_count != 1 or table.cell_spacing != 0 or table.flags != 0x04000006 or
+                table.extra.len != 0 or (table.zones != null and table.zones.?.count() != 0) or
+                lists.next() != null) return unsupported;
+            const cell_list = tree.nodes[first_cell.node];
+            const cell_view = try cell_list.record.value.list_header.view(.observed8);
+            const cell = try @import("../body/table_cell.zig").Cell.parse(cell_view.extra);
+            if (cell_list.record.framing.payload.len != 38 or cell_list.record.value.list_header.count_raw != 1 or
+                cell_view.unknown != 0 or cell_view.attributes != 0x20 or
+                cell.column != 0 or cell.row != 0 or cell.column_span != 1 or cell.row_span != 1 or
+                cell.width != common.width or cell.height == 0 or cell.height > common.height or
+                cell.extra.len != 4 or std.mem.readInt(u32, cell.extra[0..4], .little) != cell.width) return unsupported;
+            if (current.table_cell_sizes) |sizes| for (sizes) |size| {
+                if (size.source_list_node == first_cell.node) return unsupported;
+            };
+            lateral_cell = first_cell.node;
+        },
+    }
     const caption_paragraph_node = selected.node + 1;
     const caption_paragraph = tree.nodes[caption_paragraph_node];
     if (caption_paragraph.record.value != .header or caption_paragraph.parent != control_node or
@@ -118,22 +193,30 @@ fn plan(a: std.mem.Allocator, decoded: []const []const u8, version: Version, cur
     defer a.free(flows);
     var host: ?usize = null;
     var caption: ?usize = null;
+    var cell_paragraph: ?usize = null;
     for (flows) |flow| {
         if (flow.source_node != null and flow.source_node.? == host_node) {
             if (host != null or flow.host != .body or !flow.top_level or flow.generated) return error.SourceBindingMismatch;
             host = flow.paragraph;
+        }
+        if (lateral_cell != null and flow.list_node == lateral_cell) {
+            if (cell_paragraph != null or flow.generated or flow.host != .table_cell or !plainCell(current.paragraphs[flow.paragraph]))
+                return unsupported;
+            cell_paragraph = flow.paragraph;
         }
         if (flow.list_node != selected.node) continue;
         if (caption != null or flow.generated or flow.host != .table_caption or (flow.source_node orelse return error.SourceBindingMismatch) != caption_paragraph_node or
             (flow.parent_node orelse return error.SourceBindingMismatch) != control_node) return error.SourceBindingMismatch;
         caption = flow.paragraph;
     }
+    if (lateral_cell != null and cell_paragraph == null) return unsupported;
     const host_index = host orelse return error.SourceBindingMismatch;
     const caption_index = caption orelse return error.SourceBindingMismatch;
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
     defer links.deinit(a);
     const anchor = try linkedUnit(links.items, control_node, host_node, rules.table_id, 11, current.paragraphs[host_index]);
     _ = try linkedUnit(links.items, number_node, caption_paragraph_node, rules.id("atno"), 18, current.paragraphs[caption_index]);
+    if (axis == .lateral) try proveLateralEnvelope(a, raw, version, current, flows, links.items, host_index, anchor, common, value);
 
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, section, current);
     defer protection.deinit(a);
@@ -141,12 +224,20 @@ fn plan(a: std.mem.Allocator, decoded: []const []const u8, version: Version, cur
         return error.SourceBindingMismatch;
     if (protection.protected_paragraphs[host_index] or protection.protected_paragraphs[caption_index])
         return error.TableCaptionSideReadOnly;
+    if (cell_paragraph) |index| {
+        if (index >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
+        if (protection.protected_paragraphs[index]) return error.TableCaptionSideReadOnly;
+    }
     const fields = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, current);
     defer a.free(fields);
     const anchor_end = try std.math.add(u32, anchor, 8);
     for (fields) |field| {
         if (field.begin.paragraph <= caption_index and field.end.paragraph >= caption_index)
             return error.TableCaptionSideReadOnly;
+        if (cell_paragraph) |index| {
+            if (field.begin.paragraph <= index and field.end.paragraph >= index)
+                return error.TableCaptionSideReadOnly;
+        }
         const before_anchor_end = field.begin.paragraph < host_index or (field.begin.paragraph == host_index and field.begin.unit <= anchor_end);
         const after_anchor_start = field.end.paragraph > host_index or (field.end.paragraph == host_index and field.end.unit >= anchor);
         if (before_anchor_end and after_anchor_start) return error.TableCaptionSideReadOnly;
@@ -168,14 +259,16 @@ fn plan(a: std.mem.Allocator, decoded: []const []const u8, version: Version, cur
     }, .flags_offset = record.offset + record.raw.len - record.payload.len + 8 };
 }
 
-pub fn observe(a: std.mem.Allocator, decoded: []const []const u8, version: Version, current: model.Section, section: u32, table_node: u32, ticket: Ticket, read_only: bool) !Binding {
-    return (try plan(a, decoded, version, current, section, table_node, ticket, read_only)).binding;
+pub fn observe(a: std.mem.Allocator, decoded: []const []const u8, version: Version, current: model.Section, section: u32, table_node: u32, ticket: Ticket, read_only: bool, axis: Axis) !Binding {
+    return (try plan(a, decoded, version, current, section, table_node, ticket, read_only, axis)).binding;
 }
 
 pub fn write(a: std.mem.Allocator, decoded: []const []const u8, version: Version, current: model.Section, request: Request, ticket: Ticket, read_only: bool) !?[]u8 {
     if (!std.meta.eql(request.binding.ticket, ticket)) return error.StaleTableCaptionSideLease;
+    const axis = request.binding.side.axis();
+    if (request.expected.axis() != axis or request.side.axis() != axis) return unsupported;
     const section = request.binding.section;
-    const actual = try plan(a, decoded, version, current, section, request.binding.table_node, ticket, read_only);
+    const actual = try plan(a, decoded, version, current, section, request.binding.table_node, ticket, read_only, axis);
     if (!std.meta.eql(actual.binding, request.binding) or actual.binding.side != request.expected)
         return error.StaleTableCaptionSideLease;
     if (request.expected == request.side) return null;

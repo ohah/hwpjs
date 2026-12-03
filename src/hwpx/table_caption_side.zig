@@ -1,4 +1,4 @@
-//! Move one owned original table caption within the vertical caption profile.
+//! Move one owned original table caption within its captured axis.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const package = @import("package.zig");
@@ -12,7 +12,29 @@ const whitespace = @import("element_whitespace_gaps.zig");
 const unsupported = error.UnsupportedTableCaptionSideOwner;
 const stale = error.StaleTableCaptionSideLease;
 
-pub const Side = enum { top, bottom };
+pub const Axis = enum { vertical, lateral };
+pub const Side = enum {
+    top,
+    bottom,
+    left,
+    right,
+
+    fn axis(self: Side) Axis {
+        return switch (self) {
+            .top, .bottom => .vertical,
+            .left, .right => .lateral,
+        };
+    }
+
+    fn xml(self: Side) []const u8 {
+        return switch (self) {
+            .top => "TOP",
+            .bottom => "BOTTOM",
+            .left => "LEFT",
+            .right => "RIGHT",
+        };
+    }
+};
 pub const Binding = struct {
     scope: u64,
     serial: u64,
@@ -21,6 +43,7 @@ pub const Binding = struct {
     table_node: u32,
     caption_node: u32,
     side: Side,
+    axis: Axis = .vertical,
     package_sha256: [32]u8,
 };
 pub const Request = struct { binding: Binding, expected: Side, side: Side };
@@ -47,7 +70,7 @@ fn writable(a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
     if (flags.locked or flags.size) return error.ProtectedTableCaptionSideOwner;
 }
 
-fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
+fn read(a: std.mem.Allocator, tree: *const Tree, node: usize, axis: Axis) !Source {
     if (@import("run_anchor.zig").kind(tree, node) != .table) return unsupported;
     const run = tree.elements[node].parent orelse return unsupported;
     const host = tree.elements[run].parent orelse return unsupported;
@@ -67,8 +90,10 @@ fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
         !whitespace.empty(tree, caption.caption_node) or !whitespace.empty(tree, list) or
         caption.full_size == null or (caption.last_width orelse 0) == 0 or
         (caption.width orelse 0) <= 0 or (caption.gap orelse -1) < 0 or (caption.gap orelse 0) > std.math.maxInt(i32) or
-        caption.text_direction != 0 or (caption.line_wrap orelse 2) > 1 or caption.vertical_alignment != 0)
+        caption.text_direction != 0 or (caption.line_wrap orelse 2) > 1 or
+        (axis == .vertical and caption.vertical_alignment != 0))
         return unsupported;
+    if (axis == .lateral) try @import("table_caption_lateral_fit.zig").validate(a, tree, node, geometry, caption);
     if (caption.full_size.?) {
         for (geometry.out_margin orelse return unsupported) |margin| {
             if ((margin orelse -1) < 0) return unsupported;
@@ -92,7 +117,10 @@ fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
     if (paragraphs == 0) return unsupported;
     const raw = (try tree.attributeValue(a, caption.caption_node, "", "side")) orelse return unsupported;
     const text = raw.borrowedNormalizedUtf8() orelse return unsupported;
-    const side: Side = if (std.mem.eql(u8, text, "TOP")) .top else if (std.mem.eql(u8, text, "BOTTOM")) .bottom else return unsupported;
+    const side: Side = for ([_]Side{ .top, .bottom, .left, .right }) |candidate| {
+        if (std.mem.eql(u8, text, candidate.xml())) break candidate;
+    } else return unsupported;
+    if (side.axis() != axis) return unsupported;
     const start = @intFromPtr(text.ptr) - @intFromPtr(tree.source.ptr);
     const tag = tree.elements[caption.caption_node].start_tag;
     if (start <= tag.start or start + text.len >= tag.end) return unsupported;
@@ -135,7 +163,7 @@ fn validateCurrent(a: std.mem.Allocator, session: *const editor.Session, section
     if (count != source.paragraphs) return stale;
 }
 
-fn live(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32) !Source {
+fn live(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32, axis: Axis) !Source {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     if (session.original_header) |*header| try security.validateTree(header);
     for (session.sections) |part| {
@@ -145,20 +173,24 @@ fn live(a: std.mem.Allocator, session: *const editor.Session, section: u32, node
     const part = &session.sections[section];
     try part.validateSourceBasis();
     if (part.original_basis == null) return stale;
-    const source = try read(a, &part.tree, node);
+    const source = try read(a, &part.tree, node, axis);
     try validateCurrent(a, session, section, node, source);
     return source;
 }
 
-fn rebind(a: std.mem.Allocator, source: *const Tree, original: usize, saved: *const Tree, id: u32) !Source {
+fn rebind(a: std.mem.Allocator, source: *const Tree, original: usize, saved: *const Tree, id: u32, axis: Axis) !Source {
     const node = try owners.findUnique(a, saved, id);
     try @import("source_table_grid_owner_path.zig").verify(source, original, saved, node);
     if (!std.mem.eql(u8, source.sourceOf(original), saved.sourceOf(node))) return stale;
-    return read(a, saved, node);
+    return read(a, saved, node, axis);
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32) !Binding {
-    const source = try live(a, session, section, node);
+    return observeAxis(a, session, scope, revision, section, node, .vertical);
+}
+
+pub fn observeAxis(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32, axis: Axis) !Binding {
+    const source = try live(a, session, section, node, axis);
     const bytes = try session.save();
     defer session.allocator.free(bytes);
     var document = try package.inspectDocument(a, bytes, .{});
@@ -167,7 +199,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
     var saved = try document.readSectionTree(a, section, .{ .tree = .{ .max_xml_bytes = session.options.max_xml_bytes } });
     defer saved.deinit(a);
     _ = try @import("original_object_delete_package.zig").sectionEntry(&document, &saved, error.AmbiguousTableCaptionSideOwner);
-    _ = try rebind(a, &session.sections[section].tree, node, &saved, source.id);
+    _ = try rebind(a, &session.sections[section].tree, node, &saved, source.id, axis);
     return .{
         .scope = scope,
         .serial = session.mutation_serial,
@@ -176,15 +208,17 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
         .table_node = node,
         .caption_node = std.math.cast(u32, source.caption) orelse return error.LimitExceeded,
         .side = source.side,
+        .axis = axis,
         .package_sha256 = digest(bytes),
     };
 }
 
 pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, request: Request) !?editor.Session {
     const binding = request.binding;
+    if (request.side.axis() != binding.axis) return error.InvalidTableCaptionSideRequest;
     if (binding.serial != session.mutation_serial or binding.side != request.expected or
         !std.mem.eql(u8, &binding.package_sha256, &digest(before))) return stale;
-    const source = try live(a, session, binding.section, binding.table_node);
+    const source = try live(a, session, binding.section, binding.table_node, binding.axis);
     if (source.side != request.expected or source.caption != binding.caption_node) return stale;
     var document = try package.inspectDocument(a, before, .{});
     defer document.deinit(a);
@@ -192,13 +226,13 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     var saved = try document.readSectionTree(a, binding.section, .{ .tree = .{ .max_xml_bytes = session.options.max_xml_bytes } });
     defer saved.deinit(a);
     const entry = try @import("original_object_delete_package.zig").sectionEntry(&document, &saved, error.AmbiguousTableCaptionSideOwner);
-    const target = try rebind(a, &session.sections[binding.section].tree, binding.table_node, &saved, source.id);
+    const target = try rebind(a, &session.sections[binding.section].tree, binding.table_node, &saved, source.id, binding.axis);
     if (target.side != request.expected) return stale;
     if (request.side == request.expected) return null;
 
     var changes: [2]writer.Change = undefined;
     var count: usize = 1;
-    changes[0] = .{ .start = target.side_span.start, .end = target.side_span.end, .text = "", .serialized_xml = if (request.side == .top) "TOP" else "BOTTOM" };
+    changes[0] = .{ .start = target.side_span.start, .end = target.side_span.end, .text = "", .serialized_xml = request.side.xml() };
     if (target.cache) |index| {
         const cache = saved.elements[index];
         changes[1] = .{ .start = cache.start_tag.start, .end = cache.end, .text = "", .serialized_xml = "" };
@@ -215,7 +249,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const tree = &candidate.sections[binding.section].tree;
     if (!std.mem.eql(u8, tree.source, xml)) return error.InvalidTableCaptionSideResult;
     const node = try owners.findUnique(a, tree, source.id);
-    const after = try read(a, tree, node);
+    const after = try read(a, tree, node, binding.axis);
     if (after.side != request.side or after.cache != null) return error.InvalidTableCaptionSideResult;
     try validateCurrent(a, &candidate, binding.section, node, after);
     return candidate;

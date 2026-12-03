@@ -67,6 +67,8 @@ const table_caption_side = @import("../hwpx/table_caption_side.zig");
 const table_caption_side_wire = @import("hwpx_table_caption_side_wire.zig");
 const TableCaptionSideLease = struct { key: u64, view: u64, binding: table_caption_side.Binding };
 var table_caption_side_lease: ?TableCaptionSideLease = null;
+var table_caption_lateral_lease: ?TableCaptionSideLease = null;
+const table_caption_lateral_wire = @import("table_caption_lateral_wire.zig");
 var table_delete_serial: u64 = 0;
 var table_delete_lease: ?struct {
     key: u64,
@@ -138,6 +140,7 @@ export fn hwpx_edit_close() void {
     textbox_inner_insets_lease = null;
     table_delete_lease = null;
     table_caption_side_lease = null;
+    table_caption_lateral_lease = null;
     created_table_delete_lease = null;
     chart_series_structure_leases.clear();
     chart_category_structure_leases.clear();
@@ -4723,7 +4726,19 @@ export fn hwpx_edit_table_caption_side_version() u32 {
 }
 
 export fn hwpx_edit_table_caption_side_capture(section: u32, table_node: u32) u32 {
-    table_caption_side_lease = null;
+    return captureTableCaptionPlacement(.vertical, &table_caption_side_lease, section, table_node);
+}
+
+export fn hwpx_edit_table_caption_lateral_version() u32 {
+    return 1;
+}
+
+export fn hwpx_edit_table_caption_lateral_capture(section: u32, table_node: u32) u32 {
+    return captureTableCaptionPlacement(.lateral, &table_caption_lateral_lease, section, table_node);
+}
+
+fn captureTableCaptionPlacement(comptime axis: table_caption_side.Axis, slot: *?TableCaptionSideLease, section: u32, table_node: u32) u32 {
+    slot.* = null;
     hwpx_edit_output_free();
     requireNoReadScope() catch |err| return fail(err);
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
@@ -4731,10 +4746,16 @@ export fn hwpx_edit_table_caption_side_capture(section: u32, table_node: u32) u3
     if (!h.ownsSession(session)) return fail(error.SourceBindingMismatch);
     const view = document_text_generation.current() catch |err| return fail(err);
     const key = std.math.add(u64, table_delete_serial, 1) catch return fail(error.TableCaptionSideLeaseExhausted);
-    const binding = h.captureTableCaptionSide(session, a, section, table_node) catch |err| return fail(err);
-    output = table_caption_side_wire.capture(a, key, binding) catch |err| return fail(err);
+    const binding = (switch (axis) {
+        .vertical => h.captureTableCaptionSide(session, a, section, table_node),
+        .lateral => h.captureTableCaptionLateral(session, a, section, table_node),
+    }) catch |err| return fail(err);
+    output = (switch (axis) {
+        .vertical => table_caption_side_wire.capture(a, key, binding),
+        .lateral => table_caption_lateral_wire.capture(a, key, binding.section, binding.table_node, binding.caption_node, binding.revision, if (binding.side == .left) .left else .right),
+    }) catch |err| return fail(err);
     table_delete_serial = key;
-    table_caption_side_lease = .{ .key = key, .view = view, .binding = binding };
+    slot.* = .{ .key = key, .view = view, .binding = binding };
     return 1;
 }
 
@@ -4746,12 +4767,30 @@ fn validateTableCaptionSideLease(lease: TableCaptionSideLease, key: u64, h: *his
 }
 
 export fn hwpx_edit_table_caption_side_apply(ptr: [*]const u8, size: usize) u32 {
-    const retained = table_caption_side_lease;
-    table_caption_side_lease = null;
+    return applyTableCaptionPlacement(.vertical, &table_caption_side_lease, ptr[0..size]);
+}
+
+export fn hwpx_edit_table_caption_lateral_apply(ptr: [*]const u8, size: usize) u32 {
+    return applyTableCaptionPlacement(.lateral, &table_caption_lateral_lease, ptr[0..size]);
+}
+
+fn applyTableCaptionPlacement(comptime axis: table_caption_side.Axis, slot: *?TableCaptionSideLease, bytes: []const u8) u32 {
+    const retained = slot.*;
+    slot.* = null;
     hwpx_edit_output_free();
     requireNoReadScope() catch |err| return fail(err);
     const lease = retained orelse return fail(error.StaleTableCaptionSideLease);
-    const values = table_caption_side_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const values: table_caption_side_wire.Apply = switch (axis) {
+        .vertical => table_caption_side_wire.parseApply(a, bytes) catch |err| return fail(err),
+        .lateral => blk: {
+            const lateral = table_caption_lateral_wire.parseApply(a, bytes) catch |err| return fail(err);
+            break :blk .{
+                .lease = lateral.lease,
+                .expected = if (lateral.expected == .left) .left else .right,
+                .side = if (lateral.side == .left) .left else .right,
+            };
+        },
+    };
     const h = requireManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
@@ -4775,11 +4814,22 @@ export fn hwpx_edit_table_caption_side_apply(ptr: [*]const u8, size: usize) u32 
 }
 
 export fn hwpx_edit_table_caption_side_release(ptr: [*]const u8, size: usize) u32 {
+    return releaseTableCaptionPlacement(.vertical, &table_caption_side_lease, ptr[0..size]);
+}
+
+export fn hwpx_edit_table_caption_lateral_release(ptr: [*]const u8, size: usize) u32 {
+    return releaseTableCaptionPlacement(.lateral, &table_caption_lateral_lease, ptr[0..size]);
+}
+
+fn releaseTableCaptionPlacement(comptime axis: table_caption_side.Axis, slot: *?TableCaptionSideLease, bytes: []const u8) u32 {
     hwpx_edit_output_free();
-    const key = table_caption_side_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
-    const lease = table_caption_side_lease orelse return fail(error.StaleTableCaptionSideLease);
+    const key = (switch (axis) {
+        .vertical => table_caption_side_wire.parseRelease(a, bytes),
+        .lateral => table_caption_lateral_wire.parseRelease(a, bytes),
+    }) catch |err| return fail(err);
+    const lease = slot.* orelse return fail(error.StaleTableCaptionSideLease);
     const h = requireManagedHistory() catch |err| return fail(err);
     validateTableCaptionSideLease(lease, key, h) catch |err| return fail(err);
-    table_caption_side_lease = null;
+    slot.* = null;
     return 1;
 }

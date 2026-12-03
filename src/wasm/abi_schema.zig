@@ -472,11 +472,23 @@ pub const hwp5_table_caption_side_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_table_caption_side_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_table_caption_side_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwp5_table_caption_lateral_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_table_caption_lateral_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_table_caption_lateral_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_table_caption_lateral_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_table_caption_lateral_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
 pub const hwpx_table_caption_side_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_table_caption_side_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_table_caption_side_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_table_caption_side_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_table_caption_side_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+};
+pub const hwpx_table_caption_lateral_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwpx_edit_table_caption_lateral_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_table_caption_lateral_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_table_caption_lateral_apply", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_table_caption_lateral_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
 pub const hwpx_equation_color_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_equation_color_version", .params = &.{}, .results = &.{"i32"} },

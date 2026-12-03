@@ -370,6 +370,10 @@ export function createReaderRuntime({
     !readonlyTextReader &&
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxTableCaptionSideVersion');
+  const hwpxTableCaptionLateralAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxTableCaptionLateralVersion');
   const drawingDeletionAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -442,6 +446,8 @@ export function createReaderRuntime({
     hwp5StandaloneDeletionAvailable('hwp5TextboxInnerInsetsVersion');
   const hwp5TableCaptionSideAvailable = () =>
     hwp5StandaloneDeletionAvailable('hwp5TableCaptionSideVersion');
+  const hwp5TableCaptionLateralAvailable = () =>
+    hwp5StandaloneDeletionAvailable('hwp5TableCaptionLateralVersion');
   const hwp5PictureDeletion = createHwpxPictureDeletionCommands(
     () => editor,
     hwp5PictureDeletionAvailable,
@@ -1520,6 +1526,7 @@ export function createReaderRuntime({
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
               hwpxEquationDeletionAvailable: equationDeletionAvailable(),
               hwpxTableCaptionSideAvailable: tableCaptionSideAvailable(),
+              hwpxTableCaptionLateralAvailable: hwpxTableCaptionLateralAvailable(),
               hwpxEquationColorAvailable: hwpxEquationColorAvailable(),
               hwpxTextboxInnerInsetsAvailable: textboxInnerInsetsAvailable(),
               hwpxPictureDeletionAvailable: pictureDeletionAvailable(),
@@ -1637,6 +1644,7 @@ export function createReaderRuntime({
                 hwp5EquationDeletionAvailable: hwp5EquationDeletionAvailable(),
                 hwp5TextboxInnerInsetsAvailable: hwp5TextboxInnerInsetsAvailable(),
                 hwp5TableCaptionSideAvailable: hwp5TableCaptionSideAvailable(),
+                hwp5TableCaptionLateralAvailable: hwp5TableCaptionLateralAvailable(),
                 hwp5EquationColorAvailable: hwp5EquationColorAvailable(),
                 hwp5PictureDeletionAvailable: hwp5PictureDeletionAvailable(),
                 hwp5HyperlinkDiscoveryAvailable:
@@ -4558,39 +4566,79 @@ export function createReaderRuntime({
         });
       } else if (
         message.kind === 'hwpx-table-caption-side-capture' ||
-        message.kind === 'hwp5-table-caption-side-capture'
+        message.kind === 'hwp5-table-caption-side-capture' ||
+        message.kind === 'hwpx-table-caption-lateral-capture' ||
+        message.kind === 'hwp5-table-caption-lateral-capture'
       ) {
         const hwp5 = message.kind.startsWith('hwp5-');
-        if (!(hwp5 ? hwp5TableCaptionSideAvailable() : tableCaptionSideAvailable()))
-          throw Error(hwp5 ? 'Hwp5TableCaptionSideUnavailable' : 'HwpxTableCaptionSideUnavailable');
+        const lateral = message.kind.includes('-lateral-');
+        const available = lateral
+          ? hwp5
+            ? hwp5TableCaptionLateralAvailable
+            : hwpxTableCaptionLateralAvailable
+          : hwp5
+            ? hwp5TableCaptionSideAvailable
+            : tableCaptionSideAvailable;
+        if (!available())
+          throw Error(
+            (hwp5 ? 'Hwp5' : 'Hwpx') +
+              (lateral ? 'TableCaptionLateralUnavailable' : 'TableCaptionSideUnavailable'),
+          );
         const target = checkedHwpxTableCaptionSideTarget(message.target);
         const captureRevision = editor.historyRevision();
         reply({
           kind: message.kind,
           target,
           captureRevision,
-          capture: hwp5
-            ? editor.captureHwp5TableCaptionSide(target)
-            : editor.captureHwpxTableCaptionSide(target),
+          capture: lateral
+            ? hwp5
+              ? editor.captureHwp5TableCaptionLateral(target)
+              : editor.captureHwpxTableCaptionLateral(target)
+            : hwp5
+              ? editor.captureHwp5TableCaptionSide(target)
+              : editor.captureHwpxTableCaptionSide(target),
         });
       } else if (
         message.kind === 'hwpx-table-caption-side-release' ||
-        message.kind === 'hwp5-table-caption-side-release'
+        message.kind === 'hwp5-table-caption-side-release' ||
+        message.kind === 'hwpx-table-caption-lateral-release' ||
+        message.kind === 'hwp5-table-caption-lateral-release'
       ) {
-        if (message.kind === 'hwp5-table-caption-side-release')
+        if (message.kind === 'hwp5-table-caption-lateral-release')
+          editor?.releaseHwp5TableCaptionLateral?.(message.leaseKey);
+        else if (message.kind === 'hwpx-table-caption-lateral-release')
+          editor?.releaseHwpxTableCaptionLateral?.(message.leaseKey);
+        else if (message.kind === 'hwp5-table-caption-side-release')
           editor?.releaseHwp5TableCaptionSide?.(message.leaseKey);
         else editor?.releaseHwpxTableCaptionSide?.(message.leaseKey);
         reply({ kind: message.kind });
       } else if (
         message.kind === 'hwpx-table-caption-side-apply' ||
-        message.kind === 'hwp5-table-caption-side-apply'
+        message.kind === 'hwp5-table-caption-side-apply' ||
+        message.kind === 'hwpx-table-caption-lateral-apply' ||
+        message.kind === 'hwp5-table-caption-lateral-apply'
       ) {
         const hwp5 = message.kind.startsWith('hwp5-');
-        if (!(hwp5 ? hwp5TableCaptionSideAvailable() : tableCaptionSideAvailable()))
-          throw Error(hwp5 ? 'Hwp5TableCaptionSideUnavailable' : 'HwpxTableCaptionSideUnavailable');
-        atomicOutcome = hwp5
-          ? editor.applyHwp5TableCaptionSide(message.leaseKey, message.change)
-          : editor.applyHwpxTableCaptionSide(message.leaseKey, message.change);
+        const lateral = message.kind.includes('-lateral-');
+        const available = lateral
+          ? hwp5
+            ? hwp5TableCaptionLateralAvailable
+            : hwpxTableCaptionLateralAvailable
+          : hwp5
+            ? hwp5TableCaptionSideAvailable
+            : tableCaptionSideAvailable;
+        if (!available())
+          throw Error(
+            (hwp5 ? 'Hwp5' : 'Hwpx') +
+              (lateral ? 'TableCaptionLateralUnavailable' : 'TableCaptionSideUnavailable'),
+          );
+        atomicOutcome = lateral
+          ? hwp5
+            ? editor.applyHwp5TableCaptionLateral(message.leaseKey, message.change)
+            : editor.applyHwpxTableCaptionLateral(message.leaseKey, message.change)
+          : hwp5
+            ? editor.applyHwp5TableCaptionSide(message.leaseKey, message.change)
+            : editor.applyHwpxTableCaptionSide(message.leaseKey, message.change);
         applied = atomicOutcome.application === 'applied';
         mutationUncertain = atomicOutcome.application === 'unknown';
         if (mutationUncertain) historyPoisoned = true;

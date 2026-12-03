@@ -6,7 +6,9 @@ pub const Apply = struct { lease: u64, expected: caption.Side, side: caption.Sid
 
 fn side(value: std.json.Value) !caption.Side {
     if (value != .string) return invalid;
-    return std.meta.stringToEnum(caption.Side, value.string) orelse invalid;
+    if (std.mem.eql(u8, value.string, "top")) return .top;
+    if (std.mem.eql(u8, value.string, "bottom")) return .bottom;
+    return invalid;
 }
 
 pub fn parseApply(a: std.mem.Allocator, bytes: []const u8) !Apply {

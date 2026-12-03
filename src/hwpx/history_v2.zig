@@ -278,6 +278,11 @@ pub const History = struct {
         if (!self.managed) return error.HistoryProtocol2Required;
         return @import("table_caption_side.zig").observe(a, session, try self.pictureOwnerScope(), self.stack.current.revision, section, node);
     }
+    pub fn captureTableCaptionLateral(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, node: u32) !@import("table_caption_side.zig").Binding {
+        try self.bind(session);
+        if (!self.managed) return error.HistoryProtocol2Required;
+        return @import("table_caption_side.zig").observeAxis(a, session, try self.pictureOwnerScope(), self.stack.current.revision, section, node, .lateral);
+    }
     pub fn captureChartSeries(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: usize, wrapper: usize) !@import("chart_series_structure_history.zig").Capture {
         return self.captureChartSeriesSelected(session, a, section, wrapper, null);
     }

@@ -1284,13 +1284,19 @@ pub const Session = opaque {
         return @import("object_outer_margins.zig").readObservedVertical(state.allocator, state.decoded[selector.section], state.source.header.version(), state.document.sections[selector.section], selector, ticket, read_only);
     }
     pub fn tableCaptionSide(self: *const Session, section: u32, table_node: u32) !@import("table_caption_side.zig").Binding {
+        return self.observeTableCaptionPlacement(section, table_node, .vertical);
+    }
+    pub fn tableCaptionLateral(self: *const Session, section: u32, table_node: u32) !@import("table_caption_side.zig").Binding {
+        return self.observeTableCaptionPlacement(section, table_node, .lateral);
+    }
+    fn observeTableCaptionPlacement(self: *const Session, section: u32, table_node: u32, axis: @import("table_caption_side.zig").Axis) !@import("table_caption_side.zig").Binding {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         try self.materializeLiveText();
         const state = self.stateConst();
         if (state.formatting_batch != null) return error.MutationInProgress;
         if (section >= state.document.sections.len) return error.InvalidSection;
         const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
-        return @import("table_caption_side.zig").observe(state.allocator, state.decoded, state.source.header.version(), state.document.sections[section], section, table_node, try self.historyTicket(), read_only);
+        return @import("table_caption_side.zig").observe(state.allocator, state.decoded, state.source.header.version(), state.document.sections[section], section, table_node, try self.historyTicket(), read_only, axis);
     }
     pub fn textboxInnerInsets(self: *const Session, selector: @import("object_outer_margins.zig").Selector) !@import("textbox_inner_insets.zig").Binding {
         if (self.historyTransactionActive()) return error.MutationInProgress;

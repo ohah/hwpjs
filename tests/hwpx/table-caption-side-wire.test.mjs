@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEditor } from '../../packages/core/src/editor/create-editor.ts';
-import { projectedHwpxTableCaption } from '../../packages/core/src/commands/hwpx-table-caption-side.ts';
+import {
+  projectedHwpxTableCaption,
+  projectedTableCaptionLateral,
+} from '../../packages/core/src/commands/hwpx-table-caption-side.ts';
 import {
   createHwpxTableCaptionSideApi,
   createHwp5TableCaptionSideApi,
+  createHwp5TableCaptionLateralApi,
+  createHwpxTableCaptionLateralApi,
   checkedHwpxTableCaptionSideChange,
 } from '../../js/hwpx-table-caption-side.mjs';
 const target = { kind: 'table', section: 0, tableNode: 31 };
@@ -17,9 +22,16 @@ const dto = {
   historyRevision: 2,
   side: 'top',
 };
-function harness(code, value = dto, format = 'hwpx') {
+function harness(code, value = dto, format = 'hwpx', lateral = false) {
   const prefix = format + '_edit_';
-  const create = format === 'hwp5' ? createHwp5TableCaptionSideApi : createHwpxTableCaptionSideApi;
+  const create = lateral
+    ? format === 'hwp5'
+      ? createHwp5TableCaptionLateralApi
+      : createHwpxTableCaptionLateralApi
+    : format === 'hwp5'
+      ? createHwp5TableCaptionSideApi
+      : createHwpxTableCaptionSideApi;
+  const scope = prefix + (lateral ? 'table_caption_lateral_' : 'table_caption_side_');
   const bytes = new TextEncoder().encode(JSON.stringify(value)),
     writes = [],
     releases = [];
@@ -35,21 +47,21 @@ function harness(code, value = dto, format = 'hwpx') {
       },
     },
     wasm: {
-      [prefix + 'table_caption_side_version']: () => 1,
-      [prefix + 'table_caption_side_capture'](section, node) {
+      [scope + 'version']: () => 1,
+      [scope + 'capture'](section, node) {
         assert.deepEqual([section, node], [0, 31]);
         return 1;
       },
       [prefix + 'output_ptr']: () => 0,
       [prefix + 'output_len']: () => bytes.length,
       [prefix + 'output_free']() {},
-      [prefix + 'table_caption_side_apply'](ptr, len) {
+      [scope + 'apply'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         writes.push(packet);
         return code;
       },
-      [prefix + 'table_caption_side_release'](ptr, len) {
+      [scope + 'release'](ptr, len) {
         assert.equal(ptr, 0);
         assert.ok(len);
         releases.push(packet);
@@ -170,4 +182,91 @@ test('HWP5 caption side uses independent lease and exact LIST caption identity',
   bad.tables[0].sourceCaption.list_node = 34;
   bad.paragraphs[0].tableCaption.listNode = 34;
   assert.equal(projectedHwpxTableCaption(bad, target, 'hwp5'), null);
+});
+
+test('lateral admits only left/right independent of each format vertical lease', () => {
+  for (const [format, label] of [
+    ['hwp5', 'Hwp5'],
+    ['hwpx', 'Hwpx'],
+  ]) {
+    const vertical = harness(1, dto, format),
+      lateral = harness(1, { ...dto, lease: '14', side: 'left' }, format, true);
+    const verticalReceipt = vertical.api['capture' + label + 'TableCaptionSide'](target);
+    const lateralReceipt = lateral.api['capture' + label + 'TableCaptionLateral'](target);
+    assert.equal(verticalReceipt.side, 'top');
+    assert.equal(lateralReceipt.side, 'left');
+    assert.throws(
+      () =>
+        lateral.api['apply' + label + 'TableCaptionLateral'](verticalReceipt.lease, {
+          expected: 'left',
+          side: 'right',
+        }),
+      /Stale/,
+    );
+    assert.throws(
+      () =>
+        lateral.api['apply' + label + 'TableCaptionLateral'](lateralReceipt.lease, {
+          expected: 'left',
+          side: 'top',
+        }),
+      /Invalid/,
+    );
+    assert.equal(
+      lateral.api['apply' + label + 'TableCaptionLateral'](lateralReceipt.lease, {
+        expected: 'left',
+        side: 'right',
+      }).nativeCode,
+      1,
+    );
+    assert.equal(
+      vertical.api['apply' + label + 'TableCaptionSide'](verticalReceipt.lease, {
+        expected: 'top',
+        side: 'bottom',
+      }).nativeCode,
+      1,
+    );
+  }
+});
+test('projection admits distinct lateral sides with existing caption ownership', () => {
+  const table = {
+    section: 0,
+    tableNode: 31,
+    captionParagraphs: [3],
+    sourceCaption: { caption_node: 32, list_node: 32, side: 0 },
+  };
+  const paragraph = {
+    section: 0,
+    paragraph: 3,
+    tableCaption: { tableNode: 31, captionNode: 32, listNode: 32 },
+  };
+  for (const format of ['hwp5', 'hwpx']) {
+    const content = { tables: [table], paragraphs: [paragraph] };
+    assert.deepEqual(projectedTableCaptionLateral(content, target, format), {
+      captionNode: 32,
+      side: 'left',
+    });
+    assert.equal(projectedHwpxTableCaption(content, target, format), null);
+    assert.deepEqual(
+      projectedTableCaptionLateral(
+        {
+          tables: [{ ...table, sourceCaption: { ...table.sourceCaption, side: 1 } }],
+          paragraphs: [paragraph],
+        },
+        target,
+        format,
+      ),
+      { captionNode: 32, side: 'right' },
+    );
+    assert.equal(
+      projectedTableCaptionLateral(
+        {
+          tables: [{ ...table, sourceCaption: { ...table.sourceCaption, side: 2 } }],
+          paragraphs: [paragraph],
+        },
+        target,
+        format,
+      ),
+      null,
+    );
+  }
 });

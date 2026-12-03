@@ -49,9 +49,11 @@ var drawing_delete_lease: ?struct {
 } = null;
 const table_caption_side = @import("../hwp5/edit/table_caption_side.zig");
 const table_caption_side_wire = @import("hwpx_table_caption_side_wire.zig");
+const table_caption_lateral_wire = @import("table_caption_lateral_wire.zig");
 const TableCaptionSideLease = struct { key: u64, view: u64, revision: u32, binding: table_caption_side.Binding };
 var table_caption_side_serial: u64 = 0;
 var table_caption_side_lease: ?TableCaptionSideLease = null;
+var table_caption_lateral_lease: ?TableCaptionSideLease = null;
 
 var table_delete_serial: u64 = 0;
 var table_delete_lease: ?struct {
@@ -145,6 +147,7 @@ export fn hwp5_edit_close() void {
     drawing_delete_lease = null;
     table_delete_lease = null;
     table_caption_side_lease = null;
+    table_caption_lateral_lease = null;
     created_table_delete_lease = null;
     chart_series_lease = null;
     chart_category_lease = null;
@@ -2513,8 +2516,20 @@ export fn hwp5_edit_table_caption_side_version() u32 {
     return 1;
 }
 
+export fn hwp5_edit_table_caption_lateral_version() u32 {
+    return 1;
+}
+
 export fn hwp5_edit_table_caption_side_capture(section: u32, table_node: u32) u32 {
-    table_caption_side_lease = null;
+    return captureTableCaption(section, table_node, .vertical, &table_caption_side_lease);
+}
+
+export fn hwp5_edit_table_caption_lateral_capture(section: u32, table_node: u32) u32 {
+    return captureTableCaption(section, table_node, .lateral, &table_caption_lateral_lease);
+}
+
+fn captureTableCaption(section: u32, table_node: u32, axis: table_caption_side.Axis, slot: *?TableCaptionSideLease) u32 {
+    slot.* = null;
     hwp5_edit_output_free();
     const h = requireChartManagedHistory() catch |err| return fail(err);
     const revision = h.revision();
@@ -2522,10 +2537,23 @@ export fn hwp5_edit_table_caption_side_capture(section: u32, table_node: u32) u3
     const current = session() catch |err| return fail(err);
     const view = view_epoch.current() catch |err| return fail(err);
     const key = std.math.add(u64, table_caption_side_serial, 1) catch return fail(error.TableCaptionSideLeaseExhausted);
-    const binding = current.tableCaptionSide(section, table_node) catch |err| return fail(err);
+    const binding = (switch (axis) {
+        .vertical => current.tableCaptionSide(section, table_node),
+        .lateral => current.tableCaptionLateral(section, table_node),
+    }) catch |err| return fail(err);
+    output = (switch (axis) {
+        .vertical => encodeVerticalTableCaption(key, revision, binding),
+        .lateral => table_caption_lateral_wire.capture(a, key, section, table_node, binding.caption_node, revision, if (binding.side == .left) .left else .right),
+    }) catch |err| return fail(err);
+    table_caption_side_serial = key;
+    slot.* = .{ .key = key, .view = view, .revision = revision, .binding = binding };
+    return 1;
+}
+
+fn encodeVerticalTableCaption(key: u64, revision: u32, binding: table_caption_side.Binding) ![]u8 {
     var buffer: [20]u8 = undefined;
     const token = std.fmt.bufPrint(&buffer, "{d}", .{key}) catch unreachable;
-    output = @import("../json/bounded_stringify.zig").encode(a, .{
+    return @import("../json/bounded_stringify.zig").encode(a, .{
         .schemaVersion = 1,
         .lease = token,
         .section = binding.section,
@@ -2533,10 +2561,7 @@ export fn hwp5_edit_table_caption_side_capture(section: u32, table_node: u32) u3
         .captionNode = binding.caption_node,
         .historyRevision = revision,
         .side = @tagName(binding.side),
-    }, 256) catch |err| return fail(err);
-    table_caption_side_serial = key;
-    table_caption_side_lease = .{ .key = key, .view = view, .revision = revision, .binding = binding };
-    return 1;
+    }, 256);
 }
 
 fn validateTableCaptionSideLease(lease: TableCaptionSideLease, key: u64, h: *const History) !void {
@@ -2546,12 +2571,43 @@ fn validateTableCaptionSideLease(lease: TableCaptionSideLease, key: u64, h: *con
         return error.StaleTableCaptionSideLease;
 }
 
+const CaptionSideIntent = struct { lease: u64, expected: table_caption_side.Side, side: table_caption_side.Side };
+
+fn parseCaptionSideIntent(axis: table_caption_side.Axis, bytes: []const u8) !CaptionSideIntent {
+    switch (axis) {
+        .vertical => {
+            const request = try table_caption_side_wire.parseApply(a, bytes);
+            return .{
+                .lease = request.lease,
+                .expected = if (request.expected == .top) .top else .bottom,
+                .side = if (request.side == .top) .top else .bottom,
+            };
+        },
+        .lateral => {
+            const request = try table_caption_lateral_wire.parseApply(a, bytes);
+            return .{
+                .lease = request.lease,
+                .expected = if (request.expected == .left) .left else .right,
+                .side = if (request.side == .left) .left else .right,
+            };
+        },
+    }
+}
+
 export fn hwp5_edit_table_caption_side_apply(ptr: [*]const u8, size: usize) u32 {
-    const retained = table_caption_side_lease;
-    table_caption_side_lease = null;
+    return applyTableCaptionSide(ptr[0..size], .vertical, &table_caption_side_lease);
+}
+
+export fn hwp5_edit_table_caption_lateral_apply(ptr: [*]const u8, size: usize) u32 {
+    return applyTableCaptionSide(ptr[0..size], .lateral, &table_caption_lateral_lease);
+}
+
+fn applyTableCaptionSide(bytes: []const u8, axis: table_caption_side.Axis, slot: *?TableCaptionSideLease) u32 {
+    const retained = slot.*;
+    slot.* = null;
     hwp5_edit_output_free();
     const lease = retained orelse return fail(error.StaleTableCaptionSideLease);
-    const values = table_caption_side_wire.parseApply(a, ptr[0..size]) catch |err| return fail(err);
+    const values = parseCaptionSideIntent(axis, bytes) catch |err| return fail(err);
     const h = requireChartManagedHistory() catch |err| {
         _ = fail(err);
         return if (err == error.HistoryMutationUncertain) 3 else 0;
@@ -2560,14 +2616,8 @@ export fn hwp5_edit_table_caption_side_apply(ptr: [*]const u8, size: usize) u32 
     const revision = h.revision();
     apply(.{ .edit_table_caption_side = .{
         .binding = lease.binding,
-        .expected = switch (values.expected) {
-            .top => .top,
-            .bottom => .bottom,
-        },
-        .side = switch (values.side) {
-            .top => .top,
-            .bottom => .bottom,
-        },
+        .expected = values.expected,
+        .side = values.side,
     } }) catch |err| {
         _ = fail(err);
         return if (err == error.MutationUncertain or err == error.HistoryMutationUncertain or h.stats().poisoned) 3 else 0;
@@ -2576,12 +2626,23 @@ export fn hwp5_edit_table_caption_side_apply(ptr: [*]const u8, size: usize) u32 
 }
 
 export fn hwp5_edit_table_caption_side_release(ptr: [*]const u8, size: usize) u32 {
+    return releaseTableCaptionSide(ptr[0..size], .vertical, &table_caption_side_lease);
+}
+
+export fn hwp5_edit_table_caption_lateral_release(ptr: [*]const u8, size: usize) u32 {
+    return releaseTableCaptionSide(ptr[0..size], .lateral, &table_caption_lateral_lease);
+}
+
+fn releaseTableCaptionSide(bytes: []const u8, axis: table_caption_side.Axis, slot: *?TableCaptionSideLease) u32 {
     hwp5_edit_output_free();
-    const key = table_caption_side_wire.parseRelease(a, ptr[0..size]) catch |err| return fail(err);
-    const lease = table_caption_side_lease orelse return fail(error.StaleTableCaptionSideLease);
+    const key = (switch (axis) {
+        .vertical => table_caption_side_wire.parseRelease(a, bytes),
+        .lateral => table_caption_lateral_wire.parseRelease(a, bytes),
+    }) catch |err| return fail(err);
+    const lease = slot.* orelse return fail(error.StaleTableCaptionSideLease);
     const h = requireChartManagedHistory() catch |err| return fail(err);
     validateTableCaptionSideLease(lease, key, h) catch |err| return fail(err);
-    table_caption_side_lease = null;
+    slot.* = null;
     return 1;
 }
 

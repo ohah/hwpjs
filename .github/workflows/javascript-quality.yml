@@ -1092,6 +1092,7 @@ jobs:
             ./apps/demo/tests/table-cell-properties-appearance-handoff.test.mjs \
             ./apps/demo/tests/table-cell-properties-vertical-alignment.test.mjs \
             ./tests/hwpx/table-caption-side-wire.test.mjs \
+            ./tests/hwpx/table-caption-page-projection.test.mjs \
             ./packages/core/tests/commands/original-cell-alignment-block.test.mjs \
             ./tests/original-cell-block/handshake.test.mjs \
             ./apps/demo/tests/object-properties-port.test.mjs \

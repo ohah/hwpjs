@@ -1,9 +1,10 @@
 import type {
   CellInsetsPatch,
   createHwpxTableCaptionSideEditor,
+  createHwpxTableCaptionLateralEditor,
   HeadlessEditor,
   HwpxTableCaptionSide,
-  HwpxTableCaptionSideCapture,
+  TableCaptionLateral,
   OriginalCellAlignment,
 } from '@hwpjs/core';
 import {
@@ -14,6 +15,7 @@ import {
   type TableCellCapture,
   type TableCellDraft,
   type TableDefaultInsetsPatch,
+  type TableCaptionPosition,
 } from './table-cell-properties-port.ts';
 import {
   createTableCellPropertiesView,
@@ -21,15 +23,51 @@ import {
 } from './table-cell-properties-view.ts';
 
 type CaptionSideEditor = ReturnType<typeof createHwpxTableCaptionSideEditor>;
+type CaptionLateralEditor = ReturnType<typeof createHwpxTableCaptionLateralEditor>;
 type CaptionSideLease = Readonly<{
-  editor: CaptionSideEditor;
-  capture: HwpxTableCaptionSideCapture;
+  side: TableCaptionPosition;
+  accepts(side: TableCaptionPosition): boolean;
+  current(): boolean;
+  apply(side: TableCaptionPosition): ReturnType<CaptionSideEditor['apply']>;
+  release(): Promise<unknown>;
 }>;
+type CaptionEditor<Side, Capture> = {
+  current(capture: Capture): boolean;
+  apply(
+    capture: Capture,
+    change: { expected: Side; side: Side },
+  ): ReturnType<CaptionSideEditor['apply']>;
+  release(capture: Capture): Promise<unknown>;
+};
+function bindCaptionLease<
+  Side extends TableCaptionPosition,
+  Capture extends { readonly side: Side },
+>(
+  editor: CaptionEditor<Side, Capture>,
+  capture: Capture,
+  accepts: (side: TableCaptionPosition) => side is Side,
+): CaptionSideLease {
+  return {
+    side: capture.side,
+    accepts,
+    current: () => editor.current(capture),
+    apply(side) {
+      if (!accepts(side)) throw Error('InvalidTableCaptionAxis');
+      return editor.apply(capture, { expected: capture.side, side });
+    },
+    release: () => editor.release(capture),
+  };
+}
+const verticalCaption = (side: TableCaptionPosition): side is HwpxTableCaptionSide =>
+  side === 'top' || side === 'bottom';
+const lateralCaption = (side: TableCaptionPosition): side is TableCaptionLateral =>
+  side === 'left' || side === 'right';
 
 export function createTableCellPropertiesController(options: {
   root: HTMLElement;
   port: TableCellPropertiesPort;
   captionSideEditors?: Partial<Record<'hwp5' | 'hwpx', CaptionSideEditor>>;
+  captionLateralEditors?: Partial<Record<'hwp5' | 'hwpx', CaptionLateralEditor>>;
   onStatus: (value: string) => void;
   onClose: () => void;
   onPresentationChange?: () => void;
@@ -54,8 +92,8 @@ export function createTableCellPropertiesController(options: {
   type TableInsetsRead = Awaited<ReturnType<TableCellPropertiesPort['captureTableDefaultInsets']>>;
   type TableInsetsCapture = Extract<TableInsetsRead, { state: 'available' }>['capture'];
   let captionCaptured: CaptionSideLease | undefined;
-  const releaseCaption = ({ editor, capture }: CaptionSideLease) => {
-    void editor.release(capture).catch(() => {});
+  const releaseCaption = (lease: CaptionSideLease) => {
+    void lease.release().catch(() => {});
   };
   let tableInsetsCaptured: TableInsetsCapture | undefined;
   let insetsCaptured: InsetsCapture | undefined;
@@ -99,12 +137,12 @@ export function createTableCellPropertiesController(options: {
       | { verticalAlignment: OriginalCellAlignment }
       | { insets: CellInsetsPatch }
       | { tableDefaultInsets: TableDefaultInsetsPatch }
-      | { captionSide: HwpxTableCaptionSide },
+      | { captionSide: TableCaptionPosition },
   ) {
     if (disposed || pending || !view || !captured) return;
     const caption = 'captionSide' in draft;
     const captionLease = captionCaptured;
-    if (caption && (!captionLease || !captionLease.editor.current(captionLease.capture))) return;
+    if (caption && (!captionLease?.current() || !captionLease.accepts(draft.captionSide))) return;
     const tableInsets = 'tableDefaultInsets' in draft;
     const tableInsetLease = tableInsetsCaptured;
     if (tableInsets && !tableInsetLease) return;
@@ -122,10 +160,7 @@ export function createTableCellPropertiesController(options: {
     options.onPresentationChange?.();
     try {
       const result = caption
-        ? await captionLease!.editor.apply(captionLease!.capture, {
-            expected: captionLease!.capture.side,
-            side: draft.captionSide,
-          })
+        ? await captionLease!.apply(draft.captionSide)
         : tableInsets
           ? await options.port.applyTableDefaultInsets(tableInsetLease!, draft.tableDefaultInsets)
           : insets
@@ -320,7 +355,7 @@ export function createTableCellPropertiesController(options: {
         view = (options.createView ?? createTableCellPropertiesView)(options.root, lease, {
           captionSide: captionCaptured
             ? {
-                value: captionCaptured.capture.side,
+                value: captionCaptured.side,
                 bindDialog: (element) =>
                   !!captionCaptured &&
                   !!propertiesSelection &&
@@ -404,16 +439,26 @@ export function createTableCellPropertiesController(options: {
           ? options.port.captureTableDefaultInsets(propertiesSelection).catch(() => undefined)
           : Promise.resolve(undefined);
         const offered = propertiesSelection.captionSide;
-        const editor = offered && options.captionSideEditors?.[offered.format];
-        const caption =
-          offered && editor?.available() && propertiesSelection.current()
-            ? editor
-                .capture(offered.target, propertiesSelection.state.token, () =>
-                  propertiesSelection.current(),
-                )
-                .then((capture) => ({ editor, capture }))
-                .catch(() => undefined)
-            : Promise.resolve(undefined);
+        const verticalEditor =
+          offered?.axis === 'vertical' ? options.captionSideEditors?.[offered.format] : undefined;
+        const lateralEditor =
+          offered?.axis === 'lateral' ? options.captionLateralEditors?.[offered.format] : undefined;
+        const readCaption = async () => {
+          if (!offered || !propertiesSelection.current()) return undefined;
+          const { target } = offered;
+          const token = propertiesSelection.state.token;
+          const current = () => propertiesSelection.current();
+          if (verticalEditor?.available()) {
+            const lease = await verticalEditor.capture(target, token, current);
+            return bindCaptionLease(verticalEditor, lease, verticalCaption);
+          }
+          if (lateralEditor?.available()) {
+            const lease = await lateralEditor.capture(target, token, current);
+            return bindCaptionLease(lateralEditor, lease, lateralCaption);
+          }
+          return undefined;
+        };
+        const caption = readCaption().catch(() => undefined);
         void Promise.all([vertical, insets, tableInsets, caption])
           .then(([v, i, t, c]) => mount(v?.state === 'available' ? v.capture : undefined, i, t, c))
           .catch(() => {
@@ -448,6 +493,7 @@ export function createTableCellPropertiesTool(options: {
   editor: HeadlessEditor;
   core: Partial<TableCellCore>;
   captionSideEditors?: Partial<Record<'hwp5' | 'hwpx', CaptionSideEditor>>;
+  captionLateralEditors?: Partial<Record<'hwp5' | 'hwpx', CaptionLateralEditor>>;
   onStatus: (value: string) => void;
   onClose: () => void;
   onPresentationChange?: () => void;

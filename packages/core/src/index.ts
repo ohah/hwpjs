@@ -691,6 +691,11 @@ export {
 
 export {
   createHwpxTableCaptionSideEditor,
+  createHwp5TableCaptionLateralEditor,
+  createHwpxTableCaptionLateralEditor,
+  type TableCaptionLateral,
+  type TableCaptionLateralCapture,
+  type TableCaptionLateralChange,
   createHwp5TableCaptionSideEditor,
   type Hwp5TableCaptionSideTarget,
   type Hwp5TableCaptionSideCapture,

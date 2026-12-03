@@ -1,4 +1,8 @@
-import type { HwpxTableCaptionSideTarget } from '@hwpjs/core';
+import type {
+  HwpxTableCaptionSideTarget,
+  HwpxTableCaptionSide,
+  TableCaptionLateral,
+} from '@hwpjs/core';
 import {
   SET_ORIGINAL_CELL_INSETS_COMMAND,
   SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND,
@@ -28,6 +32,7 @@ import { tableColumnWidthPlan } from '../../../web/preview/table-column-width-pl
 import { encodeCellSizes } from '../../../js/cell-size-batch.mjs';
 const invokeRequest = Reflect.apply;
 
+export type TableCaptionPosition = HwpxTableCaptionSide | TableCaptionLateral;
 export type TableCellCore = Pick<
   typeof import('@hwpjs/core'),
   'getSelectionFormatting' | 'createParagraphSelection'
@@ -46,6 +51,7 @@ export type TableCellCore = Pick<
     tableDefaultInsets?: OriginalTableDefaultInsetsSelection | null;
     captionSide?: Readonly<{
       format: 'hwpx' | 'hwp5';
+      axis: 'vertical' | 'lateral';
       target: HwpxTableCaptionSideTarget;
     }>;
     current(): boolean;
