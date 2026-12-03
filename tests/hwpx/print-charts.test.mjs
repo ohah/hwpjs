@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  indexPrintCharts,
+  printChartSource,
+  printChartResourceSupported,
+} from '../../web/preview/print-charts.mjs';
+import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
+
+test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
+  const target = {
+    section: 0,
+    paragraph: 0,
+    anchorUnit: 0,
+    controlNode: 9,
+    componentNode: 10,
+    oleNode: 11,
+    resource: { state: 'modern_chart' },
+    frame: {
+      geometry: {
+        width: 3000,
+        height: 2250,
+        width_relative: 4,
+        height_relative: 2,
+        treat_as_character: true,
+      },
+      has_caption: false,
+      out_margin: [0, 0, 0, 0],
+    },
+    owner: {
+      ole_layout: 'spec24',
+      opaque_tail_bytes: 0,
+      control_node: 9,
+      component_node: 10,
+      ole_node: 11,
+    },
+  };
+  const root = {
+    section: 0,
+    controlNode: 9,
+    componentNode: 10,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    source: { kind_id: 0x246f6c65 },
+  };
+  const content = {
+    format: 'hwp5',
+    hwp5ChartDisplayAvailable: true,
+    hwp5ChartTargets: [target],
+    hwp5Drawings: [root],
+    paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }],
+    currentParagraphFlows: [{ section: 0, paragraph: 0, host: 'body', top_level: true }],
+  };
+  assert.deepEqual(printChartSource(content), { target, root });
+  const row = {
+    kind: 'text',
+    section: 0,
+    paragraph: 0,
+    pageOrdinal: 0,
+    startUnit: 0,
+    endUnit: 1,
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 40 },
+    ],
+    y: 40,
+    x: 40,
+    height: 30,
+    textHeight: 30,
+  };
+  const placement = inlinePictureRowPlacement({ picture: target, width: 40, height: 30 }, row, 0);
+  const item = {
+    target,
+    ...placement.rectangle,
+    primitives: {
+      state: 'ready',
+      direction: 'col',
+      grouping: 'clustered',
+      bars: [{ rectangle: { width: 1, height: 1 } }],
+      warnings: ['SourceStylesNotApplied'],
+      spacing: { gap_width_defaulted: false, overlap_defaulted: false },
+    },
+  };
+  const pages = [{ ordinal: 0, section: 0, x: 0, y: 0, width: 200, height: 200 }];
+  const layout = { rows: [row] };
+  const layers = { total: 1, items: [item], pending: 0, unavailable: [] };
+  assert.deepEqual(indexPrintCharts(pages, content, layout, layers), [[item]]);
+  assert.throws(
+    () =>
+      indexPrintCharts(pages, content, layout, { ...layers, items: [{ ...item, x: item.x + 1 }] }),
+    /PrintChartPaintIncomplete/,
+  );
+  assert.throws(
+    () =>
+      indexPrintCharts(pages, content, layout, {
+        ...layers,
+        items: [{ ...item, provisional: true }],
+      }),
+    /PrintChartPaintIncomplete/,
+  );
+  root.controlNode = 13;
+  assert.throws(() => printChartSource(content), /PrintObjectCoverageUnverified/);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'barChart' }] }), true);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'pieChart' }] }), false);
+});

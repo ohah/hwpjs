@@ -1,0 +1,198 @@
+import { hasOleSourceFrame } from '../../js/ole-source-frame.mjs';
+import { rowTextHeight } from './row-geometry.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
+import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { printBoundsContain } from './print-page-scene.mjs';
+
+export function printChartSource(content) {
+  if (content.format === 'hwp5' && content.hwp5ChartTargets?.length)
+    return printHwp5ChartSource(content);
+  if (!content.chartTargets?.length) return null;
+  if (
+    content.format !== 'hwpx' ||
+    content.chartDisplayAvailable !== true ||
+    content.chartTargets.length !== 1 ||
+    content.oles?.length !== 1
+  )
+    throw Error('PrintObjectCoverageUnverified:chartTargets');
+  const [target] = content.chartTargets;
+  const [ole] = content.oles;
+  const { section, paragraph, anchorUnit } = target;
+  const hosts = content.paragraphs.filter(
+    (row) => row.section === section && row.paragraph === paragraph,
+  );
+  const flows = (content.paragraphFlows ?? []).filter(
+    (row) => row.section === section && row.paragraph === paragraph,
+  );
+  if (
+    target.error_name ||
+    ole.state !== 'located' ||
+    ole.error ||
+    ole.sourceError ||
+    ole.representation !== 'chart-alternative' ||
+    ole.chartWrapper !== target.wrapper ||
+    ole.section !== section ||
+    ole.paragraph !== paragraph ||
+    ole.anchorUnit !== anchorUnit ||
+    hosts.length !== 1 ||
+    hosts[0].clipped ||
+    hosts[0].tableCell ||
+    hosts[0].text?.[anchorUnit] !== '\ufffc' ||
+    flows.length !== 1 ||
+    flows[0].host !== 'body' ||
+    flows[0].top_level !== true ||
+    !hasOleSourceFrame(ole.source) ||
+    ole.source.geometry.treat_as_character !== true ||
+    ole.source.flow?.outside_margins?.length !== 4 ||
+    !ole.source.flow.outside_margins.every((value) => value === 0)
+  )
+    throw Error('PrintObjectCoverageUnverified:chartTargets');
+  return { target, ole };
+}
+
+export function printChartResourceSupported(display) {
+  return display?.plots?.length === 1 && display.plots[0]?.kind === 'barChart';
+}
+
+export function indexPrintCharts(pages, content, layout, layers) {
+  const pageCharts = pages.map(() => []);
+  const source = printChartSource(content);
+  if (!source) return pageCharts;
+  const error = () =>
+    Error(
+      `PrintChartPaintIncomplete:${source.target.section}:${source.target.wrapper ?? source.target.controlNode}`,
+    );
+  if (
+    layers.total !== 1 ||
+    layers.items.length !== 1 ||
+    layers.pending !== 0 ||
+    layers.unavailable.length !== 0
+  )
+    throw error();
+  const isHwp5 = content.format === 'hwp5';
+  const reservation = isHwp5
+    ? inlinePrintPlacement(source.target, source.target.frame.geometry, layout)
+    : hwpxInlinePrintPlacement(source, layout);
+  if (!reservation) throw error();
+  const [item] = layers.items;
+  const { target } = source;
+  const { x, y, width, height } = item;
+  const { primitives } = item;
+  const page = pages[reservation.pageOrdinal];
+  if (
+    item.target !== target ||
+    item.placeholder ||
+    item.provisional ||
+    primitives?.state !== 'ready' ||
+    primitives.direction !== (isHwp5 ? 'col' : 'bar') ||
+    primitives.grouping !== (isHwp5 ? 'clustered' : 'percentStacked') ||
+    !Array.isArray(primitives.bars) ||
+    !primitives.bars.some(({ rectangle }) => rectangle?.width > 0 && rectangle.height > 0) ||
+    primitives.warnings?.some((warning) => warning !== 'SourceStylesNotApplied') ||
+    primitives.spacing?.gap_width_defaulted !== false ||
+    primitives.spacing?.overlap_defaulted !== false ||
+    page?.ordinal !== reservation.pageOrdinal ||
+    page.section !== target.section ||
+    x !== reservation.rectangle?.x ||
+    y !== reservation.rectangle?.y ||
+    width !== reservation.rectangle?.width ||
+    height !== reservation.rectangle?.height ||
+    width <= 0 ||
+    height <= 0 ||
+    !printBoundsContain(page, x, y, x + width, y + height)
+  )
+    throw error();
+  pageCharts[page.ordinal].push(item);
+  return pageCharts;
+}
+
+function printHwp5ChartSource(content) {
+  const error = () => Error('PrintObjectCoverageUnverified:hwp5ChartTargets');
+  if (content.hwp5ChartDisplayAvailable !== true || content.hwp5ChartTargets.length !== 1)
+    throw error();
+  const [target] = content.hwp5ChartTargets;
+  const { section, paragraph, anchorUnit, componentNode, controlNode, frame, owner } = target;
+  const roots = (content.hwp5Drawings ?? []).filter(
+    (row) => row.section === section && row.componentNode === componentNode,
+  );
+  const hosts = content.paragraphs.filter(
+    (row) => row.section === section && row.paragraph === paragraph,
+  );
+  const flows = (content.currentParagraphFlows ?? []).filter(
+    (row) => row.section === section && row.paragraph === paragraph,
+  );
+  if (
+    target.error_name ||
+    target.resource?.state !== 'modern_chart' ||
+    owner?.ole_layout !== 'spec24' ||
+    owner.opaque_tail_bytes !== 0 ||
+    owner.control_node !== controlNode ||
+    owner.component_node !== componentNode ||
+    owner.ole_node !== target.oleNode ||
+    roots.length !== 1 ||
+    roots[0].controlNode !== controlNode ||
+    roots[0].source?.kind_id !== 0x246f6c65 ||
+    roots[0].hostParagraph !== paragraph ||
+    roots[0].anchorUnit !== anchorUnit ||
+    frame?.geometry?.treat_as_character !== true ||
+    frame.geometry.width_relative !== 4 ||
+    frame.geometry.height_relative !== 2 ||
+    frame.has_caption !== false ||
+    frame.out_margin?.length !== 4 ||
+    !frame.out_margin.every((value) => value === 0) ||
+    hosts.length !== 1 ||
+    hosts[0].clipped ||
+    hosts[0].tableCell ||
+    hosts[0].text?.[anchorUnit] !== '￼' ||
+    flows.length !== 1 ||
+    flows[0].host !== 'body' ||
+    flows[0].top_level !== true
+  )
+    throw error();
+  return { target, root: roots[0] };
+}
+
+function hwpxInlinePrintPlacement({ target, ole }, layout) {
+  if (layout.pageLayoutMode !== 'measured-chart-body' || layout.chartWrapReservations?.length !== 1)
+    return null;
+  const [reservation] = layout.chartWrapReservations;
+  const placement = inlinePrintPlacement(target, ole.source.geometry, layout);
+  return placement &&
+    placement.pageOrdinal === reservation.pageOrdinal &&
+    ['x', 'y', 'width', 'height'].every(
+      (key) => placement.rectangle[key] === reservation.rectangle?.[key],
+    ) &&
+    reservation.section === target.section &&
+    reservation.wrapper === target.wrapper &&
+    reservation.oleNode === ole.oleNode &&
+    reservation.paragraph === target.paragraph &&
+    reservation.anchorUnit === target.anchorUnit &&
+    reservation.paintable === true &&
+    reservation.inline === true
+    ? reservation
+    : null;
+}
+
+function inlinePrintPlacement(target, geometry, layout) {
+  const hosts = layout.rows
+    .map((row, index) => ({ row, index }))
+    .filter(
+      ({ row }) =>
+        row.kind === 'text' &&
+        row.section === target.section &&
+        row.paragraph === target.paragraph &&
+        row.startUnit <= target.anchorUnit &&
+        target.anchorUnit < row.endUnit,
+    );
+  if (hosts.length !== 1) return null;
+  const { row, index } = hosts[0];
+  if (row.transform !== undefined || row.pageClip !== undefined) return null;
+  const width = hwpUnitPixels(geometry.width);
+  const height = hwpUnitPixels(geometry.height);
+  const at = row.boundaries?.findIndex((boundary) => boundary.unit === target.anchorUnit);
+  const advance = row.boundaries?.[at + 1]?.x - row.boundaries?.[at]?.x;
+  if (!Number.isFinite(advance) || Math.abs(advance - width) > 1e-7 || rowTextHeight(row) < height)
+    return null;
+  const placement = inlinePictureRowPlacement({ picture: target, width, height }, row, index);
+  return placement.state === 'placed' ? placement : null;
+}

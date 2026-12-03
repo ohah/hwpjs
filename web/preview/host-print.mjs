@@ -7,6 +7,7 @@ import { printHwp5PictureSources } from './print-picture-pages.mjs';
 import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
 import { printPolygonSources } from './print-polygons.mjs';
+import { printChartSource } from './print-charts.mjs';
 import { printTextboxSources } from './print-textboxes.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
@@ -25,9 +26,9 @@ function assertOutputContent(content) {
     content.paragraphs.some((paragraph) => paragraph.clipped)
   )
     throw Error('IncompletePrintSnapshot');
+  const chart = printChartSource(content);
   // Keep document output inside verified source and paint coverage.
   for (const key of [
-    'chartTargets',
     'curves',
     'containers',
     'oles',
@@ -36,7 +37,8 @@ function assertOutputContent(content) {
     'hwp5Memos',
     'equationErrors',
   ]) {
-    if (content[key]?.length) throw Error(`PrintObjectCoverageUnverified:${key}`);
+    if (content[key]?.length && !(key === 'oles' && chart?.ole))
+      throw Error(`PrintObjectCoverageUnverified:${key}`);
   }
   if (content.paragraphs.some((paragraph) => paragraph.equations?.length))
     throw Error('PrintObjectCoverageUnverified:equations');
@@ -46,8 +48,17 @@ function assertOutputContent(content) {
   const ellipses = printEllipseSources(content);
   const polygons = printPolygonSources(content);
   const pictures = printHwp5PictureSources(content);
-  assertPrintDrawingRoots(content, lines, rectangles, ellipses, polygons, textboxes, pictures);
-  return { lines, rectangles, ellipses, polygons, textboxes };
+  assertPrintDrawingRoots(
+    content,
+    lines,
+    rectangles,
+    ellipses,
+    polygons,
+    textboxes,
+    pictures,
+    chart?.root,
+  );
+  return { lines, rectangles, ellipses, polygons, textboxes, chart };
 }
 
 function assertPaintCoverage(content, pictures) {
@@ -148,6 +159,7 @@ export async function capturePrintPages(
       rectangles,
       polygons,
       ellipses: unpaintedEllipses,
+      chart,
     } = assertOutputContent(content);
     const unpaintedDrawingParts = new Set();
     for (const [key, rectangle] of [...rectangles, ...polygons]) {
@@ -160,12 +172,12 @@ export async function capturePrintPages(
     measurement.dir = direction === 'rtl' ? 'rtl' : 'ltr';
     renderer = createDocumentOutputRenderer(measurement);
     if (decodeImage) renderer.pictureDecoder(decodeImage.bind(environment));
-    const read = async (message) => {
+    const read = async (message, field = 'bytes') => {
       check();
       const reply = await editor.readResource(message, token);
       check();
       if (reply.error) throw Error(reply.error);
-      return reply.bytes;
+      return reply[field];
     };
     renderer.pictureReader((section, pictureNode) =>
       read({ kind: 'picture-bytes', section, pictureNode }),
@@ -173,10 +185,20 @@ export async function capturePrintPages(
     renderer.tableBackgroundReader((section, listNode) =>
       read({ kind: 'table-background-bytes', section, listNode }),
     );
+    if (chart?.root)
+      renderer.hwp5ChartReader((section, controlNode) =>
+        read({ kind: 'hwp5-chart-display', section, controlNode }, 'chart'),
+      );
+    else if (chart)
+      renderer.chartReader((section, wrapper) =>
+        read({ kind: 'chart-display', section, wrapper }, 'chart'),
+      );
     const output = renderer.documentOutputPort;
     const sections = new Set(content.paragraphs.map((paragraph) => paragraph.section));
     const singleSection = sections.size === 1 ? sections.values().next().value : undefined;
-    planPrintRaster(renderer.show(content), scale, singleSection, content);
+    const initialLayout = renderer.show(content);
+    if (chart) await wait(output.settleChartResources());
+    planPrintRaster(chart ? output.reflow() : initialLayout, scale, singleSection, content);
     await wait(output.settleResources());
     await wait(document.fonts.ready);
     const plan = planPrintRaster(output.reflow(), scale, singleSection, content);

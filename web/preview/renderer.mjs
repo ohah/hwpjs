@@ -38,6 +38,7 @@ import {
   printLineKey,
 } from './print-page-scene.mjs';
 import { needsPrintPictureProof, verifyPrintPicturePages } from './print-picture-pages.mjs';
+import { indexPrintCharts, printChartResourceSupported } from './print-charts.mjs';
 import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
 import { projectHwpxInheritedHeaders } from './hwpx-inherited-headers.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
@@ -1071,7 +1072,7 @@ export function createRenderer(
     );
     const chartPaintFailures = [],
       chartAnnotations = [];
-    for (const item of chartLayers.items) {
+    for (const item of output?.scene.charts ?? chartLayers.items) {
       if (item.y + item.height <= viewport.scrollTop || item.y >= viewport.scrollTop + height)
         continue;
       try {
@@ -1685,6 +1686,8 @@ export function createRenderer(
         paintedCheckBoxes.push(box);
     }
     if (output) {
+      if (chartPreviews.length !== output.scene.charts.length)
+        throw Error('PrintChartPaintIncomplete');
       const completed = new Set(paintedPictures.behind);
       for (const item of output.scene.behind)
         if (needsPrintPictureProof(pictureDisplay.format, item.picture) && !completed.has(item))
@@ -2837,21 +2840,26 @@ export function createRenderer(
             return layout;
           },
           generations: () => [layoutGeneration, resourceGeneration, measurementEpoch],
-          async settleResources() {
-            if (content.hwp5ChartDisplayAvailable === true) {
-              await Promise.all(
-                (content.hwp5ChartTargets ?? [])
-                  .filter((target) => !target.error_name)
-                  .map((target) => hwp5ChartResources.load(target.section, target.controlNode)),
-              );
-              for (const target of content.hwp5ChartTargets ?? [])
-                if (
-                  target.error_name ||
-                  !hwp5ChartResources.get(target.section, target.controlNode)?.value
-                )
-                  throw Error('PrintHwp5ChartResourceUnavailable');
+          async settleChartResources() {
+            await Promise.all(beginChartReads());
+            for (const target of content.hwp5ChartTargets ?? []) {
+              const status = hwp5ChartResources.get(target.section, target.controlNode);
+              if (status?.error || !printChartResourceSupported(status?.value?.data))
+                throw Error(
+                  `PrintChartResourceUnavailable:${target.section}:${target.controlNode}`,
+                );
             }
-
+            for (const target of content.chartTargets ?? []) {
+              const status = chartResources.status(target.section, target.wrapper);
+              if (
+                status?.provisional ||
+                status?.error ||
+                !printChartResourceSupported(status?.value)
+              )
+                throw Error(`PrintChartResourceUnavailable:${target.section}:${target.wrapper}`);
+            }
+          },
+          async settleResources() {
             const backgroundTargets = tableBackgroundTargets(
               [...(layout.boxes ?? []), ...(layout.repeatedTableHeaderBoxes ?? [])],
               tableBorders,
@@ -2892,6 +2900,7 @@ export function createRenderer(
             const textboxes = printTextboxSources(pictureDisplay);
             const rectangles = printRectangleSources(pictureDisplay, textboxes);
             const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
+            const pageCharts = indexPrintCharts(pages, pictureDisplay, layout, chartLayers);
             const pageEllipses = indexPrintEllipses(
               pages,
               pictureDisplay,
@@ -3008,6 +3017,7 @@ export function createRenderer(
                     ...pageScenes[page.ordinal],
                     ...pageRectangles[page.ordinal],
                     lines: pageLines[page.ordinal],
+                    charts: pageCharts[page.ordinal],
                     ellipses: pageEllipses[page.ordinal],
                   },
                   context,

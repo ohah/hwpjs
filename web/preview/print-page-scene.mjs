@@ -95,6 +95,7 @@ export function assertPrintDrawingRoots(
   polygons = new Map(),
   textboxes = new Map(),
   pictures = new Map(),
+  chartRoot,
 ) {
   if (content.format !== 'hwp5') return;
   const keys = [
@@ -103,6 +104,7 @@ export function assertPrintDrawingRoots(
     ...polygons.keys(),
     ...textboxes.keys(),
     ...pictures.keys(),
+    ...(chartRoot ? [`${chartRoot.section}:${chartRoot.componentNode}`] : []),
     ...Array.from(lines.values(), (line) => `${line.section}:${line.anchorNode}`),
   ];
   const remaining = new Set(keys);
