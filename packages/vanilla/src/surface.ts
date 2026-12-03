@@ -1,5 +1,7 @@
 // @ts-ignore Shared exact direct stroke inventory.
 import { createDirectStrokeDrawingQuery } from '../../../web/preview/drawing-stroke-selection.mjs';
+// @ts-ignore Shared completed rectangle-outline paint witness.
+import { paintedBareRectangleOutline } from '../../../web/preview/object-selection-paint.mjs';
 // @ts-ignore Existing completed fill frame and exact brush projection.
 import { paintedBareDrawingSolidFill } from '../../../web/preview/drawing-solid-fill.mjs';
 import { createChartResizeControls } from './chart-resize-controls.ts';
@@ -3834,11 +3836,14 @@ export function createCanvasSurface({
         return null;
       const target = selection.target;
       const line = createDirectStrokeDrawingQuery(content).get(target.section, target.drawingNode);
+      const paintedDirectLine =
+        line?.row.primitive === 'line' &&
+        line.row.source.state === 'located' &&
+        line.row.source.stroke?.width > 0 &&
+        [1, 2, 3, 4, 5].includes(line.row.source.stroke.style);
       if (
-        line?.row.primitive !== 'line' ||
-        line.row.source.state !== 'located' ||
-        !(line.row.source.stroke?.width > 0) ||
-        ![1, 2, 3, 4, 5].includes(line.row.source.stroke.style)
+        !paintedDirectLine &&
+        !paintedBareRectangleOutline(content, scene.frame?.rectangleOutlinePaints, target)
       )
         return null;
       return {

@@ -38,9 +38,13 @@ const Source = struct { start: usize, color: u32 };
 const placeholder: geometry.Binding = .{ .session = "drawing-outline-color", .serial = "0" };
 
 fn readOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
-    if (@import("run_anchor.zig").kind(tree, node) != .line) return unsupported;
-    const stroke = try strokes.read(a, tree, node);
-    if ((stroke.style orelse 0) == 0 or (stroke.width orelse 0) == 0) return unsupported;
+    const stroke = switch (@import("run_anchor.zig").kind(tree, node) orelse return unsupported) {
+        .line => try strokes.read(a, tree, node),
+        .rectangle => try readRectangleOutline(a, tree, node),
+        else => return unsupported,
+    };
+    const style = stroke.style orelse return unsupported;
+    if (style == 0 or style > strokes.max_simple_style or (stroke.width orelse 0) == 0) return unsupported;
     var placement = try @import("line_shape_values.zig").collect(a, tree, node, 4096);
     defer placement.deinit();
     const line_shape = placement.node orelse return unsupported;
@@ -61,6 +65,19 @@ fn readOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
     const source = try readRgb(a, tree, line_shape, "color", unsupported);
     if (stroke.color != source.color) return unsupported;
     return source;
+}
+
+fn readRectangleOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !strokes.Values {
+    if ((try @import("drawing_text_values.zig").read(a, tree, node)) != null) return unsupported;
+    const rectangle = try @import("rectangle_rendering_source.zig").read(a, tree, node);
+    if (rectangle.stroke_error != null or rectangle.group_context != null or
+        rectangle.flow.text_wrap != 3 or rectangle.transform_identity != true or
+        rectangle.geometry.treat_as_character != false or
+        rectangle.geometry.width_relative != 4 or rectangle.geometry.height_relative != 2 or
+        !std.meta.eql(rectangle.position.relations, [4]?u32{ 0, 0, 0, 0 }))
+        return unsupported;
+    // Fill (including a hatch) is independent and remains byte-identical.
+    return rectangle.stroke orelse unsupported;
 }
 
 fn readFill(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
@@ -109,8 +126,8 @@ fn owner(a: std.mem.Allocator, session: *const editor.Session, section: u32, nod
     const invalid = paint_part.unsupportedOwner();
     if (part.original_basis == null) return invalid;
     const tree = &part.tree;
-    const expected: @import("run_anchor.zig").Kind = if (paint_part == .outline) .line else .rectangle;
-    if (@import("run_anchor.zig").kind(tree, node) != expected) return invalid;
+    const kind = @import("run_anchor.zig").kind(tree, node) orelse return invalid;
+    if (kind != .rectangle and !(paint_part == .outline and kind == .line)) return invalid;
     var observed = try owners.observe(a, session, .{ .kind = .drawing, .section = section, .node = node }, revision, placeholder);
     errdefer observed.deinit(a);
     if (!observed.editable.position or !observed.editable.size) return if (paint_part == .outline) error.DrawingOutlineColorReadOnly else error.DrawingFillColorReadOnly;

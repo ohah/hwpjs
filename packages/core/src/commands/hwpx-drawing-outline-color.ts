@@ -1,3 +1,4 @@
+import { createDrawingPropertiesObservationQuery } from '../../../../web/preview/drawing-observation.mjs';
 import { drawingSolidFill } from '../../../../web/preview/drawing-solid-fill.mjs';
 import type { HeadlessEditor } from '../editor/create-editor.ts';
 import type { EditorState } from '../state/editor-state.ts';
@@ -41,14 +42,21 @@ export function isDrawingOutlineColorAvailable(
     content.limited !== true
   );
 }
-type OutlineStroke = {
-  stroke?: { color?: number | null; width?: number | null; style?: number | null };
+type Stroke = { color?: number | null; width?: number | null; style?: number | null };
+type OutlineStroke = { stroke?: Stroke };
+type RectangleOutlineProjection = Omit<Hwp5DrawingProjectionRow, 'source'> & {
+  source?: NonNullable<Hwp5DrawingProjectionRow['source']> & OutlineStroke;
 };
-export type HwpxDrawingOutlineColorProjection = HwpxDrawingDeletionProjection & {
+export type HwpxDrawingOutlineColorProjection = Omit<
+  HwpxDrawingDeletionProjection,
+  'lines' | 'rectangles'
+> & {
+  rectangles?: readonly (NonNullable<HwpxDrawingDeletionProjection['rectangles']>[number] &
+    RectangleOutlineProjection)[];
   lines?: readonly (NonNullable<HwpxDrawingDeletionProjection['lines']>[number] & OutlineStroke)[];
 };
-export type Hwp5DrawingOutlineColorProjection = Hwp5DrawingDeletionProjection & {
-  drawings?: readonly Hwp5DrawingProjectionRow[];
+export type Hwp5DrawingOutlineColorProjection = Omit<Hwp5DrawingDeletionProjection, 'lines'> & {
+  drawings?: readonly RectangleOutlineProjection[];
   hwp5Drawings?: readonly Hwp5DrawingRootRow[];
   lines?: readonly (NonNullable<Hwp5DrawingDeletionProjection['lines']>[number] & OutlineStroke)[];
 };
@@ -58,33 +66,51 @@ export function projectedHwp5DrawingOutlineColor(
 ): number | null {
   if (
     !Array.isArray(content?.hwp5Drawings) ||
-    !Array.isArray(content.lines) ||
     !matchesHwp5DrawingDeletionProjection(content.drawings, content.hwp5Drawings, target, content)
   )
     return null;
   const root = content.hwp5Drawings.find(
     (row) => row?.section === target.section && row.componentNode === target.drawingNode,
   );
+  if (root?.source?.kind_id === 0x24726563) {
+    const rectangle = content.drawings?.find(
+      (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
+    );
+    return projectedBareRectangleOutlineColor(content, target, rectangle);
+  }
   if (root?.source?.kind_id !== 0x246c696e) return null;
-  const line = content.lines.find(
+  const line = content.lines?.find(
     (row) => row?.section === target.section && row.anchorNode === target.drawingNode,
   );
-  return visibleColor(line);
+  return line?.state === 'located' ? visibleColor(line.stroke) : null;
 }
 export function projectedHwpxDrawingOutlineColor(
   content: HwpxDrawingOutlineColorProjection | undefined,
   target: HwpxDrawingOutlineColorTarget,
 ): number | null {
-  if (!matchesHwpxDrawingDeletionProjection(content, target) || !Array.isArray(content?.lines))
-    return null;
-  const line = content.lines.find(
+  if (!content || !matchesHwpxDrawingDeletionProjection(content, target)) return null;
+  const rectangle = content.rectangles?.find(
+    (row) => row?.section === target.section && row.drawingNode === target.drawingNode,
+  );
+  if (rectangle) return projectedBareRectangleOutlineColor(content, target, rectangle);
+  const line = content.lines?.find(
     (row) => row?.section === target.section && row.lineNode === target.drawingNode,
   );
-  return visibleColor(line);
+  return line?.state === 'located' ? visibleColor(line.stroke) : null;
 }
-function visibleColor(line: (OutlineStroke & { state?: string }) | undefined): number | null {
-  if (line?.state !== 'located') return null;
-  const { color, width, style } = line.stroke ?? {};
+function projectedBareRectangleOutlineColor(
+  content: HwpxDrawingOutlineColorProjection | Hwp5DrawingOutlineColorProjection,
+  { section, drawingNode }: HwpxDrawingOutlineColorTarget,
+  rectangle: RectangleOutlineProjection | undefined,
+): number | null {
+  if (!rectangle) return null;
+  const observation = createDrawingPropertiesObservationQuery(content).get(section, drawingNode);
+  if (observation?.geometryOnly !== true || observation.row !== rectangle) return null;
+  return visibleColor(rectangle.source?.stroke);
+}
+
+function visibleColor(stroke: Stroke | undefined): number | null {
+  const { color, width, style } = stroke ?? {};
   return typeof color === 'number' &&
     Number.isSafeInteger(color) &&
     color >= 0 &&

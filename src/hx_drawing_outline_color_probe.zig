@@ -57,6 +57,47 @@ test "HWPX original line outline RGB preserves exact saved source and history" {
     }
 }
 
+test "HWPX original rectangle outline RGB preserves exact saved source and history" {
+    const bytes = try load("shaperect");
+    defer a.free(bytes);
+    const Case = struct { node: u32, line_shape: usize, rgb: u32 };
+    const cases = [_]Case{ .{ .node = 83, .line_shape = 93, .rgb = 0 }, .{ .node = 102, .line_shape = 112, .rgb = 0x3300ff } };
+    for (cases) |case| {
+        var s = try editor.open(a, bytes, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try histories.History.initV2(&s, .{});
+        defer h.deinit();
+        const binding = try h.captureDrawingOutlineColor(&s, a, 0, case.node);
+        try std.testing.expectEqual(case.rgb, binding.color_rgb);
+        try std.testing.expectError(error.StaleDrawingOutlineColorLease, h.apply(&s, command(&.{ .binding = binding, .expected_color_rgb = 1, .color_rgb = 1 })));
+        try std.testing.expectError(error.InvalidCharacterColor, h.apply(&s, command(&.{ .binding = binding, .expected_color_rgb = case.rgb, .color_rgb = 0x1000000 })));
+        try exactSave(&s, bytes);
+        const tree = &s.sections[0].tree;
+        const raw = (try tree.attributeValue(a, case.line_shape, "", "color")).?.borrowedNormalizedUtf8().?;
+        const start = @intFromPtr(raw.ptr) - @intFromPtr(tree.source.ptr);
+        const expected = try std.mem.concat(a, u8, &.{ tree.source[0 .. start + 1], "1263e5", tree.source[start + 7 ..] });
+        defer a.free(expected);
+        const request: color.Request = .{ .binding = binding, .expected_color_rgb = case.rgb, .color_rgb = 0x1263e5 };
+        try std.testing.expect(try h.apply(&s, command(&request)));
+        try std.testing.expectEqual(@as(u32, 1), h.revision());
+        try std.testing.expectError(error.StaleDrawingOutlineColorLease, h.apply(&s, command(&request)));
+        try std.testing.expectEqualStrings(expected, s.sections[0].tree.source);
+        const saved = try s.save();
+        defer a.free(saved);
+        var reopened = try editor.open(a, saved, .{});
+        defer reopened.deinit();
+        try std.testing.expectEqual(@as(u32, 0x1263e5), (try color.observe(a, &reopened, 1, 0, 0, case.node)).color_rgb);
+        try exactSave(&reopened, saved);
+        try std.testing.expect(try h.undo(&s));
+        try exactSave(&s, bytes);
+        const undone = try h.captureDrawingOutlineColor(&s, a, 0, case.node);
+        try std.testing.expect(!try h.apply(&s, command(&.{ .binding = undone, .expected_color_rgb = case.rgb, .color_rgb = case.rgb })));
+        try std.testing.expect(try h.redo(&s));
+        try exactSave(&s, saved);
+    }
+}
+
 test "HWPX original line outline RGB refuses invisible unknown or protected source" {
     const input = try load("shapeline");
     defer a.free(input);
@@ -88,6 +129,13 @@ test "HWPX original line outline RGB refuses invisible unknown or protected sour
     defer a.free(rect);
     var other = try editor.open(a, rect, .{});
     defer other.deinit();
-    try std.testing.expectError(error.UnsupportedDrawingOutlineColorOwner, color.observe(a, &other, 1, 0, 0, 83));
+    try std.testing.expectError(error.UnsupportedDrawingOutlineColorOwner, color.observe(a, &other, 1, 0, 0, 31));
+    try std.testing.expectError(error.UnsupportedDrawingOutlineColorOwner, color.observe(a, &other, 1, 0, 0, 52));
     try exactSave(&other, rect);
+    const grouped = try load("shapecontainer-2");
+    defer a.free(grouped);
+    var group = try editor.open(a, grouped, .{});
+    defer group.deinit();
+    try std.testing.expectError(error.UnsupportedDrawingOutlineColorOwner, color.observe(a, &group, 1, 0, 0, 31));
+    try exactSave(&group, grouped);
 }

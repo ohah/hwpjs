@@ -121,3 +121,52 @@ export function outlinedRectangleSelectionFrame(item, outlined, format) {
     return null;
   return { drawing, source, rectangle: item.rectangle };
 }
+
+/** Match a unique physical bare rectangle to a completed outline from this frame. */
+export function paintedBareRectangleOutline(content, outlines, target) {
+  const h5 = content?.format === 'hwp5';
+  if (
+    (!h5 && content?.format !== 'hwpx') ||
+    target?.kind !== 'drawing' ||
+    !Array.isArray(content.drawings) ||
+    !Array.isArray(outlines)
+  )
+    return false;
+  const matches = (row) =>
+    row?.section === target.section && row.drawingNode === target.drawingNode;
+  const owners = h5 ? content.drawings : content.rectangles;
+  if (!Array.isArray(owners)) return false;
+  const rows = owners.filter(matches);
+  if (rows.length !== 1 || (!h5 && content.drawings.some(matches))) return false;
+  const [row] = rows;
+  const source = row.source;
+  if (
+    !Array.isArray(source?.rectangle?.points) ||
+    source.group_context !== null ||
+    source.flow?.text_wrap !== 3 ||
+    !Number.isInteger(source.stroke?.width) ||
+    source.stroke.width <= 0 ||
+    ![1, 2, 3, 4, 5].includes(source.stroke.style)
+  )
+    return false;
+  if (h5) {
+    const roots = content.hwp5Drawings?.filter(
+      (root) => root.section === target.section && root.componentNode === target.drawingNode,
+    );
+    if (
+      roots?.length !== 1 ||
+      roots[0].controlNode !== row.controlNode ||
+      roots[0].source?.kind_id !== 0x24726563 ||
+      source.text !== null ||
+      source.caption !== null
+    )
+      return false;
+  } else if (row.anchorNode !== target.drawingNode) return false;
+  const geometry = new Set();
+  for (const frame of outlines)
+    if (frame.source === source && rectangle(frame.rectangle)) {
+      const { x, y, width, height } = frame.rectangle;
+      geometry.add(JSON.stringify([x, y, width, height]));
+    }
+  return geometry.size === 1;
+}

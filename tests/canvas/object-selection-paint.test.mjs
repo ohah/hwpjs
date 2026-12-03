@@ -7,6 +7,7 @@ import {
   outlinedRectangleSelectionFrame,
   objectSelectionRectangle,
   paintObjectSelection,
+  paintedBareRectangleOutline,
 } from '../../web/preview/object-selection-paint.mjs';
 import { objectActivationTarget } from '../../web/preview/object-activation-target.mjs';
 import { createDrawingSelectionObservationQuery } from '../../web/preview/drawing-observation.mjs';
@@ -760,4 +761,60 @@ test('H5 fill receipt maps exact source component and uncaptioned bare root', ()
   );
   source.text = {};
   assert.equal(paintedBareDrawingSolidFill(content, [frame], target), null);
+});
+
+test('only exact completed bare-rectangle outlines admit color in either source format', () => {
+  for (const format of ['hwpx', 'hwp5']) {
+    const target = { kind: 'drawing', section: 0, drawingNode: 9 };
+    const source = {
+      rectangle: {
+        points: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+      },
+      group_context: null,
+      flow: { text_wrap: 3 },
+      stroke: { width: 33, style: 4 },
+      text: null,
+      caption: null,
+    };
+    const row = { section: 0, drawingNode: 9, anchorNode: 9, controlNode: 8, source };
+    const content =
+      format === 'hwpx'
+        ? { format, drawings: [], rectangles: [row] }
+        : {
+            format,
+            drawings: [row],
+            hwp5Drawings: [
+              { section: 0, componentNode: 9, controlNode: 8, source: { kind_id: 0x24726563 } },
+            ],
+          };
+    const outline = { source, rectangle: rect };
+    assert.equal(paintedBareRectangleOutline(content, [outline, outline], target), true);
+    assert.equal(paintedBareRectangleOutline(content, [], target), false);
+    assert.equal(
+      paintedBareRectangleOutline(content, [{ ...outline, source: { ...source } }], target),
+      false,
+    );
+    assert.equal(
+      paintedBareRectangleOutline(
+        content,
+        [outline, { source, rectangle: { ...rect, x: rect.x + 1 } }],
+        target,
+      ),
+      false,
+    );
+    source.stroke.style = 0;
+    assert.equal(paintedBareRectangleOutline(content, [outline], target), false);
+    source.stroke.style = 4;
+    source.group_context = {};
+    assert.equal(paintedBareRectangleOutline(content, [outline], target), false);
+    source.group_context = null;
+    if (format === 'hwpx') content.drawings.push(row);
+    else source.text = {};
+    assert.equal(paintedBareRectangleOutline(content, [outline], target), false);
+  }
 });

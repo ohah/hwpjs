@@ -55,9 +55,10 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
     if (common.sizeProtected() or common.flags & 0x40000000 != 0) return kind.readOnly();
     if (common.hasCaption()) return unsupported;
     const shape = try @import("drawing_delete_session.zig").shape(tree, control_node);
+    const bare_rectangle = shape.kind == .rectangle and shape.body == null;
     if (shape.component != component_node or switch (kind) {
-        .outline => shape.kind != .line,
-        .fill => shape.kind != .rectangle or shape.body != null,
+        .outline => shape.kind != .line and !bare_rectangle,
+        .fill => !bare_rectangle,
     }) return unsupported;
     const host_node = root.parent orelse return unsupported;
     if (tree.nodes[host_node].parent != null or tree.nodes[host_node].record.value != .header)
@@ -66,8 +67,15 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
     const record = selected.record.framing;
     const component = try @import("../body/shape_component.zig").Component.parse(record.payload, .double_id);
     if (kind == .outline) {
-        const endpoint = try @import("../body/shape_line.zig").Line.parse(tree.nodes[@as(usize, component_node) + 1].record.framing.payload);
-        if (component.attributes != 0 or component.rotation_angle != 0 or endpoint.attributes != 0) return unsupported;
+        if (component.attributes != 0 or component.rotation_angle != 0) return unsupported;
+        const leaf = tree.nodes[@as(usize, component_node) + 1].record.framing.payload;
+        if (shape.kind == .line) {
+            const endpoint = try @import("../body/shape_line.zig").Line.parse(leaf);
+            if (endpoint.attributes != 0) return unsupported;
+        } else {
+            const rectangle = try @import("../body/shape_rectangle.zig").Rectangle.parse(leaf, .observed_points);
+            if (component.second_id != component.id or rectangle.round_rate != 0) return unsupported;
+        }
     } else if (component.second_id != component.id) return unsupported;
 
     const paint = try @import("../body/drawing_style.zig").Style.parseWithTail(component.extra, .observed13, .alpha_shadow_metadata);
@@ -86,7 +94,15 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
 
     const color: u32, const style_offset: usize = switch (kind) {
         .outline => blk: {
-            if (line_type == 0 or paint.fill.flags != 0 or metadata.shadow_alpha != 0) return unsupported;
+            if (line_type == 0 or metadata.shadow_alpha != 0) return unsupported;
+            if (paint.fill.flags != 0) {
+                // The companion opaque pattern is painted independently of the stroke.
+                if (!bare_rectangle or paint.fill.flags != 1 or tail.alpha.pattern != 0)
+                    return unsupported;
+                const pattern = paint.fill.data.known.pattern orelse return unsupported;
+                if (pattern.kind < -1 or pattern.kind > 5 or pattern.background > 0xffffff or pattern.foreground > 0xffffff)
+                    return unsupported;
+            }
             break :blk .{ line.color, 0 };
         },
         .fill => blk: {

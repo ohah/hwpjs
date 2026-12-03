@@ -579,7 +579,8 @@ export function createRenderer(
   const paint = (output = null) => {
     const paintedDrawingFrames = [],
       filledRectangles = [],
-      strokeFrames = [];
+      strokeFrames = [],
+      rectangleOutlinePaints = [];
     let strokeOwners;
     const strokeOwner = (section, node) =>
       (strokeOwners ??= createDrawingSelectionObservationQuery(content)).get(section, node)?.row;
@@ -591,7 +592,12 @@ export function createRenderer(
     };
     const paintDrawingOutline = (ctx, source, origin, scrollTop, selectionFrame = origin) => {
       const painted = paintSourceDrawingOutline(ctx, source, origin, scrollTop);
-      if (painted) paintedDrawingFrames.push({ source, rectangle: selectionFrame });
+      if (painted) {
+        const frame = { source, rectangle: selectionFrame };
+        paintedDrawingFrames.push(frame);
+        if (Array.isArray(source?.rectangle?.points) && !source.hwpxPolygon && !source.hwp5Polygon)
+          rectangleOutlinePaints.push(frame);
+      }
       return painted;
     };
     if (closed) return;
@@ -1743,6 +1749,7 @@ export function createRenderer(
       hasPaintedGroups: groupFrames.length !== 0,
       equations: intentSources.equations,
       filledRectangles: intentSources.filledRectangles,
+      rectangleOutlinePaints: rectangleOutlinePaints.slice(),
       strokeFrames: intentSources.strokeFrames,
       objectIntentAtLogicalPoint: (x, y) =>
         objectActivationTarget(
