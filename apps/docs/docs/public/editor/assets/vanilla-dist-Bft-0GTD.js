@@ -1,0 +1,1 @@
+export{t as createCanvasSurface}from"./vanilla-dist-Dv7BejTe.js";

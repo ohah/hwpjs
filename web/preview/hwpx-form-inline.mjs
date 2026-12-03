@@ -6,7 +6,13 @@ export function inlineHwpxFormTextIndex(
 ) {
   const geometry = inlineCheckBoxIndex(
       { ...content, checkBoxes: [...(content.formTexts ?? []), ...(content.formButtons ?? [])] },
-      { allowFormTextWrap: true, autoSizeFrames, requestAutoSize, measurementSnapshot },
+      {
+        allowFormTextWrap: true,
+        allowImplicitEditBackStyle: true,
+        autoSizeFrames,
+        requestAutoSize,
+        measurementSnapshot,
+      },
     ),
     result = new Map();
   result.unavailable = geometry.unavailable;

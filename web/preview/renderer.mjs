@@ -1739,7 +1739,7 @@ export function createRenderer(
     if (output && display.format === 'hwpx') {
       for (const [key, receipt] of output.scene.checkBoxes) {
         if (!printedCheckBoxes.has(key)) throw Error(`PrintCheckBoxPaintIncomplete:${key}`);
-        if (receipt.form.pushButtonOwner) continue;
+        if (!receipt.form.checkBox) continue;
         assertPrintFormCaption(ctx, receipt, key);
         paintSourceCheckBox(
           ctx,
