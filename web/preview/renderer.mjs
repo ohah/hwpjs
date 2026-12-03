@@ -37,6 +37,7 @@ import {
   printDrawingKey,
   printLineKey,
 } from './print-page-scene.mjs';
+import { verifyPrintHwp5PicturePages } from './print-hwp5-pictures.mjs';
 import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
 import { projectHwpxInheritedHeaders } from './hwpx-inherited-headers.mjs';
 import { attachHwpxPageNumbers } from './hwpx-page-number-layout.mjs';
@@ -1680,6 +1681,14 @@ export function createRenderer(
         paintedCheckBoxes.push(box);
     }
     if (output) {
+      if (pictureDisplay.format === 'hwp5') {
+        const completed = new Set(paintedPictures.behind);
+        for (const item of output.scene.behind)
+          if (!completed.has(item))
+            throw Error(
+              `PrintPicturePaintIncomplete:${item.picture.section}:${item.picture.pictureNode}`,
+            );
+      }
       for (const [box, { key }] of output.headerTableOverhangs) {
         if (box.pageOrdinal === output.sheet.ordinal && !paintedOverhangs.has(box))
           throw Error(`PrintHeaderTablePaintIncomplete:${key}`);
@@ -2955,6 +2964,13 @@ export function createRenderer(
               { key: 'prefixes', items: layout.hostNumberPrefixes ?? [], bounds },
               { key: 'separators', items: layout.noteSeparators ?? [], bounds },
             ]);
+            verifyPrintHwp5PicturePages(
+              pictureDisplay,
+              pages,
+              pageScenes,
+              layout,
+              (picture) => pictureStatus(picture.section, picture.pictureNode)?.bitmap,
+            );
             const paragraphs = new Map(
               display.paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]),
             );

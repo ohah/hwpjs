@@ -3,6 +3,7 @@ import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
 import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mjs';
+import { printHwp5PictureSources } from './print-hwp5-pictures.mjs';
 import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
 import { printPolygonSources } from './print-polygons.mjs';
@@ -44,7 +45,8 @@ function assertOutputContent(content) {
   const lines = printLineSources(content);
   const ellipses = printEllipseSources(content);
   const polygons = printPolygonSources(content);
-  assertPrintDrawingRoots(content, lines, rectangles, ellipses, polygons, textboxes);
+  const pictures = printHwp5PictureSources(content);
+  assertPrintDrawingRoots(content, lines, rectangles, ellipses, polygons, textboxes, pictures);
   return { lines, rectangles, ellipses, polygons, textboxes };
 }
 
