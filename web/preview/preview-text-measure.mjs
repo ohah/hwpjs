@@ -1,5 +1,6 @@
 import { createProjectionCanvasMetrics } from './projection-measure-memo.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
+import { floatingEquationFrame } from './floating-equation.mjs';
 import { dutmalAt, dutmalPaintPlan } from './dutmal-paint.mjs';
 import { picturePositionKey } from './picture-inline.mjs';
 import { checkBoxPositionKey } from './checkbox-inline-layout.mjs';
@@ -29,6 +30,8 @@ export function createPreviewTextMeasure(
     else ctx.font = font;
     const atom = kind === 'text' && text !== '';
     const equation = atom ? equationPaintAt(paragraph, unit) : null;
+    if (equation && floatingEquationFrame(paragraph, equation))
+      return { width: 0, height: fontAt.textHeight(paragraph, unit, kind) };
     if (equation)
       return {
         width: equation.layout.box.width,

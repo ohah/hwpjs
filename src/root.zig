@@ -1110,6 +1110,7 @@ test {
     _ = @import("hwpx/form_checkbox_state_save_tests.zig");
     _ = @import("hwpx/form_display_sites_tests.zig");
     _ = @import("hwpx/form_source_layout_tests.zig");
+    _ = @import("hwpx/form_empty_static_display.zig");
     _ = @import("hwpx/retained_inline_unit.zig");
     _ = @import("hwpx/retained_inline_unit_tests.zig");
     _ = @import("hwpx/retained_number_restart.zig");

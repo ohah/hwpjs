@@ -1,6 +1,10 @@
+import { validEquationPrintFrame } from './equation-print-frame.mjs';
 import { validateEquationSources } from './hwpx-equation-sources.mjs';
 
-export function decodeEquationSites(bytes, { includeInlinePrintSource = false } = {}) {
+export function decodeEquationSites(
+  bytes,
+  { includeInlinePrintSource = false, includeFloatingPrintSource = false } = {},
+) {
   const fail = () => {
     throw new Error('InvalidHwpxEquationSites');
   };
@@ -18,6 +22,14 @@ export function decodeEquationSites(bytes, { includeInlinePrintSource = false } 
     if (Object.hasOwn(row, 'inline_print_source')) {
       if (typeof row.inline_print_source !== 'boolean') return fail();
       if (!includeInlinePrintSource) delete row.inline_print_source;
+    }
+    if (Object.hasOwn(row, 'floating_print_source')) {
+      if (includeFloatingPrintSource !== true) delete row.floating_print_source;
+      else {
+        const frame = row.floating_print_source;
+        if (frame !== null && (!validEquationPrintFrame(frame) || Object.keys(frame).length !== 3))
+          return fail();
+      }
     }
     if (row.source.issue !== null) {
       if (row.paragraph !== null || row.anchor_unit !== null || row.error_name !== null)

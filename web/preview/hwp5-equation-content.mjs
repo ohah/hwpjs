@@ -15,6 +15,7 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
   for (const paragraph of content.paragraphs) {
     paragraph.equations = [];
     delete paragraph.inlinePrintEquationNodes;
+    delete paragraph.floatingEquationFrames;
     let rows = sections.get(paragraph.section);
     if (!rows) sections.set(paragraph.section, (rows = new Map()));
     if (rows.has(paragraph.paragraph)) ambiguous.add(paragraph.section);
@@ -62,9 +63,19 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
         } catch {
           // Older or unverified source metadata does not authorize PDF output.
         }
+        let floatingPrint = new Map();
+        try {
+          floatingPrint = new Map(
+            (editor.equationFloatingPrintSources?.(section) ?? []).map((row) => [row.node, row]),
+          );
+        } catch {
+          // Optional print metadata does not affect existing equation preview.
+        }
         for (const { paragraph, node, unit } of staged) {
           paragraph.equations.push({ node, unit });
           if (inlinePrint.has(node)) (paragraph.inlinePrintEquationNodes ??= []).push(node);
+          const frame = floatingPrint.get(node);
+          if (frame) (paragraph.floatingEquationFrames ??= []).push(frame);
         }
         snapshots.set(section, sources);
       } catch (error) {

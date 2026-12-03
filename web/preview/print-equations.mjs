@@ -2,6 +2,11 @@ import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
+import {
+  floatingEquationFrame,
+  placeFloatingEquation,
+  simpleEquationPaint,
+} from './floating-equation.mjs';
 
 export const printEquationKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
 
@@ -21,6 +26,7 @@ export function printEquationSources(content) {
     const host = owners.find(section, paragraphIndex);
     for (const { node, unit } of anchors) {
       const matches = paints.filter((paint) => paint.node === node && paint.unit === unit);
+      const floating = matches.length === 1 ? floatingEquationFrame(paragraph, matches[0]) : null;
       const key = printEquationKey(section, paragraphIndex, unit);
       const nodeKey = `${section}:${node}`;
       if (
@@ -34,7 +40,7 @@ export function printEquationSources(content) {
         paragraph.drawingText ||
         paragraph.drawingCaption ||
         paragraph.pageArea ||
-        !paragraph.inlinePrintEquationNodes?.includes(node) ||
+        (!floating && !paragraph.inlinePrintEquationNodes?.includes(node)) ||
         paragraph.text?.[unit] !== '\ufffc' ||
         matches.length !== 1 ||
         sources.has(key) ||
@@ -45,29 +51,12 @@ export function printEquationSources(content) {
       sources.set(key, {
         picture: { section, paragraph: paragraphIndex, anchorUnit: unit },
         paint: matches[0],
+        ...(floating ? { floating } : {}),
       });
       nodes.add(nodeKey);
     }
   }
   return sources;
-}
-
-function simpleEquationPaint({ plan, layout }) {
-  return (
-    plan?.ready === true &&
-    plan.blockers?.length === 0 &&
-    !plan.recovered_open_groups &&
-    plan.requests?.length > 0 &&
-    plan.requests.every(
-      (request) => typeof request.text === 'string' && /^[a-zA-Z0-9+=−-]+$/.test(request.text),
-    ) &&
-    layout?.glyphs?.length === plan.requests.length &&
-    layout.box?.width > 0 &&
-    layout.box.ascent + layout.box.descent > 0 &&
-    !layout.rectangles?.length &&
-    !layout.paths?.length &&
-    !layout.curves?.length
-  );
 }
 
 export function indexPrintEquations(pages, content, rows) {
@@ -83,7 +72,7 @@ export function indexPrintEquations(pages, content, rows) {
     hosts.set(key, entries);
   }
   for (const [key, source] of sources) {
-    const { picture, paint } = source;
+    const { picture, paint, floating } = source;
     const candidates = (hosts.get(`${picture.section}:${picture.paragraph}`) ?? []).filter(
       ({ row }) => row.startUnit <= picture.anchorUnit && picture.anchorUnit < row.endUnit,
     );
@@ -91,6 +80,25 @@ export function indexPrintEquations(pages, content, rows) {
     if (candidates.length !== 1) throw error();
     const { row, index } = candidates[0];
     const page = pages[row.pageOrdinal];
+    if (floating) {
+      const placement = placeFloatingEquation(floating, row, index, picture.anchorUnit);
+      const bounds = placement?.bounds;
+      if (
+        !bounds ||
+        page?.ordinal !== row.pageOrdinal ||
+        page.section !== picture.section ||
+        !printBoundsContain(
+          page,
+          bounds.x,
+          bounds.y,
+          bounds.x + bounds.width,
+          bounds.y + bounds.height,
+        )
+      )
+        throw error();
+      equations[page.ordinal].set(key, { ...placement, paint, row, floating: true });
+      continue;
+    }
     const { width, ascent, descent } = paint.layout.box;
     const height = ascent + descent;
     const at = row.boundaries.findIndex((boundary) => boundary.unit === picture.anchorUnit);

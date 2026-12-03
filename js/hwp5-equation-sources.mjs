@@ -1,3 +1,5 @@
+import { validEquationPrintFrame } from './equation-print-frame.mjs';
+
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 // 기존 HWP5 text wire와 같은 표준 디코더 정책이다. 잘못된 원문을 복구하지 않는다.
 const utf16 = new TextDecoder('utf-16le', { fatal: true, ignoreBOM: true });
@@ -197,6 +199,30 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
       )
         invalid();
       return Object.freeze(value.nodes);
+    },
+    equationFloatingPrintSources(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_equation_floating_print_sources !== 'function') return [];
+      const value = parse(
+        output(() => wasm.hwp5_edit_equation_floating_print_sources(index)).bytes,
+      );
+      keys(value, ['schemaVersion', 'rows']);
+      if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 10000)
+        invalid();
+      return Object.freeze(
+        value.rows.map((row, i) => {
+          keys(row, ['node', 'width', 'height', 'margins']);
+          if (
+            !uint(row.node) ||
+            (i > 0 && row.node <= value.rows[i - 1].node) ||
+            !validEquationPrintFrame(row)
+          )
+            invalid();
+          Object.freeze(row.margins);
+          return Object.freeze(row);
+        }),
+      );
     },
     equationSites(section) {
       check();

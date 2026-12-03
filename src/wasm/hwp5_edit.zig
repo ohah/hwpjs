@@ -1189,6 +1189,14 @@ export fn hwp5_edit_equation_inline_print_sources(section: u32) u32 {
     output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = 1, .nodes = nodes }, .{}) catch |err| return fail(err);
     return 1;
 }
+export fn hwp5_edit_equation_floating_print_sources(section: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const rows = s.equationFloatingPrintSources(a, section) catch |err| return fail(err);
+    defer a.free(rows);
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = 1, .rows = rows }, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_equation_snapshot(section: u32, selected_layout: u32) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

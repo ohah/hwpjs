@@ -62,6 +62,33 @@ test('equation print requires the native source witness and one complete physica
   );
   delete paragraph.inlinePrintEquationNodes;
   assert.throws(() => printEquationSources(content), /PrintObjectCoverageUnverified:equations/);
+  paragraph.floatingEquationFrames = [
+    { node: 17, width: 1500, height: 1500, margins: [75, 0, 0, 0] },
+  ];
+  const floatingRow = {
+    ...row,
+    text: '\ufffc',
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 0 },
+    ],
+  };
+  assert.deepEqual(indexPrintEquations(pages, content, [floatingRow])[0].get('0:2:0'), {
+    x: 41,
+    y: 48,
+    bounds: { x: 40, y: 48, width: 21, height: 20 },
+    paint,
+    row: floatingRow,
+    floating: true,
+  });
+  assert.throws(
+    () => indexPrintEquations(pages, content, [{ ...row, text: '\ufffc' }]),
+    /PrintEquationPaintIncomplete/,
+  );
+  assert.throws(
+    () => indexPrintEquations(pages, content, [{ ...floatingRow, x: 80 }]),
+    /PrintEquationPaintIncomplete/,
+  );
 });
 
 test('settled Canvas glyph metrics must fit before an equation is painted', () => {

@@ -128,3 +128,38 @@ test "HWP5 inline equation print sources require fixed geometry and exact live a
     live[6] = 1;
     try std.testing.expectError(error.SourceBindingMismatch, query.inlinePrintNodes(a, inline_raw.items, version, &rows, .{}));
 }
+
+test "HWP5 floating equation print sources prove the observed frame and live marker" {
+    const query = @import("equation_sources.zig");
+    var raw: std.ArrayList(u8) = .empty;
+    defer raw.deinit(a);
+    var header: [22]u8 = @splat(0);
+    std.mem.writeInt(u32, header[0..4], 8, .little);
+    try record(&raw, 66, 0, &header);
+    try record(&raw, 67, 1, &anchor);
+    const owner = [_]u8{ 0x64, 0x65, 0x71, 0x65, 0x10, 0x23, 0x6a, 0xc, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x16, 0x17, 0x0, 0x0, 0x45, 0x15, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x38, 0x0, 0x38, 0x0, 0x0, 0x0, 0x0, 0x0, 0x8c, 0xe5, 0xb0, 0x41, 0x0, 0x0, 0x0, 0x0, 0x6, 0x0, 0x18, 0xc2, 0xdd, 0xc2, 0x85, 0xc7, 0xc8, 0xb2, 0xe4, 0xb2, 0x2e, 0x0, 0x0, 0x0 };
+    try record(&raw, 71, 1, &owner);
+    var eq = payload;
+    eq[0] = 0;
+    try record(&raw, 88, 2, &eq);
+    var live = anchor;
+    var tokens = [_]model.Token{.{ .start_unit = 0, .kind = .control, .encoding = .utf16le, .raw = &live }};
+    const rows = paragraphs(&tokens);
+    const sources = try query.floatingPrintSources(a, raw.items, version, &rows, .{});
+    defer a.free(sources);
+    try std.testing.expectEqualSlices(query.FloatingPrintSource, &.{.{ .node = 3, .width = 5910, .height = 5445, .margins = .{ 56, 56, 0, 0 } }}, sources);
+    const inline_nodes = try query.inlinePrintNodes(a, raw.items, version, &rows, .{});
+    defer a.free(inline_nodes);
+    try std.testing.expectEqual(@as(usize, 0), inline_nodes.len);
+
+    const offset = 4 + 22 + 4 + anchor.len + 4;
+    for ([_]usize{ 4, 12, 16, 28, 58 }) |index| {
+        raw.items[offset + index] ^= 1;
+        defer raw.items[offset + index] ^= 1;
+        const refused = try query.floatingPrintSources(a, raw.items, version, &rows, .{});
+        defer a.free(refused);
+        try std.testing.expectEqual(@as(usize, 0), refused.len);
+    }
+    live[6] = 1;
+    try std.testing.expectError(error.SourceBindingMismatch, query.floatingPrintSources(a, raw.items, version, &rows, .{}));
+}

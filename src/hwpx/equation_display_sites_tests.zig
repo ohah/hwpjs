@@ -50,6 +50,12 @@ test "equation display sites bind an actual equation placeholder and survive scr
     defer a.free(before);
     try t.expectEqual(@as(usize, 1), before.len);
     try t.expect(before[0].error_name == null);
+    try t.expect(!before[0].inline_print_source);
+    try t.expectEqualDeep(sites.FloatingPrintSource{
+        .width = 5910,
+        .height = 5445,
+        .margins = .{ 56, 56, 0, 0 },
+    }, before[0].floating_print_source.?);
     const text = try session.anchorText(0, before[0].paragraph.?);
     defer a.free(text);
     const units = try std.unicode.utf8ToUtf16LeAlloc(a, text);
@@ -102,5 +108,40 @@ test "equation display sites withhold print proof without invalidating existing 
         try t.expectEqual(@as(?usize, 2), rows[0].anchor_unit);
         try t.expect(rows[0].error_name == null and rows[0].source.issue == null);
         try t.expectEqual(index == 0, rows[0].inline_print_source);
+    }
+}
+
+test "equation display sites retain floating frame and raw ordered margins on the current body anchor" {
+    const a = t.allocator;
+    const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:equation id='200' numberingType='EQUATION' textWrap='IN_FRONT_OF_TEXT' textFlow='BOTH_SIDES'>";
+    const size = "<p:sz width='16000' widthRelTo='ABSOLUTE' height='3200' heightRelTo='ABSOLUTE' protect='0'/>";
+    const position = "<p:pos treatAsChar='0' affectLSpacing='0' flowWithText='1' allowOverlap='0' holdAnchorAndSO='0' vertRelTo='PARA' horzRelTo='PARA' vertAlign='TOP' horzAlign='LEFT' vertOffset='0' horzOffset='0'/>";
+    const margin = "<p:outMargin left='56' right='57' top='0' bottom='1'/>";
+    const suffix = "<p:script>a^{2} + b^{2} = c^{2}</p:script></p:equation><p:t>111</p:t></p:run></p:p></s:sec>";
+    const cases = [_][]const u8{
+        size ++ position ++ margin,
+        size ++ position,
+        size ++ position ++ margin ++ position,
+        size ++ position ++ margin ++ "<p:caption/>",
+        size ++ "<p:pos treatAsChar='0' affectLSpacing='0' flowWithText='1' allowOverlap='0' holdAnchorAndSO='0' vertRelTo='PARA' horzRelTo='PARA' vertAlign='TOP' horzAlign='LEFT' vertOffset='0' horzOffset='1'/>" ++ margin,
+        size ++ position ++ "<p:outMargin left='-1' right='0' top='0' bottom='0'/>",
+    };
+    for (cases, 0..) |body, i| {
+        const source = try std.mem.concat(a, u8, &.{ prefix, body, suffix });
+        defer a.free(source);
+        var session = try fixture.open(a, source, 1);
+        defer session.deinit();
+        const rows = try sites.read(a, &session, 0);
+        defer a.free(rows);
+        try t.expectEqual(@as(usize, 1), rows.len);
+        try t.expectEqual(@as(?usize, 1), rows[0].paragraph);
+        try t.expectEqual(@as(?usize, 0), rows[0].anchor_unit);
+        try t.expect(rows[0].error_name == null and !rows[0].inline_print_source);
+        const expected: ?sites.FloatingPrintSource = if (i == 0) .{
+            .width = 16000,
+            .height = 3200,
+            .margins = .{ 56, 57, 0, 1 },
+        } else null;
+        try t.expectEqualDeep(expected, rows[0].floating_print_source);
     }
 }

@@ -105,6 +105,7 @@ import { dutmalAt, dutmalPaintPlan, paintDutmal } from './dutmal-paint.mjs';
 import { dutmalAnchorAtPoint } from './dutmal-anchor-geometry.mjs';
 import { equationAnchorAtPoint } from './equation-anchor-geometry.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
+import { floatingEquationFrame, placeFloatingEquation } from './floating-equation.mjs';
 import { paintEquation } from './equation-paint.mjs';
 import { paintNoteSeparator } from './note-separator-paint.mjs';
 import { tablePaintScene } from './table-text-paint-order.mjs';
@@ -399,6 +400,7 @@ export function createRenderer(
   let lineLayers = { behind: [], front: [], unavailable: [] };
   let drawingOutlineLayers = { behind: [], front: [], unavailable: [] };
   let paintedLineAnchors = new Set();
+  let floatingEquationPreview = null;
   let paintedCheckBoxes = [],
     checkBoxPaintScrollTop = null;
   let checkBoxPaintScrollLeft = null;
@@ -1347,6 +1349,7 @@ export function createRenderer(
             const equation = equationPaintAt(paragraph, start.unit);
             if (equation) {
               const key = printEquationKey(row.section, row.paragraph, start.unit);
+              if (floatingEquationFrame(paragraph, equation)) continue;
               if (output) {
                 const expected = output.scene.equations.get(key);
                 if (
@@ -1708,6 +1711,86 @@ export function createRenderer(
         for (const item of drawingOutlineLayers.front)
           if (item.drawing.section === command.section && item.drawing.drawingNode === command.node)
             paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop);
+      }
+    }
+    if (
+      !output &&
+      (floatingEquationPreview?.layout !== layout || floatingEquationPreview.display !== display)
+    ) {
+      const owners = new Map(
+        display.paragraphs
+          .filter((paragraph) => paragraph.floatingEquationFrames?.length)
+          .map((paragraph) => [`${paragraph.section}:${paragraph.paragraph}`, paragraph]),
+      );
+      const items = [];
+      if (owners.size) {
+        for (const [index, row] of layout.rows.entries()) {
+          const paragraph = owners.get(`${row.section}:${row.paragraph}`);
+          const sheet = layout.pages?.[row.pageOrdinal];
+          if (row.kind !== 'text' || !paragraph || sheet?.section !== row.section) continue;
+          for (const paint of paragraph.equationPaint ?? []) {
+            const frame = floatingEquationFrame(paragraph, paint);
+            const placement = frame && placeFloatingEquation(frame, row, index, paint.unit);
+            const bounds = placement?.bounds;
+            if (
+              !bounds ||
+              !printBoundsContain(
+                sheet.paper,
+                bounds.x,
+                bounds.y,
+                bounds.x + bounds.width,
+                bounds.y + bounds.height,
+              )
+            )
+              continue;
+            const key = printEquationKey(row.section, row.paragraph, paint.unit);
+            items.push([key, { ...placement, paint, row, paragraph }]);
+          }
+        }
+      }
+      floatingEquationPreview = { layout, display, items };
+    }
+    for (const [key, item] of output?.scene.equations ?? floatingEquationPreview.items) {
+      if (output && !item.floating) continue;
+      const { paint, bounds } = item;
+      const y = item.y - viewport.scrollTop;
+      if (!output && (bounds.y + bounds.height < viewport.scrollTop || y > height)) continue;
+      ctx.save();
+      try {
+        if (paint.color) ctx.fillStyle = paint.color;
+        paintEquation(
+          ctx,
+          paint.plan,
+          paint.layout,
+          paint.family,
+          item.x,
+          y + paint.layout.box.ascent,
+          (left, top, right, bottom) =>
+            printBoundsContain(
+              bounds,
+              left,
+              top + viewport.scrollTop,
+              right,
+              bottom + viewport.scrollTop,
+            ),
+        );
+        printedEquations?.add(key);
+        if (!output && !draft) {
+          const proof = paintedEquationObject(
+            display,
+            item.paragraph,
+            item.row,
+            paint.unit,
+            paint,
+            item.x,
+            item.y,
+          );
+          if (proof) paintedEquations.push(proof);
+        }
+      } catch (error) {
+        if (output) throw error;
+      } finally {
+        ctx.restore();
       }
     }
     const paintedPrintLines = output ? new Set() : null;

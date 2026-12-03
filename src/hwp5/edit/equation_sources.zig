@@ -112,12 +112,12 @@ pub fn readSelected(a: std.mem.Allocator, raw: []const u8, version: Version, equ
 /// 원문 control_links와 현재 모델의 연장 제어 순서를 한 번씩 대조한다.
 /// 목록에서는 EQEDIT 스크립트 파서를 호출하지 않는다.
 pub fn sites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options) ![]Site {
-    return boundSites(a, raw, version, paragraphs, options, false);
+    return boundSites(a, raw, version, paragraphs, options, .all);
 }
 
 /// Sorted physical EQEDIT nodes with an observed inline print owner.
 pub fn inlinePrintNodes(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options) ![]u32 {
-    const bound = try boundSites(a, raw, version, paragraphs, options, true);
+    const bound = try boundSites(a, raw, version, paragraphs, options, .inline_print);
     defer a.free(bound);
     const nodes = try a.alloc(u32, bound.len);
     errdefer a.free(nodes);
@@ -126,7 +126,26 @@ pub fn inlinePrintNodes(a: std.mem.Allocator, raw: []const u8, version: Version,
     return nodes;
 }
 
-fn hasInlinePrintOwner(tree: @import("../body/tree.zig").Tree, site: RecordSite, host: usize) bool {
+pub const FloatingPrintSource = struct {
+    node: u32,
+    width: u32,
+    height: u32,
+    margins: [4]u32,
+};
+
+pub fn floatingPrintSources(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options) ![]FloatingPrintSource {
+    const rows = try boundSites(a, raw, version, paragraphs, options, .floating_print);
+    std.mem.sort(FloatingPrintSource, rows, {}, struct {
+        fn less(_: void, lhs: FloatingPrintSource, rhs: FloatingPrintSource) bool {
+            return lhs.node < rhs.node;
+        }
+    }.less);
+    return rows;
+}
+
+const BindingScope = enum { all, inline_print, floating_print };
+
+fn standalonePrintObject(tree: @import("../body/tree.zig").Tree, site: RecordSite, host: usize) ?@import("../body/object_common.zig").Properties {
     const control = tree.nodes[site.control_node];
     const leaf = tree.nodes[site.equation_node];
     if (tree.nodes[host].parent != null or tree.nodes[host].record.value != .header or
@@ -134,9 +153,13 @@ fn hasInlinePrintOwner(tree: @import("../body/tree.zig").Tree, site: RecordSite,
         leaf.parent != site.control_node or control.subtree_end != site.equation_node + 1 or
         leaf.subtree_end != site.equation_node + 1 or
         control.record.framing.level != @as(usize, tree.nodes[host].record.framing.level) + 1 or
-        leaf.record.framing.level != @as(usize, control.record.framing.level) + 1 or
-        control.record.framing.payload.len != 46) return false;
-    const object = @import("../body/object_common.zig").parseControl(control.record.value.control_header) catch return false;
+        leaf.record.framing.level != @as(usize, control.record.framing.level) + 1) return null;
+    return @import("../body/object_common.zig").parseControl(control.record.value.control_header) catch null;
+}
+
+fn hasInlinePrintOwner(tree: @import("../body/tree.zig").Tree, site: RecordSite, host: usize) bool {
+    if (tree.nodes[site.control_node].record.framing.payload.len != 46) return false;
+    const object = standalonePrintObject(tree, site, host) orelse return false;
     // Exact standalone eqed profile, shared by the published sample and the inline author.
     const inline_flags = 1 | (1 << 2) | (2 << 3) | (3 << 8) | (4 << 15) | (2 << 18);
     if (object.flags != inline_flags or object.width == 0 or object.height == 0 or
@@ -145,11 +168,38 @@ fn hasInlinePrintOwner(tree: @import("../body/tree.zig").Tree, site: RecordSite,
         object.prevent_page_break != 0 or !std.mem.eql(i16, &object.margins, &.{ 0, 0, 0, 0 }) or
         object.description_utf16 == null or object.description_utf16.?.len != 0 or
         object.extra.len != 0) return false;
-    const properties = equation.Properties.parse(leaf.record.framing.payload, .version_only) catch return false;
+    return hasPrintEquationProperties(tree, site);
+}
+
+fn hasPrintEquationProperties(tree: @import("../body/tree.zig").Tree, site: RecordSite) bool {
+    const properties = equation.Properties.parse(tree.nodes[site.equation_node].record.framing.payload, .version_only) catch return false;
     return properties.attributes == 0 and properties.font_size > 0 and properties.script.len > 0;
 }
 
-fn boundSites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options, inline_print: bool) ![]Site {
+fn floatingPrintOwner(tree: @import("../body/tree.zig").Tree, site: RecordSite, host: usize) ?FloatingPrintSource {
+    if (tree.nodes[site.control_node].record.framing.payload.len != 60) return null;
+    const object = standalonePrintObject(tree, site, host) orelse return null;
+    // Observed front-wrapped top/left paragraph frame, with zero offsets and
+    // no caption. The description is retained and has no equation paint role.
+    const margins = [4]u32{ 56, 56, 0, 0 };
+    if (object.flags != 0x0c6a2310 or object.width != 5910 or object.height != 5445 or
+        object.offset_x != 0 or object.offset_y != 0 or object.instance_id == 0 or
+        object.prevent_page_break != 0 or !std.mem.eql(i16, &object.margins, &.{ 56, 56, 0, 0 }) or
+        object.description_utf16 == null or object.description_utf16.?.len != 12 or
+        object.extraU16() != 0 or !hasPrintEquationProperties(tree, site)) return null;
+    return .{
+        .node = std.math.cast(u32, site.equation_node) orelse return null,
+        .width = object.width,
+        .height = object.height,
+        .margins = margins,
+    };
+}
+
+fn BoundSite(comptime scope: BindingScope) type {
+    return if (scope == .floating_print) FloatingPrintSource else Site;
+}
+
+fn boundSites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options, comptime scope: BindingScope) ![]BoundSite(scope) {
     var tree = try @import("source_tree.zig").parse(a, raw, version, options.records);
     defer tree.deinit(a);
     const records = try collect(a, tree, options);
@@ -168,7 +218,7 @@ fn boundSites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraph
         if (!entry.found_existing) entry.value_ptr.* = .{ .start = index, .end = index };
         entry.value_ptr.end = index + 1;
     }
-    var out: std.ArrayList(Site) = .empty;
+    var out: std.ArrayList(BoundSite(scope)) = .empty;
     errdefer out.deinit(a);
     var bound_count: usize = 0;
     for (paragraphs, 0..) |paragraph, current_index| {
@@ -190,8 +240,11 @@ fn boundSites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraph
                 if (by_control.get(link.control_node)) |site| {
                     if (link.code != 11 or link.header_id != rules.equation_id) return error.UnsupportedEquationAnchor;
                     bound_count += 1;
-                    if (inline_print) {
-                        if (!hasInlinePrintOwner(tree, site, source)) continue;
+                    const floating = if (scope == .floating_print)
+                        floatingPrintOwner(tree, site, source) orelse continue
+                    else {};
+                    if (scope != .all) {
+                        if (scope == .inline_print and !hasInlinePrintOwner(tree, site, source)) continue;
                         const marker = try @import("../body/object_anchor_write.zig").create(rules.equation_id);
                         const text = tree.nodes[link.text_node].record.framing.payload;
                         const offset = try std.math.mul(usize, link.start_unit, 2);
@@ -200,15 +253,19 @@ fn boundSites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraph
                             !std.mem.eql(u8, text[offset..][0..marker.len], &marker))
                             return error.SourceBindingMismatch;
                     }
-                    const unit = try std.math.add(usize, token.start_unit, part.start_unit);
-                    try out.append(a, .{
-                        .control_node = site.control_node,
-                        .equation_node = site.equation_node,
-                        .paragraph_node = source,
-                        .paragraph = current_index,
-                        .source_unit = link.start_unit,
-                        .current_unit = std.math.cast(u32, unit) orelse return error.LimitExceeded,
-                    });
+                    if (scope == .floating_print) {
+                        try out.append(a, floating);
+                    } else {
+                        const unit = try std.math.add(usize, token.start_unit, part.start_unit);
+                        try out.append(a, .{
+                            .control_node = site.control_node,
+                            .equation_node = site.equation_node,
+                            .paragraph_node = source,
+                            .paragraph = current_index,
+                            .source_unit = link.start_unit,
+                            .current_unit = std.math.cast(u32, unit) orelse return error.LimitExceeded,
+                        });
+                    }
                 }
             }
         }
