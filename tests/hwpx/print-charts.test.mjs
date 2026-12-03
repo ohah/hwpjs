@@ -133,9 +133,50 @@ test('print joins a direct HWP5 inline chart to one exact measured paper positio
       /PrintChartPaintIncomplete/,
     );
   }
+  const linePrimitives = {
+    state: 'ready',
+    direction: 'col',
+    grouping: 'standard',
+    blank_policy: 'gap',
+    value_reversed: false,
+    category_reversed: false,
+    categories: [{ index: 0 }, { index: 1 }],
+    lines: [
+      {
+        marker: { symbol: 'none' },
+        paths: [
+          [
+            { index: 0, x: 0.25, y: 0.5, value: 1, start_value: 0, end_value: 1 },
+            { index: 1, x: 0.75, y: 1, value: 0, start_value: 0, end_value: 0 },
+          ],
+        ],
+      },
+    ],
+  };
+  const lineItem = { ...item, primitives: linePrimitives };
+  assert.deepEqual(indexPrintCharts(pages, content, layout, { ...layers, items: [lineItem] }), [
+    [lineItem],
+  ]);
+  const [line] = linePrimitives.lines;
+  for (const unsupported of [
+    { ...linePrimitives, blank_policy: 'span' },
+    { ...linePrimitives, lines: [line, line] },
+    { ...linePrimitives, lines: [{ ...line, paths: [[line.paths[0][0]]] }] },
+  ]) {
+    assert.throws(
+      () =>
+        indexPrintCharts(pages, content, layout, {
+          ...layers,
+          items: [{ ...item, primitives: unsupported }],
+        }),
+      /PrintChartPaintIncomplete/,
+    );
+  }
   root.controlNode = 13;
   assert.throws(() => printChartSource(content), /PrintObjectCoverageUnverified/);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'barChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'pieChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'doughnutChart' }] }), false);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'lineChart' }] }), true);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'line3DChart' }] }), false);
 });

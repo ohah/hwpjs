@@ -52,7 +52,10 @@ export function printChartSource(content) {
 }
 
 export function printChartResourceSupported(display) {
-  return display?.plots?.length === 1 && ['barChart', 'pieChart'].includes(display.plots[0]?.kind);
+  return (
+    display?.plots?.length === 1 &&
+    ['barChart', 'pieChart', 'lineChart'].includes(display.plots[0]?.kind)
+  );
 }
 
 export function indexPrintCharts(pages, content, layout, layers) {
@@ -127,6 +130,7 @@ function supportedPrintPrimitives(primitives, isHwp5) {
       )
     );
   }
+  if (primitives.lines) return supportedPrintLine(primitives, isHwp5);
   return (
     primitives.direction === (isHwp5 ? 'col' : 'bar') &&
     primitives.grouping === (isHwp5 ? 'clustered' : 'percentStacked') &&
@@ -135,6 +139,50 @@ function supportedPrintPrimitives(primitives, isHwp5) {
     !warnings?.some((warning) => warning !== 'SourceStylesNotApplied') &&
     primitives.spacing?.gap_width_defaulted === false &&
     primitives.spacing?.overlap_defaulted === false
+  );
+}
+
+const linePrintWarnings = new Set([
+  'PreviewStraightLines',
+  'SourceMarkersNotApplied',
+  'SourceStylesNotApplied',
+]);
+
+function supportedPrintLine(primitives, isHwp5) {
+  if (
+    primitives.direction !== 'col' ||
+    primitives.grouping !== (isHwp5 ? 'standard' : 'stacked') ||
+    primitives.blank_policy !== 'gap' ||
+    primitives.value_reversed !== false ||
+    primitives.category_reversed !== false ||
+    !Array.isArray(primitives.lines) ||
+    primitives.lines.length !== 1 ||
+    primitives.warnings?.some(
+      (warning) =>
+        !linePrintWarnings.has(warning) && (isHwp5 || warning !== 'PreviewAlgebraicStacks'),
+    )
+  )
+    return false;
+  const [line] = primitives.lines;
+  const path = line.paths?.[0];
+  return (
+    line.marker?.symbol === 'none' &&
+    line.paths?.length === 1 &&
+    Array.isArray(path) &&
+    path.length >= 2 &&
+    Array.isArray(primitives.categories) &&
+    path.length === primitives.categories.length &&
+    path.every(
+      (point, index) =>
+        point.index === primitives.categories[index]?.index &&
+        Number.isFinite(point.value) &&
+        point.start_value === 0 &&
+        point.end_value === point.value &&
+        point.y >= 0 &&
+        point.y <= 1 &&
+        point.x > (path[index - 1]?.x ?? 0) &&
+        point.x < 1,
+    )
   );
 }
 
