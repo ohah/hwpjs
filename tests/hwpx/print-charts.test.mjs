@@ -98,8 +98,44 @@ test('print joins a direct HWP5 inline chart to one exact measured paper positio
       }),
     /PrintChartPaintIncomplete/,
   );
+  const slice = (value, start, end) => ({
+    value,
+    explosion: 0,
+    center_x: 0.5,
+    center_y: 0.5,
+    radius: 0.42,
+    color_index: 0,
+    start_fraction: start,
+    end_fraction: end,
+    start_angle: -Math.PI / 2 + start * 2 * Math.PI,
+    end_angle: -Math.PI / 2 + end * 2 * Math.PI,
+  });
+  const pie = {
+    first_slice_angle: 0,
+    explosion: 0,
+    non_displayed_series_nodes: [],
+    slices: [slice(1, 0, 1), slice(0, 1, 1)],
+  };
+  const pieItem = { ...item, primitives: { state: 'ready', pie, warnings: ['PreviewPieFit'] } };
+  const withPie = (candidate) => ({
+    ...layers,
+    items: [{ ...pieItem, primitives: { ...pieItem.primitives, pie: candidate } }],
+  });
+  assert.deepEqual(indexPrintCharts(pages, content, layout, withPie(pie)), [[pieItem]]);
+  for (const candidate of [
+    { ...pie, non_displayed_series_nodes: [2] },
+    { ...pie, slices: [slice(0, 0, 0)] },
+    { ...pie, slices: [slice(1, 0.25, 1)] },
+    { ...pie, slices: [slice(0, 0, 1)] },
+  ]) {
+    assert.throws(
+      () => indexPrintCharts(pages, content, layout, withPie(candidate)),
+      /PrintChartPaintIncomplete/,
+    );
+  }
   root.controlNode = 13;
   assert.throws(() => printChartSource(content), /PrintObjectCoverageUnverified/);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'barChart' }] }), true);
-  assert.equal(printChartResourceSupported({ plots: [{ kind: 'pieChart' }] }), false);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'pieChart' }] }), true);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'doughnutChart' }] }), false);
 });

@@ -3,6 +3,7 @@ import { rowTextHeight } from './row-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
+import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
   if (content.format === 'hwp5' && content.hwp5ChartTargets?.length)
@@ -51,7 +52,7 @@ export function printChartSource(content) {
 }
 
 export function printChartResourceSupported(display) {
-  return display?.plots?.length === 1 && display.plots[0]?.kind === 'barChart';
+  return display?.plots?.length === 1 && ['barChart', 'pieChart'].includes(display.plots[0]?.kind);
 }
 
 export function indexPrintCharts(pages, content, layout, layers) {
@@ -83,14 +84,7 @@ export function indexPrintCharts(pages, content, layout, layers) {
     item.target !== target ||
     item.placeholder ||
     item.provisional ||
-    primitives?.state !== 'ready' ||
-    primitives.direction !== (isHwp5 ? 'col' : 'bar') ||
-    primitives.grouping !== (isHwp5 ? 'clustered' : 'percentStacked') ||
-    !Array.isArray(primitives.bars) ||
-    !primitives.bars.some(({ rectangle }) => rectangle?.width > 0 && rectangle.height > 0) ||
-    primitives.warnings?.some((warning) => warning !== 'SourceStylesNotApplied') ||
-    primitives.spacing?.gap_width_defaulted !== false ||
-    primitives.spacing?.overlap_defaulted !== false ||
+    !supportedPrintPrimitives(primitives, isHwp5) ||
     page?.ordinal !== reservation.pageOrdinal ||
     page.section !== target.section ||
     x !== reservation.rectangle?.x ||
@@ -104,6 +98,44 @@ export function indexPrintCharts(pages, content, layout, layers) {
     throw error();
   pageCharts[page.ordinal].push(item);
   return pageCharts;
+}
+
+const piePrintWarnings = new Set([
+  'PreviewPieFit',
+  'SourceStylesNotApplied',
+  'SourcePieDataLabelsNotApplied',
+  'PreviewDefaultPieExplosion',
+]);
+
+function supportedPrintPrimitives(primitives, isHwp5) {
+  if (primitives?.state !== 'ready' || primitives.empty_circular) return false;
+  const { pie, warnings } = primitives;
+  if (pie) {
+    return (
+      validChartPie(pie) &&
+      pie.non_displayed_series_nodes?.length === 0 &&
+      pie.explosion === 0 &&
+      !warnings?.some((warning) => !piePrintWarnings.has(warning)) &&
+      pie.slices.at(-1).end_fraction === 1 &&
+      pie.slices.every(
+        (slice, index) =>
+          slice.explosion === 0 &&
+          Number.isFinite(slice.value) &&
+          slice.value >= 0 &&
+          slice.start_fraction === (pie.slices[index - 1]?.end_fraction ?? 0) &&
+          slice.end_fraction > slice.start_fraction === slice.value > 0,
+      )
+    );
+  }
+  return (
+    primitives.direction === (isHwp5 ? 'col' : 'bar') &&
+    primitives.grouping === (isHwp5 ? 'clustered' : 'percentStacked') &&
+    Array.isArray(primitives.bars) &&
+    primitives.bars.some(({ rectangle }) => rectangle?.width > 0 && rectangle.height > 0) &&
+    !warnings?.some((warning) => warning !== 'SourceStylesNotApplied') &&
+    primitives.spacing?.gap_width_defaulted === false &&
+    primitives.spacing?.overlap_defaulted === false
+  );
 }
 
 function printHwp5ChartSource(content) {
