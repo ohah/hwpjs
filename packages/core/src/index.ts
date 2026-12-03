@@ -706,3 +706,10 @@ export {
   type HwpxTableCaptionSideChange,
   type HwpxTableCaptionSide,
 } from './commands/hwpx-table-caption-side.ts';
+
+export {
+  createHwpxDrawingOutlineColorEditor,
+  type HwpxDrawingOutlineColorTarget,
+  type HwpxDrawingOutlineColorCapture,
+  type HwpxDrawingOutlineColorChange,
+} from './commands/hwpx-drawing-outline-color.ts';

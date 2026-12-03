@@ -1,3 +1,5 @@
+// @ts-ignore Shared exact direct stroke inventory.
+import { createDirectStrokeDrawingQuery } from '../../../web/preview/drawing-stroke-selection.mjs';
 import { createChartResizeControls } from './chart-resize-controls.ts';
 // @ts-ignore Canonical current chart owner lookup.
 import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
@@ -3768,6 +3770,40 @@ export function createCanvasSurface({
     /** Object mode identity only. Existing property ports retain all mutation admission. */
     getSelectedObject() {
       return objectSelection?.current() ?? null;
+    },
+    captureSelectedDrawingOutlineColor() {
+      const scene = captureObjectScene();
+      const selection = objectSelection?.current();
+      const content = scene?.source as
+        | { format?: string; hwpxDrawingOutlineColorAvailable?: boolean }
+        | undefined;
+      if (
+        !scene ||
+        content?.format !== 'hwpx' ||
+        content.hwpxDrawingOutlineColorAvailable !== true ||
+        selection?.target.kind !== 'drawing' ||
+        !renderer.isObjectSelectionPainted(selection.target)
+      )
+        return null;
+      const target = selection.target;
+      const line = createDirectStrokeDrawingQuery(content).get(target.section, target.drawingNode);
+      if (
+        line?.row.primitive !== 'line' ||
+        line.row.source.state !== 'located' ||
+        !(line.row.source.stroke?.width > 0) ||
+        ![1, 2, 3, 4, 5].includes(line.row.source.stroke.style)
+      )
+        return null;
+      return {
+        token: selection.token,
+        target,
+        current: () =>
+          !closed &&
+          lease === scene.lease &&
+          scene.lease.isActive() &&
+          canvas.isConnected &&
+          editor.getEditorState() === scene.state,
+      } as const;
     },
     captureSelectedEquationColor() {
       const scene = captureObjectScene();

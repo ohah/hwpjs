@@ -11,9 +11,10 @@ const hook = registerHooks({
   },
 });
 const { createEquationColorTool } = await import('../src/equation-color-tool.ts');
+const { createObjectColorTool } = await import('../src/object-color-tool.ts');
 hook.deregister();
 
-function fixture(format = 'hwp5') {
+function fixture(format = 'hwp5', drawing = false) {
   const doc = new Document();
   const root = doc.createElement('div');
   const token = {
@@ -37,7 +38,9 @@ function fixture(format = 'hwp5') {
   const selection = {
     format,
     token,
-    target: { kind: 'equation', section: 0, equationNode: 88 },
+    target: drawing
+      ? { kind: 'drawing', section: 0, drawingNode: 48 }
+      : { kind: 'equation', section: 0, equationNode: 88 },
     current: () => live,
   };
   const dialog = {
@@ -48,7 +51,7 @@ function fixture(format = 'hwp5') {
       closeCount++;
     },
   };
-  const tool = createEquationColorTool({
+  const options = {
     root,
     editor: {
       getEditorState: () => state,
@@ -84,7 +87,18 @@ function fixture(format = 'hwp5') {
     },
     dialog: () => dialog,
     onClose() {},
-  });
+  };
+  const fieldPrefix = drawing ? 'drawing-outline' : 'equation-foreground';
+  const tool = drawing
+    ? createObjectColorTool({
+        ...options,
+        role: () => 'hwpx-drawing-outline-color',
+        title: '윤곽선 색상',
+        subject: '선',
+        fieldLabel: '윤곽선 색',
+        fieldPrefix,
+      })
+    : createEquationColorTool(options);
   return {
     tool,
     selection,
@@ -102,8 +116,8 @@ function fixture(format = 'hwp5') {
       state = { ...state };
       listener?.();
     },
-    input: () => all(dialog.body, (el) => el.dataset.role === 'equation-foreground-color')[0],
-    hex: () => all(dialog.body, (el) => el.dataset.role === 'equation-foreground-hex')[0],
+    input: () => all(dialog.body, (el) => el.dataset.role === fieldPrefix + '-color')[0],
+    hex: () => all(dialog.body, (el) => el.dataset.role === fieldPrefix + '-hex')[0],
     button: () => all(dialog.footer, (el) => el.textContent === '적용')[0],
   };
 }
@@ -157,4 +171,25 @@ test('equation color refuses missing capability and releases late capture after 
   assert.deepEqual(f.releases, [f.lease]);
   assert.deepEqual(f.changes, []);
   assert.deepEqual(f.count(), { captureCount: 1, closeCount: 1 });
+});
+
+test('drawing outline uses the same exact HEX validator with an independent physical drawing target', async () => {
+  const f = fixture('hwpx', true);
+  f.tool.open(f.selection, () => true);
+  f.capture();
+  await flush();
+  assert.equal(f.hex().value, '#123456');
+  f.hex().value = '#125';
+  f.hex().dispatchEvent(new Event('input'));
+  assert.equal(f.button().disabled, true);
+  f.hex().value = '#1263e5';
+  f.hex().dispatchEvent(new Event('input'));
+  assert.equal(f.input().value.toLowerCase(), '#1263e5');
+  assert.equal(f.button().disabled, false);
+  f.button().dispatchEvent(new Event('click'));
+  f.button().dispatchEvent(new Event('click'));
+  assert.deepEqual(f.changes, [{ expectedColorRgb: 0x123456, colorRgb: 0x1263e5 }]);
+  f.finish();
+  await flush();
+  assert.deepEqual(f.releases, [f.lease]);
 });

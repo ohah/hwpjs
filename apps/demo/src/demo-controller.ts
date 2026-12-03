@@ -1,5 +1,8 @@
+import { createObjectColorTool, type ObjectColorSelection } from './object-color-tool.ts';
 import {
   createHwp5ChartDataEditor,
+  createHwpxDrawingOutlineColorEditor,
+  type HwpxDrawingOutlineColorTarget,
   createHwp5ChartCategoryStructureEditor,
   createHwp5ChartPointStructureEditor,
   createHwpxChartBarDirectionEditor,
@@ -173,6 +176,7 @@ export interface DemoHost
   canDeleteSelectedDrawing?(): boolean;
   canDeleteSelectedEquation?(): boolean;
   captureSelectedEquationColor?(): EquationColorSelection | null;
+  captureSelectedDrawingOutlineColor?(): ObjectColorSelection<HwpxDrawingOutlineColorTarget> | null;
   requestDeleteSelectedChart?(): boolean;
   requestDeleteSelectedPicture?(): boolean;
   requestDeleteSelectedDrawing?(): boolean;
@@ -573,6 +577,17 @@ export async function mountDemo(
     editor,
     onClose: () => host?.focus?.(),
   });
+  const drawingOutlineColor = createObjectColorTool({
+    root,
+    editor,
+    port: createHwpxDrawingOutlineColorEditor(editor),
+    onClose: () => host?.focus?.(),
+    role: () => 'hwpx-drawing-outline-color',
+    title: '윤곽선 색상',
+    subject: '선',
+    fieldLabel: '윤곽선 색',
+    fieldPrefix: 'drawing-outline',
+  });
   const equationColorFor = (format: EquationColorSelection['format']) =>
     format === 'hwp5' ? hwp5EquationColor : hwpxEquationColor;
   const symbolPort = createSymbolInsertionPort(editor);
@@ -771,6 +786,10 @@ export async function mountDemo(
       'edit-chart-data': chartDataPresentation(),
       'delete-chart-object': { enabled: host?.canDeleteSelectedChart?.() === true },
       'delete-picture-object': { enabled: host?.canDeleteSelectedPicture?.() === true },
+      'edit-drawing-outline-color': {
+        enabled:
+          drawingOutlineColor.available() && host?.captureSelectedDrawingOutlineColor?.() != null,
+      },
       'edit-equation-color': {
         enabled: (() => {
           const selected = host?.captureSelectedEquationColor?.();
@@ -1170,6 +1189,13 @@ export async function mountDemo(
     }
     if (action.command === 'object-properties') {
       host?.requestSelectedObjectProperties?.();
+      return;
+    }
+    if (action.command === 'edit-drawing-outline-color') {
+      if (!fromContext) return;
+      const owner = host;
+      const selected = owner?.captureSelectedDrawingOutlineColor?.();
+      if (selected) drawingOutlineColor.open(selected, () => host === owner && !closed);
       return;
     }
     if (action.command === 'edit-equation-color') {
@@ -1612,6 +1638,7 @@ export async function mountDemo(
     drawingProperties.dispose();
     hwp5EquationColor.dispose();
     hwpxEquationColor.dispose();
+    drawingOutlineColor.dispose();
     chartProperties.dispose();
     hwp5ChartProperties.dispose();
     pageSettingsTool.dispose();
@@ -1678,6 +1705,7 @@ export async function mountDemo(
       drawingProperties.dispose();
       hwp5EquationColor.dispose();
       hwpxEquationColor.dispose();
+      drawingOutlineColor.dispose();
       chartProperties.dispose();
       hwp5ChartProperties.dispose();
       pageSettingsTool.dispose();

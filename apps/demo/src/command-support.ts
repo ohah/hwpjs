@@ -58,6 +58,7 @@ export const DEMO_COMMAND_REGISTRY = Object.freeze({
   'delete-picture-object': entry('그림 삭제', '개체'),
   'delete-equation-object': entry('수식 삭제', '개체'),
   'edit-equation-color': entry('수식 색상', '개체'),
+  'edit-drawing-outline-color': entry('윤곽선 색상', '개체'),
   'delete-drawing-object': entry('도형 삭제', '개체'),
   'edit-equation': entry('기존 수식 편집', '개체'),
   'delete-note': entry('현재 주석 삭제', '삽입', true),
@@ -301,6 +302,7 @@ const pictureContextCommands: readonly ContextCommand[] = Object.freeze([
 ]);
 const drawingContextCommands: readonly ContextCommand[] = Object.freeze([
   ...objectContextCommands,
+  'edit-drawing-outline-color',
   'delete-drawing-object',
 ]);
 const equationContextCommands: readonly ContextCommand[] = Object.freeze([
@@ -325,6 +327,7 @@ export const CONTEXT_COMMAND_IDS: readonly ContextCommand[] = Object.freeze([
   'edit-chart-data',
   'delete-chart-object',
   'delete-picture-object',
+  'edit-drawing-outline-color',
   'delete-drawing-object',
   'edit-equation-color',
   'delete-equation-object',

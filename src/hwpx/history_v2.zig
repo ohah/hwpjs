@@ -253,6 +253,11 @@ pub const History = struct {
         const scope = try self.pictureOwnerScope();
         return @import("equation_delete.zig").observe(a, session, scope, self.stack.current.revision, section, node);
     }
+    pub fn captureDrawingOutlineColor(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, node: u32) !@import("drawing_outline_color.zig").Binding {
+        try self.bind(session);
+        if (!self.managed) return error.HistoryProtocol2Required;
+        return @import("drawing_outline_color.zig").observe(a, session, try self.pictureOwnerScope(), self.stack.current.revision, section, node);
+    }
     pub fn captureDrawingDelete(self: *Self, session: *editor.Session, a: std.mem.Allocator, section: u32, node: u32) !@import("drawing_delete.zig").Binding {
         try self.bind(session);
         if (!self.managed) return error.HistoryProtocol2Required;
@@ -462,6 +467,16 @@ pub const History = struct {
                 binding.revision != self.stack.current.revision or binding.serial != s.mutation_serial)
                 return error.StaleEquationColorLease;
         };
+        for (commands) |command| if (command.kind == .drawing_outline_color) {
+            const request = command.drawing_outline_color orelse return error.InvalidDrawingOutlineColorRequest;
+            const binding = request.binding;
+            if (commands.len != 1 or command.section != binding.section or command.paragraph != 0 or command.start != 0 or command.deleted != 0 or command.inserted.len != 0 or command.break_before != null)
+                return error.InvalidDrawingOutlineColorRequest;
+            if (!self.managed) return error.HistoryProtocol2Required;
+            if (self.picture_owner_scope == 0 or binding.scope != self.picture_owner_scope or
+                binding.revision != self.stack.current.revision or binding.serial != s.mutation_serial)
+                return error.StaleDrawingOutlineColorLease;
+        };
         for (commands) |command| if (command.kind == .drawing_delete) {
             const binding = command.drawing_delete orelse return error.InvalidDrawingDeleteRequest;
             if (commands.len != 1 or command.paragraph != 0 or command.start != 0 or command.deleted != 0 or command.inserted.len != 0 or command.break_before != null or command.section != binding.section)
@@ -514,7 +529,7 @@ pub const History = struct {
         s.history_transaction_active = true;
         defer s.history_transaction_active = false;
         try self.stack.prepare();
-        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .equation_color or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .table_caption_side or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
+        for (commands) |command| if (command.kind == .note_delete or command.kind == .note_create or command.kind == .insert_document or command.kind == .equation_insert or command.kind == .chart_create or command.kind == .chart_delete or command.kind == .picture_delete or command.kind == .equation_delete or command.kind == .equation_color or command.kind == .drawing_outline_color or command.kind == .drawing_delete or command.kind == .chart_title_presence or command.kind == .original_table_delete or command.kind == .table_caption_side or command.kind == .chart_series_structure or command.kind == .image_insert or command.kind == .picture_replace or command.kind == .picture_crop or command.kind == .bullet_definition or command.kind == .page_restart or command.kind == .page_settings or command.kind == .object_geometry or command.kind == .object_outer_margins or command.kind == .textbox_inner_insets or command.kind == .object_body_flow or command.kind == .original_table_default_insets or command.kind == .original_cell_insets or command.kind == .cell_vertical_alignment or command.kind == .cell_vertical_alignment_block) {
             if (commands.len != 1 or command.break_before != null or command.deleted != 0)
                 return error.InvalidInsertDocumentBatch;
             if (!self.managed) return error.HistoryProtocol2Required;
@@ -529,7 +544,7 @@ pub const History = struct {
     fn insertDocument(self: *Self, command: commands_mod.Command) !bool {
         const s = self.owner;
         const inline_creation = command.kind == .equation_insert or command.kind == .chart_create or command.kind == .image_insert or command.kind == .note_create;
-        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .equation_color and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.kind != .table_caption_side and command.section != 0) return error.UnsupportedInsertSections;
+        if (!inline_creation and command.kind != .note_delete and command.kind != .picture_replace and command.kind != .picture_crop and command.kind != .object_outer_margins and command.kind != .textbox_inner_insets and command.kind != .object_body_flow and command.kind != .original_table_default_insets and command.kind != .original_cell_insets and command.kind != .cell_vertical_alignment and command.kind != .cell_vertical_alignment_block and command.kind != .page_restart and command.kind != .chart_series_structure and command.kind != .chart_delete and command.kind != .picture_delete and command.kind != .equation_delete and command.kind != .equation_color and command.kind != .drawing_outline_color and command.kind != .drawing_delete and command.kind != .chart_title_presence and command.kind != .original_table_delete and command.kind != .table_caption_side and command.section != 0) return error.UnsupportedInsertSections;
         // Inline creation proves logical-to-physical owners using serializer
         // receipts. Geometry keeps its separately validated source-frame path.
         // Every other document transaction retains the pending-owner refusal.
@@ -661,6 +676,8 @@ pub const History = struct {
             break :blk try @import("equation_delete.zig").prepare(s.allocator, s, before, command.equation_delete.?.*);
         } else if (command.kind == .equation_color) blk: {
             break :blk (try @import("equation_color.zig").prepare(s.allocator, s, before, command.equation_color.?.*)) orelse return false;
+        } else if (command.kind == .drawing_outline_color) blk: {
+            break :blk (try @import("drawing_outline_color.zig").prepare(s.allocator, s, before, command.drawing_outline_color.?.*)) orelse return false;
         } else if (command.kind == .drawing_delete) blk: {
             break :blk try @import("drawing_delete.zig").prepare(s.allocator, s, before, command.drawing_delete.?.*);
         } else if (command.kind == .chart_delete) blk: {

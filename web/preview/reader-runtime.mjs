@@ -374,6 +374,10 @@ export function createReaderRuntime({
     !readonlyTextReader &&
     !preview?.limited &&
     hwpxChartHistoryAvailable('hwpxTableCaptionLateralVersion');
+  const drawingOutlineColorAvailable = () =>
+    !readonlyTextReader &&
+    !preview?.limited &&
+    hwpxChartHistoryAvailable('hwpxDrawingOutlineColorVersion');
   const drawingDeletionAvailable = () =>
     !readonlyTextReader &&
     !preview?.limited &&
@@ -1524,6 +1528,7 @@ export function createReaderRuntime({
             content: {
               ...value.content,
               hwpxDrawingDeletionAvailable: drawingDeletionAvailable(),
+              hwpxDrawingOutlineColorAvailable: drawingOutlineColorAvailable(),
               hwpxEquationDeletionAvailable: equationDeletionAvailable(),
               hwpxTableCaptionSideAvailable: tableCaptionSideAvailable(),
               hwpxTableCaptionLateralAvailable: hwpxTableCaptionLateralAvailable(),
@@ -4659,6 +4664,33 @@ export function createReaderRuntime({
           changed: applied,
           ...(applied && { content: hwp5 ? hwp5Display() : hwpxDisplay() }),
         });
+      } else if (message.kind === 'hwpx-drawing-outline-color-capture') {
+        if (!drawingOutlineColorAvailable()) throw Error('HwpxDrawingOutlineColorUnavailable');
+        const target = checkedHwpxDrawingDeletionTarget(message.target);
+        const captureRevision = editor.historyRevision();
+        reply({
+          kind: message.kind,
+          target,
+          captureRevision,
+          capture: editor.captureHwpxDrawingOutlineColor(target),
+        });
+      } else if (message.kind === 'hwpx-drawing-outline-color-release') {
+        editor?.releaseHwpxDrawingOutlineColor?.(message.leaseKey);
+        reply({ kind: message.kind });
+      } else if (message.kind === 'hwpx-drawing-outline-color-apply') {
+        if (!drawingOutlineColorAvailable()) throw Error('HwpxDrawingOutlineColorUnavailable');
+        atomicOutcome = editor.applyHwpxDrawingOutlineColor(message.leaseKey, message.change);
+        applied = atomicOutcome.application === 'applied';
+        mutationUncertain = atomicOutcome.application === 'unknown';
+        if (mutationUncertain) historyPoisoned = true;
+        if (atomicOutcome.error || atomicOutcome.cleanupError)
+          throw Error(atomicOutcome.error || atomicOutcome.cleanupError);
+        if (applied) {
+          reader = await createHwpxReader(module);
+          preview = reader.readTextEvents(editor.saveForDisplay());
+          displayResources.invalidate();
+        }
+        reply({ kind: message.kind, changed: applied, ...(applied && { content: hwpxDisplay() }) });
       } else if (message.kind === 'hwpx-equation-delete-capture') {
         reply({ kind: message.kind, ...equationDeletion.capture(message.target) });
       } else if (message.kind === 'hwpx-equation-delete-release') {

@@ -284,7 +284,8 @@ export function mountDemoContextMenu(options: {
       ? surfaceTextContextCommandIds()
       : contextCommandIds(target.kind).filter(
           (id) =>
-            id !== 'edit-equation-color' || options.getState().actions?.[id]?.enabled === true,
+            (id !== 'edit-equation-color' && id !== 'edit-drawing-outline-color') ||
+            options.getState().actions?.[id]?.enabled === true,
         );
   const control = createDocumentContextMenu({
     document: options.root.ownerDocument,

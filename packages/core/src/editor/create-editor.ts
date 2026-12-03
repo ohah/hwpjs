@@ -1,4 +1,16 @@
 import {
+  checkedHwpxDrawingOutlineColorCapture,
+  checkedHwpxDrawingOutlineColorChange,
+} from '../../../../js/hwpx-drawing-outline-color.mjs';
+import {
+  isHwpxDrawingOutlineColorAvailable,
+  projectedHwpxDrawingOutlineColor,
+  type HwpxDrawingOutlineColorProjection,
+  type HwpxDrawingOutlineColorCapture,
+  type HwpxDrawingOutlineColorChange,
+  type HwpxDrawingOutlineColorTarget,
+} from '../commands/hwpx-drawing-outline-color.ts';
+import {
   checkedHwpxTableCaptionSideTarget,
   checkedHwpxTableCaptionSideCapture,
   checkedHwpxTableCaptionLateralCapture,
@@ -1422,6 +1434,7 @@ export function createEditor(options: CreateEditorOptions) {
             'hwp5-equation-delete-apply',
             'hwp5-equation-color-apply',
             'hwpx-equation-color-apply',
+            'hwpx-drawing-outline-color-apply',
             'hwpx-table-caption-side-apply',
             'hwpx-table-caption-lateral-apply',
             'hwp5-table-caption-side-apply',
@@ -3792,6 +3805,7 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-delete-capture',
         'hwp5-equation-color-capture',
         'hwpx-equation-color-capture',
+        'hwpx-drawing-outline-color-capture',
         'hwpx-table-caption-side-capture',
         'hwpx-table-caption-lateral-capture',
         'hwp5-table-caption-side-capture',
@@ -3803,6 +3817,7 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-delete-apply',
         'hwp5-equation-color-apply',
         'hwpx-equation-color-apply',
+        'hwpx-drawing-outline-color-apply',
         'hwpx-table-caption-side-apply',
         'hwpx-table-caption-lateral-apply',
         'hwp5-table-caption-side-apply',
@@ -3814,6 +3829,7 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-delete-release',
         'hwp5-equation-color-release',
         'hwpx-equation-color-release',
+        'hwpx-drawing-outline-color-release',
         'hwpx-table-caption-side-release',
         'hwpx-table-caption-lateral-release',
         'hwp5-table-caption-side-release',
@@ -5834,6 +5850,159 @@ export function createEditor(options: CreateEditorOptions) {
       return releaseEquationColorKey(owned);
     });
   }
+  type OutlineColorReceipt = {
+    capture: HwpxDrawingOutlineColorCapture;
+    key: string;
+    snapshot: EditorState;
+    runtime: EditorRuntime;
+    current: () => boolean;
+  };
+  let outlineColorReceipt: OutlineColorReceipt | undefined;
+  const releaseOutlineColorKey = async (
+    owned: Omit<OutlineColorReceipt, 'capture' | 'current'>,
+  ) => {
+    if (
+      active !== owned.runtime ||
+      state.documentId !== owned.snapshot.documentId ||
+      state.generation !== owned.snapshot.generation
+    )
+      return false;
+    const kind = 'hwpx-drawing-outline-color-release';
+    const reply = await readRequest({ kind, leaseKey: owned.key }, state.token, undefined, true);
+    return reply.kind === kind && !reply.error;
+  };
+  const outlineColorCurrent = (owned: OutlineColorReceipt) =>
+    state === owned.snapshot &&
+    active === owned.runtime &&
+    isHwpxDrawingOutlineColorAvailable(state) &&
+    owned.current() === true;
+  function isHwpxDrawingOutlineColorCurrent(capture: HwpxDrawingOutlineColorCapture) {
+    try {
+      const owned = outlineColorReceipt;
+      return owned?.capture === capture && outlineColorCurrent(owned);
+    } catch {
+      return false;
+    }
+  }
+  function captureHwpxDrawingOutlineColor(
+    input: HwpxDrawingOutlineColorTarget,
+    expected: StateToken,
+    current: () => boolean,
+  ): Promise<HwpxDrawingOutlineColorCapture> {
+    assertPublicMutation();
+    const target = checkedHwpxDrawingDeletionTarget(input);
+    const snapshot = state,
+      runtime = active,
+      token = copyOwned(expected);
+    const projected = projectedHwpxDrawingOutlineColor(
+      snapshot.content as HwpxDrawingOutlineColorProjection | undefined,
+      target,
+    );
+    const kind = 'hwpx-drawing-outline-color-capture';
+    const guard = () => {
+      requireReady(token, true);
+      if (
+        projected === null ||
+        state !== snapshot ||
+        active !== runtime ||
+        !isHwpxDrawingOutlineColorAvailable(state) ||
+        !hasRuntimeAdmission(runtime, kind) ||
+        typeof current !== 'function' ||
+        current() !== true
+      )
+        throw Error('StaleHwpxDrawingOutlineColorCapture');
+    };
+    return enqueue(async () => {
+      guard();
+      // A newer capture supersedes the previous selection's lease.
+      const previous = outlineColorReceipt;
+      outlineColorReceipt = undefined;
+      if (previous) await releaseOutlineColorKey(previous).catch(() => {});
+      const ctx = context(token);
+      const reply = await requestAtRuntimeAdmission(runtime!, { kind, target }, ctx, guard);
+      verifyReply(reply, ctx);
+      if (reply.error) throw Error(reply.error);
+      const raw = reply.capture as { schemaVersion?: unknown; lease?: unknown } | undefined;
+      const { leaseKey: key } = checkedHwpxPictureDeletionLease({
+        schemaVersion: raw?.schemaVersion,
+        leaseKey: raw?.lease,
+      });
+      try {
+        guard();
+        const observed = checkedHwpxDrawingDeletionTarget(reply.target);
+        if (
+          reply.kind !== kind ||
+          observed.section !== target.section ||
+          observed.drawingNode !== target.drawingNode ||
+          reply.captureRevision !== snapshot.nativeHistoryRevision ||
+          reply.historyRevision !== snapshot.nativeHistoryRevision
+        )
+          throw Error('HwpxDrawingOutlineColorBindingMismatch');
+        const native = checkedHwpxDrawingOutlineColorCapture(raw);
+        if (
+          native.section !== target.section ||
+          native.drawingNode !== target.drawingNode ||
+          native.historyRevision !== snapshot.nativeHistoryRevision ||
+          native.colorRgb !== projected
+        )
+          throw Error('HwpxDrawingOutlineColorBindingMismatch');
+        const capture = Object.freeze({
+          colorRgb: native.colorRgb,
+        }) as HwpxDrawingOutlineColorCapture;
+        outlineColorReceipt = { capture, key, snapshot, runtime: runtime!, current };
+        return capture;
+      } catch (error) {
+        await releaseOutlineColorKey({ snapshot, runtime: runtime!, key }).catch(() => {});
+        throw error;
+      }
+    });
+  }
+  function applyHwpxDrawingOutlineColor(
+    capture: HwpxDrawingOutlineColorCapture,
+    input: HwpxDrawingOutlineColorChange,
+  ): Promise<CommandResult> {
+    assertPublicMutation();
+    const previous = outlineColorReceipt;
+    if (!previous || previous.capture !== capture)
+      throw Error('StaleHwpxDrawingOutlineColorCapture');
+    const change = checkedHwpxDrawingOutlineColorChange(input, previous.capture);
+    return admit(async () => {
+      const owned = outlineColorReceipt;
+      if (!owned || owned.capture !== capture) throw Error('StaleHwpxDrawingOutlineColorCapture');
+      outlineColorReceipt = undefined;
+      const kind = 'hwpx-drawing-outline-color-apply';
+      const guard = () => {
+        if (!outlineColorCurrent(owned) || !hasRuntimeAdmission(owned.runtime, kind))
+          throw Error('StaleHwpxDrawingOutlineColorCapture');
+      };
+      try {
+        guard();
+        const result = await mutate(
+          { kind, leaseKey: owned.key, change },
+          owned.snapshot.token,
+          false,
+          guard,
+        );
+        if (result.status === 'rejected-unapplied')
+          await releaseOutlineColorKey(owned).catch(() => {});
+        return result;
+      } catch (error) {
+        await releaseOutlineColorKey(owned).catch(() => {});
+        throw error;
+      }
+    });
+  }
+  function releaseHwpxDrawingOutlineColor(
+    capture: HwpxDrawingOutlineColorCapture,
+  ): Promise<boolean> {
+    assertPublicMutation();
+    return enqueue(async () => {
+      const owned = outlineColorReceipt;
+      if (!owned || owned.capture !== capture) return false;
+      outlineColorReceipt = undefined;
+      return releaseOutlineColorKey(owned);
+    });
+  }
   type TableCaptionSideFormat = 'hwp5' | 'hwpx';
   type TableCaptionSideReceipt = {
     format: TableCaptionSideFormat;
@@ -6944,6 +7113,7 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-delete-capture',
         'hwp5-equation-color-capture',
         'hwpx-equation-color-capture',
+        'hwpx-drawing-outline-color-capture',
         'hwpx-table-caption-side-capture',
         'hwpx-table-caption-lateral-capture',
         'hwp5-table-caption-side-capture',
@@ -6955,6 +7125,7 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-delete-apply',
         'hwp5-equation-color-apply',
         'hwpx-equation-color-apply',
+        'hwpx-drawing-outline-color-apply',
         'hwpx-table-caption-side-apply',
         'hwpx-table-caption-lateral-apply',
         'hwp5-table-caption-side-apply',
@@ -6966,6 +7137,7 @@ export function createEditor(options: CreateEditorOptions) {
         'hwp5-equation-delete-release',
         'hwp5-equation-color-release',
         'hwpx-equation-color-release',
+        'hwpx-drawing-outline-color-release',
         'hwpx-table-caption-side-release',
         'hwpx-table-caption-lateral-release',
         'hwp5-table-caption-side-release',
@@ -7866,6 +8038,10 @@ export function createEditor(options: CreateEditorOptions) {
     releaseHwp5TableCaptionLateral: geometryGuard((capture: TableCaptionLateralCapture) =>
       releaseTableCaptionSide('hwp5', true, capture),
     ),
+    captureHwpxDrawingOutlineColor: geometryGuard(captureHwpxDrawingOutlineColor),
+    isHwpxDrawingOutlineColorCurrent,
+    applyHwpxDrawingOutlineColor: geometryGuard(applyHwpxDrawingOutlineColor),
+    releaseHwpxDrawingOutlineColor: geometryGuard(releaseHwpxDrawingOutlineColor),
     getObjectGeometry: geometryGuard(getObjectGeometry),
     getHwp5EquationScript: geometryGuard(getHwp5EquationScript),
     releaseHwp5EquationScript: geometryGuard(releaseHwp5EquationScript),
