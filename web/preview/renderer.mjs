@@ -197,6 +197,7 @@ import {
   indexPrintTextboxes,
   printTextboxSources,
 } from './print-textboxes.mjs';
+import { printTextboxGlyphText } from './print-textbox-caption.mjs';
 import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
@@ -1448,7 +1449,8 @@ export function createRenderer(
                   )
                 ) {
                   if (textbox) {
-                    if (glyphText !== row.text.slice(start.unit, end.unit)) return;
+                    if (glyphText !== printTextboxGlyphText(textbox, row, start.unit, end.unit))
+                      return;
                     assertPrintTextboxGlyph(textbox, geometry, x, glyphY + viewport.scrollTop);
                     textboxGlyphs++;
                   }
@@ -1507,7 +1509,7 @@ export function createRenderer(
           );
       });
       if (textbox && painted && textboxGlyphs === row.boundaries.length - 1)
-        printedDrawingParts.push(`${textbox.key}:text`);
+        printedDrawingParts.push(`${textbox.key}:${textbox.part}`);
     };
     paintBehindTextboxScene(behindTextboxes, {
       fill(item) {

@@ -330,6 +330,7 @@ function layoutDrawingBodyAttempt(
       hostParagraph: drawing.hostParagraph,
       anchorUnit: drawing.anchorUnit,
       rectangle: result.rectangle,
+      ...(result.captionRectangle ? { captionRectangle: result.captionRectangle } : {}),
       pageOrdinal: result.pageOrdinal,
       fill: drawingFillPlan(content, drawing),
       ...(root.source.flow.text_wrap === 2

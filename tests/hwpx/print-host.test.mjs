@@ -1,4 +1,8 @@
 import {
+  printTextboxCaptionSource,
+  printTextboxGlyphText,
+} from '../../web/preview/print-textbox-caption.mjs';
+import {
   assertPrintTextboxGlyph,
   indexPrintTextboxes,
 } from '../../web/preview/print-textboxes.mjs';
@@ -515,7 +519,7 @@ test('print binds actual textbox glyph bounds and the complete text row to its o
   const scenes = index([row]);
   assert.deepEqual(scenes[0].outlines, []);
   assert.deepEqual(scenes[1].outlines, [outline]);
-  assert.deepEqual(scenes[1].rows.get(row), { key, frame });
+  assert.deepEqual(scenes[1].rows.get(row), { key, frame, part: 'text' });
   assert.throws(() => index([{ ...row, endUnit: 0 }]), /PrintTextboxPaintIncomplete:0:10/);
   assert.throws(() => index([{ ...row, pageOrdinal: 0 }]), /PrintTextboxPaintIncomplete:0:10/);
   const geometry = {
@@ -532,6 +536,70 @@ test('print binds actual textbox glyph bounds and the complete text row to its o
   assert.throws(
     () => assertPrintTextboxGlyph({ key, frame }, { ...geometry, horizontalScale: 2 }, 190, 1310),
     /PrintTextboxGlyphOutsideFrame:0:10/,
+  );
+});
+
+test('print resolves only a caption-owned figure number in the drawing caption row', () => {
+  const content = { format: 'hwpx', automaticNumberErrors: [] };
+  const drawing = {
+    section: 0,
+    source: {
+      caption: {
+        caption_node: 58,
+        list_node: 59,
+        side: 3,
+        text_direction: 0,
+        line_wrap: 0,
+        gap: 850,
+      },
+    },
+  };
+  const paragraph = {
+    section: 0,
+    paragraph: 2,
+    text: '그림 \ufffc 캡션',
+    drawingCaption: { drawingNode: 31, captionNode: 58, listNode: 59 },
+    automaticNumbers: [
+      {
+        unit: 3,
+        source: {
+          values: { raw: ['1', 'PICTURE'], type_known: true, other_attributes: 0, num: 1 },
+          format: {
+            raw: ['DIGIT', '', '', '', '0'],
+            type_known: true,
+            other_attributes: 0,
+            supscript: false,
+          },
+        },
+      },
+    ],
+  };
+  const matched = printTextboxCaptionSource(content, drawing, [paragraph]);
+  assert.deepEqual(matched?.caption.number, { unit: 3, text: '1' });
+  assert.equal(printTextboxGlyphText(matched.caption, paragraph, 0, 1), '그');
+  assert.equal(printTextboxGlyphText(matched.caption, paragraph, 3, 4), '1');
+  assert.equal(
+    printTextboxCaptionSource(content, drawing, [{ ...paragraph, automaticNumbers: [] }]),
+    null,
+  );
+  assert.equal(printTextboxCaptionSource(content, drawing, [paragraph, paragraph]), null);
+  assert.equal(
+    printTextboxCaptionSource(content, drawing, [
+      {
+        ...paragraph,
+        drawingCaption: { ...paragraph.drawingCaption, listNode: 101 },
+      },
+    ]),
+    null,
+  );
+  const [number] = paragraph.automaticNumbers;
+  const other = {
+    ...number,
+    source: { ...number.source, values: { ...number.source.values, raw: ['1', 'PAGE'] } },
+  };
+  assert.equal(
+    printTextboxCaptionSource(content, drawing, [{ ...paragraph, automaticNumbers: [other] }]),
+    null,
   );
 });
 

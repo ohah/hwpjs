@@ -5,6 +5,7 @@ import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { printDrawingKey } from './print-page-scene.mjs';
+import { printTextboxCaptionSource } from './print-textbox-caption.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowVisualHeight } from './row-geometry.mjs';
 
@@ -20,6 +21,14 @@ export function printTextboxSources(content) {
     'paragraph',
   );
   const aliases = createProjectionPairIndex(content.rectangles ?? [], 'section', 'drawingNode');
+  const captions = new Map();
+  for (const paragraph of content.paragraphs) {
+    if (!paragraph.drawingCaption) continue;
+    const key = printDrawingKey({ section: paragraph.section, ...paragraph.drawingCaption });
+    const members = captions.get(key) ?? [];
+    members.push(paragraph);
+    captions.set(key, members);
+  }
   for (const row of rows) {
     const { section, drawingNode, source } = row;
     const key = printDrawingKey(row);
@@ -28,6 +37,7 @@ export function printTextboxSources(content) {
     const host = flows.find(section, row.hostParagraph);
     const common = aliases.find(section, drawingNode);
     const wrap = source.flow?.text_wrap;
+    const caption = printTextboxCaptionSource(content, row, captions.get(key) ?? []);
     if (
       expected.has(key) ||
       observed?.row !== row ||
@@ -36,7 +46,8 @@ export function printTextboxSources(content) {
       host.first.host !== 'body' ||
       host.first.top_level !== true ||
       source.group_context !== null ||
-      source.caption != null ||
+      !caption ||
+      (caption.caption && wrap !== 3) ||
       source.geometry?.treat_as_character !== false ||
       !source.rectangle?.points ||
       !drawingAxisGeometry(source) ||
@@ -60,7 +71,7 @@ export function printTextboxSources(content) {
           common.first.anchorUnit !== row.anchorUnit)
     )
       throw Error('PrintObjectCoverageUnverified:textboxes');
-    expected.set(key, { row, text: owned.paragraphs[0] });
+    expected.set(key, { row, text: owned.paragraphs[0], caption: caption.caption });
   }
   return expected;
 }
@@ -79,6 +90,34 @@ function contains(frame, left, top, right, bottom) {
   );
 }
 
+function sameTextRow(row, owned, page, frame) {
+  return (
+    row.kind === 'text' &&
+    row.pageOrdinal === page &&
+    row.paragraph === owned.paragraph &&
+    row.startUnit === 0 &&
+    row.endUnit === owned.text.length &&
+    row.text === owned.text &&
+    !row.numberPrefix &&
+    row.transform === undefined &&
+    row.pageClip === undefined &&
+    !row.drawingTextOverflow &&
+    Array.isArray(row.boundaries) &&
+    row.boundaries.length >= 2 &&
+    row.boundaries[0]?.unit === row.startUnit &&
+    row.boundaries.at(-1)?.unit === row.endUnit &&
+    row.boundaries.every(
+      (boundary, index) =>
+        Number.isSafeInteger(boundary.unit) &&
+        Number.isFinite(boundary.x) &&
+        (index === 0 ||
+          (boundary.unit > row.boundaries[index - 1].unit &&
+            boundary.x >= row.boundaries[index - 1].x)),
+    ) &&
+    contains(frame, row.x, row.y, row.x + row.width, row.y + rowVisualHeight(row))
+  );
+}
+
 export function indexPrintTextboxes(pages, expected, placements, outlines, rows) {
   const scenes = pages.map(() => ({ outlines: [], rows: new Map() }));
   const outlineByKey = new Map();
@@ -92,20 +131,24 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows)
   for (const row of rows) {
     if (row.drawingNode === undefined) continue;
     const key = printDrawingKey(row);
-    if (!expected.has(key) || rowsByKey.has(key)) throw Error(`PrintTextboxPaintIncomplete:${key}`);
-    rowsByKey.set(key, row);
+    const owner = expected.get(key);
+    const matching = rowsByKey.get(key) ?? new Map();
+    if (!owner || matching.has(row.paragraph)) throw Error(`PrintTextboxPaintIncomplete:${key}`);
+    matching.set(row.paragraph, row);
+    rowsByKey.set(key, matching);
   }
   const pending = new Map(expected);
   for (const placement of placements) {
     const key = printDrawingKey(placement);
     const owner = pending.get(key);
-    const row = rowsByKey.get(key);
+    const textRows = rowsByKey.get(key);
     const outline = outlineByKey.get(key);
     const sheet = pages[placement.pageOrdinal];
     const frame = placement.rectangle;
     if (
       !owner ||
-      !row ||
+      !textRows ||
+      textRows.size !== (owner.caption ? 2 : 1) ||
       !outline ||
       outline.drawing !== owner.row ||
       sheet?.ordinal !== placement.pageOrdinal ||
@@ -118,30 +161,7 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows)
         (field) => Number.isFinite(frame[field]) && frame[field] === outline.origin?.[field],
       ) ||
       frame.width <= 0 ||
-      frame.height <= 0 ||
-      row.kind !== 'text' ||
-      row.pageOrdinal !== placement.pageOrdinal ||
-      row.paragraph !== owner.text.paragraph ||
-      row.startUnit !== 0 ||
-      row.endUnit !== owner.text.text.length ||
-      row.text !== owner.text.text ||
-      row.numberPrefix ||
-      row.transform !== undefined ||
-      row.pageClip !== undefined ||
-      row.drawingTextOverflow ||
-      !Array.isArray(row.boundaries) ||
-      row.boundaries.length < 2 ||
-      row.boundaries[0]?.unit !== row.startUnit ||
-      row.boundaries.at(-1)?.unit !== row.endUnit ||
-      row.boundaries.some(
-        (boundary, index) =>
-          !Number.isSafeInteger(boundary.unit) ||
-          !Number.isFinite(boundary.x) ||
-          (index > 0 &&
-            (boundary.unit <= row.boundaries[index - 1].unit ||
-              boundary.x < row.boundaries[index - 1].x)),
-      ) ||
-      !contains(frame, row.x, row.y, row.x + row.width, row.y + rowVisualHeight(row))
+      frame.height <= 0
     )
       throw Error(`PrintTextboxPaintIncomplete:${key}`);
     const source = owner.row.source;
@@ -152,8 +172,36 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows)
       corners.some(([x, y]) => !contains(sheet, x - half, y - half, x + half, y + half))
     )
       throw Error(`PrintTextboxOutsidePaper:${key}`);
-    scenes[placement.pageOrdinal].outlines.push(outline);
-    scenes[placement.pageOrdinal].rows.set(row, { key, frame });
+    const text = textRows.get(owner.text.paragraph);
+    if (!text || !sameTextRow(text, owner.text, placement.pageOrdinal, frame))
+      throw Error(`PrintTextboxPaintIncomplete:${key}`);
+    const scene = scenes[placement.pageOrdinal];
+    scene.outlines.push(outline);
+    scene.rows.set(text, { key, frame, part: 'text' });
+    if (owner.caption) {
+      const row = textRows.get(owner.caption.paragraph);
+      const caption = placement.captionRectangle;
+      if (
+        !row ||
+        !caption ||
+        !dimensions.every((field) => Number.isFinite(caption[field])) ||
+        caption.width <= 0 ||
+        caption.height <= 0 ||
+        caption.y < frame.y + frame.height ||
+        !contains(
+          sheet,
+          caption.x,
+          caption.y,
+          caption.x + caption.width,
+          caption.y + caption.height,
+        ) ||
+        !sameTextRow(row, owner.caption, placement.pageOrdinal, caption)
+      )
+        throw Error(`PrintTextboxCaptionPaintIncomplete:${key}`);
+      scene.rows.set(row, { key, frame: caption, part: 'caption', number: owner.caption.number });
+    } else if (placement.captionRectangle) {
+      throw Error(`PrintTextboxCaptionPaintIncomplete:${key}`);
+    }
     pending.delete(key);
   }
   if (pending.size) throw Error(`PrintTextboxPaintIncomplete:${pending.keys().next().value}`);

@@ -153,9 +153,10 @@ export async function capturePrintPages(
       if (rectangle.fill.state === 'solid') unpaintedDrawingParts.add(`${key}:fill`);
       if (rectangle.outline) unpaintedDrawingParts.add(`${key}:outline`);
     }
-    for (const key of textboxes.keys()) {
+    for (const [key, textbox] of textboxes) {
       unpaintedDrawingParts.add(`${key}:outline`);
       unpaintedDrawingParts.add(`${key}:text`);
+      if (textbox.caption) unpaintedDrawingParts.add(`${key}:caption`);
     }
     await wait(document.fonts.ready);
     const measurement = document.createElement('canvas');
