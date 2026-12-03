@@ -81,3 +81,50 @@ test "HWP5 equation snapshot allocation failures release owned wire and lookup s
     try std.testing.expect(calls >= sweep.success_controls);
     std.debug.print("H5_EQ_SNAPSHOT_OOM callbacks={d} induced={d}\n", .{ calls, calls - sweep.success_controls });
 }
+
+test "HWP5 inline equation print sources require fixed geometry and exact live anchor" {
+    const query = @import("equation_sources.zig");
+    const raw = try rawSection();
+    defer a.free(raw);
+    // Use the public inline control's exact 46-byte layout and flags.
+    // rawSection holds 22B paragraph + 16B text before the control.
+    const control = 4 + 22 + 4 + 16 + 4;
+    // The old snapshot fixture has no description word. Construct an exact
+    // control without changing any old snapshot cases.
+    var inline_raw: std.ArrayList(u8) = .empty;
+    defer inline_raw.deinit(a);
+    try inline_raw.appendSlice(a, raw[0 .. control - 4]);
+    var fixed: [46]u8 = @splat(0);
+    @memcpy(fixed[0..4], "deqe");
+    std.mem.writeInt(u32, fixed[4..8], 0x000a0315, .little);
+    std.mem.writeInt(u32, fixed[16..20], 6000, .little);
+    std.mem.writeInt(u32, fixed[20..24], 2000, .little);
+    std.mem.writeInt(u32, fixed[36..40], 1, .little);
+    try record(&inline_raw, 71, 1, &fixed);
+    var eq = payload;
+    eq[0] = 0;
+    try record(&inline_raw, 88, 2, &eq);
+    var live = anchor;
+    var tokens = [_]model.Token{.{ .start_unit = 0, .kind = .control, .encoding = .utf16le, .raw = &live }};
+    const rows = paragraphs(&tokens);
+    const nodes = try query.inlinePrintNodes(a, inline_raw.items, version, &rows, .{});
+    defer a.free(nodes);
+    try std.testing.expectEqualSlices(u32, &.{3}, nodes);
+
+    for ([_]struct { offset: usize, value: u32 }{
+        .{ .offset = control + 4, .value = 0x000a0314 }, // floating
+        .{ .offset = control + 4, .value = 0x200a0315 }, // caption flag
+        .{ .offset = control + 20, .value = 0 }, // zero height
+        .{ .offset = control + fixed.len + 4, .value = 1 }, // EQEDIT line mode
+    }) |case| {
+        const word = inline_raw.items[case.offset..][0..4];
+        const before = std.mem.readInt(u32, word, .little);
+        std.mem.writeInt(u32, word, case.value, .little);
+        defer std.mem.writeInt(u32, word, before, .little);
+        const rejected = try query.inlinePrintNodes(a, inline_raw.items, version, &rows, .{});
+        defer a.free(rejected);
+        try std.testing.expectEqualSlices(u32, &.{}, rejected);
+    }
+    live[6] = 1;
+    try std.testing.expectError(error.SourceBindingMismatch, query.inlinePrintNodes(a, inline_raw.items, version, &rows, .{}));
+}

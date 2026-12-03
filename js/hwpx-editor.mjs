@@ -2728,7 +2728,7 @@ export async function createHwpxEditor(source) {
         if (!wasm.hwpx_edit_set_equation_script(section, node, ptr, size)) throw memory.error();
       });
     },
-    equationSites(section) {
+    equationSites(section, options) {
       ready();
       uint(section);
       if (typeof wasm.hwpx_edit_equation_sites !== 'function')
@@ -2737,6 +2737,7 @@ export async function createHwpxEditor(source) {
         if (!wasm.hwpx_edit_equation_sites(section)) throw memory.error();
         return decodeEquationSites(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          options,
         );
       } finally {
         wasm.hwpx_edit_output_free();

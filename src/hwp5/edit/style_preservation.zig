@@ -1202,6 +1202,12 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("equation_sources.zig").sites(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs, .{});
     }
+    pub fn equationInlinePrintSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]u32 {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        return @import("equation_sources.zig").inlinePrintNodes(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs, .{});
+    }
     pub fn observeEquationScriptEdit(self: *const Session, a: std.mem.Allocator, selector: @import("equation_script_edit.zig").Selector) !@import("equation_script_edit.zig").Witness {
         return self.observeEquationEdit(a, selector, false);
     }

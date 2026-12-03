@@ -7,6 +7,7 @@ import { printHwp5PictureSources } from './print-picture-pages.mjs';
 import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
 import { printPolygonSources } from './print-polygons.mjs';
+import { printEquationSources } from './print-equations.mjs';
 import { printChartSource } from './print-charts.mjs';
 import { printTextboxSources } from './print-textboxes.mjs';
 
@@ -40,8 +41,7 @@ function assertOutputContent(content) {
     if (content[key]?.length && !(key === 'oles' && chart?.ole))
       throw Error(`PrintObjectCoverageUnverified:${key}`);
   }
-  if (content.paragraphs.some((paragraph) => paragraph.equations?.length))
-    throw Error('PrintObjectCoverageUnverified:equations');
+  printEquationSources(content);
   const textboxes = printTextboxSources(content);
   const rectangles = printRectangleSources(content, textboxes);
   const lines = printLineSources(content);

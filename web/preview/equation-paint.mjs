@@ -1,7 +1,7 @@
 import { configureEquationText, equationFont } from './equation-font-measure.mjs';
 
 /** Paint only a complete native layout. Coordinates are logical CSS pixels. */
-export function paintEquation(ctx, plan, layout, family, x, baseline) {
+export function paintEquation(ctx, plan, layout, family, x, baseline, containsInk) {
   const finite = (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000;
   const dimension = (value) => finite(value) && value >= 0;
   const invalid = () => {
@@ -131,6 +131,22 @@ export function paintEquation(ctx, plan, layout, family, x, baseline) {
   ctx.save();
   try {
     configureEquationText(ctx);
+    if (containsInk) {
+      for (const glyph of glyphs) {
+        ctx.font = glyph.font;
+        const metrics = ctx.measureText(glyph.text);
+        const left = x + glyph.x - metrics.actualBoundingBoxLeft;
+        const right = x + glyph.x + metrics.actualBoundingBoxRight;
+        const top = baseline + glyph.baseline - metrics.actualBoundingBoxAscent;
+        const bottom = baseline + glyph.baseline + metrics.actualBoundingBoxDescent;
+        if (right <= left || bottom <= top || !containsInk(left, top, right, bottom)) invalid();
+      }
+      for (const rule of layout.rules) {
+        const left = x + rule.x;
+        const top = baseline + rule.y - rule.thickness / 2;
+        if (!containsInk(left, top, left + rule.width, top + rule.thickness)) invalid();
+      }
+    }
     for (const glyph of glyphs) {
       ctx.font = glyph.font;
       ctx.fillText(glyph.text, x + glyph.x, baseline + glyph.baseline);

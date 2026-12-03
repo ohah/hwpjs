@@ -2,14 +2,17 @@
 export function attachEquations(editor, content, available) {
   content.equationAvailable = available;
   content.equationErrors = [];
-  for (const paragraph of content.paragraphs) paragraph.equations = [];
+  for (const paragraph of content.paragraphs) {
+    paragraph.equations = [];
+    delete paragraph.inlinePrintEquationNodes;
+  }
   if (!available) return content;
   const paragraphs = new Map(
     content.paragraphs.map((row) => [`${row.section}:${row.paragraph}`, row]),
   );
   for (const section of new Set(content.paragraphs.map((row) => row.section))) {
     try {
-      const sites = editor.equationSites(section);
+      const sites = editor.equationSites(section, { includeInlinePrintSource: true });
       const counts = new Map();
       for (const row of sites)
         if (row.source.issue === null && row.error_name === null) {
@@ -33,6 +36,7 @@ export function attachEquations(editor, content, available) {
           continue;
         }
         paragraph.equations.push({ node, unit: row.anchor_unit });
+        if (row.inline_print_source) (paragraph.inlinePrintEquationNodes ??= []).push(node);
       }
     } catch (error) {
       content.equationErrors.push({ section, error: error.message });

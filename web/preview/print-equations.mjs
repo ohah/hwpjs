@@ -1,0 +1,115 @@
+import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { printBoundsContain } from './print-page-scene.mjs';
+import { createProjectionPairIndex } from './projection-pair-index.mjs';
+import { rowTextHeight } from './row-geometry.mjs';
+
+export const printEquationKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
+
+export function printEquationSources(content) {
+  const sources = new Map();
+  const flows = content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows;
+  const owners = createProjectionPairIndex(flows ?? [], 'section', 'paragraph');
+  const nodes = new Set();
+  if (content.equationPaintErrors?.length || content.equationPaintWarnings?.length)
+    throw Error('PrintObjectCoverageUnverified:equations');
+  for (const paragraph of content.paragraphs) {
+    const anchors = paragraph.equations ?? [];
+    const paints = paragraph.equationPaint ?? [];
+    if (anchors.length !== paints.length) throw Error('PrintObjectCoverageUnverified:equations');
+    if (!anchors.length) continue;
+    const { section, paragraph: paragraphIndex } = paragraph;
+    const host = owners.find(section, paragraphIndex);
+    for (const { node, unit } of anchors) {
+      const matches = paints.filter((paint) => paint.node === node && paint.unit === unit);
+      const key = printEquationKey(section, paragraphIndex, unit);
+      const nodeKey = `${section}:${node}`;
+      if (
+        content.equationPaintAvailable !== true ||
+        host?.count !== 1 ||
+        host.first.host !== 'body' ||
+        host.first.top_level !== true ||
+        paragraph.clipped ||
+        paragraph.tableCell ||
+        paragraph.tableCaption ||
+        paragraph.drawingText ||
+        paragraph.drawingCaption ||
+        paragraph.pageArea ||
+        !paragraph.inlinePrintEquationNodes?.includes(node) ||
+        paragraph.text?.[unit] !== '\ufffc' ||
+        matches.length !== 1 ||
+        sources.has(key) ||
+        nodes.has(nodeKey) ||
+        !simpleEquationPaint(matches[0])
+      )
+        throw Error('PrintObjectCoverageUnverified:equations');
+      sources.set(key, {
+        picture: { section, paragraph: paragraphIndex, anchorUnit: unit },
+        paint: matches[0],
+      });
+      nodes.add(nodeKey);
+    }
+  }
+  return sources;
+}
+
+function simpleEquationPaint({ plan, layout }) {
+  return (
+    plan?.ready === true &&
+    plan.blockers?.length === 0 &&
+    !plan.recovered_open_groups &&
+    plan.requests?.length > 0 &&
+    plan.requests.every(
+      (request) => typeof request.text === 'string' && /^[a-zA-Z0-9+=−-]+$/.test(request.text),
+    ) &&
+    layout?.glyphs?.length === plan.requests.length &&
+    layout.box?.width > 0 &&
+    layout.box.ascent + layout.box.descent > 0 &&
+    !layout.rectangles?.length &&
+    !layout.paths?.length &&
+    !layout.curves?.length
+  );
+}
+
+export function indexPrintEquations(pages, content, rows) {
+  const equations = pages.map(() => new Map());
+  const sources = printEquationSources(content);
+  if (!sources.size) return equations;
+  const hosts = new Map();
+  for (const [index, row] of rows.entries()) {
+    if (row.kind !== 'text') continue;
+    const key = `${row.section}:${row.paragraph}`;
+    const entries = hosts.get(key) ?? [];
+    entries.push({ row, index });
+    hosts.set(key, entries);
+  }
+  for (const [key, source] of sources) {
+    const { picture, paint } = source;
+    const candidates = (hosts.get(`${picture.section}:${picture.paragraph}`) ?? []).filter(
+      ({ row }) => row.startUnit <= picture.anchorUnit && picture.anchorUnit < row.endUnit,
+    );
+    const error = () => Error(`PrintEquationPaintIncomplete:${picture.section}:${paint.node}`);
+    if (candidates.length !== 1) throw error();
+    const { row, index } = candidates[0];
+    const page = pages[row.pageOrdinal];
+    const { width, ascent, descent } = paint.layout.box;
+    const height = ascent + descent;
+    const at = row.boundaries.findIndex((boundary) => boundary.unit === picture.anchorUnit);
+    const advance = row.boundaries[at + 1]?.x - row.boundaries[at]?.x;
+    if (
+      page?.ordinal !== row.pageOrdinal ||
+      page.section !== picture.section ||
+      row.transform !== undefined ||
+      row.pageClip !== undefined ||
+      !Number.isFinite(advance) ||
+      Math.abs(advance - width) > 1e-7 ||
+      rowTextHeight(row) < height
+    )
+      throw error();
+    const placement = inlinePictureRowPlacement({ picture, width, height }, row, index);
+    if (placement.state !== 'placed') throw error();
+    const { x, y } = placement.rectangle;
+    if (!printBoundsContain(page, x, y, x + width, y + height)) throw error();
+    equations[page.ordinal].set(key, { paint, row, x, y });
+  }
+  return equations;
+}

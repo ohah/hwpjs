@@ -112,6 +112,44 @@ pub fn readSelected(a: std.mem.Allocator, raw: []const u8, version: Version, equ
 /// 원문 control_links와 현재 모델의 연장 제어 순서를 한 번씩 대조한다.
 /// 목록에서는 EQEDIT 스크립트 파서를 호출하지 않는다.
 pub fn sites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options) ![]Site {
+    return boundSites(a, raw, version, paragraphs, options, false);
+}
+
+/// Sorted physical EQEDIT nodes with an observed inline print owner.
+pub fn inlinePrintNodes(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options) ![]u32 {
+    const bound = try boundSites(a, raw, version, paragraphs, options, true);
+    defer a.free(bound);
+    const nodes = try a.alloc(u32, bound.len);
+    errdefer a.free(nodes);
+    for (bound, nodes) |site, *node| node.* = std.math.cast(u32, site.equation_node) orelse return error.LimitExceeded;
+    std.mem.sort(u32, nodes, {}, std.sort.asc(u32));
+    return nodes;
+}
+
+fn hasInlinePrintOwner(tree: @import("../body/tree.zig").Tree, site: RecordSite, host: usize) bool {
+    const control = tree.nodes[site.control_node];
+    const leaf = tree.nodes[site.equation_node];
+    if (tree.nodes[host].parent != null or tree.nodes[host].record.value != .header or
+        control.parent != host or site.equation_node != site.control_node + 1 or
+        leaf.parent != site.control_node or control.subtree_end != site.equation_node + 1 or
+        leaf.subtree_end != site.equation_node + 1 or
+        control.record.framing.level != @as(usize, tree.nodes[host].record.framing.level) + 1 or
+        leaf.record.framing.level != @as(usize, control.record.framing.level) + 1 or
+        control.record.framing.payload.len != 46) return false;
+    const object = @import("../body/object_common.zig").parseControl(control.record.value.control_header) catch return false;
+    // Exact standalone eqed profile, shared by the published sample and the inline author.
+    const inline_flags = 1 | (1 << 2) | (2 << 3) | (3 << 8) | (4 << 15) | (2 << 18);
+    if (object.flags != inline_flags or object.width == 0 or object.height == 0 or
+        object.width > std.math.maxInt(i32) or object.height > std.math.maxInt(i32) or
+        object.offset_x != 0 or object.offset_y != 0 or object.instance_id == 0 or
+        object.prevent_page_break != 0 or !std.mem.eql(i16, &object.margins, &.{ 0, 0, 0, 0 }) or
+        object.description_utf16 == null or object.description_utf16.?.len != 0 or
+        object.extra.len != 0) return false;
+    const properties = equation.Properties.parse(leaf.record.framing.payload, .version_only) catch return false;
+    return properties.attributes == 0 and properties.font_size > 0 and properties.script.len > 0;
+}
+
+fn boundSites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const @import("../../model/document.zig").Paragraph, options: Options, inline_print: bool) ![]Site {
     var tree = try @import("source_tree.zig").parse(a, raw, version, options.records);
     defer tree.deinit(a);
     const records = try collect(a, tree, options);
@@ -132,6 +170,7 @@ pub fn sites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs
     }
     var out: std.ArrayList(Site) = .empty;
     errdefer out.deinit(a);
+    var bound_count: usize = 0;
     for (paragraphs, 0..) |paragraph, current_index| {
         const source = paragraph.source_node orelse continue;
         const span = spans.get(source) orelse continue;
@@ -150,6 +189,17 @@ pub fn sites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs
                 if (part.value.control.code != link.code or try reader.readInt(u32) != link.id) return error.SourceBindingMismatch;
                 if (by_control.get(link.control_node)) |site| {
                     if (link.code != 11 or link.header_id != rules.equation_id) return error.UnsupportedEquationAnchor;
+                    bound_count += 1;
+                    if (inline_print) {
+                        if (!hasInlinePrintOwner(tree, site, source)) continue;
+                        const marker = try @import("../body/object_anchor_write.zig").create(rules.equation_id);
+                        const text = tree.nodes[link.text_node].record.framing.payload;
+                        const offset = try std.math.mul(usize, link.start_unit, 2);
+                        if (link.identity != .exact or !std.mem.eql(u8, part.raw, &marker) or
+                            offset > text.len or text.len - offset < marker.len or
+                            !std.mem.eql(u8, text[offset..][0..marker.len], &marker))
+                            return error.SourceBindingMismatch;
+                    }
                     const unit = try std.math.add(usize, token.start_unit, part.start_unit);
                     try out.append(a, .{
                         .control_node = site.control_node,
@@ -164,6 +214,6 @@ pub fn sites(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs
         }
         if (next != span.end) return error.MissingCurrentControlAnchor;
     }
-    if (out.items.len != records.len) return error.MissingCurrentEquationAnchor;
+    if (bound_count != records.len) return error.MissingCurrentEquationAnchor;
     return out.toOwnedSlice(a);
 }

@@ -60,3 +60,47 @@ test "equation display sites bind an actual equation placeholder and survive scr
     defer a.free(after);
     try t.expectEqualDeep(before, after);
 }
+
+test "equation display sites certify exact body inline print source" {
+    const a = t.allocator;
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/equation-edit.hwpx", a, .limited(4_000_000));
+    defer a.free(bytes);
+    var session = try @import("editor_session.zig").open(a, bytes, .{});
+    defer session.deinit();
+    const rows = try sites.read(a, &session, 0);
+    defer a.free(rows);
+    try t.expectEqual(@as(usize, 1), rows.len);
+    try t.expectEqual(@as(usize, 17), rows[0].source.node);
+    try t.expectEqual(@as(?usize, 3), rows[0].paragraph);
+    try t.expectEqual(@as(?usize, 0), rows[0].anchor_unit);
+    try t.expect(rows[0].error_name == null and rows[0].inline_print_source);
+}
+
+test "equation display sites withhold print proof without invalidating existing rows" {
+    const a = t.allocator;
+    const start = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:x='urn:foreign'><p:p><p:run><p:t>😀</p:t><p:equation>";
+    const end = "<p:script>A</p:script></p:equation></p:run></p:p></s:sec>";
+    const rest = "flowWithText='1' allowOverlap='0' holdAnchorAndSO='0' vertRelTo='PARA' horzRelTo='COLUMN' vertAlign='TOP' horzAlign='LEFT' vertOffset='0' horzOffset='0'";
+    const supported = "<p:pos treatAsChar='true' affectLSpacing='true' " ++ rest ++ "/>";
+    for ([_][]const u8{
+        supported,
+        "",
+        "<p:pos treatAsChar='0' affectLSpacing='1' " ++ rest ++ "/>",
+        "<p:pos treatAsChar='1' affectLSpacing='2' " ++ rest ++ "/>",
+        "<p:pos treatAsChar='1' affectLSpacing='1' " ++ rest ++ " x:affectLSpacing='1'/>",
+        supported ++ supported,
+        supported ++ "<p:caption/>",
+    }, 0..) |children, index| {
+        const source = try std.mem.concat(a, u8, &.{ start, children, end });
+        defer a.free(source);
+        var session = try fixture.open(a, source, 1);
+        defer session.deinit();
+        const rows = try sites.read(a, &session, 0);
+        defer a.free(rows);
+        try t.expectEqual(@as(usize, 1), rows.len);
+        try t.expectEqual(@as(?usize, 1), rows[0].paragraph);
+        try t.expectEqual(@as(?usize, 2), rows[0].anchor_unit);
+        try t.expect(rows[0].error_name == null and rows[0].source.issue == null);
+        try t.expectEqual(index == 0, rows[0].inline_print_source);
+    }
+}

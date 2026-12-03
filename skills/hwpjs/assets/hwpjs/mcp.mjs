@@ -40739,6 +40739,15 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			return typeof wasm.hwp5_edit_equation_snapshot === "function" && typeof wasm.hwp5_edit_equation_sites === "function";
 		},
 		equationSnapshot: readSnapshot,
+		equationInlinePrintSources(section) {
+			check();
+			const index = u32(section, "section");
+			if (typeof wasm.hwp5_edit_equation_inline_print_sources !== "function") return [];
+			const value = parse$4(output(() => wasm.hwp5_edit_equation_inline_print_sources(index)).bytes);
+			keys$5(value, ["schemaVersion", "nodes"]);
+			if (value.schemaVersion !== 1 || !Array.isArray(value.nodes) || value.nodes.length > 1e4 || value.nodes.some((node, i) => !uint$57(node) || i > 0 && node <= value.nodes[i - 1])) invalid$8();
+			return Object.freeze(value.nodes);
+		},
 		equationSites(section) {
 			check();
 			const index = u32(section, "section");
@@ -51408,7 +51417,7 @@ var init_hwpx_equation_scripts = __esmMin((() => {
 	init_hwpx_equation_sources();
 }));
 // ../../js/hwpx-equation-sites.mjs
-function decodeEquationSites(bytes) {
+function decodeEquationSites(bytes, { includeInlinePrintSource = false } = {}) {
 	const fail = () => {
 		throw new Error("InvalidHwpxEquationSites");
 	};
@@ -51422,11 +51431,17 @@ function decodeEquationSites(bytes) {
 	}
 	const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 4294967295;
 	const paragraph = (value) => uint(value) && value > 0;
-	for (const row of rows) if (row.source.issue !== null) {
-		if (row.paragraph !== null || row.anchor_unit !== null || row.error_name !== null) return fail();
-	} else if (row.error_name === null) {
-		if (!paragraph(row.paragraph) || !uint(row.anchor_unit)) return fail();
-	} else if (typeof row.error_name !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(row.error_name) || row.anchor_unit !== null || row.paragraph !== null && !paragraph(row.paragraph)) return fail();
+	for (const row of rows) {
+		if (Object.hasOwn(row, "inline_print_source")) {
+			if (typeof row.inline_print_source !== "boolean") return fail();
+			if (!includeInlinePrintSource) delete row.inline_print_source;
+		}
+		if (row.source.issue !== null) {
+			if (row.paragraph !== null || row.anchor_unit !== null || row.error_name !== null) return fail();
+		} else if (row.error_name === null) {
+			if (!paragraph(row.paragraph) || !uint(row.anchor_unit)) return fail();
+		} else if (typeof row.error_name !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(row.error_name) || row.anchor_unit !== null || row.paragraph !== null && !paragraph(row.paragraph)) return fail();
+	}
 	return rows;
 }
 var init_hwpx_equation_sites = __esmMin((() => {
@@ -54858,13 +54873,13 @@ async function createHwpxEditor(source) {
 				if (!wasm.hwpx_edit_set_equation_script(section, node, ptr, size)) throw memory.error();
 			});
 		},
-		equationSites(section) {
+		equationSites(section, options) {
 			ready();
 			uint(section);
 			if (typeof wasm.hwpx_edit_equation_sites !== "function") throw new Error("HwpxEquationSitesAbiUnavailable");
 			try {
 				if (!wasm.hwpx_edit_equation_sites(section)) throw memory.error();
-				return decodeEquationSites(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+				return decodeEquationSites(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), options);
 			} finally {
 				wasm.hwpx_edit_output_free();
 			}

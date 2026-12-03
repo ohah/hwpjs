@@ -1,6 +1,6 @@
 import { validateEquationSources } from './hwpx-equation-sources.mjs';
 
-export function decodeEquationSites(bytes) {
+export function decodeEquationSites(bytes, { includeInlinePrintSource = false } = {}) {
   const fail = () => {
     throw new Error('InvalidHwpxEquationSites');
   };
@@ -15,6 +15,10 @@ export function decodeEquationSites(bytes) {
   const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
   const paragraph = (value) => uint(value) && value > 0;
   for (const row of rows) {
+    if (Object.hasOwn(row, 'inline_print_source')) {
+      if (typeof row.inline_print_source !== 'boolean') return fail();
+      if (!includeInlinePrintSource) delete row.inline_print_source;
+    }
     if (row.source.issue !== null) {
       if (row.paragraph !== null || row.anchor_unit !== null || row.error_name !== null)
         return fail();

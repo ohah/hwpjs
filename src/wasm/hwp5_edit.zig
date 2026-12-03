@@ -1181,6 +1181,14 @@ export fn hwp5_edit_equation_sites(section: u32) u32 {
     output = @import("hwp5_equation_sources.zig").encodeSites(a, sites) catch |err| return fail(err);
     return 1;
 }
+export fn hwp5_edit_equation_inline_print_sources(section: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const nodes = s.equationInlinePrintSources(a, section) catch |err| return fail(err);
+    defer a.free(nodes);
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = 1, .nodes = nodes }, .{}) catch |err| return fail(err);
+    return 1;
+}
 export fn hwp5_edit_equation_snapshot(section: u32, selected_layout: u32) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

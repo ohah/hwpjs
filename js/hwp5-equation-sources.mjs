@@ -183,6 +183,21 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
       );
     },
     equationSnapshot: readSnapshot,
+    equationInlinePrintSources(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_equation_inline_print_sources !== 'function') return [];
+      const value = parse(output(() => wasm.hwp5_edit_equation_inline_print_sources(index)).bytes);
+      keys(value, ['schemaVersion', 'nodes']);
+      if (
+        value.schemaVersion !== 1 ||
+        !Array.isArray(value.nodes) ||
+        value.nodes.length > 10000 ||
+        value.nodes.some((node, i) => !uint(node) || (i > 0 && node <= value.nodes[i - 1]))
+      )
+        invalid();
+      return Object.freeze(value.nodes);
+    },
     equationSites(section) {
       check();
       const index = u32(section, 'section');

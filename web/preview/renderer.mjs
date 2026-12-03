@@ -34,10 +34,12 @@ import { getScenePageText, pageTextUnavailable } from './page-text-scene.mjs';
 import {
   indexPrintLines,
   indexPrintPageScene,
+  printBoundsContain,
   printDrawingKey,
   printLineKey,
 } from './print-page-scene.mjs';
 import { needsPrintPictureProof, verifyPrintPicturePages } from './print-picture-pages.mjs';
+import { indexPrintEquations, printEquationKey } from './print-equations.mjs';
 import { indexPrintCharts, printChartResourceSupported } from './print-charts.mjs';
 import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
 import { projectHwpxInheritedHeaders } from './hwpx-inherited-headers.mjs';
@@ -795,6 +797,7 @@ export function createRenderer(
     const paintedGroupCurves = [];
     const paintedEquations = [];
     const printedDrawingParts = output ? [] : null;
+    const printedEquations = output ? new Set() : null;
     const paintedOverhangs = new Set();
     const paintRectangles = (list, group = false) => {
       for (const item of list) {
@@ -1322,6 +1325,18 @@ export function createRenderer(
             }
             const equation = equationPaintAt(paragraph, start.unit);
             if (equation) {
+              const key = printEquationKey(row.section, row.paragraph, start.unit);
+              if (output) {
+                const expected = output.scene.equations.get(key);
+                if (
+                  expected?.paint !== equation ||
+                  expected.row !== row ||
+                  expected.x !== x ||
+                  Math.abs(expected.y - (y + viewport.scrollTop)) > 1e-7 ||
+                  printedEquations.has(key)
+                )
+                  throw Error(`PrintEquationPaintIncomplete:${key}`);
+              }
               ctx.save();
               try {
                 if (equation.color) ctx.fillStyle = equation.color;
@@ -1332,7 +1347,18 @@ export function createRenderer(
                   equation.family,
                   x,
                   y + equation.layout.box.ascent,
+                  output
+                    ? (left, top, right, bottom) =>
+                        printBoundsContain(
+                          output.sheet,
+                          left,
+                          top + viewport.scrollTop,
+                          right,
+                          bottom + viewport.scrollTop,
+                        )
+                    : undefined,
                 );
+                printedEquations?.add(key);
                 if (!output && !draft) {
                   const proof = paintedEquationObject(
                     display,
@@ -1686,6 +1712,8 @@ export function createRenderer(
         paintedCheckBoxes.push(box);
     }
     if (output) {
+      if (printedEquations.size !== output.scene.equations.size)
+        throw Error('PrintEquationPaintIncomplete');
       if (chartPreviews.length !== output.scene.charts.length)
         throw Error('PrintChartPaintIncomplete');
       const completed = new Set(paintedPictures.behind);
@@ -2901,6 +2929,7 @@ export function createRenderer(
             const rectangles = printRectangleSources(pictureDisplay, textboxes);
             const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
             const pageCharts = indexPrintCharts(pages, pictureDisplay, layout, chartLayers);
+            const pageEquations = indexPrintEquations(pages, pictureDisplay, layout.rows);
             const pageEllipses = indexPrintEllipses(
               pages,
               pictureDisplay,
@@ -3018,6 +3047,7 @@ export function createRenderer(
                     ...pageRectangles[page.ordinal],
                     lines: pageLines[page.ordinal],
                     charts: pageCharts[page.ordinal],
+                    equations: pageEquations[page.ordinal],
                     ellipses: pageEllipses[page.ordinal],
                   },
                   context,
