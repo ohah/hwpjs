@@ -1,5 +1,6 @@
 import { partitionPageAreaOwnership } from './page-area-ownership.mjs';
 import { layoutPageAreaInstances } from './page-area-instance-layout.mjs';
+import { hwpxPageAreaHiding } from './hwpx-page-controls.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { layoutDeclaredPageAreas } from './page-area-declaration-flow.mjs';
 
@@ -60,8 +61,12 @@ export function composePageAreaBody(
     return fail('UnsupportedPageAreaSections');
   if (body.pages.some((page, index) => !page || page.ordinal !== index))
     return fail('AmbiguousPageAreaInstance');
+  const hiding = content.format === 'hwpx' ? hwpxPageAreaHiding(content, body) : new Map();
+  if (!hiding) return fail('AmbiguousHwpxPageControlPage');
   const pages = body.pages.map((page, index) => ({
     ...page,
+    ...(hiding.get(index)?.hideHeader ? { hideHeader: true } : {}),
+    ...(hiding.get(index)?.hideFooter ? { hideFooter: true } : {}),
     section: setting.section_ordinal,
     number: pageNumbers[index],
     hideFirstHeader: index === 0 && numbering?.hide_first_header === true,

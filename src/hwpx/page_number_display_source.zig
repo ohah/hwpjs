@@ -15,11 +15,16 @@ const Position = struct {
     format: []const u8,
     sideChar: []const u8,
 };
+const PageHiding = struct {
+    hidePageNum: bool,
+    hideHeader: bool,
+    hideFooter: bool,
+};
 const Control = struct {
     sourceNode: usize,
     paragraph: ?usize,
     kind: enum { hide, restart },
-    value: union(enum) { hide: bool, restart: u32 },
+    value: union(enum) { hide: PageHiding, restart: u32 },
 
     pub fn jsonStringify(self: Control, out: anytype) !void {
         try out.beginObject();
@@ -31,7 +36,14 @@ const Control = struct {
         try out.write(self.kind);
         try out.objectField("value");
         switch (self.value) {
-            inline else => |value| try out.write(value),
+            .hide => |flags| {
+                try out.write(flags.hidePageNum);
+                try out.objectField("hideHeader");
+                try out.write(flags.hideHeader);
+                try out.objectField("hideFooter");
+                try out.write(flags.hideFooter);
+            },
+            .restart => |page| try out.write(page),
         }
         try out.endObject();
     }
@@ -89,6 +101,20 @@ fn currentOwner(section: *const editor.Section, cache: *?Owners, a: std.mem.Allo
 fn attr(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !?[]const u8 {
     const value = (try tree.attributeValue(a, node, "", name)) orelse return null;
     return try value.toUtf8(a, 4096);
+}
+
+fn hidingFlag(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) !bool {
+    const raw = (try attr(a, tree, node, name)) orelse return false;
+    defer a.free(raw);
+    return values.boolean(raw);
+}
+
+fn pageHidingAt(a: std.mem.Allocator, tree: *const Tree, node: usize) !PageHiding {
+    return .{
+        .hidePageNum = try hidingFlag(a, tree, node, "hidePageNum"),
+        .hideHeader = try hidingFlag(a, tree, node, "hideHeader"),
+        .hideFooter = try hidingFlag(a, tree, node, "hideFooter"),
+    };
 }
 
 fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *const editor.Section, ordinal: usize, remaining: *usize) !Section {
@@ -160,9 +186,7 @@ fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *cons
                 return error.UnsupportedHwpxPageHiding;
             if (remaining.* == 0) return error.LimitExceeded;
             remaining.* -= 1;
-            const raw = try attr(scratch, tree, node, "hidePageNum");
-            defer if (raw) |flag| scratch.free(flag);
-            const hide = if (raw) |flag| try values.boolean(flag) else false;
+            const hide = try pageHidingAt(scratch, tree, node);
             try page_controls.append(a, .{ .sourceNode = owner.sourceNode, .paragraph = owner.paragraph, .kind = .hide, .value = .{ .hide = hide } });
         } else if (element.is(xml.paragraph_uri, "pageNumCtrl")) {
             _ = try bodyOwner(tree, node, true);
@@ -213,4 +237,46 @@ pub fn encode(a: std.mem.Allocator, session: *const editor.Session) ![]u8 {
         .initialPage = start orelse 1,
         .charShapeId = if (has_position) try pageNumberStyle(a, header) else null,
     }, .{});
+}
+
+test "page hiding display packet preserves owner and additive area flags" {
+    const a = std.testing.allocator;
+    const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run><p:ctrl>";
+    const suffix = "</p:ctrl><p:t/></p:run></p:p></s:sec>";
+    const cases = [_]struct { leaf: []const u8, json: []const u8 }{
+        .{
+            .leaf = "<p:pageHiding hideHeader='1' hideFooter='0' hidePageNum='true'/>",
+            .json = "{\"sourceNode\":1,\"paragraph\":7,\"kind\":\"hide\",\"value\":true,\"hideHeader\":true,\"hideFooter\":false}",
+        },
+        .{
+            .leaf = "<p:pageHiding hideFooter='true'/>",
+            .json = "{\"sourceNode\":1,\"paragraph\":7,\"kind\":\"hide\",\"value\":false,\"hideHeader\":false,\"hideFooter\":true}",
+        },
+        .{
+            .leaf = "<p:pageHiding/>",
+            .json = "{\"sourceNode\":1,\"paragraph\":7,\"kind\":\"hide\",\"value\":false,\"hideHeader\":false,\"hideFooter\":false}",
+        },
+    };
+    for (cases) |case| {
+        const bytes = try std.mem.concat(a, u8, &.{ prefix, case.leaf, suffix });
+        defer a.free(bytes);
+        var tree = try @import("xml_part_tree.zig").parse(a, bytes, .section, 0, 0, .{});
+        defer tree.deinit(a);
+        const node = 4;
+        try std.testing.expect(@import("retained_page_hiding.zig").settingSupported(&tree, node));
+        const control: Control = .{
+            .sourceNode = try bodyOwner(&tree, node, true),
+            .paragraph = 7,
+            .kind = .hide,
+            .value = .{ .hide = try pageHidingAt(a, &tree, node) },
+        };
+        const json = try std.json.Stringify.valueAlloc(a, control, .{});
+        defer a.free(json);
+        try std.testing.expectEqualStrings(case.json, json);
+    }
+
+    const restart: Control = .{ .sourceNode = 1, .paragraph = null, .kind = .restart, .value = .{ .restart = 9 } };
+    const json = try std.json.Stringify.valueAlloc(a, restart, .{});
+    defer a.free(json);
+    try std.testing.expectEqualStrings("{\"sourceNode\":1,\"paragraph\":null,\"kind\":\"restart\",\"value\":9}", json);
 }

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { decodeHwpxPageNumberDisplaySource } from '../../js/hwpx-page-number-display-wire.mjs';
 import { composePageAreaBody } from '../../web/preview/page-area-body-composition.mjs';
 
 function fixture() {
@@ -120,4 +121,48 @@ test('old ABI keeps ambiguous owner refusal while malformed new binding never fa
   boundary.content.pageAreaDeclarations[1].unit = 2;
   assert.equal(run(boundary).error, 'AmbiguousPageAreaDeclarationPage');
   assert.equal(run(fixture(), 4).error, 'PageAreaOverflow');
+});
+
+test('a native page hide affects only its bound page area', () => {
+  const f = fixture();
+  f.content.format = 'hwpx';
+  const flow = { section: 0, paragraph: 3, source_node: 51, host: 'body', top_level: true };
+  f.content.paragraphs.push({ section: 0, paragraph: 3, text: 'tail' });
+  f.content.paragraphFlows.push(flow);
+  f.body.rows.push({ ...f.body.rows[2], paragraph: 3, startUnit: 0, endUnit: 4, text: 'tail' });
+  const section = {
+    section: 0,
+    controls: [{ sourceNode: 51, paragraph: 3, kind: 'hide', value: false }],
+  };
+  f.content.hwpxPageNumberSource = { sections: [section] };
+  const before = footers(run(f));
+  const [hide] = section.controls;
+  hide.hideHeader = true;
+  assert.deepEqual(footers(run(f)), before);
+  hide.hideHeader = false;
+  hide.hideFooter = true;
+  assert.deepEqual(footers(run(f)), before.slice(0, 2));
+  f.body.rows.push({ ...f.body.rows.at(-1), pageOrdinal: 1 });
+  assert.equal(run(f).error, 'AmbiguousHwpxPageControlPage');
+});
+
+test('the page number decoder accepts both old and extended hide controls', () => {
+  const control = { sourceNode: 1, paragraph: 0, kind: 'hide', value: false };
+  const section = {
+    section: 0,
+    startPage: 0,
+    parity: 'BOTH',
+    hideFirst: false,
+    position: null,
+    controls: [control],
+  };
+  const packet = { version: 1, initialPage: 1, charShapeId: null, sections: [section] };
+  const decode = () =>
+    decodeHwpxPageNumberDisplaySource(new TextEncoder().encode(JSON.stringify(packet)));
+  assert.deepEqual(decode(), packet);
+  control.hideHeader = true;
+  control.hideFooter = false;
+  assert.deepEqual(decode(), packet);
+  control.hideHeader = 1;
+  assert.throws(decode, /InvalidHwpxPageNumberDisplaySource/);
 });

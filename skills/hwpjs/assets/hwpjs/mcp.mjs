@@ -49723,8 +49723,8 @@ function decodeHwpxPageNumberDisplaySource(bytes) {
 		if (count > 2e4) invalid();
 		for (const control of section.controls) {
 			if (!owner$1(control)) invalid();
-			if (control.kind === "hide" && typeof control.value === "boolean") continue;
-			if (control.kind === "restart" && u32(control.value)) continue;
+			if (control.kind === "hide" && typeof control.value === "boolean" && (control.hideHeader === void 0 || typeof control.hideHeader === "boolean") && (control.hideFooter === void 0 || typeof control.hideFooter === "boolean")) continue;
+			if (control.kind === "restart" && u32(control.value) && control.hideHeader === void 0 && control.hideFooter === void 0) continue;
 			invalid();
 		}
 	}

@@ -1,5 +1,6 @@
 import { formatNumber } from './number-format.mjs';
 import { placePageNumberGlyph } from './page-number-glyphs.mjs';
+import { bindHwpxPageControls, hwpxPageControlOwners } from './hwpx-page-controls.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
 const positions = [
@@ -15,7 +16,6 @@ const positions = [
   'INSIDE_TOP',
   'INSIDE_BOTTOM',
 ];
-const key = (section, value) => `${section}:${value}`;
 
 /** Bind source declarations to the completed physical scene, including otherwise empty pages. */
 export function attachHwpxPageNumbers(content, layout, measure) {
@@ -39,47 +39,11 @@ export function attachHwpxPageNumbers(content, layout, measure) {
     return fail('IncompleteHwpxPageNumberScene');
   const sections = new Map(source.sections.map((row) => [row.section, row]));
   const settings = new Map(content.pageSettings.map((row) => [row.section_ordinal, row]));
-  const paragraphs = new Map(
-    content.paragraphs.map((row) => [key(row.section, row.paragraph), row]),
-  );
-  const owners = new Map();
-  const flowOwners = new Map();
-  for (const flow of content.paragraphFlows ?? []) {
-    if (flow.top_level !== true || flow.host !== 'body') continue;
-    const id = key(flow.section, flow.source_node);
-    const paragraphKey = key(flow.section, flow.paragraph);
-    flowOwners.set(paragraphKey, flow.source_node);
-    owners.set(id, owners.has(id) ? null : paragraphs.get(paragraphKey));
-  }
-  const ownerFor = (section, control) => {
-    if (control.paragraph == null) return owners.get(key(section, control.sourceNode));
-    const id = key(section, control.paragraph);
-    return flowOwners.get(id) === control.sourceNode ? paragraphs.get(id) : null;
-  };
-  const spans = new Map();
-  for (const row of layout.rows) {
-    if (row.kind !== 'text' || !Number.isInteger(row.pageOrdinal) || row.pageArea) continue;
-    const id = key(row.section, row.paragraph);
-    const span = spans.get(id);
-    if (!span) spans.set(id, { first: row.pageOrdinal, last: row.pageOrdinal });
-    else {
-      span.first = Math.min(span.first, row.pageOrdinal);
-      span.last = Math.max(span.last, row.pageOrdinal);
-    }
-  }
-  const controlsByPage = new Map();
-  for (const section of source.sections) {
-    if (section.parity !== 'BOTH') return fail('UnsupportedHwpxSectionPageParity');
-    for (const control of section.controls) {
-      const owner = ownerFor(section.section, control);
-      const span = owner && spans.get(key(owner.section, owner.paragraph));
-      if (!span || span.first !== span.last || !layout.pages[span.first])
-        return fail('AmbiguousHwpxPageControlPage');
-      const pageControls = controlsByPage.get(span.first) ?? {};
-      pageControls[control.kind] = control.value;
-      controlsByPage.set(span.first, pageControls);
-    }
-  }
+  if (source.sections.some((section) => section.parity !== 'BOTH'))
+    return fail('UnsupportedHwpxSectionPageParity');
+  const ownerFor = hwpxPageControlOwners(content);
+  const controlsByPage = bindHwpxPageControls(source.sections, ownerFor, layout);
+  if (!controlsByPage) return fail('AmbiguousHwpxPageControlPage');
   let active = null,
     activeOwner,
     position = 0;
