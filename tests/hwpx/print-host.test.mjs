@@ -1,9 +1,11 @@
+import { verifyPrintHeaderTextbox } from '../../web/preview/print-header-textbox.mjs';
 import {
   printTextboxCaptionSource,
   printTextboxGlyphText,
 } from '../../web/preview/print-textbox-caption.mjs';
 import {
   assertPrintTextboxGlyph,
+  assertPrintTextboxShade,
   indexPrintTextboxes,
 } from '../../web/preview/print-textboxes.mjs';
 import { indexPrintPolygons, printPolygonSources } from '../../web/preview/print-polygons.mjs';
@@ -533,6 +535,11 @@ test('print binds actual textbox glyph bounds and the complete text row to its o
     },
   };
   assert.doesNotThrow(() => assertPrintTextboxGlyph({ key, frame }, geometry, 102, 1310));
+  assert.doesNotThrow(() => assertPrintTextboxShade({ key, frame }, '#FFFFFF', 102, 1310, 8, 12));
+  assert.throws(
+    () => assertPrintTextboxShade({ key, frame }, '#FFFFFF', 102, 1345, 8, 12),
+    /PrintTextboxShadeOutsideFrame:0:10/,
+  );
   assert.throws(
     () => assertPrintTextboxGlyph({ key, frame }, { ...geometry, horizontalScale: 2 }, 190, 1310),
     /PrintTextboxGlyphOutsideFrame:0:10/,
@@ -600,6 +607,46 @@ test('print resolves only a caption-owned figure number in the drawing caption r
   assert.equal(
     printTextboxCaptionSource(content, drawing, [{ ...paragraph, automaticNumbers: [other] }]),
     null,
+  );
+});
+
+test('print admits a selected header textbox only within its own table cell and header band', () => {
+  const declaration = { section: 0, paragraph: 0, unit: 0, sourceElement: 12, sourceControl: 11 };
+  const owner = { declaration, address: { tableNode: 16, listNode: 23 } };
+  const area = { section: 0, pageOrdinal: 0, pageArea: 'header' };
+  const layout = {
+    pageAreaSelectionPolicy: 'rhwp-declaration-start',
+    pages: [
+      {
+        section: 0,
+        ordinal: 0,
+        hideFirstHeader: false,
+        header: { x: 95, y: 103, width: 600, height: 66 },
+      },
+    ],
+    pageAreaDeclarationPages: [{ ...declaration, pageOrdinal: 0 }],
+    boxes: [{ ...area, tableNode: 16, listNode: 23, x: 95, y: 103, width: 320, height: 49 }],
+  };
+  const bounds = [97, 119, 231, 150];
+  assert.equal(verifyPrintHeaderTextbox(owner, area, area, bounds, layout), true);
+  assert.equal(verifyPrintHeaderTextbox(owner, area, area, [97, 119, 231, 153], layout), false);
+  assert.equal(
+    verifyPrintHeaderTextbox(owner, area, area, bounds, { ...layout, boxes: [] }),
+    false,
+  );
+  assert.equal(
+    verifyPrintHeaderTextbox(owner, area, area, bounds, {
+      ...layout,
+      pages: [...layout.pages, { ...layout.pages[0], ordinal: 1 }],
+    }),
+    false,
+  );
+  assert.equal(
+    verifyPrintHeaderTextbox(owner, area, area, bounds, {
+      ...layout,
+      pageAreaDeclarationPages: [{ ...declaration, pageOrdinal: 1 }],
+    }),
+    false,
   );
 });
 

@@ -194,6 +194,7 @@ import { indexPrintEllipses, printEllipseKey } from './print-ellipses.mjs';
 import { indexPrintPolygons, printPolygonSources } from './print-polygons.mjs';
 import {
   assertPrintTextboxGlyph,
+  assertPrintTextboxShade,
   indexPrintTextboxes,
   printTextboxSources,
 } from './print-textboxes.mjs';
@@ -1134,6 +1135,14 @@ export function createRenderer(
       ? createFormattingMarkCellScope(display, layout.rows, layout.repeatedTableHeaderRows ?? [])
       : null;
     const outputFlowPictureAnchors = output?.flowPictureAnchors;
+    const pageAreaTableAnchors = new Set(
+      (layout.tableAnchors ?? [])
+        .filter((anchor) => anchor.pageArea === 'header' || anchor.pageArea === 'footer')
+        .map(
+          (anchor) =>
+            `${anchor.section}:${anchor.pageOrdinal}:${anchor.pageArea}:${anchor.hostParagraph}:${anchor.anchorUnit}`,
+        ),
+    );
     const paintTextRow = (row, i) => {
       const textbox = output?.scene.textboxRows.get(row);
       let textboxGlyphs = 0;
@@ -1180,7 +1189,10 @@ export function createRenderer(
               end = row.boundaries[b + 1];
             if (
               row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
-              paintedChartAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit))
+              (paintedChartAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit)) ||
+                pageAreaTableAnchors.has(
+                  `${row.section}:${row.pageOrdinal}:${row.pageArea}:${row.paragraph}:${start.unit}`,
+                ))
             )
               continue;
             if (
@@ -1405,11 +1417,21 @@ export function createRenderer(
                 paintSelection.focus,
                 displayRanges,
               );
-              if (shade && textbox) throw Error(`PrintTextboxTextEffectsUnverified:${textbox.key}`);
               if (shade && !selected && text !== '\ufffc') {
+                const shadeWidth = end.x - start.x;
+                const shadeHeight = fontAt.fontHeight(paragraph, start.unit);
+                if (textbox)
+                  assertPrintTextboxShade(
+                    textbox,
+                    shade,
+                    x,
+                    glyphY + viewport.scrollTop,
+                    shadeWidth,
+                    shadeHeight,
+                  );
                 ctx.save();
                 ctx.fillStyle = shade;
-                ctx.fillRect(x, glyphY, end.x - start.x, fontAt.fontHeight(paragraph, start.unit));
+                ctx.fillRect(x, glyphY, shadeWidth, shadeHeight);
                 ctx.restore();
               }
               const relief = fontAt.relief(paragraph, start.unit);
@@ -2852,6 +2874,7 @@ export function createRenderer(
               placedDrawings.filter(isTextbox),
               drawingOutlineLayers.front.filter((item) => isTextbox(item.drawing)),
               layout.rows,
+              layout,
             );
             const pageRectangles = indexPrintRectangles(
               pages,

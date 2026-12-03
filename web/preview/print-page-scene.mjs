@@ -33,6 +33,19 @@ export function indexPrintPageScene(pages, groups) {
   return { pageScenes, visits };
 }
 
+export function printBoundsContain(frame, left, top, right, bottom) {
+  return (
+    !!frame &&
+    [left, top, right, bottom].every(Number.isFinite) &&
+    left <= right &&
+    top <= bottom &&
+    left >= frame.x &&
+    top >= frame.y &&
+    right <= frame.x + frame.width &&
+    bottom <= frame.y + frame.height
+  );
+}
+
 export const printDrawingKey = ({ section, drawingNode }) => `${section}:${drawingNode}`;
 
 export function printLineKey({ section, lineNode }) {
