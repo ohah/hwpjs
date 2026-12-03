@@ -2801,6 +2801,7 @@ export function createRenderer(
               pages,
               pictureDisplay,
               layout.placedEllipses ?? [],
+              layout.rows,
             );
             const pageRectangles = indexPrintRectangles(
               pages,

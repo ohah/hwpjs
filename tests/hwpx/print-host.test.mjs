@@ -1,3 +1,4 @@
+import { createPictureBitmapDecoder } from '../../web/preview/picture-bitmap-decoder.mjs';
 import { indexPrintEllipses } from '../../web/preview/print-ellipses.mjs';
 import {
   indexPrintRectangles,
@@ -222,12 +223,36 @@ test('print admits only a visible complete ellipse with exact source and bounded
   const source = {
     node: 52,
     sourceOnly: true,
-    geometry: { has_arc_properties: '0', arc_type: 'NORMAL' },
+    geometry: {
+      has_arc_properties: '0',
+      arc_type: 'NORMAL',
+      points: [
+        { x: 2250, y: 1500 },
+        { x: 2250, y: 0 },
+        { x: 4500, y: 1500 },
+      ],
+    },
     owner: { anchor_node: 52, paragraph: 3, anchor_unit: 0 },
     common: {
       group_context: null,
-      geometry: { treat_as_character: false },
-      flow: { text_wrap: 3 },
+      geometry: {
+        width: 4500,
+        height: 3000,
+        width_relative: 4,
+        height_relative: 2,
+        treat_as_character: false,
+        horizontal_offset: 3750,
+        vertical_offset: 8775,
+      },
+      position: { relations: [0, 0, 0, 0] },
+      rendering: {
+        angle: 0,
+        matrix_error: null,
+        matrix: [1, 0, 0, 0, 1, 0],
+        reverse: null,
+        flip: [false, false],
+      },
+      flow: { text_wrap: 3, z_order: 3 },
       paint: { fill_node: null, shadow_type: 0 },
       stroke: { color: 0, width: 75, style: 1 },
       stroke_error: null,
@@ -240,6 +265,20 @@ test('print admits only a visible complete ellipse with exact source and bounded
     ellipses: [{ section: 0, source }],
   };
   const { pages: sheets } = planPrintRaster({ state: 'paginated', pages: pages(2) });
+  const [firstSheet, secondSheet] = sheets;
+  const host = {
+    kind: 'text',
+    section: 0,
+    paragraph: 2,
+    startUnit: 0,
+    endUnit: 1,
+    pageOrdinal: 1,
+    x: 100,
+    y: 1300,
+    width: 100,
+    height: 20,
+    referenceBoxes: { paper: secondSheet },
+  };
   const item = {
     section: 0,
     node: 52,
@@ -259,11 +298,14 @@ test('print admits only a visible complete ellipse with exact source and bounded
       fill: { state: 'none' },
     },
   };
-  assert.deepEqual(indexPrintEllipses(sheets, content, [item]), [[], [item]]);
-  assert.throws(() => indexPrintEllipses(sheets, content, []), /PrintEllipsePaintIncomplete:0:52/);
+  assert.deepEqual(indexPrintEllipses(sheets, content, [item], [host]), [[], [item]]);
   assert.throws(
-    () => indexPrintEllipses(sheets, content, [{ ...item, center: [50, 1300] }]),
-    /PrintEllipseOutsidePaper:0:52/,
+    () => indexPrintEllipses(sheets, content, [], [host]),
+    /PrintEllipsePaintIncomplete:0:52/,
+  );
+  assert.throws(
+    () => indexPrintEllipses(sheets, content, [{ ...item, center: [50, 1300] }], [host]),
+    /PrintEllipsePaintIncomplete:0:52/,
   );
   assert.throws(
     () =>
@@ -271,6 +313,43 @@ test('print admits only a visible complete ellipse with exact source and bounded
         { ...item, paintPlan: { ...item.paintPlan, lineWidth: 2 } },
       ]),
     /PrintEllipsePaintIncomplete:0:52/,
+  );
+  assert.throws(
+    () =>
+      indexPrintEllipses(
+        sheets,
+        content,
+        [{ ...item, pageOrdinal: 0, center: [100, 157] }],
+        [host],
+      ),
+    /PrintEllipsePaintIncomplete:0:52/,
+  );
+  assert.throws(
+    () => indexPrintEllipses(sheets, content, [{ ...item, u: [20, 0] }], [host]),
+    /PrintEllipsePaintIncomplete:0:52/,
+  );
+  const edgeSource = {
+    ...source,
+    common: {
+      ...source.common,
+      geometry: {
+        ...source.common.geometry,
+        horizontal_offset: 0,
+      },
+    },
+  };
+  assert.throws(
+    () =>
+      indexPrintEllipses(
+        [firstSheet, secondSheet],
+        {
+          ...content,
+          ellipses: [{ section: 0, source: edgeSource }],
+        },
+        [{ ...item, center: [50, 1300] }],
+        [host],
+      ),
+    /PrintEllipseOutsidePaper:0:52/,
   );
   assert.throws(
     () =>
@@ -286,9 +365,45 @@ test('print admits only a visible complete ellipse with exact source and bounded
           ],
         },
         [item],
+        [host],
       ),
     /PrintObjectCoverageUnverified:ellipses/,
   );
+});
+
+test('the shared preview and print decoder loads Native only for PCX and can retry', async () => {
+  let attempts = 0;
+  let windows = 0;
+  const decode = createPictureBitmapDecoder(
+    async () => {
+      if (++attempts === 1) throw Error('WasmFetchFailed');
+      return 'verified-module';
+    },
+    {
+      native: async (module) => {
+        assert.equal(module, 'verified-module');
+        return {
+          decode: () => ({ rgba: new Uint8ClampedArray([0, 0, 0, 255]), width: 1, height: 1 }),
+        };
+      },
+      bitmap: async (input) => input,
+      imageData: (rgba, width, height) => ({ rgba, width, height, call: ++windows }),
+    },
+  );
+  const ordinary = await decode(new Uint8Array([137, 80, 78, 71]));
+  assert(ordinary instanceof Blob);
+  assert.equal(attempts, 0);
+  const pcx = new Uint8Array([10, 5, 1, 1]);
+  await assert.rejects(decode(pcx), /WasmFetchFailed/);
+  const images = await Promise.all([decode(pcx), decode(pcx)]);
+  assert.deepEqual(
+    images.map(({ width, height, rgba, call }) => [width, height, rgba[3], call]),
+    [
+      [1, 1, 255, 1],
+      [1, 1, 255, 2],
+    ],
+  );
+  assert.equal(attempts, 2);
 });
 
 // Minimal 2 × 3 RGB JPEG for SOF geometry and binary xref checks.

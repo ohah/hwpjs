@@ -1,5 +1,6 @@
 import { createDirectStrokeDrawingQuery } from './drawing-stroke-selection.mjs';
 import { drawingSolidFill } from './drawing-solid-fill.mjs';
+import { projectEllipsePage } from './ellipse-page-projection.mjs';
 import { ellipsePaintGeometry, ellipsePaintPlan } from './ellipse-paint.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 
@@ -78,7 +79,21 @@ function samePaint(a, b) {
   );
 }
 
-export function indexPrintEllipses(pages, content, placements) {
+function samePlacement(item, projected) {
+  if (
+    projected.state !== 'placed' ||
+    item.pageOrdinal !== projected.pageOrdinal ||
+    item.layer !== projected.layer ||
+    item.zOrder !== projected.zOrder
+  )
+    return false;
+  // Section stitching can add the same translation in a different order.
+  return ['center', 'u', 'v'].every((key) =>
+    item[key].every((value, index) => Math.abs(value - projected[key][index]) <= 1e-7),
+  );
+}
+
+export function indexPrintEllipses(pages, content, placements, rows) {
   const expected = printEllipseSources(content);
   const scenes = pages.map(() => []);
   for (const item of placements) {
@@ -96,7 +111,11 @@ export function indexPrintEllipses(pages, content, placements) {
       item.layer !== 'front' ||
       !Number.isFinite(item.zOrder) ||
       !geometry ||
-      !samePaint(item.paintPlan, owner.plan)
+      !samePaint(item.paintPlan, owner.plan) ||
+      !samePlacement(
+        item,
+        projectEllipsePage(item.section, owner.observed.source, content.paragraphs, rows),
+      )
     )
       throw Error(`PrintEllipsePaintIncomplete:${key}`);
     const {
