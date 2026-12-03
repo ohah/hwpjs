@@ -9,17 +9,21 @@ import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs
 import { printBoundsContain } from './print-page-scene.mjs';
 
 const frameFields = ['x', 'y', 'width', 'height'];
+const identity = [1, 0, 0, 0, 1, 0];
+const isIdentity = (matrix) =>
+  matrix?.length === 6 && identity.every((value, index) => value === matrix[index]);
 const sameFields = (a, b, fields) => fields.every((field) => a?.[field] === b?.[field]);
 const contains = (sheet, { x, y, width, height }) =>
   printBoundsContain(sheet, x, y, x + width, y + height);
 
 export function printGroupSource(content) {
+  const h5 = content.format === 'hwp5';
   const roots = content.containers ?? [];
   const error = () => Error('PrintObjectCoverageUnverified:containers');
   if (content.containerSourceErrors?.length) throw error();
   if (!roots.length) return null;
   if (
-    content.format !== 'hwpx' ||
+    (!h5 && content.format !== 'hwpx') ||
     roots.length !== 1 ||
     content.rectangles?.length !== 1 ||
     content.lines?.length !== 1 ||
@@ -42,15 +46,25 @@ export function printGroupSource(content) {
     throw error();
   const [root] = roots;
   const { source, section, containerNode, hostParagraph, anchorUnit } = root;
-  const hosts = (content.paragraphFlows ?? []).filter(
+  const hosts = ((h5 ? content.currentParagraphFlows : content.paragraphFlows) ?? []).filter(
     (flow) => flow.section === section && flow.paragraph === hostParagraph,
   );
   const [rectangle] = content.rectangles;
   const [line] = content.lines;
   const child = rectangle.source;
   const group = child?.group_context;
-  const transform = source?.transform;
+  const transform = h5 ? source?.rendering : source?.transform;
   const relations = source?.position?.relations;
+  const lineNode = h5 ? line.anchorNode : line.lineNode;
+  const rootOwner = h5 ? content.hwp5Drawings?.[0] : null;
+  const h5LineBound =
+    line.groupContext?.rootAnchor === containerNode &&
+    line.groupContext.parentContainer === containerNode &&
+    line.rawSource?.component_node === lineNode &&
+    line.rawSource.owner_node === containerNode &&
+    line.rawSource.line_node === line.lineNode &&
+    line.rawSource.attributes === 0 &&
+    line.rawSource.extra_nonzero === false;
   if (
     source?.container_node !== containerNode ||
     source.group_context !== null ||
@@ -62,19 +76,28 @@ export function printGroupSource(content) {
     transform?.angle !== 0 ||
     transform.flip?.length !== 2 ||
     transform.flip.some((value) => value !== false) ||
-    transform.unknown_matrix_nodes !== 0 ||
-    transform.matrices?.length !== 3 ||
-    transform.matrices.some(
-      ({ values }) =>
-        values?.length !== 6 || [1, 0, 0, 0, 1, 0].some((value, index) => value !== values[index]),
-    ) ||
+    (h5
+      ? transform.reverse !== null ||
+        !isIdentity(transform.matrix) ||
+        content.hwp5Drawings?.length !== 1 ||
+        rootOwner.section !== section ||
+        rootOwner.hostParagraph !== hostParagraph ||
+        rootOwner.anchorUnit !== anchorUnit ||
+        rootOwner.componentNode !== containerNode ||
+        rootOwner.controlNode !== source.component?.owner_node ||
+        rootOwner.source?.kind_id !== 0x24636f6e
+      : transform.unknown_matrix_nodes !== 0 ||
+        transform.matrices?.length !== 3 ||
+        transform.matrices.some(({ values }) => !isIdentity(values))) ||
     hosts.length !== 1 ||
     hosts[0].host !== 'body' ||
     hosts[0].top_level !== true ||
     rectangle.section !== section ||
     rectangle.hostParagraph !== hostParagraph ||
     rectangle.anchorUnit !== anchorUnit ||
-    rectangle.anchorNode !== containerNode ||
+    (h5
+      ? child?.component?.owner_node !== containerNode
+      : rectangle.anchorNode !== containerNode) ||
     group?.root_anchor !== containerNode ||
     group.parent_container !== containerNode ||
     group.depth !== 1 ||
@@ -83,16 +106,18 @@ export function printGroupSource(content) {
     child.hwpxPolygon === true ||
     child.stroke?.style !== 0 ||
     child.rectangle_ratio_invalid ||
-    (child.rectangle_ratio ?? 0) !== 0 ||
+    (h5 ? child.round_rate : (child.rectangle_ratio ?? 0)) !== 0 ||
     !drawingHasNoShadow(child.paint) ||
     line.section !== section ||
     line.paragraph !== hostParagraph ||
     line.anchorUnit !== anchorUnit ||
-    line.anchorNode !== containerNode ||
     line.state !== 'located' ||
-    line.sourceStroke?.attributes?.endCap !== 'FLAT' ||
-    line.sourceStroke.attributes.headStyle !== 'NORMAL' ||
-    line.sourceStroke.attributes.tailStyle !== 'NORMAL'
+    (h5
+      ? !h5LineBound
+      : line.anchorNode !== containerNode ||
+        line.sourceStroke?.attributes?.endCap !== 'FLAT' ||
+        line.sourceStroke.attributes.headStyle !== 'NORMAL' ||
+        line.sourceStroke.attributes.tailStyle !== 'NORMAL')
   )
     throw error();
   let children;
@@ -106,7 +131,7 @@ export function printGroupSource(content) {
     children[0].kind !== 'rectangle' ||
     children[0].node !== rectangle.drawingNode ||
     children[1].kind !== 'line' ||
-    children[1].node !== line.lineNode
+    children[1].node !== lineNode
   )
     throw error();
   const fill = drawingFillPlan(content, rectangle);

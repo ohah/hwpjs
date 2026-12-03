@@ -50,13 +50,14 @@ function assertOutputContent(content) {
   const pictures = printHwp5PictureSources(content);
   assertPrintDrawingRoots(
     content,
-    lines,
-    rectangles,
+    group ? new Map() : lines,
+    group ? new Map() : rectangles,
     ellipses,
     polygons,
     textboxes,
     pictures,
     chart?.root,
+    group?.root,
   );
   return { lines, rectangles, ellipses, polygons, textboxes, chart };
 }
