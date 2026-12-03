@@ -1189,7 +1189,9 @@ export function createRenderer(
               end = row.boundaries[b + 1];
             if (
               row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
-              (paintedChartAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit)) ||
+              (paintedChartAnchors.has(
+                picturePositionKey(row.section, row.paragraph, start.unit),
+              ) ||
                 pageAreaTableAnchors.has(
                   `${row.section}:${row.pageOrdinal}:${row.pageArea}:${row.paragraph}:${start.unit}`,
                 ))
@@ -1651,7 +1653,9 @@ export function createRenderer(
         paintDrawingOutline(ctx, item.drawing.source, item.origin, viewport.scrollTop) &&
         printedDrawingParts
       )
-        printedDrawingParts.push(`${printDrawingKey(item.drawing)}:outline`);
+        printedDrawingParts.push(
+          output.scene.textboxOutlineParts.get(item) ?? `${printDrawingKey(item.drawing)}:outline`,
+        );
     }
     for (const box of checkBoxProxyBoxes(pictureDisplay, layout)) {
       if (
@@ -2900,6 +2904,7 @@ export function createRenderer(
                 ...pageTextboxes[index].outlines,
               ].sort((a, b) => outlineOrder.get(a) - outlineOrder.get(b));
               page.textboxRows = pageTextboxes[index].rows;
+              page.textboxOutlineParts = pageTextboxes[index].outlineParts;
             }
             const commands = tablePaintScene(
               [...(layout.boxes ?? []), ...(layout.repeatedTableHeaderBoxes ?? [])],
@@ -2941,8 +2946,13 @@ export function createRenderer(
                 picturePositionKey(p.section, p.paragraph, p.anchorUnit),
               ),
             );
+            const textboxParts = pageTextboxes.flatMap(({ outlineParts, rows }) => [
+              ...outlineParts.values(),
+              ...Array.from(rows.values(), ({ key, part }) => `${key}:${part}`),
+            ]);
             return {
               visits,
+              textboxParts,
               paintPage(page, context) {
                 return paint({
                   scene: {

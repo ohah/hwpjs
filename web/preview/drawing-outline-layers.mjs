@@ -7,6 +7,44 @@ import { drawingRootSource } from './drawing-text-page-projection.mjs';
 import { projectGroupedRectangle } from './grouped-rectangle-page-projection.mjs';
 import { groupedPaintLayer } from './grouped-paint-layer.mjs';
 
+function headerOutlinePlacements(drawing, owner, hosts, layout) {
+  const cell = owner.tableCell;
+  if (layout.state !== 'paginated' || !cell) return null;
+  const ordinals = new Set();
+  for (const host of hosts) {
+    const ordinal = host.pageOrdinal;
+    const page = layout.pages?.[ordinal];
+    if (
+      !Number.isSafeInteger(ordinal) ||
+      ordinal < 0 ||
+      ordinals.has(ordinal) ||
+      page?.ordinal !== ordinal ||
+      page.section !== drawing.section ||
+      !page.header ||
+      host.pageArea !== 'header' ||
+      host.tableNode !== cell.tableNode ||
+      host.listNode !== cell.listNode
+    )
+      return null;
+    ordinals.add(ordinal);
+  }
+  const placements = (layout.placedDrawings ?? []).filter(
+    (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
+  );
+  if (placements.length !== ordinals.size) return null;
+  for (const item of placements) {
+    if (
+      !ordinals.delete(item.pageOrdinal) ||
+      item.hostParagraph !== drawing.hostParagraph ||
+      item.anchorUnit !== drawing.anchorUnit ||
+      item.pageArea !== 'header' ||
+      (item.source !== undefined && item.source !== drawing.source)
+    )
+      return null;
+  }
+  return placements;
+}
+
 // 테두리 계층만 조합합니다. 내부 텍스트·채우기 완료 여부와 분리합니다.
 export function previewDrawingOutlineLayers(content, layout) {
   const result = { behind: [], front: [], unavailable: [], height: layout.height };
@@ -75,7 +113,11 @@ export function previewDrawingOutlineLayers(content, layout) {
         row.startUnit <= drawing.anchorUnit &&
         drawing.anchorUnit < row.endUnit,
     );
-    if (hosts.length !== 1) {
+    const header =
+      content.format === 'hwpx' &&
+      owner[0].tableCell &&
+      hosts.some((host) => host.pageArea === 'header');
+    if (!header && hosts.length !== 1) {
       reject('AmbiguousDrawingPageAnchor');
       continue;
     }
@@ -95,6 +137,37 @@ export function previewDrawingOutlineLayers(content, layout) {
     const fixedWrap = isFixedNoOverlapTextboxWrap(source);
     if (zOrder === null || !(inline ? wrap === 0 : [2, 3].includes(wrap) || fixedWrap)) {
       reject('UnsupportedDrawingOutlineFlow');
+      continue;
+    }
+    if (header) {
+      const aliases = (content.rectangles ?? []).filter(
+        (item) => item.section === drawing.section && item.drawingNode === drawing.drawingNode,
+      );
+      const alias = aliases[0];
+      const placements =
+        wrap === 3 &&
+        !inline &&
+        !fixedWrap &&
+        source.group_context === null &&
+        aliases.length === 1 &&
+        alias.anchorNode === drawing.drawingNode &&
+        alias.hostParagraph === drawing.hostParagraph &&
+        alias.anchorUnit === drawing.anchorUnit
+          ? headerOutlinePlacements(drawing, owner[0], hosts, layout)
+          : null;
+      if (!placements) {
+        reject('AmbiguousDrawingPageAnchor');
+        continue;
+      }
+      const paths = placements.map((item) => drawingOutlinePoints(source, item.rectangle));
+      if (paths.some((points) => !points)) {
+        reject('UnsupportedDrawingOutlineStroke');
+        continue;
+      }
+      for (const [index, { rectangle: origin, pageOrdinal }] of placements.entries()) {
+        result.front.push({ drawing, origin, zOrder, pageOrdinal });
+        result.height = Math.max(result.height, ...paths[index].map((point) => point[1]));
+      }
       continue;
     }
     const current = (layout.placedDrawings ?? []).filter(

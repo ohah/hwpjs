@@ -1,4 +1,7 @@
-import { verifyPrintHeaderTextbox } from '../../web/preview/print-header-textbox.mjs';
+import {
+  printHeaderTextboxPages,
+  verifyPrintHeaderTextbox,
+} from '../../web/preview/print-header-textbox.mjs';
 import {
   printTextboxCaptionSource,
   printTextboxGlyphText,
@@ -612,7 +615,18 @@ test('print resolves only a caption-owned figure number in the drawing caption r
 
 test('print admits a selected header textbox only within its own table cell and header band', () => {
   const declaration = { section: 0, paragraph: 0, unit: 0, sourceElement: 12, sourceControl: 11 };
-  const owner = { declaration, address: { tableNode: 16, listNode: 23 } };
+  const group = {
+    section: 0,
+    host: 'header',
+    area: { owner_node: 12, list_node: 13, apply: 'odd' },
+  };
+  const owner = {
+    declaration,
+    declarations: [declaration],
+    group,
+    groups: [group],
+    address: { tableNode: 16, listNode: 23 },
+  };
   const area = { section: 0, pageOrdinal: 0, pageArea: 'header' };
   const layout = {
     pageAreaSelectionPolicy: 'rhwp-declaration-start',
@@ -620,6 +634,7 @@ test('print admits a selected header textbox only within its own table cell and 
       {
         section: 0,
         ordinal: 0,
+        number: 1,
         hideFirstHeader: false,
         header: { x: 95, y: 103, width: 600, height: 66 },
       },
@@ -634,13 +649,16 @@ test('print admits a selected header textbox only within its own table cell and 
     verifyPrintHeaderTextbox(owner, area, area, bounds, { ...layout, boxes: [] }),
     false,
   );
-  assert.equal(
-    verifyPrintHeaderTextbox(owner, area, area, bounds, {
-      ...layout,
-      pages: [...layout.pages, { ...layout.pages[0], ordinal: 1 }],
-    }),
-    false,
-  );
+  const repeated = {
+    ...layout,
+    pages: [1, 2, 3].map((number, ordinal) => ({ ...layout.pages[0], number, ordinal })),
+    boxes: [...layout.boxes, { ...layout.boxes[0], pageOrdinal: 2 }],
+  };
+  assert.deepEqual(printHeaderTextboxPages(owner, repeated), [0, 2]);
+  const onThird = { ...area, pageOrdinal: 2 };
+  assert.equal(verifyPrintHeaderTextbox(owner, onThird, onThird, bounds, repeated), true);
+  const onSecond = { ...area, pageOrdinal: 1 };
+  assert.equal(verifyPrintHeaderTextbox(owner, onSecond, onSecond, bounds, repeated), false);
   assert.equal(
     verifyPrintHeaderTextbox(owner, area, area, bounds, {
       ...layout,

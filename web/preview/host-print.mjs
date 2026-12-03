@@ -145,18 +145,12 @@ export async function capturePrintPages(
       lines: unpaintedLines,
       rectangles,
       polygons,
-      textboxes,
       ellipses: unpaintedEllipses,
     } = assertOutputContent(content);
     const unpaintedDrawingParts = new Set();
     for (const [key, rectangle] of [...rectangles, ...polygons]) {
       if (rectangle.fill.state === 'solid') unpaintedDrawingParts.add(`${key}:fill`);
       if (rectangle.outline) unpaintedDrawingParts.add(`${key}:outline`);
-    }
-    for (const [key, textbox] of textboxes) {
-      unpaintedDrawingParts.add(`${key}:outline`);
-      unpaintedDrawingParts.add(`${key}:text`);
-      if (textbox.caption) unpaintedDrawingParts.add(`${key}:caption`);
     }
     await wait(document.fonts.ready);
     const measurement = document.createElement('canvas');
@@ -195,6 +189,10 @@ export async function capturePrintPages(
     check();
 
     const batch = output.preparePages(plan.pages);
+    for (const part of batch.textboxParts) {
+      if (unpaintedDrawingParts.has(part)) throw Error(`PrintDrawingPaintIncomplete:${part}`);
+      unpaintedDrawingParts.add(part);
+    }
     pageCanvas = new realm.OffscreenCanvas(1, 1);
     const pages = [];
     const painted = new Set();

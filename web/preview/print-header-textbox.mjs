@@ -1,3 +1,5 @@
+import { createPageAreaDeclarationSelection } from './page-area-declaration-selection.mjs';
+import { partitionPageAreaOwnership } from './page-area-ownership.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
 export function printHeaderTextboxOwner(content, row, flow) {
@@ -43,8 +45,7 @@ export function printHeaderTextboxOwner(content, row, flow) {
   );
   if (tables.length !== 1 || cells?.length !== 1) return null;
   const headerFlows = content.paragraphFlows.filter(
-    (candidate) =>
-      candidate.section === section && candidate.host === 'header' && candidate.page_area,
+    (candidate) => candidate.section === section && candidate.paragraph === table.hostParagraph,
   );
   const header = headerFlows[0];
   const headerParagraphs = content.paragraphs.filter(
@@ -55,36 +56,106 @@ export function printHeaderTextboxOwner(content, row, flow) {
   );
   if (
     headerFlows.length !== 1 ||
-    header.paragraph !== table.hostParagraph ||
+    header.host !== 'header' ||
+    !header.page_area ||
     headerParagraphs.length !== 1 ||
+    headerParagraphs[0].clipped ||
     headerParagraphs[0].text?.[table.anchorUnit] !== '\ufffc' ||
     declarations.length !== 1
   )
     return null;
-  return { address, declaration: declarations[0] };
+  const partition = partitionPageAreaOwnership(content);
+  if (partition.state !== 'partitioned') return null;
+  const group = partition.areas.find(
+    (item) =>
+      item.section === section &&
+      item.host === 'header' &&
+      item.area.owner_node === header.page_area.owner_node &&
+      item.area.list_node === header.page_area.list_node,
+  );
+  if (!group?.tables.includes(table) || !group.drawings.includes(row)) return null;
+  return {
+    address,
+    declaration: declarations[0],
+    group,
+    groups: partition.areas,
+    declarations: content.pageAreaDeclarations,
+  };
 }
 
-export function verifyPrintHeaderTextbox(owner, placement, row, bounds, layout) {
-  const { section, pageOrdinal } = placement;
-  const { address, declaration } = owner;
-  const sheets = layout?.pages?.filter((page) => page.section === section);
+const declarationFields = [
+  'section',
+  'sourceElement',
+  'sourceControl',
+  'paragraph',
+  'unit',
+  'affinity',
+];
+
+/** Physical ordinals of the active header; null denotes an unverified selection. */
+export function printHeaderTextboxPages(owner, layout) {
+  const declarations = layout?.pageAreaDeclarationPages;
   if (
     layout?.pageAreaSelectionPolicy !== 'rhwp-declaration-start' ||
-    sheets?.length !== 1 ||
-    sheets[0].ordinal !== pageOrdinal ||
-    sheets[0].hideFirstHeader ||
+    !Array.isArray(layout.pages) ||
+    !Array.isArray(owner?.declarations) ||
+    !Array.isArray(declarations) ||
+    declarations.length !== owner.declarations.length ||
+    !owner.groups?.includes(owner.group) ||
+    owner.group.section !== owner.declaration.section ||
+    owner.group.area.owner_node !== owner.declaration.sourceElement ||
+    !owner.declarations.includes(owner.declaration)
+  )
+    return null;
+  const pages = new Map();
+  for (const page of layout.pages) {
+    if (!page || pages.has(page.ordinal)) return null;
+    pages.set(page.ordinal, page);
+  }
+  // The binder preserves source order, which also breaks same-page declaration ties.
+  for (const [index, declaration] of declarations.entries()) {
+    const source = owner.declarations[index];
+    if (
+      !declaration ||
+      !source ||
+      pages.get(declaration.pageOrdinal)?.section !== declaration.section ||
+      !declarationFields.every((key) => declaration[key] === source[key])
+    )
+      return null;
+  }
+  const selection = createPageAreaDeclarationSelection(owner.groups, {
+    state: 'bound',
+    declarations,
+  });
+  if (selection.state !== 'prepared') return null;
+  const ordinals = [];
+  for (const page of layout.pages) {
+    const selected = selection.select(page);
+    if (selected.state !== 'selected') return null;
+    if (selected.areas.includes(owner.group)) ordinals.push(page.ordinal);
+  }
+  return ordinals;
+}
+
+export function verifyPrintHeaderTextbox(
+  owner,
+  placement,
+  row,
+  bounds,
+  layout,
+  selectedPages = printHeaderTextboxPages(owner, layout),
+) {
+  const { section, pageOrdinal } = placement;
+  const { address, declaration } = owner;
+  if (
+    !selectedPages?.includes(pageOrdinal) ||
+    section !== declaration.section ||
     placement.pageArea !== 'header' ||
     row.pageArea !== 'header'
   )
     return false;
-  const declarations = (layout.pageAreaDeclarationPages ?? []).filter(
-    (item) =>
-      item.section === section &&
-      item.sourceElement === declaration.sourceElement &&
-      item.sourceControl === declaration.sourceControl &&
-      item.paragraph === declaration.paragraph &&
-      item.unit === declaration.unit &&
-      item.pageOrdinal === pageOrdinal,
+  const sheet = layout.pages.find(
+    (page) => page.section === section && page.ordinal === pageOrdinal,
   );
   const cells = (layout.boxes ?? []).filter(
     (box) =>
@@ -96,11 +167,11 @@ export function verifyPrintHeaderTextbox(owner, placement, row, bounds, layout) 
   );
   const [cell] = cells;
   return (
-    declarations.length === 1 &&
+    !!sheet &&
     cells.length === 1 &&
     cell.transform === undefined &&
     cell.pageClip === undefined &&
     printBoundsContain(cell, ...bounds) &&
-    printBoundsContain(sheets[0].header, ...bounds)
+    printBoundsContain(sheet.header, ...bounds)
   );
 }

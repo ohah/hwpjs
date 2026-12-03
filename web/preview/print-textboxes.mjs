@@ -5,7 +5,11 @@ import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { printBoundsContain, printDrawingKey } from './print-page-scene.mjs';
-import { printHeaderTextboxOwner, verifyPrintHeaderTextbox } from './print-header-textbox.mjs';
+import {
+  printHeaderTextboxOwner,
+  printHeaderTextboxPages,
+  verifyPrintHeaderTextbox,
+} from './print-header-textbox.mjs';
 import { printTextboxCaptionSource } from './print-textbox-caption.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowVisualHeight } from './row-geometry.mjs';
@@ -109,27 +113,42 @@ function sameTextRow(row, owned, page, frame) {
 }
 
 export function indexPrintTextboxes(pages, expected, placements, outlines, rows, layout) {
-  const scenes = pages.map(() => ({ outlines: [], rows: new Map() }));
+  const scenes = pages.map(() => ({ outlines: [], outlineParts: new Map(), rows: new Map() }));
+  const selectedPages = new Map();
+  const pending = new Map();
+  for (const [key, owner] of expected) {
+    if (!owner.header) {
+      pending.set(key, owner);
+      continue;
+    }
+    const ordinals = printHeaderTextboxPages(owner.header, layout);
+    if (!ordinals) throw Error(`PrintTextboxPageAreaUnverified:${key}`);
+    selectedPages.set(key, ordinals);
+    for (const ordinal of ordinals) pending.set(`${key}:${ordinal}`, owner);
+  }
+  function instanceKey(item, ordinal) {
+    const key = printDrawingKey(item);
+    return selectedPages.has(key) ? `${key}:${ordinal}` : key;
+  }
   const outlineByKey = new Map();
   for (const item of outlines) {
-    const key = printDrawingKey(item.drawing);
-    if (!expected.has(key) || outlineByKey.has(key))
+    const key = instanceKey(item.drawing, item.pageOrdinal);
+    if (!pending.has(key) || outlineByKey.has(key))
       throw Error(`PrintTextboxPaintIncomplete:${key}`);
     outlineByKey.set(key, item);
   }
   const rowsByKey = new Map();
   for (const row of rows) {
     if (row.drawingNode === undefined) continue;
-    const key = printDrawingKey(row);
-    const owner = expected.get(key);
+    const key = instanceKey(row, row.pageOrdinal);
     const matching = rowsByKey.get(key) ?? new Map();
-    if (!owner || matching.has(row.paragraph)) throw Error(`PrintTextboxPaintIncomplete:${key}`);
+    if (!pending.has(key) || matching.has(row.paragraph))
+      throw Error(`PrintTextboxPaintIncomplete:${key}`);
     matching.set(row.paragraph, row);
     rowsByKey.set(key, matching);
   }
-  const pending = new Map(expected);
   for (const placement of placements) {
-    const key = printDrawingKey(placement);
+    const key = instanceKey(placement, placement.pageOrdinal);
     const owner = pending.get(key);
     const textRows = rowsByKey.get(key);
     const outline = outlineByKey.get(key);
@@ -178,12 +197,14 @@ export function indexPrintTextboxes(pages, expected, placements, outlines, rows,
               Math.max(frame.y + frame.height, ...corners.map(([, y]) => y + half)),
             ],
             layout,
+            selectedPages.get(printDrawingKey(placement)),
           )
         : placement.pageArea !== undefined || text.pageArea !== undefined
     )
       throw Error(`PrintTextboxPageAreaUnverified:${key}`);
     const scene = scenes[placement.pageOrdinal];
     scene.outlines.push(outline);
+    scene.outlineParts.set(outline, `${key}:outline`);
     scene.rows.set(text, { key, frame, part: 'text' });
     if (owner.caption) {
       const row = textRows.get(owner.caption.paragraph);
