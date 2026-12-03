@@ -156,7 +156,11 @@ function supportedHwpxChoice(row, preview) {
 
 function supportedHwpxTextField(row, preview) {
   return (
-    row.sourceLayout.character?.auto_size === false &&
+    (row.sourceLayout.character?.auto_size === false ||
+      (row.sourceLayout.character?.auto_size === true &&
+        row.kind === 'combo_box' &&
+        row.staticComboDefault === true &&
+        row.editable === false)) &&
     row.sourceLayout.character.word_wrap === false &&
     row.sourceAttrs.integers?.borderTypeIDRef === 5 &&
     (row.kind === 'combo_box'

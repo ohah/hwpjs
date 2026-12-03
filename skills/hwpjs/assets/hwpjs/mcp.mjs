@@ -55007,6 +55007,28 @@ async function createHwpxEditor(source) {
 			if (status === 0) throw memory.error();
 			throw new Error("InvalidHwpxFormEmptyStaticDisplayStatus");
 		},
+		formDefaultStaticDisplay(section, formNode) {
+			ready();
+			[section, formNode].forEach(uint);
+			const read = wasm.hwpx_edit_form_default_static_display;
+			if (typeof read !== "function") return null;
+			try {
+				const status = read(section, formNode);
+				if (status === 2) return null;
+				if (status === 0) throw memory.error();
+				if (status !== 1) throw new Error("InvalidHwpxFormDefaultStaticDisplayStatus");
+				const size = wasm.hwpx_edit_output_len();
+				if (!Number.isInteger(size) || size < 1 || size > 4096) throw new Error("InvalidHwpxFormDefaultStaticDisplayLength");
+				const value = new TextDecoder("utf-8", {
+					fatal: true,
+					ignoreBOM: true
+				}).decode(memory.copy(wasm.hwpx_edit_output_ptr(), size));
+				if (!value || /[\r\n]/u.test(value)) throw new Error("InvalidHwpxFormDefaultStaticDisplay");
+				return value;
+			} finally {
+				wasm.hwpx_edit_output_free();
+			}
+		},
 		formText(section, formNode) {
 			ready();
 			[section, formNode].forEach(uint);

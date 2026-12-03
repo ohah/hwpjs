@@ -88,6 +88,8 @@ export function inlineCheckBoxIndex(
       fail('UnsupportedFormPlacement');
       continue;
     }
+    const useStoredComboFrame =
+      row.kind === 'combo_box' && row.staticComboDefault === true && c?.auto_size === true;
     const wraps =
       allowFormTextWrap &&
       row.kind === 'edit_box' &&
@@ -95,7 +97,9 @@ export function inlineCheckBoxIndex(
       typeof c?.word_wrap === 'boolean';
     if (
       !c ||
-      (c.auto_size !== false && !(c.auto_size === true && autoSizeFrames)) ||
+      (c.auto_size !== false &&
+        !useStoredComboFrame &&
+        !(c.auto_size === true && autoSizeFrames)) ||
       (!wraps && c.word_wrap !== false) ||
       typeof row.caption !== 'string'
     ) {
@@ -158,7 +162,7 @@ export function inlineCheckBoxIndex(
     });
     let autoSizeFrame = null,
       autoSizeContext = null;
-    if (c.auto_size === true) {
+    if (c.auto_size === true && !useStoredComboFrame) {
       const context = (autoSizeContext = Object.freeze({
         kind: row.kind,
         label: row.caption,

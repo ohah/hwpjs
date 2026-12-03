@@ -44,7 +44,7 @@ export function attachCheckBoxes(editor, content, available) {
           const source = editor.formSourceAttributes(section, site.formNode);
           row.sourceAttrs = source;
           row.drawFrame = source.booleans.drawFrame;
-          let emptyStaticDisplay = false;
+          let staticDisplay = false;
           if (text) {
             try {
               row.caption = editor.formText(section, site.formNode);
@@ -52,12 +52,18 @@ export function attachCheckBoxes(editor, content, available) {
               if (
                 error?.message !== 'MissingFormText' ||
                 site.kind !== 'combo_box' ||
-                site.state !== 'located' ||
-                editor.formEmptyStaticDisplay?.(section, site.formNode) !== true
+                site.state !== 'located'
               )
                 throw error;
-              row.caption = '';
-              emptyStaticDisplay = true;
+              if (editor.formEmptyStaticDisplay?.(section, site.formNode) === true) {
+                row.caption = '';
+              } else {
+                const value = editor.formDefaultStaticDisplay?.(section, site.formNode);
+                if (typeof value !== 'string' || value.length === 0) throw error;
+                row.caption = value;
+                row.staticComboDefault = true;
+              }
+              staticDisplay = true;
             }
           } else row.caption = source.strings.caption ?? source.strings.name;
           row.foreColor = source.strings.foreColor ?? null;
@@ -73,7 +79,7 @@ export function attachCheckBoxes(editor, content, available) {
                   : editor.checkBoxState(section, site.formNode);
             row.editable =
               !button &&
-              !emptyStaticDisplay &&
+              !staticDisplay &&
               source.booleans.enabled === true &&
               source.booleans.editable === true &&
               (text
