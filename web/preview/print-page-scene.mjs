@@ -37,7 +37,7 @@ export function printLineKey({ section, lineNode }) {
   return `${section}:${lineNode}`;
 }
 
-export function printLineSources(content, rectangleSources = new Map()) {
+export function printLineSources(content) {
   const expected = new Map();
   const lines = content.lines ?? [];
   if (!Array.isArray(lines)) throw Error('PrintObjectCoverageUnverified:lines');
@@ -46,7 +46,6 @@ export function printLineSources(content, rectangleSources = new Map()) {
   const paragraphFlows =
     content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows;
   const flows = createProjectionPairIndex(paragraphFlows ?? [], 'section', 'paragraph');
-  const roots = new Set(rectangleSources.keys());
   for (const line of lines) {
     const node = lineDrawingNode(line, content.format);
     const source = query.get(line.section, node)?.row;
@@ -69,20 +68,28 @@ export function printLineSources(content, rectangleSources = new Map()) {
     )
       throw Error('PrintObjectCoverageUnverified:lines');
     expected.set(printLineKey(line), line);
-    roots.add(`${line.section}:${node}`);
   }
-  for (const { section, componentNode } of content.hwp5Drawings ?? []) {
-    if (!roots.delete(`${section}:${componentNode}`))
-      throw Error('PrintObjectCoverageUnverified:hwp5Drawings');
-  }
-  if (content.format === 'hwp5' && roots.size)
-    throw Error('PrintObjectCoverageUnverified:hwp5Drawings');
   return expected;
 }
 
+export function assertPrintDrawingRoots(content, lines, rectangles, ellipses) {
+  if (content.format !== 'hwp5') return;
+  const keys = [
+    ...rectangles.keys(),
+    ...ellipses.keys(),
+    ...Array.from(lines.values(), (line) => `${line.section}:${line.anchorNode}`),
+  ];
+  const remaining = new Set(keys);
+  if (remaining.size !== keys.length) throw Error('PrintObjectCoverageUnverified:hwp5Drawings');
+  for (const { section, componentNode } of content.hwp5Drawings ?? [])
+    if (!remaining.delete(`${section}:${componentNode}`))
+      throw Error('PrintObjectCoverageUnverified:hwp5Drawings');
+  if (remaining.size) throw Error('PrintObjectCoverageUnverified:hwp5Drawings');
+}
+
 /** Bind each standalone line to its owning sheet before running the clipped painter. */
-export function indexPrintLines(pages, content, layers, rectangleSources) {
-  const expected = printLineSources(content, rectangleSources);
+export function indexPrintLines(pages, content, layers) {
+  const expected = printLineSources(content);
   if (layers.behind.length || layers.unavailable.length || layers.front.length !== expected.size)
     throw Error('PrintLinePaintIncomplete');
   const result = pages.map(() => []);

@@ -188,6 +188,7 @@ import { paintDrawingFill } from './drawing-fill-paint.mjs';
 import { drawingFillOccluder } from './drawing-fill-occluder.mjs';
 import { previewRectangleLayers } from './rectangle-layers.mjs';
 import { paintEllipse } from './ellipse-paint.mjs';
+import { indexPrintEllipses, printEllipseKey } from './print-ellipses.mjs';
 import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
 import { behindTextboxScene, paintBehindTextboxScene } from './behind-textbox-scene.mjs';
@@ -820,7 +821,7 @@ export function createRenderer(
       }
     };
     if (!output) paintRectangles(rectangleLayers.behind);
-    for (const item of (layout.placedEllipses ?? [])
+    for (const item of (output ? [] : (layout.placedEllipses ?? []))
       .filter((p) => p.layer === 'behind')
       .toSorted((a, b) => a.zOrder - b.zOrder))
       paintEllipse(ctx, item, viewport.scrollTop);
@@ -1542,11 +1543,16 @@ export function createRenderer(
       output?.scene.rectangles ??
         rectangleLayers.front.filter((item) => !groupCommands.some((c) => c.item === item)),
     );
-    for (const item of (layout.placedEllipses ?? [])
-      .filter((p) => p.layer === 'front' && !groupCommands.some((c) => c.item === p))
-      .toSorted((a, b) => a.zOrder - b.zOrder))
-      if (paintEllipse(ctx, item, viewport.scrollTop))
+    const printedEllipses = output ? [] : null;
+    for (const item of output?.scene.ellipses ??
+      (layout.placedEllipses ?? [])
+        .filter((p) => p.layer === 'front' && !groupCommands.some((c) => c.item === p))
+        .toSorted((a, b) => a.zOrder - b.zOrder)) {
+      if (!paintEllipse(ctx, item, viewport.scrollTop)) continue;
+      if (printedEllipses) printedEllipses.push(printEllipseKey(item.section, item.node));
+      else
         recordStrokeFrame(paintedEllipseSelectionFrame(item, strokeOwner(item.section, item.node)));
+    }
     for (const command of groupCommands) {
       if (command.kind === 'rectangle') paintRectangles([command.item], true);
       else if (command.kind === 'picture') paintPictures([command.item]);
@@ -1617,6 +1623,7 @@ export function createRenderer(
         ),
         lines: paintedPrintLines,
         rectangles: printedRectangles,
+        ellipses: printedEllipses,
         tableBorders: layout.tableBorderCoverage,
       };
     }
@@ -2789,7 +2796,12 @@ export function createRenderer(
           },
           preparePages(pages) {
             const rectangles = printRectangleSources(pictureDisplay);
-            const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers, rectangles);
+            const pageLines = indexPrintLines(pages, pictureDisplay, lineLayers);
+            const pageEllipses = indexPrintEllipses(
+              pages,
+              pictureDisplay,
+              layout.placedEllipses ?? [],
+            );
             const pageRectangles = indexPrintRectangles(
               pages,
               pictureDisplay,
@@ -2846,6 +2858,7 @@ export function createRenderer(
                     ...pageScenes[page.ordinal],
                     ...pageRectangles[page.ordinal],
                     lines: pageLines[page.ordinal],
+                    ellipses: pageEllipses[page.ordinal],
                   },
                   context,
                   paragraphs,

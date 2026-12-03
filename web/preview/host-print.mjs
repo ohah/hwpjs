@@ -2,7 +2,8 @@ import { createHostEpochReaders, HOST_EPOCH_KEYS } from './host-epoch-readers.mj
 import { createDocumentOutputRenderer } from './renderer.mjs';
 
 import { planPrintRaster } from './print-raster-plan.mjs';
-import { printLineSources } from './print-page-scene.mjs';
+import { assertPrintDrawingRoots, printLineSources } from './print-page-scene.mjs';
+import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
@@ -24,7 +25,6 @@ function assertOutputContent(content) {
   // Keep document output inside verified source and paint coverage.
   for (const key of [
     'chartTargets',
-    'ellipses',
     'curves',
     'polygons',
     'containers',
@@ -39,7 +39,10 @@ function assertOutputContent(content) {
   if (content.paragraphs.some((paragraph) => paragraph.equations?.length))
     throw Error('PrintObjectCoverageUnverified:equations');
   const rectangles = printRectangleSources(content);
-  return { lines: printLineSources(content, rectangles), rectangles };
+  const lines = printLineSources(content);
+  const ellipses = printEllipseSources(content);
+  assertPrintDrawingRoots(content, lines, rectangles, ellipses);
+  return { lines, rectangles, ellipses };
 }
 
 function assertPaintCoverage(content, pictures) {
@@ -135,7 +138,11 @@ export async function capturePrintPages(
       }
     });
     const { content, token } = snapshot.state;
-    const { lines: unpaintedLines, rectangles } = assertOutputContent(content);
+    const {
+      lines: unpaintedLines,
+      rectangles,
+      ellipses: unpaintedEllipses,
+    } = assertOutputContent(content);
     const unpaintedRectangles = new Set();
     for (const [key, rectangle] of rectangles) {
       if (rectangle.fill.state === 'solid') unpaintedRectangles.add(`${key}:fill`);
@@ -200,6 +207,9 @@ export async function capturePrintPages(
       for (const id of evidence.rectangles) {
         if (!unpaintedRectangles.delete(id)) throw Error(`PrintRectanglePaintIncomplete:${id}`);
       }
+      for (const id of evidence.ellipses) {
+        if (!unpaintedEllipses.delete(id)) throw Error(`PrintEllipsePaintIncomplete:${id}`);
+      }
       if (target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
       const blob = await wait(pageCanvas.convertToBlob({ type, quality: 0.96 }));
       pageCanvas.width = pageCanvas.height = 0;
@@ -223,6 +233,8 @@ export async function capturePrintPages(
       throw Error(`PrintLinePaintIncomplete:${unpaintedLines.keys().next().value}`);
     if (unpaintedRectangles.size)
       throw Error(`PrintRectanglePaintIncomplete:${unpaintedRectangles.keys().next().value}`);
+    if (unpaintedEllipses.size)
+      throw Error(`PrintEllipsePaintIncomplete:${unpaintedEllipses.keys().next().value}`);
     await wait(snapshot.confirmCurrent());
     return Object.freeze({
       kind: 'paginated-canvas-print-pages',

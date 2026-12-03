@@ -1,3 +1,4 @@
+import { indexPrintEllipses } from '../../web/preview/print-ellipses.mjs';
 import {
   indexPrintRectangles,
   printRectangleSources,
@@ -214,6 +215,79 @@ test('print accepts a bare rectangle only on its owning sheet with complete pain
         rectangles: [Object.freeze({ ...drawing, source: { ...drawing.source, text: {} } })],
       }),
     /PrintObjectCoverageUnverified:drawings/,
+  );
+});
+
+test('print admits only a visible complete ellipse with exact source and bounded paper ink', () => {
+  const source = {
+    node: 52,
+    sourceOnly: true,
+    geometry: { has_arc_properties: '0', arc_type: 'NORMAL' },
+    owner: { anchor_node: 52, paragraph: 3, anchor_unit: 0 },
+    common: {
+      group_context: null,
+      geometry: { treat_as_character: false },
+      flow: { text_wrap: 3 },
+      paint: { fill_node: null, shadow_type: 0 },
+      stroke: { color: 0, width: 75, style: 1 },
+      stroke_error: null,
+    },
+  };
+  const content = {
+    format: 'hwpx',
+    paragraphs: [{ section: 0, paragraph: 2, text: '\ufffc' }],
+    paragraphFlows: [{ section: 0, paragraph: 2, host: 'body', top_level: true }],
+    ellipses: [{ section: 0, source }],
+  };
+  const { pages: sheets } = planPrintRaster({ state: 'paginated', pages: pages(2) });
+  const item = {
+    section: 0,
+    node: 52,
+    paragraph: 2,
+    anchorUnit: 0,
+    pageOrdinal: 1,
+    layer: 'front',
+    zOrder: 3,
+    center: [100, 1300],
+    u: [30, 0],
+    v: [0, 20],
+    paintPlan: {
+      state: 'planned',
+      strokeColor: '#000000',
+      lineWidth: 1,
+      dash: [],
+      fill: { state: 'none' },
+    },
+  };
+  assert.deepEqual(indexPrintEllipses(sheets, content, [item]), [[], [item]]);
+  assert.throws(() => indexPrintEllipses(sheets, content, []), /PrintEllipsePaintIncomplete:0:52/);
+  assert.throws(
+    () => indexPrintEllipses(sheets, content, [{ ...item, center: [50, 1300] }]),
+    /PrintEllipseOutsidePaper:0:52/,
+  );
+  assert.throws(
+    () =>
+      indexPrintEllipses(sheets, content, [
+        { ...item, paintPlan: { ...item.paintPlan, lineWidth: 2 } },
+      ]),
+    /PrintEllipsePaintIncomplete:0:52/,
+  );
+  assert.throws(
+    () =>
+      indexPrintEllipses(
+        sheets,
+        {
+          ...content,
+          ellipses: [
+            {
+              section: 0,
+              source: { ...source, geometry: { ...source.geometry, has_arc_properties: '1' } },
+            },
+          ],
+        },
+        [item],
+      ),
+    /PrintObjectCoverageUnverified:ellipses/,
   );
 });
 
