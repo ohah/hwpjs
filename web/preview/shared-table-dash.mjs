@@ -1,5 +1,5 @@
 import { tableBorderPlanForBox } from './table-border-plan.mjs';
-import { sharedDottedBorder } from './table-border-stroke.mjs';
+import { sharedDottedBorder, verticalDotBorder } from './table-border-stroke.mjs';
 
 const epsilon = 1e-7;
 const same = (a, b) => Math.abs(a - b) <= epsilon;
@@ -33,7 +33,86 @@ function validEdge(box, y, sheet) {
 const sameLayer = (a, b) =>
   a.tablePaintLayer === b.tablePaintLayer && a.tablePaintZOrder === b.tablePaintZOrder;
 
-/** An identical opposing source DASH edge is one physical stroke. Keep the later paint. */
+const xAtEdge = (box, edge) => box.x + (edge === 1 ? box.width : 0);
+
+function validVerticalEdge(box, x, sheet) {
+  const inBounds = (bounds) =>
+    x - verticalDotBorder.width / 2 >= bounds.x &&
+    x + verticalDotBorder.width / 2 <= bounds.x + bounds.width &&
+    box.y >= bounds.y &&
+    box.y + box.height <= bounds.y + bounds.height;
+  return (
+    [box.x, box.y, box.width, box.height, x].every(Number.isFinite) &&
+    [box.section, box.pageOrdinal, box.tableNode, box.listNode].every(Number.isSafeInteger) &&
+    box.width > 0 &&
+    box.height > 0 &&
+    !box.createdCell &&
+    box.transform === undefined &&
+    !box.continuesBefore &&
+    !box.continuesAfter &&
+    (!box.pageClip || inBounds(box.pageClip)) &&
+    (!sheet ||
+      (sheet.ordinal === box.pageOrdinal &&
+        sheet.section === (box.sheetSection ?? box.section) &&
+        inBounds(sheet)))
+  );
+}
+
+function collectVerticalDotOverrides(cells, sheet, omitted, overrides) {
+  for (const [index, { box, plan }] of cells.entries()) {
+    for (const stroke of plan.strokes ?? []) {
+      if (stroke.pattern !== 'vertical-dot') continue;
+      const opposite = 1 - stroke.edge;
+      const x = xAtEdge(box, stroke.edge);
+      const neighbors = cells.filter(
+        ({ box: other }) =>
+          other !== box &&
+          same(xAtEdge(other, opposite), x) &&
+          Math.min(box.y + box.height, other.y + other.height) - Math.max(box.y, other.y) > epsilon,
+      );
+      const [neighbor] = neighbors;
+      const other = neighbor?.box;
+      const theirStroke = neighbor?.plan.strokes?.find((item) => item.edge === opposite);
+      const theirIndex = cells.indexOf(neighbor);
+      const pairedDots = theirStroke?.pattern === 'vertical-dot';
+      const laterDotOverSolid =
+        theirStroke?.pattern === undefined &&
+        theirStroke?.compound === undefined &&
+        stroke.edge === 0 &&
+        theirIndex < index;
+      if (
+        neighbors.length !== 1 ||
+        other.listNode === box.listNode ||
+        !sameLayer(box, other) ||
+        !same(box.y, other.y) ||
+        !same(box.height, other.height) ||
+        !validVerticalEdge(box, x, sheet) ||
+        !validVerticalEdge(other, x, sheet) ||
+        theirStroke?.width !== stroke.width ||
+        theirStroke?.color.toUpperCase() !== stroke.color.toUpperCase() ||
+        (!pairedDots && !laterDotOverSolid)
+      ) {
+        overrides.set(box, { ...plan, state: 'unavailable', error: 'UnverifiedSharedTableDot' });
+        continue;
+      }
+      // The final internal DOT in the authored row repeats at the same phase.
+      const rightCell = stroke.edge === 0 ? box : other;
+      const terminal = !cells.some(
+        ({ box: candidate }) =>
+          candidate.x > rightCell.x &&
+          same(candidate.y, rightCell.y) &&
+          same(candidate.height, rightCell.height),
+      );
+      if (pairedDots && !terminal && theirIndex > index) {
+        const skip = omitted.get(box) ?? [];
+        skip.push(stroke);
+        omitted.set(box, skip);
+      }
+    }
+  }
+}
+
+/** Keep verified opposing border paint in source layer order. */
 export function sharedTableDashPlans(scene, tableBorders, sheet) {
   const overrides = new Map();
   if (!tableBorders.hasSharedDashes) return overrides;
@@ -99,6 +178,7 @@ export function sharedTableDashPlans(scene, tableBorders, sheet) {
         omitted.set(box, skip);
       }
     }
+    collectVerticalDotOverrides(cells, sheet, omitted, overrides);
     for (const [box, skip] of omitted) {
       if (overrides.has(box)) continue;
       const original = tableBorderPlanForBox(tableBorders, box);

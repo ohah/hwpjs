@@ -92,7 +92,7 @@ export function tableBorderPaintPlan(style) {
 // Border XML colors are canonical RGB, independent of the fill source profile.
 function hwpxBorderStroke(edge, index) {
   if (
-    !['SOLID', 'DOUBLE_SLIM', 'DASH'].includes(edge?.style) ||
+    !['SOLID', 'DOUBLE_SLIM', 'DASH', 'DOT'].includes(edge?.style) ||
     typeof edge.width !== 'string' ||
     !/^(?:0|[1-9]\d*)(?:\.\d+)? mm$/.test(edge.width) ||
     typeof edge.color !== 'string' ||
@@ -107,6 +107,7 @@ function hwpxBorderStroke(edge, index) {
     color: edge.color,
     ...(edge.style === 'DOUBLE_SLIM' ? { compound: 'DOUBLE_SLIM' } : {}),
     ...(edge.style === 'DASH' ? { pattern: 'dotted' } : {}),
+    ...(edge.style === 'DOT' ? { pattern: 'vertical-dot' } : {}),
   };
   return tableBorderStrokeParts(stroke) ? stroke : null;
 }
@@ -127,7 +128,7 @@ export function tableBorderPaintIndex(content) {
         ? { state: 'unavailable', error: 'AmbiguousTableBorderPaint' }
         : tableBorderPaintPlan(cell.style_index === null ? null : report.styles[cell.style_index]);
       index.cells.set(identity, plan);
-      if (plan.strokes?.some((stroke) => stroke.pattern === 'dotted')) index.hasSharedDashes = true;
+      if (plan.strokes?.some((stroke) => stroke.pattern)) index.hasSharedDashes = true;
     }
   }
   return addCreatedCellPaintIndex(index, content);

@@ -10,6 +10,14 @@ export const sharedDottedBorder = Object.freeze({
   startExtension: 0.16,
 });
 
+// Hancom's exam table starts at the top grid edge and clips the final ink segment at the bottom.
+export const verticalDotBorder = Object.freeze({
+  width: 0.8,
+  dash: Object.freeze([(4.077 * 4) / 3, (2.518 * 4) / 3]),
+  offset: 0,
+  extension: 0,
+});
+
 // Measured from the legacy noori.html fixture SVG, not a Hancom rendering oracle:
 // nominal 0.5 mm DOUBLE_SLIM -> two 0.12 mm strokes, centers 0.37 mm
 // apart, endpoints extended 0.06 mm. SVG coordinates have 0.01 mm precision;
@@ -17,6 +25,14 @@ export const sharedDottedBorder = Object.freeze({
 // Other nominal widths have no measured profile and stay unsupported.
 export function tableBorderStrokeParts(stroke) {
   if (!Number.isFinite(stroke?.width) || stroke.width <= 0) return null;
+  if (stroke.pattern === 'vertical-dot')
+    return stroke.compound === undefined &&
+      stroke.width === mm(0.2) &&
+      [0, 1].includes(stroke.edge) &&
+      typeof stroke.color === 'string' &&
+      stroke.color.toUpperCase() === '#000000'
+      ? [verticalDotBorder]
+      : null;
   if (stroke.pattern !== undefined)
     return stroke.pattern === 'dotted' &&
       stroke.compound === undefined &&

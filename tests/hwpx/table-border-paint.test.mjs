@@ -324,3 +324,87 @@ test('HWP5 raw dotted style admits only the measured horizontal width', () => {
   style.borders[0] = { kind: 3, width: 1, color: 0 };
   assert.equal(hwp5TableBorderPaintPlan(style).state, 'unavailable');
 });
+
+test('authored vertical DOT keeps measured phase, a mixed edge and the repeated terminal seam', () => {
+  const dot = { style: 'DOT', width: '0.2 mm', color: '#000000' };
+  const solid = { ...dot, style: 'SOLID' };
+  const boxes = [40, 70, 100, 130].map((x, i) => ({
+    section: 0,
+    tableNode: 10,
+    listNode: 11 + i,
+    pageOrdinal: 0,
+    x,
+    y: 50,
+    width: 30,
+    height: 30,
+  }));
+  const styles = [
+    [null, dot],
+    [dot, solid],
+    [dot, dot],
+    [dot, solid],
+  ].map((edges) => {
+    const style = source();
+    for (const [edge, ink] of edges.entries()) if (ink) style.edges[edge] = ink;
+    return style;
+  });
+  const plans = styles.map(tableBorderPaintPlan);
+  const index = {
+    available: true,
+    hasSharedDashes: true,
+    cells: new Map(plans.map((plan, i) => [`0:10:${11 + i}`, plan])),
+  };
+  const sheet = { section: 0, ordinal: 0, x: 20, y: 20, width: 180, height: 300 };
+  const scene = boxes.map((item) => ({ kind: 'box', item }));
+  const resolved = sharedTableDashPlans(scene, index, sheet);
+  assert.equal(resolved.get(boxes[0])?.state, 'none');
+  assert.equal(resolved.size, 1);
+  const strokes = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    setLineDash(dash) {
+      this.dash = dash;
+    },
+    moveTo(x, y) {
+      this.start = [x, y];
+    },
+    lineTo(x, y) {
+      this.end = [x, y];
+    },
+    stroke() {
+      strokes.push([this.start, this.end, this.lineWidth, this.dash]);
+    },
+  };
+  for (const [i, box] of boxes.entries())
+    assert.equal(paintTableBorder(ctx, box, resolved.get(box) ?? plans[i], 20), true);
+  const dots = strokes.filter((stroke) => stroke[3].length);
+  assert.deepEqual(
+    dots.map(([start, end]) => [start, end]),
+    [70, 100, 130, 130].map((x) => [
+      [x, 30],
+      [x, 60],
+    ]),
+  );
+  assert.ok(dots.every((stroke) => stroke[2] === 0.8));
+  assert.deepEqual(dots[0][3], [5.436, (2.518 * 4) / 3]);
+  assert.deepEqual(
+    strokes.filter((stroke) => !stroke[3].length).map((stroke) => stroke[0]),
+    [
+      [100, 30],
+      [160, 30],
+    ],
+  );
+  const misaligned = [{ ...scene[0], item: { ...boxes[0], y: 51 } }, ...scene.slice(1)];
+  for (const { item } of misaligned.slice(0, 2))
+    assert.equal(sharedTableDashPlans(misaligned, index, sheet).get(item)?.state, 'unavailable');
+  for (const [edge, invalidDot] of [
+    [2, dot],
+    [0, { ...dot, width: '0.1 mm' }],
+  ]) {
+    const style = source();
+    style.edges[edge] = invalidDot;
+    assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
+  }
+});
