@@ -544,7 +544,9 @@ test('print binds actual textbox glyph bounds and the complete text row to its o
     },
   };
   const key = '0:10';
-  const expected = new Map([[key, { row: drawing, text: { paragraph: 2, text: 'a' } }]]);
+  const expected = new Map([
+    [key, { row: drawing, text: { paragraph: 2, text: 'a' }, fill: { state: 'none' } }],
+  ]);
   const { pages: sheets } = planPrintRaster({ state: 'paginated', pages: pages(2) });
   const frame = { x: 100, y: 1300, width: 100, height: 50 };
   const layout = {
@@ -582,6 +584,23 @@ test('print binds actual textbox glyph bounds and the complete text row to its o
   assert.deepEqual(scenes[1].rows.get(row), { key, frame, part: 'text' });
   assert.throws(() => index([{ ...row, endUnit: 0 }]), /PrintTextboxPaintIncomplete:0:10/);
   assert.throws(() => index([{ ...row, pageOrdinal: 0 }]), /PrintTextboxPaintIncomplete:0:10/);
+  const gradient = {
+    state: 'linear_gradient',
+    angle: 90,
+    stops: [
+      { offset: 0, color: '#ffffff' },
+      { offset: 1, color: '#111111' },
+    ],
+  };
+  expected.get(key).fill = gradient;
+  const withFill = (fill) =>
+    indexPrintTextboxes(sheets, expected, [{ ...layout, fill }], [outline], [row]);
+  assert.deepEqual(withFill(gradient)[1].fills, [{ ...layout, fill: gradient }]);
+  assert.throws(
+    () => withFill({ ...gradient, stops: gradient.stops.slice().reverse() }),
+    /PrintTextboxPaintIncomplete:0:10/,
+  );
+  assert.throws(() => withFill({ state: 'none' }), /PrintTextboxPaintIncomplete:0:10/);
   const geometry = {
     horizontalScale: 1,
     calibration: 1,

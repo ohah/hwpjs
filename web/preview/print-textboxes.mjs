@@ -1,3 +1,5 @@
+import { drawingFillPlan } from './drawing-fill-plan.mjs';
+import { validDrawingFill } from './drawing-fill-validation.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
 import { createDrawingObservationQuery } from './drawing-observation.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
@@ -70,6 +72,16 @@ export function printTextboxSources(content) {
       !content.automaticNumberErrors?.some((error) => error.section === section)
         ? hwpxHeaderTextboxPageField(current.first)
         : null;
+    const hasFill = h5 ? row.hwp5Style?.fill_flags !== 0 : source.paint?.fill_node !== null;
+    const fill = hasFill ? drawingFillPlan(content, row) : { state: 'none' };
+    const supportedGradient =
+      isBody &&
+      wrap === 3 &&
+      !caption?.caption &&
+      (source.rectangle_ratio ?? 0) === 0 &&
+      fill.state === 'linear_gradient' &&
+      fill.angle === 90 &&
+      validDrawingFill(fill);
     if (
       expected.has(key) ||
       observed?.row !== row ||
@@ -92,15 +104,14 @@ export function printTextboxSources(content) {
       Array.from(text.text).some((unit) => unit.charCodeAt(0) < 32) ||
       (text.text.includes('\ufffc') && !pageField) ||
       (wrap !== 3 && !isFixedNoOverlapTextboxWrap(source)) ||
-      (h5
-        ? row.hwp5Style?.fill_flags !== 0
-        : source.paint.fill_node !== null ||
-          common.count !== 1 ||
+      (hasFill && !supportedGradient) ||
+      (!h5 &&
+        (common.count !== 1 ||
           common.first.anchorNode !== drawingNode ||
           common.first.hostParagraph !== row.hostParagraph ||
           common.first.anchorUnit !== row.anchorUnit ||
           common.first.source?.rectangle_ratio !== source.rectangle_ratio ||
-          common.first.source?.rectangle_ratio_invalid !== source.rectangle_ratio_invalid)
+          common.first.source?.rectangle_ratio_invalid !== source.rectangle_ratio_invalid))
     )
       throw Error('PrintObjectCoverageUnverified:textboxes');
     expected.set(key, {
@@ -111,6 +122,7 @@ export function printTextboxSources(content) {
       bodyCell,
       pageField,
       outline,
+      fill,
     });
   }
   return expected;
@@ -146,6 +158,20 @@ function sameTextRow(row, owned, page, frame) {
   );
 }
 
+function matchingFill(expected, placed) {
+  if (!expected || expected.state !== placed?.state) return false;
+  if (expected.state === 'none') return true;
+  return (
+    placed.angle === expected.angle &&
+    Array.isArray(placed.stops) &&
+    placed.stops.length === expected.stops.length &&
+    placed.stops.every(
+      (stop, index) =>
+        stop?.offset === expected.stops[index].offset && stop.color === expected.stops[index].color,
+    )
+  );
+}
+
 export function indexPrintTextboxes(
   pages,
   expected,
@@ -155,7 +181,12 @@ export function indexPrintTextboxes(
   layout,
   headerTableOverhangs,
 ) {
-  const scenes = pages.map(() => ({ outlines: [], outlineParts: new Map(), rows: new Map() }));
+  const scenes = pages.map(() => ({
+    fills: [],
+    outlines: [],
+    outlineParts: new Map(),
+    rows: new Map(),
+  }));
   const selectedPages = new Map();
   const pending = new Map();
   for (const [key, owner] of expected) {
@@ -207,7 +238,8 @@ export function indexPrintTextboxes(
       (!owner.header && placement.sheetSection !== undefined) ||
       placement.hostParagraph !== owner.row.hostParagraph ||
       placement.anchorUnit !== owner.row.anchorUnit ||
-      placement.fill?.state !== 'none' ||
+      !matchingFill(owner.fill, placement.fill) ||
+      (owner.fill.state !== 'none' && placement.behindTextbox) ||
       !frame ||
       !dimensions.every(
         (field) =>
@@ -270,6 +302,7 @@ export function indexPrintTextboxes(
         : field !== undefined
     )
       throw Error(`PrintTextboxPageNumberUnverified:${key}`);
+    if (owner.fill.state !== 'none') scene.fills.push(placement);
     if (outline) {
       scene.outlines.push(outline);
       scene.outlineParts.set(outline, `${key}:outline`);

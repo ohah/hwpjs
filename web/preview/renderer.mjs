@@ -2975,11 +2975,15 @@ export function createRenderer(
             const outlineOrder = new Map(
               drawingOutlineLayers.front.map((item, index) => [item, index]),
             );
+            const fillOrder = new Map(placedDrawings.map((item, index) => [item, index]));
             for (const [index, page] of pageRectangles.entries()) {
               page.rectangles = [...page.rectangles, ...pagePolygons[index].front].sort(
                 (a, b) => a.zOrder - b.zOrder,
               );
               page.behindPolygons = pagePolygons[index].behind;
+              page.drawingFills = [...page.drawingFills, ...pageTextboxes[index].fills].sort(
+                (a, b) => fillOrder.get(a) - fillOrder.get(b),
+              );
               page.drawingOutlines = [
                 ...page.drawingOutlines,
                 ...pageTextboxes[index].outlines,
@@ -3034,7 +3038,8 @@ export function createRenderer(
                 picturePositionKey(p.section, p.paragraph, p.anchorUnit),
               ),
             );
-            const textboxParts = pageTextboxes.flatMap(({ outlineParts, rows }) => [
+            const textboxParts = pageTextboxes.flatMap(({ fills, outlineParts, rows }) => [
+              ...fills.map((item) => `${printDrawingKey(item)}:fill`),
               ...outlineParts.values(),
               ...Array.from(rows.values(), ({ key, part }) => `${key}:${part}`),
             ]);
