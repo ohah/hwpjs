@@ -551,3 +551,40 @@ test('다른 Canvas 컨텍스트의 원시 포트는 재사용하지 않는다',
   assert.equal(a.calls, 0);
   assert.equal(b.calls, 1);
 });
+
+test('Hancom dotted line units share half-em measurement and seven-dot paint', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  const c = fixture();
+  const p = c.paragraphs[0];
+  p.text = String.fromCodePoint(0xf081c);
+  c.currentParagraphFlows = [{ section: 0, paragraph: 0, host: 'body', top_level: true }];
+  c.characterFontReferences = [{ id: 0, fontIds: [0, 0, 0, 0, 0, 0, 0] }];
+  c.fontFaces = [{ language: 'other', id: 0, name: '한양신명조' }];
+  c.fontFaceMetadata = [{ language: 'other', id: 0, substitute: null, attributes: 0x62 }];
+  c.characterFontMetrics = [
+    {
+      id: 0,
+      values: {
+        ratio: Array(7).fill(100),
+        spacing: Array(7).fill(0),
+        relativeSize: Array(7).fill(100),
+        offset: Array(7).fill(0),
+      },
+    },
+  ];
+  const ctx = context();
+  const dots = [];
+  ctx.fillRect = (...values) => dots.push(values);
+  const geometry = canvasGlyphGeometry(ctx, createTextStyle(c, '10pt serif'), p, 0, 'text', p.text);
+  assert(Math.abs(geometry.width - 20 / 3) < 1e-12);
+  assert.equal(ctx.calls, 0);
+  assert(paintCanvasGlyph(ctx, geometry, 10, 20, () => assert.fail('used fallback glyph')));
+  assert.equal(dots.length, 7);
+  for (let i = 1; i < dots.length; i++) {
+    assert(dots[i][0] > dots[i - 1][0] + dots[i - 1][2]);
+    assert.deepEqual(dots[i].slice(1), dots[0].slice(1));
+  }
+  c.currentParagraphFlows[0].top_level = false;
+  assert.equal(createTextStyle(c, '10pt serif').displayGlyph(p, 0, 'text', p.text), null);
+});

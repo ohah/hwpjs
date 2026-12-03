@@ -1,8 +1,14 @@
 import { createCharacterFontSource } from './character-font-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
-// One observed Hancom line symbol; model text and UTF-16 units stay untouched.
+// Model text and UTF-16 units stay untouched by display projections.
 export function createHancomLineSymbol(content) {
   const sourceAt = createCharacterFontSource(content);
+  const body = new Set(
+    (content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows)
+      ?.filter((row) => row.host === 'body' && row.top_level === true)
+      .map((row) => `${row.section}:${row.paragraph}`) ?? [],
+  );
+  const metrics = new Map((content.characterFontMetrics ?? []).map((row) => [row.id, row.values]));
   return (resolveShape, resolveFont, paragraph, unit, kind, text) => {
     if (
       !['hwp5', 'hwpx'].includes(content.format) ||
@@ -14,7 +20,7 @@ export function createHancomLineSymbol(content) {
     )
       return null;
     const code = paragraph.text.codePointAt(unit);
-    if (code !== 0xf080f || text !== String.fromCodePoint(code)) return null;
+    if ((code !== 0xf080f && code !== 0xf081c) || text !== String.fromCodePoint(code)) return null;
     const shape = resolveShape(paragraph, unit, kind);
     if (
       shape?.bold !== false ||
@@ -25,6 +31,21 @@ export function createHancomLineSymbol(content) {
       return null;
     const source = sourceAt(shape.id, paragraph.text, unit),
       metadata = source?.metadata;
+    if (code === 0xf081c) {
+      if (
+        !body.has(`${paragraph.section}:${paragraph.paragraph}`) ||
+        !dottedLineFont(content.format, source) ||
+        shape.height !== 1000 ||
+        !neutralMetrics(metrics.get(shape.id)) ||
+        resolveFont.relief?.(paragraph, unit, kind) ||
+        resolveFont.outlineStyle?.(paragraph, unit, kind)
+      )
+        return null;
+      const script = resolveFont.script?.(paragraph, unit, kind);
+      if (script && script.state !== 'none') return null;
+      const size = canvasFontSize(resolveFont(paragraph, unit, kind));
+      return size ? dottedLineProjection(size.pixels) : null;
+    }
     if (!['한컴바탕', 'Haansoft Batang'].includes(source?.name) || metadata?.substitute !== null)
       return null;
     const selected =
@@ -41,5 +62,42 @@ export function createHancomLineSymbol(content) {
     if (!selected) return null;
     const size = canvasFontSize(resolveFont(paragraph, unit, kind));
     return size ? { text: '━', width: size.pixels / 2 } : null;
+  };
+}
+
+function dottedLineFont(format, source) {
+  const metadata = source?.metadata;
+  return (
+    source?.name === '한양신명조' &&
+    source.language === 'other' &&
+    metadata?.substitute === null &&
+    (format === 'hwp5'
+      ? metadata.attributes === 0x62
+      : metadata.format === 'hwpx' &&
+        metadata.font?.face === source.name &&
+        metadata.font.type === 'HFT' &&
+        ['0', 'false'].includes(metadata.font.isEmbedded) &&
+        metadata.font.binaryItemIDRef === null)
+  );
+}
+
+function neutralMetrics(metrics) {
+  if (!metrics) return false;
+  return Object.entries({ ratio: 100, spacing: 0, relativeSize: 100, offset: 0 }).every(
+    ([key, value]) =>
+      Array.isArray(metrics[key]) &&
+      metrics[key].length === 7 &&
+      metrics[key].every((entry) => entry === value),
+  );
+}
+
+function dottedLineProjection(em) {
+  // The reference has a half-em advance and seven square dots above the line's center.
+  const width = em / 2;
+  const left = (15 / 512) * width;
+  const size = 0.0418 * em;
+  return {
+    width,
+    dots: { count: 7, left, top: 0.40265 * em, size, step: (width - 2 * left - size) / 6 },
   };
 }
