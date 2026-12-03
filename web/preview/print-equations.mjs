@@ -45,7 +45,7 @@ export function printEquationSources(content) {
         matches.length !== 1 ||
         sources.has(key) ||
         nodes.has(nodeKey) ||
-        !simpleEquationPaint(matches[0])
+        (!floating && !simpleEquationPaint(matches[0]))
       )
         throw Error('PrintObjectCoverageUnverified:equations');
       sources.set(key, {

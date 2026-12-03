@@ -22,7 +22,9 @@ export function simpleEquationPaint({ plan, layout }) {
 const uint = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
 
 export function floatingEquationFrame(paragraph, equation) {
-  if (!paragraph?.floatingEquationFrames?.length || !simpleEquationPaint(equation)) return null;
+  if (!paragraph?.floatingEquationFrames?.length) return null;
+  const ladder = ladderEquationPaint(equation);
+  if (!ladder && !simpleEquationPaint(equation)) return null;
   const matches = paragraph.floatingEquationFrames.filter((frame) => frame.node === equation.node);
   if (matches.length !== 1) return null;
   const { width, height, margins } = matches[0];
@@ -36,8 +38,45 @@ export function floatingEquationFrame(paragraph, equation) {
   const cssWidth = hwpUnitPixels(width);
   const cssHeight = hwpUnitPixels(height);
   const { box } = equation.layout;
-  if (box.width > cssWidth || box.ascent + box.descent > cssHeight) return null;
-  return { width: cssWidth, height: cssHeight, margins: margins.map(hwpUnitPixels) };
+  const inkHeight = box.ascent + box.descent;
+  if (!ladder && (box.width > cssWidth || inkHeight > cssHeight)) return null;
+  return {
+    width: cssWidth,
+    height: cssHeight,
+    margins: margins.map(hwpUnitPixels),
+    ...(ladder ? { scale: Math.min(1, cssWidth / box.width, cssHeight / inkHeight) } : {}),
+  };
+}
+
+function ladderEquationPaint({ plan, layout }) {
+  if (
+    plan?.ready !== true ||
+    plan.blockers?.length !== 0 ||
+    plan.recovered_open_groups ||
+    !plan.requests?.length ||
+    !plan.requests.every((request) => request.role === 'number' && /^[0-9]+$/.test(request.text)) ||
+    layout?.glyphs?.length !== plan.requests.length ||
+    !(layout.box?.width > 0) ||
+    !(layout.box.ascent + layout.box.descent > 0) ||
+    layout.rules?.length !== 0 ||
+    layout.paths?.length ||
+    layout.curves?.length ||
+    layout.rectangles?.length !== 3
+  )
+    return false;
+  const [upper, lower, upright] = layout.rectangles;
+  return (
+    upper.x === lower.x &&
+    upright.x === upper.x &&
+    upper.width === lower.width &&
+    upper.height === lower.height &&
+    upright.width === upper.height &&
+    upper.width > upright.width &&
+    upright.width > 0 &&
+    upright.y < upper.y &&
+    upper.y + upper.height < lower.y &&
+    Math.abs(upright.y + upright.height - lower.y - lower.height) < 1e-7
+  );
 }
 
 export function placeFloatingEquation(frame, row, index, unit) {
@@ -64,6 +103,7 @@ export function placeFloatingEquation(frame, row, index, unit) {
   return {
     x,
     y,
+    ...(frame.scale === undefined ? {} : { scale: frame.scale }),
     bounds: {
       x: x - left,
       y: y - top,

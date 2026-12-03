@@ -1752,30 +1752,32 @@ export function createRenderer(
     }
     for (const [key, item] of output?.scene.equations ?? floatingEquationPreview.items) {
       if (output && !item.floating) continue;
-      const { paint, bounds } = item;
+      const { paint, bounds, scale = 1 } = item;
       const y = item.y - viewport.scrollTop;
       if (!output && (bounds.y + bounds.height < viewport.scrollTop || y > height)) continue;
       ctx.save();
       try {
         if (paint.color) ctx.fillStyle = paint.color;
+        ctx.translate(item.x, y);
+        if (scale !== 1) ctx.scale(scale, scale);
         paintEquation(
           ctx,
           paint.plan,
           paint.layout,
           paint.family,
-          item.x,
-          y + paint.layout.box.ascent,
+          0,
+          paint.layout.box.ascent,
           (left, top, right, bottom) =>
             printBoundsContain(
               bounds,
-              left,
-              top + viewport.scrollTop,
-              right,
-              bottom + viewport.scrollTop,
+              item.x + scale * left,
+              item.y + scale * top,
+              item.x + scale * right,
+              item.y + scale * bottom,
             ),
         );
         printedEquations?.add(key);
-        if (!output && !draft) {
+        if (!output && !draft && scale === 1) {
           const proof = paintedEquationObject(
             display,
             item.paragraph,

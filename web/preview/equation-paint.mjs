@@ -146,6 +146,11 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
         const top = baseline + rule.y - rule.thickness / 2;
         if (!containsInk(left, top, left + rule.width, top + rule.thickness)) invalid();
       }
+      for (const rectangle of rectangles) {
+        const left = x + rectangle.x;
+        const top = baseline + rectangle.y;
+        if (!containsInk(left, top, left + rectangle.width, top + rectangle.height)) invalid();
+      }
     }
     for (const glyph of glyphs) {
       ctx.font = glyph.font;
