@@ -6,6 +6,9 @@ import {
   printChartResourceSupported,
 } from '../../web/preview/print-charts.mjs';
 import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
+import { addChartAreaBand, chartAreaPrimitives } from '../../web/preview/chart-area-primitives.mjs';
+import { supportedPrintArea } from '../../web/preview/print-chart-area.mjs';
+import { model } from './chart-family-model.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
   const target = {
@@ -188,4 +191,30 @@ test('print joins a direct HWP5 inline chart to one exact measured paper positio
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'doughnutChart' }] }), false);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'lineChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'line3DChart' }] }), false);
+});
+
+test('2D area print checks complete signed and one-series percent bands', () => {
+  const signed = chartAreaPrimitives(model(), 3);
+  const percentModel = model('areaChart', [[1.5, 20, 0]]);
+  percentModel.plot_settings[0].grouping.value = 'percentStacked';
+  const percent = chartAreaPrimitives(percentModel, 3);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'areaChart' }] }), true);
+  assert.equal(printChartResourceSupported({ plots: [{ kind: 'area3DChart' }] }), false);
+  assert.equal(supportedPrintArea(signed, true), true);
+  assert.equal(supportedPrintArea(percent, false), true);
+  assert.equal(supportedPrintArea(signed, false), false);
+  assert.equal(supportedPrintArea(percent, true), false);
+  const incomplete = structuredClone(signed);
+  incomplete.family_geometry.polygons.pop();
+  assert.equal(supportedPrintArea(incomplete, true), false);
+  const shifted = structuredClone(percent);
+  shifted.family_geometry.polygons[0].points[0].x += 0.01;
+  assert.equal(supportedPrintArea(shifted, false), false);
+  const distorted = structuredClone(percent);
+  const [row] = distorted.area_rows;
+  row.points[0].y = 0.2;
+  distorted.family_geometry.polygons.length = 0;
+  for (let i = 1; i < row.points.length; i++)
+    addChartAreaBand(distorted.family_geometry, row.points[i - 1], row.points[i], row.series_node);
+  assert.equal(supportedPrintArea(distorted, false), false);
 });

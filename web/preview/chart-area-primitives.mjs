@@ -59,20 +59,7 @@ export function chartAreaPrimitives(display, plotNode) {
       const a = points[i - 1],
         b = points[i];
       if (blanks.value !== 'span' && slots.get(b.index) !== slots.get(a.index) + 1) continue;
-      const vertex = (p) => ({ x: p.x, y: p.y }),
-        base = (p) => ({ x: p.x, y: p.base_y });
-      const da = a.y - a.base_y,
-        db = b.y - b.base_y;
-      const pieces = [];
-      if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
-        const magnitude = Math.max(Math.abs(da), Math.abs(db));
-        const t = Math.abs(da) / magnitude / (Math.abs(da) / magnitude + Math.abs(db) / magnitude);
-        const cross = { x: a.x * (1 - t) + b.x * t, y: a.base_y * (1 - t) + b.base_y * t };
-        pieces.push([vertex(a), cross, base(a)], [cross, vertex(b), base(b)]);
-      } else pieces.push([vertex(a), vertex(b), base(b), base(a)]);
-      for (const piece of pieces)
-        if (!addFamilyPolygon(g, piece, row.series_node, { indices: [a.index, b.index] }))
-          return unavailable('InvalidChartCoordinate');
+      if (!addChartAreaBand(g, a, b, row.series_node)) return unavailable('InvalidChartCoordinate');
     }
   }
   return {
@@ -99,4 +86,21 @@ export function chartAreaPrimitives(display, plotNode) {
       ...(grouping === 'percentStacked' ? ['PreviewAbsolutePercentTotal'] : []),
     ],
   };
+}
+
+export function addChartAreaBand(g, a, b, seriesNode) {
+  const vertex = (p) => ({ x: p.x, y: p.y }),
+    base = (p) => ({ x: p.x, y: p.base_y });
+  const da = a.y - a.base_y,
+    db = b.y - b.base_y;
+  const pieces = [];
+  if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+    const magnitude = Math.max(Math.abs(da), Math.abs(db));
+    const t = Math.abs(da) / magnitude / (Math.abs(da) / magnitude + Math.abs(db) / magnitude);
+    const cross = { x: a.x * (1 - t) + b.x * t, y: a.base_y * (1 - t) + b.base_y * t };
+    pieces.push([vertex(a), cross, base(a)], [cross, vertex(b), base(b)]);
+  } else pieces.push([vertex(a), vertex(b), base(b), base(a)]);
+  for (const piece of pieces)
+    if (!addFamilyPolygon(g, piece, seriesNode, { indices: [a.index, b.index] })) return false;
+  return true;
 }

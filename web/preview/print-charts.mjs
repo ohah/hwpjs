@@ -3,6 +3,7 @@ import { rowTextHeight } from './row-geometry.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
+import { supportedPrintArea } from './print-chart-area.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
@@ -54,7 +55,7 @@ export function printChartSource(content) {
 export function printChartResourceSupported(display) {
   return (
     display?.plots?.length === 1 &&
-    ['barChart', 'pieChart', 'lineChart'].includes(display.plots[0]?.kind)
+    ['barChart', 'pieChart', 'lineChart', 'areaChart'].includes(display.plots[0]?.kind)
   );
 }
 
@@ -131,6 +132,7 @@ function supportedPrintPrimitives(primitives, isHwp5) {
     );
   }
   if (primitives.lines) return supportedPrintLine(primitives, isHwp5);
+  if (primitives.family_geometry) return supportedPrintArea(primitives, isHwp5);
   return (
     (primitives.direction === 'bar' || (isHwp5 && primitives.direction === 'col')) &&
     primitives.grouping === (isHwp5 ? 'clustered' : 'percentStacked') &&
