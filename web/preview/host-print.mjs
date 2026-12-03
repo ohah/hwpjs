@@ -9,7 +9,7 @@ import { printRectangleSources } from './print-rectangles.mjs';
 import { printPolygonSources } from './print-polygons.mjs';
 import { printEquationSources } from './print-equations.mjs';
 import { printChartSource } from './print-charts.mjs';
-import { printHwp5CheckBoxSources } from './print-hwp5-checkboxes.mjs';
+import { printCheckBoxSources } from './print-checkboxes.mjs';
 import { printTextboxSources } from './print-textboxes.mjs';
 
 const MAX_ENCODED_BYTES = 48 * 1024 * 1024;
@@ -30,12 +30,12 @@ function assertOutputContent(content) {
     throw Error('IncompletePrintSnapshot');
   const chart = printChartSource(content);
   // Keep document output inside verified source and paint coverage.
-  for (const key of ['curves', 'containers', 'oles', 'checkBoxes', 'hwp5Memos', 'equationErrors']) {
+  for (const key of ['curves', 'containers', 'oles', 'hwp5Memos', 'equationErrors']) {
     if (content[key]?.length && !(key === 'oles' && chart?.ole))
       throw Error(`PrintObjectCoverageUnverified:${key}`);
   }
   printEquationSources(content);
-  printHwp5CheckBoxSources(content);
+  printCheckBoxSources(content);
   const textboxes = printTextboxSources(content);
   const rectangles = printRectangleSources(content, textboxes);
   const lines = printLineSources(content);

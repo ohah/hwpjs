@@ -89,7 +89,7 @@ import { createPreviewTextMeasure } from './preview-text-measure.mjs';
 import { createRendererGlyphMetrics } from './renderer-glyph-metrics.mjs';
 import { inlineHwp5FormIndex, formPositionKey } from './hwp5-form-inline.mjs';
 import { inlineHwpxFormTextIndex } from './hwpx-form-inline.mjs';
-import { assertPrintCheckBoxCaption, indexPrintHwp5CheckBoxes } from './print-hwp5-checkboxes.mjs';
+import { assertPrintCheckBoxCaption, indexPrintCheckBoxes } from './print-checkboxes.mjs';
 import { paintHwp5Form } from './hwp5-form-paint.mjs';
 import { visiblePictureTargets } from './visible-picture-targets.mjs';
 import {
@@ -1474,8 +1474,22 @@ export function createRenderer(
             const paintedLine =
               row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
               paintedLineAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit));
-            if (inlineCheckBoxes.get(checkBoxPositionKey(row.section, row.paragraph, start.unit)))
+            const checkBoxKey = checkBoxPositionKey(row.section, row.paragraph, start.unit);
+            const checkBox = inlineCheckBoxes.get(checkBoxKey);
+            if (checkBox) {
+              if (output) {
+                const receipt = output.scene.checkBoxes.get(checkBoxKey);
+                if (
+                  receipt?.form !== checkBox ||
+                  receipt.row !== row ||
+                  end.unit !== start.unit + 1 ||
+                  printedCheckBoxes.has(checkBoxKey)
+                )
+                  throw Error(`PrintCheckBoxPaintIncomplete:${checkBoxKey}`);
+                printedCheckBoxes.add(checkBoxKey);
+              }
               continue;
+            }
             if (!paintedLine) {
               const shade = fontAt.shade(paragraph, start.unit);
               const selected = selectionIntersectsText(
@@ -1722,7 +1736,18 @@ export function createRenderer(
           output.scene.textboxOutlineParts.get(item) ?? `${printDrawingKey(item.drawing)}:outline`,
         );
     }
-    for (const box of checkBoxProxyBoxes(pictureDisplay, layout)) {
+    if (output && display.format === 'hwpx') {
+      for (const [key, receipt] of output.scene.checkBoxes) {
+        if (!printedCheckBoxes.has(key)) throw Error(`PrintCheckBoxPaintIncomplete:${key}`);
+        assertPrintCheckBoxCaption(ctx, receipt, key);
+        paintSourceCheckBox(
+          ctx,
+          { ...receipt, font: receipt.form.font, checkBox: receipt.form.checkBox },
+          viewport.scrollTop,
+        );
+      }
+    }
+    for (const box of output ? [] : checkBoxProxyBoxes(pictureDisplay, layout)) {
       if (
         paintRowTransform(ctx, box, viewport.scrollTop, () =>
           box.sourceSized
@@ -2974,11 +2999,11 @@ export function createRenderer(
             };
             const placedDrawings = layout.placedDrawings ?? [];
             const isTextbox = (row) => textboxes.has(printDrawingKey(row));
-            const pageCheckBoxes = indexPrintHwp5CheckBoxes(
+            const pageCheckBoxes = indexPrintCheckBoxes(
               pages,
               pictureDisplay,
               layout.rows,
-              inlineForms,
+              pictureDisplay.format === 'hwp5' ? inlineForms : inlineCheckBoxes,
             );
             const pageTextboxes = indexPrintTextboxes(
               pages,

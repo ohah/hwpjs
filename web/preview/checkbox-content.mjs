@@ -3,12 +3,15 @@ export function attachCheckBoxes(editor, content, available) {
   content.checkBoxStateAvailable = available;
   content.checkBoxes = [];
   content.formTexts = [];
+  content.hwpxFormSites = [];
   content.hwpxFormTextEditAvailable =
     editor.supportsFormTextEdit?.() === true && editor.supportsFormTextLayoutRetention?.() === true;
   if (!available) return;
   for (const section of new Set(content.paragraphs.map((p) => p.section))) {
     const readSection = () => {
       for (const site of editor.formSites(section)) {
+        const paragraph = site.paragraph === null ? null : site.paragraph - 1;
+        content.hwpxFormSites.push({ section, paragraph, site });
         const radio = site.kind === 'radio_button',
           text = ['edit_box', 'combo_box'].includes(site.kind);
         if (site.kind !== 'check_button' && !radio && !text) continue;
@@ -17,7 +20,7 @@ export function attachCheckBoxes(editor, content, available) {
           kind: site.kind,
           section,
           formNode: site.formNode,
-          paragraph: site.paragraph === null ? null : site.paragraph - 1,
+          paragraph,
           anchorUnit: site.anchorUnit,
           siteState: site.state,
           caption: null,
