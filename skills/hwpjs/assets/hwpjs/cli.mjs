@@ -25715,6 +25715,10 @@ function validateTableCaption(value) {
 }
 var init_hwpx_table_caption = __esmMin((() => {}));
 // ../../js/hwpx-shape-source-values.mjs
+function validRectangleRatio(source) {
+	const { rectangle_ratio: ratio, rectangle_ratio_invalid: invalid } = source;
+	return (ratio == null || Number.isInteger(ratio) && ratio >= 0 && ratio <= 4294967295) && (invalid === void 0 || typeof invalid === "boolean") && (invalid !== true || ratio === null);
+}
 /** Shared nullable scalar contract for JSON shape geometry, position and flow. */
 function validateShapeSourceValues(value) {
 	const fail = () => {
@@ -25724,7 +25728,7 @@ function validateShapeSourceValues(value) {
 	const signed = (v) => Number.isSafeInteger(v) && v >= -2147483648 && v <= 4294967295;
 	const optional = (v, check) => v === null || check(v);
 	const geometry = value?.geometry;
-	if (!geometry || ![geometry.width, geometry.height].every((v) => optional(v, uint)) || !optional(geometry.width_relative, (v) => uint(v) && v <= 4) || !optional(geometry.height_relative, (v) => uint(v) && v <= 2) || ![
+	if (!geometry || !validRectangleRatio(value) || ![geometry.width, geometry.height].every((v) => optional(v, uint)) || !optional(geometry.width_relative, (v) => uint(v) && v <= 4) || !optional(geometry.height_relative, (v) => uint(v) && v <= 2) || ![
 		null,
 		false,
 		true
@@ -27774,7 +27778,7 @@ function decodeRectangleRenderingSource(bytes) {
 		value.owner.anchor_node
 	].every(uint) || value.owner.paragraph === 0 || value.owner.anchor_node > value.rectangle_node) return fail();
 	const s = value.source, r = s.rendering, p = s.rectangle;
-	if (!validShapeLayoutValues(s)) return fail();
+	if (!validShapeLayoutValues(s) || !validRectangleRatio(s)) return fail();
 	if (!validShapePaintValues(s)) return fail();
 	if (!bool(s.transform_identity) || !r || !p || !array(r.flip, 2, bool) || !optional(r.angle, uint) || !bool(r.reverse) || !array(r.center, 2, (n) => optional(n, signed)) || !bool(r.rotate_image)) return fail();
 	if (r.matrix === null) {
@@ -27790,6 +27794,7 @@ function decodeRectangleRenderingSource(bytes) {
 	return value;
 }
 var init_hwpx_rectangle_rendering_source = __esmMin((() => {
+	init_hwpx_shape_source_values();
 	init_hwpx_shape_layout_values();
 	init_hwpx_shape_paint_values();
 }));

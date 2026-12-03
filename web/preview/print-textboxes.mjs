@@ -83,6 +83,7 @@ export function printTextboxSources(content) {
       !drawingAxisGeometry(source) ||
       !drawingHasNoShadow(source.paint) ||
       !outline ||
+      source.rectangle_ratio_invalid ||
       source.text.text_direction !== 0 ||
       source.text.line_wrap !== 0 ||
       owned?.state !== 'available' ||
@@ -97,7 +98,9 @@ export function printTextboxSources(content) {
           common.count !== 1 ||
           common.first.anchorNode !== drawingNode ||
           common.first.hostParagraph !== row.hostParagraph ||
-          common.first.anchorUnit !== row.anchorUnit)
+          common.first.anchorUnit !== row.anchorUnit ||
+          common.first.source?.rectangle_ratio !== source.rectangle_ratio ||
+          common.first.source?.rectangle_ratio_invalid !== source.rectangle_ratio_invalid)
     )
       throw Error('PrintObjectCoverageUnverified:textboxes');
     expected.set(key, {

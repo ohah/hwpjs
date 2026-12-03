@@ -22,7 +22,25 @@ pub const Source = struct {
     transform_identity: ?bool,
     rectangle: @import("picture_rectangle_values.zig").Values,
     rendering_corners: ?@import("picture_rendering_corners.zig").Corners,
+    rectangle_ratio: ?u32 = null,
+    rectangle_ratio_invalid: bool = false,
 };
+
+const Ratio = struct {
+    value: ?u32 = null,
+    invalid: bool = false,
+};
+
+fn readRatio(a: std.mem.Allocator, tree: *const Tree, node: usize) !Ratio {
+    const attribute = (try tree.attributeValue(a, node, "", "ratio")) orelse return .{};
+    const raw = attribute.toUtf8(a, 4096) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return .{ .invalid = true },
+    };
+    defer a.free(raw);
+    const value = @import("xml_values.zig").unsigned32(raw) catch return .{ .invalid = true };
+    return .{ .value = value };
+}
 
 pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
     var transform = try @import("picture_transform_values.zig").readRectangle(a, tree, node, 1024);
@@ -32,6 +50,7 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
         matrix_error = @errorName(err);
         break :block null;
     };
+    const ratio = try readRatio(a, tree, node);
     const rectangle = try @import("picture_rectangle_values.zig").readRectangle(a, tree, node);
     var stroke_error: ?[]const u8 = null;
     const stroke: ?@import("line_stroke_values.zig").Values = @import("line_stroke_values.zig").readRectangle(a, tree, node) catch |err| switch (err) {
@@ -52,6 +71,8 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
         .rendering = .{ .matrix = matrix, .matrix_error = matrix_error, .flip = transform.flip, .angle = transform.angle, .reverse = transform.reverse, .center = transform.center, .rotate_image = transform.rotate_image },
         .transform_identity = @import("picture_transform_values.zig").rectangleIdentity(&transform),
         .rectangle = rectangle,
+        .rectangle_ratio = ratio.value,
+        .rectangle_ratio_invalid = ratio.invalid,
         .rendering_corners = if (matrix) |value| @import("picture_rendering_corners.zig").apply(rectangle, value) catch null else null,
     };
 }
@@ -76,4 +97,31 @@ test "HWPX rectangle rendering source includes nontext group member" {
         count += 1;
     }
     try std.testing.expectEqual(@as(usize, 3), count);
+}
+
+test "HWPX rectangle ratio is the unqualified scalar of the selected rectangle" {
+    const a = std.testing.allocator;
+    const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:x='urn:foreign'><p:rect";
+    const suffix = "</s:sec>";
+    const cases = [_]struct { tail: []const u8, ratio: ?u32, invalid: bool = false }{
+        .{ .tail = "/>", .ratio = null },
+        .{ .tail = " ratio='0'/>", .ratio = 0 },
+        .{ .tail = " ratio='50'/>", .ratio = 50 },
+        .{ .tail = " ratio='75'/>", .ratio = 75 },
+        .{ .tail = " ratio='4294967296'/>", .ratio = null, .invalid = true },
+        .{ .tail = " ratio='-1'/>", .ratio = null, .invalid = true },
+        .{ .tail = " ratio=''/>", .ratio = null, .invalid = true },
+        .{ .tail = " ratio='rounded'/>", .ratio = null, .invalid = true },
+        .{ .tail = " x:ratio='50'><p:drawText ratio='0'/></p:rect>", .ratio = null },
+        .{ .tail = " ratio='50' x:ratio='0'/>", .ratio = 50 },
+    };
+    for (cases) |case| {
+        const bytes = try std.mem.concat(a, u8, &.{ prefix, case.tail, suffix });
+        defer a.free(bytes);
+        var tree = try @import("xml_part_tree.zig").parse(a, bytes, .section, 0, 0, .{});
+        defer tree.deinit(a);
+        const ratio = try readRatio(a, &tree, 1);
+        try std.testing.expectEqual(case.ratio, ratio.value);
+        try std.testing.expectEqual(case.invalid, ratio.invalid);
+    }
 }

@@ -1,3 +1,12 @@
+export function validRectangleRatio(source) {
+  const { rectangle_ratio: ratio, rectangle_ratio_invalid: invalid } = source;
+  return (
+    (ratio == null || (Number.isInteger(ratio) && ratio >= 0 && ratio <= 0xffffffff)) &&
+    (invalid === undefined || typeof invalid === 'boolean') &&
+    (invalid !== true || ratio === null)
+  );
+}
+
 /** Shared nullable scalar contract for JSON shape geometry, position and flow. */
 export function validateShapeSourceValues(value) {
   const fail = () => {
@@ -9,6 +18,7 @@ export function validateShapeSourceValues(value) {
   const geometry = value?.geometry;
   if (
     !geometry ||
+    !validRectangleRatio(value) ||
     ![geometry.width, geometry.height].every((v) => optional(v, uint)) ||
     !optional(geometry.width_relative, (v) => uint(v) && v <= 4) ||
     !optional(geometry.height_relative, (v) => uint(v) && v <= 2) ||

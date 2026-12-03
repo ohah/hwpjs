@@ -1,3 +1,4 @@
+import { paintDrawingOutline } from '../../web/preview/drawing-outline-paint.mjs';
 import { resolveHwpxHeaderTextboxPageField } from '../../web/preview/hwpx-header-textbox-page-field.mjs';
 import {
   printHeaderTextboxPages,
@@ -699,6 +700,55 @@ test('a header textbox PAGE marker takes the effective number while its stored s
     null,
   );
   assert.equal(resolveHwpxHeaderTextboxPageField(paragraph, 0), null);
+});
+
+test('the observed rounded textbox follows arc tangents without changing the frame', () => {
+  const source = {
+    rectangle_ratio: 50,
+    rectangle_ratio_invalid: false,
+    group_context: null,
+    text: {},
+    geometry: { width: 7500, height: 3000, treat_as_character: false },
+    flow: { text_wrap: 3 },
+    paint: { fill_node: null },
+    rendering: { matrix: [1, 0, 0, 0, 1, 0], angle: 0, flip: [false, false], reverse: null },
+    rendering_corners: [
+      [0, 0],
+      [7500, 0],
+      [7500, 3000],
+      [0, 3000],
+    ],
+    stroke: { color: 0, width: 56, style: 1 },
+  };
+  const operations = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    setLineDash() {},
+    beginPath() {},
+    moveTo(...args) {
+      operations.push(args);
+    },
+    arcTo(...args) {
+      operations.push(args);
+    },
+    closePath() {},
+    stroke() {},
+  };
+  const origin = { x: 12, y: 60 };
+  assert.equal(paintDrawingOutline(ctx, source, origin, 10), true);
+  assert.deepEqual(operations, [
+    [32, 50],
+    [112, 50, 112, 90, 20],
+    [112, 90, 12, 90, 20],
+    [12, 90, 12, 50, 20],
+    [12, 50, 112, 50, 20],
+  ]);
+  assert.equal(
+    paintDrawingOutline(ctx, { ...source, rectangle_ratio_invalid: true }, origin),
+    false,
+  );
+  assert.equal(paintDrawingOutline(ctx, { ...source, rectangle_ratio: 75 }, origin), false);
 });
 
 // Minimal 2 × 3 RGB JPEG for SOF geometry and binary xref checks.

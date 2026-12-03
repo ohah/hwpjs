@@ -1,3 +1,4 @@
+import { validRectangleRatio } from './hwpx-shape-source-values.mjs';
 import { validShapeLayoutValues } from './hwpx-shape-layout-values.mjs';
 import { validShapePaintValues } from './hwpx-shape-paint-values.mjs';
 export function decodeRectangleRenderingSource(bytes) {
@@ -27,7 +28,7 @@ export function decodeRectangleRenderingSource(bytes) {
   const s = value.source,
     r = s.rendering,
     p = s.rectangle;
-  if (!validShapeLayoutValues(s)) return fail();
+  if (!validShapeLayoutValues(s) || !validRectangleRatio(s)) return fail();
   if (!validShapePaintValues(s)) return fail();
   if (
     !bool(s.transform_identity) ||

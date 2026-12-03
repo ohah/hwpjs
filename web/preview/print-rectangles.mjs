@@ -42,6 +42,8 @@ export function printRectangleSources(content, textboxes = new Map()) {
       host.first.top_level !== true ||
       source.group_context !== null ||
       source.text != null ||
+      source.rectangle_ratio_invalid ||
+      (source.rectangle_ratio ?? 0) !== 0 ||
       source.caption != null ||
       source.rendering_polygon !== undefined ||
       source.flow?.text_wrap !== 3 ||

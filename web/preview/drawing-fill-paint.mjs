@@ -12,6 +12,8 @@ export function paintDrawingFill(ctx, drawing, scrollTop) {
   )
     return false;
   const source = drawing.drawing?.source;
+  const shape = source ?? drawing.source;
+  if (shape?.rectangle_ratio_invalid || (shape?.rectangle_ratio ?? 0) !== 0) return false;
   const polygon =
     source?.rendering_polygon === undefined
       ? null
