@@ -13,6 +13,11 @@ import { supportedPrintBubble, supportedPrintBubbleResource } from './print-char
 import { supportedPrintRadar, supportedPrintRadarResource } from './print-chart-radar.mjs';
 import { supportedPrintCombo, supportedPrintComboResource } from './print-chart-combo.mjs';
 import { supportedPrintStock, supportedPrintStockResource } from './print-chart-stock.mjs';
+import {
+  isLinear3DPrintKind,
+  supportedPrintLinear3D,
+  supportedPrintLinear3DResource,
+} from './print-chart-linear-3d.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
@@ -71,6 +76,8 @@ export function printChartResourceSupported(display) {
     return supportedPrintRadarResource(display);
   if (display?.plots?.length === 1 && display.plots[0]?.kind === 'stockChart')
     return supportedPrintStockResource(display);
+  if (display?.plots?.length === 1 && isLinear3DPrintKind(display.plots[0]?.kind))
+    return supportedPrintLinear3DResource(display);
   return (
     display?.plots?.length === 1 &&
     ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
@@ -163,6 +170,8 @@ function supportedPrintPrimitives(primitives, isHwp5, readChartSource) {
     return supportedPrintBubble(primitives, readChartSource());
   if (primitives.family_geometry?.kind === 'radarChart')
     return supportedPrintRadar(primitives, readChartSource());
+  if (isLinear3DPrintKind(primitives.family_geometry?.kind))
+    return supportedPrintLinear3D(primitives, readChartSource());
   if (primitives.family_geometry) return supportedPrintArea(primitives, isHwp5);
   if (isHwp5 && primitives.grouping !== 'clustered') return supportedPrintStackedBars(primitives);
   if (!isHwp5 && primitives.grouping === 'clustered')

@@ -23,6 +23,8 @@ import { supportedPrintRadar } from '../../web/preview/print-chart-radar.mjs';
 import { chartStockPrimitives } from '../../web/preview/chart-stock-primitives.mjs';
 import { paintChartStock } from '../../web/preview/chart-stock-paint.mjs';
 import { supportedPrintStock } from '../../web/preview/print-chart-stock.mjs';
+import { supportedPrintLinear3D } from '../../web/preview/print-chart-linear-3d.mjs';
+import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
@@ -487,4 +489,27 @@ test('stock print preserves the ordered source endpoints and high-low ranges tog
   assert.equal(horizontal.length, 2);
   source.plot_settings[0].stock.high_low_node = null;
   assert.equal(printChartResourceSupported(source), false);
+});
+
+test('print right-angle area and line geometry is bound to the settled camera and values', () => {
+  for (const [kind, values, field, count] of [
+    ['area3DChart', [2, -2, 0], 'polygons', 3],
+    ['line3DChart', [1.5, 20, 0], 'strokes', 2],
+  ]) {
+    const source = camera(model(kind, [values]));
+    source.plot_settings[0].spatial = { shape: null, gap_depth: { node: 705, value: 150 } };
+    for (const series of source.series_settings) series.marker = null;
+    const primitives = chartPreviewPrimitives(source);
+    assert.equal(printChartResourceSupported(source), true, kind);
+    assert.equal(supportedPrintLinear3D(primitives, source), true, kind);
+    assert.equal(primitives.family_geometry[field].length, count);
+    assert.deepEqual(primitives.axes_hidden, { value: true, category: true });
+    const changed = structuredClone(primitives);
+    changed.family_geometry[field][0].points[0].y += 0.01;
+    assert.equal(supportedPrintLinear3D(changed, source), false);
+    source.view_3d.rotation_x.value += 1;
+    assert.equal(supportedPrintLinear3D(primitives, source), false);
+    source.view_3d.right_angle_axes.value = false;
+    assert.equal(printChartResourceSupported(source), false);
+  }
 });
