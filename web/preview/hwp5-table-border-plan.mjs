@@ -137,14 +137,26 @@ export function hwp5TableBorderPaintIndex(content) {
       const key = `${table.section}:${table.tableNode}:${cell.listNode}`,
         source = cell.layoutSource;
       const style = source && styles.get(source.border_fill_id);
+      const bound =
+        source &&
+        source.table_record_node === table.tableNode &&
+        source.list_node === cell.listNode;
+      const noStyle =
+        bound &&
+        content.hwp5BorderFillSourceError == null &&
+        source.border_fill_id === 0 &&
+        !styles.has(0) &&
+        table.layoutSource?.table_record_node === table.tableNode &&
+        table.layoutSource.border_fill_id === 0 &&
+        table.layoutSource.zone_count === 0;
       const plan =
         index.cells.has(key) || duplicateStyles
           ? { state: 'unavailable', error: 'AmbiguousHwp5TableBorderSource' }
-          : !style ||
-              source.table_record_node !== table.tableNode ||
-              source.list_node !== cell.listNode
-            ? { state: 'unavailable', error: 'MissingHwp5TableBorderSource' }
-            : hwp5TableBorderPaintPlan(style);
+          : noStyle
+            ? { state: 'none' }
+            : !bound || !style
+              ? { state: 'unavailable', error: 'MissingHwp5TableBorderSource' }
+              : hwp5TableBorderPaintPlan(style);
       index.cells.set(key, plan);
       if (plan.strokes?.some((stroke) => stroke.pattern === 'dotted')) index.hasSharedDashes = true;
     }

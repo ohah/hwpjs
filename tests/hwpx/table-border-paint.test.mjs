@@ -408,3 +408,39 @@ test('authored vertical DOT keeps measured phase, a mixed edge and the repeated 
     assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
   }
 });
+
+test('HWP5 source-bound cells with no cell, table, or zone style have no authored paint', () => {
+  const box = { section: 0, tableNode: 10, listNode: 11 };
+  const cell = {
+    listNode: 11,
+    layoutSource: {
+      table_record_node: 10,
+      list_node: 11,
+      border_fill_id: 0,
+    },
+  };
+  const table = {
+    section: 0,
+    tableNode: 10,
+    cells: [cell],
+    layoutSource: {
+      table_record_node: 10,
+      border_fill_id: 0,
+      zone_count: 0,
+    },
+  };
+  const content = { hwp5BorderFillSources: [], tables: [table] };
+  const plan = () => tableBorderPlanForBox(tableBorderPaintIndex(content), box);
+  assert.deepEqual(plan(), { state: 'none' });
+  for (const [record, key, invalid] of [
+    [cell.layoutSource, 'border_fill_id', 1],
+    [cell.layoutSource, 'list_node', 12],
+    [table.layoutSource, 'border_fill_id', 1],
+    [table.layoutSource, 'zone_count', 1],
+  ]) {
+    const original = record[key];
+    record[key] = invalid;
+    assert.equal(plan().state, 'unavailable');
+    record[key] = original;
+  }
+});
