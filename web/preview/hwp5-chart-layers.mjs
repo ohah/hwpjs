@@ -76,6 +76,23 @@ function floatingParagraphBoxes(hosts, paragraph, columnWidth, height) {
     },
   };
 }
+export function floatingHwp5ChartPicture(target) {
+  const g = target.frame.geometry;
+  return {
+    ...target,
+    state: 'located',
+    geometry: {
+      width: g.width,
+      height: g.height,
+      widthRelative: g.width_relative,
+      heightRelative: g.height_relative,
+      treatAsCharacter: false,
+      horizontalOffset: g.horizontal_offset,
+      verticalOffset: g.vertical_offset,
+    },
+    position: target.frame.position,
+  };
+}
 export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
   const output = {
     items: [],
@@ -170,20 +187,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       }
       placement = inlinePictureRowPlacement(item, host.row, host.index);
     } else {
-      const picture = {
-        ...target,
-        state: 'located',
-        geometry: {
-          width: g.width,
-          height: g.height,
-          widthRelative: g.width_relative,
-          heightRelative: g.height_relative,
-          treatAsCharacter: false,
-          horizontalOffset: g.horizontal_offset,
-          verticalOffset: g.vertical_offset,
-        },
-        position: target.frame.position,
-      };
+      const picture = floatingHwp5ChartPicture(target);
       movePlacement = chartMovePlacement(picture);
       if (layout.state === 'paginated')
         placement = projectFloatingPicturePage(picture, content.paragraphs, layout.rows);

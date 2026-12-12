@@ -30,7 +30,7 @@ import { supportedPrintOfPie } from '../../web/preview/print-chart-of-pie.mjs';
 import { supportedPrintSurface } from '../../web/preview/print-chart-surface.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
-test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
+test('print joins a direct HWP5 chart to one exact inline or floating paper position', () => {
   const target = {
     section: 0,
     paragraph: 0,
@@ -108,6 +108,58 @@ test('print joins a direct HWP5 inline chart to one exact measured paper positio
   const layout = { rows: [row] };
   const layers = { total: 1, items: [item], pending: 0, unavailable: [] };
   assert.deepEqual(indexPrintCharts(pages, content, layout, layers), [[item]]);
+  const floating = {
+    ...target,
+    frame: {
+      ...target.frame,
+      geometry: {
+        ...target.frame.geometry,
+        treat_as_character: false,
+        horizontal_offset: 1500,
+        vertical_offset: 750,
+      },
+      position: { relations: [2, 3, 0, 0] },
+      text_wrap: 0,
+      text_flow: 0,
+      flow_with_text: false,
+      allow_overlap: false,
+    },
+  };
+  const floatingContent = { ...content, hwp5ChartTargets: [floating] };
+  const floatingLayout = { state: 'paginated', rows: [{ ...row, width: 80 }] };
+  const placed = { ...item, target: floating, x: 60, y: 50, width: 40, height: 30 };
+  const floatingLayers = { ...layers, items: [placed] };
+  assert.deepEqual(indexPrintCharts(pages, floatingContent, floatingLayout, floatingLayers), [
+    [placed],
+  ]);
+  assert.throws(
+    () =>
+      indexPrintCharts(pages, floatingContent, floatingLayout, {
+        ...layers,
+        items: [{ ...placed, x: 59 }],
+      }),
+    /PrintChartPaintIncomplete/,
+  );
+  assert.throws(
+    () =>
+      indexPrintCharts(
+        [{ ...pages[0], width: 99 }],
+        floatingContent,
+        floatingLayout,
+        floatingLayers,
+      ),
+    /PrintChartPaintIncomplete/,
+  );
+  for (const text of ['\ufffcVisible', 'Visible\ufffc']) {
+    assert.throws(
+      () =>
+        printChartSource({
+          ...floatingContent,
+          paragraphs: [{ ...content.paragraphs[0], text }],
+        }),
+      /PrintObjectCoverageUnverified/,
+    );
+  }
   const horizontal = { ...item, primitives: { ...item.primitives, direction: 'bar' } };
   assert.deepEqual(indexPrintCharts(pages, content, layout, { ...layers, items: [horizontal] }), [
     [horizontal],

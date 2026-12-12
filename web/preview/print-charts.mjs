@@ -1,5 +1,7 @@
 import { hasOleSourceFrame } from '../../js/ole-source-frame.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
+import { floatingHwp5ChartPicture } from './hwp5-chart-layers.mjs';
+import { projectFloatingPicturePage } from './picture-page-projection.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
@@ -116,7 +118,7 @@ export function indexPrintCharts(pages, content, layout, layers, readChartSource
     throw error();
   const isHwp5 = content.format === 'hwp5';
   const reservation = isHwp5
-    ? inlinePrintPlacement(source.target, source.target.frame.geometry, layout)
+    ? hwp5PrintPlacement(source.target, content, layout)
     : hwpxInlinePrintPlacement(source, layout);
   if (!reservation) throw error();
   const [item] = layers.items;
@@ -276,7 +278,8 @@ function printHwp5ChartSource(content) {
     roots[0].source?.kind_id !== 0x246f6c65 ||
     roots[0].hostParagraph !== paragraph ||
     roots[0].anchorUnit !== anchorUnit ||
-    frame?.geometry?.treat_as_character !== true ||
+    (frame?.geometry?.treat_as_character !== true &&
+      !isolatedFloatingHwp5Chart(content, frame, hosts[0])) ||
     frame.geometry.width_relative !== 4 ||
     frame.geometry.height_relative !== 2 ||
     frame.has_caption !== false ||
@@ -292,6 +295,46 @@ function printHwp5ChartSource(content) {
   )
     throw error();
   return { target, root: roots[0] };
+}
+
+function isolatedFloatingHwp5Chart(content, frame, host) {
+  // Square wrapping is inert in a body containing only the chart and document markers.
+  const relations = frame?.position?.relations;
+  return (
+    frame?.geometry?.treat_as_character === false &&
+    frame.text_wrap === 0 &&
+    frame.text_flow === 0 &&
+    frame.flow_with_text === false &&
+    frame.allow_overlap === false &&
+    Array.isArray(relations) &&
+    relations.length === 4 &&
+    relations[0] === 2 &&
+    relations[1] === 3 &&
+    relations[2] === 0 &&
+    relations[3] === 0 &&
+    content.hwp5Drawings?.length === 1 &&
+    content.paragraphs.length === 1 &&
+    typeof host?.text === 'string' &&
+    /^\ufffc+$/.test(host.text) &&
+    (content.pictures?.length ?? 0) === 0 &&
+    (content.tables?.length ?? 0) === 0
+  );
+}
+
+function hwp5PrintPlacement(target, content, layout) {
+  const geometry = target.frame.geometry;
+  if (geometry.treat_as_character) return inlinePrintPlacement(target, geometry, layout);
+  if (
+    layout.state !== 'paginated' ||
+    layout.rows.some((row) => row.transform !== undefined || row.pageClip !== undefined)
+  )
+    return null;
+  const placement = projectFloatingPicturePage(
+    floatingHwp5ChartPicture(target),
+    content.paragraphs,
+    layout.rows,
+  );
+  return placement.state === 'placed' ? placement : null;
 }
 
 function hwpxInlinePrintPlacement({ target, ole }, layout) {
