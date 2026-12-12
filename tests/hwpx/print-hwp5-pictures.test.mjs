@@ -104,7 +104,7 @@ test('HWP5 front picture print requires exactly one paint in the front layer', (
     assert.throws(() => verify([], [item, item]), /PrintPicturePaintIncomplete:0:14/);
     assert.throws(() => verify([], []), /PrintPicturePaintIncomplete:0:14/);
   }
-  picture.flow.textWrap = 3;
+  picture.flow.textWrap = 4;
   assert.throws(() => verify([], [item]), /PrintObjectCoverageUnverified:hwp5Pictures/);
 });
 
@@ -146,6 +146,8 @@ test('HWP5 inline picture print binds its full bitmap to one original anchor row
   assert.equal(receipt.row, row);
   assert.equal(receipt.bitmap, bitmap);
   assert.deepEqual(receipt.placement.rectangle, { x: 25, y: 30, width: 40, height: 50 });
+  picture.flow.textWrap = 1;
+  assert.equal(verify([row])[0].get('0:0:2').row, row);
   for (const invalid of [
     [row, row],
     [{ ...row, pageOrdinal: 1 }],
@@ -225,10 +227,20 @@ test('HWP5 scaled picture print requires the source quad and independently place
     },
   ])
     assert.throws(() => verify(altered), /PrintPicturePaintIncomplete:0:14/);
-  const shiftedFrame = { ...item.visualBounds, x: item.x + 1 };
-  layout.flowPictures[0].rectangle = shiftedFrame;
-  assert.throws(
-    () => verify({ ...item, ...shiftedFrame, visualBounds: shiftedFrame }),
-    /PrintPicturePaintIncomplete:0:14/,
-  );
+  const originalFrame = item.visualBounds;
+  const shiftedFrame = { ...originalFrame, x: item.x + 1 };
+  const rejectShift = () => {
+    layout.flowPictures[0].rectangle = shiftedFrame;
+    assert.throws(
+      () => verify({ ...item, ...shiftedFrame, visualBounds: shiftedFrame }),
+      /PrintPicturePaintIncomplete:0:14/,
+    );
+    layout.flowPictures[0].rectangle = originalFrame;
+  };
+  rejectShift();
+  picture.flow.textWrap = 3;
+  picture.transform = { identity: true };
+  item.paintPlan = { state: 'plain' };
+  verify(item);
+  rejectShift();
 });

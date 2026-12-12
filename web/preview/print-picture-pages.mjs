@@ -23,7 +23,7 @@ function hwp5PrintPictureLayer(picture) {
   if (picture.geometry?.treatAsCharacter === true) {
     const { widthRelative, heightRelative, horizontalOffset, verticalOffset } = picture.geometry;
     const margins = picture.flow?.outsideMargins;
-    return picture.flow?.textWrap === 0 &&
+    return [0, 1].includes(picture.flow?.textWrap) &&
       widthRelative === 4 &&
       heightRelative === 2 &&
       horizontalOffset === 0 &&
@@ -37,6 +37,7 @@ function hwp5PrintPictureLayer(picture) {
   switch (picture.flow?.textWrap) {
     case 0:
     case 1:
+    case 3:
       return 'front';
     case 2:
       return 'behind';
@@ -81,6 +82,15 @@ function sameCellExtent(source, placed) {
   return Math.abs(source - placed) <= Number.EPSILON * Math.max(source, placed);
 }
 
+function matchesFloatingPicturePlacement(item, layout, paragraphs, sheet) {
+  const projected = projectFloatingPicturePage(item.picture, paragraphs, layout.rows);
+  return (
+    projected.state === 'placed' &&
+    projected.pageOrdinal === sheet.ordinal &&
+    ['x', 'y', 'width', 'height'].every((key) => projected.rectangle[key] === item[key])
+  );
+}
+
 function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placement) {
   const { picture, paintPlan, x, y, width, height } = item;
   const source = hwp5PrintPictureQuad(picture, picturePaintPlan(picture), cellOwner);
@@ -111,16 +121,7 @@ function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placemen
     ];
     return verifyHwp5PrintCellPicture(cellOwner, item, placement, layout, sheet, bounds);
   }
-  const projected = projectFloatingPicturePage(picture, paragraphs, layout.rows);
-  if (
-    projected.state !== 'placed' ||
-    projected.pageOrdinal !== sheet.ordinal ||
-    projected.rectangle.x !== x ||
-    projected.rectangle.y !== y ||
-    projected.rectangle.width !== width ||
-    projected.rectangle.height !== height
-  )
-    return false;
+  if (!matchesFloatingPicturePlacement(item, layout, paragraphs, sheet)) return false;
   const affine = pictureQuadTransform(source.corners, { x, y });
   const expected =
     picture.transform.angle === 90
@@ -248,6 +249,9 @@ export function verifyPrintPicturePages(
           sheet.section !== item.picture.section ||
           (content.format === 'hwp5' && placement.first.cell && !cellOwner) ||
           item.paintPlan.state !== picturePaintPlan(item.picture).state ||
+          (content.format === 'hwp5' &&
+            item.picture.flow?.textWrap === 3 &&
+            !matchesFloatingPicturePlacement(item, layout, content.paragraphs, sheet)) ||
           (item.paintPlan.state !== 'plain' &&
             (content.format !== 'hwp5' ||
               layer !== 'front' ||
