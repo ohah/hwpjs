@@ -3163,7 +3163,16 @@ export function createRenderer(
             const pageLines = group
               ? pages.map(() => [])
               : indexPrintLines(pages, pictureDisplay, lineLayers);
-            const pageCharts = indexPrintCharts(pages, pictureDisplay, layout, chartLayers);
+            const pageCharts = indexPrintCharts(
+              pages,
+              pictureDisplay,
+              layout,
+              chartLayers,
+              (target) =>
+                pictureDisplay.format === 'hwp5'
+                  ? hwp5ChartResources.get(target.section, target.controlNode)?.value?.data
+                  : chartResources.status(target.section, target.wrapper)?.value,
+            );
             const pageEquations = indexPrintEquations(pages, pictureDisplay, layout.rows);
             const pageEllipses = indexPrintEllipses(
               pages,

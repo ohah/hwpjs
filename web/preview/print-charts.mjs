@@ -9,6 +9,7 @@ import { supportedPrintDoughnut } from './print-chart-doughnut.mjs';
 import { supportedPrintArea } from './print-chart-area.mjs';
 import { supportedPrintStackedBars } from './print-chart-stacked-bars.mjs';
 import { supportedPrintScatter, supportedPrintScatterResource } from './print-chart-scatter.mjs';
+import { supportedPrintBubble, supportedPrintBubbleResource } from './print-chart-bubble.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
@@ -60,6 +61,8 @@ export function printChartSource(content) {
 export function printChartResourceSupported(display) {
   if (display?.plots?.length === 1 && display.plots[0]?.kind === 'scatterChart')
     return supportedPrintScatterResource(display);
+  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'bubbleChart')
+    return supportedPrintBubbleResource(display);
   return (
     display?.plots?.length === 1 &&
     ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
@@ -68,7 +71,7 @@ export function printChartResourceSupported(display) {
   );
 }
 
-export function indexPrintCharts(pages, content, layout, layers) {
+export function indexPrintCharts(pages, content, layout, layers, readBubbleSource) {
   const pageCharts = pages.map(() => []);
   const source = printChartSource(content);
   if (!source) return pageCharts;
@@ -97,7 +100,9 @@ export function indexPrintCharts(pages, content, layout, layers) {
     item.target !== target ||
     item.placeholder ||
     item.provisional ||
-    !supportedPrintPrimitives(primitives, isHwp5) ||
+    !(primitives?.family_geometry?.kind === 'bubbleChart'
+      ? supportedPrintBubble(primitives, readBubbleSource?.(target))
+      : supportedPrintPrimitives(primitives, isHwp5)) ||
     page?.ordinal !== reservation.pageOrdinal ||
     page.section !== target.section ||
     x !== reservation.rectangle?.x ||

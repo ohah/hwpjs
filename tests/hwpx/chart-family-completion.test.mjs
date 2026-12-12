@@ -709,6 +709,10 @@ for (const kind of [
       assert.equal(camera.rotation_x, d.view_3d.rotation_x.value);
       assert.equal(base_bars.length, b.categories.length);
       assert.deepEqual({ ...b, bar_3d: geometry }, a);
+    } else if (kind === 'scatterChart') {
+      const { missing_pairs, ...geometry } = b.scatter;
+      assert.equal(missing_pairs, 0);
+      assert.deepEqual({ ...b, scatter: geometry }, a);
     } else {
       assert.deepEqual(b, a);
     }

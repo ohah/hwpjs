@@ -16,6 +16,8 @@ import { supportedPrintDoughnut } from '../../web/preview/print-chart-doughnut.m
 import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
 import { supportedPrintStackedBars } from '../../web/preview/print-chart-stacked-bars.mjs';
 import { supportedPrintHwpxClusteredColumn } from '../../web/preview/print-chart-clustered-column.mjs';
+import { chartBubblePrimitives } from '../../web/preview/chart-bubble-primitives.mjs';
+import { supportedPrintBubble } from '../../web/preview/print-chart-bubble.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
@@ -339,4 +341,36 @@ test('right-angle 3D bar print verifies signed source bars and every box face', 
     phantom.bar_3d.base_bars[2].value = 1;
     assert.equal(supportedPrintBar3D(phantom, isHwp5), false);
   }
+});
+
+test('print bubble geometry matches every source triple, including a zero-size slot', () => {
+  const source = proposed(model('bubbleChart', [[1, -2, 3]]));
+  source.plot_settings[0].vary_colors = { node: 805, value: false };
+  for (const axis of source.axes)
+    axis.scaling = {
+      node: axis.node + 500,
+      orientation: { node: axis.node + 501, value: 'minMax' },
+      minimum: null,
+      maximum: null,
+      log_base: null,
+    };
+  const primitives = chartBubblePrimitives(source, 3);
+  assert.equal(printChartResourceSupported(source), true);
+  assert.equal(supportedPrintBubble(primitives, source), true);
+  assert.equal(primitives.bubble_points.length, 3);
+  assert.equal(primitives.family_geometry.circles.length, 2);
+  for (const change of [
+    (p) => (p.family_geometry.circles[0].radius *= 0.5),
+    (p) => (p.family_geometry.circles[0].x += 0.01),
+    (p) => p.family_geometry.circles.reverse(),
+    (p) => p.bubble_points.shift(),
+    (p) => (p.category_ticks[0].fraction += 0.01),
+  ]) {
+    const changed = structuredClone(primitives);
+    change(changed);
+    assert.equal(supportedPrintBubble(changed, source), false);
+  }
+  source.plot_settings[0].show_negative_bubbles.value = true;
+  assert.equal(printChartResourceSupported(source), false);
+  assert.equal(supportedPrintBubble(primitives, source), false);
 });
