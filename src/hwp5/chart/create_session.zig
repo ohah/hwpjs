@@ -28,6 +28,7 @@ const DeleteIntent = struct {
     expected_text_utf16le: []const u8,
     control: usize,
     kind: @import("../edit/inline_create_section.zig").DrawingKind,
+    grouped_picture: ?usize = null,
 };
 
 pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, target: @import("literal_edit_request.zig").Target, resources: records.Resources, limits: records.Limits) !Prepared {
@@ -35,6 +36,14 @@ pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *con
 }
 
 pub fn prepareDeleteDrawing(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, kind: @import("../edit/inline_create_section.zig").DrawingKind, resources: records.Resources, limits: records.Limits) !Prepared {
+    return preparePictureOrDrawingDeletion(a, decoded, document, pending, backgrounds, version, section, paragraph, unit, control, kind, null, resources, limits);
+}
+
+pub fn prepareDeleteGroupedPicture(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, picture: usize, resources: records.Resources, limits: records.Limits) !Prepared {
+    return preparePictureOrDrawingDeletion(a, decoded, document, pending, backgrounds, version, section, paragraph, unit, control, .picture, picture, resources, limits);
+}
+
+fn preparePictureOrDrawingDeletion(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, kind: @import("../edit/inline_create_section.zig").DrawingKind, grouped_picture: ?usize, resources: records.Resources, limits: records.Limits) !Prepared {
     if (section >= document.sections.len) return error.InvalidSection;
     const current = document.sections[section];
     if (paragraph >= current.paragraphs.len) return error.SourceBindingMismatch;
@@ -49,6 +58,7 @@ pub fn prepareDeleteDrawing(a: std.mem.Allocator, decoded: []const []u8, documen
         .expected_text_utf16le = text,
         .control = control,
         .kind = kind,
+        .grouped_picture = grouped_picture,
     };
     return prepareWith(a, decoded, document, pending, backgrounds, version, request, 0, resources, limits, DeleteAuthor);
 }
@@ -71,6 +81,7 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     if (target >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
     if (protection.protected_paragraphs[target]) return error.UnsupportedChartProtectedHost;
     const deleting = Author == DeleteAuthor;
+    const edits_anchor = if (deleting) request.grouped_picture == null else true;
     const id = if (deleting) 0 else try @import("../edit/equation_create_ids.zig").plan(a, decoded, document, pending);
     // Serialize paragraphs only. Pending tables are intentionally still semantic
     // values, and form/picture/cell resource intents stay with their existing owner.
@@ -98,7 +109,11 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     }
     var physical_request = request;
     physical_request.target.anchor.host = .{ .original_node = try normalized.paragraphs[target].originalNode() };
-    if (deleting) physical_request.control = try first.get(@intCast(request.control));
+    if (deleting) {
+        physical_request.control = try first.get(@intCast(request.control));
+        if (request.grouped_picture) |node|
+            physical_request.grouped_picture = try first.get(@intCast(node));
+    }
     var changed = try Author.write(a, emitted, version, normalized, target, physical_request, id, ordinal, resources.paragraphs.char_shapes, limits.max_bytes);
     defer changed.deinit(a);
     var final_projection = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{changed.raw});
@@ -107,14 +122,16 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     const parts = try @import("../body/paragraph_children.zig").collect(emitted_tree, try host.originalNode());
     const unit = request.target.anchor.unit;
     const drafts = @import("../edit/created_table_host_draft.zig");
-    var selected = if (deleting) blk: {
-        const raw_text = emitted_tree.nodes[parts.text_node orelse return error.SourceBindingMismatch].record.framing.payload;
-        const at = try std.math.mul(usize, unit, 2);
-        if (at > raw_text.len or raw_text.len - at < 16) return error.SourceBindingMismatch;
-        break :blk try drafts.removeExtended(a, host, unit, parts.metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, raw_text[at..][0..16].*);
-    } else try drafts.prepareObject(a, host, unit, parts.metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, @import("../body/control_rules.zig").drawing_id);
-    defer selected.deinit(a);
-    std.mem.swap(model.Paragraph, &normalized.paragraphs[target], &selected);
+    if (edits_anchor) {
+        var selected = if (deleting) blk: {
+            const raw_text = emitted_tree.nodes[parts.text_node orelse return error.SourceBindingMismatch].record.framing.payload;
+            const at = try std.math.mul(usize, unit, 2);
+            if (at > raw_text.len or raw_text.len - at < 16) return error.SourceBindingMismatch;
+            break :blk try drafts.removeExtended(a, host, unit, parts.metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, raw_text[at..][0..16].*);
+        } else try drafts.prepareObject(a, host, unit, parts.metadata.ranges, resources.paragraphs.char_shapes, limits.max_bytes, @import("../body/control_rules.zig").drawing_id);
+        defer selected.deinit(a);
+        std.mem.swap(model.Paragraph, &normalized.paragraphs[target], &selected);
+    }
     const removal: ?mapping.ParagraphRange = if (deleting) blk: {
         if (request.kind != .textbox and request.kind != .group) break :blk null;
         const drawing = @import("../edit/drawing_delete_session.zig");
@@ -135,7 +152,7 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
         else
             index;
         entry.anchor.host = .{ .original_node = try candidate.paragraphs[mapped].originalNode() };
-        if (index == target) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, unit, if (deleting) 8 else 0, if (deleting) 0 else 8);
+        if (edits_anchor and index == target) entry.anchor.unit = try @import("../../model/protected_point_splice.zig").unit(entry.anchor.unit, unit, if (deleting) 8 else 0, if (deleting) 0 else 8);
     }
     var cells = try backgrounds.clone(a);
     errdefer cells.deinit(a);
@@ -205,6 +222,8 @@ const ChartAuthor = struct {
 const DeleteAuthor = struct {
     fn validate(_: DeleteIntent) !void {}
     fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, request: DeleteIntent, _: u32, _: u16, char_count: usize, limit: usize) !@import("../edit/inline_create_section.zig").Result {
+        if (request.grouped_picture) |leaf|
+            return @import("../edit/picture_delete_session.zig").removeGrouped(a, raw, version, request.control, leaf, limit);
         const inline_writer = @import("../edit/inline_create_section.zig");
         var result = try inline_writer.removeDrawing(a, raw, version, current, index, request.target.anchor.unit, request.control, request.kind, char_count, limit);
         errdefer result.deinit(a);

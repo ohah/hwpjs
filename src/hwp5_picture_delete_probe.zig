@@ -113,3 +113,44 @@ test "H5 picture deletion refuses protected file and nonpicture selector" {
     defer s.close();
     try std.testing.expectError(error.UnsupportedPictureDeletionSaveFeatures, s.hwp5PictureDeletionTarget(a, 0, 11));
 }
+
+test "H5 picture deletion removes only one direct child and its descriptor" {
+    const bytes = try input("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp");
+    defer a.free(bytes);
+    const s = try edit.Session.open(a, bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    const history = try History.create(a, s, .{});
+    defer history.deinit();
+    const request = try s.hwp5PictureDeletionTarget(a, 0, 17);
+    try std.testing.expect(request.grouped);
+    try std.testing.expectEqual(@as(usize, 12), request.control_node);
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .delete_picture = request }}));
+    const result = try saved(s);
+    defer a.free(result);
+    try @import("hwp5/chart/delete_verify.zig").verify(a, bytes, result, 0);
+    var original = try Source.open(a, bytes);
+    defer original.deinit();
+    const decoded = try original.decodeSection(a, 0);
+    defer a.free(decoded);
+    // Fixed offset oracle from the published fixture, independent of the writer.
+    const expected = try std.mem.concat(a, u8, &.{
+        decoded[0..417],
+        &.{ 0x4c, 0x08, 0x20, 0x0d },
+        decoded[421..617],
+        &.{ 2, 0 },
+        decoded[619..623],
+        decoded[627..1020],
+        decoded[1407..],
+    });
+    defer a.free(expected);
+    var changed = try Source.open(a, result);
+    defer changed.deinit();
+    const actual = try changed.decodeSection(a, 0);
+    defer a.free(actual);
+    try std.testing.expectEqualSlices(u8, expected, actual);
+    try std.testing.expect(try history.undo(s));
+    const undone = try saved(s);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, bytes, undone);
+}

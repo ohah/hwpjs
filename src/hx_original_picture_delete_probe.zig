@@ -67,7 +67,7 @@ test "HWPX standalone picture deletion manages anchored and shared-image sources
     }
 }
 
-test "HWPX standalone picture deletion refuses grouped locked and duplicate owners" {
+test "HWPX standalone picture deletion preserves the group anchor and refuses locked and duplicate owners" {
     const grouped = try load("shapecontainer-2.hwpx");
     defer a.free(grouped);
     var group_session = try editor.open(a, grouped, .{});
@@ -77,7 +77,19 @@ test "HWPX standalone picture deletion refuses grouped locked and duplicate owne
     defer group_history.deinit();
     const anchor = try picture_owner.read(a, &group_session, 0, 61);
     try std.testing.expectEqual(@as(usize, 31), anchor.anchor_node);
-    try std.testing.expectError(error.UnsupportedPictureDeleteOwner, group_history.capturePictureDelete(&group_session, a, 0, 61));
+    const group_tree = &group_session.sections[0].tree;
+    const group_picture = group_tree.elements[61];
+    const group_expected = try std.mem.concat(a, u8, &.{
+        group_tree.source[0..group_picture.start_tag.start],
+        group_tree.source[group_picture.end..],
+    });
+    defer a.free(group_expected);
+    const group_binding = try group_history.capturePictureDelete(&group_session, a, 0, 61);
+    try std.testing.expect(try group_history.apply(&group_session, command(&group_binding)));
+    try expectPictureCount(&group_session, 0);
+    try std.testing.expectEqualStrings(group_expected, group_session.sections[0].tree.source);
+    try std.testing.expect(try group_history.undo(&group_session));
+    try expectSave(&group_session, grouped);
 
     const input = try load("anchored-picture.hwpx");
     defer a.free(input);

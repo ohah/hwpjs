@@ -1,4 +1,4 @@
-//! Remove a standalone body picture without rewriting its shared payload.
+//! Remove an owned body picture without rewriting its shared payload.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const package = @import("package.zig");
@@ -22,8 +22,8 @@ pub const Binding = struct {
     package_sha256: [32]u8,
 };
 
-const Owner = struct { paragraph: usize, id: []const u8 };
-const Saved = struct { node: usize, paragraph: usize, entry: usize };
+const Owner = struct { paragraph: usize, anchor: usize, id: []const u8 };
+const Saved = struct { node: usize, paragraph: ?usize, entry: usize };
 
 fn digest(bytes: []const u8) [32]u8 {
     var hash: [32]u8 = undefined;
@@ -32,14 +32,36 @@ fn digest(bytes: []const u8) [32]u8 {
 }
 
 fn validateOwner(a: std.mem.Allocator, document: *const package.Document, tree: *const Tree, node: usize) !Owner {
-    if (@import("run_anchor.zig").kind(tree, node) != .picture) return unsupported;
-    const run = tree.elements[node].parent.?;
+    if (node >= tree.elements.len or !tree.elements[node].is(xml.paragraph_uri, "pic")) return unsupported;
+    const group = try @import("grouped_shape_context.zig").read(tree, node);
+    const anchor = if (group) |parent| block: {
+        if (parent.depth != 1 or parent.parent_container != parent.root_anchor) return unsupported;
+        const flow = try @import("picture_flow_values.zig").readContainer(a, tree, parent.root_anchor);
+        const frame = try @import("picture_geometry_values.zig").readContainer(a, tree, parent.root_anchor);
+        if (flow.text_wrap != 3 or frame.treat_as_character != false or frame.width_relative != 4 or
+            frame.height_relative != 2 or (frame.width orelse 0) == 0 or (frame.height orelse 0) == 0)
+            return unsupported;
+        // Keep an actual sibling inside the existing group frame.
+        var child = tree.elements[parent.root_anchor].first_child;
+        while (child) |index| : (child = tree.elements[index].next_sibling) {
+            const element = tree.elements[index];
+            if (element.is(xml.paragraph_uri, "rect") or element.is(xml.paragraph_uri, "container"))
+                break :block parent.root_anchor;
+        }
+        return unsupported;
+    } else block: {
+        if (@import("run_anchor.zig").kind(tree, node) != .picture) return unsupported;
+        break :block node;
+    };
+    const run = tree.elements[anchor].parent orelse return unsupported;
     const paragraph = tree.elements[run].parent.?;
     const section = tree.elements[paragraph].parent orelse return unsupported;
     if (!tree.elements[section].is(xml.section_uri, "sec") or tree.elements[section].parent != null) return unsupported;
 
     const flags = try protection.protection(a, tree, node);
     if (flags.locked or flags.size) return error.ProtectedPictureDeleteOwner;
+    const frame = try protection.protection(a, tree, anchor);
+    if (frame.locked or frame.size) return error.ProtectedPictureDeleteOwner;
     for ([_]usize{ run, paragraph, section }) |ancestor| {
         if ((try protection.protection(a, tree, ancestor)).locked) return error.ProtectedPictureDeleteOwner;
     }
@@ -69,8 +91,8 @@ fn validateOwner(a: std.mem.Allocator, document: *const package.Document, tree: 
         found = true;
     }
     if (!found) return unsupported;
-    try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
-    return .{ .paragraph = paragraph, .id = id };
+    if (group == null) try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
+    return .{ .paragraph = paragraph, .anchor = anchor, .id = id };
 }
 
 fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32) !Owner {
@@ -87,7 +109,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     const owner = try validateOwner(a, &document, tree, node);
     errdefer a.free(owner.id);
     const anchor = try @import("picture_owner.zig").read(a, session, section, node);
-    if (anchor.anchor_node != node) return unsupported;
+    if (anchor.anchor_node != owner.anchor) return unsupported;
     const unit = std.math.cast(u32, anchor.anchor_unit) orelse return error.LimitExceeded;
     const positions = try @import("field_source_outside_positions.zig").prepareAction(session, section, anchor.paragraph, unit, try std.math.add(u32, unit, 1), .splice);
     if (positions) |segments| session.allocator.free(segments);
@@ -110,7 +132,8 @@ fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *
     if (!std.mem.eql(u8, source.sourceOf(original), saved.sourceOf(chosen))) return stale;
     const facts = try validateOwner(a, document, saved, chosen);
     defer a.free(facts.id);
-    return .{ .node = chosen, .paragraph = facts.paragraph, .entry = entry };
+    // Removing only a member retains the host marker and fixed group frame.
+    return .{ .node = chosen, .paragraph = if (facts.anchor == chosen) facts.paragraph else null, .entry = entry };
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32) !Binding {

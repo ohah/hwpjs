@@ -1,6 +1,10 @@
 // @ts-ignore Canonical painted equation ownership shared with Canvas.
 import { currentEquationObjectOwner } from '../../../web/preview/equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from '../../../web/preview/drawing-observation.mjs';
+// @ts-ignore The group inventory also drives the painted group selection.
+import { directGroupOwner } from '../../../web/preview/group-selection.mjs';
+// @ts-ignore Shared structural group membership.
+import { groupedDescendants } from '../../../web/preview/grouped-descendants.mjs';
 import type { StateToken } from '@hwpjs/core';
 import type { CanvasObjectTarget } from './object-activation.ts';
 // @ts-ignore Shared current Native read-only membership.
@@ -135,8 +139,25 @@ export function objectSelectionOwner(source: any, target: CanvasObjectTarget): b
   if (matches.length !== 1 || matches[0].error || matches[0].error_name || matches[0].sourceError)
     return false;
   const row = matches[0];
-  if (target.kind === 'picture')
-    return row.state === 'located' || row.state === 'reference_located';
+  if (target.kind === 'picture') {
+    if (row.state === 'located' || row.state === 'reference_located') return true;
+    if (source.format !== 'hwpx' || row.state !== 'unsupported_anchor' || row.anchorUnit !== null)
+      return false;
+    const owner = row.owner;
+    const root = directGroupOwner(source, target.section, owner?.anchorNode);
+    return (
+      !!root &&
+      root.hostParagraph === row.paragraph &&
+      root.hostParagraph === owner.paragraph &&
+      root.anchorUnit === owner.anchorUnit &&
+      groupedDescendants(root, source.containers)?.filter(
+        (child: { node: number; kind: string; parent: number }) =>
+          child.node === target.pictureNode &&
+          child.kind === 'picture' &&
+          child.parent === owner.anchorNode,
+      ).length === 1
+    );
+  }
   const oles = (Array.isArray(source.oles) ? source.oles : []).filter(
     (r: any) => r?.section === target.section && r?.chartWrapper === target.wrapper,
   );

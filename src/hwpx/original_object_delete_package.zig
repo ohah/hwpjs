@@ -27,11 +27,11 @@ fn span(element: @import("xml_part_tree.zig").Element) writer.Change {
     return .{ .start = element.start_tag.start, .end = element.end, .text = "", .serialized_xml = "" };
 }
 
-pub fn remove(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, section: usize, entry: usize, saved: *const Tree, paragraph: usize, node: usize, invalid: anyerror) !editor.Session {
+pub fn remove(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, section: usize, entry: usize, saved: *const Tree, paragraph: ?usize, node: usize, invalid: anyerror) !editor.Session {
     var changes: [2]writer.Change = undefined;
     changes[0] = span(saved.elements[node]);
     var count: usize = 1;
-    var child = saved.elements[paragraph].first_child;
+    var child = if (paragraph) |owner| saved.elements[owner].first_child else null;
     while (child) |item| : (child = saved.elements[item].next_sibling) {
         if (!saved.elements[item].is(uri, "linesegarray")) continue;
         changes[1] = span(saved.elements[item]);
