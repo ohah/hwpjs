@@ -1,3 +1,4 @@
+import { groupedBareDrawingSolidFill } from './drawing-solid-fill.mjs';
 import { paintedEquationObject } from './equation-object-selection.mjs';
 import { groupAtPaintedChild, paintedGroupFrames } from './group-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
@@ -815,8 +816,25 @@ export function createRenderer(
       const occluder = drawingFillOccluder(item);
       if (occluder) picturePaintOrder.push({ kind: 'occluder', item: occluder });
     };
-    const recordFilledRectangle = (item, filled) => {
-      const frame = filledRectangleSelectionFrame(item, filled, display.format);
+    const recordFilledRectangle = (item, filled, group) => {
+      const child =
+        group &&
+        filled &&
+        !output &&
+        groupedBareDrawingSolidFill(content, {
+          kind: 'drawing',
+          section: item.drawing.section,
+          drawingNode: item.drawing.drawingNode,
+        });
+      const frame =
+        child && item.fill?.color === child.fill.color
+          ? {
+              drawing: child.drawing,
+              source: child.drawing.source,
+              rectangle: item.rectangle,
+              solidFillColor: child.fill.color,
+            }
+          : filledRectangleSelectionFrame(item, filled, display.format);
       if (frame) {
         paintedDrawingFrames.push(frame);
         filledRectangles.push(frame);
@@ -864,7 +882,7 @@ export function createRenderer(
               outlined,
             ),
           );
-        } else if (!outlined) recordFilledRectangle(item, filled);
+        } else if (!outlined) recordFilledRectangle(item, filled, group);
         else {
           const frame = outlinedRectangleSelectionFrame(item, outlined, display.format);
           if (frame) filledRectangles.push(frame);

@@ -124,7 +124,10 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
     if (component_node >= tree.nodes.len) return unsupported;
     const selected = tree.nodes[component_node];
     if (selected.record.framing.tag != 76) return unsupported;
-    const control_node = selected.parent orelse return unsupported;
+    const parent = selected.parent orelse return unsupported;
+    const grouped = tree.nodes[parent].record.framing.tag == 76;
+    if (grouped and (kind != .fill or profile != .color)) return unsupported;
+    const control_node = if (grouped) tree.nodes[parent].parent orelse return unsupported else parent;
     const root = tree.nodes[control_node];
     if (root.record.value != .control_header or root.record.value.control_header.id != rules.drawing_id)
         return unsupported;
@@ -132,9 +135,19 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
     if (common.sizeProtected() or common.flags & 0x40000000 != 0) return kind.readOnly();
     if (common.hasCaption()) return unsupported;
     const shape = try @import("drawing_delete_session.zig").shape(tree, control_node);
-    const bare_rectangle = shape.kind == .rectangle and shape.body == null;
+    if (grouped) {
+        if (shape.kind != .group or shape.component != parent or common.flags != 0x046a4508)
+            return unsupported;
+        _ = try @import("../body/shape_validation.zig").inspect(tree);
+        const child = @as(usize, component_node) + 1;
+        if (selected.subtree_end != child + 1 or tree.nodes[child].parent != component_node or
+            tree.nodes[child].record.framing.tag != 79) return unsupported;
+        const rectangle = try @import("../body/shape_rectangle.zig").Rectangle.parse(tree.nodes[child].record.framing.payload, .observed_points);
+        if (rectangle.round_rate != 0) return unsupported;
+    }
+    const bare_rectangle = grouped or (shape.kind == .rectangle and shape.body == null);
     if (profile != .color and shape.kind != .line) return unsupported;
-    if (shape.component != component_node or switch (kind) {
+    if ((!grouped and shape.component != component_node) or switch (kind) {
         .outline => shape.kind != .line and !bare_rectangle,
         .fill => !bare_rectangle,
     }) return unsupported;
@@ -143,7 +156,7 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
         return unsupported;
 
     const record = selected.record.framing;
-    const component = try @import("../body/shape_component.zig").Component.parse(record.payload, .double_id);
+    const component = try @import("../body/shape_component.zig").Component.parse(record.payload, if (grouped) .single_id else .double_id);
     if (kind == .outline) {
         if (component.attributes != 0 or component.rotation_angle != 0) return unsupported;
         const leaf = tree.nodes[@as(usize, component_node) + 1].record.framing.payload;
@@ -154,6 +167,10 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
             const rectangle = try @import("../body/shape_rectangle.zig").Rectangle.parse(leaf, .observed_points);
             if (component.second_id != component.id or rectangle.round_rate != 0) return unsupported;
         }
+    } else if (grouped) {
+        if (component.id != rules.id("$rec") or component.group_count != 1 or component.local_version != 1 or
+            component.rotation_angle != 0 or component.horizontalFlip() or component.verticalFlip())
+            return unsupported;
     } else if (component.second_id != component.id) return unsupported;
 
     const paint = try @import("../body/drawing_style.zig").Style.parseWithTail(component.extra, .observed13, .alpha_shadow_metadata);
@@ -184,7 +201,8 @@ fn plan(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: 
             break :blk .{ line.color, 0 };
         },
         .fill => blk: {
-            if (paint.fill.flags != 1 or tail.alpha.pattern != 0) return unsupported;
+            if (paint.fill.flags != 1 or tail.alpha.pattern != 0 or
+                (grouped and (line_type != 0 or metadata.shadow_alpha != 0))) return unsupported;
             const pattern = paint.fill.data.known.pattern orelse return unsupported;
             if (pattern.kind != -1 or pattern.background > 0xffffff or pattern.foreground > 0xffffff)
                 return unsupported;

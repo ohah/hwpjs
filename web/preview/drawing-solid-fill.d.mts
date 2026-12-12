@@ -29,3 +29,8 @@ export function paintedBareDrawingSolidFill(
   frames: unknown,
   target: unknown,
 ): SolidFill | null;
+
+export function groupedBareDrawingSolidFill(
+  content: unknown,
+  target: unknown,
+): Readonly<{ drawing: DrawingSource; fill: SolidFill }> | null;

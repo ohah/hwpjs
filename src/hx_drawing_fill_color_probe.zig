@@ -17,11 +17,14 @@ fn exactSave(s: *const editor.Session, expected: []const u8) !void {
 }
 
 test "HWPX original bare rectangle fill RGB preserves exact saved source and history" {
-    const bytes = try load("shaperect");
-    defer a.free(bytes);
-    const Case = struct { node: u32, brush: usize, rgb: u32 };
-    const cases = [_]Case{.{ .node = 31, .brush = 43, .rgb = 0xffcc66 }};
-    for (cases) |case| {
+    const cases = .{
+        .{ "shaperect", @as(u32, 31), @as(usize, 43), @as(u32, 0xffcc66) },
+        .{ "shapecontainer-2", @as(u32, 41), @as(usize, 55), @as(u32, 0x787878) },
+    };
+    inline for (cases) |entry| {
+        const case = .{ .node = entry[1], .brush = entry[2], .rgb = entry[3] };
+        const bytes = try load(entry[0]);
+        defer a.free(bytes);
         var s = try editor.open(a, bytes, .{});
         defer s.deinit();
         s.history_delta_managed = true;

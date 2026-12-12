@@ -32,6 +32,7 @@ pub const Binding = struct {
     source_sha256: [32]u8,
     color_rgb: u32,
     part: Part = .outline,
+    group: ?GroupFillIdentity = null,
 };
 pub const Request = struct { binding: Binding, expected_color_rgb: u32, color_rgb: u32 };
 const Source = struct { start: usize, color: u32 };
@@ -86,11 +87,11 @@ fn readRectangleOutline(a: std.mem.Allocator, tree: *const Tree, node: usize) !s
 
 fn readFill(a: std.mem.Allocator, tree: *const Tree, node: usize) !Source {
     const invalid = error.UnsupportedDrawingFillColorOwner;
-    if (@import("run_anchor.zig").kind(tree, node) != .rectangle) return invalid;
+    if (node >= tree.elements.len or !tree.elements[node].is(@import("document_xml.zig").paragraph_uri, "rect")) return invalid;
     if ((try @import("drawing_text_values.zig").read(a, tree, node)) != null) return invalid;
     const rectangle = try @import("rectangle_rendering_source.zig").read(a, tree, node);
     if (rectangle.stroke_error != null or (rectangle.stroke orelse return invalid).style != 0 or
-        rectangle.flow.text_wrap != 3 or rectangle.group_context != null) return invalid;
+        (rectangle.group_context == null and rectangle.flow.text_wrap != 3)) return invalid;
     const brush = rectangle.paint.fill_node orelse return invalid;
     var report = try @import("fill_brush.zig").inspectBrush(a, tree, brush, .{});
     defer report.deinit(a);
@@ -143,9 +144,79 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
     return observePart(a, session, scope, revision, section, node, .outline);
 }
 
+const GroupFillIdentity = struct { instance: u32, paragraph: usize, unit: usize };
+const GroupFill = struct { identity: GroupFillIdentity, paint: Source };
+fn groupFillNode(a: std.mem.Allocator, tree: *const Tree, instance: u32) !usize {
+    const fields = @import("table_xml_fields.zig");
+    var match: ?usize = null;
+    for (tree.elements, 0..) |element, node| {
+        if (!element.is(@import("document_xml.zig").paragraph_uri, "rect")) continue;
+        if ((try fields.optionalUnsigned(a, tree, node, "instid", 4096)) != instance) continue;
+        if (match != null) return error.AmbiguousDrawingFillColorOwner;
+        match = node;
+    }
+    return match orelse error.StaleDrawingFillColorLease;
+}
+fn groupFill(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: usize) !GroupFill {
+    const invalid = error.UnsupportedDrawingFillColorOwner;
+    const part = &session.sections[section];
+    try part.validateSourceBasis();
+    if (part.original_basis == null) return invalid;
+    const tree = &part.tree;
+    const group = (try @import("grouped_shape_context.zig").read(tree, node)) orelse return invalid;
+    if (group.depth != 1 or group.parent_container != group.root_anchor) return invalid;
+    const root = tree.elements[group.root_anchor];
+    const run = root.parent orelse return invalid;
+    const paragraph = tree.elements[run].parent orelse return invalid;
+    const section_node = tree.elements[paragraph].parent orelse return invalid;
+    const doc = @import("document_xml.zig");
+    if (!tree.elements[section_node].is(doc.section_uri, "sec") or tree.elements[section_node].parent != null)
+        return invalid;
+    const flow = try @import("picture_flow_values.zig").readContainer(a, tree, group.root_anchor);
+    if (flow.text_wrap != 3) return invalid;
+    const rectangle = try @import("rectangle_rendering_source.zig").read(a, tree, node);
+    if (rectangle.paint.shadow_type != 0 or rectangle.rectangle_ratio_invalid or
+        (rectangle.rectangle_ratio orelse 0) != 0 or rectangle.rendering.angle != 0 or
+        (try @import("table_caption_values.zig").readRectangle(a, tree, node)) != null)
+        return invalid;
+    const corners = rectangle.rendering_corners orelse return invalid;
+    if (corners[2][0] <= corners[0][0] or corners[2][1] <= corners[0][1] or
+        !std.meta.eql(corners[1], [2]f64{ corners[2][0], corners[0][1] }) or
+        !std.meta.eql(corners[3], [2]f64{ corners[0][0], corners[2][1] })) return invalid;
+    for ([_]usize{ node, group.root_anchor, run, paragraph, section_node }) |index| {
+        const protection = try owners.protection(a, tree, index);
+        if (protection.locked or protection.size) return error.DrawingFillColorReadOnly;
+    }
+    const host = try @import("rectangle_display_host.zig").read(a, session, section, node);
+    if (host.anchor_node != group.root_anchor) return invalid;
+    const exterior = try @import("field_source_outside_positions.zig").prepareAction(
+        session,
+        section,
+        host.paragraph,
+        @intCast(host.anchor_unit),
+        @intCast(host.anchor_unit + 1),
+        .splice,
+    );
+    if (exterior) |positions| session.allocator.free(positions);
+    const instance = (try @import("table_xml_fields.zig").optionalUnsigned(a, tree, node, "instid", 4096)) orelse return invalid;
+    if (try groupFillNode(a, tree, instance) != node) return error.StaleDrawingFillColorLease;
+    return .{
+        .identity = .{ .instance = instance, .paragraph = host.paragraph, .unit = host.anchor_unit },
+        .paint = try readFill(a, tree, node),
+    };
+}
+
 pub fn observePart(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32, paint_part: Part) !Binding {
     for (session.sections) |part| {
         if (part.created_tables.entries.items.len != 0) return error.UnsupportedInsertPendingTable;
+    }
+    if (section >= session.sections.len) return error.InvalidSectionIndex;
+    const tree = &session.sections[section].tree;
+    if (paint_part == .fill and (try @import("grouped_shape_context.zig").read(tree, node)) != null) {
+        const grouped = try groupFill(a, session, section, node);
+        var hash: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(tree.source, &hash, .{});
+        return .{ .section = section, .node = node, .scope = scope, .revision = revision, .serial = session.mutation_serial, .source_sha256 = hash, .color_rgb = grouped.paint.color, .part = .fill, .group = grouped.identity };
     }
     var observed = try observeOwner(a, session, section, node, revision, paint_part);
     defer observed.deinit(a);
@@ -168,6 +239,26 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const binding = request.binding;
     const stale = binding.part.stale();
     if (session.mutation_serial != binding.serial or request.expected_color_rgb != binding.color_rgb) return stale;
+    if (binding.group) |group| {
+        const live = try observePart(a, session, binding.scope, binding.revision, binding.section, binding.node, binding.part);
+        if (!std.meta.eql(live, binding)) return stale;
+        var current = try editor.open(a, before, session.options);
+        defer current.deinit();
+        const tree = &current.sections[binding.section].tree;
+        const node = try groupFillNode(a, tree, group.instance);
+        const previous = try groupFill(a, &current, binding.section, node);
+        if (!std.meta.eql(previous.identity, group) or previous.paint.color != binding.color_rgb or
+            !std.mem.eql(u8, session.sections[binding.section].tree.sourceOf(binding.node), tree.sourceOf(node)))
+            return stale;
+        var candidate = (try preparePaint(a, session, before, &current, request, previous.paint)) orelse return null;
+        errdefer candidate.deinit();
+        const after = &candidate.sections[binding.section].tree;
+        const written = try groupFillNode(a, after, group.instance);
+        const changed = try groupFill(a, &candidate, binding.section, written);
+        if (!std.meta.eql(changed.identity, group) or changed.paint.color != request.color_rgb)
+            return error.InvalidDrawingFillColorResult;
+        return candidate;
+    }
     var observed = try observeOwner(a, session, binding.section, binding.node, binding.revision, binding.part);
     defer observed.deinit(a);
     if (!std.mem.eql(u8, &observed.owner.sourceSha256, &binding.source_sha256)) return stale;
@@ -187,6 +278,18 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     if (!std.mem.eql(u8, session.sections[binding.section].tree.sourceOf(binding.node), tree.sourceOf(rebound.node))) return stale;
     const previous = try read(a, tree, rebound.node, binding.part);
     if (previous.color != request.expected_color_rgb) return stale;
+    var candidate = (try preparePaint(a, session, before, &current, request, previous)) orelse return null;
+    errdefer candidate.deinit();
+    const invalid = if (binding.part == .outline) error.InvalidDrawingOutlineColorResult else error.InvalidDrawingFillColorResult;
+    const written = try publish.rebindSaved(a, &candidate, query);
+    if ((try read(a, &candidate.sections[binding.section].tree, written.node, binding.part)).color != request.color_rgb)
+        return invalid;
+    return candidate;
+}
+
+fn preparePaint(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, current: *const editor.Session, request: Request, previous: Source) !?editor.Session {
+    const binding = request.binding;
+    const tree = &current.sections[binding.section].tree;
     var doc = try package.inspectDocument(a, before, .{});
     defer doc.deinit(a);
     const security = @import("file_transform_security.zig");
@@ -212,9 +315,6 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     errdefer candidate.deinit();
     const invalid = if (binding.part == .outline) error.InvalidDrawingOutlineColorResult else error.InvalidDrawingFillColorResult;
     if (candidate.sections.len != session.sections.len) return invalid;
-    const written = try publish.rebindSaved(a, &candidate, query);
-    const after = &candidate.sections[binding.section].tree;
-    if (!std.mem.eql(u8, after.source, changed) or (try read(a, after, written.node, binding.part)).color != request.color_rgb)
-        return invalid;
+    if (!std.mem.eql(u8, candidate.sections[binding.section].tree.source, changed)) return invalid;
     return candidate;
 }

@@ -1,3 +1,4 @@
+import { groupedBareDrawingSolidFill } from './drawing-solid-fill.mjs';
 import { strokeDashPattern } from './stroke-dash-pattern.mjs';
 import { directGroupOwner } from './group-selection.mjs';
 import { createDirectStrokeDrawingQuery } from './drawing-stroke-selection.mjs';
@@ -571,6 +572,9 @@ export function createDrawingSelectionObservationQuery(content) {
         const grouped = groupedTextboxForInsets(content, observed);
         return grouped ? { ...grouped, activationSafe: true } : observed;
       }
+      const child = groupedBareDrawingSolidFill(content, { kind: 'drawing', section, drawingNode });
+      if (child)
+        return { row: child.drawing, activationSafe: true, geometry: null, readText: () => noText };
       const group = directGroupOwner(content, section, drawingNode);
       if (group)
         return { row: group, activationSafe: true, geometry: null, readText: () => noText };

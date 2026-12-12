@@ -1,5 +1,8 @@
 import { createDrawingPropertiesObservationQuery } from '../../../../web/preview/drawing-observation.mjs';
-import { drawingSolidFill } from '../../../../web/preview/drawing-solid-fill.mjs';
+import {
+  drawingSolidFill,
+  groupedBareDrawingSolidFill,
+} from '../../../../web/preview/drawing-solid-fill.mjs';
 import type { HeadlessEditor } from '../editor/create-editor.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import {
@@ -236,6 +239,8 @@ export function projectedHwpxDrawingFillColor(
   content: HwpxDrawingFillColorProjection | undefined,
   target: HwpxDrawingFillColorTarget,
 ): number | null {
+  const grouped = groupedBareDrawingSolidFill(content, target);
+  if (grouped) return Number.parseInt(grouped.fill.color.slice(1), 16);
   if (
     !matchesHwpxDrawingDeletionProjection(content, target) ||
     !Array.isArray(content?.rectangles) ||
@@ -287,6 +292,8 @@ export function projectedHwp5DrawingFillColor(
   content: Hwp5DrawingFillColorProjection | undefined,
   target: Hwp5DrawingFillColorTarget,
 ): number | null {
+  const grouped = groupedBareDrawingSolidFill(content, target);
+  if (grouped) return Number.parseInt(grouped.fill.color.slice(1), 16);
   if (
     !Array.isArray(content?.hwp5Drawings) ||
     !Array.isArray(content.drawings) ||

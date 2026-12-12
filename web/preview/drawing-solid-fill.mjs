@@ -1,3 +1,6 @@
+import { directGroupOwner } from './group-selection.mjs';
+import { groupedDescendants } from './grouped-descendants.mjs';
+
 /** Select an exact opaque solid brush; other variants are not flattened. */
 export function selectDrawingBrush(content, drawing) {
   const fail = (error) => ({ state: 'unavailable', error });
@@ -55,6 +58,44 @@ export function selectedSolidFill(selected) {
   return { state: 'solid', color: n.raw[0] };
 }
 
+/** Current direct child owner and its own opaque solid brush. */
+export function groupedBareDrawingSolidFill(content, target) {
+  if (target?.kind !== 'drawing' || !['hwp5', 'hwpx'].includes(content?.format)) return null;
+  const { section, drawingNode } = target;
+  const matches = (row) => row?.section === section && row.drawingNode === drawingNode;
+  const rectangles = (content.rectangles ?? []).filter(matches);
+  if (rectangles.length !== 1 || content.drawings?.some(matches)) return null;
+  const [drawing] = rectangles;
+  const source = drawing.source;
+  const group = source?.group_context;
+  if (
+    group?.depth !== 1 ||
+    group.parent_container !== group.root_anchor ||
+    source.stroke?.style !== 0 ||
+    source.text != null ||
+    source.caption != null ||
+    source.paint?.shadow_type !== 0 ||
+    source.hwpxPolygon ||
+    source.hwp5Polygon ||
+    source.rectangle_ratio_invalid ||
+    (source.rectangle_ratio ?? source.round_rate ?? 0) !== 0
+  )
+    return null;
+  const root = directGroupOwner(content, section, group.root_anchor);
+  if (
+    !root ||
+    root.hostParagraph !== drawing.hostParagraph ||
+    root.anchorUnit !== drawing.anchorUnit ||
+    groupedDescendants(root, content.containers)?.filter(
+      ({ node, kind, parent }) =>
+        node === drawingNode && kind === 'rectangle' && parent === group.root_anchor,
+    ).length !== 1
+  )
+    return null;
+  const fill = content.format === 'hwp5' ? drawing.fillPlan : drawingSolidFill(content, drawing);
+  return fill?.state === 'solid' && /^#[0-9a-f]{6}$/i.test(fill.color) ? { drawing, fill } : null;
+}
+
 /** Bind an existing opaque brush to one completed fill-only rectangle frame. */
 export function paintedBareDrawingSolidFill(content, frames, target) {
   const h5 = content?.format === 'hwp5';
@@ -67,6 +108,15 @@ export function paintedBareDrawingSolidFill(content, frames, target) {
     return null;
   const matches = (row) =>
     row?.section === target.section && row.drawingNode === target.drawingNode;
+  const grouped = groupedBareDrawingSolidFill(content, target);
+  if (grouped) {
+    const matching = frames.filter((frame) => matches(frame?.drawing));
+    return matching.length === 1 &&
+      matching[0].source === grouped.drawing.source &&
+      matching[0].solidFillColor === grouped.fill.color
+      ? grouped.fill
+      : null;
+  }
   const owners = h5 ? content.drawings : content.rectangles;
   if (!Array.isArray(owners)) return null;
   const rectangles = owners.filter(matches);

@@ -14,9 +14,10 @@ fn sameFile(s: *Session, expected: []const u8, consent: bool) !void {
 
 fn colorOffset(record: @import("../record.zig").Record) !usize {
     try std.testing.expectEqual(@as(u10, 76), record.tag);
-    try std.testing.expectEqualSlices(u8, "cer$cer$", record.payload[0..8]);
-    const pairs = std.mem.readInt(u16, record.payload[50..52], .little);
-    return record.offset + record.raw.len - record.payload.len + 117 + 96 * @as(usize, pairs);
+    try std.testing.expectEqualSlices(u8, "cer$", record.payload[0..4]);
+    const second_id: usize = if (std.mem.eql(u8, "cer$", record.payload[4..8])) 4 else 0;
+    const pairs = std.mem.readInt(u16, record.payload[46 + second_id ..][0..2], .little);
+    return record.offset + record.raw.len - record.payload.len + 113 + second_id + 96 * @as(usize, pairs);
 }
 
 fn colorOnly(before: []const u8, after: []const u8, component: u32) !void {
@@ -165,4 +166,29 @@ test "HWP5 drawing fill color physical selector and exact expected RGB are requi
     try std.testing.expectError(error.InvalidCharacterColor, h.apply(s, .{ .edit_drawing_fill_color = request }));
     try std.testing.expectEqual(@as(usize, 0), h.stats().undoCount);
     try sameFile(s, file, false);
+}
+
+test "HWP5 drawing fill color binds only the selected direct group member" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    var history = try History.initV2(a, s, .{});
+    defer history.deinit();
+    for ([_]u32{ 13, 16, 19 }) |node|
+        try std.testing.expectError(error.UnsupportedDrawingFillColorOwner, s.drawingFillColor(0, node));
+    const binding = try s.drawingFillColor(0, 14);
+    try std.testing.expectEqual(@as(u32, 0x787878), binding.color_rgb);
+    try std.testing.expectEqual(@as(usize, 12), binding.control_node);
+    try std.testing.expect(try history.apply(s, .{ .edit_drawing_fill_color = .{
+        .binding = binding,
+        .expected_color_rgb = 0x787878,
+        .color_rgb = 0x123456,
+    } }));
+    const changed = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(changed.bytes);
+    try colorOnly(input, changed.bytes, 14);
+    try std.testing.expect(try history.undo(s));
+    try sameFile(s, input, false);
 }
