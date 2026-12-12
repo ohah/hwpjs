@@ -48,7 +48,7 @@ export function paintTableBorder(
   box,
   plan,
   scrollTop,
-  { bitmap, showTableGrid = false } = {},
+  { bitmap, showTableGrid = false, createCanvas } = {},
 ) {
   if (
     !box ||
@@ -94,7 +94,7 @@ export function paintTableBorder(
     return (
       !plan.fill ||
       (plan.fill.state === 'image' && !bitmap) ||
-      paintTableBackground(ctx, box, plan.fill, scrollTop, bitmap)
+      paintTableBackground(ctx, box, plan.fill, scrollTop, bitmap, createCanvas)
     );
   const x = box.x,
     y = box.y - scrollTop,
@@ -106,7 +106,7 @@ export function paintTableBorder(
     if (
       plan.fill &&
       !(plan.fill.state === 'image' && !bitmap) &&
-      !paintTableBackground(ctx, box, plan.fill, scrollTop, bitmap)
+      !paintTableBackground(ctx, box, plan.fill, scrollTop, bitmap, createCanvas)
     )
       return false;
     if (showTableGrid === true) {

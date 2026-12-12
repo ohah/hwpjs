@@ -444,3 +444,43 @@ test('HWP5 source-bound cells with no cell, table, or zone style have no authore
     record[key] = original;
   }
 });
+
+test('table hatch paint uses the print canvas factory without an owner document', () => {
+  const calls = [];
+  const tile = {
+    getContext: () => ({
+      fillRect() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      stroke() {},
+    }),
+  };
+  const ctx = {
+    canvas: {},
+    save() {},
+    restore() {},
+    createPattern(canvas, repeat) {
+      assert.equal(canvas, tile);
+      assert.equal(repeat, 'repeat');
+      return {};
+    },
+    fillRect(...args) {
+      calls.push(args);
+    },
+  };
+  assert.equal(
+    paintTableBorder(
+      ctx,
+      { x: 2, y: 3, width: 20, height: 10 },
+      {
+        state: 'none',
+        fill: { state: 'pattern', background: '#ffffff', color: '#000000', kind: 'CROSS' },
+      },
+      1,
+      { createCanvas: () => tile },
+    ),
+    true,
+  );
+  assert.deepEqual(calls, [[2, 2, 20, 10]]);
+});

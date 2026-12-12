@@ -8,7 +8,7 @@
 
 [테두리·배경 원본](hwp5-border-fill-sources.md)이 current DocInfo와 WASM/JS 원값을 소유합니다. `hwp5-table-border-content.mjs`는 요청마다 리소스를 한 번 조회하고 문서 교체/오류 시 이전 스냅샷을 지웁니다. 셀은 기존 layoutSource의 table_record_node/list_node/border_fill_id로 연결합니다. HWPX XML 노드나 fillBrush report를 만들어 HWP5 원본으로 위장하지 않습니다.
 
-`hwp5-table-border-plan.mjs`는 HWP5 원값을 공통 table-border-paint가 받는 fill/strokes로 변환합니다. COLORREF 변환은 공통 colorrefCss를 사용합니다. 원본 셀 크기·패딩·문단/페이지 배치는 바꾸지 않습니다. 기존 표 배경→선택→글자 그리기 순서를 공유합니다.
+`hwp5-table-border-plan.mjs`는 HWP5 원값을 공통 table-border-paint가 받는 fill/strokes로 변환합니다. COLORREF 변환은 공통 colorrefCss를 사용합니다. 원본 셀 크기·패딩·문단/페이지 배치는 바꾸지 않습니다. 기존 표 배경→선택→글자 그리기 순서를 공유합니다. 인쇄 시 무늬 타일은 인쇄용 OffscreenCanvas에서 생성합니다. 표의 무늬 배경을 그릴 때 DOM 문서가 없는 출력 캔버스도 사용할 수 있습니다.
 
 셀과 표의 원본 테두리·배경 ID가 모두 0이고 영역 스타일이 없으면 인쇄에서 테두리나 배경을 그리지 않습니다. 셀과 표의 원본 소유 관계를 확인하며, 양의 ID에 대응하는 리소스가 없으면 기존 진단을 유지합니다. 공개 예제 `hwp5-table-merge.hwp`에서 이 경로를 검증했습니다.
 

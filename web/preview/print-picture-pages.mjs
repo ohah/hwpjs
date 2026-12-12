@@ -48,8 +48,7 @@ function hwp5PrintPictureLayer(picture) {
 
 function hwp5PrintPictureQuad(picture, plan, cellOwner) {
   if (
-    picture.flow?.textWrap !== 1 ||
-    picture.geometry?.treatAsCharacter !== false ||
+    (picture.flow?.textWrap !== 1 && hwp5PrintPictureLayer(picture) !== 'inline') ||
     picture.geometry.widthRelative !== 4 ||
     picture.geometry.heightRelative !== 2 ||
     plan.state !== 'quad'
@@ -66,6 +65,7 @@ function hwp5PrintPictureQuad(picture, plan, cellOwner) {
   }
   if (angle === 0 && [0x20000000, 0x24000000].includes(unknownComponentAttributes)) return plan;
   if (
+    picture.geometry.treatAsCharacter === false &&
     angle === 90 &&
     unknownComponentAttributes === 0x26080000 &&
     plan.bounds?.x === 0 &&
@@ -130,6 +130,24 @@ function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placemen
   return (
     affine.state === 'mapped' && affine.matrix.every((value, index) => value === expected[index])
   );
+}
+
+function matchesInlinePicturePaint(item, { x, y, width, height }) {
+  const source = picturePaintPlan(item.picture);
+  if (source.state !== item.paintPlan.state) return false;
+  if (source.state === 'plain') return true;
+  if (
+    !hwp5PrintPictureQuad(item.picture, source) ||
+    source.corners !== item.paintPlan.corners ||
+    source.width !== width ||
+    source.height !== height ||
+    item.paintPlan.width !== width ||
+    item.paintPlan.height !== height
+  )
+    return false;
+  const mapped = pictureQuadTransform(source.corners, { x, y });
+  const expected = [width, 0, 0, height, x, y];
+  return mapped.state === 'mapped' && mapped.matrix.every((value, i) => value === expected[i]);
 }
 
 export function printHwp5PictureSources(content, groupedPicture) {
@@ -295,7 +313,6 @@ export function verifyPrintPicturePages(
       );
     if (
       item?.picture !== picture ||
-      item.paintPlan.state !== 'plain' ||
       hostRows?.length !== 1 ||
       content.hwp5ChartTargets?.some(
         (target) =>
@@ -321,6 +338,7 @@ export function verifyPrintPicturePages(
     const { x, y, width, height } = placement.rectangle;
     const at = row.boundaries.findIndex(({ unit }) => unit === picture.anchorUnit);
     if (
+      !matchesInlinePicturePaint(item, placement.rectangle) ||
       !Number.isFinite(row.height) ||
       row.boundaries[at + 1].x !== row.boundaries[at].x + width ||
       y + height > rowTop(row, index) + row.height ||

@@ -982,6 +982,7 @@ export function createRenderer(
             paintTableBorder(ctx, box, { state: 'none', fill: border.fill }, viewport.scrollTop, {
               bitmap,
               showTableGrid,
+              createCanvas: createPrintPatternCanvas,
             });
             if (showTransparentTableLines)
               paintTransparentTableLines(ctx, box, border, viewport.scrollTop);
@@ -1018,6 +1019,7 @@ export function createRenderer(
                 viewport.scrollTop,
                 {
                   bitmap,
+                  createCanvas: createPrintPatternCanvas,
                 },
               ),
             );
@@ -1045,7 +1047,10 @@ export function createRenderer(
             let painted = false;
             const transformed = paintRowTransform(ctx, box, viewport.scrollTop, () => {
               painted =
-                paintTableBorder(ctx, box, inkBorder, viewport.scrollTop, { bitmap }) === true;
+                paintTableBorder(ctx, box, inkBorder, viewport.scrollTop, {
+                  bitmap,
+                  createCanvas: createPrintPatternCanvas,
+                }) === true;
             });
             if (!transformed || !painted) {
               coverage.paintFailureCount++;

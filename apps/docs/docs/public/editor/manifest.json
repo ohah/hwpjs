@@ -237,7 +237,7 @@
     {
       "path": "api/main.js",
       "bytes": 21591,
-      "sha256": "8b8311ebabe5151f8386ee5cd35d8ec038974ccf086f10acca14b9b65d1daa53"
+      "sha256": "01e0d312044e6b428d1883180bccdaef3dd5be26914983e43968e21f5c18565a"
     },
     {
       "path": "api/playground.js",
@@ -2125,6 +2125,11 @@
       "sha256": "88f3ce36a238e06cdd0bde6565ad7f94e5e3fc886ac0c3c83aae86564b1db951"
     },
     {
+      "path": "assets/dist-20O1HjxC.js",
+      "bytes": 57,
+      "sha256": "33c3568c38828ead8e6ee07875e1f359064dc79732d590ad63e06e432bffe0f3"
+    },
+    {
       "path": "assets/dist-2FELEnwC.js",
       "bytes": 173037,
       "sha256": "c713458c5a210aad2ab87c9f0b40cdb948ed508c02c6f43c943f769f997cf95d"
@@ -2605,6 +2610,11 @@
       "sha256": "6e949f865641ffe941ecebd67f46b64861e4ef23aa2de3ae2e68ff14b5ccbc35"
     },
     {
+      "path": "assets/dist-BCqlA-xQ.js",
+      "bytes": 1619259,
+      "sha256": "108c054c1534e58e514daabfd38e6debf49153ec6dc87d1c85c62cc1cbbb8d1d"
+    },
+    {
       "path": "assets/dist-BCWMwYTx.js",
       "bytes": 1288790,
       "sha256": "11fde94ee49cfd8fccd52a5859b5c190a6f1551ff38f27cdba4548d6bef3d6e4"
@@ -3068,6 +3078,11 @@
       "path": "assets/dist-BOAw3r2w.js",
       "bytes": 57,
       "sha256": "328a66f5255bd11e39d883bfe214e6cbd9e553a0df2d7281c41f7902565a5599"
+    },
+    {
+      "path": "assets/dist-Bocpp8pw.js",
+      "bytes": 57,
+      "sha256": "e96c49a7cebdbd327a5cc21b71018c34bbe2a9e17bb9d86e4c9b027f607510c4"
     },
     {
       "path": "assets/dist-BODGHXxE.js",
@@ -4313,6 +4328,11 @@
       "path": "assets/dist-CQWltMWQ.js",
       "bytes": 372970,
       "sha256": "a3c3e6cd3c487cdcfb921c9e1794b847d7bfd4d483a4ad5f50f53c9224532e55"
+    },
+    {
+      "path": "assets/dist-CQx5EmZW.js",
+      "bytes": 1619330,
+      "sha256": "cef6a1d4e73c6db8513eeb5617067f3cb603851b1f308dff61c540d24a79ffca"
     },
     {
       "path": "assets/dist-CqXoBkrt.js",
@@ -14680,6 +14700,11 @@
       "sha256": "7b6499c080f3e5433772e67d97d125b9d90010b68b8b9877cc925bdad1a7ae9e"
     },
     {
+      "path": "assets/main-3o3reeWs.js",
+      "bytes": 1195264,
+      "sha256": "6ecb1b3f32e2841d43cabe7b006ad97fcfebb0c313315619333a1c5a1caa98ef"
+    },
+    {
       "path": "assets/main-4AiUJexr.css",
       "bytes": 42684,
       "sha256": "271739c232c8f0a675c8630abc8b22184d6db3ea85b3b92a161aa832725cd4d7"
@@ -14738,6 +14763,11 @@
       "path": "assets/main-avTWSDef.js",
       "bytes": 1003873,
       "sha256": "c2ce1c7165285e3ba037d701c81459d3104eaa366bd012fbc9b062ed76d80b94"
+    },
+    {
+      "path": "assets/main-B-rPsBa1.js",
+      "bytes": 1195264,
+      "sha256": "a7127c5e16005a8159c041a26cf97b002ad0379cf0202f11de0865e23164c75a"
     },
     {
       "path": "assets/main-B0F_3m3Q.js",
@@ -21242,22 +21272,22 @@
     {
       "path": "demo/headless/index.html",
       "bytes": 1283,
-      "sha256": "fdc83bfda88779d5ad2def4aa3e68265a473c6eea2e594fbce6fedf64bebdc6f"
+      "sha256": "5225d3b64466a112c5b7fdc240f7802a32680727e3ca849095667dc62897724c"
     },
     {
       "path": "demo/react/index.html",
       "bytes": 1283,
-      "sha256": "fdc83bfda88779d5ad2def4aa3e68265a473c6eea2e594fbce6fedf64bebdc6f"
+      "sha256": "5225d3b64466a112c5b7fdc240f7802a32680727e3ca849095667dc62897724c"
     },
     {
       "path": "demo/svelte/index.html",
       "bytes": 1283,
-      "sha256": "fdc83bfda88779d5ad2def4aa3e68265a473c6eea2e594fbce6fedf64bebdc6f"
+      "sha256": "5225d3b64466a112c5b7fdc240f7802a32680727e3ca849095667dc62897724c"
     },
     {
       "path": "demo/vanilla/index.html",
       "bytes": 1283,
-      "sha256": "fdc83bfda88779d5ad2def4aa3e68265a473c6eea2e594fbce6fedf64bebdc6f"
+      "sha256": "5225d3b64466a112c5b7fdc240f7802a32680727e3ca849095667dc62897724c"
     },
     {
       "path": "fixture-catalog.json",
@@ -22127,7 +22157,7 @@
     {
       "path": "index.html",
       "bytes": 1235,
-      "sha256": "8c19470c50a11c73e4203f79730b556bf3f33db7081f93bbdd5a77e2d597b7e2"
+      "sha256": "7a050aa99a268b84778c7492152ba2672074b9bece4fc2096c652a8a02417c6f"
     },
     {
       "path": "LICENSE.txt",

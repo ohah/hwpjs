@@ -148,6 +148,27 @@ test('HWP5 inline picture print binds its full bitmap to one original anchor row
   assert.deepEqual(receipt.placement.rectangle, { x: 25, y: 30, width: 40, height: 50 });
   picture.flow.textWrap = 1;
   assert.equal(verify([row])[0].get('0:0:2').row, row);
+  picture.transform = {
+    identity: false,
+    angle: 0,
+    reverse: null,
+    reverseApplicable: false,
+    flip: [false, false],
+    unknownMatrixNodes: 0,
+    unknownComponentAttributes: 0x24000000,
+  };
+  picture.renderingCorners = [
+    [0, 0],
+    [3000, 0],
+    [3000, 3750],
+    [0, 3750],
+  ];
+  assert.equal(verify([row])[0].get('0:0:2').item.paintPlan.state, 'quad');
+  picture.renderingCorners[1][0] = 3001;
+  picture.renderingCorners[2][0] = 3001;
+  assert.throws(() => verify([row]), /PrintPicturePaintIncomplete:0:14/);
+  picture.renderingCorners[1][0] = 3000;
+  picture.renderingCorners[2][0] = 3000;
   for (const invalid of [
     [row, row],
     [{ ...row, pageOrdinal: 1 }],

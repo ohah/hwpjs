@@ -392,6 +392,7 @@ const bindTableBoxPainter = Function(
   'paintRowTransform',
   'paintTableBackground',
   'paintTableBorder',
+  'createPrintPatternCanvas',
   rendererSource.slice(coverageStart, coverageEnd) + '\nreturn paintTableBox;',
 );
 function rendererTableFixture(
@@ -641,6 +642,7 @@ const bindPartialTableBoxPainter = Function(
   'paintTableBackground',
   'paintTableBorder',
   'paintTableDiagonals',
+  'createPrintPatternCanvas',
   rendererSource.slice(coverageStart, coverageEnd) + '\nreturn paintTableBox;',
 );
 function partialSourceFixture(
