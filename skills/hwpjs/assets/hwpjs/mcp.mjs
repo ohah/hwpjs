@@ -33577,7 +33577,8 @@ function chartScatterPrimitives(display, plotNode) {
 		},
 		scatter: {
 			style: data.style,
-			rows: data.rows
+			rows: data.rows,
+			missing_pairs: data.missing_pairs
 		},
 		blank_policy: data.blank_policy,
 		warnings: [

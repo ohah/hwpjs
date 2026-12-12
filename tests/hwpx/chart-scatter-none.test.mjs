@@ -8,6 +8,8 @@ import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
 import { chartScatterData } from '../../web/preview/chart-scatter-data.mjs';
 import { chartScatterPrimitives } from '../../web/preview/chart-scatter-primitives.mjs';
 import { paintChartScatter } from '../../web/preview/chart-scatter-paint.mjs';
+import { printChartResourceSupported } from '../../web/preview/print-charts.mjs';
+import { supportedPrintScatter } from '../../web/preview/print-chart-scatter.mjs';
 import { decodeChartDisplay } from '../../js/hwpx-chart-display.mjs';
 
 function source(style = 'none') {
@@ -232,4 +234,47 @@ test('record-derived none full entry preserves explicit supported marker overrid
     false,
   );
   assert.equal(calls.filter(([name]) => name === 'fill').length, p.scatter.rows[0].points.length);
+});
+
+test('print proves source scatter ticks, XY positions, default markers and cubic paths', () => {
+  for (const style of ['none', 'marker', 'smoothMarker']) {
+    const dto = source(style);
+    dto.blank_policy = { node: 999, value: 'gap' };
+    dto.series_settings[0].marker = {
+      node: 997,
+      symbol: { node: 998, value: style === 'none' ? 'none' : 'circle' },
+      size: null,
+    };
+    dto.series_settings[0].smooth = null;
+
+    for (const axis of dto.axes) {
+      axis.scaling = {
+        node: axis.node + 500,
+        orientation: { node: axis.node + 501, value: 'minMax' },
+        minimum: null,
+        maximum: null,
+        log_base: null,
+      };
+    }
+    assert.equal(printChartResourceSupported(dto), true, style);
+    const primitives = chartScatterPrimitives(dto, 3);
+    assert.equal(supportedPrintScatter(primitives), true, style);
+    for (const mutate of [
+      (p) => (p.scatter.missing_pairs = 1),
+      (p) => (p.scatter.rows[0].points[0].x += 0.01),
+      (p) => (p.scatter.rows[0].points[1].x_ordinal = p.scatter.rows[0].points[0].y_ordinal),
+      (p) => (p.category_ticks[0].fraction = 0.1),
+      (p) => (p.scatter.rows[0].marker.radius += 1),
+      (p) => {
+        if (style === 'smoothMarker') p.scatter.rows[0].curves[0][0].control1.y += 0.01;
+        else p.scatter.rows[0].curves = [];
+      },
+    ]) {
+      const changed = structuredClone(primitives);
+      mutate(changed);
+      assert.equal(supportedPrintScatter(changed), false, style);
+    }
+    dto.axes[0].scaling.orientation.value = 'maxMin';
+    assert.equal(printChartResourceSupported(dto), false);
+  }
 });

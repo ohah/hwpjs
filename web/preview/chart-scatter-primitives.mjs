@@ -42,7 +42,7 @@ export function chartScatterPrimitives(display, plotNode) {
     value_ticks: data.y_axis.ticks,
     legend: data.legend,
     axes_hidden: { value: data.y_axis.hidden, category: data.x_axis.hidden },
-    scatter: { style: data.style, rows: data.rows },
+    scatter: { style: data.style, rows: data.rows, missing_pairs: data.missing_pairs },
     blank_policy: data.blank_policy,
     warnings: [
       'SourceStylesNotApplied',

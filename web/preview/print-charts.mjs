@@ -8,6 +8,7 @@ import { supportedPrintBar3D } from './print-chart-bar-3d.mjs';
 import { supportedPrintDoughnut } from './print-chart-doughnut.mjs';
 import { supportedPrintArea } from './print-chart-area.mjs';
 import { supportedPrintStackedBars } from './print-chart-stacked-bars.mjs';
+import { supportedPrintScatter, supportedPrintScatterResource } from './print-chart-scatter.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
@@ -57,6 +58,8 @@ export function printChartSource(content) {
 }
 
 export function printChartResourceSupported(display) {
+  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'scatterChart')
+    return supportedPrintScatterResource(display);
   return (
     display?.plots?.length === 1 &&
     ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
@@ -137,6 +140,7 @@ function supportedPrintPrimitives(primitives, isHwp5) {
       )
     );
   }
+  if (primitives.scatter) return supportedPrintScatter(primitives);
   if (primitives.lines) return supportedPrintLine(primitives, isHwp5);
   if (primitives.bar_3d) return supportedPrintBar3D(primitives, isHwp5);
   if (primitives.family_geometry?.kind === 'doughnutChart')
