@@ -90,7 +90,7 @@ pub fn readWithHost(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zi
 
 // This is a source text certificate only. Group placement, coverage and
 // current rendered glyph bounds are checked in the output scene.
-fn plainUnlinkedGroupText(a: std.mem.Allocator, tree: *const Tree, drawing: usize, root: usize, text: @import("drawing_text_values.zig").Values) !bool {
+pub fn plainUnlinkedGroupText(a: std.mem.Allocator, tree: *const Tree, drawing: usize, root: usize, text: @import("drawing_text_values.zig").Values) !bool {
     if (!tree.elements[drawing].is(doc.paragraph_uri, "rect")) return false;
     const root_run = tree.elements[root].parent orelse return false;
     const root_paragraph = tree.elements[root_run].parent orelse return false;

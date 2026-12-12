@@ -67,7 +67,7 @@ test "HWPX standalone drawing deletion manages bare and text-bearing rectangle o
     }
 }
 
-test "HWPX standalone drawing deletion refuses nested textbox, locked, duplicate, protected-text, linked and field owners" {
+test "HWPX standalone drawing deletion refuses nested group, locked, duplicate, protected-text, linked and field owners" {
     const grouped = try load("shapecontainer-2.hwpx");
     defer a.free(grouped);
     var group_session = try editor.open(a, grouped, .{});
@@ -77,7 +77,7 @@ test "HWPX standalone drawing deletion refuses nested textbox, locked, duplicate
     defer group_history.deinit();
     const anchor = try drawing_owner.read(a, &group_session, 0, 41);
     try std.testing.expectEqual(@as(usize, 31), anchor.anchor_node);
-    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, group_history.captureDrawingDelete(&group_session, a, 0, 94));
+    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, group_history.captureDrawingDelete(&group_session, a, 0, 82));
 
     const input = try load("shaperect.hwpx");
     defer a.free(input);
@@ -229,7 +229,7 @@ test "HWPX standalone drawing deletion removes the original group as one managed
     s.history_delta_managed = true;
     var history = try histories.History.initV2(&s, .{});
     defer history.deinit();
-    for ([_]u32{ 61, 82, 94, 122 }) |node| {
+    for ([_]u32{ 61, 82 }) |node| {
         try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&s, a, 0, node));
     }
     const binding = try history.captureDrawingDelete(&s, a, 0, 31);
@@ -699,6 +699,26 @@ test "HWPX standalone drawing deletion preserves the root when removing its dire
     const binding = try history.captureDrawingDelete(&session, a, 0, 41);
     try std.testing.expect(try history.apply(&session, command(&binding)));
     try std.testing.expectEqualSlices(u8, expected, session.sections[0].tree.source);
+    try std.testing.expect(try history.undo(&session));
+    try expectSave(&session, input);
+}
+
+test "HWPX standalone drawing deletion uses nested textbox instance while preserving the peer ID" {
+    const input = try load("shapecontainer-2.hwpx");
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    const original = &session.sections[0].tree;
+    const rect = original.elements[94];
+    const expected = try std.mem.concat(a, u8, &.{ original.source[0..rect.start_tag.start], original.source[rect.end..] });
+    defer a.free(expected);
+    const binding = try history.captureDrawingDelete(&session, a, 0, 94);
+    try std.testing.expect(try history.apply(&session, command(&binding)));
+    try std.testing.expectEqualSlices(u8, expected, session.sections[0].tree.source);
+    try std.testing.expectError(error.UnsupportedDrawingDeleteOwner, history.captureDrawingDelete(&session, a, 0, 94));
     try std.testing.expect(try history.undo(&session));
     try expectSave(&session, input);
 }

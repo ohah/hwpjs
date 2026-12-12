@@ -135,7 +135,10 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     const removal: ?mapping.ParagraphRange = if (deleting) blk: {
         if (request.kind != .textbox and request.kind != .group) break :blk null;
         const drawing = @import("../edit/drawing_delete_session.zig");
-        const observed = try drawing.shape(emitted_tree, physical_request.control);
+        const observed: drawing.Shape = if (physical_request.grouped_leaf) |leaf| block: {
+            const member = emitted_tree.nodes[leaf].parent orelse return error.SourceBindingMismatch;
+            break :block .{ .component = member, .instance = 0, .body = try drawing.plainBody(emitted_tree, member, leaf) };
+        } else try drawing.shape(emitted_tree, physical_request.control);
         break :blk try drawing.ownedBodyRange(normalized, emitted_tree, observed, target);
     } else null;
     var candidate = if (removal) |range|
@@ -223,7 +226,12 @@ const DeleteAuthor = struct {
     fn validate(_: DeleteIntent) !void {}
     fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, request: DeleteIntent, _: u32, _: u16, char_count: usize, limit: usize) !@import("../edit/inline_create_section.zig").Result {
         if (request.grouped_leaf) |leaf|
-            return @import("../edit/group_member_delete.zig").removeGrouped(a, raw, version, request.control, leaf, if (request.kind == .picture) .picture else .rectangle, limit);
+            return @import("../edit/group_member_delete.zig").removeGrouped(a, raw, version, request.control, leaf, switch (request.kind) {
+                .picture => .picture,
+                .textbox => .textbox,
+                .shape => .rectangle,
+                else => return error.SourceBindingMismatch,
+            }, limit);
         const inline_writer = @import("../edit/inline_create_section.zig");
         var result = try inline_writer.removeDrawing(a, raw, version, current, index, request.target.anchor.unit, request.control, request.kind, char_count, limit);
         errdefer result.deinit(a);

@@ -259,7 +259,7 @@ test "H5 drawing deletion removes the exact public nested group and keeps BinDat
     try std.testing.expectEqual(@as(usize, 12), request.control);
     try std.testing.expectEqual(@as(u32, 16), request.current_unit);
     try std.testing.expectEqual(@as(usize, 2), request.owner.group_body_count);
-    for ([_]usize{ 16, 18, 19, 26 }) |child| {
+    for ([_]usize{ 16, 18 }) |child| {
         try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, s.hwp5DrawingDeletionTarget(a, 0, child));
     }
     try std.testing.expectError(error.HistoryProtocol2Required, s.apply(.{ .delete_drawing = request }));
@@ -569,6 +569,48 @@ test "H5 drawing deletion of a direct rectangle leaves the group anchor and bodi
     const root = try fresh.hwp5DrawingDeletionTarget(a, 0, 13);
     try std.testing.expectEqual(target.current_unit, root.current_unit);
     try std.testing.expectEqual(@as(usize, 2), root.owner.group_body_count);
+    try std.testing.expect(try history.undo(s));
+    const restored = try save(s);
+    defer a.free(restored);
+    try std.testing.expectEqualSlices(u8, before, restored);
+}
+
+test "H5 drawing deletion of a nested textbox preserves the group and its sibling" {
+    const s = try open("shapecontainer-2");
+    defer s.close();
+    const history = try History.create(a, s, .{});
+    defer history.deinit();
+    const before = try save(s);
+    defer a.free(before);
+    const paragraphs = try s.paragraphCount(0);
+    const target = try s.hwp5DrawingDeletionTarget(a, 0, 19);
+    try std.testing.expectEqual(@as(?usize, 21), target.owner.body);
+    try std.testing.expect(try history.applyBatch(s, &.{.{ .delete_drawing = target }}));
+    const after = try save(s);
+    defer a.free(after);
+    try @import("hwp5/chart/delete_verify.zig").verify(a, before, after, 0);
+    var original = try @import("hwp5/text_source.zig").Source.open(a, before);
+    defer original.deinit();
+    const raw = try original.decodeSection(a, 0);
+    defer a.free(raw);
+    var edited = try @import("hwp5/text_source.zig").Source.open(a, after);
+    defer edited.deinit();
+    const actual = try edited.decodeSection(a, 0);
+    defer a.free(actual);
+    var header: [4]u8 = raw[1407..1411].*;
+    const framing = std.mem.readInt(u32, &header, .little);
+    std.mem.writeInt(u32, &header, framing - (4 << 20), .little);
+    const expected = try std.mem.concat(a, u8, &.{ raw[0..1407], &header, raw[1411..1699], &.{ 1, 0 }, raw[1705..1713], raw[2306..] });
+    defer a.free(expected);
+    try std.testing.expectEqualSlices(u8, expected, actual);
+    const fresh = try edit.Session.open(a, after);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    try std.testing.expectEqual(paragraphs - 1, try fresh.paragraphCount(0));
+    const root = try fresh.hwp5DrawingDeletionTarget(a, 0, 13);
+    try std.testing.expectEqual(target.current_unit, root.current_unit);
+    try std.testing.expectEqual(@as(usize, 1), root.owner.group_body_count);
+    try std.testing.expectError(error.UnsupportedDrawingDeletionOwner, fresh.hwp5DrawingDeletionTarget(a, 0, 19));
     try std.testing.expect(try history.undo(s));
     const restored = try save(s);
     defer a.free(restored);

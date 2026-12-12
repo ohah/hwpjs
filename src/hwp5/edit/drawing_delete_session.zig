@@ -101,7 +101,7 @@ fn fullEllipse(payload: []const u8) !void {
     if (parsed.attributes != 0 or parsed.extra.len != 0) return error.UnsupportedDrawingDeletionOwner;
 }
 
-fn plainBody(tree: Tree, comp: usize, leaf: usize) !usize {
+pub fn plainBody(tree: Tree, comp: usize, leaf: usize) !usize {
     // Admit exactly one direct body list and one plain sibling paragraph.
     const list = comp + 1;
     const body = list + 1;
@@ -610,19 +610,22 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
         return error.UnsupportedDrawingDeletionOwner;
     const parent = tree.nodes[selector].parent orelse return error.UnsupportedDrawingDeletionOwner;
     const grouped = tree.nodes[parent].record.framing.tag == components.tag;
-    const control = if (grouped) (tree.nodes[parent].parent orelse return error.UnsupportedDrawingDeletionOwner) else parent;
-    const grouped_leaf: ?usize = if (grouped) selector + 1 else null;
-    if (grouped_leaf) |leaf| {
-        if (leaf >= tree.nodes.len or tree.nodes[leaf].parent != selector or tree.nodes[leaf].record.framing.payload.len != 33)
+    const grouped_leaf: ?usize = if (grouped) tree.nodes[selector].subtree_end - 1 else null;
+    const textbox = if (grouped_leaf) |leaf| leaf > selector + 1 else false;
+    const root = if (textbox) tree.nodes[parent].parent orelse return error.UnsupportedDrawingDeletionOwner else parent;
+    const control = if (grouped) tree.nodes[root].parent orelse return error.UnsupportedDrawingDeletionOwner else parent;
+    const selected_body: ?usize = if (grouped_leaf) |leaf| block: {
+        if (leaf <= selector or tree.nodes[leaf].parent != selector or tree.nodes[leaf].record.framing.payload.len != 33)
             return error.UnsupportedDrawingDeletionOwner;
         if (tree.nodes[control].record.value != .control_header) return error.UnsupportedDrawingDeletionOwner;
         const common = try @import("../body/object_common.zig").parseControl(tree.nodes[control].record.value.control_header);
         if (version.raw != 0x05010001 or common.flags != 0x046a4508) return error.UnsupportedDrawingDeletionOwner;
-        _ = try @import("group_member_delete.zig").groupMember(tree, control, leaf, .rectangle);
-    }
+        _ = try @import("group_member_delete.zig").groupMember(tree, control, leaf, if (textbox) .textbox else .rectangle);
+        break :block if (textbox) selector + 2 else null;
+    } else null;
     const paragraph_node = tree.nodes[control].parent orelse return error.UnsupportedDrawingDeletionOwner;
     var owner = try shape(tree, control);
-    if (owner.component != (if (grouped) parent else selector) or tree.nodes[paragraph_node].parent != null or
+    if (owner.component != (if (grouped) root else selector) or tree.nodes[paragraph_node].parent != null or
         tree.nodes[paragraph_node].record.value != .header)
         return error.UnsupportedDrawingDeletionOwner;
     if (owner.kind != .rectangle or owner.caption_list != null) try refuseUnprovedConnectorDependencies(decoded);
@@ -660,6 +663,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     defer protection.deinit(a);
     if (anchor.paragraph >= protection.protected_paragraphs.len or protection.protected_paragraphs[anchor.paragraph])
         return error.UnsupportedDrawingProtectedHost;
+    if (grouped) owner = .{ .component = selector, .instance = owner.instance, .body = selected_body };
     if (try ownedBodyRange(part, tree, owner, anchor.paragraph)) |range| {
         for (range.first..range.end) |index| {
             if (index >= protection.protected_paragraphs.len or protection.protected_paragraphs[index])
@@ -675,6 +679,5 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             (anchor.paragraph != field.end.paragraph or anchor.current_unit <= field.end.unit))
             return error.UnsupportedDrawingFieldHost;
     }
-    if (grouped) owner = .{ .component = selector, .instance = owner.instance };
     return .{ .grouped_leaf = grouped_leaf, .binding = binding, .section = section, .control = control, .paragraph = anchor.paragraph, .source_unit = anchor.source_unit, .current_unit = anchor.current_unit, .owner = owner };
 }

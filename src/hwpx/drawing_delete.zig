@@ -23,7 +23,7 @@ pub const Binding = struct {
 };
 
 const Shape = enum { rect, line, ellipse, polygon, curve, container, pic };
-const Owner = struct { paragraph: usize, id: []const u8, shape: Shape, group_root: ?usize = null };
+const Owner = struct { paragraph: usize, id: []const u8, shape: Shape, group_root: ?usize = null, instance: ?u32 = null };
 const Saved = struct { node: usize, paragraph: ?usize, entry: usize };
 
 fn digest(bytes: []const u8) [32]u8 {
@@ -392,36 +392,47 @@ pub fn validateStandaloneGeometryPayload(a: std.mem.Allocator, tree: *const Tree
     try validatePayload(a, tree, node, shape, 0, false);
 }
 
-fn validateGroupedRectangle(a: std.mem.Allocator, tree: *const Tree, node: usize, root: usize) !Owner {
+fn validateGroupedRectangle(a: std.mem.Allocator, tree: *const Tree, node: usize, root: usize, parent: usize) !Owner {
     const flow = try @import("picture_flow_values.zig").readContainer(a, tree, root);
     const frame = try @import("picture_geometry_values.zig").readContainer(a, tree, root);
     if (flow.text_wrap != 3 or frame.treat_as_character != false or frame.width_relative != 4 or
         frame.height_relative != 2 or (frame.width orelse 0) == 0 or (frame.height orelse 0) == 0) return unsupported;
     const host = try validateOwner(a, tree, root);
     defer a.free(host.id);
+    const nested = parent != root;
     var peers: usize = 0;
-    var child = tree.elements[root].first_child;
+    var child = tree.elements[parent].first_child;
     while (child) |member| : (child = tree.elements[member].next_sibling) {
         if (member != node and groupMember(tree.elements[member]) != null) peers += 1;
     }
     if (peers == 0) return unsupported;
-    child = tree.elements[node].first_child;
-    while (child) |member| : (child = tree.elements[member].next_sibling) {
-        if (tree.elements[member].is(xml.paragraph_uri, "drawText")) return unsupported;
-    }
+    const instance: ?u32 = if (nested) block: {
+        const text = (try @import("drawing_text_values.zig").read(a, tree, node)) orelse return unsupported;
+        if (!try @import("drawing_text_snapshot.zig").plainUnlinkedGroupText(a, tree, node, root, text)) return unsupported;
+        const value = (try fields.optionalUnsigned(a, tree, node, "instid", 4096)) orelse return unsupported;
+        if (value == 0 or try findRectangleInstance(a, tree, value) != node) return ambiguous;
+        break :block value;
+    } else block: {
+        child = tree.elements[node].first_child;
+        while (child) |member| : (child = tree.elements[member].next_sibling) {
+            if (tree.elements[member].is(xml.paragraph_uri, "drawText")) return unsupported;
+        }
+        break :block null;
+    };
     const raw = try tree.attributeValue(a, node, "", "id") orelse return unsupported;
     const id = try raw.toUtf8(a, 4096);
     errdefer a.free(id);
-    if (id.len == 0 or (try findIdentity(a, tree, .rect, id)) != node) return ambiguous;
+    if (id.len == 0 or (instance == null and (try findIdentity(a, tree, .rect, id)) != node)) return ambiguous;
     try validateConnectorSubjects(a, tree, node, id);
-    return .{ .paragraph = host.paragraph, .id = id, .shape = .rect, .group_root = root };
+    return .{ .paragraph = host.paragraph, .id = id, .shape = .rect, .group_root = root, .instance = instance };
 }
 
 fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) anyerror!Owner {
     if (node < tree.elements.len and tree.elements[node].is(xml.paragraph_uri, "rect")) {
         if (try @import("grouped_shape_context.zig").read(tree, node)) |group| {
-            if (group.depth != 1 or group.parent_container != group.root_anchor) return unsupported;
-            return validateGroupedRectangle(a, tree, node, group.root_anchor);
+            if (group.depth != 1 and group.depth != 2) return unsupported;
+            if ((group.depth == 1) != (group.parent_container == group.root_anchor)) return unsupported;
+            return validateGroupedRectangle(a, tree, node, group.root_anchor, group.parent_container);
         }
     }
     const shape: Shape = switch (@import("run_anchor.zig").kind(tree, node) orelse return unsupported) {
@@ -531,9 +542,23 @@ fn findIdentity(a: std.mem.Allocator, tree: *const Tree, shape: Shape, id: []con
     return node;
 }
 
+fn findRectangleInstance(a: std.mem.Allocator, tree: *const Tree, instance: u32) !?usize {
+    var result: ?usize = null;
+    for (tree.elements, 0..) |element, i| {
+        if (!element.is(xml.paragraph_uri, "rect")) continue;
+        if ((try fields.optionalUnsigned(a, tree, i, "instid", 4096)) != instance) continue;
+        if (result != null) return ambiguous;
+        result = i;
+    }
+    return result;
+}
+
 fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, owner: Owner, saved: *const Tree) !Saved {
     const entry = try publication.sectionEntry(document, saved, ambiguous);
-    const chosen = (try findIdentity(a, saved, owner.shape, owner.id)) orelse return stale;
+    const chosen = (if (owner.instance) |instance|
+        try findRectangleInstance(a, saved, instance)
+    else
+        try findIdentity(a, saved, owner.shape, owner.id)) orelse return stale;
     if (!std.mem.eql(u8, source.sourceOf(original), saved.sourceOf(chosen))) return stale;
     const facts = try validateOwner(a, saved, chosen);
     defer a.free(facts.id);

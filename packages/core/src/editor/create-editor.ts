@@ -80,6 +80,7 @@ import {
 } from '../commands/hwpx-equation-deletion.ts';
 import { checkedHwpxDrawingDeletionTarget } from '../../../../js/hwpx-drawing-deletion.mjs';
 import { groupedBareDrawingSolidFill } from '../../../../web/preview/drawing-solid-fill.mjs';
+import { createDrawingSelectionObservationQuery } from '../../../../web/preview/drawing-observation.mjs';
 import {
   isHwpxDrawingDeletionAvailable,
   isHwp5DrawingDeletionAvailable,
@@ -5197,6 +5198,8 @@ export function createEditor(options: CreateEditorOptions) {
         ? matchesHwpxEquationDeletionProjection(content, target)
         : target.kind === 'drawing'
           ? groupedBareDrawingSolidFill(content, target) !== null ||
+            createDrawingSelectionObservationQuery(content).get(target.section, target.drawingNode)
+              ?.groupedTextboxInsets === true ||
             (lane === 'hwp5-drawing'
               ? Array.isArray(content?.hwp5Drawings) &&
                 matchesHwp5DrawingDeletionProjection(
