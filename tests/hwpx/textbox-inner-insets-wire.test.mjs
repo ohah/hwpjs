@@ -221,6 +221,40 @@ test('HWP5 inner insets pin exact direct rectangle control, anchor and body list
     { ...content, drawings: [{ ...drawing, source: { ...drawing.source, text: null } }] },
   ])
     assert.equal(matchesHwp5TextboxInnerInsetsProjection(invalid, target), false);
+
+  const group = { root_anchor: 40, parent_container: 45, depth: 2 };
+  const groupRoot = { ...root, componentNode: 40, source: { ...root.source, kind_id: 0x24636f6e } };
+  const child = {
+    ...drawing,
+    groupedTextboxInsetsSource: true,
+    source: { ...drawing.source, group_context: group },
+  };
+  const proof = {
+    plain_unlinked_group_text: true,
+    owner_node: drawingNode,
+    list_node: listNode,
+    control_node: controlNode,
+    root_node: 40,
+    parent_container_node: 45,
+  };
+  const grouped = {
+    drawings: [child],
+    hwp5Drawings: [groupRoot],
+    hwp5DrawingBodies: [{ ...body, groupTextPrintProof: proof }],
+  };
+  assert.equal(matchesHwp5TextboxInnerInsetsProjection(grouped, target), true);
+  for (const invalid of [
+    { ...grouped, hwp5DrawingBodies: [body] },
+    {
+      ...grouped,
+      hwp5DrawingBodies: [
+        { ...body, groupTextPrintProof: { ...proof, parent_container_node: 46 } },
+      ],
+    },
+    { ...grouped, drawings: [{ ...child, groupedTextboxInsetsSource: false }] },
+    { ...grouped, hwp5Drawings: [{ ...groupRoot, anchorUnit: 9 }] },
+  ])
+    assert.equal(matchesHwp5TextboxInnerInsetsProjection(invalid, target), false);
 });
 
 test('Core binds grouped insets to the child text list and the group anchor', () => {

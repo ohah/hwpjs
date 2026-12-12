@@ -1,4 +1,4 @@
-//! Exact observed grouped textbox list profile for print; no interpretation of the opaque tail.
+//! Exact observed unlinked grouped textbox list profile; no interpretation of the opaque tail.
 const std = @import("std");
 const Paragraph = @import("../../model/document.zig").Paragraph;
 const Tree = @import("../body/tree.zig").Tree;
@@ -33,9 +33,16 @@ fn exactComponent(tree: Tree, index: usize, id: u32, depth: u16, layout: compone
 
 fn plainMember(tree: Tree, list: usize, owner: usize) ?usize {
     const list_node = tree.nodes[list];
+    const payload = list_node.record.framing.payload;
     if (list != owner + 1 or list_node.subtree_end != list + 1 or
-        !std.mem.eql(u8, list_node.record.framing.payload, &list_profile) or
+        payload.len != list_profile.len or
+        !std.mem.eql(u8, payload[0..8], list_profile[0..8]) or
+        !std.mem.eql(u8, payload[16..], list_profile[16..]) or
         tree.nodes[owner].subtree_end != list + 6) return null;
+    // These are four signed Table90 inset words, independent of the opaque tail.
+    for (0..4) |index| {
+        if (std.mem.readInt(i16, payload[8 + 2 * index ..][0..2], .little) < 0) return null;
+    }
     const paragraph = list + 1;
     const header = tree.nodes[paragraph];
     if (header.parent != owner or header.record.value != .header or

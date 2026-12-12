@@ -127,7 +127,11 @@ export function matchesHwpxTextboxInnerInsetsProjection(
 type Hwp5TextboxRow = Hwp5DrawingProjectionRow & {
   hostParagraph?: number;
   anchorUnit?: number;
-  source?: { group_context?: unknown; text?: { list_node?: number } | null };
+  groupedTextboxInsetsSource?: boolean;
+  source?: {
+    group_context?: { root_anchor?: number; parent_container?: number; depth?: number } | null;
+    text?: { list_node?: number } | null;
+  };
 };
 export interface Hwp5TextboxInnerInsetsProjection {
   readonly drawings?: readonly Hwp5TextboxRow[];
@@ -138,6 +142,14 @@ export interface Hwp5TextboxInnerInsetsProjection {
     ownerNode?: number;
     controlNode?: number;
     listNode?: number;
+    groupTextPrintProof?: {
+      control_node?: number;
+      root_node?: number;
+      parent_container_node?: number;
+      owner_node?: number;
+      list_node?: number;
+      plain_unlinked_group_text?: boolean;
+    };
     source?: { kind?: string; owner_node?: number; control_node?: number; list_node?: number };
   }[];
 }
@@ -153,17 +165,29 @@ export function matchesHwp5TextboxInnerInsetsProjection(
     return false;
   const { drawings, hwp5Drawings, hwp5DrawingBodies } = content;
   const { section, drawingNode } = target;
-  const root = hwp5Drawings.find(
-    (row) => row?.section === section && row.componentNode === drawingNode,
+  const matches = drawings.filter(
+    (row) => row?.section === section && row.drawingNode === drawingNode,
   );
-  if (
-    root?.source?.kind_id !== 0x24726563 ||
+  if (matches.length !== 1) return false;
+  const [drawing] = matches;
+  const group = drawing.source?.group_context;
+  const roots = hwp5Drawings.filter(
+    (row) => row?.section === section && row.componentNode === (group?.root_anchor ?? drawingNode),
+  );
+  if (roots.length !== 1) return false;
+  const [root] = roots;
+  if (group) {
+    if (
+      drawing.groupedTextboxInsetsSource !== true ||
+      group.depth !== 2 ||
+      root.source?.kind_id !== 0x24636f6e
+    )
+      return false;
+  } else if (
+    root.source?.kind_id !== 0x24726563 ||
     !matchesHwp5DrawingDeletionProjection(drawings, hwp5Drawings, target)
   )
     return false;
-  const drawing = drawings.find(
-    (row) => row?.section === section && row.drawingNode === drawingNode,
-  );
   const list = drawing?.source?.text?.list_node;
   if (
     !Number.isSafeInteger(list) ||
@@ -180,6 +204,17 @@ export function matchesHwp5TextboxInnerInsetsProjection(
     (row) => row?.section === section && row.ownerNode === drawingNode && row.kind === 'body',
   );
   const body = bodies[0];
+  const proof = body?.groupTextPrintProof;
+  if (
+    group &&
+    (proof?.plain_unlinked_group_text !== true ||
+      proof.control_node !== root.controlNode ||
+      proof.root_node !== root.componentNode ||
+      proof.parent_container_node !== group.parent_container ||
+      proof.owner_node !== drawingNode ||
+      proof.list_node !== list)
+  )
+    return false;
   return (
     bodies.length === 1 &&
     body.controlNode === root.controlNode &&

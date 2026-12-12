@@ -161,6 +161,11 @@ export function createDrawingObservationQuery(content) {
           source.anchor_unit !== row.anchorUnit
         )
           return null;
+      } else if (row.groupedTextboxInsetsSource === true && source.group_context?.depth === 2) {
+        root = unique(roots, section, source.group_context.root_anchor);
+        if (!root || root.hostParagraph !== row.hostParagraph || root.anchorUnit !== row.anchorUnit)
+          return null;
+        geometry = null;
       } else {
         root = unique(roots, section, drawingNode);
         const local = unique(locals, section, drawingNode),
@@ -454,6 +459,8 @@ export function createDrawingPropertiesObservationQuery(content) {
     return {
       get(section, node) {
         const observed = drawings.get(section, node);
+        const grouped = groupedTextboxForInsets(content, observed);
+        if (grouped) return grouped;
         if (!observed && content.limited !== true && !content.window) {
           const stroke = strokes.get(section, node);
           return stroke ? strokeProperties(stroke) : polygons(section, node);
@@ -522,14 +529,18 @@ export function createDrawingPropertiesObservationQuery(content) {
 function groupedTextboxForInsets(content, observed) {
   if (
     !observed ||
-    content.format !== 'hwpx' ||
+    !['hwpx', 'hwp5'].includes(content.format) ||
     content.readOnly ||
-    content.hwpxTextboxInnerInsetsAvailable !== true
+    content[content.format + 'TextboxInnerInsetsAvailable'] !== true
   )
     return null;
   const { row } = observed;
   const group = row.source.group_context;
-  if (row.plainUnlinkedGroupText !== true || group?.depth !== 2) return null;
+  const sourceQualified =
+    content.format === 'hwp5'
+      ? row.groupedTextboxInsetsSource === true
+      : row.plainUnlinkedGroupText === true;
+  if (!sourceQualified || group?.depth !== 2) return null;
   const root = directGroupOwner(content, row.section, group.root_anchor);
   if (!root || root.hostParagraph !== row.hostParagraph || root.anchorUnit !== row.anchorUnit)
     return null;

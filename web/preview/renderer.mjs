@@ -1224,7 +1224,7 @@ export function createRenderer(
       )
         return;
       const textboxOwner =
-        !output && row.drawingNode !== undefined && display.format === 'hwpx'
+        !output && row.drawingNode !== undefined && ['hwp5', 'hwpx'].includes(display.format)
           ? selectionObservation(row.section, row.drawingNode)
           : null;
       const groupedTextbox = textboxOwner?.groupedTextboxInsets === true;

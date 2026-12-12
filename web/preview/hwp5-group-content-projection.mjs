@@ -111,7 +111,7 @@ export function assembleHwp5GroupContent(content) {
     const group = source.group_context;
     const printBody = printBodies.get(`${shape.section}:${source.text?.list_node}`);
     const proof = printBody?.groupTextPrintProof;
-    const plainUnlinkedGroupText =
+    const groupedTextboxInsetsSource =
       !polygon &&
       group &&
       proof &&
@@ -124,7 +124,10 @@ export function assembleHwp5GroupContent(content) {
       source,
       hwp5Style: structuredClone(styles[0]),
       fillPlan: paint.fill,
-      ...(plainUnlinkedGroupText ? { plainUnlinkedGroupText: true } : {}),
+      ...(groupedTextboxInsetsSource ? { groupedTextboxInsetsSource: true } : {}),
+      ...(groupedTextboxInsetsSource && source.text.margins.every((margin) => margin === 0)
+        ? { plainUnlinkedGroupText: true }
+        : {}),
     };
     (polygon ? polygons : rectangles).push(current);
     if (bindings.length) drawings.push(current);

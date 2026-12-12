@@ -178,3 +178,42 @@ test "H5 textbox inner insets alternate placement flags and non-figure captions 
         try expectSaved(s, bytes, false);
     }
 }
+
+test "H5 textbox inner insets grouped bounds and source list survive reopen" {
+    const input = try fixture("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp");
+    defer a.free(input);
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    var h = try History.initV2(a, s, .{});
+    defer h.deinit();
+
+    const target: @TypeOf(selector) = .{ .section = 0, .kind = .textbox, .node = 19 };
+    const sibling: @TypeOf(selector) = .{ .section = 0, .kind = .textbox, .node = 26 };
+    const before = try s.textboxInnerInsets(target);
+    try std.testing.expectEqual(@as(usize, 20), before.list_node);
+    try std.testing.expectEqual(@as(u32, 2802), before.width);
+    try std.testing.expectEqual(@as(u32, 2538), before.height);
+    var request: insets.Request = .{ .binding = before, .expected = before.margins, .margins = .{
+        .left = before.width,
+        .right = 0,
+        .top = 100,
+        .bottom = 0,
+    } };
+    try std.testing.expectError(error.InvalidTextboxInnerInsets, h.apply(s, .{ .edit_textbox_inner_insets = request }));
+    try expectSaved(s, input, false);
+    request.margins.left = 120;
+    try std.testing.expect(try h.apply(s, .{ .edit_textbox_inner_insets = request }));
+    try std.testing.expectError(error.LayoutReflowRequired, s.save(a, .{}));
+    const saved = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try expectListOnly(input, saved.bytes, before.list_node, request.margins);
+
+    const reopened = try Session.open(a, saved.bytes);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    try std.testing.expectEqual(request.margins, (try reopened.textboxInnerInsets(target)).margins);
+    try std.testing.expectEqual(before.margins, (try reopened.textboxInnerInsets(sibling)).margins);
+    try std.testing.expect(try h.undo(s));
+    try expectSaved(s, input, false);
+}

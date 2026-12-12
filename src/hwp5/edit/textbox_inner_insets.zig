@@ -24,11 +24,109 @@ fn requireFits(margins: Margins, width: u32, height: u32) !void {
         return error.InvalidTextboxInnerInsets;
 }
 
+fn grouped(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, selector: owner.Selector, ticket: Ticket, read_only: bool) !?Binding {
+    const raw = decoded[selector.section];
+    const proofs = try @import("drawing_list_print_sources.zig").read(a, raw, version, current.paragraphs);
+    defer a.free(proofs);
+    const match = for (proofs) |proof| {
+        if (proof.owner_node == selector.node) break proof;
+    } else return null;
+    if (read_only) return error.TextboxInnerInsetsReadOnly;
+
+    var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+    defer tree.deinit(a);
+    const group = try @import("../body/object_common.zig").parseControl(tree.nodes[match.control_node].record.value.control_header);
+    // The observed front-of-text floating group. Other group placement profiles
+    // require their own verified child text frame.
+    if (group.flags != 0x046a4508 or group.hasCaption() or group.sizeProtected()) return unsupported;
+    for ([_]u32{ match.owner_node, match.parent_container_node, match.root_node }, 0..) |index, depth| {
+        const shape = try @import("../body/shape_component.zig").Component.parse(
+            tree.nodes[index].record.framing.payload,
+            if (depth == 2) .double_id else .single_id,
+        );
+        if (shape.rotation_angle != 0 or shape.horizontalFlip() or shape.verticalFlip()) return unsupported;
+    }
+    const anchors = try @import("drawing_anchor_positions.zig").read(a, raw, version, current.paragraphs);
+    defer a.free(anchors);
+    const anchor = for (anchors) |site| {
+        if (site.control_node == match.control_node and site.component_node == match.root_node) break site;
+    } else return error.SourceBindingMismatch;
+    const paragraph_node = tree.nodes[match.control_node].parent orelse return error.SourceBindingMismatch;
+    var protection = try @import("text_source_protection.zig").read(a, decoded, version, selector.section, current);
+    defer protection.deinit(a);
+    if (anchor.paragraph >= protection.protected_paragraphs.len or
+        match.paragraph >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
+    if (protection.protected_paragraphs[anchor.paragraph] or protection.protected_paragraphs[match.paragraph])
+        return error.TextboxInnerInsetsReadOnly;
+    const spans = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, current);
+    defer a.free(spans);
+    const anchor_end = try std.math.add(u32, anchor.current_unit, 8);
+    for (spans) |span| {
+        const before_end = span.begin.paragraph < anchor.paragraph or
+            (span.begin.paragraph == anchor.paragraph and span.begin.unit < anchor_end);
+        const after_start = span.end.paragraph > anchor.paragraph or
+            (span.end.paragraph == anchor.paragraph and span.end.unit > anchor.current_unit);
+        if ((before_end and after_start) or
+            (span.begin.paragraph <= match.paragraph and span.end.paragraph >= match.paragraph))
+            return error.TextboxInnerInsetsReadOnly;
+    }
+
+    const frames = try @import("drawing_rectangle_corners.zig").read(a, raw, version);
+    defer a.free(frames);
+    const corners = for (frames) |frame| {
+        if (frame.component_node == selector.node) break frame;
+    } else return unsupported;
+    const p = corners.points;
+    if (corners.round_rate != 0 or !std.meta.eql(p[1], [2]f64{ p[2][0], p[0][1] }) or
+        !std.meta.eql(p[3], [2]f64{ p[0][0], p[2][1] })) return unsupported;
+    const width = try integralSpan(p[2][0] - p[0][0]);
+    const height = try integralSpan(p[2][1] - p[0][1]);
+    const list = try tree.nodes[match.list_node].record.value.list_header.view(.observed8);
+    const props = try @import("../body/drawing_text_properties.zig").Properties.parse(list.extra);
+    if (props.last_width != width) return unsupported;
+    const values: Margins = .{
+        .left = @intCast(props.margins[0]),
+        .right = @intCast(props.margins[1]),
+        .top = @intCast(props.margins[2]),
+        .bottom = @intCast(props.margins[3]),
+    };
+    try requireFits(values, width, height);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
+    return .{
+        .target = .{
+            .selector = selector,
+            .control_node = match.control_node,
+            .component_node = match.owner_node,
+            .paragraph_node = @intCast(paragraph_node),
+            .paragraph = @intCast(anchor.paragraph),
+            .anchor_unit = anchor.current_unit,
+            .instance_id = group.instance_id,
+            .source_sha256 = digest,
+            .ticket = ticket,
+        },
+        .list_node = match.list_node,
+        .width = width,
+        .height = height,
+        .margins = values,
+    };
+}
+
+fn integralSpan(span: f64) !u32 {
+    const rounded = @round(span);
+    if (!std.math.isFinite(span) or rounded < 1 or rounded > std.math.maxInt(u32) or
+        @abs(rounded - span) > 1e-8) return unsupported;
+    return @intFromFloat(rounded);
+}
+
 pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, selector: owner.Selector, ticket: Ticket, read_only: bool) !Binding {
     if (selector.kind != .textbox) return unsupported;
     if (selector.section >= decoded.len) return error.InvalidSection;
     const raw = decoded[selector.section];
-    const placement = try owner.readForTextboxInnerInsets(a, raw, version, current, selector, ticket, read_only);
+    const placement = owner.readForTextboxInnerInsets(a, raw, version, current, selector, ticket, read_only) catch |err| switch (err) {
+        error.InvalidOuterMarginTarget => return (try grouped(a, decoded, version, current, selector, ticket, read_only)) orelse err,
+        else => return err,
+    };
     if (!placement.editable) return if (read_only or std.mem.eql(u8, placement.reason orelse "", "OuterMarginsReadOnly"))
         error.TextboxInnerInsetsReadOnly
     else
