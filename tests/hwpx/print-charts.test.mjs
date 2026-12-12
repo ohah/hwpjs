@@ -18,6 +18,8 @@ import { supportedPrintStackedBars } from '../../web/preview/print-chart-stacked
 import { supportedPrintHwpxClusteredColumn } from '../../web/preview/print-chart-clustered-column.mjs';
 import { chartBubblePrimitives } from '../../web/preview/chart-bubble-primitives.mjs';
 import { supportedPrintBubble } from '../../web/preview/print-chart-bubble.mjs';
+import { chartRadarPrimitives } from '../../web/preview/chart-radar-primitives.mjs';
+import { supportedPrintRadar } from '../../web/preview/print-chart-radar.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
@@ -373,4 +375,49 @@ test('print bubble geometry matches every source triple, including a zero-size s
   source.plot_settings[0].show_negative_bubbles.value = true;
   assert.equal(printChartResourceSupported(source), false);
   assert.equal(supportedPrintBubble(primitives, source), false);
+});
+
+test('print radar retains closed series, exact labels and a zero-value marker', () => {
+  const source = proposed(model('radarChart', [[1, 5, 0]]));
+  source.plot_settings[0].vary_colors = { node: 805, value: false };
+  source.plot_settings[0].radar_style.value = 'marker';
+  source.blank_policy = { node: 999, value: 'gap' };
+  for (const [index, value] of ['한<&', '😀', '_x0041_'].entries()) {
+    source.bindings.push({
+      point: source.points.length,
+      series_node: source.plots[0].series_nodes[0],
+      plot_node: 3,
+      role_node: 699,
+      role: 'category',
+    });
+    source.points.push({ cache_node: 700, index, kind: 'string_literal', value });
+  }
+  for (const axis of source.axes)
+    axis.scaling = {
+      node: axis.node + 500,
+      orientation: { node: axis.node + 501, value: 'minMax' },
+      minimum: null,
+      maximum: null,
+      log_base: null,
+    };
+  const primitives = chartRadarPrimitives(source, 3);
+  assert.equal(printChartResourceSupported(source), true);
+  assert.equal(supportedPrintRadar(primitives, source), true);
+  const { circles, strokes } = primitives.family_geometry;
+  assert.equal(strokes.length, 3);
+  assert.equal(circles.length, 3);
+  assert.deepEqual([circles[2].value, circles[2].x, circles[2].y], [0, 0.5, 0.5]);
+  for (const change of [
+    (p) => p.family_geometry.strokes.pop(),
+    (p) => p.family_geometry.circles.pop(),
+    (p) => (p.family_geometry.radial_axes.directions[1].text = 'shortened'),
+    (p) => (p.family_geometry.radial_axes.ticks[0].fraction = 0.1),
+  ]) {
+    const changed = structuredClone(primitives);
+    change(changed);
+    assert.equal(supportedPrintRadar(changed, source), false);
+  }
+  source.axes[0].scaling.orientation.value = 'maxMin';
+  assert.equal(printChartResourceSupported(source), false);
+  assert.equal(supportedPrintRadar(primitives, source), false);
 });

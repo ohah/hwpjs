@@ -10,6 +10,7 @@ import { supportedPrintArea } from './print-chart-area.mjs';
 import { supportedPrintStackedBars } from './print-chart-stacked-bars.mjs';
 import { supportedPrintScatter, supportedPrintScatterResource } from './print-chart-scatter.mjs';
 import { supportedPrintBubble, supportedPrintBubbleResource } from './print-chart-bubble.mjs';
+import { supportedPrintRadar, supportedPrintRadarResource } from './print-chart-radar.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
@@ -63,6 +64,8 @@ export function printChartResourceSupported(display) {
     return supportedPrintScatterResource(display);
   if (display?.plots?.length === 1 && display.plots[0]?.kind === 'bubbleChart')
     return supportedPrintBubbleResource(display);
+  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'radarChart')
+    return supportedPrintRadarResource(display);
   return (
     display?.plots?.length === 1 &&
     ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
@@ -71,7 +74,7 @@ export function printChartResourceSupported(display) {
   );
 }
 
-export function indexPrintCharts(pages, content, layout, layers, readBubbleSource) {
+export function indexPrintCharts(pages, content, layout, layers, readChartSource) {
   const pageCharts = pages.map(() => []);
   const source = printChartSource(content);
   if (!source) return pageCharts;
@@ -100,9 +103,7 @@ export function indexPrintCharts(pages, content, layout, layers, readBubbleSourc
     item.target !== target ||
     item.placeholder ||
     item.provisional ||
-    !(primitives?.family_geometry?.kind === 'bubbleChart'
-      ? supportedPrintBubble(primitives, readBubbleSource?.(target))
-      : supportedPrintPrimitives(primitives, isHwp5)) ||
+    !supportedPrintPrimitives(primitives, isHwp5, () => readChartSource?.(target)) ||
     page?.ordinal !== reservation.pageOrdinal ||
     page.section !== target.section ||
     x !== reservation.rectangle?.x ||
@@ -125,7 +126,7 @@ const piePrintWarnings = new Set([
   'PreviewDefaultPieExplosion',
 ]);
 
-function supportedPrintPrimitives(primitives, isHwp5) {
+function supportedPrintPrimitives(primitives, isHwp5, readChartSource) {
   if (primitives?.state !== 'ready' || primitives.empty_circular) return false;
   const { pie, warnings } = primitives;
   if (pie) {
@@ -150,6 +151,10 @@ function supportedPrintPrimitives(primitives, isHwp5) {
   if (primitives.bar_3d) return supportedPrintBar3D(primitives, isHwp5);
   if (primitives.family_geometry?.kind === 'doughnutChart')
     return supportedPrintDoughnut(primitives, isHwp5);
+  if (primitives.family_geometry?.kind === 'bubbleChart')
+    return supportedPrintBubble(primitives, readChartSource());
+  if (primitives.family_geometry?.kind === 'radarChart')
+    return supportedPrintRadar(primitives, readChartSource());
   if (primitives.family_geometry) return supportedPrintArea(primitives, isHwp5);
   if (isHwp5 && primitives.grouping !== 'clustered') return supportedPrintStackedBars(primitives);
   if (!isHwp5 && primitives.grouping === 'clustered')
