@@ -1,3 +1,4 @@
+import { hwpUnitPixels } from './hwp-units.mjs';
 import { selectFrontGroupPicture } from './front-group-picture.mjs';
 import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
 import { pictureQuadTransform } from './picture-quad-transform.mjs';
@@ -145,6 +146,38 @@ export function printGroupSource(content) {
   return { root, rectangle, fill, line, picture, textboxes };
 }
 
+// Preserve the affine transform of a full-width child. The sheet canvas clips
+// the fractional edge when the child and the declared full-width root agree
+// to the nearest HWPUNIT.
+function fullWidthPictureAtPaperEdge(content, root, picture, page, placed, matrix) {
+  const { geometry } = root.source;
+  const [width, , , height, x, y] = matrix;
+  const right = page.x + page.width;
+  if (
+    content.format !== 'hwpx' ||
+    geometry.width_relative !== 4 ||
+    geometry.horizontal_offset !== 0 ||
+    hwpUnitPixels(geometry.width) !== page.width ||
+    placed.origin.x !== page.x ||
+    x !== page.x ||
+    placed.rectangle.x !== page.x ||
+    x + width <= right ||
+    Math.round(picture.renderingCorners[1][0]) !== geometry.width ||
+    Math.round(picture.renderingCorners[2][0]) !== geometry.width
+  )
+    return false;
+  return (
+    printBoundsContain(page, x, y, right, y + height) &&
+    printBoundsContain(
+      page,
+      placed.rectangle.x,
+      placed.rectangle.y,
+      right,
+      placed.rectangle.y + placed.rectangle.height,
+    )
+  );
+}
+
 export function indexPrintGroups(
   content,
   group,
@@ -252,8 +285,9 @@ export function indexPrintGroups(
       c !== 0 ||
       width <= 0 ||
       height <= 0 ||
-      !contains(page, placed.rectangle) ||
-      !printBoundsContain(page, x, y, x + width, y + height)
+      ((!contains(page, placed.rectangle) ||
+        !printBoundsContain(page, x, y, x + width, y + height)) &&
+        !fullWidthPictureAtPaperEdge(content, root, picture, page, placed, placement.matrix))
     )
       throw error();
   }
