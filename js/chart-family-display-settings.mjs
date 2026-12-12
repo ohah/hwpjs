@@ -28,7 +28,8 @@ export function chartFamilyDisplayNodes(settings, kind, owner, leaves) {
   if (
     audited
       ? typeof settings.family_unparsed_children !== 'boolean'
-      : settings.family_unparsed_children !== null
+      : settings.family_unparsed_children !== null &&
+        (kind !== 'ofPieChart' || typeof settings.family_unparsed_children !== 'boolean')
   )
     return null;
   const nodes = [];

@@ -27652,7 +27652,7 @@ var init_chart_spatial_settings = __esmMin((() => {
 function chartFamilyDisplayNodes(settings, kind, owner, leaves) {
 	if (!hasChartFamilyFields(settings)) return [];
 	if (!chartFamilyFieldNames.every((key) => Object.hasOwn(settings, key))) return null;
-	if (Object.values(definitions).some((item) => item.kinds.includes(kind)) ? typeof settings.family_unparsed_children !== "boolean" : settings.family_unparsed_children !== null) return null;
+	if (Object.values(definitions).some((item) => item.kinds.includes(kind)) ? typeof settings.family_unparsed_children !== "boolean" : settings.family_unparsed_children !== null && (kind !== "ofPieChart" || typeof settings.family_unparsed_children !== "boolean")) return null;
 	const nodes = [];
 	for (const [key, definition] of Object.entries(definitions)) {
 		const value = settings[key];

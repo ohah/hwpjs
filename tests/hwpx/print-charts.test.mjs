@@ -26,6 +26,7 @@ import { supportedPrintStock } from '../../web/preview/print-chart-stock.mjs';
 import { supportedPrintLinear3D } from '../../web/preview/print-chart-linear-3d.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 import { supportedPrintPie3D } from '../../web/preview/print-chart-pie-3d.mjs';
+import { supportedPrintOfPie } from '../../web/preview/print-chart-of-pie.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
@@ -544,4 +545,38 @@ test('print 3D pie keeps genuine zero slices and draws only source front walls',
   }
   source.view_3d.depth_percent.value = 120;
   assert.equal(printChartResourceSupported(source), false);
+});
+
+test('bar-of-pie print requires audited source and exact split membership including zero slots', () => {
+  const source = model('ofPieChart', [[2, 0, 6]]);
+  source.axes = [];
+  source.axis_links = [];
+  Object.assign(source.plot_settings[0], {
+    axis_references: [],
+    family_unparsed_children: false,
+    of_pie_type: { node: 4, value: 'bar' },
+    split_type: { node: 5, value: 'auto' },
+  });
+  const expected = chartPreviewPrimitives(source);
+  assert.equal(printChartResourceSupported(source), true);
+  assert.equal(supportedPrintOfPie(expected, source), true);
+  assert.deepEqual(expected.of_pie.membership.combined.member_indices, [1, 2]);
+  assert.equal(expected.of_pie.membership.combined.global_fraction, 0.75);
+  assert.equal(expected.of_pie.bars[0].rectangle.height, 0);
+  assert.ok(Math.abs(expected.of_pie.bars[1].rectangle.height - 0.36) < 1e-12);
+
+  const forged = structuredClone(expected);
+  forged.of_pie.bars[0].rectangle.height = 0.01;
+  assert.equal(supportedPrintOfPie(forged, source), false);
+
+  for (const settings of [
+    { family_unparsed_children: true },
+    { family_unparsed_children: null },
+    { gap_width: { node: 6, value: 150 } },
+    { split_type: { node: 5, value: 'pos' } },
+  ]) {
+    const altered = structuredClone(source);
+    Object.assign(altered.plot_settings[0], settings);
+    assert.equal(printChartResourceSupported(altered), false);
+  }
 });

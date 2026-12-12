@@ -18,7 +18,7 @@ fn typed(comptime T: type, a: std.mem.Allocator, tree: *const Tree, node: usize,
     slot.* = try scalar.read(T, a, tree, node, limit, error.InvalidChartFamilySetting);
 }
 fn audited(kind: Kind) bool {
-    return kind == .doughnutChart or kind == .radarChart or kind == .bubbleChart or kind == .surfaceChart or kind == .surface3DChart;
+    return kind == .ofPieChart or kind == .doughnutChart or kind == .radarChart or kind == .bubbleChart or kind == .surfaceChart or kind == .surface3DChart;
 }
 fn known(tree: *const Tree, node: usize, comptime names: anytype) bool {
     inline for (names) |name| if (tree.elements[node].is(uri, name)) return true;
@@ -120,9 +120,12 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, plot: usize, limit: usize, 
             if (element.is(uri, "ser")) {
                 if (try seriesUnparsed(a, tree, node, kind, limit)) output.family_unparsed_children = true;
             } else if (element.is(uri, "axId")) {
-                if (kind == .doughnutChart) output.family_unparsed_children = true;
+                if (kind == .doughnutChart or kind == .ofPieChart) output.family_unparsed_children = true;
             } else if (element.is(uri, "varyColors")) {
                 if (kind == .surfaceChart or kind == .surface3DChart) output.family_unparsed_children = true;
+            } else if (kind == .ofPieChart and known(tree, node, .{ "ofPieType", "splitType", "splitPos", "secondPieSize", "gapWidth" })) {
+                // Parsed by the shared plot owner.
+                if (element.first_child != null) output.family_unparsed_children = true;
             } else if (element.is(uri, "firstSliceAng") and kind == .doughnutChart) {
                 // Parsed by the shared plot owner.
             } else output.family_unparsed_children = true;
