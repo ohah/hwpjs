@@ -18,6 +18,7 @@ import {
   supportedPrintLinear3D,
   supportedPrintLinear3DResource,
 } from './print-chart-linear-3d.mjs';
+import { supportedPrintPie3D, supportedPrintPie3DResource } from './print-chart-pie-3d.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
@@ -78,6 +79,8 @@ export function printChartResourceSupported(display) {
     return supportedPrintStockResource(display);
   if (display?.plots?.length === 1 && isLinear3DPrintKind(display.plots[0]?.kind))
     return supportedPrintLinear3DResource(display);
+  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'pie3DChart')
+    return supportedPrintPie3DResource(display);
   return (
     display?.plots?.length === 1 &&
     ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
@@ -158,6 +161,7 @@ function supportedPrintPrimitives(primitives, isHwp5, readChartSource) {
       )
     );
   }
+  if (primitives.pie_3d) return supportedPrintPie3D(primitives, readChartSource());
   if (primitives.scatter) return supportedPrintScatter(primitives);
   if (primitives.stock) return supportedPrintStock(primitives, readChartSource());
   if (primitives.lines && primitives.bars)

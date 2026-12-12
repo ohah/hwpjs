@@ -25,6 +25,7 @@ import { paintChartStock } from '../../web/preview/chart-stock-paint.mjs';
 import { supportedPrintStock } from '../../web/preview/print-chart-stock.mjs';
 import { supportedPrintLinear3D } from '../../web/preview/print-chart-linear-3d.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
+import { supportedPrintPie3D } from '../../web/preview/print-chart-pie-3d.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
@@ -512,4 +513,35 @@ test('print right-angle area and line geometry is bound to the settled camera an
     source.view_3d.right_angle_axes.value = false;
     assert.equal(printChartResourceSupported(source), false);
   }
+});
+
+test('print 3D pie keeps genuine zero slices and draws only source front walls', () => {
+  const source = camera(model('pie3DChart', [[2, 0, 6]]));
+  source.axes = [];
+  source.axis_links = [];
+  source.plot_settings[0].axis_references = [];
+  source.view_3d.rotation_x.value = 30;
+  source.view_3d.rotation_y.value = 0;
+  source.view_3d.right_angle_axes.value = false;
+  source.view_3d.perspective = { node: 956, value: 30 };
+  const primitives = chartPreviewPrimitives(source);
+  assert.equal(printChartResourceSupported(source), true);
+  assert.equal(supportedPrintPie3D(primitives, source), true);
+  assert.deepEqual(primitives.pie_3d.walls, [
+    { slice_position: 2, start_angle: 0, end_angle: Math.PI },
+  ]);
+  const zero = primitives.pie_3d.pie.slices[1];
+  assert.equal(zero.value, 0);
+  assert.equal(zero.start_angle, zero.end_angle);
+  for (const mutate of [
+    (p) => (p.pie_3d.walls[0].slice_position = 1),
+    (p) => (p.pie_3d.ratio *= 0.8),
+    (p) => (p.pie_3d.pie.slices[1].end_fraction += 0.01),
+  ]) {
+    const changed = structuredClone(primitives);
+    mutate(changed);
+    assert.equal(supportedPrintPie3D(changed, source), false);
+  }
+  source.view_3d.depth_percent.value = 120;
+  assert.equal(printChartResourceSupported(source), false);
 });
