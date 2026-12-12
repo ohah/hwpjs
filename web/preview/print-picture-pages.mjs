@@ -1,3 +1,8 @@
+import { pictureVisualBounds } from './picture-visual-bounds.mjs';
+import {
+  hwp5PrintCellPictureOwner,
+  verifyHwp5PrintCellPicture,
+} from './print-hwp5-cell-picture.mjs';
 import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
@@ -40,7 +45,7 @@ function hwp5PrintPictureLayer(picture) {
   }
 }
 
-function hwp5PrintPictureQuad(picture, plan) {
+function hwp5PrintPictureQuad(picture, plan, cellOwner) {
   if (
     picture.flow?.textWrap !== 1 ||
     picture.geometry?.treatAsCharacter !== false ||
@@ -50,6 +55,14 @@ function hwp5PrintPictureQuad(picture, plan) {
   )
     return null;
   const { angle, unknownComponentAttributes } = picture.transform;
+  if (cellOwner) {
+    return picture.position?.relations?.length === 4 &&
+      [2, 2, 0, 0].every((value, index) => picture.position.relations[index] === value) &&
+      ((angle === 0 && unknownComponentAttributes === 0x24080000 && !plan.bounds) ||
+        (angle > 0 && angle < 360 && unknownComponentAttributes === 0x26080000 && plan.bounds))
+      ? plan
+      : null;
+  }
   if (angle === 0 && [0x20000000, 0x24000000].includes(unknownComponentAttributes)) return plan;
   if (
     angle === 90 &&
@@ -63,28 +76,45 @@ function hwp5PrintPictureQuad(picture, plan) {
   return null;
 }
 
-function matchesPictureQuad(item, layout, paragraphs, ordinal) {
+// Cell layout and the source quad can differ by one floating-point rounding step.
+function sameCellExtent(source, placed) {
+  return Math.abs(source - placed) <= Number.EPSILON * Math.max(source, placed);
+}
+
+function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placement) {
   const { picture, paintPlan, x, y, width, height } = item;
-  const source = hwp5PrintPictureQuad(picture, picturePaintPlan(picture));
+  const source = hwp5PrintPictureQuad(picture, picturePaintPlan(picture), cellOwner);
+  const visual = pictureVisualBounds(picture, { x, y, width, height });
   if (
     !source ||
     paintPlan.state !== source.state ||
     paintPlan.corners !== source.corners ||
-    width !== source.width ||
-    height !== source.height ||
-    paintPlan.width !== width ||
-    paintPlan.height !== height ||
+    paintPlan.width !== source.width ||
+    paintPlan.height !== source.height ||
+    (cellOwner
+      ? !sameCellExtent(source.width, width) || !sameCellExtent(source.height, height)
+      : width !== source.width || height !== source.height) ||
     item.paintOrigin !== undefined ||
-    item.visualBounds?.x !== x ||
-    item.visualBounds?.y !== y ||
-    item.visualBounds?.width !== width ||
-    item.visualBounds?.height !== height
+    !visual ||
+    ['x', 'y', 'width', 'height'].some((key) => item.visualBounds?.[key] !== visual[key])
   )
     return false;
+  if (cellOwner) {
+    const affine = pictureQuadTransform(source.corners, { x, y });
+    if (affine.state !== 'mapped') return false;
+    const [a, b, c, d, e, f] = affine.matrix;
+    const bounds = [
+      e + Math.min(0, a) + Math.min(0, c),
+      f + Math.min(0, b) + Math.min(0, d),
+      e + Math.max(0, a) + Math.max(0, c),
+      f + Math.max(0, b) + Math.max(0, d),
+    ];
+    return verifyHwp5PrintCellPicture(cellOwner, item, placement, layout, sheet, bounds);
+  }
   const projected = projectFloatingPicturePage(picture, paragraphs, layout.rows);
   if (
     projected.state !== 'placed' ||
-    projected.pageOrdinal !== ordinal ||
+    projected.pageOrdinal !== sheet.ordinal ||
     projected.rectangle.x !== x ||
     projected.rectangle.y !== y ||
     projected.rectangle.width !== width ||
@@ -121,12 +151,12 @@ export function printHwp5PictureSources(content, groupedPicture) {
     const host = hosts.find(section, paragraph);
     const layer = hwp5PrintPictureLayer(picture);
     const paintPlan = picturePaintPlan(picture);
+    const cellOwner = hwp5PrintCellPictureOwner(content, picture, host.first);
     if (
       root?.count !== 1 ||
       raw?.count !== 1 ||
       host?.count !== 1 ||
-      host.first.host !== 'body' ||
-      host.first.top_level !== true ||
+      (!cellOwner && (host.first.host !== 'body' || host.first.top_level !== true)) ||
       root.first.source?.kind_id !== 0x24706963 ||
       root.first.controlNode !== raw.first.source?.owner_node ||
       root.first.hostParagraph !== paragraph ||
@@ -140,7 +170,8 @@ export function printHwp5PictureSources(content, groupedPicture) {
       (layer !== 'behind' && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
-      (paintPlan.state !== 'plain' && !hwp5PrintPictureQuad(picture, paintPlan)) ||
+      ((cellOwner || paintPlan.state !== 'plain') &&
+        !hwp5PrintPictureQuad(picture, paintPlan, cellOwner)) ||
       hwp5PictureBorderPlan(picture).state !== 'none' ||
       hwp5PictureShadowPlan(picture).state !== 'none' ||
       expected.has(keyOf(picture))
@@ -188,6 +219,18 @@ export function verifyPrintPicturePages(
         const { x, y, width, height } = item;
         const placement = placements.find(item.picture.section, item.picture.pictureNode);
         const bitmap = bitmapFor(item.picture);
+        const cellOwner =
+          content.format === 'hwp5' && placement.first?.cell
+            ? hwp5PrintCellPictureOwner(
+                content,
+                item.picture,
+                content.currentParagraphFlows.find(
+                  (flow) =>
+                    flow.section === item.picture.section &&
+                    flow.paragraph === item.picture.paragraph,
+                ),
+              )
+            : null;
         const expectedLayer =
           content.format === 'hwp5' ? hwp5PrintPictureLayer(item.picture) : 'behind';
         if (
@@ -203,11 +246,19 @@ export function verifyPrintPicturePages(
           dimensions.some((part) => item[part] !== placement.first.rectangle?.[part]) ||
           sheet.ordinal !== ordinal ||
           sheet.section !== item.picture.section ||
+          (content.format === 'hwp5' && placement.first.cell && !cellOwner) ||
           item.paintPlan.state !== picturePaintPlan(item.picture).state ||
           (item.paintPlan.state !== 'plain' &&
             (content.format !== 'hwp5' ||
               layer !== 'front' ||
-              !matchesPictureQuad(item, layout, content.paragraphs, ordinal))) ||
+              !matchesPictureQuad(
+                item,
+                layout,
+                content.paragraphs,
+                sheet,
+                cellOwner,
+                placement.first,
+              ))) ||
           width <= 0 ||
           height <= 0 ||
           !printBoundsContain(sheet, x, y, x + width, y + height) ||
