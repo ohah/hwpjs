@@ -12,6 +12,7 @@ import { supportedPrintScatter, supportedPrintScatterResource } from './print-ch
 import { supportedPrintBubble, supportedPrintBubbleResource } from './print-chart-bubble.mjs';
 import { supportedPrintRadar, supportedPrintRadarResource } from './print-chart-radar.mjs';
 import { supportedPrintCombo, supportedPrintComboResource } from './print-chart-combo.mjs';
+import { supportedPrintStock, supportedPrintStockResource } from './print-chart-stock.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
 
 export function printChartSource(content) {
@@ -68,6 +69,8 @@ export function printChartResourceSupported(display) {
     return supportedPrintBubbleResource(display);
   if (display?.plots?.length === 1 && display.plots[0]?.kind === 'radarChart')
     return supportedPrintRadarResource(display);
+  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'stockChart')
+    return supportedPrintStockResource(display);
   return (
     display?.plots?.length === 1 &&
     ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
@@ -149,6 +152,7 @@ function supportedPrintPrimitives(primitives, isHwp5, readChartSource) {
     );
   }
   if (primitives.scatter) return supportedPrintScatter(primitives);
+  if (primitives.stock) return supportedPrintStock(primitives, readChartSource());
   if (primitives.lines && primitives.bars)
     return supportedPrintCombo(primitives, readChartSource());
   if (primitives.lines) return supportedPrintLine(primitives, isHwp5);

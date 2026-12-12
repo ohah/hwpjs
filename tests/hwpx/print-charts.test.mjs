@@ -8,7 +8,7 @@ import {
 import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
 import { addChartAreaBand, chartAreaPrimitives } from '../../web/preview/chart-area-primitives.mjs';
 import { supportedPrintArea } from '../../web/preview/print-chart-area.mjs';
-import { camera, model, proposed } from './chart-family-model.mjs';
+import { camera, context, model, proposed } from './chart-family-model.mjs';
 import { chartBar3DPrimitives } from '../../web/preview/chart-bar-3d-primitives.mjs';
 import { supportedPrintBar3D } from '../../web/preview/print-chart-bar-3d.mjs';
 import { chartDoughnutPrimitives } from '../../web/preview/chart-doughnut-primitives.mjs';
@@ -20,6 +20,9 @@ import { chartBubblePrimitives } from '../../web/preview/chart-bubble-primitives
 import { supportedPrintBubble } from '../../web/preview/print-chart-bubble.mjs';
 import { chartRadarPrimitives } from '../../web/preview/chart-radar-primitives.mjs';
 import { supportedPrintRadar } from '../../web/preview/print-chart-radar.mjs';
+import { chartStockPrimitives } from '../../web/preview/chart-stock-primitives.mjs';
+import { paintChartStock } from '../../web/preview/chart-stock-paint.mjs';
+import { supportedPrintStock } from '../../web/preview/print-chart-stock.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
@@ -420,4 +423,68 @@ test('print radar retains closed series, exact labels and a zero-value marker', 
   source.axes[0].scaling.orientation.value = 'maxMin';
   assert.equal(printChartResourceSupported(source), false);
   assert.equal(supportedPrintRadar(primitives, source), false);
+});
+
+test('stock print preserves the ordered source endpoints and high-low ranges together', () => {
+  const source = model('stockChart', [
+    [4, 7],
+    [9, 10],
+    [1, 2],
+    [6, 5],
+  ]);
+  source.plot_settings[0].stock = {
+    high_low_node: 600,
+    up_down_node: 601,
+    up_node: 602,
+    down_node: 603,
+    gap_width: { node: 604, value: 150 },
+  };
+  for (const [index, settings] of source.series_settings.entries()) {
+    settings.index = { value: index };
+    settings.order = { value: index };
+    settings.stroke = { no_fill_node: 900 + index };
+  }
+  const primitives = chartStockPrimitives(source, 3);
+  assert.equal(printChartResourceSupported(source), true);
+  assert.equal(supportedPrintStock(primitives, source), true);
+  assert.deepEqual(
+    primitives.stock.high_low.map(({ minimum, maximum }) => [minimum, maximum]),
+    [
+      [1, 9],
+      [2, 10],
+    ],
+  );
+  assert.deepEqual(
+    primitives.stock.bodies.map(({ direction }) => direction),
+    ['up', 'down'],
+  );
+  for (const change of [
+    (p) => (p.stock.high_low[0].maximum = 8),
+    (p) => (p.stock.bodies[0].first_ordinal = p.stock.bodies[0].last_ordinal),
+    (p) => p.stock.bodies.reverse(),
+    (p) => p.lines[0].paths.pop(),
+  ]) {
+    const changed = structuredClone(primitives);
+    change(changed);
+    assert.equal(supportedPrintStock(changed, source), false);
+  }
+  const unchangedPrice = structuredClone(source);
+  unchangedPrice.points.forEach((point) => {
+    point.value = '5';
+  });
+  const equalBodies = chartStockPrimitives(unchangedPrice, 3);
+  assert.equal(supportedPrintStock(equalBodies, unchangedPrice), true);
+  assert.deepEqual(
+    equalBodies.stock.bodies.map(({ direction }) => direction),
+    ['equal', 'equal'],
+  );
+  const { ctx, calls } = context();
+  assert.equal(paintChartStock(ctx, equalBodies.stock, { width: 200, height: 100 }, 0, 0), true);
+  const horizontal = calls.filter(([op, x, y], index) => {
+    const [previous, startX, startY] = calls[index - 1] ?? [];
+    return op === 'lineTo' && previous === 'moveTo' && x > startX && y === startY;
+  });
+  assert.equal(horizontal.length, 2);
+  source.plot_settings[0].stock.high_low_node = null;
+  assert.equal(printChartResourceSupported(source), false);
 });
