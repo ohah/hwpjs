@@ -150,6 +150,7 @@ import { attachHwp5PageSources } from './hwp5-page-content.mjs';
 import { displayContent } from './content.mjs';
 import { projectHwp5RootContent } from './hwp5-root-content-projection.mjs';
 import { attachHwp5Pictures, readHwp5PictureBytes } from './hwp5-picture-content.mjs';
+import { readHwp5TableBackgroundBytes } from './hwp5-table-border-plan.mjs';
 import { attachHwp5PictureTails } from './hwp5-picture-tail-content.mjs';
 import { projectHwp5PictureGeometry } from './hwp5-picture-geometry.mjs';
 import { projectHwp5GroupGeometry } from './hwp5-group-geometry-projection.mjs';
@@ -3411,8 +3412,12 @@ export function createReaderRuntime({
           readonlyTextReader = reader;
         reply({ kind: 'load', content: hwp5Display() });
       } else if (message.kind === 'table-background-bytes') {
-        if (!editor || format !== 'hwpx') throw new Error('TableBackgroundReadUnavailable');
-        const backgroundBytes = editor.tableBackgroundBytes(message.section, message.listNode);
+        if (!editor || !['hwpx', 'hwp5'].includes(format))
+          throw new Error('TableBackgroundReadUnavailable');
+        const backgroundBytes =
+          format === 'hwp5'
+            ? readHwp5TableBackgroundBytes(editor, message.section, message.listNode)
+            : editor.tableBackgroundBytes(message.section, message.listNode);
         reply({
           kind: 'table-background-bytes',
           section: message.section,

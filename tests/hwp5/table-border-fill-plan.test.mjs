@@ -87,3 +87,51 @@ test('refresh removes previous resource data when the next document has no edito
   assert.equal(content.hwp5BorderFillSources, null);
   assert.equal(content.hwp5BorderFillSourceError, null);
 });
+
+test('opaque HWP5 image fills require direct cell ownership and a paint-free zone', () => {
+  const cell = {
+    listNode: 3,
+    layoutSource: { table_record_node: 2, list_node: 3, border_fill_id: 1 },
+  };
+  const image = {
+    ...style(),
+    fill_flags: 3,
+    image: { mode: 5, picture: { brightness: 0, contrast: 0, effect: 0, bin_data_id: 7 } },
+    alpha: null,
+  };
+  const zone = {
+    ...style(),
+    id: 2,
+    fill_flags: 0,
+    pattern: null,
+    alpha: null,
+    borders: style().borders.map((edge, i) => (i < 4 ? { ...edge, kind: 0 } : edge)),
+  };
+  const layoutSource = {
+    table_record_node: 2,
+    table_extra_bytes: 0,
+    zone_count: 1,
+    single_zone_border_fill_id: 2,
+  };
+  const content = {
+    hwp5BorderFillSources: [image, zone],
+    tables: [{ section: 0, tableNode: 2, layoutSource, cells: [cell] }],
+  };
+  const plan = () => hwp5TableBorderPaintIndex(content).cells.get('0:2:3');
+  assert.deepEqual(plan().fill, {
+    state: 'image',
+    mode: 'TOTAL',
+    resourceId: '7',
+    decodeProfile: 'opaque-total-jpeg',
+    rasterParity: 'unverified',
+  });
+  zone.borders[0].kind = 1;
+  assert.equal(plan().error, 'UnsupportedHwp5TableImageOwner');
+  zone.borders[0].kind = 0;
+  delete layoutSource.single_zone_border_fill_id;
+  assert.equal(plan().error, 'UnsupportedHwp5TableImageOwner');
+  layoutSource.zone_count = 0;
+  assert.equal(plan().fill.state, 'image');
+  image.image.picture.effect = 1;
+  assert.equal(plan().error, 'UnsupportedHwp5TableFill');
+});

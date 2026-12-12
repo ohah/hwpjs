@@ -20665,6 +20665,7 @@ function validateHwp5TableLayoutSources(rows) {
 	if (!Array.isArray(rows)) throw new Error("InvalidHwp5TableLayoutSources");
 	for (const row of rows) {
 		if (row && Object.hasOwn(row, "object_extra_u16") && row.object_extra_u16 !== null && (!uint(row.object_extra_u16, 65535) || row.object_extra_bytes !== 2)) throw new Error("InvalidHwp5TableLayoutSources");
+		if (row?.single_zone_border_fill_id != null && (row.zone_count !== 1 || !uint(row.single_zone_border_fill_id, 65535))) throw new Error("InvalidHwp5TableLayoutSources");
 		if (!row || ![
 			"table_node",
 			"table_record_node",

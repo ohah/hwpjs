@@ -15,6 +15,11 @@ export function validateHwp5TableLayoutSources(rows) {
     )
       throw new Error('InvalidHwp5TableLayoutSources');
     if (
+      row?.single_zone_border_fill_id != null &&
+      (row.zone_count !== 1 || !uint(row.single_zone_border_fill_id, 65535))
+    )
+      throw new Error('InvalidHwp5TableLayoutSources');
+    if (
       !row ||
       ![
         'table_node',

@@ -4,6 +4,7 @@ import { colorrefCss } from './colorref-css.mjs';
 import { gradientStepStops } from './gradient-step-stops.mjs';
 import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
 import { tableBorderStrokeParts } from './table-border-stroke.mjs';
+import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 
 // HWP5 width codes are source enums. The common painter consumes pixel strokes.
 const widths = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 1, 1.5, 2, 3, 4, 5];
@@ -17,15 +18,32 @@ export function hwp5TableBorderPaintPlan(style) {
   });
   if (!style?.fill_known || style.unknown_fill_bytes !== null || style.extra_bytes !== 0)
     return fail('UnsupportedHwp5TableFill');
-  if (style.fill_flags === 1) {
+  const hasImage = [2, 3, 6].includes(style.fill_flags);
+  const picture = style.image?.picture;
+  if (
+    hasImage &&
+    (style.image?.mode !== 5 ||
+      picture?.contrast !== 0 ||
+      picture.brightness !== 0 ||
+      picture.effect !== 0 ||
+      !Number.isInteger(picture.bin_data_id) ||
+      picture.bin_data_id < 1 ||
+      picture.bin_data_id > 0xffff ||
+      (style.alpha !== null && style.alpha?.image !== 0))
+  )
+    return fail('UnsupportedHwp5TableFill');
+  const baseFlags = hasImage ? style.fill_flags - 2 : style.fill_flags;
+  if (baseFlags === 1) {
     const p = style.pattern;
     if (
       !p ||
       style.additional_bytes !== 0 ||
       style.gradient !== null ||
-      style.image !== null ||
+      (!hasImage && style.image !== null) ||
       (style.alpha !== null &&
-        (style.alpha?.pattern !== 0 || style.alpha.gradient !== null || style.alpha.image !== null))
+        (style.alpha?.pattern !== 0 ||
+          style.alpha.gradient !== null ||
+          (!hasImage && style.alpha.image !== null)))
     )
       return fail('UnsupportedHwp5TableFill');
     if (p.kind !== -1 || p.background !== 0xffffffff) {
@@ -46,12 +64,12 @@ export function hwp5TableBorderPaintPlan(style) {
         };
       }
     }
-  } else if (style.fill_flags === 4) {
+  } else if (baseFlags === 4) {
     const g = style.gradient;
     if (
       !g ||
       style.pattern !== null ||
-      style.image !== null ||
+      (!hasImage && style.image !== null) ||
       style.additional_bytes !== 1 ||
       g.kind !== 1 ||
       !Array.isArray(g.positions) ||
@@ -64,7 +82,9 @@ export function hwp5TableBorderPaintPlan(style) {
         (value) => Number.isInteger(value) && value >= 0 && value <= 100,
       ) ||
       (style.alpha !== null &&
-        (style.alpha?.gradient !== 0 || style.alpha.pattern !== null || style.alpha.image !== null))
+        (style.alpha?.gradient !== 0 ||
+          style.alpha.pattern !== null ||
+          (!hasImage && style.alpha.image !== null)))
     )
       return fail('UnsupportedHwp5TableFill');
     try {
@@ -75,13 +95,30 @@ export function hwp5TableBorderPaintPlan(style) {
       return fail('UnsupportedHwp5TableFill');
     }
   } else if (
-    style.fill_flags !== 0 ||
+    baseFlags !== 0 ||
     style.additional_bytes !== 0 ||
     style.pattern !== null ||
     style.gradient !== null ||
-    style.image !== null
+    (!hasImage && style.image !== null)
   )
     return fail('UnsupportedHwp5TableFill');
+  if (hasImage) {
+    if (
+      (baseFlags === 1 && fill?.state !== 'solid') ||
+      (baseFlags === 4 && fill?.state !== 'linear_gradient') ||
+      (baseFlags === 0 &&
+        style.alpha !== null &&
+        (style.alpha.pattern !== null || style.alpha.gradient !== null))
+    )
+      return fail('UnsupportedHwp5TableFill');
+    fill = {
+      state: 'image',
+      mode: 'TOTAL',
+      resourceId: String(picture.bin_data_id),
+      decodeProfile: OPAQUE_TOTAL_JPEG,
+      rasterParity: 'unverified',
+    };
+  }
   if (
     !Number.isInteger(style.attributes) ||
     style.attributes < 0 ||
@@ -128,6 +165,17 @@ export function hwp5TableBorderPaintPlan(style) {
   };
 }
 
+// A zone with no paint cannot cover the cell image or change its strokes.
+function permitsCellImage(table, styles) {
+  if (table?.table_extra_bytes !== 0) return false;
+  if (table.zone_count === 0) return true;
+  if (table.zone_count !== 1 || table.single_zone_border_fill_id == null) return false;
+  const style = styles.get(table.single_zone_border_fill_id);
+  if (style?.fill_flags !== 0) return false;
+  const plan = hwp5TableBorderPaintPlan(style);
+  return plan.state === 'none' && !plan.diagonals && !plan.diagonalDiagnostic;
+}
+
 export function hwp5TableBorderPaintIndex(content) {
   const index = { available: true, cells: new Map(), hasSharedDashes: false },
     styles = new Map(content.hwp5BorderFillSources.map((style) => [style.id, style]));
@@ -157,8 +205,32 @@ export function hwp5TableBorderPaintIndex(content) {
             : !bound || !style
               ? { state: 'unavailable', error: 'MissingHwp5TableBorderSource' }
               : hwp5TableBorderPaintPlan(style);
-      index.cells.set(key, plan);
+      index.cells.set(
+        key,
+        plan.fill?.state === 'image' &&
+          (table.layoutSource?.table_record_node !== table.tableNode ||
+            !permitsCellImage(table.layoutSource, styles))
+          ? { state: 'unavailable', error: 'UnsupportedHwp5TableImageOwner' }
+          : plan,
+      );
       if (plan.strokes?.some((stroke) => stroke.pattern === 'dotted')) index.hasSharedDashes = true;
     }
   return index;
+}
+
+// Resolve the current table cell before reading its embedded BinData ordinal.
+export function readHwp5TableBackgroundBytes(editor, section, listNode) {
+  const cells = editor.cellLayoutSources(section).filter((cell) => cell.list_node === listNode);
+  if (cells.length !== 1) throw new Error('MissingHwp5TableImageOwner');
+  const [cell] = cells;
+  const tables = editor
+    .tableLayoutSources(section)
+    .filter((table) => table.table_record_node === cell.table_record_node);
+  const rows = editor.borderFillSources();
+  const styles = new Map(rows.map((style) => [style.id, style]));
+  if (tables.length !== 1 || styles.size !== rows.length || !permitsCellImage(tables[0], styles))
+    throw new Error('UnsupportedHwp5TableImageOwner');
+  const plan = hwp5TableBorderPaintPlan(styles.get(cell.border_fill_id));
+  if (plan?.fill?.state !== 'image') throw new Error('MissingHwp5TableImageFill');
+  return editor.binaryResource(Number(plan.fill.resourceId), { maxBytes: 32 * 1024 * 1024 });
 }
