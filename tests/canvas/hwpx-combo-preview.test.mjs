@@ -3,6 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { workerCanvasHarness } from './worker-harness.mjs';
+import {
+  supportedPrintCombo,
+  supportedPrintComboResource,
+} from '../../web/preview/print-chart-combo.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 
 async function render(t, variant) {
@@ -71,6 +75,11 @@ for (const variant of ['same', 'reversed', 'bounded'])
     }
     assert.equal(observed.combo_between_category_axes, true);
     assert.ok(chart, JSON.stringify(projection));
+    assert.equal(supportedPrintComboResource(observed), true);
+    assert.equal(supportedPrintCombo(projection, observed), true);
+    const forged = structuredClone(projection);
+    forged.lines[0].paths[0][0].y -= 0.01;
+    assert.equal(supportedPrintCombo(forged, observed), false);
     const maximum = variant === 'bounded' ? 50 : 40;
     assert.deepEqual([projection.minimum, projection.maximum], [0, maximum]);
     const { columns, line } = geometryCalls(calls);
@@ -278,6 +287,12 @@ for (const variant of ['dual', 'dual-reversed']) {
     assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
     assert.equal(observed.combo_distinct_value_axes, true);
     assert.equal(observed.combo_between_category_axes, undefined);
+    const projection = chartPreviewPrimitives(observed);
+    assert.equal(supportedPrintComboResource(observed), true);
+    assert.equal(supportedPrintCombo(projection, observed), true);
+    const wrongAxis = structuredClone(projection);
+    delete wrongAxis.right_value_axis;
+    assert.equal(supportedPrintCombo(wrongAxis, observed), false);
     const { columns, line } = geometryCalls(calls);
     assert.equal(columns.length, 3);
     assert.equal(line.length, 2);
@@ -338,6 +353,8 @@ for (const [variant, observation, reason] of [
 test('shared bounds crop bars and intersect line segments at both plot edges', async (t) => {
   const { chart, calls, observed } = await render(t, 'signed-clipped');
   assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
+  assert.equal(supportedPrintComboResource(observed), true);
+  assert.equal(supportedPrintCombo(chart.primitives, observed), true);
   const { columns, line } = geometryCalls(calls);
   const [below, above, zero] = columns.map(({ args }) => args);
   const top = above[1];
@@ -363,6 +380,8 @@ test('shared bounds crop bars and intersect line segments at both plot edges', a
 test('right bounds intersect a segment without moving the out-of-range point onto the axis', async (t) => {
   const { chart, calls, observed } = await render(t, 'dual-clipped');
   assert.ok(chart, JSON.stringify(chartPreviewPrimitives(observed)));
+  assert.equal(supportedPrintComboResource(observed), true);
+  assert.equal(supportedPrintCombo(chart.primitives, observed), true);
   const { columns, line } = geometryCalls(calls);
   const [first, second] = columns.map(({ args }) => args);
   const start = calls.find(({ name, stroke }) => name === 'moveTo' && stroke === '#ed7d31');
