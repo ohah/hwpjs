@@ -103,3 +103,40 @@ test "HWPX textbox inner insets wire requires exact u32 fields and decimal lease
     }
     try std.testing.expectError(error.DuplicateField, parse(a, request ++ "610,\"left\":610" ++ tail));
 }
+
+test "HWPX textbox inner insets preserve pending Unicode edits inside the group" {
+    const input = try load("shapecontainer-2");
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    session.history_delta_managed = true;
+    var history = try histories.History.initV2(&session, .{});
+    defer history.deinit();
+    try std.testing.expect(try history.apply(&session, .{
+        .kind = .plain,
+        .section = 0,
+        .paragraph = 2,
+        .start = 0,
+        .deleted = 1,
+        .inserted = "한글😀é𐐷<&",
+    }));
+    const text_only = try session.save();
+    defer a.free(text_only);
+    const binding = try history.captureTextboxInnerInsets(&session, a, 0, 94);
+    const margins: insets.Margins = .{ .left = 120, .right = 0, .top = 0, .bottom = 0 };
+    try std.testing.expect(try history.apply(&session, command(&.{
+        .binding = binding,
+        .expected = binding.margins,
+        .margins = margins,
+    })));
+    const adjusted = try session.save();
+    defer a.free(adjusted);
+    var reopened = try editor.open(a, adjusted, .{});
+    defer reopened.deinit();
+    try std.testing.expectEqual(margins, (try insets.observe(a, &reopened, 1, 0, 0, 94)).margins);
+    try std.testing.expect(std.mem.indexOf(u8, reopened.sections[0].tree.sourceOf(94), "한글😀é𐐷&lt;&amp;") != null);
+    try std.testing.expect(try history.undo(&session));
+    try expectSave(&session, text_only);
+    try std.testing.expect(try history.undo(&session));
+    try expectSave(&session, input);
+}

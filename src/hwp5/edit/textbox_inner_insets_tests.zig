@@ -217,3 +217,37 @@ test "H5 textbox inner insets grouped bounds and source list survive reopen" {
     try std.testing.expect(try h.undo(s));
     try expectSaved(s, input, false);
 }
+
+test "H5 textbox inner insets preserve pending Unicode edits inside the group" {
+    const input = try fixture("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp");
+    defer a.free(input);
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    var history = try History.initV2(a, s, .{});
+    defer history.deinit();
+    try std.testing.expect(try history.apply(s, .{ .splice_text = .{
+        .section = 0,
+        .paragraph = 1,
+        .start_unit = 0,
+        .end_unit = 1,
+        .utf8 = "한글😀é𐐷<&",
+    } }));
+    const edited = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(edited.bytes);
+    const target: @TypeOf(selector) = .{ .section = 0, .kind = .textbox, .node = 19 };
+    const binding = try s.textboxInnerInsets(target);
+    const margins: insets.Margins = .{ .left = 120, .right = 0, .top = 0, .bottom = 0 };
+    try std.testing.expect(try history.apply(s, .{ .edit_textbox_inner_insets = .{
+        .binding = binding,
+        .expected = binding.margins,
+        .margins = margins,
+    } }));
+    const adjusted = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(adjusted.bytes);
+    try expectListOnly(edited.bytes, adjusted.bytes, binding.list_node, margins);
+    try std.testing.expect(try history.undo(s));
+    try expectSaved(s, edited.bytes, edited.layout_requires_reflow);
+    try std.testing.expect(try history.undo(s));
+    try expectSaved(s, input, false);
+}

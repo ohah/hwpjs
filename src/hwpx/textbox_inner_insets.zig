@@ -205,6 +205,23 @@ fn edit(a: std.mem.Allocator, tree: *const Tree, before: Source, values: Margins
     return writer.write(a, tree.source, changes.items, limit);
 }
 
+// The saved section already contains pending text edits. Compare the exact
+// frame and list start tag while letting the independently checked plain body
+// reflect the session's current text.
+fn sameFrameSource(before: *const Tree, node: usize, left: Source, after: *const Tree, rebound: usize, right: Source) bool {
+    const first = before.elements[left.text_list];
+    const second = after.elements[right.text_list];
+    return std.mem.eql(
+        u8,
+        before.source[before.elements[node].start_tag.start..first.start_tag.end],
+        after.source[after.elements[rebound].start_tag.start..second.start_tag.end],
+    ) and std.mem.eql(
+        u8,
+        before.source[first.end..before.elements[node].end],
+        after.source[second.end..after.elements[rebound].end],
+    );
+}
+
 pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, request: Request) !editor.Session {
     const b = request.binding;
     if (b.grouped) |group| {
@@ -213,8 +230,10 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
         const tree = &current.sections[b.section].tree;
         const rebound = try groupNode(a, tree, group.instance);
         const original = try groupSource(a, &current, b.section, rebound);
+        const live_tree = &session.sections[b.section].tree;
+        const live = try groupSource(a, session, b.section, b.node);
         if (!std.meta.eql(original.identity, group) or original.width != b.width or original.height != b.height or
-            !std.mem.eql(u8, session.sections[b.section].tree.sourceOf(b.node), tree.sourceOf(rebound)) or
+            !sameFrameSource(live_tree, b.node, live.text, tree, rebound, original.text) or
             !std.meta.eql(original.text.margins, request.expected)) return stale;
         var candidate = try publish(a, session, &current, before, b.section, original.text, request.margins);
         errdefer candidate.deinit();

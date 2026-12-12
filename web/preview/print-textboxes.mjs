@@ -58,6 +58,7 @@ export function printTextboxSources(content, groupedTextboxes = []) {
         paragraphs.find(section, text.paragraph).count !== 1 ||
         text.clipped ||
         !text.text.trim() ||
+        (h5 && text.text.length !== 1) ||
         Array.from(text.text).some((unit) => unit.charCodeAt(0) < 32) ||
         text.text.includes('\ufffc') ||
         captions.has(key) ||

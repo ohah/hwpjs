@@ -38,7 +38,7 @@ fn plainMember(tree: Tree, list: usize, owner: usize) ?usize {
         payload.len != list_profile.len or
         !std.mem.eql(u8, payload[0..8], list_profile[0..8]) or
         !std.mem.eql(u8, payload[16..], list_profile[16..]) or
-        tree.nodes[owner].subtree_end != list + 6) return null;
+        tree.nodes[owner].subtree_end < list + 5) return null;
     // These are four signed Table90 inset words, independent of the opaque tail.
     for (0..4) |index| {
         if (std.mem.readInt(i16, payload[8 + 2 * index ..][0..2], .little) < 0) return null;
@@ -46,46 +46,106 @@ fn plainMember(tree: Tree, list: usize, owner: usize) ?usize {
     const paragraph = list + 1;
     const header = tree.nodes[paragraph];
     if (header.parent != owner or header.record.value != .header or
-        header.subtree_end != paragraph + 4) return null;
+        (header.subtree_end != paragraph + 3 and header.subtree_end != paragraph + 4) or
+        tree.nodes[owner].subtree_end != header.subtree_end + 1) return null;
     const text = tree.nodes[paragraph + 1];
     const style = tree.nodes[paragraph + 2];
-    const cache = tree.nodes[paragraph + 3];
-    const rect = tree.nodes[paragraph + 4];
+    const rect = tree.nodes[header.subtree_end];
     if (text.parent != paragraph or text.record.value != .text or text.subtree_end != paragraph + 2 or
         style.parent != paragraph or style.record.framing.tag != 68 or style.subtree_end != paragraph + 3 or
-        style.record.framing.payload.len != 8 or std.mem.readInt(u32, style.record.framing.payload[0..4], .little) != 0 or
-        cache.parent != paragraph or cache.record.framing.tag != 69 or cache.subtree_end != paragraph + 4 or
-        rect.parent != owner or rect.record.framing.tag != 79 or rect.subtree_end != paragraph + 5 or
+        rect.parent != owner or rect.record.framing.tag != 79 or rect.subtree_end != header.subtree_end + 1 or
         rect.record.framing.payload.len != 33 or rect.record.framing.payload[0] != 0) return null;
-    const raw_text = text.record.framing.payload;
-    if (raw_text.len != 4 or raw_text[2] != 13 or raw_text[3] != 0) return null;
-    // One ordinary BMP glyph, then the retained paragraph-end token.
-    const code = std.mem.readInt(u16, raw_text[0..2], .little);
-    if (code < 0x20 or (code >= 0x7f and code < 0xa0) or
-        (code >= 0xd800 and code <= 0xdfff) or code >= 0xfffc) return null;
+    if (header.subtree_end == paragraph + 4) {
+        const cache = tree.nodes[paragraph + 3];
+        if (cache.parent != paragraph or cache.record.framing.tag != 69 or cache.subtree_end != paragraph + 4)
+            return null;
+    }
+    const raw = text.record.framing.payload;
+    if (raw.len < 4 or !std.mem.eql(u8, raw[raw.len - 2 ..], &.{ 13, 0 }) or
+        !plainUtf16(raw[0 .. raw.len - 2])) return null;
+    const runs = style.record.framing.payload;
+    if (runs.len == 0 or runs.len % 8 != 0) return null;
+    var previous: ?usize = null;
+    var offset: usize = 0;
+    while (offset < runs.len) : (offset += 8) {
+        const start = std.mem.readInt(u32, runs[offset..][0..4], .little);
+        if (start >= raw.len / 2 - 1 or
+            std.unicode.utf16IsLowSurrogate(std.mem.readInt(u16, raw[@as(usize, start) * 2 ..][0..2], .little)) or
+            (if (previous) |before| start <= before else start != 0)) return null;
+        previous = start;
+    }
     return paragraph;
 }
 
-fn matchesCurrentText(tree: Tree, source: usize, owner: u32, current: Paragraph) bool {
-    if (current.parent_node != owner or !current.text_present or current.declared_units != 2 or
-        current.deferred_direct_records != 1 or current.character_runs.len != 1 or
-        current.character_runs[0].start_unit != 0 or
+fn plainUtf16(raw: []const u8) bool {
+    if (raw.len == 0 or raw.len % 2 != 0) return false;
+    var offset: usize = 0;
+    while (offset < raw.len) {
+        const code = std.mem.readInt(u16, raw[offset..][0..2], .little);
+        offset += 2;
+        if (code < 0x20 or (code >= 0x7f and code < 0xa0) or code >= 0xfffc) return false;
+        if (std.unicode.utf16IsHighSurrogate(code)) {
+            if (offset == raw.len or !std.unicode.utf16IsLowSurrogate(std.mem.readInt(u16, raw[offset..][0..2], .little)))
+                return false;
+            offset += 2;
+        } else if (std.unicode.utf16IsLowSurrogate(code)) return false;
+    }
+    return true;
+}
+
+fn matchesCurrentText(owner: u32, current: Paragraph) bool {
+    if (current.parent_node != owner or !current.text_present or current.tokens.len < 2 or
+        current.deferred_direct_records > 1 or current.character_runs.len == 0 or
         (current.range_tags != null and current.range_tags.?.len != 0) or
         (current.field_attributes != null and current.field_attributes.?.len != 0) or
         (current.formula_results != null and current.formula_results.?.len != 0)) return false;
+    const last = current.tokens[current.tokens.len - 1];
+    if (last.kind != .control or last.encoding != .utf16le or
+        !std.mem.eql(u8, last.raw, &.{ 13, 0 })) return false;
+    var unit: usize = 0;
+    var run: usize = 0;
+    for (current.tokens[0 .. current.tokens.len - 1]) |token| {
+        if (token.encoding != .utf16le or token.start_unit != unit or token.kind != .text or
+            !plainUtf16(token.raw)) return false;
+        if (run < current.character_runs.len and current.character_runs[run].start_unit == unit) {
+            run += 1;
+        } else if (unit == 0 or (run < current.character_runs.len and current.character_runs[run].start_unit < unit)) {
+            return false;
+        }
+        unit += token.raw.len / 2;
+    }
+    return last.start_unit == unit and run == current.character_runs.len;
+}
+
+fn matchesRawText(tree: Tree, source: usize, current: Paragraph) bool {
     const raw = tree.nodes[source + 1].record.framing.payload;
-    const style = tree.nodes[source + 2].record.framing.payload;
-    if (current.tokens.len != 2 or current.character_runs[0].char_shape_id !=
-        std.mem.readInt(u32, style[4..8], .little)) return false;
-    for (current.tokens, 0..) |token, i| {
-        if (token.encoding != .utf16le or token.start_unit != i or
-            (i == 0 and token.kind != .text) or (i == 1 and token.kind != .control) or
-            !std.mem.eql(u8, token.raw, raw[i * 2 ..][0..2])) return false;
+    var offset: usize = 0;
+    for (current.tokens) |token| {
+        if (token.raw.len > raw.len - offset or
+            !std.mem.eql(u8, raw[offset..][0..token.raw.len], token.raw)) return false;
+        offset += token.raw.len;
+    }
+    const runs = tree.nodes[source + 2].record.framing.payload;
+    if (offset != raw.len or runs.len / 8 != current.character_runs.len) return false;
+    for (current.character_runs, 0..) |run, index| {
+        const r = runs[index * 8 ..][0..8];
+        if (run.start_unit != std.mem.readInt(u32, r[0..4], .little) or
+            run.char_shape_id != std.mem.readInt(u32, r[4..8], .little)) return false;
     }
     return true;
 }
 
 pub fn read(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const Paragraph) ![]Source {
+    return readOwned(a, raw, version, paragraphs, false);
+}
+
+/// The edit session owns the current token/runs and retains immutable source
+/// paragraph provenance even while its text differs from stored records.
+pub fn readLive(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const Paragraph) ![]Source {
+    return readOwned(a, raw, version, paragraphs, true);
+}
+
+fn readOwned(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs: []const Paragraph, live: bool) ![]Source {
     if (version.raw != 0x05010001) return a.alloc(Source, 0);
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -137,7 +197,8 @@ pub fn read(a: std.mem.Allocator, raw: []const u8, version: Version, paragraphs:
         }
         if (matches != 1) return error.SourceBindingMismatch;
         const current = owners.get(@intCast(source)) orelse return error.SourceBindingMismatch;
-        if (!matchesCurrentText(tree, source, @intCast(owner), paragraphs[current])) continue;
+        if (!matchesCurrentText(@intCast(owner), paragraphs[current]) or
+            (!live and !matchesRawText(tree, source, paragraphs[current]))) continue;
         try out.append(a, .{
             .control_node = @intCast(control),
             .root_node = @intCast(root),

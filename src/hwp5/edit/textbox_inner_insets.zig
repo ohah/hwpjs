@@ -26,7 +26,7 @@ fn requireFits(margins: Margins, width: u32, height: u32) !void {
 
 fn grouped(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, selector: owner.Selector, ticket: Ticket, read_only: bool) !?Binding {
     const raw = decoded[selector.section];
-    const proofs = try @import("drawing_list_print_sources.zig").read(a, raw, version, current.paragraphs);
+    const proofs = try @import("drawing_list_print_sources.zig").readLive(a, raw, version, current.paragraphs);
     defer a.free(proofs);
     const match = for (proofs) |proof| {
         if (proof.owner_node == selector.node) break proof;
