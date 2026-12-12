@@ -1,4 +1,4 @@
-//! Source-owned inner margins of a direct floating HWPX textbox.
+//! Source-owned inner margins of a floating or grouped HWPX textbox.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const geometry = @import("../model/object_geometry.zig");
@@ -24,6 +24,7 @@ pub const Binding = struct {
     width: u32,
     height: u32,
     margins: Margins,
+    grouped: ?GroupIdentity = null,
 };
 pub const Request = struct { binding: Binding, expected: Margins, margins: Margins };
 
@@ -47,6 +48,10 @@ fn source(a: std.mem.Allocator, tree: *const Tree, node: usize, frame: geometry.
     if (placement.transform_identity != true or placement.group_context != null or placement.flow.text_wrap != 3)
         return unsupported;
     const text = (try @import("drawing_text_values.zig").read(a, tree, node)) orelse return unsupported;
+    return textSource(a, tree, text, frame.width, frame.height);
+}
+
+fn textSource(a: std.mem.Allocator, tree: *const Tree, text: @import("drawing_text_values.zig").Values, width: u32, height: u32) !Source {
     const list = text.list_node orelse return unsupported;
     if (!text.margin_present or text.text_direction != 0 or text.line_wrap != 0 or tree.elements[list].first_child == null or
         (text.vertical_alignment orelse return unsupported) > 2)
@@ -67,15 +72,90 @@ fn source(a: std.mem.Allocator, tree: *const Tree, node: usize, frame: geometry.
         .top = std.math.cast(u32, m[2] orelse return unsupported) orelse return unsupported,
         .bottom = std.math.cast(u32, m[3] orelse return unsupported) orelse return unsupported,
     };
-    if (!sizeFits(values, frame.width, frame.height)) return error.InvalidTextboxInnerInsets;
+    if (!sizeFits(values, width, height)) return error.InvalidTextboxInnerInsets;
     try cache.validateSubtree(a, tree, .{ .root_node = list });
     return .{ .text_list = list, .margin = margin, .margins = values };
+}
+
+const GroupIdentity = struct { instance: u32, paragraph: usize, unit: usize };
+const GroupSource = struct { identity: GroupIdentity, width: u32, height: u32, text: Source };
+
+fn groupNode(a: std.mem.Allocator, tree: *const Tree, instance: u32) !usize {
+    var selected: ?usize = null;
+    for (tree.elements, 0..) |element, node| {
+        if (!element.is(xml.paragraph_uri, "rect")) continue;
+        if ((try fields.optionalUnsigned(a, tree, node, "instid", 4096)) != instance) continue;
+        if (selected != null) return error.AmbiguousTextboxInnerInsetsOwner;
+        selected = node;
+    }
+    return selected orelse stale;
+}
+
+fn groupSource(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: usize) !GroupSource {
+    const tree = &session.sections[section].tree;
+    const host = try @import("rectangle_display_host.zig").read(a, session, section, node);
+    const snapshot = try @import("drawing_text_snapshot.zig").readWithHost(a, tree, node, host);
+    if (!snapshot.plain_unlinked_group_text) return unsupported;
+    const group = snapshot.group_context orelse return unsupported;
+    if (group.root_anchor != host.anchor_node) return unsupported;
+    var ancestor: ?usize = node;
+    while (ancestor) |index| : (ancestor = tree.elements[index].parent) {
+        if ((try owners.protection(a, tree, index)).locked) return error.TextboxInnerInsetsReadOnly;
+    }
+    const exterior = try @import("field_source_outside_positions.zig").prepareAction(
+        session,
+        section,
+        host.paragraph,
+        @intCast(host.anchor_unit),
+        @intCast(host.anchor_unit + 1),
+        .splice,
+    );
+    if (exterior) |positions| session.allocator.free(positions);
+    const instance = (try fields.optionalUnsigned(a, tree, node, "instid", 4096)) orelse return unsupported;
+    if (try groupNode(a, tree, instance) != node) return stale;
+
+    const p = snapshot.rendering_corners orelse return unsupported;
+    const width = p[2][0] - p[0][0];
+    const height = p[2][1] - p[0][1];
+    if (!std.meta.eql(p[1], [2]f64{ p[2][0], p[0][1] }) or
+        !std.meta.eql(p[3], [2]f64{ p[0][0], p[2][1] }) or
+        !std.math.isFinite(width) or !std.math.isFinite(height) or
+        width < 1 or height < 1 or width > std.math.maxInt(u32) or height > std.math.maxInt(u32))
+        return unsupported;
+    // Inset values address the axis-aligned rendered text box in HWPUNIT.
+    const w: u32 = @intFromFloat(@floor(width));
+    const h: u32 = @intFromFloat(@floor(height));
+    return .{
+        .identity = .{ .instance = instance, .paragraph = host.paragraph, .unit = host.anchor_unit },
+        .width = w,
+        .height = h,
+        .text = try textSource(a, tree, snapshot.text, w, h),
+    };
 }
 
 const scope_placeholder: geometry.Binding = .{ .session = "inner-insets-owner", .serial = "0" };
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32) !Binding {
     for (session.sections) |candidate| {
         if (candidate.created_tables.entries.items.len != 0) return error.UnsupportedInsertPendingTable;
+    }
+    if (section >= session.sections.len) return error.InvalidSectionIndex;
+    const tree = &session.sections[section].tree;
+    if (try @import("grouped_shape_context.zig").read(tree, node)) |_| {
+        const grouped = try groupSource(a, session, section, node);
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(tree.source, &digest, .{});
+        return .{
+            .section = section,
+            .node = node,
+            .scope = scope,
+            .revision = revision,
+            .serial = session.mutation_serial,
+            .source_sha256 = digest,
+            .width = grouped.width,
+            .height = grouped.height,
+            .margins = grouped.text.margins,
+            .grouped = grouped.identity,
+        };
     }
     var observed = try owners.observe(a, session, .{ .kind = .drawing, .section = section, .node = node }, revision, scope_placeholder);
     defer observed.deinit(a);
@@ -127,6 +207,23 @@ fn edit(a: std.mem.Allocator, tree: *const Tree, before: Source, values: Margins
 
 pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, request: Request) !editor.Session {
     const b = request.binding;
+    if (b.grouped) |group| {
+        var current = try editor.open(a, before, session.options);
+        defer current.deinit();
+        const tree = &current.sections[b.section].tree;
+        const rebound = try groupNode(a, tree, group.instance);
+        const original = try groupSource(a, &current, b.section, rebound);
+        if (!std.meta.eql(original.identity, group) or original.width != b.width or original.height != b.height or
+            !std.mem.eql(u8, session.sections[b.section].tree.sourceOf(b.node), tree.sourceOf(rebound)) or
+            !std.meta.eql(original.text.margins, request.expected)) return stale;
+        var candidate = try publish(a, session, &current, before, b.section, original.text, request.margins);
+        errdefer candidate.deinit();
+        const written = try groupNode(a, &candidate.sections[b.section].tree, group.instance);
+        const changed = try groupSource(a, &candidate, b.section, written);
+        if (!std.meta.eql(changed.identity, group) or changed.width != b.width or changed.height != b.height or
+            !std.meta.eql(changed.text.margins, request.margins)) return error.InvalidTextboxInnerInsetsResult;
+        return candidate;
+    }
     var live = try owners.observe(a, session, .{ .kind = .drawing, .section = b.section, .node = b.node }, b.revision, scope_placeholder);
     defer live.deinit(a);
     const query: geometry.Request = .{
@@ -144,6 +241,16 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     const original = try source(a, tree, rebound.node, query.expected);
     if (!std.mem.eql(u8, session.sections[b.section].tree.sourceOf(b.node), tree.sourceOf(rebound.node)) or
         !std.meta.eql(original.margins, request.expected)) return stale;
+    var candidate = try publish(a, session, &current, before, b.section, original, request.margins);
+    errdefer candidate.deinit();
+    const written = try @import("object_geometry_write.zig").rebindSaved(a, &candidate, query);
+    const changed = try source(a, &candidate.sections[b.section].tree, written.node, query.expected);
+    if (!std.meta.eql(changed.margins, request.margins)) return error.InvalidTextboxInnerInsetsResult;
+    return candidate;
+}
+
+fn publish(a: std.mem.Allocator, session: *const editor.Session, current: *const editor.Session, before: []const u8, section: u32, original: Source, margins: Margins) !editor.Session {
+    const tree = &current.sections[section].tree;
     var doc = try package.inspectDocument(a, before, .{});
     defer doc.deinit(a);
     const security = @import("file_transform_security.zig");
@@ -151,7 +258,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     if (current.original_header) |*header| try security.validateTree(header);
     for (current.sections) |part| try security.validateTree(&part.tree);
     const entry = try publication.sectionEntry(&doc, tree, error.AmbiguousTextboxInnerInsetsOwner);
-    const xml_bytes = try edit(a, tree, original, request.margins, session.options.max_xml_bytes);
+    const xml_bytes = try edit(a, tree, original, margins, session.options.max_xml_bytes);
     defer a.free(xml_bytes);
     const bytes = try @import("../zip/replace_writer.zig").write(a, before, &.{.{
         .entry_index = entry,
@@ -161,10 +268,7 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     var candidate = try editor.open(a, bytes, session.options);
     errdefer candidate.deinit();
     if (candidate.sections.len != session.sections.len or
-        !std.mem.eql(u8, candidate.sections[b.section].tree.source, xml_bytes))
+        !std.mem.eql(u8, candidate.sections[section].tree.source, xml_bytes))
         return error.InvalidTextboxInnerInsetsResult;
-    const written = try @import("object_geometry_write.zig").rebindSaved(a, &candidate, query);
-    const changed = try source(a, &candidate.sections[b.section].tree, written.node, query.expected);
-    if (!std.meta.eql(changed.margins, request.margins)) return error.InvalidTextboxInnerInsetsResult;
     return candidate;
 }

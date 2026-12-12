@@ -9,6 +9,7 @@ export interface DrawingObservation {
   readonly geometry: unknown;
   /** Proven current source geometry only; grants no selection, token or write authority. */
   readonly activationSafe: boolean;
+  readonly groupedTextboxInsets?: true;
   readText():
     | Readonly<{
         state: 'available';

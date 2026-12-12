@@ -20,6 +20,7 @@ import { inlineHwp5ChartIndex, previewHwp5ChartLayers } from './hwp5-chart-layer
 import {
   filledRectangleSelectionFrame,
   outlinedRectangleSelectionFrame,
+  groupedTextboxAtPaintedBorder,
   objectSelectionRectangle,
   paintObjectSelection,
   sameObjectSelection,
@@ -614,13 +615,15 @@ export function createRenderer(
     return { pendingPictures, resourcesPending };
   };
   const paint = (output = null) => {
-    const paintedDrawingFrames = [],
+    const groupedTextboxFrames = [],
+      paintedDrawingFrames = [],
       filledRectangles = [],
       strokeFrames = [],
       rectangleOutlinePaints = [];
     let strokeOwners;
-    const strokeOwner = (section, node) =>
-      (strokeOwners ??= createDrawingSelectionObservationQuery(content)).get(section, node)?.row;
+    const selectionObservation = (section, node) =>
+      (strokeOwners ??= createDrawingSelectionObservationQuery(content)).get(section, node);
+    const strokeOwner = (section, node) => selectionObservation(section, node)?.row;
     const recordStrokeFrame = (frame) => {
       if (frame) {
         paintedDrawingFrames.push(frame);
@@ -1220,8 +1223,13 @@ export function createRenderer(
         rowTop(row, i) + rowVisualHeight(row) + shadowInsets.bottom <= viewport.scrollTop
       )
         return;
+      const textboxOwner =
+        !output && row.drawingNode !== undefined && display.format === 'hwpx'
+          ? selectionObservation(row.section, row.drawingNode)
+          : null;
+      const groupedTextbox = textboxOwner?.groupedTextboxInsets === true;
       // A supported textbox with no stroke still has a current painted text frame.
-      if (row.drawingNode !== undefined) {
+      if (row.drawingNode !== undefined && !groupedTextbox) {
         for (const drawing of layout.placedDrawings ?? [])
           if (drawing.section === row.section && drawing.drawingNode === row.drawingNode)
             paintedDrawingFrames.push({
@@ -1691,6 +1699,35 @@ export function createRenderer(
             rowTop(row, i) - viewport.scrollTop + rowTextTop(row),
           );
       });
+      if (
+        !output &&
+        painted &&
+        groupedTextbox &&
+        row.kind === 'text' &&
+        row.text.length &&
+        row.transform === undefined &&
+        row.pageClip == null
+      ) {
+        const match = (layout.placedDrawings ?? []).filter(
+          (drawing) =>
+            drawing.section === row.section &&
+            drawing.drawingNode === row.drawingNode &&
+            drawing.pageOrdinal === row.pageOrdinal &&
+            drawing.pageClip == null,
+        );
+        if (
+          match.length === 1 &&
+          !groupedTextboxFrames.some((frame) => frame.source === textboxOwner.row.source)
+        ) {
+          const frame = {
+            target: { kind: 'drawing', section: row.section, drawingNode: row.drawingNode },
+            source: textboxOwner.row.source,
+            rectangle: match[0].rectangle,
+          };
+          groupedTextboxFrames.push(frame);
+          paintedDrawingFrames.push(frame);
+        }
+      }
       if (textbox && painted && textboxGlyphs === row.boundaries.length - 1)
         printedDrawingParts.push(`${textbox.key}:${textbox.part}`);
     };
@@ -2124,6 +2161,7 @@ export function createRenderer(
       rectangleOutlinePaints: rectangleOutlinePaints.slice(),
       strokeFrames: intentSources.strokeFrames,
       objectIntentAtLogicalPoint: (x, y) =>
+        groupedTextboxAtPaintedBorder(groupedTextboxFrames, x, y, intentSources.borderTolerance) ??
         objectActivationTarget(
           {
             ...intentSources,
@@ -3527,23 +3565,7 @@ export function createRenderer(
     chartPreviews: () => paintedCharts.slice(),
     objectAtLogicalPoint(x, y) {
       if (!isPaintedFrameCurrent() || draft) return null;
-      return objectActivationTarget(
-        {
-          content,
-          layout,
-          charts: paintedCharts,
-          equations: paintedFrame?.equations,
-          picture: hitPictureLayers(paintedPictures, x, y, () => true, {
-            paintOrder: picturePaintOrder,
-          }),
-          outlines: drawingOutlineLayers,
-          filledRectangles: paintedFrame?.filledRectangles,
-          strokeFrames: paintedFrame?.strokeFrames,
-          borderTolerance: 5 / viewScale,
-        },
-        x,
-        y,
-      );
+      return paintedFrame?.objectIntentAtLogicalPoint(x, y) ?? null;
     },
     groupAtLogicalPoint(x, y) {
       return isPaintedFrameCurrent() && !draft

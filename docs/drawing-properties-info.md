@@ -1,6 +1,6 @@
 # 개체 속성 조회
 
-이 도구는 현재 Native 관측에서 공통 `drawing-observation.mjs` query로 검증한 도형/글상자 정보를 읽기 전용으로 보여준다. 그림 크기 편집, 차트 데이터 편집, 일반 도형 전체 편집과 별개다. 크기·배치 쓰기 API, 편집 필드, Apply 버튼, Native 요청은 만들지 않는다.
+개체 속성 창은 현재 Native 관측에서 검증한 도형과 글상자의 정보를 보여준다. 현재 선택과 Native 변경 권한이 확인된 글상자에는 안쪽 여백 입력을 제공한다.
 
 ## Main 통합 계약
 
@@ -62,3 +62,7 @@ TypeScript 집중 검사는 기존 정상 Core SDK의 `packages/core/dist/index.
 원래52 GUI 실패와 새63 baseline25초 실패, 실제 Core snapshot·Canvas join 증거를 소유 패킷에 보존했다. source unit과 실제 GUI의 결과는 그 패킷에서 분리한다. 이 조회 수정을 H5 글상자 편집·새 생성·저장/재열기 완료나 그룹·회전 객체 지원으로 확대하지 않는다.
 
 검증 코호트: 개체 소스79개(신규 H5 read/owner/transform/text/선형 경계9 포함)·관련 noEmit·lint/format 통과. 새 일반 SDK/gallery에서 exact a66을 재사용한 GUI7 관측은 H5 100%/200% border 속성, Native 크기/본문·읽기 전용 표시, H5 내부 caret 유지, HWPX border/interior 유지다. Native content edit·저장/재열기·OS IME는 이번 검증에서 실행하지 않았다. 기존 Core SDK를 그대로 사용하고 변경된 Vanilla JS SDK만 빌드했으며 Native compiler는 실행하지 않았다.
+
+## HWPX 묶음 안 글상자의 안쪽 여백
+
+실제로 그려진 중첩 글상자의 테두리를 선택하고 `P`를 누르면 해당 자식의 속성을 연다. 연결되지 않은 단일 본문을 확인하고, 현재 묶음 앵커 및 자식의 고유 인스턴스에 안쪽 여백 변경을 묶는다. 저장할 때 선택한 글상자의 여백과 다시 계산할 줄 배치 캐시만 갱신한다. 묶음 안에서 검증된 이 경로의 편집 항목은 안쪽 여백이다. 공개 `shapecontainer-2.hwpx`에서 Chromium으로 첫 글상자의 왼쪽 여백을 0.423 mm로 바꾸고 저장한 뒤 다시 열었다. 바뀐 여백과 본문 위치를 확인했고, 두 번째 글상자와 다른 ZIP 항목이 그대로인 것을 독립 검사로 확인했다.

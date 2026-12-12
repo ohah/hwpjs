@@ -170,3 +170,17 @@ export function paintedBareRectangleOutline(content, outlines, target) {
     }
   return geometry.size === 1;
 }
+
+/** Resolve the child only when exactly one completed text frame owns the border. */
+export function groupedTextboxAtPaintedBorder(frames, x, y, tolerance) {
+  if (![x, y, tolerance].every(Number.isFinite) || tolerance <= 0) return null;
+  const hit = frames.filter(
+    ({ rectangle: r }) =>
+      x >= r.x &&
+      x <= r.x + r.width &&
+      y >= r.y &&
+      y <= r.y + r.height &&
+      Math.min(x - r.x, r.x + r.width - x, y - r.y, r.y + r.height - y) <= tolerance,
+  );
+  return hit.length === 1 ? hit[0].target : null;
+}

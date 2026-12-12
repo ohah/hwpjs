@@ -43,7 +43,7 @@ export function connectObjectActivation(
         target.section,
         target.drawingNode,
       );
-      if (!observed?.activationSafe) return;
+      if (!observed?.activationSafe && !observed?.groupedTextboxInsets) return;
       if (
         observed.geometryOnly === true ||
         (content?.format === 'hwpx' && content.hwpxTextboxInnerInsetsAvailable === true) ||

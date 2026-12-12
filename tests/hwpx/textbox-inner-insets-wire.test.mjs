@@ -222,3 +222,42 @@ test('HWP5 inner insets pin exact direct rectangle control, anchor and body list
   ])
     assert.equal(matchesHwp5TextboxInnerInsetsProjection(invalid, target), false);
 });
+
+test('Core binds grouped insets to the child text list and the group anchor', () => {
+  const rectangle = {
+    section: 0,
+    drawingNode: 52,
+    hostParagraph: 0,
+    anchorUnit: 1,
+    anchorNode: 20,
+  };
+  const drawing = {
+    ...rectangle,
+    plainUnlinkedGroupText: true,
+    source: {
+      drawing_node: 52,
+      group_context: { root_anchor: 20, parent_container: 40, depth: 2 },
+      text: { node: 54, list_node: 55 },
+    },
+  };
+  const host = { section: 0, paragraph: 0, text: 'x\ufffc' };
+  const body = {
+    section: 0,
+    paragraph: 1,
+    drawingText: { drawingNode: 52, textNode: 54, listNode: 55 },
+  };
+  const source = { rectangles: [rectangle], drawings: [drawing], paragraphs: [host, body] };
+  assert.equal(matchesHwpxTextboxInnerInsetsProjection(source, target), true);
+  for (const invalid of [
+    { ...source, drawings: [{ ...drawing, plainUnlinkedGroupText: false }] },
+    { ...source, rectangles: [{ ...rectangle, anchorNode: 21 }] },
+    { ...source, paragraphs: [{ ...host, text: 'xy' }, body] },
+    { ...source, paragraphs: [host, { ...body, clipped: true }] },
+    {
+      ...source,
+      paragraphs: [host, { ...body, drawingText: { ...body.drawingText, listNode: 56 } }],
+    },
+    { ...source, paragraphs: [host, body, { ...body, paragraph: 2 }] },
+  ])
+    assert.equal(matchesHwpxTextboxInnerInsetsProjection(invalid, target), false);
+});

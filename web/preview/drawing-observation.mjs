@@ -489,7 +489,10 @@ export function createDrawingPropertiesObservationQuery(content) {
   const polygons = directPolygons(content);
   return {
     get(section, node) {
-      if (drawingOwners.find(section, node).count !== 0) return drawings.get(section, node);
+      if (drawingOwners.find(section, node).count !== 0) {
+        const observed = drawings.get(section, node);
+        return groupedTextboxForInsets(content, observed) ?? observed;
+      }
       const affected = (rows) =>
         rows?.some((row) => row.section === section && (row.drawingNode ?? node) === node);
       if (
@@ -516,6 +519,25 @@ export function createDrawingPropertiesObservationQuery(content) {
   };
 }
 
+function groupedTextboxForInsets(content, observed) {
+  if (
+    !observed ||
+    content.format !== 'hwpx' ||
+    content.readOnly ||
+    content.hwpxTextboxInnerInsetsAvailable !== true
+  )
+    return null;
+  const { row } = observed;
+  const group = row.source.group_context;
+  if (row.plainUnlinkedGroupText !== true || group?.depth !== 2) return null;
+  const root = directGroupOwner(content, row.section, group.root_anchor);
+  if (!root || root.hostParagraph !== row.hostParagraph || root.anchorUnit !== row.anchorUnit)
+    return null;
+  const body = observed.readText();
+  if (body.state !== 'available' || body.paragraphs.length !== 1) return null;
+  return { ...observed, geometry: null, groupedTextboxInsets: true };
+}
+
 /** Selection only. Fill-only body rectangles have a separate Native inventory. */
 export function createDrawingSelectionObservationQuery(content) {
   const drawings = createDrawingObservationQuery(content);
@@ -533,8 +555,11 @@ export function createDrawingSelectionObservationQuery(content) {
   const polygons = directPolygons(content);
   return {
     get(section, drawingNode) {
-      if (drawingOwners.find(section, drawingNode).count !== 0)
-        return drawings.get(section, drawingNode);
+      if (drawingOwners.find(section, drawingNode).count !== 0) {
+        const observed = drawings.get(section, drawingNode);
+        const grouped = groupedTextboxForInsets(content, observed);
+        return grouped ? { ...grouped, activationSafe: true } : observed;
+      }
       const group = directGroupOwner(content, section, drawingNode);
       if (group)
         return { row: group, activationSafe: true, geometry: null, readText: () => noText };

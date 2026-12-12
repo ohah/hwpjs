@@ -174,8 +174,8 @@ export function createDrawingPropertiesPort(
         (content.format === 'hwpx'
           ? content.hwpxTextboxInnerInsetsAvailable === true
           : content.hwp5TextboxInnerInsetsAvailable === true) &&
-        observed.activationSafe &&
-        observed.row.source.group_context === null &&
+        (observed.groupedTextboxInsets === true ||
+          (observed.activationSafe && observed.row.source.group_context === null)) &&
         observed.row.source.text != null
           ? { innerInsets: true as const }
           : {}),

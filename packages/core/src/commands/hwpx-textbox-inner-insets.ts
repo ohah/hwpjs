@@ -50,11 +50,23 @@ type TextboxProjectionRow = {
   drawingNode?: number;
   hostParagraph?: number;
   anchorUnit?: number;
-  source?: { group_context?: unknown; drawing_node?: number; text?: unknown };
+  plainUnlinkedGroupText?: boolean;
+  source?: {
+    group_context?: { root_anchor?: number; parent_container?: number; depth?: number } | null;
+    drawing_node?: number;
+    text?: { node?: number; list_node?: number } | null;
+  };
 };
 export interface HwpxTextboxInnerInsetsProjection {
   readonly rectangles?: readonly (TextboxProjectionRow & { anchorNode?: number })[];
   readonly drawings?: readonly TextboxProjectionRow[];
+  readonly paragraphs?: readonly {
+    section?: number;
+    paragraph?: number;
+    clipped?: boolean;
+    text?: string;
+    drawingText?: { drawingNode?: number; listNode?: number; textNode?: number };
+  }[];
 }
 export function matchesHwpxTextboxInnerInsetsProjection(
   content: HwpxTextboxInnerInsetsProjection | undefined,
@@ -68,6 +80,34 @@ export function matchesHwpxTextboxInnerInsetsProjection(
   if (rectangles.length !== 1 || drawings.length !== 1) return false;
   const [rectangle] = rectangles;
   const [drawing] = drawings;
+  const group = drawing.source?.group_context;
+  if (group) {
+    const { text } = drawing.source!;
+    const body = content.paragraphs?.filter(
+      (row) =>
+        row.section === target.section && row.drawingText?.drawingNode === target.drawingNode,
+    );
+    const host = content.paragraphs?.filter(
+      (row) => row.section === target.section && row.paragraph === drawing.hostParagraph,
+    );
+    return (
+      drawing.plainUnlinkedGroupText === true &&
+      group.depth === 2 &&
+      group.root_anchor === rectangle.anchorNode &&
+      rectangle.hostParagraph === drawing.hostParagraph &&
+      rectangle.anchorUnit === drawing.anchorUnit &&
+      drawing.source?.drawing_node === target.drawingNode &&
+      typeof drawing.anchorUnit === 'number' &&
+      host?.length === 1 &&
+      host[0].clipped !== true &&
+      host[0].text?.[drawing.anchorUnit] === '\ufffc' &&
+      body?.length === 1 &&
+      body[0].clipped !== true &&
+      !!text &&
+      body[0].drawingText?.listNode === text.list_node &&
+      body[0].drawingText?.textNode === text.node
+    );
+  }
   return (
     rectangle.anchorNode === target.drawingNode &&
     rectangle.source?.group_context === null &&
