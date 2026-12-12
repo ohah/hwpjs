@@ -28,7 +28,7 @@ const DeleteIntent = struct {
     expected_text_utf16le: []const u8,
     control: usize,
     kind: @import("../edit/inline_create_section.zig").DrawingKind,
-    grouped_picture: ?usize = null,
+    grouped_leaf: ?usize = null,
 };
 
 pub fn prepareDelete(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, target: @import("literal_edit_request.zig").Target, resources: records.Resources, limits: records.Limits) !Prepared {
@@ -39,11 +39,11 @@ pub fn prepareDeleteDrawing(a: std.mem.Allocator, decoded: []const []u8, documen
     return preparePictureOrDrawingDeletion(a, decoded, document, pending, backgrounds, version, section, paragraph, unit, control, kind, null, resources, limits);
 }
 
-pub fn prepareDeleteGroupedPicture(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, picture: usize, resources: records.Resources, limits: records.Limits) !Prepared {
-    return preparePictureOrDrawingDeletion(a, decoded, document, pending, backgrounds, version, section, paragraph, unit, control, .picture, picture, resources, limits);
+pub fn prepareDeleteGroupedMember(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, leaf: usize, kind: @import("../edit/inline_create_section.zig").DrawingKind, resources: records.Resources, limits: records.Limits) !Prepared {
+    return preparePictureOrDrawingDeletion(a, decoded, document, pending, backgrounds, version, section, paragraph, unit, control, kind, leaf, resources, limits);
 }
 
-fn preparePictureOrDrawingDeletion(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, kind: @import("../edit/inline_create_section.zig").DrawingKind, grouped_picture: ?usize, resources: records.Resources, limits: records.Limits) !Prepared {
+fn preparePictureOrDrawingDeletion(a: std.mem.Allocator, decoded: []const []u8, document: *const model.Document, pending: []const Tables, backgrounds: Backgrounds, version: Version, section: usize, paragraph: usize, unit: u32, control: usize, kind: @import("../edit/inline_create_section.zig").DrawingKind, grouped_leaf: ?usize, resources: records.Resources, limits: records.Limits) !Prepared {
     if (section >= document.sections.len) return error.InvalidSection;
     const current = document.sections[section];
     if (paragraph >= current.paragraphs.len) return error.SourceBindingMismatch;
@@ -58,7 +58,7 @@ fn preparePictureOrDrawingDeletion(a: std.mem.Allocator, decoded: []const []u8, 
         .expected_text_utf16le = text,
         .control = control,
         .kind = kind,
-        .grouped_picture = grouped_picture,
+        .grouped_leaf = grouped_leaf,
     };
     return prepareWith(a, decoded, document, pending, backgrounds, version, request, 0, resources, limits, DeleteAuthor);
 }
@@ -81,7 +81,7 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     if (target >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
     if (protection.protected_paragraphs[target]) return error.UnsupportedChartProtectedHost;
     const deleting = Author == DeleteAuthor;
-    const edits_anchor = if (deleting) request.grouped_picture == null else true;
+    const edits_anchor = if (deleting) request.grouped_leaf == null else true;
     const id = if (deleting) 0 else try @import("../edit/equation_create_ids.zig").plan(a, decoded, document, pending);
     // Serialize paragraphs only. Pending tables are intentionally still semantic
     // values, and form/picture/cell resource intents stay with their existing owner.
@@ -111,8 +111,8 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     physical_request.target.anchor.host = .{ .original_node = try normalized.paragraphs[target].originalNode() };
     if (deleting) {
         physical_request.control = try first.get(@intCast(request.control));
-        if (request.grouped_picture) |node|
-            physical_request.grouped_picture = try first.get(@intCast(node));
+        if (request.grouped_leaf) |node|
+            physical_request.grouped_leaf = try first.get(@intCast(node));
     }
     var changed = try Author.write(a, emitted, version, normalized, target, physical_request, id, ordinal, resources.paragraphs.char_shapes, limits.max_bytes);
     defer changed.deinit(a);
@@ -222,8 +222,8 @@ const ChartAuthor = struct {
 const DeleteAuthor = struct {
     fn validate(_: DeleteIntent) !void {}
     fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, request: DeleteIntent, _: u32, _: u16, char_count: usize, limit: usize) !@import("../edit/inline_create_section.zig").Result {
-        if (request.grouped_picture) |leaf|
-            return @import("../edit/picture_delete_session.zig").removeGrouped(a, raw, version, request.control, leaf, limit);
+        if (request.grouped_leaf) |leaf|
+            return @import("../edit/group_member_delete.zig").removeGrouped(a, raw, version, request.control, leaf, if (request.kind == .picture) .picture else .rectangle, limit);
         const inline_writer = @import("../edit/inline_create_section.zig");
         var result = try inline_writer.removeDrawing(a, raw, version, current, index, request.target.anchor.unit, request.control, request.kind, char_count, limit);
         errdefer result.deinit(a);

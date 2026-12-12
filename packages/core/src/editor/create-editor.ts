@@ -79,6 +79,7 @@ import {
   type HwpxEquationDeletionCapture,
 } from '../commands/hwpx-equation-deletion.ts';
 import { checkedHwpxDrawingDeletionTarget } from '../../../../js/hwpx-drawing-deletion.mjs';
+import { groupedBareDrawingSolidFill } from '../../../../web/preview/drawing-solid-fill.mjs';
 import {
   isHwpxDrawingDeletionAvailable,
   isHwp5DrawingDeletionAvailable,
@@ -5195,15 +5196,16 @@ export function createEditor(options: CreateEditorOptions) {
       target.kind === 'equation'
         ? matchesHwpxEquationDeletionProjection(content, target)
         : target.kind === 'drawing'
-          ? lane === 'hwp5-drawing'
-            ? Array.isArray(content?.hwp5Drawings) &&
-              matchesHwp5DrawingDeletionProjection(
-                content.drawings,
-                content.hwp5Drawings,
-                target,
-                content,
-              )
-            : matchesHwpxDrawingDeletionProjection(content, target)
+          ? groupedBareDrawingSolidFill(content, target) !== null ||
+            (lane === 'hwp5-drawing'
+              ? Array.isArray(content?.hwp5Drawings) &&
+                matchesHwp5DrawingDeletionProjection(
+                  content.drawings,
+                  content.hwp5Drawings,
+                  target,
+                  content,
+                )
+              : matchesHwpxDrawingDeletionProjection(content, target))
           : Array.isArray(content?.pictures) &&
             (lane === 'hwp5-picture'
               ? matchesHwp5PictureDeletionProjection(content.pictures, target)

@@ -599,6 +599,7 @@ pub const Observation = struct {
     source_unit: usize,
     current_unit: u32,
     owner: Shape,
+    grouped_leaf: ?usize = null,
 };
 
 pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, part: model.Section, section: usize, selector: usize, binding: Ticket, document: NumberingDocument) !Observation {
@@ -607,10 +608,21 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     defer tree.deinit(a);
     if (selector >= tree.nodes.len or tree.nodes[selector].record.framing.tag != 76)
         return error.UnsupportedDrawingDeletionOwner;
-    const control = tree.nodes[selector].parent orelse return error.UnsupportedDrawingDeletionOwner;
+    const parent = tree.nodes[selector].parent orelse return error.UnsupportedDrawingDeletionOwner;
+    const grouped = tree.nodes[parent].record.framing.tag == components.tag;
+    const control = if (grouped) (tree.nodes[parent].parent orelse return error.UnsupportedDrawingDeletionOwner) else parent;
+    const grouped_leaf: ?usize = if (grouped) selector + 1 else null;
+    if (grouped_leaf) |leaf| {
+        if (leaf >= tree.nodes.len or tree.nodes[leaf].parent != selector or tree.nodes[leaf].record.framing.payload.len != 33)
+            return error.UnsupportedDrawingDeletionOwner;
+        if (tree.nodes[control].record.value != .control_header) return error.UnsupportedDrawingDeletionOwner;
+        const common = try @import("../body/object_common.zig").parseControl(tree.nodes[control].record.value.control_header);
+        if (version.raw != 0x05010001 or common.flags != 0x046a4508) return error.UnsupportedDrawingDeletionOwner;
+        _ = try @import("group_member_delete.zig").groupMember(tree, control, leaf, .rectangle);
+    }
     const paragraph_node = tree.nodes[control].parent orelse return error.UnsupportedDrawingDeletionOwner;
-    const owner = try shape(tree, control);
-    if (owner.component != selector or tree.nodes[paragraph_node].parent != null or
+    var owner = try shape(tree, control);
+    if (owner.component != (if (grouped) parent else selector) or tree.nodes[paragraph_node].parent != null or
         tree.nodes[paragraph_node].record.value != .header)
         return error.UnsupportedDrawingDeletionOwner;
     if (owner.kind != .rectangle or owner.caption_list != null) try refuseUnprovedConnectorDependencies(decoded);
@@ -623,7 +635,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const anchors = try @import("drawing_anchor_positions.zig").read(a, raw, version, part.paragraphs);
     defer a.free(anchors);
     const anchor = for (anchors) |row| {
-        if (row.control_node == control and row.component_node == selector) break row;
+        if (row.control_node == control and row.component_node == owner.component) break row;
     } else return error.SourceBindingMismatch;
     if (anchor.paragraph >= part.paragraphs.len or part.paragraphs[anchor.paragraph].parent_node != null or
         try part.paragraphs[anchor.paragraph].originalNode() != paragraph_node)
@@ -663,5 +675,6 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             (anchor.paragraph != field.end.paragraph or anchor.current_unit <= field.end.unit))
             return error.UnsupportedDrawingFieldHost;
     }
-    return .{ .binding = binding, .section = section, .control = control, .paragraph = anchor.paragraph, .source_unit = anchor.source_unit, .current_unit = anchor.current_unit, .owner = owner };
+    if (grouped) owner = .{ .component = selector, .instance = owner.instance };
+    return .{ .grouped_leaf = grouped_leaf, .binding = binding, .section = section, .control = control, .paragraph = anchor.paragraph, .source_unit = anchor.source_unit, .current_unit = anchor.current_unit, .owner = owner };
 }

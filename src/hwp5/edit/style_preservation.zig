@@ -2697,7 +2697,7 @@ pub const Session = opaque {
                 defer a.free(before.bytes);
                 const delete = @import("../chart/create_session.zig");
                 var prepared = if (actual.grouped)
-                    try delete.prepareDeleteGroupedPicture(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control_node, actual.picture_node, self.createdTableResources(), created_table_limits)
+                    try delete.prepareDeleteGroupedMember(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control_node, actual.picture_node, .picture, self.createdTableResources(), created_table_limits)
                 else
                     try delete.prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control_node, .picture, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(a);
@@ -2741,7 +2741,11 @@ pub const Session = opaque {
                     .textbox
                 else
                     .shape;
-                var prepared = try @import("../chart/create_session.zig").prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, kind, self.createdTableResources(), created_table_limits);
+                const delete = @import("../chart/create_session.zig");
+                var prepared = if (actual.grouped_leaf) |leaf|
+                    try delete.prepareDeleteGroupedMember(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, leaf, kind, self.createdTableResources(), created_table_limits)
+                else
+                    try delete.prepareDeleteDrawing(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control, kind, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(a);
                 self.publishDrawingDeletion(a, section, before.bytes, &prepared) catch |err| switch (err) {
                     error.ChartDeletionVerificationFailed => return error.DrawingDeletionVerificationFailed,
