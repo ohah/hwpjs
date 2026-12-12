@@ -18,6 +18,11 @@ import {
   supportedPrintLinear3D,
   supportedPrintLinear3DResource,
 } from './print-chart-linear-3d.mjs';
+import {
+  isSurfacePrintKind,
+  supportedPrintSurface,
+  supportedPrintSurfaceResource,
+} from './print-chart-surface.mjs';
 import { supportedPrintOfPie, supportedPrintOfPieResource } from './print-chart-of-pie.mjs';
 import { supportedPrintPie3D, supportedPrintPie3DResource } from './print-chart-pie-3d.mjs';
 import { validChartPie } from './chart-pie-paint.mjs';
@@ -82,6 +87,8 @@ export function printChartResourceSupported(display) {
     return supportedPrintLinear3DResource(display);
   if (display?.plots?.length === 1 && display.plots[0]?.kind === 'pie3DChart')
     return supportedPrintPie3DResource(display);
+  if (display?.plots?.length === 1 && isSurfacePrintKind(display.plots[0]?.kind))
+    return supportedPrintSurfaceResource(display);
   if (display?.plots?.length === 1 && display.plots[0]?.kind === 'ofPieChart')
     return supportedPrintOfPieResource(display);
   return (
@@ -180,6 +187,8 @@ function supportedPrintPrimitives(primitives, isHwp5, readChartSource) {
     return supportedPrintRadar(primitives, readChartSource());
   if (isLinear3DPrintKind(primitives.family_geometry?.kind))
     return supportedPrintLinear3D(primitives, readChartSource());
+  if (isSurfacePrintKind(primitives.family_geometry?.kind))
+    return supportedPrintSurface(primitives, readChartSource());
   if (primitives.family_geometry) return supportedPrintArea(primitives, isHwp5);
   if (isHwp5 && primitives.grouping !== 'clustered') return supportedPrintStackedBars(primitives);
   if (!isHwp5 && primitives.grouping === 'clustered')

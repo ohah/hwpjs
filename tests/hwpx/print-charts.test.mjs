@@ -27,6 +27,7 @@ import { supportedPrintLinear3D } from '../../web/preview/print-chart-linear-3d.
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 import { supportedPrintPie3D } from '../../web/preview/print-chart-pie-3d.mjs';
 import { supportedPrintOfPie } from '../../web/preview/print-chart-of-pie.mjs';
+import { supportedPrintSurface } from '../../web/preview/print-chart-surface.mjs';
 import { chartPreviewTextLayout } from '../../web/preview/chart-preview-text-layout.mjs';
 
 test('print joins a direct HWP5 inline chart to one exact measured paper position', () => {
@@ -578,5 +579,46 @@ test('bar-of-pie print requires audited source and exact split membership includ
     const altered = structuredClone(source);
     Object.assign(altered.plot_settings[0], settings);
     assert.equal(printChartResourceSupported(altered), false);
+  }
+});
+
+test('surface print binds filled cells, mesh edges and contours to ordered source values', () => {
+  for (const kind of ['surfaceChart', 'surface3DChart']) {
+    for (const wireframe of [false, true]) {
+      const source = proposed(
+        model(kind, [
+          [-3, -1, 0],
+          [1, 3, 5],
+        ]),
+      );
+      source.plot_settings[0].wireframe.value = wireframe;
+      if (kind === 'surface3DChart') camera(source);
+      const expected = chartPreviewPrimitives(source);
+      assert.equal(printChartResourceSupported(source), true);
+      assert.equal(supportedPrintSurface(expected, source), true);
+      assert.equal(expected.surface_cells.length, 2);
+      assert.equal(expected.surface_cells[1].samples[1].value, 0);
+      const geometry = expected.family_geometry;
+      assert.equal(geometry.polygons.length, wireframe ? 0 : 2);
+      assert.equal(geometry.strokes.length, wireframe ? (kind === 'surfaceChart' ? 5 : 8) : 0);
+
+      const changed = structuredClone(expected);
+      changed.surface_cells[1].samples[1].value = 1;
+      assert.equal(supportedPrintSurface(changed, source), false);
+      const reordered = structuredClone(expected);
+      const orderedPaths = wireframe
+        ? reordered.family_geometry.strokes
+        : reordered.family_geometry.polygons;
+      orderedPaths.reverse();
+      assert.equal(supportedPrintSurface(reordered, source), false);
+
+      if (source.view_3d) {
+        const perspective = structuredClone(source);
+        perspective.view_3d.right_angle_axes.value = false;
+        assert.equal(printChartResourceSupported(perspective), false);
+      }
+      source.plot_settings[0].family_unparsed_children = true;
+      assert.equal(printChartResourceSupported(source), false);
+    }
   }
 });
