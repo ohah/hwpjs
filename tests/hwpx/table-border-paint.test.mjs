@@ -484,3 +484,84 @@ test('table hatch paint uses the print canvas factory without an owner document'
   );
   assert.deepEqual(calls, [[2, 2, 20, 10]]);
 });
+
+test('opaque TOTAL JPEG may cover a supported solid or linear cell base', () => {
+  const node = (kind, parent_node_index, direct_children, attributes) => ({
+    kind,
+    parent_node_index,
+    direct_children,
+    brush_index: 0,
+    other_attributes: 0,
+    unknown_enums: 0,
+    non_six_hex_colors: 0,
+    raw: Object.assign(Array(19).fill(null), attributes),
+  });
+  const bases = [
+    [node('win_brush', null, 0, { 0: '#FF7F3F', 3: '0' })],
+    [
+      node('gradation', null, 2, {
+        4: 'LINEAR',
+        5: '90',
+        6: '0',
+        7: '0',
+        8: '40',
+        9: '2',
+        10: '50',
+        11: '0',
+      }),
+      node('color', 0, 0, { 13: '#FF7F3F' }),
+      node('color', 0, 0, { 13: '#000000' }),
+    ],
+  ];
+  for (const base of bases) {
+    const img = node('img_brush', null, 1, { 12: 'TOTAL' });
+    const leaf = node('image', base.length, 0, {
+      14: 'image1',
+      15: '0',
+      16: '0',
+      17: 'REAL_PIC',
+      18: '0',
+    });
+    const style = {
+      ...source(),
+      node: 4,
+      fill_node: 8,
+      fill_report: {
+        brushes: [
+          {
+            part_kind: 'header',
+            section_ordinal: null,
+            element_index: 8,
+            parent_element_index: 4,
+            direct_children: 2,
+            other_attributes: 0,
+          },
+        ],
+        nodes: [...base, img, leaf],
+      },
+    };
+    assert.deepEqual(tableBorderPaintPlan(style), {
+      state: 'none',
+      fill: {
+        state: 'image',
+        mode: 'TOTAL',
+        resourceId: 'image1',
+        rasterParity: 'unverified',
+        decodeProfile: 'opaque-total-jpeg',
+      },
+    });
+    for (const [target, slot, value] of [
+      [img, 12, 'TILE'],
+      [leaf, 15, '10'],
+      [leaf, 18, '1'],
+      [base[0], base.length === 1 ? 3 : 11, '1'],
+    ]) {
+      const old = target.raw[slot];
+      target.raw[slot] = value;
+      assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
+      target.raw[slot] = old;
+    }
+    leaf.parent_node_index = 0;
+    assert.equal(tableBorderPaintPlan(style).state, 'unavailable');
+  }
+});

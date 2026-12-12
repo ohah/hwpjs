@@ -97,6 +97,7 @@ import {
   tableBorderPlanForBox,
   tableBackgroundFillForSource,
 } from './table-border-plan.mjs';
+import { OPAQUE_TOTAL_JPEG } from './table-image-fill.mjs';
 import { paintTableBorder, paintTransparentTableLines } from './table-border-paint.mjs';
 import { sharedTableDashPlans } from './shared-table-dash.mjs';
 import { paintTableDiagonals } from './table-diagonal-paint.mjs';
@@ -433,16 +434,21 @@ export function createRenderer(
       tableBackgroundReader
         ? tableBackgroundReader(section, node)
         : Promise.reject(new Error('TableBackgroundReaderUnavailable')),
-    decodeIdentity: (source) =>
-      source.kind === 'table-background'
-        ? (tableBackgroundFillForSource(tableBorders, source.section, source.node).tone ?? null)
-        : (pictureTones.get(`${source.section}:${source.node}`) ?? null),
+    decodeIdentity: (source) => {
+      if (source.kind !== 'table-background')
+        return pictureTones.get(`${source.section}:${source.node}`) ?? null;
+      const fill = tableBackgroundFillForSource(tableBorders, source.section, source.node);
+      return fill.decodeProfile ?? fill.tone ?? null;
+    },
     decode: (bytes, source) => {
       if (source.kind === 'picture' && source.identity === LEGACY_WATERMARK_TONE)
         return decodeLegacyWatermarkTone(bytes, bitmapDecodeOptions);
       if (source.kind === 'table-background') {
-        const tone = source.identity;
-        if (tone) return decodeTableImageTone(bytes, tone, bitmapDecodeOptions);
+        const identity = source.identity;
+        if (identity === OPAQUE_TOTAL_JPEG) {
+          if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
+            throw new Error('UnsupportedTableBackgroundImageEncoding');
+        } else if (identity) return decodeTableImageTone(bytes, identity, bitmapDecodeOptions);
       }
       return pictureDecoder(bytes);
     },

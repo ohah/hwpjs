@@ -6,7 +6,7 @@ import { hwpxDiagonalDirections } from '../../js/table-diagonal-directions.mjs';
 import { tableDiagonalPaintPlan } from './table-diagonal-paint.mjs';
 import { tableSemanticFillProjection } from './table-semantic-fill-source.mjs';
 import { tableSemanticFaceFill } from './table-semantic-face-fill.mjs';
-import { selectedTableImageFill } from './table-image-fill.mjs';
+import { OPAQUE_TOTAL_JPEG, selectedTableImageFill } from './table-image-fill.mjs';
 // 원본 선 종류와 단위를 Canvas 정책으로 변환합니다. 미지원 효과는 대체하지 않습니다.
 import { selectedFillPlan } from './selected-fill-plan.mjs';
 import { hwp5TableBorderPaintIndex } from './hwp5-table-border-plan.mjs';
@@ -48,6 +48,10 @@ export function tableBorderPaintPlan(style) {
     if (fill.state === 'unavailable') {
       const image = selectedTableImageFill(selected);
       if (image.state === 'image') fill = image;
+      else {
+        const composite = opaqueTotalImageOverBase(selected, projection);
+        if (composite) fill = composite;
+      }
     }
     if (!['solid', 'linear_gradient', 'pattern', 'image', 'none'].includes(fill.state))
       return fail();
@@ -94,6 +98,26 @@ export function tableBorderPaintPlan(style) {
   };
   return fill ? { ...plan, fill } : plan;
 }
+// The opaque TOTAL image covers the entire base brush. Qualify both source
+// branches before omitting the covered paint.
+function opaqueTotalImageOverBase(selected, projection) {
+  const { brush, nodes } = selected;
+  if (brush.direct_children !== 2 || ![3, 5].includes(nodes.length)) return null;
+  const baseNodes = nodes.slice(0, -2);
+  const [root] = baseNodes;
+  if (root.parent_node_index !== null) return null;
+  const single = { ...selected, brush: { ...brush, direct_children: 1 } };
+  const base = selectedFillPlan(
+    { ...single, nodes: baseNodes },
+    projection.project,
+    projection.selectGradient,
+  );
+  if (base.state !== (baseNodes.length === 1 ? 'solid' : 'linear_gradient')) return null;
+  const image = selectedTableImageFill({ ...single, nodes: nodes.slice(-2) });
+  if (image.state !== 'image' || image.mode !== 'TOTAL' || image.tone !== undefined) return null;
+  return { ...image, decodeProfile: OPAQUE_TOTAL_JPEG };
+}
+
 // Border XML colors are canonical RGB, independent of the fill source profile.
 function hwpxBorderStroke(edge, index) {
   if (

@@ -1,4 +1,5 @@
 import { validTableImageTone } from './table-image-tone.mjs';
+export const OPAQUE_TOTAL_JPEG = 'opaque-total-jpeg';
 export const TABLE_IMAGE_MODES = Object.freeze([
   'TILE',
   'TILE_HORZ_TOP',
@@ -23,7 +24,11 @@ export function validTableImageFill(fill) {
     TABLE_IMAGE_MODES.includes(fill.mode) &&
     typeof fill.resourceId === 'string' &&
     fill.resourceId.length > 0 &&
-    (fill.tone === undefined || validTableImageTone(fill.tone))
+    (fill.tone === undefined || validTableImageTone(fill.tone)) &&
+    (fill.decodeProfile === undefined ||
+      (fill.decodeProfile === OPAQUE_TOTAL_JPEG &&
+        fill.mode === 'TOTAL' &&
+        fill.tone === undefined))
   );
 }
 
