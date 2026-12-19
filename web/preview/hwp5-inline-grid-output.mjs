@@ -1,9 +1,17 @@
+import { matchesGrid } from './hwp5-output-grid-tracks.mjs';
+import { matchesCaptionedGrids } from './hwp5-captioned-grid-output.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
 // The meaning of TABLE bit 25 is still unknown. For the observed inline
 // profile, independently reconstruct the complete unsplit grid from LIST
 // extents. No missing track can be inferred from measured text or spare space.
 export function matchesHwp5InlineGridOutput(content, layout, evidence) {
+  if (
+    content.format === 'hwp5' &&
+    content.sectionSources?.length === 1 &&
+    content.sectionSources[0].fileVersion === 0x05010001
+  )
+    return matchesCaptionedGrids(content, layout, evidence);
   if (
     content.format !== 'hwp5' ||
     evidence.length !== 1 ||
@@ -82,74 +90,3 @@ export function matchesHwp5InlineGridOutput(content, layout, evidence) {
 }
 
 const near = (a, b) => Math.abs(a - b) < 1e-8;
-
-function matchesGrid({ rows, columns, cells, tableNode, layoutSource }, boxes, x, y) {
-  if (rows < 1 || columns < 1 || rows * columns > 100000 || cells.length !== boxes.length)
-    return false;
-  const slots = new Uint8Array(rows * columns);
-  const widths = Array(columns).fill(0),
-    heights = Array(rows).fill(0);
-  const placed = new Map(boxes.map((box) => [box.listNode, box]));
-  for (const cell of cells) {
-    const { column, row, columnSpan, rowSpan, width, height, layoutSource: s } = cell;
-    if (
-      s?.table_record_node !== tableNode ||
-      s.list_node !== cell.listNode ||
-      s.header !== false ||
-      s.attributes !== 32 ||
-      s.unknown !== 0 ||
-      s.extra_bytes !== 13 ||
-      ![row, column, rowSpan, columnSpan, width, height].every(Number.isSafeInteger) ||
-      row < 0 ||
-      column < 0 ||
-      rowSpan < 1 ||
-      columnSpan < 1 ||
-      row + rowSpan > rows ||
-      column + columnSpan > columns ||
-      width <= 0 ||
-      height <= 0
-    )
-      return false;
-    if (columnSpan === 1) widths[column] = width;
-    if (rowSpan === 1) heights[row] = Math.max(heights[row], height);
-    for (let i = row; i < row + rowSpan; i++)
-      for (let j = column; j < column + columnSpan; j++) {
-        if (slots[i * columns + j]) return false;
-        slots[i * columns + j] = 1;
-      }
-  }
-  if (slots.includes(0) || heights.includes(0) || widths.includes(0)) return false;
-  const offsets = (tracks) =>
-    tracks.reduce(
-      (out, size) => {
-        out.push(out.at(-1) + size);
-        return out;
-      },
-      [0],
-    );
-  const xs = offsets(widths),
-    ys = offsets(heights);
-  if (xs.at(-1) !== layoutSource.width || ys.at(-1) !== layoutSource.height) return false;
-  for (const cell of cells) {
-    const { listNode, column, row, columnSpan, rowSpan } = cell;
-    const box = placed.get(listNode);
-    const height = ys[row + rowSpan] - ys[row];
-    if (
-      !box ||
-      box.pageOrdinal !== 0 ||
-      box.columnOrdinal !== 0 ||
-      box.pageClip ||
-      box.transform ||
-      cell.width !== xs[column + columnSpan] - xs[column] ||
-      cell.height > height ||
-      (rowSpan > 1 && height !== cell.height) ||
-      !near(box.x, x + hwpUnitPixels(xs[column])) ||
-      !near(box.y, y + hwpUnitPixels(ys[row])) ||
-      !near(box.width, hwpUnitPixels(cell.width)) ||
-      !near(box.height, hwpUnitPixels(height))
-    )
-      return false;
-    placed.delete(listNode);
-  }
-  return placed.size === 0;
-}

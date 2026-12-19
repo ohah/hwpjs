@@ -12,6 +12,12 @@ export const displayRunText = (
   kind,
   pageNumber = paragraph?.displayPageNumber,
 ) => {
+  if (
+    kind === 'text' &&
+    paragraph?.printFormulaResult !== undefined &&
+    ((unit === 0 && text === '«') || (unit === paragraph.text.length - 1 && text === '»'))
+  )
+    return '';
   if (text === '\ufffc' && kind === 'text') {
     if (
       isStructuralAnchor(paragraph, unit) ||

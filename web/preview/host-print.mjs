@@ -1,3 +1,4 @@
+import { withPrintFormulaResults } from './print-hwp5-formula-results.mjs';
 import { createHostEpochReaders, HOST_EPOCH_KEYS } from './host-epoch-readers.mjs';
 import { createDocumentOutputRenderer } from './renderer.mjs';
 
@@ -156,7 +157,8 @@ export async function capturePrintPages(
         stop.abort(error);
       }
     });
-    const { content, token } = snapshot.state;
+    const { token } = snapshot.state;
+    const content = withPrintFormulaResults(snapshot.state.content);
     const {
       lines: unpaintedLines,
       rectangles,
