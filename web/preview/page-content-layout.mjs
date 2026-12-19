@@ -12,6 +12,7 @@ import { layoutDrawingBodyContent } from './drawing-body-content-layout.mjs';
 import { layoutPictureBodyContent } from './picture-body-content-layout.mjs';
 import { selectFrontGroupPicture } from './front-group-picture.mjs';
 import { layoutMixedInlineBody } from './mixed-inline-body-layout.mjs';
+import { layoutDocumentEndnoteSections } from './document-endnote-sections.mjs';
 import { layoutNoteBodyPages } from './note-body-page-layout.mjs';
 import { layoutObjectFootnoteContent } from './object-footnote-content-layout.mjs';
 import { layoutHwp5ControlledPages } from './hwp5-controlled-page-layout.mjs';
@@ -281,6 +282,10 @@ export function layoutPageContent(
       content.lines?.length ||
       content.containers?.length ||
       content.curveTextSources?.length;
+    if (!objects && content.pageSettings.length > 1 && content.format === 'hwp5') {
+      if (pageNumbers !== undefined) return unavailable('UnsupportedSectionPageNumbers');
+      return layoutDocumentEndnoteSections(content, measure, maxRows);
+    }
     if (!objects) return layoutNoteBodyPages(content, measure, maxRows);
     if (content.paragraphFlows.some((flow) => ['header', 'footer'].includes(flow.host)))
       return composePageAreaBody(content, measure, maxRows, layoutPageContent, {
