@@ -1,3 +1,4 @@
+import { assertPrintTextboxGlyph } from '../../web/preview/print-textboxes.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -187,8 +188,9 @@ test('HWP5 inline picture print binds its full bitmap to one original anchor row
     assert.throws(() => verify(invalid), /PrintPicturePaintIncomplete:0:14/);
 });
 
-test('HWP5 scaled picture print requires the source quad and independently placed frame', () => {
-  const { content, picture, page, item, layout } = pictureScene();
+function scaledPictureScene() {
+  const scene = pictureScene();
+  const { picture, item } = scene;
   picture.geometry = {
     width: 3000,
     height: 3750,
@@ -216,6 +218,11 @@ test('HWP5 scaled picture print requires the source quad and independently place
     [0, 3750],
   ];
   item.paintPlan = { state: 'quad', corners: picture.renderingCorners, width: 40, height: 50 };
+  return scene;
+}
+
+test('HWP5 scaled picture print requires the source quad and independently placed frame', () => {
+  const { content, picture, page, item, layout } = scaledPictureScene();
   content.paragraphs = [{ section: 0, paragraph: 0, text: 'ab\ufffc' }];
   layout.rows = [
     {
@@ -264,4 +271,93 @@ test('HWP5 scaled picture print requires the source quad and independently place
   item.paintPlan = { state: 'plain' };
   verify(item);
   rejectShift();
+});
+
+test('square-wrapped cell bitmap binds shifted runs, all member rows and scaled glyph ink', () => {
+  const { content, picture, page, item, layout } = scaledPictureScene();
+  const cell = { tableNode: 7, listNode: 8, row: 0, column: 0, rowSpan: 1, columnSpan: 1 };
+  const table = { section: 0, tableNode: 7, hostParagraph: 1, anchorUnit: 0 };
+  content.tables = [
+    {
+      ...table,
+      cells: [
+        { ...cell, paragraphs: [0, 2], sourceMargin: { has_margin: true, margin: [375, 0, 0, 0] } },
+      ],
+    },
+  ];
+  content.paragraphs = [
+    { section: 0, paragraph: 1, text: '\ufffc' },
+    { section: 0, paragraph: 0, text: '\ufffc글', tableCell: cell },
+    { section: 0, paragraph: 2, text: '두줄', tableCell: cell },
+  ];
+  content.currentParagraphFlows = [
+    { section: 0, paragraph: 1, host: 'body', top_level: true },
+    { section: 0, paragraph: 0, host: 'table_cell', top_level: false, list_node: 8 },
+  ];
+  for (const anchor of [picture, picture.owner, content.hwp5Drawings[0], layout.flowPictures[0]])
+    anchor.anchorUnit = 0;
+  picture.flow = { textWrap: 0, textFlow: 0, outsideMargins: [0, 0, 0, 0] };
+  picture.position = { relations: [2, 3, 0, 0] };
+  picture.transform.unknownComponentAttributes = 0x200b0000;
+  layout.flowPictures[0].cell = cell;
+  layout.tableAnchors = [table];
+  layout.boxes = [{ ...cell, ...page, pageOrdinal: 0 }];
+  const row = {
+    ...cell,
+    section: 0,
+    pageOrdinal: 0,
+    kind: 'text',
+    paragraph: 0,
+    startUnit: 0,
+    endUnit: 2,
+    text: '\ufffc글',
+    x: 66,
+    y: 30,
+    width: 45,
+    height: 10,
+  };
+  layout.rows = [
+    row,
+    { ...row, paragraph: 2, text: '두', endUnit: 1, y: 40 },
+    { ...row, paragraph: 2, text: '줄', startUnit: 1, y: 50 },
+  ];
+  const verify = () => {
+    const rows = new Map();
+    verifyPrintPicturePages(
+      content,
+      [page],
+      [{ behind: [], front: [item] }],
+      layout,
+      () => ({ width: 8, height: 10 }),
+      undefined,
+      undefined,
+      [rows],
+    );
+    return rows;
+  };
+  const rows = verify();
+  assert.deepEqual([...rows.keys()], layout.rows);
+  const glyph = {
+    horizontalScale: 1,
+    calibration: 1,
+    metrics: {
+      actualBoundingBoxLeft: 1,
+      actualBoundingBoxRight: 5,
+      actualBoundingBoxAscent: 2,
+      actualBoundingBoxDescent: 5,
+    },
+  };
+  assertPrintTextboxGlyph(rows.get(row), glyph, 66, 34);
+  assert.throws(
+    () => assertPrintTextboxGlyph(rows.get(row), { ...glyph, calibration: 1.1 }, 66, 34),
+    /PrintCellPictureTextOverlap/,
+  );
+  assertPrintTextboxGlyph(rows.get(row), glyph, 32, 82);
+  const last = layout.rows.pop();
+  assert.throws(verify, /PrintPicturePaintIncomplete/);
+  layout.rows.push({ ...last, pageOrdinal: 1 });
+  assert.throws(verify, /PrintPicturePaintIncomplete/);
+  layout.rows[2] = last;
+  content.tables[0].cells[0].sourceMargin.margin[0]++;
+  assert.throws(verify, /PrintPicturePaintIncomplete/);
 });

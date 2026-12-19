@@ -368,7 +368,7 @@ export function indexPrintTextboxes(
   return scenes;
 }
 
-export function assertPrintTextboxGlyph({ key, frame }, geometry, x, y) {
+export function assertPrintTextboxGlyph({ key, frame, excluded }, geometry, x, y) {
   const {
     actualBoundingBoxLeft,
     actualBoundingBoxRight,
@@ -376,16 +376,20 @@ export function assertPrintTextboxGlyph({ key, frame }, geometry, x, y) {
     actualBoundingBoxDescent,
   } = geometry.metrics;
   const scale = geometry.horizontalScale * geometry.calibration;
-  if (
-    !printBoundsContain(
-      frame,
-      x - actualBoundingBoxLeft * scale,
-      y - actualBoundingBoxAscent,
-      x + actualBoundingBoxRight * scale,
-      y + actualBoundingBoxDescent,
-    )
-  )
+  const left = x - actualBoundingBoxLeft * scale;
+  const right = x + actualBoundingBoxRight * scale;
+  const top = y - actualBoundingBoxAscent;
+  const bottom = y + actualBoundingBoxDescent;
+  if (!printBoundsContain(frame, left, top, right, bottom))
     throw Error(`PrintTextboxGlyphOutsideFrame:${key}`);
+  if (
+    excluded &&
+    left < excluded[2] &&
+    right > excluded[0] &&
+    top < excluded[3] &&
+    bottom > excluded[1]
+  )
+    throw Error(`PrintCellPictureTextOverlap:${key}`);
 }
 
 export function assertPrintTextboxShade({ key, frame }, color, x, y, width, height) {

@@ -1226,8 +1226,10 @@ export function createRenderer(
     );
     const paintTextRow = (row, i) => {
       const textbox = output?.scene.textboxRows.get(row);
-      const overhangCell = output?.headerCellRows.get(row);
-      const paintBounds = textbox ?? overhangCell;
+      const pictureCell = output?.pictureCellRows.get(row);
+      const boundedCell = pictureCell ?? output?.headerCellRows.get(row);
+      let paintedCellUnits = 0;
+      const paintBounds = textbox ?? boundedCell;
       let textboxGlyphs = 0;
       if (output && row.memoPane) return;
       if (row.kind === 'gap') return;
@@ -1606,6 +1608,7 @@ export function createRenderer(
                 paintSelection.focus,
                 displayRanges,
               );
+              if (pictureCell && shade) throw Error('PrintCellPictureShadeUnverified');
               if (shade && !selected && text !== '\ufffc') {
                 const shadeWidth = end.x - start.x;
                 const shadeHeight = fontAt.fontHeight(paragraph, start.unit);
@@ -1625,8 +1628,10 @@ export function createRenderer(
               }
               const relief = fontAt.relief(paragraph, start.unit);
               const outlineStyle = fontAt.outlineStyle(paragraph, start.unit);
-              if (overhangCell && (relief || outlineStyle))
-                throw Error(`PrintHeaderCellTextEffectsUnverified:${overhangCell.key}`);
+              if (pictureCell && (relief || outlineStyle))
+                throw Error('PrintCellPictureTextEffectsUnverified');
+              if (boundedCell && (relief || outlineStyle))
+                throw Error(`PrintHeaderCellTextEffectsUnverified:${boundedCell.key}`);
               if (row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\t') {
                 const tab = row.tabPlacements?.find(
                   (tab) => tab.unit === start.unit && tab.state === 'placed',
@@ -1650,6 +1655,8 @@ export function createRenderer(
                 'text',
                 text,
               );
+              if (pictureCell && (geometry.seal || geometry.dots))
+                throw Error('PrintCellPictureGlyphUnverified');
               glyphMetrics = geometry.metrics;
               paintCanvasGlyph(ctx, geometry, x, glyphY, (paintX, paintY, glyphText = text) => {
                 if (relief) paintCharacterRelief(ctx, relief, glyphText, paintX, paintY);
@@ -1660,9 +1667,10 @@ export function createRenderer(
                     assertPrintTextboxGlyph(textbox, geometry, x, glyphY + viewport.scrollTop);
                     textboxGlyphs++;
                   }
-                  if (overhangCell && glyphText.trim())
-                    assertPrintTextboxGlyph(overhangCell, geometry, x, glyphY + viewport.scrollTop);
+                  if (boundedCell && glyphText.trim())
+                    assertPrintTextboxGlyph(boundedCell, geometry, x, glyphY + viewport.scrollTop);
                   ctx.fillText(glyphText, paintX, paintY);
+                  if (pictureCell) paintedCellUnits += end.unit - start.unit;
                 }
               });
             }
@@ -1746,6 +1754,13 @@ export function createRenderer(
           paintedDrawingFrames.push(frame);
         }
       }
+      if (
+        pictureCell &&
+        (!painted ||
+          paintedCellUnits !== row.text.length - Number(row.text.startsWith('\ufffc')) ||
+          !output.pendingCellRows.delete(row))
+      )
+        throw Error(`PrintCellPictureTextIncomplete:${pictureCell.key}`);
       if (textbox && painted && textboxGlyphs === row.boundaries.length - 1)
         printedDrawingParts.push(`${textbox.key}:${textbox.part}`);
     };
@@ -3339,6 +3354,7 @@ export function createRenderer(
               { key: 'prefixes', items: layout.hostNumberPrefixes ?? [], bounds },
               { key: 'separators', items: layout.noteSeparators ?? [], bounds },
             ]);
+            const pictureCellPages = pages.map(() => new Map());
             const inlinePictures = verifyPrintPicturePages(
               pictureDisplay,
               pages,
@@ -3347,6 +3363,7 @@ export function createRenderer(
               bitmapFor,
               pictures,
               group?.picture,
+              pictureCellPages,
             );
             const paragraphs = new Map(
               display.paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]),
@@ -3370,7 +3387,11 @@ export function createRenderer(
               visits,
               textboxParts,
               paintPage(page, context) {
-                return paint({
+                const pictureCellRows = pictureCellPages[page.ordinal];
+                const pendingCellRows = new Set(pictureCellRows.keys());
+                const result = paint({
+                  pendingCellRows,
+                  pictureCellRows,
                   scene: {
                     ...pageScenes[page.ordinal],
                     inlinePictures: inlinePictures[page.ordinal],
@@ -3398,6 +3419,8 @@ export function createRenderer(
                     logicalScrollLeft: page.x,
                   },
                 });
+                if (pendingCellRows.size) throw Error('PrintCellPictureTextIncomplete');
+                return result;
               },
             };
           },

@@ -1,3 +1,4 @@
+import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
@@ -9,11 +10,12 @@ export function hwp5PrintCellPictureOwner(content, picture, flow) {
     (p) => p.section === section && p.paragraph === paragraph,
   );
   const [host] = hosts;
+  const wrapped = picture.flow?.textWrap === 0;
   const address = host?.tableCell;
   if (
     hosts.length !== 1 ||
     host.clipped ||
-    host.text !== '\ufffc' ||
+    (wrapped ? !host.text?.startsWith('\ufffc') : host.text !== '\ufffc') ||
     !address ||
     address.listNode !== flow.list_node ||
     address.rowSpan !== 1 ||
@@ -32,8 +34,8 @@ export function hwp5PrintCellPictureOwner(content, picture, flow) {
       cell.column === address.column &&
       cell.rowSpan === 1 &&
       cell.columnSpan === 1 &&
-      cell.paragraphs?.length === 1 &&
-      cell.paragraphs[0] === paragraph,
+      (wrapped || cell.paragraphs?.length === 1) &&
+      cell.paragraphs?.[0] === paragraph,
   );
   const roots = content.currentParagraphFlows.filter(
     (source) => source.section === section && source.paragraph === table.hostParagraph,
@@ -52,10 +54,66 @@ export function hwp5PrintCellPictureOwner(content, picture, flow) {
     body[0].text?.[table.anchorUnit] !== '\ufffc'
   )
     return null;
-  return { table, address };
+  if (!wrapped) return { table, address };
+  const source = cells[0];
+  const insets = sourceTableCellInsets(table, source);
+  const members = content.paragraphs.filter(
+    (p) =>
+      p.section === section &&
+      p.tableCell?.tableNode === address.tableNode &&
+      p.tableCell.listNode === address.listNode,
+  );
+  if (
+    !insets ||
+    new Set(source.paragraphs).size !== source.paragraphs.length ||
+    members.length !== source.paragraphs.length ||
+    members.some(
+      (p, i) =>
+        p.paragraph !== source.paragraphs[i] ||
+        p.clipped ||
+        typeof p.text !== 'string' ||
+        /[\t\ufffc]/u.test(p.text.slice(i === 0 ? 1 : 0)),
+    )
+  )
+    return null;
+  return { table, address, wrapped, insets, members };
 }
 
-export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet, bounds) {
+function indexWrappedRows(owner, rows, ordinal, cell, bounds, inkRows) {
+  if (!inkRows) return false;
+  let index = 0;
+  // Bind the complete UTF-16 intervals, including empty paragraphs and soft wraps.
+  for (const p of owner.members) {
+    let unit = 0;
+    do {
+      const row = rows[index++];
+      if (
+        !row ||
+        row.numberPrefix ||
+        row.memoPane ||
+        !Number.isSafeInteger(row.endUnit) ||
+        (p.text.length > 0 && row.endUnit === unit) ||
+        row.kind !== 'text' ||
+        row.pageOrdinal !== ordinal ||
+        row.pageClip !== undefined ||
+        row.transform !== undefined ||
+        row.pageArea !== undefined ||
+        row.paragraph !== p.paragraph ||
+        row.startUnit !== unit ||
+        row.endUnit < unit ||
+        row.endUnit > p.text.length ||
+        row.text !== p.text.slice(unit, row.endUnit) ||
+        inkRows.has(row)
+      )
+        return false;
+      unit = row.endUnit;
+      inkRows.set(row, { key: cell.section + ':' + cell.listNode, frame: cell, excluded: bounds });
+    } while (unit < p.text.length);
+  }
+  return index === rows.length;
+}
+
+export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet, bounds, inkRows) {
   const { picture, visualBounds } = item;
   const { section, paragraph } = picture;
   const { table, address } = owner;
@@ -66,7 +124,7 @@ export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet
     candidate.listNode === address.listNode;
   const cells = (layout.boxes ?? []).filter(matchesCell);
   const [cell] = cells;
-  const rows = layout.rows.filter((row) => matchesCell(row) && row.paragraph === paragraph);
+  const rows = layout.rows.filter(matchesCell);
   const [row] = rows;
   const anchors = (layout.tableAnchors ?? []).filter(
     (anchor) => anchor.section === section && anchor.tableNode === address.tableNode,
@@ -80,11 +138,11 @@ export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet
     cell.pageClip !== undefined ||
     cell.continuesBefore ||
     cell.continuesAfter ||
-    rows.length !== 1 ||
+    !row ||
+    (!owner.wrapped && (rows.length !== 1 || row.endUnit !== 1 || row.text !== '\ufffc')) ||
     row.kind !== 'text' ||
-    row.text !== '\ufffc' ||
+    row.paragraph !== paragraph ||
     row.startUnit !== 0 ||
-    row.endUnit !== 1 ||
     row.pageOrdinal !== ordinal ||
     row.pageArea !== undefined ||
     row.transform !== undefined ||
@@ -98,7 +156,14 @@ export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet
     placement.cell?.listNode !== cell.listNode
   )
     return false;
-  const frame = { x: row.x, y: row.y, width: row.width, height: row.height };
+  // The first text run has already moved around the image. Reconstruct
+  // the paragraph origin from the cell's source padding, not that run.
+  const frame = {
+    x: owner.wrapped ? cell.x + owner.insets.left : row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+  };
   const projected = placeFloatingPicture(picture, { paragraph: frame, column: frame });
   const { x, y, width, height } = visualBounds;
   return (
@@ -106,6 +171,7 @@ export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet
     printBoundsContain(cell, ...bounds) &&
     printBoundsContain(sheet, ...bounds) &&
     projected.state === 'placed' &&
-    ['x', 'y', 'width', 'height'].every((key) => projected.rectangle[key] === item[key])
+    ['x', 'y', 'width', 'height'].every((key) => projected.rectangle[key] === item[key]) &&
+    (!owner.wrapped || indexWrappedRows(owner, rows, ordinal, cell, bounds, inkRows))
   );
 }

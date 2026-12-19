@@ -48,13 +48,34 @@ function hwp5PrintPictureLayer(picture) {
 
 function hwp5PrintPictureQuad(picture, plan, cellOwner) {
   if (
-    (picture.flow?.textWrap !== 1 && hwp5PrintPictureLayer(picture) !== 'inline') ||
+    (!cellOwner?.wrapped &&
+      picture.flow?.textWrap !== 1 &&
+      hwp5PrintPictureLayer(picture) !== 'inline') ||
     picture.geometry.widthRelative !== 4 ||
     picture.geometry.heightRelative !== 2 ||
     plan.state !== 'quad'
   )
     return null;
   const { angle, unknownComponentAttributes } = picture.transform;
+  if (cellOwner?.wrapped) {
+    const relations = picture.position?.relations;
+    return relations?.length === 4 &&
+      [2, 3, 0, 0].every((n, i) => n === relations[i]) &&
+      picture.geometry.treatAsCharacter === false &&
+      picture.flow.textFlow === 0 &&
+      angle === 0 &&
+      picture.geometry.horizontalOffset === 0 &&
+      picture.geometry.verticalOffset === 0 &&
+      picture.flow.outsideMargins?.length === 4 &&
+      picture.flow.outsideMargins.every((v) => v === 0) &&
+      // Preserve sub-unit matrix residuals while requiring the same integer source frame.
+      Math.round(plan.width * 75) === picture.geometry.width &&
+      Math.round(plan.height * 75) === picture.geometry.height &&
+      unknownComponentAttributes === 0x200b0000 &&
+      !plan.bounds
+      ? plan
+      : null;
+  }
   if (cellOwner) {
     return picture.position?.relations?.length === 4 &&
       [2, 2, 0, 0].every((value, index) => picture.position.relations[index] === value) &&
@@ -91,7 +112,7 @@ function matchesFloatingPicturePlacement(item, layout, paragraphs, sheet) {
   );
 }
 
-function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placement) {
+function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placement, inkRows) {
   const { picture, paintPlan, x, y, width, height } = item;
   const source = hwp5PrintPictureQuad(picture, picturePaintPlan(picture), cellOwner);
   const visual = pictureVisualBounds(picture, { x, y, width, height });
@@ -101,9 +122,10 @@ function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placemen
     paintPlan.corners !== source.corners ||
     paintPlan.width !== source.width ||
     paintPlan.height !== source.height ||
-    (cellOwner
-      ? !sameCellExtent(source.width, width) || !sameCellExtent(source.height, height)
-      : width !== source.width || height !== source.height) ||
+    (!cellOwner?.wrapped &&
+      (cellOwner
+        ? !sameCellExtent(source.width, width) || !sameCellExtent(source.height, height)
+        : width !== source.width || height !== source.height)) ||
     item.paintOrigin !== undefined ||
     !visual ||
     ['x', 'y', 'width', 'height'].some((key) => item.visualBounds?.[key] !== visual[key])
@@ -113,13 +135,15 @@ function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placemen
     const affine = pictureQuadTransform(source.corners, { x, y });
     if (affine.state !== 'mapped') return false;
     const [a, b, c, d, e, f] = affine.matrix;
+    if (cellOwner.wrapped && !(a > 0 && d > 0 && b === 0 && c === 0 && e === x && f === y))
+      return false;
     const bounds = [
       e + Math.min(0, a) + Math.min(0, c),
       f + Math.min(0, b) + Math.min(0, d),
       e + Math.max(0, a) + Math.max(0, c),
       f + Math.max(0, b) + Math.max(0, d),
     ];
-    return verifyHwp5PrintCellPicture(cellOwner, item, placement, layout, sheet, bounds);
+    return verifyHwp5PrintCellPicture(cellOwner, item, placement, layout, sheet, bounds, inkRows);
   }
   if (!matchesFloatingPicturePlacement(item, layout, paragraphs, sheet)) return false;
   const affine = pictureQuadTransform(source.corners, { x, y });
@@ -215,6 +239,7 @@ export function verifyPrintPicturePages(
   bitmapFor,
   inline,
   groupedPicture,
+  pictureCellPages,
 ) {
   const inlinePages = pages.map(() => new Map());
   const expected = printHwp5PictureSources(content, groupedPicture);
@@ -280,6 +305,7 @@ export function verifyPrintPicturePages(
                 sheet,
                 cellOwner,
                 placement.first,
+                pictureCellPages?.[ordinal],
               ))) ||
           width <= 0 ||
           height <= 0 ||
