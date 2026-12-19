@@ -61,6 +61,7 @@ export function createHwp5ChartCreatePreviewPort(options: {
     capture: Capture,
     profile: Hwp5ChartCreateProfile = HWP5_CHART_CREATE_PROFILE,
     titled = false,
+    seriesCount = 1,
   ) => {
     try {
       const state = options.editor.getEditorState(),
@@ -75,7 +76,11 @@ export function createHwp5ChartCreatePreviewPort(options: {
         (!titled || content.hwp5ChartCreateTitleVersion === 1) &&
         (combo
           ? content.hwp5ChartCreateComboVersion === 1
-          : supportsHwp5ChartCreateProfile(content.hwp5ChartCreateProfileVersion, profile)) &&
+          : supportsHwp5ChartCreateProfile(
+              content.hwp5ChartCreateProfileVersion,
+              profile,
+              seriesCount,
+            )) &&
         options.isCaptureCurrent(capture) === true &&
         options.core.getInlineObjectInsertAvailability(
           state,
@@ -130,15 +135,16 @@ export function createHwp5ChartCreatePreviewPort(options: {
     async prepare(capture: Capture, draft: PreviewDraft, profile: string): Promise<Prepared> {
       if (!current(capture)) throw Error('StaleChartCreateInput');
       const checked = makeOptions(draft, profile);
-      if (!current(capture, checked.profile)) throw Error('UnsupportedChartCreateProfile');
+      if (!current(capture, checked.profile, false, checked.series.length))
+        throw Error('UnsupportedChartCreateProfile');
       const titled = Object.hasOwn(checked, 'title');
-      if (titled && !current(capture, checked.profile, true))
+      if (titled && !current(capture, checked.profile, true, checked.series.length))
         throw Error('ChartCreateTitleUnavailable');
       const wrapped = Object.freeze({
         capture,
         profile: checked.profile,
         title: checked.title,
-        current: () => current(capture, checked.profile, titled),
+        current: () => current(capture, checked.profile, titled, checked.series.length),
       });
       const value = await lane.prepare(wrapped, draft, checked.preview);
       issued.add(value);

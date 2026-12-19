@@ -133,7 +133,7 @@ export function checkedHwp5ChartSeriesDiscovery(input) {
     const minCategories =
       kind === 'radarChart'
         ? 3
-        : !combination && (kind === 'barChart' || kind === 'bar3DChart')
+        : !combination && (kind === 'barChart' || kind === 'bar3DChart' || kind === 'doughnutChart')
           ? 1
           : 2;
     if (

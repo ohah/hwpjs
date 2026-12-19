@@ -177,7 +177,8 @@ async function renderPreview(
       expectedKind,
     );
     const grouping =
-      surfaceProfile || ['radarChart', 'scatterChart', 'bubbleChart'].includes(expectedKind)
+      surfaceProfile ||
+      ['radarChart', 'scatterChart', 'bubbleChart', 'doughnutChart'].includes(expectedKind)
         ? null
         : (expectedBar3D?.grouping ??
           stackedBarProfile?.grouping ??

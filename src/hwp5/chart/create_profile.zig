@@ -50,7 +50,7 @@ pub const Profile = enum {
     // Native-only until the HWP5 wire and painter negotiate this profile.
     native_spec24_registered_png_column_line_combo,
 };
-pub const version = 19;
+pub const version = 20;
 pub const combo_version: u32 = 1;
 pub const combo_profile = Profile.native_spec24_registered_png_column_line_combo;
 
@@ -205,8 +205,8 @@ pub fn validate(data: data_module.Data, profile: Profile) !void {
         };
     }
     if (profile == .spec24_registered_png_presentation_pie_v1 or profile == .spec24_registered_png_presentation_pie_3d_v1 or profile == .spec24_registered_png_presentation_doughnut_v1) {
-        if (data.series.len != 1) return error.InvalidChartCreateShape;
-        try @import("create_pie_admission.zig").validate(data.series[0].values);
+        // validateFor enforces one series for pies. Each doughnut ring has its own total.
+        for (data.series) |series| try @import("create_pie_admission.zig").validate(series.values);
     }
 }
 pub fn createWithTitle(a: std.mem.Allocator, data: data_module.Data, profile: Profile, title: ?[]const u8) ![]u8 {

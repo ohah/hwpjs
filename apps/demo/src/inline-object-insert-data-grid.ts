@@ -28,7 +28,7 @@ interface Grid {
 export function createInlineObjectInsertDataGrid(
   host: HTMLElement,
   onEdit: () => void,
-  { hwp5 = false }: { hwp5?: boolean } = {},
+  { hwp5 = false, multipleRings = false }: { hwp5?: boolean; multipleRings?: boolean } = {},
 ) {
   const drafts = new Map<string, { host: HTMLElement; grid: Grid }>();
   let active: Grid,
@@ -45,7 +45,7 @@ export function createInlineObjectInsertDataGrid(
           profile === 'combo'
             ? createLegacyGrid(container, onEdit, true)
             : profile
-              ? createTypedGrid(container, onEdit, profile, hwp5)
+              ? createTypedGrid(container, onEdit, profile, hwp5, multipleRings)
               : createLegacyGrid(container, onEdit),
       };
       drafts.set(key, draft);
@@ -365,6 +365,7 @@ function createTypedGrid(
   onEdit: () => void,
   profile: ChartCreateProfile,
   hwp5: boolean,
+  multipleRings: boolean,
 ): Grid {
   const doc = host.ownerDocument;
   const kind = profile.kind;
@@ -379,7 +380,10 @@ function createTypedGrid(
       kind === 'doughnutChart' ||
       kind === 'ofPieChart');
   const single =
-    hwp5Circular || kind === 'pieChart' || kind === 'pie3DChart' || kind === 'ofPieChart';
+    (hwp5 && !multipleRings && kind === 'doughnutChart') ||
+    kind === 'pieChart' ||
+    kind === 'pie3DChart' ||
+    kind === 'ofPieChart';
   const roles: readonly ChartStockRole[] = stock
     ? profile.stock_layout === 'openHighLowClose'
       ? ['open', 'high', 'low', 'close']

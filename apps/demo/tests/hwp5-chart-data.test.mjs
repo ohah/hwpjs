@@ -416,13 +416,29 @@ test('Core propagates pie profile observation without publishing witness or auth
 });
 
 test('Core rejects malformed doughnut capture and validates value edits before consuming the lease', async () => {
+  const valid = {
+    categories: ['a'],
+    series: [
+      { name: 'a', values: ['1'] },
+      { name: 'b', values: ['2'] },
+    ],
+  };
+  const rings = fixture(true, valid, DOUGHNUT);
+  const ringApi = createHwp5ChartDataEditor(rings.editor);
+  const ringCapture = await ringApi.capture(rings.target);
+  const change = { value: { series: 1, category: 0, expected: '2', value: '0' } };
+  await assert.rejects(ringApi.apply(ringCapture, [change]), /EmptyPieMagnitude/);
+  assert(ringApi.current(ringCapture));
+  const next = [{ value: { ...change.value, value: '3' } }];
+  await ringApi.apply(ringCapture, next);
+  assert.deepEqual(rings.calls.find(([mode]) => mode === 'write')[1].edits, next);
   const malformed = fixture(
     true,
     {
       categories: ['a'],
       series: [
         { name: 'a', values: ['1'] },
-        { name: 'b', values: ['2'] },
+        { name: 'b', values: ['2', '3'] },
       ],
     },
     DOUGHNUT,

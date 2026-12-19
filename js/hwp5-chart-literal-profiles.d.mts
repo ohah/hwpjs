@@ -117,6 +117,7 @@ export function supportsHwp5ChartLiteralProfile(version: number, profile: unknow
 export function hwp5ChartSeriesSingletonKind(
   profile: unknown,
 ):
+  | 'doughnutChart'
   | 'barChart'
   | 'lineChart'
   | 'areaChart'

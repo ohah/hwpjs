@@ -26,7 +26,9 @@ create 입력은 `{start,profile,width,height,expected_text_utf16le,data,source_
 
 ## 표준 2D 도넛 생성
 
-프로필 `spec24-registered-png-presentation-doughnut-v1`은 생성 capability 5에서 기존 네 프로필과 함께 노출됩니다. 범주별 값 한 계열을 받으며 원형과 같은 양의 각도 표현 검사를 사용합니다. Native는 축이 없는 `doughnutChart`에 시작 각도 0도와 구멍 크기 50%를 기록합니다. 이번 생성 프로필은 구멍 크기 입력을 받지 않습니다.
+생성 프로필 버전 5~19에서 `spec24-registered-png-presentation-doughnut-v1`은 계열 한 개를 받습니다. 버전 20부터 각 계열이 고리 하나가 됩니다. 범주는 모든 고리에서 같은 순서로 사용하며 각 고리에 범주 수만큼 값을 입력합니다. Native는 축이 없는 `doughnutChart`에 시작 각도 0도와 구멍 크기 50%를 기록합니다.
+
+각 고리에서 음수와 전부 0인 값, 양수 조각의 각도 차이를 표현할 수 없는 입력을 거부합니다. 0인 항목은 해당 범주 자리에 보존합니다. 계열은 최대 64개, 범주는 최대 4,096개이며 범주와 값의 전체 캐시 항목 수가 16,384개 이하여야 합니다. 원형과 보조 원형 계열의 개수는 한 개로 유지합니다.
 
 집중 ReleaseSafe 검사에서 생성 파일의 실제 OLE 내 OOXML을 고정 기대 XML과 비교하고, 새 Session과 디스크 재열기, 정확한 undo/redo 바이트를 확인했습니다. 이 Native 검사는 Worker가 만드는 PNG의 시각 검증과 구분합니다.
 

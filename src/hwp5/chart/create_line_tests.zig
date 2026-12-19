@@ -443,7 +443,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 19), profile.version);
+    try std.testing.expectEqual(@as(u32, 20), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",

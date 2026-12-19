@@ -176,6 +176,30 @@ test('H5 doughnut picker appears at capability five with one series and strict c
   f.view.destroy();
 });
 
+test('H5 v20 enables a second doughnut ring with independent nonnegative values', () => {
+  const f = dialog(20);
+  f.select('HWP5 차트 생성 방식', doughnut);
+  const add = f.button('계열 열 추가');
+  assert.equal(add.disabled, false);
+  fire(add, 'click');
+  f.fill();
+  const form = f.nodes((n) => n.tagName === 'FORM')[0];
+  f.edit('범주 1, 계열 2 값', '-3');
+  fire(form, 'submit');
+  assert.equal(f.outputs.length, 0);
+  f.edit('범주 1, 계열 2 값', '0');
+  fire(form, 'submit');
+  assert.equal(f.outputs.length, 0);
+  f.edit('범주 1, 계열 2 값', '8');
+  fire(form, 'submit');
+  assert.equal(f.outputs[0].profile, doughnut);
+  assert.deepEqual(
+    f.outputs[0].series.map((row) => row.values),
+    [[5], [8]],
+  );
+  f.view.destroy();
+});
+
 test('H5 standard area picker requires capability six and supports two signed series', () => {
   const old = dialog(5);
   assert(!old.nodes((node) => node.tagName === 'OPTION').some((node) => node.value === area));

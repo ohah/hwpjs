@@ -116,9 +116,10 @@ export function checkedHwp5ChartCreateOptions(input) {
   if (kind === 'radarChart' && values.categories.length < 3)
     throw Error('InvalidChartRadarCategoryCount');
   if (circular) {
-    if (values.series.length !== 1) throw Error('InvalidChartCreateShape');
+    if (kind !== 'doughnutChart' && values.series.length !== 1)
+      throw Error('InvalidChartCreateShape');
     if (kind === 'ofPieChart') checkedHwp5SplitPieValues(values.series[0].values);
-    else checkedHwp5PieValues(values.series[0].values);
+    else for (const row of values.series) checkedHwp5PieValues(row.values);
   }
   if ((kind === 'lineChart' || kind === 'line3DChart') && values.categories.length < 2)
     throw Error('InvalidChartLineCategoryCount');
@@ -215,10 +216,10 @@ export function createHwp5ChartCreateApi({
       return 0;
     }
   };
-  const supportsProfile = (version, profile) =>
+  const supportsProfile = (version, { profile, series }) =>
     profile === HWP5_COMBO_CHART_CREATE_PROFILE
       ? comboVersion() === 1
-      : supportsHwp5ChartCreateProfile(version, profile);
+      : supportsHwp5ChartCreateProfile(version, profile, series.length);
   const prepare = (input) => {
     ready();
     const version = profileVersion();
@@ -246,7 +247,7 @@ export function createHwp5ChartCreateApi({
       throw Error('UnsupportedChartInsertOwner');
     const unit = u32(start, 'start');
     const options = checkedHwp5ChartCreateOptions(raw);
-    if (!supportsProfile(version, options.profile)) throw Error('UnsupportedChartCreateProfile');
+    if (!supportsProfile(version, options)) throw Error('UnsupportedChartCreateProfile');
     const expected = copyCurrentText(reference).slice();
     if (expected.length > 1024 * 1024) throw Error('ChartCreateExpectedTextLimit');
     const chart = structuredChartProfile(options.profile);
@@ -289,7 +290,7 @@ export function createHwp5ChartCreateApi({
         try {
           ready();
           return (
-            supportsProfile(profileVersion(), options.profile) &&
+            supportsProfile(profileVersion(), options) &&
             (options.title === undefined || titleVersion() === 1) &&
             (!renderer.current || renderer.current() === true) &&
             equal(expected, copyCurrentText(reference))

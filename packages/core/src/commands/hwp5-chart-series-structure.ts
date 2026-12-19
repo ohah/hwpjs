@@ -28,6 +28,7 @@ export type Hwp5ChartSeriesPlot = Readonly<{
     | 'lineChart'
     | 'areaChart'
     | 'bar3DChart'
+    | 'doughnutChart'
     | 'line3DChart'
     | 'area3DChart'
     | 'radarChart'

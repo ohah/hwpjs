@@ -391,7 +391,7 @@ export function inlineObjectInsertMessage(
       if (
         options.profile === HWP5_COMBO_CHART_CREATE_PROFILE
           ? (state.content as Record<string, unknown>)?.hwp5ChartCreateComboVersion !== 1
-          : !supportsHwp5ChartCreateProfile(version, options.profile)
+          : !supportsHwp5ChartCreateProfile(version, options.profile, options.series.length)
       )
         throw Error('ChartCreateProfileUnavailable');
       return {

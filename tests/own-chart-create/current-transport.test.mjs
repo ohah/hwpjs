@@ -93,6 +93,7 @@ function harness({
   const display = model(
     scatter ? 'bubbleChart' : previewKind,
     series.map((row) => row.values),
+    previewKind === 'doughnutChart' ? options().categories : null,
   );
   if (scatter) {
     const bindings = display.bindings.filter(({ role }) => role !== 'bubble_size');
@@ -600,11 +601,31 @@ test('doughnut creation rejects nondefault Native circular projection before pai
   }
 });
 
-test('HWP5 doughnut accepts one series and uses the pie amount admission', () => {
+test('HWP5 doughnut admits multiple complete rings at version 20 only', async () => {
+  const series = [...options().series, { name: 'Other', values: [0, 5, 5] }];
+  const settings = { authoringProfile: doughnutProfile, previewKind: 'doughnutChart', series };
+  const old = harness({ ...settings, version: 19 });
+  await assert.rejects(
+    old.api.createChart(old.request(), old.renderer),
+    /UnsupportedChartCreateProfile/,
+  );
+  assert.equal(old.canvases(), 0);
+  const h = harness({ ...settings, version: 20 });
+  assert.equal((await h.api.createChart(h.request(), h.renderer)).application, 'applied');
+  const arcs = h.record.calls.filter(([name]) => name === 'arc');
+  assert.equal(arcs.length, 10);
+  assert.equal(new Set(arcs.map((arc) => arc[3])).size, 3);
+  assert.equal(h.calls(), 1);
+  assert.equal(h.allocated.size, 0);
+});
+
+test('HWP5 doughnut uses pie amount admission independently on every ring', () => {
   const input = { ...options(), profile: doughnutProfile };
   assert.deepEqual(checkedHwp5ChartCreateOptions(input), input);
+  const multiple = { ...input, series: [...input.series, ...input.series] };
+  assert.deepEqual(checkedHwp5ChartCreateOptions(multiple), multiple);
   assert.throws(
-    () => checkedHwp5ChartCreateOptions({ ...input, series: [...input.series, ...input.series] }),
+    () => checkedHwp5ChartCreateOptions({ ...multiple, profile: pieProfile }),
     /InvalidChartCreateShape/,
   );
   for (const values of [
@@ -614,7 +635,8 @@ test('HWP5 doughnut accepts one series and uses the pie amount admission', () =>
   ]) {
     const series = [{ name: 'Series', values }];
     const pie = () => checkedHwp5ChartCreateOptions({ ...input, profile: pieProfile, series });
-    const doughnut = () => checkedHwp5ChartCreateOptions({ ...input, series });
+    const doughnut = () =>
+      checkedHwp5ChartCreateOptions({ ...input, series: [...input.series, ...series] });
     assert.throws(pie, (error) => {
       assert.throws(doughnut, { message: error.message });
       return true;

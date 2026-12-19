@@ -83,7 +83,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 16 ||
     version === 17 ||
     version === 18 ||
-    version === 19
+    version === 19 ||
+    version === 20
   );
 }
 
@@ -201,7 +202,7 @@ export function hwp5ChartCreateKind(profile) {
   }
 }
 
-export function supportsHwp5ChartCreateProfile(version, profile) {
+export function supportsHwp5ChartCreateProfile(version, profile, seriesCount = 1) {
   const kind = hwp5ChartCreateKind(profile);
   if (!isHwp5ChartCreateProfileVersion(version)) return false;
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
@@ -219,7 +220,7 @@ export function supportsHwp5ChartCreateProfile(version, profile) {
   if (kind === 'scatterChart')
     return version >= (profile === HWP5_SCATTER_CHART_CREATE_PROFILE ? 7 : 10);
   if (profile === HWP5_AREA_CHART_CREATE_PROFILE) return version >= 6;
-  if (profile === HWP5_DOUGHNUT_CHART_CREATE_PROFILE) return version >= 5;
+  if (profile === HWP5_DOUGHNUT_CHART_CREATE_PROFILE) return version >= (seriesCount > 1 ? 20 : 5);
   if (profile === HWP5_PIE_CHART_CREATE_PROFILE) return version >= 4;
   if (profile === HWP5_LINE_CHART_CREATE_PROFILE) return version !== 1;
   return true;

@@ -29,6 +29,7 @@ export function hwp5ChartSeriesSingletonKind(profile) {
   switch (profile) {
     case HWP5_CHART_LITERAL_BAR_PROFILE:
     case HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE:
+    case HWP5_CHART_LITERAL_DOUGHNUT_PROFILE:
       return hwp5ChartLiteralKind(profile);
     default:
       return null;
@@ -243,7 +244,7 @@ export function hwp5ChartLiteralKind(profile) {
 }
 export function supportsHwp5ChartLiteralProfile(version, profile) {
   const kind = hwp5ChartLiteralKind(profile);
-  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartGroupedKindEditVersion)
+  if (!Number.isInteger(version) || version < 1 || version > hwp5ChartDoughnutRingsEditVersion)
     return false;
   const bar3D = hwp5ChartLiteralBar3DProfile(profile);
   if (bar3D && bar3D.grouping !== 'clustered') return version >= hwp5ChartBar3DGroupingEditVersion;
@@ -292,3 +293,4 @@ export const hwp5ChartLineAreaGroupingEditVersion = 29;
 export const hwp5ChartBar3DGroupingEditVersion = 30;
 
 export const hwp5ChartGroupedKindEditVersion = 31;
+export const hwp5ChartDoughnutRingsEditVersion = 32;

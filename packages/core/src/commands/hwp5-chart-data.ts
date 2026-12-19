@@ -13,6 +13,7 @@ import {
   hwp5StockLiteralRoles,
   isHwp5CoordinateLiteralProfile,
   isHwp5CircularLiteralProfile,
+  HWP5_CHART_LITERAL_DOUGHNUT_PROFILE,
 } from '../../../../js/hwp5-chart-literal-profiles.mjs';
 import { checkedHwp5PieLiteralEdits } from '../../../../js/hwp5-chart-pie-literal.mjs';
 import {
@@ -273,7 +274,9 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           : checkedLiterals(reply.literals);
         const stockRoles = hwp5StockLiteralRoles(profile);
         if (
-          (isHwp5CircularLiteralProfile(profile) && literals.series.length !== 1) ||
+          (isHwp5CircularLiteralProfile(profile) &&
+            profile !== HWP5_CHART_LITERAL_DOUGHNUT_PROFILE &&
+            literals.series.length !== 1) ||
           (stockRoles && literals.series.length !== stockRoles.length)
         )
           throw Error('InvalidChartLiteralData');

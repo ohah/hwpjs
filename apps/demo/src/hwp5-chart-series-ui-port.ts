@@ -14,6 +14,7 @@ export interface Hwp5SeriesPlotOffer {
     | 'lineChart'
     | 'areaChart'
     | 'bar3DChart'
+    | 'doughnutChart'
     | 'line3DChart'
     | 'area3DChart'
     | 'radarChart'

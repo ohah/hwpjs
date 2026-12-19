@@ -237,7 +237,14 @@ export function createInlineObjectInsertDialog(
       () => {
         if (!busy && !unavailable) status.textContent = '';
       },
-      { hwp5: hwp5Chart },
+      {
+        hwp5: hwp5Chart,
+        multipleRings: supportsHwp5ChartCreateProfile(
+          callbacks.chartCreateProfileVersion,
+          HWP5_DOUGHNUT_CHART_CREATE_PROFILE,
+          2,
+        ),
+      },
     );
   } else {
     field(

@@ -146,6 +146,7 @@ test "H5 single series structure public 2D and 3D charts preserve registered his
         .{ .name = "hwp5-chart-create.hwp", .kind = "barChart", .count = 1 },
         .{ .name = "hwp5-chart-create-horizontal-bar.hwp", .kind = "barChart", .count = 1 },
         .{ .name = "hwp5-chart-create-line.hwp", .kind = "lineChart", .count = 1 },
+        .{ .name = "hwp5-chart-create-doughnut.hwp", .kind = "doughnutChart", .count = 1 },
         .{ .name = "hwp5-chart-create-area.hwp", .kind = "areaChart", .count = 2 },
         .{ .name = "hwp5-chart-create-stacked-column.hwp", .kind = "barChart", .count = 2 },
         .{ .name = "hwp5-chart-create-stacked-bar.hwp", .kind = "barChart", .count = 2 },
@@ -185,7 +186,12 @@ test "H5 single series structure public 2D and 3D charts preserve registered his
 
         const original = try saved(session);
         defer a.free(original);
-        const add = try request(session, &initial, binding, .{ .append = .{ .name = "Peer 😀 <&>", .values = &.{ "-3", "10.25", "14" } } });
+        if (plot.kind == .doughnutChart) {
+            try std.testing.expectError(error.EmptyPieMagnitude, session.hwp5ChartSeriesStructurePreview(a, binding, .{ .append = .{ .name = "empty ring", .values = &.{ "0", "0", "0" } } }, 4096));
+            try std.testing.expectError(error.InvalidChartNumericValue, session.hwp5ChartSeriesStructurePreview(a, binding, .{ .append = .{ .name = "negative", .values = &.{ "0", "-1", "1" } } }, 4096));
+        }
+        const first: []const u8 = if (plot.kind == .doughnutChart) "0" else "-3";
+        const add = try request(session, &initial, binding, .{ .append = .{ .name = "Peer 😀 <&>", .values = &.{ first, "10.25", "14" } } });
         var wrong_raster = add;
         wrong_raster.rendered.source_xml_sha256[0] ^= 1;
         try std.testing.expectError(error.StaleChartCreatePreview, history.applyBatch(session, &.{.{ .edit_chart_series_structure = wrong_raster }}));

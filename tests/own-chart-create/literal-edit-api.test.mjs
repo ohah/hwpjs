@@ -111,8 +111,9 @@ function fixture({
     scatter || bubble
       ? [[2, 3], [4]]
       : Array.from({ length: seriesCount }, (_, index) =>
-          index === 0 ? [73, 20, 30] : [10, -5, 30],
+          index === 0 ? [73, 20, 30] : profile === DOUGHNUT ? [10, 20, 30] : [10, -5, 30],
         ),
+    isHwp5CircularLiteralProfile(profile) ? ['a', 'b', 'c'] : null,
   );
   delete data.pair;
   delete data.host;
@@ -713,6 +714,35 @@ test('literal capability five adds doughnut and retains all previous profiles', 
   }
 });
 
+test('v32 validates changes against the addressed doughnut ring and all peers', async () => {
+  const two = { seriesCount: 2, chartTitle: null, rightValueAxisBounds: null };
+  for (const config of [
+    { version: 31, profile: DOUGHNUT },
+    { version: 32, profile: PIE },
+  ]) {
+    const f = fixture({ ...two, ...config });
+    assert.throws(() => f.api.captureHwp5ChartData(0, 9), /InvalidChartLiteralLease/);
+  }
+  const f = fixture({ ...two, version: 32, profile: DOUGHNUT });
+  const capture = f.api.captureHwp5ChartData(0, 9);
+  assert.equal(capture.literals.series.length, 2);
+  const zero = capture.literals.series[1].values.map((expected, category) => ({
+    value: { series: 1, category, expected, value: '0' },
+  }));
+  await assert.rejects(f.api.editHwp5ChartData(capture, zero), /EmptyPieMagnitude/);
+  await assert.rejects(
+    f.api.editHwp5ChartData(capture, [{ value: { ...zero[0].value, series: 2 } }]),
+    /InvalidChartPointIndex/,
+  );
+  assert.equal(f.stats().painted, 0);
+  assert.equal(f.requests.length, 0);
+  await withCanvas(f, async () => {
+    const updated = await f.api.editHwp5ChartData(capture, [edits[0]]);
+    assert.equal(updated.application, 'applied');
+  });
+  assert.equal(f.stats().commits, 1);
+});
+
 test('doughnut Worker submits category and value edits with one ring raster and consumes the key', async () => {
   const f = fixture({ profile: DOUGHNUT, version: 5 });
   const commands = createHwp5ChartDataCommands(
@@ -1216,7 +1246,7 @@ test('presence operations require v23 and the exact observed value; unscoped CLI
     /InvalidChartLiteralLease/,
   );
   assert.equal(
-    fixture({ version: 32, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
+    fixture({ version: 33, chartTitle: null }).api.supportsHwp5ChartLiteralEditAbi(),
     false,
   );
 });

@@ -237,6 +237,26 @@ test('capability five admits doughnut preview and mutation while retaining pie',
   }
 });
 
+test('multiple HWP5 doughnut rings share the preview and insertion capability', () => {
+  const f = fixture();
+  const opts = f.payload.options;
+  opts.profile = HWP5_DOUGHNUT_CHART_CREATE_PROFILE;
+  opts.series = [...opts.series, ...opts.series];
+  f.state.content.hwp5ChartCreateProfileVersion = 19;
+  assert.throws(
+    () => hwp5ChartCreatePreviewMessage(f.payload, f.state),
+    /ChartCreateProfileUnavailable/,
+  );
+  assert.throws(
+    () => inlineObjectInsertMessage(f.payload, f.state, 'chart'),
+    /ChartCreateProfileUnavailable/,
+  );
+  f.state.content.hwp5ChartCreateProfileVersion = 20;
+  const message = inlineObjectInsertMessage(f.payload, f.state, 'chart');
+  assert.equal(message.request.series.length, 2);
+  assert.deepEqual(hwp5ChartCreatePreviewMessage(f.payload, f.state).request, message.request);
+});
+
 test('capability six admits area in both Core requests and keeps earlier chart profiles', () => {
   const f = fixture();
   f.payload.options.profile = HWP5_AREA_CHART_CREATE_PROFILE;

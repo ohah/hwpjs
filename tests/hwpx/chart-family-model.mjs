@@ -4,6 +4,7 @@ export function model(
     [2, -3, 4],
     [1, 2, -1],
   ],
+  categories = null,
 ) {
   const series = rows.map((_, i) => 10 + i * 100);
   const xy = kind === 'bubbleChart';
@@ -114,7 +115,7 @@ export function model(
         point_node: base + 20 + offset + index * 2,
         value_node: base + 21 + offset + index * 2,
         index,
-        kind: 'numeric_literal',
+        kind: role === 'category' ? 'string_literal' : 'numeric_literal',
         level_node: null,
         value: String(v),
       });
@@ -142,7 +143,10 @@ export function model(
         row.map((_, i) => i * 4),
         40,
       );
-    } else add(s, 'value', row, 2);
+    } else {
+      if (categories) add(s, 'category', categories, 2);
+      add(s, 'value', row, categories ? 40 : 2);
+    }
   });
   return d;
 }

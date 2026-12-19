@@ -27,7 +27,27 @@ export const HWP5_BAR_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentati
 
 export function isHwp5ChartCreateProfileVersion(
   version: unknown,
-): version is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
+): version is
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 9
+  | 10
+  | 11
+  | 12
+  | 13
+  | 14
+  | 15
+  | 16
+  | 17
+  | 18
+  | 19
+  | 20;
 export const HWP5_PIE_3D_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-pie-3d-v1';
 export const HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-pie-of-pie-v1';
 export const HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE: 'spec24-registered-png-presentation-bar-of-pie-v1';
@@ -105,4 +125,5 @@ export function supportsHwp5ChartCreateProfile(
     | typeof HWP5_BUBBLE_CHART_CREATE_PROFILE
     | typeof HWP5_STOCK_HLC_CHART_CREATE_PROFILE
     | typeof HWP5_STOCK_OHLC_CHART_CREATE_PROFILE,
+  seriesCount?: number,
 ): boolean;

@@ -15,6 +15,8 @@ import {
   hwp5ChartKindEditVersion,
   hwp5ChartKind3DEditVersion,
   hwp5ChartGroupedKindEditVersion,
+  hwp5ChartDoughnutRingsEditVersion,
+  HWP5_CHART_LITERAL_DOUGHNUT_PROFILE,
   HWP5_CHART_LITERAL_LINE_3D_PROFILE,
   HWP5_CHART_LITERAL_AREA_3D_PROFILE,
   hwp5ChartBarDirectionEditVersion,
@@ -406,7 +408,13 @@ export function createHwp5ChartLiteralEditApi({
       ) ||
       !lease.literals ||
       (isHwp5CircularLiteralProfile(lease.witness.profile) &&
-        (!Array.isArray(lease.literals.series) || lease.literals.series.length !== 1)) ||
+        (!Array.isArray(lease.literals.series) ||
+          !lease.literals.series.length ||
+          lease.literals.series.length > 64 ||
+          (lease.literals.series.length > 1 &&
+            (lease.witness.profile !== HWP5_CHART_LITERAL_DOUGHNUT_PROFILE ||
+              wasm.hwp5_edit_chart_literal_edit_profile_version() <
+                hwp5ChartDoughnutRingsEditVersion)))) ||
       !lease.limits
     )
       throw Error('InvalidChartLiteralLease');
