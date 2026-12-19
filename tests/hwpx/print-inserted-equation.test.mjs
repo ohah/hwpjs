@@ -140,3 +140,53 @@ test('insertions with unsupported placement metadata or unresolved commands stay
     });
   }
 });
+
+test('recoloring keeps each body equation printable after undo, redo and reopen', async (t) => {
+  useMetrics(t);
+  const created = await withReader(blank, async (send) => {
+    await send('insert-equation', { request: defaults });
+    return (await send('save')).bytes;
+  });
+  const imported = new Uint8Array(await readFile(new URL('fixtures/latex.hwpx', root)));
+  for (const [input, count] of [
+    [created, 1],
+    [imported, 20],
+  ]) {
+    const editor = await createHwpxEditor(wasmModule);
+    try {
+      editor.open(input);
+      editor.enableHistoryV2();
+      const sites = () => editor.equationSites(0, { includeInlinePrintSource: true });
+      const original = sites();
+      assert.equal(original.length, count);
+      assert.ok(original.every((s) => s.inline_print_source));
+      const node = original[0].source.node;
+      const { lease } = editor.captureHwpxEquationColor({
+        kind: 'equation',
+        section: 0,
+        equationNode: node,
+      });
+      assert.equal(
+        editor.applyHwpxEquationColor(lease, { expectedColorRgb: 0, colorRgb: 0x12a4c8 }).changed,
+        true,
+      );
+      assert.deepEqual(sites(), original);
+      const saved = editor.save();
+      assert.equal(editor.undo(), true);
+      assert.deepEqual(editor.save(), input);
+      assert.equal(editor.redo(), true);
+      assert.deepEqual(editor.save(), saved);
+      await withReader(saved, async (send, content) => {
+        const paints = Array.from(printEquationSources(content).values(), (entry) => entry.paint);
+        assert.equal(paints.length, count);
+        assert.equal(paints.filter((p) => p.node === node).length, 1);
+        for (const paint of paints) {
+          assert.equal(paint.color.toLowerCase(), paint.node === node ? '#12a4c8' : '#000000');
+        }
+        assert.deepEqual((await send('save')).bytes, saved);
+      });
+    } finally {
+      editor.close();
+    }
+  }
+});

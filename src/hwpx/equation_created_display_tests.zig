@@ -78,3 +78,17 @@ test "equation display sites keep incomplete insertion profiles readable but unc
         try checkSite(a, &session, false);
     }
 }
+
+test "equation display sites accept the editor RGB grammar independently of placement" {
+    const a = t.allocator;
+    const source = try createdSection(a, 1000);
+    defer a.free(source);
+    for ([_][]const u8{ "#12a4c8", "#A0bC34", "#FFFFFF", "#000", "12a4c8", "#12a4c8ff", "#12a4g8", "none", "&#35;12a4c8" }, 0..) |color, i| {
+        const changed = try std.mem.replaceOwned(u8, a, source, "#000000", color);
+        defer a.free(changed);
+        try t.expect(!std.mem.eql(u8, changed, source));
+        var session = try fixture.open(a, changed, 1);
+        defer session.deinit();
+        try checkSite(a, &session, i < 3);
+    }
+}

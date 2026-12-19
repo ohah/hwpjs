@@ -7,6 +7,20 @@ import { floatingEquationFrame, placeFloatingEquation } from './floating-equatio
 
 export const printEquationKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
 
+// Recheck the painted foreground against this equation's own style. A
+// stale color should never reach Canvas, which ignores invalid CSS colors.
+function matchesForeground(paint, node) {
+  const style = paint.sourceStyle;
+  if (style?.node !== node) return false;
+  const raw = style.text_color;
+  if (raw == null) return paint.color == null;
+  return (
+    typeof raw === 'string' &&
+    /^#?[0-9a-f]{6}$/i.test(raw) &&
+    paint.color === (raw.startsWith('#') ? raw : '#' + raw)
+  );
+}
+
 export function printEquationSources(content) {
   const sources = new Map();
   const flows = content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows;
@@ -40,6 +54,7 @@ export function printEquationSources(content) {
         (!floating && !paragraph.inlinePrintEquationNodes?.includes(node)) ||
         paragraph.text?.[unit] !== '\ufffc' ||
         matches.length !== 1 ||
+        (content.equationSourceStylesAvailable && !matchesForeground(matches[0], node)) ||
         sources.has(key) ||
         nodes.has(nodeKey) ||
         (!floating && !printableInlineEquation(matches[0]))

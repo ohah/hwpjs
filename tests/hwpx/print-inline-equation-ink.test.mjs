@@ -95,6 +95,9 @@ for (const format of ['hwp5', 'hwpx'])
       // Mutation probes change the already captured plan and layout separately.
       const rejects = /PrintObjectCoverageUnverified:equations/;
       for (const mutate of [
+        (p) => (p[0].color = '#12a4c8'),
+        (p) => (p[0].sourceStyle = p[1].sourceStyle),
+        (p) => (p[0].color = p[0].sourceStyle.text_color = '#123'),
         (p) => p[0].layout.glyphs.reverse(),
         (p) => p[0].layout.paths.pop(),
         (p) => p[16].layout.rules.pop(),

@@ -134,8 +134,8 @@ fn leafText(tree: *const Tree, node: usize) []const u8 {
 
 fn fixedInlineRoot(a: std.mem.Allocator, tree: *const Tree, equation: usize, created: bool) !bool {
     const keys = [_][]const u8{
-        "id",           "zOrder",  "baseLine",  "numberingType", "textWrap", "textFlow", "lock",
-        "dropcapstyle", "version", "textColor", "baseUnit",      "lineMode", "font",
+        "id",       "zOrder", "baseLine",     "textColor", "baseUnit", "numberingType", "textWrap",
+        "textFlow", "lock",   "dropcapstyle", "version",   "lineMode", "font",
     };
     if (!try knownAttributes(a, tree, equation, &keys, true)) return false;
     var values: [keys.len]?xml.attribute_value.Value = undefined;
@@ -147,17 +147,20 @@ fn fixedInlineRoot(a: std.mem.Allocator, tree: *const Tree, equation: usize, cre
     // order and a positive in-frame percentage. Other sites stay readable.
     if (id == 0 or order > std.math.maxInt(i32) or baseline == 0 or baseline > 100) return false;
     if (created and order != 0) return false;
+    // The color editor replaces only the six digits. Require its exact XML
+    // representation without tying the placement proof to a particular RGB.
+    const color = (values[3] orelse return false).borrowedNormalizedUtf8() orelse return false;
+    if (@import("../model/rgb_color.zig").xml(color) == null) return false;
+    const unit = values[4] orelse return false;
+    if (created) {
+        const n = try fields.unsigned(a, unit, 32);
+        if (n == 0 or n > std.math.maxInt(i32)) return false;
+    } else if (!std.mem.eql(u8, unit.borrowedNormalizedUtf8() orelse return false, "1000")) return false;
     const expected = [_][]const u8{
-        "EQUATION",            "SQUARE",  "BOTH_SIDES", "0",    "None",
-        "Equation Version 60", "#000000", "1000",       "CHAR", "HYhwpEQ",
+        "EQUATION", "SQUARE", "BOTH_SIDES", "0", "None", "Equation Version 60", "CHAR", "HYhwpEQ",
     };
-    for (values[3..], expected, keys[3..]) |entry, literal, key| {
+    for (values[5..], expected) |entry, literal| {
         const value = entry orelse return false;
-        if (created and std.mem.eql(u8, key, "baseUnit")) {
-            const unit = try fields.unsigned(a, value, 32);
-            if (unit == 0 or unit > std.math.maxInt(i32)) return false;
-            continue;
-        }
         if (!std.mem.eql(u8, value.borrowedNormalizedUtf8() orelse return false, literal)) return false;
     }
     return true;
