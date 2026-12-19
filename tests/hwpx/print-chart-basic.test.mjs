@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { basicChart } from './print-chart-model.mjs';
+import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 import { supportedPrintBasicChart } from '../../web/preview/print-chart-basic.mjs';
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
@@ -113,5 +114,157 @@ test('chart SDK retains its default data shape and exposes title evidence only o
     } finally {
       editor.close();
     }
+  }
+});
+
+for (const grouping of ['standard', 'stacked', 'percentStacked']) {
+  test(
+    'line print keeps complete ordered source rows with signed and zero values ' + grouping,
+    () => {
+      const source = basicChart('lineChart', [
+        [10, 20, 30],
+        [30, -10, 0],
+      ]);
+      source.plot_settings[0].grouping.value = grouping;
+      const layer = chartPreviewPrimitives(source);
+      assert.equal(supportedPrintBasicChart(layer, source, false), true);
+      assert.equal(supportedPrintBasicChart(layer, source, true), grouping === 'standard');
+      const path = layer.lines[1].paths[0];
+      assert.deepEqual(
+        path.map((pt) => pt.value),
+        [30, -10, 0],
+      );
+      const ends =
+        grouping === 'standard'
+          ? [30, -10, 0]
+          : grouping === 'stacked'
+            ? [40, 10, 30]
+            : [1, 1 / 3, 1];
+      for (const [i, pt] of path.entries()) assert.ok(Math.abs(pt.end_value - ends[i]) < 1e-12);
+      for (const modify of [
+        (p) => p.lines.reverse(),
+        (p) => p.lines.pop(),
+        (p) => p.lines[1].paths[0].pop(),
+        (p) => (p.lines[1].paths[0][1].ordinal = p.lines[0].paths[0][1].ordinal),
+        (p) => (p.lines[1].paths[0][1].start_value += 1),
+        (p) => (p.lines[1].paths[0][1].y = 0.8),
+        (p) => p.legend.reverse(),
+      ]) {
+        const forged = structuredClone(layer);
+        modify(forged);
+        assert.equal(supportedPrintBasicChart(forged, source, false), false);
+      }
+      for (const row of [[30, null, 0], [30, -10], [], [null, -10, 0]]) {
+        const missing = basicChart('lineChart', [[10, 20, 30], row]);
+        missing.plot_settings[0].grouping.value = grouping;
+        assert.equal(
+          supportedPrintBasicChart(chartPreviewPrimitives(missing), missing, false),
+          false,
+        );
+      }
+    },
+  );
+}
+
+test('printing multiple line series refuses a shortened, squeezed or omitted legend before paint', () => {
+  const source = basicChart('lineChart', [
+    [10, 20, 30],
+    [30, -10, 0],
+  ]);
+  const primitives = chartPreviewPrimitives(source);
+  const frame = { x: 0, y: 0, width: 288, height: 192, primitives };
+  const draw = (names, width) => {
+    primitives.legend = names.map((text, i) => ({ series_node: i + 1, text }));
+    const calls = [];
+    const ctx = new Proxy(
+      {
+        measureText: (text) => ({ width: names.includes(text) ? width : 20 }),
+        fillText: (text) => calls.push(text),
+        stroke: () => calls.push('stroke'),
+      },
+      { get: (target, key) => target[key] ?? (() => {}) },
+    );
+    const ok = paintChartPreview(ctx, frame, 0, undefined, { requireLegendFit: true });
+    return { ok, calls };
+  };
+  const ok = draw(['A', 'B'], 20);
+  assert.ok(ok.ok && ok.calls.includes('A') && ok.calls.includes('B'));
+  for (const [names, width] of [
+    [['A', 'B'.repeat(129)], 10],
+    [['A', 'B'], 500],
+    [['A', 'B', 'C', 'D'], 178],
+  ])
+    assert.deepEqual(draw(names, width), { ok: false, calls: [] });
+});
+
+for (const kind of ['barChart', 'lineChart']) {
+  test(kind + ' checks multi-series order separately from unique source identities', () => {
+    const source = basicChart(kind, [
+      [10, 20, 30],
+      [30, -10, 0],
+    ]);
+    source.series_settings[0].index.value = 8;
+    const ok = () => supportedPrintBasicChart(chartPreviewPrimitives(source), source, false);
+    assert.equal(ok(), true);
+    const [first, second] = source.series_settings;
+    second.index.value = 8;
+    assert.equal(ok(), false);
+    second.index.value = 1;
+    second.order.value = 0;
+    assert.equal(ok(), false);
+    first.order.value = 1;
+    assert.equal(ok(), false);
+    first.order.value = 0;
+    second.order = null;
+    assert.equal(ok(), false);
+  });
+}
+
+test('line print checks source stroke visibility, crossed axes and each category cache', () => {
+  const source = basicChart('lineChart', [
+    [2, 3],
+    [3, 4],
+  ]);
+  const [value, category] = source.axes;
+  value.cross_axis = { node: 905, value: category.id.value };
+  category.cross_axis = { node: 915, value: value.id.value };
+  for (const node of source.plots[0].series_nodes) {
+    for (const [index, label] of ['가', '나'].entries()) {
+      source.bindings.push({
+        point: source.points.length,
+        series_node: node,
+        plot_node: 3,
+        role_node: node + 40,
+        role: 'category',
+      });
+      source.points.push({
+        cache_node: node + 41,
+        point_node: node + 42 + index * 2,
+        value_node: node + 43 + index * 2,
+        index,
+        kind: 'string_literal',
+        level_node: null,
+        value: label,
+      });
+    }
+  }
+  const expected = chartPreviewPrimitives(source);
+  for (const h5 of [false, true])
+    assert.equal(supportedPrintBasicChart(expected, source, h5), true);
+  for (const change of [
+    (d) => (d.series_settings[1].stroke = { node: 150, no_fill_node: 151 }),
+    (d) => (d.axes[0].cross_axis.value = value.id.value),
+    (d) => (d.axes[1].cross_axis.value = 999),
+    (d) => {
+      d.bindings.pop();
+      d.points.pop();
+    },
+  ]) {
+    const altered = structuredClone(source);
+    change(altered);
+    const layer = chartPreviewPrimitives(altered);
+    assert.deepEqual(layer.lines, expected.lines);
+    for (const h5 of [false, true])
+      assert.equal(supportedPrintBasicChart(layer, altered, h5), false);
   }
 });

@@ -22,7 +22,7 @@ export function paintChartPreview(
   item,
   scrollTop,
   report = () => {},
-  { requireTitleFit = false } = {},
+  { requireTitleFit = false, requireLegendFit = false } = {},
 ) {
   if (
     !item ||
@@ -155,6 +155,19 @@ export function paintChartPreview(
       requireTitleFit,
     });
     if (presentation.state !== 'ready') return false;
+    if (requireLegendFit) {
+      const named = item.primitives.legend.filter((row) => row.text != null);
+      if (
+        named.length !== presentation.legend.length ||
+        presentation.legend.some(
+          (entry, index) =>
+            entry.series_node !== named[index].series_node ||
+            entry.text !== named[index].text ||
+            !(ctx.measureText(entry.text).width <= entry.maxWidth),
+        )
+      )
+        return false;
+    }
     const tickPlan = chartMajorTickSegments(presentation, item.primitives);
     if (tickPlan.state !== 'ready') return false;
     presentation.major_tick_segments = tickPlan.segments;

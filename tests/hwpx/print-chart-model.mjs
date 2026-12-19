@@ -19,6 +19,10 @@ export function basicChart(kind, rows = [[1, 0]], direction = 'col') {
       overlap: { value: 0 },
     });
   }
+  for (const [ordinal, row] of display.series_settings.entries()) {
+    row.index = { node: row.series_node + 10, value: ordinal };
+    row.order = { node: row.series_node + 11, value: ordinal };
+  }
   display.print_title_source = { owner_node: null };
   return display;
 }

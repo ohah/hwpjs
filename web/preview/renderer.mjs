@@ -1155,7 +1155,10 @@ export function createRenderer(
                 wrapper: item.target.wrapper,
                 ...summary,
               }),
-            { requireTitleFit: !!output },
+            {
+              requireTitleFit: !!output,
+              requireLegendFit: !!output && item.primitives?.lines?.length > 1,
+            },
           )
         )
           paintedCharts.push(item);
