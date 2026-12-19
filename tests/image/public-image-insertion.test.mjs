@@ -329,3 +329,119 @@ test('public HWPX keeps horizontal and vertical spans when inserting into each p
     await editor.dispose();
   }
 });
+
+test('public HWP5 inserts the same picture immediately after merging and after reopening', async () => {
+  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
+  const imageBytes = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (file) => editor.load(new Uint8Array(file), { format: 'hwp5', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+  try {
+    for (const horizontal of [true, false]) {
+      await load(input);
+      const lease = editor.acquireInputSurface({
+        commitComposition: () => 'unchanged',
+        cancelComposition() {},
+      });
+      const { section, tableNode, rows, columns, cells } = state().content.tables[0];
+      const merge = lease.captureSourceTableCellMerge(
+        {
+          section,
+          tableNode,
+          rows,
+          columns,
+          cells: cells
+            .filter((c) => (horizontal ? c.row === 0 && c.column < 2 : c.column === 1))
+            .map(({ listNode, row, column, paragraphs }) => ({
+              listNode,
+              row,
+              column,
+              paragraphs,
+            })),
+        },
+        () => true,
+      );
+      assert.equal(
+        (await editor.dispatchCommand(core.MERGE_SOURCE_TABLE_CELLS_COMMAND, merge)).status,
+        'committed-with-snapshot',
+      );
+      lease.release();
+      const paragraph = horizontal ? 1 : 2;
+      const startUnit = horizontal ? 3 : 0;
+      const select = () =>
+        editor.setSelection(
+          core.createParagraphSelection(state(), { section, paragraph, startUnit }),
+        );
+      const insert = (width, height) =>
+        editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+          target: state().selection,
+          selectionVersion: state().stateVersion,
+          options: { imageBytes, width, height },
+        });
+      const merged = await save();
+      await select();
+      assert.equal((await insert(1200, 900)).status, 'committed-with-snapshot');
+      const live = await save();
+      await editor.undo();
+      assert.deepEqual(await save(), merged);
+      await editor.undo();
+      assert.deepEqual(await save(), input);
+      await editor.redo();
+      assert.deepEqual(await save(), merged);
+      await editor.redo();
+      assert.deepEqual(await save(), live);
+      await load(merged);
+      const expected = state().content.paragraphs.map((p) => p.text);
+      assert.equal(expected[paragraph], horizontal ? '첫 행' : '');
+      expected[paragraph] += '\ufffc';
+      const spans = () =>
+        state().content.tables[0].cells.map((c) => [
+          c.row,
+          c.column,
+          c.rowSpan,
+          c.columnSpan,
+          c.width,
+          c.height,
+        ]);
+      const previous = spans();
+      assert.deepEqual(
+        previous[paragraph - 1],
+        horizontal ? [0, 0, 1, 2, 24000, 3200] : [0, 1, 2, 1, 12000, 6400],
+      );
+      await select();
+      const [, , , , w, h] = previous[paragraph - 1];
+      assert.notEqual((await insert(w + 1, 900)).status, 'committed-with-snapshot');
+      assert.notEqual((await insert(1200, h + 1)).status, 'committed-with-snapshot');
+      assert.equal(state().nativeHistoryRevision, 0);
+      assert.deepEqual(await save(), merged);
+      assert.equal((await insert(1200, 900)).status, 'committed-with-snapshot');
+      const check = () => {
+        assert.deepEqual(spans(), previous);
+        assert.deepEqual(
+          state().content.paragraphs.map((p) => p.text),
+          expected,
+        );
+        assert.deepEqual(
+          state().content.pictures.map((p) => [p.paragraph, p.anchorUnit, p.state]),
+          [[paragraph, startUnit, 'located']],
+        );
+      };
+      check();
+      const edited = await save();
+      assert.deepEqual(edited, live);
+      await editor.undo();
+      assert.deepEqual(await save(), merged);
+      await editor.redo();
+      check();
+      assert.deepEqual(await save(), edited);
+      await load(edited);
+      check();
+      assert.deepEqual(await save(), edited);
+    }
+  } finally {
+    await editor.dispose();
+  }
+});

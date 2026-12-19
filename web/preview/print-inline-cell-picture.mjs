@@ -1,4 +1,4 @@
-import { matchesSpanningPictureCell } from '../../js/hwpx-spanning-picture-cell.mjs';
+import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';

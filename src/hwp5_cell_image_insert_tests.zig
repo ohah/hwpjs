@@ -143,7 +143,7 @@ fn inspect(raw: []const u8, version: Version, paragraph: Paragraph, request: Req
     try @import("hwp5/edit/image_cell_host.zig").inspect(a, tree, raw, version, paragraph, request, 1024 * 1024);
 }
 
-test "live image H5 source cell rejects protected members, cached parents, shifted ownership and a real merged span" {
+test "live image H5 source cell rejects protected or stale owners and validates merged extents" {
     const input = try fixture();
     defer a.free(input);
     const session = try Session.open(a, input);
@@ -198,5 +198,12 @@ test "live image H5 source cell rejects protected members, cached parents, shift
     defer arena.deinit();
     const grid = try @import("hwp5/edit/source_table_plain_grid.zig").inspect(arena.allocator(), merged, version, .{ .table_node = 10, .expected_rows = 2, .expected_columns = 3, .layout = .observed8 }, .{});
     try t.expect(grid.cells.len == 5 and grid.cells[0].value.column_span == 2);
-    try t.expectError(error.UnsupportedPictureInsertionHost, inspect(merged, version, p, request));
+    try inspect(merged, version, p, request);
+    var exact = request;
+    exact.box.width = 24000;
+    try inspect(merged, version, p, exact);
+    exact.box.width += 1;
+    try t.expectError(error.InvalidPictureInsertionSize, inspect(merged, version, p, exact));
+    std.mem.writeInt(u32, modified[list + 16 ..][0..4], 23999, .little);
+    try t.expectError(error.UnsupportedSourceTableSplitGeometry, inspect(merged, version, p, request));
 }

@@ -105,7 +105,6 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         const list = tree.nodes[cell.group.header_node];
         const view = try list.record.value.list_header.view(.observed8);
         if (list.record.framing.level != 2 or list.subtree_end != cell.group.header_node + 1 or cell.group.paragraph_count != 1 or cell.group.memo != null or
-            cell.value.row_span != 1 or cell.value.column_span != 1 or
             !@import("created_cell_insets_profile.zig").supportsCell(version, .{
                 .layout = .observed8,
                 .unknown = view.unknown,
@@ -125,6 +124,8 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         found = true;
     }
     if (!found) return mismatch;
+    // The grid proves unique ownership, including merged slots. Check each
+    // full extent against the same track boundaries as the neighboring cells.
     const geom = @import("source_table_cell_split_geometry.zig");
     const x = try geom.axis(scratch, grid.metadata, table.column_count, true);
     const y = try geom.axis(scratch, grid.metadata, table.row_count, false);

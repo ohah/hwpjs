@@ -3,7 +3,11 @@ import { tableCellRegion } from './table-cell-region.mjs';
 // A merged address denotes the one physical cell that owns every covered
 // slot. Never infer a target from a point somewhere inside its rectangle.
 export function matchesSpanningPictureCell(content, host) {
-  if (content?.format !== 'hwpx' || !Array.isArray(content.tables) || !host?.tableCell)
+  if (
+    (content?.format !== 'hwpx' && content?.format !== 'hwp5') ||
+    !Array.isArray(content.tables) ||
+    !host?.tableCell
+  )
     return false;
   const { section, paragraph, tableCell: address } = host;
   const { tableNode, listNode } = address;

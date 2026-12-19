@@ -11,6 +11,7 @@ import {
   fittedInsertImageSize,
   insertImageSize,
   decodeInsertImageSize,
+  imageInsertError,
   imageInsertLimit,
 } from '../src/image-insert-input.ts';
 import { pictureUnits } from '../src/object-properties-input.ts';
@@ -361,41 +362,42 @@ test('HWPX의 빈 셀에 여백 높이만 남으면 실제 쪽의 본문 높이 
   await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
   assert.equal(f.writes.length, 0);
 });
-test('HWPX 병합 셀은 원본 셀과 영역이 일치할 때 안쪽 폭을 한 번만 계산한다', async () => {
-  const { f, state } = cellFixture('hwpx', true, 2);
-  const content = state.content as any;
-  const [base] = content.tables;
-  const address = content.paragraphs[0].tableCell;
-  const selected = { ...base.cells[0], ...address };
-  const other = { ...selected, listNode: 3, column: 2, columnSpan: 1, paragraphs: [1] };
-  function replaceCells(cells: unknown[]) {
-    f.setState(
-      f.makeState({
-        selection: state.selection,
-        content: {
-          ...content,
-          tables: [{ ...base, rows: 1, columns: 3, partial: false, cells }],
-        },
-      }),
-    );
-  }
-  replaceCells([selected, other]);
-  const captured = await f.port.capture();
-  assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
-  for (const cells of [
-    [selected],
-    [selected, { ...other, column: 1 }],
-    [selected, { ...other, listNode: 2 }],
-    [
-      { ...selected, columnSpan: 1 },
-      { ...other, column: 1, columnSpan: 2 },
-    ],
-  ]) {
-    replaceCells(cells);
-    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
-  }
-  assert.equal(f.writes.length, 0);
-});
+for (const format of ['hwp5', 'hwpx'])
+  test(format + ' 병합 셀은 원본 셀과 영역이 일치할 때 안쪽 폭을 한 번만 계산한다', async () => {
+    const { f, state } = cellFixture(format, true, 2);
+    const content = state.content as any;
+    const [base] = content.tables;
+    const address = content.paragraphs[0].tableCell;
+    const selected = { ...base.cells[0], ...address };
+    const other = { ...selected, listNode: 3, column: 2, columnSpan: 1, paragraphs: [1] };
+    function replaceCells(cells: unknown[]) {
+      f.setState(
+        f.makeState({
+          selection: state.selection,
+          content: {
+            ...content,
+            tables: [{ ...base, rows: 1, columns: 3, partial: false, cells }],
+          },
+        }),
+      );
+    }
+    replaceCells([selected, other]);
+    const captured = await f.port.capture();
+    assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
+    for (const cells of [
+      [selected],
+      [selected, { ...other, column: 1 }],
+      [selected, { ...other, listNode: 2 }],
+      [
+        { ...selected, columnSpan: 1 },
+        { ...other, column: 1, columnSpan: 2 },
+      ],
+    ]) {
+      replaceCells(cells);
+      await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+    }
+    assert.equal(f.writes.length, 0);
+  });
 test('HWPX 같은 텍스트의 다른 셀 주소 거부', async () => {
   const { f } = cellFixture('hwpx');
   Object.assign(f.observed.address.owner, { list_node: 3 });
@@ -682,5 +684,12 @@ test('그림 surface 위치 증명이 없으면 일반 위치 거부를 우회�
       availability: { enabled: true },
     }).kind,
     'missing-selection',
+  );
+});
+
+test('지원하지 않는 위치의 안내는 병합 셀 전체를 제외하지 않는다', () => {
+  assert.equal(
+    imageInsertError(new Error('UnsupportedPictureInsertionHost')),
+    '이 위치에는 그림을 넣을 수 없습니다. 일반 본문이나 다른 표 셀에 커서를 놓아주세요.',
   );
 });

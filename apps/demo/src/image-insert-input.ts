@@ -75,7 +75,8 @@ export function imageInsertError(error: unknown): string {
     InvalidPictureDimension: '너비와 높이를 올바른 mm 값으로 입력하세요.',
     InvalidPictureInsertionSize: '그림 크기가 지원 범위를 벗어났습니다.',
     ImageInsertionUnavailable: '현재 문서 엔진은 새 그림 삽입을 지원하지 않습니다.',
-    UnsupportedPictureInsertionHost: '일반 본문이나 병합하지 않은 기존 표 셀에 커서를 놓아주세요.',
+    UnsupportedPictureInsertionHost:
+      '이 위치에는 그림을 넣을 수 없습니다. 일반 본문이나 다른 표 셀에 커서를 놓아주세요.',
     ReadOnlyDocument: '읽기 전용 문서에는 그림을 삽입할 수 없습니다.',
     EditorNotReady: '문서를 열고 편집 준비가 끝나면 사용할 수 있습니다.',
     HistoryRecoveryRequired: '편집 이력을 복구한 뒤 다시 시도하세요.',

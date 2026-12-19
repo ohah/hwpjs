@@ -529,7 +529,8 @@ for (const format of ['hwp5', 'hwpx']) {
       );
       glyph.metrics.actualBoundingBoxRight = 4;
       assertPrintTextboxGlyph(ink.get(row), glyph, 25, 30);
-    } else {
+    }
+    {
       const mergedTable = content.tables[0];
       Object.assign(mergedTable, { rows: 2, columns: 2, partial: false });
       Object.assign(address, { rowSpan: 2 });

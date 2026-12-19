@@ -12,7 +12,7 @@ import {
   checkedImageInsertOptions,
   imageInsertProjectionAllowed,
 } from '../../../../js/live-image-insertion.mjs';
-import { matchesSpanningPictureCell } from '../../../../js/hwpx-spanning-picture-cell.mjs';
+import { matchesSpanningPictureCell } from '../../../../js/spanning-picture-cell.mjs';
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 export interface ImageInsertOptions {
   readonly imageBytes: Uint8Array;
