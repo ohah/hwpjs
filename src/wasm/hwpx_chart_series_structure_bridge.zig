@@ -12,7 +12,7 @@ pub const plot_version: u32 = 1;
 pub const max_key_bytes = 20; // canonical decimal u64
 
 const Frame = struct { instance_epoch: u64, view_epoch: u64 };
-pub const Lease = struct { id: u64, frame: Frame, binding: structure_history.Binding };
+pub const Lease = struct { id: u64, frame: Frame, binding: structure_history.Binding, standard_bar: bool = false };
 
 pub const Store = struct {
     serial: u64 = 0,
@@ -41,7 +41,7 @@ pub const Store = struct {
             }, .{})
         else if (observed.direction_observation) |change|
             try std.json.Stringify.valueAlloc(a, .{
-                .schemaVersion = if (observed.binding.grouping_mode) bar_grouping_version else bar_direction_version,
+                .schemaVersion = if (observed.standard_bar) @as(u32, 2) else if (observed.binding.grouping_mode) bar_grouping_version else bar_direction_version,
                 .leaseKey = key,
                 .direction = change.direction,
                 .grouping = change.grouping,
@@ -115,7 +115,7 @@ pub const Store = struct {
                 .series = rows,
             }, .{});
         self.serial = id;
-        self.lease = .{ .id = id, .frame = frame, .binding = observed.binding };
+        self.lease = .{ .id = id, .frame = frame, .binding = observed.binding, .standard_bar = observed.standard_bar };
         return bytes;
     }
 
@@ -201,23 +201,33 @@ pub fn captureLineAreaGrouping(a: std.mem.Allocator, store: *Store, context: Con
 
 pub const bar_grouping_version: u32 = 1;
 
-pub fn captureGrouping(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+pub fn captureGrouping(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32, allow_standard: bool) ![]u8 {
     store.clear();
     const frame = try context.frame();
     const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
     var observed = try context.history.captureChartGrouping(context.session, a, section, wrapper);
     defer observed.deinit();
+    // The original entry point never publishes a standard grouping or a v2 lease.
+    if (!allow_standard) {
+        if (observed.direction_observation.?.grouping == .standard) return error.UnsupportedChartBarDirection;
+        observed.standard_bar = false;
+    }
     return store.publish(a, &observed, frame, id);
 }
 
 pub const bar_direction_version: u32 = 1;
 
-pub fn captureDirection(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32) ![]u8 {
+pub fn captureDirection(a: std.mem.Allocator, store: *Store, context: Context, section: u32, wrapper: u32, allow_standard: bool) ![]u8 {
     store.clear();
     const frame = try context.frame();
     const id = std.math.add(u64, store.serial, 1) catch return error.ChartSeriesCaptureExhausted;
     var observed = try context.history.captureChartDirection(context.session, a, section, wrapper);
     defer observed.deinit();
+    // The original entry point never publishes a standard grouping or a v2 lease.
+    if (!allow_standard) {
+        if (observed.direction_observation.?.grouping == .standard) return error.UnsupportedChartBarDirection;
+        observed.standard_bar = false;
+    }
     return store.publish(a, &observed, frame, id);
 }
 
@@ -339,6 +349,8 @@ pub fn applyGrouping(a: std.mem.Allocator, lease: Lease, context: Context, bytes
     try context.validate(lease);
     if (!lease.binding.grouping_mode) return error.InvalidChartSeriesCapture;
     const change = try wire.parseChartBarGrouping(a, bytes);
+    if (!lease.standard_bar and (change.expected == .standard or change.value == .standard))
+        return error.InvalidChartBarGroupingWire;
     const request: structure_history.Request = .{ .binding = lease.binding, .grouping_change = change };
     if (change.expected == change.value) return context.history.apply(context.session, commandFor(&request));
     try applyRequest(context, &request);

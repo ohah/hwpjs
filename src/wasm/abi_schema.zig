@@ -316,12 +316,14 @@ pub const hwpx_chart_kind_3d_signatures = [_]OptionalFunctionSignature{
 pub const hwpx_chart_bar_direction_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_bar_direction_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_bar_direction_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_bar_direction_capture_v2", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_bar_direction_apply", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_bar_direction_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
 pub const hwpx_chart_bar_grouping_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwpx_edit_chart_bar_grouping_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_bar_grouping_capture", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_chart_bar_grouping_capture_v2", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_bar_grouping_apply", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_chart_bar_grouping_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };

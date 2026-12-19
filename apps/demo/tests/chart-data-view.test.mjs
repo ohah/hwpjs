@@ -1016,16 +1016,22 @@ test('HWPX bar grouping keeps orientation on the owner and sends one standalone 
   await tick();
   assert.equal(field('막대 그룹 방식'), undefined);
   fire(button('취소'), 'click');
-  for (const [grouping, value, direction, plotKind] of [
+  for (const [grouping, value, direction, plotKind, schemaVersion = 1] of [
     ['percentStacked', 'clustered', 'bar', 'barChart'],
     ['stacked', 'percentStacked', 'col', 'bar3DChart'],
+    ['standard', 'stacked', 'bar', 'bar3DChart', 2],
+    ['clustered', 'standard', 'col', 'barChart', 2],
   ]) {
-    offered = { direction, grouping, plotKind };
+    offered = { schemaVersion, direction, grouping, plotKind };
     controller.open();
     await tick();
     const prior = writes.length;
     const select = field('막대 그룹 방식');
     assert.equal(select.value, grouping);
+    assert.equal(
+      select.children.some((option) => option.value === 'standard'),
+      schemaVersion === 2,
+    );
     select.value = value;
     fire(select, 'change');
     const orientation = field('막대 방향');
@@ -1050,7 +1056,7 @@ test('HWPX bar grouping keeps orientation on the owner and sends one standalone 
     assert.equal(writes.length, prior + 1);
     assert.deepEqual(writes[prior], [direction, { expected: grouping, value }]);
   }
-  assert.equal(released.length, 2);
+  assert.equal(released.length, 4);
 });
 
 test('HWPX line and area grouping keeps plot kind on the owner and sends one standalone request', async (t) => {

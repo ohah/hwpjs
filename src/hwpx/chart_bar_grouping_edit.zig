@@ -34,7 +34,8 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, change: Change, limit: usi
     const site = try bar.read(arena, tree);
     if (site.observation.grouping != change.expected) return error.StaleChartBarGrouping;
     if (change.value == .stacked) try validateStack(site.data);
-    const overlap = if (change.value == .clustered) "0" else "100";
+    if (change.value == .standard and site.observed != null) return error.UnsupportedChartBarGrouping;
+    const overlap = if (change.value == .clustered or change.value == .standard) "0" else "100";
     const tag_end = "\"/>".len;
     var edits: [2]source_writer.Change = undefined;
     edits[0] = .{ .start = site.grouping.start, .end = site.grouping.end, .text = @tagName(change.value) };
@@ -76,7 +77,15 @@ test "HWPX bar grouping preserves every typed direction and all unrelated source
             .{ .name = "Two", .values = &.{ "-2", "2", "0" } },
         },
     };
-    const groups = [_]Grouping{ .clustered, .stacked, .percentStacked };
+    const groups = [_]Grouping{ .standard, .clustered, .stacked, .percentStacked };
+    for (groups) |from| {
+        const source = try create.legacyBar(a, data, .col, std.meta.stringToEnum(profiles.Grouping, @tagName(from)).?);
+        const tree = try parse(a, source, 0, .{});
+        for (groups) |to| {
+            const target = try create.legacyBar(a, data, .col, std.meta.stringToEnum(profiles.Grouping, @tagName(to)).?);
+            try t.expectEqualStrings(target, try write(a, &tree, .{ .expected = from, .value = to }, model.max_xml_bytes));
+        }
+    }
     for ([_]@import("chart_plot_kind.zig").Kind{ .barChart, .bar3DChart }) |kind| {
         for ([_]profiles.Direction{ .col, .bar }) |direction| {
             for (groups) |from| {

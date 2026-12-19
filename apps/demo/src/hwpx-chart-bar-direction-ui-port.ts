@@ -3,10 +3,10 @@ import type { ChartTarget } from './chart-data-port.ts';
 import type { BarDirection, ChartChoiceChange } from './chart-kind-change-view.ts';
 
 export interface HwpxChartBarDirectionUiCapture {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 1 | 2;
   readonly target: ChartTarget;
   readonly direction: BarDirection;
-  readonly grouping: 'clustered' | 'stacked' | 'percentStacked';
+  readonly grouping: 'standard' | 'clustered' | 'stacked' | 'percentStacked';
   readonly plotKind: 'barChart' | 'bar3DChart';
 }
 

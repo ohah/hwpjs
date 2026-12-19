@@ -18,6 +18,7 @@ export function createHwpxChartStructuralEditApi(
     prefix,
     feature,
     captureArity,
+    optionalCaptureV2 = false,
     target,
     checkedCapture,
     checkedChange,
@@ -72,7 +73,14 @@ export function createHwpxChartStructuralEditApi(
       let key;
       try {
         try {
-          if (wasm[prefix + 'capture'](...address) !== 1) throw memory.error();
+          // Only opt-in bar edits can receive an expanded capture. Both
+          // versions use the same one-shot lease, apply and release functions.
+          const extended =
+            optionalCaptureV2 &&
+            typeof wasm[prefix + 'capture_v2'] === 'function' &&
+            wasm[prefix + 'capture_v2'].length === captureArity;
+          const captureName = extended ? 'capture_v2' : 'capture';
+          if (wasm[prefix + captureName](...address) !== 1) throw memory.error();
           const len = wasm.hwpx_edit_output_len();
           if (!Number.isInteger(len) || len <= 0 || len > 32 * 1024 * 1024) invalid();
           const decoded = JSON.parse(
@@ -81,6 +89,7 @@ export function createHwpxChartStructuralEditApi(
             ),
           );
           key = checkedChartStructureLeaseKey(decoded?.leaseKey);
+          if (optionalCaptureV2 && !extended && decoded.schemaVersion !== 1) invalid();
           active = checkedCapture(decoded, address);
         } finally {
           wasm.hwpx_edit_output_free();

@@ -10,7 +10,7 @@ type Capture = Omit<HwpxChartBarGroupingCapture, 'target'> & { readonly leaseKey
 export function checkedChartBarGroupingCapture(input: unknown): Capture;
 export function checkedChartBarGroupingChange(
   input: unknown,
-  capture: Pick<Capture, 'grouping'>,
+  capture: Pick<Capture, 'grouping' | 'schemaVersion'>,
 ): HwpxChartBarGroupingChange;
 
 export function createHwpxChartBarGroupingApi(options: {

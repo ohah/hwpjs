@@ -21,7 +21,7 @@ const wireCapture = {
 const prefix = 'hwpx_edit_chart_bar_grouping_';
 const kind = 'hwpx-chart-bar-grouping-';
 
-function setup(code, capture = wireCapture) {
+function setup(code, capture = wireCapture, extended = false) {
   const decoder = new TextDecoder();
   const output = new TextEncoder().encode(JSON.stringify(capture));
   const buffers = [];
@@ -31,6 +31,13 @@ function setup(code, capture = wireCapture) {
     ...createHwpxChartBarGroupingApi({
       wasm: {
         [prefix + 'version']: () => 1,
+        ...(extended && {
+          [prefix + 'capture_v2'](section, wrapper) {
+            assert.deepEqual({ section, wrapper }, target);
+            calls.push(['capture_v2']);
+            return 1;
+          },
+        }),
         [prefix + 'capture'](section, wrapper) {
           assert.deepEqual({ section, wrapper }, target);
           return 1;
@@ -69,6 +76,29 @@ function setup(code, capture = wireCapture) {
   );
   return { worker, calls, advance: () => ++revision };
 }
+
+test('only the optional bar grouping capture authorizes standard on generated envelopes', () => {
+  for (const [grouping, request] of [
+    ['standard', { expected: 'standard', value: 'stacked' }],
+    ['percentStacked', { expected: 'percentStacked', value: 'standard' }],
+  ]) {
+    const wire = { ...wireCapture, schemaVersion: 2, grouping };
+    const legacy = setup(1, wire);
+    assert.throws(() => legacy.worker.capture(target), /InvalidChartBarGroupingWire/);
+    assert.deepEqual(legacy.calls, [['release', '4']]);
+    const f = setup(1, wire, true);
+    assert.deepEqual(f.worker.capture(target).capture, wire);
+    assert.equal(f.worker.apply('4', request).application, 'applied');
+    assert.deepEqual(f.calls, [['capture_v2'], ['apply', '4', { schemaVersion: 1, ...request }]]);
+  }
+  const observed = setup(1, wireCapture, true);
+  assert.deepEqual(observed.worker.capture(target).capture, wireCapture);
+  assert.throws(
+    () => observed.worker.apply('4', { expected, value: 'standard' }),
+    /InvalidChartBarGroupingWire/,
+  );
+  assert.deepEqual(observed.calls, [['capture_v2']]);
+});
 
 test('bar grouping preserves orientation and plot kind across all six capture profiles', () => {
   for (const plotKind of ['barChart', 'bar3DChart'])

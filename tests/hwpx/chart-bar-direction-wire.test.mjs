@@ -21,7 +21,7 @@ const wireCapture = {
 const prefix = 'hwpx_edit_chart_bar_direction_';
 const kind = 'hwpx-chart-bar-direction-';
 
-function setup(code, capture = wireCapture) {
+function setup(code, capture = wireCapture, extended = false) {
   const decoder = new TextDecoder();
   const output = new TextEncoder().encode(JSON.stringify(capture));
   const buffers = [];
@@ -31,6 +31,13 @@ function setup(code, capture = wireCapture) {
     ...createHwpxChartBarDirectionApi({
       wasm: {
         [prefix + 'version']: () => 1,
+        ...(extended && {
+          [prefix + 'capture_v2'](section, wrapper) {
+            assert.deepEqual({ section, wrapper }, target);
+            calls.push(['capture_v2']);
+            return 1;
+          },
+        }),
         [prefix + 'capture'](section, wrapper) {
           assert.deepEqual({ section, wrapper }, target);
           return 1;
@@ -69,6 +76,22 @@ function setup(code, capture = wireCapture) {
   );
   return { worker, calls, advance: () => ++revision };
 }
+
+test('only the optional bar direction capture authorizes standard on generated envelopes', () => {
+  for (const [grouping, request] of [['standard', change]]) {
+    const wire = { ...wireCapture, schemaVersion: 2, grouping };
+    const legacy = setup(1, wire);
+    assert.throws(() => legacy.worker.capture(target), /InvalidChartBarDirectionWire/);
+    assert.deepEqual(legacy.calls, [['release', '4']]);
+    const f = setup(1, wire, true);
+    assert.deepEqual(f.worker.capture(target).capture, wire);
+    assert.equal(f.worker.apply('4', request).application, 'applied');
+    assert.deepEqual(f.calls, [['capture_v2'], ['apply', '4', { schemaVersion: 1, ...request }]]);
+  }
+  const observed = setup(1, wireCapture, true);
+  assert.deepEqual(observed.worker.capture(target).capture, wireCapture);
+  assert.equal(observed.worker.apply('4', change).application, 'applied');
+});
 
 test('bar direction preserves grouping and plot kind across all six capture profiles', () => {
   for (const plotKind of ['barChart', 'bar3DChart'])

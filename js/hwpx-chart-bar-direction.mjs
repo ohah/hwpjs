@@ -18,8 +18,9 @@ export function checkedChartBarDirectionCapture(input) {
     'grouping',
   ]);
   if (
-    schemaVersion !== 1 ||
-    !['clustered', 'stacked', 'percentStacked'].includes(grouping) ||
+    (schemaVersion !== 1 && schemaVersion !== 2) ||
+    (!(schemaVersion === 2 && grouping === 'standard') &&
+      !['clustered', 'stacked', 'percentStacked'].includes(grouping)) ||
     (plotKind !== 'barChart' && plotKind !== 'bar3DChart')
   )
     throw Error('InvalidChartBarDirectionWire');
@@ -44,6 +45,7 @@ export function createHwpxChartBarDirectionApi(options) {
     prefix: 'hwpx_edit_chart_bar_direction_',
     feature: 'BarDirection',
     captureArity: 2,
+    optionalCaptureV2: true,
     target(input) {
       const { section, wrapper } = checkedChartSeriesStructureTarget(input);
       return [section, wrapper];

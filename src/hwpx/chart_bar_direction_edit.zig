@@ -9,7 +9,7 @@ const uri = @import("chart_namespace.zig").uri;
 const unsupported = error.UnsupportedChartBarDirection;
 
 pub const Direction = profiles.Direction;
-pub const Grouping = enum { clustered, stacked, percentStacked };
+pub const Grouping = enum { standard, clustered, stacked, percentStacked };
 pub const Kind = enum { barChart, bar3DChart };
 pub const Change = struct { expected: Direction, value: Direction };
 pub const Observation = struct { direction: Direction, grouping: Grouping, plot_kind: Kind };
@@ -42,6 +42,10 @@ fn leaf(tree: *const Tree, node: usize, comptime tag: []const u8) !Span {
     return .{ .start = offset + prefix.len, .end = tree.elements[node].end - "\"/>".len };
 }
 
+pub fn observedEnvelope(tree: *const Tree) bool {
+    return std.mem.startsWith(u8, tree.source, observed_title.prefix);
+}
+
 pub fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
     const plot = for (tree.elements, 0..) |_, node| {
         const candidate = @import("chart_plot_kind.zig").selected(tree, node) orelse continue;
@@ -50,7 +54,9 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
     } else return unsupported;
     const grouping_span = try leaf(tree, try child(tree, plot, "grouping"), "grouping");
     const grouping = std.meta.stringToEnum(Grouping, tree.source[grouping_span.start..grouping_span.end]) orelse return unsupported;
-    const observed = if (std.mem.startsWith(u8, tree.source, observed_title.prefix)) blk: {
+    const observed = if (observedEnvelope(tree)) blk: {
+        // Only generated envelopes have an exact standard grouping contract.
+        if (grouping == .standard) return unsupported;
         const area = tree.elements[plot].parent orelse return unsupported;
         break :blk try observed_title.read(a, tree, tree.elements[area].parent orelse return unsupported);
     } else null;
@@ -187,7 +193,7 @@ test "HWPX bar direction exactly transposes typed and legacy authoring shells" {
     const parse = @import("chart_tree.zig").parse;
     const limit = @import("chart_create_data.zig").max_xml_bytes;
     for ([_]@import("chart_plot_kind.zig").Kind{ .barChart, .bar3DChart }) |kind| {
-        for ([_]profiles.Grouping{ .clustered, .stacked, .percentStacked }) |grouping| {
+        for ([_]profiles.Grouping{ .standard, .clustered, .stacked, .percentStacked }) |grouping| {
             const col = try titles.insert(a, try create.createFor(a, data, .{ .kind = kind, .grouping = grouping, .bar_direction = .col }), "  방향 😀 &  ");
             const bar = try titles.insert(a, try create.createFor(a, data, .{ .kind = kind, .grouping = grouping, .bar_direction = .bar }), "  방향 😀 &  ");
             const old = try parse(a, col, 0, .{});
@@ -195,9 +201,6 @@ test "HWPX bar direction exactly transposes typed and legacy authoring shells" {
             try t.expectEqualStrings(bar, try write(a, &old, .{ .expected = .col, .value = .bar }, limit));
             try t.expectEqualStrings(col, try write(a, &next, .{ .expected = .bar, .value = .col }, limit));
         }
-        const unsupported_xml = try create.createFor(a, data, .{ .kind = kind, .grouping = .standard, .bar_direction = .col });
-        const tree = try parse(a, unsupported_xml, 0, .{});
-        try t.expectError(unsupported, observe(a, &tree));
     }
     const legacy_col = try create.create(a, data);
     const legacy_bar = try create.legacyBar(a, data, .bar, .clustered);

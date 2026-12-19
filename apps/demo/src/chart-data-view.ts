@@ -321,11 +321,12 @@ export function chartDataViewFactory(root: HTMLElement): ChartDataViewFactory {
         pointView?.showSelected(capture);
         update();
       },
-      showBarGrouping(grouping) {
+      showBarGrouping(grouping, standardAvailable = false) {
         groupingView?.destroy();
         groupingView = grouping
           ? createChartBarGroupingChangeView({
               body: layer.body,
+              standardAvailable,
               grouping,
               onChange: () => update(),
             })

@@ -4386,10 +4386,18 @@ export fn hwpx_edit_chart_bar_grouping_version() u32 {
 }
 
 export fn hwpx_edit_chart_bar_grouping_capture(section: u32, wrapper: u32) u32 {
+    return captureChartBarGrouping(section, wrapper, false);
+}
+
+export fn hwpx_edit_chart_bar_grouping_capture_v2(section: u32, wrapper: u32) u32 {
+    return captureChartBarGrouping(section, wrapper, true);
+}
+
+fn captureChartBarGrouping(section: u32, wrapper: u32, allow_standard: bool) u32 {
     hwpx_edit_output_free();
     chart_bar_grouping_leases.clear();
     const context = chartSeriesStructureContext() catch |err| return fail(err);
-    output = chart_series_structure.captureGrouping(a, &chart_bar_grouping_leases, context, section, wrapper) catch |err| return fail(err);
+    output = chart_series_structure.captureGrouping(a, &chart_bar_grouping_leases, context, section, wrapper, allow_standard) catch |err| return fail(err);
     return 1;
 }
 
@@ -4424,10 +4432,18 @@ export fn hwpx_edit_chart_bar_direction_version() u32 {
 }
 
 export fn hwpx_edit_chart_bar_direction_capture(section: u32, wrapper: u32) u32 {
+    return captureChartBarDirection(section, wrapper, false);
+}
+
+export fn hwpx_edit_chart_bar_direction_capture_v2(section: u32, wrapper: u32) u32 {
+    return captureChartBarDirection(section, wrapper, true);
+}
+
+fn captureChartBarDirection(section: u32, wrapper: u32, allow_standard: bool) u32 {
     hwpx_edit_output_free();
     chart_bar_direction_leases.clear();
     const context = chartSeriesStructureContext() catch |err| return fail(err);
-    output = chart_series_structure.captureDirection(a, &chart_bar_direction_leases, context, section, wrapper) catch |err| return fail(err);
+    output = chart_series_structure.captureDirection(a, &chart_bar_direction_leases, context, section, wrapper, allow_standard) catch |err| return fail(err);
     return 1;
 }
 

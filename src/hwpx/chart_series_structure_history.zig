@@ -82,6 +82,7 @@ pub const Capture = struct {
     series: []const Series,
     line_area_grouping_observation: ?line_area_grouping.Observation = null,
     direction_observation: ?bar_direction.Observation = null,
+    standard_bar: bool = false,
     kind_observation: ?chart_kind.Observation = null,
     right_bounds: ?right_axis.Bounds = null,
     xy_points: []const xy_point.Point = &.{},
@@ -304,6 +305,7 @@ pub fn captureGrouping(a: std.mem.Allocator, session: *editor.Session, scope: u6
         .categories = &.{},
         .series = &.{},
         .direction_observation = observed,
+        .standard_bar = !bar_direction.observedEnvelope(&bound.current),
     };
 }
 
@@ -342,6 +344,7 @@ pub fn captureDirection(a: std.mem.Allocator, session: *editor.Session, scope: u
         .categories = &.{},
         .series = &.{},
         .direction_observation = observed,
+        .standard_bar = !bar_direction.observedEnvelope(&bound.current),
     };
 }
 

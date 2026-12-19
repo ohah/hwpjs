@@ -384,7 +384,7 @@ fn readSingle(a: std.mem.Allocator, xml: []const u8, mode: enum { series, xy, ca
         data.series = stock;
     }
     // The original three-field creation wire used its own exact XML shell.
-    if (p.kind == .barChart and p.grouping != .standard) {
+    if (p.kind == .barChart) {
         if (prove(a, &tree, rows, @tagName(p.kind), data, null)) |_| {
             return .{ .data = data, .profile = null, .identities = identities };
         } else |err| if (err != error.UnsupportedChartSeriesStructure) return err;

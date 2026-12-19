@@ -26541,6 +26541,10 @@ var init_abi_schema = __esmMin((() => {
 			params: Object.freeze(["i32", "i32"]),
 			results: Object.freeze(["i32"])
 		}),
+		hwpx_edit_chart_bar_direction_capture_v2: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
 		hwpx_edit_chart_bar_direction_apply: Object.freeze({
 			params: Object.freeze([
 				"i32",
@@ -26561,6 +26565,10 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		}),
 		hwpx_edit_chart_bar_grouping_capture: Object.freeze({
+			params: Object.freeze(["i32", "i32"]),
+			results: Object.freeze(["i32"])
+		}),
+		hwpx_edit_chart_bar_grouping_capture_v2: Object.freeze({
 			params: Object.freeze(["i32", "i32"]),
 			results: Object.freeze(["i32"])
 		}),
@@ -48666,7 +48674,7 @@ function checkedChartStructureLeaseKey(value) {
 	if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value) || /\s/u.test(value) || value.length === 20 && value > "18446744073709551615") throw Error("InvalidChartCategoryStructureWire");
 	return value;
 }
-function createHwpxChartStructuralEditApi({ wasm, memory, check }, { prefix, feature, captureArity, target, checkedCapture, checkedChange, stale, supportsNoop = false }) {
+function createHwpxChartStructuralEditApi({ wasm, memory, check }, { prefix, feature, captureArity, optionalCaptureV2 = false, target, checkedCapture, checkedChange, stale, supportsNoop = false }) {
 	const invalid = () => {
 		throw Error("InvalidChart" + feature + "Wire");
 	};
@@ -48710,11 +48718,13 @@ function createHwpxChartStructuralEditApi({ wasm, memory, check }, { prefix, fea
 			let key;
 			try {
 				try {
-					if (wasm[prefix + "capture"](...address) !== 1) throw memory.error();
+					const extended = optionalCaptureV2 && typeof wasm[prefix + "capture_v2"] === "function" && wasm[prefix + "capture_v2"].length === captureArity;
+					if (wasm[prefix + (extended ? "capture_v2" : "capture")](...address) !== 1) throw memory.error();
 					const len = wasm.hwpx_edit_output_len();
 					if (!Number.isInteger(len) || len <= 0 || len > 33554432) invalid();
 					const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(memory.copy(wasm.hwpx_edit_output_ptr(), len)));
 					key = checkedChartStructureLeaseKey(decoded?.leaseKey);
+					if (optionalCaptureV2 && !extended && decoded.schemaVersion !== 1) invalid();
 					active = checkedCapture(decoded, address);
 				} finally {
 					wasm.hwpx_edit_output_free();
@@ -48833,7 +48843,7 @@ function checkedChartBarDirectionCapture(input) {
 		"plotKind",
 		"grouping"
 	]);
-	if (schemaVersion !== 1 || ![
+	if (schemaVersion !== 1 && schemaVersion !== 2 || !(schemaVersion === 2 && grouping === "standard") && ![
 		"clustered",
 		"stacked",
 		"percentStacked"
@@ -48859,6 +48869,7 @@ function createHwpxChartBarDirectionApi(options) {
 		prefix: "hwpx_edit_chart_bar_direction_",
 		feature: "BarDirection",
 		captureArity: 2,
+		optionalCaptureV2: true,
 		target(input) {
 			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
 			return [section, wrapper];
@@ -48881,16 +48892,17 @@ var init_hwpx_chart_bar_direction = __esmMin((() => {
 	init_hwpx_chart_structural_edit_api();
 }));
 // ../../js/hwpx-chart-bar-grouping.mjs
-function checkedGrouping(value) {
+function checkedGrouping(value, capture) {
+	if (value === "standard" && capture.schemaVersion === 2) return value;
 	if (value !== "clustered" && value !== "stacked" && value !== "percentStacked") throw Error("InvalidChartBarGroupingWire");
 	return value;
 }
 function checkedChartBarGroupingChange(input, capture) {
 	const { expected, value } = ownObjectGeometryRecord(input, ["expected", "value"]);
-	if (checkedGrouping(expected) !== capture.grouping) throw Error("ChartBarGroupingExpectedMismatch");
+	if (checkedGrouping(expected, capture) !== capture.grouping) throw Error("ChartBarGroupingExpectedMismatch");
 	return Object.freeze({
 		expected,
-		value: checkedGrouping(value)
+		value: checkedGrouping(value, capture)
 	});
 }
 function createHwpxChartBarGroupingApi(options) {
@@ -48898,6 +48910,7 @@ function createHwpxChartBarGroupingApi(options) {
 		prefix: "hwpx_edit_chart_bar_grouping_",
 		feature: "BarGrouping",
 		captureArity: 2,
+		optionalCaptureV2: true,
 		target(input) {
 			const { section, wrapper } = checkedChartSeriesStructureTarget(input);
 			return [section, wrapper];

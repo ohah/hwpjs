@@ -3,7 +3,7 @@ import type { ChartTarget } from './chart-data-port.ts';
 import type { BarDirection, BarGrouping, ChartChoiceChange } from './chart-kind-change-view.ts';
 
 export interface HwpxChartBarGroupingUiCapture {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 1 | 2;
   readonly target: ChartTarget;
   readonly direction: BarDirection;
   readonly grouping: BarGrouping;

@@ -96,7 +96,7 @@ export interface ChartDataView {
   invalidate(): void;
   showRenameChoices?(discovery: RenameDiscovery | null): void;
   showRenameCapture?(capture: RenameCapture | null): void;
-  showBarGrouping?(grouping: BarGrouping | null): void;
+  showBarGrouping?(grouping: BarGrouping | null, standardAvailable?: boolean): void;
   showLineAreaGrouping?(grouping: LineAreaGrouping | null): void;
   showBarDirection?(direction: BarDirection | null): void;
   showChartKind?(kind: ConvertibleKind | Convertible3DKind | null): void;
@@ -640,7 +640,7 @@ export function createChartDataController(options: {
     if (
       !live() ||
       !directionPort.current(owner) ||
-      owner.schemaVersion !== 1 ||
+      (owner.schemaVersion !== 1 && owner.schemaVersion !== 2) ||
       owner.target.section !== chart.target.section ||
       owner.target.wrapper !== chart.target.wrapper
     ) {
@@ -681,7 +681,7 @@ export function createChartDataController(options: {
     if (
       !live() ||
       !groupingPort.current(owner) ||
-      owner.schemaVersion !== 1 ||
+      (owner.schemaVersion !== 1 && owner.schemaVersion !== 2) ||
       owner.target.section !== chart.target.section ||
       owner.target.wrapper !== chart.target.wrapper
     ) {
@@ -689,7 +689,7 @@ export function createChartDataController(options: {
       return;
     }
     current.grouping = owner;
-    current.view.showBarGrouping?.(owner.grouping);
+    current.view.showBarGrouping?.(owner.grouping, owner.schemaVersion === 2);
   }
   const lineAreaGroupingPort = options.lineAreaGroupingPort;
   let lineAreaGroupingWork = Promise.resolve();
@@ -1144,7 +1144,8 @@ export function createChartDataController(options: {
       if (
         grouping.expected !== groupingOwner.grouping ||
         grouping.value === grouping.expected ||
-        !['clustered', 'stacked', 'percentStacked'].includes(grouping.value)
+        (!(groupingOwner.schemaVersion === 2 && grouping.value === 'standard') &&
+          !['clustered', 'stacked', 'percentStacked'].includes(grouping.value))
       )
         return;
     }

@@ -6,7 +6,7 @@ export type ChartChoiceChange<Choice extends string> = Readonly<{
 export type ChartKindChange = ChartChoiceChange<ConvertibleKind | Convertible3DKind>;
 export type BarDirection = 'col' | 'bar';
 export type LineAreaGrouping = 'standard' | 'stacked' | 'percentStacked';
-export type BarGrouping = 'clustered' | 'stacked' | 'percentStacked';
+export type BarGrouping = 'standard' | 'clustered' | 'stacked' | 'percentStacked';
 const labels: Readonly<Record<ConvertibleKind, string>> = {
   lineChart: '꺾은선',
   areaChart: '영역',
@@ -66,17 +66,33 @@ export function createChartBarDirectionChangeView(options: {
   });
 }
 
-export function createChartBarGroupingChangeView(options: {
+type LegacyBarGrouping = Exclude<BarGrouping, 'standard'>;
+type BarGroupingOptions = {
   body: HTMLElement;
   grouping: BarGrouping;
+  standardAvailable?: boolean;
   onChange(): void;
-}) {
+};
+export function createChartBarGroupingChangeView(
+  options: BarGroupingOptions & { grouping: LegacyBarGrouping; standardAvailable?: false },
+): ReturnType<typeof createChartChoiceChangeView<LegacyBarGrouping>>;
+export function createChartBarGroupingChangeView(
+  options: BarGroupingOptions,
+): ReturnType<typeof createChartChoiceChangeView<BarGrouping>>;
+export function createChartBarGroupingChangeView(options: BarGroupingOptions) {
   return createChartChoiceChangeView<BarGrouping>({
     body: options.body,
     value: options.grouping,
-    choices: ['clustered', 'stacked', 'percentStacked'],
+    choices: options.standardAvailable
+      ? ['standard', 'clustered', 'stacked', 'percentStacked']
+      : ['clustered', 'stacked', 'percentStacked'],
     title: '막대 그룹 방식',
-    labels: { clustered: '묶은 막대', stacked: '누적 막대', percentStacked: '100% 누적 막대' },
+    labels: {
+      standard: '표준',
+      clustered: '묶은 막대',
+      stacked: '누적 막대',
+      percentStacked: '100% 누적 막대',
+    },
     onChange: options.onChange,
   });
 }
