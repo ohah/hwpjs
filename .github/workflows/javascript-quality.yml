@@ -153,6 +153,10 @@ jobs:
           grep -Eq '^# pass 2$' "$RUNNER_TEMP/forms-known-profile.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/forms-known-profile.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/forms-known-profile.tap"
+      - name: Verify HWP5 Canvas selection and history using the committed WASM
+        env:
+          HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm
+        run: node --test tests/hwp5/canvas-editor.test.mjs
       - name: Verify HWP5 column sources and split ownership with the committed WASM
         env:
           HWPJS_TEST_WASM: ${{ github.workspace }}/apps/docs/docs/public/editor/hwpjs/hwpjs.wasm

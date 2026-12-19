@@ -682,6 +682,11 @@ import { readFileSync } from 'node:fs';
 import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
 import { createHwp5Reader } from '../../js/hwp5.mjs';
 import { createCanvasEditor } from '../../web/preview/canvas-editor.mjs';
+import { projectHwp5Ranges } from '../../web/preview/hwp5-style-content.mjs';
+import {
+  historySelectionStamp,
+  sameHistoryPaintStamp,
+} from '../../web/preview/history-paint-authority.mjs';
 import { displayContent } from '../../web/preview/content.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { caretGeometry } from '../../web/preview/text-geometry.mjs';
@@ -1043,10 +1048,11 @@ test('Canvas single paragraph history refuses invalid restored text boundaries',
         };
       };
       assert.equal(h.controller.history('undo'), true);
-      h.ackNativeHistory();
+      await h.ackNativeHistory();
       assert.equal(h.canvas.dataset.selection, '');
       assert.equal(h.input.disabled, true);
-      assert.match(h.note.textContent, /원래 선택 위치/);
+      assert.equal(h.canvas.dataset.selectionAuthority, 'history-unresolved');
+      assert.match(h.note.textContent, /복원 위치를 확인할 수 없어 대기 입력을 보존/);
       assert.deepEqual(h.native.save().bytes, original);
     });
 });
@@ -1064,10 +1070,10 @@ test('Canvas single paragraph format history restores selection without multi pa
   assert.equal(h.controller.toggleCharacterProperty('bold'), true);
   h.ack();
   assert.equal(h.controller.history('undo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.selection, '0:1');
   assert.equal(h.controller.history('redo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.selection, '0:1');
 });
 test('Canvas toolbar focus transfer preserves document selection without native edits', async (t) => {
@@ -1258,10 +1264,10 @@ test('Canvas revision metadata restores multiline selection with native history'
   h.ack();
   assert.equal(h.canvas.dataset.caret, '0:7:1');
   assert.equal(h.controller.history('undo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.caret, '0:5:0');
   assert.equal(h.controller.history('redo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.caret, '0:7:1');
   h.controller.message({ kind: 'save', historyRevision: h.native.historyRevision() });
   h.controller.external({ kind: 'character-properties', origin: 'form' });
@@ -1278,7 +1284,7 @@ test('Canvas revision metadata restores multiline selection with native history'
     historyRevision: h.native.historyRevision(),
   });
   assert.equal(h.controller.history('undo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(
     h.canvas.dataset.caret,
     '0:7:1',
@@ -1290,7 +1296,7 @@ test('Canvas revision metadata restores multiline selection with native history'
   assert.equal(h.native.historyRevision(), revision);
   h.controller.message({ kind: 'splice', origin: 'form', historyRevision: revision });
   assert.equal(h.controller.history('undo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(
     h.canvas.dataset.caret,
     '0:5:0',
@@ -1312,10 +1318,10 @@ test('Canvas native typing history restores the pre-insertion caret rather than 
   h.type('한😀' + h.input.value);
   h.ack();
   assert.equal(h.controller.history('undo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.caret, '0:5:0');
   assert.equal(h.controller.history('redo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.caret, '0:5:7');
 });
 
@@ -1336,7 +1342,7 @@ test('Canvas undo restores backward input selection even when replacement shares
   h.type('문😀' + h.input.value.slice(2));
   h.ack();
   assert.equal(h.controller.history('undo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.selection, '2:0');
   assert.equal(h.input.selectionDirection, 'backward');
 });
@@ -1357,7 +1363,7 @@ test('Canvas invalid reachable history metadata cannot throw or alter native doc
       );
       assert.equal(h.canvas.dataset.caret, '');
       assert.equal(h.input.disabled, true);
-      assert.equal(h.controller.canHistory(), true);
+      assert.equal(h.controller.canHistory(), false);
       assert.deepEqual(h.native.save().bytes, original);
       assert.match(h.note.textContent, /선택 정보/);
     });
@@ -1375,12 +1381,13 @@ test('Canvas unknown native revision does not retain a different original paragr
   h.ack();
   assert.equal(h.canvas.dataset.caret, '0:7:1');
   assert.equal(h.controller.history('undo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.deepEqual(h.native.save().bytes, original);
   assert.equal(h.canvas.dataset.caret, '');
   assert.equal(h.input.disabled, true);
-  assert.equal(h.controller.canHistory(), true);
-  assert.match(h.note.textContent, /원래 선택 위치/);
+  assert.equal(h.controller.canHistory(), false);
+  assert.equal(h.canvas.dataset.selectionAuthority, 'history-unresolved');
+  assert.match(h.note.textContent, /복원 위치를 확인할 수 없어 대기 입력을 보존/);
 });
 
 test('Canvas multi paragraph composition commits once or cancels without editing', async (t) => {
@@ -1638,9 +1645,10 @@ test('Canvas multi paragraph Shift navigation preserves anchor and changes focus
   const caret = h.canvas.dataset.caret;
   dispatch(h.input, 'keydown', { key: 'ArrowRight', shiftKey: true });
   assert.equal(h.canvas.dataset.caret, caret);
-  h.ack();
+  await h.ack();
+  assert.equal(h.canvas.dataset.caret, '0:6:3');
   dispatch(h.input, 'keydown', { key: 'ArrowLeft', shiftKey: true });
-  assert.equal(h.canvas.dataset.caret, '0:6:1');
+  assert.equal(h.canvas.dataset.caret, '0:6:2');
   assert.equal(h.input.readOnly, true);
 });
 
@@ -2124,7 +2132,12 @@ test('Canvas multi paragraph drag dispatches one batch without applying text to 
   h.type(h.input.value + 'blocked');
   assert.equal(h.requests.length, 0);
   h.native.enableHistory();
-  h.controller.message({ kind: 'enable', historyAvailable: true });
+  h.controller.message({
+    kind: 'enable',
+    historyAvailable: true,
+    historyRevision: h.native.historyRevision(),
+    historyRevisions: h.native.historyRevisions(),
+  });
   const originalBytes = Buffer.from(h.native.save({ allowStaleLayout: true }).bytes);
   h.renderer.textColorRangesAvailable = () => false;
   assert.equal(h.controller.selectedTextColorRanges(), null);
@@ -2140,8 +2153,7 @@ test('Canvas multi paragraph drag dispatches one batch without applying text to 
     assert.equal(h.native.characterTextColors().find((row) => row.id === id).color, 0x123456);
   }
   assert.equal(h.controller.history('undo'), true);
-  assert.equal(h.native.undo(), true);
-  h.ackHistory(first.text);
+  await h.ackNativeHistory();
   assert.deepEqual(Buffer.from(h.native.save({ allowStaleLayout: true }).bytes), originalBytes);
   h.requests.length = 0;
   h.renderer.characterUnderlineRangesAvailable = () => false;
@@ -2155,8 +2167,7 @@ test('Canvas multi paragraph drag dispatches one batch without applying text to 
   assert.equal(h.controller.toggleCharacterProperty('underline'), false);
   h.ack();
   assert.equal(h.controller.history('undo'), true);
-  assert.equal(h.native.undo(), true);
-  h.ackHistory(first.text);
+  await h.ackNativeHistory();
   assert.deepEqual(Buffer.from(h.native.save({ allowStaleLayout: true }).bytes), originalBytes);
   h.requests.length = 0;
   h.renderer.characterStrikeRangesAvailable = () => false;
@@ -2174,8 +2185,7 @@ test('Canvas multi paragraph drag dispatches one batch without applying text to 
     assert.equal(h.native.characterStrikes().find((row) => row.id === id).enabled, true);
   }
   assert.equal(h.controller.history('undo'), true);
-  assert.equal(h.native.undo(), true);
-  h.ackHistory(first.text);
+  await h.ackNativeHistory();
   assert.deepEqual(Buffer.from(h.native.save({ allowStaleLayout: true }).bytes), originalBytes);
   h.requests.length = 0;
   assert.equal(h.controller.setCharacterProperties({ bold: true }), true);
@@ -2187,13 +2197,11 @@ test('Canvas multi paragraph drag dispatches one batch without applying text to 
   );
   h.ack();
   assert.equal(h.controller.history('undo'), true);
-  assert.equal(h.native.undo(), true);
-  h.ackHistory(first.text);
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.caret, '0:6:1');
   assert.equal(h.input.readOnly, true);
   assert.equal(h.controller.history('redo'), true);
-  assert.equal(h.native.redo(), true);
-  h.ackHistory(first.text);
+  await h.ackNativeHistory();
   assert.equal(h.canvas.dataset.caret, '0:6:1');
   assert.equal(h.controller.selectedRange(), null);
 });
@@ -2495,7 +2503,8 @@ async function harness(
       () => 10,
     );
   };
-  let geometryListener = () => {};
+  let geometryListener = () => {},
+    painted;
   const renderer = {
     layout: () => layout,
     paragraph: (point) =>
@@ -2507,7 +2516,12 @@ async function harness(
       draft = value;
       reflow();
     },
-    select() {},
+    select(selection) {
+      painted = historySelectionStamp(selection);
+    },
+    isSelectionPainted(selection) {
+      return sameHistoryPaintStamp(painted, historySelectionStamp(selection));
+    },
     onGeometry(callback) {
       geometryListener = callback;
     },
@@ -2515,6 +2529,16 @@ async function harness(
       geometryListener();
     },
   };
+  // The native run includes the final CR and extended controls. Resolve
+  // offsets against this revision before asking for a visible selection.
+  function displayRanges(point) {
+    const preview = reader.readText(native.save({ allowStaleLayout: true }).bytes);
+    return projectHwp5Ranges(
+      native.characterRanges(point.section, point.paragraph),
+      preview.sections[point.section].paragraphs[point.paragraph],
+      renderer.paragraph(point).text,
+    );
+  }
   renderer.characterToggle = (point, start, end, property) =>
     characterTogglePatch(
       {
@@ -2528,7 +2552,7 @@ async function harness(
       },
       {
         ...renderer.paragraph(point),
-        characterRanges: native.characterRanges(point.section, point.paragraph),
+        characterRanges: displayRanges(point),
       },
       start,
       end,
@@ -2547,7 +2571,7 @@ async function harness(
       },
       {
         ...renderer.paragraph(point),
-        characterRanges: native.characterRanges(point.section, point.paragraph),
+        characterRanges: displayRanges(point),
       },
       start,
       end,
@@ -2604,6 +2628,7 @@ async function harness(
       assert(message);
       assert(['undo', 'redo'].includes(message.kind));
       const changed = native[message.kind]();
+      assert.equal(changed, true);
       historyRevision ??= native.historyRevision();
       content = displayContent(reader.readText(native.save({ allowStaleLayout: true }).bytes));
       draft = null;
@@ -2631,25 +2656,11 @@ async function harness(
     setBusy(value) {
       busy = value;
     },
-    ackHistory(text, error) {
+    rejectHistory(error) {
       const message = queue.shift();
-      assert(message);
-      assert(['undo', 'redo'].includes(message.kind));
-      if (!error) {
-        content = {
-          ...content,
-          paragraphs: content.paragraphs.map((p) =>
-            p === paragraph ||
-            (p.section === paragraph.section && p.paragraph === paragraph.paragraph)
-              ? { ...p, text }
-              : p,
-          ),
-        };
-        draft = null;
-        reflow();
-      }
+      assert.ok(['undo', 'redo'].includes(message.kind));
       busy = false;
-      controller.message({ kind: message.kind, origin: 'canvas', changed: true, error });
+      controller.message({ kind: message.kind, origin: 'canvas', error });
     },
     type(text) {
       input.value = text;
@@ -3279,13 +3290,13 @@ test('Canvas strike toggle uses current native state and preserves selection and
   const saved = h.native.save({ allowStaleLayout: true }).bytes;
   assert.equal(h.controller.history('undo'), true);
   assert.equal(h.controller.toggleCharacterProperty('strike'), false);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.deepEqual(h.native.save({ allowStaleLayout: true }).bytes, original);
   assert.equal(h.input.selectionStart, 0);
   assert.equal(h.input.selectionEnd, 1);
   assert.equal(h.controller.selectedCharacterPropertyState('strike'), true);
   assert.equal(h.controller.history('redo'), true);
-  h.ackNativeHistory();
+  await h.ackNativeHistory();
   assert.deepEqual(h.native.save({ allowStaleLayout: true }).bytes, saved);
   assert.equal(h.input.selectionStart, 0);
   assert.equal(h.input.selectionEnd, 1);
@@ -3854,37 +3865,105 @@ test('canvas Enter splits actual paragraph, blocks duplicate requests and follow
   dispatch(h.input, 'compositionend');
 });
 
+for (const [label, after] of [
+  ['no command', null],
+  ['input', '다음😀'],
+  ['delete', ''],
+]) {
+  test('empty events preserve restored native selection before ' + label, async (t) => {
+    const h = await harness(t);
+    const original = h.native.save().bytes;
+    const before = h.input.value;
+    h.native.enableHistory();
+    h.controller.message({
+      kind: 'enable',
+      historyAvailable: true,
+      historyRevision: h.native.historyRevision(),
+      historyRevisions: h.native.historyRevisions(),
+    });
+    h.type('새😀');
+    h.ack();
+    assert.equal(h.controller.history('undo'), true);
+    for (const [inputType, data] of [
+      ['insertText', null],
+      ['insertReplacementText', ''],
+      ['insertFromPaste', null],
+    ]) {
+      assert.equal(dispatch(h.input, 'beforeinput', { inputType, data }).defaultPrevented, true);
+    }
+    dispatch(h.input, 'compositionstart');
+    dispatch(h.input, 'compositionend', { data: '' });
+    if (after !== null)
+      assert.equal(
+        dispatch(h.input, 'beforeinput', {
+          inputType: after ? 'insertText' : 'deleteContentBackward',
+          data: after || null,
+        }).defaultPrevented,
+        true,
+      );
+    assert.equal(h.requests.length, 2);
+    await h.ackNativeHistory();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(h.native.save().bytes, original);
+    assert.equal(h.input.value, after ?? before);
+    if (after === null) {
+      assert.equal(h.requests.length, 2);
+      assert.equal(h.controller.settled(), true);
+      assert.deepEqual([h.input.selectionStart, h.input.selectionEnd], [0, before.length]);
+    } else {
+      assert.equal(h.requests.length, 3);
+      const { kind, startUnit, endUnit, text } = h.requests.at(-1);
+      assert.deepEqual([kind, startUnit, endUnit, text], ['splice', 0, before.length, after]);
+      h.ack();
+      assert.equal(h.native.text(h.paragraph.section, h.paragraph.paragraph), after + '\r');
+    }
+  });
+}
+
 test('canvas history consumes acknowledged projection and blocks overlapping drafts and composition', async (t) => {
   const h = await harness(t),
     before = h.input.value;
   assert.equal(h.controller.history('undo'), false);
-  h.controller.message({ kind: 'enable', historyAvailable: true });
+  h.native.enableHistory();
+  h.controller.message({
+    kind: 'enable',
+    historyAvailable: true,
+    historyRevision: h.native.historyRevision(),
+    historyRevisions: h.native.historyRevisions(),
+  });
+  h.type('새😀');
+  h.ack();
+  assert.equal(h.input.value, '새😀');
   const key = dispatch(h.input, 'keydown', { key: 'z', metaKey: true });
   assert.equal(key.defaultPrevented, true);
   assert.equal(h.requests.at(-1).kind, 'undo');
-  assert.equal(h.input.readOnly, true);
+  assert.equal(h.canvas.dataset.selectionAuthority, 'history-pending');
+  assert.equal(h.input.attributes.get('aria-busy'), 'true');
   assert.equal(h.controller.settled(), false);
   assert.equal(
     dispatch(h.input, 'beforeinput', { inputType: 'insertText' }).defaultPrevented,
     true,
   );
   assert.equal(h.controller.history('redo'), false);
-  h.ackHistory('새😀');
-  assert.equal(h.input.value, '새😀');
+  await h.ackNativeHistory();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(h.input.value, before);
+  assert.equal(h.canvas.dataset.selectionAuthority, 'current');
   assert.equal(h.input.readOnly, false);
   assert.equal(h.controller.settled(), true);
   dispatch(h.input, 'keydown', { key: 'z', ctrlKey: true, shiftKey: true });
   assert.equal(h.requests.at(-1).kind, 'redo');
-  h.ackHistory(before);
-  assert.equal(h.input.value, before);
+  await h.ackNativeHistory();
+  assert.equal(h.input.value, '새😀');
   dispatch(h.input, 'compositionstart');
   assert.equal(h.controller.history('undo'), false);
   dispatch(h.input, 'compositionend');
   await Promise.resolve();
   const event = dispatch(h.input, 'beforeinput', { inputType: 'historyUndo' });
   assert.equal(event.defaultPrevented, true);
-  h.ackHistory(before, 'HistoryFailure');
-  assert.equal(h.input.value, before);
+  await h.rejectHistory('HistoryFailure');
+  assert.equal(h.input.value, '새😀');
+  assert.match(h.note.textContent, /HistoryFailure/);
   assert.equal(h.input.readOnly, false);
   h.type('입력' + before);
   assert.equal(h.controller.history('undo'), false);
@@ -3892,11 +3971,12 @@ test('canvas history consumes acknowledged projection and blocks overlapping dra
   h.controller.external({ kind: 'splice', origin: 'form' });
   assert.equal(h.controller.canHistory(), true);
   assert.equal(h.controller.history('undo'), true);
-  h.ackHistory(before);
+  await h.ackNativeHistory();
   assert.equal(h.input.disabled, true);
   h.selectTarget();
   assert.equal(h.controller.history('undo'), true);
-  h.ackHistory(before);
+  await h.ackNativeHistory();
+  assert.equal(h.input.value, before);
   assert.equal(h.controller.history('not-a-command'), false);
   h.controller.reset();
   assert.equal(h.controller.history('undo'), false);

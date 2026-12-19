@@ -1587,8 +1587,10 @@ export function createCanvasEditor({
       reveal();
       return true;
     }
+    // Missing beforeinput data and cancelled compositions carry no text.
+    // Only explicit deletion intents may erase a restored selection.
     if (['insertText', 'insertReplacementText', 'insertFromPaste'].includes(inputType))
-      return replaceSelectedText(data);
+      return data === '' || replaceSelectedText(data);
     if (['insertLineBreak', 'insertParagraph'].includes(inputType)) return split() !== false;
     if (
       [
