@@ -12,6 +12,7 @@ import {
   checkedImageInsertOptions,
   imageInsertProjectionAllowed,
 } from '../../../../js/live-image-insertion.mjs';
+import { matchesSpanningPictureCell } from '../../../../js/hwpx-spanning-picture-cell.mjs';
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 export interface ImageInsertOptions {
   readonly imageBytes: Uint8Array;
@@ -81,8 +82,7 @@ function requireImageSourceCell(
     content.cellImageInsertionAvailable !== true ||
     !cell ||
     row?.createdCell ||
-    cell.rowSpan !== 1 ||
-    cell.columnSpan !== 1
+    ((cell.rowSpan !== 1 || cell.columnSpan !== 1) && !matchesSpanningPictureCell(content, row))
   )
     throw Error('UnsupportedPictureInsertionHost');
 }

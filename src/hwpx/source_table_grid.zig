@@ -204,15 +204,22 @@ fn inspectForColumnEdit(a: std.mem.Allocator, t: *const Tree, table: usize, rows
 }
 
 pub fn validateSpanGrid(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: u32, cells: usize, limit: usize) !void {
+    if (try coveredCellCount(a, t, table, rows, cols, limit) != cells) return error.InvalidSourceTableGrid;
+}
+
+/// A merged cell is one physical owner of multiple slots. Edits that do not
+/// change the grid can validate coverage without supplying a second inventory.
+pub fn coveredCellCount(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: u32, limit: usize) !usize {
     if (try number(a, t, table, "rowCnt") != rows or try number(a, t, table, "colCnt") != cols)
         return error.InvalidSourceTableGrid;
     const report = try @import("table_geometry.zig").inspectElement(a, t, table, .{ .max_grid_slots = limit });
-    if (report.rows != rows or report.cells != cells or report.uncovered_slots != 0 or
+    if (report.rows != rows or report.cell_slots != report.grid_slots or report.uncovered_slots != 0 or
         report.overlaps != 0 or report.outside_grid != 0 or report.row_count_mismatch != 0 or
         report.row_address_mismatch != 0 or report.zero_span != 0 or report.missing_address != 0 or
         report.missing_coordinate != 0 or report.missing_span != 0 or report.missing_span_value != 0 or
         report.duplicate_address != 0 or report.duplicate_span != 0)
         return error.InvalidSourceTableGrid;
+    return report.cells;
 }
 
 fn validateGridPlacement(t: *const Tree, selected: usize) !void {

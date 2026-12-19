@@ -313,7 +313,7 @@ for (const format of ['hwp5', 'hwpx']) {
       assert.deepEqual(request.target, f.observed.address);
     }
   });
-  test(format + ' 기존 ABI, 병합된 셀과 변경된 커서 거부', async () => {
+  test(format + ' 기존 ABI, 범위가 확인되지 않은 병합 셀과 변경된 커서 거부', async () => {
     for (const { f } of [cellFixture(format, false), cellFixture(format, true, 2)])
       await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
     const { f } = cellFixture(format);
@@ -359,6 +359,41 @@ test('HWPX의 빈 셀에 여백 높이만 남으면 실제 쪽의 본문 높이 
   }
   configure(699, [page]);
   await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
+  assert.equal(f.writes.length, 0);
+});
+test('HWPX 병합 셀은 원본 셀과 영역이 일치할 때 안쪽 폭을 한 번만 계산한다', async () => {
+  const { f, state } = cellFixture('hwpx', true, 2);
+  const content = state.content as any;
+  const [base] = content.tables;
+  const address = content.paragraphs[0].tableCell;
+  const selected = { ...base.cells[0], ...address };
+  const other = { ...selected, listNode: 3, column: 2, columnSpan: 1, paragraphs: [1] };
+  function replaceCells(cells: unknown[]) {
+    f.setState(
+      f.makeState({
+        selection: state.selection,
+        content: {
+          ...content,
+          tables: [{ ...base, rows: 1, columns: 3, partial: false, cells }],
+        },
+      }),
+    );
+  }
+  replaceCells([selected, other]);
+  const captured = await f.port.capture();
+  assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
+  for (const cells of [
+    [selected],
+    [selected, { ...other, column: 1 }],
+    [selected, { ...other, listNode: 2 }],
+    [
+      { ...selected, columnSpan: 1 },
+      { ...other, column: 1, columnSpan: 2 },
+    ],
+  ]) {
+    replaceCells(cells);
+    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  }
   assert.equal(f.writes.length, 0);
 });
 test('HWPX 같은 텍스트의 다른 셀 주소 거부', async () => {

@@ -221,7 +221,7 @@ test "live image HX source cell width and unsplit page height use only active ma
     try sizeBoundary(custom, 11100, 42520);
 }
 
-test "live image HX source cell protected, linked, merged, extra paragraph and unknown cache stay closed" {
+test "live image HX source cell protected, linked, overlapping, extra paragraph and unknown cache stay closed" {
     const input = try fixture();
     defer a.free(input);
     const Case = struct { old: []const u8, new: []const u8, err: anyerror };
@@ -233,7 +233,7 @@ test "live image HX source cell protected, linked, merged, extra paragraph and u
         .{ .old = "heightRelTo=\"ABSOLUTE\" protect=\"0\"", .new = "heightRelTo=\"ABSOLUTE\" protect=\"1\"", .err = protected },
         .{ .old = "hasTextRef=\"0\"", .new = "hasTextRef=\"1\"", .err = unsupported },
         .{ .old = "linkListNextIDRef=\"0\"", .new = "linkListNextIDRef=\"42\"", .err = unsupported },
-        .{ .old = "colSpan=\"1\"", .new = "colSpan=\"2\"", .err = unsupported },
+        .{ .old = "colSpan=\"1\"", .new = "colSpan=\"2\"", .err = error.InvalidSourceTableGrid },
         .{ .old = "hasMargin=\"0\"", .new = "", .err = error.UnknownCellInsets },
         .{ .old = "첫 행</hp:t></hp:run></hp:p>", .new = "첫 행</hp:t></hp:run></hp:p><hp:p id=\"100\"><hp:run charPrIDRef=\"0\"><hp:t>more</hp:t></hp:run></hp:p>", .err = unsupported },
         .{ .old = "첫 행</hp:t></hp:run>", .new = "첫 행</hp:t></hp:run><hp:linesegarray><hp:opaque/></hp:linesegarray>", .err = error.UnsupportedSourceLineCache },
@@ -313,6 +313,66 @@ test "live image HX blank cell refuses ambiguous runs, protection and invalid ma
         } else |err| {
             try t.expectEqual(case.err, err);
         }
+        try t.expectEqual(rev, h.revision());
+        try same(&s, changed);
+    }
+}
+
+test "live image HX two by three grid has four physical cells, including row and column spans" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/table.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    for ([_]u32{ 2, 3, 4, 5 }, [_]u32{ 3497, 3497, 3497, 7276 }) |paragraph, width| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        var serial: [20]u8 = undefined;
+        var r = try requestAt(&s, &h, &serial, paragraph, 0);
+        defer a.free(r.target.expected_text);
+        const rev = h.revision();
+        r.width = width + 1;
+        try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &r));
+        try t.expectEqual(rev, h.revision());
+        try same(&s, input);
+        r.width = width;
+        try t.expect(try apply(&s, &h, &r));
+        const edited = try s.save();
+        defer a.free(edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        const sites = try @import("picture_display_sites.zig").read(a, &reopened, 0);
+        defer a.free(sites);
+        try t.expectEqual(@as(usize, 1), sites.len);
+        try t.expect(sites[0].paragraph == paragraph and sites[0].anchor_unit == 0);
+        for (2..6) |i| {
+            const text = try reopened.anchorText(0, @intCast(i));
+            defer a.free(text);
+            try t.expectEqualStrings(if (i == paragraph) object else "", text);
+        }
+        try t.expect(try h.undo(&s));
+        try same(&s, input);
+        try t.expect(try h.redo(&s));
+        try same(&s, edited);
+    }
+}
+
+test "live image HX merged neighbor cannot cover an unrelated slot twice or leave a gap" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/table.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    for ([_][]const u8{ "colSpan=\"1\"", "colSpan=\"3\"" }) |span| {
+        const changed = try replace(input, "colSpan=\"2\"", span);
+        defer a.free(changed);
+        var s = try editor.open(a, changed, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        const rev = h.revision();
+        var serial: [20]u8 = undefined;
+        const r = try requestAt(&s, &h, &serial, 2, 0);
+        defer a.free(r.target.expected_text);
+        try t.expectError(error.InvalidSourceTableGrid, apply(&s, &h, &r));
         try t.expectEqual(rev, h.revision());
         try same(&s, changed);
     }

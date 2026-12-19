@@ -176,12 +176,11 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     const owner = (try owners.resolve(a, tree, p)) orelse return error.UnsupportedPictureInsertionHost;
     const host = try hostOf(tree, owner);
     const list = owner.list_node;
-    if (owner.cell.row_span != 1 or owner.cell.column_span != 1 or tree.elements[list].first_child != p or tree.elements[p].next_sibling != null)
+    if (tree.elements[list].first_child != p or tree.elements[p].next_sibling != null)
         return error.UnsupportedPictureInsertionHost;
-    // No merged or competing physical owners. The bounded grid validator
-    // checks full occupancy, row addresses, duplicate spans and overlaps.
-    const cells = try std.math.mul(usize, owner.rows, owner.columns);
-    try @import("source_table_grid.zig").validateSpanGrid(a, tree, owner.table_node, owner.rows, owner.columns, cells, 4096);
+    // Check every occupied slot, even for an unmerged target next to a
+    // spanning cell. The size and margins belong to the physical cell.
+    _ = try @import("source_table_grid.zig").coveredCellCount(a, tree, owner.table_node, owner.rows, owner.columns, 4096);
     const size = try onlyChild(tree, owner.table_node, "sz");
     for ([_]usize{ owner.table_node, owner.cell_node, size }, [_][]const u8{ "lock", "protect", "protect" }) |node, name| {
         const raw = try tree.attributeValue(a, node, "", name) orelse return error.UnsupportedPictureInsertionHost;
@@ -249,7 +248,13 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
     const before = try inspect(live, target);
     const after = try inspect(saved, physical);
     if (before.bare_run != after.bare_run or (after.bare_run and !physical.anchor_insertion)) return error.SourceBindingMismatch;
-    if (!std.meta.eql(before.limits, after.limits)) return error.SourceBindingMismatch;
+    const from = before.owner;
+    const to = after.owner;
+    if (from.rows != to.rows or from.columns != to.columns or
+        from.cell.row != to.cell.row or from.cell.column != to.cell.column or
+        from.cell.row_span != to.cell.row_span or from.cell.column_span != to.cell.column_span or
+        from.cell.width != to.cell.width or from.cell.height != to.cell.height or
+        !std.meta.eql(before.limits, after.limits)) return error.SourceBindingMismatch;
     if (width > after.limits.width or height > after.limits.height) return error.InvalidPictureInsertionSize;
     if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
         after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;

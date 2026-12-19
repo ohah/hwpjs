@@ -1,3 +1,4 @@
+import { matchesSpanningPictureCell } from '../../js/hwpx-spanning-picture-cell.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
@@ -9,7 +10,7 @@ export function hwpxInlineCellOwner(content, picture, hosts) {
   const members = hosts.find(section, paragraph);
   const host = members.first;
   const address = host?.tableCell;
-  if (!address || address.rowSpan !== 1 || address.columnSpan !== 1) return null;
+  if (!address) return null;
   const tables = (content.tables ?? []).filter(
     (t) => t.section === section && t.tableNode === address.tableNode,
   );
@@ -32,8 +33,10 @@ export function hwpxInlineCellOwner(content, picture, hosts) {
     !insets ||
     cell.row !== address.row ||
     cell.column !== address.column ||
-    cell.rowSpan !== 1 ||
-    cell.columnSpan !== 1 ||
+    cell.rowSpan !== address.rowSpan ||
+    cell.columnSpan !== address.columnSpan ||
+    ((address.rowSpan !== 1 || address.columnSpan !== 1) &&
+      !matchesSpanningPictureCell(content, host)) ||
     cell.paragraphs[0] !== paragraph ||
     members.count !== 1 ||
     host.clipped ||

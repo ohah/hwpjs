@@ -529,6 +529,31 @@ for (const format of ['hwp5', 'hwpx']) {
       );
       glyph.metrics.actualBoundingBoxRight = 4;
       assertPrintTextboxGlyph(ink.get(row), glyph, 25, 30);
+    } else {
+      const mergedTable = content.tables[0];
+      Object.assign(mergedTable, { rows: 2, columns: 2, partial: false });
+      Object.assign(address, { rowSpan: 2 });
+      Object.assign(cell, { rowSpan: 2 });
+      const peer = { listNode: 9, row: 0, column: 1, rowSpan: 2, columnSpan: 1, paragraphs: [2] };
+      mergedTable.cells.push(peer);
+      assert.equal(verify()[0].get('0:0:2').row, row);
+      for (const [owner, prop, replacement] of [
+        [cell, 'rowSpan', 1],
+        [cell, 'columnSpan', 2],
+        [address, 'rowSpan', 1],
+        [peer, 'rowSpan', 1],
+        [peer, 'column', 0],
+        [peer, 'listNode', 8],
+        [mergedTable, 'columns', 3],
+        [mergedTable, 'partial', true],
+        [box, 'continuesBefore', true],
+        [box, 'width', 44],
+      ]) {
+        const previous = owner[prop];
+        owner[prop] = replacement;
+        rejects();
+        owner[prop] = previous;
+      }
     }
   });
 }

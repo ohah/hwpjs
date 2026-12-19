@@ -258,3 +258,74 @@ test('public HWPX inserts into an empty source cell between captioned tables', a
     await editor.dispose();
   }
 });
+
+test('public HWPX keeps horizontal and vertical spans when inserting into each physical cell', async () => {
+  const input = await readFile(new URL('table.hwpx', fixtures));
+  const bytes = await readFile(new URL('own-quadrants.jpg', images));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (file) => editor.load(new Uint8Array(file), { format: 'hwpx', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save()).bytes);
+  const spans = [
+    [0, 0, 1, 1],
+    [0, 1, 1, 1],
+    [0, 2, 2, 1],
+    [1, 0, 1, 2],
+  ];
+  try {
+    for (const [index, [, , , columns]] of spans.entries()) {
+      await load(input);
+      const paragraph = index + 1;
+      const check = () => {
+        const { tables, paragraphs, pictures } = state().content;
+        assert.deepEqual(
+          tables[0].cells.map((c) => [c.row, c.column, c.rowSpan, c.columnSpan]),
+          spans,
+        );
+        assert.deepEqual(
+          paragraphs.slice(1, 5).map((p) => p.text),
+          spans.map((_, i) => (i === index ? '\ufffc' : '')),
+        );
+        assert.deepEqual(
+          pictures.map((p) => [p.paragraph, p.anchorUnit, p.state]),
+          [[paragraph, 0, 'located']],
+        );
+      };
+      await editor.setSelection(
+        core.createParagraphSelection(state(), { section: 0, paragraph, startUnit: 0 }),
+      );
+      const target = await editor.getInlineObjectInsertTarget(
+        { section: 0, paragraph: paragraph + 1 },
+        0,
+      );
+      const cell = state().content.tables[0].cells[index];
+      assert.equal(target.address.owner.list_node, cell.listNode);
+      const insert = (width) =>
+        editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+          target,
+          selectionVersion: state().stateVersion,
+          options: { imageBytes: new Uint8Array(bytes), width, height: 900 },
+        });
+      // The horizontal span shares just one pair of insets across both columns.
+      const limit = 3779 * columns - 282;
+      assert.notEqual((await insert(limit + 1)).status, 'committed-with-snapshot');
+      assert.equal(state().nativeHistoryRevision, 0);
+      assert.deepEqual(await save(), input);
+      assert.equal((await insert(limit)).status, 'committed-with-snapshot');
+      check();
+      const edited = await save();
+      await editor.undo();
+      assert.deepEqual(await save(), input);
+      await editor.redo();
+      check();
+      assert.deepEqual(await save(), edited);
+      await load(edited);
+      check();
+      assert.deepEqual(await save(), edited);
+    }
+  } finally {
+    await editor.dispose();
+  }
+});
