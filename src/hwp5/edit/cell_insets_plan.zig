@@ -21,6 +21,14 @@ pub fn validate(a: std.mem.Allocator, raw: []const u8, version: @import("../vers
     if (current.read_only) return error.CellInsetsReadOnly;
     return (try semantic.prepare(current.source, current.frame, request.patch)).changed;
 }
+pub const use_cell_mask: u32 = 1 << 16;
+pub fn sourceInsets(attributes: u32, cell: [4]i16, table: [4]i16) semantic.Source {
+    var source: semantic.Source = .{ .use_cell = attributes & use_cell_mask != 0, .cell = undefined, .table = undefined };
+    for (cell, 0..) |value, i| source.cell[i] = value;
+    for (table, 0..) |value, i| source.table[i] = value;
+    return source;
+}
+
 pub fn observe(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, section: model.Section, section_index: u32, selector: Selector, ticket: epoch.Ticket, read_only: bool) !Observation {
     // Reuse the existing physical cell membership and whole-cell protected-field fence.
     // This is ownership observation only; no alignment setter is invoked.
@@ -31,9 +39,7 @@ pub fn observe(a: std.mem.Allocator, raw: []const u8, version: @import("../versi
     const view = try tree.nodes[selector.list_node].record.value.list_header.view(.observed8);
     const cell = try @import("../body/table_cell.zig").Cell.parse(view.extra);
     const table = tree.nodes[selector.table_node].record.value.table;
-    var source: semantic.Source = .{ .use_cell = view.attributes & (1 << 16) != 0, .cell = undefined, .table = undefined };
-    for (cell.margins, 0..) |value, i| source.cell[i] = value;
-    for (table.margins, 0..) |value, i| source.table[i] = value;
+    const source = sourceInsets(view.attributes, cell.margins, table.margins);
     var frame: semantic.Frame = .{ .width = cell.width, .height = cell.height };
     var count: usize = 0;
     if (section.table_cell_sizes) |sizes| for (sizes) |size| {

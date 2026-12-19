@@ -173,7 +173,7 @@ test "live image H5 source cell rejects protected or stale owners and validates 
     for ([_]Mutation{
         .{ .node = 11, .byte = 6, .value = 2, .reason = error.UnsupportedSourceTableGrid }, // bit 17 (target)
         .{ .node = 15, .byte = 6, .value = 2, .reason = error.UnsupportedSourceTableGrid }, // protected peer
-        .{ .node = 11, .byte = 24, .value = 1, .reason = error.UnsupportedPictureInsertionHost }, // margins
+        .{ .node = 10, .byte = 11, .value = 255, .reason = error.UnsupportedPictureInsertionHost }, // negative table margin
         .{ .node = 0, .byte = 16, .value = 1, .reason = error.UnsupportedSourceLineCache },
         .{ .node = 12, .byte = 16, .value = 1, .reason = error.UnsupportedSourceTableGrid },
         .{ .node = 1, .byte = 38, .value = 1, .reason = error.SourceBindingMismatch }, // same TABLE id, changed marker
@@ -189,6 +189,31 @@ test "live image H5 source cell rejects protected or stale owners and validates 
     const list = @intFromPtr(tree.nodes[11].record.framing.payload.ptr) - @intFromPtr(raw.ptr);
     const first = @intFromPtr(tree.nodes[15].record.framing.raw.ptr) - @intFromPtr(raw.ptr);
     const end = @intFromPtr(tree.nodes[19].record.framing.raw.ptr) - @intFromPtr(raw.ptr);
+    // A dormant cell margin cannot shrink an inherited cell. Once enabled
+    // it replaces all four table defaults, even in a merged cell.
+    var full = request;
+    full.box = .{ .width = 12000, .height = 3200 };
+    modified[list + 24] = 1;
+    try inspect(modified, version, p, full);
+    modified[list + 6] = 1;
+    try t.expectError(error.InvalidPictureInsertionSize, inspect(modified, version, p, full));
+    modified[list + 6] = 0;
+    std.mem.writeInt(i16, modified[table + 10 ..][0..2], 300, .little);
+    std.mem.writeInt(i16, modified[table + 12 ..][0..2], 150, .little);
+    std.mem.writeInt(i16, modified[table + 14 ..][0..2], 225, .little);
+    std.mem.writeInt(i16, modified[table + 16 ..][0..2], 75, .little);
+    full.box = .{ .width = 11550, .height = 2900 };
+    try inspect(modified, version, p, full);
+    full.box.height += 1;
+    try t.expectError(error.InvalidPictureInsertionSize, inspect(modified, version, p, full));
+    full.box.height -= 1;
+    full.box.width += 1;
+    try t.expectError(error.InvalidPictureInsertionSize, inspect(modified, version, p, full));
+    const peer = @intFromPtr(tree.nodes[15].record.framing.payload.ptr) - @intFromPtr(raw.ptr);
+    modified[peer + 6] = 1;
+    std.mem.writeInt(i16, modified[peer + 24 ..][0..2], 12000, .little);
+    try t.expectError(error.UnsupportedPictureInsertionHost, inspect(modified, version, p, request));
+    @memcpy(modified, raw);
     std.mem.writeInt(u16, modified[table + 18 ..][0..2], 2, .little);
     std.mem.writeInt(u16, modified[list + 12 ..][0..2], 2, .little);
     std.mem.writeInt(u32, modified[list + 16 ..][0..4], 24000, .little);
@@ -206,4 +231,43 @@ test "live image H5 source cell rejects protected or stale owners and validates 
     try t.expectError(error.InvalidPictureInsertionSize, inspect(merged, version, p, exact));
     std.mem.writeInt(u32, modified[list + 16 ..][0..4], 23999, .little);
     try t.expectError(error.UnsupportedSourceTableSplitGeometry, inspect(merged, version, p, request));
+}
+
+test "live image H5 original cell override then insert in one history, preserve list bytes and redo" {
+    const input = try fixture();
+    defer a.free(input);
+    const session = try Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try History.create(a, session, .{});
+    defer history.deinit();
+    const before = try session.cellInsets(a, .{ .section = 0, .paragraph = 1, .table_node = 10, .list_node = 11 });
+    try t.expect(try history.applyBatch(session, &.{.{ .set_cell_insets = .{ .before = before, .patch = .{ .custom = .{ 525, 225, 300, 150 } } } }}));
+    const padded = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(padded.bytes);
+    const request = try capture(session, png);
+    var large = request;
+    large.box.width = 11251;
+    try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = large }}));
+    large = request;
+    large.box.height = 2751;
+    try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = large }}));
+    try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+    try t.expectError(error.LayoutReflowRequired, session.save(a, .{}));
+    const edited = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(edited.bytes);
+    try checkSection(padded.bytes, edited.bytes);
+    const reopened = try Session.open(a, edited.bytes);
+    defer reopened.close();
+    try checkPicture(reopened, png);
+    try t.expect(try history.undo(session));
+    try t.expect(try history.undo(session));
+    const restored = try session.save(a, .{});
+    defer a.free(restored.bytes);
+    try t.expectEqualSlices(u8, input, restored.bytes);
+    try t.expect(try history.redo(session));
+    try t.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, edited.bytes, redone.bytes);
 }

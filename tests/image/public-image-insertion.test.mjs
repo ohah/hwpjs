@@ -513,3 +513,107 @@ test('public HWPX inserts at either paragraph in a source cell and keeps its oth
     await editor.dispose();
   }
 });
+
+test('public HWP5 inserts using current table padding or the selected cell override', async () => {
+  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
+  const imageBytes = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+  try {
+    for (const inherit of [false, true]) {
+      await editor.load(new Uint8Array(input), { format: 'hwp5', editable: true });
+      const { section, tableNode, rows, columns, cells } = state().content.tables[0];
+      const {
+        listNode,
+        paragraphs: [paragraph],
+      } = cells[0];
+      const select = () =>
+        editor.setSelection(
+          core.createParagraphSelection(state(), { section, paragraph, startUnit: 3 }),
+        );
+      await select();
+      const surface = editor.acquireInputSurface({
+        commitComposition: () => 'unchanged',
+        cancelComposition() {},
+      });
+      const observe = () =>
+        surface.captureOriginalCellProperties(
+          { section, paragraph, tableNode, listNode },
+          () => true,
+        );
+      const edit = async (command, observation, patch) => {
+        const read = await observation;
+        assert.equal(read.state, 'available');
+        const result = await editor.dispatchCommand(command, { target: read.target, patch });
+        assert.equal(result.status, 'committed-with-snapshot', result.error);
+        await select();
+      };
+      try {
+        const table = surface.captureOriginalTableDefaultInsets(
+          { section, paragraph, tableNode, rows, columns },
+          () => true,
+        );
+        await edit(
+          core.SET_ORIGINAL_TABLE_DEFAULT_INSETS_COMMAND,
+          editor.getOriginalTableDefaultInsets(table),
+          [300, 150, 225, 75],
+        );
+        await edit(core.SET_ORIGINAL_CELL_INSETS_COMMAND, editor.getOriginalCellInsets(observe()), {
+          mode: 'custom',
+          left: 525,
+          right: 225,
+          top: 300,
+          bottom: 150,
+        });
+        if (inherit)
+          await edit(
+            core.SET_ORIGINAL_CELL_INSETS_COMMAND,
+            editor.getOriginalCellInsets(observe()),
+            { mode: 'inherit' },
+          );
+      } finally {
+        surface.release();
+      }
+      const before = await save();
+      await select();
+      const insert = (width, height) =>
+        editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+          target: state().selection,
+          selectionVersion: state().stateVersion,
+          options: { imageBytes, width, height },
+        });
+      const [w, h] = inherit ? [11550, 2900] : [11250, 2750];
+      const revision = state().nativeHistoryRevision;
+      for (const [width, height] of [
+        [w + 1, h],
+        [w, h + 1],
+      ]) {
+        assert.notEqual((await insert(width, height)).status, 'committed-with-snapshot');
+        assert.equal(state().nativeHistoryRevision, revision);
+        assert.deepEqual(await save(), before);
+      }
+      const inserted = await insert(w, h);
+      assert.equal(inserted.status, 'committed-with-snapshot', inserted.error);
+      const final = await save();
+      await editor.undo();
+      assert.deepEqual(await save(), before);
+      await editor.redo();
+      assert.deepEqual(await save(), final);
+      await editor.load(final, { format: 'hwp5', editable: true });
+      assert.deepEqual(await save(), final);
+      const data = state().content;
+      assert.deepEqual(data.tables[0].sourceGeometry.in_margin, [300, 150, 225, 75]);
+      assert.equal(data.tables[0].cells[0].sourceMargin.has_margin, !inherit);
+      assert.deepEqual(data.tables[0].cells[0].sourceMargin.margin, [525, 225, 300, 150]);
+      assert.deepEqual(
+        data.pictures.map((p) => [p.paragraph, p.anchorUnit, p.geometry.width, p.geometry.height]),
+        [[paragraph, 3, w, h]],
+      );
+    }
+  } finally {
+    await editor.dispose();
+  }
+});

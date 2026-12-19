@@ -85,7 +85,7 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
     const marker = parent + 1;
     if (marker >= control.subtree_end or tree.nodes[marker].record.value != .table or tree.nodes[marker].parent != parent) return unsupported;
     const table = tree.nodes[marker].record.value.table;
-    if (tree.nodes[marker].record.framing.level != 2 or table.flags != 1 or table.zones == null or !std.mem.allEqual(i16, &table.margins, 0)) return unsupported;
+    if (tree.nodes[marker].record.framing.level != 2 or table.flags != 1 or table.zones == null or !@import("created_cell_insets_profile.zig").supportsVersion(version)) return unsupported;
 
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
@@ -100,23 +100,26 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
     // Match the existing inline table author's absolute, unprotected profile.
     if (common.flags != 0x6a2211 or common.offset_x != 0 or common.offset_y != 0 or common.instance_id == 0 or
         !std.mem.allEqual(i16, &common.margins, 0) or !common.prevent_page_break_present or common.prevent_page_break != 0 or common.extra.len != 0) return unsupported;
+    const insets = @import("cell_insets_plan.zig");
     var found = false;
     for (grid.cells) |cell| {
         const list = tree.nodes[cell.group.header_node];
         const view = try list.record.value.list_header.view(.observed8);
         if (list.record.framing.level != 2 or list.subtree_end != cell.group.header_node + 1 or cell.group.paragraph_count != 1 or cell.group.memo != null or
-            !@import("created_cell_insets_profile.zig").supportsCell(version, .{
-                .layout = .observed8,
-                .unknown = view.unknown,
-                .attributes = view.attributes,
-                .margins = cell.value.margins,
-            })) return unsupported;
+            view.unknown != 0 or view.attributes & ~insets.use_cell_mask != 0) return unsupported;
+        // Resolve each cell independently. An inherited cell can retain values
+        // from an earlier override, even after switching back to the table.
+        const padding = @import("../../model/original_cell_insets.zig").effective(
+            insets.sourceInsets(view.attributes, cell.value.margins, table.margins),
+            .{ .width = cell.value.width, .height = cell.value.height },
+        ) catch return unsupported;
         const para = tree.nodes[cell.header];
         if (!para.record.value.header.countHighBit() or para.parent != parent or para.record.framing.level != 2) return unsupported;
         for (tree.nodes[cell.header + 1 .. para.subtree_end]) |leaf| if (leaf.record.framing.level != 3) return unsupported;
         if (cell.header != node) continue;
         if (found or cell.group.header_node + 1 != node or para.subtree_end != cell.group.end) return mismatch;
-        if (request.box.width > cell.value.width or request.box.height > cell.value.height) return error.InvalidPictureInsertionSize;
+        if (request.box.width > cell.value.width - padding[0] - padding[1] or
+            request.box.height > cell.value.height - padding[2] - padding[3]) return error.InvalidPictureInsertionSize;
         const parts = try @import("../body/paragraph_children.zig").collect(tree, node);
         const text = tree.nodes[parts.text_node orelse return unsupported].record.framing.payload;
         try @import("plain_text_content.zig").validatePlain(text);
