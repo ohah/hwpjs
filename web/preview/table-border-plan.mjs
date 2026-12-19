@@ -1,3 +1,4 @@
+import { hwpxRadialCellFill } from './table-radial-fill.mjs';
 import { nestedDashOwners } from './nested-table-dash.mjs';
 import {
   addCreatedCellPaintIndex,
@@ -75,6 +76,8 @@ function planForCell(style, owner) {
       return fail();
     }
     fill = selectedFillPlan(selected, projection.project, projection.selectGradient);
+    if (fill.state === 'unavailable' && selected.nodes[0]?.raw?.[4] === 'RADIAL')
+      fill = hwpxRadialCellFill(style, selected, projection.project) ?? fill;
     if (fill.state === 'unavailable') {
       const image = selectedTableImageFill(selected);
       if (image.state === 'image') fill = image;
@@ -83,7 +86,11 @@ function planForCell(style, owner) {
         if (composite) fill = composite;
       }
     }
-    if (!['solid', 'linear_gradient', 'pattern', 'image', 'none'].includes(fill.state))
+    if (
+      !['solid', 'linear_gradient', 'radial_gradient', 'pattern', 'image', 'none'].includes(
+        fill.state,
+      )
+    )
       return fail();
     if (fill.state === 'none') fill = undefined;
   }

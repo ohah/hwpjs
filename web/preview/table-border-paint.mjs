@@ -1,3 +1,4 @@
+import { validRadialCellFill } from './table-radial-fill.mjs';
 import { validTableDiagonals, paintTableDiagonals } from './table-diagonal-paint.mjs';
 import { validDrawingFill } from './drawing-fill-validation.mjs';
 // 행의 변환/clip은 호출자가 공유 paintRowTransform으로 적용합니다.
@@ -68,7 +69,13 @@ export function paintTableBorder(
     !['none', 'strokes'].includes(plan?.state)
   )
     return false;
-  if (plan.fill && !validDrawingFill(plan.fill) && !validTableImageFill(plan.fill)) return false;
+  if (
+    plan.fill &&
+    !validDrawingFill(plan.fill) &&
+    !validTableImageFill(plan.fill) &&
+    !validRadialCellFill(plan.fill, box)
+  )
+    return false;
   const diagonals = plan.diagonals === undefined ? [] : plan.diagonals;
   if (!validTableDiagonals(diagonals)) return false;
   const strokes = plan.state === 'none' ? [] : plan.strokes;

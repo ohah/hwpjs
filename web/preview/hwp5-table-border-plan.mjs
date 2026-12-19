@@ -1,3 +1,4 @@
+import { hwp5RadialCellFill } from './table-radial-fill.mjs';
 import { nestedDashOwners } from './nested-table-dash.mjs';
 import { hwp5DiagonalDirections } from '../../js/table-diagonal-directions.mjs';
 import { tableDiagonalPaintPlan } from './table-diagonal-paint.mjs';
@@ -68,6 +69,9 @@ function planForCell(style, owner) {
         };
       }
     }
+  } else if (style.fill_flags === 4 && style.gradient?.kind === 2) {
+    fill = hwp5RadialCellFill(style);
+    if (!fill) return fail('UnsupportedHwp5TableFill');
   } else if (baseFlags === 4) {
     const g = style.gradient;
     if (
