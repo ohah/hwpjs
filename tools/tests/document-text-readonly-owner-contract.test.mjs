@@ -32,5 +32,18 @@ test('the separate readonly probe selects exactly seven declarations without fix
   assert.equal(new Set(names).size, 7);
   assert(names.every((n) => n.startsWith('document text readonly H5 ')));
   assert(!/readFile|cwd\(|@embedFile|legacy\//.test(source));
-  assert.match(source, /checkAllAllocationFailures\(a, allocationTrial, \.\{bytes\}\)/);
+  assert.match(
+    source,
+    /^    try @import\("\.\.\/testing\/allocation_failures\.zig"\)\.check\(allocationTrial, \.\{bytes\}\);$/m,
+  );
+  const sweep = await readFile(
+    new URL('../../src/testing/allocation_failures.zig', import.meta.url),
+    'utf8',
+  );
+  assert.match(sweep, /try @import\("checked_allocator\.zig"\)\.run\(callback, args\);/);
+  assert.match(
+    sweep,
+    /const result = std\.testing\.checkAllAllocationFailures\(no_resize\.allocator\(\), callback, args\);/,
+  );
+  assert.match(sweep, /if \(leak_status != \.ok\) return error\.TestAllocatorLeak;\s+try result;/);
 });
