@@ -8,7 +8,10 @@ export function simpleEquationPaint({ plan, layout }) {
     !plan.recovered_open_groups &&
     plan.requests?.length > 0 &&
     plan.requests.every(
-      (request) => typeof request.text === 'string' && /^[a-zA-Z0-9+=−-]+$/.test(request.text),
+      (request) =>
+        typeof request.text === 'string' &&
+        /^[a-zA-Z0-9+=−-]+$/.test(request.text) &&
+        (request.role !== 'identifier' || request.text.toLowerCase() !== 'image'),
     ) &&
     layout?.glyphs?.length === plan.requests.length &&
     layout.box?.width > 0 &&

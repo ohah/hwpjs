@@ -72,6 +72,7 @@ fn check(a: std.mem.Allocator, source: []const u8, curves: usize) !void {
 }
 test "equation integral layout keeps actual fixture source upper lower scripts and allocation safety" {
     try check(t.allocator, actual, 6);
+    try check(t.allocator, "INTEGRAL_0^1 x", 1);
     for ([_][]const u8{ "int_0^1 {x over y}", "INT^1_0 {x over y}", "oint_0^1 x", "dint_0^1 x", "tint_0^1 x", "odint_0^1 x", "otint_0^1 x", "int" }, [_]usize{ 1, 1, 3, 2, 3, 4, 5, 1 }) |source, curves| try check(t.allocator, source, curves);
     try @import("../testing/allocation_failures.zig").check(check, .{ actual, 6 });
     var tree = try parser.parse(t.allocator, "int", .{});

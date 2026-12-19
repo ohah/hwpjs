@@ -56,7 +56,7 @@ test "equation big operators preserve source glyph spans and center upper lower 
         defer t.allocator.free(source);
         try check(t.allocator, source);
     }
-    for ([_][]const u8{ "sum_{a}^{b}", "SUM^b_a", "bold sum_{k=1}^{10} S_k", "sum_{sum_{a}}", "sum", "sum _{k=1} ^{10} S _{k}" }) |source| try check(t.allocator, source);
+    for ([_][]const u8{ "sum_{a}^{b}", "SUM^b_a", "INTER_{i}^n", "union_{k=1}^n", "bold sum_{k=1}^{10} S_k", "sum_{sum_{a}}", "sum", "sum _{k=1} ^{10} S _{k}" }) |source| try check(t.allocator, source);
     try t.expect(operators.resolve("int") == null);
     try t.expect(operators.resolve("summation") == null);
 }

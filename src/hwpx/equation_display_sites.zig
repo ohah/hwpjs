@@ -69,7 +69,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
     return rows;
 }
 
-// This certifies the original inline placement profile. Paint coverage and
+// This certifies the inline placement profiles. Paint coverage and
 // the approximation of Hancom math metrics are checked by the print host.
 fn inlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, paragraph: usize) !bool {
     const section = tree.elements[paragraph].parent orelse return false;
@@ -82,15 +82,20 @@ fn inlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, p
     const script = nodes[3] orelse return false;
     if (try printPosition(a, tree, position, .inline_object)) return true;
 
-    // The non-spacing paragraph-relative profile is indivisible. Never
-    // infer missing size, margins or placement attributes from defaults.
+    // The editor writes a spacing, paragraph-relative object with a
+    // zero outer margin. Keep those choices coupled to the writer's
+    // fixed frame and metadata, separate from imported non-spacing math.
     const size = nodes[0] orelse return false;
     const margins = nodes[2] orelse return false;
-    if (!try printPosition(a, tree, position, .paragraph_inline)) return false;
+    const created = try printPosition(a, tree, position, .created_inline);
+    if (!created and !try printPosition(a, tree, position, .paragraph_inline)) return false;
     if (!(size < position and position < margins and margins < script)) return false;
-    if (!try fixedInlineRoot(a, tree, equation)) return false;
+    if (!try fixedInlineRoot(a, tree, equation, created)) return false;
     const frame = try absoluteFrame(a, tree, size, margins) orelse return false;
-    if (!std.mem.eql(u32, &frame.margins, &.{ 56, 56, 0, 0 })) return false;
+    if (created) {
+        if (nodes[4] != null or frame.width > std.math.maxInt(i32) or frame.height > std.math.maxInt(i32)) return false;
+        if (!std.mem.allEqual(u32, &frame.margins, 0)) return false;
+    } else if (!std.mem.eql(u32, &frame.margins, &.{ 56, 56, 0, 0 })) return false;
     if (nodes[4]) |comment| {
         if (comment <= margins or comment >= script or !try knownAttributes(a, tree, comment, &.{}, true)) return false;
         // Only the observed plain description is covered, never a caption.
@@ -127,7 +132,7 @@ fn leafText(tree: *const Tree, node: usize) []const u8 {
     return tree.source[item.start_tag.end..end.start];
 }
 
-fn fixedInlineRoot(a: std.mem.Allocator, tree: *const Tree, equation: usize) !bool {
+fn fixedInlineRoot(a: std.mem.Allocator, tree: *const Tree, equation: usize, created: bool) !bool {
     const keys = [_][]const u8{
         "id",           "zOrder",  "baseLine",  "numberingType", "textWrap", "textFlow", "lock",
         "dropcapstyle", "version", "textColor", "baseUnit",      "lineMode", "font",
@@ -141,23 +146,29 @@ fn fixedInlineRoot(a: std.mem.Allocator, tree: *const Tree, equation: usize) !bo
     // Keep the new profile to positive IDs, nonnegative signed stacking
     // order and a positive in-frame percentage. Other sites stay readable.
     if (id == 0 or order > std.math.maxInt(i32) or baseline == 0 or baseline > 100) return false;
+    if (created and order != 0) return false;
     const expected = [_][]const u8{
         "EQUATION",            "SQUARE",  "BOTH_SIDES", "0",    "None",
         "Equation Version 60", "#000000", "1000",       "CHAR", "HYhwpEQ",
     };
-    for (values[3..], expected) |entry, literal| {
+    for (values[3..], expected, keys[3..]) |entry, literal, key| {
         const value = entry orelse return false;
+        if (created and std.mem.eql(u8, key, "baseUnit")) {
+            const unit = try fields.unsigned(a, value, 32);
+            if (unit == 0 or unit > std.math.maxInt(i32)) return false;
+            continue;
+        }
         if (!std.mem.eql(u8, value.borrowedNormalizedUtf8() orelse return false, literal)) return false;
     }
     return true;
 }
 
-const PrintPlacement = enum { inline_object, paragraph_inline, floating };
+const PrintPlacement = enum { inline_object, paragraph_inline, created_inline, floating };
 
 fn printPosition(a: std.mem.Allocator, tree: *const Tree, index: usize, placement: PrintPlacement) !bool {
     const expected = [_]struct { name: []const u8, value: []const u8 }{
         .{ .name = "treatAsChar", .value = if (placement == .floating) "0" else "1" },
-        .{ .name = "affectLSpacing", .value = if (placement == .inline_object) "1" else "0" },
+        .{ .name = "affectLSpacing", .value = if (placement == .inline_object or placement == .created_inline) "1" else "0" },
         .{ .name = "flowWithText", .value = "1" },
         .{ .name = "allowOverlap", .value = "0" },
         .{ .name = "holdAnchorAndSO", .value = "0" },

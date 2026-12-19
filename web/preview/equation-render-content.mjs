@@ -112,6 +112,18 @@ export function attachEquationRendering(
         requests += plan.requests.length;
         if (requests > 65536) throw new Error('EquationPreviewLimitExceeded');
         if (!cached.layout) {
+          // Keep the label and source range actually handed to the font
+          // measurer. Equal-length commands can have different ink.
+          if (plan.inline_print_ink)
+            cached.measuredLabels = plan.requests.map(
+              ({ node, text, role, source_start: start, source_end: end }) => ({
+                node,
+                text,
+                role,
+                start,
+                end,
+              }),
+            );
           const values = measureEquationRequests(getContext(), plan.requests, family);
           const layoutOptions = { ...options };
           if (plan.radical_layout === true) layoutOptions.radical = radical;
@@ -131,6 +143,7 @@ export function attachEquationRendering(
           sourceStyle,
           plan,
           layout: cached.layout,
+          ...(cached.measuredLabels ? { measuredLabels: cached.measuredLabels } : {}),
         });
         if (plan.recovered_open_groups > 0)
           content.equationPaintWarnings.push({

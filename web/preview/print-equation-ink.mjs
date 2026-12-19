@@ -7,7 +7,7 @@ const uint = (n) => Number.isSafeInteger(n) && n >= 0;
 // Native resolves the command and its spelling. This is the printable
 // vocabulary, including only commands for which a glyph run is expected.
 const functions = new Set(
-  'sin cos tan cot sec cosec csc sinh cosh tanh coth log ln lg arcsin arccos arctan asin acos atan exp det gcd lcm mod max min lim Lim'.split(
+  'sin cos tan cot sec cosec csc sinh cosh tanh coth log ln lg arcsin arccos arctan asin acos atan arc if for and hom ker deg arg dim Pr exp det gcd lcm mod max min lim Lim'.split(
     ' ',
   ),
 );
@@ -15,6 +15,7 @@ const utf8 = new TextEncoder();
 const symbols = new Set(
   'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρςστυφχψωϑϖϒ' +
     '+−=(),>△×≥<≒⋯…⋮⋱′∼∞∠≤≠±∓÷∈∉⊂⊃⊆⊇∋≡≪≫⋘⋙!*/.:;?%|[]-' +
+    'ℵıȷ℧ℏℓ℘ℑÅ∅∂≓ℒ▽⊾⊥⊤※#⌂⊓⊔⊕⊖⊗⊙⊘∨∧⊎∘•∗★○∔∃∀¬∕∖⊏⊐⊑⊒≺≻∴∵≐≈≃≅∷≍≎⋄⊻†‡∡∢⊢⊣⊨∝℃℉‰‱°' +
     '←→⇐⇒↑⇑↓⇓↕⇕↔⇔∣∥↦↖↗↙↘↩↪∑∏∐⋂⋃⨅⨆⨁⨂⨀⋁⋀',
 );
 function supportedRequest({ role, text, source_start, source_end, size, style }) {
@@ -38,7 +39,14 @@ function supportedRequest({ role, text, source_start, source_end, size, style })
     case 'function':
       return !style.italic && !style.bold && text.length === bytes && functions.has(text);
     case 'text':
-      return /^[가-힣Α-ΡΣ-Ωα-ω]+$/u.test(text) && utf8.encode(text).length === bytes;
+      // Direct Unicode input is a text token, even for the minus sign.
+      return (
+        text.length > 0 &&
+        utf8.encode(text).length === bytes &&
+        Array.from(text).every(
+          (ch) => /^[가-힣Α-ΡΣ-Ωα-ω]$/u.test(ch) || (ch.codePointAt(0) > 127 && symbols.has(ch)),
+        )
+      );
     case 'quoted':
       return (
         /^[가-힣Α-ΡΣ-Ωα-ωA-Za-z0-9 .,+()=-]+$/u.test(text) &&
@@ -77,7 +85,9 @@ export function printableInlineEquation(paint) {
     !positive(layout.box?.ascent + layout.box?.descent) ||
     !Array.isArray(plan.requests) ||
     !plan.requests.length ||
-    plan.requests.length !== ink.glyphs
+    plan.requests.length !== ink.glyphs ||
+    !Array.isArray(paint.measuredLabels) ||
+    paint.measuredLabels.length !== ink.glyphs
   )
     return false;
   for (const field of ['glyphs', 'paths', 'curves', 'rectangles', 'rules']) {
@@ -93,8 +103,14 @@ export function printableInlineEquation(paint) {
   const spans = [];
   const nodes = new Set();
   for (const [i, request] of plan.requests.entries()) {
+    const label = paint.measuredLabels[i];
     if (
       !uint(request?.node) ||
+      label?.node !== request.node ||
+      label.text !== request.text ||
+      label.role !== request.role ||
+      label.start !== request.source_start ||
+      label.end !== request.source_end ||
       nodes.has(request.node) ||
       !uint(request.source_start) ||
       !uint(request.source_end) ||

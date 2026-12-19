@@ -93,3 +93,50 @@ test "equation spaced image relation requires distinct operands in one row" {
         try t.expectEqualStrings(source, tree.source);
     }
 }
+
+test "equation documented words own a whole token before glued prefixes" {
+    const source = "SIMEQ lNoT triangled PARTIAL Ni INTER UNION SQSUBSETEQ CONG forall OPLUS DEG deg arc Pr";
+    const expected = [_][]const u8{ "≃", "¬", "▽", "∂", "∋", "⋂", "⋃", "⊑", "≅", "∀", "⊕", "°", "deg", "arc", "Pr" };
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    var plan = try @import("measurement_plan.zig").build(t.allocator, &tree, .{ .size = 20, .script_scale = 0.7, .fraction_scale = 0.9 });
+    defer plan.deinit();
+    try t.expect(plan.ready());
+    try t.expectEqualStrings(source, plan.source);
+    try t.expectEqual(expected.len, plan.requests.len);
+    var tokens = std.mem.tokenizeScalar(u8, source, ' ');
+    for (plan.requests, expected, 0..) |request, glyph, i| {
+        try t.expectEqualStrings(tokens.next().?, source[request.source_start..request.source_end]);
+        try t.expectEqualStrings(glyph, request.text);
+        try t.expect(if (i < 12) request.role == .symbol else request.role == .function);
+        try t.expect(!request.style.italic and !request.style.bold);
+    }
+    try t.expect(tokens.next() == null);
+    try t.expect(commands.prefix("partialx") == null);
+    try t.expectEqualStrings("ln", commands.prefix("lnx").?.canonical);
+    try t.expectEqualStrings("sim", commands.prefix("simx").?.canonical);
+    try t.expectEqualStrings("triangle", commands.prefix("trianglePQR").?.canonical);
+}
+
+test "equation special signs preserve handedness and the literal spelling" {
+    const samples = [_][2][]const u8{
+        .{ "REIMAGE", "≓" },
+        .{ "base", "⌂" },
+        .{ "MSANGLE", "∡" },
+        .{ "SANGLE", "∢" },
+        .{ "RTANGLE", "⊾" },
+        .{ "VDASH", "⊢" },
+        .{ "HLEFT", "⊣" },
+        .{ "AST", "∗" },
+        .{ "XOR", "⊻" },
+        .{ "DIAMOND", "⋄" },
+        .{ "MHO", "℧" },
+        .{ "ELL", "ℓ" },
+    };
+    for (samples) |sample| {
+        const command = commands.prefix(sample[0]).?;
+        try t.expectEqual(commands.Family.symbol, command.family);
+        try t.expectEqual(sample[0].len, command.consumed);
+        try t.expectEqualStrings(sample[1], symbols.lookup(sample[0]).?.glyph);
+    }
+}

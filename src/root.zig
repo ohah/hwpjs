@@ -171,6 +171,7 @@ test {
     _ = @import("hwpx/equation_script_session_tests.zig");
     _ = @import("hwpx/equation_script_sources_tests.zig");
     _ = @import("hwpx/equation_display_sites_tests.zig");
+    _ = @import("hwpx/equation_created_display_tests.zig");
     _ = @import("hwpx/equation_script_snapshot_tests.zig");
     _ = @import("hwpx/equation_shape_tests.zig");
     _ = @import("hwpx/equation_comment_tests.zig");

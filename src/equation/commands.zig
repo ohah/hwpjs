@@ -49,7 +49,10 @@ pub const groups = [_]Group{
     .{ .family = .lower_limit, .names = &.{"lim"}, .case_sensitive = true },
     .{ .family = .upper_limit, .names = &.{"Lim"}, .case_sensitive = true },
     .{ .family = .function, .names = &.{ "sin", "cos", "tan", "cot", "sec", "cosec", "csc", "sinh", "cosh", "tanh", "coth", "log", "ln", "lg" }, .glue = .alphanumeric },
-    .{ .family = .function, .names = &.{ "arcsin", "arccos", "arctan", "asin", "acos", "atan", "exp", "det", "gcd", "lcm", "mod", "max", "min" } },
+    .{ .family = .function, .names = &.{ "arc", "arcsin", "arccos", "arctan", "asin", "acos", "atan", "exp", "det", "gcd", "lcm", "mod", "max", "min" } },
+    // Formula 1.1.3 uses upright Roman words. The lower-case
+    // polynomial degree is distinct from the postfix symbol DEG.
+    .{ .family = .function, .names = &.{ "if", "for", "and", "hom", "ker", "deg", "arg", "dim", "Pr" }, .case_sensitive = true },
     .{ .family = .integral, .names = &.{ "int", "oint", "dint", "tint", "odint", "otint" } },
     .{ .family = .big_operator, .names = &.{ "sum", "prod", "coprod", "bigcap", "bigcup", "bigsqcap", "bigsqcup", "bigoplus", "bigotimes", "bigodot", "bigvee", "bigwedge" } },
     .{ .family = .matrix, .names = &.{ "matrix", "pmatrix", "bmatrix", "dmatrix" } },
@@ -84,6 +87,11 @@ pub fn lookup(word: []const u8) ?Command {
     for (groups) |group| for (group.names) |name| {
         if (equal(group, word, name)) return .{ .family = group.family, .canonical = name, .consumed = word.len };
     };
+    // Whole-word aliases share the existing integral/limit geometry.
+    // Retain the original word and byte span on the token.
+    if (std.ascii.eqlIgnoreCase(word, "integral")) return .{ .family = .integral, .canonical = "int", .consumed = word.len };
+    if (std.ascii.eqlIgnoreCase(word, "inter")) return .{ .family = .big_operator, .canonical = "bigcap", .consumed = word.len };
+    if (std.ascii.eqlIgnoreCase(word, "union")) return .{ .family = .big_operator, .canonical = "bigcup", .consumed = word.len };
     if (symbols.lookup(word)) |entry| return .{ .family = .symbol, .canonical = entry.name, .consumed = word.len };
     return null;
 }
