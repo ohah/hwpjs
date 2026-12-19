@@ -91,7 +91,8 @@ export function checkedHwp5PiePreviewData(data, kind = 'pieChart', ofPieType = n
     (split
       ? settings.of_pie_type?.value !== ofPieType ||
         settings.split_type?.value !== 'auto' ||
-        settings.family_unparsed_children !== null
+        // Older readers report null. A checked, fully decoded family reports false.
+        (settings.family_unparsed_children !== null && settings.family_unparsed_children !== false)
       : settings.of_pie_type !== null || settings.split_type !== null) ||
     settings.family_unparsed_children === true ||
     (kind === 'doughnutChart' &&

@@ -122,6 +122,25 @@ test('H5 pie reuses normalized fractions and rejects share or angle loss without
   ])
     assert.throws(() => checkedHwp5PieValues(values), /UnrepresentablePieShare/);
 });
+test('split pie previews accept both known family checks and refuse unparsed children', () => {
+  for (const variant of ['bar', 'pie']) {
+    const data = display();
+    data.plots[0].kind = 'ofPieChart';
+    const settings = data.plot_settings[0];
+    settings.first_slice_angle = null;
+    settings.of_pie_type = { node: 5, value: variant };
+    settings.split_type = { node: 6, value: 'auto' };
+    const check = () => checkedHwp5PiePreviewData(data, 'ofPieChart', variant);
+    for (const known of [null, false]) {
+      settings.family_unparsed_children = known;
+      assert.equal(check(), data);
+    }
+    for (const rejected of [true, 0, undefined, 'false']) {
+      settings.family_unparsed_children = rejected;
+      assert.throws(check, /UnsupportedChartCreatePreviewKind/);
+    }
+  }
+});
 test('H5 canonical pie preview uses existing model painter and creates a transient PNG payload', async () => {
   const data = display();
   assert.equal(checkedHwp5PiePreviewData(data), data);
