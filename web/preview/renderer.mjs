@@ -2492,7 +2492,7 @@ export function createRenderer(
             pictureDisplay,
             measure,
             undefined,
-            windowFragment ? {} : { oversizeInlineTablePreview: true },
+            windowFragment ? {} : { oversizeInlineTablePreview: true, documentOutput },
           )
         : layoutPageContent(pictureDisplay, measure, undefined, {
             chartDisplay: chartPreviewRead,

@@ -1,3 +1,4 @@
+import { matchesHwp5InlineGridOutput } from './hwp5-inline-grid-output.mjs';
 import { projectGroupedCurve } from './grouped-curve-page-projection.mjs';
 import { curvePaintPlan } from './curve-paint.mjs';
 import { projectOpaqueHwp5Tables } from './hwp5-opaque-table-preview.mjs';
@@ -261,7 +262,14 @@ export function layoutHwp5PageContent(content, measure, maxRows = 20000, options
         (row) => row.kindId !== 0x24656c6c || !painted.has(`${row.section}:${row.componentNode}`),
       );
     }
-    if (layout.state === 'paginated' && opaque.unverified.length) {
+    if (
+      layout.state === 'paginated' &&
+      opaque.unverified.length &&
+      options.documentOutput === true &&
+      matchesHwp5InlineGridOutput(content, layout, opaque.unverified)
+    ) {
+      layout.observedInlineGridSources = opaque.unverified;
+    } else if (layout.state === 'paginated' && opaque.unverified.length) {
       layout.sourceCoverage = 'incomplete';
       layout.unverifiedTableSources = [
         ...(layout.unverifiedTableSources ?? []),

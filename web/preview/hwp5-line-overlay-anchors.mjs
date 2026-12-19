@@ -93,3 +93,43 @@ export function withHwp5LineOverlayAnchors(content) {
   }
   return { ...content, floatingDrawingAnchors: combined };
 }
+
+// Table flow may ignore a line only when its own protected, zero-advance
+// anchor is on the same body paragraph as the inline table.
+export function hasOnlyHwp5TableLineOverlays(content) {
+  if (content.format !== 'hwp5' || content.lineErrors?.length) return false;
+  const hosts = new Set(
+    content.tables
+      .filter(
+        (t) => t.parentTableNode == null && t.sourceGeometry?.geometry?.treat_as_character === true,
+      )
+      .map((t) => `${t.section}:${t.hostParagraph}`),
+  );
+  const anchors = new Map();
+  for (const a of content.floatingDrawingAnchors ?? []) {
+    const key = `${a.section}:${a.node}`;
+    if (anchors.has(key)) return false;
+    anchors.set(key, a);
+  }
+  return content.lines.every((line) => {
+    const { section, anchorNode, paragraph, anchorUnit, placement } = line;
+    const key = `${section}:${anchorNode}`;
+    const anchor = anchors.get(key);
+    return (
+      anchor &&
+      anchors.delete(key) &&
+      hosts.has(`${section}:${paragraph}`) &&
+      anchor.paragraph === paragraph &&
+      anchor.anchorUnit === anchorUnit &&
+      !line.groupContext &&
+      line.state === 'located' &&
+      !line.placementError &&
+      placement?.geometry?.treatAsCharacter === false &&
+      placement.flow?.textWrap === 3 &&
+      placement.position?.relations?.length === 4 &&
+      placement.position.relations.every((value) => value === 0) &&
+      placement.position.flags?.[0] === false &&
+      placement.position.flags[1] === false
+    );
+  });
+}

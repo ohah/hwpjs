@@ -1,3 +1,4 @@
+import { isHwp5PaperDiagonal } from './hwp5-paper-line.mjs';
 import { validateHwp5DrawingLineEndpoints } from '../../js/hwp5-drawing-line-endpoints.mjs';
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
@@ -85,7 +86,8 @@ export function attachHwp5Lines(editor, content) {
           ![0, 2].includes(endpoint.extra_bytes) ||
           (group
             ? group.component.attributes !== 0 || group.component.rotation_angle !== 0
-            : root.source.component_attributes !== 0) ||
+            : root.source.component_attributes !== 0 &&
+              !isHwp5PaperDiagonal(content, root, endpoint, style)) ||
           ![0x05000300, 0x05010001, 0x05010100].includes(style.fileVersion) ||
           style.tailLayout !== 'alpha_shadow_metadata' ||
           style.borderLayout !== 'observed13' ||

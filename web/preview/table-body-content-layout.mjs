@@ -1,3 +1,4 @@
+import { hasOnlyHwp5TableLineOverlays } from './hwp5-line-overlay-anchors.mjs';
 import { hwp5InlineChartFlow } from './hwp5-inline-chart-flow.mjs';
 import { createInlineTablePaperPreview } from './inline-table-paper-preview.mjs';
 import { projectCellPictureCaptions } from './cell-picture-caption-projection.mjs';
@@ -133,7 +134,7 @@ export function layoutTableBodyContent(
     !content.tables?.length ||
     content.pageSettings?.length !== 1 ||
     content.limited ||
-    content.lines?.length ||
+    (content.lines?.length && !hasOnlyHwp5TableLineOverlays(content)) ||
     content.paragraphs.some((p) => p.clipped)
   )
     return unavailable('UnsupportedPageObjects');
