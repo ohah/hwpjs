@@ -97,7 +97,7 @@ jobs:
         run: node --test tools/tests/ui-license-inputs.test.mjs
 
       - name: Test Canvas print page ownership and PDF packaging
-        run: node --test tests/hwpx/print-host.test.mjs tests/hwpx/print-hwp5-pictures.test.mjs tests/hwpx/print-hwp5-inline-grid.test.mjs tests/hwpx/print-chart-titles.test.mjs tests/hwpx/print-document-notes.test.mjs tests/hwpx/print-captioned-tables.test.mjs tests/hwpx/browser-print-target.test.mjs
+        run: node --test tests/hwpx/print-host.test.mjs tests/hwpx/print-hwp5-pictures.test.mjs tests/hwpx/print-hwp5-inline-grid.test.mjs tests/hwpx/print-chart-titles.test.mjs tests/hwpx/print-document-notes.test.mjs tests/hwpx/print-captioned-tables.test.mjs tests/hwpx/print-empty-textbox.test.mjs tests/hwpx/browser-print-target.test.mjs
 
       - name: Existing PAGE restart SDK issuer source tests
         run: node --test tools/tests/page-restart-api.test.mjs

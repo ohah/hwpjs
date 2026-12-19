@@ -28,6 +28,16 @@ const pair = (rows, a, b) => createProjectionPairIndex(rows, a, b);
 
 /** One synchronous read of the current public observation. No selection/write authority or cross-state cache. */
 export function createDrawingObservationQuery(content) {
+  return drawingObservations(content, false);
+}
+
+// Printing may inspect the owned body of a rotated HWP5 rectangle. It never
+// makes that rectangle an activation target or changes the selection query.
+export function createPrintDrawingObservationQuery(content) {
+  return drawingObservations(content, true);
+}
+
+function drawingObservations(content, forPrint) {
   if (
     !content ||
     !['hwpx', 'hwp5'].includes(content.format) ||
@@ -217,10 +227,31 @@ export function createDrawingObservationQuery(content) {
         if (!anchorMatches(root, host)) return null;
         // Native H5 local transforms/rotation and the painted projection are independent witnesses.
         // Missing rotations remain unknown; no HWPX address or transform flag is synthesized.
-        activationSafe =
+        const rotated = forPrint && raw.rotation_angle > 0 && raw.rotation_angle < 360;
+        const compatibleFrame = rotated
+          ? raw.matrix_pairs === 1 &&
+            component.matrix_pairs === 1 &&
+            raw.component_attributes === 0x01000000 &&
+            source.rectangle?.points?.[1]?.[0] === raw.original_width &&
+            source.rectangle?.points?.[3]?.[1] === raw.original_height &&
+            source.geometry?.horizontal_offset === raw.offset_x &&
+            source.geometry?.vertical_offset === raw.offset_y &&
+            source.flow?.z_order === raw.z_order &&
+            Math.round(Math.hypot(local.matrix?.[0], local.matrix?.[3]) * raw.original_width) ===
+              raw.current_width &&
+            Math.round(Math.hypot(local.matrix?.[1], local.matrix?.[4]) * raw.original_height) ===
+              raw.current_height
+          : raw.rotation_angle === 0 &&
+            drawingAxisGeometry(source) &&
+            raw.component_offset_x === 0 &&
+            raw.component_offset_y === 0 &&
+            raw.current_width === raw.width &&
+            raw.current_height === raw.height;
+        const matched =
+          compatibleFrame &&
           source.group_context === null &&
-          raw.rotation_angle === 0 &&
-          component.rotation_angle === 0 &&
+          raw.rotation_angle === component.rotation_angle &&
+          raw.rotation_angle === source.rendering?.angle &&
           component.group_count === 0 &&
           component.kind_id === raw.kind_id &&
           component.attributes === raw.component_attributes &&
@@ -234,18 +265,14 @@ export function createDrawingObservationQuery(content) {
           component.original_width === raw.original_width &&
           component.original_height === raw.original_height &&
           sameMatrix(local.matrix, source.rendering?.matrix) &&
-          source.rendering?.angle === 0 &&
-          drawingAxisGeometry(source) &&
-          raw.component_offset_x === 0 &&
-          raw.component_offset_y === 0 &&
-          raw.current_width === raw.width &&
-          raw.current_height === raw.height &&
           uint(raw.original_width) &&
           raw.original_width > 0 &&
           uint(raw.original_height) &&
           raw.original_height > 0 &&
           source.geometry?.width === raw.width &&
           source.geometry?.height === raw.height;
+        if (!matched) return null;
+        activationSafe = !rotated;
         for (const name of [
           'hwp5DrawingErrors',
           'hwp5DrawingComponentErrors',
@@ -254,8 +281,7 @@ export function createDrawingObservationQuery(content) {
           'hwp5DrawingMatrixErrors',
           'hwp5DrawingCornerErrors',
         ])
-          if (hasTargetErrors(name, section)) activationSafe = false;
-        if (!activationSafe) return null;
+          if (hasTargetErrors(name, section)) return null;
       }
       const measured =
         geometry && typeof geometry === 'object' && !Array.isArray(geometry)

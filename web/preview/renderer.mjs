@@ -3331,6 +3331,8 @@ export function createRenderer(
             const commandBounds = ({ kind, item, index }) => {
               if (kind === 'box') return tableBoxPaintBounds(item);
               if (item.memoPane || item.kind === 'gap') return null;
+              // A verified empty textbox contributes its source outline only.
+              if (pageTextboxes[item.pageOrdinal]?.emptyRows.has(item)) return null;
               if (item.transform !== undefined) {
                 if (!item.pageClip) throw Error('UnboundedPrintRowTransform');
                 return item.pageClip;
