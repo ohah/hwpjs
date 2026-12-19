@@ -32,6 +32,7 @@ const Builder = struct {
     bytes: usize = 0,
     recovered_open_groups: usize = 0,
     requests: std.ArrayList(types.Request) = .empty,
+    order: std.ArrayList(usize) = .empty,
     blockers: std.ArrayList(types.Blocker) = .empty,
 
     fn size(self: *const Builder, value: f64) !void {
@@ -67,7 +68,19 @@ const Builder = struct {
         _ = try self.tokenText(token);
         if (self.requests.items.len >= self.options.max_requests or value.len > self.options.max_request_bytes -| self.bytes) return error.EquationMeasurementLimitExceeded;
         try self.requests.append(self.a, .{ .node = index, .text = value, .source_start = token.start, .source_end = token.end, .size = point_size, .style = style, .role = role });
+        if (self.order.items.len != 0) try self.order.append(self.a, self.requests.items.len - 1);
         self.bytes += value.len;
+    }
+    fn swapPaintBlocks(self: *Builder, start: usize, middle: usize) !void {
+        const end = self.requests.items.len;
+        if (start == middle or middle == end) return;
+        if (end - start > self.remaining) return error.EquationMeasurementLimitExceeded;
+        self.remaining -= end - start;
+        if (self.order.items.len == 0) {
+            try self.order.resize(self.a, end);
+            for (self.order.items, 0..) |*slot, i| slot.* = i;
+        }
+        std.mem.rotate(usize, self.order.items[start..end], middle - start);
     }
     fn visit(self: *Builder, index: usize, parent: usize, point_size: f64, style: font.Style, depth: usize) anyerror!void {
         if (index >= self.tree.nodes.len or index >= parent or depth >= 64 or self.seen[index]) return error.InvalidEquationTree;
@@ -168,8 +181,14 @@ const Builder = struct {
                 try self.visit(body, index, point_size, style, depth + 1);
             },
             .indexed_radical => |root| {
+                const start = self.requests.items.len;
                 try self.visit(root.index, index, point_size * self.options.script_scale, style, depth + 1);
+                const middle = self.requests.items.len;
                 try self.visit(root.body, index, point_size, style, depth + 1);
+                // Measurements follow the script. Layout attaches the index
+                // to the already painted radicand. Rotate whole subtrees so
+                // inner indexed roots retain their own paint order.
+                try self.swapPaintBlocks(start, middle);
             },
             .command => |command| {
                 _ = try self.tokenText(command.token);
@@ -182,13 +201,18 @@ const Builder = struct {
             },
             .unmatched_delimiter => try self.block(index, .unmatched_delimiter),
         }
+        // At most two immediate neighbors can attach to this target.
+        // The request chain is LIFO, while layout visits links in row order.
+        const attached = self.requests.items.len;
         var cursor = self.heads[index];
         while (cursor) |link_index| {
+            const previous = self.requests.items.len;
             const link = self.links[link_index];
             const scripts = self.tree.nodes[link.script].data.scripts;
             const linked_style = try context.linkedStyle(self.tree, link, style);
             if (scripts.sub) |sub| try self.visit(sub, link.script, point_size * self.options.script_scale, linked_style, depth + 1);
             if (scripts.sup) |sup| try self.visit(sup, link.script, point_size * self.options.script_scale, linked_style, depth + 1);
+            try self.swapPaintBlocks(attached, previous);
             cursor = self.next[link_index];
         }
     }
@@ -223,10 +247,13 @@ pub fn build(a: std.mem.Allocator, tree: *const ast.Tree, options: Options) !typ
     var builder: Builder = .{ .a = a, .tree = tree, .source = source, .options = options, .links = links.links, .by_script = by_script, .heads = heads, .next = next, .seen = seen, .remaining = options.max_steps };
     defer builder.requests.deinit(a);
     defer builder.blockers.deinit(a);
+    defer builder.order.deinit(a);
     if (links.pending_diagnostics != 0 or links.pending_candidates != 0) try builder.block(null, .unresolved_context);
     try builder.visit(tree.root, tree.nodes.len, options.size, .{}, 0);
     const requests = try builder.requests.toOwnedSlice(a);
     errdefer a.free(requests);
+    const order = if (builder.order.items.len != 0) try builder.order.toOwnedSlice(a) else null;
+    errdefer if (order) |slots| a.free(slots);
     const blockers = try builder.blockers.toOwnedSlice(a);
-    return .{ .allocator = a, .size = options.size, .script_scale = options.script_scale, .fraction_scale = options.fraction_scale, .source = source, .requests = requests, .blockers = blockers, .allow_unclosed_groups = options.allow_unclosed_groups, .recovered_open_groups = builder.recovered_open_groups };
+    return .{ .allocator = a, .size = options.size, .script_scale = options.script_scale, .fraction_scale = options.fraction_scale, .source = source, .requests = requests, .blockers = blockers, .glyph_order = order, .allow_unclosed_groups = options.allow_unclosed_groups, .recovered_open_groups = builder.recovered_open_groups };
 }

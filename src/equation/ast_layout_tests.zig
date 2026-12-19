@@ -30,7 +30,8 @@ fn check(a: std.mem.Allocator, source: []const u8) !void {
         try t.expect(point.x >= 0 and point.x <= result.box.width);
         try t.expect(point.y >= -result.box.ascent and point.y <= result.box.descent);
     };
-    for (result.glyphs) |glyph| {
+    for (result.glyphs, 0..) |glyph, i| {
+        try t.expectEqual(if (plan.glyph_order) |order| order[i] else i, glyph.request);
         try t.expect(glyph.x >= 0);
         try t.expect(glyph.x + values[glyph.request].box.width <= result.box.width);
         try t.expect(values[glyph.request].box.ascent - glyph.baseline <= result.box.ascent);
@@ -50,7 +51,7 @@ fn check(a: std.mem.Allocator, source: []const u8) !void {
     }
 }
 test "equation AST layout connects measured rows fractions scripts and context carriers" {
-    for ([_][]const u8{ "x+y", "x over y", "{x over y}^2", "x_2^3", "bold {it _7 rm P it _4}", "{} _7 rm P _4", "x atop y", "x~y", "sqrt{x over y}", "sqrt{sqrt{x}}^2", "root3", "root {4} of {x over y}", "matrix{x&y#a&b}", "LADDER{2&12&18#3&6&9#2&3&}", "sqrt{matrix{x&y#a&b}}" }) |source| try check(t.allocator, source);
+    for ([_][]const u8{ "x+y", "x over y", "{x over y}^2", "x_2^3", "bold {it _7 rm P it _4}", "{} _7 rm P _4", "x atop y", "x~y", "sqrt{x over y}", "sqrt{sqrt{x}}^2", "root3", "root {4} of {x over y}", "a + root {root 2 of i} of {root 3 of {x over y}} + b", "matrix{x&y#a&b}", "LADDER{2&12&18#3&6&9#2&3&}", "sqrt{matrix{x&y#a&b}}" }) |source| try check(t.allocator, source);
 }
 test "equation AST layout frees every partial output under allocation failure" {
     try @import("../testing/allocation_failures.zig").check(check, .{"root{4}of{matrix{x over y&a#x&y}}^2 + it _7 rm P it _4"});

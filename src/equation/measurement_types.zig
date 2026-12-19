@@ -23,12 +23,15 @@ pub const Plan = struct {
     source: []u8,
     requests: []Request,
     blockers: []Blocker,
+    /// Allocated only when layout visits measured subtrees in a different order.
+    glyph_order: ?[]usize = null,
     allow_unclosed_groups: bool = false,
     recovered_open_groups: usize = 0,
     pub fn ready(self: *const Plan) bool {
         return self.blockers.len == 0;
     }
     pub fn deinit(self: *Plan) void {
+        if (self.glyph_order) |order| self.allocator.free(order);
         self.allocator.free(self.requests);
         self.allocator.free(self.blockers);
         self.allocator.free(self.source);

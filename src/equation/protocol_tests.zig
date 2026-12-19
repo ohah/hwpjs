@@ -42,7 +42,11 @@ test "equation print inventory counts ink before accepting any host geometry" {
         .{ .src = "pmatrix{p#q#r}", .expected = .{ 0, 0, 0, 2 } },
         .{ .src = "a over {b", .expected = null },
         .{ .src = "sqrt {missingcommand}", .expected = null },
-        .{ .src = "dint x", .expected = null },
+        .{ .src = "dint x + tint x + oint x + odint x + otint x", .expected = .{ 0, 0, 0, 17 } },
+        .{ .src = "bold x + rm y + cos theta + Lim _{x -> 0} tan x", .expected = .{ 0, 0, 0, 0 } },
+        .{ .src = "bmatrix{1&2#3&4} + dmatrix{a&b#c&d}", .expected = .{ 0, 8, 0, 0 } },
+        .{ .src = "dot x + ddot y + hat z + dyad w", .expected = .{ 0, 0, 0, 13 } },
+        .{ .src = "LEFT ( x atop y RIGHT ) + LEFT [ x RIGHT ] + LEFT VERT x RIGHT VERT", .expected = .{ 0, 10, 0, 2 } },
         .{ .src = "ladder{1&2#3&4}", .expected = null },
     }) |c| {
         const input = try std.json.Stringify.valueAlloc(t.allocator, .{ .operation = "measure", .source = c.src, .size = 16, .script_scale = 0.7, .fraction_scale = 0.9, .allow_unclosed_groups = true }, .{});

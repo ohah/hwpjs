@@ -4,17 +4,47 @@ import { simpleEquationPaint } from './floating-equation.mjs';
 // entire measured layout, even for an expression containing only ASCII text.
 const positive = (n) => Number.isFinite(n) && n > 0;
 const uint = (n) => Number.isSafeInteger(n) && n >= 0;
-function supportedRequest({ role, text }) {
-  if (typeof text !== 'string') return false;
+// Native resolves the command and its spelling. This is the printable
+// vocabulary, including only commands for which a glyph run is expected.
+const functions = new Set(
+  'sin cos tan cot sec cosec csc sinh cosh tanh coth log ln lg arcsin arccos arctan asin acos atan exp det gcd lcm mod max min lim Lim'.split(
+    ' ',
+  ),
+);
+const utf8 = new TextEncoder();
+const symbols = new Set(
+  'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρςστυφχψωϑϖϒ' +
+    '+−=(),>△×≥<≒⋯…⋮⋱′∼∞∠≤≠±∓÷∈∉⊂⊃⊆⊇∋≡≪≫⋘⋙!*/.:;?%|[]-' +
+    '←→⇐⇒↑⇑↓⇓↕⇕↔⇔∣∥↦↖↗↙↘↩↪∑∏∐⋂⋃⨅⨆⨁⨂⨀⋁⋀',
+);
+function supportedRequest({ role, text, source_start, source_end, size, style }) {
+  if (
+    !positive(size) ||
+    typeof style?.bold !== 'boolean' ||
+    typeof style?.italic !== 'boolean' ||
+    typeof text !== 'string'
+  )
+    return false;
+  const bytes = source_end - source_start;
   switch (role) {
     case 'identifier':
-      return /^[A-Za-z]{1,9}$/.test(text) && text.toLowerCase() !== 'image';
+      return (
+        text.length === bytes && /^[A-Za-z]{1,9}$/.test(text) && text.toLowerCase() !== 'image'
+      );
     case 'number':
-      return /^[0-9]+(?:\.[0-9]+)?$/.test(text);
+      return text.length === bytes && /^[0-9]+(?:\.[0-9]+)?$/.test(text);
     case 'symbol':
-      return /^[=+−(),>△→π∑×λ≥<≒-]$/u.test(text);
+      return symbols.has(text);
     case 'function':
-      return text === 'lim' || text === 'sin';
+      return !style.italic && !style.bold && text.length === bytes && functions.has(text);
+    case 'text':
+      return /^[가-힣Α-ΡΣ-Ωα-ω]+$/u.test(text) && utf8.encode(text).length === bytes;
+    case 'quoted':
+      return (
+        /^[가-힣Α-ΡΣ-Ωα-ωA-Za-z0-9 .,+()=-]+$/u.test(text) &&
+        text.trim().length > 0 &&
+        utf8.encode(text).length + 2 === bytes
+      );
     default:
       return false;
   }
@@ -54,24 +84,34 @@ export function printableInlineEquation(paint) {
     if (!Array.isArray(layout[field]) || layout[field].length !== ink[field] || ink[field] > 65536)
       return false;
   }
-  let end = 0;
+  const order = ink.glyph_order;
+  if (
+    order != null &&
+    (!Array.isArray(order) || order.length !== ink.glyphs || new Set(order).size !== ink.glyphs)
+  )
+    return false;
+  const spans = [];
   const nodes = new Set();
   for (const [i, request] of plan.requests.entries()) {
     if (
       !uint(request?.node) ||
       nodes.has(request.node) ||
       !uint(request.source_start) ||
-      request.source_start < end ||
       !uint(request.source_end) ||
       request.source_end <= request.source_start ||
       request.source_end > ink.source_bytes ||
       !supportedRequest(request) ||
-      layout.glyphs[i]?.request !== i
+      (order != null && (!uint(order[i]) || order[i] >= ink.glyphs)) ||
+      layout.glyphs[i]?.request !== (order == null ? i : order[i])
     )
       return false;
     nodes.add(request.node);
-    end = request.source_end;
+    spans.push(request);
   }
+  // For x^2_1 the engine measures subscript 1 before superscript 2.
+  // Require disjoint byte spans without changing measurement or paint order.
+  spans.sort((a, b) => a.source_start - b.source_start);
+  if (spans.some((r, i) => i > 0 && r.source_start < spans[i - 1].source_end)) return false;
   return (
     layout.rules.every((r) => positive(r?.width) && positive(r.thickness)) &&
     layout.rectangles.every((r) => positive(r?.width) && positive(r.height)) &&

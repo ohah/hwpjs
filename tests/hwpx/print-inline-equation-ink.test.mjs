@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
+import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { createReaderRuntime } from '../../web/preview/reader-runtime.mjs';
 import { printEquationSources } from '../../web/preview/print-equations.mjs';
 import { paintEquation } from '../../web/preview/equation-paint.mjs';
@@ -32,7 +34,7 @@ const expected = [
   [18, 0, 2, 1, 2],
 ];
 const kinds = ['glyphs', 'rules', 'rectangles', 'paths', 'curves'];
-async function read(t, format) {
+async function read(t, format, edit = false) {
   class Canvas {
     getContext() {
       return {
@@ -56,9 +58,10 @@ async function read(t, format) {
   });
   const reader = createReaderRuntime({ wasmModule });
   try {
-    const bytes = await readFile(
+    const input = await readFile(
       new URL('fixtures/latex.' + (format === 'hwp5' ? 'hwp' : 'hwpx'), root),
     );
+    const bytes = edit ? await editEquations(format, input) : input;
     const { content, error } = await reader.request({ kind: 'load', format, bytes });
     assert.ok(content, error);
     assert.deepEqual(content.equationPaintErrors, []);
@@ -142,6 +145,118 @@ for (const format of ['hwp5', 'hwpx'])
       } finally {
         if (before === undefined) delete globalThis.Path2D;
         else globalThis.Path2D = before;
+      }
+    },
+  );
+
+// Each expression is written through the current editor, then read from the
+// saved archive. The labels below are in paint order, including root indices.
+const edits = [
+  ['cos theta + tan beta = ln x', 'cos θ + tan β = ln x'],
+  ['alpha + beta neq gamma', 'α + β ≠ γ'],
+  ['x^2_1 + y_2^3', 'x 1 2 + y 2 3'],
+  ['root 3 of x', 'x 3', 0, 0, 1],
+  ['dint x dx + oint y dy', 'x dx + y dy', 0, 0, 0, 5],
+  ['LEFT ( a over b RIGHT ) + LEFT [ x RIGHT ]', 'a b + x', 1, 6, 0, 2],
+  ['bmatrix{1&2#3&4} + dmatrix{2&1#1&2}', '1 2 3 4 + 2 1 1 2', 0, 8],
+  ['dot x + ddot y + hat z', 'x + y + z', 0, 0, 0, 8],
+  ['bold x + rm y', 'x + y'],
+  ['x atop y', 'x y'],
+  ['"넓이" = pi r^2', '넓이 = π r 2'],
+  ['lim _{x -> 0} sin x over x', 'lim x → 0 sin x x', 1],
+  ['LEFT VERT x RIGHT VERT', 'x', 0, 4],
+  ['root {4} of {root 3 of {x over y}}', 'x y 3 4', 1, 0, 2],
+  ['matrix{1&2#3&4}', '1 2 3 4'],
+  ['log a + exp t', 'log a + exp t'],
+  ['prod _{i=1} ^{n} x _{i}', '∏ i = 1 n x i'],
+  ['A subseteq B', 'A ⊆ B'],
+  ['dyad a + tilde b', 'a + b', 0, 0, 0, 6],
+  ['한글 + α', '한글 + α'],
+];
+async function editEquations(format, input) {
+  const h5 = format === 'hwp5';
+  const open = async (bytes) => {
+    if (h5) return createExperimentalHwp5Editor(wasmModule, bytes);
+    const editor = await createHwpxEditor(wasmModule);
+    editor.open(bytes);
+    return editor;
+  };
+  const editor = await open(input);
+  let saved;
+  try {
+    editor.enableHistoryV2({ maxEntries: 32 });
+    const sites = editor.equationSites(0);
+    assert.equal(sites.length, edits.length);
+    for (const [i, site] of sites.entries()) {
+      const [script] = edits[i];
+      if (h5) {
+        const capture = editor.captureHwp5EquationScript(0, site.equationNode, 'version-only');
+        editor.editHwp5EquationScript(capture, script);
+      } else editor.setEquationScript(0, site.source.node, script);
+    }
+    saved = h5 ? editor.save({ allowStaleLayout: true }).bytes : editor.save();
+  } finally {
+    editor.close();
+  }
+  const check = await open(saved);
+  try {
+    const scripts = h5
+      ? check
+          .equationSnapshot(0, 'version-only')
+          .map((row) => String.fromCharCode(...row.scriptUtf16LE))
+      : check.equationScripts(0).rows.map((row) => row.value);
+    assert.deepEqual(
+      scripts,
+      edits.map(([script]) => script),
+    );
+    return saved;
+  } finally {
+    check.close();
+  }
+}
+
+for (const format of ['hwp5', 'hwpx'])
+  test(
+    format + ' saved math binds script spans and every glyph in native paint order',
+    async (t) => {
+      const c = await read(t, format, true);
+      const paints = Array.from(printEquationSources(c).values(), (s) => s.paint);
+      assert.equal(paints.length, edits.length);
+      for (const [i, { plan, layout }] of paints.entries()) {
+        const [script, text, rules = 0, rectangles = 0, paths = 0, curves = 0] = edits[i];
+        assert.deepEqual(
+          layout.glyphs.map((g) => plan.requests[g.request].text),
+          text.split(' '),
+          script,
+        );
+        assert.deepEqual(
+          kinds.map((k) => layout[k].length),
+          [text.split(' ').length, rules, rectangles, paths, curves],
+          script,
+        );
+      }
+      assert.deepEqual(paints[13].plan.inline_print_ink.glyph_order, [2, 3, 1, 0]);
+      assert.ok(paints[2].layout.glyphs[1].baseline > paints[2].layout.glyphs[2].baseline);
+      for (const mutate of [
+        (p) => p[3].layout.glyphs.reverse(),
+        (p) => p[13].plan.inline_print_ink.glyph_order.pop(),
+        (p) => p[13].plan.inline_print_ink.glyph_order.fill(0),
+        (p) => (p[2].plan.requests[2].source_start = p[2].plan.requests[1].source_start),
+        (p) => (p[0].plan.requests[0].text = 'foo'),
+        (p) => (p[0].plan.requests[1].text = '◇'),
+        (p) => (p[10].plan.requests[0].text = '\u0000넓'),
+        (p) => p[19].plan.requests[0].source_end--,
+        (p) => p[6].layout.rectangles.pop(),
+        (p) => p[7].layout.curves.pop(),
+        (p) => p[13].layout.paths.pop(),
+      ]) {
+        const altered = structuredClone(c);
+        mutate(altered.paragraphs.flatMap((p) => p.equationPaint ?? []));
+        assert.throws(
+          () => printEquationSources(altered),
+          /PrintObjectCoverageUnverified:equations/,
+          String(mutate),
+        );
       }
     },
   );
