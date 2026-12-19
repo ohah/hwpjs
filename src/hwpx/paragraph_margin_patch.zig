@@ -71,7 +71,7 @@ test "HWPX paragraph margin patch preserves opaque XML and survives allocation f
     const source = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core'><h:paraPr id='9'><h:margin opaque='keep'><c:prev unit='HWPUNIT' value='100'/><!--keep--><c:intent value='-2000' unit='HWPUNIT'/><c:left value='720' unit='HWPUNIT'/></h:margin></h:paraPr></h:head>";
     var tree = try @import("xml_part_tree.zig").parse(a, source, .header, null, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, input: *const Tree) !void {
             const output = try write(allocator, input, 1, .{ .indent = -720, .before = 0 }, 4096);
             defer allocator.free(output);

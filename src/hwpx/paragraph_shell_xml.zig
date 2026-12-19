@@ -45,6 +45,6 @@ test "paragraph shell XML removes only direct runs and preserves outer metadata"
         }
     };
     try Probe.run(a, &source, input, expected);
-    try std.testing.checkAllAllocationFailures(a, Probe.run, .{ &source, input, expected });
+    try @import("../testing/allocation_failures.zig").check(Probe.run, .{ &source, input, expected });
     try std.testing.expectError(error.LimitExceeded, write(a, &source, input, 1));
 }

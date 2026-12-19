@@ -60,7 +60,7 @@ test "column boundary text XML uses separate provenance without extra styled run
     try std.testing.expectEqualStrings("&B", text.items[1].text);
     try std.testing.expect(std.mem.indexOf(u8, output, "source-only") == null);
     try std.testing.expect(std.mem.indexOf(u8, output, "urn:original") != null);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, destination: *const Tree, site: Site, provenance: *const Tree, positions: []const Local) !void {
             const result = try writeManyFrom(allocator, destination, site, provenance, positions, 10000);
             defer allocator.free(result);
@@ -109,7 +109,7 @@ test "column boundary text XML serializes coincident controls in one ordered rep
     var reversed = boundaries;
     reversed[1].unit = 1;
     try std.testing.expectError(error.InvalidTextPosition, writeMany(a, &tree, sites.items[0], &reversed, 10000));
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, parsed: *const Tree, site: Site, columns: []const Local) !void {
             const result = try writeMany(allocator, parsed, site, columns, 10000);
             defer allocator.free(result);
@@ -146,7 +146,7 @@ test "column boundary text XML places controls outside text and preserves UTF16 
     try std.testing.expectError(error.SplitSurrogatePair, write(a, &tree, sites.items[0], 2, boundary, 10000));
     try std.testing.expectError(error.InvalidTextPosition, write(a, &tree, sites.items[0], 7, boundary, 10000));
     try std.testing.expectError(error.LimitExceeded, write(a, &tree, sites.items[0], 3, boundary, output.len - 1));
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, parsed: *const Tree, site: Site, position: Position) !void {
             const result = try write(allocator, parsed, site, 3, position, 10000);
             defer allocator.free(result);
@@ -168,7 +168,7 @@ test "column boundary empty text XML preserves source tags and allocation failur
     try std.testing.expect(std.mem.startsWith(u8, output, "<p:t/>"));
     try std.testing.expectError(error.InvalidTextPosition, write(a, &tree, sites.items[0], 1, boundary, 10000));
     try std.testing.expectError(error.LimitExceeded, write(a, &tree, sites.items[0], 0, boundary, output.len - 1));
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, parsed: *const Tree, site: Site, column: Position) !void {
             const result = try write(allocator, parsed, site, 0, column, 10000);
             defer allocator.free(result);

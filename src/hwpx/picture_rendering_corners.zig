@@ -60,7 +60,7 @@ test "HWPX picture rendering corners read actual grouped picture without mutatin
         try std.testing.expectApproxEqAbs(@as(f64, 45899 * 1.296935), points[1][0], 1e-8);
         try std.testing.expectApproxEqAbs(@as(f64, 312), points[0][1], 1e-8);
         try std.testing.expectApproxEqAbs(@as(f64, 6300 * 0.584921 + 312), points[2][1], 1e-8);
-        try std.testing.checkAllAllocationFailures(a, struct {
+        try @import("../testing/allocation_failures.zig").check(struct {
             fn run(allocator: std.mem.Allocator, parsed: *const Tree, picture: usize, expected: Corners) !void {
                 const actual = try read(allocator, parsed, picture, 32);
                 for (actual, expected) |point, reference| {

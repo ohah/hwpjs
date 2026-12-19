@@ -221,7 +221,7 @@ test "HWPX character resource clone composes identity size emphasis and allocati
     const input = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:f='urn:future'><h:charPr opaque='keep' id='&#57;'><f:bold/><!--keep--><h:underline/></h:charPr><h:charPr id='10'/></h:head>";
     var tree = try @import("xml_part_tree.zig").parse(a, input, .header, null, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, source: *const Tree) !void {
             const clone = try write(allocator, source, 1, 300, .{ .size = 2400, .italic = true, .bold = true }, 4096);
             defer allocator.free(clone);
@@ -241,7 +241,7 @@ test "HWPX character resource clone strike composes emphasis and preserves sourc
     const input = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:charPr id='7'><h:strikeout shape='DOT' color='#123456'/></h:charPr></h:head>";
     var tree = try @import("xml_part_tree.zig").parse(a, input, .header, null, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, parsed: *const Tree) !void {
             const result = try write(allocator, parsed, 1, 8, .{ .strike_enabled = false, .bold = true }, 4096);
             defer allocator.free(result);
