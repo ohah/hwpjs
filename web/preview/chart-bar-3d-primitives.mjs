@@ -30,7 +30,12 @@ export function chartBar3DPrimitives(display, plotNode) {
     rotation_y: view.rotation_y.value,
     gap_depth: gap,
   };
-  const geometry = projectRightAngleChartBarFaces(layout.bars, layout.direction, camera);
+  const geometry = projectRightAngleChartBarFaces(
+    layout.bars,
+    layout.direction,
+    camera,
+    layout.grouping === 'standard' ? display.plots[index].series_nodes : null,
+  );
   const { bars: _geometryBars, ...metadata } = layout;
   return {
     ...metadata,
@@ -46,7 +51,7 @@ export function chartBar3DPrimitives(display, plotNode) {
   };
 }
 
-export function projectRightAngleChartBarFaces(bars, direction, view) {
+export function projectRightAngleChartBarFaces(bars, direction, view, depthSeries = null) {
   const gap = view.gap_depth;
   // The reference plane is normalized, not a claim about source physical depth.
   const band = bars.reduce(
@@ -54,7 +59,13 @@ export function projectRightAngleChartBarFaces(bars, direction, view) {
       Math.max(maximum, direction === 'col' ? bar.rectangle.width : bar.rectangle.height),
     0,
   );
-  const depth = (band * (view.depth_percent / 100)) / (1 + gap / 100);
+  // A standard plot reserves one depth interval per source series. Even a
+  // series of zeros keeps its interval. Other groupings share a single plane.
+  const layers = depthSeries && new Map(depthSeries.map((node, i) => [node, i]));
+  const count = depthSeries?.length ?? 1;
+  const pitch = 1 + gap / 100;
+  const extent = 1 + (count - 1) * pitch;
+  const depth = ((band * (view.depth_percent / 100)) / pitch) * (extent / count);
   const height = view.height_percent / 100;
   const dx = depth * Math.sin((view.rotation_y * Math.PI) / 180);
   const dy = -depth * Math.sin((view.rotation_x * Math.PI) / 180);
@@ -66,6 +77,9 @@ export function projectRightAngleChartBarFaces(bars, direction, view) {
   for (const bar of bars) {
     const r = bar.rectangle;
     if (r.width === 0 || r.height === 0) continue;
+    const start = layers ? layers.get(bar.series_node) * pitch : 0;
+    const front = start / extent,
+      back = (start + 1) / extent;
     const x0 = r.x,
       x1 = r.x + r.width,
       y0 = r.y,
@@ -82,30 +96,34 @@ export function projectRightAngleChartBarFaces(bars, direction, view) {
           vertices.length,
       });
     add('front', [
-      [x0, y0, 0],
-      [x1, y0, 0],
-      [x1, y1, 0],
-      [x0, y1, 0],
+      [x0, y0, front],
+      [x1, y0, front],
+      [x1, y1, front],
+      [x0, y1, front],
     ]);
     if (dx !== 0) {
       const x = dx > 0 ? x1 : x0;
       add('side', [
-        [x, y0, 0],
-        [x, y1, 0],
-        [x, y1, 1],
-        [x, y0, 1],
+        [x, y0, front],
+        [x, y1, front],
+        [x, y1, back],
+        [x, y0, back],
       ]);
     }
     if (dy !== 0) {
       const y = dy < 0 ? y0 : y1;
       add('cap', [
-        [x0, y, 0],
-        [x0, y, 1],
-        [x1, y, 1],
-        [x1, y, 0],
+        [x0, y, front],
+        [x0, y, back],
+        [x1, y, back],
+        [x1, y, front],
       ]);
     }
   }
-  faces.sort((a, b) => b.depth - a.depth);
+  faces.sort((a, b) => {
+    if (layers && a.series_node !== b.series_node)
+      return layers.get(b.series_node) - layers.get(a.series_node);
+    return b.depth - a.depth;
+  });
   return { faces, offset: { x: dx, y: dy }, depth, height };
 }

@@ -658,6 +658,97 @@ test('surface print binds filled cells, mesh edges and contours to ordered sourc
 });
 
 for (const direction of ['bar', 'col']) {
+  test('standard 2D bars retain grouping and use separate slots ' + direction, () => {
+    const display = basicChart(
+      'barChart',
+      [
+        [3, -2, 0],
+        [4, -5, 6],
+      ],
+      direction,
+    );
+    const clustered = chartPreviewPrimitives(display);
+    display.plot_settings[0].grouping.value = 'standard';
+    const p = chartPreviewPrimitives(display);
+    assert.equal(p.state, 'ready', p.reason);
+    assert.equal(p.grouping, 'standard');
+    assert.deepEqual(p.bars, clustered.bars);
+    assert.equal(supportedPrintBasicChart(p, display, false), true);
+    assert.equal(supportedPrintBasicChart(clustered, display, false), false);
+    const shifted = structuredClone(p);
+    shifted.bars[3].rectangle = p.bars[0].rectangle;
+    assert.equal(supportedPrintBars(shifted), false);
+    display.plot_settings[0].overlap = null;
+    const defaulted = chartPreviewPrimitives(display);
+    assert.equal(defaulted.spacing.overlap, 0);
+    assert.equal(supportedPrintBasicChart(defaulted, display, false), false);
+    display.plot_settings[0].grouping.value = 'invalid';
+    assert.equal(chartPreviewPrimitives(display).reason, 'UnsupportedBarGrouping');
+  });
+
+  test('standard 3D bars occupy separate depth intervals ' + direction, () => {
+    const display = boxChart(direction, 'standard');
+    const p = chartPreviewPrimitives(display);
+    assert.equal(p.state, 'ready', p.reason);
+    assert.equal(supportedPrintBar3D(p, display), true);
+    const { base_bars: bars, faces, offset, depth } = p.bar_3d;
+    const width = 1 / 3 / 2.5;
+    assert.ok(Math.abs(depth - ((width / 2.5) * 3.5) / 2) < 1e-14);
+    const [first, second] = display.plots[0].series_nodes;
+    assert.deepEqual(
+      faces.map((f) => f.series_node),
+      [...Array(9).fill(second), ...Array(6).fill(first)],
+    );
+    const slot = direction === 'col' ? 'x' : 'y';
+    const span = direction === 'col' ? 'width' : 'height';
+    for (const [i, bar] of bars.entries()) {
+      assert.equal(bar.start_value, 0);
+      assert.equal(bar.end_value, bar.value);
+      assert.equal(bar.rectangle[slot], bars[i % 3].rectangle[slot]);
+      assert.equal(bar.rectangle[span], width);
+    }
+    const front = (id) =>
+      faces.find((f) => f.series_node === id && f.index === bars[0].index && f.kind === 'front');
+    const shift = front(second).points[0][slot] - front(first).points[0][slot];
+    const expected = ((2.5 / 3.5) * offset[slot]) / (1 + Math.abs(offset[slot]));
+    assert.ok(Math.abs(shift - expected) < 1e-14);
+    const swapped = structuredClone(p);
+    swapped.bar_3d.faces[0].series_node = first;
+    assert.equal(supportedPrintBar3D(swapped, display), false);
+    const merged = structuredClone(p);
+    merged.bar_3d.faces[0].points[0][slot] -= shift;
+    assert.equal(supportedPrintBar3D(merged, display), false);
+    display.plot_settings[0].grouping.value = 'stacked';
+    assert.equal(supportedPrintBar3D(p, display), false);
+  });
+
+  test('standard 3D retains a zero middle series and single-series geometry ' + direction, () => {
+    const single = [[1, 0, -2]];
+    const one = chartPreviewPrimitives(boxChart(direction, 'standard', single));
+    const clustered = chartPreviewPrimitives(boxChart(direction, 'clustered', single));
+    assert.deepEqual(one.bar_3d, clustered.bar_3d);
+    const display = boxChart(direction, 'standard', [single[0], [0, 0, 0], single[0]]);
+    const p = chartPreviewPrimitives(display);
+    assert.equal(supportedPrintBar3D(p, display), true);
+    const { faces, depth, offset } = p.bar_3d;
+    const [first, middle, last] = display.plots[0].series_nodes;
+    assert.equal(faces.length, 12);
+    assert.equal(
+      faces.some((f) => f.series_node === middle),
+      false,
+    );
+    assert.ok(Math.abs(depth - ((1 / 3 / 2.5 / 2.5) * 6) / 3) < 1e-14);
+    const front = (node) =>
+      faces.find((f) => f.kind === 'front' && f.series_node === node && f.index === 0);
+    assert.ok(
+      Math.abs(
+        front(last).points[0].x - front(first).points[0].x - ((5 / 6) * offset.x) / (1 + offset.x),
+      ) < 1e-14,
+    );
+    display.plot_settings[0].overlap = { value: 0 };
+    assert.equal(chartPreviewPrimitives(display).reason, 'UnsupportedBar3DOverlap');
+  });
+
   for (const [grouping, domain, starts, ends] of [
     ['clustered', [-5, 6], [0, 0, 0], [4, -5, 6]],
     ['stacked', [-7, 7], [3, -2, 0], [7, -7, 6]],

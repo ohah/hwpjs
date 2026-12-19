@@ -1,12 +1,18 @@
+// MS-OI29500 §2.1.1581. Standard bars share a category slot in 3D.
+// In 2D they use the same horizontal or vertical spacing as clustered bars.
+export function defaultBarOverlap(grouping, kind) {
+  return grouping === 'clustered' || (grouping === 'standard' && kind === 'barChart') ? 0 : 100;
+}
+
 /** Gap is measured in bar widths; overlap controls adjacent-series advance. */
-export function chartBarSpacing(settings, seriesCount, categoryCount, grouping) {
+export function chartBarSpacing(settings, seriesCount, categoryCount, grouping, kind = 'barChart') {
   if (![seriesCount, categoryCount].every((value) => Number.isSafeInteger(value) && value > 0))
     return { state: 'unavailable', reason: 'InvalidBarSpacingCount' };
   const gapDefaulted = settings.gap_width == null,
     overlapDefaulted = settings.overlap == null;
   const gap = gapDefaulted ? 150 : settings.gap_width.value;
   // Missing overlap remains a labelled preview choice, not a native default.
-  const overlap = overlapDefaulted ? (grouping === 'clustered' ? 0 : 100) : settings.overlap.value;
+  const overlap = overlapDefaulted ? defaultBarOverlap(grouping, kind) : settings.overlap.value;
   if (gap === null || overlap === null)
     return { state: 'unavailable', reason: 'MissingBarSpacingValue' };
   if (

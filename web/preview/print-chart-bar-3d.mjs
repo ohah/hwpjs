@@ -80,7 +80,9 @@ export function supportedPrintBar3D(primitives, display) {
     camera.height_percent !== 100 ||
     camera.depth_percent !== 100 ||
     camera.gap_depth !== 150 ||
-    !verifiedBarGeometry(primitives, bars) ||
+    primitives.grouping !== display.plot_settings[0].grouping?.value ||
+    direction !== display.plot_settings[0].direction?.value ||
+    !verifiedBarGeometry(primitives, bars, 'bar3DChart') ||
     !completeBarGrid(display, categories.length, bars) ||
     bars.some(
       (bar) =>
@@ -89,7 +91,12 @@ export function supportedPrintBar3D(primitives, display) {
     )
   )
     return false;
-  const expected = projectRightAngleChartBarFaces(bars, direction, camera);
+  const expected = projectRightAngleChartBarFaces(
+    bars,
+    direction,
+    camera,
+    primitives.grouping === 'standard' ? display.plots[0].series_nodes : null,
+  );
   return (
     validChartBar3D(geometry) &&
     geometry.depth === expected.depth &&

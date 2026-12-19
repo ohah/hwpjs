@@ -1,10 +1,11 @@
 import { chartPercentNormalization } from './chart-percent-normalization.mjs';
 /** Source-indexed stacks. Negative and positive baselines never cancel. */
 export function chartBarSegments(series, grouping) {
-  if (!['clustered', 'stacked', 'percentStacked'].includes(grouping))
+  if (!['standard', 'clustered', 'stacked', 'percentStacked'].includes(grouping))
     return { state: 'unavailable', reason: 'UnsupportedBarGrouping' };
   const normalization = grouping === 'percentStacked' ? chartPercentNormalization(series) : null;
   if (normalization?.state === 'unavailable') return normalization;
+  const stacked = grouping === 'stacked' || grouping === 'percentStacked';
   const positive = new Map(),
     negative = new Map(),
     segments = [],
@@ -17,10 +18,10 @@ export function chartBarSegments(series, grouping) {
       const value = point.value.number.value,
         normalizedValue = normalization ? normalization.share(point.index, value) : value;
       const stack = value < 0 ? negative : positive;
-      const start = grouping !== 'clustered' ? (stack.get(point.index) ?? 0) : 0;
+      const start = stacked ? (stack.get(point.index) ?? 0) : 0;
       const end = start + normalizedValue;
       if (!Number.isFinite(end)) return { state: 'unavailable', reason: 'ChartStackOverflow' };
-      if (grouping !== 'clustered') stack.set(point.index, end);
+      if (stacked) stack.set(point.index, end);
       domain.push(start, end);
       segments.push({
         series_node: row.node,

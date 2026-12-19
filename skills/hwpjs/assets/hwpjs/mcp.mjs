@@ -33014,6 +33014,7 @@ var init_chart_surface_primitives = __esmMin((() => {
 /** Source-indexed stacks. Negative and positive baselines never cancel. */
 function chartBarSegments(series, grouping) {
 	if (![
+		"standard",
 		"clustered",
 		"stacked",
 		"percentStacked"
@@ -33023,6 +33024,7 @@ function chartBarSegments(series, grouping) {
 	};
 	const normalization = grouping === "percentStacked" ? chartPercentNormalization(series) : null;
 	if (normalization?.state === "unavailable") return normalization;
+	const stacked = grouping === "stacked" || grouping === "percentStacked";
 	const positive = /* @__PURE__ */ new Map(), negative = /* @__PURE__ */ new Map(), segments = [], domain = [];
 	for (const [seriesOrdinal, row] of series.entries()) for (const point of row.points) {
 		if (!point.value) continue;
@@ -33032,13 +33034,13 @@ function chartBarSegments(series, grouping) {
 		};
 		const value = point.value.number.value, normalizedValue = normalization ? normalization.share(point.index, value) : value;
 		const stack = value < 0 ? negative : positive;
-		const start = grouping !== "clustered" ? stack.get(point.index) ?? 0 : 0;
+		const start = stacked ? stack.get(point.index) ?? 0 : 0;
 		const end = start + normalizedValue;
 		if (!Number.isFinite(end)) return {
 			state: "unavailable",
 			reason: "ChartStackOverflow"
 		};
-		if (grouping !== "clustered") stack.set(point.index, end);
+		if (stacked) stack.set(point.index, end);
 		domain.push(start, end);
 		segments.push({
 			series_node: row.node,
@@ -33065,15 +33067,18 @@ var init_chart_bar_segments = __esmMin((() => {
 	init_chart_percent_normalization();
 }));
 // ../../web/preview/chart-bar-spacing.mjs
+function defaultBarOverlap(grouping, kind) {
+	return grouping === "clustered" || grouping === "standard" && kind === "barChart" ? 0 : 100;
+}
 /** Gap is measured in bar widths; overlap controls adjacent-series advance. */
-function chartBarSpacing(settings, seriesCount, categoryCount, grouping) {
+function chartBarSpacing(settings, seriesCount, categoryCount, grouping, kind = "barChart") {
 	if (![seriesCount, categoryCount].every((value) => Number.isSafeInteger(value) && value > 0)) return {
 		state: "unavailable",
 		reason: "InvalidBarSpacingCount"
 	};
 	const gapDefaulted = settings.gap_width == null, overlapDefaulted = settings.overlap == null;
 	const gap = gapDefaulted ? 150 : settings.gap_width.value;
-	const overlap = overlapDefaulted ? grouping === "clustered" ? 0 : 100 : settings.overlap.value;
+	const overlap = overlapDefaulted ? defaultBarOverlap(grouping, kind) : settings.overlap.value;
 	if (gap === null || overlap === null) return {
 		state: "unavailable",
 		reason: "MissingBarSpacingValue"
@@ -33106,10 +33111,12 @@ function chartBarLayout(display, plotNode, sharedProjection) {
 	if (!["barChart", "bar3DChart"].includes(plot.kind)) return unavailable$9("UnsupportedBarPlotKind");
 	const grouping = settings.grouping?.value;
 	if (![
+		"standard",
 		"clustered",
 		"stacked",
 		"percentStacked"
 	].includes(grouping)) return unavailable$9("UnsupportedBarGrouping");
+	if (grouping === "standard" && plot.kind === "bar3DChart" && settings.overlap != null) return unavailable$9("UnsupportedBar3DOverlap");
 	const direction = settings.direction?.value;
 	if (!["bar", "col"].includes(direction)) return unavailable$9("MissingBarDirection");
 	const data = sharedProjection?.data ?? chartCartesianData(display, plotNode);
@@ -33122,7 +33129,7 @@ function chartBarLayout(display, plotNode, sharedProjection) {
 	if (scale.logarithm !== null) return unavailable$9("UnsupportedLogBarBaseline");
 	const project = (value) => scale.project(Math.max(scale.minimum, Math.min(scale.maximum, value)));
 	const slots = new Map(indices.map((value, i) => [value, i]));
-	const spacing = chartBarSpacing(settings, series.length, indices.length, grouping);
+	const spacing = chartBarSpacing(settings, series.length, indices.length, grouping, plot.kind);
 	if (spacing.state !== "ready") return spacing;
 	const bars = [], band = spacing.band;
 	for (const segment of segments.segments) {
@@ -33245,7 +33252,7 @@ function chartBar3DPrimitives(display, plotNode) {
 		rotation_y: view.rotation_y.value,
 		gap_depth: gap
 	};
-	const geometry = projectRightAngleChartBarFaces(layout.bars, layout.direction, camera);
+	const geometry = projectRightAngleChartBarFaces(layout.bars, layout.direction, camera, layout.grouping === "standard" ? display.plots[index].series_nodes : null);
 	const { bars: _geometryBars, ...metadata } = layout;
 	return {
 		...metadata,
@@ -33267,9 +33274,14 @@ function chartBar3DPrimitives(display, plotNode) {
 		}
 	};
 }
-function projectRightAngleChartBarFaces(bars, direction, view) {
+function projectRightAngleChartBarFaces(bars, direction, view, depthSeries = null) {
 	const gap = view.gap_depth;
-	const depth = bars.reduce((maximum, bar) => Math.max(maximum, direction === "col" ? bar.rectangle.width : bar.rectangle.height), 0) * (view.depth_percent / 100) / (1 + gap / 100);
+	const band = bars.reduce((maximum, bar) => Math.max(maximum, direction === "col" ? bar.rectangle.width : bar.rectangle.height), 0);
+	const layers = depthSeries && new Map(depthSeries.map((node, i) => [node, i]));
+	const count = depthSeries?.length ?? 1;
+	const pitch = 1 + gap / 100;
+	const extent = 1 + (count - 1) * pitch;
+	const depth = band * (view.depth_percent / 100) / pitch * (extent / count);
 	const height = view.height_percent / 100;
 	const dx = depth * Math.sin(view.rotation_y * Math.PI / 180);
 	const dy = -depth * Math.sin(view.rotation_x * Math.PI / 180);
@@ -33281,6 +33293,8 @@ function projectRightAngleChartBarFaces(bars, direction, view) {
 	for (const bar of bars) {
 		const r = bar.rectangle;
 		if (r.width === 0 || r.height === 0) continue;
+		const start = layers ? layers.get(bar.series_node) * pitch : 0;
+		const front = start / extent, back = (start + 1) / extent;
 		const x0 = r.x, x1 = r.x + r.width, y0 = r.y, y1 = r.y + r.height;
 		const add = (kind, vertices) => faces.push({
 			kind,
@@ -33294,22 +33308,22 @@ function projectRightAngleChartBarFaces(bars, direction, view) {
 			[
 				x0,
 				y0,
-				0
+				front
 			],
 			[
 				x1,
 				y0,
-				0
+				front
 			],
 			[
 				x1,
 				y1,
-				0
+				front
 			],
 			[
 				x0,
 				y1,
-				0
+				front
 			]
 		]);
 		if (dx !== 0) {
@@ -33318,22 +33332,22 @@ function projectRightAngleChartBarFaces(bars, direction, view) {
 				[
 					x,
 					y0,
-					0
+					front
 				],
 				[
 					x,
 					y1,
-					0
+					front
 				],
 				[
 					x,
 					y1,
-					1
+					back
 				],
 				[
 					x,
 					y0,
-					1
+					back
 				]
 			]);
 		}
@@ -33343,27 +33357,30 @@ function projectRightAngleChartBarFaces(bars, direction, view) {
 				[
 					x0,
 					y,
-					0
+					front
 				],
 				[
 					x0,
 					y,
-					1
+					back
 				],
 				[
 					x1,
 					y,
-					1
+					back
 				],
 				[
 					x1,
 					y,
-					0
+					front
 				]
 			]);
 		}
 	}
-	faces.sort((a, b) => b.depth - a.depth);
+	faces.sort((a, b) => {
+		if (layers && a.series_node !== b.series_node) return layers.get(b.series_node) - layers.get(a.series_node);
+		return b.depth - a.depth;
+	});
 	return {
 		faces,
 		offset: {

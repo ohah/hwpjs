@@ -12,8 +12,10 @@ export function chartBarLayout(display, plotNode, sharedProjection) {
     settings = display.plot_settings[index];
   if (!['barChart', 'bar3DChart'].includes(plot.kind)) return unavailable('UnsupportedBarPlotKind');
   const grouping = settings.grouping?.value;
-  if (!['clustered', 'stacked', 'percentStacked'].includes(grouping))
+  if (!['standard', 'clustered', 'stacked', 'percentStacked'].includes(grouping))
     return unavailable('UnsupportedBarGrouping');
+  if (grouping === 'standard' && plot.kind === 'bar3DChart' && settings.overlap != null)
+    return unavailable('UnsupportedBar3DOverlap');
   const direction = settings.direction?.value;
   if (!['bar', 'col'].includes(direction)) return unavailable('MissingBarDirection');
   const data = sharedProjection?.data ?? chartCartesianData(display, plotNode);
@@ -27,7 +29,7 @@ export function chartBarLayout(display, plotNode, sharedProjection) {
   if (scale.logarithm !== null) return unavailable('UnsupportedLogBarBaseline');
   const project = (value) => scale.project(Math.max(scale.minimum, Math.min(scale.maximum, value)));
   const slots = new Map(indices.map((value, i) => [value, i]));
-  const spacing = chartBarSpacing(settings, series.length, indices.length, grouping);
+  const spacing = chartBarSpacing(settings, series.length, indices.length, grouping, plot.kind);
   if (spacing.state !== 'ready') return spacing;
   const bars = [],
     band = spacing.band;

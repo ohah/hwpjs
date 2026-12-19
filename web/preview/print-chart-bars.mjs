@@ -1,5 +1,5 @@
 import { chartBarSegments } from './chart-bar-segments.mjs';
-import { chartBarSpacing } from './chart-bar-spacing.mjs';
+import { chartBarSpacing, defaultBarOverlap } from './chart-bar-spacing.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 
@@ -18,16 +18,16 @@ export function supportedPrintBars(primitives) {
 
 // Both flat and projected bars use the same signed stacks and category slots.
 // Which overlap defaults are printable is a separate policy for each family.
-export function verifiedBarGeometry(primitives, bars) {
+export function verifiedBarGeometry(primitives, bars, kind = 'barChart') {
   const { direction, grouping, categories, spacing } = primitives;
   if (
     !['col', 'bar'].includes(direction) ||
-    !['clustered', 'stacked', 'percentStacked'].includes(grouping) ||
+    !['standard', 'clustered', 'stacked', 'percentStacked'].includes(grouping) ||
     primitives.value_reversed !== false ||
     primitives.category_reversed !== false ||
     spacing?.gap_width_defaulted !== false ||
     spacing.overlap_defaulted !== primitives.warnings?.includes('PreviewDefaultOverlap') ||
-    spacing.overlap !== (grouping === 'clustered' ? 0 : 100) ||
+    spacing.overlap !== defaultBarOverlap(grouping, kind) ||
     !Array.isArray(categories) ||
     !categories.length ||
     categories.some((category) => category?.ambiguous) ||
@@ -73,6 +73,7 @@ export function verifiedBarGeometry(primitives, bars) {
     series.length,
     count,
     grouping,
+    kind,
   );
   return (
     state === 'ready' &&
