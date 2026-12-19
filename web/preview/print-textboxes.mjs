@@ -1,4 +1,4 @@
-import { inlineColumnSource, indexColumnTextbox } from './print-column-textbox.mjs';
+import { printColumnSource, indexColumnTextbox } from './print-column-textbox.mjs';
 import { emptyTextboxFrame, verifyEmptyTextbox } from './print-empty-textbox.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { validDrawingFill } from './drawing-fill-validation.mjs';
@@ -108,8 +108,8 @@ export function printTextboxSources(content, groupedTextboxes = []) {
     const hasFill = h5 ? row.hwp5Style?.fill_flags !== 0 : source.paint?.fill_node !== null;
     const fill = hasFill ? drawingFillPlan(content, row) : { state: 'none' };
     const columns =
-      isBody && !hasFill && !caption?.caption && source.geometry?.treat_as_character === true
-        ? inlineColumnSource(content, row, owned)
+      isBody && !hasFill && caption
+        ? printColumnSource(content, row, owned, caption.caption)
         : null;
     const empty =
       text?.text === '' &&
@@ -134,14 +134,14 @@ export function printTextboxSources(content, groupedTextboxes = []) {
     if (
       expected.has(key) ||
       observed?.row !== row ||
-      (!empty && !observed.activationSafe) ||
+      (!empty && !columns?.scaled && !observed.activationSafe) ||
       (!isBody && !header && !bodyCell) ||
       source.group_context !== null ||
       !caption ||
       (caption.caption && wrap !== 3) ||
       (!columns && source.geometry?.treat_as_character !== false) ||
       !source.rectangle?.points ||
-      (!empty && !drawingAxisGeometry(source)) ||
+      (!empty && !columns?.scaled && !drawingAxisGeometry(source)) ||
       !drawingHasNoShadow(source.paint) ||
       !outline ||
       source.rectangle_ratio_invalid ||
@@ -240,7 +240,8 @@ export function indexPrintTextboxes(
     rows: new Map(),
   }));
   const single = expected.size === 1 && expected.values().next().value;
-  if (single?.columns) return indexColumnTextbox(single, pages, placements, outlines, rows, scenes);
+  if (single?.columns)
+    return indexColumnTextbox(single, pages, placements, outlines, rows, scenes, sameTextRow);
   const selectedPages = new Map();
   const pending = new Map();
   for (const [key, owner] of expected) {

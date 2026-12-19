@@ -180,3 +180,25 @@ test "HWPX column definitions survive package and source tree release" {
     try std.testing.expectEqual(@as(usize, 2), direct_report.children.len);
     try std.testing.expectEqual(@as(usize, 1), known.column_definitions.unknown_types);
 }
+
+test "HWPX column separator requires one explicit plain black leaf" {
+    const context = @import("column_context.zig");
+    const start = "<p:ctrl><p:colPr type='NEWSPAPER' colCount='2' sameGap='2268' sameSz='1' layout='LEFT'>";
+    const line = "<p:colLine type='SOLID' width='0.12 mm' color='#000000'/>";
+    const end = "</p:colPr></p:ctrl>";
+    for ([_]struct { text: []const u8, expected: ?context.Separator }{
+        .{ .text = start ++ end, .expected = null },
+        .{ .text = start ++ line ++ end, .expected = .solid_black_0_12mm },
+        .{ .text = start ++ line ++ line ++ end, .expected = .unsupported },
+        .{ .text = start ++ "<x:colLine type='SOLID' width='0.12 mm' color='#000000'/>" ++ end, .expected = .unsupported },
+        .{ .text = start ++ "<p:colLine type='SOLID' width='0.12 mm' color='#000000' foo='1'/>" ++ end, .expected = .unsupported },
+        .{ .text = start ++ "<p:colLine type='SOLID' width='0.12 mm' color='#000000'><x:f/></p:colLine>" ++ end, .expected = .unsupported },
+        .{ .text = start ++ "<p:colLine type='SOLID' width='0.12 mm'/>" ++ end, .expected = .unsupported },
+        .{ .text = start ++ "<p:colLine type='DASH' width='0.12 mm' color='#000000'/>" ++ end, .expected = .unsupported },
+        .{ .text = start ++ "<p:colLine type='SOLID' width='0.4 mm' color='#000000'/>" ++ end, .expected = .unsupported },
+    }) |case| {
+        var report = try inspect(std.testing.allocator, case.text, .{});
+        defer report.deinit();
+        try std.testing.expectEqual(case.expected, context.separatorFor(&report, report.columns[0]));
+    }
+}

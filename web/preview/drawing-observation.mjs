@@ -31,7 +31,7 @@ export function createDrawingObservationQuery(content) {
   return drawingObservations(content, false);
 }
 
-// Printing may inspect the owned body of a rotated HWP5 rectangle. It never
+// Printing may inspect the owned body of a transformed HWP5 rectangle. It never
 // makes that rectangle an activation target or changes the selection query.
 export function createPrintDrawingObservationQuery(content) {
   return drawingObservations(content, true);
@@ -228,25 +228,36 @@ function drawingObservations(content, forPrint) {
         // Native H5 local transforms/rotation and the painted projection are independent witnesses.
         // Missing rotations remain unknown; no HWPX address or transform flag is synthesized.
         const rotated = forPrint && raw.rotation_angle > 0 && raw.rotation_angle < 360;
-        const compatibleFrame = rotated
-          ? raw.matrix_pairs === 1 &&
-            component.matrix_pairs === 1 &&
-            raw.component_attributes === 0x01000000 &&
-            source.rectangle?.points?.[1]?.[0] === raw.original_width &&
-            source.rectangle?.points?.[3]?.[1] === raw.original_height &&
-            source.geometry?.horizontal_offset === raw.offset_x &&
-            source.geometry?.vertical_offset === raw.offset_y &&
-            source.flow?.z_order === raw.z_order &&
-            Math.round(Math.hypot(local.matrix?.[0], local.matrix?.[3]) * raw.original_width) ===
-              raw.current_width &&
-            Math.round(Math.hypot(local.matrix?.[1], local.matrix?.[4]) * raw.original_height) ===
-              raw.current_height
-          : raw.rotation_angle === 0 &&
-            drawingAxisGeometry(source) &&
-            raw.component_offset_x === 0 &&
-            raw.component_offset_y === 0 &&
-            raw.current_width === raw.width &&
-            raw.current_height === raw.height;
+        const scaled =
+          forPrint &&
+          raw.rotation_angle === 0 &&
+          source.caption != null &&
+          raw.current_height !== raw.height &&
+          raw.original_height === raw.height &&
+          raw.original_width === raw.width &&
+          raw.current_width === raw.width &&
+          raw.component_offset_x === 0 &&
+          raw.component_offset_y === 0;
+        const compatibleFrame =
+          rotated || scaled
+            ? raw.matrix_pairs === 1 &&
+              component.matrix_pairs === 1 &&
+              raw.component_attributes === 0x01000000 &&
+              source.rectangle?.points?.[1]?.[0] === raw.original_width &&
+              source.rectangle?.points?.[3]?.[1] === raw.original_height &&
+              source.geometry?.horizontal_offset === raw.offset_x &&
+              source.geometry?.vertical_offset === raw.offset_y &&
+              source.flow?.z_order === raw.z_order &&
+              Math.round(Math.hypot(local.matrix?.[0], local.matrix?.[3]) * raw.original_width) ===
+                raw.current_width &&
+              Math.round(Math.hypot(local.matrix?.[1], local.matrix?.[4]) * raw.original_height) ===
+                raw.current_height
+            : raw.rotation_angle === 0 &&
+              drawingAxisGeometry(source) &&
+              raw.component_offset_x === 0 &&
+              raw.component_offset_y === 0 &&
+              raw.current_width === raw.width &&
+              raw.current_height === raw.height;
         const matched =
           compatibleFrame &&
           source.group_context === null &&
@@ -272,7 +283,7 @@ function drawingObservations(content, forPrint) {
           source.geometry?.width === raw.width &&
           source.geometry?.height === raw.height;
         if (!matched) return null;
-        activationSafe = !rotated;
+        activationSafe = !rotated && !scaled;
         for (const name of [
           'hwp5DrawingErrors',
           'hwp5DrawingComponentErrors',

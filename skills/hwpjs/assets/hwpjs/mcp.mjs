@@ -41063,7 +41063,7 @@ var init_hwp5_page_settings = __esmMin((() => {}));
 /** Source observations, not a page layout or default-value resolver. */
 function validateColumn(column) {
 	const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 4294967295;
-	if (!column || !uint(column.declaration_node) || !uint(column.owner_node) || ![column.count, column.gap].every((value) => value === null || uint(value)) || ![
+	if (!column || !uint(column.declaration_node) || !uint(column.owner_node) || column.separator !== void 0 && !["solid_black_0_12mm", "unsupported"].includes(column.separator) || ![column.count, column.gap].every((value) => value === null || uint(value)) || ![
 		null,
 		true,
 		false

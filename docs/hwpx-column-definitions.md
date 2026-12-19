@@ -6,6 +6,12 @@
 
 `Document.inspectColumnDefinitions()`는 구조가 선택한 2011 section의 정확한 `hp:colPr`와 직접 `hp:colLine`·`hp:colSz`를 원문 XML·속성·출처와 함께 소유 결과로 반환합니다. `XmlTrees.inspectColumnDefinitions()`와 `Document.inspectKnown().column_definitions`도 같은 검사기를 사용합니다. 부모 이름은 보존하지만 `hp:ctrl` 직접 자식이라는 조건으로 대상을 임의 축소하지 않습니다. 외부 namespace의 같은 로컬 이름은 승격하지 않습니다.
 
+## 출력용 구분선 정보
+
+`column_context.zig`는 문단의 단 설정에 직접 속한 빈 `hp:colLine` 하나가 검은색(#000000) 실선(SOLID)이고 폭이 0.12 mm일 때만 `separator`에 `solid_black_0_12mm`를 제공합니다. 중복, 낯선 속성이나 자식, 다른 선 지정은 `unsupported`로 구별합니다. 구분선이 없으면 필드를 생략합니다. 이 읽기 정보는 [인쇄와 PDF](host-print.md)의 배치 검사에 쓰며 원본 속성이나 편집 권한을 바꾸지 않습니다.
+
+공개 HWPX 75개의 77개 구역에서 이전 엔진과 새 엔진의 문단 흐름을 대조했습니다. 이 필드 외의 값은 모두 같았으며 두 엔진에서 편집 없이 저장한 75개 파일이 각각 원본과 일치했습니다.
+
 ## 책임·보존 계약
 
 `column_definitions.zig`는 section 순회·직접 자식의 원래 순서·원문과 보고서 예산을, `column_fields.zig`는 부재/빈 값이 구별되는 속성·UINT32/Boolean 어휘·열거형 진단을 소유합니다. `colLine`과 기존 각주/미주 구분선의 공식 선 종류·폭 어휘는 `line_style_values.zig` 한곳을 공유합니다. 알 수 없는 `type`·`layout`·선 종류·폭은 값 수정이나 거부 없이 원문 및 진단으로 남깁니다. 색은 `#RRGGBB` 모양인지 진단만 합니다.

@@ -1,3 +1,5 @@
+import { drawingTextTransform } from './drawing-text-transform.mjs';
+import { solidColumnSeparator, columnSeparatorWidth } from './owned-column-separators.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { drawingColumnContext } from './drawing-column-context.mjs';
 import { projectHwp5ColumnFlow } from './hwp5-column-flow.mjs';
@@ -6,12 +8,12 @@ import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
 import { printBoundsContain, printDrawingKey } from './print-page-scene.mjs';
 import { rowLeft, rowVisualHeight } from './row-geometry.mjs';
 
-function columnMarker(content, members) {
+function columnMarker(content, members, scaled) {
   const [first, second] = members;
   const matches = content.columnDisplaySources?.filter(
     (s) =>
       s.section === first.section &&
-      (s.current_paragraph === first.paragraph || s.current_paragraph === second.paragraph),
+      (s.current_paragraph === first.paragraph || s.current_paragraph === second?.paragraph),
   );
   const marker = first.structuralAnchors?.[0],
     source = matches?.[0];
@@ -26,9 +28,9 @@ function columnMarker(content, members) {
     source.display_unit === 0 &&
     source.display_end === 1 &&
     source.flags === 0x1008 &&
-    source.line_type === 0 &&
+    (scaled ? solidColumnSeparator(source) : source.line_type === 0) &&
     first.structuralAnchors?.length === 1 &&
-    !second.structuralAnchors?.length &&
+    !second?.structuralAnchors?.length &&
     marker.kind === 'column' &&
     marker.control_node === source.source_node &&
     marker.paragraph === first.paragraph &&
@@ -43,25 +45,78 @@ function columnMarker(content, members) {
   );
 }
 
-export function inlineColumnSource(content, drawing, owned) {
+// A captioned floating rectangle uses the original rectangle for text
+// layout. Only the vertical axis may be scaled, with a paper-relative origin.
+function verticalScale(source) {
+  const { geometry: g, position, rendering, rendering_corners: corners } = source;
+  const m = rendering?.matrix;
+  if (
+    position?.relations?.length !== 4 ||
+    !position.relations.every((v) => v === 0) ||
+    position.flags?.length !== 4 ||
+    ![null, false].includes(position.flags[3]) ||
+    position.flags[0] !== false ||
+    position.flags[1] !== false ||
+    position.flags[2] !== true ||
+    !Number.isSafeInteger(g?.vertical_offset) ||
+    !Number.isSafeInteger(g?.horizontal_offset) ||
+    !Number.isSafeInteger(g?.width) ||
+    !Number.isSafeInteger(g?.height) ||
+    m?.length !== 6 ||
+    m[0] !== 1 ||
+    m[1] !== 0 ||
+    m[2] !== 0 ||
+    m[3] !== 0 ||
+    m[5] !== 0 ||
+    !Number.isFinite(m[4]) ||
+    m[4] <= 1 ||
+    rendering.angle !== 0 ||
+    rendering.matrix_error != null ||
+    source.caption?.full_size !== false ||
+    source.text.vertical_alignment !== 1 ||
+    source.flow?.text_flow !== 0 ||
+    !Number.isSafeInteger(source.flow.z_order)
+  )
+    return false;
+  const local = drawingTextTransform(source, { x: 0, y: 0 });
+  return (
+    local.state === 'mapped' &&
+    local.width === px(g.width) &&
+    local.height === px(g.height) &&
+    [
+      [0, 0],
+      [g.width, 0],
+      [g.width, g.height * m[4]],
+      [0, g.height * m[4]],
+    ].every((pair, i) => pair.every((v, j) => near(v, corners?.[i]?.[j])))
+  );
+}
+
+export function printColumnSource(content, drawing, owned, caption) {
   const h5 = content.format === 'hwp5';
   const { section, drawingNode, source } = drawing;
   const { geometry, text, flow } = source;
+  const scaled = caption != null;
+  if (
+    scaled
+      ? !caption.number || !verticalScale(source)
+      : geometry?.horizontal_offset !== 0 ||
+        geometry?.vertical_offset !== 0 ||
+        source.caption != null
+  )
+    return null;
   if (
     content.drawings.length !== 1 ||
     owned?.state !== 'available' ||
-    owned.paragraphs.length !== 2 ||
-    geometry?.treat_as_character !== true ||
+    owned.paragraphs.length !== (scaled ? 1 : 2) ||
+    geometry?.treat_as_character !== !scaled ||
     geometry.width_relative !== 4 ||
     geometry.height_relative !== 2 ||
-    geometry.horizontal_offset !== 0 ||
-    geometry.vertical_offset !== 0 ||
-    flow?.text_wrap !== (h5 ? 3 : 0) ||
+    flow?.text_wrap !== (h5 || scaled ? 3 : 0) ||
     flow.outside_margins?.length !== 4 ||
     flow.outside_margins.some((v) => v !== 0) ||
     source.stroke?.style !== 1 ||
     (source.rectangle_ratio ?? source.round_rate) !== 0 ||
-    source.caption != null ||
     source.rendering_polygon !== undefined ||
     !text.margin_present ||
     text.margins?.length !== 4 ||
@@ -71,7 +126,8 @@ export function inlineColumnSource(content, drawing, owned) {
   const members = content.paragraphs.filter(
     (p) => p.section === section && p.drawingText?.drawingNode === drawingNode,
   );
-  if (members.length !== 2 || (h5 && !columnMarker(content, members))) return null;
+  if (members.length !== owned.paragraphs.length || (h5 && !columnMarker(content, members, scaled)))
+    return null;
   for (const [i, p] of members.entries()) {
     const plain = h5 && i === 0 ? p.text.slice(1) : p.text;
     if (
@@ -88,7 +144,11 @@ export function inlineColumnSource(content, drawing, owned) {
   let flows = content.paragraphFlows;
   if (h5) {
     try {
-      flows = projectHwp5ColumnFlow(content, { drawings: true, tableCells: true });
+      flows = projectHwp5ColumnFlow(content, {
+        drawings: true,
+        tableCells: true,
+        captions: scaled,
+      });
     } catch {
       return null;
     }
@@ -116,21 +176,23 @@ export function inlineColumnSource(content, drawing, owned) {
       one.column_changes?.length !== 1 ||
       one.column_changes[0].unit !== 0 ||
       JSON.stringify(one.column_changes[0].declaration) !== JSON.stringify(declaration) ||
-      two.column_changes?.length !== 0
+      (scaled
+        ? declaration.separator !== 'solid_black_0_12mm'
+        : declaration.separator !== undefined || two.column_changes?.length !== 0)
     )
       return null;
   }
-  return { members, declaration, h5 };
+  return { members, declaration, h5, scaled };
 }
 
 const near = (a, b) => Math.abs(a - b) < 1e-8;
 
 // A mixed inline placement has no floating fill plan. The source check
 // requires an unfilled shape and the host row must reserve its entire frame.
-export function indexColumnTextbox(owner, pages, placements, outlines, rows, scenes) {
+export function indexColumnTextbox(owner, pages, placements, outlines, rows, scenes, sameTextRow) {
   const {
     row: drawing,
-    columns: { members, declaration, h5 },
+    columns: { members, declaration, h5, scaled },
   } = owner;
   const { section, drawingNode, hostParagraph, anchorUnit, source } = drawing;
   const key = printDrawingKey(drawing);
@@ -159,9 +221,11 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
     placement.drawingNode !== drawingNode ||
     placement.hostParagraph !== hostParagraph ||
     placement.anchorUnit !== anchorUnit ||
-    placement.fill !== undefined ||
+    (scaled
+      ? placement.fill?.state !== 'none'
+      : placement.fill !== undefined || placement.captionRectangle) ||
     placement.behindTextbox ||
-    placement.captionRectangle ||
+    placement.pageArea ||
     placement.pageClip ||
     outline.drawing !== drawing ||
     (outline.pageOrdinal !== undefined && outline.pageOrdinal !== ordinal) ||
@@ -181,12 +245,17 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
     host.boundaries[0].unit !== anchorUnit ||
     host.boundaries[1].unit !== anchorUnit + 1 ||
     host.boundaries[0].x !== 0 ||
-    !near(host.boundaries[1].x, box.width) ||
-    !near(rowLeft(host), box.x) ||
-    !near(host.y, box.y) ||
-    host.height < box.height ||
-    !near(box.width, px(source.geometry.width)) ||
-    !near(box.height, px(source.geometry.height))
+    (scaled
+      ? !near(host.boundaries[1].x, 0) ||
+        !near(box.x, page.x + px(source.geometry.horizontal_offset)) ||
+        !near(box.y, page.y + px(source.geometry.vertical_offset)) ||
+        !near(box.height, px(source.rendering_corners[2][1]))
+      : !near(host.boundaries[1].x, box.width) ||
+        !near(rowLeft(host), box.x) ||
+        !near(host.y, box.y) ||
+        host.height < box.height ||
+        !near(box.height, px(source.geometry.height))) ||
+    !near(box.width, px(source.geometry.width))
   )
     fail();
   const half = px(source.stroke.width) / 2;
@@ -201,9 +270,44 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
   )
     fail();
   const [l, r, t, b] = source.text.margins.map(px);
-  const body = { x: box.x + l, y: box.y + t, width: box.width - l - r, height: box.height - t - b };
+  const local = scaled ? drawingTextTransform(source, box) : null;
+  if (scaled && local.state !== 'mapped') fail();
+  const frameBox = scaled ? { x: 0, y: 0, width: local.width, height: local.height } : box;
+  const body = {
+    x: frameBox.x + l,
+    y: frameBox.y + t,
+    width: frameBox.width - l - r,
+    height: frameBox.height - t - b,
+  };
   const columns = columnReferenceBoxes(body, declaration);
-  const lines = rows.filter((r) => r.drawingNode !== undefined);
+  let lines = rows.filter((r) => r.drawingNode !== undefined);
+  if (scaled) {
+    const label = lines.filter((r) => r.paragraph === owner.caption.paragraph);
+    const cap = placement.captionRectangle,
+      row = label[0];
+    if (
+      !cap ||
+      label.length !== 1 ||
+      row.section !== section ||
+      row.drawingNode !== drawingNode ||
+      row.listNode !== source.caption.list_node ||
+      row.pageArea ||
+      !near(cap.x, box.x) ||
+      !near(cap.y, box.y + box.height + px(source.caption.gap)) ||
+      !near(cap.width, box.width) ||
+      !near(cap.height, rowVisualHeight(row)) ||
+      !printBoundsContain(page, cap.x, cap.y, cap.x + cap.width, cap.y + cap.height) ||
+      !sameTextRow(row, owner.caption, ordinal, cap)
+    )
+      fail();
+    lines = lines.filter((r) => r !== row);
+    scenes[ordinal].rows.set(row, {
+      key,
+      frame: cap,
+      part: 'caption',
+      number: owner.caption.number,
+    });
+  }
   if (columns.state !== 'placed' || pageParagraphCoverage(members, lines).state !== 'complete')
     fail();
   const scene = scenes[ordinal];
@@ -214,7 +318,13 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
   )) {
     const i = line.columnOrdinal,
       area = columns.boxes[i];
-    if (!area || !Number.isInteger(i) || i < column || (i === 1 && !scene.rows.size)) fail();
+    if (
+      !area ||
+      !Number.isInteger(i) ||
+      i < column ||
+      (i === 1 && scene.rows.size === (scaled ? 1 : 0))
+    )
+      fail();
     if (i !== column) {
       column = i;
       bottom = body.y;
@@ -224,7 +334,9 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
       line.pageOrdinal !== ordinal ||
       line.drawingNode !== drawingNode ||
       line.listNode !== source.text.list_node ||
-      line.transform ||
+      (scaled
+        ? line.transform?.length !== 6 || !local.transform.every((v, j) => v === line.transform[j])
+        : line.transform !== undefined) ||
       line.pageClip ||
       line.pageArea ||
       line.numberPrefix ||
@@ -251,14 +363,16 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
     // Trailing spaces have an advance but no ink. Check actual glyph ink in
     // each column, allowing side bearings up to the middle of the gutter.
     const middle = columns.boxes[1].x - px(declaration.gap) / 2;
+    const clearance = scaled ? columnSeparatorWidth / 2 : 0;
     const frame = {
-      ...box,
-      x: i ? middle : box.x,
-      width: i ? box.x + box.width - middle : middle - box.x,
+      ...frameBox,
+      x: i ? middle + clearance : frameBox.x,
+      width: (i ? frameBox.x + frameBox.width - middle : middle - frameBox.x) - clearance,
     };
     scene.rows.set(line, {
       key,
       frame,
+      ...(scaled ? { worldFrame: box } : {}),
       part: 'text:' + line.paragraph + ':' + line.startUnit,
       columnMarker: h5 && line.paragraph === members[0].paragraph && line.startUnit === 0,
     });

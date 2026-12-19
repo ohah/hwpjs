@@ -5,6 +5,8 @@ function validateColumn(column) {
     !column ||
     !uint(column.declaration_node) ||
     !uint(column.owner_node) ||
+    (column.separator !== undefined &&
+      !['solid_black_0_12mm', 'unsupported'].includes(column.separator)) ||
     ![column.count, column.gap].every((value) => value === null || uint(value)) ||
     ![null, true, false].includes(column.same_size) ||
     ![null, 'left', 'right', 'mirror'].includes(column.direction) ||

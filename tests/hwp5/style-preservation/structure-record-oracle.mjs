@@ -55,6 +55,19 @@ export function expectedSplitSection(sections, section, paragraph, atUnit, endUn
   const rightText = right.direct.find((r) => r.tag === 67)?.payload ?? Buffer.from('\r', 'utf16le');
   const shapes = right.direct.find((r) => r.tag === 68).payload;
   header.writeUInt32LE(((last ? 0x80000000 : 0) | (rightText.length / 2)) >>> 0, 0);
+  // The eight-unit column control and its CTRL_HEADER stay in the
+  // original paragraph. The plain continuation inherits no control code 2.
+  if (
+    atUnit >= 8 &&
+    text.readUInt16LE(0) === 2 &&
+    text.toString('latin1', 2, 6) === 'dloc' &&
+    text.readUInt16LE(14) === 2 &&
+    original.direct.some(
+      (record) => record.tag === 71 && record.payload.toString('latin1', 0, 4) === 'dloc',
+    ) &&
+    !rightText.toString('utf16le').includes('\x02')
+  )
+    header.writeUInt32LE((header.readUInt32LE(4) & ~(1 << 2)) >>> 0, 4);
   header[11] = 0;
   header.writeUInt16LE(shapes.length / 8, 12);
   header.writeUInt16LE(0, 14);

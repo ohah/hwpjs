@@ -209,6 +209,11 @@ import {
   indexPrintTextboxes,
   printTextboxSources,
 } from './print-textboxes.mjs';
+import {
+  ownedColumnSeparators,
+  paintColumnSeparator,
+  printColumnSeparatorParts,
+} from './owned-column-separators.mjs';
 import { printTextboxGlyphText } from './print-textbox-caption.mjs';
 import { paintCurve, paintedCurveChild } from './curve-paint.mjs';
 import { groupedPaintOrder } from './grouped-paint-order.mjs';
@@ -404,6 +409,7 @@ export function createRenderer(
   let paintedPictures = { behind: [], front: [] };
   let picturePaintOrder = [];
   let lineLayers = { behind: [], front: [], unavailable: [] };
+  let columnSeparators = new Map();
   let drawingOutlineLayers = { behind: [], front: [], unavailable: [] };
   let paintedLineAnchors = new Set();
   let floatingEquationPreview = null;
@@ -1227,7 +1233,8 @@ export function createRenderer(
     const paintTextRow = (row, i) => {
       const textbox = output?.scene.textboxRows.get(row);
       const pictureCell = output?.pictureCellRows.get(row);
-      const boundedCell = pictureCell ?? output?.headerCellRows.get(row);
+      const boundedCell =
+        pictureCell ?? output?.headerCellRows.get(row) ?? output?.columnCellRows.get(row);
       let paintedCellUnits = 0;
       const paintBounds = textbox ?? boundedCell;
       let textboxGlyphs = 0;
@@ -1805,6 +1812,14 @@ export function createRenderer(
         i = command.index;
       if (behindTextboxes.owners.has(`${row.section}:${row.drawingNode}`)) continue;
       if (groupTextKeys.has(`${row.section}:${row.drawingNode}`)) continue;
+      const rule = columnSeparators.get(row);
+      if (
+        rule &&
+        (output || (rule.bottom > viewport.scrollTop && rule.y < viewport.scrollTop + height))
+      ) {
+        paintColumnSeparator(ctx, rule, viewport.scrollTop);
+        if (printedDrawingParts) printedDrawingParts.push(rule.part);
+      }
       paintTextRow(row, i);
     }
     for (const prefix of output?.scene.prefixes ?? layout.hostNumberPrefixes ?? []) {
@@ -2570,6 +2585,7 @@ export function createRenderer(
     };
     lineLayers = previewLineLayers(pictureDisplay, layout, logicalWidth);
     drawingOutlineLayers = previewDrawingOutlineLayers(pictureDisplay, layout);
+    columnSeparators = ownedColumnSeparators(pictureDisplay, layout);
     layout.drawingOutlineCoverage = {
       placed: drawingOutlineLayers.behind.length + drawingOutlineLayers.front.length,
       unavailable: drawingOutlineLayers.unavailable,
@@ -3334,6 +3350,8 @@ export function createRenderer(
               // A verified empty textbox contributes its source outline only.
               if (pageTextboxes[item.pageOrdinal]?.emptyRows.has(item)) return null;
               if (item.transform !== undefined) {
+                const worldFrame = pageTextboxes[item.pageOrdinal]?.rows.get(item)?.worldFrame;
+                if (worldFrame) return worldFrame;
                 if (!item.pageClip) throw Error('UnboundedPrintRowTransform');
                 return item.pageClip;
               }
@@ -3385,6 +3403,13 @@ export function createRenderer(
               ...outlineParts.values(),
               ...Array.from(rows.values(), ({ key, part }) => `${key}:${part}`),
             ]);
+            const separators = printColumnSeparatorParts(
+              pictureDisplay,
+              layout,
+              pages,
+              columnSeparators,
+            );
+            textboxParts.push(...separators.parts);
             return {
               visits,
               textboxParts,
@@ -3393,6 +3418,7 @@ export function createRenderer(
                 const pendingCellRows = new Set(pictureCellRows.keys());
                 const result = paint({
                   pendingCellRows,
+                  columnCellRows: separators.cellRows,
                   pictureCellRows,
                   scene: {
                     ...pageScenes[page.ordinal],

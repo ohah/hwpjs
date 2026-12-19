@@ -6,7 +6,36 @@ const xml = @import("document_xml.zig");
 pub const Direction = enum { left, right, mirror };
 pub const Kind = enum { newspaper, balanced_newspaper, parallel };
 pub const Size = struct { width: ?u32, gap: ?u32 };
-pub const Context = struct { declaration_node: usize, owner_node: usize, count: ?u32, same_size: ?bool, gap: ?u32, direction: ?Direction, kind: ?Kind, ambiguous: bool = false, sizes: []const Size = &.{} };
+pub const Separator = enum { solid_black_0_12mm, unsupported };
+pub const Context = struct {
+    declaration_node: usize,
+    owner_node: usize,
+    count: ?u32,
+    same_size: ?bool,
+    gap: ?u32,
+    direction: ?Direction,
+    kind: ?Kind,
+    ambiguous: bool = false,
+    sizes: []const Size = &.{},
+    separator: ?Separator = null,
+
+    // Preserve the previous wire shape for declarations with no separator.
+    pub fn jsonStringify(self: Context, writer: anytype) !void {
+        try writer.beginObject();
+        inline for (@import("../reflection.zig").fields(Context)) |field| {
+            if (comptime std.mem.eql(u8, field.name, "separator")) {
+                if (self.separator) |value| {
+                    try writer.objectField(field.name);
+                    try writer.write(value);
+                }
+            } else {
+                try writer.objectField(field.name);
+                try writer.write(@field(self, field.name));
+            }
+        }
+        try writer.endObject();
+    }
+};
 
 /// Owned scalar copy, never a slice borrowed from the temporary report arena.
 pub fn copySizes(a: std.mem.Allocator, report: *const columns.Report, declaration: usize, section: usize) ![]const Size {
@@ -45,13 +74,27 @@ fn enumeration(comptime T: type, raw: ?[]const u8) ?T {
     return null;
 }
 
-fn fromColumn(column: columns.Column, owner: usize) Context {
-    return .{ .declaration_node = column.element_index, .owner_node = owner, .count = column.attributes.col_count, .same_size = column.attributes.same_sz, .gap = column.attributes.same_gap, .direction = if (column.attributes.layout_known == true) enumeration(Direction, column.attributes.get(.layout)) else null, .kind = if (column.attributes.type_known == true) enumeration(Kind, column.attributes.get(.type)) else null };
+// Keep a scalar observation. The report owns all attribute strings.
+pub fn separatorFor(report: *const columns.Report, column: columns.Column) ?Separator {
+    if (column.unknown_children != 0) return .unsupported;
+    if (column.line_children == 0) return null;
+    if (column.attributes.other_attributes != 0 or column.direct_children != 1 or column.child_count != 1) return .unsupported;
+    const child = report.children[column.first_child];
+    const line = child.line orelse return .unsupported;
+    if (child.direct_children != 0 or line.other_attributes != 0 or !std.mem.endsWith(u8, child.raw_xml, "/>")) return .unsupported;
+    if (!std.mem.eql(u8, line.get(.type) orelse "", "SOLID") or
+        !std.mem.eql(u8, line.get(.width) orelse "", "0.12 mm") or
+        !std.mem.eql(u8, line.get(.color) orelse "", "#000000")) return .unsupported;
+    return .solid_black_0_12mm;
+}
+
+fn fromColumn(report: *const columns.Report, column: columns.Column, owner: usize) Context {
+    return .{ .separator = separatorFor(report, column), .declaration_node = column.element_index, .owner_node = owner, .count = column.attributes.col_count, .same_size = column.attributes.same_sz, .gap = column.attributes.same_gap, .direction = if (column.attributes.layout_known == true) enumeration(Direction, column.attributes.get(.layout)) else null, .kind = if (column.attributes.type_known == true) enumeration(Kind, column.attributes.get(.type)) else null };
 }
 
 pub fn readDefinition(tree: *const Tree, report: *const columns.Report, declaration: usize, owner: usize) !Context {
     for (report.columns) |column| {
-        if (column.section_ordinal == tree.section_ordinal and column.element_index == declaration) return fromColumn(column, owner);
+        if (column.section_ordinal == tree.section_ordinal and column.element_index == declaration) return fromColumn(report, column, owner);
     }
     return error.SourceBindingMismatch;
 }
@@ -87,7 +130,7 @@ fn readInScope(tree: *const Tree, report: *const columns.Report, paragraph: usiz
                 continue;
             }
         }
-        result = fromColumn(column, owner);
+        result = fromColumn(report, column, owner);
     }
     return result;
 }
