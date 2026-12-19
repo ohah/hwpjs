@@ -61,7 +61,11 @@ export function requireImageInsertProjection(content?: Readonly<Record<string, u
 }
 // Only image insertion can extend the ordinary body policy to a source cell.
 // Native rechecks the current physical table, list and paragraph on commit.
-function requireImageSourceCell(state: EditorState, section: number, paragraph: number) {
+function requireImageSourceCell(
+  state: Pick<EditorState, 'content'>,
+  section: number,
+  paragraph: number,
+) {
   const content = state.content as {
     cellImageInsertionAvailable?: boolean;
     paragraphs?: readonly {
@@ -84,7 +88,7 @@ function requireImageSourceCell(state: EditorState, section: number, paragraph: 
 }
 
 export function currentImageInsertCaret(
-  state: EditorState,
+  state: Parameters<typeof validateCurrentCaret>[0],
   target: SelectionTarget,
   version: number,
 ) {
@@ -102,7 +106,7 @@ export function currentImageInsertCaret(
 }
 
 export function admitImageInsertTarget(
-  state: EditorState,
+  state: Parameters<typeof admitInlineObjectCreateTarget>[0],
   target: InlineObjectCreateTarget,
   version: number,
 ) {

@@ -1,3 +1,7 @@
+// @ts-ignore Shared section margins and orientation used to lay out the page.
+import { pageReferenceBoxes } from '../../../web/preview/page-reference-boxes.mjs';
+// @ts-ignore Canonical Canvas unit conversion.
+import { hwpUnitPixels } from '../../../web/preview/hwp-units.mjs';
 // @ts-ignore Shared physical table margin source in HWPUNIT.
 import { sourceTableCellInsetUnits } from '../../../web/preview/table-source-insets.mjs';
 import type {
@@ -39,6 +43,7 @@ type Editor = Pick<
   'getEditorState' | 'dispatchCommand' | 'registerStateListener' | 'getInlineObjectInsertTarget'
 >;
 interface CellBox {
+  readonly growing?: true;
   readonly width: number;
   readonly height: number;
 }
@@ -60,16 +65,17 @@ function imageCellBox(
     paragraphs: readonly {
       section: number;
       paragraph: number;
+      text: string;
       tableCell?: { tableNode: number; listNode: number };
     }[];
     tables?: readonly TableSource[];
+    pageSettings?: readonly { section_ordinal: number }[];
   };
   const section = hx ? target.address.section : target.section;
   if (hx && target.address.owner?.kind !== 'sourceCell') return;
   const paragraph = hx ? (target.address.paragraph ?? 0) - 1 : target.paragraph;
-  const address = content.paragraphs.find(
-    (p) => p.section === section && p.paragraph === paragraph,
-  )?.tableCell;
+  const host = content.paragraphs.find((p) => p.section === section && p.paragraph === paragraph);
+  const address = host?.tableCell;
   if (!address) return;
   const tables = content.tables?.filter(
     (t) => t.section === section && t.tableNode === address.tableNode,
@@ -86,12 +92,22 @@ function imageCellBox(
   const margins = sourceTableCellInsetUnits(tables[0], cell);
   if (!margins) throw Error('UnsupportedPictureInsertionHost');
   const [left, right, top, bottom] = margins;
-  return Object.freeze(
-    checkedInsertImageSize({
-      width: cell.width - left - right,
-      height: cell.height - top - bottom,
-    }),
-  );
+  const width = cell.width - left - right;
+  const height = cell.height - top - bottom;
+  // Some empty HWPX rows store only their padding. Give the picture
+  // the same indivisible page limit as the writer, without shrinking it to zero.
+  if (hx && host.text === '' && cell.height > 0 && height === 0) {
+    const pages = content.pageSettings?.filter((p) => p.section_ordinal === section);
+    if (pages?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
+    const page = pageReferenceBoxes(pages[0], { x: 0, y: 0 });
+    if (page.state !== 'placed') throw Error('UnsupportedPictureInsertionHost');
+    const limit = Math.round(page.boxes.page.height / hwpUnitPixels(1)) - top - bottom;
+    return Object.freeze({
+      ...checkedInsertImageSize({ width, height: limit }),
+      growing: true as const,
+    });
+  }
+  return Object.freeze(checkedInsertImageSize({ width, height }));
 }
 export interface ImageInsertCapture {
   readonly state: EditorState;

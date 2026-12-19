@@ -251,12 +251,17 @@ test('HWPX 앵커 접두부를 제거하거나 새 target을 추측하지 않음
   assert.equal(h.writes[0].payload.target.address.expected_text, '\u0002\u0002TEXT');
   assert.equal(h.writes[0].payload.target.address.unit, 6);
 });
-function cellFixture(format: string, available = true, span = 1) {
-  const f = fixture(format, '가');
+function cellFixture(format: string, available = true, span = 1, text = '가') {
+  const f = fixture(format, text);
   const { selection, content } = f.editor.getEditorState();
   const tableCell = { tableNode: 1, listNode: 2, row: 0, column: 0, rowSpan: 1, columnSpan: span };
   const state = f.makeState({
-    selection: { ...selection, owner: 'section:0:table:1:list:2' },
+    selection: {
+      ...selection,
+      owner: 'section:0:table:1:list:2',
+      startUnit: text.length,
+      endUnit: text.length,
+    },
     content: {
       ...content,
       cellImageInsertionAvailable: available,
@@ -318,6 +323,44 @@ for (const format of ['hwp5', 'hwpx']) {
     assert.equal(f.writes.length, 0);
   });
 }
+test('HWPX의 빈 셀에 여백 높이만 남으면 실제 쪽의 본문 높이 안에서 그림을 맞춘다', async () => {
+  const { f, state } = cellFixture('hwpx', true, 1, '');
+  const content = state.content as any;
+  const [table] = content.tables;
+  const [cell] = table.cells;
+  const page = {
+    section_ordinal: 0,
+    duplicate_margins: 0,
+    width: 12000,
+    height: 22000,
+    orientation: 'narrowly',
+    gutter_type: 'top_bottom',
+    margin: { left: 100, right: 200, top: 300, bottom: 400, header: 500, footer: 600, gutter: 100 },
+  };
+  function configure(height: number, pageSettings: (typeof page)[]) {
+    f.setState(
+      f.makeState({
+        selection: state.selection,
+        content: {
+          ...content,
+          pageSettings,
+          tables: [{ ...table, cells: [{ ...cell, height }] }],
+        },
+      }),
+    );
+  }
+  configure(700, [page]);
+  const captured = await f.port.capture();
+  assert.deepEqual(captured.cellBox, { width: 11700, height: 9400, growing: true });
+  assert.deepEqual(fittedInsertImageSize(16, 12, captured.cellBox), { width: 1200, height: 900 });
+  for (const settings of [[], [page, page]]) {
+    configure(700, settings);
+    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  }
+  configure(699, [page]);
+  await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
+  assert.equal(f.writes.length, 0);
+});
 test('HWPX 같은 텍스트의 다른 셀 주소 거부', async () => {
   const { f } = cellFixture('hwpx');
   Object.assign(f.observed.address.owner, { list_node: 3 });

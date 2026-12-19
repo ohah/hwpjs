@@ -194,3 +194,67 @@ for (const format of ['hwp5', 'hwpx']) {
     );
   }
 }
+
+test('public HWPX inserts into an empty source cell between captioned tables', async () => {
+  const input = await readFile(new URL('table2.hwpx', fixtures));
+  const image = await readFile(new URL('own-quadrants.png', images));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (file) => editor.load(new Uint8Array(file), { format: 'hwpx', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save()).bytes);
+  try {
+    await load(input);
+    const expected = state().content.paragraphs.map((p) => p.text);
+    assert.equal(expected[2], '');
+    expected[2] = '\ufffc';
+    await editor.setSelection(
+      core.createParagraphSelection(state(), { section: 0, paragraph: 2, startUnit: 0 }),
+    );
+    const target = await editor.getInlineObjectInsertTarget({ section: 0, paragraph: 3 }, 0);
+    assert.equal(target.address.owner.kind, 'sourceCell');
+    const insert = (width, height) =>
+      editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+        target,
+        selectionVersion: state().stateVersion,
+        options: { imageBytes: new Uint8Array(image), width, height },
+      });
+    for (const [width, height] of [
+      [40935, 900],
+      [1200, 65481],
+    ]) {
+      assert.notEqual((await insert(width, height)).status, 'committed-with-snapshot');
+      assert.equal(state().nativeHistoryRevision, 0);
+      assert.deepEqual(await save(), input);
+    }
+    assert.equal((await insert(1200, 900)).status, 'committed-with-snapshot');
+    const check = () => {
+      const { paragraphs, pictures } = state().content;
+      assert.deepEqual(
+        paragraphs.map((p) => p.text),
+        expected,
+      );
+      assert.equal(pictures.length, 1);
+      const [pic] = pictures;
+      assert.deepEqual(
+        [pic.state, pic.paragraph, pic.anchorUnit, pic.geometry.width, pic.geometry.height],
+        ['located', 2, 0, 1200, 900],
+      );
+      assert.equal(paragraphs[2].tableCell.row, 0);
+      assert.equal(paragraphs[2].tableCell.column, 0);
+    };
+    check();
+    const edited = await save();
+    await editor.undo();
+    assert.deepEqual(await save(), input);
+    await editor.redo();
+    check();
+    assert.deepEqual(await save(), edited);
+    await load(edited);
+    check();
+    assert.deepEqual(await save(), edited);
+  } finally {
+    await editor.dispose();
+  }
+});

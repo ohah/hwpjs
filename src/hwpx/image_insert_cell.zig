@@ -15,6 +15,7 @@ pub const Plan = struct {
     owner: owners.Owner,
     host: usize,
     limits: Limits,
+    bare_run: bool,
     host_cache: ?part.Span,
 
     pub fn write(self: Plan, a: std.mem.Allocator, tree: *const part.Tree, binding: insertion.Binding, target: insertion.Target, fragment: []const u8, limit: usize) ![]u8 {
@@ -132,7 +133,7 @@ fn bodyHeight(a: std.mem.Allocator, tree: *const part.Tree) !u32 {
 
 // The cell override selector is explicit. Dormant cell margins cannot
 // substitute for missing table defaults or increase the available width.
-fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner) !Limits {
+fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner, bare_run: bool) !Limits {
     const cell = try @import("table_cell_margin_values.zig").read(a, tree, owner.cell_node);
     const table = try onlyChild(tree, owner.table_node, "inMargin");
     var defaults: [4]?i64 = @splat(null);
@@ -142,14 +143,18 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
     }
     const width = owner.cell.width orelse return error.UnknownCellInsets;
     const height = owner.cell.height orelse return error.UnknownCellInsets;
+    // A vacant run may store just the vertical margins. Its line and the
+    // picture supply the row's content height when the table is laid out.
+    const body = try bodyHeight(a, tree);
     const insets = try @import("../model/original_cell_insets.zig").effective(.{
         .use_cell = cell.has_margin,
         .cell = cell.margin orelse return error.UnknownCellInsets,
         .table = defaults,
-    }, .{ .width = width, .height = height });
+    }, .{ .width = width, .height = if (bare_run) body else height });
+    if (bare_run and (height == 0 or height < insets[2] + insets[3])) return error.InvalidCellInsetsInnerBox;
     return .{
         .width = width - insets[0] - insets[1],
-        .height = (try bodyHeight(a, tree)) -| insets[2] -| insets[3],
+        .height = body -| insets[2] -| insets[3],
     };
 }
 
@@ -205,10 +210,23 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
         return error.UnsupportedPictureInsertionHost;
     var runs = tree.elements[p].first_child;
     var has_text = false;
+    var bare_run = false;
     while (runs) |run| : (runs = tree.elements[run].next_sibling) {
         if (fields.childIs(tree, run, "linesegarray")) continue;
-        if (!fields.childIs(tree, run, "run") or !gaps(tree, run) or tree.elements[run].first_child == null)
+        if (!fields.childIs(tree, run, "run") or !gaps(tree, run) or bare_run)
             return error.UnsupportedPictureInsertionHost;
+        if (tree.elements[run].first_child == null) {
+            if (has_text or target.unit != 0 or target.expected_text.len != 0) return error.UnsupportedPictureInsertionHost;
+            var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, run);
+            defer tag.deinit(a);
+            for (tag.attributes) |attribute| {
+                if (try @import("../xml/namespaces.zig").isDeclaration(attribute.name)) continue;
+                if (!attribute.name.equals("charPrIDRef", false)) return error.UnsupportedPictureInsertionHost;
+            }
+            _ = (try fields.optionalUnsigned(a, tree, run, "charPrIDRef", 4096)) orelse return error.UnsupportedPictureInsertionHost;
+            bare_run = true;
+            continue;
+        }
         var children = tree.elements[run].first_child;
         while (children) |child| : (children = tree.elements[child].next_sibling) {
             if (!fields.childIs(tree, child, "t") or tree.elements[child].first_child != null)
@@ -216,9 +234,9 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
             has_text = true;
         }
     }
-    if (!has_text) return error.UnsupportedPictureInsertionHost;
+    if (!has_text and !bare_run) return error.UnsupportedPictureInsertionHost;
     _ = try trailingCache(a, tree, p);
-    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .host_cache = try trailingCache(a, tree, host) };
+    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner, bare_run), .bare_run = bare_run, .host_cache = try trailingCache(a, tree, host) };
 }
 
 /// The common resolver has proved current text, original table occurrence and
@@ -230,6 +248,7 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
         !std.mem.eql(u8, target.expected_text, physical.expected_text)) return error.SourceBindingMismatch;
     const before = try inspect(live, target);
     const after = try inspect(saved, physical);
+    if (before.bare_run != after.bare_run or (after.bare_run and !physical.anchor_insertion)) return error.SourceBindingMismatch;
     if (!std.meta.eql(before.limits, after.limits)) return error.SourceBindingMismatch;
     if (width > after.limits.width or height > after.limits.height) return error.InvalidPictureInsertionSize;
     if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or

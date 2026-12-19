@@ -30,20 +30,24 @@ fn digest(bytes: []const u8) [32]u8 {
 }
 
 fn request(s: *editor.Session, h: *History, serial: *[20]u8) !image.Request {
+    return requestAt(s, h, serial, 2, 3);
+}
+
+fn requestAt(s: *editor.Session, h: *History, serial: *[20]u8, paragraph: u32, unit: u32) !image.Request {
     const before = try s.save();
     defer a.free(before);
-    var obs = try placement.current(s, .{ .section = 0, .paragraph = 2 }, .{
+    var obs = try placement.current(s, .{ .section = 0, .paragraph = paragraph }, .{
         .session = "s1",
         .revision = h.revision(),
         .serial = try std.fmt.bufPrint(serial, "{d}", .{s.mutation_serial}),
     });
     errdefer obs.deinit(a);
     try t.expect(obs.owner.kind == .sourceCell);
-    return .{ .expected_source_sha256 = digest(before), .target = .{ .section = 0, .paragraph = 2, .owner = obs.owner, .unit = 3, .expected_text = obs.text }, .width = 1200, .height = 900, .image = png };
+    return .{ .expected_source_sha256 = digest(before), .target = .{ .section = 0, .paragraph = paragraph, .owner = obs.owner, .unit = unit, .expected_text = obs.text }, .width = 1200, .height = 900, .image = png };
 }
 
 fn apply(s: *editor.Session, h: *History, r: *const image.Request) !bool {
-    return h.apply(s, .{ .kind = .image_insert, .section = 0, .paragraph = 2, .start = r.target.unit, .deleted = 0, .inserted = "", .image_insert = r });
+    return h.apply(s, .{ .kind = .image_insert, .section = 0, .paragraph = r.target.paragraph, .start = r.target.unit, .deleted = 0, .inserted = "", .image_insert = r });
 }
 
 fn same(s: *editor.Session, expected: []const u8) !void {
@@ -245,6 +249,65 @@ test "live image HX source cell protected, linked, merged, extra paragraph and u
         const rev = h.revision();
         var serial: [20]u8 = undefined;
         if (request(&s, &h, &serial)) |r| {
+            defer a.free(r.target.expected_text);
+            try t.expectError(case.err, apply(&s, &h, &r));
+        } else |err| {
+            try t.expectEqual(case.err, err);
+        }
+        try t.expectEqual(rev, h.revision());
+        try same(&s, changed);
+    }
+}
+
+test "live image HX blank cell with a bare run and zero stored inner height" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/table2.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    var r = try requestAt(&s, &h, &serial, 3, 0);
+    defer a.free(r.target.expected_text);
+    try t.expectEqualStrings("", r.target.expected_text);
+    try t.expect(try apply(&s, &h, &r));
+    const edited = try s.save();
+    defer a.free(edited);
+    const txt = try s.anchorText(0, 3);
+    defer a.free(txt);
+    try t.expectEqualStrings(object, txt);
+    try t.expect(try h.undo(&s));
+    try same(&s, input);
+    try t.expect(try h.redo(&s));
+    try same(&s, edited);
+}
+
+test "live image HX blank cell refuses ambiguous runs, protection and invalid margins atomically" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/table2.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const run = "<hp:run charPrIDRef=\"0\"/>";
+    const unsupported = error.UnsupportedPictureInsertionHost;
+    const Case = struct { old: []const u8 = run, new: []const u8, err: anyerror = unsupported };
+    for ([_]Case{
+        .{ .new = "<hp:run/>" },
+        .{ .new = "<hp:run charPrIDRef=\"0\" unknown=\"1\"/>" },
+        .{ .new = run ++ run },
+        .{ .new = "<hp:run charPrIDRef=\"0\"><hp:t></hp:t></hp:run>" ++ run },
+        .{ .new = run ++ "<hp:run charPrIDRef=\"0\"><hp:t></hp:t></hp:run>" },
+        .{ .old = "hasMargin=\"0\" protect=\"0\"", .new = "hasMargin=\"0\" protect=\"1\"", .err = error.ProtectedInlineObjectOwner },
+        .{ .old = "height=\"282\"", .new = "height=\"281\"", .err = error.InvalidCellInsetsInnerBox },
+    }) |case| {
+        const changed = try replace(input, case.old, case.new);
+        defer a.free(changed);
+        var s = try editor.open(a, changed, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        const rev = h.revision();
+        var serial: [20]u8 = undefined;
+        if (requestAt(&s, &h, &serial, 3, 0)) |r| {
             defer a.free(r.target.expected_text);
             try t.expectError(case.err, apply(&s, &h, &r));
         } else |err| {

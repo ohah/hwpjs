@@ -256,7 +256,7 @@ export function captureInlineObjectInsertPayload(
  * Native still validates the exact source witness and physical host structure.
  * Document insertion keeps its independent, stricter plain paragraph policy. */
 export function currentInlineObjectInsertCaret(
-  state: EditorState,
+  state: Parameters<typeof validateCurrentCaret>[0],
   target: SelectionTarget,
   version: number,
 ) {
