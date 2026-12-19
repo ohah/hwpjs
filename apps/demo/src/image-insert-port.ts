@@ -45,10 +45,12 @@ type Editor = Pick<
 >;
 interface CellBox {
   readonly growing?: true;
+  readonly squeezeMaximum?: number;
   readonly width: number;
   readonly height: number;
 }
 interface SourceCell extends CellBox {
+  readonly sourceLineWrap?: number;
   readonly listNode: number;
   readonly paragraphs: readonly number[];
 }
@@ -60,6 +62,7 @@ interface TableSource {
 function imageCellBox(
   state: EditorState,
   target: SelectionTarget | InlineObjectCreateTarget,
+  line: InlineObjectCaretCapture['cellLine'],
 ): CellBox | undefined {
   const hx = target.coordinateSpace === 'inline-object';
   const content = state.content as {
@@ -90,11 +93,23 @@ function imageCellBox(
   const margins = sourceTableCellInsetUnits(tables[0], cell);
   if (!margins) throw Error('UnsupportedPictureInsertionHost');
   const [left, right, top, bottom] = margins;
-  const width = cell.width - left - right;
+  let width = cell.width - left - right;
+  let squeezeMaximum: number | undefined;
+  if (hx && cell.sourceLineWrap === 1) {
+    if (cell.paragraphs.length !== 1 || target.address.unit !== host.text.length)
+      throw Error('SqueezedPictureRequiresEnd');
+    if (host.text) {
+      if (!line || line.tableNode !== address.tableNode || line.listNode !== address.listNode)
+        throw Error('UnsupportedPictureInsertionHost');
+      squeezeMaximum = Math.min(width - 1, line.maximum);
+      width = Math.min(squeezeMaximum, line.suggested);
+    }
+  }
+  const squeeze = squeezeMaximum === undefined ? {} : { squeezeMaximum };
   const height = cell.height - top - bottom;
   // Some HWPX rows store only their padding. Give the picture
   // the same indivisible page limit as the writer, without shrinking it to zero.
-  if (hx && (host.text === '' || cell.paragraphs.length > 1) && cell.height > 0 && height === 0) {
+  if (hx && cell.height > 0 && height === 0) {
     const pages = content.pageSettings?.filter((p) => p.section_ordinal === section);
     if (pages?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
     const page = pageReferenceBoxes(pages[0], { x: 0, y: 0 });
@@ -103,9 +118,10 @@ function imageCellBox(
     return Object.freeze({
       ...checkedInsertImageSize({ width, height: limit }),
       growing: true as const,
+      ...squeeze,
     });
   }
-  return Object.freeze(checkedInsertImageSize({ width, height }));
+  return Object.freeze({ ...checkedInsertImageSize({ width, height }), ...squeeze });
 }
 export interface ImageInsertCapture {
   readonly state: EditorState;
@@ -213,7 +229,7 @@ export function createImageInsertPort(
         editor.getEditorState() !== state
       )
         throw Error('StaleImageInsert');
-      const cellBox = imageCellBox(state, target);
+      const cellBox = imageCellBox(state, target, caret.cellLine);
       const capture = Object.freeze({ state, target, caret, ...(cellBox && { cellBox }) });
       captures.add(capture);
       return capture;
@@ -226,6 +242,11 @@ export function createImageInsertPort(
       const size = checkedInsertImageSize(options),
         imageBytes = checkedInsertImageBytes(options.imageBytes);
       if (!current(capture)) throw Error('StaleImageInsert');
+      if (
+        capture.cellBox?.squeezeMaximum !== undefined &&
+        size.width > capture.cellBox.squeezeMaximum
+      )
+        throw Error('SqueezedPictureTooWide');
       captures.delete(capture);
       busy = true;
       try {

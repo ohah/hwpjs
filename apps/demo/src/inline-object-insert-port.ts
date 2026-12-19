@@ -30,6 +30,12 @@ export interface InlineObjectCaretCapture {
   readonly unit: number;
   readonly affinity?: 'forward' | 'backward';
   readonly expected_text: string;
+  readonly cellLine?: Readonly<{
+    tableNode: number;
+    listNode: number;
+    suggested: number;
+    maximum: number;
+  }>;
   current(): boolean;
 }
 export interface InlineObjectInsertCore {

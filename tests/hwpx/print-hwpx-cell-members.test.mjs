@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  cellEndPictureSpace,
+  measureCellSqueezeFlow,
+} from '../../web/preview/cell-squeeze-flow.mjs';
+import {
   hwpxInlineCellOwner,
   verifyInlineCellPicture,
 } from '../../web/preview/print-inline-cell-picture.mjs';
@@ -93,4 +97,78 @@ test('inline picture in a later cell paragraph needs every wrapped fragment in s
     assert.throws(source, /PrintPicturePaintIncomplete/);
     before[k] = old;
   }
+});
+
+test('a squeezed text prefix gives the trailing picture its full measured advance', () => {
+  const paragraph = {
+    section: 0,
+    paragraph: 7,
+    text: 'ABC\ufffc',
+    paragraphShape: { spacingFormat: 'hwpx' },
+  };
+  const picture = {
+    section: 0,
+    paragraph: 7,
+    pictureNode: 91,
+    state: 'located',
+    anchorUnit: 3,
+    geometry: {
+      width: 1200,
+      height: 900,
+      widthRelative: 4,
+      heightRelative: 2,
+      treatAsCharacter: true,
+    },
+    transform: { identity: true },
+    crop: { clip: [0, 1200, 0, 900] },
+  };
+  const run = (width, pics = [picture]) =>
+    measureCellSqueezeFlow(
+      [paragraph],
+      width,
+      (_text, _p, unit) => (unit === 3 ? 16 : 10),
+      12,
+      true,
+      pics,
+    );
+  const line = run(40);
+  assert.equal(line.rows.length, 1);
+  const [row] = line.rows;
+  assert.deepEqual(
+    row.boundaries.map((b) => b.x),
+    [0, 7, 14, 24, 40],
+  );
+  assert.equal(row.boundaries[3].x - row.boundaries[2].x, 10);
+  assert.deepEqual(
+    run(60).rows[0].boundaries.map((b) => b.x),
+    [0, 10, 20, 30, 46],
+  );
+  assert.equal(run(25).error, 'UnsupportedTableCellSqueezeWidth');
+  assert.equal(run(40, [{ ...picture, anchorUnit: 1 }]), null);
+  assert.equal(run(40, [picture, picture]), null);
+});
+
+test('only a complete end-of-cell line suggests the remaining natural width', () => {
+  const row = {
+    kind: 'text',
+    section: 0,
+    paragraph: 7,
+    tableNode: 69,
+    listNode: 87,
+    width: 100,
+    text: 'B0',
+    startUnit: 0,
+    endUnit: 2,
+    boundaries: [
+      { x: 0, unit: 0 },
+      { x: 10, unit: 1 },
+      { x: 20, unit: 2 },
+    ],
+  };
+  const caret = { selector: { section: 0, paragraph: 8 }, unit: 2, expected_text: 'B0' };
+  const room = cellEndPictureSpace({ rows: [row] }, caret);
+  assert.deepEqual(room, { tableNode: 69, listNode: 87, suggested: 6000, maximum: 6749 });
+  assert.equal(cellEndPictureSpace({ rows: [row, row] }, caret), undefined);
+  assert.equal(cellEndPictureSpace({ rows: [{ ...row, pageClip: {} }] }, caret), undefined);
+  assert.equal(cellEndPictureSpace({ rows: [row] }, { ...caret, unit: 1 }), undefined);
 });

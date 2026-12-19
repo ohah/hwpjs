@@ -446,7 +446,7 @@ test('public HWP5 inserts the same picture immediately after merging and after r
   }
 });
 
-test('public HWPX inserts at either paragraph in a source cell and keeps its other line intact', async () => {
+test('public HWPX grows text cells from their stored margins and keeps all other paragraphs intact', async () => {
   const input = await readFile(new URL('sample-5017.hwpx', fixtures));
   const imageBytes = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
   const editor = core.createEditor({
@@ -456,10 +456,16 @@ test('public HWPX inserts at either paragraph in a source cell and keeps its oth
   const save = async () => Buffer.from((await editor.save()).bytes);
   const state = () => editor.getEditorState();
   try {
-    for (const paragraph of [9, 10]) {
+    for (const paragraph of [6, 7, 8, 9, 10]) {
       await load(input);
       const initial = state().content.paragraphs.map((p) => p.text);
-      assert.deepEqual(initial.slice(9, 11), ['B10', 'B11']);
+      assert.deepEqual(initial.slice(6, 11), ['A0', 'B0', 'A1', 'B10', 'B11']);
+      const unit = initial[paragraph].length;
+      const cell = state()
+        .content.tables.flatMap((table) => table.cells)
+        .find((candidate) => candidate.paragraphs.includes(paragraph));
+      assert.equal(cell.height, 282);
+      assert.deepEqual(cell.paragraphs, paragraph < 9 ? [paragraph] : [9, 10]);
       const expected = initial.slice();
       expected[paragraph] += '\ufffc';
       const check = () => {
@@ -470,19 +476,19 @@ test('public HWPX inserts at either paragraph in a source cell and keeps its oth
         );
         assert.equal(paragraphs[9].tableCell.listNode, paragraphs[10].tableCell.listNode);
         const match = pictures.filter(
-          (p) => p.section === 0 && (p.paragraph === 9 || p.paragraph === 10),
+          (p) => p.section === 0 && p.paragraph >= 6 && p.paragraph <= 10,
         );
         assert.deepEqual(
           match.map((p) => [p.paragraph, p.anchorUnit, p.state]),
-          [[paragraph, 3, 'located']],
+          [[paragraph, unit, 'located']],
         );
       };
       await editor.setSelection(
-        core.createParagraphSelection(state(), { section: 0, paragraph, startUnit: 3 }),
+        core.createParagraphSelection(state(), { section: 0, paragraph, startUnit: unit }),
       );
       const target = await editor.getInlineObjectInsertTarget(
         { section: 0, paragraph: paragraph + 1 },
-        3,
+        unit,
       );
       assert.equal(
         target.address.owner.list_node,

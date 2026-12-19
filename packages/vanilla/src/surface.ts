@@ -1,3 +1,5 @@
+// @ts-ignore Current Canvas line metrics for a trailing picture in a source cell.
+import { cellEndPictureSpace } from '../../../web/preview/cell-squeeze-flow.mjs';
 // @ts-ignore Shared exact direct stroke inventory.
 import { createDirectStrokeDrawingQuery } from '../../../web/preview/drawing-stroke-selection.mjs';
 // @ts-ignore Shared completed rectangle-outline paint witness.
@@ -2954,6 +2956,10 @@ export function createCanvasSurface({
       if (!current()) return null;
       const captured = direct.captureInlineObjectInsertCaret();
       if (!captured || !current() || !captured.current()) return null;
+      const cellLine =
+        purpose === 'image' && content?.format === 'hwpx'
+          ? cellEndPictureSpace(renderer.layout(), captured)
+          : undefined;
       let invalid = false;
       return Object.freeze({
         state,
@@ -2961,6 +2967,7 @@ export function createCanvasSurface({
         unit: captured.unit,
         affinity: captured.affinity,
         expected_text: captured.expected_text,
+        ...(cellLine ? { cellLine } : {}),
         current() {
           if (!invalid && current() && captured.current() && current()) return true;
           invalid = true;

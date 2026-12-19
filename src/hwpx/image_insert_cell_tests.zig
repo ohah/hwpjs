@@ -221,6 +221,29 @@ test "live image HX source cell width and unsplit page height use only active ma
     try sizeBoundary(custom, 11100, 42520);
 }
 
+test "live image HX text cell grows from its active vertical insets but rejects an undersized row" {
+    const input = try fixture();
+    defer a.free(input);
+    const inset = try replace(input, "<hp:inMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"", "<hp:inMargin left=\"0\" right=\"0\" top=\"1200\" bottom=\"2000\"");
+    defer a.free(inset);
+    try sizeBoundary(inset, 12000, 42520 - 3200);
+
+    const short = try replace(inset, "bottom=\"2000\"", "bottom=\"2001\"");
+    defer a.free(short);
+    var s = try editor.open(a, short, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    var r = try request(&s, &h, &serial);
+    defer a.free(r.target.expected_text);
+    const rev = h.revision();
+    try t.expectError(error.InvalidCellInsetsInnerBox, apply(&s, &h, &r));
+    try t.expectEqual(rev, h.revision());
+    try same(&s, short);
+}
+
 test "live image HX source cell protected, linked, overlapping, extra paragraph and unknown cache stay closed" {
     const input = try fixture();
     defer a.free(input);
@@ -376,6 +399,36 @@ test "live image HX merged neighbor cannot cover an unrelated slot twice or leav
         try t.expectEqual(rev, h.revision());
         try same(&s, changed);
     }
+}
+
+test "live image HX squeezed cell reserves a trailing picture and leaves space for the text" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    var r = try requestAt(&s, &h, &serial, 8, 1);
+    defer a.free(r.target.expected_text);
+    try t.expectEqualStrings("B0", r.target.expected_text);
+    const rev = h.revision();
+    try t.expectError(error.UnsupportedPictureInsertionHost, apply(&s, &h, &r));
+    r.target.unit = 2;
+    r.width = 19945;
+    try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &r));
+    try t.expectEqual(rev, h.revision());
+    try same(&s, input);
+    r.width = 1200;
+    try t.expect(try apply(&s, &h, &r));
+    const saved = try s.save();
+    defer a.free(saved);
+    var reopened = try editor.open(a, saved, .{});
+    defer reopened.deinit();
+    const current = try reopened.anchorText(0, 8);
+    defer a.free(current);
+    try t.expectEqualStrings("B0" ++ object, current);
 }
 
 test "live image HX selected cell paragraph retires only its own and subsequent line positions" {

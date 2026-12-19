@@ -74,6 +74,8 @@ export function imageInsertError(error: unknown): string {
     InvalidDecodedImageSize: '그림의 원본 크기를 확인할 수 없습니다.',
     InvalidPictureDimension: '너비와 높이를 올바른 mm 값으로 입력하세요.',
     InvalidPictureInsertionSize: '그림 크기가 지원 범위를 벗어났습니다.',
+    SqueezedPictureRequiresEnd: '한 줄로 맞추는 셀에서는 문단 끝에 커서를 놓고 그림을 넣어주세요.',
+    SqueezedPictureTooWide: '글자와 그림이 한 줄에 들어가도록 그림 너비를 줄여주세요.',
     ImageInsertionUnavailable: '현재 문서 엔진은 새 그림 삽입을 지원하지 않습니다.',
     UnsupportedPictureInsertionHost:
       '이 위치에는 그림을 넣을 수 없습니다. 일반 본문이나 다른 표 셀에 커서를 놓아주세요.',

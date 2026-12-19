@@ -324,44 +324,54 @@ for (const format of ['hwp5', 'hwpx']) {
     assert.equal(f.writes.length, 0);
   });
 }
-test('HWPX의 빈 셀에 여백 높이만 남으면 실제 쪽의 본문 높이 안에서 그림을 맞춘다', async () => {
-  const { f, state } = cellFixture('hwpx', true, 1, '');
-  const content = state.content as any;
-  const [table] = content.tables;
-  const [cell] = table.cells;
-  const page = {
-    section_ordinal: 0,
-    duplicate_margins: 0,
-    width: 12000,
-    height: 22000,
-    orientation: 'narrowly',
-    gutter_type: 'top_bottom',
-    margin: { left: 100, right: 200, top: 300, bottom: 400, header: 500, footer: 600, gutter: 100 },
-  };
-  function configure(height: number, pageSettings: (typeof page)[]) {
-    f.setState(
-      f.makeState({
-        selection: state.selection,
-        content: {
-          ...content,
-          pageSettings,
-          tables: [{ ...table, cells: [{ ...cell, height }] }],
-        },
-      }),
-    );
-  }
-  configure(700, [page]);
-  const captured = await f.port.capture();
-  assert.deepEqual(captured.cellBox, { width: 11700, height: 9400, growing: true });
-  assert.deepEqual(fittedInsertImageSize(16, 12, captured.cellBox), { width: 1200, height: 900 });
-  for (const settings of [[], [page, page]]) {
-    configure(700, settings);
-    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
-  }
-  configure(699, [page]);
-  await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
-  assert.equal(f.writes.length, 0);
-});
+for (const text of ['', 'A0']) {
+  test(`HWPX ${text || '빈'} 셀의 높이가 여백 합과 같으면 그림 크기를 쪽 본문에 맞춘다`, async () => {
+    const { f, state } = cellFixture('hwpx', true, 1, text);
+    const content = state.content as any;
+    const [table] = content.tables;
+    const [cell] = table.cells;
+    const page = {
+      section_ordinal: 0,
+      duplicate_margins: 0,
+      width: 12000,
+      height: 22000,
+      orientation: 'narrowly',
+      gutter_type: 'top_bottom',
+      margin: {
+        left: 100,
+        right: 200,
+        top: 300,
+        bottom: 400,
+        header: 500,
+        footer: 600,
+        gutter: 100,
+      },
+    };
+    function configure(height: number, pageSettings: (typeof page)[]) {
+      f.setState(
+        f.makeState({
+          selection: state.selection,
+          content: {
+            ...content,
+            pageSettings,
+            tables: [{ ...table, cells: [{ ...cell, height }] }],
+          },
+        }),
+      );
+    }
+    configure(700, [page]);
+    const captured = await f.port.capture();
+    assert.deepEqual(captured.cellBox, { width: 11700, height: 9400, growing: true });
+    assert.deepEqual(fittedInsertImageSize(16, 12, captured.cellBox), { width: 1200, height: 900 });
+    for (const settings of [[], [page, page]]) {
+      configure(700, settings);
+      await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+    }
+    configure(699, [page]);
+    await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
+    assert.equal(f.writes.length, 0);
+  });
+}
 for (const format of ['hwp5', 'hwpx'])
   test(format + ' 병합 셀은 원본 셀과 영역이 일치할 때 안쪽 폭을 한 번만 계산한다', async () => {
     const { f, state } = cellFixture(format, true, 2);
@@ -726,4 +736,31 @@ test('HWPX에서 원본 목록의 여러 문단은 셀 안쪽 폭을 공유한�
   select([next, host], [0, 1]);
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   assert.equal(f.writes.length, 0);
+});
+
+test('HWPX 한 줄 맞춤 셀의 실제 남은 폭을 제안하고 그림이 글자를 덮는 입력을 거부', async () => {
+  const { f, state } = cellFixture('hwpx', true, 1, 'B0');
+  const content = state.content as any;
+  const [table] = content.tables;
+  const [cell] = table.cells;
+  f.setState(
+    f.makeState({
+      selection: state.selection,
+      content: { ...content, tables: [{ ...table, cells: [{ ...cell, sourceLineWrap: 1 }] }] },
+    }),
+  );
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  const port = createImageInsertPort(f.editor, f.core, () => ({
+    ...f.caret()!,
+    cellLine: { tableNode: 1, listNode: 2, suggested: 6000, maximum: 6749 },
+  }));
+  const capture = await port.capture();
+  assert.deepEqual(capture.cellBox, { width: 6000, height: 2500, squeezeMaximum: 6749 });
+  await assert.rejects(
+    port.insert(capture, { ...payload(), width: 6750 }),
+    /SqueezedPictureTooWide/,
+  );
+  assert.equal(f.writes.length, 0);
+  await port.insert(capture, { ...payload(), width: 6749 });
+  assert.equal(f.writes.length, 1);
 });

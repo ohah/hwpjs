@@ -95,11 +95,14 @@ export function createImageInsertTool(options: {
       const dimensions = doc.createElement('p');
       dimensions.dataset.role = 'image-insert-source-size';
       const hint = doc.createElement('p');
-      hint.textContent = capture.cellBox?.growing
-        ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 너비 ${pictureMillimeters(capture.cellBox.width)} mm에 맞춥니다. 그림 높이에 따라 행이 늘어납니다.`
-        : capture.cellBox
-          ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${pictureMillimeters(capture.cellBox.width)} × ${pictureMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
-          : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
+      hint.textContent =
+        capture.cellBox?.squeezeMaximum !== undefined
+          ? `PNG·JPEG, 최대 8 MiB. 글자와 그림을 한 줄에 맞춥니다. 글자가 차지하는 공간을 남겨 그림 크기를 제안합니다.`
+          : capture.cellBox?.growing
+            ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 너비 ${pictureMillimeters(capture.cellBox.width)} mm에 맞춥니다. 그림 높이에 따라 행이 늘어납니다.`
+            : capture.cellBox
+              ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${pictureMillimeters(capture.cellBox.width)} × ${pictureMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
+              : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
       const fields = {} as Record<'width' | 'height', HTMLInputElement>;
       for (const [name, labelText] of [
         ['width', '너비'],
@@ -266,6 +269,11 @@ export function createImageInsertTool(options: {
         let size;
         try {
           size = insertImageSize(draft(), original);
+          if (
+            capture.cellBox?.squeezeMaximum !== undefined &&
+            size.width > capture.cellBox.squeezeMaximum
+          )
+            throw Error('SqueezedPictureTooWide');
         } catch (error) {
           status.textContent = imageInsertError(error);
           return;

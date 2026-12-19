@@ -195,12 +195,15 @@ export function measureTableCells(
       maxRows: maxRows - measuredRows,
     });
     const squeezed =
-      supplied == null &&
-      cell.sourceLineWrap === 1 &&
-      cell.sourceTextDirection === 0 &&
-      !multiple &&
-      !cellPictures.length
-        ? measureCellSqueezeFlow(selected, width, measure, maxRows - measuredRows, compactLines)
+      supplied == null && cell.sourceLineWrap === 1 && cell.sourceTextDirection === 0 && !multiple
+        ? measureCellSqueezeFlow(
+            selected,
+            width,
+            measure,
+            maxRows - measuredRows,
+            compactLines,
+            cellPictures,
+          )
         : null;
     let flow = supplied ?? squeezed ?? defaultFlow();
     if (completeCellFlow)
