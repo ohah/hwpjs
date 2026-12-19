@@ -34,7 +34,7 @@ test "original cross reference named bookmarks resolve eight exact targets with 
     defer source.deinit();
     const bytes = try source.decodeSection(a, 0);
     defer a.free(bytes);
-    try std.testing.checkAllAllocationFailures(a, allocationCase, .{ bytes, source.header.version() });
+    try @import("../../testing/allocation_failures.zig").check(allocationCase, .{ bytes, source.header.version() });
 }
 
 fn allocationCase(a: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version) !void {
