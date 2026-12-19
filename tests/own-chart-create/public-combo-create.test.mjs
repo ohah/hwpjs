@@ -145,7 +145,7 @@ for (const dual of [false, true]) {
     const editor = await createExperimentalHwp5Editor(module, input);
     try {
       editor.enableHistoryV2();
-      assert.equal(editor.chartCreateProfileVersion(), 20);
+      assert.equal(editor.chartCreateProfileVersion(), 21);
       assert.equal(editor.chartCreateComboVersion(), 1);
       const options = request(editor, dual);
       const preview = JSON.parse(new TextDecoder().decode(editor.chartCreatePreview(options)));

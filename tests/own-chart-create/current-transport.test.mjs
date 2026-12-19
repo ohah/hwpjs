@@ -1046,3 +1046,63 @@ test('mismatched Native title is refused ahead of PNG drawing and current mutati
     assert.equal(h.allocated.size, 0);
   }
 });
+
+test('grouped linear and 3D box authoring binds all twelve profiles before raster and commit', async () => {
+  for (const [type, previewKind, direction] of [
+    ['column-3d', 'bar3DChart', 'col'],
+    ['bar-3d', 'bar3DChart', 'bar'],
+    ['line', 'lineChart'],
+    ['area', 'areaChart'],
+    ['line-3d', 'line3DChart'],
+    ['area-3d', 'area3DChart'],
+  ])
+    for (const [prefix, grouping] of [
+      ['stacked', 'stacked'],
+      ['percent-stacked', 'percentStacked'],
+    ]) {
+      const config = {
+        version: 21,
+        previewKind,
+        direction,
+        grouping,
+        authoringProfile: `spec24-registered-png-presentation-${prefix}-${type}-v1`,
+        series: [
+          { name: 'First', values: [3, -2, 0] },
+          { name: 'Second', values: [4, -5, 6] },
+        ],
+      };
+      for (const [override, reason] of [
+        [{ version: 20 }, /UnsupportedChartCreateProfile/],
+        [
+          { grouping: grouping === 'stacked' ? 'percentStacked' : 'stacked' },
+          /UnsupportedChartCreatePreviewKind/,
+        ],
+        ...(direction
+          ? [
+              [
+                { direction: direction === 'bar' ? 'col' : 'bar' },
+                /UnsupportedChartCreatePreviewKind/,
+              ],
+            ]
+          : []),
+        ...(type.endsWith('3d')
+          ? [[{ cameraRotation: 25 }, /UnsupportedChartCreatePreviewKind/]]
+          : []),
+      ]) {
+        const h = harness({ ...config, ...override });
+        await assert.rejects(h.api.createChart(h.request(), h.renderer), reason);
+        assert.equal(h.canvases(), 0);
+        assert.equal(h.calls(), 0);
+        assert.equal(h.allocated.size, 0);
+      }
+      const h = harness(config);
+      assert.equal(
+        (await h.api.createChart(h.request(), h.renderer)).application,
+        'applied',
+        config.authoringProfile,
+      );
+      assert.equal(h.canvases(), 1);
+      assert.equal(h.calls(), 1);
+      assert.equal(h.allocated.size, 0);
+    }
+});

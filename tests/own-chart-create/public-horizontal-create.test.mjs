@@ -1063,3 +1063,69 @@ for (const [variant, direction] of [
       },
     }));
 }
+
+for (const [variant, kind, direction] of [
+  ['column-3d', 'bar3DChart', 'col'],
+  ['bar-3d', 'bar3DChart', 'bar'],
+  ['line', 'lineChart'],
+  ['area', 'areaChart'],
+  ['line-3d', 'line3DChart'],
+  ['area-3d', 'area3DChart'],
+]) {
+  for (const [prefix, grouping] of [
+    ['stacked', 'stacked'],
+    ['percent-stacked', 'percentStacked'],
+  ]) {
+    const suffix = `${prefix}-${variant}`;
+    test(`public reader creates and edits an HWP5 ${suffix} chart`, () =>
+      verifyCreate({
+        profile: `spec24-registered-png-presentation-${suffix}-v1`,
+        kind,
+        series: [
+          { name: 'A', values: [3, -2, 0] },
+          { name: 'B', values: [4, -5, 6] },
+        ],
+        assertPreview(preview) {
+          const settings = preview.plot_settings[0];
+          assert.equal(settings.grouping.value, grouping);
+          assert.equal(settings.direction?.value, direction);
+          if (direction) assert.equal(settings.spatial.shape.value, 'box');
+          if (variant.endsWith('-3d')) {
+            assert.equal(settings.spatial.gap_depth.value, 150);
+            assert.equal(preview.view_3d.right_angle_axes.value, true);
+          }
+          assert.equal(chartPreviewPrimitives(preview).state, 'ready');
+        },
+        assertPaint({ arcs, polygons }) {
+          assert.equal(arcs.length, 0);
+          assert.equal(polygons.length > 0, !variant.startsWith('line'));
+        },
+        async verifyEdit({ editor, load, save }) {
+          const profile = `spec24_${suffix.replaceAll('-', '_')}_literals_v1`;
+          const original = await save(false);
+          const api = core.createHwp5ChartDataEditor(editor);
+          const capture = await api.capture(api.targets()[0]);
+          assert.equal(capture.profile, profile);
+          const result = await api.apply(capture, [
+            { value: { series: 1, category: 1, expected: '-5', value: '5' } },
+          ]);
+          assert.equal(result.status, 'committed-with-snapshot');
+          const updated = await save(true);
+          await editor.undo();
+          assert.deepEqual(await save(false), original);
+          await editor.redo();
+          assert.deepEqual(await save(true), updated);
+          await load(updated);
+          const reopened = await api.capture(api.targets()[0]);
+          assert.equal(reopened.profile, profile);
+          assert.deepEqual(
+            reopened.literals.series.map(({ values }) => values),
+            [
+              ['3', '-2', '0'],
+              ['4', '5', '6'],
+            ],
+          );
+        },
+      }));
+  }
+}

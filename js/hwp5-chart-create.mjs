@@ -13,6 +13,7 @@ import {
   hwp5ChartCreateKind,
   HWP5_COMBO_CHART_CREATE_PROFILE,
   hwp5ChartCreateSurfaceProfile,
+  hwp5ChartCreateGroupedProfile,
   hwp5ChartCreateStackedBarProfile,
   hwp5ChartCreateOfPieType,
   HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE,
@@ -53,6 +54,8 @@ const structuredChartProfiles = Object.freeze({
   }),
 });
 function structuredChartProfile(profile) {
+  const grouped = hwp5ChartCreateGroupedProfile(profile);
+  if (grouped) return grouped;
   const stacked = hwp5ChartCreateStackedBarProfile(profile);
   if (stacked) return stacked;
   const surface = hwp5ChartCreateSurfaceProfile(profile);
@@ -93,7 +96,8 @@ export function checkedHwp5ChartCreateOptions(input) {
     kind === 'pie3DChart' ||
     kind === 'doughnutChart' ||
     kind === 'ofPieChart';
-  const standard = ['lineChart', 'areaChart', 'line3DChart', 'area3DChart'].includes(kind);
+  const standard =
+    !chart && ['lineChart', 'areaChart', 'line3DChart', 'area3DChart'].includes(kind);
   const values = checkedChartCreateOptions({
     width: p.width,
     height: p.height,

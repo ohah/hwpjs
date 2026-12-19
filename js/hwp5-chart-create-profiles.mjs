@@ -84,7 +84,8 @@ export function isHwp5ChartCreateProfileVersion(version) {
     version === 17 ||
     version === 18 ||
     version === 19 ||
-    version === 20
+    version === 20 ||
+    version === 21
   );
 }
 
@@ -163,7 +164,35 @@ export function hwp5ChartCreateSurfaceProfile(profile) {
   return surfaceProfiles.get(profile) ?? null;
 }
 
+// Version 21 adds the grouped linear charts and grouped 3D boxes.
+// Resolve exact profile strings to the same typed chart options as HWPX.
+const groupedProfiles = new Map();
+for (const [prefix, grouping] of [
+  ['stacked', 'stacked'],
+  ['percent-stacked', 'percentStacked'],
+]) {
+  for (const [name, kind, direction] of [
+    ['column-3d', 'bar3DChart', 'col'],
+    ['bar-3d', 'bar3DChart', 'bar'],
+    ['line', 'lineChart'],
+    ['area', 'areaChart'],
+    ['line-3d', 'line3DChart'],
+    ['area-3d', 'area3DChart'],
+  ]) {
+    groupedProfiles.set(
+      `spec24-registered-png-presentation-${prefix}-${name}-v1`,
+      Object.freeze({ kind, grouping, ...(direction ? { bar_direction: direction } : {}) }),
+    );
+  }
+}
+
+export function hwp5ChartCreateGroupedProfile(profile) {
+  return groupedProfiles.get(profile) ?? null;
+}
+
 export function hwp5ChartCreateKind(profile) {
+  const grouped = hwp5ChartCreateGroupedProfile(profile);
+  if (grouped) return grouped.kind;
   if (hwp5ChartCreateStackedBarProfile(profile)) return 'barChart';
   const surface = hwp5ChartCreateSurfaceProfile(profile);
   if (surface) return surface.kind;
@@ -205,6 +234,7 @@ export function hwp5ChartCreateKind(profile) {
 export function supportsHwp5ChartCreateProfile(version, profile, seriesCount = 1) {
   const kind = hwp5ChartCreateKind(profile);
   if (!isHwp5ChartCreateProfileVersion(version)) return false;
+  if (groupedProfiles.has(profile)) return version >= 21;
   if (profile === HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE) return version >= 3;
   const stacked = hwp5ChartCreateStackedBarProfile(profile);
   if (stacked) return version >= (stacked.grouping === 'percentStacked' ? 19 : 18);

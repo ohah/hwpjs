@@ -50,7 +50,7 @@ pub const Profile = enum {
     // Native-only until the HWP5 wire and painter negotiate this profile.
     native_spec24_registered_png_column_line_combo,
 };
-pub const version = 20;
+pub const version = 21;
 pub const combo_version: u32 = 1;
 pub const combo_profile = Profile.native_spec24_registered_png_column_line_combo;
 
@@ -121,6 +121,30 @@ pub fn decode(name: []const u8) !Profile {
         return .spec24_registered_png_presentation_percent_stacked_column_v1;
     if (std.mem.eql(u8, name, "spec24-registered-png-presentation-percent-stacked-bar-v1"))
         return .spec24_registered_png_presentation_percent_stacked_bar_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-column-3d-v1"))
+        return .spec24_registered_png_presentation_stacked_column_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-bar-3d-v1"))
+        return .spec24_registered_png_presentation_stacked_bar_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-line-v1"))
+        return .spec24_registered_png_presentation_stacked_line_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-area-v1"))
+        return .spec24_registered_png_presentation_stacked_area_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-line-3d-v1"))
+        return .spec24_registered_png_presentation_stacked_line_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-stacked-area-3d-v1"))
+        return .spec24_registered_png_presentation_stacked_area_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-percent-stacked-column-3d-v1"))
+        return .spec24_registered_png_presentation_percent_stacked_column_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-percent-stacked-bar-3d-v1"))
+        return .spec24_registered_png_presentation_percent_stacked_bar_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-percent-stacked-line-v1"))
+        return .spec24_registered_png_presentation_percent_stacked_line_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-percent-stacked-area-v1"))
+        return .spec24_registered_png_presentation_percent_stacked_area_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-percent-stacked-line-3d-v1"))
+        return .spec24_registered_png_presentation_percent_stacked_line_3d_v1;
+    if (std.mem.eql(u8, name, "spec24-registered-png-presentation-percent-stacked-area-3d-v1"))
+        return .spec24_registered_png_presentation_percent_stacked_area_3d_v1;
     return error.UnsupportedChartCreateProfile;
 }
 

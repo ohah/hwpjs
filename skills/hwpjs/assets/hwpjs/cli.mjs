@@ -11389,7 +11389,7 @@ function hwp5ChartCreateRadarStyle(profile) {
 	return radarStyles.get(profile) ?? null;
 }
 function isHwp5ChartCreateProfileVersion(version) {
-	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === 11 || version === 12 || version === 13 || version === 14 || version === 15 || version === 16 || version === 17 || version === 18 || version === 19 || version === 20;
+	return version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === 11 || version === 12 || version === 13 || version === 14 || version === 15 || version === 16 || version === 17 || version === 18 || version === 19 || version === 20 || version === 21;
 }
 function hwp5ChartCreateOfPieType(profile) {
 	if (profile === "spec24-registered-png-presentation-pie-of-pie-v1") return "pie";
@@ -11402,7 +11402,12 @@ function hwp5ChartCreateStackedBarProfile(profile) {
 function hwp5ChartCreateSurfaceProfile(profile) {
 	return surfaceProfiles.get(profile) ?? null;
 }
+function hwp5ChartCreateGroupedProfile(profile) {
+	return groupedProfiles.get(profile) ?? null;
+}
 function hwp5ChartCreateKind(profile) {
+	const grouped = hwp5ChartCreateGroupedProfile(profile);
+	if (grouped) return grouped.kind;
 	if (hwp5ChartCreateStackedBarProfile(profile)) return "barChart";
 	const surface = hwp5ChartCreateSurfaceProfile(profile);
 	if (surface) return surface.kind;
@@ -11430,6 +11435,7 @@ function hwp5ChartCreateKind(profile) {
 function supportsHwp5ChartCreateProfile(version, profile, seriesCount = 1) {
 	const kind = hwp5ChartCreateKind(profile);
 	if (!isHwp5ChartCreateProfileVersion(version)) return false;
+	if (groupedProfiles.has(profile)) return version >= 21;
 	if (profile === "spec24-registered-png-presentation-horizontal-bar-v1") return version >= 3;
 	const stacked = hwp5ChartCreateStackedBarProfile(profile);
 	if (stacked) return version >= (stacked.grouping === "percentStacked" ? 19 : 18);
@@ -11449,7 +11455,7 @@ function supportsHwp5ChartCreateProfile(version, profile, seriesCount = 1) {
 	if (profile === "spec24-registered-png-presentation-line-v1") return version !== 1;
 	return true;
 }
-var HWP5_COMBO_CHART_CREATE_PROFILE, HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_3D_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles, HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, radarStyles, HWP5_COLUMN_3D_CHART_CREATE_PROFILE, HWP5_BAR_3D_CHART_CREATE_PROFILE, HWP5_LINE_3D_CHART_CREATE_PROFILE, HWP5_AREA_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE, HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_STACKED_BAR_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE, stackedBarProfiles, surfaceProfiles;
+var HWP5_COMBO_CHART_CREATE_PROFILE, HWP5_CHART_CREATE_PROFILE, HWP5_LINE_CHART_CREATE_PROFILE, HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, HWP5_PIE_3D_CHART_CREATE_PROFILE, HWP5_PIE_CHART_CREATE_PROFILE, HWP5_DOUGHNUT_CHART_CREATE_PROFILE, HWP5_AREA_CHART_CREATE_PROFILE, HWP5_SCATTER_CHART_CREATE_PROFILE, HWP5_BUBBLE_CHART_CREATE_PROFILE, HWP5_STOCK_HLC_CHART_CREATE_PROFILE, HWP5_STOCK_OHLC_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_CHART_CREATE_PROFILE, HWP5_SCATTER_LINE_MARKER_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_CHART_CREATE_PROFILE, HWP5_SCATTER_SMOOTH_MARKER_CHART_CREATE_PROFILE, scatterStyles, HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, HWP5_RADAR_FILLED_CHART_CREATE_PROFILE, radarStyles, HWP5_COLUMN_3D_CHART_CREATE_PROFILE, HWP5_BAR_3D_CHART_CREATE_PROFILE, HWP5_LINE_3D_CHART_CREATE_PROFILE, HWP5_AREA_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_CHART_CREATE_PROFILE, HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE, HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_STACKED_BAR_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE, HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE, stackedBarProfiles, surfaceProfiles, groupedProfiles;
 var init_hwp5_chart_create_profiles = __esmMin((() => {
 	HWP5_COMBO_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-column-line-combo-v1";
 	HWP5_CHART_CREATE_PROFILE = "spec24-registered-png-presentation-v1";
@@ -11534,6 +11540,27 @@ var init_hwp5_chart_create_profiles = __esmMin((() => {
 			wireframe: true
 		})]
 	]);
+	groupedProfiles = /* @__PURE__ */ new Map();
+	for (const [prefix, grouping] of [["stacked", "stacked"], ["percent-stacked", "percentStacked"]]) for (const [name, kind, direction] of [
+		[
+			"column-3d",
+			"bar3DChart",
+			"col"
+		],
+		[
+			"bar-3d",
+			"bar3DChart",
+			"bar"
+		],
+		["line", "lineChart"],
+		["area", "areaChart"],
+		["line-3d", "line3DChart"],
+		["area-3d", "area3DChart"]
+	]) groupedProfiles.set(`spec24-registered-png-presentation-${prefix}-${name}-v1`, Object.freeze({
+		kind,
+		grouping,
+		...direction ? { bar_direction: direction } : {}
+	}));
 }));
 // ../../web/preview/hwp5-chart-create-preview.mjs
 function validAuthoredRightAngleView(view) {
@@ -11600,7 +11627,7 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 		const settings = data.plot_settings[0];
 		if (settings.bubble_3d?.value !== false || settings.bubble_scale?.value !== 100 || settings.show_negative_bubbles?.value !== false || settings.size_represents?.value !== "area" || data.view_3d !== null) fail$6("UnsupportedChartCreatePreviewKind");
 	}
-	if (expectedKind === "areaChart") {
+	if (expectedKind === "areaChart" || scope === "hwp5-chart-create-preview" && expectedKind === "lineChart") {
 		const settings = data.plot_settings[0];
 		if (settings.grouping?.value !== expectedLineAreaGrouping || settings.spatial !== null || data.view_3d !== null) fail$6("UnsupportedChartCreatePreviewKind");
 	}
@@ -11678,12 +11705,18 @@ async function renderPreview(wire, { width, height }, { createCanvas, current },
 	}
 }
 function renderHwp5ChartCreatePreview(wire, size, host, profile = HWP5_CHART_CREATE_PROFILE, expectedTitle) {
+	const grouped = hwp5ChartCreateGroupedProfile(profile);
 	return renderPreview(wire, size, host, "hwp5-chart-create-preview", "hwp5-chart-create-preview-payload", profile === "spec24-registered-png-presentation-column-line-combo-v1" ? "comboChart" : hwp5ChartCreateKind(profile), profile === "spec24-registered-png-presentation-horizontal-bar-v1" || profile === "spec24-registered-png-presentation-bar-3d-v1", {
 		scatterStyle: hwp5ChartCreateScatterStyle(profile),
 		radarStyle: hwp5ChartCreateRadarStyle(profile),
 		ofPieType: hwp5ChartCreateOfPieType(profile),
 		surfaceProfile: hwp5ChartCreateSurfaceProfile(profile),
 		stackedBarProfile: hwp5ChartCreateStackedBarProfile(profile),
+		expectedBar3D: grouped?.kind === "bar3DChart" ? {
+			direction: grouped.bar_direction,
+			grouping: grouped.grouping
+		} : void 0,
+		expectedLineAreaGrouping: grouped?.kind !== "bar3DChart" ? grouped?.grouping : void 0,
 		expectedTitle
 	});
 }
@@ -21479,6 +21512,8 @@ var init_live_image_insertion = __esmMin((() => {
 }));
 // ../../js/hwp5-chart-create.mjs
 function structuredChartProfile(profile) {
+	const grouped = hwp5ChartCreateGroupedProfile(profile);
+	if (grouped) return grouped;
 	const stacked = hwp5ChartCreateStackedBarProfile(profile);
 	if (stacked) return stacked;
 	const surface = hwp5ChartCreateSurfaceProfile(profile);
@@ -21515,7 +21550,7 @@ function checkedHwp5ChartCreateOptions(input) {
 	const chart = structuredChartProfile(p.profile);
 	const xyChart = kind === "scatterChart" || kind === "bubbleChart";
 	const circular = kind === "pieChart" || kind === "pie3DChart" || kind === "doughnutChart" || kind === "ofPieChart";
-	const standard = [
+	const standard = !chart && [
 		"lineChart",
 		"areaChart",
 		"line3DChart",

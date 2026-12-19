@@ -10,6 +10,7 @@ import {
   HWP5_COMBO_CHART_CREATE_PROFILE,
   hwp5ChartCreateKind,
   hwp5ChartCreateSurfaceProfile,
+  hwp5ChartCreateGroupedProfile,
   hwp5ChartCreateStackedBarProfile,
   hwp5ChartCreateScatterStyle,
   hwp5ChartCreateRadarStyle,
@@ -215,7 +216,10 @@ async function renderPreview(
     )
       fail('UnsupportedChartCreatePreviewKind');
   }
-  if (expectedKind === 'areaChart') {
+  if (
+    expectedKind === 'areaChart' ||
+    (scope === 'hwp5-chart-create-preview' && expectedKind === 'lineChart')
+  ) {
     const settings = data.plot_settings[0];
     if (
       settings.grouping?.value !== expectedLineAreaGrouping ||
@@ -372,6 +376,7 @@ export function renderHwp5ChartCreatePreview(
   profile = HWP5_CHART_CREATE_PROFILE,
   expectedTitle,
 ) {
+  const grouped = hwp5ChartCreateGroupedProfile(profile);
   return renderPreview(
     wire,
     size,
@@ -387,6 +392,11 @@ export function renderHwp5ChartCreatePreview(
       ofPieType: hwp5ChartCreateOfPieType(profile),
       surfaceProfile: hwp5ChartCreateSurfaceProfile(profile),
       stackedBarProfile: hwp5ChartCreateStackedBarProfile(profile),
+      expectedBar3D:
+        grouped?.kind === 'bar3DChart'
+          ? { direction: grouped.bar_direction, grouping: grouped.grouping }
+          : undefined,
+      expectedLineAreaGrouping: grouped?.kind !== 'bar3DChart' ? grouped?.grouping : undefined,
       expectedTitle,
     },
   );

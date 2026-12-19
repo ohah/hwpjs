@@ -24,6 +24,25 @@ create 입력은 `{start,profile,width,height,expected_text_utf16le,data,source_
 
 표준 2D 원형 생성은 프로필 `spec24-registered-png-presentation-pie-v1`과 capability 4를 사용한다. 버전 4는 이전 세 가지 생성 방식을 함께 제공한다. 원형은 계열 하나와 같은 수의 범주·숫자를 받는다. Native는 표준 `pieChart` 한 개를 축 없이 기록한다. 정확한 음수, 전체 0, 양수가 binary64의 0으로 변하거나 정규화 뒤 양의 각도가 사라지는 경우를 거부한다. Worker는 같은 profile의 OOXML 구조를 확인한 뒤 공통 원형 painter를 사용한다. 기존 원형 차트 편집과 외부 한글 프로그램 호환은 추가 검증 범위다.
 
+## 누적·100% 누적 차트 생성
+
+`hwp5_edit_chart_create_profile_version()`이 21을 반환하면 HWP5 본문에 다음 12종을 삽입할 수 있습니다. 이전 버전에서는 해당 선택지를 숨기고 새 프로필의 생성 요청을 거부합니다.
+
+| 종류         | 누적                | 100% 누적                   |
+| ------------ | ------------------- | --------------------------- |
+| 3D 세로 막대 | `stacked-column-3d` | `percent-stacked-column-3d` |
+| 3D 가로 막대 | `stacked-bar-3d`    | `percent-stacked-bar-3d`    |
+| 꺾은선       | `stacked-line`      | `percent-stacked-line`      |
+| 영역         | `stacked-area`      | `percent-stacked-area`      |
+| 3D 꺾은선    | `stacked-line-3d`   | `percent-stacked-line-3d`   |
+| 3D 영역      | `stacked-area-3d`   | `percent-stacked-area-3d`   |
+
+표의 이름 앞에 `spec24-registered-png-presentation-`을, 뒤에 `-v1`을 붙입니다. 예를 들어 가로 3D 누적 막대는 `spec24-registered-png-presentation-stacked-bar-3d-v1`입니다. 범주는 모든 계열에서 공유하며 각 계열에 이름과 범주별 유한한 숫자를 입력합니다. 꺾은선과 영역 입력표는 범주 두 개로 시작합니다.
+
+문서에는 부호와 0을 포함한 입력값과 `stacked` 또는 `percentStacked` 설정을 함께 저장합니다. Canvas는 막대에서 양수와 음수를 따로 쌓고 꺾은선과 영역에서는 계열 순서대로 부호를 포함해 더합니다. 100% 누적에서는 범주별 절댓값 합을 분모로 사용하며 합이 0인 범주는 0으로 표시합니다. 3D 막대는 상자 모양이며 미리보기에서 누적 막대의 기본 겹치기는 100입니다. 등록 PNG와 PDF는 축을 생략하는 공통 3D 근사 투영을 사용합니다.
+
+SDK와 Worker는 생성 요청의 프로필과 Native 미리보기의 종류·누적 방식·막대 방향을 대조한 뒤 등록 PNG를 만듭니다. 저장한 차트는 기존 리터럴 편집 계약으로 다시 열어 계열 값을 바꿀 수 있습니다. 삽입과 값 변경은 각각 하나의 실행 취소 단위입니다.
+
 ## 표준 2D 도넛 생성
 
 생성 프로필 버전 5~19에서 `spec24-registered-png-presentation-doughnut-v1`은 계열 한 개를 받습니다. 버전 20부터 각 계열이 고리 하나가 됩니다. 범주는 모든 고리에서 같은 순서로 사용하며 각 고리에 범주 수만큼 값을 입력합니다. Native는 축이 없는 `doughnutChart`에 시작 각도 0도와 구멍 크기 50%를 기록합니다.
@@ -173,7 +192,7 @@ HWP5는 HWPX 패키지 대신 본문 OLE 개체와 DocInfo의 BinData 등록을
 공통 Canvas 조합 primitives에 전달할 수 있습니다.
 
 WASM 문자열 프로필은 `spec24-registered-png-presentation-column-line-combo-v1`입니다.
-기존 프로필 버전 19는 유지합니다. 별도 선택적 WASM 조회
+조합 생성은 일반 프로필 버전과 별개로 선택적 WASM 조회
 `hwp5_edit_chart_create_combo_version() → 1`과 SDK
 `chartCreateComboVersion()`이 조합 생성을 협상합니다. Core 투영 키는
 `hwp5ChartCreateComboVersion`입니다.

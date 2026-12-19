@@ -469,7 +469,9 @@ function createTypedGrid(
     return node;
   }
   const minRows =
-      surface || (hwp5 && ['areaChart', 'ofPieChart', 'line3DChart', 'area3DChart'].includes(kind))
+      surface ||
+      (hwp5 &&
+        ['lineChart', 'areaChart', 'ofPieChart', 'line3DChart', 'area3DChart'].includes(kind))
         ? 2
         : 1,
     minColumns = stock ? roles.length : surface ? 2 : 1;

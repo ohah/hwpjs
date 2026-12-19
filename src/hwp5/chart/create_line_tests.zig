@@ -93,12 +93,18 @@ const Fixture = struct {
 // Assertions inspect actual payload tokens/literals, never writer-produced expected XML.
 fn checkXML(xml: []const u8, kind: profile.Profile) !void {
     const typed = profile.chartProfile(kind).?;
+    const grouping = switch (typed.grouping orelse .standard) {
+        .standard => "<c:grouping val=\"standard\"/>",
+        .clustered => "<c:grouping val=\"clustered\"/>",
+        .stacked => "<c:grouping val=\"stacked\"/>",
+        .percentStacked => "<c:grouping val=\"percentStacked\"/>",
+    };
     if (typed.kind == .barChart and (typed.grouping == .stacked or typed.grouping == .percentStacked)) {
         const vertical = typed.bar_direction == .col;
         for ([_][]const u8{
             "<c:barChart>",
             if (vertical) "<c:barDir val=\"col\"/>" else "<c:barDir val=\"bar\"/>",
-            if (typed.grouping == .stacked) "<c:grouping val=\"stacked\"/>" else "<c:grouping val=\"percentStacked\"/>",
+            grouping,
             "<c:gapWidth val=\"150\"/>",
             "<c:overlap val=\"100\"/>",
             if (vertical) "<c:axPos val=\"b\"/>" else "<c:axPos val=\"l\"/>",
@@ -131,7 +137,7 @@ fn checkXML(xml: []const u8, kind: profile.Profile) !void {
     if (typed.kind == .line3DChart or typed.kind == .area3DChart) {
         for ([_][]const u8{
             if (typed.kind == .line3DChart) "<c:line3DChart>" else "<c:area3DChart>",
-            "<c:grouping val=\"standard\"/>",
+            grouping,
             "<c:gapDepth val=\"150\"/>",
             "<c:view3D><c:rotX val=\"15\"/><c:hPercent val=\"100\"/><c:rotY val=\"20\"/><c:depthPercent val=\"100\"/><c:rAngAx val=\"1\"/></c:view3D>",
             "<c:catAx>",
@@ -147,11 +153,12 @@ fn checkXML(xml: []const u8, kind: profile.Profile) !void {
     if (typed.kind == .bar3DChart) {
         const horizontal = typed.bar_direction == .bar;
         for ([_][]const u8{
-            "<c:bar3DChart>",                                                         "<c:grouping val=\"clustered\"/>", "<c:shape val=\"box\"/>",        "<c:gapDepth val=\"150\"/>",
-            "<c:catAx>",                                                              "<c:valAx>",                       "<c:serAx>",                     "<c:rotX val=\"15\"/>",
-            "<c:rotY val=\"20\"/>",                                                   "<c:hPercent val=\"100\"/>",       "<c:depthPercent val=\"100\"/>", "<c:rAngAx val=\"1\"/>",
+            "<c:bar3DChart>",                                                         grouping,                    "<c:shape val=\"box\"/>",        "<c:gapDepth val=\"150\"/>",
+            "<c:catAx>",                                                              "<c:valAx>",                 "<c:serAx>",                     "<c:rotX val=\"15\"/>",
+            "<c:rotY val=\"20\"/>",                                                   "<c:hPercent val=\"100\"/>", "<c:depthPercent val=\"100\"/>", "<c:rAngAx val=\"1\"/>",
             if (horizontal) "<c:barDir val=\"bar\"/>" else "<c:barDir val=\"col\"/>",
         }) |token| try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, token));
+        try std.testing.expect(std.mem.indexOf(u8, xml, "<c:overlap") == null);
         try std.testing.expect(std.mem.indexOf(u8, xml, "<c:perspective") == null);
         return;
     }
@@ -208,10 +215,10 @@ fn checkXML(xml: []const u8, kind: profile.Profile) !void {
         try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:catAx>"));
         return;
     }
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, if (kind == area) "<c:areaChart>" else "<c:lineChart>"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, if (typed.kind == .areaChart) "<c:areaChart>" else "<c:lineChart>"));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:barChart>"));
     try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, xml, "<c:view3D>"));
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, "<c:grouping val=\"standard\"/>"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, grouping));
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, xml, "<c:ser>"));
     for ([_][]const u8{ "첫째", "둘째", "셋째", "10", "0", "-10" }) |literal| {
         const token = try std.fmt.allocPrint(a, "<c:v>{s}</c:v>", .{literal});
@@ -234,7 +241,8 @@ fn checkSaved(bytes: []const u8, expected_hash: [32]u8, kind: profile.Profile) !
     try std.testing.expectEqual(profile.chartProfile(kind).?.kind, display.values.plots.plots[0].kind);
     const grouping = profile.chartProfile(kind).?.grouping;
     if (grouping == .stacked or grouping == .percentStacked) {
-        const vertical = profile.chartProfile(kind).?.bar_direction == .col;
+        const typed = profile.chartProfile(kind).?;
+        const vertical = typed.bar_direction != .bar;
         const Position = @import("../../hwpx/chart_axis_values.zig").Position;
         try std.testing.expectEqual(if (vertical) Position.b else Position.l, display.values.axes.items[0].position.?.value.?);
         try std.testing.expectEqual(if (vertical) Position.l else Position.b, display.values.axes.items[1].position.?.value.?);
@@ -443,7 +451,7 @@ test "H5 line chart probe verifies bubble size admission and saved history" {
 }
 
 test "H5 line chart probe verifies HLC and OHLC native stock preview and saved history" {
-    try std.testing.expectEqual(@as(u32, 20), profile.version);
+    try std.testing.expectEqual(@as(u32, 21), profile.version);
     for ([_]profile.Profile{ stock_hlc, stock_ohlc }, [_][]const u8{
         "spec24-registered-png-presentation-stock-hlc-v1",
         "spec24-registered-png-presentation-stock-ohlc-v1",
@@ -1061,4 +1069,27 @@ test "H5 authored title add and clear round-trip exact XML with explicit absent 
     const overlay = std.mem.indexOf(u8, altered, "<c:overlay val=\"0\"/>") orelse return error.MissingTitleOverlay;
     altered[overlay + "<c:overlay val=\"".len] = '1';
     try std.testing.expectError(error.UnsupportedChartLiteralEditProfile, literal.prepare(a, altered, digest(altered), &.{clear}, titled.len));
+}
+
+test "HWP5 grouped 3D bars and grouped lines and areas retain signed series through save and history" {
+    const cases = [_]struct { []const u8, profile.Profile }{
+        .{ "spec24-registered-png-presentation-stacked-column-3d-v1", .spec24_registered_png_presentation_stacked_column_3d_v1 },
+        .{ "spec24-registered-png-presentation-stacked-bar-3d-v1", .spec24_registered_png_presentation_stacked_bar_3d_v1 },
+        .{ "spec24-registered-png-presentation-stacked-line-v1", .spec24_registered_png_presentation_stacked_line_v1 },
+        .{ "spec24-registered-png-presentation-stacked-area-v1", .spec24_registered_png_presentation_stacked_area_v1 },
+        .{ "spec24-registered-png-presentation-stacked-line-3d-v1", .spec24_registered_png_presentation_stacked_line_3d_v1 },
+        .{ "spec24-registered-png-presentation-stacked-area-3d-v1", .spec24_registered_png_presentation_stacked_area_3d_v1 },
+        .{ "spec24-registered-png-presentation-percent-stacked-column-3d-v1", .spec24_registered_png_presentation_percent_stacked_column_3d_v1 },
+        .{ "spec24-registered-png-presentation-percent-stacked-bar-3d-v1", .spec24_registered_png_presentation_percent_stacked_bar_3d_v1 },
+        .{ "spec24-registered-png-presentation-percent-stacked-line-v1", .spec24_registered_png_presentation_percent_stacked_line_v1 },
+        .{ "spec24-registered-png-presentation-percent-stacked-area-v1", .spec24_registered_png_presentation_percent_stacked_area_v1 },
+        .{ "spec24-registered-png-presentation-percent-stacked-line-3d-v1", .spec24_registered_png_presentation_percent_stacked_line_3d_v1 },
+        .{ "spec24-registered-png-presentation-percent-stacked-area-3d-v1", .spec24_registered_png_presentation_percent_stacked_area_3d_v1 },
+    };
+    for (cases) |case| {
+        const name, const expected = case;
+        const kind = try profile.decode(name);
+        try std.testing.expectEqual(expected, kind);
+        try checkRoundTripWithData(kind, data);
+    }
 }

@@ -532,3 +532,31 @@ test('H5 stacked bars gate both directions and collect two signed series', () =>
     f.view.destroy();
   }
 });
+
+test('HWP5 version 21 exposes stacked and percent options for 3D boxes, lines and areas', () => {
+  const choices = (f: ReturnType<typeof dialog>) =>
+    f.nodes((node) => node.tagName === 'OPTION').map((node) => node.value);
+  const old = dialog(20);
+  const prior = choices(old);
+  old.view.destroy();
+  for (const prefix of ['stacked', 'percent-stacked'])
+    for (const family of ['column-3d', 'bar-3d', 'line', 'line-3d', 'area', 'area-3d']) {
+      const profile = `spec24-registered-png-presentation-${prefix}-${family}-v1`;
+      assert(!prior.includes(profile));
+      const f = dialog(21);
+      assert(choices(f).includes(profile));
+      f.select('HWP5 차트 생성 방식', profile);
+      fire(f.button('계열 열 추가'), 'click');
+      f.fill();
+      f.edit('범주 1, 계열 1 값', '-2');
+      f.edit('범주 1, 계열 2 값', '3');
+      fire(f.nodes((node) => node.tagName === 'FORM')[0], 'submit');
+      assert.ok(f.outputs.length, profile);
+      assert.equal(f.outputs[0].profile, profile);
+      assert.deepEqual(
+        f.outputs[0].series.map(({ values }: { values: number[] }) => values[0]),
+        [-2, 3],
+      );
+      f.view.destroy();
+    }
+});

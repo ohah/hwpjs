@@ -19,6 +19,7 @@ import {
   HWP5_LINE_3D_CHART_CREATE_PROFILE,
   HWP5_AREA_3D_CHART_CREATE_PROFILE,
   hwp5ChartCreateSurfaceProfile,
+  hwp5ChartCreateGroupedProfile,
   HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE,
   HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE,
   HWP5_STACKED_COLUMN_CHART_CREATE_PROFILE,
@@ -88,21 +89,39 @@ export function createInlineObjectInsertDialog(
     [HWP5_PERCENT_STACKED_COLUMN_CHART_CREATE_PROFILE, '세로 100% 누적 막대 차트'],
     [HWP5_PERCENT_STACKED_BAR_CHART_CREATE_PROFILE, '가로 100% 누적 막대 차트'],
     [HWP5_LINE_CHART_CREATE_PROFILE, '기본 선 차트'],
+    ['spec24-registered-png-presentation-stacked-line-v1', '누적 꺾은선 차트'],
+    ['spec24-registered-png-presentation-percent-stacked-line-v1', '100% 누적 꺾은선 차트'],
     [HWP5_LINE_3D_CHART_CREATE_PROFILE, '3D 꺾은선 차트'],
+    ['spec24-registered-png-presentation-stacked-line-3d-v1', '3D 누적 꺾은선 차트'],
+    ['spec24-registered-png-presentation-percent-stacked-line-3d-v1', '3D 100% 누적 꺾은선 차트'],
     [HWP5_AREA_3D_CHART_CREATE_PROFILE, '3D 영역 차트'],
+    ['spec24-registered-png-presentation-stacked-area-3d-v1', '3D 누적 영역 차트'],
+    ['spec24-registered-png-presentation-percent-stacked-area-3d-v1', '3D 100% 누적 영역 차트'],
     [HWP5_SURFACE_CHART_CREATE_PROFILE, '평면 표면형 차트'],
     [HWP5_SURFACE_3D_CHART_CREATE_PROFILE, '3D 표면형 차트'],
     [HWP5_SURFACE_WIREFRAME_CHART_CREATE_PROFILE, '평면 표면형 차트 (등고선)'],
     [HWP5_SURFACE_3D_WIREFRAME_CHART_CREATE_PROFILE, '3D 표면형 차트 (격자선)'],
     [HWP5_HORIZONTAL_BAR_CHART_CREATE_PROFILE, '가로 묶은 막대 차트'],
     [HWP5_COLUMN_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (세로)'],
+    ['spec24-registered-png-presentation-stacked-column-3d-v1', '3D 누적 막대 차트 (세로)'],
+    [
+      'spec24-registered-png-presentation-percent-stacked-column-3d-v1',
+      '3D 100% 누적 막대 차트 (세로)',
+    ],
     [HWP5_BAR_3D_CHART_CREATE_PROFILE, '3D 묶은 막대 차트 (가로)'],
+    ['spec24-registered-png-presentation-stacked-bar-3d-v1', '3D 누적 막대 차트 (가로)'],
+    [
+      'spec24-registered-png-presentation-percent-stacked-bar-3d-v1',
+      '3D 100% 누적 막대 차트 (가로)',
+    ],
     [HWP5_PIE_CHART_CREATE_PROFILE, '기본 원형 차트'],
     [HWP5_PIE_OF_PIE_CHART_CREATE_PROFILE, '분할 원형 차트 (보조 원형)'],
     [HWP5_BAR_OF_PIE_CHART_CREATE_PROFILE, '분할 원형 차트 (보조 막대)'],
     [HWP5_PIE_3D_CHART_CREATE_PROFILE, '3D 원형 차트'],
     [HWP5_DOUGHNUT_CHART_CREATE_PROFILE, '기본 도넛 차트'],
     [HWP5_AREA_CHART_CREATE_PROFILE, '기본 영역 차트'],
+    ['spec24-registered-png-presentation-stacked-area-v1', '누적 영역 차트'],
+    ['spec24-registered-png-presentation-percent-stacked-area-v1', '100% 누적 영역 차트'],
     [HWP5_SCATTER_CHART_CREATE_PROFILE, '기본 분산형 차트'],
     [HWP5_RADAR_STANDARD_CHART_CREATE_PROFILE, '방사형 차트 (기본)'],
     [HWP5_RADAR_MARKER_CHART_CREATE_PROFILE, '방사형 차트 (표식)'],
@@ -264,6 +283,8 @@ export function createInlineObjectInsertDialog(
     const profile = selectedHwp5Profile();
     if (!profile) return undefined;
     if (profile === HWP5_COMBO_CHART_CREATE_PROFILE) return 'combo' as const;
+    const grouped = hwp5ChartCreateGroupedProfile(profile);
+    if (grouped) return grouped;
     const surface = hwp5ChartCreateSurfaceProfile(profile);
     if (surface) return surface;
     const kind = hwp5ChartCreateKind(profile);
