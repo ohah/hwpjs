@@ -96,6 +96,13 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
         !finite(point?.y) ||
         point.y - half < -layout.box.ascent ||
         point.y + half > layout.box.descent ||
+        (containsInk &&
+          !containsInk(
+            x + point.x - half,
+            baseline + point.y - half,
+            x + point.x + half,
+            baseline + point.y + half,
+          )) ||
         !finite(x + point.x) ||
         !finite(baseline + point.y)
       )

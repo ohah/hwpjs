@@ -1,12 +1,9 @@
+import { printableInlineEquation } from './print-equation-ink.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
-import {
-  floatingEquationFrame,
-  placeFloatingEquation,
-  simpleEquationPaint,
-} from './floating-equation.mjs';
+import { floatingEquationFrame, placeFloatingEquation } from './floating-equation.mjs';
 
 export const printEquationKey = (section, paragraph, unit) => `${section}:${paragraph}:${unit}`;
 
@@ -45,7 +42,7 @@ export function printEquationSources(content) {
         matches.length !== 1 ||
         sources.has(key) ||
         nodes.has(nodeKey) ||
-        (!floating && !simpleEquationPaint(matches[0]))
+        (!floating && !printableInlineEquation(matches[0]))
       )
         throw Error('PrintObjectCoverageUnverified:equations');
       sources.set(key, {

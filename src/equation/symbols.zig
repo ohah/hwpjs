@@ -140,3 +140,10 @@ pub fn lookup(name: []const u8) ?Entry {
     }
     return null;
 }
+
+/// The shared preview in latex.hwp and latex.hwpx shows the falling dotted
+/// equal sign between two powers. Keep it out of whole-word and prefix lookup.
+pub fn spacedRelation(name: []const u8) ?Entry {
+    if (!std.mem.eql(u8, name, "image")) return null;
+    return .{ .name = "image", .glyph = "≒", .role = .relation, .case_sensitive = true, .basis = .observed_alias };
+}

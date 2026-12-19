@@ -158,16 +158,28 @@ fn standalonePrintObject(tree: @import("../body/tree.zig").Tree, site: RecordSit
 }
 
 fn hasInlinePrintOwner(tree: @import("../body/tree.zig").Tree, site: RecordSite, host: usize) bool {
-    if (tree.nodes[site.control_node].record.framing.payload.len != 46) return false;
+    const size = tree.nodes[site.control_node].record.framing.payload.len;
+    if (size != 46 and size != 58) return false;
     const object = standalonePrintObject(tree, site, host) orelse return false;
-    // Exact standalone eqed profile, shared by the published sample and the inline author.
-    const inline_flags = 1 | (1 << 2) | (2 << 3) | (3 << 8) | (4 << 15) | (2 << 18);
-    if (object.flags != inline_flags or object.width == 0 or object.height == 0 or
+    const description = object.description_utf16 orelse return false;
+    if (object.width == 0 or object.height == 0 or
         object.width > std.math.maxInt(i32) or object.height > std.math.maxInt(i32) or
         object.offset_x != 0 or object.offset_y != 0 or object.instance_id == 0 or
-        object.prevent_page_break != 0 or !std.mem.eql(i16, &object.margins, &.{ 0, 0, 0, 0 }) or
-        object.description_utf16 == null or object.description_utf16.?.len != 0 or
-        object.extra.len != 0) return false;
+        object.prevent_page_break != 0 or object.extra.len != 0) return false;
+
+    // Both flag words specify absolute width and height. Each has its own margin profile.
+    const inline_flags = 1 | (1 << 2) | (2 << 3) | (3 << 8) | (4 << 15) | (2 << 18);
+    switch (object.flags) {
+        inline_flags => if (description.len != 0 or !std.mem.eql(i16, &object.margins, &.{ 0, 0, 0, 0 })) return false,
+        0x0c2a2311 => {
+            // latex.hwp retains an empty or exact Table 69 description.
+            // standalonePrintObject still excludes every other child, including captions.
+            const label = comptime std.unicode.utf8ToUtf16LeStringLiteral("수식입니다.");
+            if (!std.mem.eql(i16, &object.margins, &.{ 56, 56, 0, 0 }) or
+                (description.len != 0 and !std.mem.eql(u8, description, std.mem.sliceAsBytes(label[0..label.len])))) return false;
+        },
+        else => return false,
+    }
     return hasPrintEquationProperties(tree, site);
 }
 

@@ -2,6 +2,8 @@
 
 HWP5 EQEDIT 원문의 조회와 화면 표시는 수식 스크립트의 편집·생성과 구분한다. `equation_sources.zig`는 실제 제어 링크와 현재 문단의 연장 제어를 대조하고, `equation_snapshot.zig`는 구역의 수식 원문과 현재 물리적 소유자를 함께 복사한 JSON을 만든다. 반환 버퍼는 호출자가 소유하며 Section 바이트를 빌리지 않는다. 이 조회는 저장 의도나 실행취소 항목을 만들지 않는다.
 
+인라인 출력용 조회는 기존 생성 수식 외에 본문에 직접 연결된 `0x0c2a2311` 제어를 확인한다. 절대 크기가 양수이고 오프셋이 0이며 바깥 여백이 왼쪽·오른쪽 56, 위·아래 0인 경우만 다룬다. 설명은 비어 있거나 정확히 ‘수식입니다.’여야 하며 캡션과 추가 소유 레코드가 없어야 한다. 이 증명은 [출력](host-print.md)에만 쓰며 원문·글꼴 조회나 편집 권한을 바꾸지 않는다.
+
 선택적 ABI는 `hwp5_edit_equation_sites`와 `hwp5_edit_equation_snapshot`이다. 기존 편집 출력 버퍼의 수명 규칙을 재사용한다. JS 어댑터의 `equationSnapshot(section, layout)`은 원시 UTF-16 단위·opaque 꼬리·현재 앵커를 보존한 독립 결과를 반환한다. `equationSource(section, node, layout)`은 그 결과에서 현재 물리 노드로 조회한다. 구형 엔진은 `supportsEquationSources() === false`이며 누락된 기능을 제공한다고 추측하지 않는다.
 
 `version-only`와 `with-font`는 호출자가 명시한다. 버전이나 남은 바이트 수로 폰트 꼬리의 배치를 추측하지 않는다. 해석되지 않은 꼬리는 그대로 남기고, 잘못된 UTF-16은 원시 단위를 유지한 채 문자열을 `null`로 표시한다. 이를 복구한 텍스트로 저장하거나 수식으로 그리지 않는다.

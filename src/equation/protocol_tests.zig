@@ -33,3 +33,31 @@ test "equation protocol refuses missing phase inputs and malformed JSON" {
         \\{"operation":"measure","source":"x","size":20,"script_scale":0.5,"fraction_scale":0.75,"extra":true}
     ));
 }
+
+test "equation print inventory counts ink before accepting any host geometry" {
+    for ([_]struct { src: []const u8, expected: ?[4]usize }{
+        .{ .src = "{x over y} + sqrt {z over q}", .expected = .{ 2, 0, 1, 0 } },
+        .{ .src = "int _{0} ^{1} {bar{x}+vec{y}}", .expected = .{ 0, 0, 0, 5 } },
+        .{ .src = "LEFT | x RIGHT | = cases{a&b#c&d}", .expected = .{ 0, 2, 0, 2 } },
+        .{ .src = "pmatrix{p#q#r}", .expected = .{ 0, 0, 0, 2 } },
+        .{ .src = "a over {b", .expected = null },
+        .{ .src = "sqrt {missingcommand}", .expected = null },
+        .{ .src = "dint x", .expected = null },
+        .{ .src = "ladder{1&2#3&4}", .expected = null },
+    }) |c| {
+        const input = try std.json.Stringify.valueAlloc(t.allocator, .{ .operation = "measure", .source = c.src, .size = 16, .script_scale = 0.7, .fraction_scale = 0.9, .allow_unclosed_groups = true }, .{});
+        defer t.allocator.free(input);
+        const out = try protocol.run(t.allocator, input);
+        defer t.allocator.free(out);
+        const data = try std.json.parseFromSlice(std.json.Value, t.allocator, out, .{});
+        defer data.deinit();
+        const value = data.value.object.get("inline_print_ink").?;
+        if (c.expected) |expected| {
+            try t.expect(value == .object);
+            const obj = value.object;
+            try t.expectEqual(c.src.len, @as(usize, @intCast(obj.get("source_bytes").?.integer)));
+            try t.expectEqual(data.value.object.get("requests").?.array.items.len, @as(usize, @intCast(obj.get("glyphs").?.integer)));
+            for ([_][]const u8{ "rules", "rectangles", "paths", "curves" }, expected) |key, count| try t.expectEqual(count, @as(usize, @intCast(obj.get(key).?.integer)));
+        } else try t.expect(value == .null);
+    }
+}

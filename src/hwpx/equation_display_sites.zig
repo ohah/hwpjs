@@ -77,32 +77,92 @@ fn inlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, p
     if (!gaps.empty(tree, equation)) return false;
     if (((try fields.optionalUnsigned(a, tree, equation, "groupLevel", 32)) orelse 0) != 0) return false;
 
-    const children = [_][]const u8{ "sz", "pos", "outMargin", "script", "shapeComment" };
-    var seen: [children.len]bool = @splat(false);
+    const nodes = printChildren(tree, equation) orelse return false;
+    const position = nodes[1] orelse return false;
+    const script = nodes[3] orelse return false;
+    if (try printPosition(a, tree, position, .inline_object)) return true;
+
+    // The non-spacing paragraph-relative profile is indivisible. Never
+    // infer missing size, margins or placement attributes from defaults.
+    const size = nodes[0] orelse return false;
+    const margins = nodes[2] orelse return false;
+    if (!try printPosition(a, tree, position, .paragraph_inline)) return false;
+    if (!(size < position and position < margins and margins < script)) return false;
+    if (!try fixedInlineRoot(a, tree, equation)) return false;
+    const frame = try absoluteFrame(a, tree, size, margins) orelse return false;
+    if (!std.mem.eql(u32, &frame.margins, &.{ 56, 56, 0, 0 })) return false;
+    if (nodes[4]) |comment| {
+        if (comment <= margins or comment >= script or !try knownAttributes(a, tree, comment, &.{}, true)) return false;
+        // Only the observed plain description is covered, never a caption.
+        if (!std.mem.eql(u8, leafText(tree, comment), "수식입니다.")) return false;
+    }
+    const text = leafText(tree, script);
+    if (std.mem.trim(u8, text, " \t\r\n").len == 0 or std.mem.findScalar(u8, text, '<') != null) return false;
+    var tag = try attributes.parseStartTag(a, tree, script);
+    defer tag.deinit(a);
+    if (tag.attributes.len == 0) return true;
+    if (tag.attributes.len != 1 or !tag.attributes[0].name.equals("xml:space", false)) return false;
+    return std.mem.eql(u8, tag.attributes[0].value.borrowedNormalizedUtf8() orelse return false, "preserve");
+}
+
+const print_children = [_][]const u8{ "sz", "pos", "outMargin", "script", "shapeComment" };
+
+fn printChildren(tree: *const Tree, equation: usize) ?[print_children.len]?usize {
+    var nodes: [print_children.len]?usize = @splat(null);
     var child = tree.elements[equation].first_child;
     while (child) |index| : (child = tree.elements[index].next_sibling) {
         const element = tree.elements[index];
-        const slot = for (children, 0..) |name, i| {
+        const slot = for (print_children, 0..) |name, i| {
             if (element.is(names.paragraph_uri, name)) break i;
-        } else return false;
-        if (seen[slot] or element.first_child != null or (slot < 3 and !gaps.empty(tree, index))) return false;
-        seen[slot] = true;
-        if (slot == 1 and !try printPosition(a, tree, index, .inline_object)) return false;
+        } else return null;
+        if (nodes[slot] != null or element.first_child != null or (slot < 3 and !gaps.empty(tree, index))) return null;
+        nodes[slot] = index;
     }
-    return seen[1] and seen[3];
+    return nodes;
 }
 
-const PrintPlacement = enum { inline_object, floating };
+fn leafText(tree: *const Tree, node: usize) []const u8 {
+    const item = tree.elements[node];
+    const end = item.end_tag orelse return "";
+    return tree.source[item.start_tag.end..end.start];
+}
+
+fn fixedInlineRoot(a: std.mem.Allocator, tree: *const Tree, equation: usize) !bool {
+    const keys = [_][]const u8{
+        "id",           "zOrder",  "baseLine",  "numberingType", "textWrap", "textFlow", "lock",
+        "dropcapstyle", "version", "textColor", "baseUnit",      "lineMode", "font",
+    };
+    if (!try knownAttributes(a, tree, equation, &keys, true)) return false;
+    var values: [keys.len]?xml.attribute_value.Value = undefined;
+    try tree.unprefixedAttributeValues(a, equation, &keys, &values);
+    const id = try fields.unsigned(a, values[0] orelse return false, 32);
+    const order = try fields.unsigned(a, values[1] orelse return false, 32);
+    const baseline = try fields.unsigned(a, values[2] orelse return false, 32);
+    // Keep the new profile to positive IDs, nonnegative signed stacking
+    // order and a positive in-frame percentage. Other sites stay readable.
+    if (id == 0 or order > std.math.maxInt(i32) or baseline == 0 or baseline > 100) return false;
+    const expected = [_][]const u8{
+        "EQUATION",            "SQUARE",  "BOTH_SIDES", "0",    "None",
+        "Equation Version 60", "#000000", "1000",       "CHAR", "HYhwpEQ",
+    };
+    for (values[3..], expected) |entry, literal| {
+        const value = entry orelse return false;
+        if (!std.mem.eql(u8, value.borrowedNormalizedUtf8() orelse return false, literal)) return false;
+    }
+    return true;
+}
+
+const PrintPlacement = enum { inline_object, paragraph_inline, floating };
 
 fn printPosition(a: std.mem.Allocator, tree: *const Tree, index: usize, placement: PrintPlacement) !bool {
     const expected = [_]struct { name: []const u8, value: []const u8 }{
-        .{ .name = "treatAsChar", .value = "1" },
-        .{ .name = "affectLSpacing", .value = "1" },
+        .{ .name = "treatAsChar", .value = if (placement == .floating) "0" else "1" },
+        .{ .name = "affectLSpacing", .value = if (placement == .inline_object) "1" else "0" },
         .{ .name = "flowWithText", .value = "1" },
         .{ .name = "allowOverlap", .value = "0" },
         .{ .name = "holdAnchorAndSO", .value = "0" },
         .{ .name = "vertRelTo", .value = "PARA" },
-        .{ .name = "horzRelTo", .value = if (placement == .floating) "PARA" else "COLUMN" },
+        .{ .name = "horzRelTo", .value = if (placement == .inline_object) "COLUMN" else "PARA" },
         .{ .name = "vertAlign", .value = "TOP" },
         .{ .name = "horzAlign", .value = "LEFT" },
         .{ .name = "vertOffset", .value = "0" },
@@ -121,7 +181,7 @@ fn printPosition(a: std.mem.Allocator, tree: *const Tree, index: usize, placemen
         if (seen[slot]) return false;
         seen[slot] = true;
         if (slot < 5) {
-            const enabled = slot == 2 or (placement == .inline_object and slot < 2);
+            const enabled = expected[slot].value[0] == '1';
             if (try fields.boolean(a, attribute.value, 32) != enabled) return false;
         } else {
             const value = try attribute.value.toUtf8(a, 32);
@@ -149,21 +209,15 @@ fn floatingPrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize,
         "font",         "groupLevel",
     }, false)) return null;
 
-    const children = [_][]const u8{ "sz", "pos", "outMargin", "script", "shapeComment" };
-    var nodes: [children.len]?usize = @splat(null);
-    var child = tree.elements[equation].first_child;
-    while (child) |index| : (child = tree.elements[index].next_sibling) {
-        const element = tree.elements[index];
-        const slot = for (children, 0..) |name, i| {
-            if (element.is(names.paragraph_uri, name)) break i;
-        } else return null;
-        if (nodes[slot] != null or element.first_child != null or (slot < 3 and !gaps.empty(tree, index))) return null;
-        nodes[slot] = index;
-    }
+    const nodes = printChildren(tree, equation) orelse return null;
     const size = nodes[0] orelse return null;
     const position = nodes[1] orelse return null;
     const margins = nodes[2] orelse return null;
     if (nodes[3] == null or !try printPosition(a, tree, position, .floating)) return null;
+    return absoluteFrame(a, tree, size, margins);
+}
+
+fn absoluteFrame(a: std.mem.Allocator, tree: *const Tree, size: usize, margins: usize) !?FloatingPrintSource {
     if (!try knownAttributes(a, tree, size, &.{ "width", "height", "widthRelTo", "heightRelTo", "protect" }, true)) return null;
     if (!try attributeEquals(a, tree, size, "widthRelTo", "ABSOLUTE") or
         !try attributeEquals(a, tree, size, "heightRelTo", "ABSOLUTE")) return null;

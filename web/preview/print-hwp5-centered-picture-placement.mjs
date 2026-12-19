@@ -1,6 +1,6 @@
-import { centeredRaster } from './print-picture-raster.mjs';
+import { centeredRaster, fullRaster } from './print-picture-raster.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
-import { paragraphLineGeometry } from './paragraph-geometry.mjs';
+import { paragraphLineAdvance, paragraphLineGeometry } from './paragraph-geometry.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { currentCenteredPictureSource } from './print-hwp5-centered-picture-source.mjs';
 import { placedHwp5CellPicture } from './print-hwp5-cell-picture.mjs';
@@ -65,7 +65,40 @@ function matchesCellFrame({ cellOwner, host }, box, row, rect, inline, page) {
   );
 }
 
-function matchesRow(source, row, rect, page, box, inline) {
+// The single-section body producer omits the redundant page owner. Check
+// the same unique paragraph section as host-print and both native sources.
+function firstBodyPage(content, layout, page, section) {
+  return (
+    layout.pages[0] === page &&
+    content.sectionSources?.length === 1 &&
+    content.sectionSources[0].section === section &&
+    content.pageSources?.length === 1 &&
+    content.pageSources[0].section === section &&
+    content.paragraphs.every((p) => p.section === section) &&
+    layout.pages.every((p) => p.section === undefined || p.section === section)
+  );
+}
+
+function followsBodyRow(rows, row, page, shape) {
+  const previous = rows[rows.indexOf(row) - 1];
+  return (
+    previous?.kind === 'text' &&
+    inColumn(previous, page) &&
+    previous.section === row.section &&
+    previous.paragraph + 1 === row.paragraph &&
+    previous.tableNode === undefined &&
+    previous.drawingNode === undefined &&
+    previous.lastLine === true &&
+    previous.height > 0 &&
+    previous.y >= page.columns[0].y &&
+    previous.y + previous.height === row.y &&
+    row.lastLine === true &&
+    row.paragraphShape?.alignment === shape.alignment &&
+    row.height === paragraphLineAdvance(shape, row.textHeight, null, row)
+  );
+}
+
+function matchesRow(source, row, rect, page, box, inline, rows) {
   const { host, cellOwner } = source;
   if (
     !row ||
@@ -102,7 +135,9 @@ function matchesRow(source, row, rect, page, box, inline) {
     row.tableNode === undefined &&
     row.listNode === undefined &&
     row.x === column.x &&
-    row.y === column.y &&
+    (source.singleInline
+      ? followsBodyRow(rows, row, page, host.paragraphShape)
+      : row.y === column.y) &&
     row.width === column.width &&
     printBoundsContain(column, rect.x, rect.y, rect.x + rect.width, rect.y + rect.height)
   );
@@ -163,6 +198,14 @@ export function bindCenteredPicture({
   const { ordinal } = sheet;
   const right = picture.source.crop[2],
     bottom = picture.source.crop[3];
+  const rasterMatches = () =>
+    source.singleInline
+      ? Number.isSafeInteger(bitmap?.width) &&
+        Number.isSafeInteger(bitmap.height) &&
+        right === bitmap.width * 75 &&
+        bottom === bitmap.height * 75 &&
+        fullRaster(picture, bitmap)
+      : centeredRaster(picture, bitmap);
   const inline = picture.geometry.treatAsCharacter;
   const page = layout.pages?.[ordinal];
   const placed = () =>
@@ -180,14 +223,16 @@ export function bindCenteredPicture({
   const check = (current, binding) => {
     const plan = picturePaintPlan(picture);
     if (
-      !centeredRaster(picture, bitmap) ||
+      !rasterMatches() ||
       picture.source.crop[2] !== right ||
       picture.source.crop[3] !== bottom ||
       !page ||
       page !== layout.pages[ordinal] ||
       page.ordinal !== ordinal ||
-      page.section !== section ||
-      (!source.cellOwner && layout.pages.find((p) => p.section === section) !== page) ||
+      (source.singleInline
+        ? !firstBodyPage(content, layout, page, section)
+        : page.section !== section ||
+          (!source.cellOwner && layout.pages.find((p) => p.section === section) !== page)) ||
       page.columns?.length !== 1 ||
       !page.columns[0] ||
       !sameBox(page.paper, current) ||
@@ -204,7 +249,7 @@ export function bindCenteredPicture({
           binding.row !== row ||
           binding.cell !== initial.cell ||
           binding.anchor !== initial.anchor)) ||
-      !matchesRow(source, row, rect, page, binding?.cell, inline) ||
+      !matchesRow(source, row, rect, page, binding?.cell, inline, layout.rows) ||
       !sameBox(placement.rectangle, rect) ||
       placement.pageOrdinal !== ordinal ||
       item.picture !== picture ||

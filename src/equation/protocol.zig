@@ -29,7 +29,7 @@ pub fn run(a: std.mem.Allocator, input: []const u8) ![]u8 {
     var plan = try planner.build(a, &tree, .{ .size = value.size, .script_scale = value.script_scale, .fraction_scale = value.fraction_scale, .allow_unclosed_groups = value.allow_unclosed_groups });
     defer plan.deinit();
     const output = switch (value.operation) {
-        .measure => try std.json.Stringify.valueAlloc(a, .{ .requests = plan.requests, .blockers = plan.blockers, .ready = plan.ready(), .radical_layout = true, .grid_layout = true, .matrix_delimiters = true, .decoration_layout = true, .integral_layout = true, .limit_layout = true, .open_group_recovery = true, .recovered_open_groups = plan.recovered_open_groups, .recovery_diagnostics = tree.diagnostics, .pile_layout = true }, .{}),
+        .measure => try std.json.Stringify.valueAlloc(a, .{ .requests = plan.requests, .blockers = plan.blockers, .ready = plan.ready(), .radical_layout = true, .grid_layout = true, .matrix_delimiters = true, .decoration_layout = true, .integral_layout = true, .limit_layout = true, .open_group_recovery = true, .recovered_open_groups = plan.recovered_open_groups, .recovery_diagnostics = tree.diagnostics, .pile_layout = true, .inline_print_ink = @import("inline_ink.zig").inventory(&tree, &plan) }, .{}),
         .layout => blk: {
             // Never let host JSON relax native limits or increase work budgets.
             const supplied = value.layout.?;

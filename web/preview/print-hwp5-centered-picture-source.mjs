@@ -14,7 +14,7 @@ const only = (rows, match) => {
 
 // These are observed pairs of control flags and component attributes. In
 // particular the two inline cell controls differ in the dormant overlap bit.
-function matchesControl(source, inline, cell) {
+function matchesControl(source, inline, cell, singleInline) {
   const attr = source.component_attributes;
   if (!inline)
     return (
@@ -25,7 +25,8 @@ function matchesControl(source, inline, cell) {
       source.component_offset_x === -source.offset_x
     );
   if (source.offset_x !== 0) return false;
-  if (!cell) return source.flags === 0x042a2211 && attr === 0x24080000;
+  if (!cell)
+    return source.flags === (singleInline ? 0x040a6311 : 0x042a2211) && attr === 0x24080000;
   return (
     (source.flags === 0x042a6311 && attr === 0x24000000) ||
     (source.flags === 0x042a2311 && attr === 0x24080000)
@@ -44,7 +45,34 @@ function matchesExtent(extent, current, nominal) {
   );
 }
 
-function matchesScale(content, picture, source, raw) {
+// A separate observed body profile shares the component attributes, but has
+// explicit image dimensions and no fractional crop or centered alignment.
+function fullInlineImage(picture, raw, tail) {
+  const { image_width: w, image_height: h } = tail;
+  return (
+    tail.fileVersion === 0x05010001 &&
+    tail.layout === 'with_alpha9' &&
+    tail.image_alpha === 0 &&
+    raw.extra_bytes === 18 &&
+    raw.border_color === 0 &&
+    // Stored width is dormant with this NONE border.
+    raw.border_width === 33 &&
+    raw.border_attributes === 0xd1000040 &&
+    picture.tailPolicy === 'selected-tail' &&
+    picture.unselectedPictureTail === 0 &&
+    picture.paintError === null &&
+    Number.isSafeInteger(w) &&
+    w > 0 &&
+    Number.isSafeInteger(h) &&
+    h > 0 &&
+    same(raw.crop, [0, 0, w, h]) &&
+    same(picture.crop?.clip, [0, w, 0, h]) &&
+    same(picture.crop.imageDimensions, [w, h]) &&
+    picture.crop.zeroSizeUnitsPerPixel === null
+  );
+}
+
+function matchesScale(content, picture, source, raw, singleInline) {
   const belongs = (r) => r.section === picture.section && r.component_node === picture.pictureNode;
   const component = only(content.hwp5DrawingComponents, belongs);
   const local = only(content.hwp5DrawingLocalTransforms, belongs);
@@ -67,31 +95,36 @@ function matchesScale(content, picture, source, raw) {
     ['original_width', 'original_height', 'current_width', 'current_height'].some(
       (k) => component[k] !== source[k],
     ) ||
-    tail.fileVersion !== 0x05000300 ||
-    tail.layout !== 'effects_only' ||
     tail.picture_node !== picture.recordNode ||
     tail.effects_flags !== 0 ||
     tail.shadow !== null ||
     tail.extra_bytes !== 0 ||
     tail.border_opacity !== 0 ||
-    tail.image_width !== null ||
-    tail.image_height !== null ||
-    tail.image_alpha !== null ||
     !picture.tailSource ||
     Object.keys(tail).some((k) => tail[k] !== picture.tailSource[k]) ||
     raw.component_node !== picture.pictureNode ||
     raw.picture_node !== picture.recordNode ||
-    raw.extra_bytes !== 9 ||
     !Number.isSafeInteger(raw.bin_data_id) ||
     raw.bin_data_id <= 0 ||
-    raw.border_width !== 0 ||
-    raw.border_attributes !== 0 ||
     raw.brightness !== 0 ||
     raw.contrast !== 0 ||
     raw.effect !== 0 ||
     !same(raw.margins, zeroMargins) ||
     !picture.source ||
     !hwp5PictureBaseMatches(raw, picture.source)
+  )
+    return false;
+  if (singleInline) {
+    if (!fullInlineImage(picture, raw, tail)) return false;
+  } else if (
+    tail.fileVersion !== 0x05000300 ||
+    tail.layout !== 'effects_only' ||
+    tail.image_width !== null ||
+    tail.image_height !== null ||
+    tail.image_alpha !== null ||
+    raw.extra_bytes !== 9 ||
+    raw.border_width !== 0 ||
+    raw.border_attributes !== 0
   )
     return false;
   const { original_width: w, original_height: h } = source;
@@ -205,8 +238,9 @@ export function centeredPictureSource(content, picture, root, raw, flow, cellOwn
   const host = only(content.paragraphs, (p) => p.section === section && p.paragraph === paragraph);
   const shape = host?.paragraphShape;
   const inline = g?.treatAsCharacter;
+  const singleInline = content.version === '5.1.0.1' && !cellOwner && inline === true;
   if (
-    content.version !== '5.0.3.0' ||
+    (!singleInline && content.version !== '5.0.3.0') ||
     !source ||
     !raw ||
     !g ||
@@ -215,7 +249,7 @@ export function centeredPictureSource(content, picture, root, raw, flow, cellOwn
     content.hwp5DrawingLocalErrors?.length ||
     content.hwp5DrawingErrors?.length ||
     !originalMarker(host, flow, anchorUnit) ||
-    shape?.alignment !== 3 ||
+    shape?.alignment !== (singleInline ? 0 : 3) ||
     ['left', 'right', 'indent', 'before', 'after'].some((k) => shape[k] !== 0) ||
     source.paragraph_node !== flow.source_node ||
     source.control_node !== root.controlNode ||
@@ -237,7 +271,7 @@ export function centeredPictureSource(content, picture, root, raw, flow, cellOwn
     picture.caption ||
     picture.captionPartial ||
     picture.bitmapTone !== undefined ||
-    !matchesControl(source, inline, cellOwner) ||
+    !matchesControl(source, inline, cellOwner, singleInline) ||
     source.object_extra_bytes !== 0 ||
     source.component_extra_bytes !== 0 ||
     source.matrix_pairs !== 1 ||
@@ -246,7 +280,7 @@ export function centeredPictureSource(content, picture, root, raw, flow, cellOwn
     source.offset_y !== 0 ||
     !same(source.outer_margins, zeroMargins) ||
     !same(picture.flow?.outsideMargins, zeroMargins) ||
-    picture.flow.textWrap !== 1 ||
+    picture.flow.textWrap !== (singleInline ? 0 : 1) ||
     picture.flow.textFlow !== 0 ||
     picture.flow.zOrder !== source.z_order ||
     g.widthRelative !== 4 ||
@@ -255,12 +289,12 @@ export function centeredPictureSource(content, picture, root, raw, flow, cellOwn
     g.height !== source.height ||
     g.verticalOffset !== 0 ||
     g.horizontalOffset !== source.offset_x ||
-    !same(picture.position?.relations, [2, inline && cellOwner ? 3 : 2, 0, 0]) ||
+    !same(picture.position?.relations, [2, singleInline || (inline && cellOwner) ? 3 : 2, 0, 0]) ||
     !same(picture.position.flags, [false, true, false, null]) ||
     picture.transform?.unknownComponentAttributes !== source.component_attributes ||
     picture.transform.angle !== 0 ||
     picture.transform.identity !== false ||
-    !matchesScale(content, picture, source, raw)
+    !matchesScale(content, picture, source, raw, singleInline)
   )
     return null;
   if (cellOwner) {
@@ -268,17 +302,44 @@ export function centeredPictureSource(content, picture, root, raw, flow, cellOwn
     const cell = centeredCell(cellOwner, flow, host);
     return cell && { host, cellOwner: cell };
   }
-  // The only preceding units in this opening body row are the nonprinting
-  // section and column controls, each with its own eight-unit source span.
   if (
     !inline ||
     flow.host !== 'body' ||
     flow.top_level !== true ||
-    !flow.section_break ||
-    !flow.multicolumn_break ||
     flow.parent_node !== null ||
     flow.list_node !== null ||
-    host.tableCell ||
+    host.tableCell
+  )
+    return null;
+  if (singleInline) {
+    if (
+      source.component_offset_x !== 0 ||
+      source.component_offset_y !== 0 ||
+      !same(picture.renderingCorners[2], [source.width, source.height]) ||
+      flow.break_flags !== 0 ||
+      flow.section_break ||
+      flow.multicolumn_break ||
+      flow.page_break ||
+      flow.column_break ||
+      host.textSourcePolicyError ||
+      host.drawingText ||
+      host.drawingCaption ||
+      host.tableCaption ||
+      host.pageArea ||
+      host.equations?.length ||
+      host.pageControls?.length ||
+      host.structuralAnchors?.length ||
+      anchorUnit !== 0 ||
+      host.text !== '\ufffc'
+    )
+      return null;
+    return { host, cellOwner: null, singleInline };
+  }
+  // The only preceding units in this opening body row are the nonprinting
+  // section and column controls, each with its own eight-unit source span.
+  if (
+    !flow.section_break ||
+    !flow.multicolumn_break ||
     anchorUnit !== 2 ||
     host.text !== '\ufffc\ufffc\ufffc' ||
     host.structuralAnchors?.length !== 2 ||
@@ -324,6 +385,7 @@ export function currentCenteredPictureSource(content, picture, source) {
   const live = centeredPictureSource(content, picture, owner, raw.source, flow, cell);
   return (
     live?.host === source.host &&
+    live.singleInline === source.singleInline &&
     live.cellOwner?.cell === source.cellOwner?.cell &&
     live.cellOwner?.table === source.cellOwner?.table &&
     (!live.cellOwner ||

@@ -74,7 +74,10 @@ export function attachEquationRendering(
         let cached = layouts.get(key);
         if (!cached) {
           if (++count > EQUATION_PREVIEW_MAX_PLANS) throw new Error('EquationPreviewLimitExceeded');
-          cached = { plan: editor.measureEquation(row.value, settings), settings };
+          cached = {
+            plan: editor.measureEquation(row.value, { ...settings, includeInlinePrintInk: true }),
+            settings,
+          };
           layouts.set(key, cached);
           if (
             !cached.plan.ready &&

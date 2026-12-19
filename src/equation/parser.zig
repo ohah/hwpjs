@@ -187,8 +187,33 @@ const Parser = struct {
                 try children.append(self.a, try self.element(level));
             }
         }
+        self.resolveSpacedRelations(children.items);
         const range = try self.appendChildren(children.items);
         return self.add(start, self.current.start, .{ .row = range });
+    }
+    fn relationOperand(self: *const Parser, index: usize, left: bool) bool {
+        const data = self.nodes.items[index].data;
+        const base = switch (data) {
+            .scripts => |scripts| if (scripts.side == .right and scripts.sup != null) self.nodes.items[scripts.base].data else return false,
+            else => data,
+        };
+        if (base != .literal) return false;
+        const token = base.literal;
+        return token.kind == .number or (token.kind == .identifier and token.value.len == 1) or
+            (left and data == .scripts and token.kind == .right_paren);
+    }
+    fn resolveSpacedRelations(self: *Parser, indices: []const usize) void {
+        if (indices.len < 3) return;
+        for (indices[1 .. indices.len - 1], 1..) |index, i| {
+            const node = &self.nodes.items[index];
+            if (node.data != .literal) continue;
+            const token = node.data.literal;
+            if (token.kind != .identifier or !token.space_before) continue;
+            if (token.end >= self.nodes.items[indices[i + 1]].start) continue;
+            const entry = @import("symbols.zig").spacedRelation(token.value) orelse continue;
+            if (!self.relationOperand(indices[i - 1], true) or !self.relationOperand(indices[i + 1], false)) continue;
+            node.data = .{ .symbol = .{ .token = token, .glyph = entry.glyph, .role = entry.role, .basis = entry.basis } };
+        }
     }
     fn primary(self: *Parser, level: usize) anyerror!usize {
         try self.guard(level);

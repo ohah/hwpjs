@@ -51,3 +51,45 @@ test "equation symbols parser preserves token bytes while resolving glyph and ro
         }
     }.run, .{});
 }
+
+test "equation spaced image relation keeps the original two powers and source span" {
+    const source = "{h _{1}} over {h _{2}} =( sqrt {a} ) ^{M _{2} -M _{1}}  image 2.5 ^{M _{2} -M _{1}}";
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    var plan = try @import("measurement_plan.zig").build(t.allocator, &tree, .{ .size = 20, .script_scale = 0.7, .fraction_scale = 0.9 });
+    defer plan.deinit();
+    try t.expect(plan.ready());
+    try t.expectEqualStrings(source, tree.source);
+    try t.expectEqualStrings(source, plan.source);
+    try t.expectEqual(@as(usize, 20), plan.requests.len);
+    const request = plan.requests[13];
+    try t.expect(request.role == .symbol and !request.style.italic and !request.style.bold);
+    try t.expectEqualStrings("\u{2252}", request.text);
+    try t.expect(request.source_start == 56 and request.source_end == 61);
+    try t.expectEqualStrings("image", plan.source[request.source_start..request.source_end]);
+    const data = tree.nodes[request.node].data;
+    try t.expect(data == .symbol and data.symbol.role == .relation and data.symbol.basis == .observed_alias);
+    try t.expectEqualStrings("2.5", plan.requests[14].text);
+    for (plan.requests[8..13], plan.requests[15..20]) |left, right| try t.expectEqualStrings(left.text, right.text);
+}
+
+test "equation spaced image relation requires distinct operands in one row" {
+    try t.expect(symbols.lookup("image") == null and commands.prefix("image") == null);
+    for ([_][]const u8{ "a image b", "1  image 2", "x^2 image y^2" }) |source| {
+        var tree = try parser.parse(t.allocator, source, .{});
+        defer tree.deinit();
+        var count: usize = 0;
+        for (tree.nodes) |node| if (node.data == .symbol and std.mem.eql(u8, node.data.symbol.glyph, "\u{2252}")) {
+            count += 1;
+        };
+        try t.expectEqual(@as(usize, 1), count);
+    }
+    for ([_][]const u8{ "image", "image b", "a image", "a IMAGE b", "a Image b", "a \"image\" b", "a myimage b", "a imagex b", "a image2 b", "a sinimage b", "a 2image b", "a image_2 b", "a {image} b", "a + image b", "a image + b", "a image = b", "a image(b)", "a image^2 b", "a image +^2", "ab image cd", "a IMAG b" }) |source| {
+        var tree = try parser.parse(t.allocator, source, .{});
+        defer tree.deinit();
+        for (tree.nodes) |node| if (node.data == .symbol) {
+            try t.expect(!std.mem.eql(u8, node.data.symbol.glyph, "\u{2252}"));
+        };
+        try t.expectEqualStrings(source, tree.source);
+    }
+}

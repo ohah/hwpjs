@@ -163,3 +163,105 @@ test "HWP5 floating equation print sources prove the observed frame and live mar
     live[6] = 1;
     try std.testing.expectError(error.SourceBindingMismatch, query.floatingPrintSources(a, raw.items, version, &rows, .{}));
 }
+
+test "HWP5 inline equation print sources bind all public latex equation query owners" {
+    const query = @import("equation_sources.zig");
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/latex.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    var source = try @import("../text_source.zig").Source.open(a, input);
+    defer source.deinit();
+    const section = try source.decodeSection(a, 0);
+    defer a.free(section);
+    const v = source.header.version();
+    var document = try @import("../model_projection.zig").fromDecodedSections(a, v, &.{section});
+    defer document.deinit(a);
+    const rows = document.sections[0].paragraphs;
+    const nodes = try query.inlinePrintNodes(a, section, v, rows, .{});
+    defer a.free(nodes);
+    // Two controls per body paragraph. Only 78, 133 and 135 carry a description.
+    try std.testing.expectEqualSlices(u32, &.{ 34, 36, 45, 47, 56, 58, 67, 69, 78, 80, 89, 91, 100, 102, 111, 113, 122, 124, 133, 135 }, nodes);
+    const floating = try query.floatingPrintSources(a, section, v, rows, .{});
+    defer a.free(floating);
+    try std.testing.expectEqual(@as(usize, 0), floating.len);
+}
+
+test "HWP5 inline equation print sources keep latex equation query profiles and captions separate" {
+    const query = @import("equation_sources.zig");
+    var header: [22]u8 = @splat(0);
+    std.mem.writeInt(u32, header[0..4], 8, .little);
+    var live = anchor;
+    var tokens = [_]model.Token{.{ .start_unit = 0, .kind = .control, .encoding = .utf16le, .raw = &live }};
+    const rows = paragraphs(&tokens);
+    var raw: std.ArrayList(u8) = .empty;
+    defer raw.deinit(a);
+    try record(&raw, 66, 0, &header);
+    try record(&raw, 67, 1, &anchor);
+    const prefix = raw.items.len;
+
+    // Default to the 58-byte form, with independently encoded UTF-16LE bytes.
+    const Case = struct {
+        flags: u32 = 0x0c2a2311,
+        side: u8 = 56,
+        size: usize = 58,
+        units: u8 = 6,
+        width: u32 = 9500,
+        height: u32 = 2654,
+        flip: ?usize = null,
+        list_level: ?u32 = null,
+        line_mode: u8 = 0,
+        accepted: bool = false,
+    };
+    for ([_]Case{
+        .{ .flags = 0x000a0315, .side = 0, .size = 46, .units = 0, .accepted = true },
+        .{ .size = 46, .units = 0, .accepted = true },
+        .{ .flags = 0x000a0315, .size = 46, .units = 0 },
+        .{ .side = 0, .size = 46, .units = 0 },
+        .{ .flags = 0x000a0315, .side = 0 }, // old profile with a description
+        .{ .size = 44 }, // missing length
+        .{ .units = 5 }, // unclaimed bytes
+        .{ .units = 7 }, // truncated
+        .{ .flip = 46 }, // different description of the same length
+        .{ .size = 60 }, // trailing zero word
+        .{ .flags = 0x2c2a2311 }, // declared caption
+        .{ .list_level = 2 }, // undeclared list under the control
+        .{ .list_level = 3 }, // undeclared list under EQEDIT
+        .{ .flags = 0x0c2a2310 }, // floating
+        .{ .flags = 0x0c282311 }, // relative width
+        .{ .flip = 12 }, // x offset
+        .{ .width = 0 },
+        .{ .height = 0x80000000 },
+        .{ .flip = 32 }, // top margin
+        .{ .flip = 36 }, // zero instance ID
+        .{ .flip = 40 }, // page break
+        .{ .line_mode = 1 },
+        .{ .accepted = true }, // keep the named form for the ownership checks
+    }) |case| {
+        raw.shrinkRetainingCapacity(prefix);
+        var fixed: [60]u8 = @splat(0);
+        @memcpy(fixed[0..4], "deqe");
+        std.mem.writeInt(u32, fixed[4..8], case.flags, .little);
+        std.mem.writeInt(u32, fixed[16..20], case.width, .little);
+        std.mem.writeInt(u32, fixed[20..24], case.height, .little);
+        fixed[28] = case.side;
+        fixed[30] = case.side;
+        fixed[36] = 1;
+        fixed[44] = case.units;
+        @memcpy(fixed[46..58], &[_]u8{ 0x18, 0xc2, 0xdd, 0xc2, 0x85, 0xc7, 0xc8, 0xb2, 0xe4, 0xb2, 0x2e, 0 });
+        if (case.flip) |i| fixed[i] ^= 1;
+        try record(&raw, 71, 1, fixed[0..case.size]);
+        var eq = payload;
+        eq[0] = case.line_mode;
+        try record(&raw, 88, 2, &eq);
+        if (case.list_level) |level| try record(&raw, 72, level, &@as([22]u8, @splat(0)));
+        const nodes = try query.inlinePrintNodes(a, raw.items, version, &rows, .{});
+        defer a.free(nodes);
+        const expected: []const u32 = if (case.accepted) &.{3} else &.{};
+        try std.testing.expectEqualSlices(u32, expected, nodes);
+    }
+    try std.testing.expectError(error.SourceBindingMismatch, query.inlinePrintNodes(a, raw.items, version, &.{ rows[0], rows[0] }, .{}));
+    live[6] = 1;
+    try std.testing.expectError(error.SourceBindingMismatch, query.inlinePrintNodes(a, raw.items, version, &rows, .{}));
+    live[6] = 0;
+    raw.items[prefix - anchor.len + 6] = 1;
+    try std.testing.expectError(error.SourceBindingMismatch, query.inlinePrintNodes(a, raw.items, version, &rows, .{}));
+}

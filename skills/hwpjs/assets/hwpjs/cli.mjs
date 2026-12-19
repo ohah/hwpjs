@@ -16811,7 +16811,11 @@ function createEquationEngine(wasm) {
 		}
 	}
 	return {
-		measure: (source, settings) => run("measure", source, settings),
+		measure(source, settings) {
+			const plan = run("measure", source, settings);
+			if (settings.includeInlinePrintInk !== true && plan) delete plan.inline_print_ink;
+			return plan;
+		},
 		layout: (source, settings, measurements, layout) => run("layout", source, settings, {
 			measurements,
 			layout
