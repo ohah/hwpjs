@@ -1,3 +1,4 @@
+import { matchesUnsplitInlinePair } from './hwp5-unsplit-grid-output.mjs';
 import { matchesMixedInlineGrids } from './hwp5-mixed-grid-output.mjs';
 import { matchesGrid } from './hwp5-output-grid-tracks.mjs';
 import { matchesCaptionedGrids } from './hwp5-captioned-grid-output.mjs';
@@ -7,6 +8,8 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 // profile, independently reconstruct the complete unsplit grid from LIST
 // extents. No missing track can be inferred from measured text or spare space.
 export function matchesHwp5InlineGridOutput(content, layout, evidence) {
+  if (content.format === 'hwp5' && content.sectionSources?.[0]?.fileVersion === 0x05000300)
+    return matchesUnsplitInlinePair(content, layout, evidence);
   if (
     content.format === 'hwp5' &&
     content.sectionSources?.length === 1 &&

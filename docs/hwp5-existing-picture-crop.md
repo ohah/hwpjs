@@ -2,6 +2,12 @@
 
 새 그림 삽입 시 원본 좌표 계약은 [HWP5 그림 삽입](hwp5-image-source-crop.md)에 둔다.
 
+## 인쇄할 때의 끝 좌표
+
+HWP 5.0.3.0의 가운데 정렬 그림 중 원본 크기 필드가 없고 효과 정보만 있는 경우에는 저장된 끝 좌표가 소수 픽셀에 놓일 수 있다. 인쇄할 때는 기존처럼 75 HWPUNIT을 1픽셀로 환산한다. 왼쪽과 위가 0이고 오른쪽과 아래가 모두 60 HWPUNIT의 정수 배수이면 각 끝이 실제 크기와 반 픽셀 미만으로 차이 나는지도 확인한다. 이 조건이면 모든 픽셀의 중심이 원본 범위에 남는다.
+
+예를 들어 가로 127픽셀, 세로 45픽셀인 그림에 저장된 범위는 127.2 × 44.8픽셀이다. 이 값을 그대로 Canvas에 전달해 원본을 벗어난 부분만 대응하는 출력 영역과 함께 자른다. 원본 파일의 자르기 좌표나 그림 편집 범위는 바꾸지 않는다. 적용 대상은 [본문과 셀의 그림 출력](host-print.md)에서 설명한 소유 관계와 배치를 모두 확인한 그림으로 제한한다.
+
 ## 대상과 좌표
 
 Session.pictureCrop({section,picture_node})로 현재 물리 picture/control/component/문단/앵커를 조회한다. Command.set_picture_crop은 {before,rect}를 받는다. before는 원본 구역 SHA256, 내부 리소스 ordinal/SHA256, 정확 버전, 현재 history ticket과 source rectangle/extent를 묶는다. instance ID만으로 대상을 찾거나 표시 좌표로 문단을 추정하지 않는다.

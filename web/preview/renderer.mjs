@@ -3375,6 +3375,7 @@ export function createRenderer(
               { key: 'separators', items: layout.noteSeparators ?? [], bounds },
             ]);
             const pictureCellPages = pages.map(() => new Map());
+            const pictureChecks = pages.map(() => []);
             const inlinePictures = verifyPrintPicturePages(
               pictureDisplay,
               pages,
@@ -3384,6 +3385,7 @@ export function createRenderer(
               pictures,
               group?.picture,
               pictureCellPages,
+              pictureChecks,
             );
             const paragraphs = new Map(
               display.paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]),
@@ -3414,6 +3416,7 @@ export function createRenderer(
               visits,
               textboxParts,
               paintPage(page, context) {
+                for (const check of pictureChecks[page.ordinal]) check(page);
                 const pictureCellRows = pictureCellPages[page.ordinal];
                 const pendingCellRows = new Set(pictureCellRows.keys());
                 const result = paint({
@@ -3448,6 +3451,7 @@ export function createRenderer(
                   },
                 });
                 if (pendingCellRows.size) throw Error('PrintCellPictureTextIncomplete');
+                for (const check of pictureChecks[page.ordinal]) check(page);
                 return result;
               },
             };

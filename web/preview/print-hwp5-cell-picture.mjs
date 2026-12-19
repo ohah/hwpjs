@@ -54,7 +54,7 @@ export function hwp5PrintCellPictureOwner(content, picture, flow) {
     body[0].text?.[table.anchorUnit] !== '\ufffc'
   )
     return null;
-  if (!wrapped) return { table, address };
+  if (!wrapped) return { table, address, cell: cells[0], body: body[0], root: roots[0] };
   const source = cells[0];
   const insets = sourceTableCellInsets(table, source);
   const members = content.paragraphs.filter(
@@ -113,8 +113,7 @@ function indexWrappedRows(owner, rows, ordinal, cell, bounds, inkRows) {
   return index === rows.length;
 }
 
-export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet, bounds, inkRows) {
-  const { picture, visualBounds } = item;
+export function placedHwp5CellPicture(owner, picture, layout, sheet) {
   const { section, paragraph } = picture;
   const { table, address } = owner;
   const { ordinal } = sheet;
@@ -151,20 +150,38 @@ export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet
     anchor.hostParagraph !== table.hostParagraph ||
     anchor.anchorUnit !== table.anchorUnit ||
     anchor.pageArea !== undefined ||
-    (anchor.pageOrdinal !== undefined && anchor.pageOrdinal !== ordinal) ||
-    placement.cell?.tableNode !== cell.tableNode ||
-    placement.cell?.listNode !== cell.listNode
+    (anchor.pageOrdinal !== undefined && anchor.pageOrdinal !== ordinal)
+  )
+    return null;
+  return { cell, rows, row, anchor };
+}
+
+export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet, bounds, inkRows) {
+  const { picture, visualBounds } = item;
+  const placed = placedHwp5CellPicture(owner, picture, layout, sheet);
+  if (
+    !placed ||
+    placement.cell?.tableNode !== placed.cell.tableNode ||
+    placement.cell?.listNode !== placed.cell.listNode
   )
     return false;
-  // The first text run has already moved around the image. Reconstruct
-  // the paragraph origin from the cell's source padding, not that run.
+  const { cell, rows, row } = placed;
+  const { ordinal } = sheet;
+  // Text wrapping and alignment can move the marker row. The source
+  // padding identifies the unshifted cell-local column in these cases.
   const frame = {
-    x: owner.wrapped ? cell.x + owner.insets.left : row.x,
+    x: owner.insets ? cell.x + owner.insets.left : row.x,
     y: row.y,
     width: row.width,
     height: row.height,
   };
   const projected = placeFloatingPicture(picture, { paragraph: frame, column: frame });
+  // A centered floating marker has no visible glyphs. Still require its
+  // single physical row to be visited in the same pass as the bitmap.
+  if (!owner.wrapped && owner.insets && inkRows) {
+    if (inkRows.has(row)) return false;
+    inkRows.set(row, { key: cell.section + ':' + cell.listNode, frame: cell, excluded: bounds });
+  }
   const { x, y, width, height } = visualBounds;
   return (
     printBoundsContain(cell, x, y, x + width, y + height) &&
