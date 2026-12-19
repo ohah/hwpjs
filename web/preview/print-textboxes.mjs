@@ -240,6 +240,11 @@ export function indexPrintTextboxes(
     rows: new Map(),
   }));
   const single = expected.size === 1 && expected.values().next().value;
+  if (
+    single?.columns?.declaration.count === 1 &&
+    layout?.pageLayoutMode !== 'measured-mixed-inline-body'
+  )
+    throw Error('PrintTextboxPaintIncomplete:' + printDrawingKey(single.row));
   if (single?.columns)
     return indexColumnTextbox(single, pages, placements, outlines, rows, scenes, sameTextRow);
   const selectedPages = new Map();

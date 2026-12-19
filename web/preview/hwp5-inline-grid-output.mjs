@@ -1,3 +1,4 @@
+import { matchesMixedInlineGrids } from './hwp5-mixed-grid-output.mjs';
 import { matchesGrid } from './hwp5-output-grid-tracks.mjs';
 import { matchesCaptionedGrids } from './hwp5-captioned-grid-output.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -11,7 +12,10 @@ export function matchesHwp5InlineGridOutput(content, layout, evidence) {
     content.sectionSources?.length === 1 &&
     content.sectionSources[0].fileVersion === 0x05010001
   )
-    return matchesCaptionedGrids(content, layout, evidence);
+    return (
+      matchesCaptionedGrids(content, layout, evidence) ||
+      matchesMixedInlineGrids(content, layout, evidence)
+    );
   if (
     content.format !== 'hwp5' ||
     evidence.length !== 1 ||

@@ -1,3 +1,4 @@
+import { nestedDashOwners } from './nested-table-dash.mjs';
 import {
   addCreatedCellPaintIndex,
   createdCellPlanForBox,
@@ -11,7 +12,36 @@ import { OPAQUE_TOTAL_JPEG, selectedTableImageFill } from './table-image-fill.mj
 import { selectedFillPlan } from './selected-fill-plan.mjs';
 import { hwp5TableBorderPaintIndex } from './hwp5-table-border-plan.mjs';
 import { tableBorderStrokeParts } from './table-border-stroke.mjs';
+// In the paired horizontal-rule profile the HWPX backSlash describes
+// direction only. The binary counterpart has an explicit NONE fifth pen.
+// Preserve missing-pen diagnostics for every other direction or contour.
+function horizontalRulesOnly(style, direction, fill) {
+  const [left, right, top, bottom] = style.edges;
+  const profile = style.source_color_profile;
+  return (
+    direction === 'falling' &&
+    style.diagonal === null &&
+    profile?.verified === true &&
+    profile.encoding === 'colorref24' &&
+    profile.id === 'hangul-10.0.0.5060-xml1.2' &&
+    style.break_cell_separate_line === '0' &&
+    Number.isSafeInteger(style.slash_node) &&
+    Number.isSafeInteger(style.back_slash_node) &&
+    style.slash_node !== style.back_slash_node &&
+    [left, right].every(
+      (e) => e?.style === 'NONE' && e.width === '0.1 mm' && e.color === '#000000',
+    ) &&
+    top?.style === 'SOLID' &&
+    bottom?.style === 'SOLID' &&
+    bottom.width === '0.12 mm' &&
+    ((top.width === '0.7 mm' && fill?.state === 'solid') ||
+      (top.width === '0.12 mm' && style.fill_node === null))
+  );
+}
 export function tableBorderPaintPlan(style) {
+  return planForCell(style);
+}
+function planForCell(style, owner) {
   let fill, diagonal;
   const fail = () => ({
     state: 'unavailable',
@@ -82,19 +112,30 @@ export function tableBorderPaintPlan(style) {
     style.diagonal === null;
   const direction = blankDiagonal ? 'none' : hwpxDiagonalDirections(style);
   const source = style.diagonal;
-  const stroke = source?.style === 'NONE' ? { none: true } : hwpxBorderStroke(source);
+  const stroke =
+    source?.style === 'NONE' || horizontalRulesOnly(style, direction, fill)
+      ? { none: true }
+      : hwpxBorderStroke(source);
   diagonal = tableDiagonalPaintPlan(direction, stroke);
+  const perimeter =
+    owner &&
+    direction === 'none' &&
+    style.fill_node === null &&
+    !fill &&
+    style.break_cell_separate_line === '0' &&
+    style.edges.every((e) => e?.style === 'DASH' && e.width === '0.1 mm' && e.color === '#000000');
   const strokes = [];
   for (const [index, edge] of style.edges.entries()) {
     if (!edge) return fail();
     if (edge.style === 'NONE') continue;
-    const stroke = hwpxBorderStroke(edge, index);
+    const stroke = hwpxBorderStroke(edge, index, perimeter);
     if (!stroke) return fail();
     strokes.push(stroke);
   }
   const plan = {
     ...(strokes.length ? { state: 'strokes', strokes } : { state: 'none' }),
     ...diagonal,
+    ...(perimeter ? { perimeter: owner } : {}),
   };
   return fill ? { ...plan, fill } : plan;
 }
@@ -119,7 +160,7 @@ function opaqueTotalImageOverBase(selected, projection) {
 }
 
 // Border XML colors are canonical RGB, independent of the fill source profile.
-function hwpxBorderStroke(edge, index) {
+function hwpxBorderStroke(edge, index, perimeter) {
   if (
     !['SOLID', 'DOUBLE_SLIM', 'DASH', 'DOT'].includes(edge?.style) ||
     typeof edge.width !== 'string' ||
@@ -135,7 +176,7 @@ function hwpxBorderStroke(edge, index) {
     width,
     color: edge.color,
     ...(edge.style === 'DOUBLE_SLIM' ? { compound: 'DOUBLE_SLIM' } : {}),
-    ...(edge.style === 'DASH' ? { pattern: 'dotted' } : {}),
+    ...(edge.style === 'DASH' ? { pattern: perimeter ? 'perimeter-dot' : 'dotted' } : {}),
     ...(edge.style === 'DOT' ? { pattern: 'vertical-dot' } : {}),
   };
   return tableBorderStrokeParts(stroke) ? stroke : null;
@@ -149,13 +190,15 @@ export function tableBorderPaintIndex(content) {
     cells: new Map(),
     hasSharedDashes: false,
   };
+  const owners = nestedDashOwners(content);
   for (const report of content.tableBorderSources ?? []) {
     if (report.sourceOnly !== true) continue;
     for (const cell of report.cells) {
       const identity = `${report.section}:${cell.table_node}:${cell.list_node}`;
+      const style = cell.style_index === null ? null : report.styles[cell.style_index];
       const plan = index.cells.has(identity)
         ? { state: 'unavailable', error: 'AmbiguousTableBorderPaint' }
-        : tableBorderPaintPlan(cell.style_index === null ? null : report.styles[cell.style_index]);
+        : planForCell(style, style?.id === cell.border_fill_id ? owners.get(identity) : null);
       index.cells.set(identity, plan);
       if (plan.strokes?.some((stroke) => stroke.pattern)) index.hasSharedDashes = true;
     }

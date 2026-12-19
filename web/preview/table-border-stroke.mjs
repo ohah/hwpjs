@@ -25,6 +25,17 @@ export const verticalDotBorder = Object.freeze({
 // Other nominal widths have no measured profile and stay unsupported.
 export function tableBorderStrokeParts(stroke) {
   if (!Number.isFinite(stroke?.width) || stroke.width <= 0) return null;
+  // For the isolated 0.1 mm perimeter, approximate the ink/gap ratio
+  // of the measured 0.12 mm case, with no extension into adjoining cells.
+  if (stroke.pattern === 'perimeter-dot') {
+    const width = mm(0.1);
+    return stroke.compound === undefined &&
+      stroke.width === width &&
+      [0, 1, 2, 3].includes(stroke.edge) &&
+      stroke.color === '#000000'
+      ? [{ width, dash: [(width * 4) / 3, width * 2], offset: 0, extension: 0 }]
+      : null;
+  }
   if (stroke.pattern === 'vertical-dot')
     return stroke.compound === undefined &&
       stroke.width === mm(0.2) &&

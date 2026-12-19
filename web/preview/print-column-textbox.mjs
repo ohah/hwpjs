@@ -2,6 +2,7 @@ import { drawingTextTransform } from './drawing-text-transform.mjs';
 import { solidColumnSeparator, columnSeparatorWidth } from './owned-column-separators.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { drawingColumnContext } from './drawing-column-context.mjs';
+import { projectHwp5MasterPages } from './hwp5-master-page-projection.mjs';
 import { projectHwp5ColumnFlow } from './hwp5-column-flow.mjs';
 import { hwpUnitPixels as px } from './hwp-units.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
@@ -97,6 +98,7 @@ export function printColumnSource(content, drawing, owned, caption) {
   const { section, drawingNode, source } = drawing;
   const { geometry, text, flow } = source;
   const scaled = caption != null;
+  const single = !scaled && owned?.paragraphs?.length === 1;
   if (
     scaled
       ? !caption.number || !verticalScale(source)
@@ -108,7 +110,7 @@ export function printColumnSource(content, drawing, owned, caption) {
   if (
     content.drawings.length !== 1 ||
     owned?.state !== 'available' ||
-    owned.paragraphs.length !== (scaled ? 1 : 2) ||
+    owned.paragraphs.length !== (scaled || single ? 1 : 2) ||
     geometry?.treat_as_character !== !scaled ||
     geometry.width_relative !== 4 ||
     geometry.height_relative !== 2 ||
@@ -126,10 +128,13 @@ export function printColumnSource(content, drawing, owned, caption) {
   const members = content.paragraphs.filter(
     (p) => p.section === section && p.drawingText?.drawingNode === drawingNode,
   );
-  if (members.length !== owned.paragraphs.length || (h5 && !columnMarker(content, members, scaled)))
+  if (
+    members.length !== owned.paragraphs.length ||
+    (h5 && !single && !columnMarker(content, members, scaled))
+  )
     return null;
   for (const [i, p] of members.entries()) {
-    const plain = h5 && i === 0 ? p.text.slice(1) : p.text;
+    const plain = h5 && !single && i === 0 ? p.text.slice(1) : p.text;
     if (
       owned.paragraphs[i].paragraph !== p.paragraph ||
       !plain.trim() ||
@@ -144,7 +149,7 @@ export function printColumnSource(content, drawing, owned, caption) {
   let flows = content.paragraphFlows;
   if (h5) {
     try {
-      flows = projectHwp5ColumnFlow(content, {
+      flows = projectHwp5ColumnFlow(single ? projectHwp5MasterPages(content).content : content, {
         drawings: true,
         tableCells: true,
         captions: scaled,
@@ -155,6 +160,29 @@ export function printColumnSource(content, drawing, owned, caption) {
   }
   const context = drawingColumnContext(drawing, members, flows);
   const declaration = context.declaration;
+  if (single) {
+    // A simple inline textbox has no column control to hide. Its original
+    // rectangle may be scaled on both axes. Use the final axis-aligned frame.
+    const member = members[0];
+    if (
+      context.state !== 'selected' ||
+      context.source !== 'implicit-single-list' ||
+      member.structuralAnchors?.length ||
+      member.clipped ||
+      member.drawingText.listNode !== text.list_node ||
+      text.vertical_alignment !== 1 ||
+      text.margins.some((v) => v !== 0) ||
+      source.position?.relations?.length !== 4 ||
+      !source.position.relations.every((v, i) => v === [2, 3, 0, 0][i]) ||
+      source.position.flags?.length !== 4 ||
+      !source.position.flags.every((v, i) => v === (h5 && i === 3 ? null : false)) ||
+      source.flow.text_flow !== 0 ||
+      !Number.isSafeInteger(source.flow.z_order) ||
+      !content.tables?.length
+    )
+      return null;
+    return { members, declaration, h5, scaled };
+  }
   if (
     context.state !== 'selected' ||
     declaration?.count !== 2 ||
@@ -259,13 +287,16 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
   )
     fail();
   const half = px(source.stroke.width) / 2;
+  // The HWPX scale is decimal. Include the actual outline in addition to
+  // the rounded nominal frame used for the inline advance.
+  const [outlineWidth, outlineHeight] = source.rendering_corners[2].map(px);
   if (
     !printBoundsContain(
       page,
       box.x - half,
       box.y - half,
-      box.x + box.width + half,
-      box.y + box.height + half,
+      box.x + Math.max(box.width, outlineWidth) + half,
+      box.y + Math.max(box.height, outlineHeight) + half,
     )
   )
     fail();
@@ -309,6 +340,11 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
     });
   }
   if (columns.state !== 'placed' || pageParagraphCoverage(members, lines).state !== 'complete')
+    fail();
+  if (
+    declaration.count === 1 &&
+    (lines.length !== 1 || !sameTextRow(lines[0], owner.text, ordinal, body))
+  )
     fail();
   const scene = scenes[ordinal];
   let column = 0,
@@ -362,7 +398,10 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
     bottom = line.y + rowVisualHeight(line);
     // Trailing spaces have an advance but no ink. Check actual glyph ink in
     // each column, allowing side bearings up to the middle of the gutter.
-    const middle = columns.boxes[1].x - px(declaration.gap) / 2;
+    const middle =
+      declaration.count === 1
+        ? frameBox.x + frameBox.width
+        : columns.boxes[1].x - px(declaration.gap) / 2;
     const clearance = scaled ? columnSeparatorWidth / 2 : 0;
     const frame = {
       ...frameBox,
@@ -374,10 +413,14 @@ export function indexColumnTextbox(owner, pages, placements, outlines, rows, sce
       frame,
       ...(scaled ? { worldFrame: box } : {}),
       part: 'text:' + line.paragraph + ':' + line.startUnit,
-      columnMarker: h5 && line.paragraph === members[0].paragraph && line.startUnit === 0,
+      columnMarker:
+        h5 &&
+        declaration.count === 2 &&
+        line.paragraph === members[0].paragraph &&
+        line.startUnit === 0,
     });
   }
-  if (column !== 1) fail();
+  if (column !== declaration.count - 1) fail();
   scene.outlines.push(outline);
   scene.outlineParts.set(outline, key + ':outline');
   return scenes;

@@ -1,3 +1,4 @@
+import { boundedDashPerimeter } from './nested-table-dash.mjs';
 import { tableBorderPlanForBox } from './table-border-plan.mjs';
 import { sharedDottedBorder, verticalDotBorder } from './table-border-stroke.mjs';
 
@@ -126,6 +127,13 @@ export function sharedTableDashPlans(scene, tableBorders, sheet) {
     tables.set(key, data);
   }
   for (const cells of tables.values()) {
+    for (const { box, plan } of cells) {
+      if (
+        plan.perimeter &&
+        (cells.length !== 1 || !boundedDashPerimeter(box, plan.perimeter, sheet))
+      )
+        overrides.set(box, { state: 'unavailable', error: 'UnverifiedTableDashPerimeter' });
+    }
     const edges = cells.flatMap(({ box, plan }) =>
       (plan.strokes ?? [])
         .filter((stroke) => stroke.pattern === 'dotted')
