@@ -1,6 +1,8 @@
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 import { supportedPrintBasicChart } from './print-chart-basic.mjs';
-import { hasOleSourceFrame } from '../../js/ole-source-frame.mjs';
+import { chartPreviewOwners } from './chart-preview-resource-reader.mjs';
+import { chartDisplayMatchesOle } from './chart-source-frame.mjs';
+import { createProjectionPairIndex } from './projection-pair-index.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
 import { floatingHwp5ChartPicture } from './hwp5-chart-layers.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
@@ -28,51 +30,82 @@ import {
 import { supportedPrintOfPie, supportedPrintOfPieResource } from './print-chart-of-pie.mjs';
 import { supportedPrintPie3D, supportedPrintPie3DResource } from './print-chart-pie-3d.mjs';
 
-export function printChartSource(content) {
-  if (content.format === 'hwp5' && content.hwp5ChartTargets?.length)
-    return printHwp5ChartSource(content);
-  if (!content.chartTargets?.length) return null;
+// Every chart occupies one body anchor and distinct physical records. Equal
+// payloads (including byte-identical chart data) need not share an owner.
+export function printChartSources(content) {
+  const h5 = content.format === 'hwp5';
+  const targets = h5 ? content.hwp5ChartTargets : content.chartTargets;
+  const fail = () =>
+    Error('PrintObjectCoverageUnverified:' + (h5 ? 'hwp5ChartTargets' : 'chartTargets'));
+  if ((h5 ? content.chartTargets : content.hwp5ChartTargets)?.length) throw fail();
+  if (!targets?.length) return [];
   if (
-    content.format !== 'hwpx' ||
-    content.chartDisplayAvailable !== true ||
-    content.chartTargets.length !== 1 ||
-    content.oles?.length !== 1
+    h5
+      ? content.hwp5ChartDisplayAvailable !== true
+      : content.format !== 'hwpx' ||
+        content.chartDisplayAvailable !== true ||
+        content.oles?.length !== targets.length
   )
-    throw Error('PrintObjectCoverageUnverified:chartTargets');
-  const [target] = content.chartTargets;
-  const [ole] = content.oles;
-  const { section, paragraph, anchorUnit } = target;
-  const hosts = content.paragraphs.filter(
-    (row) => row.section === section && row.paragraph === paragraph,
+    throw fail();
+  const hosts = createProjectionPairIndex(content.paragraphs, 'section', 'paragraph');
+  const flows = createProjectionPairIndex(
+    h5 ? content.currentParagraphFlows : content.paragraphFlows,
+    'section',
+    'paragraph',
   );
-  const flows = (content.paragraphFlows ?? []).filter(
-    (row) => row.section === section && row.paragraph === paragraph,
-  );
-  if (
-    target.error_name ||
-    ole.state !== 'located' ||
-    ole.error ||
-    ole.sourceError ||
-    ole.representation !== 'chart-alternative' ||
-    ole.chartWrapper !== target.wrapper ||
-    ole.section !== section ||
-    ole.paragraph !== paragraph ||
-    ole.anchorUnit !== anchorUnit ||
-    hosts.length !== 1 ||
-    hosts[0].clipped ||
-    hosts[0].tableCell ||
-    hosts[0].text?.[anchorUnit] !== '\ufffc' ||
-    flows.length !== 1 ||
-    flows[0].host !== 'body' ||
-    flows[0].top_level !== true ||
-    !hasOleSourceFrame(ole.source) ||
-    ole.source.geometry.treat_as_character !== true ||
-    ole.source.flow?.outside_margins?.length !== 4 ||
-    !ole.source.flow.outside_margins.every((value) => value === 0)
-  )
-    throw Error('PrintObjectCoverageUnverified:chartTargets');
-  return { target, ole };
+  const roots = h5
+    ? createProjectionPairIndex(content.hwp5Drawings, 'section', 'componentNode')
+    : null;
+  const alternatives = h5 ? null : chartPreviewOwners(content);
+  const anchors = new Set(),
+    records = new Set();
+  return targets.map((target) => {
+    const { section, paragraph, anchorUnit } = target;
+    const host = hosts.find(section, paragraph),
+      flow = flows.find(section, paragraph);
+    const anchor = section + ':' + paragraph + ':' + anchorUnit;
+    if (
+      target.error_name ||
+      ![section, paragraph, anchorUnit].every(validOrdinal) ||
+      anchors.has(anchor) ||
+      host.count !== 1 ||
+      host.first.clipped ||
+      host.first.tableCell ||
+      host.first.text?.[anchorUnit] !== '\ufffc' ||
+      flow.count !== 1 ||
+      flow.first.host !== 'body' ||
+      flow.first.top_level !== true
+    )
+      throw fail();
+    anchors.add(anchor);
+    const ole = alternatives?.get(section + ':' + target.wrapper);
+    const nodes = h5
+      ? [target.controlNode, target.componentNode, target.oleNode]
+      : [target.wrapper, ole?.oleNode];
+    for (const node of nodes) {
+      const key = section + ':' + node;
+      if (!validOrdinal(node) || records.has(key)) throw fail();
+      records.add(key);
+    }
+    if (h5)
+      return printHwp5ChartSource(
+        content,
+        target,
+        roots.find(section, target.componentNode),
+        host.first,
+      );
+    // chartPreviewOwners verifies the exact located OLE alternative, body
+    // marker and source frame, and rejects duplicate wrapper bindings.
+    if (
+      ole.source.geometry?.treat_as_character !== true ||
+      ole.source.flow?.outside_margins?.length !== 4 ||
+      !ole.source.flow.outside_margins.every((value) => value === 0)
+    )
+      throw fail();
+    return { target, ole };
+  });
 }
+const validOrdinal = (value) => Number.isSafeInteger(value) && value >= 0;
 
 export function printChartResourceSupported(display) {
   if (display?.plots?.length === 2) return supportedPrintComboResource(display);
@@ -102,47 +135,67 @@ export function printChartResourceSupported(display) {
 
 export function indexPrintCharts(pages, content, layout, layers, readChartSource) {
   const pageCharts = pages.map(() => []);
-  const source = printChartSource(content);
-  if (!source) return pageCharts;
-  const error = () =>
-    Error(
-      `PrintChartPaintIncomplete:${source.target.section}:${source.target.wrapper ?? source.target.controlNode}`,
-    );
-  if (
-    layers.total !== 1 ||
-    layers.items.length !== 1 ||
-    layers.pending !== 0 ||
-    layers.unavailable.length !== 0
-  )
-    throw error();
+  const sources = printChartSources(content);
+  if (!sources.length) return pageCharts;
   const isHwp5 = content.format === 'hwp5';
-  const reservation = isHwp5
-    ? hwp5PrintPlacement(source.target, content, layout)
-    : hwpxInlinePrintPlacement(source, layout);
-  if (!reservation) throw error();
-  const [item] = layers.items;
-  const { target } = source;
-  const { x, y, width, height } = item;
-  const { primitives } = item;
-  const page = pages[reservation.pageOrdinal];
+  const error = ({ target }) =>
+    Error(`PrintChartPaintIncomplete:${target.section}:${target.wrapper ?? target.controlNode}`);
   if (
-    item.target !== target ||
-    item.placeholder ||
-    item.provisional ||
-    !supportedPrintPrimitives(primitives, isHwp5, readChartSource?.(target)) ||
-    page?.ordinal !== reservation.pageOrdinal ||
-    page.section !== target.section ||
-    x !== reservation.rectangle?.x ||
-    y !== reservation.rectangle?.y ||
-    width !== reservation.rectangle?.width ||
-    height !== reservation.rectangle?.height ||
-    width <= 0 ||
-    height <= 0 ||
-    !printBoundsContain(page, x, y, x + width, y + height)
+    layers.total !== sources.length ||
+    layers.items.length !== sources.length ||
+    layers.pending !== 0 ||
+    layers.unavailable.length !== 0 ||
+    (!isHwp5 &&
+      (layout.pageLayoutMode !== 'measured-chart-body' ||
+        layout.chartWrapReservations?.length !== sources.length))
   )
-    throw error();
-  pageCharts[page.ordinal].push(item);
+    throw error(sources[0]);
+
+  const reservations = createProjectionPairIndex(
+    layout.chartWrapReservations,
+    'section',
+    'wrapper',
+  );
+  // Layers follow source traversal order. Page reservations may be in page
+  // order instead, so join those by physical wrapper rather than ordinal.
+  for (const [i, source] of sources.entries()) {
+    const { target, ole } = source;
+    const item = layers.items[i];
+    if (item?.target !== target || item.placeholder || item.provisional) throw error(source);
+    const reservation = isHwp5
+      ? hwp5PrintPlacement(target, content, layout)
+      : hwpxInlinePrintPlacement(source, layout, reservations.find(target.section, target.wrapper));
+    if (!reservation) throw error(source);
+    const display = readChartSource?.(target);
+    const { x, y, width, height } = item;
+    const page = pages[reservation.pageOrdinal];
+    if (
+      (!isHwp5 && !chartDisplayMatchesOle(display, ole)) ||
+      !supportedPrintPrimitives(item.primitives, isHwp5, display) ||
+      !validOrdinal(reservation.pageOrdinal) ||
+      page?.ordinal !== reservation.pageOrdinal ||
+      page.section !== target.section ||
+      x !== reservation.rectangle?.x ||
+      y !== reservation.rectangle?.y ||
+      width !== reservation.rectangle?.width ||
+      height !== reservation.rectangle?.height ||
+      width <= 0 ||
+      height <= 0 ||
+      !printBoundsContain(page, x, y, x + width, y + height) ||
+      pageCharts[page.ordinal].some((other) => overlaps(other, item))
+    )
+      throw error(source);
+    pageCharts[page.ordinal].push(item);
+  }
   return pageCharts;
+}
+
+// The same tolerance as measured inline advances allows shared edges.
+function overlaps(a, b) {
+  return (
+    Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1e-7 &&
+    Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1e-7
+  );
 }
 
 // Select the validator from the settled source. A layer for a different
@@ -172,51 +225,30 @@ function supportedPrintPrimitives(primitives, isHwp5, display) {
   return supportedPrintArea(primitives, isHwp5);
 }
 
-function printHwp5ChartSource(content) {
-  const error = () => Error('PrintObjectCoverageUnverified:hwp5ChartTargets');
-  if (content.hwp5ChartDisplayAvailable !== true || content.hwp5ChartTargets.length !== 1)
-    throw error();
-  const [target] = content.hwp5ChartTargets;
-  const { section, paragraph, anchorUnit, componentNode, controlNode, frame, owner } = target;
-  const roots = (content.hwp5Drawings ?? []).filter(
-    (row) => row.section === section && row.componentNode === componentNode,
-  );
-  const hosts = content.paragraphs.filter(
-    (row) => row.section === section && row.paragraph === paragraph,
-  );
-  const flows = (content.currentParagraphFlows ?? []).filter(
-    (row) => row.section === section && row.paragraph === paragraph,
-  );
+function printHwp5ChartSource(content, target, roots, host) {
+  const { paragraph, anchorUnit, componentNode, controlNode, frame, owner } = target;
   if (
-    target.error_name ||
     target.resource?.state !== 'modern_chart' ||
     owner?.ole_layout !== 'spec24' ||
     owner.opaque_tail_bytes !== 0 ||
     owner.control_node !== controlNode ||
     owner.component_node !== componentNode ||
     owner.ole_node !== target.oleNode ||
-    roots.length !== 1 ||
-    roots[0].controlNode !== controlNode ||
-    roots[0].source?.kind_id !== 0x246f6c65 ||
-    roots[0].hostParagraph !== paragraph ||
-    roots[0].anchorUnit !== anchorUnit ||
+    roots.count !== 1 ||
+    roots.first.controlNode !== controlNode ||
+    roots.first.source?.kind_id !== 0x246f6c65 ||
+    roots.first.hostParagraph !== paragraph ||
+    roots.first.anchorUnit !== anchorUnit ||
     (frame?.geometry?.treat_as_character !== true &&
-      !isolatedFloatingHwp5Chart(content, frame, hosts[0])) ||
+      !isolatedFloatingHwp5Chart(content, frame, host)) ||
     frame.geometry.width_relative !== 4 ||
     frame.geometry.height_relative !== 2 ||
     frame.has_caption !== false ||
     frame.out_margin?.length !== 4 ||
-    !frame.out_margin.every((value) => value === 0) ||
-    hosts.length !== 1 ||
-    hosts[0].clipped ||
-    hosts[0].tableCell ||
-    hosts[0].text?.[anchorUnit] !== '￼' ||
-    flows.length !== 1 ||
-    flows[0].host !== 'body' ||
-    flows[0].top_level !== true
+    !frame.out_margin.every((value) => value === 0)
   )
-    throw error();
-  return { target, root: roots[0] };
+    throw Error('PrintObjectCoverageUnverified:hwp5ChartTargets');
+  return { target, root: roots.first };
 }
 
 function isolatedFloatingHwp5Chart(content, frame, host) {
@@ -259,10 +291,9 @@ function hwp5PrintPlacement(target, content, layout) {
   return placement.state === 'placed' ? placement : null;
 }
 
-function hwpxInlinePrintPlacement({ target, ole }, layout) {
-  if (layout.pageLayoutMode !== 'measured-chart-body' || layout.chartWrapReservations?.length !== 1)
-    return null;
-  const [reservation] = layout.chartWrapReservations;
+function hwpxInlinePrintPlacement({ target, ole }, layout, match) {
+  if (match.count !== 1) return null;
+  const reservation = match.first;
   const placement = inlinePrintPlacement(target, ole.source.geometry, layout);
   return placement &&
     placement.pageOrdinal === reservation.pageOrdinal &&
@@ -293,12 +324,22 @@ function inlinePrintPlacement(target, geometry, layout) {
     );
   if (hosts.length !== 1) return null;
   const { row, index } = hosts[0];
-  if (row.transform !== undefined || row.pageClip !== undefined) return null;
+  if (
+    row.transform !== undefined ||
+    row.pageClip !== undefined ||
+    row.text?.[target.anchorUnit - row.startUnit] !== '\ufffc'
+  )
+    return null;
   const width = hwpUnitPixels(geometry.width);
   const height = hwpUnitPixels(geometry.height);
   const at = row.boundaries?.findIndex((boundary) => boundary.unit === target.anchorUnit);
   const advance = row.boundaries?.[at + 1]?.x - row.boundaries?.[at]?.x;
-  if (!Number.isFinite(advance) || Math.abs(advance - width) > 1e-7 || rowTextHeight(row) < height)
+  if (
+    !Number.isFinite(advance) ||
+    Math.abs(advance - width) > 1e-7 ||
+    !Number.isFinite(rowTextHeight(row)) ||
+    rowTextHeight(row) < height
+  )
     return null;
   const placement = inlinePictureRowPlacement({ picture: target, width, height }, row, index);
   return placement.state === 'placed' ? placement : null;

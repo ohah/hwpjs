@@ -178,7 +178,13 @@ export function openPrintPreview(
       update();
       return true;
     } catch (error) {
-      if (!ended) status.textContent = `출력을 준비하지 못했습니다. ${error.message}`;
+      if (!ended) {
+        const reason =
+          error.message === 'IncompletePrintLayout:InlineChartPageOverflow'
+            ? '차트가 본문 영역을 벗어났습니다. 차트 크기를 줄이거나 새 문단에 놓아 주세요.'
+            : error.message;
+        status.textContent = `출력을 준비하지 못했습니다. ${reason}`;
+      }
       return false;
     }
   })();

@@ -95,7 +95,7 @@ export function assertPrintDrawingRoots(
   polygons = new Map(),
   textboxes = new Map(),
   pictures = new Map(),
-  chartRoot,
+  chartRoots = [],
   groupRoot,
 ) {
   if (content.format !== 'hwp5') return;
@@ -105,7 +105,7 @@ export function assertPrintDrawingRoots(
     ...polygons.keys(),
     ...textboxes.keys(),
     ...pictures.keys(),
-    ...(chartRoot ? [`${chartRoot.section}:${chartRoot.componentNode}`] : []),
+    ...chartRoots.map((root) => `${root.section}:${root.componentNode}`),
     ...(groupRoot ? [`${groupRoot.section}:${groupRoot.containerNode}`] : []),
     ...Array.from(lines.values(), (line) => `${line.section}:${line.anchorNode}`),
   ];

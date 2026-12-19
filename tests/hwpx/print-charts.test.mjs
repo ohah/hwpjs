@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   indexPrintCharts,
-  printChartSource,
+  printChartSources,
   printChartResourceSupported,
 } from '../../web/preview/print-charts.mjs';
 import { inlinePictureRowPlacement } from '../../web/preview/inline-picture-row-placement.mjs';
@@ -75,9 +75,10 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
     paragraphs: [{ section: 0, paragraph: 0, text: '\ufffc' }],
     currentParagraphFlows: [{ section: 0, paragraph: 0, host: 'body', top_level: true }],
   };
-  assert.deepEqual(printChartSource(content), { target, root });
+  assert.deepEqual(printChartSources(content), [{ target, root }]);
   const row = {
     kind: 'text',
+    text: '\ufffc',
     section: 0,
     paragraph: 0,
     pageOrdinal: 0,
@@ -150,7 +151,7 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
   for (const text of ['\ufffcVisible', 'Visible\ufffc']) {
     assert.throws(
       () =>
-        printChartSource({
+        printChartSources({
           ...floatingContent,
           paragraphs: [{ ...content.paragraphs[0], text }],
         }),
@@ -231,7 +232,7 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
     );
   }
   root.controlNode = 13;
-  assert.throws(() => printChartSource(content), /PrintObjectCoverageUnverified/);
+  assert.throws(() => printChartSources(content), /PrintObjectCoverageUnverified/);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'barChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'pieChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'doughnutChart' }] }), true);

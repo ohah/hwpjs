@@ -9,7 +9,7 @@ import { printEllipseSources } from './print-ellipses.mjs';
 import { printRectangleSources } from './print-rectangles.mjs';
 import { printPolygonSources } from './print-polygons.mjs';
 import { printEquationSources } from './print-equations.mjs';
-import { printChartSource } from './print-charts.mjs';
+import { printChartSources } from './print-charts.mjs';
 import { printCheckBoxSources } from './print-checkboxes.mjs';
 import { printTextboxSources } from './print-textboxes.mjs';
 import { printGroupSource } from './print-groups.mjs';
@@ -31,10 +31,10 @@ function assertOutputContent(content) {
     content.paragraphs.some((paragraph) => paragraph.clipped)
   )
     throw Error('IncompletePrintSnapshot');
-  const chart = printChartSource(content);
+  const charts = printChartSources(content);
   // Keep document output inside verified source and paint coverage.
   for (const key of ['curves', 'oles', 'hwp5Memos', 'equationErrors']) {
-    if (content[key]?.length && !(key === 'oles' && chart?.ole))
+    if (content[key]?.length && !(key === 'oles' && charts.length && content.format === 'hwpx'))
       throw Error(`PrintObjectCoverageUnverified:${key}`);
   }
   printEquationSources(content);
@@ -59,10 +59,10 @@ function assertOutputContent(content) {
     polygons,
     group?.textboxes.length ? new Map() : textboxes,
     pictures,
-    chart?.root,
+    charts.map(({ root }) => root),
     group?.root,
   );
-  return { lines, rectangles, ellipses, polygons, textboxes, chart };
+  return { lines, rectangles, ellipses, polygons, textboxes, charts };
 }
 
 function assertPaintCoverage(content, pictures) {
@@ -164,7 +164,7 @@ export async function capturePrintPages(
       rectangles,
       polygons,
       ellipses: unpaintedEllipses,
-      chart,
+      charts,
     } = assertOutputContent(content);
     const unpaintedDrawingParts = new Set();
     for (const [key, rectangle] of [...rectangles, ...polygons]) {
@@ -190,11 +190,11 @@ export async function capturePrintPages(
     renderer.tableBackgroundReader((section, listNode) =>
       read({ kind: 'table-background-bytes', section, listNode }),
     );
-    if (chart?.root)
+    if (charts.length && content.format === 'hwp5')
       renderer.hwp5ChartReader((section, controlNode) =>
         read({ kind: 'hwp5-chart-display', section, controlNode }, 'chart'),
       );
-    else if (chart)
+    else if (charts.length)
       renderer.chartReader((section, wrapper) =>
         read({ kind: 'chart-display', section, wrapper }, 'chart'),
       );
@@ -202,8 +202,8 @@ export async function capturePrintPages(
     const sections = new Set(content.paragraphs.map((paragraph) => paragraph.section));
     const singleSection = sections.size === 1 ? sections.values().next().value : undefined;
     const initialLayout = renderer.show(content);
-    if (chart) await wait(output.settleChartResources());
-    planPrintRaster(chart ? output.reflow() : initialLayout, scale, singleSection, content);
+    if (charts.length) await wait(output.settleChartResources());
+    planPrintRaster(charts.length ? output.reflow() : initialLayout, scale, singleSection, content);
     await wait(output.settleResources());
     await wait(document.fonts.ready);
     const plan = planPrintRaster(output.reflow(), scale, singleSection, content);

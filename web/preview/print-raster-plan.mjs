@@ -7,6 +7,10 @@ const MAX_PAGES = 200;
 
 export function planPrintRaster(layout, scale = 1, singleSection, content) {
   if (layout.pageNumberSourceUnavailable) throw Error('HwpxPageNumberDisplaySourceAbiUnavailable');
+  // A failed layout has no pages on which to place numbers. Preserve
+  // the cause, while keeping independent page-number errors authoritative.
+  if (layout.pageNumberError === 'IncompleteHwpxPageNumberScene' && layout.pageLayoutError)
+    throw Error(`IncompletePrintLayout:${layout.pageLayoutError}`);
   if (layout.pageNumberError) throw Error(`IncompletePrintPageNumbers:${layout.pageNumberError}`);
   if (layout.pageAreaInheritanceError)
     throw Error(`IncompletePrintLayout:${layout.pageAreaInheritanceError}`);
