@@ -1,4 +1,4 @@
-import { pictureCellMembers } from '../../../js/hwpx-picture-cell-members.mjs';
+import { pictureCellMembers } from '../../../js/picture-cell-members.mjs';
 // @ts-ignore Shared section margins and orientation used to lay out the page.
 import { pageReferenceBoxes } from '../../../web/preview/page-reference-boxes.mjs';
 // @ts-ignore Canonical Canvas unit conversion.

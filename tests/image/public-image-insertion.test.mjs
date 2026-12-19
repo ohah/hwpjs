@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
+import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
 import { previewLineLayers } from '../../web/preview/line-layers.mjs';
 
@@ -618,6 +619,79 @@ test('public HWP5 inserts using current table padding or the selected cell overr
         data.pictures.map((p) => [p.paragraph, p.anchorUnit, p.geometry.width, p.geometry.height]),
         [[paragraph, 3, w, h]],
       );
+    }
+  } finally {
+    await editor.dispose();
+  }
+});
+
+test('public HWP5 inserts in original cell paragraphs without moving a blank or another paragraph', async () => {
+  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
+  const imageBytes = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+  try {
+    for (const atUnit of [0, 1, 3]) {
+      // Prepare the input through the existing HWP5 paragraph writer. The
+      // public editor then works with the original records of the saved file.
+      const writer = await createExperimentalHwp5Editor(module, new Uint8Array(input));
+      let split;
+      try {
+        writer.enableHistoryDefault();
+        writer.splitParagraph({ section: 0, paragraph: 1, atUnit });
+        split = Buffer.from(writer.save({ allowStaleLayout: true }).bytes);
+      } finally {
+        writer.close();
+      }
+      for (const paragraph of [1, 2, 3]) {
+        await load(split);
+        const expected = state().content.paragraphs.map((p) => p.text);
+        assert.deepEqual(expected.slice(1, 4), [
+          '첫 행'.slice(0, atUnit),
+          '첫 행'.slice(atUnit),
+          '',
+        ]);
+        const startUnit = expected[paragraph].length;
+        expected[paragraph] += '\ufffc';
+        await editor.setSelection(
+          core.createParagraphSelection(state(), { section: 0, paragraph, startUnit }),
+        );
+        const reply = await editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+          target: state().selection,
+          selectionVersion: state().stateVersion,
+          options: { imageBytes, width: 1200, height: 900 },
+        });
+        assert.equal(reply.status, 'committed-with-snapshot', reply.error);
+        const check = () => {
+          const { paragraphs, tables, pictures } = state().content;
+          assert.deepEqual(
+            paragraphs.map((p) => p.text),
+            expected,
+          );
+          assert.deepEqual(
+            tables[0].cells.slice(0, 2).map((c) => c.paragraphs),
+            [[1, 2], [3]],
+          );
+          assert.deepEqual(
+            pictures.map((p) => [p.paragraph, p.anchorUnit, p.state]),
+            [[paragraph, startUnit, 'located']],
+          );
+        };
+        check();
+        await assert.rejects(editor.save(), /LayoutReflowRequired/);
+        const edited = await save();
+        await editor.undo();
+        assert.deepEqual(await save(), split);
+        await editor.redo();
+        assert.deepEqual(await save(), edited);
+        await load(edited);
+        check();
+        assert.deepEqual(await save(), edited);
+      }
     }
   } finally {
     await editor.dispose();

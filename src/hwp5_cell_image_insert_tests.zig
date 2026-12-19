@@ -271,3 +271,71 @@ test "live image H5 original cell override then insert in one history, preserve 
     defer a.free(redone.bytes);
     try t.expectEqualSlices(u8, edited.bytes, redone.bytes);
 }
+
+test "live image H5 source list keeps first and final markers after a cell paragraph split" {
+    const input = try fixture();
+    defer a.free(input);
+    const edit = try Session.open(a, input);
+    defer edit.close();
+    edit.enableHistoryDelta();
+    const h = try History.create(a, edit, .{});
+    defer h.deinit();
+    try t.expect(try h.applyBatch(edit, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 1 } }}));
+    const split = try edit.save(a, .{ .allow_stale_layout = true });
+    defer a.free(split.bytes);
+
+    for ([_]usize{ 1, 2, 3 }, [_]usize{ 12, 15, 19 }, [_][]const u8{ original[0..2] ++ "\r\x00", original[2..], "\r\x00" }) |pi, node, text| {
+        const session = try Session.open(a, split.bytes);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        const before = try session.copyText(a, 0, @intCast(pi));
+        defer a.free(before);
+        try t.expectEqualSlices(u8, text, before);
+        const request: Request = .{
+            .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = @intCast(node) }, .unit = @intCast(text.len / 2 - 1) } },
+            .expected_text_utf16le = text,
+            .image = png,
+            .box = .{ .width = 1200, .height = 900 },
+        };
+        if (pi == 1) {
+            var source = try Source.open(a, split.bytes);
+            defer source.deinit();
+            const version = source.header.version();
+            const raw = try source.decodeSection(a, 0);
+            defer a.free(raw);
+            var tree = try parse(a, raw, version, .{});
+            defer tree.deinit(a);
+            var doc = try @import("hwp5/model_projection.zig").fromDecodedSections(a, version, &.{raw});
+            defer doc.deinit(a);
+            const p = doc.sections[0].paragraphs[pi];
+            try inspect(raw, version, p, request);
+            const modified = try a.dupe(u8, raw);
+            defer a.free(modified);
+            for ([_]usize{ 12, 15, 19 }) |header| {
+                const offset = @intFromPtr(tree.nodes[header].record.framing.payload.ptr) - @intFromPtr(raw.ptr) + 3;
+                modified[offset] ^= 0x80;
+                try t.expectError(error.UnsupportedPictureInsertionHost, inspect(modified, version, p, request));
+                modified[offset] = raw[offset];
+            }
+        }
+        try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const reopened = try Session.open(a, saved.bytes);
+        defer reopened.close();
+        const sites = try reopened.pictureSources(a, 0, .base73);
+        defer a.free(sites);
+        try t.expectEqual(@as(usize, 1), sites.len);
+        try t.expectEqual(node + 3, sites[0].owner_node);
+        try t.expect(try history.undo(session));
+        const undone = try session.save(a, .{});
+        defer a.free(undone.bytes);
+        try t.expectEqualSlices(u8, split.bytes, undone.bytes);
+        try t.expect(try history.redo(session));
+        const redone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+    }
+}

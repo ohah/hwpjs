@@ -1,3 +1,4 @@
+import { pictureCellMembers } from '../../js/picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { hwp5PictureBaseMatches } from './hwp5-picture-absent-tail-profile.mjs';
 import { placedCellPicture } from './print-inline-cell-picture.mjs';
@@ -46,8 +47,9 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
       cell.column === address.column &&
       cell.rowSpan === address.rowSpan &&
       cell.columnSpan === address.columnSpan &&
-      (wrapped || cell.paragraphs?.length === 1) &&
-      cell.paragraphs?.[0] === paragraph,
+      (inline
+        ? cell.paragraphs?.includes(paragraph)
+        : (wrapped || cell.paragraphs?.length === 1) && cell.paragraphs?.[0] === paragraph),
   );
   const roots = content.currentParagraphFlows.filter(
     (source) => source.section === section && source.paragraph === table.hostParagraph,
@@ -68,7 +70,8 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
     return null;
   if (inline) {
     const insets = sourceTableCellInsets(table, cells[0]);
-    return insets
+    const members = pictureCellMembers(content, cells[0], host);
+    return insets && members
       ? {
           table,
           address,
@@ -77,6 +80,7 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
           root: roots[0],
           inline: true,
           host,
+          members,
           insets,
         }
       : null;

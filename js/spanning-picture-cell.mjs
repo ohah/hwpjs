@@ -1,4 +1,4 @@
-import { pictureCellMembers } from './hwpx-picture-cell-members.mjs';
+import { pictureCellMembers } from './picture-cell-members.mjs';
 import { tableCellRegion } from './table-cell-region.mjs';
 
 // A merged address denotes the one physical cell that owns every covered

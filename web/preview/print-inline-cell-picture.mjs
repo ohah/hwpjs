@@ -1,4 +1,4 @@
-import { pictureCellMembers } from '../../js/hwpx-picture-cell-members.mjs';
+import { pictureCellMembers } from '../../js/picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
@@ -107,7 +107,7 @@ function completeInlineRows(owner, picture, rows, sheet, row) {
         part.kind !== 'text' ||
         part.paragraph !== member.paragraph ||
         part.startUnit !== unit ||
-        part.endUnit <= unit ||
+        (member.text.length === 0 ? part.endUnit !== 0 : part.endUnit <= unit) ||
         part.endUnit > member.text.length ||
         part.text !== member.text.slice(unit, part.endUnit) ||
         part.pageOrdinal !== sheet.ordinal ||
