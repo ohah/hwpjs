@@ -123,7 +123,7 @@ test "document text readonly H5 owner allocation failures retain no borrowed are
     const a = std.testing.allocator;
     const bytes = try fixture(a);
     defer a.free(bytes);
-    try std.testing.checkAllAllocationFailures(a, allocationTrial, .{bytes});
+    try @import("../testing/allocation_failures.zig").check(allocationTrial, .{bytes});
 }
 test "document text readonly H5 owner exposes no edit save history or checkpoint entry" {
     inline for (.{ "apply", "applyBatch", "save", "undo", "redo", "checkpoint", "enableHistory", "splice" }) |name|
