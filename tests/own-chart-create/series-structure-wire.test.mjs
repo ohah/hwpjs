@@ -234,7 +234,12 @@ function setup(
       return 1;
     },
   };
+  let epoch = 9007199254740992n;
   const editor = createHwp5ChartSeriesStructureApi({
+    sourceEpoch: (section) => {
+      assert.equal(section, 0);
+      return String(epoch);
+    },
     wasm,
     memory: {
       withBytes(buffer, action) {
@@ -280,7 +285,17 @@ function setup(
     key: before.key,
     plotNode: 2,
   });
-  return { worker, capture, packet, calls, canvases: () => canvases };
+  return {
+    editor,
+    renewEpoch: () => {
+      epoch++;
+    },
+    worker,
+    capture,
+    packet,
+    calls,
+    canvases: () => canvases,
+  };
 }
 
 for (const [profile, kind, change] of [
@@ -788,4 +803,17 @@ test('grouped 3D bar series preview requires exact grouping and direction', asyn
     if (allowed) assert.equal((await reply).application, 'applied');
     else await assert.rejects(reply, /UnsupportedChartCreatePreviewKind/);
   }
+});
+
+test('undo to the same revision expires both series discovery and capture', async () => {
+  const { editor, renewEpoch, calls } = setup(column, 'barChart');
+  const discovery = editor.discoverHwp5ChartSeries(0, 9);
+  const [plot] = discovery.plots;
+  const capture = editor.captureHwp5ChartSeries(discovery, plot);
+  assert.equal(editor.isHwp5ChartSeriesCurrent(capture), true);
+  renewEpoch();
+  assert.equal(editor.isHwp5ChartSeriesCurrent(capture), false);
+  assert.throws(() => editor.captureHwp5ChartSeries(discovery, plot), /StaleChartSeriesDiscovery/);
+  await assert.rejects(editor.editHwp5ChartSeries(capture, {}), /StaleChartSeriesCapture/);
+  assert.deepEqual(calls, []);
 });

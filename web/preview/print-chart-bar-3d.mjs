@@ -1,8 +1,7 @@
 import { projectRightAngleChartBarFaces } from './chart-bar-3d-primitives.mjs';
 import { validChartBar3D } from './chart-bar-3d-paint.mjs';
-import { chartBarSpacing } from './chart-bar-spacing.mjs';
-import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
-import { createChartValueScale } from './chart-value-scale.mjs';
+import { verifiedBarGeometry } from './print-chart-bars.mjs';
+import { completeBarGrid } from './print-chart-series.mjs';
 
 const warnings = new Set([
   'PreviewDefaultOverlap',
@@ -13,14 +12,62 @@ const warnings = new Set([
   'Preview3DAxesOmitted',
 ]);
 
-export function supportedPrintBar3D(primitives, isHwp5) {
-  const { direction, grouping, categories, spacing, bar_3d: geometry } = primitives;
+// The painter hides all three axes. Reprojection alone cannot reveal a
+// dangling crossAx or a series axis bound to a different chart.
+export function supportedPrintBar3DResource(display) {
+  const [plot] = display.plots;
+  const settings = display.plot_settings?.[0];
+  const refs = settings?.axis_references;
+  const { axes, axis_links: links, view_3d: view } = display;
+  if (
+    plot?.kind !== 'bar3DChart' ||
+    view?.right_angle_axes?.value !== true ||
+    view.perspective != null ||
+    settings?.spatial?.shape?.value !== 'box' ||
+    settings.overlap != null ||
+    axes?.length !== 3 ||
+    links?.length !== 3 ||
+    refs?.length !== 3 ||
+    new Set(axes.map((axis) => axis.node)).size !== 3 ||
+    new Set(axes.map((axis) => axis.id?.value)).size !== 3 ||
+    new Set(refs.map((ref) => ref.node)).size !== 3
+  )
+    return false;
+  const horizontal = settings.direction?.value === 'bar';
+  const category = axes.find((axis) => axis.kind === 'catAx');
+  const value = axes.find((axis) => axis.kind === 'valAx');
+  const series = axes.find((axis) => axis.kind === 'serAx');
+  if (!category || !value || !series) return false;
+  return axes.every((axis) => {
+    const id = axis.id?.value;
+    const ref = refs.find((row) => row.value === id);
+    const link = links.find((row) => row.reference_node === ref?.node);
+    const scaling = axis.scaling;
+    return (
+      Number.isSafeInteger(id) &&
+      id >= 0 &&
+      axis.area_node === plot.area_node &&
+      ref &&
+      link?.id === id &&
+      link.plot_node === plot.node &&
+      link.target?.status === 'resolved' &&
+      link.target.node === axis.node &&
+      axis.cross_axis?.value === (axis === value ? category : value).id?.value &&
+      axis.position?.value === (axis === (horizontal ? category : value) ? 'l' : 'b') &&
+      (axis.deleted == null || axis.deleted.value === false) &&
+      scaling?.orientation?.value === 'minMax' &&
+      scaling.minimum == null &&
+      scaling.maximum == null &&
+      scaling.log_base == null
+    );
+  });
+}
+
+export function supportedPrintBar3D(primitives, display) {
+  const { direction, categories, spacing, bar_3d: geometry } = primitives;
+  if (!geometry || !supportedPrintBar3DResource(display)) return false;
   const { camera, base_bars: bars } = geometry;
   if (
-    direction !== (isHwp5 ? 'bar' : 'col') ||
-    grouping !== (isHwp5 ? 'clustered' : 'stacked') ||
-    primitives.value_reversed !== false ||
-    primitives.category_reversed !== false ||
     primitives.warnings?.some((warning) => !warnings.has(warning)) ||
     primitives.axes_hidden?.value !== true ||
     primitives.axes_hidden?.category !== true ||
@@ -28,61 +75,18 @@ export function supportedPrintBar3D(primitives, isHwp5) {
     spacing?.gap_width_defaulted !== false ||
     spacing.gap_width !== 150 ||
     spacing.overlap_defaulted !== true ||
-    spacing.overlap !== (isHwp5 ? 0 : 100) ||
     camera?.rotation_x !== 15 ||
     camera.rotation_y !== 20 ||
     camera.height_percent !== 100 ||
     camera.depth_percent !== 100 ||
     camera.gap_depth !== 150 ||
-    !Array.isArray(bars) ||
-    !bars.length ||
-    bars.length > chartFamilyCellBudget ||
-    !Array.isArray(categories) ||
-    categories.length !== bars.length
-  )
-    return false;
-  const series = bars[0]?.series_node;
-  const values = bars.map((bar) => bar?.value);
-  if (!values.every(Number.isFinite) || !values.some((value) => value !== 0)) return false;
-  const scale = createChartValueScale(values);
-  const { band, inset, state } = chartBarSpacing(
-    { gap_width: { value: spacing.gap_width } },
-    1,
-    bars.length,
-    grouping,
-  );
-  if (
-    !Number.isSafeInteger(series) ||
-    scale.state !== 'ready' ||
-    scale.minimum !== primitives.minimum ||
-    scale.maximum !== primitives.maximum ||
-    state !== 'ready'
-  )
-    return false;
-  const zero = scale.project(0);
-  if (
-    !bars.every((bar, i) => {
-      const index = categories[i]?.index;
-      const projection = scale.project(bar.value);
-      const low = Math.min(zero, projection);
-      const extent = Math.abs(projection - zero);
-      const slot = i / bars.length + inset;
-      const r = bar.rectangle;
-      return (
-        bar.kind === 'bar' &&
-        bar.series_node === series &&
-        Number.isSafeInteger(index) &&
-        (!i || categories[i - 1].index < index) &&
-        bar.index === index &&
-        Number.isSafeInteger(bar.ordinal) &&
-        bar.normalized_value === bar.value &&
-        bar.start_value === 0 &&
-        bar.end_value === bar.value &&
-        (direction === 'col'
-          ? r?.x === slot && r.y === 1 - low - extent && r.width === band && r.height === extent
-          : r?.x === low && r.y === 1 - slot - band && r.width === extent && r.height === band)
-      );
-    })
+    !verifiedBarGeometry(primitives, bars) ||
+    !completeBarGrid(display, categories.length, bars) ||
+    bars.some(
+      (bar) =>
+        !Number.isSafeInteger(bar.ordinal) ||
+        (bar.value !== 0 && (bar.rectangle.width === 0 || bar.rectangle.height === 0)),
+    )
   )
     return false;
   const expected = projectRightAngleChartBarFaces(bars, direction, camera);

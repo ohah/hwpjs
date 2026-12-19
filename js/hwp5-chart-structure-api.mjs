@@ -21,6 +21,7 @@ export function createHwp5ChartStructureApi({
   output,
   u32,
   canvasProvider,
+  sourceEpoch,
   kind,
   captureFields,
   validateCapture,
@@ -43,6 +44,7 @@ export function createHwp5ChartStructureApi({
         ([name, arity]) =>
           typeof wasm[prefix + name] === 'function' && wasm[prefix + name].length === arity,
       ) &&
+      typeof sourceEpoch === 'function' &&
       typeof wasm.hwp5_edit_history_revision === 'function' &&
       wasm[prefix + 'version']() === 1 &&
       (typeof canvasProvider?.createCanvas === 'function' ||
@@ -66,7 +68,12 @@ export function createHwp5ChartStructureApi({
   }
   function current(capture) {
     try {
-      return active?.capture === capture && active.revision === revision() && available();
+      return (
+        active?.capture === capture &&
+        active.revision === revision() &&
+        available() &&
+        active.epoch === sourceEpoch(active.section)
+      );
     } catch {
       return false;
     }
@@ -99,6 +106,8 @@ export function createHwp5ChartStructureApi({
         active = {
           capture,
           key,
+          section: address[0],
+          epoch: sourceEpoch(address[0]),
           revision: revision(),
           size: { width: pixelWidth, height: pixelHeight },
         };

@@ -1158,7 +1158,9 @@ export function createRenderer(
             {
               requireTitleFit: !!output,
               requireLegendFit:
-                !!output && (item.primitives?.lines ?? item.primitives?.area_rows)?.length > 1,
+                !!output &&
+                ((item.primitives?.lines ?? item.primitives?.area_rows)?.length > 1 ||
+                  (item.primitives?.bar_3d && item.primitives.legend?.length > 1)),
             },
           )
         )

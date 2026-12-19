@@ -1,4 +1,4 @@
-import { basicChart } from './print-chart-model.mjs';
+import { basicChart, boxChart } from './print-chart-model.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -106,6 +106,20 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
   const layout = { rows: [row] };
   const layers = { total: 1, items: [item], pending: 0, unavailable: [] };
   assert.deepEqual(index(pages, content, layout, layers), [[item]]);
+  const originalSource = source;
+  source = boxChart('bar', 'stacked');
+  const box = { ...item, primitives: chartPreviewPrimitives(source) };
+  const boxLayers = { ...layers, items: [box] };
+  assert.deepEqual(index(pages, content, layout, boxLayers), [[box]]);
+  source.axes[2].cross_axis.value = 99;
+  assert.deepEqual(chartPreviewPrimitives(source), box.primitives);
+  assert.throws(() => index(pages, content, layout, boxLayers), /PrintChartPaintIncomplete/);
+  source = boxChart('bar', 'stacked', [
+    [3, -2, 0],
+    [4, -4, 6],
+  ]);
+  assert.throws(() => index(pages, content, layout, boxLayers), /PrintChartPaintIncomplete/);
+  source = originalSource;
   const foreign = chartAreaPrimitives(model(), 3);
   assert.equal(supportedPrintArea(foreign), true);
   const substituted = { ...layers, items: [{ ...item, primitives: foreign }] };
@@ -357,25 +371,19 @@ test('doughnut print binds each visible sector to its original ring and slot', (
 
 test('right-angle 3D bar print verifies signed source bars and every box face', () => {
   for (const isHwp5 of [true, false]) {
-    const display = camera(model('bar3DChart', [isHwp5 ? [2, -3, 0] : [1.5, 20, 0]]));
-    display.view_3d.rotation_x.value = 15;
-    display.view_3d.rotation_y.value = 20;
-    Object.assign(display.plot_settings[0], {
-      direction: { value: isHwp5 ? 'bar' : 'col' },
-      grouping: { value: isHwp5 ? 'clustered' : 'stacked' },
-      gap_width: { value: 150 },
-      spatial: { shape: { value: 'box' }, gap_depth: { value: 150 } },
-    });
+    const display = isHwp5
+      ? boxChart('bar', 'clustered', [[2, -3, 0]])
+      : boxChart('col', 'stacked', [[1.5, 20, 0]]);
     const preview = chartBar3DPrimitives(display, 3);
-    assert.equal(printChartResourceSupported({ plots: [{ kind: 'bar3DChart' }] }), true);
-    assert.equal(supportedPrintBar3D(preview, isHwp5), true);
+    assert.equal(printChartResourceSupported(display), true);
+    assert.equal(supportedPrintBar3D(preview, display), true);
     assert.equal(preview.bar_3d.faces.length, 6);
     const reversed = structuredClone(preview);
     reversed.bar_3d.faces.reverse();
-    assert.equal(supportedPrintBar3D(reversed, isHwp5), false);
+    assert.equal(supportedPrintBar3D(reversed, display), false);
     const phantom = structuredClone(preview);
     phantom.bar_3d.base_bars[2].value = 1;
-    assert.equal(supportedPrintBar3D(phantom, isHwp5), false);
+    assert.equal(supportedPrintBar3D(phantom, display), false);
   }
 });
 
@@ -646,5 +654,114 @@ test('surface print binds filled cells, mesh edges and contours to ordered sourc
       source.plot_settings[0].family_unparsed_children = true;
       assert.equal(printChartResourceSupported(source), false);
     }
+  }
+});
+
+for (const direction of ['bar', 'col']) {
+  for (const [grouping, domain, starts, ends] of [
+    ['clustered', [-5, 6], [0, 0, 0], [4, -5, 6]],
+    ['stacked', [-7, 7], [3, -2, 0], [7, -7, 6]],
+    ['percentStacked', [-1, 1], [3 / 7, -2 / 7, 0], [1, -1, 1]],
+  ]) {
+    test('3D box faces follow every signed and zero slot ' + direction + ' ' + grouping, () => {
+      const display = boxChart(direction, grouping);
+      const p = chartPreviewPrimitives(display);
+      assert.equal(supportedPrintBar3D(p, display), true);
+      assert.deepEqual([p.minimum, p.maximum], domain);
+      const { base_bars: bars, faces } = p.bar_3d;
+      assert.equal(bars.length, 6);
+      assert.equal(faces.length, 15);
+      assert.equal(
+        faces.some((f) => f.ordinal === bars[2].ordinal),
+        false,
+      );
+      for (const [i, bar] of bars.slice(3).entries()) {
+        assert.ok(Math.abs(bar.start_value - starts[i]) < 1e-12);
+        assert.ok(Math.abs(bar.end_value - ends[i]) < 1e-12);
+        const axis = direction === 'bar' ? 'y' : 'x';
+        assert.equal(bar.rectangle[axis] === bars[i].rectangle[axis], grouping !== 'clustered');
+      }
+      for (const edit of [
+        (g) => g.faces.reverse(),
+        (g) => g.faces.pop(),
+        (g) => {
+          g.faces[1].points[0].x += 0.01;
+        },
+        (g) => {
+          g.base_bars[4].start_value++;
+        },
+        (g) => {
+          g.base_bars[3].ordinal = g.base_bars[0].ordinal;
+        },
+        (g) => {
+          g.base_bars[0].rectangle.width += 0.001;
+        },
+        (g) => g.base_bars.splice(3, 1),
+      ]) {
+        const altered = structuredClone(p);
+        edit(altered.bar_3d);
+        assert.equal(supportedPrintBar3D(altered, display), false);
+      }
+    });
+  }
+}
+
+test('3D bar resource rejects dangling or mismatched axes even when the picture is unchanged', () => {
+  for (const change of [
+    ...[0, 1, 2].map((i) => (d) => {
+      d.axes[i].cross_axis.value = 7;
+    }),
+    (d) => {
+      d.axes[2].id.value = 2;
+    },
+    (d) => {
+      d.axes[1].area_node = 45;
+    },
+    (d) => {
+      d.axis_links[2].target.node = 900;
+    },
+    (d) => {
+      d.plot_settings[0].axis_references[1].value = 3;
+    },
+    (d) => {
+      d.axes[2].scaling.orientation.value = 'maxMin';
+    },
+    (d) => {
+      d.view_3d.perspective = { value: 30 };
+    },
+  ]) {
+    const d = boxChart('col', 'stacked');
+    change(d);
+    assert.equal(printChartResourceSupported(d), false);
+  }
+});
+
+test('3D bars keep distinct series, physical point order and non-empty geometry', () => {
+  for (const rows of [
+    [
+      [0, 0],
+      [1, -2],
+    ],
+    [
+      [1, -2],
+      [-2, 3],
+      [0, 5],
+    ],
+  ]) {
+    const d = boxChart('bar', 'percentStacked', rows);
+    assert.equal(supportedPrintBar3D(chartPreviewPrimitives(d), d), true);
+  }
+  for (const d of [
+    boxChart('bar', 'clustered', [
+      [0, 0],
+      [0, 0],
+    ]),
+    boxChart('col', 'stacked', [[1, 2], [3]]),
+  ])
+    assert.equal(supportedPrintBar3D(chartPreviewPrimitives(d), d), false);
+  for (const field of ['order', 'index']) {
+    const d = boxChart('bar', 'stacked');
+    d.series_settings[1][field].value = 0;
+    assert.equal(supportedPrintBar3D(chartPreviewPrimitives(d), d), false);
   }
 });

@@ -6,15 +6,25 @@ import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 // For a single series both the series ordinal and (series count - 1)
 // are zero. Overlap cannot change its position or width. Gap still can.
 export function supportedPrintBars(primitives) {
-  const { direction, grouping, categories, bars, spacing } = primitives;
+  const { bars, categories, spacing } = primitives;
+  return (
+    !primitives.warnings?.some(
+      (warning) => warning !== 'SourceStylesNotApplied' && warning !== 'PreviewDefaultOverlap',
+    ) &&
+    (!spacing?.overlap_defaulted || bars?.length === categories?.length) &&
+    verifiedBarGeometry(primitives, bars)
+  );
+}
+
+// Both flat and projected bars use the same signed stacks and category slots.
+// Which overlap defaults are printable is a separate policy for each family.
+export function verifiedBarGeometry(primitives, bars) {
+  const { direction, grouping, categories, spacing } = primitives;
   if (
     !['col', 'bar'].includes(direction) ||
     !['clustered', 'stacked', 'percentStacked'].includes(grouping) ||
     primitives.value_reversed !== false ||
     primitives.category_reversed !== false ||
-    primitives.warnings?.some(
-      (warning) => warning !== 'SourceStylesNotApplied' && warning !== 'PreviewDefaultOverlap',
-    ) ||
     spacing?.gap_width_defaulted !== false ||
     spacing.overlap_defaulted !== primitives.warnings?.includes('PreviewDefaultOverlap') ||
     spacing.overlap !== (grouping === 'clustered' ? 0 : 100) ||
@@ -23,7 +33,6 @@ export function supportedPrintBars(primitives) {
     categories.some((category) => category?.ambiguous) ||
     !Array.isArray(bars) ||
     !bars.length ||
-    (spacing.overlap_defaulted && bars.length !== categories.length) ||
     bars.length > chartFamilyCellBudget ||
     bars.length % categories.length !== 0
   )

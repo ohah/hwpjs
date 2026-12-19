@@ -30142,7 +30142,7 @@ var init_hwp5_chart_literal_profiles = __esmMin((() => {
 function goodKey(key) {
 	return typeof key === "string" && /^[1-9][0-9]{0,19}$/u.test(key) && !/\s/u.test(key) && (key.length < 20 || key <= "18446744073709551615");
 }
-function createHwp5ChartStructureApi({ wasm, memory, check, output, u32, canvasProvider, kind, captureFields, validateCapture, validateChange, render }) {
+function createHwp5ChartStructureApi({ wasm, memory, check, output, u32, canvasProvider, sourceEpoch, kind, captureFields, validateCapture, validateChange, render }) {
 	const prefix = "hwp5_edit_chart_" + kind + "_structure_";
 	const feature = kind === "point" ? "Point" : "Category";
 	const unavailable = "Hwp5Chart" + feature + "StructureUnavailable";
@@ -30160,7 +30160,7 @@ function createHwp5ChartStructureApi({ wasm, memory, check, output, u32, canvasP
 			preview: 2,
 			commit: 4,
 			release: 2
-		}).every(([name, arity]) => typeof wasm[prefix + name] === "function" && wasm[prefix + name].length === arity) && typeof wasm.hwp5_edit_history_revision === "function" && wasm[prefix + "version"]() === 1 && (typeof canvasProvider?.createCanvas === "function" || typeof globalThis.OffscreenCanvas === "function");
+		}).every(([name, arity]) => typeof wasm[prefix + name] === "function" && wasm[prefix + name].length === arity) && typeof sourceEpoch === "function" && typeof wasm.hwp5_edit_history_revision === "function" && wasm[prefix + "version"]() === 1 && (typeof canvasProvider?.createCanvas === "function" || typeof globalThis.OffscreenCanvas === "function");
 	}
 	const revision = () => wasm.hwp5_edit_history_revision() >>> 0;
 	function withJson(value, invoke) {
@@ -30176,7 +30176,7 @@ function createHwp5ChartStructureApi({ wasm, memory, check, output, u32, canvasP
 	}
 	function current(capture) {
 		try {
-			return active?.capture === capture && active.revision === revision() && available();
+			return active?.capture === capture && active.revision === revision() && available() && active.epoch === sourceEpoch(active.section);
 		} catch {
 			return false;
 		}
@@ -30208,6 +30208,8 @@ function createHwp5ChartStructureApi({ wasm, memory, check, output, u32, canvasP
 				active = {
 					capture,
 					key,
+					section: address[0],
+					epoch: sourceEpoch(address[0]),
 					revision: revision(),
 					size: {
 						width: pixelWidth,
@@ -36554,14 +36556,14 @@ var init_hwp5_chart_series_wire = __esmMin((() => {
 	xyKind = (kind) => kind === "scatterChart" || kind === "bubbleChart";
 }));
 // ../../js/hwp5-chart-series-structure.mjs
-function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, canvasProvider }) {
+function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, canvasProvider, sourceEpoch }) {
 	const discoveries = /* @__PURE__ */ new WeakMap();
 	let sequence = 0;
 	let active;
 	let busy = false;
 	const available = () => {
 		check();
-		return Object.entries(HWP5_CHART_SERIES_STRUCTURE_ABI).every(([name, shape]) => typeof wasm[name] === "function" && wasm[name].length === shape.params.length) && typeof wasm.hwp5_edit_history_revision === "function" && wasm[prefix + "version"]() === 1 && (typeof canvasProvider?.createCanvas === "function" || typeof globalThis.OffscreenCanvas === "function");
+		return Object.entries(HWP5_CHART_SERIES_STRUCTURE_ABI).every(([name, shape]) => typeof wasm[name] === "function" && wasm[name].length === shape.params.length) && typeof sourceEpoch === "function" && typeof wasm.hwp5_edit_history_revision === "function" && wasm[prefix + "version"]() === 1 && (typeof canvasProvider?.createCanvas === "function" || typeof globalThis.OffscreenCanvas === "function");
 	};
 	const xySupported = () => {
 		const version = wasm[prefix + "xy_version"];
@@ -36584,7 +36586,7 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 	}
 	const leaseCurrent = (capture) => {
 		try {
-			return active?.capture === capture && active.revision === revision() && available() && (capture.plot.maxAppendPoints === void 0 || xySupported());
+			return active?.capture === capture && active.revision === revision() && available() && active.epoch === sourceEpoch(active.section) && (capture.plot.maxAppendPoints === void 0 || xySupported());
 		} catch {
 			return false;
 		}
@@ -36601,13 +36603,14 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 				section: id,
 				controlNode: node,
 				revision: revision(),
+				epoch: sourceEpoch(id),
 				sequence
 			});
 			return result;
 		},
 		captureHwp5ChartSeries(discovery, plot) {
 			const source = discoveries.get(discovery);
-			if (!available() || busy || !source || source.sequence !== sequence || source.revision !== revision() || !discovery.plots.includes(plot) || plot.maxAppendPoints !== void 0 && !xySupported()) throw Error("StaleChartSeriesDiscovery");
+			if (!available() || busy || !source || source.sequence !== sequence || source.revision !== revision() || source.epoch !== sourceEpoch(source.section) || !discovery.plots.includes(plot) || plot.maxAppendPoints !== void 0 && !xySupported()) throw Error("StaleChartSeriesDiscovery");
 			active = void 0;
 			const response = decoded(() => wasm[prefix + "capture"](source.section, source.controlNode, plot.plotNode));
 			const key = response?.leaseKey;
@@ -36628,6 +36631,8 @@ function createHwp5ChartSeriesStructureApi({ wasm, memory, check, output, u32, c
 					capture,
 					expectedProfile: discovery.plots.length === 2 ? HWP5_CHART_LITERAL_COMBO_PROFILE : plot.profile,
 					key,
+					section: source.section,
+					epoch: source.epoch,
 					revision: source.revision,
 					size: {
 						width: pixelWidth,
@@ -46815,6 +46820,20 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (!closed) wasm.hwp5_edit_strict_layout_cancel?.();
 		}
 	};
+	const currentReferences = createHwp5CurrentReferenceApi({
+		wasm,
+		memory,
+		check,
+		output,
+		success,
+		u32: u32$2,
+		referenceScope
+	});
+	const sourceEpoch = currentReferences.supportsCurrentReferences() ? (section) => {
+		const [reference] = currentReferences.currentReferences(section, { count: 1 }).references;
+		if (!reference) throw Error("InvalidHwp5CurrentReference");
+		return reference.epoch;
+	} : void 0;
 	const api = {
 		...createOriginalCellInsetsApi({
 			wasm,
@@ -47004,15 +47023,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			prefix: "hwp5_edit",
 			unavailable: "Hwp5HistoryAbiUnavailable"
 		}),
-		...createHwp5CurrentReferenceApi({
-			wasm,
-			memory,
-			check,
-			output,
-			success,
-			u32: u32$2,
-			referenceScope
-		}),
+		...currentReferences,
 		...createHwp5ChartDisplayApi({
 			wasm,
 			check,
@@ -47045,6 +47056,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			canvasProvider: chartLiteralCanvasProvider
 		}),
 		...createHwp5ChartSeriesStructureApi({
+			sourceEpoch,
 			wasm,
 			memory,
 			check,
@@ -47053,6 +47065,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			canvasProvider: chartLiteralCanvasProvider
 		}),
 		...createHwp5ChartCategoryStructureApi({
+			sourceEpoch,
 			wasm,
 			memory,
 			check,
@@ -47061,6 +47074,7 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			canvasProvider: chartLiteralCanvasProvider
 		}),
 		...createHwp5ChartPointStructureApi({
+			sourceEpoch,
 			wasm,
 			memory,
 			check,

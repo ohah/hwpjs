@@ -23,12 +23,25 @@ export function orderedSeries(plot, settings) {
   return true;
 }
 
+export function completeBarGrid(display, count, bars) {
+  const [plot] = display.plots;
+  if (bars.length !== plot.series_nodes.length * count) return false;
+  return completeSeriesGrid(
+    display,
+    plot.series_nodes.map((series_node, i) => ({
+      series_node,
+      points: bars.slice(i * count, (i + 1) * count),
+    })),
+  );
+}
+
 // A merged label or a generated zero must not stand in for a source cell.
 // Compare point ordinals as well as indices, which repeat in every series.
 export function completeSeriesGrid(display, rows) {
   const [plot] = display.plots;
   if (!rows?.length || !orderedSeries(plot, display.series_settings)) return false;
-  const cartesian = plot.kind === 'areaChart' || plot.kind === 'barChart';
+  const bar = plot.kind === 'barChart' || plot.kind === 'bar3DChart';
+  const cartesian = plot.kind === 'areaChart' || bar;
   const data = cartesian
     ? chartCartesianData(display, plot.node)
     : chartSeriesInput(display, plot.node);
@@ -51,7 +64,7 @@ export function completeSeriesGrid(display, rows) {
       points.every(({ index, value, category }, c) => {
         const point = row.points[c];
         return (
-          (plot.kind !== 'barChart' || point.series_node === node) &&
+          (!bar || point.series_node === node) &&
           index === first[c].index &&
           category?.value === first[c].category?.value &&
           point.index === index &&

@@ -1,4 +1,4 @@
-import { completeSeriesGrid, orderedSeries } from './print-chart-series.mjs';
+import { completeBarGrid, orderedSeries } from './print-chart-series.mjs';
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 import { chartCartesianData } from './chart-cartesian-data.mjs';
 import { supportedPrintBars } from './print-chart-bars.mjs';
@@ -57,15 +57,7 @@ export function supportedPrintBasicChart(primitives, display, isHwp5) {
   if (plot.kind === 'lineChart') return supportedPrintLine(geometry, display);
   if (isHwp5 && geometry.spacing?.overlap_defaulted) return false;
   if (!supportedPrintBars(geometry)) return false;
-  const count = geometry.categories.length;
-  if (geometry.bars.length !== plot.series_nodes.length * count) return false;
-  return completeSeriesGrid(
-    display,
-    plot.series_nodes.map((series_node, i) => ({
-      series_node,
-      points: geometry.bars.slice(i * count, (i + 1) * count),
-    })),
-  );
+  return completeBarGrid(display, geometry.categories.length, geometry.bars);
 }
 
 const linePrintWarnings = new Set([

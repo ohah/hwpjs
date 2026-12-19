@@ -21,6 +21,7 @@ export function createHwp5ChartSeriesStructureApi({
   output,
   u32,
   canvasProvider,
+  sourceEpoch,
 }) {
   const discoveries = new WeakMap();
   let sequence = 0;
@@ -34,6 +35,7 @@ export function createHwp5ChartSeriesStructureApi({
         ([name, shape]) =>
           typeof wasm[name] === 'function' && wasm[name].length === shape.params.length,
       ) &&
+      typeof sourceEpoch === 'function' &&
       typeof wasm.hwp5_edit_history_revision === 'function' &&
       wasm[prefix + 'version']() === 1 &&
       (typeof canvasProvider?.createCanvas === 'function' ||
@@ -68,6 +70,7 @@ export function createHwp5ChartSeriesStructureApi({
         active?.capture === capture &&
         active.revision === revision() &&
         available() &&
+        active.epoch === sourceEpoch(active.section) &&
         (capture.plot.maxAppendPoints === undefined || xySupported())
       );
     } catch {
@@ -87,7 +90,13 @@ export function createHwp5ChartSeriesStructureApi({
       );
       if (result.plots[0].maxAppendPoints !== undefined && !xySupported())
         throw Error('Hwp5ChartSeriesStructureXYUnavailable');
-      discoveries.set(result, { section: id, controlNode: node, revision: revision(), sequence });
+      discoveries.set(result, {
+        section: id,
+        controlNode: node,
+        revision: revision(),
+        epoch: sourceEpoch(id),
+        sequence,
+      });
       return result;
     },
     captureHwp5ChartSeries(discovery, plot) {
@@ -98,6 +107,7 @@ export function createHwp5ChartSeriesStructureApi({
         !source ||
         source.sequence !== sequence ||
         source.revision !== revision() ||
+        source.epoch !== sourceEpoch(source.section) ||
         !discovery.plots.includes(plot) ||
         (plot.maxAppendPoints !== undefined && !xySupported())
       )
@@ -127,6 +137,8 @@ export function createHwp5ChartSeriesStructureApi({
           expectedProfile:
             discovery.plots.length === 2 ? HWP5_CHART_LITERAL_COMBO_PROFILE : plot.profile,
           key,
+          section: source.section,
+          epoch: source.epoch,
           revision: source.revision,
           size: { width: pixelWidth, height: pixelHeight },
         };

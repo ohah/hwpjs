@@ -11,7 +11,7 @@ import { projectFloatingPicturePage } from './picture-page-projection.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
-import { supportedPrintBar3D } from './print-chart-bar-3d.mjs';
+import { supportedPrintBar3D, supportedPrintBar3DResource } from './print-chart-bar-3d.mjs';
 import { supportedPrintDoughnut } from './print-chart-doughnut.mjs';
 import { supportedPrintArea } from './print-chart-area.mjs';
 import { supportedPrintScatter, supportedPrintScatterResource } from './print-chart-scatter.mjs';
@@ -127,7 +127,8 @@ export function printChartResourceSupported(display) {
   if (kind === 'pie3DChart') return supportedPrintPie3DResource(display);
   if (isSurfacePrintKind(kind)) return supportedPrintSurfaceResource(display);
   if (kind === 'ofPieChart') return supportedPrintOfPieResource(display);
-  return ['areaChart', 'doughnutChart', 'bar3DChart'].includes(kind);
+  if (kind === 'bar3DChart') return supportedPrintBar3DResource(display);
+  return ['areaChart', 'doughnutChart'].includes(kind);
 }
 
 export function indexPrintCharts(pages, content, layout, layers, readChartSource) {
@@ -206,10 +207,10 @@ function supportedPrintPrimitives(primitives, isHwp5, display) {
     return supportedPrintBasicChart(primitives, display, isHwp5);
 
   const plot = printChartPlot(display, primitives);
-  return !!plot && supportedPrintFamily(plot.primitives, plot.display, kind, isHwp5);
+  return !!plot && supportedPrintFamily(plot.primitives, plot.display, kind);
 }
 
-function supportedPrintFamily(primitives, display, kind, isHwp5) {
+function supportedPrintFamily(primitives, display, kind) {
   if (isLinear3DPrintKind(kind)) return supportedPrintLinear3D(primitives, display);
   if (isSurfacePrintKind(kind)) return supportedPrintSurface(primitives, display);
   if (kind === 'ofPieChart') return supportedPrintOfPie(primitives, display);
@@ -222,7 +223,7 @@ function supportedPrintFamily(primitives, display, kind, isHwp5) {
   if (!['scatterChart', 'bar3DChart', 'doughnutChart', 'areaChart'].includes(kind)) return false;
   if (JSON.stringify(primitives) !== JSON.stringify(chartPreviewPrimitives(display))) return false;
   if (kind === 'scatterChart') return supportedPrintScatter(primitives);
-  if (kind === 'bar3DChart') return supportedPrintBar3D(primitives, isHwp5);
+  if (kind === 'bar3DChart') return supportedPrintBar3D(primitives, display);
   if (!completeSeriesGrid(display, primitives.area_rows ?? primitives.rings)) return false;
   if (kind === 'doughnutChart') return supportedPrintDoughnut(primitives);
   return supportedPrintArea(primitives);

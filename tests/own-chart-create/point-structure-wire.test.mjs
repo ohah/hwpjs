@@ -96,6 +96,7 @@ function setup({ version = 1, failAllocation } = {}) {
       return 1;
     },
   };
+  let epoch = 9007199254740992n;
   const editor = {
     historyRevision: () => rev,
     ...createHwp5ChartPointStructureApi({
@@ -113,6 +114,10 @@ function setup({ version = 1, failAllocation } = {}) {
         },
       },
       check() {},
+      sourceEpoch: (section) => {
+        assert.equal(section, target.section);
+        return String(epoch);
+      },
       output(invoke) {
         assert.equal(invoke(), 1);
         return { bytes: enc.encode(JSON.stringify(current)) };
@@ -141,7 +146,19 @@ function setup({ version = 1, failAllocation } = {}) {
     () => true,
   );
   const begin = () => worker.handle({ kind: 'hwp5-chart-point-capture', ...target });
-  return { editor, worker, begin, calls, packet, hash, buffers, canvases: () => canvas };
+  return {
+    editor,
+    renewEpoch: () => {
+      epoch++;
+    },
+    worker,
+    begin,
+    calls,
+    packet,
+    hash,
+    buffers,
+    canvases: () => canvas,
+  };
 }
 
 test('point witness uses lexical tuples and the selected series floor', () => {
@@ -225,4 +242,14 @@ test('point preview admits only matching scope, profile and scatter style', asyn
     assert.equal(f.canvases(), 0);
     assert.equal(f.buffers.size, 0);
   }
+});
+
+test('undo to the same revision expires the point capture', async () => {
+  const { editor, renewEpoch, calls } = setup();
+  const capture = editor.captureHwp5ChartPoints(target.section, target.controlNode);
+  assert.equal(editor.isHwp5ChartPointsCurrent(capture), true);
+  renewEpoch();
+  assert.equal(editor.isHwp5ChartPointsCurrent(capture), false);
+  await assert.rejects(editor.editHwp5ChartPoints(capture, append), /StaleChartPointCapture/);
+  assert.deepEqual(calls, []);
 });

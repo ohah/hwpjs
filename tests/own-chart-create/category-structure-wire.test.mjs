@@ -112,6 +112,7 @@ function setup({
       return 1;
     },
   };
+  let epoch = 9007199254740992n;
   const editor = {
     historyRevision: () => rev,
     ...createHwp5ChartCategoryStructureApi({
@@ -129,6 +130,10 @@ function setup({
         },
       },
       check() {},
+      sourceEpoch: (section) => {
+        assert.equal(section, target.section);
+        return String(epoch);
+      },
       output(invoke) {
         assert.equal(invoke(), 1);
         return { bytes: enc.encode(JSON.stringify(current)) };
@@ -157,7 +162,19 @@ function setup({
     () => true,
   );
   const begin = () => worker.handle({ kind: 'hwp5-chart-category-capture', ...target });
-  return { editor, worker, begin, calls, packet, hash, buffers, canvases: () => canvas };
+  return {
+    editor,
+    renewEpoch: () => {
+      epoch++;
+    },
+    worker,
+    begin,
+    calls,
+    packet,
+    hash,
+    buffers,
+    canvases: () => canvas,
+  };
 }
 
 test('category wire checks row order and witnessed labels without changing numeric strings', () => {
@@ -299,4 +316,17 @@ test('grouped 3D bar category preview keeps its observed grouping', async () => 
     if (grouping === 'stacked') assert.equal((await pending).application, 'applied');
     else await assert.rejects(pending, /UnsupportedChartCreatePreviewKind/);
   }
+});
+
+test('undo to the same revision expires the category capture', async () => {
+  const { editor, renewEpoch, calls } = setup();
+  const capture = editor.captureHwp5ChartCategories(target.section, target.controlNode);
+  assert.equal(editor.isHwp5ChartCategoriesCurrent(capture), true);
+  renewEpoch();
+  assert.equal(editor.isHwp5ChartCategoriesCurrent(capture), false);
+  await assert.rejects(
+    editor.editHwp5ChartCategories(capture, append),
+    /StaleChartCategoryCapture/,
+  );
+  assert.deepEqual(calls, []);
 });

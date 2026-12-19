@@ -296,6 +296,23 @@ export async function createExperimentalHwp5Editor(
       if (!closed) wasm.hwp5_edit_strict_layout_cancel?.();
     },
   };
+  const currentReferences = createHwp5CurrentReferenceApi({
+    wasm,
+    memory,
+    check,
+    output,
+    success,
+    u32,
+    referenceScope,
+  });
+  // Undo can restore a history revision while invalidating every Native chart lease.
+  const sourceEpoch = currentReferences.supportsCurrentReferences()
+    ? (section) => {
+        const [reference] = currentReferences.currentReferences(section, { count: 1 }).references;
+        if (!reference) throw Error('InvalidHwp5CurrentReference');
+        return reference.epoch;
+      }
+    : undefined;
   const api = {
     ...createOriginalCellInsetsApi({ wasm, memory, check: check, prefix: 'hwp5_edit' }),
     ...createOriginalTableDefaultInsetsApi({ wasm, memory, check: check, prefix: 'hwp5_edit' }),
@@ -408,7 +425,7 @@ export async function createExperimentalHwp5Editor(
       prefix: 'hwp5_edit',
       unavailable: 'Hwp5HistoryAbiUnavailable',
     }),
-    ...createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u32, referenceScope }),
+    ...currentReferences,
     ...createHwp5ChartDisplayApi({ wasm, check, output, u32 }),
     ...createChartObjectDeleteApi({ format: 'hwp5', wasm, memory, check }),
     ...createHwp5TableDeleteApi({ wasm, memory, check }),
@@ -422,6 +439,7 @@ export async function createExperimentalHwp5Editor(
       canvasProvider: chartLiteralCanvasProvider,
     }),
     ...createHwp5ChartSeriesStructureApi({
+      sourceEpoch,
       wasm,
       memory,
       check,
@@ -430,6 +448,7 @@ export async function createExperimentalHwp5Editor(
       canvasProvider: chartLiteralCanvasProvider,
     }),
     ...createHwp5ChartCategoryStructureApi({
+      sourceEpoch,
       wasm,
       memory,
       check,
@@ -438,6 +457,7 @@ export async function createExperimentalHwp5Editor(
       canvasProvider: chartLiteralCanvasProvider,
     }),
     ...createHwp5ChartPointStructureApi({
+      sourceEpoch,
       wasm,
       memory,
       check,
