@@ -4952,7 +4952,7 @@ export function createReaderRuntime({
         if (format !== 'hwp5' || !editor || editor.supportsHwp5ChartDisplayAbi?.() !== true)
           throw Error('Hwp5ChartDisplayAbiUnavailable');
         const chart = editor.hwp5ChartDisplay(message.section, message.controlNode, {
-          includePrintTitleSource: true,
+          includePrintTitleSource: message.includePrintTitleSource === true,
         });
         reply({
           kind: message.kind,
@@ -4966,7 +4966,7 @@ export function createReaderRuntime({
         // Display is read-only and load already owns an open native Session.
         if (!editor) throw new Error('EditorNotOpen');
         const chart = editor.chartDisplay(message.section, message.wrapper, {
-          includePrintTitleSource: true,
+          includePrintTitleSource: message.includePrintTitleSource === true,
         });
         reply({
           kind: message.kind,

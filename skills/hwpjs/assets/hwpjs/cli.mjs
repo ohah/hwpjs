@@ -10694,14 +10694,9 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	const verticalAxis = valueOnRight ? x + plot.width : x;
 	const horizontalAxis = categoryOnTop ? y : y + plot.height;
 	const axisY = horizontalAxis - (item.primitives.category_axis_fraction ?? 0) * plot.height;
-	ctx.font = "12px sans-serif";
 	ctx.lineWidth = 1;
+	ctx.font = "12px sans-serif";
 	ctx.fillStyle = "#334155";
-	if (layout.title) {
-		ctx.textAlign = "center";
-		ctx.textBaseline = "top";
-		for (const [index, text] of layout.title.lines.entries()) ctx.fillText(text, item.x + layout.title.x, item.y - scrollTop + layout.title.y + index * layout.title.lineHeight, layout.title.maxWidth);
-	}
 	for (const tick of layout.ticks) {
 		const px = x + tick.fraction * plot.width, py = y + (1 - tick.fraction) * plot.height;
 		ctx.textAlign = horizontal ? "center" : valueOnRight ? "left" : "right";
@@ -10757,6 +10752,13 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 		ctx.textBaseline = "top";
 		ctx.fillText(entry.text, item.x + entry.x + 12, item.y - scrollTop + entry.y, entry.maxWidth);
 	}
+}
+function paintChartPreviewTitle(ctx, title, item, scrollTop) {
+	ctx.font = "12px sans-serif";
+	ctx.fillStyle = "#334155";
+	ctx.textAlign = "center";
+	ctx.textBaseline = "top";
+	for (const [index, text] of title.lines.entries()) ctx.fillText(text, item.x + title.x, item.y - scrollTop + title.y + index * title.lineHeight, title.maxWidth);
 }
 var init_chart_preview_annotation_paint = __esmMin((() => {}));
 // ../../web/preview/chart-marker-paint.mjs
@@ -11321,10 +11323,6 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 			ctx.fillStyle = "#666";
 			ctx.textAlign = "center";
 			ctx.fillText("표시 계열에 숫자 데이터 없음", item.x + item.width / 2, item.y - scrollTop + item.height / 2);
-			if (presentation.title) {
-				const title = presentation.title;
-				for (const [index, line] of title.lines.entries()) ctx.fillText(line, item.x + title.x, item.y - scrollTop + title.y + index * title.lineHeight);
-			}
 		}
 		if (presentation.ticks.length) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
 		if (family && !paintChartFamily(ctx, family, plot, item.x + plot.x, item.y - scrollTop + plot.y, (node) => palette[series.get(node) % palette.length], (index) => palette[index % palette.length])) return false;
@@ -11340,6 +11338,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 		if (pie && !paintChartPie(ctx, pie, plot, item.x + plot.x, item.y - scrollTop + plot.y, (index) => palette[index % palette.length])) return false;
 		if (pie3d && !paintChartPie3D(ctx, pie3d, plot, item.x + plot.x, item.y - scrollTop + plot.y, (index) => palette[index % palette.length])) return false;
 		if (ofPie && !paintChartOfPie(ctx, ofPie, plot, item.x + plot.x, item.y - scrollTop + plot.y, (index) => palette[index % palette.length])) return false;
+		if (presentation.title) paintChartPreviewTitle(ctx, presentation.title, item, scrollTop);
 		if (presentation.direction) paintChartPreviewAnnotations(ctx, presentation, item, scrollTop, (node) => palette[(pie || pie3d || ofPie ? node : series.get(node)) % palette.length]);
 		if (presentation.summary) report(presentation.summary);
 		return true;

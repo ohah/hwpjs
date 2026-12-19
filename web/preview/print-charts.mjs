@@ -1,3 +1,5 @@
+import { printChartPlot } from './print-chart-title.mjs';
+import { completeSeriesGrid } from './print-chart-series.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
 import { supportedPrintBasicChart } from './print-chart-basic.mjs';
 import { chartPreviewOwners } from './chart-preview-resource-reader.mjs';
@@ -109,28 +111,23 @@ const validOrdinal = (value) => Number.isSafeInteger(value) && value >= 0;
 
 export function printChartResourceSupported(display) {
   if (display?.plots?.length === 2) return supportedPrintComboResource(display);
-  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'scatterChart')
-    return supportedPrintScatterResource(display);
-  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'bubbleChart')
-    return supportedPrintBubbleResource(display);
-  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'radarChart')
-    return supportedPrintRadarResource(display);
-  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'stockChart')
-    return supportedPrintStockResource(display);
-  if (display?.plots?.length === 1 && isLinear3DPrintKind(display.plots[0]?.kind))
-    return supportedPrintLinear3DResource(display);
-  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'pie3DChart')
-    return supportedPrintPie3DResource(display);
-  if (display?.plots?.length === 1 && isSurfacePrintKind(display.plots[0]?.kind))
-    return supportedPrintSurfaceResource(display);
-  if (display?.plots?.length === 1 && display.plots[0]?.kind === 'ofPieChart')
-    return supportedPrintOfPieResource(display);
-  return (
-    display?.plots?.length === 1 &&
-    ['barChart', 'pieChart', 'lineChart', 'areaChart', 'doughnutChart', 'bar3DChart'].includes(
-      display.plots[0]?.kind,
-    )
-  );
+  if (display?.plots?.length !== 1) return false;
+  const kind = display.plots[0]?.kind;
+  if (['barChart', 'pieChart', 'lineChart'].includes(kind)) return true;
+  if (display.rich_text?.length) {
+    const plot = printChartPlot(display);
+    if (!plot) return false;
+    display = plot.display;
+  }
+  if (kind === 'scatterChart') return supportedPrintScatterResource(display);
+  if (kind === 'bubbleChart') return supportedPrintBubbleResource(display);
+  if (kind === 'radarChart') return supportedPrintRadarResource(display);
+  if (kind === 'stockChart') return supportedPrintStockResource(display);
+  if (isLinear3DPrintKind(kind)) return supportedPrintLinear3DResource(display);
+  if (kind === 'pie3DChart') return supportedPrintPie3DResource(display);
+  if (isSurfacePrintKind(kind)) return supportedPrintSurfaceResource(display);
+  if (kind === 'ofPieChart') return supportedPrintOfPieResource(display);
+  return ['areaChart', 'doughnutChart', 'bar3DChart'].includes(kind);
 }
 
 export function indexPrintCharts(pages, content, layout, layers, readChartSource) {
@@ -205,6 +202,14 @@ function supportedPrintPrimitives(primitives, isHwp5, display) {
   if (display?.plots?.length === 2) return supportedPrintCombo(primitives, display);
   if (display?.plots?.length !== 1) return false;
   const kind = display.plots[0]?.kind;
+  if (['barChart', 'lineChart', 'pieChart'].includes(kind))
+    return supportedPrintBasicChart(primitives, display, isHwp5);
+
+  const plot = printChartPlot(display, primitives);
+  return !!plot && supportedPrintFamily(plot.primitives, plot.display, kind, isHwp5);
+}
+
+function supportedPrintFamily(primitives, display, kind, isHwp5) {
   if (isLinear3DPrintKind(kind)) return supportedPrintLinear3D(primitives, display);
   if (isSurfacePrintKind(kind)) return supportedPrintSurface(primitives, display);
   if (kind === 'ofPieChart') return supportedPrintOfPie(primitives, display);
@@ -212,17 +217,15 @@ function supportedPrintPrimitives(primitives, isHwp5, display) {
   if (kind === 'stockChart') return supportedPrintStock(primitives, display);
   if (kind === 'bubbleChart') return supportedPrintBubble(primitives, display);
   if (kind === 'radarChart') return supportedPrintRadar(primitives, display);
-  if (['barChart', 'lineChart', 'pieChart'].includes(kind))
-    return supportedPrintBasicChart(primitives, display, isHwp5);
-
   // These four validators only check geometry. Bind that geometry to the
   // current resource before checking the family-specific paint constraints.
   if (!['scatterChart', 'bar3DChart', 'doughnutChart', 'areaChart'].includes(kind)) return false;
   if (JSON.stringify(primitives) !== JSON.stringify(chartPreviewPrimitives(display))) return false;
   if (kind === 'scatterChart') return supportedPrintScatter(primitives);
   if (kind === 'bar3DChart') return supportedPrintBar3D(primitives, isHwp5);
-  if (kind === 'doughnutChart') return supportedPrintDoughnut(primitives, isHwp5);
-  return supportedPrintArea(primitives, isHwp5);
+  if (!completeSeriesGrid(display, primitives.area_rows ?? primitives.rings)) return false;
+  if (kind === 'doughnutChart') return supportedPrintDoughnut(primitives);
+  return supportedPrintArea(primitives);
 }
 
 function printHwp5ChartSource(content, target, roots, host) {

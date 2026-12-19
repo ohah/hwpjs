@@ -1,3 +1,4 @@
+import { createChartAbsoluteTotal } from './chart-absolute-total.mjs';
 import { addChartAreaBand } from './chart-area-primitives.mjs';
 import { familyGeometry, familyWarnings, chartFamilyCellBudget } from './chart-family-geometry.mjs';
 import { validChartFamily } from './chart-family-paint.mjs';
@@ -9,9 +10,10 @@ const areaPrintWarnings = new Set([
   'PreviewDefaultBlankPolicy',
   'PreviewGapBlanks',
 ]);
-const percentPrintWarnings = new Set(['PreviewAlgebraicStacks', 'PreviewAbsolutePercentTotal']);
 
-export function supportedPrintArea(primitives, isHwp5) {
+export function supportedPrintArea(primitives) {
+  const percent = primitives.grouping === 'percentStacked';
+  const stacked = primitives.grouping === 'stacked' || percent;
   const { family_geometry: geometry, area_rows: rows, categories } = primitives;
   if (
     geometry.kind !== 'areaChart' ||
@@ -22,19 +24,24 @@ export function supportedPrintArea(primitives, isHwp5) {
     geometry.radial_axes !== undefined ||
     geometry.disclosure !== undefined ||
     primitives.direction !== 'col' ||
-    primitives.grouping !== (isHwp5 ? 'standard' : 'percentStacked') ||
+    (!stacked && primitives.grouping !== 'standard') ||
+    primitives.axes_hidden?.category !== false ||
+    primitives.axes_hidden?.value !== false ||
     primitives.blank_policy !== 'gap' ||
     primitives.value_reversed !== false ||
     primitives.category_reversed !== false ||
     !Array.isArray(rows) ||
     !rows.length ||
-    (!isHwp5 && rows.length !== 1) ||
+    rows.some((row) => !Array.isArray(row.points) || row.points.length !== categories?.length) ||
     !Array.isArray(categories) ||
     categories.length < 2 ||
+    categories.some((row) => row.ambiguous) ||
     rows.length * categories.length > chartFamilyCellBudget ||
     primitives.warnings?.some(
       (warning) =>
-        !areaPrintWarnings.has(warning) && (isHwp5 || !percentPrintWarnings.has(warning)),
+        !areaPrintWarnings.has(warning) &&
+        !(stacked && warning === 'PreviewAlgebraicStacks') &&
+        !(percent && warning === 'PreviewAbsolutePercentTotal'),
     )
   )
     return false;
@@ -45,6 +52,14 @@ export function supportedPrintArea(primitives, isHwp5) {
     return false;
   const baseline = 1 - scale.project(0);
   if (baseline < 0 || baseline > 1) return false;
+  // Area bands accumulate algebraically. Each percentage column shares an
+  // absolute total, even when its bands cross or cancel one another.
+  const columns = categories.map((_, i) => {
+    const total = percent
+      ? createChartAbsoluteTotal(rows.map((row) => row.points[i]?.value))
+      : null;
+    return { end: 0, total, add: total?.accumulator() };
+  });
   const expected = familyGeometry('areaChart');
   const series = new Set();
   for (const row of rows) {
@@ -52,24 +67,27 @@ export function supportedPrintArea(primitives, isHwp5) {
     series.add(row.series_node);
     const { points } = row;
     if (
-      !Array.isArray(points) ||
-      points.length !== categories.length ||
       !points.every((point, index) => {
-        const value = isHwp5 ? point.value : Number(point.value > 0);
+        if (!Number.isFinite(point?.value)) return false;
+        const column = columns[index];
+        if (percent && !column.total) return false;
+        const start = stacked ? column.end : 0;
+        const value = percent ? column.total.share(point.value) : point.value;
+        const end = percent ? column.add(point.value) : start + value;
+        column.end = end;
         return (
-          Number.isFinite(point.value) &&
-          (isHwp5 || point.value >= 0) &&
+          Number.isFinite(end) &&
           point.generated !== true &&
           point.index === categories[index]?.index &&
           (index === 0 || point.index > points[index - 1].index) &&
           point.x === (index + 0.5) / categories.length &&
-          point.start_value === 0 &&
+          point.start_value === start &&
           point.normalized_value === value &&
-          point.end_value === value &&
-          point.base_y === baseline &&
+          point.end_value === end &&
+          point.base_y === 1 - scale.project(start) &&
           point.y >= 0 &&
           point.y <= 1 &&
-          point.y === 1 - scale.project(value)
+          point.y === 1 - scale.project(end)
         );
       })
     )
@@ -78,7 +96,7 @@ export function supportedPrintArea(primitives, isHwp5) {
       if (!addChartAreaBand(expected, points[i - 1], points[i], row.series_node)) return false;
   }
   return (
-    rows.some(({ points }) => points.some(({ value }) => value !== 0)) &&
+    rows.some(({ points }) => points.some(({ y, base_y }) => y !== base_y)) &&
     geometry.polygons.length === expected.polygons.length &&
     geometry.polygons.every((polygon, index) => {
       const match = expected.polygons[index];

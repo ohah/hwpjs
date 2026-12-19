@@ -29,20 +29,9 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
   const verticalAxis = valueOnRight ? x + plot.width : x;
   const horizontalAxis = categoryOnTop ? y : y + plot.height;
   const axisY = horizontalAxis - (item.primitives.category_axis_fraction ?? 0) * plot.height;
-  ctx.font = '12px sans-serif';
   ctx.lineWidth = 1;
+  ctx.font = '12px sans-serif';
   ctx.fillStyle = '#334155';
-  if (layout.title) {
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    for (const [index, text] of layout.title.lines.entries())
-      ctx.fillText(
-        text,
-        item.x + layout.title.x,
-        item.y - scrollTop + layout.title.y + index * layout.title.lineHeight,
-        layout.title.maxWidth,
-      );
-  }
   for (const tick of layout.ticks) {
     const px = x + tick.fraction * plot.width,
       py = y + (1 - tick.fraction) * plot.height;
@@ -119,4 +108,18 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
     ctx.textBaseline = 'top';
     ctx.fillText(entry.text, item.x + entry.x + 12, item.y - scrollTop + entry.y, entry.maxWidth);
   }
+}
+
+export function paintChartPreviewTitle(ctx, title, item, scrollTop) {
+  ctx.font = '12px sans-serif';
+  ctx.fillStyle = '#334155';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (const [index, text] of title.lines.entries())
+    ctx.fillText(
+      text,
+      item.x + title.x,
+      item.y - scrollTop + title.y + index * title.lineHeight,
+      title.maxWidth,
+    );
 }

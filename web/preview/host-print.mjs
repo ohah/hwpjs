@@ -192,11 +192,14 @@ export async function capturePrintPages(
     );
     if (charts.length && content.format === 'hwp5')
       renderer.hwp5ChartReader((section, controlNode) =>
-        read({ kind: 'hwp5-chart-display', section, controlNode }, 'chart'),
+        read(
+          { kind: 'hwp5-chart-display', section, controlNode, includePrintTitleSource: true },
+          'chart',
+        ),
       );
     else if (charts.length)
       renderer.chartReader((section, wrapper) =>
-        read({ kind: 'chart-display', section, wrapper }, 'chart'),
+        read({ kind: 'chart-display', section, wrapper, includePrintTitleSource: true }, 'chart'),
       );
     const output = renderer.documentOutputPort;
     const sections = new Set(content.paragraphs.map((paragraph) => paragraph.section));

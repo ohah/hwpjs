@@ -1157,7 +1157,8 @@ export function createRenderer(
               }),
             {
               requireTitleFit: !!output,
-              requireLegendFit: !!output && item.primitives?.lines?.length > 1,
+              requireLegendFit:
+                !!output && (item.primitives?.lines ?? item.primitives?.area_rows)?.length > 1,
             },
           )
         )

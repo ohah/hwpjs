@@ -9,7 +9,7 @@ const warnings = new Set([
 ]);
 const angleFields = ['start_fraction', 'end_fraction', 'start_angle', 'end_angle'];
 
-export function supportedPrintDoughnut(primitives, isHwp5) {
+export function supportedPrintDoughnut(primitives) {
   const { family_geometry: geometry, rings } = primitives;
   if (
     geometry.kind !== 'doughnutChart' ||
@@ -23,7 +23,7 @@ export function supportedPrintDoughnut(primitives, isHwp5) {
     primitives.first_slice_angle !== 0 ||
     primitives.warnings?.some((warning) => !warnings.has(warning)) ||
     !Array.isArray(rings) ||
-    rings.length !== (isHwp5 ? 1 : 2) ||
+    !rings.length ||
     new Set(rings.map(({ series_node }) => series_node)).size !== rings.length
   )
     return false;

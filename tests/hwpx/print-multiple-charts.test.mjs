@@ -128,9 +128,9 @@ function chartPair(format, separatePages = false, adjacent = false) {
   if (!h5)
     Object.assign(layout, {
       pageLayoutMode: 'measured-chart-body',
-      chartWrapReservations: items.map(({ target, primitives, ...rectangle }, i) => ({
+      chartWrapReservations: items.map(({ target, x, y, width, height }, i) => ({
         ...target,
-        rectangle,
+        rectangle: { x, y, width, height },
         oleNode: content.oles[i].oleNode,
         inline: true,
         paintable: true,

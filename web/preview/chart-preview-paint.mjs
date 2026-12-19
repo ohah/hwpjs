@@ -4,6 +4,7 @@ import { chartPreviewTextLayout } from './chart-preview-text-layout.mjs';
 import {
   paintChartPreviewAnnotations,
   paintChartPreviewGrid,
+  paintChartPreviewTitle,
 } from './chart-preview-annotation-paint.mjs';
 import { paintChartLines } from './chart-line-paint.mjs';
 import { paintChartScatter } from './chart-scatter-paint.mjs';
@@ -183,15 +184,6 @@ export function paintChartPreview(
         item.x + item.width / 2,
         item.y - scrollTop + item.height / 2,
       );
-      if (presentation.title) {
-        const title = presentation.title;
-        for (const [index, line] of title.lines.entries())
-          ctx.fillText(
-            line,
-            item.x + title.x,
-            item.y - scrollTop + title.y + index * title.lineHeight,
-          );
-      }
     }
     if (presentation.ticks.length) paintChartPreviewGrid(ctx, presentation, item, scrollTop);
     if (
@@ -288,6 +280,8 @@ export function paintChartPreview(
       )
     )
       return false;
+    // A title belongs to the chart, including a chart without axes or a legend.
+    if (presentation.title) paintChartPreviewTitle(ctx, presentation.title, item, scrollTop);
     if (presentation.direction)
       paintChartPreviewAnnotations(
         ctx,

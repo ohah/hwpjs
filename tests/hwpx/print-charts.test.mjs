@@ -107,7 +107,7 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
   const layers = { total: 1, items: [item], pending: 0, unavailable: [] };
   assert.deepEqual(index(pages, content, layout, layers), [[item]]);
   const foreign = chartAreaPrimitives(model(), 3);
-  assert.equal(supportedPrintArea(foreign, true), true);
+  assert.equal(supportedPrintArea(foreign), true);
   const substituted = { ...layers, items: [{ ...item, primitives: foreign }] };
   assert.throws(() => index(pages, content, layout, substituted), /PrintChartPaintIncomplete/);
   assert.throws(
@@ -240,30 +240,30 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'line3DChart' }] }), false);
 });
 
-test('2D area print checks complete signed and one-series percent bands', () => {
+test('2D area print checks complete signed and percent bands', () => {
   const signed = chartAreaPrimitives(model(), 3);
   const percentModel = model('areaChart', [[1.5, 20, 0]]);
   percentModel.plot_settings[0].grouping.value = 'percentStacked';
   const percent = chartAreaPrimitives(percentModel, 3);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'areaChart' }] }), true);
   assert.equal(printChartResourceSupported({ plots: [{ kind: 'area3DChart' }] }), false);
-  assert.equal(supportedPrintArea(signed, true), true);
-  assert.equal(supportedPrintArea(percent, false), true);
-  assert.equal(supportedPrintArea(signed, false), false);
-  assert.equal(supportedPrintArea(percent, true), false);
+  assert.equal(supportedPrintArea(signed), true);
+  assert.equal(supportedPrintArea(percent), true);
+  assert.equal(supportedPrintArea({ ...signed, grouping: 'stacked' }), false);
+  assert.equal(supportedPrintArea({ ...percent, grouping: 'standard' }), false);
   const incomplete = structuredClone(signed);
   incomplete.family_geometry.polygons.pop();
-  assert.equal(supportedPrintArea(incomplete, true), false);
+  assert.equal(supportedPrintArea(incomplete), false);
   const shifted = structuredClone(percent);
   shifted.family_geometry.polygons[0].points[0].x += 0.01;
-  assert.equal(supportedPrintArea(shifted, false), false);
+  assert.equal(supportedPrintArea(shifted), false);
   const distorted = structuredClone(percent);
   const [row] = distorted.area_rows;
   row.points[0].y = 0.2;
   distorted.family_geometry.polygons.length = 0;
   for (let i = 1; i < row.points.length; i++)
     addChartAreaBand(distorted.family_geometry, row.points[i - 1], row.points[i], row.series_node);
-  assert.equal(supportedPrintArea(distorted, false), false);
+  assert.equal(supportedPrintArea(distorted), false);
 });
 
 test('HWP5 stacked chart print retains both sign stacks and genuine zero slots', () => {
@@ -331,29 +331,28 @@ test('doughnut print binds each visible sector to its original ring and slot', (
     display.plot_settings[0].first_slice_angle = { node: 823, value: 0 };
     return chartDoughnutPrimitives(display, 3);
   };
-  assert.equal(supportedPrintDoughnut(doughnut([[1, 2, 3]]), true), true);
+  assert.equal(supportedPrintDoughnut(doughnut([[1, 2, 3]])), true);
   const twoRings = doughnut([
     [1.5, 20, 0],
     [3, 4, 5],
   ]);
-  assert.equal(supportedPrintDoughnut(twoRings, false), true);
-  assert.equal(supportedPrintDoughnut(twoRings, true), false);
+  assert.equal(supportedPrintDoughnut(twoRings), true);
+  assert.equal(supportedPrintDoughnut({ ...twoRings, rings: [] }), false);
   assert.equal(
     supportedPrintDoughnut(
       doughnut([
         [1.5, 20, 0],
         [0, 0, 0],
       ]),
-      false,
     ),
     false,
   );
   const missingSector = structuredClone(twoRings);
   missingSector.family_geometry.sectors.pop();
-  assert.equal(supportedPrintDoughnut(missingSector, false), false);
+  assert.equal(supportedPrintDoughnut(missingSector), false);
   const wrongSlot = structuredClone(twoRings);
   wrongSlot.family_geometry.sectors[1].color_index++;
-  assert.equal(supportedPrintDoughnut(wrongSlot, false), false);
+  assert.equal(supportedPrintDoughnut(wrongSlot), false);
 });
 
 test('right-angle 3D bar print verifies signed source bars and every box face', () => {

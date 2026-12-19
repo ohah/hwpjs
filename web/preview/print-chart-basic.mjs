@@ -1,3 +1,4 @@
+import { orderedSeries } from './print-chart-series.mjs';
 import { supportedPrintHwpxClusteredColumn } from './print-chart-clustered-column.mjs';
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 import { chartCartesianData } from './chart-cartesian-data.mjs';
@@ -58,28 +59,6 @@ export function supportedPrintBasicChart(primitives, display, isHwp5) {
   if (!isHwp5 && expected.grouping === 'clustered' && expected.spacing?.overlap_defaulted)
     return supportedPrintHwpxClusteredColumn(expected);
   return supportedPrintBars(geometry);
-}
-
-// Source IDs survive deletion and need not be consecutive. The painter
-// follows document order, which must agree with the explicit plot order.
-function orderedSeries(plot, settings) {
-  if (plot.series_nodes.length === 1) return true;
-  if (settings.length !== plot.series_nodes.length) return false;
-  const ids = new Set();
-  for (const [ordinal, row] of settings.entries()) {
-    const id = row.index?.value;
-    if (
-      !Number.isSafeInteger(id) ||
-      id < 0 ||
-      ids.has(id) ||
-      row.plot_node !== plot.node ||
-      row.series_node !== plot.series_nodes[ordinal] ||
-      row.order?.value !== ordinal
-    )
-      return false;
-    ids.add(id);
-  }
-  return true;
 }
 
 const linePrintWarnings = new Set([

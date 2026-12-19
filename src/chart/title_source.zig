@@ -13,12 +13,7 @@ pub const Source = struct { owner_node: ?usize };
 pub fn read(tree: *const Tree, values: *const @import("display_values.zig").Values) ?Source {
     const plots = values.plots.plots;
     if (plots.len != 1) return null;
-    const plot = plots[0];
-    switch (plot.kind) {
-        .barChart, .lineChart, .pieChart => {},
-        else => return null,
-    }
-    return inspect(tree, plot.area_node, values.rich_text);
+    return inspect(tree, plots[0].area_node, values.rich_text);
 }
 
 fn inspect(tree: *const Tree, area: usize, rich: model.Values) ?Source {
@@ -111,6 +106,33 @@ test "chart print distinguishes no title from uncollected title fields" {
             0 => try std.testing.expect(result.?.owner_node == null),
             1 => try std.testing.expect(result.?.owner_node == 2),
             else => try std.testing.expect(result == null),
+        }
+    }
+}
+
+test "chart print title ownership follows the chart, independent of the single plot kind" {
+    const a = std.testing.allocator;
+    const display = @import("display_values.zig");
+    const prefix = "<c:chartSpace xmlns:c='http://schemas.openxmlformats.org/drawingml/2006/chart' xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'><c:chart>";
+    const suffix = "</c:chart></c:chartSpace>";
+    const title = "<c:title><c:tx><c:rich><a:p><a:r><a:t>T</a:t></a:r></a:p></c:rich></c:tx></c:title>";
+    const field = "<c:title><c:tx><c:rich><a:p><a:fld><a:t>F</a:t></a:fld></a:p></c:rich></c:tx></c:title>";
+    for (std.meta.tags(@import("../hwpx/chart_plot_kind.zig").Kind)) |kind| {
+        for ([_][]const u8{ "", title, field }, 0..) |xml, i| {
+            const bytes = try std.fmt.allocPrint(a, prefix ++ "{s}<c:plotArea><c:{s}/></c:plotArea>" ++ suffix, .{ xml, @tagName(kind) });
+            defer a.free(bytes);
+            var tree = try @import("../hwpx/chart_tree.zig").parse(a, bytes, 0, .{});
+            defer tree.deinit(a);
+            var values = try display.collectBody(a, &tree, try display.readHeaders(a, &tree), .{});
+            defer values.deinit(a);
+            try std.testing.expectEqual(@as(usize, 1), values.plots.plots.len);
+            try std.testing.expectEqual(kind, values.plots.plots[0].kind);
+            const source = read(&tree, &values);
+            switch (i) {
+                0 => try std.testing.expect(source != null and source.?.owner_node == null),
+                1 => try std.testing.expect(source != null and source.?.owner_node == 2),
+                else => try std.testing.expect(source == null),
+            }
         }
     }
 }
