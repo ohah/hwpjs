@@ -55,7 +55,7 @@ test "HWP5 note shape sources actual signed separator and unchanged allocation f
     try std.testing.expectEqual(@as(i16, 567), expected[0].below);
     try std.testing.expectEqual(@as(i16, 283), expected[0].between);
     try std.testing.expectEqual(@as(i32, 14692344), expected[1].separator_length);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, bytes: []const u8, version: @import("../version.zig").Version, values: [2]Source) !void {
             try std.testing.expectEqualDeep(values, try read(allocator, bytes, version));
         }

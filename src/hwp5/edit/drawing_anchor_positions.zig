@@ -44,7 +44,7 @@ test "HWP5 drawing anchors actual host prefix source preservation and allocation
             try std.testing.expectEqual(old.source_unit, current.source_unit);
             try std.testing.expectEqual(old.current_unit + @as(u32, if (old.paragraph == target) 4 else 0), current.current_unit);
         }
-        try std.testing.checkAllAllocationFailures(a, struct {
+        try @import("../../testing/allocation_failures.zig").check(struct {
             fn run(allocator: std.mem.Allocator, s: *const @import("style_preservation.zig").Session, expected: []const Anchor) !void {
                 const rows = try s.drawingAnchors(allocator, 0);
                 defer allocator.free(rows);

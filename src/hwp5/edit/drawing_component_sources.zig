@@ -110,7 +110,7 @@ test "HWP5 component inventory actual grouped offsets and allocation failures" {
             std.mem.writeInt(u32, corrupted[offset..][0..4], @import("../body/control_rules.zig").id("$pic"), .little);
             try std.testing.expectError(error.GroupChildIdentityMismatch, read(a, corrupted, source.header.version()));
         }
-        try std.testing.checkAllAllocationFailures(a, struct {
+        try @import("../../testing/allocation_failures.zig").check(struct {
             fn run(allocator: std.mem.Allocator, bytes: []const u8, version: Version, expected: []const Source) !void {
                 const actual = try read(allocator, bytes, version);
                 defer allocator.free(actual);

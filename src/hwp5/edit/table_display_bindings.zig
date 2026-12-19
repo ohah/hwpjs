@@ -71,7 +71,7 @@ test "HWP5 table display binding shares cell ownership and survives every alloca
     defer a.free(section);
     var document = try @import("../model_projection.zig").fromDecodedSections(a, source.header.version(), &.{section});
     defer document.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, allocationCase, .{ section, source.header.version(), document.sections[0].paragraphs });
+    try @import("../../testing/allocation_failures.zig").check(allocationCase, .{ section, source.header.version(), document.sections[0].paragraphs });
     const original = document.sections[0].paragraphs[19];
     document.sections[0].paragraphs[19].parent_node = null;
     try std.testing.expectError(error.SourceBindingMismatch, read(a, section, source.header.version(), document.sections[0].paragraphs));
