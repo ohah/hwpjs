@@ -693,3 +693,37 @@ test('지원하지 않는 위치의 안내는 병합 셀 전체를 제외하지 
     '이 위치에는 그림을 넣을 수 없습니다. 일반 본문이나 다른 표 셀에 커서를 놓아주세요.',
   );
 });
+
+test('HWPX에서 원본 목록의 여러 문단은 셀 안쪽 폭을 공유한다', async () => {
+  const { f, state } = cellFixture('hwpx');
+  const content = state.content as any;
+  const [base] = content.tables;
+  const [host] = content.paragraphs;
+  const next = { ...host, paragraph: 1, text: '다음 문단' };
+  const select = (members: unknown[], ids: number[]) => {
+    f.setState(
+      f.makeState({
+        selection: state.selection,
+        content: {
+          ...content,
+          paragraphs: members,
+          tables: [{ ...base, cells: [{ ...base.cells[0], ...host.tableCell, paragraphs: ids }] }],
+        },
+      }),
+    );
+  };
+  select([host, next], [0, 1]);
+  assert.deepEqual((await f.port.capture()).cellBox, { width: 11700, height: 2500 });
+  for (const sibling of [
+    { ...next, clipped: true },
+    { ...next, paragraph: 2 },
+    { ...next, text: '\ufffc' },
+    { ...next, tableCell: { ...host.tableCell, listNode: 3 } },
+  ]) {
+    select([host, sibling], [0, 1]);
+    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  }
+  select([next, host], [0, 1]);
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  assert.equal(f.writes.length, 0);
+});

@@ -1,3 +1,4 @@
+import { pictureCellMembers } from './hwpx-picture-cell-members.mjs';
 import { tableCellRegion } from './table-cell-region.mjs';
 
 // A merged address denotes the one physical cell that owns every covered
@@ -9,7 +10,7 @@ export function matchesSpanningPictureCell(content, host) {
     !host?.tableCell
   )
     return false;
-  const { section, paragraph, tableCell: address } = host;
+  const { section, tableCell: address } = host;
   const { tableNode, listNode } = address;
   const tables = content.tables.filter((t) => t.section === section && t.tableNode === tableNode);
   if (tables.length !== 1 || tables[0].parentTableNode != null) return false;
@@ -29,8 +30,7 @@ export function matchesSpanningPictureCell(content, host) {
   if (rowStart !== 0 || columnStart !== 0 || rowEnd !== rows || columnEnd !== columns) return false;
   const cell = table.cells.find((c) => c.listNode === listNode);
   return (
-    cell?.paragraphs?.length === 1 &&
-    cell.paragraphs[0] === paragraph &&
+    pictureCellMembers(content, cell, host) != null &&
     (cell.rowSpan > 1 || cell.columnSpan > 1) &&
     cell.row === address.row &&
     cell.column === address.column &&

@@ -377,3 +377,76 @@ test "live image HX merged neighbor cannot cover an unrelated slot twice or leav
         try same(&s, changed);
     }
 }
+
+test "live image HX selected cell paragraph retires only its own and subsequent line positions" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    for ([_]u32{ 10, 11 }) |paragraph| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        var serial: [20]u8 = undefined;
+        var r = try requestAt(&s, &h, &serial, paragraph, 3);
+        defer a.free(r.target.expected_text);
+        try t.expectEqualStrings(if (paragraph == 10) "B10" else "B11", r.target.expected_text);
+        r.width = 19946;
+        try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &r));
+        try same(&s, input);
+        r.width = 1200;
+        try t.expect(try apply(&s, &h, &r));
+        const edited = try s.save();
+        defer a.free(edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        const tree = &reopened.sections[0].tree;
+        var member = tree.elements[110].first_child;
+        for ([_]u32{ 10, 11 }) |id| {
+            const label = try reopened.anchorText(0, id);
+            defer a.free(label);
+            const expected: []const u8 = if (id == 10) (if (id == paragraph) "B10" ++ object else "B10") else (if (id == paragraph) "B11" ++ object else "B11");
+            try t.expectEqualStrings(expected, label);
+            const index = member orelse return error.MissingCellMember;
+            var hits: usize = 0;
+            var run = tree.elements[index].first_child;
+            while (run) |node| : (run = tree.elements[node].next_sibling) {
+                if (@import("table_xml_fields.zig").childIs(tree, node, "linesegarray")) hits += 1;
+            }
+            try t.expectEqual(@as(usize, @intFromBool(id < paragraph)), hits);
+            member = tree.elements[index].next_sibling;
+        }
+        try t.expect(member == null);
+        try t.expect(try h.undo(&s));
+        try same(&s, input);
+        try t.expect(try h.redo(&s));
+        try same(&s, edited);
+    }
+}
+
+test "live image HX refuses a sibling break, inline control or opaque cell line cache before mutation" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const Case = struct { old: []const u8, new: []const u8, err: anyerror };
+    const tail = " merged=\"0\"><hp:run charPrIDRef=\"1\"><hp:t>B11";
+    for ([_]Case{
+        .{ .old = "columnBreak=\"0\"" ++ tail, .new = "columnBreak=\"1\"" ++ tail, .err = error.UnsupportedPictureInsertionHost },
+        .{ .old = "<hp:t>B10</hp:t>", .new = "<hp:t>B10<hp:lineBreak/></hp:t>", .err = error.UnsupportedPictureInsertionHost },
+        .{ .old = "B11</hp:t></hp:run><hp:linesegarray>", .new = "B11</hp:t></hp:run><hp:linesegarray><hp:opaque/>", .err = error.UnsupportedSourceLineCache },
+    }, [_]u32{ 10, 11, 10 }) |case, paragraph| {
+        const changed = try replace(input, case.old, case.new);
+        defer a.free(changed);
+        var s = try editor.open(a, changed, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        const rev = h.revision();
+        var serial: [20]u8 = undefined;
+        var r = try requestAt(&s, &h, &serial, paragraph, 3);
+        defer a.free(r.target.expected_text);
+        try t.expectError(case.err, apply(&s, &h, &r));
+        try t.expectEqual(rev, h.revision());
+        try same(&s, changed);
+    }
+}

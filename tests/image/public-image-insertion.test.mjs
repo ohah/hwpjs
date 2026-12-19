@@ -445,3 +445,71 @@ test('public HWP5 inserts the same picture immediately after merging and after r
     await editor.dispose();
   }
 });
+
+test('public HWPX inserts at either paragraph in a source cell and keeps its other line intact', async () => {
+  const input = await readFile(new URL('sample-5017.hwpx', fixtures));
+  const imageBytes = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwpx', editable: true });
+  const save = async () => Buffer.from((await editor.save()).bytes);
+  const state = () => editor.getEditorState();
+  try {
+    for (const paragraph of [9, 10]) {
+      await load(input);
+      const initial = state().content.paragraphs.map((p) => p.text);
+      assert.deepEqual(initial.slice(9, 11), ['B10', 'B11']);
+      const expected = initial.slice();
+      expected[paragraph] += '\ufffc';
+      const check = () => {
+        const { paragraphs, pictures } = state().content;
+        assert.deepEqual(
+          paragraphs.map((p) => p.text),
+          expected,
+        );
+        assert.equal(paragraphs[9].tableCell.listNode, paragraphs[10].tableCell.listNode);
+        const match = pictures.filter(
+          (p) => p.section === 0 && (p.paragraph === 9 || p.paragraph === 10),
+        );
+        assert.deepEqual(
+          match.map((p) => [p.paragraph, p.anchorUnit, p.state]),
+          [[paragraph, 3, 'located']],
+        );
+      };
+      await editor.setSelection(
+        core.createParagraphSelection(state(), { section: 0, paragraph, startUnit: 3 }),
+      );
+      const target = await editor.getInlineObjectInsertTarget(
+        { section: 0, paragraph: paragraph + 1 },
+        3,
+      );
+      assert.equal(
+        target.address.owner.list_node,
+        state().content.paragraphs[paragraph].tableCell.listNode,
+      );
+      const insert = (width) =>
+        editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+          target,
+          selectionVersion: state().stateVersion,
+          options: { imageBytes, width, height: 900 },
+        });
+      assert.notEqual((await insert(20227 - 282 + 1)).status, 'committed-with-snapshot');
+      assert.equal(state().nativeHistoryRevision, 0);
+      assert.deepEqual(await save(), input);
+      assert.equal((await insert(1200)).status, 'committed-with-snapshot');
+      check();
+      const saved = await save();
+      await editor.undo();
+      assert.deepEqual(await save(), input);
+      await editor.redo();
+      check();
+      assert.deepEqual(await save(), saved);
+      await load(saved);
+      check();
+      assert.deepEqual(await save(), saved);
+    }
+  } finally {
+    await editor.dispose();
+  }
+});

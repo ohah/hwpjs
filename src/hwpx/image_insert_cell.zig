@@ -17,10 +17,12 @@ pub const Plan = struct {
     limits: Limits,
     bare_run: bool,
     host_cache: ?part.Span,
+    members: Members,
 
     pub fn write(self: Plan, a: std.mem.Allocator, tree: *const part.Tree, binding: insertion.Binding, target: insertion.Target, fragment: []const u8, limit: usize) ![]u8 {
         // The shared splice invalidates the selected cell paragraph's cache.
         // A change inside the table also invalidates the enclosing body's line.
+        if (!std.mem.eql(u8, self.source, tree.source)) return error.SourceBindingMismatch;
         const changed = try insertion.writeBound(a, tree, binding, target, fragment, limit);
         const element = tree.elements[self.paragraph];
         if (!std.mem.startsWith(u8, changed, self.source[0..element.start_tag.start]) or
@@ -29,20 +31,36 @@ pub const Plan = struct {
             a.free(changed);
             return error.SourceBindingMismatch;
         }
-        const span = self.host_cache orelse return changed;
+        // Following members store vertical positions relative to the cell.
+        // Their validated caches and the enclosing table line may now be stale.
+        // The unchanged suffix above lets us translate only these exact spans.
+        if (self.host_cache == null and element.next_sibling == null) return changed;
         defer a.free(changed);
-        // The outer array is the final child, strictly after the edited cell.
-        // Require its entire original suffix before translating either offset.
-        if (!std.mem.endsWith(u8, changed, self.source[span.start..])) return error.SourceBindingMismatch;
-        return @import("xml_source_writer.zig").write(a, changed, &.{.{
+        const writer = @import("xml_source_writer.zig");
+        var changes: std.ArrayList(writer.Change) = .empty;
+        defer changes.deinit(a);
+        var next = element.next_sibling;
+        while (next) |node| : (next = tree.elements[node].next_sibling) {
+            if (try trailingCache(a, tree, node)) |span|
+                try changes.append(a, try self.removeCache(changed, element.end, span));
+        }
+        if (self.host_cache) |span|
+            try changes.append(a, try self.removeCache(changed, element.end, span));
+        return writer.write(a, changed, changes.items, limit);
+    }
+
+    fn removeCache(self: Plan, changed: []const u8, suffix: usize, span: part.Span) !@import("xml_source_writer.zig").Change {
+        if (span.start < suffix or span.start >= span.end or span.end > self.source.len)
+            return error.SourceBindingMismatch;
+        return .{
             .start = changed.len - (self.source.len - span.start),
             .end = changed.len - (self.source.len - span.end),
             .text = "",
             .serialized_xml = "",
-        }}, limit);
+        };
     }
 
-    /// Check the actual reopened candidate before History can adopt it. Both
+    /// Check the actual reopened candidate before History can adopt it. All
     /// cache removals and the inserted subtree follow the paragraph start.
     pub fn verify(self: Plan, candidate: *const editor.Session, target: insertion.Target, instance: u32) !void {
         if (target.section >= candidate.sections.len) return error.SourceBindingMismatch;
@@ -53,6 +71,14 @@ pub const Plan = struct {
         if (p != self.paragraph or !std.meta.eql(self.owner, (try owners.resolve(a, tree, p)) orelse return error.SourceBindingMismatch) or
             try hostOf(tree, self.owner) != self.host or try trailingCache(a, tree, p) != null or try trailingCache(a, tree, self.host) != null)
             return error.SourceBindingMismatch;
+        var next = tree.elements[p].next_sibling;
+        var remaining = self.members.count - self.members.index - 1;
+        while (next) |node| : (next = tree.elements[node].next_sibling) {
+            if (remaining == 0 or !fields.childIs(tree, node, "p") or try trailingCache(a, tree, node) != null)
+                return error.SourceBindingMismatch;
+            remaining -= 1;
+        }
+        if (remaining != 0) return error.SourceBindingMismatch;
         const segments = try @import("anchor_paragraph_edit.zig").segments(a, tree, &section.sites, section.locations, target.paragraph);
         defer a.free(segments);
         var seen = false;
@@ -133,7 +159,7 @@ fn bodyHeight(a: std.mem.Allocator, tree: *const part.Tree) !u32 {
 
 // The cell override selector is explicit. Dormant cell margins cannot
 // substitute for missing table defaults or increase the available width.
-fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner, bare_run: bool) !Limits {
+fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner, can_grow: bool) !Limits {
     const cell = try @import("table_cell_margin_values.zig").read(a, tree, owner.cell_node);
     const table = try onlyChild(tree, owner.table_node, "inMargin");
     var defaults: [4]?i64 = @splat(null);
@@ -143,19 +169,66 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
     }
     const width = owner.cell.width orelse return error.UnknownCellInsets;
     const height = owner.cell.height orelse return error.UnknownCellInsets;
-    // A vacant run may store just the vertical margins. Its line and the
+    // A vacant run or a multi-paragraph cell may store just the vertical margins. Its line and the
     // picture supply the row's content height when the table is laid out.
     const body = try bodyHeight(a, tree);
     const insets = try @import("../model/original_cell_insets.zig").effective(.{
         .use_cell = cell.has_margin,
         .cell = cell.margin orelse return error.UnknownCellInsets,
         .table = defaults,
-    }, .{ .width = width, .height = if (bare_run) body else height });
-    if (bare_run and (height == 0 or height < insets[2] + insets[3])) return error.InvalidCellInsetsInnerBox;
+    }, .{ .width = width, .height = if (can_grow) body else height });
+    if (can_grow and (height == 0 or height < insets[2] + insets[3])) return error.InvalidCellInsetsInnerBox;
     return .{
         .width = width - insets[0] - insets[1],
         .height = body -| insets[2] -| insets[3],
     };
+}
+
+const Members = struct { count: usize, index: usize };
+
+/// Resolve the selected physical paragraph within a contiguous, unlinked list.
+/// A sibling with a field, object or opaque cache cannot be relocated safely.
+fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, selected: usize, current: []const @import("paragraph_structure_values.zig").Paragraph, at: usize) !Members {
+    const unsupported = error.UnsupportedPictureInsertionHost;
+    const first = tree.elements[list].first_child orelse return unsupported;
+    if (first == selected and tree.elements[first].next_sibling == null) return .{ .count = 1, .index = 0 };
+    const gaps = @import("element_whitespace_gaps.zig").empty;
+    var index: ?usize = null;
+    var count: usize = 0;
+    var member: ?usize = first;
+    while (member) |p| : (member = tree.elements[p].next_sibling) {
+        if (!fields.childIs(tree, p, "p") or !gaps(tree, p)) return unsupported;
+        for ([_][]const u8{ "merged", "pageBreak", "columnBreak" }) |key| {
+            if (try fields.optionalUnsigned(a, tree, p, key, 4096) != 0) return unsupported;
+        }
+        if (p == selected) index = count;
+        count += 1;
+        if (p == selected) continue;
+        _ = try trailingCache(a, tree, p);
+        var has_text = false;
+        var run = tree.elements[p].first_child;
+        while (run) |r| : (run = tree.elements[r].next_sibling) {
+            if (fields.childIs(tree, r, "linesegarray")) continue;
+            if (!fields.childIs(tree, r, "run") or !gaps(tree, r) or tree.elements[r].first_child == null)
+                return unsupported;
+            var child = tree.elements[r].first_child;
+            while (child) |node| : (child = tree.elements[node].next_sibling) {
+                if (!fields.childIs(tree, node, "t") or tree.elements[node].first_child != null) return unsupported;
+                has_text = true;
+            }
+        }
+        if (!has_text) return unsupported;
+    }
+    const ordinal = index orelse return unsupported;
+    if (at < ordinal or count > current.len - (at - ordinal)) return unsupported;
+    member = first;
+    for (current[at - ordinal ..][0..count]) |row| {
+        const node = member orelse return unsupported;
+        if (row.template_element != node or row.source_ordinal == null or row.generated_id != null or row.pieces != null)
+            return unsupported;
+        member = tree.elements[node].next_sibling;
+    }
+    return .{ .count = count, .index = ordinal };
 }
 
 fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
@@ -176,8 +249,7 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     const owner = (try owners.resolve(a, tree, p)) orelse return error.UnsupportedPictureInsertionHost;
     const host = try hostOf(tree, owner);
     const list = owner.list_node;
-    if (tree.elements[list].first_child != p or tree.elements[p].next_sibling != null)
-        return error.UnsupportedPictureInsertionHost;
+    const members = try listMembers(a, tree, list, p, view.paragraphs, target.paragraph - section.first_paragraph);
     // Check every occupied slot, even for an unmerged target next to a
     // spanning cell. The size and margins belong to the physical cell.
     _ = try @import("source_table_grid.zig").coveredCellCount(a, tree, owner.table_node, owner.rows, owner.columns, 4096);
@@ -235,7 +307,7 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     }
     if (!has_text and !bare_run) return error.UnsupportedPictureInsertionHost;
     _ = try trailingCache(a, tree, p);
-    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner, bare_run), .bare_run = bare_run, .host_cache = try trailingCache(a, tree, host) };
+    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner, bare_run or members.count > 1), .members = members, .bare_run = bare_run, .host_cache = try trailingCache(a, tree, host) };
 }
 
 /// The common resolver has proved current text, original table occurrence and
@@ -247,6 +319,7 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
         !std.mem.eql(u8, target.expected_text, physical.expected_text)) return error.SourceBindingMismatch;
     const before = try inspect(live, target);
     const after = try inspect(saved, physical);
+    if (!std.meta.eql(before.members, after.members)) return error.SourceBindingMismatch;
     if (before.bare_run != after.bare_run or (after.bare_run and !physical.anchor_insertion)) return error.SourceBindingMismatch;
     const from = before.owner;
     const to = after.owner;

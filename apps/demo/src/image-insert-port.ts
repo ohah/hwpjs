@@ -1,3 +1,4 @@
+import { pictureCellMembers } from '../../../js/hwpx-picture-cell-members.mjs';
 // @ts-ignore Shared section margins and orientation used to lay out the page.
 import { pageReferenceBoxes } from '../../../web/preview/page-reference-boxes.mjs';
 // @ts-ignore Canonical Canvas unit conversion.
@@ -82,10 +83,7 @@ function imageCellBox(
   );
   if (tables?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
   const cells = tables[0].cells.filter(
-    (c) =>
-      c.listNode === address.listNode &&
-      c.paragraphs?.length === 1 &&
-      c.paragraphs[0] === paragraph,
+    (c) => c.listNode === address.listNode && pictureCellMembers(content, c, host) != null,
   );
   if (cells.length !== 1) throw Error('UnsupportedPictureInsertionHost');
   const [cell] = cells;
@@ -94,9 +92,9 @@ function imageCellBox(
   const [left, right, top, bottom] = margins;
   const width = cell.width - left - right;
   const height = cell.height - top - bottom;
-  // Some empty HWPX rows store only their padding. Give the picture
+  // Some HWPX rows store only their padding. Give the picture
   // the same indivisible page limit as the writer, without shrinking it to zero.
-  if (hx && host.text === '' && cell.height > 0 && height === 0) {
+  if (hx && (host.text === '' || cell.paragraphs.length > 1) && cell.height > 0 && height === 0) {
     const pages = content.pageSettings?.filter((p) => p.section_ordinal === section);
     if (pages?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
     const page = pageReferenceBoxes(pages[0], { x: 0, y: 0 });

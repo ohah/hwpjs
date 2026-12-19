@@ -420,7 +420,9 @@ export function verifyPrintPicturePages(
           page,
           row,
           placement.rectangle,
-          content.format === 'hwp5' ? pictureCellPages?.[page.ordinal] : undefined,
+          content.format === 'hwp5' || cellOwner.members?.length > 1
+            ? pictureCellPages?.[page.ordinal]
+            : undefined,
         )) ||
       !matchesInlinePicturePaint(item, placement.rectangle, centered) ||
       !Number.isFinite(row.height) ||

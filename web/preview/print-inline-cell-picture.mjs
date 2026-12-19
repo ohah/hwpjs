@@ -1,9 +1,10 @@
+import { pictureCellMembers } from '../../js/hwpx-picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
-// Qualify the same direct one-paragraph cell that accepts new HWPX pictures.
+// Qualify the same direct source cell that accepts new HWPX pictures.
 // Other structures retain their existing picture and table coverage checks.
 export function hwpxInlineCellOwner(content, picture, hosts) {
   const { section, paragraph, anchorUnit } = picture;
@@ -20,11 +21,9 @@ export function hwpxInlineCellOwner(content, picture, hosts) {
   const cells = table.cells.filter((c) => c.listNode === address.listNode);
   const cell = cells[0];
   if (!cell) throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
-  if (
-    cell.paragraphs?.length !== 1 ||
-    host.text?.indexOf('\ufffc') !== host.text?.lastIndexOf('\ufffc')
-  )
-    return null;
+  if (host.text?.indexOf('\ufffc') !== host.text?.lastIndexOf('\ufffc')) return null;
+  const cellMembers = pictureCellMembers(content, cell, host);
+  if (!cellMembers) throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
   const insets = sourceTableCellInsets(table, cell);
   if (
     tables.length !== 1 ||
@@ -37,7 +36,6 @@ export function hwpxInlineCellOwner(content, picture, hosts) {
     cell.columnSpan !== address.columnSpan ||
     ((address.rowSpan !== 1 || address.columnSpan !== 1) &&
       !matchesSpanningPictureCell(content, host)) ||
-    cell.paragraphs[0] !== paragraph ||
     members.count !== 1 ||
     host.clipped ||
     host.text?.[anchorUnit] !== '\ufffc' ||
@@ -47,7 +45,7 @@ export function hwpxInlineCellOwner(content, picture, hosts) {
   ) {
     throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
   }
-  return { table, address, host, insets, inline: true };
+  return { table, address, host, insets, members: cellMembers, inline: true };
 }
 
 export function placedCellPicture(owner, picture, layout, sheet) {
@@ -79,7 +77,7 @@ export function placedCellPicture(owner, picture, layout, sheet) {
       !owner.inline &&
       (rows.length !== 1 || row.endUnit !== 1 || row.text !== '\ufffc')) ||
     row.kind !== 'text' ||
-    row.paragraph !== paragraph ||
+    row.paragraph !== (owner.members?.[0].paragraph ?? paragraph) ||
     row.startUnit !== 0 ||
     row.pageOrdinal !== ordinal ||
     row.pageArea !== undefined ||
@@ -95,27 +93,43 @@ export function placedCellPicture(owner, picture, layout, sheet) {
   return { cell, rows, row, anchor };
 }
 
-// A cell paragraph may wrap before the picture. Match every fragment to its
-// physical list and the exact row which owns the one displayed marker.
+// A wrapped or multi-paragraph cell must cover every unit of every source
+// paragraph in order. The bitmap still has just one physical anchor.
+function completeInlineRows(owner, picture, rows, sheet, row) {
+  const members = owner.members ?? [owner.host];
+  let i = 0;
+  for (const member of members) {
+    let unit = 0;
+    do {
+      const part = rows[i++];
+      if (
+        !part ||
+        part.kind !== 'text' ||
+        part.paragraph !== member.paragraph ||
+        part.startUnit !== unit ||
+        part.endUnit <= unit ||
+        part.endUnit > member.text.length ||
+        part.text !== member.text.slice(unit, part.endUnit) ||
+        part.pageOrdinal !== sheet.ordinal ||
+        part.pageArea !== undefined ||
+        part.transform !== undefined ||
+        part.pageClip !== undefined
+      )
+        return false;
+      if (
+        part === row &&
+        (member !== owner.host || picture.anchorUnit < unit || picture.anchorUnit >= part.endUnit)
+      )
+        return false;
+      unit = part.endUnit;
+    } while (unit < member.text.length);
+  }
+  return i === rows.length && rows.includes(row);
+}
+
 export function verifyInlineCellPicture(owner, picture, layout, sheet, row, rectangle, inkRows) {
   const placed = placedCellPicture(owner, picture, layout, sheet);
-  if (!placed || !placed.rows.includes(row)) return false;
-  let unit = 0;
-  for (const part of placed.rows) {
-    if (
-      part.kind !== 'text' ||
-      part.paragraph !== picture.paragraph ||
-      part.startUnit !== unit ||
-      part.endUnit <= unit ||
-      part.text !== owner.host.text.slice(unit, part.endUnit) ||
-      part.pageOrdinal !== sheet.ordinal ||
-      part.pageArea !== undefined ||
-      part.transform !== undefined ||
-      part.pageClip !== undefined
-    )
-      return false;
-    unit = part.endUnit;
-  }
+  if (!placed || !completeInlineRows(owner, picture, placed.rows, sheet, row)) return false;
   const { cell } = placed;
   const { left, right, top, bottom } = owner.insets;
   const { x, y, width, height } = rectangle;
@@ -126,7 +140,6 @@ export function verifyInlineCellPicture(owner, picture, layout, sheet, row, rect
     return false;
   if (
     !(
-      unit === owner.host.text.length &&
       width > 0 &&
       height > 0 &&
       printBoundsContain(

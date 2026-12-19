@@ -392,6 +392,8 @@ jobs:
         run: node --test --test-concurrency=1 tests/image/source-crop-rendering.test.mjs
       - name: Test live image insertion transport and Core guards
         run: node --experimental-transform-types --test --test-concurrency=1 tests/image/live-image-insertion.test.mjs
+      - name: Test cell picture insertion and print coverage
+        run: node --experimental-transform-types --import ./tools/object-properties-test-css.mjs --test --test-concurrency=1 apps/demo/tests/image-insert.test.ts tests/hwpx/print-hwpx-cell-members.test.mjs
       - name: Test synthetic HWPX chart and equation creation
         timeout-minutes: 2
         shell: bash
