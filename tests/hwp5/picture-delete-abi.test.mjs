@@ -41,6 +41,9 @@ async function open(source) {
     w,
     ok,
     enable: () => ok(send({}, w.hwp5_edit_history_enable_options)),
+    anchors: () => JSON.parse(new TextDecoder().decode(output(w.hwp5_edit_drawing_anchors(0)))),
+    groupTexts: () =>
+      JSON.parse(new TextDecoder().decode(output(w.hwp5_edit_drawing_list_print_sources(0)))).rows,
     pictures: () => decodeHwp5PictureSources(output(w.hwp5_edit_picture_sources(0, 2))),
     capture(pictureNode) {
       const lease = JSON.parse(
@@ -125,7 +128,7 @@ for (const [name, hash, count] of [
   });
 }
 
-test('HWP5 picture deletion refuses grouped picture ownership', async () => {
+test('HWP5 removes the picture child only and retains the group, nested text and resource', async () => {
   const input = await fixture(
     'shapecontainer-2',
     'ae472cab4acc514a61179a09ca6aede04dccfeacdbfc59c0cff023b252d3ef42',
@@ -133,10 +136,50 @@ test('HWP5 picture deletion refuses grouped picture ownership', async () => {
   const editor = await open(input);
   try {
     const [picture] = editor.pictures();
-    assert(picture);
+    const { w, ok } = editor;
+    assert.equal(picture.picture_node, 17);
+    const anchors = editor.anchors();
+    assert.deepEqual(
+      anchors.map((a) => a.component_node),
+      [13],
+    );
+    const resource = editor.resource(picture.bin_data_id);
+    const owners = (e) => e.groupTexts().map((t) => [t.root_node, t.owner_node, t.list_node]);
+    assert.deepEqual(owners(editor), [
+      [13, 19, 20],
+      [13, 26, 27],
+    ]);
     editor.enable();
-    assert.equal(editor.w.hwp5_edit_picture_delete_capture(0, picture.picture_node), 0);
+    const revision = w.hwp5_edit_history_revision();
+    for (const wrong of [13, 14, 16, 18])
+      assert.equal(w.hwp5_edit_picture_delete_capture(0, wrong), 0);
+    const lease = editor.capture(picture.picture_node);
     assert.deepEqual(editor.save(), input);
+    ok(editor.remove(lease));
+    assert.equal(w.hwp5_edit_history_revision(), revision + 1);
+    assert.equal(editor.remove(lease), 0);
+    assert.deepEqual(editor.pictures(), []);
+    assert.deepEqual(editor.anchors(), anchors);
+    assert.equal(w.hwp5_edit_save(0), 0);
+    assert.match(editor.error(), /LayoutReflowRequired/u);
+    const saved = editor.save();
+    ok(w.hwp5_edit_undo());
+    assert.deepEqual(editor.save(), input);
+    ok(w.hwp5_edit_redo());
+    assert.deepEqual(editor.save(), saved);
+    const reopened = await open(saved);
+    try {
+      assert.deepEqual(reopened.anchors(), anchors);
+      assert.deepEqual(reopened.pictures(), []);
+      assert.deepEqual(owners(reopened), [
+        [13, 17, 18],
+        [13, 24, 25],
+      ]);
+      assert.deepEqual(reopened.resource(picture.bin_data_id), resource);
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwp5_edit_close();
+    }
   } finally {
     editor.w.hwp5_edit_close();
   }

@@ -162,7 +162,7 @@ test('HWPX drawing deletion removes an original captioned text box in one histor
 });
 
 for (const [name, hash, node] of [
-  ['shapecontainer-2', 'b357aab2a9a0cfbe8af671ec46d5bf6865fbb8c3f1a04fb17c89caa6f289b8af', 41],
+  ['shapecontainer-2', 'b357aab2a9a0cfbe8af671ec46d5bf6865fbb8c3f1a04fb17c89caa6f289b8af', 82],
 ]) {
   test(`HWPX drawing deletion refuses an unsupported owner in ${name}`, async () => {
     const source = await fixture(name, hash);
@@ -222,10 +222,13 @@ test('HWPX group deletion removes one root and restores its child on undo', asyn
     const beforeResource = editor.pictureBytes(picture.pictureNode);
     assert.ok(beforeResource.length > 0);
     editor.enable();
-    assert.equal(editor.w.hwpx_edit_picture_delete_capture(0, picture.pictureNode), 0);
+    assert.equal(editor.w.hwpx_edit_picture_delete_capture(0, 31), 0);
     const revision = editor.w.hwpx_edit_history_revision();
-    assert.equal(editor.w.hwpx_edit_drawing_delete_capture(0, 41), 0);
-    editor.ok(editor.remove(editor.capture(31)));
+    const staleChild = editor.capture(41);
+    const root = editor.capture(31);
+    assert.equal(editor.remove(staleChild), 0);
+    assert.deepEqual(editor.save(), source);
+    editor.ok(editor.remove(root));
     assert.equal(editor.w.hwpx_edit_history_revision(), revision + 1);
     assert.deepEqual(editor.pictures(), []);
     const saved = editor.save();
@@ -243,5 +246,47 @@ test('HWPX group deletion removes one root and restores its child on undo', asyn
     }
   } finally {
     editor.w.hwpx_edit_close();
+  }
+});
+
+test('HWPX grouped rectangle deletion retains both nested textboxes and the image bytes', async () => {
+  const source = await fixture(
+    'shapecontainer-2',
+    'b357aab2a9a0cfbe8af671ec46d5bf6865fbb8c3f1a04fb17c89caa6f289b8af',
+  );
+  const editor = await open(source);
+  const { w, ok } = editor;
+  try {
+    const bytes = editor.pictureBytes(61);
+    const texts = (e) => e.textOwners().map((t) => t.drawing_node);
+    assert.deepEqual(texts(editor), [94, 122]);
+    editor.enable();
+    const revision = w.hwpx_edit_history_revision();
+    const lease = editor.capture(41);
+    ok(editor.remove(lease));
+    assert.equal(w.hwpx_edit_history_revision(), revision + 1);
+    assert.equal(editor.remove(lease), 0);
+    const saved = editor.save();
+    ok(w.hwpx_edit_undo());
+    assert.deepEqual(editor.save(), source);
+    ok(w.hwpx_edit_redo());
+    assert.deepEqual(editor.save(), saved);
+    const reopened = await open(saved);
+    try {
+      assert.deepEqual(
+        reopened.pictures().map((p) => p.pictureNode),
+        [41],
+      );
+      assert.deepEqual(reopened.pictureBytes(41), bytes);
+      assert.deepEqual(texts(reopened), [74, 102]);
+      reopened.enable();
+      assert.equal(reopened.w.hwpx_edit_drawing_delete_capture(0, 41), 0);
+      reopened.ok(reopened.release(reopened.capture(31)));
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwpx_edit_close();
+    }
+  } finally {
+    w.hwpx_edit_close();
   }
 });

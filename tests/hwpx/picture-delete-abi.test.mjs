@@ -41,6 +41,16 @@ async function open(source) {
     w,
     ok,
     enable: () => ok(send({}, w.hwpx_edit_history_enable_options)),
+    verifyGroup(node) {
+      const lease = JSON.parse(
+        new TextDecoder().decode(output(w.hwpx_edit_drawing_delete_capture(0, node))),
+      );
+      ok(send(lease, w.hwpx_edit_drawing_delete_release));
+    },
+    textNodes: () =>
+      JSON.parse(new TextDecoder().decode(output(w.hwpx_edit_drawing_text_bindings(0)))).map(
+        (row) => row.owner.drawing_node,
+      ),
     sites: () => decodePictureSites(output(w.hwpx_edit_picture_sites(0))),
     capture(pictureNode) {
       const receipt = JSON.parse(
@@ -116,7 +126,7 @@ for (const [name, hash, count] of [
   });
 }
 
-test('HWPX picture deletion refuses a grouped child without changing bytes', async () => {
+test('HWPX deletes only the picture child through its group while the standalone anchor remains unsupported', async () => {
   const source = await fixture(
     'shapecontainer-2',
     'b357aab2a9a0cfbe8af671ec46d5bf6865fbb8c3f1a04fb17c89caa6f289b8af',
@@ -126,8 +136,35 @@ test('HWPX picture deletion refuses a grouped child without changing bytes', asy
     editor.enable();
     const [child] = editor.sites();
     assert.equal(child.state, 'unsupported_anchor');
-    assert.equal(editor.w.hwpx_edit_picture_delete_capture(0, child.pictureNode), 0);
+    const { w, ok } = editor;
+    assert.equal(child.pictureNode, 61);
+    assert.deepEqual(editor.textNodes(), [94, 122]);
+    const image = editor.pictureBytes(61);
+    const revision = w.hwpx_edit_history_revision();
+    for (const wrong of [31, 41, 82, 94])
+      assert.equal(w.hwpx_edit_picture_delete_capture(0, wrong), 0);
+    const lease = editor.capture(child.pictureNode);
     assert.deepEqual(editor.save(), source);
+    ok(editor.remove(lease));
+    assert.equal(w.hwpx_edit_history_revision(), revision + 1);
+    assert.equal(editor.remove(lease), 0);
+    assert.deepEqual(editor.sites(), []);
+    const saved = editor.save();
+    ok(w.hwpx_edit_undo());
+    assert.deepEqual(editor.pictureBytes(61), image);
+    assert.deepEqual(editor.save(), source);
+    ok(w.hwpx_edit_redo());
+    assert.deepEqual(editor.save(), saved);
+    const reopened = await open(saved);
+    try {
+      assert.deepEqual(reopened.sites(), []);
+      assert.deepEqual(reopened.textNodes(), [73, 101]);
+      reopened.enable();
+      reopened.verifyGroup(31);
+      assert.deepEqual(reopened.save(), saved);
+    } finally {
+      reopened.w.hwpx_edit_close();
+    }
   } finally {
     editor.w.hwpx_edit_close();
   }
