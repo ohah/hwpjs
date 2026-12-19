@@ -1,0 +1,256 @@
+//! The public archive is an existing physical 2x3 grid, before its merge operation.
+const std = @import("std");
+const t = std.testing;
+const a = t.allocator;
+const editor = @import("editor_session.zig");
+const History = @import("editor_history.zig").History;
+const image = @import("image_insert.zig");
+const placement = @import("inline_object_placement.zig");
+const png = @embedFile("../hwp5/chart/test_fixtures/create-transport-bars-64.png");
+const object = "\xef\xbf\xbc";
+
+fn fixture() ![]u8 {
+    return std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwpx-table-merge.hwpx", a, .limited(2 * 1024 * 1024));
+}
+
+fn replace(input: []const u8, old: []const u8, new: []const u8) ![]u8 {
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    const section = &s.sections[0];
+    const xml = try std.mem.replaceOwned(u8, a, section.tree.source, old, new);
+    defer a.free(xml);
+    try t.expect(!std.mem.eql(u8, xml, section.tree.source));
+    return @import("../zip/replace_writer.zig").write(a, input, &.{.{ .entry_index = section.entry_index, .bytes = xml }}, .{});
+}
+
+fn digest(bytes: []const u8) [32]u8 {
+    var hash: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &hash, .{});
+    return hash;
+}
+
+fn request(s: *editor.Session, h: *History, serial: *[20]u8) !image.Request {
+    const before = try s.save();
+    defer a.free(before);
+    var obs = try placement.current(s, .{ .section = 0, .paragraph = 2 }, .{
+        .session = "s1",
+        .revision = h.revision(),
+        .serial = try std.fmt.bufPrint(serial, "{d}", .{s.mutation_serial}),
+    });
+    errdefer obs.deinit(a);
+    try t.expect(obs.owner.kind == .sourceCell);
+    return .{ .expected_source_sha256 = digest(before), .target = .{ .section = 0, .paragraph = 2, .owner = obs.owner, .unit = 3, .expected_text = obs.text }, .width = 1200, .height = 900, .image = png };
+}
+
+fn apply(s: *editor.Session, h: *History, r: *const image.Request) !bool {
+    return h.apply(s, .{ .kind = .image_insert, .section = 0, .paragraph = 2, .start = r.target.unit, .deleted = 0, .inserted = "", .image_insert = r });
+}
+
+fn same(s: *editor.Session, expected: []const u8) !void {
+    const bytes = try s.save();
+    defer a.free(bytes);
+    try t.expectEqualSlices(u8, expected, bytes);
+}
+
+fn check(s: *editor.Session, text: []const u8) !void {
+    const current = try s.anchorText(0, 2);
+    defer a.free(current);
+    try t.expectEqualStrings(text, current);
+    const sibling = try s.anchorText(0, 3);
+    defer a.free(sibling);
+    try t.expectEqualStrings("첫 행의 문단", sibling);
+    const sites = try @import("picture_display_sites.zig").read(a, s, 0);
+    defer a.free(sites);
+    try t.expectEqual(@as(usize, 1), sites.len);
+    const site = sites[0];
+    try t.expect(site.state == .located and site.paragraph == 2 and site.anchor_unit == 3);
+    const bytes = try @import("picture_source_bytes.zig").read(a, s, 0, site.picture_node, 1024 * 1024);
+    defer a.free(bytes);
+    try t.expectEqualSlices(u8, png, bytes);
+}
+
+test "live image HX source cell real wire, owner and text checks, save reopen undo stale redo" {
+    const input = try fixture();
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    const r = try request(&s, &h, &serial);
+    defer a.free(r.target.expected_text);
+    try t.expectEqualStrings("첫 행", r.target.expected_text);
+    const o = r.target.owner.?;
+    const wire = try std.json.Stringify.valueAlloc(a, .{ .target = .{
+        .section = 0,
+        .paragraph = 2,
+        .unit = 3,
+        .affinity = "forward",
+        .expected_text = r.target.expected_text,
+        .owner = .{ .kind = "sourceCell", .binding = o.binding, .table_node = o.table_node.?, .list_node = o.list_node.? },
+    }, .width = r.width, .height = r.height }, .{});
+    defer a.free(wire);
+    const parse = @import("image_insert_request.zig").parse;
+    var parsed = try parse(a, wire, png, r.expected_source_sha256);
+    defer parsed.deinit();
+    const internal = try std.mem.replaceOwned(u8, a, wire, "\"unit\":3", "\"unit\":3,\"physical_paragraph\":21");
+    defer a.free(internal);
+    try t.expectError(error.UnsupportedPictureInsertionHost, parse(a, internal, png, r.expected_source_sha256));
+    const rev = h.revision();
+    var bad = r;
+    bad.target.owner.?.list_node = o.list_node.? + 1;
+    try t.expectError(error.SourceBindingMismatch, apply(&s, &h, &bad));
+    bad = r;
+    bad.target.owner.?.table_node = o.table_node.? + 1;
+    try t.expectError(error.SourceBindingMismatch, apply(&s, &h, &bad));
+    bad = r;
+    bad.target.expected_text = "다른글";
+    try t.expectError(error.SourceBindingMismatch, apply(&s, &h, &bad));
+    bad = r;
+    bad.target.owner.?.binding.serial = "999";
+    try t.expectError(error.StaleInlineObjectOwner, apply(&s, &h, &bad));
+    bad = r;
+    bad.target.owner.?.kind = .createdCell;
+    try t.expectError(error.UnsupportedPictureInsertionHost, apply(&s, &h, &bad));
+    bad = r;
+    bad.expected_source_sha256[0] ^= 1;
+    try t.expectError(error.SourceHashMismatch, apply(&s, &h, &bad));
+    try t.expectEqual(rev, h.revision());
+    try same(&s, input);
+    try t.expect(try apply(&s, &h, &parsed.request));
+    try check(&s, "첫 행" ++ object);
+    const saved = try s.save();
+    defer a.free(saved);
+    var fresh = try editor.open(a, saved, .{});
+    defer fresh.deinit();
+    try check(&fresh, "첫 행" ++ object);
+    try same(&fresh, saved);
+    try t.expect(try h.undo(&s));
+    try same(&s, input);
+    try t.expectError(error.StaleInlineObjectOwner, apply(&s, &h, &r));
+    try t.expect(try h.redo(&s));
+    try same(&s, saved);
+}
+
+test "live image HX source cell current escaped text preserves UTF16 boundaries after a real edit" {
+    const input = try fixture();
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    try t.expect(try h.apply(&s, .{ .section = 0, .paragraph = 2, .start = 1, .deleted = 0, .inserted = "😀&" }));
+    var serial: [20]u8 = undefined;
+    const r = try request(&s, &h, &serial);
+    defer a.free(r.target.expected_text);
+    try t.expectEqualStrings("첫😀& 행", r.target.expected_text);
+    var split = r;
+    split.target.unit = 2;
+    try t.expectError(error.InvalidPictureInsertionPosition, apply(&s, &h, &split));
+    try t.expect(try apply(&s, &h, &r));
+    try check(&s, "첫😀" ++ object ++ "& 행");
+}
+
+test "live image HX source cell only removes selected and enclosing body caches" {
+    const input = try fixture();
+    defer a.free(input);
+    const cache = "<hp:linesegarray><hp:lineseg textpos=\"0\" vertpos=\"0\" vertsize=\"1000\" textheight=\"1000\" baseline=\"800\" spacing=\"0\" horzpos=\"0\" horzsize=\"12000\" flags=\"3\"/></hp:linesegarray>";
+    const cached = try replace(input, "</hp:p>", cache ++ "</hp:p>");
+    defer a.free(cached);
+    var s = try editor.open(a, cached, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    const r = try request(&s, &h, &serial);
+    defer a.free(r.target.expected_text);
+    try t.expect(try apply(&s, &h, &r));
+    try check(&s, "첫 행" ++ object);
+    const xml = s.sections[0].tree.source;
+    try t.expectEqual(@as(usize, 5), std.mem.count(u8, xml, cache));
+    try t.expect(std.mem.indexOf(u8, xml, "첫 행의 문단</hp:t></hp:run>" ++ cache) != null);
+    try t.expect(try h.undo(&s));
+    try same(&s, cached);
+}
+
+fn sizeBoundary(input: []const u8, width: u32, height: u32) !void {
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    var r = try request(&s, &h, &serial);
+    defer a.free(r.target.expected_text);
+    const rev = h.revision();
+    r.width = width + 1;
+    try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &r));
+    try t.expectEqual(rev, h.revision());
+    try same(&s, input);
+    r.width = width;
+    r.height = height + 1;
+    try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &r));
+    try t.expectEqual(rev, h.revision());
+    try same(&s, input);
+    r.height = height;
+    try t.expect(try apply(&s, &h, &r));
+    try check(&s, "첫 행" ++ object);
+}
+
+test "live image HX source cell width and unsplit page height use only active margins" {
+    const input = try fixture();
+    defer a.free(input);
+    try sizeBoundary(input, 12000, 42520);
+    const inset = try replace(input, "<hp:inMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"", "<hp:inMargin left=\"0\" right=\"0\" top=\"100\" bottom=\"200\"");
+    defer a.free(inset);
+    try sizeBoundary(inset, 12000, 42220);
+    const table = try replace(input, "<hp:inMargin left=\"0\" right=\"0\"", "<hp:inMargin left=\"120\" right=\"180\"");
+    defer a.free(table);
+    const dormant = try replace(table, "<hp:cellMargin left=\"0\" right=\"0\"", "<hp:cellMargin left=\"700\" right=\"200\"");
+    defer a.free(dormant);
+    try sizeBoundary(dormant, 11700, 42520);
+    const custom = try replace(dormant, "hasMargin=\"0\"", "hasMargin=\"1\"");
+    defer a.free(custom);
+    try sizeBoundary(custom, 11100, 42520);
+}
+
+test "live image HX source cell protected, linked, merged, extra paragraph and unknown cache stay closed" {
+    const input = try fixture();
+    defer a.free(input);
+    const Case = struct { old: []const u8, new: []const u8, err: anyerror };
+    const unsupported = error.UnsupportedPictureInsertionHost;
+    const protected = error.ProtectedInlineObjectOwner;
+    for ([_]Case{
+        .{ .old = "lock=\"0\"", .new = "lock=\"1\"", .err = protected },
+        .{ .old = "hasMargin=\"0\" protect=\"0\"", .new = "hasMargin=\"0\" protect=\"1\"", .err = protected },
+        .{ .old = "heightRelTo=\"ABSOLUTE\" protect=\"0\"", .new = "heightRelTo=\"ABSOLUTE\" protect=\"1\"", .err = protected },
+        .{ .old = "hasTextRef=\"0\"", .new = "hasTextRef=\"1\"", .err = unsupported },
+        .{ .old = "linkListNextIDRef=\"0\"", .new = "linkListNextIDRef=\"42\"", .err = unsupported },
+        .{ .old = "colSpan=\"1\"", .new = "colSpan=\"2\"", .err = unsupported },
+        .{ .old = "hasMargin=\"0\"", .new = "", .err = error.UnknownCellInsets },
+        .{ .old = "첫 행</hp:t></hp:run></hp:p>", .new = "첫 행</hp:t></hp:run></hp:p><hp:p id=\"100\"><hp:run charPrIDRef=\"0\"><hp:t>more</hp:t></hp:run></hp:p>", .err = unsupported },
+        .{ .old = "첫 행</hp:t></hp:run>", .new = "첫 행</hp:t></hp:run><hp:linesegarray><hp:opaque/></hp:linesegarray>", .err = error.UnsupportedSourceLineCache },
+        .{ .old = "</hp:p></hs:sec>", .new = "<hp:linesegarray><hp:opaque/></hp:linesegarray></hp:p></hs:sec>", .err = error.UnsupportedSourceLineCache },
+    }) |case| {
+        const changed = try replace(input, case.old, case.new);
+        defer a.free(changed);
+        var s = try editor.open(a, changed, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        const rev = h.revision();
+        var serial: [20]u8 = undefined;
+        if (request(&s, &h, &serial)) |r| {
+            defer a.free(r.target.expected_text);
+            try t.expectError(case.err, apply(&s, &h, &r));
+        } else |err| {
+            try t.expectEqual(case.err, err);
+        }
+        try t.expectEqual(rev, h.revision());
+        try same(&s, changed);
+    }
+}

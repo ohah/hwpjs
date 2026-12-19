@@ -170,7 +170,7 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     try @import("field_free_section.zig").validate(tree);
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const p = current.paragraphs[index];
-    if (p.parent_node != null) return error.UnsupportedPictureInsertionHost;
+    // The shared splice requires the image author's physical cell proof below.
     if (p.range_tags) |ranges| if (ranges.len != 0) return error.UnsupportedRangeSemantics;
     const text = try @import("plain_text_content.zig").editableTextBytes(a, p);
     defer a.free(text);
@@ -201,6 +201,10 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     return @import("../chart/create_section.zig").writeWith(a, raw, version, current, index, drawing, id, ordinal, char_count, limit, Author);
 }
 const Author = struct {
+    pub const verifyCell = @import("image_cell_host.zig").verify;
+    pub fn checkCell(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: Version, p: model.Paragraph, req: DrawingRequest, limit: usize) !void {
+        try @import("image_cell_host.zig").inspect(a, tree, raw, version, p, req.plain(), limit);
+    }
     pub fn create(a: std.mem.Allocator, req: DrawingRequest, id: u32, level: u10, ordinal: u16, limit: usize) !@import("equation_create_records.zig").Fragment {
         try @import("image_create_request.zig").validate(req.plain());
         const raster = try @import("../../image/picture_input.zig").inspectRaster(req.image, 8 * 1024 * 1024);

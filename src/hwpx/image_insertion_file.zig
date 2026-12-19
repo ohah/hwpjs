@@ -5,6 +5,7 @@ const package = @import("package.zig");
 const document_xml = @import("document_xml.zig");
 const xml_writer = @import("xml_source_writer.zig");
 const zip_writer = @import("../zip/store_writer.zig");
+const Cell = @import("image_insert_cell.zig").Plan;
 const section_writer = @import("image_insertion_section.zig");
 const xml_limit = 16 * 1024 * 1024;
 const total_limit = 96 * 1024 * 1024;
@@ -24,17 +25,17 @@ const ManifestLocator = struct {
 
 /// 전역 SHA는 이 파일 경계에서 한 번 검사합니다. 하위 생성기는 문서 바이트를 받지 않습니다.
 pub fn prepare(a: std.mem.Allocator, input: []const u8, image: []const u8, request: insertion.Request) !insertion.Result {
-    return prepareImpl(a, input, image, request, null);
+    return prepareImpl(a, input, image, request, null, null);
 }
 
 /// Only the live History resolver supplies this physical owner; never public JSON.
 /// Preserve the file transform's independent plain-text coordinate contract.
-pub fn prepareCurrent(a: std.mem.Allocator, input: []const u8, image: []const u8, request: insertion.Request, target: @import("inline_object_insert.zig").Target) !insertion.Result {
+pub fn prepareCurrent(a: std.mem.Allocator, input: []const u8, image: []const u8, request: insertion.Request, target: @import("inline_object_insert.zig").Target, cell: ?Cell) !insertion.Result {
     if (target.owner != null or target.physical_paragraph == null or !target.anchor_insertion) return error.SourceBindingMismatch;
-    return prepareImpl(a, input, image, request, target);
+    return prepareImpl(a, input, image, request, target, cell);
 }
 
-fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, request: insertion.Request, current_target: ?@import("inline_object_insert.zig").Target) !insertion.Result {
+fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, request: insertion.Request, current_target: ?@import("inline_object_insert.zig").Target, cell: ?Cell) !insertion.Result {
     const validated = try insertion.validateInput(input, image, request);
     const size = validated.size;
     const media = validated.media;
@@ -56,7 +57,10 @@ fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, reque
             if (try @import("inline_object_insert.zig").bind(a, tree, target, &counters)) |binding| {
                 if (paragraph != null) return error.SourceBindingMismatch;
                 const parent = tree.elements[binding.element].parent orelse return error.UnsupportedPictureInsertionHost;
-                if (!tree.elements[parent].is(document_xml.section_uri, "sec")) return error.UnsupportedPictureInsertionHost;
+                if (cell) |plan| {
+                    if (binding.element != plan.paragraph or parent != plan.owner.list_node or !std.mem.eql(u8, tree.source, plan.source))
+                        return error.SourceBindingMismatch;
+                } else if (!tree.elements[parent].is(document_xml.section_uri, "sec")) return error.UnsupportedPictureInsertionHost;
                 paragraph = binding.element;
                 live_binding = binding;
             }
@@ -107,7 +111,16 @@ fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, reque
     const picture = try @import("image_insertion_xml.zig").create(a, size, validated.pixels, .{ .object_id = object_id, .instance_id = instance_id, .resource_id = resource }, 4096);
     defer a.free(picture);
     const tree = &trees.sections[request.target.section];
-    const section = if (current_target) |target|
+    if (cell != null) {
+        const entry = document.manifest.items[tree.item_index].entry_index orelse return error.SourceBindingMismatch;
+        for (document.manifest.items, 0..) |item, i|
+            if (i != tree.item_index and item.entry_index == entry) return error.SourceBindingMismatch;
+        for (trees.sections, 0..) |other, i|
+            if (i != request.target.section and other.item_index == tree.item_index) return error.SourceBindingMismatch;
+    }
+    const section = if (cell) |plan|
+        try plan.write(a, tree, live_binding.?, current_target.?, picture, xml_limit)
+    else if (current_target) |target|
         try @import("inline_object_insert.zig").writeBound(a, tree, live_binding.?, target, picture, xml_limit)
     else
         try section_writer.write(a, tree, selected, request, picture, xml_limit);
@@ -160,6 +173,10 @@ fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, reque
     var found: usize = 0;
     for (inventory.sites) |site| if (site.id) |id| {
         if (std.mem.eql(u8, id, resource) and site.target.state == .embedded) {
+            if (cell) |plan| {
+                if (try @import("picture_display_host.zig").sourceTemplate(&checked_tree, site.picture_element_index) != plan.paragraph or
+                    !std.mem.eql(u8, checked_tree.sourceOf(site.picture_element_index), picture)) return error.PictureInsertionVerificationFailed;
+            }
             const crop = try @import("picture_crop_values.zig").read(a, &checked_tree, site.picture_element_index);
             const source_size = try @import("image_insertion_xml.zig").sourceExtent(validated.pixels);
             const expected: [4]?i64 = .{ 0, source_size.width, 0, source_size.height };

@@ -48,8 +48,17 @@ export function createLiveImageInsertApi({ wasm, memory, check, encode }) {
       wasm[version]() === 1
     );
   };
+  const cellVersion = h5
+    ? 'hwp5_edit_cell_image_insert_version'
+    : 'hwpx_edit_cell_image_insert_version';
+  const supportsCell = () =>
+    supported() &&
+    typeof wasm[cellVersion] === 'function' &&
+    wasm[cellVersion].length === 0 &&
+    wasm[cellVersion]() === 1;
   return {
     supportsImageInsertionAbi: supported,
+    supportsCellImageInsertionAbi: supportsCell,
     insertImage(input) {
       check();
       if (!supported()) throw Error('ImageInsertionUnavailable');
@@ -84,7 +93,8 @@ export function createLiveImageInsertApi({ wasm, memory, check, encode }) {
         );
       }
       const target = checkedInlineObjectTarget(p.target);
-      if (target.owner?.kind !== 'body') throw Error('UnsupportedPictureInsertionHost');
+      if (target.owner?.kind !== 'body' && !(target.owner?.kind === 'sourceCell' && supportsCell()))
+        throw Error('UnsupportedPictureInsertionHost');
       return invoke(
         memory,
         { target, width, height },

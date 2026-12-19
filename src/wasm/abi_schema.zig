@@ -139,8 +139,10 @@ pub const hwp5_chart_create_title_signatures = [_]OptionalFunctionSignature{
 };
 pub const live_image_insert_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_image_insert_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwp5_edit_cell_image_insert_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_insert_image_current", .params = &.{ "i32", "i32", "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_image_insert_version", .params = &.{}, .results = &.{"i32"} },
+    .{ .name = "hwpx_edit_cell_image_insert_version", .params = &.{}, .results = &.{"i32"} },
     .{ .name = "hwpx_edit_insert_image", .params = &.{ "i32", "i32", "i32", "i32" }, .results = &.{"i32"} },
 };
 pub const created_cell_vertical_alignment_signatures = [_]OptionalFunctionSignature{

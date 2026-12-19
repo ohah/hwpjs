@@ -3,7 +3,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { paragraphLineAdvance, paragraphLineGeometry } from './paragraph-geometry.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { currentCenteredPictureSource } from './print-hwp5-centered-picture-source.mjs';
-import { placedHwp5CellPicture } from './print-hwp5-cell-picture.mjs';
+import { placedCellPicture } from './print-inline-cell-picture.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
 const sameBox = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => a[k] === b[k]);
@@ -209,7 +209,7 @@ export function bindCenteredPicture({
   const inline = picture.geometry.treatAsCharacter;
   const page = layout.pages?.[ordinal];
   const placed = () =>
-    source.cellOwner && placedHwp5CellPicture(source.cellOwner, picture, layout, sheet);
+    source.cellOwner && placedCellPicture(source.cellOwner, picture, layout, sheet);
   const initial = placed();
   const row = inline ? inlineRow : initial?.row;
   const paper = { ...sheet };

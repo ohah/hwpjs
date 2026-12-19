@@ -95,8 +95,9 @@ export function createImageInsertTool(options: {
       const dimensions = doc.createElement('p');
       dimensions.dataset.role = 'image-insert-source-size';
       const hint = doc.createElement('p');
-      hint.textContent =
-        'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
+      hint.textContent = capture.cellBox
+        ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${pictureMillimeters(capture.cellBox.width)} × ${pictureMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
+        : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
       const fields = {} as Record<'width' | 'height', HTMLInputElement>;
       for (const [name, labelText] of [
         ['width', '너비'],
@@ -202,7 +203,7 @@ export function createImageInsertTool(options: {
             if (!current() || serial !== readSerial) return;
             const decoded = await (options.decode ?? decodeInsertImageSize)(bytes);
             if (!current() || serial !== readSerial) return;
-            const size = fittedInsertImageSize(decoded.width, decoded.height);
+            const size = fittedInsertImageSize(decoded.width, decoded.height, capture.cellBox);
             imageBytes = bytes;
             original = size;
             fields.width.value = pictureMillimeters(size.width);

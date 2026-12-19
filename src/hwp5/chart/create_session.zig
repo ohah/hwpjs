@@ -71,7 +71,8 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
     const current = document.sections[section_index];
     const target = try @import("../edit/created_table_anchor.zig").resolve(a, &current, request.target.anchor);
-    if (current.paragraphs[target].parent_node != null) return error.UnsupportedChartHost;
+    const nested = current.paragraphs[target].parent_node != null;
+    if (nested and !@hasDecl(Author, "checkCellSource")) return error.UnsupportedChartHost;
     const expected = try @import("../edit/plain_text_content.zig").textBytes(a, current.paragraphs[target]);
     defer a.free(expected);
     if (!std.mem.eql(u8, expected, request.expected_text_utf16le)) return error.SourceBindingMismatch;
@@ -91,6 +92,12 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     defer old_tree.deinit(a);
     var emitted_tree = try @import("../edit/source_tree.zig").parse(a, emitted, version, .{});
     defer emitted_tree.deinit(a);
+    if (comptime @hasDecl(Author, "checkCellSource")) {
+        if (nested) {
+            if (protection.mode != .strict) return error.UnsupportedChartProtectedHost;
+            try Author.checkCellSource(old_tree, emitted_tree, current, target, section_index, pending[section_index], backgrounds, resources, limits.max_cells);
+        }
+    }
     var projected = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{emitted});
     defer projected.deinit(a);
     var first = try mapping.fromNativeWriter(a, old_tree, emitted_tree, current, projected.sections[0]);
@@ -176,6 +183,7 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     // is published on a late refusal; all other adapter intents remain owned.
     const verified = try @import("../edit/created_table_section.zig").write(a, owned, candidate, &tables, version, resources, limits);
     defer a.free(verified);
+    if (nested and !std.mem.eql(u8, owned, verified)) return error.PictureInsertionVerificationFailed;
     if (!deleting) {
         try Author.verify(a, owned, version, id, ordinal, request, candidate, target, true);
         var actual = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{verified});

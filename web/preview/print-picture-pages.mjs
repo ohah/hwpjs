@@ -3,9 +3,11 @@ import {
   needsCenteredPicture,
 } from './print-hwp5-centered-picture-source.mjs';
 import { bindCenteredPicture } from './print-hwp5-centered-picture-placement.mjs';
+import { hwpxInlineCellOwner, verifyInlineCellPicture } from './print-inline-cell-picture.mjs';
 import { pictureVisualBounds } from './picture-visual-bounds.mjs';
 import {
   hwp5PrintCellPictureOwner,
+  matchesInlineCellSource,
   verifyHwp5PrintCellPicture,
 } from './print-hwp5-cell-picture.mjs';
 import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
@@ -205,14 +207,24 @@ function indexHwp5PictureSources(content, groupedPicture) {
     const host = hosts.find(section, paragraph);
     const layer = hwp5PrintPictureLayer(picture);
     const paintPlan = picturePaintPlan(picture);
-    const cellOwner = hwp5PrintCellPictureOwner(content, picture, host.first);
+    const inlineCell =
+      layer === 'inline' &&
+      paintPlan.state === 'plain' &&
+      root.first?.source?.flags === 0x000a0315 &&
+      root.first.source.component_attributes === 0 &&
+      picture.flow?.textWrap === 0 &&
+      picture.transform?.identity === true;
+    const cellOwner = hwp5PrintCellPictureOwner(content, picture, host.first, inlineCell);
     if (root.count !== 1 || raw.count !== 1 || host.count !== 1)
       throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
-    const needsCentered = needsCenteredPicture(content, picture, root.first, cellOwner);
+    const needsCentered =
+      !cellOwner?.inline && needsCenteredPicture(content, picture, root.first, cellOwner);
     const centered = needsCentered
       ? centeredPictureSource(content, picture, root.first, raw.first.source, host.first, cellOwner)
       : null;
     if (
+      (cellOwner?.inline &&
+        !matchesInlineCellSource(cellOwner, picture, host.first, root.first, raw.first.source)) ||
       (needsCentered && !centered) ||
       (!cellOwner && (host.first.host !== 'body' || host.first.top_level !== true)) ||
       root.first.source?.kind_id !== 0x24706963 ||
@@ -228,7 +240,7 @@ function indexHwp5PictureSources(content, groupedPicture) {
       (layer !== 'behind' && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
-      ((cellOwner || paintPlan.state !== 'plain') &&
+      (((cellOwner && !cellOwner.inline) || paintPlan.state !== 'plain') &&
         !hwp5PrintPictureQuad(picture, paintPlan, cellOwner, centered)) ||
       hwp5PictureBorderPlan(picture).state !== 'none' ||
       hwp5PictureShadowPlan(picture).state !== 'none' ||
@@ -261,8 +273,19 @@ export function verifyPrintPicturePages(
   const inlinePages = pages.map(() => new Map());
   const { expected, owners } = indexHwp5PictureSources(content, groupedPicture);
   if (content.format === 'hwpx') {
+    let hosts;
     for (const picture of content.pictures ?? []) {
-      if (!needsPrintPictureProof(content.format, picture)) continue;
+      if (!needsPrintPictureProof(content.format, picture)) {
+        if (
+          picture.geometry?.treatAsCharacter !== true ||
+          picturePaintPlan(picture).state !== 'plain'
+        )
+          continue;
+        hosts ??= createProjectionPairIndex(content.paragraphs ?? [], 'section', 'paragraph');
+        const cellOwner = hwpxInlineCellOwner(content, picture, hosts);
+        if (!cellOwner) continue;
+        owners.set(picture, { cellOwner });
+      }
       const key = keyOf(picture);
       if (expected.has(key)) throw Error(`PrintPicturePaintIncomplete:${key}`);
       expected.set(key, picture);
@@ -336,7 +359,7 @@ export function verifyPrintPicturePages(
     }
   }
   const rowsByParagraph = new Map();
-  if (expected.size && content.format === 'hwp5')
+  if (expected.size)
     for (const [index, row] of (layout.rows ?? []).entries()) {
       if (row.kind !== 'text') continue;
       const key = `${row.section}:${row.paragraph}`;
@@ -346,7 +369,12 @@ export function verifyPrintPicturePages(
     }
   for (const [key, picture] of expected) {
     const error = () => Error(`PrintPicturePaintIncomplete:${key}`);
-    if (content.format !== 'hwp5' || hwp5PrintPictureLayer(picture) !== 'inline') throw error();
+    if (
+      content.format === 'hwp5'
+        ? hwp5PrintPictureLayer(picture) !== 'inline'
+        : !owners.get(picture)?.cellOwner?.inline
+    )
+      throw error();
     inline ??= inlinePictureIndex(content);
     const anchor = picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit);
     const item = inline.get(anchor);
@@ -367,7 +395,7 @@ export function verifyPrintPicturePages(
     const [{ row, index }] = hostRows;
     const placement = inlinePictureRowPlacement(item, row, index);
     const page = pages[row.pageOrdinal];
-    const { centered } = owners.get(picture);
+    const { centered, cellOwner } = owners.get(picture);
     const bitmap = bitmapFor(picture);
     if (
       placement.state !== 'placed' ||
@@ -377,12 +405,23 @@ export function verifyPrintPicturePages(
       row.transform !== undefined ||
       row.pageClip !== undefined ||
       row.text?.[picture.anchorUnit - row.startUnit] !== '\ufffc' ||
-      (!centered && !fullRaster(picture, bitmap))
+      !bitmap ||
+      (content.format === 'hwp5' && !centered && !fullRaster(picture, bitmap))
     )
       throw error();
     const { x, y, width, height } = placement.rectangle;
     const at = row.boundaries.findIndex(({ unit }) => unit === picture.anchorUnit);
     if (
+      (cellOwner?.inline &&
+        !verifyInlineCellPicture(
+          cellOwner,
+          picture,
+          layout,
+          page,
+          row,
+          placement.rectangle,
+          content.format === 'hwp5' ? pictureCellPages?.[page.ordinal] : undefined,
+        )) ||
       !matchesInlinePicturePaint(item, placement.rectangle, centered) ||
       !Number.isFinite(row.height) ||
       row.boundaries[at + 1].x !== row.boundaries[at].x + width ||

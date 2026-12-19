@@ -15,6 +15,7 @@ export function createLiveImageInsertApi(options: {
   encode?: (reference: unknown) => Uint8Array;
 }): {
   supportsImageInsertionAbi(): boolean;
+  supportsCellImageInsertionAbi(): boolean;
   insertImage(input: unknown): NativeEditOutcome;
 };
 export function imageInsertProjectionAllowed(content?: Readonly<Record<string, unknown>>): boolean;

@@ -2393,6 +2393,9 @@ export fn hwp5_edit_create_chart_current(ref_ptr: [*]const u8, ref_size: usize, 
 export fn hwp5_edit_image_insert_version() u32 {
     return 1;
 }
+export fn hwp5_edit_cell_image_insert_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_insert_image_current(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]const u8, size: usize, image_ptr: [*]const u8, image_size: usize) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

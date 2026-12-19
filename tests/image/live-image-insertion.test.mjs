@@ -132,7 +132,31 @@ test('image options reject getters shared buffers invalid size and extra fields'
     /InvalidInlineObjectRequest/,
   );
 });
-test('image transport rejects cell owners and invalid HWP5 unit before commit', () => {
+test('source cell image insert requires the matching optional ABI and keeps the native binding', () => {
+  const f = fixture();
+  const address = {
+    ...target,
+    owner: { kind: 'sourceCell', binding: owner.binding, table_node: 1, list_node: 2 },
+  };
+  const req = { ...f.request, target: address };
+  for (const version of [undefined, () => 0, () => 2, (_x) => 1]) {
+    f.wasm.hwpx_edit_cell_image_insert_version = version;
+    assert.equal(f.api.supportsCellImageInsertionAbi(), false);
+    assert.throws(() => f.api.insertImage(req), /UnsupportedPictureInsertionHost/);
+  }
+  assert.equal(f.calls.length, 0);
+  f.wasm.hwpx_edit_cell_image_insert_version = () => 1;
+  assert.equal(f.api.supportsCellImageInsertionAbi(), true);
+  assert.equal(f.api.insertImage(req).application, 'applied');
+  const [[index]] = f.calls;
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(f.buffers.get(index))).target, address);
+  const h5 = fixture(true);
+  assert.equal(h5.api.supportsCellImageInsertionAbi(), false);
+  h5.wasm.hwp5_edit_cell_image_insert_version = () => 1;
+  assert.equal(h5.api.supportsCellImageInsertionAbi(), true);
+});
+
+test('image transport rejects legacy cell insertion and invalid HWP5 unit before commit', () => {
   const f = fixture();
   f.request.target = {
     ...target,

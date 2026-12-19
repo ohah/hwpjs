@@ -1,3 +1,5 @@
+// @ts-ignore Shared physical table margin source in HWPUNIT.
+import { sourceTableCellInsetUnits } from '../../../web/preview/table-source-insets.mjs';
 import type {
   HeadlessEditor,
   EditorState,
@@ -5,11 +7,13 @@ import type {
   SelectionTarget,
   CommandResult,
 } from '@hwpjs/core';
-import { requireImageInsertProjection } from '../../../packages/core/src/commands/image-insert.ts';
-import { validateCurrentCaret } from '../../../packages/core/src/commands/current-caret.ts';
+import {
+  requireImageInsertProjection,
+  currentImageInsertCaret,
+  admitImageInsertTarget,
+} from '../../../packages/core/src/commands/image-insert.ts';
 import {
   captureInlineObjectCreateTarget,
-  admitInlineObjectCreateTarget,
   type InlineObjectCreateTarget,
 } from '../../../packages/core/src/commands/inline-object-owner.ts';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
@@ -34,10 +38,66 @@ type Editor = Pick<
   HeadlessEditor,
   'getEditorState' | 'dispatchCommand' | 'registerStateListener' | 'getInlineObjectInsertTarget'
 >;
+interface CellBox {
+  readonly width: number;
+  readonly height: number;
+}
+interface SourceCell extends CellBox {
+  readonly listNode: number;
+  readonly paragraphs: readonly number[];
+}
+interface TableSource {
+  readonly section: number;
+  readonly tableNode: number;
+  readonly cells: readonly SourceCell[];
+}
+function imageCellBox(
+  state: EditorState,
+  target: SelectionTarget | InlineObjectCreateTarget,
+): CellBox | undefined {
+  const hx = target.coordinateSpace === 'inline-object';
+  const content = state.content as {
+    paragraphs: readonly {
+      section: number;
+      paragraph: number;
+      tableCell?: { tableNode: number; listNode: number };
+    }[];
+    tables?: readonly TableSource[];
+  };
+  const section = hx ? target.address.section : target.section;
+  if (hx && target.address.owner?.kind !== 'sourceCell') return;
+  const paragraph = hx ? (target.address.paragraph ?? 0) - 1 : target.paragraph;
+  const address = content.paragraphs.find(
+    (p) => p.section === section && p.paragraph === paragraph,
+  )?.tableCell;
+  if (!address) return;
+  const tables = content.tables?.filter(
+    (t) => t.section === section && t.tableNode === address.tableNode,
+  );
+  if (tables?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
+  const cells = tables[0].cells.filter(
+    (c) =>
+      c.listNode === address.listNode &&
+      c.paragraphs?.length === 1 &&
+      c.paragraphs[0] === paragraph,
+  );
+  if (cells.length !== 1) throw Error('UnsupportedPictureInsertionHost');
+  const [cell] = cells;
+  const margins = sourceTableCellInsetUnits(tables[0], cell);
+  if (!margins) throw Error('UnsupportedPictureInsertionHost');
+  const [left, right, top, bottom] = margins;
+  return Object.freeze(
+    checkedInsertImageSize({
+      width: cell.width - left - right,
+      height: cell.height - top - bottom,
+    }),
+  );
+}
 export interface ImageInsertCapture {
   readonly state: EditorState;
   readonly target: SelectionTarget | InlineObjectCreateTarget;
   readonly caret: InlineObjectCaretCapture;
+  readonly cellBox?: CellBox;
 }
 export function createImageInsertPort(
   editor: Editor,
@@ -75,9 +135,7 @@ export function createImageInsertPort(
         throw Error('CompositionBlocked');
       if (content.format === 'hwp5') {
         const target = state.selection as SelectionTarget;
-        validateCurrentCaret(state, target, state.stateVersion);
-        if (target.owner !== `section:${target.section}:body`)
-          throw Error('UnsupportedPictureInsertionHost');
+        currentImageInsertCaret(state, target, state.stateVersion);
       } else if (
         content.inlineObjectPlacementVersion !== 1 ||
         typeof editor.getInlineObjectInsertTarget !== 'function'
@@ -124,19 +182,16 @@ export function createImageInsertPort(
             affinity: caret.affinity ?? 'forward',
           }),
         );
-        if (target.address.owner?.kind !== 'body') throw Error('UnsupportedPictureInsertionHost');
         if (
           target.address.expected_text !== caret.expected_text ||
           target.address.unit !== caret.unit ||
           (target.address.affinity ?? 'forward') !== (caret.affinity ?? 'forward')
         )
           throw Error('StaleImageInsert');
-        admitInlineObjectCreateTarget(state, target, state.stateVersion);
+        admitImageInsertTarget(state, target, state.stateVersion);
       } else {
         target = state.selection as SelectionTarget;
-        validateCurrentCaret(state, target, state.stateVersion);
-        if (target.owner !== `section:${target.section}:body`)
-          throw Error('UnsupportedPictureInsertionHost');
+        currentImageInsertCaret(state, target, state.stateVersion);
       }
       if (
         editor.getEditorState() !== state ||
@@ -144,7 +199,8 @@ export function createImageInsertPort(
         editor.getEditorState() !== state
       )
         throw Error('StaleImageInsert');
-      const capture = Object.freeze({ state, target, caret });
+      const cellBox = imageCellBox(state, target);
+      const capture = Object.freeze({ state, target, caret, ...(cellBox && { cellBox }) });
       captures.add(capture);
       return capture;
     },

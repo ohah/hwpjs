@@ -25,7 +25,13 @@ pub fn writeWith(a: std.mem.Allocator, raw: []const u8, version: Version, curren
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const p = current.paragraphs[index];
     const owner = try p.originalNode();
-    if (owner >= tree.nodes.len or tree.nodes[owner].parent != null or p.parent_node != null) return error.UnsupportedChartHost;
+    if (owner >= tree.nodes.len) return error.UnsupportedChartHost;
+    const nested = tree.nodes[owner].parent != null or p.parent_node != null;
+    if (nested) {
+        if (comptime @hasDecl(Author, "checkCell")) {
+            try Author.checkCell(a, tree, raw, version, p, req, limit);
+        } else return error.UnsupportedChartHost;
+    }
     const parts = try @import("../body/paragraph_children.zig").collect(tree, owner);
     const header = tree.nodes[owner].record.value.header;
     if ((header.merge_tracking orelse 0) != 0) return error.UnsupportedParagraphExtension;
@@ -114,6 +120,9 @@ pub fn writeWith(a: std.mem.Allocator, raw: []const u8, version: Version, curren
     };
     if (count != 1) return error.ChartCreationVerificationFailed;
     try Author.verify(a, out.items, version, id, ordinal, req);
+    if (comptime @hasDecl(Author, "checkCell")) {
+        if (nested) try Author.verifyCell(tree, checked, actual_links.items, owner, req.target.anchor.unit, fragment);
+    }
     return .{ .raw = try out.toOwnedSlice(a), .map = .{ .nodes = map } };
 }
 fn put(a: std.mem.Allocator, out: *std.ArrayList(u8), b: []const u8, limit: usize) !void {

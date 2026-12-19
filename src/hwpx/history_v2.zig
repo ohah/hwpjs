@@ -736,9 +736,7 @@ pub const History = struct {
             var placement = try @import("inline_object_target_resolve.zig").resolve(s, &saved_owner.?, &owner_proof.?, request.target);
             defer placement.deinit(s.allocator);
             physical_target = .{ .section = placement.target.section, .paragraph = placement.target.paragraph };
-            var prepared = try @import("image_insert.zig").prepare(s.allocator, before, request.*, placement.target);
-            defer prepared.deinit(s.allocator);
-            break :blk try editor.open(s.allocator, prepared.bytes, s.options);
+            break :blk try @import("image_insert.zig").prepareCandidate(s, &saved_owner.?, before, request.*, placement.target);
         } else if (command.kind == .cell_vertical_alignment_block) blk: {
             break :blk (try @import("cell_vertical_alignment_batch_plan.zig").prepare(s.allocator, s, before, command.cell_vertical_alignment_block.?.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) orelse return false;
         } else if (command.kind == .original_table_default_insets) blk: {

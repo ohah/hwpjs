@@ -361,3 +361,174 @@ test('square-wrapped cell bitmap binds shifted runs, all member rows and scaled 
   content.tables[0].cells[0].sourceMargin.margin[0]++;
   assert.throws(verify, /PrintPicturePaintIncomplete/);
 });
+
+for (const format of ['hwp5', 'hwpx']) {
+  test(format + ' inline cell picture requires its own complete physical row and inner box', () => {
+    const { content, picture, page } = pictureScene();
+    content.format = format;
+
+    picture.geometry = {
+      treatAsCharacter: true,
+      width: 3000,
+      height: 3750,
+      widthRelative: 4,
+      heightRelative: 2,
+      horizontalOffset: 0,
+      verticalOffset: 0,
+    };
+    picture.flow = { textWrap: 0, outsideMargins: [0, 0, 0, 0] };
+    const address = { tableNode: 7, listNode: 8, row: 0, column: 0, rowSpan: 1, columnSpan: 1 };
+    const table = { section: 0, tableNode: 7, hostParagraph: 1, anchorUnit: 0 };
+    const cell = {
+      ...address,
+      paragraphs: [0],
+      sourceMargin: { has_margin: true, margin: [0, 75, 0, 0] },
+    };
+    content.tables = [{ ...table, cells: [cell] }];
+    content.paragraphs = [
+      { section: 0, paragraph: 0, text: 'ab\ufffc', tableCell: address },
+      { section: 0, paragraph: 1, text: '\ufffc' },
+    ];
+    content.currentParagraphFlows = [
+      { section: 0, paragraph: 0, host: 'table_cell', top_level: false, list_node: 8 },
+      { section: 0, paragraph: 1, host: 'body', top_level: true },
+    ];
+    const [root] = content.hwp5Drawings;
+    const [flow] = content.currentParagraphFlows;
+    if (format === 'hwp5') {
+      Object.assign(root.source, {
+        flags: 0x000a0315,
+        component_attributes: 0,
+        component_node: 14,
+        control_node: 13,
+        paragraph_node: 9,
+        width: 3000,
+        height: 3750,
+        offset_x: 0,
+        offset_y: 0,
+      });
+      root.anchor = {
+        control_node: 13,
+        component_node: 14,
+        paragraph: 0,
+        source_unit: 2,
+        current_unit: 2,
+      };
+      Object.assign(flow, { generated: false, source_node: 9, template_node: 9, parent_node: 6 });
+      content.tables[0].anchorSource = { control_node: 6, table_record_node: 7, paragraph: 1 };
+      cell.layoutSource = { table_record_node: 7, list_node: 8 };
+      content.paragraphs[0].currentReference = { section: 0, kind: 'original', id: '9' };
+      content.paragraphs[0].sourceOffsets = [
+        { at: 0, source: 0 },
+        { at: 3, source: 10 },
+      ];
+      Object.assign(picture.source, {
+        component_node: 14,
+        picture_node: 15,
+        owner_node: 13,
+        crop: [0, 0, 80, 100],
+      });
+      content.hwp5Pictures[0].source = structuredClone(picture.source);
+    }
+    const box = { ...address, section: 0, pageOrdinal: 0, x: 25, y: 30, width: 45, height: 50 };
+    const row = {
+      ...box,
+      kind: 'text',
+      paragraph: 0,
+      startUnit: 0,
+      endUnit: 3,
+      text: 'ab\ufffc',
+      boundaries: [
+        { unit: 0, x: 0 },
+        { unit: 1, x: 2 },
+        { unit: 2, x: 4 },
+        { unit: 3, x: 44 },
+      ],
+      textHeight: 50,
+      textTop: 0,
+    };
+    const layout = { rows: [row], boxes: [box], tableAnchors: [table] };
+    const bitmap = { width: 8, height: 10 };
+    const verify = () =>
+      verifyPrintPicturePages(content, [page], [{ behind: [], front: [] }], layout, () => bitmap);
+    const receipt = verify()[0].get('0:0:2');
+    assert.equal(receipt.row, row);
+    assert.equal(receipt.bitmap, bitmap);
+    assert.deepEqual(receipt.placement.rectangle, { x: 29, y: 30, width: 40, height: 50 });
+    const rejects = () =>
+      assert.throws(
+        verify,
+        /PrintPicturePaintIncomplete:0:14|PrintObjectCoverageUnverified:hwp5Pictures/,
+      );
+    box.width -= 1 / 75;
+    rejects();
+    box.width = 45;
+    cell.sourceMargin.margin[1]++;
+    rejects();
+    cell.sourceMargin.margin[1]--;
+    for (const changed of [
+      { listNode: 9 },
+      { pageOrdinal: 1 },
+      { continuesAfter: true },
+      { pageClip: box },
+      { transform: [1, 0, 0, 1, 0, 0] },
+    ]) {
+      layout.boxes = [{ ...box, ...changed }];
+      rejects();
+    }
+    layout.boxes = [box];
+    layout.rows = [{ ...row, startUnit: 2, text: '\ufffc', boundaries: row.boundaries.slice(2) }];
+    rejects();
+    layout.rows.unshift({ ...row, endUnit: 2, text: 'ab', boundaries: row.boundaries.slice(0, 3) });
+    assert.equal(verify()[0].get('0:0:2').row, layout.rows[1]);
+    layout.rows[0].text = 'xy';
+    rejects();
+    layout.rows = [row];
+    picture.owner.anchorUnit = 1;
+    rejects();
+    picture.owner.anchorUnit = 2;
+    if (format === 'hwp5') {
+      for (const [o, k] of [
+        [flow, 'source_node'],
+        [flow, 'parent_node'],
+        [root.source, 'paragraph_node'],
+        [root.anchor, 'source_unit'],
+        [root.source, 'width'],
+        [root.source, 'flags'],
+        [picture.source.crop, 2],
+      ]) {
+        o[k]++;
+        rejects();
+        o[k]--;
+      }
+      const ink = new Map();
+      verifyPrintPicturePages(
+        content,
+        [page],
+        [{ behind: [], front: [] }],
+        layout,
+        () => bitmap,
+        undefined,
+        undefined,
+        [ink],
+      );
+      assert.equal(ink.get(row).markerUnits, 1);
+      const glyph = {
+        metrics: {
+          actualBoundingBoxLeft: 0,
+          actualBoundingBoxRight: 5,
+          actualBoundingBoxAscent: 0,
+          actualBoundingBoxDescent: 9,
+        },
+        horizontalScale: 1,
+        calibration: 1,
+      };
+      assert.throws(
+        () => assertPrintTextboxGlyph(ink.get(row), glyph, 25, 30),
+        /PrintCellPictureTextOverlap/,
+      );
+      glyph.metrics.actualBoundingBoxRight = 4;
+      assertPrintTextboxGlyph(ink.get(row), glyph, 25, 30);
+    }
+  });
+}

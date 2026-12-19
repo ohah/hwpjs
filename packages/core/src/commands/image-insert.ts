@@ -6,6 +6,7 @@ import {
   admitInlineObjectCreateTarget,
   type InlineObjectCreateTarget,
 } from './inline-object-owner.ts';
+import { validateCurrentCaret } from './current-caret.ts';
 import { selectionMessage } from './selection.ts';
 import {
   checkedImageInsertOptions,
@@ -58,6 +59,68 @@ export function captureImageInsertPayload(input: unknown): InsertImagePayload {
 export function requireImageInsertProjection(content?: Readonly<Record<string, unknown>>) {
   if (!imageInsertProjectionAllowed(content)) throw Error('ImageInsertionRequiresFullDocument');
 }
+// Only image insertion can extend the ordinary body policy to a source cell.
+// Native rechecks the current physical table, list and paragraph on commit.
+function requireImageSourceCell(state: EditorState, section: number, paragraph: number) {
+  const content = state.content as {
+    cellImageInsertionAvailable?: boolean;
+    paragraphs?: readonly {
+      section: number;
+      paragraph: number;
+      createdCell?: unknown;
+      tableCell?: { tableNode: number; listNode: number; rowSpan: number; columnSpan: number };
+    }[];
+  };
+  const row = content.paragraphs?.find((p) => p.section === section && p.paragraph === paragraph);
+  const cell = row?.tableCell;
+  if (
+    content.cellImageInsertionAvailable !== true ||
+    !cell ||
+    row?.createdCell ||
+    cell.rowSpan !== 1 ||
+    cell.columnSpan !== 1
+  )
+    throw Error('UnsupportedPictureInsertionHost');
+}
+
+export function currentImageInsertCaret(
+  state: EditorState,
+  target: SelectionTarget,
+  version: number,
+) {
+  if (target?.format === 'hwp5' && target.owner !== `section:${target.section}:body`) {
+    const row = validateCurrentCaret(state, target, version, {
+      stale: 'StaleInlineObjectInsertSelection',
+      requiresCaret: 'InlineObjectInsertionRequiresCaret',
+    });
+    requireImageSourceCell(state, target.section, target.paragraph);
+    if ((row.currentReference as { kind?: string } | undefined)?.kind !== 'original')
+      throw Error('UnsupportedPictureInsertionHost');
+    return row;
+  }
+  return currentInlineObjectInsertCaret(state, target, version);
+}
+
+export function admitImageInsertTarget(
+  state: EditorState,
+  target: InlineObjectCreateTarget,
+  version: number,
+) {
+  if (
+    target.format !== 'hwpx' ||
+    (target.address.owner?.kind !== 'body' &&
+      (target.address.owner?.kind !== 'sourceCell' ||
+        (state.content as Record<string, unknown>)?.cellImageInsertionAvailable !== true))
+  )
+    throw Error('UnsupportedPictureInsertionHost');
+  const address = admitInlineObjectCreateTarget(state, target, version);
+  if (address.owner.kind === 'sourceCell') {
+    if (address.paragraph === undefined) throw Error('UnsupportedPictureInsertionHost');
+    requireImageSourceCell(state, address.section, address.paragraph - 1);
+  }
+  return address;
+}
+
 export function imageInsertMessage(payload: InsertImagePayload, state: EditorState) {
   inlineInsertRecord(payload, ['target', 'selectionVersion', 'options']);
   const content = state.content as Record<string, unknown> | undefined;
@@ -77,12 +140,10 @@ export function imageInsertMessage(payload: InsertImagePayload, state: EditorSta
   const t = payload.target;
   const options = checkedImageInsertOptions(payload.options) as ImageInsertOptions;
   if (t.coordinateSpace === 'inline-object') {
-    if (t.format !== 'hwpx') throw Error('UnsupportedPictureInsertionHost');
-    const target = admitInlineObjectCreateTarget(state, t, payload.selectionVersion);
-    if (target.owner?.kind !== 'body') throw Error('UnsupportedPictureInsertionHost');
+    const target = admitImageInsertTarget(state, t, payload.selectionVersion);
     return { kind: 'insert-image' as const, request: { target, ...options } };
   }
-  currentInlineObjectInsertCaret(state, t, payload.selectionVersion);
+  currentImageInsertCaret(state, t, payload.selectionVersion);
   // HWPX requires Native-issued owner proof; no guessed physical paragraph.
   if (t.format !== 'hwp5') throw Error('ImageInsertionOwnerRequired');
   const mapped = selectionMessage(t, state);

@@ -2863,7 +2863,7 @@ pub const Session = opaque {
                 const draft: *const Session = @ptrCast(&prospective);
                 const saved = try draft.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer state.allocator.free(saved.bytes);
-                try @import("image_create_session.zig").verifyFile(state.allocator, saved.bytes, request, assets.ordinal, assets.values.entries[assets.values.entries.len - 1]);
+                try @import("image_create_session.zig").verifyFile(state.allocator, saved.bytes, request, assets.ordinal, assets.values.entries[assets.values.entries.len - 1], state.document.sections[request.target.section], &prepared);
                 // All validation and allocation precede the single publication.
                 std.mem.swap(model.Section, &state.document.sections[request.target.section], &prepared.section);
                 std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.target.section], &prepared.tables);

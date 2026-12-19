@@ -1,6 +1,6 @@
 # HWP5 모듈 계약 인덱스
 
-- [열린 문서 그림 신규 삽입 후보와 History 계약](live-picture-insertion.md)
+- [본문·표 셀 그림 삽입과 History 계약](live-picture-insertion.md)
 - [모양 복사: 현재 문서의 지원 항목](shape-copy.md)
 - [셀 모양 복사](cell-shape-copy.md)
 

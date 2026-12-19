@@ -2,6 +2,7 @@ const std = @import("std");
 const Request = @import("image_create_request.zig").Request;
 pub const Prepared = @import("../chart/create_session.zig").Prepared;
 pub const validate = @import("image_create_request.zig").validate;
+pub const checkCellSource = @import("image_cell_host.zig").checkSource;
 pub const write = @import("image_create_section.zig").write;
 pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const @import("../../model/document.zig").Document, pending: []const @import("created_table_values.zig").Values, backgrounds: @import("cell_background_values.zig").Values, version: @import("../version.zig").Version, request: Request, ordinal: u16, resources: @import("created_table_records.zig").Resources, limits: @import("created_table_records.zig").Limits) !Prepared {
     return @import("../chart/create_session.zig").prepareWith(a, decoded, document, pending, backgrounds, version, request, ordinal, resources, limits, @This());
@@ -9,7 +10,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const @im
 pub fn verify(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, id: u32, ordinal: u16, request: Request, _: @import("../../model/document.zig").Section, _: usize, check_anchor: bool) !void {
     try @import("image_create_section.zig").verifyDrawing(a, raw, version, id, ordinal, request, if (check_anchor) request.target.anchor.unit else null);
 }
-pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ordinal: u16, entry: @import("../chart/created_resources.zig").Entry) !void {
+pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ordinal: u16, entry: @import("../chart/created_resources.zig").Entry, before: @import("../../model/document.zig").Section, prepared: *const Prepared) !void {
     var source = try @import("../text_source.zig").Source.open(a, bytes);
     defer source.deinit();
     var resources = try @import("binary_resource_index.zig").Index.init(a, &source);
@@ -21,6 +22,18 @@ pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ord
     if (!std.mem.eql(u8, source.file.entries[index].content, request.image) or !std.mem.eql(u8, entry.bytes, request.image)) return error.PictureInsertionVerificationFailed;
     const raw = try source.decodeSection(a, request.target.section);
     defer a.free(raw);
+    // Check the prospective CFB, including the effect of deferred save writers,
+    // against the exact section whose physical cell and splice were verified.
+    if (request.target.anchor.host == .original_node) {
+        for (before.paragraphs) |p| {
+            if (p.source_node != request.target.anchor.host.original_node) continue;
+            if (p.parent_node != null) {
+                const basis = prepared.section.rebased_source orelse return error.SourceBindingMismatch;
+                if (!std.mem.eql(u8, raw, basis.bytes)) return error.PictureInsertionVerificationFailed;
+            }
+            break;
+        } else return error.SourceBindingMismatch;
+    }
     const sites = try @import("picture_sources.zig").read(a, raw, source.header.version(), .base73);
     defer a.free(sites);
     var found: usize = 0;

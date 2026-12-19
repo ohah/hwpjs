@@ -26070,6 +26070,10 @@ var init_abi_schema = __esmMin((() => {
 			params: [],
 			results: ["i32"]
 		},
+		hwp5_edit_cell_image_insert_version: {
+			params: [],
+			results: ["i32"]
+		},
 		hwp5_edit_insert_image_current: {
 			params: [
 				"i32",
@@ -26082,6 +26086,10 @@ var init_abi_schema = __esmMin((() => {
 			results: ["i32"]
 		},
 		hwpx_edit_image_insert_version: {
+			params: [],
+			results: ["i32"]
+		},
+		hwpx_edit_cell_image_insert_version: {
 			params: [],
 			results: ["i32"]
 		},
@@ -45583,8 +45591,11 @@ function createLiveImageInsertApi({ wasm, memory, check, encode }) {
 		check();
 		return typeof wasm[version] === "function" && wasm[version].length === 0 && typeof wasm[name] === "function" && wasm[name].length === (h5 ? 6 : 4) && wasm[version]() === 1;
 	};
+	const cellVersion = h5 ? "hwp5_edit_cell_image_insert_version" : "hwpx_edit_cell_image_insert_version";
+	const supportsCell = () => supported() && typeof wasm[cellVersion] === "function" && wasm[cellVersion].length === 0 && wasm[cellVersion]() === 1;
 	return {
 		supportsImageInsertionAbi: supported,
+		supportsCellImageInsertionAbi: supportsCell,
 		insertImage(input) {
 			check();
 			if (!supported()) throw Error("ImageInsertionUnavailable");
@@ -45616,7 +45627,7 @@ function createLiveImageInsertApi({ wasm, memory, check, encode }) {
 				}, imageBytes, ref, (rp, rn, ptr, size, ip, n) => wasm[name](rp, rn, ptr, size, ip, n));
 			}
 			const target = checkedInlineObjectTarget(p.target);
-			if (target.owner?.kind !== "body") throw Error("UnsupportedPictureInsertionHost");
+			if (target.owner?.kind !== "body" && !(target.owner?.kind === "sourceCell" && supportsCell())) throw Error("UnsupportedPictureInsertionHost");
 			return invoke$2(memory, {
 				target,
 				width,

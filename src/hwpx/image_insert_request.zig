@@ -18,7 +18,7 @@ pub fn parse(a: std.mem.Allocator, input: []const u8, image: []const u8, digest:
     if (root != .object or root.object.count() != 3) return error.InvalidImageInsertRequest;
     const target = root.object.get("target") orelse return error.InvalidImageInsertRequest;
     const kind = try @import("inline_object_placement.zig").wireAddress(target);
-    if (kind != .body or target.object.count() != 5 + @as(usize, if (target.object.contains("affinity")) 1 else 0)) return error.UnsupportedPictureInsertionHost;
+    if ((kind != .body and kind != .sourceCell) or target.object.count() != 5 + @as(usize, if (target.object.contains("affinity")) 1 else 0)) return error.UnsupportedPictureInsertionHost;
     try @import("inline_object_placement.zig").wireUnsigned(target.object.get("unit") orelse return error.InvalidImageInsertRequest);
     const text = target.object.get("expected_text") orelse return error.InvalidImageInsertRequest;
     if (text != .string) return error.InvalidImageInsertRequest;

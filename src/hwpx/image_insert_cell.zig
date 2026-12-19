@@ -1,0 +1,250 @@
+//! Extra proof for a live picture in an existing physical cell. Never inferred
+//! from the paragraph ordinal of a body or independent file transformation.
+const std = @import("std");
+const editor = @import("editor_session.zig");
+const part = @import("xml_part_tree.zig");
+const insertion = @import("inline_object_insert.zig");
+const fields = @import("table_xml_fields.zig");
+const owners = @import("table_display_owner.zig");
+const cache = @import("source_grid_line_cache.zig");
+
+pub const Plan = struct {
+    // All indices and spans below belong to this exact materialized section.
+    source: []const u8,
+    paragraph: usize,
+    owner: owners.Owner,
+    host: usize,
+    limits: Limits,
+    host_cache: ?part.Span,
+
+    pub fn write(self: Plan, a: std.mem.Allocator, tree: *const part.Tree, binding: insertion.Binding, target: insertion.Target, fragment: []const u8, limit: usize) ![]u8 {
+        // The shared splice invalidates the selected cell paragraph's cache.
+        // A change inside the table also invalidates the enclosing body's line.
+        const changed = try insertion.writeBound(a, tree, binding, target, fragment, limit);
+        const element = tree.elements[self.paragraph];
+        if (!std.mem.startsWith(u8, changed, self.source[0..element.start_tag.start]) or
+            !std.mem.endsWith(u8, changed, self.source[element.end..]))
+        {
+            a.free(changed);
+            return error.SourceBindingMismatch;
+        }
+        const span = self.host_cache orelse return changed;
+        defer a.free(changed);
+        // The outer array is the final child, strictly after the edited cell.
+        // Require its entire original suffix before translating either offset.
+        if (!std.mem.endsWith(u8, changed, self.source[span.start..])) return error.SourceBindingMismatch;
+        return @import("xml_source_writer.zig").write(a, changed, &.{.{
+            .start = changed.len - (self.source.len - span.start),
+            .end = changed.len - (self.source.len - span.end),
+            .text = "",
+            .serialized_xml = "",
+        }}, limit);
+    }
+
+    /// Check the actual reopened candidate before History can adopt it. Both
+    /// cache removals and the inserted subtree follow the paragraph start.
+    pub fn verify(self: Plan, candidate: *const editor.Session, target: insertion.Target, instance: u32) !void {
+        if (target.section >= candidate.sections.len) return error.SourceBindingMismatch;
+        const a = candidate.allocator;
+        const section = &candidate.sections[target.section];
+        const tree = &section.tree;
+        const p = try @import("paragraph_site_owner.zig").resolve(tree, &section.sites, section.locations, target.paragraph);
+        if (p != self.paragraph or !std.meta.eql(self.owner, (try owners.resolve(a, tree, p)) orelse return error.SourceBindingMismatch) or
+            try hostOf(tree, self.owner) != self.host or try trailingCache(a, tree, p) != null or try trailingCache(a, tree, self.host) != null)
+            return error.SourceBindingMismatch;
+        const segments = try @import("anchor_paragraph_edit.zig").segments(a, tree, &section.sites, section.locations, target.paragraph);
+        defer a.free(segments);
+        var seen = false;
+        var offset: usize = 0;
+        for (segments) |segment| {
+            if (segment.kind == .anchor) {
+                if (seen or segment.start_unit != target.unit or segment.end_unit != segment.start_unit + 1 or
+                    @import("run_anchor.zig").kind(tree, segment.index) != .picture or
+                    try fields.optionalUnsigned(a, tree, segment.index, "instid", 4096) != instance)
+                    return error.PictureInsertionVerificationFailed;
+                seen = true;
+                continue;
+            }
+            const text = @import("paragraph_text_positions.zig").segmentText(&section.sites, segment);
+            if (segment.kind != .text or !std.mem.startsWith(u8, target.expected_text[offset..], text)) return error.SourceBindingMismatch;
+            offset += text.len;
+        }
+        if (!seen or offset != target.expected_text.len) return error.PictureInsertionVerificationFailed;
+    }
+};
+
+fn hostOf(tree: *const part.Tree, owner: owners.Owner) !usize {
+    if (@import("run_anchor.zig").kind(tree, owner.table_node) != .table) return error.UnsupportedPictureInsertionHost;
+    const run = tree.elements[owner.table_node].parent.?;
+    const host = tree.elements[run].parent.?;
+    if (tree.elements[host].parent != 0 or !tree.elements[0].is(@import("document_xml.zig").section_uri, "sec"))
+        return error.UnsupportedPictureInsertionHost;
+    return host;
+}
+
+fn trailingCache(a: std.mem.Allocator, tree: *const part.Tree, p: usize) !?part.Span {
+    try cache.validate(a, tree, p);
+    var next = tree.elements[p].first_child;
+    while (next) |node| : (next = tree.elements[node].next_sibling) {
+        if (!fields.childIs(tree, node, "linesegarray")) continue;
+        const array = tree.elements[node];
+        if (array.next_sibling != null) return error.UnsupportedSourceLineCache;
+        return .{ .start = array.start_tag.start, .end = array.end };
+    }
+    return null;
+}
+
+fn onlyChild(tree: *const part.Tree, parent: usize, name: []const u8) !usize {
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    const child = fields.uniqueChild(tree, parent, name, &missing, &duplicate);
+    if (duplicate != 0) return error.UnsupportedPictureInsertionHost;
+    return child orelse error.UnsupportedPictureInsertionHost;
+}
+
+const Limits = struct { width: u32, height: u32 };
+
+// An HWPX row can grow past its stored height. The image itself is
+// indivisible, so even a fresh sheet must fit it and both active insets.
+fn bodyHeight(a: std.mem.Allocator, tree: *const part.Tree) !u32 {
+    const unsupported = error.UnsupportedPictureInsertionHost;
+    var section = tree.*;
+    section.section_ordinal = 0;
+    var pages = try @import("page_geometry.zig").inspect(a, &.{section}, .{ .max_pages = 2 });
+    defer pages.deinit(a);
+    if (pages.pages.len != 1) return unsupported;
+    const page = pages.pages[0];
+    if (page.duplicate_margins != 0) return unsupported;
+    const height = switch (page.orientation orelse return unsupported) {
+        .widely => page.height orelse return unsupported,
+        .narrowly => page.width orelse return unsupported,
+    };
+    const margin = page.margin orelse return unsupported;
+    const gutter = switch (page.gutter_type orelse return unsupported) {
+        .top_bottom => margin.gutter orelse return unsupported,
+        .left_only, .left_right => @as(u32, 0),
+    };
+    const used = @as(u64, gutter) + (margin.header orelse return unsupported) + (margin.footer orelse return unsupported) +
+        (margin.top orelse return unsupported) + (margin.bottom orelse return unsupported);
+    if (used >= height) return unsupported;
+    return @intCast(height - used);
+}
+
+// The cell override selector is explicit. Dormant cell margins cannot
+// substitute for missing table defaults or increase the available width.
+fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner) !Limits {
+    const cell = try @import("table_cell_margin_values.zig").read(a, tree, owner.cell_node);
+    const table = try onlyChild(tree, owner.table_node, "inMargin");
+    var defaults: [4]?i64 = @splat(null);
+    for (fields.margin_names, 0..) |name, i| {
+        const raw = try tree.attributeValue(a, table, "", name) orelse return error.UnknownCellInsets;
+        defaults[i] = try fields.margin(a, raw, 4096);
+    }
+    const width = owner.cell.width orelse return error.UnknownCellInsets;
+    const height = owner.cell.height orelse return error.UnknownCellInsets;
+    const insets = try @import("../model/original_cell_insets.zig").effective(.{
+        .use_cell = cell.has_margin,
+        .cell = cell.margin orelse return error.UnknownCellInsets,
+        .table = defaults,
+    }, .{ .width = width, .height = height });
+    return .{
+        .width = width - insets[0] - insets[1],
+        .height = (try bodyHeight(a, tree)) -| insets[2] -| insets[3],
+    };
+}
+
+fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
+    if (target.section >= session.sections.len) return error.InvalidSectionIndex;
+    const a = session.allocator;
+    const section = &session.sections[target.section];
+    try section.validateSourceBasis();
+    const tree = &section.tree;
+    var view = try @import("display_current_paragraphs.zig").read(a, section, session.options);
+    defer view.deinit(a);
+    if (target.paragraph < section.first_paragraph or target.paragraph - section.first_paragraph >= view.paragraphs.len)
+        return error.InvalidParagraphIndex;
+    const current = view.paragraphs[target.paragraph - section.first_paragraph];
+    const p = current.template_element;
+    if (current.source_ordinal == null or current.generated_id != null or current.pieces != null or p >= tree.elements.len)
+        return error.UnsupportedPictureInsertionHost;
+    try @import("inline_object_owner.zig").validate(a, tree, p);
+    const owner = (try owners.resolve(a, tree, p)) orelse return error.UnsupportedPictureInsertionHost;
+    const host = try hostOf(tree, owner);
+    const list = owner.list_node;
+    if (owner.cell.row_span != 1 or owner.cell.column_span != 1 or tree.elements[list].first_child != p or tree.elements[p].next_sibling != null)
+        return error.UnsupportedPictureInsertionHost;
+    // No merged or competing physical owners. The bounded grid validator
+    // checks full occupancy, row addresses, duplicate spans and overlaps.
+    const cells = try std.math.mul(usize, owner.rows, owner.columns);
+    try @import("source_table_grid.zig").validateSpanGrid(a, tree, owner.table_node, owner.rows, owner.columns, cells, 4096);
+    const size = try onlyChild(tree, owner.table_node, "sz");
+    for ([_]usize{ owner.table_node, owner.cell_node, size }, [_][]const u8{ "lock", "protect", "protect" }) |node, name| {
+        const raw = try tree.attributeValue(a, node, "", name) orelse return error.UnsupportedPictureInsertionHost;
+        if (try fields.boolean(a, raw, 4096)) return error.ProtectedInlineObjectOwner;
+    }
+    var attrs = try @import("para_list_attributes.zig").readTree(a, tree, list, 4096);
+    defer attrs.deinit(a);
+    if (!std.mem.eql(u8, attrs.get(.text_direction) orelse return error.UnsupportedPictureInsertionHost, "HORIZONTAL") or
+        !std.mem.eql(u8, attrs.get(.line_wrap) orelse return error.UnsupportedPictureInsertionHost, "BREAK") or
+        attrs.unknown_enums != 0 or attrs.other_attributes != 0 or attrs.get(.metatag) != null or
+        (attrs.get(.id) orelse return error.UnsupportedPictureInsertionHost).len != 0) return error.UnsupportedPictureInsertionHost;
+    inline for (.{ .link_list_id_ref, .link_list_next_id_ref, .has_text_ref, .has_num_ref }) |field| {
+        if (!std.mem.eql(u8, attrs.get(field) orelse return error.UnsupportedPictureInsertionHost, "0"))
+            return error.UnsupportedPictureInsertionHost;
+    }
+    const gaps = @import("element_whitespace_gaps.zig").empty;
+    var member = tree.elements[owner.cell_node].first_child;
+    while (member) |node| : (member = tree.elements[node].next_sibling) {
+        if (node == list) continue;
+        for (fields.cell_child_names) |name| {
+            if (fields.childIs(tree, node, name)) break;
+        } else return error.UnsupportedPictureInsertionHost;
+        if (tree.elements[node].first_child != null or !gaps(tree, node)) return error.UnsupportedPictureInsertionHost;
+    }
+    if (!gaps(tree, owner.cell_node) or !gaps(tree, list) or !gaps(tree, p) or try fields.optionalUnsigned(a, tree, p, "merged", 4096) != 0)
+        return error.UnsupportedPictureInsertionHost;
+    var runs = tree.elements[p].first_child;
+    var has_text = false;
+    while (runs) |run| : (runs = tree.elements[run].next_sibling) {
+        if (fields.childIs(tree, run, "linesegarray")) continue;
+        if (!fields.childIs(tree, run, "run") or !gaps(tree, run) or tree.elements[run].first_child == null)
+            return error.UnsupportedPictureInsertionHost;
+        var children = tree.elements[run].first_child;
+        while (children) |child| : (children = tree.elements[child].next_sibling) {
+            if (!fields.childIs(tree, child, "t") or tree.elements[child].first_child != null)
+                return error.UnsupportedPictureInsertionHost;
+            has_text = true;
+        }
+    }
+    if (!has_text) return error.UnsupportedPictureInsertionHost;
+    _ = try trailingCache(a, tree, p);
+    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .host_cache = try trailingCache(a, tree, host) };
+}
+
+/// The common resolver has proved current text, original table occurrence and
+/// typed placement. Never redirect a source-cell cursor into a pending table.
+pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: insertion.Target, physical: insertion.Target, width: u32, height: u32) !Plan {
+    const claim = target.owner orelse return error.InlineObjectOwnerRequired;
+    if (try @import("../model/formatting_binding.zig").decimal(claim.binding.serial) != live.mutation_serial) return error.StaleInlineObjectOwner;
+    if (claim.kind != .sourceCell or target.section != physical.section or target.unit != physical.unit or target.affinity != physical.affinity or
+        !std.mem.eql(u8, target.expected_text, physical.expected_text)) return error.SourceBindingMismatch;
+    const before = try inspect(live, target);
+    const after = try inspect(saved, physical);
+    if (!std.meta.eql(before.limits, after.limits)) return error.SourceBindingMismatch;
+    if (width > after.limits.width or height > after.limits.height) return error.InvalidPictureInsertionSize;
+    if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
+        after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;
+    try @import("source_table_grid_owner_path.zig").verify(&live.sections[target.section].tree, before.paragraph, &saved.sections[target.section].tree, after.paragraph);
+    // Resolve inherited locks and style resources against the serialized
+    // document. The package splice also retains the field-free section gate.
+    var protection = try @import("note_source_protection.zig").Context.init(saved);
+    defer protection.deinit();
+    const host_array = if (after.host_cache != null) saved.sections[target.section].tree.elements[after.host].last_child else null;
+    for ([_]?usize{ after.paragraph, host_array }) |root| {
+        protection.removedSubtree(target.section, root orelse continue) catch |err| switch (err) {
+            error.NoteDeleteReadOnly, error.UnresolvedNoteProtectionResource => return error.ProtectedInlineObjectOwner,
+            else => return err,
+        };
+    }
+    return after;
+}

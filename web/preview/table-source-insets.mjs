@@ -2,7 +2,7 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { tableInsets } from './table-insets.mjs';
 
 /** Explicit source selection; absent flags/fields are not inferred. */
-export function sourceTableCellInsets(table, cell) {
+export function sourceTableCellInsetUnits(table, cell) {
   const flag = cell?.sourceMargin?.has_margin;
   const values =
     flag === true
@@ -16,6 +16,12 @@ export function sourceTableCellInsets(table, cell) {
     !values.every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 0xffffffff)
   )
     return null;
+  return values;
+}
+
+export function sourceTableCellInsets(table, cell) {
+  const values = sourceTableCellInsetUnits(table, cell);
+  if (!values) return null;
   const [left, right, top, bottom] = values.map(hwpUnitPixels);
   return tableInsets({ left, right, top, bottom });
 }

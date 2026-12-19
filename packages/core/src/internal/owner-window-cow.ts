@@ -13,6 +13,7 @@ import { validateFullSnapshotTextDelta, exactDisplayValue } from './full-snapsho
 // Typed current producer metadata only; never issues Native origin or edit authority.
 const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'imageInsertionAvailable',
+  'cellImageInsertionAvailable',
   'equationInsertionAvailable',
   'noteCreationAvailable',
   'noteDeletionAvailable',

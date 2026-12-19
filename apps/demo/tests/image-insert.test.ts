@@ -251,7 +251,81 @@ test('HWPX 앵커 접두부를 제거하거나 새 target을 추측하지 않음
   assert.equal(h.writes[0].payload.target.address.expected_text, '\u0002\u0002TEXT');
   assert.equal(h.writes[0].payload.target.address.unit, 6);
 });
-test('셀 owner는 새 그림 삽입 대상으로 거부', async () => {
+function cellFixture(format: string, available = true, span = 1) {
+  const f = fixture(format, '가');
+  const { selection, content } = f.editor.getEditorState();
+  const tableCell = { tableNode: 1, listNode: 2, row: 0, column: 0, rowSpan: 1, columnSpan: span };
+  const state = f.makeState({
+    selection: { ...selection, owner: 'section:0:table:1:list:2' },
+    content: {
+      ...content,
+      cellImageInsertionAvailable: available,
+      tables: [
+        {
+          section: 0,
+          tableNode: 1,
+          sourceGeometry: { in_margin: [100, 200, 300, 400] },
+          cells: [
+            {
+              listNode: 2,
+              width: 12000,
+              height: 3200,
+              paragraphs: [0],
+              sourceMargin: { has_margin: false },
+            },
+          ],
+        },
+      ],
+      paragraphs: [{ ...content.paragraphs[0], tableCell }],
+    },
+  });
+  f.setState(state);
+  const address = f.observed.address;
+  Object.assign(address, {
+    owner: { kind: 'sourceCell', binding: address.owner.binding, table_node: 1, list_node: 2 },
+  });
+  return { f, state };
+}
+for (const format of ['hwp5', 'hwpx']) {
+  test(format + ' 원본 셀의 커서와 그림 소유 정보를 유지', async () => {
+    const { f, state } = cellFixture(format);
+    assert.equal(f.port.presentation().enabled, true);
+    const captured = await f.port.capture();
+    assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
+    assert.deepEqual(fittedInsertImageSize(1000, 500, captured.cellBox), {
+      width: 5000,
+      height: 2500,
+    });
+    assert.deepEqual(fittedInsertImageSize(16, 12, captured.cellBox), { width: 1200, height: 900 });
+    await f.port.insert(captured, payload());
+    const { request } = imageInsertMessage(f.writes[0].payload, state);
+    if (format === 'hwp5') {
+      assert.ok('reference' in request);
+      assert.equal(request.reference, (state.content as any).paragraphs[0].currentReference);
+      assert.equal(request.start, 1);
+    } else {
+      assert.ok('target' in request);
+      assert.deepEqual(request.target, f.observed.address);
+    }
+  });
+  test(format + ' 기존 ABI, 병합된 셀과 변경된 커서 거부', async () => {
+    for (const { f } of [cellFixture(format, false), cellFixture(format, true, 2)])
+      await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+    const { f } = cellFixture(format);
+    const captured = await f.port.capture();
+    f.setState(f.makeState());
+    await assert.rejects(f.port.insert(captured, payload()), /Stale/);
+    assert.equal(f.writes.length, 0);
+  });
+}
+test('HWPX 같은 텍스트의 다른 셀 주소 거부', async () => {
+  const { f } = cellFixture('hwpx');
+  Object.assign(f.observed.address.owner, { list_node: 3 });
+  await assert.rejects(f.port.capture(), /InvalidInlineObjectOwner/);
+  assert.equal(f.writes.length, 0);
+});
+
+test('셀 삽입 기능이 없는 엔진에서는 원본 셀 거부', async () => {
   const h = fixture('hwpx');
   (h.observed.address.owner as any) = {
     kind: 'sourceCell',

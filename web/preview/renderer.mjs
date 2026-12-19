@@ -1523,7 +1523,11 @@ export function createRenderer(
             const inlinePictureKey = picturePositionKey(row.section, row.paragraph, start.unit);
             const picture = pictures.get(inlinePictureKey);
             const inlinePlacement = picture && inlinePictureRowPlacement(picture, row, i);
-            const proveInline = output && pictureDisplay.format === 'hwp5' && picture;
+            const proveInline =
+              output &&
+              picture &&
+              (pictureDisplay.format === 'hwp5' ||
+                output.scene.inlinePictures.has(inlinePictureKey));
             const printPicture = proveInline
               ? output.scene.inlinePictures.get(inlinePictureKey)
               : null;
@@ -1770,7 +1774,8 @@ export function createRenderer(
       if (
         pictureCell &&
         (!painted ||
-          paintedCellUnits !== row.text.length - Number(row.text.startsWith('\ufffc')) ||
+          paintedCellUnits !==
+            row.text.length - (pictureCell.markerUnits ?? Number(row.text.startsWith('\ufffc'))) ||
           !output.pendingCellRows.delete(row))
       )
         throw Error(`PrintCellPictureTextIncomplete:${pictureCell.key}`);

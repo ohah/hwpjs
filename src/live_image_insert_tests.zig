@@ -557,3 +557,7 @@ test "live image H5 inserts in an observed empty paragraph without a text record
     defer a.free(redone.bytes);
     try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
 }
+
+test {
+    _ = @import("hwpx/image_insert_cell_tests.zig");
+}

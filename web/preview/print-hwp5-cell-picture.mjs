@@ -1,21 +1,32 @@
+import { hwp5PictureBaseMatches } from './hwp5-picture-absent-tail-profile.mjs';
+import { placedCellPicture } from './print-inline-cell-picture.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
-export function hwp5PrintCellPictureOwner(content, picture, flow) {
-  if (flow?.host !== 'table_cell' || flow.top_level !== false || picture.anchorUnit !== 0)
+export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false) {
+  if (
+    flow?.host !== 'table_cell' ||
+    flow.top_level !== false ||
+    (!inline && picture.anchorUnit !== 0)
+  )
     return null;
   const { section, paragraph } = picture;
   const hosts = content.paragraphs.filter(
     (p) => p.section === section && p.paragraph === paragraph,
   );
   const [host] = hosts;
-  const wrapped = picture.flow?.textWrap === 0;
+  const wrapped = !inline && picture.flow?.textWrap === 0;
   const address = host?.tableCell;
   if (
     hosts.length !== 1 ||
     host.clipped ||
-    (wrapped ? !host.text?.startsWith('\ufffc') : host.text !== '\ufffc') ||
+    (inline
+      ? host.text?.[picture.anchorUnit] !== '\ufffc' ||
+        host.text.indexOf('\ufffc') !== host.text.lastIndexOf('\ufffc')
+      : wrapped
+        ? !host.text?.startsWith('\ufffc')
+        : host.text !== '\ufffc') ||
     !address ||
     address.listNode !== flow.list_node ||
     address.rowSpan !== 1 ||
@@ -54,6 +65,21 @@ export function hwp5PrintCellPictureOwner(content, picture, flow) {
     body[0].text?.[table.anchorUnit] !== '\ufffc'
   )
     return null;
+  if (inline) {
+    const insets = sourceTableCellInsets(table, cells[0]);
+    return insets
+      ? {
+          table,
+          address,
+          cell: cells[0],
+          body: body[0],
+          root: roots[0],
+          inline: true,
+          host,
+          insets,
+        }
+      : null;
+  }
   if (!wrapped) return { table, address, cell: cells[0], body: body[0], root: roots[0] };
   const source = cells[0];
   const insets = sourceTableCellInsets(table, source);
@@ -77,6 +103,56 @@ export function hwp5PrintCellPictureOwner(content, picture, flow) {
   )
     return null;
   return { table, address, wrapped, insets, members };
+}
+
+// A plain cell uses literal UTF-16 on both sides of one eight-unit GSO.
+// Rejoin physical records here, independently of the display aliases.
+export function matchesInlineCellSource(owner, picture, flow, root, raw) {
+  const { host, table, cell } = owner;
+  const { anchor, source } = root;
+  const ref = host.currentReference;
+  const unit = picture.anchorUnit;
+  const [left, top, right, bottom] = raw?.crop ?? [];
+  const clip = picture.crop?.clip;
+  return (
+    flow.generated === false &&
+    flow.template_node === flow.source_node &&
+    flow.source_node === source.paragraph_node &&
+    ref?.kind === 'original' &&
+    ref.section === picture.section &&
+    ref.id === String(flow.source_node) &&
+    flow.parent_node === table.anchorSource?.control_node &&
+    table.anchorSource?.table_record_node === table.tableNode &&
+    table.anchorSource.paragraph === table.hostParagraph &&
+    cell.layoutSource?.table_record_node === table.tableNode &&
+    cell.layoutSource.list_node === flow.list_node &&
+    host.sourceOffsets?.length === 2 &&
+    host.sourceOffsets[0].at === 0 &&
+    host.sourceOffsets[0].source === 0 &&
+    host.sourceOffsets[1].at === unit + 1 &&
+    host.sourceOffsets[1].source === unit + 8 &&
+    anchor?.paragraph === picture.paragraph &&
+    anchor.control_node === root.controlNode &&
+    anchor.component_node === picture.pictureNode &&
+    anchor.source_unit === unit &&
+    anchor.current_unit === unit &&
+    source.control_node === root.controlNode &&
+    source.component_node === picture.pictureNode &&
+    source.offset_x === 0 &&
+    source.offset_y === 0 &&
+    source.width === picture.geometry.width &&
+    source.height === picture.geometry.height &&
+    raw?.component_node === picture.pictureNode &&
+    raw.picture_node === picture.recordNode &&
+    raw.crop?.length === 4 &&
+    clip?.length === 4 &&
+    clip[0] === left &&
+    clip[1] === right &&
+    clip[2] === top &&
+    clip[3] === bottom &&
+    !!picture.source &&
+    hwp5PictureBaseMatches(raw, picture.source)
+  );
 }
 
 function indexWrappedRows(owner, rows, ordinal, cell, bounds, inkRows) {
@@ -113,52 +189,9 @@ function indexWrappedRows(owner, rows, ordinal, cell, bounds, inkRows) {
   return index === rows.length;
 }
 
-export function placedHwp5CellPicture(owner, picture, layout, sheet) {
-  const { section, paragraph } = picture;
-  const { table, address } = owner;
-  const { ordinal } = sheet;
-  const matchesCell = (candidate) =>
-    candidate.section === section &&
-    candidate.tableNode === address.tableNode &&
-    candidate.listNode === address.listNode;
-  const cells = (layout.boxes ?? []).filter(matchesCell);
-  const [cell] = cells;
-  const rows = layout.rows.filter(matchesCell);
-  const [row] = rows;
-  const anchors = (layout.tableAnchors ?? []).filter(
-    (anchor) => anchor.section === section && anchor.tableNode === address.tableNode,
-  );
-  const [anchor] = anchors;
-  if (
-    cells.length !== 1 ||
-    cell.pageOrdinal !== ordinal ||
-    cell.pageArea !== undefined ||
-    cell.transform !== undefined ||
-    cell.pageClip !== undefined ||
-    cell.continuesBefore ||
-    cell.continuesAfter ||
-    !row ||
-    (!owner.wrapped && (rows.length !== 1 || row.endUnit !== 1 || row.text !== '\ufffc')) ||
-    row.kind !== 'text' ||
-    row.paragraph !== paragraph ||
-    row.startUnit !== 0 ||
-    row.pageOrdinal !== ordinal ||
-    row.pageArea !== undefined ||
-    row.transform !== undefined ||
-    row.pageClip !== undefined ||
-    anchors.length !== 1 ||
-    anchor.hostParagraph !== table.hostParagraph ||
-    anchor.anchorUnit !== table.anchorUnit ||
-    anchor.pageArea !== undefined ||
-    (anchor.pageOrdinal !== undefined && anchor.pageOrdinal !== ordinal)
-  )
-    return null;
-  return { cell, rows, row, anchor };
-}
-
 export function verifyHwp5PrintCellPicture(owner, item, placement, layout, sheet, bounds, inkRows) {
   const { picture, visualBounds } = item;
-  const placed = placedHwp5CellPicture(owner, picture, layout, sheet);
+  const placed = placedCellPicture(owner, picture, layout, sheet);
   if (
     !placed ||
     placement.cell?.tableNode !== placed.cell.tableNode ||

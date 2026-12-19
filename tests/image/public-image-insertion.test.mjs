@@ -119,3 +119,78 @@ test('public SDK inserts beside source lines and paginates both the image and li
     await editor.dispose();
   }
 });
+
+for (const format of ['hwp5', 'hwpx']) {
+  for (const extension of ['png', 'jpg']) {
+    test(
+      'public ' + format + ' inserts a ' + extension + ' after text in an existing cell',
+      async () => {
+        const suffix = format === 'hwp5' ? 'hwp' : 'hwpx';
+        const input = await readFile(new URL(format + '-table-merge.' + suffix, fixtures));
+        const bytes = await readFile(new URL('own-quadrants.' + extension, images));
+        const editor = core.createEditor({
+          runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+        });
+        const load = (file) => editor.load(new Uint8Array(file), { format, editable: true });
+        const state = () => editor.getEditorState();
+        const save = async () =>
+          Buffer.from(
+            (await editor.save(format === 'hwp5' ? { allowStaleLayout: true } : {})).bytes,
+          );
+        try {
+          await load(input);
+          const original = state().content.paragraphs.map((p) => p.text);
+          assert.equal(original[1], '첫 행');
+          const expected = original.slice();
+          expected[1] += '\ufffc';
+          const check = () => {
+            const { paragraphs, pictures } = state().content;
+            assert.deepEqual(
+              paragraphs.map((p) => p.text),
+              expected,
+            );
+            assert.equal(paragraphs[1].tableCell.row, 0);
+            assert.equal(paragraphs[1].tableCell.column, 0);
+            assert.equal(pictures.length, 1);
+            const [p] = pictures;
+            assert.deepEqual(
+              [p.paragraph, p.anchorUnit, p.geometry.width, p.geometry.height],
+              [1, 3, 2400, 1200],
+            );
+            assert.equal(p.state, 'located');
+          };
+          await editor.setSelection(
+            core.createParagraphSelection(state(), { section: 0, paragraph: 1, startUnit: 3 }),
+          );
+          const target =
+            format === 'hwp5'
+              ? state().selection
+              : await editor.getInlineObjectInsertTarget({ section: 0, paragraph: 2 }, 3);
+          const command = (height) =>
+            editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+              target,
+              selectionVersion: state().stateVersion,
+              options: { imageBytes: new Uint8Array(bytes), width: 2400, height },
+            });
+          assert.notEqual((await command(42521)).status, 'committed-with-snapshot');
+          assert.equal(state().nativeHistoryRevision, 0);
+          assert.deepEqual(await save(), input);
+          assert.equal((await command(1200)).status, 'committed-with-snapshot');
+          check();
+          if (format === 'hwp5') await assert.rejects(editor.save(), /LayoutReflowRequired/);
+          const saved = await save();
+          await editor.undo();
+          assert.deepEqual(await save(), input);
+          await editor.redo();
+          check();
+          assert.deepEqual(await save(), saved);
+          await load(saved);
+          check();
+          assert.deepEqual(await save(), saved);
+        } finally {
+          await editor.dispose();
+        }
+      },
+    );
+  }
+}

@@ -661,6 +661,8 @@ export function createReaderRuntime({
       !historyPoisoned &&
       editor?.historyStats?.()?.protocolVersion === 2 &&
       editor?.supportsImageInsertionAbi?.() === true;
+    if (content.imageInsertionAvailable && editor?.supportsCellImageInsertionAbi?.() === true)
+      content.cellImageInsertionAvailable = true;
     content.equationInsertionAvailable =
       historyEnabled &&
       !historyPoisoned &&
@@ -1620,6 +1622,12 @@ export function createReaderRuntime({
                 !historyPoisoned &&
                 editor?.historyStats?.()?.protocolVersion === 2 &&
                 editor?.supportsImageInsertionAbi?.() === true,
+              ...(historyEnabled &&
+                !historyPoisoned &&
+                historyStats?.protocolVersion === 2 &&
+                editor?.supportsCellImageInsertionAbi?.() === true && {
+                  cellImageInsertionAvailable: true,
+                }),
               equationInsertionAvailable:
                 historyEnabled &&
                 historyStats?.protocolVersion === 2 &&

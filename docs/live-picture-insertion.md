@@ -1,16 +1,16 @@
-# 열린 문서의 그림 신규 삽입 후보
+# 열린 문서에 그림 삽입
 
-이 문서는 exact `809476415bf9b7ed3cc826a1c02923f211514ba4`에서 준비한 소스 후보의 계약이다. 실제 Native 컴파일·파일 저장 시험·WASM·정상 SDK·브라우저 검증 결과로 읽지 않는다. 데모 파일 선택기 UI는 별도 담당이 이 계약을 사용해 준비한다.
+본문이나 지원하는 표 셀에 커서를 놓고 **그림**을 선택한다. 파일을 고르면 데모가 가로세로 비율을 유지해 크기를 제안한다. 셀에서는 실제 적용된 안쪽 여백을 빼고 계산한다. 직접 입력한 폭과 높이는 삽입 시점에 다시 검증한다.
 
 ## 기존 기능과 경계
 
-`replace-image`는 기존 그림 리소스를 교체한다. 기존 `insert-image` CLI/MCP는 독립 파일 변환이며 열린 편집기의 이력은 소유하지 않는다. 이 후보의 `INSERT_IMAGE_COMMAND`는 열린 Session에 그림과 리소스를 하나의 History 거래로 추가한다. CLI 구현과 문서 재열기로 이력을 초기화하는 대체 경로는 사용하지 않는다.
+`replace-image`는 기존 그림 리소스를 교체한다. 기존 `insert-image` CLI/MCP는 독립 파일 변환이며 열린 편집기의 이력은 소유하지 않는다. `INSERT_IMAGE_COMMAND`는 열린 Session에 그림과 리소스를 하나의 History 거래로 추가한다. CLI 구현과 문서 재열기로 이력을 초기화하는 대체 경로는 사용하지 않는다.
 
 ## 공개 입력과 결과
 
 Core의 입력은 `{target, selectionVersion, options:{imageBytes, width, height}}`다. 폭·높이는 1~2147483647 정수 HWPUNIT이며 자동 크기 추정·회전·픽셀 변환은 하지 않는다. PNG/JPEG는 기존 구조 검사기를 사용하고 최대8MiB다. 완전한 픽셀 디코딩을 증명하는 검사는 아니다. Core 큐 진입 전에 바이트와 대상 DTO를 복사하며 getter·공유 버퍼를 거부한다.
 
-HWP5 대상은 현재 `SelectionTarget`이다. 기존 display→source 변환과 scoped current reference를 그대로 쓰며 Native가 현재 UTF16LE 원문을 복사한다. JS가 원문이나 섹션 접두부를 재구성하지 않는다. HWPX 대상은 `getInlineObjectInsertTarget`에서 얻은 `InlineObjectCreateTarget`이며 `owner.kind=body`만 허용한다. `expected_text`와 `unit`은 Native anchor 좌표 그대로다. 빈 본문의 구역·단 접두부도 임의로 제거하지 않는다.
+HWP5 대상은 현재 `SelectionTarget`이다. 기존 display→source 변환과 scoped current reference를 그대로 쓰며 Native가 현재 UTF16LE 원문을 복사한다. JS가 원문이나 섹션 접두부를 재구성하지 않는다. HWPX 대상은 `getInlineObjectInsertTarget`에서 얻은 `InlineObjectCreateTarget`이며 본문은 `owner.kind=body`, 기존 셀은 `owner.kind=sourceCell`을 사용한다. `expected_text`와 `unit`은 Native anchor 좌표 그대로다. 빈 본문의 구역·단 접두부도 임의로 제거하지 않는다.
 
 Native 응답은1 적용,0 미적용과 진단,3 적용 여부 불명이다. JS는 `application`, `changed`, `nativeCode`, `error`를 전달한다. 입력 버퍼 정리 실패 뒤에도 이미 관측한 적용 결과를 유지하고 `cleanupError`와 `refreshRequired`를 붙인다. 불명·정리 실패는 재시도 근거가 아니다. Core의 표준 commit/refresh 상태와 undo/redo/save 명령을 사용한다.
 
@@ -20,9 +20,19 @@ Native 응답은1 적용,0 미적용과 진단,3 적용 여부 불명이다. JS�
 
 HWP5는 공식 표17·18의 EMBEDDING BinData와 표69·70·82~85·107·108에 근거한 기존 own 그림 writer를 사용한다. DocInfo ordinal과 물리 ID를 별도로 예약하고, 기존·보류 리소스 및 고아 이름을 함께 검사한다. 그림은 실제 PNG/JPEG 바이트를 새 스트림에 저장한다. 차트의 STORAGE/OLE 경로와 그림 EMBEDDING을 혼합하지 않는다. 공통 ledger는 기존 차트 리소스 checkpoint·clone·CFB 저장을 재사용한다. 일반화한 source/remap helper에서도 차트 author와 기존 차트 verifier를 유지한다.
 
-HWP5 신규 삽입은 5.0.3.0, 5.0.3.4, 5.0.5.0, 5.1.0.1, 5.1.1.0 문서의 필드 없는 구역에서 최상위 본문 문단을 대상으로 한다. 삽입 문단은 원문 CR, 선행 secd/cold, 문단에 직접 속한 그림·선·사각형·타원·호·다각형·곡선을 허용한다. 호는 HWP5 표 101의 4바이트 헤더와 좌표 세 쌍으로 구성된 레코드만 지원한다. 다각형과 곡선은 명세의 16비트 점 개수·축별 좌표 배열과 실제 표본의 32비트 점 개수·좌표 쌍·4바이트 꼬리 형식을 지원한다. 다각형은 세 점 이상, 곡선은 두 점 이상과 점 사이의 구간 배열이 필요하다. 기존 꼬리 바이트는 그대로 저장한다. 사각형은 별도 일반 텍스트 본문이 있는 유형도 포함한다. 그림은 같은 문단의 새 앵커에 삽입하고 기존 도형 레코드를 그대로 복사한다. 문단에 직접 속한 24바이트 OLE 내용 개체도 허용한다. 외부 참조 표식(moniker)이 없고 리소스 번호와 두 크기 값이 양수여야 한다. 검증된 그림·선·사각형·타원·호·다각형·곡선·OLE 개체의 비어 있지 않은 그룹도 허용한다. 그룹마다 선언된 자식 수와 종류가 실제 소속과 일치해야 하며, 하위 그룹에도 같은 조건을 적용한다. 그 밖의 도형·OLE 형식 및 범위 의미는 현재 지원 범위 밖이다. 원래 문서 버전을 올리지 않는다. 원본 스트림·비대상 리소스·이력은 보존하며 후보 생성·검증 뒤에만 live 값을 교환한다.
+HWP5 본문 삽입은 5.0.3.0, 5.0.3.4, 5.0.5.0, 5.1.0.1, 5.1.1.0 문서의 필드 없는 구역에서 최상위 본문 문단을 대상으로 한다. 삽입 문단은 원문 CR, 선행 secd/cold, 문단에 직접 속한 그림·선·사각형·타원·호·다각형·곡선을 허용한다. 호는 HWP5 표 101의 4바이트 헤더와 좌표 세 쌍으로 구성된 레코드만 지원한다. 다각형과 곡선은 명세의 16비트 점 개수·축별 좌표 배열과 실제 표본의 32비트 점 개수·좌표 쌍·4바이트 꼬리 형식을 지원한다. 다각형은 세 점 이상, 곡선은 두 점 이상과 점 사이의 구간 배열이 필요하다. 기존 꼬리 바이트는 그대로 저장한다. 사각형은 별도 일반 텍스트 본문이 있는 유형도 포함한다. 그림은 같은 문단의 새 앵커에 삽입하고 기존 도형 레코드를 그대로 복사한다. 문단에 직접 속한 24바이트 OLE 내용 개체도 허용한다. 외부 참조 표식(moniker)이 없고 리소스 번호와 두 크기 값이 양수여야 한다. 검증된 그림·선·사각형·타원·호·다각형·곡선·OLE 개체의 비어 있지 않은 그룹도 허용한다. 그룹마다 선언된 자식 수와 종류가 실제 소속과 일치해야 하며, 하위 그룹에도 같은 조건을 적용한다. 그 밖의 도형·OLE 형식 및 범위 의미는 현재 지원 범위 밖이다. 원래 문서 버전을 올리지 않는다. 원본 스트림·비대상 리소스·이력은 보존하며 후보 생성·검증 뒤에만 live 값을 교환한다.
 
-HWPX는 기존 own XML 그림 serializer, ZIP/OPF 저장과 parked-document History를 재사용한다. Native 소유권과 저장 전후 target remap 영수증을 검증한다. 패키지 전체 ID와 리소스 이름을 예약하며 최상위 본문 소속을 재검사한다. 필드·보호·중첩 셀·캡션 대상은 허용하지 않는다. 원본 ZIP 부품은 기존 저장 경로로 보존한다. 이미 존재하는 알려진 인라인 앵커의 보존 범위는 공통 writer 계약을 따른다.
+HWPX는 기존 own XML 그림 serializer, ZIP/OPF 저장과 parked-document History를 재사용한다. Native 소유권과 저장 전후 target remap 영수증을 검증한다. 패키지 전체 ID와 리소스 이름을 예약하며 본문 또는 기존 셀 소속을 재검사한다. 필드·보호·중첩 셀·캡션 대상은 허용하지 않는다. 원본 ZIP 부품은 기존 저장 경로로 보존한다. 이미 존재하는 알려진 인라인 앵커의 보존 범위는 공통 writer 계약을 따른다.
+
+## 기존 셀에 글자처럼 삽입
+
+셀은 `hwp5_edit_cell_image_insert_version()` 또는 `hwpx_edit_cell_image_insert_version()`이 1을 반환하는 엔진에서 지원한다. 기존 본문 명령과 이력을 그대로 사용한다. 표 노드와 셀 목록, 문단 및 커서 위치가 현재 상태와 일치해야 한다. 새로 만든 표의 임시 셀, 병합 셀, 중첩 표, 보호된 대상은 제외한다.
+
+- **HWP5**는 5.0.3.0과 5.1.0.1의 지원하는 단순 표 구조에서 원본 문단을 확인한다. 표 전체가 한 셀당 한 문단이고 표와 셀 여백이 0이어야 한다. 원본 줄 캐시가 있는 구역은 지원하지 않는다. 폭과 높이가 셀을 넘으면 삽입을 거부한다. 조판이 바뀐 문서를 저장할 때 기존 재배치 동의 절차를 유지한다.
+- **HWPX**는 본문 표의 가로쓰기 셀에 연결되지 않은 일반 텍스트 문단 하나가 있어야 한다. 활성 여백을 뺀 폭까지 허용한다. 행은 원래 높이보다 커질 수 있다. 그림과 셀의 위아래 여백 합이 한 쪽 본문 높이를 넘으면 `InvalidPictureInsertionSize`로 거부한다. 이 검사는 다른 문단과 표 배치까지 포함한 최종 쪽 나눔을 보증하지 않는다.
+- **인쇄**에서는 단일 셀 그림의 표시 위치를 현재 셀과 연결하고, 줄바꿈한 문단의 모든 조각과 그림이 속한 쪽을 확인한다. 셀 안쪽을 벗어나거나 그림이 같은 쪽에 정확히 한 번 그려졌는지 확인할 수 없으면 이 경로의 PDF 생성을 중단한다.
+
+`hwp5-table-merge.hwp`와 `hwpx-table-merge.hwpx`의 병합 전 첫 셀에서 `첫 행` 뒤에 PNG와 JPEG를 넣어 공개 SDK의 저장·실행 취소·다시 실행·재열기를 검사했다. Chrome에서는 16×12 PNG를 파일 선택기로 삽입했다. 두 형식 모두 재열기 후 한 쪽 PDF에 그림이 한 번 출력됐고 PDF 안의 JPEG가 해당 쪽의 Canvas 인코딩과 일치했다. 검증 코드는 `src/live_image_insert_test_root.zig`, `tests/image/public-image-insertion.test.mjs`, `tests/hwpx/print-hwp5-pictures.test.mjs`, `apps/demo/tests/image-insert.test.ts`에 있다.
 
 ## 지원 판정과 남은 검증
 
@@ -34,7 +44,7 @@ Native 그림 검증은 원문 앵커, 컨트롤, 구성요소, 그림 레코드
 
 새 focused8은 H5 PNG 저장·재열기·undo/redo와 기본 가드, 거부 후 redo, 원문·접두부 거부, 양방향 차트/그림 리소스 격리, HX 빈 본문 anchor 저장·재열기·undo/redo, HX 실패 후 redo, metadata wire 거부, PNG CRC 거부다. 같은 root에 기존 H5 차트 integrated5를 변경 없이 등록한다. `zig build test-live-image-insert` 또는 인계 계약의 직접 focused 명령으로 선택할 수 있다. 현재는 소스 등록만 확인했다.
 
-추가 실제 검증은 JPEG 원본 fixture와 디코딩, Unicode·다중 문단, 보호/버전/셀 거부, allocation 실패 원자성, Native ABI, 새 공식 WASM/SDK, 제품 파일 선택기→삽입→undo/redo→명시적 저장→직접 재열기다. 기본 저장 차단을 성공으로 바꾸거나 구형 WASM에 기능이 있는 것으로 등록하지 않는다. 공식 한글 수용·배포는 별도다. 레퍼런스 구현과 비공개 expected JSON은 사용하지 않는다.
+추가 실제 검증은 JPEG 원본 fixture와 디코딩, Unicode·다중 문단, 보호/버전/미지원 셀 거부, allocation 실패 원자성, Native ABI, 새 공식 WASM/SDK, 제품 파일 선택기→삽입→undo/redo→명시적 저장→직접 재열기다. 기본 저장 차단을 성공으로 바꾸거나 구형 WASM에 기능이 있는 것으로 등록하지 않는다. 공식 한글 수용·배포는 별도다. 레퍼런스 구현과 비공개 expected JSON은 사용하지 않는다.
 
 공개 `strikethrough.hwp` 예제의 첫 본문 문단에 PNG를 넣고 파일 메뉴에서 저장한 뒤 새 브라우저 세션에서 다시 열었다. 독립 CFB 비교에서 원본 버전 5.1.0.1이 유지됐고, 새 91바이트 그림 레코드의 원본 크기와 자르기 범위는 모두 4800 × 4800이었다. 새 BinData 스트림은 입력 PNG와 바이트가 일치했고 기존 스트림 중 변경은 DocInfo와 편집한 구역에 한정됐다. `charstyle.hwp` Native 검증에서는 실행 취소가 원본 전체 바이트를 복원했고 다시 실행한 저장본은 첫 저장본과 일치했다.
 
