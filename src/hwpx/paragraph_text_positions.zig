@@ -226,7 +226,7 @@ test "HWPX paragraph positions span styled runs and release every failed allocat
     defer sites.deinit(a);
     const locations = try @import("text_site_locations.zig").build(a, &tree, &sites, .{});
     defer a.free(locations);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, parsed: *const tree_module.Tree, current: *const sites_module.Sites, bound: []const scanner.Location) !void {
             const positions = try build(allocator, parsed, current, bound, 1);
             defer allocator.free(positions);
