@@ -63,6 +63,7 @@ export interface ChartDisplayData {
   readonly series_settings: readonly Readonly<Record<string, unknown>>[];
   readonly point_settings: readonly Readonly<Record<string, unknown>>[];
   readonly axes: readonly Readonly<Record<string, unknown>>[];
+  readonly print_title_source?: { readonly owner_node: number | null };
   readonly combo_between_category_axes?: true;
   readonly combo_distinct_value_axes?: true;
   readonly axis_links: readonly Readonly<Record<string, unknown>>[];
@@ -117,7 +118,10 @@ export interface Hwp5ChartDisplay extends Hwp5ChartEnvelope {
   readonly data: ChartDisplayData;
 }
 export function decodeHwp5ChartCandidates(bytes: Uint8Array): Hwp5ChartCandidates;
-export function decodeHwp5ChartDisplay(bytes: Uint8Array): Hwp5ChartDisplay;
+export function decodeHwp5ChartDisplay(
+  bytes: Uint8Array,
+  options?: { readonly includePrintTitleSource?: boolean },
+): Hwp5ChartDisplay;
 export interface Hwp5ChartReadExports extends Readonly<Record<string, unknown>> {
   readonly hwp5_edit_chart_display_profile_version?: () => number;
   readonly hwp5_edit_chart_candidates?: () => number;
@@ -131,5 +135,9 @@ export function createHwp5ChartDisplayApi(options: {
 }): {
   supportsHwp5ChartDisplayAbi(): boolean;
   hwp5ChartCandidates(): Hwp5ChartCandidates;
-  hwp5ChartDisplay(section: number, control: number): Hwp5ChartDisplay;
+  hwp5ChartDisplay(
+    section: number,
+    control: number,
+    options?: { readonly includePrintTitleSource?: boolean },
+  ): Hwp5ChartDisplay;
 };

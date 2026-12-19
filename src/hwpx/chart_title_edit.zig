@@ -1,11 +1,8 @@
 //! Guarded replacement of a chart-owned, single-run DrawingML title.
 const std = @import("std");
 const Session = @import("editor_session.zig").Session;
-const Tree = @import("chart_tree.zig").Tree;
 const model = @import("chart_rich_text_values.zig");
 const guarded_source = @import("chart_guarded_text_source.zig");
-const chart_uri = @import("chart_namespace.zig").uri;
-const drawing_uri = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const unsupported = error.UnsupportedChartTitle;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
@@ -24,51 +21,7 @@ pub const Observation = struct {
     }
 };
 
-fn uniqueChild(tree: *const Tree, parent: usize, ns: []const u8, name: []const u8, allowed: ?[]const []const u8) !usize {
-    var found: ?usize = null;
-    var cursor = tree.elements[parent].start_tag.end;
-    var child = tree.elements[parent].first_child;
-    while (child) |node| : (child = tree.elements[node].next_sibling) {
-        const element = tree.elements[node];
-        if (allowed != null and std.mem.trim(u8, tree.source[cursor..element.start_tag.start], " \t\r\n").len != 0) return unsupported;
-        cursor = element.end;
-        if (element.is(ns, name)) {
-            if (found != null) return unsupported;
-            found = node;
-        } else if (allowed) |peers| {
-            for (peers) |other| {
-                if (element.is(ns, other)) break;
-            } else return unsupported;
-        }
-    }
-    if (allowed != null) {
-        const end_tag = tree.elements[parent].end_tag orelse return unsupported;
-        if (std.mem.trim(u8, tree.source[cursor..end_tag.start], " \t\r\n").len != 0) return unsupported;
-    }
-    return found orelse unsupported;
-}
-
-fn site(tree: *const Tree, values: model.Values) !usize {
-    if ((try @import("../xml/encoding.zig").select(tree.source, null)).encoding != .utf8) return unsupported;
-    const chart = try uniqueChild(tree, 0, chart_uri, "chart", null);
-    const title = try uniqueChild(tree, chart, chart_uri, "title", null);
-    const tx = try uniqueChild(tree, title, chart_uri, "tx", &.{ "layout", "overlay", "spPr", "txPr" });
-    // Only direct rich text is allowed inside c:tx.
-    const rich = try uniqueChild(tree, tx, chart_uri, "rich", &.{});
-    const paragraph = try uniqueChild(tree, rich, drawing_uri, "p", &.{ "bodyPr", "lstStyle" });
-    const run = try uniqueChild(tree, paragraph, drawing_uri, "r", &.{ "pPr", "endParaRPr" });
-    const leaf = try uniqueChild(tree, run, drawing_uri, "t", &.{"rPr"});
-    const element = tree.elements[leaf];
-    const end_tag = element.end_tag orelse return unsupported;
-    if (element.first_child != null) return unsupported;
-    if (std.mem.indexOfScalar(u8, tree.source[element.start_tag.end..end_tag.start], '<') != null) return unsupported;
-    for (values.items, 0..) |value, ordinal| {
-        if (value.owner_node == title and value.text_node == tx and value.rich_node == rich and
-            value.paragraph_node == paragraph and value.run_node == run and value.value_node == leaf and
-            value.owner_role == .chart_title and value.plain_text_complete) return ordinal;
-    }
-    return unsupported;
-}
+const site = @import("../chart/title_source.zig").site;
 
 pub fn observe(a: std.mem.Allocator, session: *Session, frame: Frame, section: u32, wrapper: u32) !Observation {
     var bound = try guarded_source.load(a, session, section, wrapper, error.ProtectedChartTitleOwner, .authored_title);

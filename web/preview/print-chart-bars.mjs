@@ -3,17 +3,19 @@ import { chartBarSpacing } from './chart-bar-spacing.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 
-export function supportedPrintStackedBars(primitives) {
+// Only explicitly spaced groups use this projection. Missing overlap in
+// one titled HWPX column series is checked separately.
+export function supportedPrintBars(primitives) {
   const { direction, grouping, categories, bars, spacing } = primitives;
   if (
     !['col', 'bar'].includes(direction) ||
-    !['stacked', 'percentStacked'].includes(grouping) ||
+    !['clustered', 'stacked', 'percentStacked'].includes(grouping) ||
     primitives.value_reversed !== false ||
     primitives.category_reversed !== false ||
     primitives.warnings?.some((warning) => warning !== 'SourceStylesNotApplied') ||
     spacing?.gap_width_defaulted !== false ||
     spacing.overlap_defaulted !== false ||
-    spacing.overlap !== 100 ||
+    spacing.overlap !== (grouping === 'clustered' ? 0 : 100) ||
     !Array.isArray(categories) ||
     !categories.length ||
     !Array.isArray(bars) ||
@@ -53,7 +55,7 @@ export function supportedPrintStackedBars(primitives) {
   const segments = chartBarSegments(series, grouping);
   if (segments.state !== 'ready') return false;
   const scale = createChartValueScale(segments.domain);
-  const { band, inset, state } = chartBarSpacing(
+  const { band, inset, advance, state } = chartBarSpacing(
     { gap_width: { value: spacing.gap_width }, overlap: { value: spacing.overlap } },
     series.length,
     count,
@@ -73,7 +75,7 @@ export function supportedPrintStackedBars(primitives) {
       const to = scale.project(end);
       const low = Math.min(from, to);
       const extent = Math.abs(to - from);
-      const slot = (i % count) / count + inset;
+      const slot = (i % count) / count + inset + segment.seriesOrdinal * advance;
       return (
         bar.normalized_value === normalized_value &&
         bar.start_value === start &&

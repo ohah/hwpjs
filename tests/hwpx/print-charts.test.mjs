@@ -1,3 +1,4 @@
+import { basicChart } from './print-chart-model.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -14,7 +15,7 @@ import { supportedPrintBar3D } from '../../web/preview/print-chart-bar-3d.mjs';
 import { chartDoughnutPrimitives } from '../../web/preview/chart-doughnut-primitives.mjs';
 import { supportedPrintDoughnut } from '../../web/preview/print-chart-doughnut.mjs';
 import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
-import { supportedPrintStackedBars } from '../../web/preview/print-chart-stacked-bars.mjs';
+import { supportedPrintBars } from '../../web/preview/print-chart-bars.mjs';
 import { supportedPrintHwpxClusteredColumn } from '../../web/preview/print-chart-clustered-column.mjs';
 import { chartBubblePrimitives } from '../../web/preview/chart-bubble-primitives.mjs';
 import { supportedPrintBubble } from '../../web/preview/print-chart-bubble.mjs';
@@ -92,22 +93,26 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
     textHeight: 30,
   };
   const placement = inlinePictureRowPlacement({ picture: target, width: 40, height: 30 }, row, 0);
+  let source = basicChart('barChart');
+  const index = (paper, body, placement, scene) =>
+    indexPrintCharts(paper, body, placement, scene, () => source);
   const item = {
     target,
     ...placement.rectangle,
-    primitives: {
-      state: 'ready',
-      direction: 'col',
-      grouping: 'clustered',
-      bars: [{ rectangle: { width: 1, height: 1 } }],
-      warnings: ['SourceStylesNotApplied'],
-      spacing: { gap_width_defaulted: false, overlap_defaulted: false },
-    },
+    primitives: chartPreviewPrimitives(source),
   };
   const pages = [{ ordinal: 0, section: 0, x: 0, y: 0, width: 200, height: 200 }];
   const layout = { rows: [row] };
   const layers = { total: 1, items: [item], pending: 0, unavailable: [] };
-  assert.deepEqual(indexPrintCharts(pages, content, layout, layers), [[item]]);
+  assert.deepEqual(index(pages, content, layout, layers), [[item]]);
+  const foreign = chartAreaPrimitives(model(), 3);
+  assert.equal(supportedPrintArea(foreign, true), true);
+  const substituted = { ...layers, items: [{ ...item, primitives: foreign }] };
+  assert.throws(() => index(pages, content, layout, substituted), /PrintChartPaintIncomplete/);
+  assert.throws(
+    () => indexPrintCharts(pages, content, layout, substituted),
+    /PrintChartPaintIncomplete/,
+  );
   const floating = {
     ...target,
     frame: {
@@ -129,25 +134,17 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
   const floatingLayout = { state: 'paginated', rows: [{ ...row, width: 80 }] };
   const placed = { ...item, target: floating, x: 60, y: 50, width: 40, height: 30 };
   const floatingLayers = { ...layers, items: [placed] };
-  assert.deepEqual(indexPrintCharts(pages, floatingContent, floatingLayout, floatingLayers), [
-    [placed],
-  ]);
+  assert.deepEqual(index(pages, floatingContent, floatingLayout, floatingLayers), [[placed]]);
   assert.throws(
     () =>
-      indexPrintCharts(pages, floatingContent, floatingLayout, {
+      index(pages, floatingContent, floatingLayout, {
         ...layers,
         items: [{ ...placed, x: 59 }],
       }),
     /PrintChartPaintIncomplete/,
   );
   assert.throws(
-    () =>
-      indexPrintCharts(
-        [{ ...pages[0], width: 99 }],
-        floatingContent,
-        floatingLayout,
-        floatingLayers,
-      ),
+    () => index([{ ...pages[0], width: 99 }], floatingContent, floatingLayout, floatingLayers),
     /PrintChartPaintIncomplete/,
   );
   for (const text of ['\ufffcVisible', 'Visible\ufffc']) {
@@ -160,23 +157,24 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
       /PrintObjectCoverageUnverified/,
     );
   }
-  const horizontal = { ...item, primitives: { ...item.primitives, direction: 'bar' } };
-  assert.deepEqual(indexPrintCharts(pages, content, layout, { ...layers, items: [horizontal] }), [
+  source = basicChart('barChart', [[1, 0]], 'bar');
+  const horizontal = { ...item, primitives: chartPreviewPrimitives(source) };
+  assert.deepEqual(index(pages, content, layout, { ...layers, items: [horizontal] }), [
     [horizontal],
   ]);
+  source = basicChart('barChart');
   const stacked = { ...horizontal, primitives: { ...horizontal.primitives, grouping: 'stacked' } };
   assert.throws(
-    () => indexPrintCharts(pages, content, layout, { ...layers, items: [stacked] }),
+    () => index(pages, content, layout, { ...layers, items: [stacked] }),
+    /PrintChartPaintIncomplete/,
+  );
+  assert.throws(
+    () => index(pages, content, layout, { ...layers, items: [{ ...item, x: item.x + 1 }] }),
     /PrintChartPaintIncomplete/,
   );
   assert.throws(
     () =>
-      indexPrintCharts(pages, content, layout, { ...layers, items: [{ ...item, x: item.x + 1 }] }),
-    /PrintChartPaintIncomplete/,
-  );
-  assert.throws(
-    () =>
-      indexPrintCharts(pages, content, layout, {
+      index(pages, content, layout, {
         ...layers,
         items: [{ ...item, provisional: true }],
       }),
@@ -194,18 +192,14 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
     start_angle: -Math.PI / 2 + start * 2 * Math.PI,
     end_angle: -Math.PI / 2 + end * 2 * Math.PI,
   });
-  const pie = {
-    first_slice_angle: 0,
-    explosion: 0,
-    non_displayed_series_nodes: [],
-    slices: [slice(1, 0, 1), slice(0, 1, 1)],
-  };
-  const pieItem = { ...item, primitives: { state: 'ready', pie, warnings: ['PreviewPieFit'] } };
+  source = basicChart('pieChart');
+  const pieItem = { ...item, primitives: chartPreviewPrimitives(source) };
+  const pie = pieItem.primitives.pie;
   const withPie = (candidate) => ({
     ...layers,
     items: [{ ...pieItem, primitives: { ...pieItem.primitives, pie: candidate } }],
   });
-  assert.deepEqual(indexPrintCharts(pages, content, layout, withPie(pie)), [[pieItem]]);
+  assert.deepEqual(index(pages, content, layout, withPie(pie)), [[pieItem]]);
   for (const candidate of [
     { ...pie, non_displayed_series_nodes: [2] },
     { ...pie, slices: [slice(0, 0, 0)] },
@@ -213,34 +207,14 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
     { ...pie, slices: [slice(0, 0, 1)] },
   ]) {
     assert.throws(
-      () => indexPrintCharts(pages, content, layout, withPie(candidate)),
+      () => index(pages, content, layout, withPie(candidate)),
       /PrintChartPaintIncomplete/,
     );
   }
-  const linePrimitives = {
-    state: 'ready',
-    direction: 'col',
-    grouping: 'standard',
-    blank_policy: 'gap',
-    value_reversed: false,
-    category_reversed: false,
-    categories: [{ index: 0 }, { index: 1 }],
-    lines: [
-      {
-        marker: { symbol: 'none' },
-        paths: [
-          [
-            { index: 0, x: 0.25, y: 0.5, value: 1, start_value: 0, end_value: 1 },
-            { index: 1, x: 0.75, y: 1, value: 0, start_value: 0, end_value: 0 },
-          ],
-        ],
-      },
-    ],
-  };
+  source = basicChart('lineChart');
+  const linePrimitives = chartPreviewPrimitives(source);
   const lineItem = { ...item, primitives: linePrimitives };
-  assert.deepEqual(indexPrintCharts(pages, content, layout, { ...layers, items: [lineItem] }), [
-    [lineItem],
-  ]);
+  assert.deepEqual(index(pages, content, layout, { ...layers, items: [lineItem] }), [[lineItem]]);
   const [line] = linePrimitives.lines;
   for (const unsupported of [
     { ...linePrimitives, blank_policy: 'span' },
@@ -249,7 +223,7 @@ test('print joins a direct HWP5 chart to one exact inline or floating paper posi
   ]) {
     assert.throws(
       () =>
-        indexPrintCharts(pages, content, layout, {
+        index(pages, content, layout, {
           ...layers,
           items: [{ ...item, primitives: unsupported }],
         }),
@@ -306,13 +280,13 @@ test('HWP5 stacked chart print retains both sign stacks and genuine zero slots',
         overlap: { value: 100 },
       });
       const bars = chartBarLayout(display, 3);
-      assert.equal(supportedPrintStackedBars(bars), true);
+      assert.equal(supportedPrintBars(bars), true);
       const missingZero = structuredClone(bars);
       missingZero.bars.splice(2, 1);
-      assert.equal(supportedPrintStackedBars(missingZero), false);
+      assert.equal(supportedPrintBars(missingZero), false);
       const changedBaseline = structuredClone(bars);
       changedBaseline.bars[4].start_value = 0;
-      assert.equal(supportedPrintStackedBars(changedBaseline), false);
+      assert.equal(supportedPrintBars(changedBaseline), false);
     }
   }
 });

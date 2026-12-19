@@ -61,7 +61,7 @@ export function createHwpxChartApi({ wasm, memory, ready, uint, encodedText }) {
         wasm.hwpx_edit_output_free();
       }
     },
-    chartDisplay(section, wrapper) {
+    chartDisplay(section, wrapper, options = {}) {
       ready();
       [section, wrapper].forEach(uint);
       if (typeof wasm.hwpx_edit_chart_display !== 'function')
@@ -70,6 +70,7 @@ export function createHwpxChartApi({ wasm, memory, ready, uint, encodedText }) {
         if (!wasm.hwpx_edit_chart_display(section, wrapper)) throw memory.error();
         return decodeChartDisplay(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          options,
         );
       } finally {
         wasm.hwpx_edit_output_free();

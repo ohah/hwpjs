@@ -25843,8 +25843,17 @@ function checkedReport(lines, maxOutputBytes) {
 	if (!text.isWellFormed() || new TextEncoder().encode(text).byteLength > maxOutputBytes) throw Error("ReadManyReportBudgetExceeded");
 	return text;
 }
-// ../../js/abi-schema.mjs
-var CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI, HWP5_CHART_LITERAL_EDIT_ABI, CREATED_CELL_INSETS_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_DELETE_ABI, HWPX_CHART_DELETE_ABI, HWPX_CHART_SERIES_PLOT_ABI, HWPX_CHART_SERIES_RENAME_ABI, HWPX_CHART_TITLE_EDIT_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
+// ../../js/chart-print-title-source.mjs
+function projectChartPrintTitle(data, options) {
+	const source = data.print_title_source;
+	if (options?.includePrintTitleSource !== true || source == null) {
+		delete data.print_title_source;
+		return;
+	}
+	const node = source.owner_node;
+	if (typeof source !== "object" || Array.isArray(source) || Object.keys(source).length !== 1 || node !== null && (!Number.isSafeInteger(node) || node <= 0 || node > 4294967295)) throw Error("InvalidChartPrintTitleSource");
+}
+var init_chart_print_title_source = __esmMin((() => {})), CREATED_TABLE_GRID_ACTION, EXPERIMENTAL_EDITOR_FUNCTIONS, HWP5_CHART_READ_ABI, HWP5_CHART_READ_FUNCTIONS, HWPX_DOCUMENT_INSERT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_MERGE_FUNCTIONS, HWP5_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, HWPX_SOURCE_TABLE_CELL_SPLIT_FUNCTIONS, REQUIRED_FUNCTIONS, HWP5_CHART_CREATE_ABI, HWP5_CHART_CREATE_COMBO_ABI, HWP5_CHART_LITERAL_EDIT_ABI, CREATED_CELL_INSETS_ABI, PICTURE_ANCHORED_RESIZE_ABI, PAGE_RESTART_EDIT_ABI, HWP5_EQUATION_SCRIPT_EDIT_ABI, HWPX_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_SERIES_STRUCTURE_ABI, HWP5_CHART_DELETE_ABI, HWPX_CHART_DELETE_ABI, HWPX_CHART_SERIES_PLOT_ABI, HWPX_CHART_SERIES_RENAME_ABI, HWPX_CHART_TITLE_EDIT_ABI, HWPX_PICTURE_CROP_EDIT_ABI, HWP5_PICTURE_CROP_EDIT_ABI;
 var init_abi_schema = __esmMin((() => {
 	Object.freeze([
 		"hwp5_read_open",
@@ -28087,7 +28096,7 @@ function decodeHwp5ChartCandidates(bytes) {
 	}
 	return value;
 }
-function decodeHwp5ChartDisplay(bytes) {
+function decodeHwp5ChartDisplay(bytes, options = {}) {
 	const value = envelope(bytes, "hwp5_chart_display");
 	owner$2(value.owner);
 	if (!uint$83(value.section) || !uint$83(value.physical_id, 65535) || !digest$6(value.resource_sha256) || !uint$83(value.stream_entry) || typeof value.legacy_backup_present !== "boolean" || !uint$83(value.presentation_streams) || Object.hasOwn(value, "pair") || Object.hasOwn(value, "host")) invalid$23();
@@ -28095,6 +28104,7 @@ function decodeHwp5ChartDisplay(bytes) {
 	const shared = Object.hasOwn(data, "combo_between_category_axes");
 	const distinct = Object.hasOwn(data, "combo_distinct_value_axes");
 	if (shared && data.combo_between_category_axes !== true || distinct && data.combo_distinct_value_axes !== true || shared && distinct || (shared || distinct) && (data.plots.length !== 2 || data.plots[0].kind !== "barChart" || data.plots[1].kind !== "lineChart")) invalid$23();
+	projectChartPrintTitle(data, options);
 	return value;
 }
 function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
@@ -28115,10 +28125,10 @@ function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
 			ready();
 			return decodeHwp5ChartCandidates(output(() => wasm.hwp5_edit_chart_candidates()).bytes);
 		},
-		hwp5ChartDisplay(section, control) {
+		hwp5ChartDisplay(section, control, options = {}) {
 			ready();
 			const s = u32(section, "section"), c = u32(control, "control");
-			const value = decodeHwp5ChartDisplay(output(() => wasm.hwp5_edit_chart_display(s, c)).bytes);
+			const value = decodeHwp5ChartDisplay(output(() => wasm.hwp5_edit_chart_display(s, c)).bytes, options);
 			if (value.section !== s || value.owner.control_node !== c) invalid$23();
 			return value;
 		}
@@ -28126,6 +28136,7 @@ function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
 }
 var invalid$23, uint$83, digest$6;
 var init_hwp5_chart_display_api = __esmMin((() => {
+	init_chart_print_title_source();
 	init_abi_schema();
 	init_hwp5_drawing_sources();
 	init_chart_display_data();
@@ -50790,7 +50801,7 @@ var init_chart_display_host = __esmMin((() => {
 	offset = (value) => Number.isInteger(value) && value >= -2147483648 && value <= 4294967295;
 }));
 // ../../js/hwpx-chart-display.mjs
-function decodeChartDisplay(bytes) {
+function decodeChartDisplay(bytes, options = {}) {
 	const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	require(object$11(value) && value.kind === "chart_display");
 	const sharedAxes = Object.hasOwn(value, "combo_between_category_axes");
@@ -51067,10 +51078,12 @@ function decodeChartDisplay(bytes) {
 		for (const axis of value.axes) if (axis.area_node === owner.area_node && axis.node > owner.node) require(node < axis.node);
 		occupied.add(node);
 	}
+	projectChartPrintTitle(value, options);
 	return value;
 }
 var plotKinds, pointKinds$1, roles, fail$1, require;
 var init_hwpx_chart_display = __esmMin((() => {
+	init_chart_print_title_source();
 	init_chart_display_fields();
 	init_hwpx_chart_series_text();
 	init_hwpx_chart_rich_text();
@@ -51168,13 +51181,13 @@ function createHwpxChartApi({ wasm, memory, ready, uint, encodedText }) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
-		chartDisplay(section, wrapper) {
+		chartDisplay(section, wrapper, options = {}) {
 			ready();
 			[section, wrapper].forEach(uint);
 			if (typeof wasm.hwpx_edit_chart_display !== "function") throw new Error("HwpxChartDisplayAbiUnavailable");
 			try {
 				if (!wasm.hwpx_edit_chart_display(section, wrapper)) throw memory.error();
-				return decodeChartDisplay(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+				return decodeChartDisplay(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), options);
 			} finally {
 				wasm.hwpx_edit_output_free();
 			}

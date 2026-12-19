@@ -1,3 +1,4 @@
+import { projectChartPrintTitle } from './chart-print-title-source.mjs';
 import {
   object,
   uint,
@@ -50,7 +51,7 @@ const require = (condition) => {
   if (!condition) fail();
 };
 
-export function decodeChartDisplay(bytes) {
+export function decodeChartDisplay(bytes, options = {}) {
   const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   require(object(value) && value.kind === 'chart_display');
   const sharedAxes = Object.hasOwn(value, 'combo_between_category_axes');
@@ -405,5 +406,6 @@ export function decodeChartDisplay(bytes) {
       if (axis.area_node === owner.area_node && axis.node > owner.node) require(node < axis.node);
     occupied.add(node);
   }
+  projectChartPrintTitle(value, options);
   return value;
 }

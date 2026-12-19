@@ -43,6 +43,7 @@ pub fn display(a: std.mem.Allocator, epoch: u64, revision: ?u32, snapshot: *cons
             .bindings = snapshot.values.bindings,
             .series_text = snapshot.values.series_text.items,
             .rich_text = snapshot.values.rich_text.items,
+            .print_title_source = snapshot.print_title_source,
         }, snapshot.combo_axis_placement),
     }, max_bytes);
 }

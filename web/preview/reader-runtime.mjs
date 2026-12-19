@@ -4951,7 +4951,9 @@ export function createReaderRuntime({
       } else if (message.kind === 'hwp5-chart-display') {
         if (format !== 'hwp5' || !editor || editor.supportsHwp5ChartDisplayAbi?.() !== true)
           throw Error('Hwp5ChartDisplayAbiUnavailable');
-        const chart = editor.hwp5ChartDisplay(message.section, message.controlNode);
+        const chart = editor.hwp5ChartDisplay(message.section, message.controlNode, {
+          includePrintTitleSource: true,
+        });
         reply({
           kind: message.kind,
           requestId: message.requestId,
@@ -4963,7 +4965,9 @@ export function createReaderRuntime({
         if (format !== 'hwpx') throw new Error('UnsupportedChartEditing');
         // Display is read-only and load already owns an open native Session.
         if (!editor) throw new Error('EditorNotOpen');
-        const chart = editor.chartDisplay(message.section, message.wrapper);
+        const chart = editor.chartDisplay(message.section, message.wrapper, {
+          includePrintTitleSource: true,
+        });
         reply({
           kind: message.kind,
           requestId: message.requestId,

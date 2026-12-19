@@ -2,7 +2,9 @@
 const std = @import("std");
 const common = @import("../../chart/display_values.zig");
 const Combo = @import("../../hwpx/chart_combo_axis_placement.zig");
+const title_source = @import("../../chart/title_source.zig");
 pub const Snapshot = struct {
+    print_title_source: ?title_source.Source = null,
     combo_axis_placement: ?Combo.Placement = null,
     section: u32,
     owner: @import("ole_sites.zig").Site,
@@ -32,6 +34,7 @@ pub fn read(a: std.mem.Allocator, section: u32, owner: @import("ole_sites.zig").
     else
         null;
     return .{
+        .print_title_source = title_source.read(&resource.tree, &values),
         .combo_axis_placement = placement,
         .section = section,
         .owner = owner,

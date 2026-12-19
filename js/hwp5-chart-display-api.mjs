@@ -1,3 +1,4 @@
+import { projectChartPrintTitle } from './chart-print-title-source.mjs';
 import { HWP5_CHART_READ_FUNCTIONS, HWP5_CHART_READ_PROFILE_VERSION } from './abi-schema.mjs';
 import { validateHwp5DrawingSources } from './hwp5-drawing-sources.mjs';
 import { validateChartDisplayData } from './chart-display-data.mjs';
@@ -99,7 +100,7 @@ export function decodeHwp5ChartCandidates(bytes) {
   }
   return value;
 }
-export function decodeHwp5ChartDisplay(bytes) {
+export function decodeHwp5ChartDisplay(bytes, options = {}) {
   const value = envelope(bytes, 'hwp5_chart_display');
   owner(value.owner);
   if (
@@ -126,6 +127,7 @@ export function decodeHwp5ChartDisplay(bytes) {
         data.plots[1].kind !== 'lineChart'))
   )
     invalid();
+  projectChartPrintTitle(data, options);
   return value;
 }
 export function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
@@ -149,11 +151,14 @@ export function createHwp5ChartDisplayApi({ wasm, check, output, u32 }) {
       ready();
       return decodeHwp5ChartCandidates(output(() => wasm.hwp5_edit_chart_candidates()).bytes);
     },
-    hwp5ChartDisplay(section, control) {
+    hwp5ChartDisplay(section, control, options = {}) {
       ready();
       const s = u32(section, 'section'),
         c = u32(control, 'control');
-      const value = decodeHwp5ChartDisplay(output(() => wasm.hwp5_edit_chart_display(s, c)).bytes);
+      const value = decodeHwp5ChartDisplay(
+        output(() => wasm.hwp5_edit_chart_display(s, c)).bytes,
+        options,
+      );
       if (value.section !== s || value.owner.control_node !== c) invalid();
       return value;
     },
