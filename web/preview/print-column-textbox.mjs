@@ -1,0 +1,270 @@
+import { columnReferenceBoxes } from './column-reference-boxes.mjs';
+import { drawingColumnContext } from './drawing-column-context.mjs';
+import { projectHwp5ColumnFlow } from './hwp5-column-flow.mjs';
+import { hwpUnitPixels as px } from './hwp-units.mjs';
+import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
+import { printBoundsContain, printDrawingKey } from './print-page-scene.mjs';
+import { rowLeft, rowVisualHeight } from './row-geometry.mjs';
+
+function columnMarker(content, members) {
+  const [first, second] = members;
+  const matches = content.columnDisplaySources?.filter(
+    (s) =>
+      s.section === first.section &&
+      (s.current_paragraph === first.paragraph || s.current_paragraph === second.paragraph),
+  );
+  const marker = first.structuralAnchors?.[0],
+    source = matches?.[0];
+  return (
+    matches?.length === 1 &&
+    source.current_paragraph === first.paragraph &&
+    source.current_unit === 0 &&
+    source.paragraph_node ===
+      content.currentParagraphFlows?.find(
+        (flow) => flow.section === first.section && flow.paragraph === first.paragraph,
+      )?.source_node &&
+    source.display_unit === 0 &&
+    source.display_end === 1 &&
+    source.flags === 0x1008 &&
+    source.line_type === 0 &&
+    first.structuralAnchors?.length === 1 &&
+    !second.structuralAnchors?.length &&
+    marker.kind === 'column' &&
+    marker.control_node === source.source_node &&
+    marker.paragraph === first.paragraph &&
+    marker.unit === 0 &&
+    marker.current_unit === 0 &&
+    first.sourceOffsets?.length === 2 &&
+    first.sourceOffsets[0].at === 0 &&
+    first.sourceOffsets[0].source === 0 &&
+    first.sourceOffsets[1].at === 1 &&
+    first.sourceOffsets[1].source === 8 &&
+    first.text.startsWith('\ufffc')
+  );
+}
+
+export function inlineColumnSource(content, drawing, owned) {
+  const h5 = content.format === 'hwp5';
+  const { section, drawingNode, source } = drawing;
+  const { geometry, text, flow } = source;
+  if (
+    content.drawings.length !== 1 ||
+    owned?.state !== 'available' ||
+    owned.paragraphs.length !== 2 ||
+    geometry?.treat_as_character !== true ||
+    geometry.width_relative !== 4 ||
+    geometry.height_relative !== 2 ||
+    geometry.horizontal_offset !== 0 ||
+    geometry.vertical_offset !== 0 ||
+    flow?.text_wrap !== (h5 ? 3 : 0) ||
+    flow.outside_margins?.length !== 4 ||
+    flow.outside_margins.some((v) => v !== 0) ||
+    source.stroke?.style !== 1 ||
+    (source.rectangle_ratio ?? source.round_rate) !== 0 ||
+    source.caption != null ||
+    source.rendering_polygon !== undefined ||
+    !text.margin_present ||
+    text.margins?.length !== 4 ||
+    !text.margins.every((v) => Number.isSafeInteger(v) && v >= 0)
+  )
+    return null;
+  const members = content.paragraphs.filter(
+    (p) => p.section === section && p.drawingText?.drawingNode === drawingNode,
+  );
+  if (members.length !== 2 || (h5 && !columnMarker(content, members))) return null;
+  for (const [i, p] of members.entries()) {
+    const plain = h5 && i === 0 ? p.text.slice(1) : p.text;
+    if (
+      owned.paragraphs[i].paragraph !== p.paragraph ||
+      !plain.trim() ||
+      plain.includes('\ufffc') ||
+      Array.from(plain).some((char) => char.charCodeAt(0) < 32) ||
+      p.automaticNumberPrefixes?.length ||
+      p.fieldLabels?.length ||
+      (h5 ? p.paragraphShape?.headingKind !== 0 : p.paragraphShape?.heading?.kind !== 'none')
+    )
+      return null;
+  }
+  let flows = content.paragraphFlows;
+  if (h5) {
+    try {
+      flows = projectHwp5ColumnFlow(content, { drawings: true, tableCells: true });
+    } catch {
+      return null;
+    }
+  }
+  const context = drawingColumnContext(drawing, members, flows);
+  const declaration = context.declaration;
+  if (
+    context.state !== 'selected' ||
+    declaration?.count !== 2 ||
+    declaration.same_size !== true ||
+    declaration.direction !== 'left' ||
+    declaration.kind !== 'newspaper' ||
+    declaration.ambiguous !== false ||
+    !Number.isSafeInteger(declaration.gap) ||
+    declaration.gap <= 0
+  )
+    return null;
+  if (!h5) {
+    const [one, two] = members.map((p) =>
+      flows.find((f) => f.section === section && f.paragraph === p.paragraph),
+    );
+    if (
+      !Number.isSafeInteger(declaration.declaration_node) ||
+      declaration.owner_node !== one.source_node ||
+      one.column_changes?.length !== 1 ||
+      one.column_changes[0].unit !== 0 ||
+      JSON.stringify(one.column_changes[0].declaration) !== JSON.stringify(declaration) ||
+      two.column_changes?.length !== 0
+    )
+      return null;
+  }
+  return { members, declaration, h5 };
+}
+
+const near = (a, b) => Math.abs(a - b) < 1e-8;
+
+// A mixed inline placement has no floating fill plan. The source check
+// requires an unfilled shape and the host row must reserve its entire frame.
+export function indexColumnTextbox(owner, pages, placements, outlines, rows, scenes) {
+  const {
+    row: drawing,
+    columns: { members, declaration, h5 },
+  } = owner;
+  const { section, drawingNode, hostParagraph, anchorUnit, source } = drawing;
+  const key = printDrawingKey(drawing);
+  const [placement] = placements,
+    [outline] = outlines;
+  const hosts = rows.filter(
+    (r) =>
+      r.section === section &&
+      r.paragraph === hostParagraph &&
+      r.startUnit <= anchorUnit &&
+      r.endUnit > anchorUnit,
+  );
+  const [host] = hosts;
+  const box = placement?.rectangle;
+  const ordinal = placement?.pageOrdinal;
+  const page = pages[ordinal];
+  const fail = () => {
+    throw Error(`PrintTextboxPaintIncomplete:${key}`);
+  };
+  if (
+    placements.length !== 1 ||
+    outlines.length !== 1 ||
+    hosts.length !== 1 ||
+    !box ||
+    placement.section !== section ||
+    placement.drawingNode !== drawingNode ||
+    placement.hostParagraph !== hostParagraph ||
+    placement.anchorUnit !== anchorUnit ||
+    placement.fill !== undefined ||
+    placement.behindTextbox ||
+    placement.captionRectangle ||
+    placement.pageClip ||
+    outline.drawing !== drawing ||
+    (outline.pageOrdinal !== undefined && outline.pageOrdinal !== ordinal) ||
+    outline.zOrder !== source.flow.z_order ||
+    outline.origin !== box ||
+    page?.ordinal !== ordinal ||
+    page.section !== section ||
+    host.kind !== 'text' ||
+    host.pageOrdinal !== ordinal ||
+    host.pageArea ||
+    host.transform ||
+    host.pageClip ||
+    host.startUnit !== anchorUnit ||
+    host.endUnit !== anchorUnit + 1 ||
+    host.text !== '\ufffc' ||
+    host.boundaries?.length !== 2 ||
+    host.boundaries[0].unit !== anchorUnit ||
+    host.boundaries[1].unit !== anchorUnit + 1 ||
+    host.boundaries[0].x !== 0 ||
+    !near(host.boundaries[1].x, box.width) ||
+    !near(rowLeft(host), box.x) ||
+    !near(host.y, box.y) ||
+    host.height < box.height ||
+    !near(box.width, px(source.geometry.width)) ||
+    !near(box.height, px(source.geometry.height))
+  )
+    fail();
+  const half = px(source.stroke.width) / 2;
+  if (
+    !printBoundsContain(
+      page,
+      box.x - half,
+      box.y - half,
+      box.x + box.width + half,
+      box.y + box.height + half,
+    )
+  )
+    fail();
+  const [l, r, t, b] = source.text.margins.map(px);
+  const body = { x: box.x + l, y: box.y + t, width: box.width - l - r, height: box.height - t - b };
+  const columns = columnReferenceBoxes(body, declaration);
+  const lines = rows.filter((r) => r.drawingNode !== undefined);
+  if (columns.state !== 'placed' || pageParagraphCoverage(members, lines).state !== 'complete')
+    fail();
+  const scene = scenes[ordinal];
+  let column = 0,
+    bottom = body.y;
+  for (const line of lines.toSorted(
+    (a, b) => a.paragraph - b.paragraph || a.startUnit - b.startUnit,
+  )) {
+    const i = line.columnOrdinal,
+      area = columns.boxes[i];
+    if (!area || !Number.isInteger(i) || i < column || (i === 1 && !scene.rows.size)) fail();
+    if (i !== column) {
+      column = i;
+      bottom = body.y;
+    }
+    if (
+      line.kind !== 'text' ||
+      line.pageOrdinal !== ordinal ||
+      line.drawingNode !== drawingNode ||
+      line.listNode !== source.text.list_node ||
+      line.transform ||
+      line.pageClip ||
+      line.pageArea ||
+      line.numberPrefix ||
+      line.drawingTextOverflow ||
+      !near(line.x, area.x) ||
+      !near(line.width, area.width) ||
+      !(line.y >= bottom - 1e-8) ||
+      !(
+        rowVisualHeight(line) > 0 && line.y + rowVisualHeight(line) <= body.y + body.height + 1e-8
+      ) ||
+      !Array.isArray(line.boundaries) ||
+      line.boundaries.length < 2 ||
+      line.boundaries[0].unit !== line.startUnit ||
+      line.boundaries.at(-1).unit !== line.endUnit ||
+      !line.boundaries.every(
+        (v, j, a) =>
+          Number.isFinite(v.x) &&
+          Number.isSafeInteger(v.unit) &&
+          (!j || (v.x >= a[j - 1].x && v.unit > a[j - 1].unit)),
+      )
+    )
+      fail();
+    bottom = line.y + rowVisualHeight(line);
+    // Trailing spaces have an advance but no ink. Check actual glyph ink in
+    // each column, allowing side bearings up to the middle of the gutter.
+    const middle = columns.boxes[1].x - px(declaration.gap) / 2;
+    const frame = {
+      ...box,
+      x: i ? middle : box.x,
+      width: i ? box.x + box.width - middle : middle - box.x,
+    };
+    scene.rows.set(line, {
+      key,
+      frame,
+      part: 'text:' + line.paragraph + ':' + line.startUnit,
+      columnMarker: h5 && line.paragraph === members[0].paragraph && line.startUnit === 0,
+    });
+  }
+  if (column !== 1) fail();
+  scene.outlines.push(outline);
+  scene.outlineParts.set(outline, key + ':outline');
+  return scenes;
+}

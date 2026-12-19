@@ -1,3 +1,4 @@
+import { inlineColumnSource, indexColumnTextbox } from './print-column-textbox.mjs';
 import { emptyTextboxFrame, verifyEmptyTextbox } from './print-empty-textbox.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { validDrawingFill } from './drawing-fill-validation.mjs';
@@ -106,6 +107,10 @@ export function printTextboxSources(content, groupedTextboxes = []) {
         : null;
     const hasFill = h5 ? row.hwp5Style?.fill_flags !== 0 : source.paint?.fill_node !== null;
     const fill = hasFill ? drawingFillPlan(content, row) : { state: 'none' };
+    const columns =
+      isBody && !hasFill && !caption?.caption && source.geometry?.treat_as_character === true
+        ? inlineColumnSource(content, row, owned)
+        : null;
     const empty =
       text?.text === '' &&
       isBody &&
@@ -134,7 +139,7 @@ export function printTextboxSources(content, groupedTextboxes = []) {
       source.group_context !== null ||
       !caption ||
       (caption.caption && wrap !== 3) ||
-      source.geometry?.treat_as_character !== false ||
+      (!columns && source.geometry?.treat_as_character !== false) ||
       !source.rectangle?.points ||
       (!empty && !drawingAxisGeometry(source)) ||
       !drawingHasNoShadow(source.paint) ||
@@ -143,11 +148,11 @@ export function printTextboxSources(content, groupedTextboxes = []) {
       source.text.text_direction !== 0 ||
       source.text.line_wrap !== 0 ||
       owned?.state !== 'available' ||
-      owned.paragraphs.length !== 1 ||
+      (!columns && owned.paragraphs.length !== 1) ||
       (!empty && !text.text.trim()) ||
       Array.from(text.text).some((unit) => unit.charCodeAt(0) < 32) ||
-      (text.text.includes('\ufffc') && !pageField) ||
-      (wrap !== 3 && !isFixedNoOverlapTextboxWrap(source)) ||
+      (text.text.includes('\ufffc') && !pageField && !columns) ||
+      (!columns && wrap !== 3 && !isFixedNoOverlapTextboxWrap(source)) ||
       (hasFill && !supportedGradient) ||
       (!h5 &&
         (common.count !== 1 ||
@@ -162,6 +167,7 @@ export function printTextboxSources(content, groupedTextboxes = []) {
       row,
       text,
       ...(empty ? { empty: true } : {}),
+      ...(columns ? { columns } : {}),
       caption: caption.caption,
       header,
       bodyCell,
@@ -233,6 +239,8 @@ export function indexPrintTextboxes(
     emptyRows: new Set(),
     rows: new Map(),
   }));
+  const single = expected.size === 1 && expected.values().next().value;
+  if (single?.columns) return indexColumnTextbox(single, pages, placements, outlines, rows, scenes);
   const selectedPages = new Map();
   const pending = new Map();
   for (const [key, owner] of expected) {

@@ -73,5 +73,7 @@ export function printTextboxCaptionSource(content, row, members) {
 export function printTextboxGlyphText(receipt, row, start, end) {
   const number = receipt.number;
   if (number?.unit === start && end === start + 1) return number.text;
-  return row.text.slice(start, end);
+  if (receipt.columnMarker && start === 0 && end === 1) return '';
+  const base = row.startUnit ?? 0;
+  return row.text.slice(start - base, end - base);
 }

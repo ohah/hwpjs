@@ -144,7 +144,16 @@ export function previewDrawingOutlineLayers(content, layout) {
     const zOrder = signedInt32(source.flow?.z_order),
       wrap = source.flow?.text_wrap;
     const fixedWrap = isFixedNoOverlapTextboxWrap(source);
-    if (zOrder === null || !(inline ? wrap === 0 : [2, 3].includes(wrap) || fixedWrap)) {
+    const inlineFrontText =
+      content.format === 'hwp5' &&
+      wrap === 3 &&
+      source.text != null &&
+      !source.caption &&
+      source.group_context === null;
+    if (
+      zOrder === null ||
+      !(inline ? wrap === 0 || inlineFrontText : [2, 3].includes(wrap) || fixedWrap)
+    ) {
       reject('UnsupportedDrawingOutlineFlow');
       continue;
     }
