@@ -310,7 +310,7 @@ test "series structure one canonical 2D area preserves authored title and stable
     }
 }
 
-test "series structure rejects a noncanonical area envelope and 3D area" {
+test "series structure rejects foreign area envelopes in both 2D and 3D" {
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const temporary = arena.allocator();
@@ -320,7 +320,11 @@ test "series structure rejects a noncanonical area envelope and 3D area" {
     const foreign = try std.mem.replaceOwned(u8, temporary, xml, "<c:plotArea>", "<c:plotArea><!-- foreign -->");
     try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(temporary, foreign));
     const three_d = try create.createFor(temporary, current, .{ .kind = .area3DChart, .grouping = .standard });
-    try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(temporary, three_d));
+    const observed = try writer.readCurrent(temporary, three_d);
+    try std.testing.expectEqualDeep(@as(?Profile, .{ .kind = .area3DChart, .grouping = .standard }), observed.profile);
+    try std.testing.expectEqualDeep(current, observed.data);
+    const altered = try std.mem.replaceOwned(u8, temporary, three_d, "<c:plotArea>", "<c:plotArea><!-- foreign -->");
+    try std.testing.expectError(error.UnsupportedChartSeriesStructure, writer.readCurrent(temporary, altered));
 }
 
 test "series structure owned XY profiles preserve title, axes, exact peers and stable identity" {

@@ -3,8 +3,8 @@ import { chartBarSpacing } from './chart-bar-spacing.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 
-// Only explicitly spaced groups use this projection. Missing overlap in
-// one titled HWPX column series is checked separately.
+// For a single series both the series ordinal and (series count - 1)
+// are zero. Overlap cannot change its position or width. Gap still can.
 export function supportedPrintBars(primitives) {
   const { direction, grouping, categories, bars, spacing } = primitives;
   if (
@@ -12,14 +12,18 @@ export function supportedPrintBars(primitives) {
     !['clustered', 'stacked', 'percentStacked'].includes(grouping) ||
     primitives.value_reversed !== false ||
     primitives.category_reversed !== false ||
-    primitives.warnings?.some((warning) => warning !== 'SourceStylesNotApplied') ||
+    primitives.warnings?.some(
+      (warning) => warning !== 'SourceStylesNotApplied' && warning !== 'PreviewDefaultOverlap',
+    ) ||
     spacing?.gap_width_defaulted !== false ||
-    spacing.overlap_defaulted !== false ||
+    spacing.overlap_defaulted !== primitives.warnings?.includes('PreviewDefaultOverlap') ||
     spacing.overlap !== (grouping === 'clustered' ? 0 : 100) ||
     !Array.isArray(categories) ||
     !categories.length ||
+    categories.some((category) => category?.ambiguous) ||
     !Array.isArray(bars) ||
     !bars.length ||
+    (spacing.overlap_defaulted && bars.length !== categories.length) ||
     bars.length > chartFamilyCellBudget ||
     bars.length % categories.length !== 0
   )

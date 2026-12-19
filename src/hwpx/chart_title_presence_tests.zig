@@ -159,3 +159,77 @@ test "HWPX chart title presence refuses a foreign direct title while legacy capt
     try std.testing.expectEqualStrings(test_title, legacy.title);
     try expectSave(&session, fixture);
 }
+
+test "HWPX chart title presence switches the Korean bar title and automatic flag together" {
+    const t = std.testing;
+    const dir = "apps/docs/docs/public/editor/fixtures/";
+    const yes = "<c:autoTitleDeleted val=\"1\"/>";
+    const no = "<c:autoTitleDeleted val=\"0\"/>";
+    const limit = 2 * 1024 * 1024;
+    const bar = @import("chart_bar_direction_edit.zig");
+    for ([_][]const u8{ dir ++ "chart-data-edit.hwpx", dir ++ "hwpx-table-insert-default-border.hwpx" }) |file| {
+        const base = try std.Io.Dir.cwd().readFileAlloc(t.io, file, a, .limited(limit));
+        defer a.free(base);
+        var session = try editor.open(a, base, .{});
+        defer session.deinit();
+        session.history_delta_managed = true;
+        var history = try history_mod.History.initV2(&session, .{});
+        defer history.deinit();
+        const wrappers = try @import("chart_current_snapshot.zig").nodes(a, &session, 0);
+        defer a.free(wrappers);
+        const wrapper: u32 = @intCast(wrappers[0]);
+        const titled = try observe(&session, &history, wrapper);
+        defer titled.deinit(a);
+        try t.expectEqualStrings("차트 데이터 편집 예제", titled.title.?);
+        const remove: service.Request = .{ .binding = titled.binding, .expected = titled.title, .value = null };
+        try t.expect(try history.apply(&session, command(&remove)));
+        try t.expectError(error.StaleChartTitlePresence, history.apply(&session, command(&remove)));
+        const empty = try session.save();
+        defer a.free(empty);
+        var prior = try paired.loadForProfile(a, base, 0, .{ .wrapper = wrapper }, limit, .authored_title);
+        defer prior.deinit(a);
+        var current = try paired.loadForProfile(a, empty, 0, .{ .wrapper = wrapper }, limit, .authored_title);
+        defer current.deinit(a);
+        const start = std.mem.indexOf(u8, prior.xml, "<c:title>").?;
+        const after = std.mem.indexOf(u8, prior.xml, no).? + no.len;
+        try t.expectEqualStrings(prior.xml[0..start], current.xml[0..start]);
+        try t.expectEqualStrings(yes, current.xml[start..][0..yes.len]);
+        try t.expectEqualStrings(prior.xml[after..], current.xml[start + yes.len ..]);
+        var parsed = try @import("chart_tree.zig").parse(a, current.xml, 0, .{});
+        defer parsed.deinit(a);
+        const transposed = try bar.write(a, &parsed, .{ .expected = .col, .value = .bar }, limit);
+        defer a.free(transposed);
+        const stacked = try @import("chart_bar_grouping_edit.zig").write(a, &parsed, .{ .expected = .clustered, .value = .stacked }, limit);
+        defer a.free(stacked);
+        const absent = try observe(&session, &history, wrapper);
+        defer absent.deinit(a);
+        try t.expect(absent.title == null);
+        const add: service.Request = .{ .binding = absent.binding, .expected = null, .value = test_title };
+        try t.expect(try history.apply(&session, command(&add)));
+        const saved = try session.save();
+        defer a.free(saved);
+        var final = try paired.loadForProfile(a, saved, 0, .{ .wrapper = wrapper }, limit, .authored_title);
+        defer final.deinit(a);
+        const expected = try std.mem.replaceOwned(u8, a, prior.xml, titled.title.?, "  새 제목 😀 &lt;&amp;&gt; _x0041_  ");
+        defer a.free(expected);
+        try t.expectEqualStrings(expected, final.xml);
+        try t.expect(try history.undo(&session));
+        try expectSave(&session, empty);
+        try t.expect(try history.undo(&session));
+        try expectSave(&session, base);
+        try t.expect(try history.redo(&session));
+        try t.expect(try history.redo(&session));
+        try expectSave(&session, saved);
+
+        for ([_][]const u8{ "", yes, no ++ no, "<c:autoTitleDeleted val=\"false\"/>", no ++ "<!--gap-->" }) |sub| {
+            const xml = try std.mem.replaceOwned(u8, a, prior.xml, no, sub);
+            defer a.free(xml);
+            const changed = try paired.replaceBoundXml(a, base, &prior, xml, limit, .authored_title);
+            defer a.free(changed);
+            var bad = try editor.open(a, changed, .{});
+            defer bad.deinit();
+            try t.expectError(error.UnsupportedChartTitlePresence, observe(&bad, &history, wrapper));
+            try expectSave(&bad, changed);
+        }
+    }
+}

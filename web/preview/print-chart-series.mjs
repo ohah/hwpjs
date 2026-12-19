@@ -28,10 +28,12 @@ export function orderedSeries(plot, settings) {
 export function completeSeriesGrid(display, rows) {
   const [plot] = display.plots;
   if (!rows?.length || !orderedSeries(plot, display.series_settings)) return false;
-  const area = plot.kind === 'areaChart';
-  const data = area ? chartCartesianData(display, plot.node) : chartSeriesInput(display, plot.node);
+  const cartesian = plot.kind === 'areaChart' || plot.kind === 'barChart';
+  const data = cartesian
+    ? chartCartesianData(display, plot.node)
+    : chartSeriesInput(display, plot.node);
   if (data.state !== 'ready' || data.series.length !== rows.length) return false;
-  if (area) {
+  if (cartesian) {
     const { categoryAxis, valueAxis } = data;
     if (
       (categoryAxis.cross_axis && categoryAxis.cross_axis.value !== valueAxis.id?.value) ||
@@ -49,6 +51,7 @@ export function completeSeriesGrid(display, rows) {
       points.every(({ index, value, category }, c) => {
         const point = row.points[c];
         return (
+          (plot.kind !== 'barChart' || point.series_node === node) &&
           index === first[c].index &&
           category?.value === first[c].category?.value &&
           point.index === index &&

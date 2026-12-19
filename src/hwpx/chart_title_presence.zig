@@ -4,6 +4,7 @@ const editor = @import("editor_session.zig");
 const Tree = @import("chart_tree.zig").Tree;
 const paired = @import("chart_series_structure_package.zig");
 const guarded = @import("chart_guarded_text_source.zig");
+const observed_bar = @import("chart_observed_bar_title.zig");
 const authored = @import("chart_create_title.zig");
 const uri = @import("chart_namespace.zig").uri;
 const Sha256 = std.crypto.hash.sha2.Sha256;
@@ -38,7 +39,8 @@ pub const Observation = struct {
 };
 
 const Site = struct {
-    node: ?usize,
+    node: ?usize = null,
+    observed_end: ?usize = null,
     title: ?[]u8,
 
     fn deinit(self: Site, a: std.mem.Allocator) void {
@@ -47,6 +49,18 @@ const Site = struct {
 };
 
 fn site(a: std.mem.Allocator, tree: *const Tree) !Site {
+    if (std.mem.startsWith(u8, tree.source, observed_bar.prefix)) {
+        // The flag is editable only with the complete paired literal plot.
+        // A noncanonical title can still use the independent text editor.
+        var scratch = std.heap.ArenaAllocator.init(a);
+        defer scratch.deinit();
+        const plot = @import("chart_bar_direction_edit.zig").read(scratch.allocator(), tree) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => return unsupported,
+        };
+        const title = plot.observed orelse return unsupported;
+        return .{ .observed_end = title.end, .title = if (title.text) |text| try a.dupe(u8, text) else null };
+    }
     if (!std.mem.startsWith(u8, tree.source, authored.chart_start)) return unsupported;
     const chart = tree.elements[0].first_child orelse return unsupported;
     const owner = tree.elements[chart];
@@ -130,7 +144,9 @@ pub fn prepare(a: std.mem.Allocator, session: *editor.Session, before: []const u
     const current = try site(a, &bound.current);
     defer current.deinit(a);
     if (!same(current.title, request.expected)) return error.StaleChartTitlePresence;
-    const xml = if (request.value) |title|
+    const xml = if (current.observed_end) |end|
+        try observed_bar.write(a, bound.current.source, end, request.value, session.options.max_xml_bytes)
+    else if (request.value) |title|
         try authored.insert(a, bound.current.source, title)
     else blk: {
         const element = bound.current.elements[current.node orelse return error.StaleChartTitlePresence];

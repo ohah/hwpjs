@@ -16,7 +16,7 @@ import { chartDoughnutPrimitives } from '../../web/preview/chart-doughnut-primit
 import { supportedPrintDoughnut } from '../../web/preview/print-chart-doughnut.mjs';
 import { chartBarLayout } from '../../web/preview/chart-bar-layout.mjs';
 import { supportedPrintBars } from '../../web/preview/print-chart-bars.mjs';
-import { supportedPrintHwpxClusteredColumn } from '../../web/preview/print-chart-clustered-column.mjs';
+import { supportedPrintBasicChart } from '../../web/preview/print-chart-basic.mjs';
 import { chartBubblePrimitives } from '../../web/preview/chart-bubble-primitives.mjs';
 import { supportedPrintBubble } from '../../web/preview/print-chart-bubble.mjs';
 import { chartRadarPrimitives } from '../../web/preview/chart-radar-primitives.mjs';
@@ -292,29 +292,29 @@ test('HWP5 stacked chart print retains both sign stacks and genuine zero slots',
   }
 });
 
-test('HWPX clustered column print requires one series and a complete fitting title', () => {
-  const display = model('areaChart', [[10, 20, 30]]);
-  display.plots[0].kind = 'barChart';
-  Object.assign(display.plot_settings[0], {
-    direction: { value: 'col' },
-    grouping: { value: 'clustered' },
-    gap_width: { value: 150 },
+test('HWPX clustered column with no explicit overlap retains a complete fitting title', () => {
+  const display = basicChart('barChart', [[10, 20, 30]]);
+  display.plot_settings[0].overlap = null;
+  display.print_title_source.owner_node = 20;
+  display.rich_text.push({
+    owner_node: 20,
+    owner_role: 'chart_title',
+    text: '차트 데이터 편집 예제',
+    plain_text_complete: true,
+    paragraph_node: 23,
+    run_node: 24,
+    value_node: 25,
+    text_node: 21,
+    rich_node: 22,
   });
-  const projected = chartBarLayout(display, 3);
-  const title = { owner_node: 3, lines: ['차트 데이터 편집 예제'], shortened: false };
-  const chart = {
-    ...projected,
-    title,
-    warnings: [...projected.warnings, 'PreviewPlainChartTitle'],
-  };
-  assert.equal(supportedPrintHwpxClusteredColumn(chart), true);
+  const chart = chartPreviewPrimitives(display);
+  const title = chart.title;
+  const ok = (layer) => supportedPrintBasicChart(layer, display, false);
+  assert.equal(ok(chart), true);
   const extraSeries = structuredClone(chart);
   extraSeries.bars[1].series_node++;
-  assert.equal(supportedPrintHwpxClusteredColumn(extraSeries), false);
-  assert.equal(
-    supportedPrintHwpxClusteredColumn({ ...chart, title: { ...title, shortened: true } }),
-    false,
-  );
+  assert.equal(ok(extraSeries), false);
+  assert.equal(ok({ ...chart, title: { ...title, shortened: true } }), false);
   const item = { width: 240, height: 200, primitives: chart };
   const measure = (text) => (text === title.lines[0] ? 225 : 10);
   assert.equal(chartPreviewTextLayout(item, measure).state, 'ready');

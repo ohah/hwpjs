@@ -128,7 +128,7 @@ for (const grouping of ['standard', 'stacked', 'percentStacked']) {
       source.plot_settings[0].grouping.value = grouping;
       const layer = chartPreviewPrimitives(source);
       assert.equal(supportedPrintBasicChart(layer, source, false), true);
-      assert.equal(supportedPrintBasicChart(layer, source, true), grouping === 'standard');
+      assert.equal(supportedPrintBasicChart(layer, source, true), true);
       const path = layer.lines[1].paths[0];
       assert.deepEqual(
         path.map((pt) => pt.value),
@@ -152,7 +152,8 @@ for (const grouping of ['standard', 'stacked', 'percentStacked']) {
       ]) {
         const forged = structuredClone(layer);
         modify(forged);
-        assert.equal(supportedPrintBasicChart(forged, source, false), false);
+        for (const h5 of [false, true])
+          assert.equal(supportedPrintBasicChart(forged, source, h5), false);
       }
       for (const row of [[30, null, 0], [30, -10], [], [null, -10, 0]]) {
         const missing = basicChart('lineChart', [[10, 20, 30], row]);
@@ -266,5 +267,31 @@ test('line print checks source stroke visibility, crossed axes and each category
     assert.deepEqual(layer.lines, expected.lines);
     for (const h5 of [false, true])
       assert.equal(supportedPrintBasicChart(layer, altered, h5), false);
+  }
+});
+
+test('HWPX one-series omitted overlap leaves both signed orientations and the zero slot intact', () => {
+  for (const direction of ['col', 'bar']) {
+    const source = basicChart('barChart', [[10, -2, 0]], direction);
+    const settings = source.plot_settings[0];
+    settings.overlap = null;
+    const p = chartPreviewPrimitives(source);
+    assert.equal(supportedPrintBasicChart(p, source, false), true);
+    assert.equal(supportedPrintBasicChart(p, source, true), false);
+    assert.equal(p.bars[2].rectangle[direction === 'bar' ? 'width' : 'height'], 0);
+    for (const value of [-100, 0, 100]) {
+      const other = structuredClone(source);
+      other.plot_settings[0].overlap = { value };
+      assert.deepEqual(chartPreviewPrimitives(other).bars, p.bars);
+    }
+    for (const fn of [
+      (s) => (s.plot_settings[0].gap_width = null),
+      (s) => (s.axes[0].cross_axis = { value: 99 }),
+      (s) => (s.print_title_source.owner_node = 20),
+    ]) {
+      const bad = structuredClone(source);
+      fn(bad);
+      assert.equal(supportedPrintBasicChart(chartPreviewPrimitives(bad), bad, false), false);
+    }
   }
 });

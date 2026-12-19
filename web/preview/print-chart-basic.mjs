@@ -1,5 +1,4 @@
-import { orderedSeries } from './print-chart-series.mjs';
-import { supportedPrintHwpxClusteredColumn } from './print-chart-clustered-column.mjs';
+import { completeSeriesGrid, orderedSeries } from './print-chart-series.mjs';
 import { chartFamilyCellBudget } from './chart-family-geometry.mjs';
 import { chartCartesianData } from './chart-cartesian-data.mjs';
 import { supportedPrintBars } from './print-chart-bars.mjs';
@@ -55,10 +54,18 @@ export function supportedPrintBasicChart(primitives, display, isHwp5) {
   if (expected.axes_hidden?.category !== false || expected.axes_hidden?.value !== false)
     return false;
   const geometry = { ...expected, warnings };
-  if (plot.kind === 'lineChart') return supportedPrintLine(geometry, display, isHwp5);
-  if (!isHwp5 && expected.grouping === 'clustered' && expected.spacing?.overlap_defaulted)
-    return supportedPrintHwpxClusteredColumn(expected);
-  return supportedPrintBars(geometry);
+  if (plot.kind === 'lineChart') return supportedPrintLine(geometry, display);
+  if (isHwp5 && geometry.spacing?.overlap_defaulted) return false;
+  if (!supportedPrintBars(geometry)) return false;
+  const count = geometry.categories.length;
+  if (geometry.bars.length !== plot.series_nodes.length * count) return false;
+  return completeSeriesGrid(
+    display,
+    plot.series_nodes.map((series_node, i) => ({
+      series_node,
+      points: geometry.bars.slice(i * count, (i + 1) * count),
+    })),
+  );
 }
 
 const linePrintWarnings = new Set([
@@ -70,13 +77,13 @@ const linePrintWarnings = new Set([
 // The layer was reconstructed above from the current source, including
 // algebraic stacks and absolute-total percentages. Demand a complete set
 // of authored points for each stroke, with no blank-derived replacements.
-function supportedPrintLine(primitives, display, isHwp5) {
+function supportedPrintLine(primitives, display) {
   const { lines, categories, legend, grouping, warnings } = primitives;
   const [plot] = display.plots;
   const stacked = grouping === 'stacked' || grouping === 'percentStacked';
   if (
     primitives.direction !== 'col' ||
-    (grouping !== 'standard' && (isHwp5 || !stacked)) ||
+    (grouping !== 'standard' && !stacked) ||
     primitives.blank_policy !== 'gap' ||
     primitives.value_reversed !== false ||
     primitives.category_reversed !== false ||

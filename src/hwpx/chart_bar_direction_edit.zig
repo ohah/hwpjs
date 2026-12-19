@@ -3,6 +3,7 @@ const std = @import("std");
 const Tree = @import("chart_tree.zig").Tree;
 const Span = @import("xml_part_tree.zig").Span;
 const profiles = @import("chart_create_profile.zig");
+const observed_title = @import("chart_observed_bar_title.zig");
 const structure = @import("chart_series_structure.zig");
 const uri = @import("chart_namespace.zig").uri;
 const unsupported = error.UnsupportedChartBarDirection;
@@ -21,7 +22,7 @@ pub const Site = struct {
     grouping: Span,
     overlap: ?Span,
     after_gap: usize,
-    observed: bool,
+    observed: ?observed_title.Site,
     data: @import("chart_create_data.zig").Data,
 };
 
@@ -49,8 +50,11 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
     } else return unsupported;
     const grouping_span = try leaf(tree, try child(tree, plot, "grouping"), "grouping");
     const grouping = std.meta.stringToEnum(Grouping, tree.source[grouping_span.start..grouping_span.end]) orelse return unsupported;
-    const observed = std.mem.startsWith(u8, tree.source, observed_prefix);
-    const current = if (observed) try observedProof(a, tree, plot, grouping) else blk: {
+    const observed = if (std.mem.startsWith(u8, tree.source, observed_title.prefix)) blk: {
+        const area = tree.elements[plot].parent orelse return unsupported;
+        break :blk try observed_title.read(a, tree, tree.elements[area].parent orelse return unsupported);
+    } else null;
+    const current = if (observed) |title| try observedProof(a, tree, plot, grouping, title.end) else blk: {
         var plot_child = tree.elements[plot].first_child;
         while (plot_child) |row| : (plot_child = tree.elements[row].next_sibling) {
             if (!tree.elements[row].is(uri, "ser")) continue;
@@ -70,7 +74,7 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree) !Site {
     const area = tree.elements[plot].parent orelse return unsupported;
     const category = try leaf(tree, try child(tree, try child(tree, area, "catAx"), "axPos"), "axPos");
     const value = try leaf(tree, try child(tree, try child(tree, area, "valAx"), "axPos"), "axPos");
-    const overlap = if (plot_kind == .barChart and (!observed or grouping != .clustered))
+    const overlap = if (plot_kind == .barChart and (observed == null or grouping != .clustered))
         try leaf(tree, try child(tree, plot, "overlap"), "overlap")
     else
         null;
@@ -114,42 +118,16 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, change: Change, limit: usi
 // The observed authored package carries its own fixed Korean chart envelope.
 // Normalize a copy for proof only. The original three orientation spans are
 // still the only source bytes modified during publication.
-const observed_prefix = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" ++
-    "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">" ++
-    "<c:lang val=\"ko-KR\"/><c:chart>";
-const canonical_prefix = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" ++
-    "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart>";
-const title_prefix = "<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"ko-KR\"/><a:t>";
-const title_suffix = "</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>";
+const canonical_prefix = @import("chart_create_title.zig").chart_start;
 const fill_prefix = "<c:spPr><a:solidFill><a:srgbClr val=\"";
 const fill_suffix = "\"/></a:solidFill></c:spPr>";
 
-fn observedProof(a: std.mem.Allocator, tree: *const Tree, plot: usize, grouping: Grouping) !structure.Current {
+fn observedProof(a: std.mem.Allocator, tree: *const Tree, plot: usize, grouping: Grouping, prefix_end: usize) !structure.Current {
     const edits_module = @import("xml_source_writer.zig");
     const limits = @import("chart_create_data.zig");
     if (!tree.elements[plot].is(uri, "barChart")) return unsupported;
     const area = tree.elements[plot].parent orelse return unsupported;
     const chart = tree.elements[area].parent orelse return unsupported;
-    const title = try child(tree, chart, "title");
-    const raw_title = tree.sourceOf(title);
-    if (raw_title.len <= title_prefix.len + title_suffix.len or
-        !std.mem.startsWith(u8, raw_title, title_prefix) or !std.mem.endsWith(u8, raw_title, title_suffix)) return unsupported;
-    const title_text = raw_title[title_prefix.len .. raw_title.len - title_suffix.len];
-    if (title_text.len > limits.max_text_bytes) return unsupported;
-    var titles = try @import("chart_rich_text_values.zig").collect(a, tree, .{ .max_values = 1 });
-    defer titles.deinit(a);
-    if (titles.items.len != 1 or titles.items[0].owner_node != title or
-        titles.items[0].owner_role != .chart_title or !titles.items[0].plain_text_complete) return unsupported;
-    const text = titles.items[0].text;
-    @import("chart_create_title.zig").validate(text) catch return unsupported;
-    const encoded = try @import("../xml/text_writer.zig").encode(a, text, limits.max_text_bytes);
-    defer a.free(encoded);
-    if (!std.mem.eql(u8, title_text, encoded)) return unsupported;
-    const auto_title = try child(tree, chart, "autoTitleDeleted");
-    const prefix_end = tree.elements[auto_title].end;
-    if (tree.elements[title].start_tag.start != observed_prefix.len or tree.elements[auto_title].start_tag.start != tree.elements[title].end or
-        !std.mem.eql(u8, tree.sourceOf(auto_title), "<c:autoTitleDeleted val=\"0\"/>")) return unsupported;
-
     var edits: std.ArrayList(edits_module.Change) = .empty;
     defer edits.deinit(a);
     try edits.append(a, .{ .start = 0, .end = prefix_end, .text = "", .serialized_xml = canonical_prefix });

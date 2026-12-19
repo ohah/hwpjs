@@ -296,3 +296,70 @@ assert '  다시 붙인 제목 😀 &lt;&amp;&gt; _x0041_  '.encode() in new_xml
     }
   },
 );
+
+test(
+  'Korean bar title can be deleted, transposed and restored in the same session',
+  { skip: !(wasmPath && expectedSha) },
+  async () => {
+    const bytes = await readFile(wasmPath);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), expectedSha);
+    const editor = await createHwpxEditor(await WebAssembly.compile(bytes));
+    try {
+      for (const name of ['chart-data-edit', 'hwpx-table-insert-default-border']) {
+        const original = Uint8Array.from(
+          await readFile(
+            new URL(`../../apps/docs/docs/public/editor/fixtures/${name}.hwpx`, import.meta.url),
+          ),
+        );
+        editor.open(original);
+        editor.enableHistoryDefault();
+        const [wrapper] = editor.chartNodes(0);
+        const capture = () => editor.captureHwpxChartTitle(0, wrapper);
+        const initial = capture();
+        assert.equal(initial.titleCanChangePresence, true);
+        assert.equal(initial.title, '차트 데이터 편집 예제');
+        const change = { expected: initial.title, value: null };
+        assert.equal(editor.editHwpxChartTitle(initial, change).nativeCode, 1);
+        assert.throws(() => editor.editHwpxChartTitle(initial, change), /StaleChartTitleCapture/);
+        const empty = editor.save();
+        assert.equal(capture().title, null);
+        const direction = editor.captureChartBarDirection({ section: 0, wrapper });
+        assert.equal(
+          editor.applyChartBarDirection(direction.leaseKey, { expected: 'col', value: 'bar' })
+            .nativeCode,
+          1,
+        );
+        const transposed = editor.save();
+        const text = ' 가로 막대 😀 & <비교> ';
+        assert.equal(
+          editor.editHwpxChartTitle(capture(), { expected: null, value: text }).nativeCode,
+          1,
+        );
+        const restored = editor.save();
+        for (const state of [transposed, empty, original]) {
+          assert.equal(editor.undo(), true);
+          assert.deepEqual(editor.save(), state);
+        }
+        for (const state of [empty, transposed, restored]) {
+          assert.equal(editor.redo(), true);
+          assert.deepEqual(editor.save(), state);
+        }
+        for (const [state, title, orientation] of [
+          [empty, null, 'col'],
+          [transposed, null, 'bar'],
+          [restored, text, 'bar'],
+        ]) {
+          editor.open(state);
+          editor.enableHistoryDefault();
+          assert.equal(capture().title, title);
+          const current = editor.captureChartBarDirection({ section: 0, wrapper });
+          assert.equal(current.direction, orientation);
+          editor.releaseChartBarDirection(current.leaseKey);
+          assert.deepEqual(editor.save(), state);
+        }
+      }
+    } finally {
+      editor.close();
+    }
+  },
+);

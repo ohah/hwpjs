@@ -342,7 +342,7 @@ HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categ
 
 ## 기존 HWPX 차트 제목 편집
 
-`createHwpxChartTitleEditor(editor)`로 현재 차트의 제목을 조회하고, 반환된 capture를 `apply(capture, { expected, value })`에 전달합니다. `expected`에는 capture의 원문을 그대로 사용합니다. `capture.titleCanChangePresence === true`이면 `expected: null`로 한 줄 제목을 추가하거나 `value: null`로 기존 제목을 지울 수 있습니다. 제목 추가는 최대 128자 및 UTF-8 512바이트를 받습니다. 기존 단일 텍스트 런의 제목 교체는 별도로 지원되며, 배치와 차트 데이터는 보존합니다.
+`createHwpxChartTitleEditor(editor)`로 현재 차트의 제목을 조회하고, 반환된 capture를 `apply(capture, { expected, value })`에 전달합니다. `expected`에는 capture의 원문을 그대로 사용합니다. `capture.titleCanChangePresence === true`이면 `expected: null`로 한 줄 제목을 추가하거나 `value: null`로 기존 제목을 지울 수 있습니다. 제목 추가는 최대 128자 및 UTF-8 512바이트를 받습니다. 한국어 단일 런 제목과 자동 제목 설정이 함께 저장된 일부 2D 막대 차트에서도 제목을 지우고 추가할 수 있습니다. 제목이 없는 상태는 `null`로 구분합니다. 기존 단일 텍스트 런의 제목 교체는 별도로 지원되며, 배치와 차트 데이터는 보존합니다.
 
 ## 기존 HWP5 차트 데이터 편집
 

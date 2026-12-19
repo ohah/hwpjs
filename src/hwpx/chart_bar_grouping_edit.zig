@@ -41,7 +41,7 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, change: Change, limit: usi
     var len: usize = 1;
     if (site.observation.plot_kind == .barChart) {
         if (site.overlap) |span| {
-            edits[1] = if (site.observed and change.value == .clustered)
+            edits[1] = if (site.observed != null and change.value == .clustered)
                 .{ .start = site.after_gap, .end = span.end + tag_end, .text = "", .serialized_xml = "" }
             else
                 .{ .start = span.start, .end = span.end, .text = overlap };
