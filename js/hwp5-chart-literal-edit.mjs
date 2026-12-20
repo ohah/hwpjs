@@ -388,6 +388,15 @@ export function createHwp5ChartLiteralEditApi({
       )
     );
   };
+  const cellDataSupported = () => {
+    if (!supported()) return false;
+    try {
+      const version = wasm.hwp5_edit_cell_chart_data_version;
+      return typeof version === 'function' && version.length === 0 && version() === 1;
+    } catch {
+      return false;
+    }
+  };
   const query = (section, controlNode) => {
     if (!supported()) throw Error('Hwp5ChartLiteralEditUnavailable');
     const lease = parse(
@@ -468,11 +477,17 @@ export function createHwp5ChartLiteralEditApi({
   };
   return {
     supportsHwp5ChartLiteralEditAbi: supported,
-    supportsHwp5CellChartDataAbi() {
-      if (!supported()) return false;
+    supportsHwp5CellChartDataAbi: cellDataSupported,
+    supportsHwp5CellChartTitleAbi() {
+      if (!cellDataSupported()) return false;
       try {
-        const version = wasm.hwp5_edit_cell_chart_data_version;
-        return typeof version === 'function' && version.length === 0 && version() === 1;
+        const version = wasm.hwp5_edit_cell_chart_title_version;
+        return (
+          typeof version === 'function' &&
+          version.length === 0 &&
+          version() === 1 &&
+          wasm.hwp5_edit_chart_literal_edit_profile_version() >= hwp5ChartTitlePresenceVersion
+        );
       } catch {
         return false;
       }

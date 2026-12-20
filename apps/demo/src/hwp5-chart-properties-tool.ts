@@ -218,8 +218,8 @@ export function createHwp5ChartPropertiesTool(options: {
                 }
               }
             };
-            if (capture.geometrySelector)
-              current.titleView = createChartPropertiesTitleView({
+            const createTitleView = () =>
+              createChartPropertiesTitleView({
                 body: layer.body,
                 footer: layer.footer,
                 rows: 1,
@@ -228,6 +228,7 @@ export function createHwp5ChartPropertiesTool(options: {
                 onApply: applyTitle,
                 onClear: () => applyTitle(null),
               });
+            if (capture.geometrySelector) current.titleView = createTitleView();
             void titlePort
               .capture(observation.target)
               .then((retained) => {
@@ -243,7 +244,10 @@ export function createHwp5ChartPropertiesTool(options: {
                 )
                   return;
                 showDataEdit();
-                if (!capture.geometrySelector) return;
+                if (!capture.geometrySelector) {
+                  if (retained.cellTitleEditable !== true) return;
+                  current.titleView = createTitleView();
+                }
                 editableCapture = retained;
                 const title = retained.chartTitle;
                 const canChangePresence = retained.chartTitleCanChangePresence === true;

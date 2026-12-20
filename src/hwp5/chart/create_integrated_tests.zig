@@ -345,7 +345,7 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartSeriesStructureDiscover(a, 0, control));
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartCategoryStructureCapture(a, 0, control));
     var other = plan;
-    other.edits = &.{.{ .chart_title = .{ .expected = null, .value = "제목" } }};
+    other.edits = &.{.{ .bar_direction = .{ .expected = .col, .value = .bar } }};
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartLiteralEditPreview(a, other));
     const bytes = try session.hwp5ChartLiteralEditPreview(a, plan);
     defer a.free(bytes);
@@ -383,4 +383,55 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
     const renewed = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(renewed.bytes);
     try std.testing.expectEqualSlices(u8, saved.bytes, renewed.bytes);
+    try editCellTitles(session, history, control);
+}
+
+fn editCellTitles(session: *edit.Session, history: *History, control: usize) !void {
+    const literal = @import("literal_edit_request.zig");
+    const title = @import("literal_edit_xml.zig").authoredTitle;
+    for ([_]literal.ChartTitle{
+        .{ .expected = null, .value = "자료 <&>" },
+        .{ .expected = "자료 <&>", .value = "총계 😀" },
+        .{ .expected = "총계 😀", .value = null },
+    }) |change| {
+        var lease = try session.hwp5ChartLiteralEditLease(a, 0, control);
+        defer lease.deinit(a);
+        const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &.{.{ .chart_title = change }} };
+        var bad = plan;
+        bad.edits = &.{.{ .chart_title = .{ .expected = "다른 제목", .value = "오류" } }};
+        try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+        const before = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(before.bytes);
+        const bytes = try session.hwp5ChartLiteralEditPreview(a, plan);
+        defer a.free(bytes);
+        const preview = try std.json.parseFromSlice(struct { changed: bool, xml_sha256: [32]u8 }, a, bytes, .{ .ignore_unknown_fields = true });
+        defer preview.deinit();
+        try std.testing.expect(preview.value.changed);
+        const req: literal.Request = .{ .plan = plan, .rendered = .{ .source_xml_sha256 = preview.value.xml_sha256, .pixel_width = 64, .pixel_height = 64, .bytes = png } };
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_literals = req }}));
+        try std.testing.expectError(error.StaleMutationEpoch, session.hwp5ChartLiteralEditPreview(a, plan));
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const reopened = try edit.Session.open(a, saved.bytes);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        for ([_]*edit.Session{ session, reopened }) |current| {
+            var next = try current.hwp5ChartLiteralEditLease(a, 0, control);
+            defer next.deinit(a);
+            try std.testing.expectEqualDeep(change.value, try title(&next.context.patch.values));
+            try std.testing.expectEqualDeep(lease.context.patch.data.data, next.context.patch.data.data);
+            var owner = lease.target.owner;
+            owner.ordinal += 1;
+            owner.section_source_sha256 = next.target.owner.section_source_sha256;
+            try std.testing.expectEqualDeep(owner, next.target.owner);
+        }
+        try std.testing.expect(try history.undo(session));
+        const undone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try std.testing.expectEqualSlices(u8, before.bytes, undone.bytes);
+        try std.testing.expect(try history.redo(session));
+        const redone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
+    }
 }

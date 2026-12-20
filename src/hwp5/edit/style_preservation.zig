@@ -1908,7 +1908,7 @@ pub const Session = opaque {
                 const edits = literal_edits orelse return error.UnsupportedChartHost;
                 if (targets.len != 1) return error.UnsupportedChartHost;
                 for (edits) |change| switch (change) {
-                    .value, .coordinate, .category, .series_name => {},
+                    .value, .coordinate, .category, .series_name, .chart_title => {},
                     else => return error.UnsupportedChartHost,
                 };
                 const current = try self.observeChartDeletion(a, target.section, target.owner.control_node);

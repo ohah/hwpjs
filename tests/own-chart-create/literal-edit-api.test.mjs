@@ -284,6 +284,28 @@ const withCanvas = async (f, fn) => {
 test('optional four exact signatures and version are independently required', () => {
   const f = fixture();
   assert.equal(f.api.supportsHwp5ChartLiteralEditAbi(), true);
+  const cell = fixture({ version: 23, chartTitle: null });
+  assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), false);
+  cell.wasm.hwp5_edit_cell_chart_title_version = () => 1;
+  assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), false);
+  cell.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), true);
+  for (const unsupported of [
+    undefined,
+    () => 2,
+    (_x) => 1,
+    () => {
+      throw Error('unavailable');
+    },
+  ]) {
+    cell.wasm.hwp5_edit_cell_chart_title_version = unsupported;
+    assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), false);
+    assert.equal(cell.api.supportsHwp5CellChartDataAbi(), true);
+  }
+  const old = fixture({ version: 22 });
+  old.wasm.hwp5_edit_cell_chart_title_version = () => 1;
+  old.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  assert.equal(old.api.supportsHwp5CellChartTitleAbi(), false);
   delete f.wasm.hwp5_edit_chart_literal_edit_commit;
   assert.equal(f.api.supportsHwp5ChartLiteralEditAbi(), false);
   const g = fixture();

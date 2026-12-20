@@ -82,7 +82,9 @@ export type Hwp5ChartDataCapture = Readonly<{
   target: Hwp5ChartDataTarget;
   literals: Hwp5ChartLiterals;
   profile?: string;
+  /** Fixed cell frame and series structure. Title editing needs its own native support. */
   cellDataOnly?: true;
+  cellTitleEditable?: true;
   seriesRenameAvailable?: boolean;
   chartTitle?: string | null;
   chartTitleCanChangePresence?: true;
@@ -318,6 +320,11 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         )
           throw Error('InvalidChartLiteralData');
         const cellDataOnly = !currentHwp5ChartTarget(state.content, target);
+        const cellTitleEditable =
+          cellDataOnly &&
+          (state.content as Record<string, unknown>).hwp5CellChartTitleAvailable === true &&
+          hasTitle &&
+          reply.chartTitleCanChangePresence === true;
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
@@ -337,18 +344,17 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
                           : checkedHwp5RightValueAxisBounds(reply.rightValueAxisBounds),
                     }
                   : {}),
-                ...(hasTitle
-                  ? {
-                      chartTitle:
-                        reply.chartTitle === null
-                          ? null
-                          : checkedHwpxChartCreateTitle(reply.chartTitle),
-                    }
-                  : {}),
-                ...(reply.chartTitleCanChangePresence === true
-                  ? { chartTitleCanChangePresence: true }
-                  : {}),
               }),
+          ...(cellTitleEditable ? { cellTitleEditable: true as const } : {}),
+          ...((!cellDataOnly || cellTitleEditable) && hasTitle
+            ? {
+                chartTitle:
+                  reply.chartTitle === null ? null : checkedHwpxChartCreateTitle(reply.chartTitle),
+              }
+            : {}),
+          ...((!cellDataOnly || cellTitleEditable) && reply.chartTitleCanChangePresence === true
+            ? { chartTitleCanChangePresence: true }
+            : {}),
           ...(reply.seriesRenameAvailable === true ? { seriesRenameAvailable: true } : {}),
           ...(profile === undefined ? {} : { profile }),
         });
@@ -386,7 +392,8 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
               'value' in edit ||
               'category' in edit ||
               'series_name' in edit ||
-              'coordinate' in edit
+              'coordinate' in edit ||
+              (capture.cellTitleEditable === true && 'chart_title' in edit)
             ),
         )
       )

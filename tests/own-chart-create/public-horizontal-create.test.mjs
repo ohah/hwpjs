@@ -1290,8 +1290,10 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     const get = () => api.capture(api.targets()[0]);
     const capture = await get();
     assert.equal(capture.cellDataOnly, true);
+    assert.equal(capture.cellTitleEditable, true);
+    assert.equal(capture.chartTitle, null);
+    assert.equal(capture.chartTitleCanChangePresence, true);
     for (const key of [
-      'chartTitle',
       'chartKind',
       'barGrouping',
       'barDirection',
@@ -1299,7 +1301,13 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
       'rightValueAxisBounds',
     ])
       assert.equal(Object.hasOwn(capture, key), false);
-    await assert.rejects(api.apply(capture, [{ chart_title: { expected: null, value: '제목' } }]));
+    await assert.rejects(
+      api.apply(capture, [{ chart_title: { expected: '오래된 제목', value: '제목' } }]),
+      /ChartTitleExpectedMismatch/,
+    );
+    await assert.rejects(
+      api.apply(capture, [{ bar_direction: { expected: 'col', value: 'bar' } }]),
+    );
     assert.equal(api.current(capture), true);
     const edited = await api.apply(capture, [
       { value: { series: 0, category: 1, expected: '20', value: '45' } },
@@ -1332,6 +1340,31 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
         .map((p) => p.text),
       ['앞😀뒤', '앞😀\ufffc뒤'],
     );
+    let prior = changed;
+    for (const [expected, value] of [
+      [null, '매출 <&>'],
+      ['매출 <&>', '분기별 😀'],
+      ['분기별 😀', null],
+    ]) {
+      const current = await get();
+      assert.equal(current.chartTitle, expected);
+      const edits = [{ chart_title: { expected, value } }];
+      const result = await api.apply(current, edits);
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+      await assert.rejects(api.apply(current, edits), /StaleChartLiteralCapture/);
+      const saved = await save();
+      assert.equal((await get()).chartTitle, value);
+      await editor.undo();
+      assert.deepEqual(await save(), prior);
+      await editor.redo();
+      assert.deepEqual(await save(), saved);
+      await load(saved);
+      const restored = await get();
+      assert.equal(restored.chartTitle, value);
+      assert.equal(restored.cellTitleEditable, true);
+      assert.deepEqual(restored.literals, reopened.literals);
+      prior = saved;
+    }
     return changed;
   };
   const edited = await update();

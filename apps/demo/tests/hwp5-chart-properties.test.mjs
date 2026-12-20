@@ -783,6 +783,43 @@ test('H5 Properties keeps data handoff and locks unsupported title and geometry 
     } else assert.equal(dataAction(h), undefined);
     h.tool.dispose();
   }
+  for (const title of [null, '기존 제목']) {
+    const writes = [];
+    const h = geometryDialog({
+      titlePort(f) {
+        placeInCell(f);
+        return {
+          capture: async (target) => ({
+            state: f.getState(),
+            target,
+            cellDataOnly: true,
+            cellTitleEditable: true,
+            chartTitle: title,
+            chartTitleCanChangePresence: true,
+          }),
+          current: () => true,
+          async apply(_capture, edits) {
+            writes.push(edits);
+            return { status: 'committed-with-snapshot' };
+          },
+        };
+      },
+    });
+    await tick();
+    assert.deepEqual(h.calls, []);
+    assert.equal(h.button(), undefined);
+    assert.equal(titleField(h).value, title ?? '');
+    if (title === null) {
+      editTitle(h, '셀 제목');
+      assert.equal(dataAction(h).disabled, true);
+      titleApply(h).dispatchEvent(new Event('click'));
+    } else titleClear(h).dispatchEvent(new Event('click'));
+    await tick();
+    assert.deepEqual(writes, [
+      [{ chart_title: { expected: title, value: title === null ? '셀 제목' : null } }],
+    ]);
+    h.tool.dispose();
+  }
   const f = fixture();
   placeInCell(f);
   const port = createHwp5ChartPropertiesPort(f.editor);
