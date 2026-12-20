@@ -1278,3 +1278,165 @@ async function checkSplitInsertion(
     await editor.dispose();
   }
 }
+
+for (const format of ['hwp5', 'hwpx'])
+  for (const [extension, grid] of [
+    ['png'],
+    ['jpg'],
+    ...(format === 'hwpx'
+      ? [
+          ['png', true],
+          ['jpg', true],
+        ]
+      : []),
+  ]) {
+    test(
+      'public SDK inserts ' +
+        extension +
+        ' in a pending ' +
+        format +
+        (grid ? ' table with default grid' : ' table') +
+        ' without a save or reload',
+      async () => {
+        const editor = core.createEditor({
+          runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+        });
+        const state = () => editor.getEditorState();
+        const save = async () =>
+          Buffer.from(
+            (await editor.save(format === 'hwp5' ? { allowStaleLayout: true } : {})).bytes,
+          );
+        const dispatch = async (cmd, args) => {
+          const result = await editor.dispatchCommand(cmd, args);
+          assert.equal(result.status, 'committed-with-snapshot', result.error);
+        };
+        try {
+          await editor.createDocument({ format });
+          assert.equal(state().content.createdCellImageInsertionAvailable, true);
+          const { resources } = core.getTableInsertAvailability(state(), state().selection);
+          await dispatch(core.INSERT_TABLE_COMMAND, {
+            target: state().selection,
+            options: {
+              rows: 2,
+              columns: 2,
+              width: 20000,
+              rowHeight: 5400,
+              resources,
+              ...(grid ? { defaultGrid: true } : {}),
+            },
+          });
+          const [table] = state().content.createdTables;
+          const cell = { identity: table.identity, row: 0, column: 1 };
+          const text = '앞😀\n뒤';
+          for (const column of [0, 1]) {
+            const target = await editor.getCreatedCellTextTarget(
+              { section: 0, ...cell, column },
+              { startUnit: 0, endUnit: 0 },
+            );
+            await dispatch(core.SPLICE_TEXT_COMMAND, {
+              target,
+              text,
+              selectionVersion: state().stateVersion,
+            });
+          }
+          const unit = extension === 'png' ? 3 : 4;
+          const initialTable = state().content.createdTables[0];
+          const rev = state().nativeHistoryRevision;
+          const imageBytes = new Uint8Array(
+            await readFile(new URL('own-quadrants.' + extension, images)),
+          );
+          const target =
+            format === 'hwp5'
+              ? await editor.getCreatedCellTextTarget(
+                  { section: 0, ...cell },
+                  { startUnit: unit, endUnit: unit },
+                )
+              : await editor.getInlineObjectInsertTarget({ section: 0, created_cell: cell }, unit);
+          if (format === 'hwpx') assert.equal(target.address.owner.kind, 'createdCell');
+          else {
+            const options = { imageBytes, width: 4800, height: 2400 };
+            const noInsert = async (target) => {
+              const version = state().stateVersion;
+              const result = await editor
+                .dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+                  target,
+                  selectionVersion: version,
+                  options,
+                })
+                .catch((error) => ({ status: 'rejected', error: error.message }));
+              assert.match(
+                String(result.error),
+                /ForeignCreatedCellTextTarget|InlineObjectInsertionRequiresCaret/,
+              );
+              assert.equal(state().stateVersion, version);
+              assert.equal(state().nativeHistoryRevision, rev);
+            };
+            await noInsert({ ...target });
+            await noInsert(
+              await editor.getCreatedCellTextTarget(
+                { section: 0, ...cell },
+                { startUnit: 0, endUnit: 1 },
+              ),
+            );
+          }
+          await dispatch(core.INSERT_IMAGE_COMMAND, {
+            target,
+            selectionVersion: state().stateVersion,
+            options: { imageBytes, width: 4800, height: 2400 },
+          });
+          assert.equal(state().nativeHistoryRevision, rev + 1);
+          const check = () => {
+            const rows = state().content.paragraphs.filter((row) => row.tableCell);
+            assert.deepEqual(
+              rows.map((row) => row.text),
+              [text, text.slice(0, unit) + '\ufffc' + text.slice(unit), '', ''],
+            );
+            const content = state().content;
+            if (format === 'hwp5') {
+              assert.deepEqual(
+                content.hwp5Drawings.map((d) => [d.hostParagraph, d.anchor.source_unit]),
+                [[rows[1].paragraph, unit]],
+              );
+              assert.deepEqual(
+                [...printHwp5PictureSources(content).values()].map((p) => [
+                  p.anchorUnit,
+                  p.geometry.width,
+                ]),
+                [[unit, 4800]],
+              );
+              return;
+            }
+            const pics = content.pictures;
+            assert.equal(pics.length, 1);
+            assert.equal(pics[0].paragraph, rows[1].paragraph);
+            assert.equal(pics[0].anchorUnit, unit);
+          };
+          check();
+          const saved = await save();
+          await editor.undo();
+          const restored = state().content.createdTables[0];
+          const tableValues = (t) => ({
+            ...t,
+            cells: t.cells.map(({ currentReference, ...cell }) => cell),
+          });
+          assert.deepEqual(tableValues(restored), tableValues(initialTable));
+          if (format === 'hwp5') {
+            const fresh = await editor.getCreatedCellTextTarget(
+              { section: 0, ...cell },
+              { startUnit: unit, endUnit: unit },
+            );
+            assert.equal(fresh.text, text);
+            assert.notEqual(fresh, target);
+          }
+          await editor.redo();
+          check();
+          assert.deepEqual(await save(), saved);
+          await editor.load(new Uint8Array(saved), { format, editable: true });
+          check();
+          assert.deepEqual(await save(), saved);
+        } finally {
+          await editor.dispose();
+        }
+      },
+    );
+  }

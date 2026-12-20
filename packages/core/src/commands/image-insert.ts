@@ -1,3 +1,4 @@
+import type { CreatedCellTextTarget, CreatedCellTextObservation } from './created-cell-text.ts';
 import { createCommand, type SelectionTarget } from './commands.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import { currentInlineObjectInsertCaret } from './inline-object-insert.ts';
@@ -21,7 +22,7 @@ export interface ImageInsertOptions {
   readonly height: number;
 }
 export interface InsertImagePayload {
-  readonly target: SelectionTarget | InlineObjectCreateTarget;
+  readonly target: SelectionTarget | InlineObjectCreateTarget | CreatedCellTextTarget;
   readonly selectionVersion: number;
   readonly options: ImageInsertOptions;
 }
@@ -34,26 +35,30 @@ export function captureImageInsertPayload(input: unknown): InsertImagePayload {
     p.selectionVersion < 0
   )
     throw Error('InvalidImageSelectionVersion');
+  const space = Object.getOwnPropertyDescriptor(p.target ?? {}, 'coordinateSpace')?.value;
+  // Keep the issued object intact. Only the editor's WeakMap can resolve it.
   const target =
-    Object.getOwnPropertyDescriptor(p.target ?? {}, 'coordinateSpace')?.value === 'inline-object'
-      ? captureInlineObjectCreateTarget(p.target)
-      : inlineInsertRecord(p.target, [
-          'editorId',
-          'documentId',
-          'generation',
-          'operationRevision',
-          'viewRevision',
-          'coordinateSpace',
-          'format',
-          'owner',
-          'section',
-          'paragraph',
-          'startUnit',
-          'endUnit',
-          'affinity',
-        ]);
+    space === 'created-cell-utf16'
+      ? p.target
+      : space === 'inline-object'
+        ? captureInlineObjectCreateTarget(p.target)
+        : inlineInsertRecord(p.target, [
+            'editorId',
+            'documentId',
+            'generation',
+            'operationRevision',
+            'viewRevision',
+            'coordinateSpace',
+            'format',
+            'owner',
+            'section',
+            'paragraph',
+            'startUnit',
+            'endUnit',
+            'affinity',
+          ]);
   return {
-    target: target as SelectionTarget | InlineObjectCreateTarget,
+    target: target as InsertImagePayload['target'],
     selectionVersion: p.selectionVersion,
     options: checkedImageInsertOptions(p.options) as ImageInsertOptions,
   };
@@ -115,11 +120,14 @@ export function admitImageInsertTarget(
   target: InlineObjectCreateTarget,
   version: number,
 ) {
+  const content = state.content as Record<string, unknown> | undefined;
+  const kind = target.address.owner?.kind;
   if (
     target.format !== 'hwpx' ||
-    (target.address.owner?.kind !== 'body' &&
-      (target.address.owner?.kind !== 'sourceCell' ||
-        (state.content as Record<string, unknown>)?.cellImageInsertionAvailable !== true))
+    (kind !== 'body' &&
+      (content?.cellImageInsertionAvailable !== true ||
+        (kind !== 'sourceCell' &&
+          !(kind === 'createdCell' && content.createdCellImageInsertionAvailable === true))))
   )
     throw Error('UnsupportedPictureInsertionHost');
   const address = admitInlineObjectCreateTarget(state, target, version);
@@ -130,7 +138,14 @@ export function admitImageInsertTarget(
   return address;
 }
 
-export function imageInsertMessage(payload: InsertImagePayload, state: EditorState) {
+export function imageInsertMessage(
+  payload: InsertImagePayload,
+  state: EditorState,
+  created?: Pick<
+    WeakMap<CreatedCellTextTarget, { state: EditorState; observation: CreatedCellTextObservation }>,
+    'get'
+  >,
+) {
   inlineInsertRecord(payload, ['target', 'selectionVersion', 'options']);
   const content = state.content as Record<string, unknown> | undefined;
   if (state.status !== 'ready') throw Error('EditorNotReady');
@@ -148,6 +163,41 @@ export function imageInsertMessage(payload: InsertImagePayload, state: EditorSta
   if (content?.imageInsertionAvailable !== true) throw Error('ImageInsertionUnavailable');
   const t = payload.target;
   const options = checkedImageInsertOptions(payload.options) as ImageInsertOptions;
+  if (t.coordinateSpace === 'created-cell-utf16') {
+    const found = created?.get(t);
+    if (!found) throw Error('ForeignCreatedCellTextTarget');
+    const { observation: o } = found;
+    if (
+      found.state !== state ||
+      payload.selectionVersion !== state.stateVersion ||
+      o.binding.revision !== state.nativeHistoryRevision ||
+      o.text !== t.text
+    )
+      throw Error('StaleCreatedCellTextTarget');
+    if (
+      content.format !== 'hwp5' ||
+      o.format !== 'hwp5' ||
+      t.format !== 'hwp5' ||
+      content.cellImageInsertionAvailable !== true ||
+      content.createdCellImageInsertionAvailable !== true
+    )
+      throw Error('UnsupportedPictureInsertionHost');
+    if (t.startUnit !== t.endUnit) throw Error('InlineObjectInsertionRequiresCaret');
+    const ref = o.reference as Record<string, unknown> | undefined;
+    const { section, identity, row, column } = o.selector;
+    if (
+      ref?.kind !== 'cell' ||
+      ref.section !== section ||
+      ref.id !== identity ||
+      ref.row !== row ||
+      ref.column !== column
+    )
+      throw Error('InvalidCurrentImageReference');
+    return {
+      kind: 'insert-image' as const,
+      request: { reference: ref, start: t.startUnit, ...options },
+    };
+  }
   if (t.coordinateSpace === 'inline-object') {
     const target = admitImageInsertTarget(state, t, payload.selectionVersion);
     return { kind: 'insert-image' as const, request: { target, ...options } };

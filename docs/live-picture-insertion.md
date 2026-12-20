@@ -14,7 +14,7 @@
 
 Core의 입력은 `{target, selectionVersion, options:{imageBytes, width, height}}`다. 폭·높이는 1~2147483647 정수 HWPUNIT이며 자동 크기 추정·회전·픽셀 변환은 하지 않는다. PNG/JPEG는 기존 구조 검사기를 사용하고 최대8MiB다. 완전한 픽셀 디코딩을 증명하는 검사는 아니다. Core 큐 진입 전에 바이트와 대상 DTO를 복사하며 getter·공유 버퍼를 거부한다.
 
-HWP5 대상은 현재 `SelectionTarget`이다. 기존 display→source 변환과 scoped current reference를 그대로 쓰며 Native가 현재 UTF16LE 원문을 복사한다. JS가 원문이나 섹션 접두부를 재구성하지 않는다. HWPX 대상은 `getInlineObjectInsertTarget`에서 얻은 `InlineObjectCreateTarget`이며 본문은 `owner.kind=body`, 기존 셀은 `owner.kind=sourceCell`을 사용한다. `expected_text`와 `unit`은 Native anchor 좌표 그대로다. 빈 본문의 구역·단 접두부도 임의로 제거하지 않는다.
+HWP5 본문과 기존 셀의 대상은 현재 `SelectionTarget`이다. 기존 display→source 변환과 scoped current reference를 그대로 쓰며 Native가 현재 UTF16LE 원문을 복사한다. JS가 원문이나 섹션 접두부를 재구성하지 않는다. HWPX 대상은 `getInlineObjectInsertTarget`에서 얻은 `InlineObjectCreateTarget`이며 본문은 `owner.kind=body`, 기존 셀은 `owner.kind=sourceCell`, 새 표의 셀은 `owner.kind=createdCell`을 사용한다. `expected_text`와 `unit`은 Native anchor 좌표 그대로다. 빈 본문의 구역·단 접두부도 임의로 제거하지 않는다.
 
 Native 응답은1 적용,0 미적용과 진단,3 적용 여부 불명이다. JS는 `application`, `changed`, `nativeCode`, `error`를 전달한다. 입력 버퍼 정리 실패 뒤에도 이미 관측한 적용 결과를 유지하고 `cleanupError`와 `refreshRequired`를 붙인다. 불명·정리 실패는 재시도 근거가 아니다. Core의 표준 commit/refresh 상태와 undo/redo/save 명령을 사용한다.
 
@@ -26,11 +26,21 @@ HWP5는 공식 표17·18의 EMBEDDING BinData와 표69·70·82~85·107·108에 �
 
 HWP5 본문 삽입은 5.0.3.0, 5.0.3.4, 5.0.5.0, 5.1.0.1, 5.1.1.0 문서의 필드 없는 구역에서 최상위 본문 문단을 대상으로 한다. 삽입 문단은 원문 CR, 선행 secd/cold, 문단에 직접 속한 그림·선·사각형·타원·호·다각형·곡선을 허용한다. 호는 HWP5 표 101의 4바이트 헤더와 좌표 세 쌍으로 구성된 레코드만 지원한다. 다각형과 곡선은 명세의 16비트 점 개수·축별 좌표 배열과 실제 표본의 32비트 점 개수·좌표 쌍·4바이트 꼬리 형식을 지원한다. 다각형은 세 점 이상, 곡선은 두 점 이상과 점 사이의 구간 배열이 필요하다. 기존 꼬리 바이트는 그대로 저장한다. 사각형은 별도 일반 텍스트 본문이 있는 유형도 포함한다. 그림은 같은 문단의 새 앵커에 삽입하고 기존 도형 레코드를 그대로 복사한다. 문단에 직접 속한 24바이트 OLE 내용 개체도 허용한다. 외부 참조 표식(moniker)이 없고 리소스 번호와 두 크기 값이 양수여야 한다. 검증된 그림·선·사각형·타원·호·다각형·곡선·OLE 개체의 비어 있지 않은 그룹도 허용한다. 그룹마다 선언된 자식 수와 종류가 실제 소속과 일치해야 하며, 하위 그룹에도 같은 조건을 적용한다. 그 밖의 도형·OLE 형식 및 범위 의미는 현재 지원 범위 밖이다. 원래 문서 버전을 올리지 않는다. 원본 스트림·비대상 리소스·이력은 보존하며 후보 생성·검증 뒤에만 live 값을 교환한다.
 
-HWPX는 기존 own XML 그림 serializer, ZIP/OPF 저장과 parked-document History를 재사용한다. Native 소유권과 저장 전후 target remap 영수증을 검증한다. 패키지 전체 ID와 리소스 이름을 예약하며 본문 또는 기존 셀 소속을 재검사한다. 필드·보호·중첩 셀·캡션 대상은 허용하지 않는다. 원본 ZIP 부품은 기존 저장 경로로 보존한다. 이미 존재하는 알려진 인라인 앵커의 보존 범위는 공통 writer 계약을 따른다.
+HWPX는 기존 own XML 그림 serializer, ZIP/OPF 저장과 parked-document History를 재사용한다. Native 소유권과 저장 전후 target remap 영수증을 검증한다. 패키지 전체 ID와 리소스 이름을 예약하며 본문 또는 셀 소속을 재검사한다. 필드·보호·중첩 셀·캡션 대상은 허용하지 않는다. 원본 ZIP 부품은 기존 저장 경로로 보존한다. 이미 존재하는 알려진 인라인 앵커의 보존 범위는 공통 writer 계약을 따른다.
+
+## 저장 전 새 표
+
+형식에 맞는 `hwp5_edit_created_cell_image_insert_version()` 또는 `hwpx_edit_created_cell_image_insert_version()`이 1이고 기존 셀 삽입 기능을 지원할 때만 `createdCellImageInsertionAvailable`을 제공한다. 현재 표의 `identity`와 행·열로 셀을 조회한다. 이 요청에는 문단 번호를 넣지 않는다. 표의 크기와 셀에 적용된 안쪽 여백으로 그림 크기를 제안한다. 클립보드에 일반 텍스트가 있으면 해당 텍스트를 사용한다. 그림만 붙일 때는 선택 범위가 없는 현재 셀의 커서를 확인한 뒤 삽입 창을 연다.
+
+HWP5는 편집기에서 발급한 `CreatedCellTextTarget`과 같은 객체를 요구한다. 구역에 새 표가 하나인 경우 Native가 현재 표와 본문을 별도 메모리에 기록한다. 논리 문단 순서와 물리 셀의 LIST_HEADER, 문단 ID, 행·열, 표 전체 레코드 바이트가 일치해야 한다. 기존 셀 그림 삽입 경로에서 원문, 보호 상태, UTF-16 경계, 크기와 CFB 저장 결과를 재확인한 뒤 한 번에 반영한다. 기존 레이아웃 유지 동의는 저장할 때 확인한다.
+
+HWPX는 삽입 과정에서 기존 표 작성기가 생성한 XML과 표 식별자, 셀의 행·열, 문단 ID, 현재 텍스트와 UTF-16 위치를 대조한다. 기본 테두리 등으로 저장 시 리소스 ID가 바뀌는 경우 현재 편집 상태에서 헤더와 셀별 테두리 ID를 다시 계산한다. 저장한 헤더 전체와 각 표의 XML이 이 결과와 바이트 단위로 일치해야 한다. 해당 구역의 실제 번호를 유지해 삽입된 그림과 내장 리소스를 재검증한다. 성공하면 새 표는 기존 표 편집 대상으로 전환된다. 실행 취소 한 번으로 그림을 넣기 직전의 새 표와 셀을 복원한다.
+
+Chrome 데모에서 문서를 새로 만들고 2행 2열 표를 저장하기 전에 두 경로를 확인했다. 도구 모음에서는 빈 셀에 그림 파일을 지정했고, 편집 메뉴에서는 첫 셀에 `첫😀 & ABCD`를 붙인 뒤 커서 끝에서 그림을 붙였다. 클립보드는 테스트 데이터로 대체했다. HWP5와 HWPX의 PNG·JPEG 조합 여덟 건 모두 그림 표시, 실행 취소·다시 실행, 저장·재열기와 한 쪽 PDF 출력을 확인했다. CFB 또는 ZIP에서 대상 셀, 다른 세 셀의 내용과 원본 그림 바이트를 검사했고 PDF를 다시 렌더링해 그림의 색상과 글자 위치를 확인했다. HWP5 저장은 기존 조판 유지 동의를 거쳤다.
 
 ## 기존 셀에 글자처럼 삽입
 
-셀은 `hwp5_edit_cell_image_insert_version()` 또는 `hwpx_edit_cell_image_insert_version()`이 1을 반환하는 엔진에서 지원한다. 기존 본문 명령과 이력을 그대로 사용한다. 표 노드와 셀 목록, 문단 및 커서 위치가 현재 상태와 일치해야 한다. 새로 만든 표의 임시 셀, 중첩 표, 보호된 대상은 제외한다.
+셀은 `hwp5_edit_cell_image_insert_version()` 또는 `hwpx_edit_cell_image_insert_version()`이 1을 반환하는 엔진에서 지원한다. 기존 본문 명령과 이력을 그대로 사용한다. 표 노드와 셀 목록, 문단 및 커서 위치가 현재 상태와 일치해야 한다. 중첩 표와 보호된 대상은 제외한다.
 
 한 문단 안에 직접 입력한 줄바꿈이 있으면 그 앞과 뒤에 각각 그림을 넣을 수 있다. 줄바꿈 바로 앞은 윗줄, 바로 뒤는 아랫줄이다. 연속된 두 줄바꿈 사이의 빈 줄도 유지한다. 삽입할 때는 같은 줄에 놓인 그림의 너비를 더하고, 다른 줄에서는 가장 높은 그림 하나씩을 골라 높이를 더한다. 편집기의 크기 제안과 저장 전 검사가 이 기준을 공유한다. 글꼴과 자동 줄바꿈에 따라 달라지는 실제 배치는 인쇄 시 별도로 검사한다.
 

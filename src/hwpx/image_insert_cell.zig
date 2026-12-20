@@ -1,4 +1,4 @@
-//! Extra proof for a live picture in an existing physical cell. Never inferred
+//! Extra proof for a live picture in a resolved physical cell. Never inferred
 //! from the paragraph ordinal of a body or independent file transformation.
 const std = @import("std");
 const editor = @import("editor_session.zig");
@@ -409,21 +409,50 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
     if (!std.meta.eql(before.retained, after.retained) or !peer.sameOriginals(before.originals, after.originals, after.retained.count)) return error.SourceBindingMismatch;
     const siblings = after.members.siblings;
     if (siblings.count != 0 and !peer.sameSiblings(before.originals, after.originals, false)) return error.SourceBindingMismatch;
+    try checkSize(after, physical, width, height);
+    if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
+        after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;
+    try @import("source_table_grid_owner_path.zig").verify(source_tree, before.paragraph, saved_tree, path_member);
+    return protectedPlan(saved, physical.section, after);
+}
+
+/// A new cell has no live XML path. The transaction already mapped its typed
+/// identity and paragraph id through the exact pending-table serializer. Join
+/// that table to the complete cell and host inspected in the saved tree.
+pub fn proveCreated(live: *const editor.Session, saved: *const editor.Session, owners_proof: *const @import("inline_object_table_transfer.zig").Proof, target: insertion.Target, physical: insertion.Target, width: u32, height: u32) !Plan {
+    const claim = target.owner orelse return error.InlineObjectOwnerRequired;
+    const decimal = @import("../model/formatting_binding.zig").decimal;
+    if (try decimal(claim.binding.serial) != live.mutation_serial) return error.StaleInlineObjectOwner;
+    if (claim.kind != .createdCell or target.section != physical.section or target.unit != physical.unit or
+        target.affinity != physical.affinity or !std.mem.eql(u8, target.expected_text, physical.expected_text)) return error.SourceBindingMismatch;
+    const identity = try decimal(claim.identity orelse return error.InvalidInlineObjectOwner);
+    const mapped = owners_proof.owners.get(identity) orelse return error.InvalidCreatedTableIdentity;
+    const after = try inspect(saved, physical);
+    if (mapped.section != physical.section or mapped.table != after.owner.table_node or
+        after.owner.cell.row != claim.row or after.owner.cell.column != claim.column or
+        after.paragraph != physical.physical_paragraph or after.members.count != 1 or
+        after.pending_split != null or after.retained.count != 0) return error.SourceBindingMismatch;
+    try checkSize(after, physical, width, height);
+    return protectedPlan(saved, physical.section, after);
+}
+
+fn checkSize(after: Plan, physical: insertion.Target, width: u32, height: u32) !void {
+    const siblings = after.members.siblings;
     const selected = after.retained.selected orelse return error.SourceBindingMismatch;
     try siblings.check(after.limits.width, after.limits.height, 0, 0);
     try after.retained.check(after.limits.width, after.limits.height - siblings.others.height, width, height);
     if (after.squeeze and physical.unit > after.retained.count and width == after.limits.width - selected.width)
         return error.InvalidPictureInsertionSize;
-    if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
-        after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;
-    try @import("source_table_grid_owner_path.zig").verify(source_tree, before.paragraph, saved_tree, path_member);
+}
+
+fn protectedPlan(saved: *const editor.Session, section: usize, after: Plan) !Plan {
     // Resolve inherited locks and style resources against the serialized
     // document. The package splice also retains the field-free section gate.
     var protection = try @import("note_source_protection.zig").Context.init(saved);
     defer protection.deinit();
-    const host_array = if (after.host_cache != null) saved.sections[target.section].tree.elements[after.host].last_child else null;
+    const host_array = if (after.host_cache != null) saved.sections[section].tree.elements[after.host].last_child else null;
     for ([_]?usize{ after.paragraph, host_array }) |root| {
-        protection.removedSubtree(target.section, root orelse continue) catch |err| switch (err) {
+        protection.removedSubtree(section, root orelse continue) catch |err| switch (err) {
             error.NoteDeleteReadOnly, error.UnresolvedNoteProtectionResource => return error.ProtectedInlineObjectOwner,
             else => return err,
         };

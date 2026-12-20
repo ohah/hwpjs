@@ -29,6 +29,7 @@ pub const Command = union(enum) {
     edit_chart_point_structure: @import("../chart/point_structure.zig").Request,
     edit_chart_literals: @import("../chart/literal_edit_request.zig").Request,
     insert_image: @import("image_create_request.zig").Request,
+    insert_created_cell_image: @import("image_created_cell.zig").Request,
     replace_picture: @import("picture_replacement_current.zig").Request,
     insert_chart: @import("../chart/create_request.zig").Request,
     delete_note: @import("note_create_session.zig").DeleteRequest,
@@ -2825,21 +2826,36 @@ pub const Session = opaque {
                 std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
                 state.refreshSourceViews();
             },
-            .insert_image => |request| {
+            inline .insert_image, .insert_created_cell_image => |input| {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedPictureInsertionSaveFeatures;
                 _ = try @import("image_insertion_profile.zig").layout(state.source.header.version());
-                try @import("image_create_request.zig").validate(request);
+                const generated = @import("image_created_cell.zig");
+                const is_created = @TypeOf(input) == generated.Request;
                 const ticket = try self.historyTicket();
-                if (!std.meta.eql(request.target.binding.?.binding, ticket.binding)) return error.SourceBindingMismatch;
-                if (request.target.binding.?.epoch != ticket.epoch) return error.StaleMutationEpoch;
+                const binding = if (is_created) input.binding else input.target.binding orelse return error.SourceBindingMismatch;
+                if (!std.meta.eql(binding.binding, ticket.binding)) return error.SourceBindingMismatch;
+                if (binding.epoch != ticket.epoch) return error.StaleMutationEpoch;
+                var arena = std.heap.ArenaAllocator.init(state.allocator);
+                defer arena.deinit();
+                const basis: generated.Inputs = if (is_created)
+                    try generated.materialize(arena.allocator(), state.decoded, &state.document, state.created_tables, state.source.header.version(), input, self.createdTableResources(), created_table_limits)
+                else
+                    .{ .request = input, .decoded = state.decoded, .document = state.document, .pending = state.created_tables };
+                const request = basis.request;
+                try @import("image_create_request.zig").validate(request);
                 const info = if (state.chart_resources.docinfo) |bytes| try state.allocator.dupe(u8, bytes) else try state.source.decodeDocInfo(state.allocator, max_stream);
                 defer state.allocator.free(info);
                 var assets = try @import("image_create_asset.zig").prepare(state.allocator, &state.source.file, state.chart_resources, info, state.source.header.version(), request, max_bytes);
                 defer assets.deinit(state.allocator);
-                var prepared = try @import("image_create_session.zig").prepare(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request, assets.ordinal, self.createdTableResources(), created_table_limits);
+                var prepared = try @import("image_create_session.zig").prepare(state.allocator, basis.decoded, &basis.document, basis.pending, state.cell_backgrounds, state.source.header.version(), request, assets.ordinal, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(state.allocator);
+                if (is_created) {
+                    const old = state.document.sections[request.target.section];
+                    const rebased = if (prepared.section.rebased_source) |*source| source else return error.SourceBindingMismatch;
+                    rebased.original_record_count = if (old.rebased_source) |prior| prior.original_record_count else old.source_record_count;
+                }
                 // Validate a borrowed prospective State through the actual save
                 // path. Only pointer arrays are copied; no live value is written.
                 var prospective = state.*;
@@ -2863,7 +2879,7 @@ pub const Session = opaque {
                 const draft: *const Session = @ptrCast(&prospective);
                 const saved = try draft.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer state.allocator.free(saved.bytes);
-                try @import("image_create_session.zig").verifyFile(state.allocator, saved.bytes, request, assets.ordinal, assets.values.entries[assets.values.entries.len - 1], state.document.sections[request.target.section], &prepared);
+                try @import("image_create_session.zig").verifyFile(state.allocator, saved.bytes, request, assets.ordinal, assets.values.entries[assets.values.entries.len - 1], basis.document.sections[request.target.section], &prepared);
                 // All validation and allocation precede the single publication.
                 std.mem.swap(model.Section, &state.document.sections[request.target.section], &prepared.section);
                 std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.target.section], &prepared.tables);

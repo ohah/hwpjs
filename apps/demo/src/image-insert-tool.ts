@@ -377,6 +377,12 @@ export function createImageInsertTool(options: {
       if (!input || !editableCaret(input) || disposed || opening || pending || active) return null;
       const caret = options.captureCaret();
       if (!caret || !caret.current()) return null;
+      if (
+        caret.selector.created_cell &&
+        (caret.state.content as Record<string, unknown>)?.createdCellImageInsertionAvailable !==
+          true
+      )
+        return null;
       const ticket = epoch;
       return async (image: Blob) => {
         if (

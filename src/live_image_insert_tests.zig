@@ -560,4 +560,6 @@ test "live image H5 inserts in an observed empty paragraph without a text record
 
 test {
     _ = @import("hwpx/image_insert_cell_tests.zig");
+    _ = @import("hwpx/image_insert_created_cell_tests.zig");
+    _ = @import("hwp5_image_created_cell_tests.zig");
 }

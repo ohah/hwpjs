@@ -291,3 +291,59 @@ test('image Core rejects scalar interior stale state owner revision and source w
   source.payload.target.address.expected_text = 'other';
   assert.throws(() => imageInsertMessage(source.payload, source.state), /InlineObjectTextMismatch/);
 });
+
+test('created cell insertion requires an independent version and omits a source paragraph', () => {
+  const f = fixture();
+  const address = {
+    section: 0,
+    owner: { kind: 'createdCell', binding: owner.binding, identity: '1', row: 0, column: 1 },
+    unit: 0,
+    expected_text: '',
+  };
+  const request = { ...f.request, target: address };
+  f.wasm.hwpx_edit_cell_image_insert_version = () => 1;
+  for (const version of [undefined, () => 0, () => 2, (_x) => 1]) {
+    f.wasm.hwpx_edit_created_cell_image_insert_version = version;
+    assert.equal(f.api.supportsCreatedCellImageInsertionAbi(), false);
+    assert.throws(() => f.api.insertImage(request), /UnsupportedPictureInsertionHost/);
+  }
+  f.wasm.hwpx_edit_created_cell_image_insert_version = () => 1;
+  assert.throws(() => f.api.insertImage({ ...request, target: { ...address, paragraph: 1 } }));
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.api.insertImage(request).application, 'applied');
+  const [[index]] = f.calls;
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(f.buffers.get(index))).target, address);
+});
+
+test('HWP5 newly created cell insertion needs both cell versions and retains current reference', () => {
+  const f = fixture(true);
+  const ref = { kind: 'cell', scope: 3, epoch: '2', section: 0, id: '97', row: 1, column: 0 };
+  const received = [];
+  const api = createLiveImageInsertApi({
+    wasm: f.wasm,
+    check() {},
+    memory: {
+      withBytes(data, call) {
+        return call(1, data.length);
+      },
+      error() {
+        return Error('reject');
+      },
+    },
+    encode(value) {
+      received.push(value);
+      return new Uint8Array([7]);
+    },
+  });
+  const request = { ...f.request, reference: ref, start: 3 };
+  for (const code of [undefined, () => 2, (_a) => 1, () => 1]) {
+    f.wasm.hwp5_edit_created_cell_image_insert_version = code;
+    assert.throws(() => api.insertImage(request), /UnsupportedPictureInsertionHost/);
+  }
+  f.wasm.hwp5_edit_cell_image_insert_version = () => 1;
+  assert.equal(api.supportsCreatedCellImageInsertionAbi(), true);
+  assert.equal(f.calls.length, 0);
+  assert.equal(api.insertImage(request).changed, true);
+  assert.equal(received.at(-1), ref);
+  assert.equal(f.calls.length, 1);
+});

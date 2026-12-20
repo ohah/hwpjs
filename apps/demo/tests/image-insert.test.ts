@@ -2,7 +2,10 @@ import { resolveCommandSupport } from '../src/command-support.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState } from '../../../packages/core/src/state/editor-state.ts';
-import { imageInsertMessage } from '../../../packages/core/src/commands/image-insert.ts';
+import {
+  captureImageInsertPayload,
+  imageInsertMessage,
+} from '../../../packages/core/src/commands/image-insert.ts';
 import { createCommand } from '../../../packages/core/src/commands/commands.ts';
 import { createImageInsertPort } from '../src/image-insert-port.ts';
 import { createClipboardBridge } from '../src/clipboard-bridge.ts';
@@ -1685,3 +1688,206 @@ for (const format of ['hwp5', 'hwpx']) {
     },
   );
 }
+
+function createdCellImage(available = true) {
+  const f = fixture('hwpx', '앞😀\n뒤');
+  const chosen = { identity: '72', row: 0, column: 1 };
+  const { content } = f.editor.getEditorState();
+  const { address } = f.observed;
+  const state = f.makeState({
+    selection: null,
+    content: {
+      ...content,
+      cellImageInsertionAvailable: true,
+      createdCellImageInsertionAvailable: available,
+      createdTables: [
+        {
+          section: 0,
+          identity: chosen.identity,
+          cells: [0, 1].map((column) => ({
+            row: 0,
+            column,
+            width: 7800,
+            height: 4200,
+            text: address.expected_text,
+            createdCellInsets: { effective: [100, 200, 300, 400] },
+          })),
+        },
+      ],
+    },
+  });
+  f.setState(state);
+  const query = (column: number) => ({
+    ...f.observed,
+    address: {
+      section: 0,
+      unit: address.unit,
+      expected_text: address.expected_text,
+      owner: { kind: 'createdCell', binding: address.owner.binding, ...chosen, column },
+    },
+  });
+  f.setQuery(query(1));
+  const capture = () => ({ ...f.caret()!, selector: { section: 0, created_cell: chosen } });
+  const port = createImageInsertPort(f.editor, f.core, capture);
+  return { f: { ...f, caret: capture, port }, query, state };
+}
+
+test('HWPX 새 표의 같은 내용이 있는 두 셀은 별개이고 선택한 셀의 안 여백을 제외한다', async () => {
+  const { f, state, query } = createdCellImage();
+  const c = await f.port.capture();
+  assert.deepEqual(c.cellBox, { width: 7500, height: 3500 });
+  await assert.rejects(f.port.insert(c, { ...payload(), width: 7501 }), /CellPictureTooWide/);
+  await f.port.insert(c, payload());
+  const msg = imageInsertMessage(f.writes[0].payload, state);
+  assert.deepEqual(msg.request.target, query(1).address);
+  f.setQuery(query(0));
+  await assert.rejects(f.port.capture(), /StaleImageInsert/);
+  assert.equal(f.writes.length, 1);
+  const stale = createdCellImage(false);
+  assert.equal(stale.f.port.presentation().enabled, false);
+  await assert.rejects(stale.f.port.capture(), /UnsupportedPictureInsertionHost/);
+});
+
+for (const mode of ['image', 'text', 'moved'] as const)
+  test('새 HWPX 셀의 메뉴 붙여넣기 ' + mode, async () => {
+    const { f, query } = createdCellImage();
+    const h = ui('hwpx', undefined, f as any);
+    let current = true;
+    const pasted: string[] = [],
+      reads: string[] = [];
+    const surface = {
+      captureCreatedCellPaste: () => ({
+        current: () => current,
+        paste: (text: string) => {
+          pasted.push(text);
+          return true;
+        },
+      }),
+    };
+    const bridge = createClipboardBridge({
+      editor: { ...h.editor, update: async () => {} },
+      getSurface: () => surface,
+      clipboard: {
+        read: async () => {
+          if (mode === 'moved') current = false;
+          return [
+            pasteItem(
+              {
+                'image/png': new Blob([png()], { type: 'image/png' }),
+                'text/plain': new Blob([mode === 'text' ? 'text' : '']),
+              },
+              reads,
+            ),
+          ];
+        },
+      },
+      captureImagePaste: h.tool.capturePaste,
+      onStatus: (msg) => h.statuses.push(msg),
+    });
+    try {
+      await bridge.action({ command: 'paste' });
+      await tick();
+      assert.equal(h.writes.length, 0);
+      assert.deepEqual(pasted, mode === 'text' ? ['text'] : []);
+      if (mode === 'image') {
+        assert.deepEqual(reads, ['text/plain', 'image/png']);
+        fire(h.role('image-insert-confirm'), 'click');
+        await tick();
+        assert.equal(h.writes.length, 1);
+        assert.deepEqual(h.writes[0].payload.target.address, query(1).address);
+      } else if (mode === 'text') assert.deepEqual(reads, ['text/plain']);
+      else {
+        assert.deepEqual(reads, []);
+        assert.ok(h.statuses.some((m) => m.includes('SurfaceClipboardSelectionStale')));
+      }
+    } finally {
+      bridge.dispose();
+      h.tool.dispose();
+    }
+  });
+
+test('HWP5 새 표의 그림 삽입은 같은 글자가 든 두 번째 셀의 현재 참조와 커서만 사용한다', async () => {
+  const f = fixture('hwp5', '앞😀\n뒤');
+  const text = f.observed.address.expected_text;
+  const address = { identity: '72', row: 0, column: 1 };
+  const selector = { section: 0, ...address };
+  const content = {
+    ...f.editor.getEditorState().content,
+    cellImageInsertionAvailable: true,
+    createdCellImageInsertionAvailable: true,
+    createdTables: [
+      {
+        section: 0,
+        identity: address.identity,
+        cells: [0, 1].map((column) => ({
+          row: 0,
+          column,
+          text,
+          width: 7800,
+          height: 4500,
+          createdCellInsets: { effective: [100, 200, 300, 400] },
+        })),
+      },
+    ],
+  };
+  const state = f.makeState({ selection: null, content });
+  f.setState(state);
+  const issued = Object.freeze({
+    ...token,
+    coordinateSpace: 'created-cell-utf16',
+    format: 'hwp5',
+    startUnit: 3,
+    endUnit: 3,
+    text,
+  });
+  const reference = {
+    kind: 'cell',
+    section: 0,
+    id: '72',
+    row: 0,
+    column: 1,
+    epoch: '7',
+    scope: 55,
+  };
+  const observation = { text, selector, binding: { revision: 4 }, reference, format: 'hwp5' };
+  const targets = new WeakMap<any, any>();
+  targets.set(issued, { state, observation });
+  f.editor.getCreatedCellTextTarget = async (sel: unknown, range: unknown, options: any) => {
+    assert.deepEqual(sel, selector);
+    assert.deepEqual(range, { startUnit: 3, endUnit: 3 });
+    assert.deepEqual(options.token, state.token);
+    return issued;
+  };
+  const port = createImageInsertPort(f.editor, f.core, () => ({
+    ...f.caret()!,
+    selector: { section: 0, created_cell: address },
+    unit: 3,
+  }));
+  assert.equal(port.presentation().enabled, true);
+  const c = await port.capture();
+  assert.deepEqual(c.cellBox, { width: 7500, height: 3800, heightMaximum: 3800 });
+  await assert.rejects(port.insert(c, { ...payload(), height: 3801 }), /CellPictureTooTall/);
+  await port.insert(c, payload());
+  assert.equal(f.writes.length, 1);
+  const captured = captureImageInsertPayload(f.writes[0].payload);
+  assert.equal(captured.target, issued);
+  assert.deepEqual(imageInsertMessage(captured, state, targets).request, {
+    reference,
+    start: 3,
+    ...payload(),
+  });
+  assert.throws(
+    () => imageInsertMessage({ ...captured, target: { ...issued } as any }, state, targets),
+    /ForeignCreatedCellTextTarget/,
+  );
+  assert.throws(
+    () => imageInsertMessage(captured, f.makeState({ selection: null, content }), targets),
+    /StaleCreatedCellTextTarget/,
+  );
+  targets.set(issued, {
+    state,
+    observation: { ...observation, reference: { ...reference, column: 0 } },
+  });
+  assert.throws(() => imageInsertMessage(captured, state, targets), /InvalidCurrentImageReference/);
+  await assert.rejects(port.insert(c, payload()), /StaleImageInsert/);
+});

@@ -664,7 +664,11 @@ pub const History = struct {
         var saved_owner: ?editor.Session = if (inline_creation) try editor.open(s.allocator, before, s.options) else null;
         defer if (saved_owner) |*saved| saved.deinit();
         const transfer = @import("inline_object_table_transfer.zig");
-        var owner_proof: ?transfer.Proof = if (saved_owner) |*saved| try transfer.verify(s, saved, &placements) else null;
+        var owner_proof: ?transfer.Proof = if (saved_owner) |*saved| blk: {
+            if (command.kind == .image_insert and command.image_insert.?.target.owner.?.kind == .createdCell)
+                break :blk try @import("image_insert.zig").verifyCreatedTables(s, saved, &placements);
+            break :blk try transfer.verify(s, saved, &placements);
+        } else null;
         defer if (owner_proof) |*proof| proof.deinit();
         var physical_target: ?struct { section: usize, paragraph: usize } = null;
         var note_receipt: ?@import("note_create_caret.zig").Receipt = null;
@@ -736,7 +740,7 @@ pub const History = struct {
             var placement = try @import("inline_object_target_resolve.zig").resolve(s, &saved_owner.?, &owner_proof.?, request.target);
             defer placement.deinit(s.allocator);
             physical_target = .{ .section = placement.target.section, .paragraph = placement.target.paragraph };
-            break :blk try @import("image_insert.zig").prepareCandidate(s, &saved_owner.?, before, request.*, placement.target);
+            break :blk try @import("image_insert.zig").prepareCandidate(s, &saved_owner.?, before, request.*, placement.target, &owner_proof.?);
         } else if (command.kind == .cell_vertical_alignment_block) blk: {
             break :blk (try @import("cell_vertical_alignment_batch_plan.zig").prepare(s.allocator, s, before, command.cell_vertical_alignment_block.?.*, try self.cellVerticalAlignmentTicket(), self.stack.current.revision)) orelse return false;
         } else if (command.kind == .original_table_default_insets) blk: {

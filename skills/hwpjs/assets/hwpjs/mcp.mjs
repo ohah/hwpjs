@@ -26074,6 +26074,10 @@ var init_abi_schema = __esmMin((() => {
 			params: [],
 			results: ["i32"]
 		},
+		hwp5_edit_created_cell_image_insert_version: {
+			params: [],
+			results: ["i32"]
+		},
 		hwp5_edit_insert_image_current: {
 			params: [
 				"i32",
@@ -26090,6 +26094,10 @@ var init_abi_schema = __esmMin((() => {
 			results: ["i32"]
 		},
 		hwpx_edit_cell_image_insert_version: {
+			params: [],
+			results: ["i32"]
+		},
+		hwpx_edit_created_cell_image_insert_version: {
 			params: [],
 			results: ["i32"]
 		},
@@ -45593,7 +45601,10 @@ function createLiveImageInsertApi({ wasm, memory, check, encode }) {
 	};
 	const cellVersion = h5 ? "hwp5_edit_cell_image_insert_version" : "hwpx_edit_cell_image_insert_version";
 	const supportsCell = () => supported() && typeof wasm[cellVersion] === "function" && wasm[cellVersion].length === 0 && wasm[cellVersion]() === 1;
+	const createdVersion = h5 ? "hwp5_edit_created_cell_image_insert_version" : "hwpx_edit_created_cell_image_insert_version";
+	const supportsCreatedCell = () => supportsCell() && typeof wasm[createdVersion] === "function" && wasm[createdVersion].length === 0 && wasm[createdVersion]() === 1;
 	return {
+		supportsCreatedCellImageInsertionAbi: supportsCreatedCell,
 		supportsImageInsertionAbi: supported,
 		supportsCellImageInsertionAbi: supportsCell,
 		insertImage(input) {
@@ -45618,7 +45629,7 @@ function createLiveImageInsertApi({ wasm, memory, check, encode }) {
 			});
 			if (h5) {
 				const ref = encode(p.reference).slice();
-				if (!["original", "generated"].includes(p.reference.kind)) throw Error("UnsupportedPictureInsertionHost");
+				if (!["original", "generated"].includes(p.reference.kind) && !(p.reference.kind === "cell" && supportsCreatedCell())) throw Error("UnsupportedPictureInsertionHost");
 				if (!Number.isSafeInteger(p.start) || p.start < 0 || Object.is(p.start, -0) || p.start > 4294967295) throw Error("InvalidImageInsertUnit");
 				return invoke$2(memory, {
 					start: p.start,
@@ -45627,7 +45638,7 @@ function createLiveImageInsertApi({ wasm, memory, check, encode }) {
 				}, imageBytes, ref, (rp, rn, ptr, size, ip, n) => wasm[name](rp, rn, ptr, size, ip, n));
 			}
 			const target = checkedInlineObjectTarget(p.target);
-			if (target.owner?.kind !== "body" && !(target.owner?.kind === "sourceCell" && supportsCell())) throw Error("UnsupportedPictureInsertionHost");
+			if (target.owner?.kind !== "body" && !(target.owner?.kind === "sourceCell" && supportsCell()) && !(target.owner?.kind === "createdCell" && supportsCreatedCell())) throw Error("UnsupportedPictureInsertionHost");
 			return invoke$2(memory, {
 				target,
 				width,

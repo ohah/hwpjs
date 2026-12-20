@@ -135,9 +135,10 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     if (typeof clipboard?.readText !== 'function' && typeof clipboard?.read !== 'function')
       return null;
     const surface = options.getSurface?.();
-    const target = surface?.captureCreatedCellPaste?.() ?? surface?.captureParagraphRangePaste?.();
+    const created = surface?.captureCreatedCellPaste?.();
+    const target = created ?? surface?.captureParagraphRangePaste?.();
     if (!target || !target.current() || surface !== options.getSurface?.()) return null;
-    return { surface, target, clipboard };
+    return { surface, target, clipboard, created: !!created };
   }
   function getPresentation(): Pick<DemoShellState, 'actions'> {
     const selection = getSelectionClipboard(editor.getEditorState());
@@ -169,7 +170,8 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     };
     let surfaceMessage: string | undefined;
     let surfaceResult: CommandResult | undefined;
-    const selection = getSelectionClipboard(editor.getEditorState());
+    const state = editor.getEditorState();
+    const selection = getSelectionClipboard(state);
     const surface = !pending && surfaceLane(command, selection);
     const surfacePaste = surfacePasteLane(command, selection);
     const initial = surface || surfacePaste ? null : reason(command, selection);
@@ -206,7 +208,13 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
           : undefined;
       const multiline = body?.captureBodyMultilinePaste?.();
       const receive =
-        !surfacePaste && command === 'paste' && selection.text === '' && platform()?.read
+        command === 'paste' &&
+        (surfacePaste
+          ? surfacePaste.created &&
+            surfacePaste.clipboard.read &&
+            (state.content as Record<string, unknown> | undefined)
+              ?.createdCellImageInsertionAvailable === true
+          : selection.text === '' && platform()?.read)
           ? options.captureImagePaste?.()
           : null;
       options.onPresentationChange?.();
@@ -221,10 +229,14 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         };
         check();
         phase = 'read';
-        const text = await readPaste(clipboard, false, check);
+        const text = await readPaste(clipboard, !!receive, check);
         phase = 'editor';
         check();
-        if (typeof text !== 'string') throw Error('InvalidClipboardText');
+        if (typeof text !== 'string') {
+          if (!receive) throw Error('InvalidClipboardText');
+          await receive(text);
+          return true;
+        }
         if (!text) throw Error('ClipboardEmpty');
         if (!target.paste(text)) reportStatus('SurfaceClipboardNotApplied');
         return true;

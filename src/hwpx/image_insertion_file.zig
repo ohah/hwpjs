@@ -168,7 +168,7 @@ fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, reque
     if (!std.mem.eql(u8, actual, image)) return error.PictureInsertionVerificationFailed;
     var checked_tree = try checked.readSectionTree(a, request.target.section, .{});
     defer checked_tree.deinit(a);
-    var inventory = try @import("picture_image_links.zig").inspectSections(a, checked.manifest, &.{checked_tree}, .{});
+    var inventory = try @import("picture_image_links.zig").inspectSection(a, checked.manifest, &checked_tree, request.target.section, .{});
     defer inventory.deinit(a);
     if (cell) |plan| {
         const retained = plan.retained.count + plan.members.siblings.count;

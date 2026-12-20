@@ -56,7 +56,16 @@ export function createLiveImageInsertApi({ wasm, memory, check, encode }) {
     typeof wasm[cellVersion] === 'function' &&
     wasm[cellVersion].length === 0 &&
     wasm[cellVersion]() === 1;
+  const createdVersion = h5
+    ? 'hwp5_edit_created_cell_image_insert_version'
+    : 'hwpx_edit_created_cell_image_insert_version';
+  const supportsCreatedCell = () =>
+    supportsCell() &&
+    typeof wasm[createdVersion] === 'function' &&
+    wasm[createdVersion].length === 0 &&
+    wasm[createdVersion]() === 1;
   return {
+    supportsCreatedCellImageInsertionAbi: supportsCreatedCell,
     supportsImageInsertionAbi: supported,
     supportsCellImageInsertionAbi: supportsCell,
     insertImage(input) {
@@ -75,7 +84,10 @@ export function createLiveImageInsertApi({ wasm, memory, check, encode }) {
       });
       if (h5) {
         const ref = encode(p.reference).slice();
-        if (!['original', 'generated'].includes(p.reference.kind))
+        if (
+          !['original', 'generated'].includes(p.reference.kind) &&
+          !(p.reference.kind === 'cell' && supportsCreatedCell())
+        )
           throw Error('UnsupportedPictureInsertionHost');
         if (
           !Number.isSafeInteger(p.start) ||
@@ -93,7 +105,11 @@ export function createLiveImageInsertApi({ wasm, memory, check, encode }) {
         );
       }
       const target = checkedInlineObjectTarget(p.target);
-      if (target.owner?.kind !== 'body' && !(target.owner?.kind === 'sourceCell' && supportsCell()))
+      if (
+        target.owner?.kind !== 'body' &&
+        !(target.owner?.kind === 'sourceCell' && supportsCell()) &&
+        !(target.owner?.kind === 'createdCell' && supportsCreatedCell())
+      )
         throw Error('UnsupportedPictureInsertionHost');
       return invoke(
         memory,

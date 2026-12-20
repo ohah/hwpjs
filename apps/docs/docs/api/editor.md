@@ -481,10 +481,29 @@ export async function typeInCreatedCell(
 
 `INSERT_IMAGE_COMMAND`는 Native history v2가 활성화된 HWP5·HWPX 편집 세션에서 PNG 또는 JPEG를 삽입합니다. 요청의 `options`에는 `imageBytes`와 양의 정수인 `width`, `height`를 전달합니다. 두 크기의 단위는 HWPUNIT이며 1mm는 약 283.46 HWPUNIT입니다. 이미지 입력 한도는 8MiB입니다.
 
-본문이나 지원되는 기존 표 셀에서 선택 범위가 없는 커서를 사용합니다. `selectionVersion`에는 대상 조회 시점의 `stateVersion`을 전달합니다.
+본문이나 지원되는 표 셀에서 선택 범위가 없는 커서를 사용합니다. `selectionVersion`에는 대상 조회 시점의 `stateVersion`을 전달합니다.
 
-- HWP5의 `target`은 현재 상태의 `selection`입니다.
-- HWPX의 `target`은 `editor.getInlineObjectInsertTarget`으로 조회한 대상입니다. `address.owner.kind` 값은 일반 본문에서 `body`, 기존 표 셀에서 `sourceCell`입니다. 조회한 원문과 위치를 그대로 사용하세요.
+- HWP5 본문과 기존 셀의 `target`은 현재 상태의 `selection`입니다. 저장 전 새 표에서는 `getCreatedCellTextTarget`으로 조회한 셀 커서를 그대로 전달합니다.
+- HWPX의 `target`은 `editor.getInlineObjectInsertTarget`으로 조회한 대상입니다. `address.owner.kind` 값은 일반 본문에서 `body`, 기존 표 셀에서 `sourceCell`, 저장 전 새 표의 셀에서 `createdCell`입니다. 조회한 원문과 위치를 그대로 사용하세요.
+
+두 형식 모두 새 표에서 `content.createdCellImageInsertionAvailable`이 참인지 확인하세요. HWP5는 해당 구역에 새 표가 하나일 때 지원합니다. 현재 `content.createdTables`에서 고른 표의 `identity`와 0부터 시작하는 행·열 번호를 사용합니다. 아래 예시는 첫 셀의 맨 앞에 그림을 넣습니다.
+
+```ts
+const state = editor.getEditorState();
+const cell = { identity: table.identity, row: 0, column: 0 };
+const target =
+  state.content.format === 'hwp5'
+    ? await editor.getCreatedCellTextTarget(
+        { section: table.section, ...cell },
+        { startUnit: 0, endUnit: 0 },
+      )
+    : await editor.getInlineObjectInsertTarget({ section: table.section, created_cell: cell }, 0);
+await editor.dispatchCommand(INSERT_IMAGE_COMMAND, {
+  target,
+  selectionVersion: state.stateVersion,
+  options: { imageBytes, width: 2400, height: 1200 },
+});
+```
 
 글자를 입력하거나 문단을 나누거나 실행 취소로 상태가 바뀌었다면 대상을 다시 조회해야 합니다. [데모 사용법](../guide/demo.md#새-그림-삽입)
 

@@ -3117,6 +3117,9 @@ export fn hwpx_edit_image_insert_version() u32 {
 export fn hwpx_edit_cell_image_insert_version() u32 {
     return 1;
 }
+export fn hwpx_edit_created_cell_image_insert_version() u32 {
+    return 1;
+}
 export fn hwpx_edit_insert_image(ptr: [*]const u8, size: u32, image_ptr: [*]const u8, image_size: u32) u32 {
     hwpx_edit_output_free();
     if (image_size == 0 or image_size > 8 * 1024 * 1024) return fail(error.LimitExceeded);

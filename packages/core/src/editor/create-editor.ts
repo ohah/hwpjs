@@ -2112,10 +2112,15 @@ export function createEditor(options: CreateEditorOptions) {
         const payload = pending.payload as InsertImagePayload;
         const guard = () => {
           requireReady(payload.target, true);
-          imageInsertMessage(payload, state);
+          imageInsertMessage(payload, state, createdCellTextTargets);
         };
         guard();
-        return await mutate(imageInsertMessage(payload, state), payload.target, false, guard);
+        return await mutate(
+          imageInsertMessage(payload, state, createdCellTextTargets),
+          payload.target,
+          false,
+          guard,
+        );
       }
       if (
         pending.command.id === INSERT_EQUATION_COMMAND.id ||

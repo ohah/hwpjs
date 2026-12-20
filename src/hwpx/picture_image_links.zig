@@ -85,9 +85,18 @@ const Collector = struct {
 /// The report owns each normalized image ID and preserves scalar provenance;
 /// it borrows no XML tree or OPF strings.
 pub fn inspectSections(a: std.mem.Allocator, items: manifest.Manifest, sections: []const part_tree.Tree, options: Options) !Report {
+    return inspectRange(a, items, sections, 0, options);
+}
+
+/// Verify one reopened part without renumbering its sites to section zero.
+pub fn inspectSection(a: std.mem.Allocator, items: manifest.Manifest, tree: *const part_tree.Tree, ordinal: usize, options: Options) !Report {
+    return inspectRange(a, items, &.{tree.*}, ordinal, options);
+}
+
+fn inspectRange(a: std.mem.Allocator, items: manifest.Manifest, sections: []const part_tree.Tree, first: usize, options: Options) !Report {
     var collector: Collector = .{ .a = a, .items = items, .index = try binary_links.Index.init(a, items), .options = options };
     defer collector.deinit();
-    for (sections, 0..) |*tree, ordinal| {
+    for (sections, first..) |*tree, ordinal| {
         if (tree.part_kind != .section or tree.section_ordinal != ordinal) return error.InvalidPartKind;
         try collector.scan(tree);
     }
