@@ -1503,4 +1503,70 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     assert.equal(after.profile, profile);
     assert.deepEqual(after.literals, signed.literals);
   }
+  for (const dimension of ['', '3D']) {
+    const line = 'line' + dimension + 'Chart';
+    const area = 'area' + dimension + 'Chart';
+    await createReopenedCellChart({
+      ...options,
+      profile: dimension
+        ? 'spec24-registered-png-presentation-line-3d-v1'
+        : 'spec24-registered-png-presentation-line-v1',
+      series: [
+        { name: 'A', values: [3, -2, 0] },
+        { name: 'B', values: [4, 5, 0] },
+      ],
+    });
+    const getLineArea = () => chart.capture(chart.targets()[0]);
+    const first = await getLineArea();
+    assert.equal(first.chartKind, line);
+    assert.equal(first.lineAreaGrouping, 'standard');
+    assert.equal(first.barGrouping, undefined);
+    assert.equal(first.barDirection, undefined);
+    await assert.rejects(
+      chart.apply(first, [
+        { chart_kind: { expected: line, value: dimension ? 'areaChart' : 'area3DChart' } },
+      ]),
+      /InvalidChartKindDimension/,
+    );
+    await assert.rejects(
+      chart.apply(first, [{ line_area_grouping: { expected: 'stacked', value: 'standard' } }]),
+      /ChartLineAreaGroupingExpectedMismatch/,
+    );
+    await assert.rejects(
+      chart.apply(first, [
+        { line_area_grouping: { expected: 'standard', value: 'stacked' } },
+        { chart_kind: { expected: line, value: area } },
+      ]),
+      /InvalidChartLiteralEdits/,
+    );
+    assert.equal(chart.current(first), true);
+    for (const [kind, group] of [
+      [line, 'stacked'],
+      [area, 'stacked'],
+      [area, 'percentStacked'],
+      [line, 'percentStacked'],
+      [line, 'standard'],
+    ]) {
+      const previous = await getLineArea();
+      const changes =
+        previous.chartKind !== kind
+          ? [{ chart_kind: { expected: previous.chartKind, value: kind } }]
+          : [{ line_area_grouping: { expected: previous.lineAreaGrouping, value: group } }];
+      const result = await chart.apply(previous, changes);
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+      await assert.rejects(chart.apply(previous, changes), /StaleChartLiteralCapture/);
+      const bytes = await save();
+      await editor.undo();
+      assert.equal((await getLineArea()).chartKind, previous.chartKind);
+      assert.equal((await getLineArea()).lineAreaGrouping, previous.lineAreaGrouping);
+      await editor.redo();
+      assert.deepEqual(await save(), bytes);
+      await load(bytes);
+      const after = await getLineArea();
+      assert.equal(after.chartKind, kind);
+      assert.equal(after.lineAreaGrouping, group);
+      assert.deepEqual(after.literals, first.literals);
+      assert.equal(after.cellDataOnly, true);
+    }
+  }
 });

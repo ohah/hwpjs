@@ -1919,6 +1919,14 @@ pub const Session = opaque {
                         if (@import("../chart/literal_edit_profile.zig").barDirectionProfiles(operation.profile) == null)
                             return error.UnsupportedChartHost;
                     },
+                    .line_area_grouping, .chart_kind => {
+                        const profile = @import("../chart/literal_edit_profile.zig").createProfile(operation.profile);
+                        const source = @import("../chart/create_profile.zig").chartProfile(profile) orelse return error.UnsupportedChartHost;
+                        switch (source.kind) {
+                            .lineChart, .areaChart, .line3DChart, .area3DChart => {},
+                            else => return error.UnsupportedChartHost,
+                        }
+                    },
                     else => return error.UnsupportedChartHost,
                 };
                 const current = try self.observeChartDeletion(a, target.section, target.owner.control_node);

@@ -383,13 +383,7 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
     const renewed = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(renewed.bytes);
     try std.testing.expectEqualSlices(u8, saved.bytes, renewed.bytes);
-    try editCellChartPresentation(session, history, control);
-}
-
-fn editCellChartPresentation(session: *edit.Session, history: *History, control: usize) !void {
-    const literal = @import("literal_edit_request.zig");
-    const title = @import("literal_edit_xml.zig").authoredTitle;
-    for ([_]literal.Edit{
+    try editCellChartPresentation(session, history, control, &.{
         .{ .chart_title = .{ .expected = null, .value = "자료 <&>" } },
         .{ .chart_title = .{ .expected = "자료 <&>", .value = "총계 😀" } },
         .{ .bar_direction = .{ .expected = .col, .value = .bar } },
@@ -398,12 +392,62 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
         .{ .bar_direction = .{ .expected = .bar, .value = .col } },
         .{ .bar_grouping = .{ .expected = .percentStacked, .value = .clustered } },
         .{ .chart_title = .{ .expected = "총계 😀", .value = null } },
-    }) |change| {
+    });
+}
+
+test "H5 chart integrated line and area edits in a cell keep ownership, axes dimension and grouping" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try History.create(a, session, .{});
+    defer history.deinit();
+    const text = try session.copyText(a, 0, 2);
+    defer a.free(text);
+    const fixture: Fixture = .{ .input = input, .expected = text, .session = session };
+    var req = try fixture.request();
+    req.target.anchor = .{ .host = .{ .original_node = (try session.paragraph(0, 2)).source_node.? }, .unit = 0 };
+    req.box = .{ .width = 9000, .height = 2400 };
+    req.profile = .spec24_registered_png_presentation_line_v1;
+    const xml = try @import("create_profile.zig").create(a, data, req.profile);
+    defer a.free(xml);
+    std.crypto.hash.sha2.Sha256.hash(xml, &req.rendered.source_xml_sha256, .{});
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = req }}));
+    const sites = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(sites);
+    try std.testing.expectEqual(@as(usize, 1), sites.len);
+    try editCellChartPresentation(session, history, sites[0].owner.control_node, &.{
+        .{ .chart_title = .{ .expected = null, .value = "분기 😀" } },
+        .{ .line_area_grouping = .{ .expected = .standard, .value = .stacked } },
+        .{ .chart_kind = .{ .expected = .lineChart, .value = .areaChart } },
+        .{ .line_area_grouping = .{ .expected = .stacked, .value = .percentStacked } },
+        .{ .chart_kind = .{ .expected = .areaChart, .value = .lineChart } },
+        .{ .line_area_grouping = .{ .expected = .percentStacked, .value = .standard } },
+    });
+}
+
+fn editCellChartPresentation(session: *edit.Session, history: *History, control: usize, changes: []const @import("literal_edit_request.zig").Edit) !void {
+    const literal = @import("literal_edit_request.zig");
+    const title = @import("literal_edit_xml.zig").authoredTitle;
+    for (changes) |change| {
         var lease = try session.hwp5ChartLiteralEditLease(a, 0, control);
         defer lease.deinit(a);
         const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &.{change} };
         var bad = plan;
         switch (change) {
+            .line_area_grouping => |grouping| {
+                bad.edits = &.{.{ .line_area_grouping = .{ .expected = grouping.value, .value = grouping.expected } }};
+                try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+                bad.edits = &.{ change, change };
+                try std.testing.expectError(error.InvalidChartLineAreaGroupingBatch, session.hwp5ChartLiteralEditPreview(a, bad));
+            },
+            .chart_kind => |kind| {
+                bad.edits = &.{.{ .chart_kind = .{ .expected = kind.expected, .value = .area3DChart } }};
+                try std.testing.expectError(error.InvalidChartKindDimension, session.hwp5ChartLiteralEditPreview(a, bad));
+                bad.edits = &.{.{ .chart_kind = .{ .expected = kind.value, .value = kind.expected } }};
+                try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+            },
             .bar_grouping => |grouping| {
                 bad.edits = &.{.{ .bar_grouping = .{ .expected = grouping.value, .value = grouping.expected } }};
                 try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
@@ -443,10 +487,19 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
             defer next.deinit(a);
             const expected_title = if (change == .chart_title) change.chart_title.value else try title(&lease.context.patch.values);
             try std.testing.expectEqualDeep(expected_title, try title(&next.context.patch.values));
-            const pair = @import("literal_edit_profile.zig").barDirectionProfiles(plan.profile).?;
+            const profiles = @import("literal_edit_profile.zig");
+            const pair = profiles.barDirectionProfiles(plan.profile);
+            const source_profile = @import("create_profile.zig").chartProfile(profiles.createProfile(plan.profile));
             const expected_profile = switch (change) {
-                .bar_direction => |direction| if (direction.value == .bar) pair.bar else pair.col,
-                .bar_grouping => |grouping| grouping.value.profile(if (plan.profile == pair.bar) .bar else .col, false),
+                .bar_direction => |direction| if (direction.value == .bar) pair.?.bar else pair.?.col,
+                .bar_grouping => |grouping| grouping.value.profile(if (plan.profile == pair.?.bar) .bar else .col, false),
+                .line_area_grouping => |grouping| try grouping.value.profileFor(source_profile.?.kind),
+                .chart_kind => |kind| switch (source_profile.?.grouping.?) {
+                    .standard => kind.value.profile(),
+                    .stacked => try literal.LineAreaGrouping.stacked.profileFor(kind.value.plotKind()),
+                    .percentStacked => try literal.LineAreaGrouping.percentStacked.profileFor(kind.value.plotKind()),
+                    .clustered => unreachable,
+                },
                 else => plan.profile,
             };
             try std.testing.expectEqual(expected_profile, next.context.patch.profile);

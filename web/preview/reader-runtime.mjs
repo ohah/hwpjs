@@ -725,6 +725,8 @@ export function createReaderRuntime({
       editor?.supportsHwp5CellChartBarGroupingAbi?.() === true
     )
       content.hwp5CellChartBarGroupingAvailable = true;
+    if (content.hwp5CellChartDataAvailable && editor?.supportsHwp5CellChartLineAreaAbi?.() === true)
+      content.hwp5CellChartLineAreaAvailable = true;
     content.sourceTableCellWidthAvailable =
       Boolean(editor) &&
       historyEnabled &&

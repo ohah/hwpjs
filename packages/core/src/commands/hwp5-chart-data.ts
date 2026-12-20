@@ -84,7 +84,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   target: Hwp5ChartDataTarget;
   literals: Hwp5ChartLiterals;
   profile?: string;
-  /** Fixed cell frame and series structure. Title, direction and grouping require native support. */
+  /** Fixed cell frame and series structure. Presentation edits require native support. */
   cellDataOnly?: true;
   cellTitleEditable?: true;
   seriesRenameAvailable?: boolean;
@@ -322,6 +322,11 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         )
           throw Error('InvalidChartLiteralData');
         const cellDataOnly = !currentHwp5ChartTarget(state.content, target);
+        const cellLineAreaEditable =
+          cellDataOnly &&
+          (state.content as Record<string, unknown>).hwp5CellChartLineAreaAvailable === true &&
+          chartKind !== undefined &&
+          lineAreaGrouping !== undefined;
         const cellDirectionAvailable =
           cellDataOnly &&
           (state.content as Record<string, unknown>).hwp5CellChartDirectionAvailable === true;
@@ -344,20 +349,21 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           state,
           target: Object.freeze({ ...target }),
           literals,
-          ...(cellDataOnly
-            ? { cellDataOnly: true as const }
-            : {
-                ...(chartKind === undefined ? {} : { chartKind }),
-                ...(lineAreaGrouping === undefined ? {} : { lineAreaGrouping }),
-                ...(hasBounds
-                  ? {
-                      rightValueAxisBounds:
-                        reply.rightValueAxisBounds === null
-                          ? null
-                          : checkedHwp5RightValueAxisBounds(reply.rightValueAxisBounds),
-                    }
-                  : {}),
-              }),
+          ...(cellDataOnly ? { cellDataOnly: true as const } : {}),
+          ...((!cellDataOnly || cellLineAreaEditable) && chartKind !== undefined
+            ? { chartKind }
+            : {}),
+          ...((!cellDataOnly || cellLineAreaEditable) && lineAreaGrouping !== undefined
+            ? { lineAreaGrouping }
+            : {}),
+          ...(!cellDataOnly && hasBounds
+            ? {
+                rightValueAxisBounds:
+                  reply.rightValueAxisBounds === null
+                    ? null
+                    : checkedHwp5RightValueAxisBounds(reply.rightValueAxisBounds),
+              }
+            : {}),
           ...((!cellDataOnly || cellBarGroupingEditable) && barGrouping !== undefined
             ? { barGrouping }
             : {}),
@@ -414,6 +420,8 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
               'coordinate' in edit ||
               (capture.barDirection !== undefined && 'bar_direction' in edit) ||
               (capture.barGrouping !== undefined && 'bar_grouping' in edit) ||
+              (capture.chartKind !== undefined && 'chart_kind' in edit) ||
+              (capture.lineAreaGrouping !== undefined && 'line_area_grouping' in edit) ||
               (capture.cellTitleEditable === true && 'chart_title' in edit)
             ),
         )

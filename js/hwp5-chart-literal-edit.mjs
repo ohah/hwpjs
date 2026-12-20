@@ -507,6 +507,12 @@ export function createHwp5ChartLiteralEditApi({
         hwp5ChartBar3DGroupingEditVersion,
       );
     },
+    supportsHwp5CellChartLineAreaAbi() {
+      return supportsCellEdit(
+        'hwp5_edit_cell_chart_line_area_version',
+        hwp5ChartGroupedKindEditVersion,
+      );
+    },
     captureHwp5ChartData(section, controlNode) {
       const lease = query(section, controlNode);
       const version = wasm.hwp5_edit_chart_literal_edit_profile_version();

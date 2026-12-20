@@ -302,12 +302,31 @@ test('optional four exact signatures and version are independently required', ()
     assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), false);
     assert.equal(cell.api.supportsHwp5CellChartDataAbi(), true);
   }
+  const lineArea = fixture({ version: 31 });
+  assert.equal(lineArea.api.supportsHwp5CellChartLineAreaAbi(), false);
+  lineArea.wasm.hwp5_edit_cell_chart_line_area_version = () => 1;
+  assert.equal(lineArea.api.supportsHwp5CellChartLineAreaAbi(), false);
+  lineArea.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  assert.equal(lineArea.api.supportsHwp5CellChartLineAreaAbi(), true);
+  for (const unsupported of [
+    undefined,
+    () => 2,
+    (_x) => 1,
+    () => {
+      throw Error('unavailable');
+    },
+  ]) {
+    lineArea.wasm.hwp5_edit_cell_chart_line_area_version = unsupported;
+    assert.equal(lineArea.api.supportsHwp5CellChartLineAreaAbi(), false);
+  }
   const grouped = fixture({ version: 30 });
   assert.equal(grouped.api.supportsHwp5CellChartBarGroupingAbi(), false);
   grouped.wasm.hwp5_edit_cell_chart_bar_grouping_version = () => 1;
   assert.equal(grouped.api.supportsHwp5CellChartBarGroupingAbi(), false);
   grouped.wasm.hwp5_edit_cell_chart_data_version = () => 1;
   assert.equal(grouped.api.supportsHwp5CellChartBarGroupingAbi(), true);
+  grouped.wasm.hwp5_edit_cell_chart_line_area_version = () => 1;
+  assert.equal(grouped.api.supportsHwp5CellChartLineAreaAbi(), false);
   for (const unsupported of [
     undefined,
     () => 2,
