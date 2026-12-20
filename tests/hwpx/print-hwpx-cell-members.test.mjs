@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assertPrintTextboxShade } from '../../web/preview/print-textboxes.mjs';
+import {
+  assertPrintTextboxGlyph,
+  assertPrintTextboxShade,
+} from '../../web/preview/print-textboxes.mjs';
 import {
   cellEndPictureSpace,
   measureCellSqueezeFlow,
@@ -411,4 +414,41 @@ test('squeeze preserves all trailing widths in source order and budgets the next
   assert.deepEqual(space(row), { tableNode: 69, listNode: 87, maximum: 1049, suggested: 524 });
   assert.equal(space({ ...natural, text: 'AB\ufffcC\ufffc' }), undefined);
   assert.equal(space({ ...natural, boundaries: natural.boundaries.slice(0, -1) }), undefined);
+});
+
+test('a shaded space on the next line can touch an inline cell picture after rounding', () => {
+  // The row origin accumulates from the cell, the bitmap bottom from its anchor.
+  const bottom = 156.85333333333332 + 42.68;
+  const top = 199.5333333333333;
+  const step = bottom - top;
+  assert.equal(step, 2 ** -45);
+  const picture = [95.58666666666667, 156.85333333333332, 255.58666666666667, bottom];
+  const frame = { x: 95, y: 133, width: 161, height: 112 };
+  const bounds = { key: '0:20', frame, pictures: [picture] };
+  const shade = (y, b = bounds) =>
+    assertPrintTextboxShade(b, '#ffffff', picture[0], y, 3.91790771484375, 44 / 3);
+  assert.doesNotThrow(() => shade(bottom));
+  assert.doesNotThrow(() => shade(top));
+  for (const y of [top - step, bottom - 1 / 75, 170])
+    assert.throws(() => shade(y), /PrintCellPictureTextOverlap:0:20/);
+  assert.throws(
+    () => shade(top, { key: bounds.key, frame, excluded: picture }),
+    /PrintCellPictureTextOverlap:0:20/,
+  );
+  const peer = [96, 212, 100, 220];
+  assert.throws(
+    () => shade(top, { ...bounds, pictures: [picture, peer] }),
+    /PrintCellPictureTextOverlap:0:20/,
+  );
+  const metrics = {
+    actualBoundingBoxLeft: 0,
+    actualBoundingBoxRight: 3,
+    actualBoundingBoxAscent: 0,
+    actualBoundingBoxDescent: 10,
+  };
+  const glyph = { metrics, horizontalScale: 1, calibration: 1 };
+  assert.throws(
+    () => assertPrintTextboxGlyph(bounds, glyph, picture[0], top),
+    /PrintCellPictureTextOverlap:0:20/,
+  );
 });

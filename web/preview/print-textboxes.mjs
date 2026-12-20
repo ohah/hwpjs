@@ -471,10 +471,23 @@ export function assertPrintTextboxGlyph(bounds, geometry, x, y) {
   assertClearOfPictures(bounds, left, top, right, bottom);
 }
 
-function assertClearOfPictures({ key, excluded, pictures }, left, top, right, bottom) {
+function assertClearOfPictures(
+  { key, excluded, pictures },
+  left,
+  top,
+  right,
+  bottom,
+  shade = false,
+) {
   if (excluded || pictures) {
     const overlaps = ([l, t, r, b]) => left < r && right > l && top < b && bottom > t;
-    if ((excluded && overlaps(excluded)) || pictures?.some(overlaps))
+    // The following line's shade starts at a cumulative row offset. The
+    // inline bitmap ends at anchor + height. At a shared edge these two
+    // sums can differ by one floating-point step. Keep glyph ink and
+    // floating pictures strict, and check every other inline bitmap.
+    const coversInline = (picture) =>
+      overlaps(picture) && (!shade || picture[3] - top > Math.abs(top) * Number.EPSILON);
+    if ((excluded && overlaps(excluded)) || pictures?.some(coversInline))
       throw Error(`PrintCellPictureTextOverlap:${key}`);
   }
 }
@@ -487,5 +500,5 @@ export function assertPrintTextboxShade(bounds, color, x, y, width, height) {
     !printBoundsContain(frame, x, y, x + width, y + height)
   )
     throw Error(`PrintTextboxShadeOutsideFrame:${key}`);
-  assertClearOfPictures(bounds, x, y, x + width, y + height);
+  assertClearOfPictures(bounds, x, y, x + width, y + height, true);
 }
