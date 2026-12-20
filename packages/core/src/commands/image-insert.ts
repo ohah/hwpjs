@@ -12,6 +12,7 @@ import {
   checkedImageInsertOptions,
   imageInsertProjectionAllowed,
 } from '../../../../js/live-image-insertion.mjs';
+import { isSplitPictureContinuation } from '../../../../js/picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../../../js/spanning-picture-cell.mjs';
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 export interface ImageInsertOptions {
@@ -82,7 +83,8 @@ function requireImageSourceCell(
     content.cellImageInsertionAvailable !== true ||
     !cell ||
     row?.createdCell ||
-    ((cell.rowSpan !== 1 || cell.columnSpan !== 1) && !matchesSpanningPictureCell(content, row))
+    ((cell.rowSpan !== 1 || cell.columnSpan !== 1) &&
+      !matchesSpanningPictureCell(content, row, 'insert'))
   )
     throw Error('UnsupportedPictureInsertionHost');
 }
@@ -98,7 +100,10 @@ export function currentImageInsertCaret(
       requiresCaret: 'InlineObjectInsertionRequiresCaret',
     });
     requireImageSourceCell(state, target.section, target.paragraph);
-    if ((row.currentReference as { kind?: string } | undefined)?.kind !== 'original')
+    if (
+      (row.currentReference as { kind?: string } | undefined)?.kind !== 'original' &&
+      !isSplitPictureContinuation(state.content, row)
+    )
       throw Error('UnsupportedPictureInsertionHost');
     return row;
   }

@@ -24,15 +24,10 @@ pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ord
     defer a.free(raw);
     // Check the prospective CFB, including the effect of deferred save writers,
     // against the exact section whose physical cell and splice were verified.
-    if (request.target.anchor.host == .original_node) {
-        for (before.paragraphs) |p| {
-            if (p.source_node != request.target.anchor.host.original_node) continue;
-            if (p.parent_node != null) {
-                const basis = prepared.section.rebased_source orelse return error.SourceBindingMismatch;
-                if (!std.mem.eql(u8, raw, basis.bytes)) return error.PictureInsertionVerificationFailed;
-            }
-            break;
-        } else return error.SourceBindingMismatch;
+    const target = try @import("created_table_anchor.zig").resolve(a, &before, request.target.anchor);
+    if (before.paragraphs[target].parent_node != null) {
+        const basis = prepared.section.rebased_source orelse return error.SourceBindingMismatch;
+        if (!std.mem.eql(u8, raw, basis.bytes)) return error.PictureInsertionVerificationFailed;
     }
     const sites = try @import("picture_sources.zig").read(a, raw, source.header.version(), .base73);
     defer a.free(sites);

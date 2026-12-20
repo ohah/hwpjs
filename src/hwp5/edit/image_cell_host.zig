@@ -10,14 +10,20 @@ const mismatch = error.SourceBindingMismatch;
 const invalid = error.PictureInsertionVerificationFailed;
 
 /// Require stable physical identities before and after the normal text writer.
-/// Only the selected paragraph may have pending plain text/run edits. Do not
-/// lose a cache or an opaque child by validating only the rendered section.
+/// A single split has a separate list and paragraph proof. All other records
+/// must retain their position relative to the verified insertion.
 pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: usize, section: usize, pending: @import("created_table_values.zig").Values, backgrounds: @import("cell_background_values.zig").Values, resources: @import("created_table_records.zig").Resources, max_cells: usize) !void {
     if (pending.entries.len != 0) return unsupported;
     for (backgrounds.entries) |entry| if (entry.edit.section == section) return unsupported;
     if (current.table_cell_sizes) |sizes| if (sizes.len != 0) return unsupported;
-    const owner: usize = try current.paragraphs[index].originalNode();
-    if (before.nodes.len != emitted.nodes.len or owner >= before.nodes.len) return mismatch;
+    const split = @import("image_cell_split.zig");
+    const host = current.paragraphs[index];
+    const owner: usize = host.source_node orelse host.header_template orelse return mismatch;
+    if (owner >= before.nodes.len) return mismatch;
+    const divided = before.nodes.len != emitted.nodes.len;
+    if (divided) {
+        try split.verify(before, emitted, current, index, owner);
+    } else if (try host.originalNode() != owner) return mismatch;
     const target = before.nodes[owner];
     if (target.record.value != .header or target.parent == null) return mismatch;
     _ = try @import("source_table_plain_grid.zig").insertionRuns(before, owner, target.subtree_end);
@@ -30,10 +36,13 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
     const table = before.nodes[control + 1].record.value.table;
     if (@as(usize, table.row_count) * table.column_count > max_cells) return error.LimitExceeded;
     var pi: usize = 0;
-    for (before.nodes, emitted.nodes, 0..) |old, new, i| {
+    for (before.nodes, 0..) |old, i| {
+        const offset = if (divided and i >= target.subtree_end) @as(usize, split.record_count) else 0;
+        const new = emitted.nodes[i + offset];
+        const parent = if (old.parent) |id| id + (if (id >= target.subtree_end) offset else 0) else null;
         const left = old.record.framing;
         const right = new.record.framing;
-        if (left.tag != right.tag or left.level != right.level or old.parent != new.parent) return mismatch;
+        if (left.tag != right.tag or left.level != right.level or parent != new.parent) return mismatch;
         // This profile cannot retire or recalculate ancestor and downstream layout.
         if (old.record.value == .line_segments) return error.UnsupportedSourceLineCache;
         if (old.record.value == .header) {
@@ -41,7 +50,7 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
             if (pi >= current.paragraphs.len or try current.paragraphs[pi].originalNode() != i) return mismatch;
             if (old.record.value.header.instance_id != current.paragraphs[pi].instance_id or
                 old.record.value.header.instance_id != new.record.value.header.instance_id) return mismatch;
-            pi += 1;
+            pi += if (divided and i == owner) @as(usize, 2) else 1;
         }
         if (old.parent == control) {
             const border = switch (old.record.value) {
@@ -51,6 +60,7 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
             };
             if (border) |id| if (references.resolve(.optional_one_based, id, resources.border_count) == .invalid) return error.InvalidResourceReference;
         }
+        if (divided and i + 1 == owner) continue; // Only the proven LIST count changed.
         if (i == owner or (old.parent == owner and (old.record.value == .text or old.record.value == .char_runs))) continue;
         if (!std.mem.eql(u8, left.raw, right.raw)) return mismatch;
     }

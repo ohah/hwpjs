@@ -93,7 +93,7 @@ function imageCellBox(
   const cells = tables[0].cells.filter((c) => c.listNode === address.listNode);
   if (cells.length !== 1) throw Error('UnsupportedPictureInsertionHost');
   const [cell] = cells;
-  const members = pictureCellMembers(content, cell, host);
+  const members = pictureCellMembers(content, cell, host, 'insert');
   if (!members) throw Error('UnsupportedPictureInsertionHost');
   const margins = sourceTableCellInsetUnits(tables[0], cell);
   if (!margins) throw Error('UnsupportedPictureInsertionHost');

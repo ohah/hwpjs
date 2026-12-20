@@ -8,7 +8,7 @@ export function trailingCellPictures(text) {
 
 // Every participating row must belong to the same original physical list.
 // Do not infer a target from a text match or from the rendered rectangle.
-export function pictureCellMembers(content, cell, host) {
+export function pictureCellMembers(content, cell, host, operation) {
   const ids = cell?.paragraphs;
   const address = host?.tableCell;
   if (!address || !Array.isArray(ids) || !ids.length || cell.listNode !== address.listNode)
@@ -43,13 +43,14 @@ export function pictureCellMembers(content, cell, host) {
       !cellPictureRun(content, host, rows))
   )
     return null;
-  if (content.format === 'hwp5' && !originalList(content, cell, host, rows)) return null;
+  if (content.format === 'hwp5' && !sourceList(content, cell, host, rows, operation === 'insert'))
+    return null;
   return rows;
 }
 
 // A projected paragraph number can change after materialization. Resolve the
 // ordered original PARA_HEADERs from this table control and LIST_HEADER.
-function originalList(content, cell, host, rows) {
+function sourceList(content, cell, host, rows, inserting) {
   const {
     section,
     tableCell: { tableNode, listNode },
@@ -82,21 +83,58 @@ function originalList(content, cell, host, rows) {
       f.host !== 'table_cell' ||
       f.list_node !== listNode ||
       f.parent_node !== source.control_node ||
-      f.generated !== false ||
       f.top_level !== false ||
+      !ref ||
+      ref.section !== section ||
+      ref.epoch !== host.currentReference?.epoch ||
+      ref.scope !== host.currentReference?.scope
+    )
+      return false;
+    if (inserting && i === 1 && rows.length === 2 && f.generated === true) {
+      // The second paragraph has an instance ID, never a physical header.
+      // Native also checks the original text, runs and LIST count on apply.
+      return (
+        f.source_node === null &&
+        f.template_node === previous &&
+        previous === listNode + 1 &&
+        ref.kind === 'generated' &&
+        typeof ref.id === 'string' &&
+        /^[1-9][0-9]{0,9}$/.test(ref.id) &&
+        Number(ref.id) <= 0xffffffff &&
+        typeof ref.scope === 'string' &&
+        ref.scope.length > 0 &&
+        typeof ref.epoch === 'string' &&
+        ref.epoch.length > 0 &&
+        flows.every((flow) => flow.break_flags === 0) &&
+        rows.every((member) => !member.text.includes('\ufffc'))
+      );
+    }
+    if (
+      f.generated !== false ||
       !Number.isSafeInteger(f.source_node) ||
       f.source_node <= previous ||
       f.source_node !== f.template_node ||
-      ref?.kind !== 'original' ||
-      ref.section !== section ||
-      ref.id !== String(f.source_node) ||
-      ref.epoch !== host.currentReference?.epoch ||
-      ref.scope !== host.currentReference?.scope
+      ref.kind !== 'original' ||
+      ref.id !== String(f.source_node)
     )
       return false;
     previous = f.source_node;
   }
   return true;
+}
+
+export function isSplitPictureContinuation(content, host) {
+  if (content?.format !== 'hwp5' || host?.currentReference?.kind !== 'generated' || !host.tableCell)
+    return false;
+  const { tableNode, listNode } = host.tableCell;
+  const tables = content.tables?.filter(
+    (t) => t.section === host.section && t.tableNode === tableNode,
+  );
+  if (tables?.length !== 1) return false;
+  const cells = tables[0].cells?.filter((cell) => cell.listNode === listNode);
+  if (cells?.length !== 1) return false;
+  const members = pictureCellMembers(content, cells[0], host, 'insert');
+  return members?.length === 2 && members[1] === host;
 }
 
 export function hwp5CellPictureRun(content, host, members = [host]) {

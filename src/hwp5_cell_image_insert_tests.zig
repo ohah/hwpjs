@@ -399,3 +399,83 @@ test "live image H5 cell shares width within each paragraph and charges the tall
         try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
     }
 }
+
+test "live image H5 insert on either side of an unsaved plain cell split" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 1, 0, 3 }) |unit| {
+        for ([_]usize{ 1, 2 }) |pi| {
+            const session = try Session.open(a, input);
+            defer session.close();
+            session.enableHistoryDelta();
+            const history = try History.create(a, session, .{});
+            defer history.deinit();
+            try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = unit } }}));
+            const split = try session.save(a, .{ .allow_stale_layout = true });
+            defer a.free(split.bytes);
+            const text = try session.copyText(a, 0, @intCast(pi));
+            defer a.free(text);
+            const host = (try session.currentSourceParagraphReference(0, pi)).source.host;
+            try t.expect(if (pi == 1) host == .original_node else host == .generated_instance);
+            var req: Request = .{
+                .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = host, .unit = if (pi == 1) unit else 3 - unit } },
+                .expected_text_utf16le = text,
+                .image = png,
+                .box = .{ .width = 12001, .height = 900 },
+            };
+            try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = req }}));
+            req.box.width = 1200;
+            try t.expect(try history.applyBatch(session, &.{.{ .insert_image = req }}));
+            const saved = try session.save(a, .{ .allow_stale_layout = true });
+            defer a.free(saved.bytes);
+            const reopened = try Session.open(a, saved.bytes);
+            defer reopened.close();
+            const sites = try reopened.pictureSources(a, 0, .base73);
+            defer a.free(sites);
+            try t.expectEqual(@as(usize, 1), sites.len);
+            try t.expectEqual((try reopened.paragraph(0, pi)).source_node.? + 3, sites[0].owner_node);
+            for ([_][]const u8{ split.bytes, input }) |bytes| {
+                try t.expect(try history.undo(session));
+                const undone = try session.save(a, .{ .allow_stale_layout = true });
+                defer a.free(undone.bytes);
+                try t.expectEqualSlices(u8, bytes, undone.bytes);
+            }
+            for ([_][]const u8{ split.bytes, saved.bytes }) |bytes| {
+                try t.expect(try history.redo(session));
+                const redone = try session.save(a, .{ .allow_stale_layout = true });
+                defer a.free(redone.bytes);
+                try t.expectEqualSlices(u8, bytes, redone.bytes);
+            }
+        }
+    }
+}
+
+test "live image H5 pending split refuses a second split or edits outside its cell" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]bool{ true, false }) |again| {
+        const session = try Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 1 } }}));
+        if (again) {
+            try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 2, .at_unit = 1 } }}));
+        } else {
+            try t.expect(try history.applyBatch(session, &.{.{ .splice_text = .{ .section = 0, .paragraph = 4, .start_unit = 0, .end_unit = 0, .utf8 = "편집" } }}));
+        }
+        const before = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(before.bytes);
+        const req: Request = .{
+            .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, 1)).source.host, .unit = 1 } },
+            .expected_text_utf16le = original[0..2] ++ "\r\x00",
+            .image = png,
+            .box = .{ .width = 1200, .height = 900 },
+        };
+        try t.expectError(error.SourceBindingMismatch, history.applyBatch(session, &.{.{ .insert_image = req }}));
+        const after = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(after.bytes);
+        try t.expectEqualSlices(u8, before.bytes, after.bytes);
+    }
+}

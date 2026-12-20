@@ -1107,3 +1107,68 @@ for (const [format, file] of [
     },
   );
 }
+
+test('public HWP5 split and insert in either paragraph matches reopening before insertion', async () => {
+  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
+  const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+  const insert = async (paragraph) => {
+    const startUnit = state().content.paragraphs[paragraph].text.length;
+    await editor.setSelection(
+      core.createParagraphSelection(state(), { section: 0, paragraph, startUnit }),
+    );
+    const result = await editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+      target: state().selection,
+      selectionVersion: state().stateVersion,
+      options: { imageBytes: png, width: 1200, height: 900 },
+    });
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    assert.deepEqual(
+      [...printHwp5PictureSources(state().content).values()].map((p) => p.paragraph),
+      [paragraph],
+    );
+    await assert.rejects(editor.save(), /LayoutReflowRequired/);
+    return save();
+  };
+  try {
+    for (const atUnit of [1, 0, 3])
+      for (const paragraph of [1, 2]) {
+        await load(input);
+        const lease = editor.acquireInputSurface({
+          commitComposition: () => 'unchanged',
+          cancelComposition() {},
+        });
+        try {
+          const result = await lease.request(
+            { kind: 'split', section: 0, paragraph: 1, atUnit, endUnit: atUnit },
+            { coordinates: 'legacy-native', token: state().token },
+          );
+          assert.equal(result.status, 'committed-with-snapshot', result.error);
+        } finally {
+          lease.release();
+        }
+        const split = await save();
+        assert.equal(state().content.paragraphs[2].currentReference.kind, 'generated');
+        const saved = await insert(paragraph);
+        await editor.undo();
+        assert.deepEqual(await save(), split);
+        await editor.undo();
+        assert.deepEqual(await save(), input);
+        await editor.redo();
+        await editor.redo();
+        assert.deepEqual(await save(), saved);
+        await load(split);
+        assert.equal(state().content.paragraphs[2].currentReference.kind, 'original');
+        assert.deepEqual(await insert(paragraph), saved);
+        await load(saved);
+        assert.deepEqual(await save(), saved);
+      }
+  } finally {
+    await editor.dispose();
+  }
+});
