@@ -140,7 +140,7 @@ const Paragraph = @import("model/document.zig").Paragraph;
 fn inspect(raw: []const u8, version: Version, paragraph: Paragraph, request: Request) !void {
     var tree = try parse(a, raw, version, .{});
     defer tree.deinit(a);
-    try @import("hwp5/edit/image_cell_host.zig").inspect(a, tree, raw, version, paragraph, request, 1024 * 1024);
+    try @import("hwp5/edit/image_cell_host.zig").inspect(a, tree, raw, version, paragraph, request, 2, 1024 * 1024);
 }
 
 test "live image H5 source cell rejects protected or stale owners and validates merged extents" {

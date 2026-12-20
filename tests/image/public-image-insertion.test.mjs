@@ -9,6 +9,7 @@ import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { previewDrawingOutlineLayers } from '../../web/preview/drawing-outline-layers.mjs';
 import { printTextboxSources, indexPrintTextboxes } from '../../web/preview/print-textboxes.mjs';
+import { printHwp5PictureSources } from '../../web/preview/print-picture-pages.mjs';
 import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 import { previewLineLayers } from '../../web/preview/line-layers.mjs';
 
@@ -778,6 +779,89 @@ test('public HWPX inserts beside a styled blank line and inside an entirely blan
         /PrintTextboxPaintIncomplete/,
       );
       assert.deepEqual(await save(), saved);
+    }
+  } finally {
+    await editor.dispose();
+  }
+});
+
+test('public HWP5 keeps the first picture when adding a second to another cell', async () => {
+  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
+  const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const jpeg = new Uint8Array(await readFile(new URL('own-quadrants.jpg', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+  const insert = async (paragraph) => {
+    const startUnit = state().content.paragraphs[paragraph].text.length;
+    await editor.setSelection(
+      core.createParagraphSelection(state(), { section: 0, paragraph, startUnit }),
+    );
+    return editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+      target: state().selection,
+      selectionVersion: state().stateVersion,
+      options: { imageBytes: paragraph === 1 ? png : jpeg, width: 1200, height: 900 },
+    });
+  };
+  const check = () => {
+    const content = state().content;
+    const { pictures, paragraphs } = content;
+    assert.deepEqual(
+      [...printHwp5PictureSources(content).values()].map((p) => [
+        p.pictureNode,
+        paragraphs[p.paragraph].tableCell.listNode,
+      ]),
+      [
+        [16, 11],
+        [23, 18],
+      ],
+    );
+    assert.deepEqual(
+      paragraphs.slice(1, 4).map((p) => p.text),
+      ['첫 행\ufffc', '\ufffc', '보존 1'],
+    );
+    assert.deepEqual(
+      pictures.map((p) => [p.paragraph, p.anchorUnit, p.state]),
+      [
+        [1, 3, 'located'],
+        [2, 0, 'located'],
+      ],
+    );
+  };
+  try {
+    for (const first of [1, 2]) {
+      await load(input);
+      assert.equal((await insert(first)).status, 'committed-with-snapshot');
+      const one = await save();
+      assert.equal((await insert(first)).status, 'rejected-unapplied');
+      assert.deepEqual(await save(), one);
+      assert.equal((await insert(3 - first)).status, 'committed-with-snapshot');
+      check();
+      await assert.rejects(editor.save(), /LayoutReflowRequired/);
+      const two = await save();
+      assert.equal((await insert(3)).status, 'committed-with-snapshot');
+      assert.deepEqual(
+        [...printHwp5PictureSources(state().content).values()].map((p) => p.paragraph),
+        [1, 2, 3],
+      );
+      await editor.undo();
+      assert.deepEqual(await save(), two);
+      await editor.undo();
+      assert.deepEqual(await save(), one);
+      await editor.undo();
+      assert.deepEqual(await save(), input);
+      await editor.redo();
+      await editor.redo();
+      assert.deepEqual(await save(), two);
+      await load(two);
+      check();
+      assert.deepEqual(await save(), two);
+      await load(one);
+      assert.equal((await insert(3 - first)).status, 'committed-with-snapshot');
+      check();
     }
   } finally {
     await editor.dispose();

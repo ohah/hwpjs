@@ -58,8 +58,9 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
 
 /// LIST_HEADER and its paragraph members are siblings of TABLE, not ancestors.
 /// Reuse the split/merge inventory for closed coverage, typed cell attributes,
-/// plain text, direct leaves and no captions, fields, nested grids or caches.
-pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("image_create_request.zig").Request, limit: usize) !void {
+/// plain target paragraphs and no captions, fields, nested grids or caches.
+/// Another LIST may retain one inline picture in the writer's existing profile.
+pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("image_create_request.zig").Request, ordinal: u16, limit: usize) !void {
     const node = try p.originalNode();
     const parent: usize = p.parent_node orelse return unsupported;
     if (node >= tree.nodes.len or parent >= tree.nodes.len or tree.nodes[node].parent != parent or
@@ -90,18 +91,19 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
-    const grid = try @import("source_table_plain_grid.zig").inspect(scratch, raw, version, .{
+    const grid = try @import("source_table_plain_grid.zig").inspectForInsertion(scratch, raw, version, .{
         .table_node = marker,
         .expected_rows = table.row_count,
         .expected_columns = table.column_count,
         .layout = .observed8,
-    }, .{ .max_bytes = limit });
+    }, .{ .max_bytes = limit }, node);
     const common = grid.common;
     // Match the existing inline table author's absolute, unprotected profile.
     if (common.flags != 0x6a2211 or common.offset_x != 0 or common.offset_y != 0 or common.instance_id == 0 or
         !std.mem.allEqual(i16, &common.margins, 0) or !common.prevent_page_break_present or common.prevent_page_break != 0 or common.extra.len != 0) return unsupported;
     const insets = @import("cell_insets_plan.zig");
     var found = false;
+    var retained: usize = 0;
     for (grid.cells) |cell| {
         const list = tree.nodes[cell.group.header_node];
         const view = try list.record.value.list_header.view(.observed8);
@@ -116,6 +118,7 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         // The plain grid has already checked the text and runs of every
         // paragraph. Check the physical LIST boundary and the final flag
         // independently, including members before and after the target.
+        var peer_picture = false;
         var member = cell.header;
         var count: usize = 0;
         if (member != cell.group.header_node + 1) return mismatch;
@@ -123,7 +126,16 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
             const para = tree.nodes[member];
             if (para.parent != parent or para.record.framing.level != 2 or
                 para.record.value.header.countHighBit() != (para.subtree_end == cell.group.end)) return unsupported;
-            for (tree.nodes[member + 1 .. para.subtree_end]) |leaf| if (leaf.record.framing.level != 3) return unsupported;
+            var direct = member + 1;
+            while (direct < para.subtree_end) : (direct = tree.nodes[direct].subtree_end) {
+                const child_record = tree.nodes[direct].record;
+                if (child_record.framing.level != 3) return unsupported;
+                if (child_record.value != .control_header) continue;
+                if (peer_picture or (node >= cell.header and node < cell.group.end)) return unsupported;
+                try @import("image_cell_peer.zig").check(tree, version, direct, cell.value.width - padding[0] - padding[1], cell.value.height - padding[2] - padding[3], ordinal);
+                peer_picture = true;
+                retained += 1;
+            }
             member = para.subtree_end;
         }
         if (member != cell.group.end or count != cell.group.paragraph_count) return mismatch;
@@ -149,7 +161,16 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
     const witness = try @import("../body/object_anchor_write.zig").create(rules.table_id);
     var prefix: usize = 0;
     var bound = false;
+    const image_anchor = try @import("../body/object_anchor_write.zig").create(rules.drawing_id);
     for (mapping.items) |link| {
+        if (tree.nodes[link.paragraph_node].parent == parent) {
+            if (retained == 0 or link.identity != .exact or link.id != rules.drawing_id or link.code != 11) return mismatch;
+            const source = tree.nodes[link.text_node].record.framing.payload;
+            const start = link.start_unit * 2;
+            if (start > source.len or source.len - start < image_anchor.len or !std.mem.eql(u8, source[start..][0..16], &image_anchor)) return mismatch;
+            retained -= 1;
+            continue;
+        }
         if (link.paragraph_node != host) continue;
         if (link.identity != .exact) return unsupported;
         if (link.id == rules.section_id or link.id == rules.column_id) {
@@ -165,7 +186,7 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
     }
     // SECTION/COLUMN prefixes and the table are the only extended controls.
     const mask: u32 = if (prefix == 0) 0 else 1 << 2;
-    if (!bound or root.control_mask != (mask | 1 << 11 | 1 << 13)) return mismatch;
+    if (!bound or retained != 0 or root.control_mask != (mask | 1 << 11 | 1 << 13)) return mismatch;
 }
 
 /// No shifting an adjacent LIST or attaching the picture to the outer body.

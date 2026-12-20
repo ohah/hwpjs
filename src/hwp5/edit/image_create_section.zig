@@ -159,6 +159,7 @@ const DrawingRequest = struct {
     box: @import("equation_create_request.zig").Box,
     image: []const u8,
     version: Version,
+    ordinal: u16,
     fn plain(self: DrawingRequest) Request {
         return .{ .target = self.target, .expected_text_utf16le = self.expected_text_utf16le, .box = self.box, .image = self.image };
     }
@@ -197,13 +198,13 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     }
     if (drawings != 0) try requireDirectDrawings(a, tree, try p.originalNode(), drawings);
     if (req.target.anchor.unit < prefix) return error.InvalidPictureInsertionPosition;
-    const drawing: DrawingRequest = .{ .target = req.target, .expected_text_utf16le = req.expected_text_utf16le, .box = req.box, .image = req.image, .version = version };
+    const drawing: DrawingRequest = .{ .target = req.target, .expected_text_utf16le = req.expected_text_utf16le, .box = req.box, .image = req.image, .version = version, .ordinal = ordinal };
     return @import("../chart/create_section.zig").writeWith(a, raw, version, current, index, drawing, id, ordinal, char_count, limit, Author);
 }
 const Author = struct {
     pub const verifyCell = @import("image_cell_host.zig").verify;
     pub fn checkCell(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: Version, p: model.Paragraph, req: DrawingRequest, limit: usize) !void {
-        try @import("image_cell_host.zig").inspect(a, tree, raw, version, p, req.plain(), limit);
+        try @import("image_cell_host.zig").inspect(a, tree, raw, version, p, req.plain(), req.ordinal, limit);
     }
     pub fn create(a: std.mem.Allocator, req: DrawingRequest, id: u32, level: u10, ordinal: u16, limit: usize) !@import("equation_create_records.zig").Fragment {
         try @import("image_create_request.zig").validate(req.plain());
