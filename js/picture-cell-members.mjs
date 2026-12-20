@@ -1,3 +1,11 @@
+// The single-line policy compresses text spacing only. Each trailing
+// picture keeps its own measured width in source order.
+export function trailingCellPictures(text) {
+  return typeof text === 'string' && /^[^\t\r\n\ufffc]*\ufffc+$/u.test(text)
+    ? text.indexOf('\ufffc')
+    : -1;
+}
+
 // Every participating row must belong to the same original physical list.
 // Do not infer a target from a text match or from the rendered rectangle.
 export function pictureCellMembers(content, cell, host) {

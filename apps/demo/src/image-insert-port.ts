@@ -2,6 +2,7 @@ import {
   hwp5CellPictureRun,
   hwpxCellPictureRun,
   pictureCellMembers,
+  trailingCellPictures,
 } from '../../../js/picture-cell-members.mjs';
 // @ts-ignore Shared section margins and orientation used to lay out the page.
 import { pageReferenceBoxes } from '../../../web/preview/page-reference-boxes.mjs';
@@ -100,7 +101,12 @@ function imageCellBox(
   let width = cell.width - left - right;
   let siblingHeight = 0;
   if (members.some((row) => row.text.includes('\ufffc'))) {
-    if (hx && cell.sourceLineWrap !== 0) throw Error('UnsupportedPictureInsertionHost');
+    if (
+      hx &&
+      cell.sourceLineWrap !== 0 &&
+      !(cell.sourceLineWrap === 1 && members.length === 1 && trailingCellPictures(host.text) >= 0)
+    )
+      throw Error('UnsupportedPictureInsertionHost');
     const run = hx
       ? hwpxCellPictureRun(content, host, members)
       : hwp5CellPictureRun(content, host, members);
@@ -116,7 +122,7 @@ function imageCellBox(
     if (host.text) {
       if (!line || line.tableNode !== address.tableNode || line.listNode !== address.listNode)
         throw Error('UnsupportedPictureInsertionHost');
-      squeezeMaximum = Math.min(width - 1, line.maximum);
+      squeezeMaximum = Math.min(host.text.startsWith('\ufffc') ? width : width - 1, line.maximum);
       width = Math.min(squeezeMaximum, line.suggested);
     }
   }

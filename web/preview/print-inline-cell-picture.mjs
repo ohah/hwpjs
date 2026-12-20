@@ -1,4 +1,8 @@
-import { hwpxCellPictureRun, pictureCellMembers } from '../../js/picture-cell-members.mjs';
+import {
+  hwpxCellPictureRun,
+  pictureCellMembers,
+  trailingCellPictures,
+} from '../../js/picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -29,6 +33,12 @@ export function hwpxInlineCellOwner(content, picture, hosts, runs = new Map()) {
     const multiple =
       rows.some((row) => row !== host && row.text.includes('\ufffc')) ||
       host.text?.indexOf('\ufffc') !== host.text?.lastIndexOf('\ufffc');
+    if (
+      multiple &&
+      cell.sourceLineWrap === 1 &&
+      (rows.length !== 1 || trailingCellPictures(host.text) < 0)
+    )
+      throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
     const run = multiple ? hwpxCellPictureRun(content, host, rows) : null;
     if (
       multiple &&

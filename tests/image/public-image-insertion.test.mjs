@@ -520,6 +520,42 @@ test('public HWPX grows text cells from their stored margins and keeps all other
       await load(saved);
       check();
       assert.deepEqual(await save(), saved);
+      if (paragraph === 7) {
+        assert.equal(cell.sourceLineWrap, 1);
+        const append = async (unit, width) => {
+          const next = await editor.getInlineObjectInsertTarget(
+            { section: 0, paragraph: paragraph + 1 },
+            unit,
+          );
+          return editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+            target: next,
+            selectionVersion: state().stateVersion,
+            options: { imageBytes, width, height: 900 },
+          });
+        };
+        assert.equal((await append(2, 1200)).status, 'rejected-unapplied');
+        assert.equal((await append(3, 19945 - 1200)).status, 'rejected-unapplied');
+        assert.deepEqual(await save(), saved);
+        assert.equal((await append(3, 4800)).status, 'committed-with-snapshot');
+        const both = await save();
+        await editor.undo();
+        assert.deepEqual(await save(), saved);
+        await editor.redo();
+        assert.deepEqual(await save(), both);
+        await load(both);
+        const content = state().content;
+        assert.equal(content.paragraphs[7].text, 'B0\ufffc\ufffc');
+        assert.deepEqual(
+          content.pictures
+            .filter((p) => p.paragraph === 7)
+            .map((p) => [p.anchorUnit, p.geometry.width]),
+          [
+            [2, 1200],
+            [3, 4800],
+          ],
+        );
+        assert.deepEqual(await save(), both);
+      }
       if (paragraph < 9) continue;
       const sibling = paragraph === 9 ? 10 : 9;
       await editor.setSelection(

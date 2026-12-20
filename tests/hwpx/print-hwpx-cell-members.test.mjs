@@ -355,3 +355,60 @@ test('pictures at the same unit in adjacent paragraphs share one cell and separa
     );
   }
 });
+
+test('squeeze preserves all trailing widths in source order and budgets the next picture separately', () => {
+  const paragraph = {
+    section: 0,
+    paragraph: 7,
+    text: 'ABC\ufffc\ufffc',
+    paragraphShape: { spacingFormat: 'hwpx' },
+  };
+  const pics = [16, 28].map((w, i) => ({
+    section: 0,
+    paragraph: 7,
+    anchorUnit: 3 + i,
+    pictureNode: 91 + i,
+    state: 'located',
+    geometry: {
+      width: w * 75,
+      height: 900,
+      widthRelative: 4,
+      heightRelative: 2,
+      treatAsCharacter: true,
+    },
+    transform: { identity: true },
+    crop: { clip: [0, w * 75, 0, 900] },
+  }));
+  const run = (width, images = [...pics].reverse(), text = paragraph.text) =>
+    measureCellSqueezeFlow(
+      [{ ...paragraph, text }],
+      width,
+      (_text, _p, i) => [10, 10, 10, 16, 28][i],
+      12,
+      true,
+      images,
+    );
+  const [row] = run(68).rows;
+  assert.deepEqual(
+    row.boundaries.map((b) => b.x),
+    [0, 7, 14, 24, 40, 68],
+  );
+  assert.equal(run(54).error, 'UnsupportedTableCellSqueezeWidth');
+  assert.equal(run(80, [pics[1], pics[1]]), null);
+  assert.equal(run(80, [pics[0], { ...pics[1], captionPartial: true }]), null);
+  assert.equal(run(80, pics, 'AB\ufffcC\ufffc'), null);
+  const [natural] = run(100).rows;
+  assert.deepEqual(
+    natural.boundaries.map((b) => b.x),
+    [0, 10, 20, 30, 46, 74],
+  );
+  const space = (r) =>
+    cellEndPictureSpace(
+      { rows: [{ ...r, tableNode: 69, listNode: 87 }] },
+      { selector: { section: 0, paragraph: 8 }, unit: 5, expected_text: r.text },
+    );
+  assert.deepEqual(space(natural), { tableNode: 69, listNode: 87, maximum: 3449, suggested: 1950 });
+  assert.deepEqual(space(row), { tableNode: 69, listNode: 87, maximum: 1049, suggested: 524 });
+  assert.equal(space({ ...natural, text: 'AB\ufffcC\ufffc' }), undefined);
+  assert.equal(space({ ...natural, boundaries: natural.boundaries.slice(0, -1) }), undefined);
+});

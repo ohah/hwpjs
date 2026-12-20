@@ -201,7 +201,7 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
 // XML and embedded images are verified on reopen. A sibling is copied
 // verbatim except for its line cache, so a single trailing style-only run
 // can also follow its text. Unknown attributes and extra runs still fail.
-fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: bool, retained: ?*peer.Summary) !bool {
+fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: bool, retained: *peer.Summary) !bool {
     const gaps = @import("element_whitespace_gaps.zig").empty;
     var runs = tree.elements[p].first_child;
     var has_content = false;
@@ -225,8 +225,7 @@ fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: bo
         var children = tree.elements[run].first_child;
         while (children) |child| : (children = tree.elements[child].next_sibling) {
             if (fields.childIs(tree, child, "pic")) {
-                const pictures = retained orelse return error.UnsupportedPictureInsertionHost;
-                try pictures.add(a, tree, child);
+                try retained.add(a, tree, child);
             } else if (!fields.childIs(tree, child, "t") or tree.elements[child].first_child != null)
                 return error.UnsupportedPictureInsertionHost;
             has_content = true;
@@ -313,7 +312,7 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     defer attrs.deinit(a);
     const wrap = attrs.get(.line_wrap) orelse return error.UnsupportedPictureInsertionHost;
     const squeeze = std.mem.eql(u8, wrap, "SQUEEZE");
-    // A final picture is indivisible. Only the preceding text participates
+    // Trailing pictures are indivisible. Only the preceding text participates
     // in the single-line spacing calculation.
     if (squeeze and (members.count != 1 or target.unit != try @import("text_site_edit.zig").utf16Length(target.expected_text) or
         std.mem.indexOfAny(u8, target.expected_text, "\t\r\n") != null))
@@ -338,8 +337,17 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     if (!gaps(tree, owner.cell_node) or !gaps(tree, list) or !gaps(tree, p) or try fields.optionalUnsigned(a, tree, p, "merged", 4096) != 0)
         return error.UnsupportedPictureInsertionHost;
     var retained: peer.Summary = .{};
-    const bare_run = try cellRuns(a, tree, p, true, if (squeeze) null else &retained);
-    if (retained.count != 0 and std.mem.count(u8, target.expected_text, "\xef\xbf\xbc") != retained.count) return error.SourceBindingMismatch;
+    const bare_run = try cellRuns(a, tree, p, true, &retained);
+    const marker = "\xef\xbf\xbc";
+    if (retained.count != 0 or squeeze) {
+        if (std.mem.count(u8, target.expected_text, marker) != retained.count) return error.SourceBindingMismatch;
+        if (squeeze and retained.count != 0) {
+            // With the exact marker count, the first offset proves the
+            // entire suffix contains only consecutive picture markers.
+            const start = target.expected_text.len - marker.len * retained.count;
+            if (std.mem.indexOf(u8, target.expected_text, marker) != start) return error.UnsupportedPictureInsertionHost;
+        }
+    }
     if (bare_run and (target.unit != 0 or target.expected_text.len != 0)) return error.UnsupportedPictureInsertionHost;
     _ = try trailingCache(a, tree, p);
     return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .retained = retained, .originals = .init(tree, p), .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
@@ -368,7 +376,7 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
     if (siblings.count != 0 and !peer.sameSiblings(before.originals, after.originals, false)) return error.SourceBindingMismatch;
     if (siblings.width > after.limits.width or width > after.limits.width -| after.retained.width or
         @max(height, after.retained.height) > after.limits.height -| siblings.height or
-        (after.squeeze and physical.unit > 0 and width == after.limits.width)) return error.InvalidPictureInsertionSize;
+        (after.squeeze and physical.unit > after.retained.count and width == after.limits.width -| after.retained.width)) return error.InvalidPictureInsertionSize;
     if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
         after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;
     try @import("source_table_grid_owner_path.zig").verify(&live.sections[target.section].tree, before.paragraph, &saved.sections[target.section].tree, after.paragraph);

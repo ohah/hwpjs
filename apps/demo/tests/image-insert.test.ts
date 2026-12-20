@@ -990,3 +990,39 @@ test('HWP5는 문단마다 독립된 제어 위치를 확인하고 다른 문단
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   assert.equal(f.writes.length, 0);
 });
+
+test('한 줄 맞춤 셀에서 기존 그림 뒤에 넣을 수 있는 폭을 한 번만 차감한다', async () => {
+  const { f, state } = cellFixture('hwpx', true, 1, 'B0\ufffc');
+  const content = state.content as any;
+  const [table] = content.tables;
+  const [cell] = table.cells;
+  f.setState(
+    f.makeState({
+      selection: state.selection,
+      content: {
+        ...content,
+        tables: [{ ...table, cells: [{ ...cell, sourceLineWrap: 1 }] }],
+        pictures: [
+          {
+            section: 0,
+            paragraph: 0,
+            pictureNode: 24,
+            anchorUnit: 2,
+            state: 'located',
+            flow: { textWrap: 0 },
+            owner: { paragraph: 0, anchorUnit: 2, anchorNode: 24 },
+            geometry: { width: 4800, height: 900, treatAsCharacter: true },
+          },
+        ],
+      },
+    }),
+  );
+  const port = createImageInsertPort(f.editor, f.core, () => ({
+    ...f.caret()!,
+    cellLine: { tableNode: 1, listNode: 2, suggested: 6000, maximum: 6450 },
+  }));
+  const cap = await port.capture();
+  assert.deepEqual(cap.cellBox, { width: 6000, height: 2500, squeezeMaximum: 6450 });
+  await assert.rejects(port.insert(cap, { ...payload(), width: 6451 }), /SqueezedPictureTooWide/);
+  assert.equal(f.writes.length, 0);
+});

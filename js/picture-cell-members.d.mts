@@ -1,3 +1,4 @@
+export function trailingCellPictures(text: string): number;
 export function pictureCellMembers(
   content: unknown,
   cell: unknown,

@@ -431,6 +431,72 @@ test "live image HX squeezed cell reserves a trailing picture and leaves space f
     try t.expectEqualStrings("B0" ++ object, current);
 }
 
+test "live image HX squeeze appends after the picture suffix and keeps room for the text" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    var first = try requestAt(&s, &h, &serial, 8, 2);
+    defer a.free(first.target.expected_text);
+    first.width = 1200;
+    try t.expect(try apply(&s, &h, &first));
+    const one = try s.save();
+    defer a.free(one);
+    var second = try requestAt(&s, &h, &serial, 8, 2);
+    defer a.free(second.target.expected_text);
+    const revision = h.revision();
+    try t.expectError(error.UnsupportedPictureInsertionHost, apply(&s, &h, &second));
+    second.target.unit = 3;
+    second.width = 19945 - 1200;
+    try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &second));
+    try t.expectEqual(revision, h.revision());
+    try same(&s, one);
+    second.width = 4800;
+    try t.expect(try apply(&s, &h, &second));
+    const two = try s.save();
+    defer a.free(two);
+    var reopened = try editor.open(a, two, .{});
+    defer reopened.deinit();
+    const current = try reopened.anchorText(0, 8);
+    defer a.free(current);
+    try t.expectEqualStrings("B0" ++ object ++ object, current);
+    try t.expect(try h.undo(&s));
+    try same(&s, one);
+    try t.expect(try h.redo(&s));
+    try same(&s, two);
+}
+
+test "live image HX squeeze refuses an inline picture between text runs" {
+    const input = try fixture();
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    const middle = try requestAt(&s, &h, &serial, 2, 1);
+    defer a.free(middle.target.expected_text);
+    try t.expect(try apply(&s, &h, &middle));
+    const one = try s.save();
+    defer a.free(one);
+    const changed = try replace(one, "lineWrap=\"BREAK\"", "lineWrap=\"SQUEEZE\"");
+    defer a.free(changed);
+    var fresh = try editor.open(a, changed, .{});
+    defer fresh.deinit();
+    fresh.history_delta_managed = true;
+    var history = try History.initV2(&fresh, .{});
+    defer history.deinit();
+    const second = try requestAt(&fresh, &history, &serial, 2, 4);
+    defer a.free(second.target.expected_text);
+    try t.expectError(error.UnsupportedPictureInsertionHost, apply(&fresh, &history, &second));
+    try same(&fresh, changed);
+}
+
 test "live image HX selected cell paragraph retires only its own and subsequent line positions" {
     const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
@@ -659,7 +725,7 @@ test "live image HX existing inline cell pictures reject unsupported peers witho
     for ([_]struct { old: []const u8, new: []const u8 }{
         .{ .old = "bright=\"0\" contrast=\"0\"", .new = "bright=\"1\" contrast=\"0\"" },
         .{ .old = "affectLSpacing=\"1\" flowWithText=\"1\"", .new = "affectLSpacing=\"0\" flowWithText=\"1\"" },
-        .{ .old = "lineWrap=\"BREAK\"", .new = "lineWrap=\"SQUEEZE\"" },
+        .{ .old = "lineWrap=\"BREAK\"", .new = "lineWrap=\"KEEP\"" },
     }) |case| {
         const changed = try replace(one, case.old, case.new);
         defer a.free(changed);

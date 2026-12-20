@@ -1,7 +1,8 @@
+import { trailingCellPictures } from '../../js/picture-cell-members.mjs';
 import { layoutContent } from './layout.mjs';
 import { squeezeCaptionRow } from './caption-squeeze-row.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
-import { inlinePictureIndex } from './picture-inline.mjs';
+import { inlinePictureIndex, picturePositionKey } from './picture-inline.mjs';
 import { boundaryGlyphWidth, textBoundaryExtent } from './text-line-width.mjs';
 
 // Only the current complete cell line can supply a size suggestion. The
@@ -29,12 +30,38 @@ export function cellEndPictureSpace(layout, caret) {
     return;
   const extent = textBoundaryExtent(row.boundaries);
   if (!extent || row.boundaries.length < 2) return;
+  const start = trailingCellPictures(text);
+  if (start < 0 && text.includes('\ufffc')) return;
   let widest = 0;
-  for (let i = 1; i < row.boundaries.length; i++)
-    widest = Math.max(widest, boundaryGlyphWidth(row.boundaries[i - 1], row.boundaries[i]));
-  // Keep a positive advance before the final glyph when spacing is tightened.
-  const maximum = Math.ceil((row.width - widest) / hwpUnitPixels(1)) - 1;
-  const remaining = Math.floor((row.width - extent.right) / hwpUnitPixels(1));
+  let reserved = 0;
+  let pictures = 0;
+  for (let i = 1; i < row.boundaries.length; i++) {
+    const left = row.boundaries[i - 1];
+    const right = row.boundaries[i];
+    const width = boundaryGlyphWidth(left, right);
+    if (start >= 0 && left.unit >= start) {
+      if (
+        left.unit !== start + pictures ||
+        right.unit !== left.unit + 1 ||
+        !(width > 0) ||
+        Math.abs(right.x - left.x - width) > 1e-7
+      )
+        return;
+      reserved += width;
+      pictures++;
+    } else widest = Math.max(widest, width);
+  }
+  if (start >= 0 && pictures !== text.length - start) return;
+  // Existing pictures never participate in glyph spacing. Keep a positive
+  // advance before the last glyph if the row has a text prefix.
+  // Invert the scale once. Dividing 26 px by the rounded width of one
+  // HWPUNIT would otherwise lose one unit when taking the floor.
+  const unitsPerPixel = 1 / hwpUnitPixels(1);
+  const maximum =
+    start === 0
+      ? Math.round((row.width - reserved) * unitsPerPixel)
+      : Math.ceil((row.width - reserved - widest) * unitsPerPixel) - 1;
+  const remaining = Math.floor((row.width - extent.right) * unitsPerPixel);
   return Object.freeze({
     tableNode: row.tableNode,
     listNode: row.listNode,
@@ -45,33 +72,42 @@ export function cellEndPictureSpace(layout, caret) {
 
 // Keep the suffix at its measured width. Moving every boundary together
 // would allow a fixed-width image to cover the last glyph.
-function withPicture(row, item) {
-  const end = row.boundaries.at(-1);
-  const start = row.boundaries.at(-2);
-  const available = row.width - item.width;
-  if (
-    start?.unit !== item.picture.anchorUnit ||
-    end.unit !== start.unit + 1 ||
-    Math.abs(end.x - start.x - item.width) > 1e-7 ||
-    available < 0
-  )
-    return null;
-  if (start.unit === 0) return row;
+function withPictures(row, items) {
+  const split = row.boundaries.length - items.length - 1;
+  if (split < 0) return null;
+  let reserved = 0;
+  for (const [i, item] of items.entries()) {
+    const start = row.boundaries[split + i];
+    const end = row.boundaries[split + i + 1];
+    if (
+      start.unit !== item.picture.anchorUnit ||
+      end.unit !== start.unit + 1 ||
+      Math.abs(end.x - start.x - item.width) > 1e-7
+    )
+      return null;
+    reserved += item.width;
+  }
+  const available = row.width - reserved;
+  if (available < -1e-7) return null;
+  if (!split) return row;
   const prefix = squeezeCaptionRow({
     ...row,
     width: available,
-    boundaries: row.boundaries.slice(0, -1),
+    boundaries: row.boundaries.slice(0, split + 1),
   });
   if (!prefix) return null;
   const extent = textBoundaryExtent(prefix.boundaries);
   if (!extent || extent.right > available + 1e-7) return null;
   const boundaries = prefix.boundaries.slice();
   const last = boundaries.at(-1);
-  if (extent.right > last.x) {
-    // The last glyph can have an advance smaller than its ink width.
-    boundaries[boundaries.length - 1] = { ...last, x: extent.right };
+  // Advance past the last glyph's ink before placing the first picture.
+  if (extent.right > last.x) boundaries[split] = { ...last, x: extent.right };
+  let x = extent.right;
+  for (const [i, item] of items.entries()) {
+    x += item.width;
+    boundaries.push({ ...row.boundaries[split + i + 1], x });
   }
-  return { ...row, boundaries: [...boundaries, { ...end, x: extent.right + item.width }] };
+  return { ...row, boundaries };
 }
 
 /** Plain source cells share the existing glyph-preserving spacing projection. */
@@ -83,22 +119,24 @@ export function measureCellSqueezeFlow(
   compactLines,
   pictures = [],
 ) {
-  let item;
+  let items;
   if (pictures.length) {
     const [p] = paragraphs;
-    const [pic] = pictures;
+    const first = trailingCellPictures(p?.text);
     if (
-      pictures.length !== 1 ||
       paragraphs.length !== 1 ||
       p.paragraphShape?.spacingFormat !== 'hwpx' ||
-      !/^[^\t\r\n\ufffc]*\ufffc$/u.test(p.text) ||
-      pic.anchorUnit !== p.text.length - 1 ||
-      pic.caption ||
-      pic.captionPartial
+      first < 0 ||
+      p.text.length - first !== pictures.length
     )
       return null;
-    [item] = inlinePictureIndex({ paragraphs, pictures }).values();
-    if (!item) return null;
+    const index = inlinePictureIndex({ paragraphs, pictures });
+    items = [];
+    for (let i = 0; i < pictures.length; i++) {
+      const item = index.get(picturePositionKey(p.section, p.paragraph, first + i));
+      if (!item || item.picture.caption || item.picture.captionPartial) return null;
+      items.push(item);
+    }
   } else if (paragraphs.some((p) => /[\t\ufffc]/u.test(p.text))) return null;
   const flow = layoutContent({ paragraphs, limited: false }, width, measure, maxRows, {
     documentBody: true,
@@ -106,9 +144,9 @@ export function measureCellSqueezeFlow(
     includeTerminalAfter: false,
     noWrap: true,
   });
-  if (item && (flow.rows.length !== 1 || flow.rows[0].text !== paragraphs[0].text))
+  if (items && (flow.rows.length !== 1 || flow.rows[0].text !== paragraphs[0].text))
     return { state: 'unavailable', error: 'UnsupportedTableCellSqueezeWidth' };
-  const rows = flow.rows.map(item ? (row) => withPicture(row, item) : squeezeCaptionRow);
+  const rows = flow.rows.map(items ? (row) => withPictures(row, items) : squeezeCaptionRow);
   if (rows.some((row) => row === null))
     return { state: 'unavailable', error: 'UnsupportedTableCellSqueezeWidth' };
   return { ...flow, rows };
