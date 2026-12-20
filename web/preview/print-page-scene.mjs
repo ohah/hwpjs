@@ -33,6 +33,13 @@ export function indexPrintPageScene(pages, groups) {
   return { pageScenes, visits };
 }
 
+// Inline pictures use anchor + height for their bottom edge. The following
+// line starts at the cell origin plus a cumulative row offset. At a shared
+// edge the sums may differ by one floating-point step in page coordinates.
+export function inlineCellRowsOverlap(bottom, top) {
+  return bottom - top > Math.abs(top) * Number.EPSILON;
+}
+
 export function printBoundsContain(frame, left, top, right, bottom) {
   return (
     !!frame &&

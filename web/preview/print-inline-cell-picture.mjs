@@ -7,7 +7,7 @@ import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
-import { printBoundsContain } from './print-page-scene.mjs';
+import { inlineCellRowsOverlap, printBoundsContain } from './print-page-scene.mjs';
 
 // Qualify the same direct source cell that accepts new HWPX pictures.
 // Other structures retain their existing picture and table coverage checks.
@@ -198,7 +198,11 @@ export function verifyInlineCellPicture(owner, picture, layout, sheet, row, rect
         !previous.anchors ||
         previous.anchors.has(picture) ||
         previous.pictures.some(
-          ([l, t, r, b]) => x < r && x + width > l && y < b && y + height > t,
+          ([l, t, r, b]) =>
+            x < r &&
+            x + width > l &&
+            inlineCellRowsOverlap(b, y) &&
+            inlineCellRowsOverlap(y + height, t),
         ) ||
         placed.rows.some((part) => inkRows.get(part)?.pictures !== previous.pictures)
       )

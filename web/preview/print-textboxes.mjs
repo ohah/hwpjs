@@ -9,7 +9,7 @@ import { drawingHasNoShadow } from './drawing-shadow-policy.mjs';
 import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
 import { hwpxHeaderTextboxPageField } from './hwpx-header-textbox-page-field.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
-import { printBoundsContain, printDrawingKey } from './print-page-scene.mjs';
+import { inlineCellRowsOverlap, printBoundsContain, printDrawingKey } from './print-page-scene.mjs';
 import {
   printHeaderTextboxOwner,
   printHeaderTextboxPages,
@@ -481,12 +481,9 @@ function assertClearOfPictures(
 ) {
   if (excluded || pictures) {
     const overlaps = ([l, t, r, b]) => left < r && right > l && top < b && bottom > t;
-    // The following line's shade starts at a cumulative row offset. The
-    // inline bitmap ends at anchor + height. At a shared edge these two
-    // sums can differ by one floating-point step. Keep glyph ink and
-    // floating pictures strict, and check every other inline bitmap.
+    // Only the inline row boundary can round. Keep glyph ink and floats strict.
     const coversInline = (picture) =>
-      overlaps(picture) && (!shade || picture[3] - top > Math.abs(top) * Number.EPSILON);
+      overlaps(picture) && (!shade || inlineCellRowsOverlap(picture[3], top));
     if ((excluded && overlaps(excluded)) || pictures?.some(coversInline))
       throw Error(`PrintCellPictureTextOverlap:${key}`);
   }

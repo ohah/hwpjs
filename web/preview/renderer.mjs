@@ -149,6 +149,7 @@ import {
   cellGlyphTopOffset,
   paintCanvasGlyph,
 } from './canvas-glyph-geometry.mjs';
+import { inlineCellShadeWidth, trailingSpaceStart } from './trailing-space-flow.mjs';
 import { layoutTableContent } from './table-flow.mjs';
 import { attachCreatedTableFlow, createdCellParagraph } from './created-table-flow.mjs';
 import { projectCreatedCellDraft } from './created-cell-draft.mjs';
@@ -1299,6 +1300,10 @@ export function createRenderer(
                 row.text[unit - row.startUnit] === '\ufffc' &&
                 pictures.get(picturePositionKey(row.section, row.paragraph, unit)),
             );
+          const hangingStart =
+            inlineCellRow && row.lastLine && row.endUnit === paragraph.text.length
+              ? trailingSpaceStart(row.text, row.startUnit)
+              : Infinity;
           // Draw with the same grapheme advances used for hit-testing.
           for (let b = 0; b < row.boundaries.length - 1; b++) {
             const start = row.boundaries[b],
@@ -1641,8 +1646,11 @@ export function createRenderer(
               );
               if (pictureCell && shade && !pictureCell.pictures?.length)
                 throw Error('PrintCellPictureShadeUnverified');
-              if (shade && !selected && text !== '\ufffc') {
-                const shadeWidth = end.x - start.x;
+              const shadeWidth =
+                shade && !selected && text !== '\ufffc'
+                  ? inlineCellShadeWidth(row, hangingStart, start, end)
+                  : null;
+              if (shadeWidth !== null) {
                 const shadeHeight = fontAt.fontHeight(paragraph, start.unit);
                 if (paintBounds)
                   assertPrintTextboxShade(

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  inlineCellShadeWidth,
+  trailingSpaceStart,
+} from '../../web/preview/trailing-space-flow.mjs';
+import {
   assertPrintTextboxGlyph,
   assertPrintTextboxShade,
 } from '../../web/preview/print-textboxes.mjs';
@@ -319,7 +323,7 @@ test('pictures at the same unit in adjacent paragraphs share one cell and separa
   };
   const ink = new Map();
   const runs = new Map();
-  function add(i, y, row = rows[i]) {
+  function add(i, y, row = rows[i], height = 12) {
     const owner = hwpxInlineCellOwner(content, pictures[i], hosts, runs);
     return verifyInlineCellPicture(
       owner,
@@ -327,7 +331,7 @@ test('pictures at the same unit in adjacent paragraphs share one cell and separa
       layout,
       { ordinal: 0 },
       row,
-      { x: 20, y, width: 16, height: 12 },
+      { x: 20, y, width: 16, height },
       ink,
     );
   }
@@ -345,6 +349,24 @@ test('pictures at the same unit in adjacent paragraphs share one cell and separa
     () => assertPrintTextboxShade(ink.get(rows[1]), '#ffffff', 24, 0, 5, 10),
     /PrintCellPictureTextOverlap/,
   );
+  // A full-height first image and the next row can reach the same edge
+  // from independently rounded origins. Source order need not be visit order.
+  layout.boxes[0].height = 240;
+  pictures[0].geometry.height = 3201;
+  const y = 156.85333333333332;
+  const next = 199.5333333333333;
+  const step = y + 42.68 - next;
+  assert.equal(step, 2 ** -45);
+  for (const first of [0, 1]) {
+    for (const offset of [0, step, 1 / 75]) {
+      ink.clear();
+      const place = (i) => (i === 0 ? add(0, y, rows[0], 42.68) : add(1, next - offset));
+      assert.ok(place(first));
+      assert.equal(place(1 - first), offset === 0);
+      assert.equal(ink.get(rows[0]).pictures.length, offset === 0 ? 2 : 1);
+    }
+  }
+  pictures[0].geometry.height = 900;
   for (const bad of [
     { pictureNode: 36, owner: { ...pictures[1].owner, anchorNode: 36 } },
     { owner: pictures[0].owner },
@@ -451,4 +473,22 @@ test('a shaded space on the next line can touch an inline cell picture after rou
     () => assertPrintTextboxGlyph(bounds, glyph, picture[0], top),
     /PrintCellPictureTextOverlap:0:20/,
   );
+});
+
+test('only the trailing ASCII space shade stops at an inline picture row edge', () => {
+  const row = { startUnit: 3, text: '\ufffc   ', width: 160 };
+  const suffix = trailingSpaceStart(row.text, row.startUnit);
+  assert.equal(suffix, 4);
+  const start = Object.freeze({ unit: 4, x: 160 });
+  const end = Object.freeze({ unit: 5, x: 166 });
+  assert.equal(inlineCellShadeWidth(row, suffix, start, end), null);
+  assert.equal(inlineCellShadeWidth(row, suffix, end, { unit: 6, x: 172 }), null);
+  assert.equal(inlineCellShadeWidth(row, suffix, { ...start, x: 158 }, end), 2);
+  assert.equal(inlineCellShadeWidth(row, suffix, { ...start, x: 149 }, { ...end, x: 155 }), 6);
+  assert.equal(inlineCellShadeWidth(row, Infinity, start, end), 6);
+  for (const text of ['\ufffc 글', '\ufffc\u00a0', '\ufffc\t', '\ufffc글']) {
+    const at = trailingSpaceStart(text, row.startUnit);
+    assert.equal(inlineCellShadeWidth({ ...row, text }, at, start, end), 6);
+  }
+  assert.equal(end.x - start.x, 6);
 });
