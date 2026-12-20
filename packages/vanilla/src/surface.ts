@@ -2026,8 +2026,12 @@ export function createCanvasSurface({
   };
   const createdCellRange = () =>
     rangeViewState(undefined, () => Boolean(direct.captureCreatedCellClipboardSelection()));
-  const captureCreatedCellPaste = () => {
-    const captured = direct.captureCreatedCellPaste();
+  const captureSurfacePaste = (
+    captured: {
+      current(): boolean;
+      replace(text: string, guard: () => boolean): boolean;
+    } | null,
+  ) => {
     if (!captured) return null;
     const state = rangeViewState(undefined, captured.current);
     if (!state) return null;
@@ -2041,7 +2045,7 @@ export function createCanvasSurface({
       lease === ownedLease &&
       sourceGridModalRevision() === epoch &&
       active() === focus &&
-      renderer.historyModelMatches(state) &&
+      renderer.historyModelMatches?.(state) === true &&
       rangeWritable(state) &&
       (state.capabilities as { historyAvailable?: boolean })?.historyAvailable === true &&
       getHistoryAvailability(state).available &&
@@ -3619,7 +3623,8 @@ export function createCanvasSurface({
         },
       });
     },
-    captureCreatedCellPaste,
+    captureCreatedCellPaste: () => captureSurfacePaste(direct.captureCreatedCellPaste()),
+    captureParagraphRangePaste: () => captureSurfacePaste(direct.captureParagraphRangePaste()),
     canPasteInput(): boolean {
       return !closed && direct.canPasteInput();
     },

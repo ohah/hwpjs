@@ -6,7 +6,7 @@ Canvas의 확정 anchor/focus를 textarea에 투영한다. 브라우저나 모�
 
 기본 플랫폼 modifier+V는 사용 가능한 문서 입력창으로 포커스를 옮긴 뒤 브라우저의 실제 paste 이벤트를 허용한다. 일반 텍스트 편집은 기존 beforeinput/input/lease 경로가 소유하며 별도 clipboard 읽기 명령을 중복 실행하지 않는다. 비활성 기본 binding은 브라우저 기본 동작도 차단한다. 사용자 지정 paste 키와 toolbar는 기존 공개 명령 경로를 사용한다. 이 기능은 clipboard 읽기 권한을 부여하지 않는다.
 
-새 표 셀에서 편집 메뉴로 일반 텍스트를 붙이는 동작은 [생성 셀 선택의 클립보드 계약](generated-cell-clipboard.md#새-표-셀에-일반-텍스트-붙이기)을 따른다.
+여러 문단을 선택했을 때는 [Canvas 문단 범위 교체](canvas-clipboard-menu.md#여러-문단을-선택한-뒤-붙이기)를 사용한다. 새 표 셀에서 편집 메뉴로 일반 텍스트를 붙이는 동작은 [생성 셀 선택의 클립보드 계약](generated-cell-clipboard.md#새-표-셀에-일반-텍스트-붙이기)을 따른다.
 
 ## 그림 한 장 붙여넣기
 

@@ -1188,6 +1188,7 @@ jobs:
           test -f ./packages/vanilla/tests/multiblock-clipboard-fixture.mjs || exit 1
           set -- \
             ./packages/vanilla/tests/multiblock-clipboard-capture.test.mjs \
+            ./packages/vanilla/tests/multiblock-clipboard-paste.test.mjs \
             ./packages/vanilla/tests/multiblock-clipboard-safety.test.mjs
           for path in "$@"; do test -f "$path" || exit 1; done
           node --experimental-transform-types --max-old-space-size=256 \

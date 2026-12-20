@@ -3422,6 +3422,25 @@ export function createCanvasEditor({
       return null;
     return saved;
   };
+  const captureTextPaste = (stillSelected) => {
+    const epoch = generatedGridSelectionEpoch;
+    const revision = typingIntentRevision;
+    const current = () =>
+      generatedGridSelectionEpoch === epoch &&
+      Number.isSafeInteger(revision) &&
+      typingIntentRevision === revision &&
+      selectionTextEditAvailable() &&
+      stillSelected();
+    if (!current()) return null;
+    return Object.freeze({
+      current,
+      replace(text, guard) {
+        if (typeof text !== 'string' || !text || text.includes('\ufffc') || !current())
+          return false;
+        return replaceSelectedText(text, () => guard() && current());
+      },
+    });
+  };
   const captureTransferSelection = ({
     cut = false,
     clipboard = environment.clipboard ?? realm.navigator?.clipboard,
@@ -3922,24 +3941,24 @@ export function createCanvasEditor({
       return canEditCreatedCellSelection(this.captureCreatedCellClipboardSelection());
     },
     captureCreatedCellPaste() {
+      if (!target?.createdCell) return null;
       const saved = this.captureCreatedCellClipboardSelection(true);
-      const epoch = generatedGridSelectionEpoch;
-      const revision = typingIntentRevision;
-      const current = () =>
-        generatedGridSelectionEpoch === epoch &&
-        Number.isSafeInteger(revision) &&
-        typingIntentRevision === revision &&
-        selectionTextEditAvailable() &&
-        canEditCreatedCellSelection(saved);
-      if (!current()) return null;
-      return Object.freeze({
-        current,
-        replace(text, guard) {
-          if (typeof text !== 'string' || !text || text.includes('\ufffc') || !current())
-            return false;
-          return replaceSelectedText(text, () => guard() && current());
-        },
-      });
+      return saved && captureTextPaste(() => canEditCreatedCellSelection(saved));
+    },
+    captureParagraphRangePaste() {
+      if (!multipleParagraphs() || target?.createdCell) return null;
+      const saved = transferableSelection(true, true);
+      if (!saved) return null;
+      return captureTextPaste(
+        () =>
+          !drag &&
+          !inputIntents.size &&
+          !historyPaintBarrier.pending &&
+          !currentRichTyping() &&
+          multipleParagraphs() &&
+          renderer.paragraphReplacementAvailable?.() === true &&
+          selectionCurrent(saved),
+      );
     },
     captureCreatedCellClipboardSelection(allowEmpty = false) {
       const saved = settledSelection(allowEmpty);

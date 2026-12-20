@@ -51,11 +51,13 @@ async function readPaste(
   if (image.type !== type) throw Error('클립보드 그림 형식을 확인할 수 없습니다.');
   return image;
 }
+interface TextPasteCapture {
+  current(): boolean;
+  paste(text: string): boolean;
+}
 export interface SurfaceClipboardPort {
-  captureCreatedCellPaste?(): Readonly<{
-    current(): boolean;
-    paste(text: string): boolean;
-  }> | null;
+  captureCreatedCellPaste?(): TextPasteCapture | null;
+  captureParagraphRangePaste?(): TextPasteCapture | null;
   canTransferSelection?(cut?: boolean, clipboard?: PlainTextClipboard | null): boolean;
   captureTransferSelection?(options: {
     cut?: boolean;
@@ -125,23 +127,23 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
       return undefined;
     return surface;
   }
-  function cellPasteLane(command: string, selection: SelectionClipboard) {
+  function surfacePasteLane(command: string, selection: SelectionClipboard) {
     if (closed || pending || command !== 'paste' || selection.editReason !== 'MissingSelection')
       return null;
     const clipboard = platform();
     if (typeof clipboard?.readText !== 'function' && typeof clipboard?.read !== 'function')
       return null;
     const surface = options.getSurface?.();
-    const cell = surface?.captureCreatedCellPaste?.();
-    if (!cell || !cell.current() || surface !== options.getSurface?.()) return null;
-    return { surface, cell, clipboard };
+    const target = surface?.captureCreatedCellPaste?.() ?? surface?.captureParagraphRangePaste?.();
+    if (!target || !target.current() || surface !== options.getSurface?.()) return null;
+    return { surface, target, clipboard };
   }
   function getPresentation(): Pick<DemoShellState, 'actions'> {
     const selection = getSelectionClipboard(editor.getEditorState());
     const actions: Partial<Record<DemoCommand, ActionAvailability>> = {};
     for (const command of ['copy', 'cut', 'paste'] as const) {
       const surface =
-        !pending && (surfaceLane(command, selection) || cellPasteLane(command, selection));
+        !pending && (surfaceLane(command, selection) || surfacePasteLane(command, selection));
       const why = surface ? null : reason(command, selection);
       actions[command] = Object.freeze({
         enabled: why === null,
@@ -168,8 +170,8 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     let surfaceResult: CommandResult | undefined;
     const selection = getSelectionClipboard(editor.getEditorState());
     const surface = !pending && surfaceLane(command, selection);
-    const cellPaste = cellPasteLane(command, selection);
-    const initial = surface || cellPaste ? null : reason(command, selection);
+    const surfacePaste = surfacePasteLane(command, selection);
+    const initial = surface || surfacePaste ? null : reason(command, selection);
     if (initial) {
       if (!closed) reportStatus(initial);
       return true;
@@ -196,17 +198,17 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     try {
       // Capture the Canvas caret before a composition flush can move it.
       const receive =
-        !cellPaste && command === 'paste' && selection.text === '' && platform()?.read
+        !surfacePaste && command === 'paste' && selection.text === '' && platform()?.read
           ? options.captureImagePaste?.()
           : null;
       options.onPresentationChange?.();
       if (closed) return true;
       await editor.update(() => {});
       if (closed) return true;
-      if (cellPaste) {
-        const { surface, cell, clipboard } = cellPaste;
+      if (surfacePaste) {
+        const { surface, target, clipboard } = surfacePaste;
         const check = () => {
-          if (closed || surface !== options.getSurface?.() || !cell.current())
+          if (closed || surface !== options.getSurface?.() || !target.current())
             throw Error('SurfaceClipboardSelectionStale');
         };
         check();
@@ -216,7 +218,7 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         check();
         if (typeof text !== 'string') throw Error('InvalidClipboardText');
         if (!text) throw Error('ClipboardEmpty');
-        if (!cell.paste(text)) reportStatus('SurfaceClipboardNotApplied');
+        if (!target.paste(text)) reportStatus('SurfaceClipboardNotApplied');
         return true;
       }
       if (surface) {

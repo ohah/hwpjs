@@ -80,6 +80,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       },
       focus: () => ref.current?.focus() ?? false,
       captureCreatedCellPaste: () => ref.current?.surface?.captureCreatedCellPaste?.() ?? null,
+      captureParagraphRangePaste: () =>
+        ref.current?.surface?.captureParagraphRangePaste?.() ?? null,
       canPasteInput: () => ref.current?.surface?.canPasteInput() ?? false,
       canRequestHistory: (kind) => ref.current?.surface?.canRequestHistory(kind) ?? false,
       requestHistory: (kind) => ref.current?.surface?.requestHistory(kind) ?? false,
@@ -221,6 +223,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       },
       focus: () => surface?.focus() ?? false,
       captureCreatedCellPaste: () => surface?.captureCreatedCellPaste?.() ?? null,
+      captureParagraphRangePaste: () => surface?.captureParagraphRangePaste?.() ?? null,
       canPasteInput: () => surface?.canPasteInput() ?? false,
       canRequestHistory: (kind) => surface?.canRequestHistory(kind) ?? false,
       requestHistory: (kind) => surface?.requestHistory(kind) ?? false,
