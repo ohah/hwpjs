@@ -28,6 +28,8 @@ import {
 } from '../../../packages/core/src/commands/inline-object-owner.ts';
 import type { InlineObjectCaretCapture } from './inline-object-insert-port.ts';
 import {
+  type ImageCellBox as CellBox,
+  checkImageCellSize,
   checkedInsertImageBytes,
   checkedInsertImageSize,
   imageInsertError,
@@ -48,13 +50,9 @@ type Editor = Pick<
   HeadlessEditor,
   'getEditorState' | 'dispatchCommand' | 'registerStateListener' | 'getInlineObjectInsertTarget'
 >;
-interface CellBox {
-  readonly growing?: true;
-  readonly squeezeMaximum?: number;
+interface SourceCell {
   readonly width: number;
   readonly height: number;
-}
-interface SourceCell extends CellBox {
   readonly sourceLineWrap?: number;
   readonly listNode: number;
   readonly paragraphs: readonly number[];
@@ -128,24 +126,25 @@ function imageCellBox(
   }
   const squeeze = squeezeMaximum === undefined ? {} : { squeezeMaximum };
   const height = cell.height - top - bottom - (hx ? 0 : siblingHeight);
-  // Some HWPX rows store only their padding. Give the picture
-  // the same indivisible page limit as the writer, without shrinking it to zero.
-  if (hx && cell.height > 0 && (height === 0 || siblingHeight > 0)) {
-    const pages = content.pageSettings?.filter((p) => p.section_ordinal === section);
-    if (pages?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
-    const page = pageReferenceBoxes(pages[0], { x: 0, y: 0 });
-    if (page.state !== 'placed') throw Error('UnsupportedPictureInsertionHost');
-    const limit =
-      Math.round(page.boxes.page.height / hwpUnitPixels(1)) - top - bottom - siblingHeight;
-    if (height !== 0)
-      return Object.freeze(checkedInsertImageSize({ width, height: Math.min(height, limit) }));
-    return Object.freeze({
-      ...checkedInsertImageSize({ width, height: limit }),
-      growing: true as const,
-      ...squeeze,
-    });
+  if (!hx)
+    return Object.freeze({ ...checkedInsertImageSize({ width, height }), heightMaximum: height });
+  // A stored HWPX row height is a useful suggestion. The writer lets it
+  // grow up to the body height minus insets and the other picture lines.
+  const pages = content.pageSettings?.filter((p) => p.section_ordinal === section);
+  const page = pages?.length === 1 ? pageReferenceBoxes(pages[0], { x: 0, y: 0 }) : undefined;
+  if (page?.state !== 'placed') {
+    if (height === 0 || siblingHeight > 0) throw Error('UnsupportedPictureInsertionHost');
+    return Object.freeze({ ...checkedInsertImageSize({ width, height }), ...squeeze });
   }
-  return Object.freeze({ ...checkedInsertImageSize({ width, height }), ...squeeze });
+  if (cell.height <= 0 || height < 0) throw Error('InvalidPictureInsertionSize');
+  const limit =
+    Math.round(page.boxes.page.height / hwpUnitPixels(1)) - top - bottom - siblingHeight;
+  return Object.freeze({
+    ...checkedInsertImageSize({ width, height: height === 0 ? limit : Math.min(height, limit) }),
+    heightMaximum: limit,
+    ...(height === 0 ? { growing: true as const } : {}),
+    ...squeeze,
+  });
 }
 export interface ImageInsertCapture {
   readonly state: EditorState;
@@ -266,11 +265,7 @@ export function createImageInsertPort(
       const size = checkedInsertImageSize(options),
         imageBytes = checkedInsertImageBytes(options.imageBytes);
       if (!current(capture)) throw Error('StaleImageInsert');
-      if (
-        capture.cellBox?.squeezeMaximum !== undefined &&
-        size.width > capture.cellBox.squeezeMaximum
-      )
-        throw Error('SqueezedPictureTooWide');
+      checkImageCellSize(size, capture.cellBox);
       captures.delete(capture);
       busy = true;
       try {

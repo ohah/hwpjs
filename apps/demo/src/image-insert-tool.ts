@@ -9,6 +9,7 @@ import { createDialogLayer } from './dialog-layer.ts';
 import type { PictureSizeDraft } from './object-properties-input.ts';
 import {
   checkedInsertImageBytes,
+  checkImageCellSize,
   fittedInsertImageSize,
   decodeInsertImageSize,
   imageInsertLimit,
@@ -106,8 +107,10 @@ export function createImageInsertTool(options: {
       hint.textContent =
         capture.cellBox?.squeezeMaximum !== undefined
           ? `PNG·JPEG, 최대 8 MiB. 글자와 그림을 한 줄에 맞춥니다. 글자가 차지하는 공간을 남겨 그림 크기를 제안합니다.`
-          : capture.cellBox?.growing
-            ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 너비 ${insertImageMillimeters(capture.cellBox.width)} mm에 맞춥니다. 그림 높이에 따라 행이 늘어납니다.`
+          : capture.cellBox?.growing ||
+              (capture.cellBox?.heightMaximum !== undefined &&
+                capture.cellBox.heightMaximum > capture.cellBox.height)
+            ? `PNG·JPEG, 최대 8 MiB. 남은 너비 ${insertImageMillimeters(capture.cellBox.width)} mm에 맞춥니다. 그림 높이에 따라 행이 늘어납니다.`
             : capture.cellBox
               ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${insertImageMillimeters(capture.cellBox.width)} × ${insertImageMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
               : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
@@ -170,11 +173,12 @@ export function createImageInsertTool(options: {
               fields[other].value = insertImageMillimeters(size[other]);
               dirty[other] = true;
             }
+            checkImageCellSize(size, capture.cellBox);
             valid = true;
             const message = '크기를 확인한 뒤 삽입하세요.';
             if (status.textContent !== message) status.textContent = message;
           } catch (error) {
-            status.textContent = imageInsertError(error);
+            status.textContent = imageInsertError(error, capture.cellBox);
           }
         }
         submit.disabled = !valid;
@@ -235,7 +239,8 @@ export function createImageInsertTool(options: {
             fields.height.value = insertImageMillimeters(size.height);
             dimensions.textContent = `${fromClipboard ? '클립보드 그림 · ' : ''}원본 ${decoded.width} × ${decoded.height} 픽셀`;
           } catch (error) {
-            if (owned() && serial === readSerial) status.textContent = imageInsertError(error);
+            if (owned() && serial === readSerial)
+              status.textContent = imageInsertError(error, capture.cellBox);
           } finally {
             if (owned() && serial === readSerial) {
               loading = false;
@@ -279,13 +284,9 @@ export function createImageInsertTool(options: {
         let size;
         try {
           size = insertImageSize(draft(), original);
-          if (
-            capture.cellBox?.squeezeMaximum !== undefined &&
-            size.width > capture.cellBox.squeezeMaximum
-          )
-            throw Error('SqueezedPictureTooWide');
+          checkImageCellSize(size, capture.cellBox);
         } catch (error) {
-          status.textContent = imageInsertError(error);
+          status.textContent = imageInsertError(error, capture.cellBox);
           return;
         }
         pending = true;

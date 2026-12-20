@@ -137,9 +137,12 @@ function fixture(format = 'hwp5', text = 'abc') {
 }
 const payload = () => ({ imageBytes: png(), width: 7200, height: 3600 });
 const tick = () => new Promise((r) => setTimeout(r, 0));
-function ui(format = 'hwp5', decode: any = async () => ({ width: 96, height: 48 })) {
-  const h = fixture(format),
-    dom = documentFixture();
+function ui(
+  format = 'hwp5',
+  decode: any = async () => ({ width: 96, height: 48 }),
+  h = fixture(format),
+) {
+  const dom = documentFixture();
   let closed = 0;
   const tool = createImageInsertTool({
     root: dom.root as any,
@@ -299,13 +302,21 @@ for (const format of ['hwp5', 'hwpx']) {
     const { f, state } = cellFixture(format);
     assert.equal(f.port.presentation().enabled, true);
     const captured = await f.port.capture();
-    assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
+    assert.deepEqual(captured.cellBox, {
+      width: 11700,
+      height: 2500,
+      ...(format === 'hwp5' ? { heightMaximum: 2500 } : {}),
+    });
     assert.deepEqual(fittedInsertImageSize(1000, 500, captured.cellBox), {
       width: 5000,
       height: 2500,
     });
     assert.deepEqual(fittedInsertImageSize(16, 12, captured.cellBox), { width: 1200, height: 900 });
-    await f.port.insert(captured, payload());
+    if (format === 'hwp5') {
+      await assert.rejects(f.port.insert(captured, payload()), /CellPictureTooTall/);
+      assert.equal(f.writes.length, 0);
+    }
+    await f.port.insert(captured, { ...payload(), height: 2500 });
     const { request } = imageInsertMessage(f.writes[0].payload, state);
     if (format === 'hwp5') {
       assert.ok('reference' in request);
@@ -366,7 +377,12 @@ for (const text of ['', 'A0']) {
     }
     configure(700, [page]);
     const captured = await f.port.capture();
-    assert.deepEqual(captured.cellBox, { width: 11700, height: 9400, growing: true });
+    assert.deepEqual(captured.cellBox, {
+      width: 11700,
+      height: 9400,
+      heightMaximum: 9400,
+      growing: true,
+    });
     assert.deepEqual(fittedInsertImageSize(16, 12, captured.cellBox), { width: 1200, height: 900 });
     for (const settings of [[], [page, page]]) {
       configure(700, settings);
@@ -398,7 +414,11 @@ for (const format of ['hwp5', 'hwpx'])
     }
     replaceCells([selected, other]);
     const captured = await f.port.capture();
-    assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
+    assert.deepEqual(captured.cellBox, {
+      width: 11700,
+      height: 2500,
+      ...(format === 'hwp5' ? { heightMaximum: 2500 } : {}),
+    });
     for (const cells of [
       [selected],
       [selected, { ...other, column: 1 }],
@@ -873,7 +893,11 @@ test('HWP5 셀의 기존 그림은 원본 제어 위치를 대조하고 표시 �
     );
   }
   replace(pictures);
-  assert.deepEqual((await f.port.capture()).cellBox, { width: 5700, height: 2500 });
+  assert.deepEqual((await f.port.capture()).cellBox, {
+    width: 5700,
+    height: 2500,
+    heightMaximum: 2500,
+  });
   for (const sites of [
     [pictures[0]],
     [pictures[0], pictures[0]],
@@ -977,7 +1001,15 @@ test('HWPX 여러 문단의 그림은 선택 문단의 너비와 다른 문단�
     );
   }
   set([picture]);
-  assert.deepEqual((await f.port.capture()).cellBox, { width: 11700, height: 7000, growing: true });
+  const peer = await f.port.capture();
+  await assert.rejects(f.port.insert(peer, { ...payload(), height: 7001 }), /CellPictureTooTall/);
+  assert.equal(f.writes.length, 0);
+  assert.deepEqual((await f.port.capture()).cellBox, {
+    width: 11700,
+    height: 7000,
+    heightMaximum: 7000,
+    growing: true,
+  });
   set([]);
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   set([{ ...picture, geometry: { ...picture.geometry, height: 9400 } }]);
@@ -1054,7 +1086,14 @@ test('HWP5는 문단마다 독립된 제어 위치를 확인하고 다른 문단
     );
   }
   set([...pictures].reverse());
-  assert.deepEqual((await f.port.capture()).cellBox, { width: 10500, height: 1000 });
+  const peer = await f.port.capture();
+  await assert.rejects(f.port.insert(peer, { ...payload(), height: 1001 }), /CellPictureTooTall/);
+  assert.equal(f.writes.length, 0);
+  assert.deepEqual((await f.port.capture()).cellBox, {
+    width: 10500,
+    height: 1000,
+    heightMaximum: 1000,
+  });
   set([pictures[0], pictures[1], { ...pictures[2], pictureNode: pictures[0].pictureNode }]);
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   set([pictures[0], pictures[1]]);
@@ -1290,5 +1329,109 @@ test('붙여넣기 대상 확인 도중 다른 모달이 열리면 그림 창을
   assert.ok(!h.role('image-insert-dialog'));
   assert.equal(h.statuses.at(-1), '열린 창을 먼저 닫아주세요.');
   assert.equal(h.writes.length, 0);
+  h.tool.dispose();
+});
+
+for (const format of ['hwp5', 'hwpx']) {
+  test(
+    format + ' 셀에서 허용 너비보다 1 HWPUNIT 크면 파일을 유지한 채 치수를 수정한다',
+    async () => {
+      const { f } = cellFixture(format);
+      const h = ui(format, undefined, f);
+      await h.tool.open();
+      await h.select();
+      const width = h.role('image-insert-width');
+      const lock = h.role('image-insert-ratio');
+      const submit = h.role('image-insert-confirm');
+      lock.checked = false;
+      fire(lock, 'change');
+      width.value = insertImageMillimeters(11701);
+      fire(width, 'input');
+      assert.equal(submit.disabled, true);
+      assert.match(h.role('image-insert-status').textContent, /너비.*41[.]275 mm/);
+      fire(submit, 'click');
+      await tick();
+      assert.equal(h.writes.length, 0);
+      assert.equal(h.closed(), 0);
+      width.value = insertImageMillimeters(11700);
+      fire(width, 'input');
+      assert.equal(submit.disabled, false);
+      fire(submit, 'click');
+      await tick();
+      assert.equal(h.writes.length, 1);
+      assert.equal(h.writes[0].payload.options.width, 11700);
+      assert.deepEqual(h.writes[0].payload.options.imageBytes, png());
+      h.tool.dispose();
+    },
+  );
+}
+
+test('HWP5 비율을 유지해 계산한 높이가 한도를 넘으면 삽입 전에 알려준다', async () => {
+  const { f } = cellFixture('hwp5');
+  const h = ui('hwp5', undefined, f);
+  await h.tool.open();
+  await h.select();
+  const width = h.role('image-insert-width');
+  width.value = insertImageMillimeters(5002);
+  fire(width, 'input');
+  assert.equal(h.role('image-insert-height').value, insertImageMillimeters(2501));
+  assert.equal(h.role('image-insert-confirm').disabled, true);
+  assert.match(h.role('image-insert-status').textContent, /높이.*8[.]819 mm/);
+  width.value = insertImageMillimeters(5000);
+  fire(width, 'input');
+  assert.equal(h.role('image-insert-confirm').disabled, false);
+  h.tool.dispose();
+});
+
+test('HWPX 셀의 기존 높이보다 큰 그림도 본문 한도 안에서는 허용한다', async () => {
+  const { f, state } = cellFixture('hwpx');
+  f.setState(
+    f.makeState({
+      selection: state.selection,
+      content: { ...(state.content as any), pageSettings: [pictureCellPage()] },
+    }),
+  );
+  const capture = await f.port.capture();
+  assert.equal(capture.cellBox?.height, 2500);
+  await assert.rejects(
+    f.port.insert(capture, { ...payload(), height: 9401 }),
+    /CellPictureTooTall/,
+  );
+  await assert.rejects(
+    f.port.insert(capture, { ...payload(), width: 11701 }),
+    /CellPictureTooWide/,
+  );
+  assert.equal(f.writes.length, 0);
+  await f.port.insert(capture, { ...payload(), height: 9400 });
+  assert.equal(f.writes.length, 1);
+});
+
+test('HWPX에서 자동으로 늘어나는 셀의 한도를 표시하고 같은 파일로 다시 시도한다', async () => {
+  const { f, state } = cellFixture('hwpx');
+  f.setState(
+    f.makeState({
+      selection: state.selection,
+      content: { ...(state.content as any), pageSettings: [pictureCellPage()] },
+    }),
+  );
+  const h = ui('hwpx', undefined, f);
+  await h.tool.open();
+  await h.select();
+  const lock = h.role('image-insert-ratio'),
+    height = h.role('image-insert-height'),
+    submit = h.role('image-insert-confirm');
+  lock.checked = false;
+  fire(lock, 'change');
+  height.value = insertImageMillimeters(9401);
+  fire(height, 'input');
+  assert.equal(submit.disabled, true);
+  assert.match(h.role('image-insert-status').textContent, /높이.*33[.]161 mm/);
+  height.value = insertImageMillimeters(9400);
+  fire(height, 'input');
+  assert.equal(submit.disabled, false);
+  fire(submit, 'click');
+  await tick();
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0].payload.options.height, 9400);
   h.tool.dispose();
 });

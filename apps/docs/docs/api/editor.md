@@ -481,7 +481,12 @@ export async function typeInCreatedCell(
 
 `INSERT_IMAGE_COMMAND`는 Native history v2가 활성화된 HWP5·HWPX 편집 세션에서 PNG 또는 JPEG를 삽입합니다. 요청의 `options`에는 `imageBytes`와 양의 정수인 `width`, `height`를 전달합니다. 두 크기의 단위는 HWPUNIT이며 1mm는 약 283.46 HWPUNIT입니다. 이미지 입력 한도는 8MiB입니다.
 
-HWP5는 현재 본문 캐럿의 `selection`을 `target`으로, 그 상태의 `stateVersion`을 `selectionVersion`으로 사용합니다. HWPX는 Native에서 조회한 현재 본문 삽입 대상이 필요합니다. 대상과 상태가 바뀌면 새로 포착해야 합니다. [데모 사용법](../guide/demo.md#새-그림-삽입)
+본문이나 지원되는 기존 표 셀에서 선택 범위가 없는 커서를 사용합니다. `selectionVersion`에는 대상 조회 시점의 `stateVersion`을 전달합니다.
+
+- HWP5의 `target`은 현재 상태의 `selection`입니다.
+- HWPX의 `target`은 `editor.getInlineObjectInsertTarget`으로 조회한 대상입니다. `address.owner.kind` 값은 일반 본문에서 `body`, 기존 표 셀에서 `sourceCell`입니다. 조회한 원문과 위치를 그대로 사용하세요.
+
+글자를 입력하거나 문단을 나누거나 실행 취소로 상태가 바뀌었다면 대상을 다시 조회해야 합니다. [데모 사용법](../guide/demo.md#새-그림-삽입)
 
 ## 기존 그림 자르기
 

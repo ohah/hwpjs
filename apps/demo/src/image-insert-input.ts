@@ -19,6 +19,20 @@ export function checkedInsertImageBytes(input: Uint8Array): Uint8Array {
   if (!png && !jpeg) throw Error('UnsupportedInsertImageFormat');
   return bytes;
 }
+export interface ImageCellBox {
+  readonly width: number;
+  readonly height: number;
+  readonly growing?: true;
+  readonly squeezeMaximum?: number;
+  readonly heightMaximum?: number;
+}
+export function checkImageCellSize(size: { width: number; height: number }, box?: ImageCellBox) {
+  if (!box) return;
+  if (size.width > (box.squeezeMaximum ?? box.width))
+    throw Error(box.squeezeMaximum === undefined ? 'CellPictureTooWide' : 'SqueezedPictureTooWide');
+  if (box.heightMaximum !== undefined && size.height > box.heightMaximum)
+    throw Error('CellPictureTooTall');
+}
 export function fittedInsertImageSize(
   width: number,
   height: number,
@@ -74,8 +88,12 @@ export async function decodeInsertImageSize(
     image.close?.();
   }
 }
-export function imageInsertError(error: unknown): string {
+export function imageInsertError(error: unknown, box?: ImageCellBox): string {
   const code = error instanceof Error ? error.message : String(error);
+  if (box && (code === 'CellPictureTooWide' || code === 'SqueezedPictureTooWide'))
+    return `그림 너비를 ${insertImageMillimeters(box.squeezeMaximum ?? box.width)} mm 이하로 줄여주세요.`;
+  if (code === 'CellPictureTooTall' && box?.heightMaximum !== undefined)
+    return `그림 높이를 ${insertImageMillimeters(box.heightMaximum)} mm 이하로 줄여주세요.`;
   const messages: Record<string, string> = {
     StaleImageInsert: '삽입할 위치가 바뀌었습니다. 창을 닫고 커서를 다시 선택하세요.',
     CompositionBlocked: '글자 조합이 끝난 뒤 다시 시도하세요.',
