@@ -99,6 +99,8 @@ export function underlineResultMessage(result: CommandResult): string {
 
 [새 표의 셀](../guide/demo.md#표-만들기)은 Canvas가 입력 위치를 관리합니다. 이때 Core의 본문 선택이 비어 있어도 Surface의 `captureCreatedCellPaste()`가 유효한 캡처를 반환할 수 있습니다. 클립보드를 읽기 전과 후에 `current()`를 확인하고 `paste(text)`를 한 번 호출합니다. 반환값은 입력 처리 요청의 수락 여부입니다. 저장 여부는 편집 결과와 문서 상태로 확인하세요.
 
+[본문 한 문단에 여러 줄을 붙일 때](../guide/demo.md#본문에-여러-줄-붙이기)는 `captureBodyMultilinePaste()`로 현재 커서 또는 선택 범위를 고정합니다. Core와 Canvas의 본문 선택이 일치하고 문단 교체가 가능해야 합니다. 이 캡처의 `paste(text)`는 줄바꿈이 있는 일반 텍스트만 받습니다. 한 줄은 기존 `SPLICE_TEXT_COMMAND`로 처리합니다.
+
 [여러 문단에 걸친 선택](../guide/demo.md#여러-문단에-걸쳐-붙이기)은 `captureParagraphRangePaste()`로 같은 방식의 일회용 캡처를 얻습니다. 교체 요청은 선택한 문단별 UTF-16 범위를 사용합니다. 하나의 본문 선택 대상으로 합치지 않습니다.
 
 ## UI와 headless 지원을 구분하기

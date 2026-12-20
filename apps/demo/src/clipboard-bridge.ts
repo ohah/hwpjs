@@ -58,6 +58,7 @@ interface TextPasteCapture {
 export interface SurfaceClipboardPort {
   captureCreatedCellPaste?(): TextPasteCapture | null;
   captureParagraphRangePaste?(): TextPasteCapture | null;
+  captureBodyMultilinePaste?(): TextPasteCapture | null;
   canTransferSelection?(cut?: boolean, clipboard?: PlainTextClipboard | null): boolean;
   captureTransferSelection?(options: {
     cut?: boolean;
@@ -197,6 +198,13 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     let phase: 'read' | 'write' | 'editor' = 'editor';
     try {
       // Capture the Canvas caret before a composition flush can move it.
+      const body =
+        command === 'paste' &&
+        selection.target &&
+        selection.target.owner === `section:${selection.target.section}:body`
+          ? options.getSurface?.()
+          : undefined;
+      const multiline = body?.captureBodyMultilinePaste?.();
       const receive =
         !surfacePaste && command === 'paste' && selection.text === '' && platform()?.read
           ? options.captureImagePaste?.()
@@ -260,6 +268,12 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
         }
         text = value;
         if (!text.length) throw Error('ClipboardEmpty');
+        if (/[\r\n]/.test(text) && body?.captureBodyMultilinePaste) {
+          if (body !== options.getSurface?.() || !fresh(selection) || !multiline?.current())
+            throw Error('SurfaceClipboardSelectionStale');
+          if (!multiline.paste(text)) reportStatus('SurfaceClipboardNotApplied');
+          return true;
+        }
       } else {
         phase = 'write';
         await clipboard.writeText!(captured.text!);

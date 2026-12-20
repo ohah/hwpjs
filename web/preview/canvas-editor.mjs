@@ -3945,6 +3945,37 @@ export function createCanvasEditor({
       const saved = this.captureCreatedCellClipboardSelection(true);
       return saved && captureTextPaste(() => canEditCreatedCellSelection(saved));
     },
+    captureBodyMultilinePaste(selected) {
+      const saved = settledSelection(true);
+      if (!saved || !selected || selected.owner !== `section:${selected.section}:body`) return null;
+      const captured = captureTextPaste(
+        () =>
+          !drag &&
+          !inputIntents.size &&
+          !historyPaintBarrier.pending &&
+          !currentRichTyping() &&
+          !multipleParagraphs() &&
+          !target?.createdCell &&
+          selectionCurrent(saved) &&
+          renderer.paragraphReplacementAvailable?.() === true &&
+          currentTypingOwner() === selected.owner &&
+          target.section === selected.section &&
+          target.paragraph === selected.paragraph &&
+          saved.start === selected.startUnit &&
+          saved.end === selected.endUnit &&
+          Math.min(anchor.unit, focus.unit) === saved.start &&
+          Math.max(anchor.unit, focus.unit) === saved.end &&
+          !saved.text.includes('\ufffc'),
+      );
+      return (
+        captured &&
+        Object.freeze({
+          current: captured.current,
+          replace: (text, guard) =>
+            typeof text === 'string' && /[\r\n]/.test(text) && captured.replace(text, guard),
+        })
+      );
+    },
     captureParagraphRangePaste() {
       if (!multipleParagraphs() || target?.createdCell) return null;
       const saved = transferableSelection(true, true);

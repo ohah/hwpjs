@@ -100,6 +100,7 @@ import {
   SPLICE_TEXT_COMMAND,
   RESIZE_PICTURE_ANCHORED_COMMAND,
   getHistoryAvailability,
+  getSelectionClipboard,
   createParagraphSelection,
   getSelectionFormatting,
 } from '@hwpjs/core';
@@ -2005,6 +2006,7 @@ export function createCanvasSurface({
   const rangeViewState = (
     modalCurrent: () => boolean = () => !modalOpen(),
     hasSelection: () => boolean = () => direct.hasMultiParagraphSelection() === true,
+    expectedSelection: SelectionTarget | null = null,
   ) => {
     if (!viewAllowsCurrentSelection()) return undefined;
     if (closed || nonTextHistoryPending || !lease?.isActive() || bridge?.busy() || !modalCurrent())
@@ -2013,7 +2015,7 @@ export function createCanvasSurface({
     const key = `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}`;
     if (
       state.status !== 'ready' ||
-      state.selection != null ||
+      (state.selection ?? null) !== expectedSelection ||
       state.stateVersion !== observedStateVersion ||
       key !== displayed ||
       !hasSelection() ||
@@ -2031,9 +2033,10 @@ export function createCanvasSurface({
       current(): boolean;
       replace(text: string, guard: () => boolean): boolean;
     } | null,
+    expectedSelection: SelectionTarget | null = null,
   ) => {
     if (!captured) return null;
-    const state = rangeViewState(undefined, captured.current);
+    const state = rangeViewState(undefined, captured.current, expectedSelection);
     if (!state) return null;
     const epoch = sourceGridModalRevision();
     const active = () =>
@@ -2041,7 +2044,7 @@ export function createCanvasSurface({
     const focus = active();
     const ownedLease = lease;
     const current = () =>
-      rangeViewState(undefined, captured.current) === state &&
+      rangeViewState(undefined, captured.current, expectedSelection) === state &&
       lease === ownedLease &&
       sourceGridModalRevision() === epoch &&
       active() === focus &&
@@ -3625,6 +3628,15 @@ export function createCanvasSurface({
     },
     captureCreatedCellPaste: () => captureSurfacePaste(direct.captureCreatedCellPaste()),
     captureParagraphRangePaste: () => captureSurfacePaste(direct.captureParagraphRangePaste()),
+    captureBodyMultilinePaste() {
+      const state = editor.getEditorState();
+      const selected = getSelectionClipboard(state);
+      if (!selected.target || selected.editReason || !state.selection) return null;
+      const capture = direct.captureBodyMultilinePaste(selected.target);
+      return editor.getEditorState() === state
+        ? captureSurfacePaste(capture, state.selection as SelectionTarget)
+        : null;
+    },
     canPasteInput(): boolean {
       return !closed && direct.canPasteInput();
     },
