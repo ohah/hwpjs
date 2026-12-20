@@ -18,6 +18,14 @@ Canvas는 수식이 그려진 행의 표와 목록 번호, 페이지와 단, 문
 
 색상 변경은 선택한 수식의 RGB 여섯 자리를 바꿉니다. 삭제는 수식 요소와 해당 셀 문단 및 표를 담은 본문 문단의 검증된 줄 배치 정보만 제거합니다. 주변 텍스트와 다른 문단의 줄 배치 정보는 유지합니다. 두 명령 모두 실행 취소와 다시 실행을 지원합니다.
 
+## 수식 원문 편집과 보호
+
+수식 원문을 변경할 때는 수식과 조상의 잠금, 수식 및 표의 크기 보호, 중첩 표를 포함한 모든 상위 셀의 보호를 확인합니다. 셀의 `protect` 값이 없으면 `UnsupportedInlineObjectOwner`, 보호된 경우에는 `ProtectedEquationScriptOwner`를 반환합니다. 원문 조회와 같은 값의 재입력은 허용합니다.
+
+세션은 변경값을 등록하기 전에 검사하고, XML을 만들 때도 현재 수식의 위치에서 다시 검사합니다. 거부 시 원문과 실행 취소 기록은 유지됩니다. 이 검사는 수식 원문 변경에만 적용되며 셀의 병합이나 배치에 관한 삭제 조건과는 별개입니다.
+
+원문을 편집한 뒤 새로 선택한 수식은 같은 세션에서 색상을 바꾸거나 삭제할 수 있습니다. 저장에 사용할 원문 교체 범위를 원본 수식 안에 한정하고, 해당 교체를 적용한 전체 수식 XML을 실제 저장 시점의 요소와 바이트 단위로 대조합니다. 앞서 선택한 수식의 편집 권한은 재사용하지 않습니다.
+
 [한컴 공개 OWPML 모델의 EquationType](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/EquationType.cpp)은 공통 도형 자식 `sz`, `pos`, `outMargin`, `caption`, `shapeComment`, `parameterset`, `metaTag`와 직접 `script`, 전용 속성 `version`, `baseLine`, `textColor`, `baseUnit`, `lineMode`, `font`를 구분합니다. [AbstractShapeObjectType](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/AbstractShapeObjectType.cpp)은 상속 속성 일곱 개를, [Script 타입](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/script.h)은 문자열 값 객체를 정의합니다. 이 코드는 해당 모델의 구현을 복사하지 않고 XML 원문을 관측합니다.
 
 ## 반환 계약

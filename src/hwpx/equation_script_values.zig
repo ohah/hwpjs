@@ -33,6 +33,25 @@ pub const Values = struct {
         return source.readValue(a, tree, equation, options);
     }
 
+    /// Compare the entire serialized object. Only the current override for
+    /// this exact equation may account for a difference from its source XML.
+    pub fn matchesSavedObject(self: *const Values, a: std.mem.Allocator, tree: *const Tree, node: usize, saved: []const u8, options: source.Options) !bool {
+        const fragment = tree.sourceOf(node);
+        const index = try self.find(node) orelse return std.mem.eql(u8, fragment, saved);
+        const changes = try source.prepare(a, tree, node, self.entries.items[index].text, options);
+        defer a.free(changes);
+        const element = tree.elements[node];
+        for (changes) |*change| {
+            if (change.start < element.start_tag.end or change.end > element.end or change.run_opening != null)
+                return error.SourceBindingMismatch;
+            change.start -= element.start_tag.start;
+            change.end -= element.start_tag.start;
+        }
+        const expected = try @import("xml_source_writer.zig").write(a, fragment, changes, options.max_output_bytes);
+        defer a.free(expected);
+        return std.mem.eql(u8, expected, saved);
+    }
+
     pub fn clone(self: *const Values, a: std.mem.Allocator) !Values {
         if (self.entries.items.len > max_entries) return error.LimitExceeded;
         var result: Values = .{};
@@ -67,6 +86,7 @@ pub const Values = struct {
         const index = try self.find(equation);
         const previous = if (index) |at| self.entries.items[at].text else original;
         if (std.mem.eql(u8, previous, text)) return false;
+        if (try @import("inline_object_owner.zig").contentProtected(a, tree, equation)) return error.ProtectedEquationScriptOwner;
         var candidate = try self.clone(a);
         defer candidate.deinit(a);
         if (index) |at| {

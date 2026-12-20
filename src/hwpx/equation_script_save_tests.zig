@@ -25,7 +25,7 @@ test "equation script composed save rebinds body offsets and invalidates only ow
     const no_op = try save.write(a, &tree, body, &.{.{ .equation = 4, .text = &original_text }}, .{});
     defer a.free(no_op);
     try std.testing.expectEqualStrings(body, no_op);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, original: *const Tree, edits: []const Entry) !void {
             const xml = try save.write(allocator, original, body, edits, .{});
             defer allocator.free(xml);

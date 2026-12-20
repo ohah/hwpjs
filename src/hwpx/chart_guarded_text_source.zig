@@ -36,10 +36,7 @@ pub fn load(a: std.mem.Allocator, session: *Session, section: u32, wrapper: u32,
     errdefer live.deinit(a);
     const live_tree = &session.sections[section].tree;
     const objects = try @import("chart_pair_target.zig").objects(live_tree, wrapper);
-    for ([_]usize{ objects.chart, objects.ole }) |node| {
-        if ((try @import("object_geometry_owner.zig").protection(a, live_tree, node)).locked)
-            return protected_error;
-    }
+    if (try @import("chart_pair_target.zig").contentProtected(a, live_tree, objects)) return protected_error;
 
     const resource = try session.chart_resources.find(live.pair.chart_path, live.pair.ole_path);
     if (resource) |entry| try validateOverlay(entry, live.pair.chart_path, live.pair.ole_path);

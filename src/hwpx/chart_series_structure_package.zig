@@ -97,6 +97,7 @@ pub const Source = struct {
     ole_index: usize,
     xml: []u8,
     fallback: []u8,
+    content_protected: bool,
 
     pub fn deinit(self: *Source, a: std.mem.Allocator) void {
         a.free(self.fallback);
@@ -154,7 +155,7 @@ pub fn loadForProfile(a: std.mem.Allocator, input: []const u8, section_index: us
     const fallback = try document.archive.decode(document.archive.entries[ole_index], ole_limit);
     errdefer a.free(fallback);
     try verifyOle(a, fallback, xml);
-    return .{ .document = document, .pair = pair, .chart_index = chart_index, .ole_index = ole_index, .xml = xml, .fallback = fallback };
+    return .{ .document = document, .pair = pair, .chart_index = chart_index, .ole_index = ole_index, .xml = xml, .fallback = fallback, .content_protected = try pair_target.contentProtected(a, &section, owners) };
 }
 
 pub fn prepare(a: std.mem.Allocator, input: []const u8, target: Target, current: @import("chart_create_data.zig").Data, request: structure.Request, max_output_bytes: usize) !Result {
@@ -186,6 +187,7 @@ fn buildEdited(a: std.mem.Allocator, input: []const u8, source: *const Source, e
 }
 
 pub fn replaceBoundXml(a: std.mem.Allocator, input: []const u8, source: *const Source, xml: []const u8, max_output_bytes: usize, profile: ChartProfile) ![]u8 {
+    if (source.content_protected) return error.ProtectedChartContentOwner;
     const updated_ole = try @import("chart_ole_candidate.zig").prepare(a, source.fallback, source.xml, xml, .{ .max_output_bytes = ole_limit });
     defer a.free(updated_ole.bytes);
     try verifyOle(a, updated_ole.bytes, xml);

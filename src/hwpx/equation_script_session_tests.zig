@@ -158,3 +158,49 @@ test "equation script session shared text budget cannot be bypassed by dutmal or
         try std.testing.expectEqualSlices(u8, before, after);
     }
 }
+
+test "equation script session refuses locked content without changing history or script reads" {
+    const t = std.testing;
+    const a = t.allocator;
+    const input = try @import("test_formula_fixture.zig").zipWithSection(a, prefix ++ "<p:p><p:run><p:equation lock='true'><p:script>A</p:script></p:equation></p:run></p:p></s:sec>");
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    const node = try find(&session, .equation);
+    var h = try history.History.init(&session, 8, 1_000_000);
+    defer h.deinit();
+    const command: history.Command = .{ .kind = .equation_script, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "B", .equation_node = node };
+    try t.expectError(error.ProtectedEquationScriptOwner, h.apply(&session, command));
+    try t.expectEqual(@as(u32, 0), h.stack.revision);
+    try t.expect(!try session.setEquationScript(0, node, "A"));
+    const text = try session.equationScript(0, node);
+    defer a.free(text);
+    try t.expectEqualStrings("A", text);
+    const saved = try session.save();
+    defer a.free(saved);
+    try t.expectEqualSlices(u8, input, saved);
+}
+
+test "equation script protection follows outer physical cells through a nested table" {
+    const t = std.testing;
+    const a = t.allocator;
+    const writer = @import("equation_script_write.zig");
+    inline for (.{ "protect='1'", "protect='0'", "" }) |flag| {
+        const xml = prefix ++ "<p:tbl><p:tr><p:tc " ++ flag ++ "><p:subList><p:p><p:run><p:tbl><p:tr><p:tc protect='0'><p:subList>" ++ body ++ "</p:subList></p:tc></p:tr></p:tbl></p:run></p:p></p:subList></p:tc></p:tr></p:tbl></s:sec>";
+        var tree = try @import("xml_part_tree.zig").parse(a, xml, .section, 0, 0, .{});
+        defer tree.deinit(a);
+        const node = for (tree.elements, 0..) |_, index| {
+            if (@import("run_anchor.zig").kind(&tree, index) == .equation) break index;
+        } else return error.MissingEquationNode;
+        const unchanged = try writer.write(a, &tree, node, "A", .{});
+        defer a.free(unchanged);
+        try t.expectEqualSlices(u8, xml, unchanged);
+        if (std.mem.eql(u8, flag, "protect='0'")) {
+            const updated = try writer.write(a, &tree, node, "B", .{});
+            defer a.free(updated);
+            try t.expect(std.mem.indexOf(u8, updated, "<p:script>B</p:script>") != null);
+        } else {
+            try t.expectError(if (flag.len == 0) error.UnsupportedInlineObjectOwner else error.ProtectedEquationScriptOwner, writer.write(a, &tree, node, "B", .{}));
+        }
+    }
+}

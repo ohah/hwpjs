@@ -41,3 +41,9 @@ Core의 `createHwpxChartSeriesStructureEditor()`는 `discoverPlots()`로 발급�
 `HWPJS_TEST_WASM` 및 `HWPJS_TEST_WASM_SHA256`을 고정해
 `node --test tests/hwpx/chart-delete-abi.test.mjs`로 Native와 독립 Python ZIP/XML
 검사를 실행할 수 있습니다.
+
+## 보호된 차트 데이터
+
+포인트·계열 이름·제목 문자열은 변경값이 있을 때만 공유 리소스를 구성합니다. 엔진은 같은 차트 XML이나 OLE를 통해 연결된 모든 차트를 찾은 뒤, 각각의 차트와 대체 OLE, 상위 표 및 셀의 보호를 검사합니다. 보호된 대상이 하나라도 있으면 `ProtectedChartContentOwner`로 거부합니다. 셀의 `protect`가 누락된 경우에도 편집 권한을 부여하지 않습니다.
+
+이 검사는 읽기와 표시를 유지합니다. 보호된 차트와 리소스를 공유하지 않는 다른 차트의 편집에는 영향을 주지 않습니다. 계열 구조 편집에서도 저장할 문서에 묶인 차트와 OLE의 보호 상태를 확인한 뒤 두 리소스를 교체합니다.

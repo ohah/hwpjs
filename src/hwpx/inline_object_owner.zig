@@ -26,6 +26,27 @@ const unsupported = error.UnsupportedInlineObjectOwner;
 const protected = error.ProtectedInlineObjectOwner;
 pub const Cell = struct { table: usize, list: usize, host: usize, row: u32, column: u32, single_horizontal: bool };
 
+/// Content changes preserve layout ownership. Check the physical chain even
+/// for nested tables, without imposing the deletion-only inline/grid profile.
+pub fn contentProtected(a: std.mem.Allocator, tree: *const Tree, object: usize) !bool {
+    if (object >= tree.elements.len) return error.SourceBindingMismatch;
+    var next: ?usize = object;
+    while (next) |node| : (next = tree.elements[node].parent) {
+        const element = tree.elements[node];
+        if (node == object or element.is(names.paragraph_uri, "tbl")) {
+            const flags = try @import("object_geometry_owner.zig").protection(a, tree, node);
+            if (flags.locked or flags.size) return true;
+        } else if (try tree.attributeValue(a, node, "", "lock")) |raw| {
+            if (try fields.boolean(a, raw, 4096)) return true;
+        }
+        if (element.is(names.paragraph_uri, "tc")) {
+            const raw = try tree.attributeValue(a, node, "", "protect") orelse return unsupported;
+            if (try fields.boolean(a, raw, 4096)) return true;
+        }
+    }
+    return false;
+}
+
 /// Changing an existing object has to bind both the cell and its owning
 /// body line. A physical table path alone cannot authorize a mutation.
 pub fn changeCell(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !Cell {

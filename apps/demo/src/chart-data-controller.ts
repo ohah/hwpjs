@@ -1418,7 +1418,11 @@ export function createChartDataController(options: {
           await captureLineAreaGrouping(current, capture);
         }
         if (!disposed && current === session && current.capture)
-          current.view.setStatus(result.error ?? '변경을 적용하지 못했습니다.');
+          current.view.setStatus(
+            result.error === 'ProtectedChartContentOwner'
+              ? '이 데이터를 사용하는 차트나 차트가 있는 영역이 보호되어 변경할 수 없습니다.'
+              : (result.error ?? '변경을 적용하지 못했습니다.'),
+          );
       } else {
         close();
         notify(() =>

@@ -82,6 +82,10 @@ export function createEquationControls({
         : paintSnapshot?.equationPaintAvailable
           ? '지원 수식은 Canvas 미리보기를 갱신합니다. 원본 글꼴·도형 크기·기준선과의 동일성은 미검증입니다.'
           : 'Canvas 수식 조판을 사용할 수 없습니다. 대체 표식을 유지합니다.';
+    if (!status && view.error === 'ProtectedEquationScriptOwner') {
+      note.textContent = '수식이나 수식이 있는 영역이 보호되어 내용을 변경할 수 없습니다.';
+      return;
+    }
     note.textContent =
       status ||
       (view.error

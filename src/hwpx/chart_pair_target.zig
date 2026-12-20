@@ -41,6 +41,12 @@ pub fn objects(tree: *const Tree, wrapper: usize) !Objects {
     return .{ .chart = chart orelse return error.InvalidChartPair, .ole = fallback orelse return error.InvalidChartPair };
 }
 
+/// Both representations are written, including an inactive OLE fallback.
+pub fn contentProtected(a: std.mem.Allocator, tree: *const Tree, owners: Objects) !bool {
+    const check = @import("inline_object_owner.zig").contentProtected;
+    return try check(a, tree, owners.chart) or try check(a, tree, owners.ole);
+}
+
 fn attribute(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const u8) ![]u8 {
     const value = try tree.attributeValue(a, node, "", name) orelse return error.MissingChartPairReference;
     const text = try value.toUtf8(a, 4096);

@@ -99,3 +99,27 @@ test "chart point batch full allocation failures preserve fresh and previously e
         std.debug.print("chart point batch full allocation callbacks including success: {d}; seeded={any}\n", .{ calls, seeded });
     }
 }
+
+test "chart point batch honors a locked alternate OLE on a shared resource" {
+    const a = t.allocator;
+    const fixture = @import("test_chart_series_fixture.zig");
+    const input = try fixture.makeWithAlias(a, fixture.chart, false, " lock='true'");
+    defer a.free(input);
+    var session = try editor.open(a, input, .{});
+    defer session.deinit();
+    const nodes = try snapshots.nodes(a, &session, 0);
+    defer a.free(nodes);
+    try t.expectEqual(@as(usize, 2), nodes.len);
+    for (nodes) |node| {
+        var current = try snapshots.read(a, &session, 0, node);
+        defer current.deinit(a);
+        try t.expectEqualStrings("2", current.values.points[0].value);
+        try t.expect(!try session.setChartNumericPoint(0, node, 0, "2"));
+        try t.expectError(error.ProtectedChartContentOwner, session.setChartPoints(0, node, &.{.{ .point = 0, .value = "9" }}));
+        try t.expectError(error.ProtectedChartContentOwner, session.setChartSeriesText(0, node, 0, "new"));
+        try t.expectEqual(@as(usize, 0), session.chart_resources.entries.items.len);
+    }
+    const saved = try session.save();
+    defer a.free(saved);
+    try t.expectEqualSlices(u8, input, saved);
+}

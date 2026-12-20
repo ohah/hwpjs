@@ -6,15 +6,19 @@ pub fn make(a: std.mem.Allocator, mismatched_alias: bool) ![]u8 {
 }
 
 pub fn makeWithChart(a: std.mem.Allocator, xml: []const u8, mismatched_alias: bool) ![]u8 {
+    return makeWithAlias(a, xml, mismatched_alias, "");
+}
+
+pub fn makeWithAlias(a: std.mem.Allocator, xml: []const u8, mismatched_alias: bool, comptime alias_attrs: []const u8) ![]u8 {
     const raw = try compound(a, xml);
     defer a.free(raw);
     const other = if (mismatched_alias) try compound(a, "<c:chartSpace xmlns:c='http://schemas.openxmlformats.org/drawingml/2006/chart'><c:ser><c:tx><c:v>other</c:v></c:tx></c:ser></c:chartSpace>") else try a.dupe(u8, raw);
     defer a.free(other);
     const fixture = @import("test_package_fixture.zig");
-    const wrapper = "<p:p><p:run><p:switch><p:case><p:chart chartIDRef='Chart/a.xml'/></p:case><p:default><p:ole binaryItemIDRef='{s}'/></p:default></p:switch></p:run></p:p>";
-    const first = try std.fmt.allocPrint(a, wrapper, .{"oa"});
+    const wrapper = "<p:p><p:run><p:switch><p:case><p:chart chartIDRef='Chart/a.xml'/></p:case><p:default><p:ole binaryItemIDRef='{s}'{s}/></p:default></p:switch></p:run></p:p>";
+    const first = try std.fmt.allocPrint(a, wrapper, .{ "oa", "" });
     defer a.free(first);
-    const second = try std.fmt.allocPrint(a, wrapper, .{"ob"});
+    const second = try std.fmt.allocPrint(a, wrapper, .{ "ob", alias_attrs });
     defer a.free(second);
     const section = try std.mem.concat(a, u8, &.{ "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'>", first, second, "</s:sec>" });
     defer a.free(section);

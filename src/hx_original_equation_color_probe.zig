@@ -107,3 +107,38 @@ test "HWPX original equation color rejects unsupported raw source and keeps mixe
         try expectSave(&s, bytes);
     }
 }
+
+test "HWPX original equation accepts only the current script when recapturing color" {
+    const input = try load("equation-edit");
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try histories.History.initV2(&s, .{});
+    defer h.deinit();
+    const old = try h.captureEquationDelete(&s, a, 0, 17);
+    const value = "검😀<& over b";
+    try std.testing.expect(try h.apply(&s, .{ .kind = .equation_script, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .equation_node = 17, .inserted = value }));
+    const scripted = try s.save();
+    defer a.free(scripted);
+    try std.testing.expectError(error.StaleEquationColorLease, h.apply(&s, command(&.{ .before = old, .expected_color_rgb = 0, .color_rgb = 0x12a4c8 })));
+    const part = &s.sections[0];
+    const options = @import("hwpx/equation_script_session.zig").options(&s);
+    const original = part.tree.sourceOf(17);
+    try std.testing.expect(!try part.equation_scripts.matchesSavedObject(a, &part.tree, 17, original, options));
+    const fresh = try h.captureEquationDelete(&s, a, 0, 17);
+    try std.testing.expect(try h.apply(&s, command(&.{ .before = fresh, .expected_color_rgb = 0, .color_rgb = 0x12a4c8 })));
+    const text = try s.equationScript(0, 17);
+    defer a.free(text);
+    try std.testing.expectEqualStrings(value, text);
+    const after = try s.save();
+    defer a.free(after);
+    try std.testing.expect(try h.undo(&s));
+    try expectSave(&s, scripted);
+    try std.testing.expect(try h.undo(&s));
+    try expectSave(&s, input);
+    try std.testing.expect(try h.redo(&s));
+    try expectSave(&s, scripted);
+    try std.testing.expect(try h.redo(&s));
+    try expectSave(&s, after);
+}

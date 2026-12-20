@@ -8,6 +8,7 @@ import {
   printEquationSources,
   printEquationInkInside,
 } from '../../web/preview/print-equations.mjs';
+import { execFileSync } from '../../tools/oracle-process.mjs';
 import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
@@ -180,6 +181,8 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
           if (kind === 'chart' && cellTarget) await verifyCellChart(editor);
           if (kind === 'equation' && cellTarget) await verifyCellEquation(state().content, bytes);
           assert.deepEqual(await save(), bytes);
+          if (cellTarget && ['equation', 'chart'].includes(kind))
+            await verifyProtectedContents(bytes, kind);
           if (kind === 'equation' && cellTarget) await editCellEquation(editor, state, save, bytes);
           if (kind === 'chart' && cellTarget) await deleteCellChart(bytes);
         } finally {
@@ -412,5 +415,106 @@ async function deleteCellChart(bytes) {
     assert.deepEqual(sdk.save(), removed);
   } finally {
     sdk.close();
+  }
+}
+
+// Mutate only the actual owner of the inserted object, or its neighbor as a control.
+function protectCell(bytes, target) {
+  const fixture = `
+import io, re, sys, zipfile
+out = io.BytesIO()
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as src, zipfile.ZipFile(out, 'w') as dst:
+    for item in src.infolist():
+        data = src.read(item)
+        if item.filename == 'Contents/section0.xml':
+            cells = list(re.finditer(rb'<hp:tc\\s[^>]*>', data))
+            assert len(cells) == 4
+            owner = cells[int(sys.argv[1])]
+            tag = owner.group()
+            assert tag.count(b'protect="0"') == 1
+            data = data[:owner.start()] + tag.replace(b'protect="0"', b'protect="1"') + data[owner.end():]
+        dst.writestr(item, data)
+sys.stdout.buffer.write(out.getvalue())
+`;
+  return new Uint8Array(
+    execFileSync('python3', ['-I', '-S', '-c', fixture, String(target)], { input: bytes }),
+  );
+}
+
+async function verifyProtectedContents(bytes, kind) {
+  for (const cell of [0, 1]) {
+    const source = protectCell(bytes, cell);
+    const sdk = await createHwpxEditor(wasmModule);
+    try {
+      sdk.open(source.slice());
+      sdk.enableHistoryV2();
+      const edit = (execute, failure) => {
+        if (cell === 1) {
+          assert.throws(execute, failure);
+        } else {
+          execute();
+          const changed = sdk.save();
+          assert.notDeepEqual(changed, source);
+          assert.equal(sdk.undo(), true);
+          assert.deepEqual(sdk.save(), source);
+          assert.equal(sdk.redo(), true);
+          assert.deepEqual(sdk.save(), changed);
+          assert.equal(sdk.undo(), true);
+        }
+        assert.deepEqual(sdk.save(), source);
+      };
+      if (kind === 'equation') {
+        const node = sdk.equationSites(0)[0].source.node;
+        assert.equal(sdk.equationScript(0, node), 'x+y');
+        sdk.setEquationScript(0, node, 'x+y');
+        edit(() => sdk.setEquationScript(0, node, 'x over y'), /ProtectedEquationScriptOwner/);
+        assert.equal(sdk.equationScript(0, node), 'x+y');
+        if (cell === 0) verifyScriptThenObject(sdk, node, source);
+      } else {
+        const { wrapper } = sdk.chartSites(0)[0];
+        const points = sdk.chartPoints(0, wrapper).values.points;
+        const index = points.findIndex((p) => p.kind === 'numeric_literal');
+        assert.ok(index >= 0);
+        edit(() => sdk.setChartNumericPoint(0, wrapper, index, '11'), /ProtectedChartContentOwner/);
+        edit(() => sdk.setChartSeriesText(0, wrapper, 0, '변경'), /ProtectedChartContentOwner/);
+        assert.deepEqual(sdk.chartPoints(0, wrapper).values.points, points);
+      }
+    } finally {
+      sdk.close();
+    }
+  }
+}
+
+function verifyScriptThenObject(sdk, node, source) {
+  const target = { kind: 'equation', section: 0, equationNode: node };
+  const value = '한😀<& over b';
+  const old = sdk.captureHwpxEquationDeletion(target);
+  sdk.setEquationScript(0, node, value);
+  const scripted = sdk.save();
+  assert.notDeepEqual(scripted, source);
+  assert.equal(sdk.deleteHwpxEquation(old.leaseKey).nativeCode, 0);
+  assert.deepEqual(sdk.save(), scripted);
+
+  const { lease } = sdk.captureHwpxEquationColor(target);
+  const change = sdk.applyHwpxEquationColor(lease, { expectedColorRgb: 0, colorRgb: 0x12a4c8 });
+  assert.equal(change.changed, true);
+  assert.equal(sdk.equationScript(0, node), value);
+  const colored = sdk.save();
+  assert.notDeepEqual(colored, scripted);
+  assert.equal(sdk.undo(), true);
+  assert.deepEqual(sdk.save(), scripted);
+
+  const fresh = sdk.captureHwpxEquationDeletion(target);
+  assert.equal(sdk.deleteHwpxEquation(fresh.leaseKey).changed, true);
+  assert.deepEqual(sdk.equationSites(0), []);
+  const removed = sdk.save();
+  for (const [step, expected] of [
+    ['undo', scripted],
+    ['undo', source],
+    ['redo', scripted],
+    ['redo', removed],
+  ]) {
+    assert.equal(sdk[step](), true);
+    assert.deepEqual(sdk.save(), expected);
   }
 }

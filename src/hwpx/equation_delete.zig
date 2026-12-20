@@ -152,10 +152,12 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     return owner;
 }
 
-fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, owner: Owner, saved: *const Tree) !Saved {
+fn savedOwner(a: std.mem.Allocator, session: *const editor.Session, document: *const package.Document, section: usize, original: usize, owner: Owner, saved: *const Tree) !Saved {
     const entry = try publication.sectionEntry(document, saved, ambiguous);
     const chosen = (try findIdentity(a, saved, owner.id)) orelse return stale;
-    if (!std.mem.eql(u8, source.sourceOf(original), saved.sourceOf(chosen))) return stale;
+    const part = &session.sections[section];
+    const source = &part.tree;
+    if (!try part.equation_scripts.matchesSavedObject(a, source, original, saved.sourceOf(chosen), @import("equation_script_session.zig").options(session))) return stale;
     const facts = try validateOwner(a, saved, chosen);
     defer a.free(facts.id);
     try owners.verifySavedCell(source, owner.paragraph, owner.cell, saved, facts.paragraph, facts.cell);
@@ -172,7 +174,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
     var saved = try document.readSectionTree(a, section, .{});
     defer saved.deinit(a);
     const source = &session.sections[section].tree;
-    _ = try savedOwner(a, &document, source, node, owner, &saved);
+    _ = try savedOwner(a, session, &document, section, node, owner, &saved);
     return .{
         .scope = scope,
         .section = section,
@@ -190,7 +192,7 @@ pub fn bindSaved(a: std.mem.Allocator, session: *const editor.Session, before: [
     defer a.free(owner.id);
     const source = &session.sections[binding.section].tree;
     if (!std.mem.eql(u8, &digest(source.source), &binding.source_sha256)) return stale;
-    return savedOwner(a, document, source, binding.equation_node, owner, saved);
+    return savedOwner(a, session, document, binding.section, binding.equation_node, owner, saved);
 }
 
 pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, binding: Binding) !editor.Session {

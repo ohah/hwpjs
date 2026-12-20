@@ -15,11 +15,12 @@ pub fn collect(a: std.mem.Allocator, session: *const @import("editor_session.zig
         for (pairs.items) |*pair| pair.deinit(a);
         pairs.deinit(a);
     }
-    for (session.sections) |section| {
+    for (session.sections, 0..) |section, ordinal| {
         for (section.tree.elements, 0..) |_, node| {
             if (!@import("run_switch_anchor.zig").supported(&section.tree, node)) continue;
             var pair = try @import("chart_pair_target.zig").resolve(a, &document, &section.tree, node);
             errdefer pair.deinit(a);
+            if (pair.section_ordinal != ordinal) return error.SourceBindingMismatch;
             try pairs.append(a, pair);
         }
     }
@@ -40,6 +41,15 @@ pub fn collect(a: std.mem.Allocator, session: *const @import("editor_session.zig
                 changed = true;
             }
         }
+    }
+    // Validate all connected wrappers before transferring any ownership.
+    // A second wrapper can share the XML while owning a different OLE.
+    const target = @import("chart_pair_target.zig");
+    for (pairs.items, selected) |pair, included| {
+        if (!included) continue;
+        const tree = &session.sections[pair.section_ordinal].tree;
+        const owners = try target.objects(tree, pair.wrapper_node);
+        if (try target.contentProtected(a, tree, owners)) return error.ProtectedChartContentOwner;
     }
     var output: std.ArrayList(Pair) = .empty;
     errdefer {

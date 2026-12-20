@@ -81,6 +81,7 @@ pub fn prepare(a: std.mem.Allocator, tree: *const trees.Tree, equation: usize, v
     if (std.mem.eql(u8, current, value)) {
         return a.alloc(Change, 0);
     }
+    if (try @import("inline_object_owner.zig").contentProtected(a, tree, equation)) return error.ProtectedEquationScriptOwner;
     var changes: std.ArrayList(Change) = .empty;
     defer changes.deinit(a);
     try @import("xml_leaf_text_changes.zig").append(a, tree, leaf, value, &changes);
