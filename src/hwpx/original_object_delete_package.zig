@@ -28,16 +28,25 @@ fn span(element: @import("xml_part_tree.zig").Element) writer.Change {
 }
 
 pub fn remove(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, section: usize, entry: usize, saved: *const Tree, paragraph: ?usize, node: usize, invalid: anyerror) !editor.Session {
-    var changes: [2]writer.Change = undefined;
+    return removeWithHost(a, session, before, section, entry, saved, paragraph, null, node, invalid);
+}
+
+pub fn removeWithHost(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, section: usize, entry: usize, saved: *const Tree, paragraph: ?usize, host: ?usize, node: usize, invalid: anyerror) !editor.Session {
+    var changes: [3]writer.Change = undefined;
     changes[0] = span(saved.elements[node]);
     var count: usize = 1;
-    var child = if (paragraph) |owner| saved.elements[owner].first_child else null;
-    while (child) |item| : (child = saved.elements[item].next_sibling) {
-        if (!saved.elements[item].is(uri, "linesegarray")) continue;
-        changes[1] = span(saved.elements[item]);
-        count = 2;
-        if (changes[1].start < changes[0].start) std.mem.swap(writer.Change, &changes[0], &changes[1]);
-        break;
+    for ([_]?usize{ paragraph, host }) |maybe| {
+        const owner = maybe orelse continue;
+        var child = saved.elements[owner].first_child;
+        while (child) |item| : (child = saved.elements[item].next_sibling) {
+            if (!saved.elements[item].is(uri, "linesegarray")) continue;
+            changes[count] = span(saved.elements[item]);
+            var index = count;
+            while (index > 0 and changes[index].start < changes[index - 1].start) : (index -= 1)
+                std.mem.swap(writer.Change, &changes[index], &changes[index - 1]);
+            count += 1;
+            break;
+        }
     }
     const xml = try writer.write(a, saved.source, changes[0..count], session.options.max_xml_bytes);
     defer a.free(xml);

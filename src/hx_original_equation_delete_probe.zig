@@ -85,3 +85,99 @@ test "HWPX original equation deletion refuses locked ambiguous and referenced at
         try expectSave(&s, bytes);
     }
 }
+
+test "HWPX original equation deletion binds an unprotected cell and discards only both owning lines" {
+    try checkCellDelete(false);
+}
+
+test "HWPX original equation and chart deletes enforce the same cell and table protections" {
+    try checkCellDelete(true);
+}
+
+fn checkCellDelete(comptime chart: bool) !void {
+    const input = try load(if (chart) "chart-create-barChart" else "equation-edit");
+    defer a.free(input);
+    var doc = try @import("hwpx/package.zig").inspectDocument(a, input, .{});
+    defer doc.deinit(a);
+    var tree = try doc.readSectionTree(a, 0, .{});
+    defer tree.deinit(a);
+    const entry = try @import("hwpx/original_object_delete_package.zig").sectionEntry(&doc, &tree, error.SourceBindingMismatch);
+    const object = if (chart) try a.dupe(u8, tree.sourceOf(12)) else try @import("hwpx/equation_insert.zig").createXml(a, .{
+        .expected_source_sha256 = @splat(0),
+        .target = .{ .section = 0, .paragraph = 2, .unit = 2, .expected_text = "😀" },
+        .script = "x over y",
+        .width = 6000,
+        .height = 2000,
+        .base_unit = 1000,
+        .base_line = 85,
+        .version = "Equation Version 60",
+        .font = "HYhwpEQ",
+    }, 2, .{});
+    defer a.free(object);
+    const cache = "<p:linesegarray><p:lineseg textpos='0' vertpos='0' vertsize='20' textheight='20' baseline='12' spacing='0' horzpos='0' horzsize='400' flags='0'/></p:linesegarray>";
+    const head = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'>" ++
+        "<p:p><p:run><p:t>표</p:t><p:tbl id='1' lock='0' rowCnt='1' colCnt='1'><p:sz protect='0'/><p:pos treatAsChar='1'/>" ++
+        "<p:tr><p:tc protect='0'><p:subList id='' textDirection='HORIZONTAL' lineWrap='BREAK' vertAlign='TOP' linkListIDRef='0' linkListNextIDRef='0' hasTextRef='0' hasNumRef='0'>" ++
+        "<p:p><p:run><p:t>😀</p:t>";
+    const after = "<p:t>옆</p:t></p:run>";
+    const body = "</p:p></p:subList><p:cellAddr colAddr='0' rowAddr='0'/><p:cellSpan colSpan='1' rowSpan='1'/><p:cellSz width='9000' height='4500'/></p:tc></p:tr></p:tbl></p:run>";
+    const tail = "</p:p><p:p><p:run><p:t>유지</p:t></p:run>" ++ cache ++ "</p:p></s:sec>";
+    const original = try std.mem.concat(a, u8, &.{ head, object, after, cache, body, cache, tail });
+    defer a.free(original);
+    const Case = struct { []const u8, []const u8, ?anyerror };
+    for ([_]Case{
+        .{ head, head, null },
+        .{ "tc protect='0'", "tc protect='1'", error.ProtectedInlineObjectOwner },
+        .{ "lock='0'", "lock='1'", error.ProtectedInlineObjectOwner },
+        .{ "sz protect='0'", "sz protect='1'", error.ProtectedInlineObjectOwner },
+        .{ "hasNumRef='0'", "hasNumRef='1'", if (chart) error.UnsupportedInlineObjectOwner else error.UnsupportedEquationDeleteOwner },
+        .{ "treatAsChar='1'", "treatAsChar='0'", error.UnsupportedInlineObjectOwner },
+        .{ "</p:subList>", "<p:p><p:run><p:t>새</p:t></p:run></p:p></p:subList>", error.UnsupportedEquationDeleteOwner },
+        .{ "</p:tbl></p:run>" ++ cache, "</p:tbl></p:run><p:linesegarray other='1'/>", error.UnsupportedSourceLineCache },
+    }) |case| {
+        const source = try std.mem.replaceOwned(u8, a, original, case[0], case[1]);
+        defer a.free(source);
+        const bytes = try @import("zip/replace_writer.zig").write(a, input, &.{.{ .entry_index = entry, .bytes = source }}, .{});
+        defer a.free(bytes);
+        var s = try editor.open(a, bytes, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var history = try histories.History.initV2(&s, .{});
+        defer history.deinit();
+        if (chart) {
+            const sites = try @import("hwpx/chart_display_sites.zig").read(a, &s, 0);
+            defer a.free(sites);
+            try std.testing.expectEqual(@as(usize, 1), sites.len);
+            const observe = @import("hwpx/chart_delete.zig").observe;
+            const wrapper = sites[0].wrapper;
+            if (case[2]) |refusal| {
+                if (std.mem.eql(u8, case[0], "</p:subList>")) continue;
+                try std.testing.expectError(refusal, observe(a, &s, history.revision(), 0, wrapper));
+                try expectSave(&s, bytes);
+                continue;
+            }
+            const binding = try observe(a, &s, history.revision(), 0, wrapper);
+            try std.testing.expect(try history.apply(&s, .{ .kind = .chart_delete, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .chart_delete = &binding }));
+        } else {
+            const sites = try @import("hwpx/equation_display_sites.zig").read(a, &s, 0);
+            defer a.free(sites);
+            try std.testing.expectEqual(@as(usize, 1), sites.len);
+            const node: u32 = @intCast(sites[0].source.node);
+            if (case[2]) |refusal| {
+                try std.testing.expect(!std.mem.eql(u8, original, source));
+                try std.testing.expectError(refusal, history.captureEquationDelete(&s, a, 0, node));
+                try expectSave(&s, bytes);
+                continue;
+            }
+            const binding = try history.captureEquationDelete(&s, a, 0, node);
+            try std.testing.expect(try history.apply(&s, command(&binding)));
+        }
+        try std.testing.expectEqualStrings(head ++ after ++ body ++ tail, s.sections[0].tree.source);
+        const result = try s.save();
+        defer a.free(result);
+        try std.testing.expect(try history.undo(&s));
+        try expectSave(&s, bytes);
+        try std.testing.expect(try history.redo(&s));
+        try expectSave(&s, result);
+    }
+}

@@ -1,4 +1,4 @@
-import { supportedInlineCell, fitsInlineCell, inlineCellBox } from './inline-cell-placement.mjs';
+import { supportedCellEquation, fitsInlineCell, inlineCellBox } from './inline-cell-placement.mjs';
 import { printableInlineEquation } from './print-equation-ink.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
@@ -31,23 +31,7 @@ function verifiedHost(content, paragraph, flow, node, unit, floating) {
       (floating || paragraph.inlinePrintEquationNodes?.includes(node))
     );
   }
-  if (
-    floating ||
-    paragraph.inlinePrintEquationNodes?.includes(node) ||
-    !supportedInlineCell(content, paragraph, flow)
-  )
-    return false;
-  const owners = paragraph.cellPrintEquations?.filter(
-    (entry) => entry.node === node || entry.unit === unit,
-  );
-  if (owners?.length !== 1) return false;
-  const [owner] = owners;
-  return (
-    owner.node === node &&
-    owner.unit === unit &&
-    owner.tableNode === cell.tableNode &&
-    owner.listNode === cell.listNode
-  );
+  return !floating && supportedCellEquation(content, paragraph, flow, node, unit);
 }
 
 export function printEquationSources(content) {

@@ -1,4 +1,4 @@
-//! Remove an original body equation and its owned line cache.
+//! Remove an original equation and the derived lines of its physical owners.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const package = @import("package.zig");
@@ -23,8 +23,10 @@ pub const Binding = struct {
     package_sha256: [32]u8,
 };
 
-const Owner = struct { paragraph: usize, id: []const u8 };
-pub const Saved = struct { node: usize, paragraph: usize, entry: usize };
+const owners = @import("inline_object_owner.zig");
+const Cell = owners.Cell;
+const Owner = struct { paragraph: usize, id: []const u8, cell: ?Cell };
+pub const Saved = struct { node: usize, paragraph: usize, entry: usize, host: ?usize };
 
 fn digest(bytes: []const u8) [32]u8 {
     var hash: [32]u8 = undefined;
@@ -60,18 +62,30 @@ fn findIdentity(a: std.mem.Allocator, tree: *const Tree, id: []const u8) !?usize
     return match;
 }
 
+// A display site establishes the writer's inline profile. Editing also needs
+// the physical grid, current permissions and a separately owned body cache.
+fn cellOwner(a: std.mem.Allocator, tree: *const Tree, node: usize, paragraph: usize) !Cell {
+    const source = try @import("equation_display_sites.zig").cellInlinePrintSource(a, tree, node, paragraph) orelse return unsupported;
+    const cell = try owners.changeCell(a, tree, paragraph);
+    if (!cell.single_horizontal or cell.table != source.table_node or cell.list != source.list_node) return unsupported;
+    return cell;
+}
+
 fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
     if (@import("run_anchor.zig").kind(tree, node) != .equation) return unsupported;
     const run = tree.elements[node].parent.?;
     const paragraph = tree.elements[run].parent.?;
-    const section = tree.elements[paragraph].parent orelse return unsupported;
-    if (!tree.elements[section].is(xml.section_uri, "sec") or tree.elements[section].parent != null) return unsupported;
+    const parent = tree.elements[paragraph].parent orelse return unsupported;
+    const cell = if (tree.elements[parent].is(xml.section_uri, "sec") and tree.elements[parent].parent == null)
+        null
+    else
+        try cellOwner(a, tree, node, paragraph);
     const gaps = @import("element_whitespace_gaps.zig");
     if (!gaps.empty(tree, node) or ((try fields.optionalUnsigned(a, tree, node, "groupLevel", 4096)) orelse 0) != 0)
         return unsupported;
     const flags = try protection.protection(a, tree, node);
     if (flags.locked or flags.size) return error.ProtectedEquationDeleteOwner;
-    for ([_]usize{ run, paragraph, section }) |ancestor| {
+    for ([_]usize{ run, paragraph, parent }) |ancestor| {
         if ((try protection.protection(a, tree, ancestor)).locked) return error.ProtectedEquationDeleteOwner;
     }
 
@@ -105,7 +119,7 @@ fn validateOwner(a: std.mem.Allocator, tree: *const Tree, node: usize) !Owner {
         else => return err,
     };
     try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
-    return .{ .paragraph = paragraph, .id = id };
+    return .{ .paragraph = paragraph, .id = id, .cell = cell };
 }
 
 fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32) !Owner {
@@ -138,13 +152,14 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     return owner;
 }
 
-fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, id: []const u8, saved: *const Tree) !Saved {
+fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, owner: Owner, saved: *const Tree) !Saved {
     const entry = try publication.sectionEntry(document, saved, ambiguous);
-    const chosen = (try findIdentity(a, saved, id)) orelse return stale;
+    const chosen = (try findIdentity(a, saved, owner.id)) orelse return stale;
     if (!std.mem.eql(u8, source.sourceOf(original), saved.sourceOf(chosen))) return stale;
     const facts = try validateOwner(a, saved, chosen);
     defer a.free(facts.id);
-    return .{ .node = chosen, .paragraph = facts.paragraph, .entry = entry };
+    try owners.verifySavedCell(source, owner.paragraph, owner.cell, saved, facts.paragraph, facts.cell);
+    return .{ .node = chosen, .paragraph = facts.paragraph, .entry = entry, .host = if (facts.cell) |cell| cell.host else null };
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32) !Binding {
@@ -157,7 +172,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
     var saved = try document.readSectionTree(a, section, .{});
     defer saved.deinit(a);
     const source = &session.sections[section].tree;
-    _ = try savedOwner(a, &document, source, node, owner.id, &saved);
+    _ = try savedOwner(a, &document, source, node, owner, &saved);
     return .{
         .scope = scope,
         .section = section,
@@ -175,7 +190,7 @@ pub fn bindSaved(a: std.mem.Allocator, session: *const editor.Session, before: [
     defer a.free(owner.id);
     const source = &session.sections[binding.section].tree;
     if (!std.mem.eql(u8, &digest(source.source), &binding.source_sha256)) return stale;
-    return savedOwner(a, document, source, binding.equation_node, owner.id, saved);
+    return savedOwner(a, document, source, binding.equation_node, owner, saved);
 }
 
 pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, binding: Binding) !editor.Session {
@@ -184,5 +199,5 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     var saved = try document.readSectionTree(a, binding.section, .{});
     defer saved.deinit(a);
     const target = try bindSaved(a, session, before, binding, &document, &saved);
-    return publication.remove(a, session, before, binding.section, target.entry, &saved, target.paragraph, target.node, error.InvalidEquationDeleteResult);
+    return publication.removeWithHost(a, session, before, binding.section, target.entry, &saved, target.paragraph, target.host, target.node, error.InvalidEquationDeleteResult);
 }

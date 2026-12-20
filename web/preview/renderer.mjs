@@ -1512,6 +1512,7 @@ export function createRenderer(
                     equation,
                     x,
                     y + viewport.scrollTop,
+                    layout,
                   );
                   if (proof) paintedEquations.push(proof);
                 }

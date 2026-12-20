@@ -1,6 +1,6 @@
 // Match a direct cell paragraph to its one physical list before using the
 // measured cell rectangle for any inline object.
-export function supportedInlineCell(content, host, flow) {
+export function supportedInlineCell(content, host, flow, { singleParagraph = false } = {}) {
   const ref = host.tableCell;
   if (
     !ref ||
@@ -43,6 +43,7 @@ export function supportedInlineCell(content, host, flow) {
     cell.sourceTextDirection === 0 &&
     cell.sourceLineWrap === 0 &&
     Array.isArray(cell.paragraphs) &&
+    (!singleParagraph || cell.paragraphs.length === 1) &&
     cell.paragraphs.filter((p) => p === host.paragraph).length === 1
   );
 }
@@ -83,5 +84,27 @@ export function fitsInlineCell(box, rect) {
     rect.y >= box.y - tolerance &&
     rect.x + rect.width <= box.x + box.width + tolerance &&
     rect.y + rect.height <= box.y + box.height + tolerance
+  );
+}
+
+// The display proof ties the atom to one current grid location. Native
+// capture independently checks the underlying editable owner and locks.
+export function supportedCellEquation(content, paragraph, flow, node, unit, options) {
+  const cell = paragraph.tableCell;
+  if (
+    paragraph.inlinePrintEquationNodes?.includes(node) ||
+    !supportedInlineCell(content, paragraph, flow, options)
+  )
+    return false;
+  const owners = paragraph.cellPrintEquations?.filter(
+    (entry) => entry.node === node || entry.unit === unit,
+  );
+  if (owners?.length !== 1) return false;
+  const [owner] = owners;
+  return (
+    owner.node === node &&
+    owner.unit === unit &&
+    owner.tableNode === cell.tableNode &&
+    owner.listNode === cell.listNode
   );
 }

@@ -96,7 +96,7 @@ fn paragraphParent(tree: *const Tree, node: usize, local: []const u8) ?usize {
 
 // Only a direct cell paragraph under a top-level body table can supply this
 // binding. The Reader must independently join the current cell and page box.
-fn cellInlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, paragraph: usize) !?CellPrintSource {
+pub fn cellInlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, paragraph: usize) !?CellPrintSource {
     const list = paragraphParent(tree, paragraph, "subList") orelse return null;
     const cell = paragraphParent(tree, list, "tc") orelse return null;
     const row = paragraphParent(tree, cell, "tr") orelse return null;

@@ -1,3 +1,7 @@
+import {
+  currentEquationObjectOwner,
+  paintedEquationObject,
+} from '../../web/preview/equation-object-selection.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import {
   indexPrintEquations,
@@ -176,6 +180,8 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
           if (kind === 'chart' && cellTarget) await verifyCellChart(editor);
           if (kind === 'equation' && cellTarget) await verifyCellEquation(state().content, bytes);
           assert.deepEqual(await save(), bytes);
+          if (kind === 'equation' && cellTarget) await editCellEquation(editor, state, save, bytes);
+          if (kind === 'chart' && cellTarget) await deleteCellChart(bytes);
         } finally {
           await editor.dispose();
         }
@@ -303,6 +309,15 @@ async function verifyCellEquation(content, bytes) {
   assert.equal(result.size, 1);
   const item = result.get('0:' + p.paragraph + ':3');
   const box = boxes.find((b) => b.listNode === listNode);
+  const target = { kind: 'equation', section: p.section, equationNode: eq.node };
+  assert.equal(currentEquationObjectOwner(content, target)?.paragraph, p);
+  const frame = (changes) =>
+    paintedEquationObject(content, p, item.row, eq.unit, item.paint, item.x, item.y, {
+      ...layout,
+      ...changes,
+    });
+  assert.deepEqual(frame({})?.target, target);
+  assert.equal(frame({ repeatedTableHeaderBoxes: [box] }), null);
   assert.equal(item.cellBox, box);
   assert.equal(item.paint, p.equationPaint[0]);
   assert.ok(item.x > box.x);
@@ -316,6 +331,7 @@ async function verifyCellEquation(content, bytes) {
     [{ ...box, pageClip: {} }],
     [{ ...box, listNode: listNode + 1 }],
   ]) {
+    assert.equal(frame({ boxes: bad }), null);
     assert.throws(() => select(bad), /PrintEquationPaintIncomplete/);
   }
   const [owner] = p.cellPrintEquations;
@@ -325,9 +341,76 @@ async function verifyCellEquation(content, bytes) {
     [{ ...owner, listNode: listNode + 1 }],
     [{ ...owner, unit: 4 }],
   ]) {
-    assert.throws(
-      () => printEquationSources({ ...content, paragraphs: [{ ...p, cellPrintEquations }] }),
-      /PrintObjectCoverageUnverified:equations/,
+    const changed = { ...content, paragraphs: [{ ...p, cellPrintEquations }] };
+    assert.equal(currentEquationObjectOwner(changed, target), null);
+    assert.throws(() => printEquationSources(changed), /PrintObjectCoverageUnverified:equations/);
+  }
+}
+
+async function editCellEquation(editor, state, save, bytes) {
+  const cells = () => state().content.paragraphs.filter((p) => p.tableCell);
+  const target = () => ({
+    kind: 'equation',
+    section: 0,
+    equationNode: cells()[1].equations[0].node,
+  });
+  const color = await editor.captureHwpxEquationColor(target(), state().token, () => true);
+  assert.equal(color.colorRgb, 0);
+  const painted = await editor.applyHwpxEquationColor(color, {
+    expectedColorRgb: 0,
+    colorRgb: 0x12a4c8,
+  });
+  assert.equal(painted.status, 'committed-with-snapshot', painted.error);
+  assert.equal(editor.isHwpxEquationColorCurrent(color), false);
+  const colored = await save();
+  assert.notDeepEqual(colored, bytes);
+  assert.equal(cells()[1].equationPaint[0].color.toLowerCase(), '#12a4c8');
+  const remove = await editor.captureHwpxEquationDeletion(target(), state().token, () => true);
+  const deleted = await editor.applyHwpxEquationDeletion(remove);
+  assert.equal(deleted.status, 'committed-with-snapshot', deleted.error);
+  assert.equal(editor.isHwpxEquationDeletionCurrent(remove), false);
+  const check = () => {
+    assert.deepEqual(
+      cells().map((p) => p.text),
+      ['앞😀뒤', '앞😀뒤', '', ''],
     );
+    assert.equal(
+      cells().some((p) => p.equations?.length),
+      false,
+    );
+  };
+  check();
+  const removed = await save();
+  await editor.undo();
+  assert.deepEqual(await save(), colored);
+  await editor.undo();
+  assert.deepEqual(await save(), bytes);
+  await editor.redo();
+  assert.deepEqual(await save(), colored);
+  await editor.redo();
+  assert.deepEqual(await save(), removed);
+  await editor.load(new Uint8Array(removed), { format: 'hwpx', editable: true });
+  check();
+  assert.deepEqual(await save(), removed);
+}
+
+async function deleteCellChart(bytes) {
+  const sdk = await createHwpxEditor(wasmModule);
+  try {
+    const input = new Uint8Array(bytes);
+    sdk.open(input);
+    sdk.enableHistoryV2();
+    const [site] = sdk.chartSites(0);
+    assert.equal(site.anchorUnit, 3);
+    assert.equal(sdk.deleteChartObject(0, site.wrapper).changed, true);
+    assert.deepEqual(sdk.chartSites(0), []);
+    const removed = sdk.save();
+    assert.notDeepEqual(removed, input);
+    assert.equal(sdk.undo(), true);
+    assert.deepEqual(sdk.save(), input);
+    assert.equal(sdk.redo(), true);
+    assert.deepEqual(sdk.save(), removed);
+  } finally {
+    sdk.close();
   }
 }

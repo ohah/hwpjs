@@ -8,7 +8,15 @@
 
 셀에 삽입한 수식은 본문 수식과 별도로 검사합니다. 구역의 본문 문단에서 직접 시작하는 표의 행, 셀, 목록, 문단과 실행 구간을 순서대로 따라갑니다. 목록의 양방향 연결과 본문·번호 참조가 모두 명시적으로 0이어야 합니다. 이 경로에서는 삽입기가 만든 줄 간격 반영 배치만 인정합니다. 기존 본문용 `inline_print_source`는 거짓으로 유지합니다.
 
-Reader가 `includeCellInlinePrintSource`를 요청하면 `equationSites`에서 `cell_inline_print_source`의 `table_node`와 `list_node`를 읽습니다. 기본 조회에는 이 항목이 없습니다. 구형 엔진에서 해당 근거를 제공하지 않으면 셀 수식의 인쇄를 허용하지 않습니다. 수식 원문 읽기나 편집 권한에는 영향을 주지 않습니다.
+Reader가 `includeCellInlinePrintSource`를 요청하면 `equationSites`에서 `cell_inline_print_source`의 `table_node`와 `list_node`를 읽습니다. 기본 조회에는 이 항목이 없습니다. 구형 엔진에서 해당 근거를 제공하지 않으면 셀 수식의 인쇄를 허용하지 않습니다. 이 조회 결과만으로는 편집할 수 없습니다.
+
+## 표 셀 수식의 선택과 변경
+
+Canvas는 수식이 그려진 행의 표와 목록 번호, 페이지와 단, 문자 위치를 현재 문단과 대조합니다. 병합되지 않은 셀에 가로쓰기 문단이 하나만 있고 수식의 영역이 해당 셀 안에 들어갈 때 선택할 수 있습니다. 반복 머리행, 분할된 셀, 잘린 행과 변환된 행은 제외합니다.
+
+색상 변경과 삭제는 같은 원본 검사 절차를 거칩니다. 엔진이 표의 전체 격자, 셀 보호, 표 잠금과 크기 보호, 상위 요소의 잠금, 필드와 참조를 검사합니다. 문서가 저장될 때는 수식 ID와 XML 원문뿐 아니라 문단까지 이어지는 표·행·셀·목록의 순서와 셀 주소도 다시 대조합니다. 선택 이후 문서가 변경되면 새로 대상을 확인해야 합니다.
+
+색상 변경은 선택한 수식의 RGB 여섯 자리를 바꿉니다. 삭제는 수식 요소와 해당 셀 문단 및 표를 담은 본문 문단의 검증된 줄 배치 정보만 제거합니다. 주변 텍스트와 다른 문단의 줄 배치 정보는 유지합니다. 두 명령 모두 실행 취소와 다시 실행을 지원합니다.
 
 [한컴 공개 OWPML 모델의 EquationType](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/EquationType.cpp)은 공통 도형 자식 `sz`, `pos`, `outMargin`, `caption`, `shapeComment`, `parameterset`, `metaTag`와 직접 `script`, 전용 속성 `version`, `baseLine`, `textColor`, `baseUnit`, `lineMode`, `font`를 구분합니다. [AbstractShapeObjectType](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/AbstractShapeObjectType.cpp)은 상속 속성 일곱 개를, [Script 타입](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/script.h)은 문자열 값 객체를 정의합니다. 이 코드는 해당 모델의 구현을 복사하지 않고 XML 원문을 관측합니다.
 

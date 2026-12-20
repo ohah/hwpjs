@@ -3,6 +3,7 @@ const std = @import("std");
 const editor = @import("editor_session.zig");
 const package = @import("package.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
+const owners = @import("inline_object_owner.zig");
 const pair = @import("chart_pair_target.zig");
 const security = @import("file_transform_security.zig");
 const publication = @import("original_object_delete_package.zig");
@@ -44,7 +45,22 @@ fn owner(a: std.mem.Allocator, document: *const package.Document, tree: *const T
     }
 }
 
-fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: usize, wrapper: usize) !void {
+const Location = struct { paragraph: usize, cell: ?owners.Cell };
+
+fn location(a: std.mem.Allocator, tree: *const Tree, wrapper: usize) !Location {
+    const run = tree.elements[wrapper].parent.?;
+    const paragraph = tree.elements[run].parent.?;
+    const parent = tree.elements[paragraph].parent orelse return error.UnsupportedChartDeleteOwner;
+    for ([_]usize{ wrapper, run, paragraph, parent }) |node| {
+        if ((try @import("object_geometry_owner.zig").protection(a, tree, node)).locked) return error.ProtectedChartDeleteOwner;
+    }
+    try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
+    if (tree.elements[parent].parent == null and tree.elements[parent].is(@import("document_xml.zig").section_uri, "sec"))
+        return .{ .paragraph = paragraph, .cell = null };
+    return .{ .paragraph = paragraph, .cell = try owners.changeCell(a, tree, paragraph) };
+}
+
+fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: usize, wrapper: usize) !Location {
     if (section >= session.sections.len) return error.InvalidSectionIndex;
     var document = try package.inspectDocument(a, session.source, .{});
     defer document.deinit(a);
@@ -67,8 +83,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
         found = true;
     }
     if (!found) return error.UnsupportedChartDeleteOwner;
-    const run = tree.elements[wrapper].parent.?;
-    try @import("source_grid_line_cache.zig").validate(a, tree, tree.elements[run].parent.?);
+    return location(a, tree, wrapper);
 }
 
 fn mappedWrapper(source: *const Tree, wrapper: usize, saved: *const Tree) !usize {
@@ -83,16 +98,18 @@ fn mappedWrapper(source: *const Tree, wrapper: usize, saved: *const Tree) !usize
     return found orelse error.SourceBindingMismatch;
 }
 
-fn savedOwner(a: std.mem.Allocator, source: *const Tree, wrapper: usize, document: *const package.Document, saved: *const Tree) !usize {
+const Saved = struct { node: usize, at: Location };
+
+fn savedOwner(a: std.mem.Allocator, source: *const Tree, live: Location, wrapper: usize, document: *const package.Document, saved: *const Tree) !Saved {
     const node = try mappedWrapper(source, wrapper, saved);
     try owner(a, document, saved, node);
-    const run = saved.elements[node].parent.?;
-    try @import("source_grid_line_cache.zig").validate(a, saved, saved.elements[run].parent.?);
-    return node;
+    const at = try location(a, saved, node);
+    try owners.verifySavedCell(source, live.paragraph, live.cell, saved, at.paragraph, at.cell);
+    return .{ .node = node, .at = at };
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, revision: u32, section: usize, wrapper: usize) !Binding {
-    try validateLive(a, session, section, wrapper);
+    const live = try validateLive(a, session, section, wrapper);
     for (session.sections) |part| {
         if (part.created_tables.entries.items.len != 0) return error.UnsupportedInsertPendingTable;
     }
@@ -103,7 +120,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, revision: u
     var saved = try document.readSectionTree(a, section, .{});
     defer saved.deinit(a);
     const tree = &session.sections[section].tree;
-    _ = try savedOwner(a, tree, wrapper, &document, &saved);
+    _ = try savedOwner(a, tree, live, wrapper, &document, &saved);
     return .{
         .section = section,
         .wrapper = wrapper,
@@ -116,16 +133,15 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, revision: u
 
 pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []const u8, binding: Binding) !editor.Session {
     if (!std.mem.eql(u8, &digest(before), &binding.package_sha256)) return error.StaleChartDeleteCapture;
-    try validateLive(a, session, binding.section, binding.wrapper);
+    const live = try validateLive(a, session, binding.section, binding.wrapper);
     const source = &session.sections[binding.section].tree;
     if (!std.mem.eql(u8, &digest(source.source), &binding.source_sha256)) return error.StaleChartDeleteCapture;
     var document = try package.inspectDocument(a, before, .{});
     defer document.deinit(a);
     var saved = try document.readSectionTree(a, binding.section, .{});
     defer saved.deinit(a);
-    const node = try savedOwner(a, source, binding.wrapper, &document, &saved);
-    const run = saved.elements[node].parent.?;
-    const paragraph = saved.elements[run].parent.?;
+    const target = try savedOwner(a, source, live, binding.wrapper, &document, &saved);
+    const host = if (target.at.cell) |cell| cell.host else null;
     const entry = try publication.sectionEntry(&document, &saved, error.AmbiguousChartDeleteOwner);
-    return publication.remove(a, session, before, binding.section, entry, &saved, paragraph, node, error.InvalidChartDeleteResult);
+    return publication.removeWithHost(a, session, before, binding.section, entry, &saved, target.at.paragraph, host, target.node, error.InvalidChartDeleteResult);
 }

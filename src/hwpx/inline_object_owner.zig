@@ -1,4 +1,4 @@
-//! Physical insertion admission. Display owner strings grant no permission.
+//! Physical inline object admission. Display owner strings grant no permission.
 const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const names = @import("document_xml.zig");
@@ -19,4 +19,63 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !void
             if (try @import("xml_values.zig").boolean(text)) return error.ProtectedInlineObjectOwner;
         };
     }
+}
+
+const fields = @import("table_xml_fields.zig");
+const unsupported = error.UnsupportedInlineObjectOwner;
+const protected = error.ProtectedInlineObjectOwner;
+pub const Cell = struct { table: usize, list: usize, host: usize, row: u32, column: u32, single_horizontal: bool };
+
+/// Changing an existing object has to bind both the cell and its owning
+/// body line. A physical table path alone cannot authorize a mutation.
+pub fn changeCell(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !Cell {
+    try @import("source_table_grid_owner_path.zig").admitCacheParagraph(tree, paragraph);
+    const owner = try @import("table_display_owner.zig").resolve(a, tree, paragraph) orelse return unsupported;
+    const list = owner.list_node;
+    const table = owner.table_node;
+    if (@import("run_anchor.zig").kind(tree, table) != .table) return unsupported;
+    _ = try @import("source_table_grid.zig").coveredCellCount(a, tree, table, owner.rows, owner.columns, 4096);
+    var missing: usize = 0;
+    var duplicate: usize = 0;
+    const size = fields.uniqueChild(tree, table, "sz", &missing, &duplicate) orelse return unsupported;
+    const pos = fields.uniqueChild(tree, table, "pos", &missing, &duplicate) orelse return unsupported;
+    if (duplicate != 0 or !try fields.boolean(a, try tree.attributeValue(a, pos, "", "treatAsChar") orelse return unsupported, 4096)) return unsupported;
+    for ([_]usize{ table, owner.cell_node, size }, [_][]const u8{ "lock", "protect", "protect" }) |item, key| {
+        const raw = try tree.attributeValue(a, item, "", key) orelse return unsupported;
+        if (try fields.boolean(a, raw, 4096)) return protected;
+    }
+    var attrs = try @import("para_list_attributes.zig").readTree(a, tree, list, 4096);
+    defer attrs.deinit(a);
+    if (attrs.other_attributes != 0 or attrs.unknown_enums != 0 or attrs.get(.metatag) != null or
+        (attrs.get(.id) orelse return unsupported).len != 0) return unsupported;
+    inline for (.{ .link_list_id_ref, .link_list_next_id_ref, .has_text_ref, .has_num_ref }) |field| {
+        if (!std.mem.eql(u8, attrs.get(field) orelse return unsupported, "0")) return unsupported;
+    }
+    const host = tree.elements[tree.elements[table].parent.?].parent.?;
+    const section = tree.elements[host].parent orelse return unsupported;
+    if (tree.elements[section].parent != null or !tree.elements[section].is(names.section_uri, "sec")) return unsupported;
+    var next: ?usize = list;
+    while (next) |ancestor| : (next = tree.elements[ancestor].parent) {
+        if ((try @import("object_geometry_owner.zig").protection(a, tree, ancestor)).locked) return protected;
+    }
+    try @import("source_grid_line_cache.zig").validate(a, tree, host);
+    return .{
+        .table = table,
+        .list = list,
+        .host = host,
+        .row = owner.cell.row.?,
+        .column = owner.cell.column.?,
+        .single_horizontal = owner.cell.row_span == 1 and owner.cell.column_span == 1 and
+            tree.elements[list].first_child == paragraph and tree.elements[paragraph].next_sibling == null and
+            std.mem.eql(u8, attrs.get(.text_direction) orelse "", "HORIZONTAL") and
+            std.mem.eql(u8, attrs.get(.line_wrap) orelse "", "BREAK"),
+    };
+}
+
+pub fn verifySavedCell(source: *const Tree, paragraph: usize, cell: ?Cell, saved: *const Tree, saved_paragraph: usize, saved_cell: ?Cell) !void {
+    if (cell) |live| {
+        const current = saved_cell orelse return error.SourceBindingMismatch;
+        if (live.row != current.row or live.column != current.column) return error.SourceBindingMismatch;
+        try @import("source_table_grid_owner_path.zig").verify(source, paragraph, saved, saved_paragraph);
+    } else if (saved_cell != null) return error.SourceBindingMismatch;
 }

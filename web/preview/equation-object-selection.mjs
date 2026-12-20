@@ -1,8 +1,29 @@
+import { supportedCellEquation, inlineCellBox, fitsInlineCell } from './inline-cell-placement.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
 import { hitTransformedBox } from './transformed-box-hit.mjs';
 
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+
+function supportedOwner(content, paragraph, anchor) {
+  if (!paragraph.tableCell) return paragraph.selectionOwner === `section:${paragraph.section}:body`;
+  if (
+    content.format !== 'hwpx' ||
+    paragraph.selectionOwner !== null ||
+    !Array.isArray(content.paragraphFlows) ||
+    paragraph.equations.filter((entry) => entry.unit === anchor.unit).length !== 1
+  )
+    return false;
+  const flows = content.paragraphFlows.filter(
+    (entry) => entry.section === paragraph.section && entry.paragraph === paragraph.paragraph,
+  );
+  return (
+    flows.length === 1 &&
+    supportedCellEquation(content, paragraph, flows[0], anchor.node, anchor.unit, {
+      singleParagraph: true,
+    })
+  );
+}
 
 export function currentEquationObjectOwner(content, target) {
   const available =
@@ -24,9 +45,8 @@ export function currentEquationObjectOwner(content, target) {
       if (anchor.node !== target.equationNode) continue;
       if (
         observed ||
-        paragraph.selectionOwner !== `section:${target.section}:body` ||
+        !supportedOwner(content, paragraph, anchor) ||
         paragraph.clipped ||
-        paragraph.tableCell ||
         paragraph.drawingText ||
         paragraph.drawingCaption ||
         paragraph.pageArea ||
@@ -42,7 +62,7 @@ export function currentEquationObjectOwner(content, target) {
 }
 
 // Issued after paintEquation finishes: generic anchor rectangles are never receipts.
-export function paintedEquationObject(content, paragraph, row, unit, paint, x, y) {
+export function paintedEquationObject(content, paragraph, row, unit, paint, x, y, layout) {
   const target = { kind: 'equation', section: paragraph?.section, equationNode: paint.node };
   const owner = currentEquationObjectOwner(content, target);
   if (
@@ -69,6 +89,20 @@ export function paintedEquationObject(content, paragraph, row, unit, paint, x, y
     rectangle.height <= 0
   )
     return null;
+  if (paragraph.tableCell) {
+    const cell = paragraph.tableCell;
+    if (
+      paint.unit !== unit ||
+      !fitsInlineCell(inlineCellBox(cell, row, layout?.boxes), rectangle) ||
+      layout.repeatedTableHeaderBoxes?.some(
+        (box) =>
+          box.section === paragraph.section &&
+          box.tableNode === cell.tableNode &&
+          box.listNode === cell.listNode,
+      )
+    )
+      return null;
+  }
   const bounds = row.transform === undefined ? rectangle : affineBox(row.transform, rectangle);
   if (!bounds || (row.pageClip && pageVisibleRectangle(bounds, row.pageClip).state !== 'visible'))
     return null;
