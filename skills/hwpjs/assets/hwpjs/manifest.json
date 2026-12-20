@@ -12,8 +12,8 @@
       "bytes": 2604716
     },
     "hwpjs.wasm": {
-      "sha256": "b05102bb1184a595a6e6003c9a69db1328155e783f0544d2dbee162b4308b0e1",
-      "bytes": 6793323
+      "sha256": "354f5a6853683ec61b29875ac6e586047b23b75b49c6cd7526c613f40b00016e",
+      "bytes": 6807571
     },
     "LICENSE": {
       "sha256": "2a4c2e9a315ae209d1b4af7b691d15d980b9cd0859e31c6bc48f285f57f11e56",
@@ -40,5 +40,5 @@
       "bytes": 5981
     }
   },
-  "sourceFingerprint": "5d2a28acef8af3bd28dd47a64f9407cb8639c5a09bb9099368721b6f64c940a6"
+  "sourceFingerprint": "bcfd5c60d32d4e5d1c26551f7fa4e1b770eff87ab21023e41a831adf85c6ede8"
 }

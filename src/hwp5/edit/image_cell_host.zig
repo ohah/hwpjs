@@ -77,13 +77,15 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
 const Inline = struct {
     target: @import("equation_create_request.zig").Target,
     box: @import("equation_create_request.zig").Box,
+    equation_section: ?model.Section = null,
     picture: ?struct { expected: []const u8, ordinal: u16 } = null,
 };
 
 /// Equations use the same physical grid and padding checks, but never consume
 /// a picture resource or admit a pre-existing inline picture in this table.
-pub fn inspectEquation(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("equation_create_request.zig").Request, limit: usize) !void {
-    inspectInline(a, tree, raw, version, p, .{ .target = request.target, .box = request.box }, limit) catch |err| switch (err) {
+pub fn inspectEquation(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("equation_create_request.zig").Request, limit: usize) !void {
+    if (index >= current.paragraphs.len) return mismatch;
+    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .target = request.target, .box = request.box, .equation_section = current }, limit) catch |err| switch (err) {
         error.InvalidPictureInsertionSize => return error.InvalidEquationBox,
         error.UnsupportedPictureInsertionHost => return error.UnsupportedEquationHost,
         else => return err,
@@ -121,7 +123,12 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
     const scratch = arena.allocator();
-    const grid = try @import("source_table_plain_grid.zig").inspectForInsertion(scratch, raw, version, .{
+    if (raw.len > limit) return error.LimitExceeded;
+    const peers = if (request.equation_section) |section|
+        try @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, node, raw, version, section)
+    else
+        null;
+    const grid = peers orelse try @import("source_table_plain_grid.zig").inspectForInsertion(scratch, raw, version, .{
         .table_node = marker,
         .expected_rows = table.row_count,
         .expected_columns = table.column_count,
@@ -149,6 +156,13 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         // paragraph. Check the physical LIST boundary and the final flag
         // independently, including members before and after the target.
         const selected = node >= cell.header and node < cell.group.end;
+        // Only insertionPeers can admit an existing equation. It has checked
+        // the complete single-member LIST, its live text, marker and box.
+        if (peers != null and tree.nodes[cell.header].record.value.header.control_mask & (1 << 11) != 0) {
+            if (selected) return unsupported;
+            retained += 1;
+            continue;
+        }
         const width = cell.value.width - padding[0] - padding[1];
         const height = cell.value.height - padding[2] - padding[3];
         var lines: @import("../../image/cell_picture_lines.zig").Lines = .{};
@@ -226,13 +240,14 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     const witness = try @import("../body/object_anchor_write.zig").create(rules.table_id);
     var prefix: usize = 0;
     var bound = false;
-    const image_anchor = try @import("../body/object_anchor_write.zig").create(rules.drawing_id);
+    const peer_id: u32 = if (peers != null) rules.equation_id else rules.drawing_id;
+    const peer_anchor = try @import("../body/object_anchor_write.zig").create(peer_id);
     for (mapping.items) |link| {
         if (tree.nodes[link.paragraph_node].parent == parent) {
-            if (retained == 0 or link.identity != .exact or link.id != rules.drawing_id or link.code != 11) return mismatch;
+            if (retained == 0 or link.identity != .exact or link.id != peer_id or link.code != 11) return mismatch;
             const source = tree.nodes[link.text_node].record.framing.payload;
             const start = link.start_unit * 2;
-            if (start > source.len or source.len - start < image_anchor.len or !std.mem.eql(u8, source[start..][0..16], &image_anchor)) return mismatch;
+            if (start > source.len or source.len - start < peer_anchor.len or !std.mem.eql(u8, source[start..][0..16], &peer_anchor)) return mismatch;
             retained -= 1;
             continue;
         }

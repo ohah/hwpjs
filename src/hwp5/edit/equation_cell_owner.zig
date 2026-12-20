@@ -216,3 +216,38 @@ pub fn admits(a: std.mem.Allocator, raw: []const u8, version: Version, part: mod
     for (proof) |item| if (item.node == leaf) return true;
     return false;
 }
+
+/// Leave first insertion unchanged. When the table already has equations
+/// every such cell must bind, including cells after the insertion point.
+pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, target: usize, raw: []const u8, version: Version, part: model.Section) !?grids.Inventory {
+    const end = tree.nodes[parent].subtree_end;
+    var expected: usize = 0;
+    for (tree.nodes[parent + 1 .. end]) |n| {
+        if (n.record.value == .control_header and n.record.value.control_header.id == rules.equation_id) expected += 1;
+    }
+    if (expected == 0) return null;
+    const groups = try lists.Groups.build(scratch, tree);
+    var cursor = lists.OwnerCursor{ .groups = groups.items };
+    const grid = try tableGrid(scratch, tree, parent, cursor.take(parent));
+    const sites = try query.sites(scratch, raw, version, part.paragraphs, .{});
+    var by_para: std.AutoHashMapUnmanaged(usize, query.Site) = .empty;
+    for (sites) |site| {
+        if (site.control_node <= parent or site.control_node >= end) continue;
+        const entry = try by_para.getOrPut(scratch, site.paragraph_node);
+        if (entry.found_existing) return unsupported;
+        entry.value_ptr.* = site;
+    }
+    if (by_para.count() != expected) return unsupported;
+    var ids: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    try ids.put(scratch, grid.common.instance_id, {});
+    for (grid.cells) |cell| {
+        const site = by_para.get(cell.header) orelse continue;
+        if (cell.header == target) return unsupported;
+        _ = try bind(scratch, tree, cell, grid, site, part.paragraphs[site.paragraph]);
+        const obj = try properties(tree, site.control_node);
+        if ((try ids.getOrPut(scratch, obj.instance_id)).found_existing) return unsupported;
+        expected -= 1;
+    }
+    if (expected != 0) return unsupported;
+    return grid;
+}

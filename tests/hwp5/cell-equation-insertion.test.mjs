@@ -174,3 +174,75 @@ for (const [paragraph, startUnit] of [
     }
   });
 }
+
+test('HWP5 equations follow their own cells when an earlier insertion changes record numbers', async () => {
+  const e = core.createEditor({ runtimeFactory: createReaderRuntimeFactory({ wasmModule }) });
+  const save = async () => Buffer.from((await e.save({ allowStaleLayout: true })).bytes);
+  async function insert(paragraph, startUnit, script) {
+    await e.setSelection(
+      core.createParagraphSelection(e.getEditorState(), {
+        section: 0,
+        paragraph,
+        startUnit,
+        endUnit: startUnit,
+      }),
+    );
+    const state = e.getEditorState();
+    return e.dispatchCommand(core.INSERT_EQUATION_COMMAND, {
+      target: state.selection,
+      selectionVersion: state.stateVersion,
+      options: { ...options, script },
+    });
+  }
+  try {
+    await e.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+    assert.equal((await insert(6, 1, 'x over y')).status, 'committed-with-snapshot');
+    const one = await save();
+    const old = e.getEditorState().content.paragraphs[6].equations[0].node;
+    assert.equal((await insert(1, 3, 'a over b')).status, 'committed-with-snapshot');
+    const pair = await save();
+    assert.equal((await insert(1, 0, 'z')).status, 'rejected-unapplied');
+    assert.deepEqual(await save(), pair);
+    await e.load(new Uint8Array(pair), { format: 'hwp5', editable: true });
+    const { content } = e.getEditorState();
+    const at = (equationNode) => ({ kind: 'equation', section: 0, equationNode });
+    assert.equal(currentEquationObjectOwner(content, at(old)), null);
+    for (const [index, script] of [
+      [1, 'a over b'],
+      [6, 'x over y'],
+    ]) {
+      const owner = content.paragraphs[index];
+      const [{ node }] = owner.equations;
+      if (index === 6) assert.equal(node, old + 2);
+      assert.equal(currentEquationObjectOwner(content, at(node))?.paragraph, owner);
+      assert.equal(owner.cellPrintEquations[0].listNode, owner.tableCell.listNode);
+      const startUnit = index === 6 ? 1 : 3;
+      await e.setSelection(
+        core.createParagraphSelection(e.getEditorState(), {
+          section: 0,
+          paragraph: index,
+          startUnit,
+          endUnit: startUnit + 1,
+        }),
+      );
+      const capture = await e.getHwp5EquationScript({
+        section: 0,
+        equationNode: node,
+        layout: 'version-only',
+      });
+      assert.equal(capture.script, script);
+    }
+    const first = at(content.paragraphs[1].equations[0].node);
+    const deletion = await e.captureHwp5EquationDeletion(
+      first,
+      e.getEditorState().token,
+      () => true,
+    );
+    assert.equal((await e.applyHwp5EquationDeletion(deletion)).status, 'committed-with-snapshot');
+    assert.deepEqual(await save(), one);
+    await e.dispatchCommand(core.UNDO_COMMAND, { token: e.getEditorState().token });
+    assert.deepEqual(await save(), pair);
+  } finally {
+    await e.dispose();
+  }
+});

@@ -47,7 +47,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     const removing_cell_equation = edit == .remove_drawing and edit.remove_drawing.kind == .equation and tree.nodes[owner].parent != null and p.parent_node != null;
     if (cell) |req| {
         if (req.line_mode or req.target.binding == null or req.target.anchor.unit != unit or edit.insert.field_end != null or edit.insert.record_count != 2) return error.UnsupportedInlineHost;
-        try @import("image_cell_host.zig").inspectEquation(a, tree, raw, version, p, req, limit);
+        try @import("image_cell_host.zig").inspectEquation(a, tree, raw, version, current, index, req, limit);
     } else if (removing_cell_equation) {
         const ctrl = edit.remove_drawing.control;
         if (ctrl >= tree.nodes.len or tree.nodes[ctrl].parent != owner or !try @import("equation_cell_owner.zig").admits(a, raw, version, current, ctrl + 1)) return error.UnsupportedInlineHost;

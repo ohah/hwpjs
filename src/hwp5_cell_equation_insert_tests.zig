@@ -141,3 +141,49 @@ test "HWP5 cell equation keeps its LIST through script, color, deletion and hist
         try t.expectEqualSlices(u8, removed.bytes, redone.bytes);
     }
 }
+
+test "HWP5 cell equation preserves later and earlier cells across insertion and deletion" {
+    const input = try fixture();
+    defer a.free(input);
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    const h = try History.create(a, s, .{});
+    defer h.deinit();
+    try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = try request(s, 6, 1) }}));
+    const first = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(first.bytes);
+    const stale = try s.hwp5EquationDeletionTarget(a, 0, 36);
+    var req = try request(s, 1, 3);
+    req.script = "a over b";
+    try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = req }}));
+    try t.expectError(error.StaleMutationEpoch, h.applyBatch(s, &.{.{ .delete_equation = stale }}));
+    const pair = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(pair.bytes);
+    try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = try request(s, 2, 0) }}));
+    const triple = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(triple.bytes);
+    const fresh = try Session.open(a, triple.bytes);
+    defer fresh.close();
+    for ([_]*Session{ s, fresh }) |doc| {
+        const proof = try doc.equationCellSources(a, 0);
+        defer a.free(proof);
+        try t.expectEqual(@as(usize, 3), proof.len);
+        for (proof, [_]u32{ 16, 22, 40 }) |row, node| {
+            try t.expect(row.table_node == 10 and row.node == node and row.paragraph_node + 4 == node and row.list_node + 5 == node);
+        }
+    }
+    try t.expect(try h.applyBatch(s, &.{.{ .delete_equation = try s.hwp5EquationDeletionTarget(a, 0, 22) }}));
+    const two = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(two.bytes);
+    try t.expectEqualSlices(u8, pair.bytes, two.bytes);
+    try t.expect(try h.undo(s));
+    const again = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(again.bytes);
+    try t.expectEqualSlices(u8, triple.bytes, again.bytes);
+    try t.expect(try h.redo(s));
+    try t.expect(try h.applyBatch(s, &.{.{ .delete_equation = try s.hwp5EquationDeletionTarget(a, 0, 16) }}));
+    const one = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(one.bytes);
+    try t.expectEqualSlices(u8, first.bytes, one.bytes);
+}
