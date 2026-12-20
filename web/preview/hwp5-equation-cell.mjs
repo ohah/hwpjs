@@ -15,25 +15,121 @@ export function hwp5EquationCellBox(content, target) {
   const rows = content.paragraphs.filter((r) => r.section === section && r.paragraph === paragraph);
   if (rows.length !== 1) return null;
   const [row] = rows;
-  if (row.text.includes('\ufffc')) return null;
+  if (typeof row.text !== 'string' || row.text.includes('\ufffc')) return null;
   if (
     target.owner !==
     `section:${section}:table:${row.tableCell?.tableNode}:list:${row.tableCell?.listNode}`
   )
     return null;
-  return cellBox(content, row);
+  return cellBox(content, row, true);
 }
 
-function cellBox(content, row) {
-  const { section, paragraph } = row;
+// Splitting a paragraph retains its original first member. Later members
+// are generated until the writer materializes the complete LIST. Only a
+// fresh caret may use those references. Existing objects need physical IDs.
+function cellMembers(content, row, cell, inserting) {
+  const address = row.tableCell;
+  const indices = cell.paragraphs;
+  if (!Array.isArray(indices) || !indices.length || !Number.isSafeInteger(indices[0])) return false;
+  const belongs = (p) =>
+    p.section === row.section &&
+    (p.list_node === address.listNode ||
+      (p.paragraph >= indices[0] && p.paragraph < indices[0] + indices.length));
+  const members = content.paragraphs.filter(
+    (p) =>
+      p.section === row.section &&
+      (p.tableCell?.listNode === address.listNode || p.paragraph === row.paragraph),
+  );
+  if (members.length !== indices.length || !members.includes(row)) return false;
+  if (indices.length === 1)
+    return (
+      indices[0] === row.paragraph &&
+      row.currentReference?.kind === 'original' &&
+      (inserting || row.currentReference.id === String(address.listNode + 1))
+    );
+  if (!Array.isArray(content.currentParagraphFlows)) return false;
+  const flows = new Map();
+  for (const flow of content.currentParagraphFlows) {
+    if (!belongs(flow)) continue;
+    if (flow.list_node !== address.listNode) return false;
+    if (flows.has(flow.paragraph)) return false;
+    flows.set(flow.paragraph, flow);
+  }
+  if (flows.size !== indices.length) return false;
+  const seen = new Set();
+  let previousNode;
+  const tail = members[1].currentReference?.kind;
+  return members.every((member, i) => {
+    const a = member.tableCell;
+    const ref = member.currentReference;
+    const flow = flows.get(member.paragraph);
+    if (
+      !a ||
+      a.tableNode !== address.tableNode ||
+      a.listNode !== address.listNode ||
+      a.row !== cell.row ||
+      a.column !== cell.column ||
+      a.rowSpan !== 1 ||
+      a.columnSpan !== 1 ||
+      indices[i] !== member.paragraph ||
+      member.paragraph !== indices[0] + i ||
+      member.createdCell ||
+      member.drawingText ||
+      member.drawingCaption ||
+      member.clipped ||
+      member.tableCaption ||
+      member.pageArea ||
+      member.noteBody ||
+      typeof member.text !== 'string' ||
+      !ref ||
+      ref.section !== row.section ||
+      ref.kind !== (i === 0 ? 'original' : tail) ||
+      ref.scope !== row.currentReference.scope ||
+      ref.epoch !== row.currentReference.epoch ||
+      flow?.host !== 'table_cell' ||
+      flow.top_level !== false ||
+      (member !== row && member.text.includes('\ufffc'))
+    )
+      return false;
+    const key = ref.kind + ':' + ref.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (ref.kind === 'original') {
+      const node = flow.source_node;
+      if (!Number.isSafeInteger(node) || String(node) !== ref.id) return false;
+      if (i === 0) {
+        if (node !== address.listNode + 1) return false;
+      } else {
+        // The source profile excludes line caches. Ordinary members have
+        // a header, text and runs. Empty members can omit the text record.
+        const prior = members[i - 1];
+        const span = node - previousNode;
+        const expected = prior === row && !inserting ? 5 : 3;
+        if (span !== expected && !(span === 2 && prior.text === '')) return false;
+      }
+      previousNode = node;
+      return true;
+    }
+    return (
+      inserting &&
+      ref.kind === 'generated' &&
+      flow.source_node === null &&
+      typeof ref.id === 'string' &&
+      /^[1-9][0-9]{0,9}$/.test(ref.id) &&
+      Number(ref.id) <= 0xffffffff
+    );
+  });
+}
+
+function cellBox(content, row, inserting = false) {
+  const { section } = row;
   const address = row.tableCell;
   if (
     !address ||
     row.createdCell ||
     row.drawingText ||
     row.drawingCaption ||
-    row.currentReference?.kind !== 'original' ||
-    row.currentReference.section !== section ||
+    row.currentReference?.section !== section ||
     address.rowSpan !== 1 ||
     address.columnSpan !== 1
   )
@@ -64,8 +160,7 @@ function cellBox(content, row) {
     cell.columnSpan !== 1 ||
     cell.layoutSource?.protected !== false ||
     cell.sourceTextDirection !== 0 ||
-    cell.paragraphs?.length !== 1 ||
-    cell.paragraphs[0] !== paragraph ||
+    !cellMembers(content, row, cell, inserting) ||
     !Number.isSafeInteger(cell.width) ||
     !Number.isSafeInteger(cell.height)
   )
@@ -129,11 +224,5 @@ export function hwp5CellEquationOwner(content, row, node, unit, flow = undefined
     flow.paragraph !== row.paragraph
   )
     return false;
-  const members = content.paragraphs.filter(
-    (p) =>
-      p.section === row.section &&
-      (p.paragraph === row.paragraph || p.tableCell?.listNode === cell.listNode),
-  );
-  if (members.length !== 1 || members[0] !== row) return false;
   return cellBox(content, row) !== null;
 }

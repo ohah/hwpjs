@@ -16823,7 +16823,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			];
 			return Object.freeze(value.rows.map((row, i) => {
 				keys$5(row, fields);
-				if (fields.some((field) => !uint$56(row[field])) || i > 0 && row.node <= value.rows[i - 1].node || row.table_node >= row.list_node || row.list_node + 1 !== row.paragraph_node || row.paragraph_node + 4 !== row.node) invalid$8();
+				if (fields.some((field) => !uint$56(row[field])) || i > 0 && row.list_node <= value.rows[i - 1].node || row.table_node >= row.list_node || row.list_node >= row.paragraph_node || row.list_node + 2 === row.paragraph_node || row.paragraph_node + 4 !== row.node) invalid$8();
 				return Object.freeze({
 					node: row.node,
 					paragraphNode: row.paragraph_node,

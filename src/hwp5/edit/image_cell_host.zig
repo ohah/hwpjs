@@ -157,8 +157,8 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         // independently, including members before and after the target.
         const selected = node >= cell.header and node < cell.group.end;
         // Only insertionPeers can admit an existing equation. It has checked
-        // the complete single-member LIST, its live text, marker and box.
-        if (peers != null and tree.nodes[cell.header].record.value.header.control_mask & (1 << 11) != 0) {
+        // the complete LIST and its sole equation, its live text, marker and box.
+        if (peers != null and @import("equation_cell_owner.zig").equationMember(tree, cell.group) != null) {
             if (selected) return unsupported;
             retained += 1;
             continue;
@@ -221,7 +221,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         if (request.picture) |picture| {
             if (!std.mem.eql(u8, text, picture.expected)) return mismatch;
         } else {
-            if (count != 1 or cell.value.row_span != 1 or cell.value.column_span != 1) return unsupported;
+            if (cell.value.row_span != 1 or cell.value.column_span != 1) return unsupported;
             const expected = try @import("plain_text_content.zig").textBytes(a, p);
             defer a.free(expected);
             if (!std.mem.eql(u8, text, expected)) return mismatch;

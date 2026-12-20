@@ -246,3 +246,104 @@ test('HWP5 equations follow their own cells when an earlier insertion changes re
     await e.dispose();
   }
 });
+
+test('HWP5 split cell equations bind to each paragraph before and after saving', async () => {
+  const e = core.createEditor({ runtimeFactory: createReaderRuntimeFactory({ wasmModule }) });
+  const state = () => e.getEditorState();
+  const save = async () => Buffer.from((await e.save({ allowStaleLayout: true })).bytes);
+  const load = (input) => e.load(new Uint8Array(input), { format: 'hwp5', editable: true });
+  async function insert(paragraph) {
+    const startUnit = state().content.paragraphs[paragraph].text.length;
+    await e.setSelection(
+      core.createParagraphSelection(state(), {
+        section: 0,
+        paragraph,
+        startUnit,
+        endUnit: startUnit,
+      }),
+    );
+    return e.dispatchCommand(core.INSERT_EQUATION_COMMAND, {
+      target: state().selection,
+      selectionVersion: state().stateVersion,
+      options: { ...options, height: 1300 },
+    });
+  }
+  try {
+    for (const paragraph of [1, 2]) {
+      await load(bytes);
+      const lease = e.acquireInputSurface({
+        commitComposition: () => 'unchanged',
+        cancelComposition() {},
+      });
+      try {
+        const result = await lease.request(
+          { kind: 'split', section: 0, paragraph: 1, atUnit: 1, endUnit: 1 },
+          { coordinates: 'legacy-native', token: state().token },
+        );
+        assert.equal(result.status, 'committed-with-snapshot', result.error);
+      } finally {
+        lease.release();
+      }
+      const split = await save();
+      assert.equal(state().content.paragraphs[2].currentReference.kind, 'generated');
+      const inserted = await insert(paragraph);
+      assert.equal(inserted.status, 'committed-with-snapshot', inserted.error);
+      const live = await save();
+      await e.dispatchCommand(core.UNDO_COMMAND, { token: state().token });
+      assert.deepEqual(await save(), split);
+      await e.dispatchCommand(core.UNDO_COMMAND, { token: state().token });
+      assert.deepEqual(await save(), bytes);
+      await load(split);
+      assert.equal(state().content.paragraphs[2].currentReference.kind, 'original');
+      const reopened = await insert(paragraph);
+      assert.equal(reopened.status, 'committed-with-snapshot', reopened.error);
+      assert.deepEqual(await save(), live);
+      const again = await insert(3 - paragraph);
+      assert.equal(again.status, 'rejected-unapplied');
+      assert.deepEqual(await save(), live);
+      await load(live);
+      const { content } = state();
+      const host = content.paragraphs[paragraph];
+      const physical = await createExperimentalHwp5Editor(wasmModule, new Uint8Array(live));
+      try {
+        const [site] = physical.equationSites(0);
+        assert.equal(site.paragraph, paragraph);
+        assert.deepEqual(physical.equationCellSources(0), [
+          {
+            node: site.equationNode,
+            paragraphNode: site.paragraphNode,
+            tableNode: host.tableCell.tableNode,
+            listNode: host.tableCell.listNode,
+          },
+        ]);
+      } finally {
+        physical.close();
+      }
+      const equation = { kind: 'equation', section: 0, equationNode: host.equations[0].node };
+      assert.equal(currentEquationObjectOwner(content, equation)?.paragraph, host);
+      const [p, q] = content.paragraphs.slice(1, 3);
+      for (const rows of [
+        [q, p],
+        [p],
+        [p, { ...q, tableCell: { ...q.tableCell, listNode: 99 } }],
+      ]) {
+        const malformed = {
+          ...content,
+          paragraphs: [content.paragraphs[0], ...rows, ...content.paragraphs.slice(3)],
+        };
+        assert.equal(currentEquationObjectOwner(malformed, equation), null);
+      }
+      const flows = content.currentParagraphFlows;
+      const ownerFlow = flows.find((f) => f.section === 0 && f.paragraph === paragraph);
+      for (const duplicates of [[ownerFlow], [{ ...ownerFlow, list_node: 99 }]]) {
+        const malformed = { ...content, currentParagraphFlows: [...flows, ...duplicates] };
+        assert.equal(currentEquationObjectOwner(malformed, equation), null);
+      }
+      const deletion = await e.captureHwp5EquationDeletion(equation, state().token, () => true);
+      assert.equal((await e.applyHwp5EquationDeletion(deletion)).status, 'committed-with-snapshot');
+      assert.deepEqual(await save(), split);
+    }
+  } finally {
+    await e.dispose();
+  }
+});

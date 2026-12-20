@@ -15,7 +15,7 @@ fn request(session: *Session, index: usize, unit: u32) !Request {
     const p = try session.paragraph(0, index);
     try t.expect(p.parent_node == 9);
     return .{
-        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = unit } },
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, index)).source.host, .unit = unit } },
         .script = "x over y",
         .font_size = 1000,
         .box = .{ .width = 6000, .height = 2000 },
@@ -186,4 +186,55 @@ test "HWP5 cell equation preserves later and earlier cells across insertion and 
     const one = try s.save(a, .{ .allow_stale_layout = true });
     defer a.free(one.bytes);
     try t.expectEqualSlices(u8, first.bytes, one.bytes);
+}
+
+test "HWP5 cell equation in either member of a split list matches reopening before insertion" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]usize{ 1, 2 }) |target| {
+        const s = try Session.open(a, input);
+        defer s.close();
+        s.enableHistoryDelta();
+        const h = try History.create(a, s, .{});
+        defer h.deinit();
+        try t.expect(try h.applyBatch(s, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 1 } }}));
+        const split = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(split.bytes);
+        const fresh = try Session.open(a, split.bytes);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        const h2 = try History.create(a, fresh, .{});
+        defer h2.deinit();
+        var expected = try request(fresh, target, @intCast(target));
+        expected.box.height = 1300;
+        var live = try request(s, target, @intCast(target));
+        live.box = expected.box;
+        try t.expect(try h2.applyBatch(fresh, &.{.{ .insert_equation = expected }}));
+        try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = live }}));
+        const direct = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(direct.bytes);
+        const reopened = try fresh.save(a, .{ .allow_stale_layout = true });
+        defer a.free(reopened.bytes);
+        try t.expectEqualSlices(u8, reopened.bytes, direct.bytes);
+        const rows = try s.equationCellSources(a, 0);
+        defer a.free(rows);
+        try t.expectEqual(@as(usize, 1), rows.len);
+        const row = rows[0];
+        try t.expect(row.table_node == 10 and row.list_node == 11 and row.paragraph_node == 12 + 3 * (target - 1) and row.node == row.paragraph_node + 4);
+        const other = try request(s, 3 - target, 0);
+        try t.expectError(error.UnsupportedEquationHost, h.applyBatch(s, &.{.{ .insert_equation = other }}));
+        const remove = try s.hwp5EquationDeletionTarget(a, 0, row.node);
+        try t.expect(try h.applyBatch(s, &.{.{ .delete_equation = remove }}));
+        const deleted = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(deleted.bytes);
+        try t.expectEqualSlices(u8, split.bytes, deleted.bytes);
+        try t.expect(try h.undo(s));
+        const undone = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try t.expectEqualSlices(u8, direct.bytes, undone.bytes);
+        try t.expect(try h.undo(s));
+        const back = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(back.bytes);
+        try t.expectEqualSlices(u8, split.bytes, back.bytes);
+    }
 }

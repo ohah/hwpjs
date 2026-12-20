@@ -41,11 +41,11 @@ fn properties(tree: Tree, ctrl: usize) !@import("../body/object_common.zig").Pro
 // Dedicated read policy. Plain split, merge and picture insertion never call this.
 pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
     const host = tree.nodes[p];
-    if (group.paragraph_count != 1 or group.begin != p or group.header_node + 1 != p or
-        group.memo != null or host.parent != group.parent_node or host.subtree_end != group.end or
-        group.end != p + 5 or host.record.framing.level != 2 or host.record.value != .header) return unsupported;
+    if (group.header_node + 1 != group.begin or p < group.begin or
+        group.memo != null or host.parent != group.parent_node or host.subtree_end > group.end or
+        host.subtree_end != p + 5 or host.record.framing.level != 2 or host.record.value != .header) return unsupported;
     const h = host.record.value.header;
-    if (!h.countHighBit() or h.control_mask != (1 << 11) or (h.merge_tracking orelse 0) != 0 or
+    if (h.countHighBit() != (host.subtree_end == group.end) or h.control_mask != (1 << 11) or (h.merge_tracking orelse 0) != 0 or
         h.range_tag_count != 0 or h.line_segment_count != 0 or h.extra.len != 0 or h.break_flags != 0) return unsupported;
     for (tree.nodes[p + 1 .. p + 4]) |child| if (child.parent != p or child.record.framing.level != 3) return unsupported;
     if (tree.nodes[p + 1].record.value != .text or tree.nodes[p + 2].record.value != .char_runs) return unsupported;
@@ -109,9 +109,14 @@ fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members: []c
         if (cell.group.header_node != next or cell.group.memo != null or list.record.framing.level != 2 or list.subtree_end != cell.header or
             view.unknown != 0 or view.attributes & ~@import("cell_insets_plan.zig").use_cell_mask != 0) return unsupported;
         next = cell.header;
+        var has_equation = false;
         while (next < cell.group.end) {
             const member = tree.nodes[next];
             if (member.parent != parent or member.record.framing.level != 2 or member.record.value.header.countHighBit() != (member.subtree_end == cell.group.end)) return unsupported;
+            if (member.record.value.header.control_mask & (1 << 11) != 0) {
+                if (has_equation) return unsupported;
+                has_equation = true;
+            }
             next = member.subtree_end;
         }
     }
@@ -123,20 +128,31 @@ fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members: []c
     return grid;
 }
 
+/// Call only after tableGrid established the paragraph boundaries and the
+/// one-equation limit for each LIST. Its anchor may be in any member.
+pub fn equationMember(tree: Tree, group: lists.Group) ?usize {
+    var p = group.begin;
+    while (p < group.end) : (p = tree.nodes[p].subtree_end) {
+        if (tree.nodes[p].record.value.header.control_mask & (1 << 11) != 0) return p;
+    }
+    return null;
+}
+
 fn bind(a: std.mem.Allocator, tree: Tree, cell: @import("source_table_grid.zig").Cell, grid: grids.Inventory, site: query.Site, p: model.Paragraph) !Row {
+    const member = equationMember(tree, cell.group) orelse return unsupported;
     const list = tree.nodes[cell.group.header_node];
     const insets = @import("cell_insets_plan.zig");
     const view = try list.record.value.list_header.view(.observed8);
-    if (cell.value.row_span != 1 or cell.value.column_span != 1 or cell.header != site.paragraph_node or site.control_node != cell.header + 3 or
-        site.equation_node != site.control_node + 1 or site.source_unit != site.current_unit or try p.originalNode() != cell.header or
-        (p.parent_node orelse return unsupported) != cell.group.parent_node or p.instance_id != tree.nodes[cell.header].record.value.header.instance_id) return unsupported;
+    if (cell.value.row_span != 1 or cell.value.column_span != 1 or member != site.paragraph_node or site.control_node != member + 3 or
+        site.equation_node != site.control_node + 1 or site.source_unit != site.current_unit or try p.originalNode() != member or
+        (p.parent_node orelse return unsupported) != cell.group.parent_node or p.instance_id != tree.nodes[member].record.value.header.instance_id) return unsupported;
     const o = try properties(tree, site.control_node);
     const padding = try @import("../../model/original_cell_insets.zig").effective(insets.sourceInsets(view.attributes, cell.value.margins, grid.marker.record.value.table.margins), .{ .width = cell.value.width, .height = cell.value.height });
     if (o.width > cell.value.width - padding[0] - padding[1] or o.height > cell.value.height - padding[2] - padding[3]) return unsupported;
     const text = try @import("plain_text_content.zig").textBytes(a, p);
     defer a.free(text);
-    if (!std.mem.eql(u8, text, tree.nodes[cell.header + 1].record.framing.payload)) return unsupported;
-    return .{ .node = @intCast(site.equation_node), .paragraph_node = @intCast(cell.header), .table_node = @intCast(cell.group.parent_node + 1), .list_node = @intCast(cell.group.header_node) };
+    if (!std.mem.eql(u8, text, tree.nodes[member + 1].record.framing.payload)) return unsupported;
+    return .{ .node = @intCast(site.equation_node), .paragraph_node = @intCast(member), .table_node = @intCast(cell.group.parent_node + 1), .list_node = @intCast(cell.group.header_node) };
 }
 
 fn less(_: void, l: Row, r: Row) bool {
@@ -151,7 +167,13 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
     defer a.free(sites);
     var by_para: std.AutoHashMapUnmanaged(usize, query.Site) = .empty;
     defer by_para.deinit(a);
-    for (sites) |site| if (part.paragraphs[site.paragraph].parent_node != null) try by_para.put(a, site.paragraph_node, site);
+    var parents: std.AutoHashMapUnmanaged(usize, void) = .empty;
+    defer parents.deinit(a);
+    for (sites) |site| {
+        const parent = part.paragraphs[site.paragraph].parent_node orelse continue;
+        try by_para.put(a, site.paragraph_node, site);
+        try parents.put(a, parent, {});
+    }
     if (by_para.count() == 0) return a.alloc(Row, 0);
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -187,9 +209,7 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
     for (tree.nodes, 0..) |ctrl, parent| {
         if (ctrl.record.value != .control_header or ctrl.record.value.control_header.id != rules.table_id or !exact.contains(parent)) continue;
         const members = cursor.take(parent);
-        for (members) |g| {
-            if (by_para.contains(g.begin)) break;
-        } else continue;
+        if (!parents.contains(parent)) continue;
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
         const grid = tableGrid(arena.allocator(), tree, parent, members) catch |err| switch (err) {
@@ -197,7 +217,8 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
             else => continue,
         };
         for (grid.cells) |cell| {
-            const site = by_para.get(cell.header) orelse continue;
+            const member = equationMember(tree, cell.group) orelse continue;
+            const site = by_para.get(member) orelse continue;
             if (!exact.contains(site.control_node)) continue;
             const row = bind(a, tree, cell, grid, site, part.paragraphs[site.paragraph]) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
@@ -241,8 +262,9 @@ pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, tar
     var ids: std.AutoHashMapUnmanaged(u32, void) = .empty;
     try ids.put(scratch, grid.common.instance_id, {});
     for (grid.cells) |cell| {
-        const site = by_para.get(cell.header) orelse continue;
-        if (cell.header == target) return unsupported;
+        const member = equationMember(tree, cell.group) orelse continue;
+        const site = by_para.get(member) orelse return unsupported;
+        if (target >= cell.header and target < cell.group.end) return unsupported;
         _ = try bind(scratch, tree, cell, grid, site, part.paragraphs[site.paragraph]);
         const obj = try properties(tree, site.control_node);
         if ((try ids.getOrPut(scratch, obj.instance_id)).found_existing) return unsupported;

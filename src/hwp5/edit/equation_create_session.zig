@@ -27,7 +27,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     const current = document.sections[section_index];
     const target = try @import("created_table_anchor.zig").resolve(a, &current, request.target.anchor);
     const cell = current.paragraphs[target].parent_node != null;
-    if (cell and (request.target.binding == null or request.target.anchor.host != .original_node or request.line_mode)) return error.UnsupportedEquationHost;
+    if (cell and (request.target.binding == null or request.line_mode)) return error.UnsupportedEquationHost;
     // Reuse the source protection authority, including retained locked owners.
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, section_index, current);
     defer protection.deinit(a);
@@ -43,9 +43,9 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     var emitted_tree = try @import("source_tree.zig").parse(a, emitted, version, .{});
     defer emitted_tree.deinit(a);
     if (cell) {
-        // A pending structural edit can move a LIST member to another owner.
-        // Only the current original source paragraph is eligible.
-        if (old_tree.nodes.len != emitted_tree.nodes.len) return error.UnsupportedEquationHost;
+        // Only a proven split of this original LIST may change the record
+        // count. Rebind generated members through the verified writer map.
+        if (old_tree.nodes.len == emitted_tree.nodes.len and request.target.anchor.host != .original_node) return error.UnsupportedEquationHost;
         @import("image_cell_host.zig").checkSource(a, old_tree, emitted_tree, current, target, section_index, pending[section_index], backgrounds, resources, limits.max_cells) catch |err| switch (err) {
             error.UnsupportedPictureInsertionHost => return error.UnsupportedEquationHost,
             else => return err,

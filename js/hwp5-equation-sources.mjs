@@ -214,9 +214,13 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
           keys(row, fields);
           if (
             fields.some((field) => !uint(row[field])) ||
-            (i > 0 && row.node <= value.rows[i - 1].node) ||
+            // Native walks every member of this LIST. Separate equation owners
+            // must occupy disjoint lists, and even an empty preceding paragraph
+            // has at least a header and a character run.
+            (i > 0 && row.list_node <= value.rows[i - 1].node) ||
             row.table_node >= row.list_node ||
-            row.list_node + 1 !== row.paragraph_node ||
+            row.list_node >= row.paragraph_node ||
+            row.list_node + 2 === row.paragraph_node ||
             row.paragraph_node + 4 !== row.node
           )
             invalid();
