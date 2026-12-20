@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cellGlyphTopOffset } from '../../web/preview/canvas-glyph-geometry.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
@@ -375,4 +376,46 @@ test('기본 4096개 상한을 넘는 배열도 검증 없이 기존 검색으�
   const { p, counts } = fixture(128);
   for (let i = 0; i < 128; i++) assert.equal(lookup(p, i), paragraphCharacterRange(p, i));
   assert.equal(counts.descriptors, 0);
+});
+
+test('reserve the scaled ink edge only before a registered inline picture in a cell', () => {
+  const cell = { section: 0, paragraph: 2, tableCell: { listNode: 11 }, text: '😀&\ufffc' };
+  const pictures = new Map([['0:2:3', { width: 16, height: 12 }]]);
+  const font = Object.assign(() => '16px serif', {
+    textHeight: () => 16,
+    horizontalScale: () => 1.5,
+    measuredWidth: () => 8,
+    characterAdvance: () => 12,
+  });
+  const ctx = context();
+  ctx.measureText = () => ({
+    width: 10,
+    actualBoundingBoxRight: 10.5,
+    actualBoundingBoxAscent: 10,
+    actualBoundingBoxDescent: 2,
+  });
+  for (const projectionMemo of [false, true]) {
+    const measure = createPreviewTextMeasure(ctx, font, { pictures, projectionMemo });
+    const m = measure('&', cell, 2, 'text');
+    assert.equal(m.width, 12);
+    assert.ok(Math.abs(m.advance - 12.6) < 1e-10);
+    assert.deepEqual(measure('◇', cell, 3, 'text'), { width: 16, height: 12 });
+    assert.equal(measure('😀', cell, 0, 'text').advance, undefined);
+    assert.equal(measure('&', { ...cell, tableCell: null }, 2, 'text').advance, undefined);
+    assert.equal(measure('&', { ...cell, text: '😀&A' }, 2, 'text').advance, undefined);
+    assert.equal(measure('&', { ...cell, paragraph: 3 }, 2, 'text').advance, undefined);
+    font.characterAdvance = () => 14;
+    assert.equal(measure('&', cell, 2, 'text').advance, 14);
+    font.characterAdvance = () => 12;
+  }
+});
+
+test('top-aligned fallback ink uses only the height already reserved by the cell line', () => {
+  const tall = { actualBoundingBoxAscent: 3.96875, actualBoundingBoxDescent: 17.03125 };
+  assert.equal(cellGlyphTopOffset(tall, 21, 14), 3.96875);
+  assert.equal(cellGlyphTopOffset(tall, 20, 14), 0);
+  assert.equal(cellGlyphTopOffset(tall, 21, 21), 0);
+  assert.equal(cellGlyphTopOffset(tall, undefined, 14), 0);
+  assert.equal(cellGlyphTopOffset({}, 21, 14), 0);
+  assert.equal(cellGlyphTopOffset({ ...tall, actualBoundingBoxAscent: -1 }, 21, 14), 0);
 });

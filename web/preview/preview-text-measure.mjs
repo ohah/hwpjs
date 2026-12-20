@@ -87,10 +87,26 @@ export function createPreviewTextMeasure(
     const geometry = canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText),
       { metrics, width } = geometry;
     const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-    const advance =
+    let advance =
       atom && fontAt.characterAdvance
         ? fontAt.characterAdvance(paragraph, unit, kind, width)
         : width;
+    // A glyph's ink can extend beyond its advance. Reserve that space before
+    // an inline cell picture without stretching the glyph or changing its
+    // terminal width if the picture wraps to the next line.
+    if (
+      atom &&
+      paragraph?.tableCell &&
+      pictures.size &&
+      paragraph.text?.startsWith(text + '\ufffc', unit)
+    ) {
+      const next = picturePositionKey(paragraph.section, paragraph.paragraph, unit + text.length);
+      if (pictures.get(next)) {
+        const right =
+          metrics.actualBoundingBoxRight * (geometry.horizontalScale * geometry.calibration);
+        if (Number.isFinite(right) && right > advance) advance = right;
+      }
+    }
     return {
       width,
       ...(advance !== width ? { advance } : {}),

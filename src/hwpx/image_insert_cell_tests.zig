@@ -889,3 +889,35 @@ test "live image HX split cell refuses repeated split, changed text and wrong li
         try same(&s, saved);
     }
 }
+
+test "live image HX split and type binds the selected live member including escaped text" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 2, 3 }) |pi| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        try t.expect(try h.apply(&s, .{ .kind = .split, .paragraph = 2, .start = 1, .deleted = 0, .inserted = "" }));
+        try t.expect(try h.apply(&s, .{ .paragraph = pi, .start = 1, .deleted = 0, .inserted = "한😀&" }));
+        const before = try s.save();
+        defer a.free(before);
+        var serial: [20]u8 = undefined;
+        const r = try requestAt(&s, &h, &serial, pi, 5);
+        defer a.free(r.target.expected_text);
+        try t.expectEqualStrings(if (pi == 2) "첫한😀&" else " 한😀&행", r.target.expected_text);
+        try t.expect(try apply(&s, &h, &r));
+        const saved = try s.save();
+        defer a.free(saved);
+        var fresh = try editor.open(a, saved, .{});
+        defer fresh.deinit();
+        const inserted = try fresh.anchorText(0, pi);
+        defer a.free(inserted);
+        try t.expectEqualStrings(if (pi == 2) "첫한😀&" ++ object else " 한😀&" ++ object ++ "행", inserted);
+        try t.expect(try h.undo(&s));
+        try same(&s, before);
+        try t.expect(try h.redo(&s));
+        try same(&s, saved);
+    }
+}

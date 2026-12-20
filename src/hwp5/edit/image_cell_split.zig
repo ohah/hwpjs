@@ -23,6 +23,19 @@ fn content(tree: Tree, node: usize, parent: usize, last: bool) ![]const u8 {
     return text[0 .. text.len - 2]; // validatePlain already checked the final PARA_BREAK.
 }
 
+// The user may type in the selected paragraph after splitting. Match the
+// writer's entire record to the same live tokens used by the History ticket,
+// including the final PARA_BREAK. Do not assemble a second copy of the text.
+fn checkCurrent(row: model.Paragraph, raw: []const u8) !void {
+    var offset: usize = 0;
+    for (row.tokens) |token| {
+        if (token.encoding != .utf16le or token.start_unit != offset / 2 or token.raw.len % 2 != 0 or
+            !std.mem.startsWith(u8, raw[offset..], token.raw)) return mismatch;
+        offset += token.raw.len;
+    }
+    if (offset != raw.len) return mismatch;
+}
+
 pub fn verify(before: Tree, after: Tree, current: model.Section, index: usize, owner: usize) !void {
     if (owner == 0 or owner >= before.nodes.len or after.nodes.len != before.nodes.len + record_count) return mismatch;
     const first = if (current.paragraphs[index].source_node != null) index else std.math.sub(usize, index, 1) catch return mismatch;
@@ -45,7 +58,12 @@ pub fn verify(before: Tree, after: Tree, current: model.Section, index: usize, o
     const text = try content(before, owner, parent, true);
     const prefix = try content(after, owner, parent, false);
     const suffix = try content(after, other, parent, true);
-    if (!std.mem.startsWith(u8, text, prefix) or !std.mem.eql(u8, text[prefix.len..], suffix)) return mismatch;
+    try checkCurrent(left, after.nodes[owner + 1].record.framing.payload);
+    try checkCurrent(right, after.nodes[other + 1].record.framing.payload);
+    // The unselected member must still be the corresponding end of the source.
+    if (index == first) {
+        if (!std.mem.endsWith(u8, text, suffix)) return mismatch;
+    } else if (!std.mem.startsWith(u8, text, prefix)) return mismatch;
     const original = before.nodes[owner].record.value.header;
     if (original.instance_id != left.instance_id) return mismatch;
     for ([_]usize{ owner, other }, [_]u32{ left.instance_id, right.instance_id }) |node, id| {

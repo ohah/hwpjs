@@ -15,7 +15,7 @@ pub const Pending = struct {
     generated_id: u32,
 };
 
-pub fn pending(rows: []const Paragraph, at: usize) !?Pending {
+pub fn pending(rows: []const Paragraph, at: usize, expected_text: []const u8) !?Pending {
     if (at >= rows.len) return mismatch;
     const current = rows[at];
     const index: usize = @intFromBool(current.generated_id != null);
@@ -30,6 +30,10 @@ pub fn pending(rows: []const Paragraph, at: usize) !?Pending {
         if (row.pieces != null or row.break_before != null or row.column_structure_changed or
             row.sites.items.len != 1 or row.sites.items[0].anchor_boundary) return unsupported;
     }
+    // The shared resolver checks the serialized paragraph's decoded anchor
+    // text against this same request. Check the live text owner before its
+    // temporary paragraph view expires, including any freshly typed scalars.
+    if (!eq(current.sites.items[0].text, expected_text)) return mismatch;
     return .{ .index = index, .generated_id = right.generated_id.? };
 }
 
@@ -79,7 +83,11 @@ pub fn verify(a: std.mem.Allocator, pair: Pending, before: *const Tree, source: 
     const right = try plain(a, after, second);
     if (original.id != left.id or right.id != pair.generated_id or left.id == right.id or
         !std.meta.eql(left.style, original.style) or !std.meta.eql(right.style, original.style)) return mismatch;
-    if (!std.mem.startsWith(u8, original.text, left.text) or !eq(original.text[left.text.len..], right.text)) return mismatch;
+    // Only the selected member may contain new text. The peer still has to
+    // match its end of the original text, including entity spelling.
+    if (pair.index == 0) {
+        if (!std.mem.endsWith(u8, original.text, right.text)) return mismatch;
+    } else if (!std.mem.startsWith(u8, original.text, left.text)) return mismatch;
     // Require the source section outside this one paragraph to be untouched.
     if (!eq(before.source[0..before.elements[source].start_tag.start], after.source[0..after.elements[first].start_tag.start]) or
         !eq(before.source[before.elements[source].end..], after.source[after.elements[second].end..])) return mismatch;

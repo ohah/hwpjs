@@ -1116,9 +1116,13 @@ for (const [format, file] of [
     'public ' + format + ' split and insert in either paragraph matches reopening before insertion',
     async () => checkSplitInsertion(format, file),
   );
+  test(
+    'public ' + format + ' split, type and insert uses the live text and preserves each undo step',
+    async () => checkSplitInsertion(format, file, '한😀&'),
+  );
 }
 
-async function checkSplitInsertion(format, file) {
+async function checkSplitInsertion(format, file, typed = '') {
   const input = await readFile(new URL(file, fixtures));
   const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
   const editor = core.createEditor({
@@ -1185,16 +1189,34 @@ async function checkSplitInsertion(format, file) {
         );
         if (format === 'hwp5')
           assert.equal(state().content.paragraphs[2].currentReference.kind, 'generated');
+        if (typed) {
+          const startUnit = state().content.paragraphs[paragraph].text.length;
+          const result = await editor.dispatchCommand(core.SPLICE_TEXT_COMMAND, {
+            target: core.createParagraphSelection(state(), { section: 0, paragraph, startUnit }),
+            text: typed,
+          });
+          assert.equal(result.status, 'committed-with-snapshot', result.error);
+          assert.equal(state().content.paragraphs[paragraph].text.slice(startUnit), typed);
+        }
+        const before = typed ? await save() : split;
         const saved = await insert(paragraph);
         await editor.undo();
-        assert.deepEqual(await save(), split);
+        assert.deepEqual(await save(), before);
+        if (typed) {
+          await editor.undo();
+          assert.deepEqual(await save(), split);
+        }
         await editor.undo();
         assert.deepEqual(await save(), input);
         await editor.redo();
         assert.deepEqual(await save(), split);
+        if (typed) {
+          await editor.redo();
+          assert.deepEqual(await save(), before);
+        }
         await editor.redo();
         assert.deepEqual(await save(), saved);
-        await load(split);
+        await load(before);
         if (format === 'hwp5')
           assert.equal(state().content.paragraphs[2].currentReference.kind, 'original');
         assert.deepEqual(await insert(paragraph), saved);

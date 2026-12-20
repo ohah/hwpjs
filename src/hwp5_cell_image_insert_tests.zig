@@ -479,3 +479,38 @@ test "live image H5 pending split refuses a second split or edits outside its ce
         try t.expectEqualSlices(u8, before.bytes, after.bytes);
     }
 }
+
+test "live image H5 split and type allows current text only on selected member" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 1, 2 }) |pi| {
+        const session = try Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 1 } }}));
+        try t.expect(try history.applyBatch(session, &.{.{ .splice_text = .{ .section = 0, .paragraph = pi, .start_unit = 1, .end_unit = 1, .utf8 = "한😀&" } }}));
+        const before = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(before.bytes);
+        const text = try session.copyText(a, 0, pi);
+        defer a.free(text);
+        const peer = 3 - pi;
+        const other = try session.copyText(a, 0, peer);
+        defer a.free(other);
+        var req: Request = .{
+            .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, peer)).source.host, .unit = 0 } },
+            .expected_text_utf16le = other,
+            .image = png,
+            .box = .{ .width = 1200, .height = 900 },
+        };
+        try t.expectError(error.SourceBindingMismatch, history.applyBatch(session, &.{.{ .insert_image = req }}));
+        req.target.anchor = .{ .host = (try session.currentSourceParagraphReference(0, pi)).source.host, .unit = 5 };
+        req.expected_text_utf16le = text;
+        try t.expect(try history.applyBatch(session, &.{.{ .insert_image = req }}));
+        try t.expect(try history.undo(session));
+        const undone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try t.expectEqualSlices(u8, before.bytes, undone.bytes);
+    }
+}

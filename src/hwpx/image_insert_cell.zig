@@ -295,7 +295,7 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
         return error.InvalidParagraphIndex;
     const current = view.paragraphs[target.paragraph - section.first_paragraph];
     const p = current.template_element;
-    const pair = try split.pending(view.paragraphs, target.paragraph - section.first_paragraph);
+    const pair = try split.pending(view.paragraphs, target.paragraph - section.first_paragraph, target.expected_text);
     if ((pair == null and (current.source_ordinal == null or current.generated_id != null)) or current.pieces != null or p >= tree.elements.len)
         return error.UnsupportedPictureInsertionHost;
     try @import("inline_object_owner.zig").validate(a, tree, p);

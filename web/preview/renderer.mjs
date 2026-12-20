@@ -144,7 +144,11 @@ import {
   selectionIntersectsText,
 } from './text-geometry.mjs';
 import { createTextStyle, withDraftText } from './text-style.mjs';
-import { canvasGlyphGeometry, paintCanvasGlyph } from './canvas-glyph-geometry.mjs';
+import {
+  canvasGlyphGeometry,
+  cellGlyphTopOffset,
+  paintCanvasGlyph,
+} from './canvas-glyph-geometry.mjs';
 import { layoutTableContent } from './table-flow.mjs';
 import { attachCreatedTableFlow, createdCellParagraph } from './created-table-flow.mjs';
 import { projectCreatedCellDraft } from './created-cell-draft.mjs';
@@ -1286,6 +1290,15 @@ export function createRenderer(
           const paragraph =
             createdCellParagraph(layout, row) ?? paintParagraphLookup.find(display.paragraphs, row);
           paintNumberPrefix(ctx, row, i, paragraph, fontAt, viewport.scrollTop);
+          const inlineCellRow =
+            paragraph?.tableCell &&
+            pictures.size &&
+            row.text.includes('\ufffc') &&
+            row.boundaries.some(
+              ({ unit }) =>
+                row.text[unit - row.startUnit] === '\ufffc' &&
+                pictures.get(picturePositionKey(row.section, row.paragraph, unit)),
+            );
           // Draw with the same grapheme advances used for hit-testing.
           for (let b = 0; b < row.boundaries.length - 1; b++) {
             const start = row.boundaries[b],
@@ -1389,7 +1402,8 @@ export function createRenderer(
             const x = rowLeft(row) + start.x,
               y = rowTop(row, i) - viewport.scrollTop + rowTextTop(row);
             let glyphMetrics;
-            const glyphY = y + (fontAt.script(paragraph, start.unit)?.offset ?? 0);
+            const script = fontAt.script(paragraph, start.unit);
+            const glyphY = y + (script?.offset ?? 0);
             const formKey = formPositionKey(row.section, row.paragraph, start.unit);
             const form = inlineForms.get(formKey);
             if (
@@ -1676,17 +1690,28 @@ export function createRenderer(
               if (pictureCell && (geometry.seal || geometry.dots))
                 throw Error('PrintCellPictureGlyphUnverified');
               glyphMetrics = geometry.metrics;
-              paintCanvasGlyph(ctx, geometry, x, glyphY, (paintX, paintY, glyphText = text) => {
+              // Shading covers the advance box at glyphY. Only the ink origin
+              // moves within the row, including when the source sets a white shade.
+              const inkY =
+                inlineCellRow && (!script || script.state === 'none') && !relief && !outlineStyle
+                  ? glyphY +
+                    cellGlyphTopOffset(
+                      glyphMetrics,
+                      row.textHeight,
+                      fontAt.fontHeight(paragraph, start.unit),
+                    )
+                  : glyphY;
+              paintCanvasGlyph(ctx, geometry, x, inkY, (paintX, paintY, glyphText = text) => {
                 if (relief) paintCharacterRelief(ctx, relief, glyphText, paintX, paintY);
                 else if (!paintCharacterOutline(ctx, outlineStyle, glyphText, paintX, paintY)) {
                   if (textbox) {
                     if (glyphText !== printTextboxGlyphText(textbox, row, start.unit, end.unit))
                       return;
-                    assertPrintTextboxGlyph(textbox, geometry, x, glyphY + viewport.scrollTop);
+                    assertPrintTextboxGlyph(textbox, geometry, x, inkY + viewport.scrollTop);
                     textboxGlyphs++;
                   }
                   if (boundedCell && glyphText.trim())
-                    assertPrintTextboxGlyph(boundedCell, geometry, x, glyphY + viewport.scrollTop);
+                    assertPrintTextboxGlyph(boundedCell, geometry, x, inkY + viewport.scrollTop);
                   ctx.fillText(glyphText, paintX, paintY);
                   if (pictureCell) paintedCellUnits += end.unit - start.unit;
                 }

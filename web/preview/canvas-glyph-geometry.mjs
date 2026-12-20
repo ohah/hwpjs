@@ -43,6 +43,22 @@ export function canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, me
   };
 }
 
+// With textBaseline='top', fallback fonts can draw above the requested
+// origin even though the row already reserved the full measured ink height.
+// Use only that reserved space. Leave oversized or unmeasured glyphs to the
+// existing containment checks.
+export function cellGlyphTopOffset(metrics, textHeight, fontHeight) {
+  const { actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = metrics;
+  const ink = above + below;
+  return above > 0 &&
+    below > 0 &&
+    ink > fontHeight &&
+    Number.isFinite(textHeight) &&
+    ink <= textHeight
+    ? above
+    : 0;
+}
+
 export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
   if (
     !Number.isFinite(geometry.calibration) ||
