@@ -144,3 +144,39 @@ test('title creation requires exact HWPX capability before the single-use dispat
   await assert.rejects(port.insert(fresh, { ...options, title }), /StaleInlineObjectInsert/);
   assert.equal(writes.length, 2);
 });
+
+test('HWPX chart drafts use one physical or pending cell minus the active horizontal margins', async () => {
+  const { chartCellWidth } = await import('../src/chart-cell-width.ts');
+  const binding = { session: 's7', revision: 4, serial: '8' };
+  const created = {
+    section: 0,
+    owner: { kind: 'createdCell', identity: '1', row: 0, column: 1, binding },
+  } as const;
+  const source = {
+    section: 0,
+    paragraph: 2,
+    owner: { kind: 'sourceCell', table_node: 11, list_node: 24, binding },
+  } as const;
+  const table = {
+    section: 0,
+    identity: '1',
+    cells: [
+      { row: 0, column: 1, width: 7200, createdCellInsets: { effective: [12, 34, 100, 200] } },
+    ],
+  };
+  const current = {
+    section: 0,
+    tableNode: 11,
+    sourceGeometry: { in_margin: [50, 70, 99, 101] },
+    cells: [{ listNode: 24, width: 8100, sourceMargin: { has_margin: false } }],
+  };
+  const data = { format: 'hwpx', createdTables: [table], tables: [current] };
+  assert.equal(chartCellWidth(data, created), 7154);
+  assert.equal(chartCellWidth(data, source), 7980);
+  assert.equal(chartCellWidth({ ...data, format: 'hwp5' }, created), undefined);
+  assert.equal(chartCellWidth({ ...data, tables: [current, current] }, source), undefined);
+  assert.equal(chartCellWidth({ ...data, createdTables: [] }, created), undefined);
+  assert.equal(chartCellWidth(data), undefined);
+  table.cells[0].width = 46;
+  assert.equal(chartCellWidth(data, created), undefined);
+});

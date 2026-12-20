@@ -35454,6 +35454,21 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 	]) if (!series.has(row.series_node)) series.set(row.series_node, series.size);
 	ctx.save();
 	try {
+		if (item.inCell) {
+			const scale = Math.max(.5, Math.min(1, item.width / 160, item.height / 112));
+			if (scale < 1) {
+				ctx.translate(item.x, item.y - scrollTop);
+				ctx.scale(scale, scale);
+				item = {
+					...item,
+					x: 0,
+					y: 0,
+					width: item.width / scale,
+					height: item.height / scale
+				};
+				scrollTop = 0;
+			}
+		}
 		ctx.font = "12px sans-serif";
 		const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width, { requireTitleFit });
 		if (presentation.state !== "ready") return false;

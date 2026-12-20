@@ -1,3 +1,4 @@
+import { fitsChartCell } from './chart-cell-placement.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { rowTextHeight } from './row-geometry.mjs';
 const tolerance = 1e-7;
@@ -69,7 +70,10 @@ export function reserveInlineChartPages(charts, content, body) {
       r.y + r.height > box.y + box.height + tolerance
     )
       return fail('InlineChartPageOverflow');
+    if (chart.cell && !fitsChartCell(chart.cell, row, body.boxes, r))
+      return fail('InlineChartCellOverflow');
     reservations.push({
+      ...(chart.cell ? { tableNode: chart.cell.tableNode, listNode: chart.cell.listNode } : {}),
       section: chart.section,
       oleNode: chart.node,
       wrapper: chart.wrapper,

@@ -172,7 +172,8 @@ export function createNoteInsertTool(options: {
               section,
               shape: {
                 format,
-                line_length: kind === 'foot' ? -1 : -4,
+                // Only for a missing policy. Both kinds can use a full-width separator.
+                line_length: -1,
                 line_type: 'SOLID',
                 line_width: '0.12 mm',
                 line_color: '#000000',

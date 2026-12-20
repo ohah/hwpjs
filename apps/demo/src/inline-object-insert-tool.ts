@@ -1,3 +1,4 @@
+import { chartCellWidth } from './chart-cell-width.ts';
 import type { HeadlessEditor } from '@hwpjs/core';
 import type { Hwp5ChartCreateOptions } from '../../../js/hwp5-chart-create.mjs';
 import type {
@@ -183,6 +184,7 @@ export function createInlineObjectInsertTool(options: {
     }
     view = createInlineObjectInsertDialog(options.root, kind, {
       format,
+      cellWidth: kind === 'chart' ? chartCellWidth(content, captured.target?.address) : undefined,
       chartCreateProfileVersion: port.chartCreateProfileVersion(),
       chartCreateComboVersion: port.chartCreateComboVersion(),
       chartCreateTitleVersion: port.chartCreateTitleVersion(),

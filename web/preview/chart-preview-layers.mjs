@@ -61,7 +61,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
     if (
       owners.length !== 1 ||
       owners[0].clipped ||
-      owners[0].tableCell ||
+      (owners[0].tableCell && !layout.chartWrapReservations) ||
       owners[0].text?.[target.anchorUnit] !== '\ufffc'
     ) {
       refuse('UnsupportedChartPreviewOwner');
@@ -93,7 +93,14 @@ export function previewChartLayers(content, layout, columnWidth, read) {
           r.anchorUnit === target.anchorUnit &&
           r.paintable === true,
       );
-      if (reserved.length !== 1) {
+      const cell = owners[0].tableCell;
+      if (
+        reserved.length !== 1 ||
+        (cell &&
+          (reserved[0].inline !== true ||
+            reserved[0].tableNode !== cell.tableNode ||
+            reserved[0].listNode !== cell.listNode))
+      ) {
         refuse('MissingChartPageReservation');
         continue;
       }
@@ -174,6 +181,7 @@ export function previewChartLayers(content, layout, columnWidth, read) {
       primitives,
       placeholder,
       ...(movePlacement && { movePlacement }),
+      ...(owners[0].tableCell ? { inCell: true } : {}),
       provisional: resource.provisional === true,
       ...placement.rectangle,
     });

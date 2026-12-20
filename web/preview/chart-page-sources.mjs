@@ -1,3 +1,4 @@
+import { supportedChartHost } from './chart-cell-placement.mjs';
 import { hasOleSourceFrame } from '../../js/ole-source-frame.mjs';
 import { chartDisplayMatchesOle } from './chart-source-frame.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
@@ -55,11 +56,9 @@ export function selectChartPageSources(content, read) {
       targets.length !== 1 ||
       owners.length !== 1 ||
       owners[0].clipped ||
-      owners[0].tableCell ||
       owners[0].text?.[ole.anchorUnit] !== '\ufffc' ||
       flows.length !== 1 ||
-      flows[0].host !== 'body' ||
-      flows[0].top_level !== true
+      !supportedChartHost(content, owners[0], flows[0], ole)
     )
       return fail('AmbiguousChartPageOwner');
     const key = `${ole.section}:${ole.chartWrapper}`,
@@ -91,7 +90,14 @@ export function selectChartPageSources(content, read) {
     const primitives = chartPreviewPrimitives(display);
     if (primitives.state !== 'ready')
       return fail('UnsupportedChartPagePaint', { sourceError: primitives.reason });
-    selected.push({ ...ole, node: ole.oleNode, wrapper: ole.chartWrapper, primitives, inlineItem });
+    selected.push({
+      ...ole,
+      node: ole.oleNode,
+      wrapper: ole.chartWrapper,
+      primitives,
+      inlineItem,
+      cell: owners[0].tableCell,
+    });
   }
   if (content.chartTargets.length !== selected.length) return fail('IncompleteChartPageSources');
   return { state: 'selected', charts: selected };

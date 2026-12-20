@@ -1,3 +1,7 @@
+import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { previewChartLayers } from '../../web/preview/chart-preview-layers.mjs';
+import { indexPrintCharts, printChartSources } from '../../web/preview/print-charts.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -140,6 +144,7 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
             );
           };
           const bytes = await save();
+          if (kind === 'chart' && cellTarget) await verifyCellChart(editor);
           assert.notDeepEqual(bytes, before);
           verify();
           await editor.undo();
@@ -149,6 +154,7 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
           assert.deepEqual(await save(), bytes);
           await editor.load(new Uint8Array(bytes), { format: 'hwpx', editable: true });
           verify();
+          if (kind === 'chart' && cellTarget) await verifyCellChart(editor);
           assert.deepEqual(await save(), bytes);
         } finally {
           await editor.dispose();
@@ -156,4 +162,73 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
       },
     );
   }
+}
+
+async function verifyCellChart(editor) {
+  const { content, token } = editor.getEditorState();
+  const [target] = content.chartTargets;
+  const { section, wrapper, paragraph, anchorUnit } = target;
+  assert.equal(anchorUnit, 3);
+  const reply = await editor.readResource(
+    { kind: 'chart-display', section, wrapper, includePrintTitleSource: true },
+    token,
+  );
+  const display = reply.chart;
+  assert.equal(display?.kind, 'chart_display');
+  const read = (s, w) => (s === section && w === wrapper ? { value: display } : undefined);
+  const layout = layoutPageContent(content, (text) => [...text].length * 7, 2000, {
+    chartDisplay: read,
+  });
+  assert.equal(layout.state, 'paginated', layout.error);
+  const [r] = layout.chartWrapReservations;
+  const cell = content.paragraphs.find(
+    (p) => p.section === section && p.paragraph === paragraph,
+  ).tableCell;
+  assert.equal(cell.column, 1);
+  assert.equal(r.tableNode, cell.tableNode);
+  assert.equal(r.listNode, cell.listNode);
+  const box = layout.boxes.find((b) => b.listNode === cell.listNode);
+  assert.ok(r.rectangle.x >= box.x && r.rectangle.x + r.rectangle.width <= box.x + box.width);
+  assert.ok(r.rectangle.y >= box.y && r.rectangle.y + r.rectangle.height <= box.y + box.height);
+  const layers = previewChartLayers(content, layout, 900, read);
+  assert.equal(layers.items.length, 1);
+  assert.equal(layers.items[0].target, target);
+  const item = layers.items[0];
+  assert.equal(item.inCell, true);
+  const calls = [];
+  const ctx = new Proxy(
+    { measureText: (text) => ({ width: text.length * 7 }) },
+    { get: (obj, key) => obj[key] ?? ((...args) => calls.push([key, ...args])) },
+  );
+  assert.equal(paintChartPreview(ctx, item, 20), true);
+  assert.deepEqual(
+    calls.find((c) => c[0] === 'translate'),
+    ['translate', item.x, item.y - 20],
+  );
+  const [, sx, sy] = calls.find((c) => c[0] === 'scale');
+  assert.ok(sx === sy && sx >= 0.5 && sx < 1);
+  assert.equal(calls.filter((c) => c[0] === 'fillRect').length, 3);
+  assert.deepEqual(calls.at(-1), ['restore']);
+  assert.deepEqual(layers.unavailable, []);
+  const pages = layout.pages.map((p) => ({ ...p, ...p.paper }));
+  const index = (value) => indexPrintCharts(pages, content, value, layers, () => display);
+  assert.deepEqual(index(layout), [[layers.items[0]]]);
+  const bad = (patch) =>
+    assert.throws(() => index({ ...layout, ...patch }), /PrintChartPaintIncomplete/);
+  bad({ boxes: layout.boxes.filter((b) => b !== box) });
+  bad({ boxes: [...layout.boxes, box] });
+  for (const change of [{ width: 1 }, { pageOrdinal: 1 }, { pageClip: {} }, { height: 1 }])
+    bad({ boxes: layout.boxes.map((b) => (b === box ? { ...b, ...change } : b)) });
+  bad({ chartWrapReservations: [{ ...r, listNode: cell.listNode + 1 }] });
+  bad({
+    rows: layout.rows.map((row) =>
+      row.paragraph === paragraph ? { ...row, listNode: cell.listNode + 1 } : row,
+    ),
+  });
+  assert.throws(
+    () => printChartSources({ ...content, tables: [] }),
+    /PrintObjectCoverageUnverified/,
+  );
+  const stale = { ...layout, chartWrapReservations: undefined };
+  assert.equal(previewChartLayers(content, stale, 900, read).items.length, 0);
 }

@@ -49,7 +49,7 @@ import type { ChartRasterPayload } from './hwp5-chart-create-input-lane.ts';
 import { checkedHwp5EquationInsertOptions } from '../../../js/hwp5-equation-insert.mjs';
 import { createChartTypeOptions } from './inline-object-insert-chart-type-options.ts';
 import { createInlineObjectInsertDataGrid } from './inline-object-insert-data-grid.ts';
-import { createCellSizeUnitDraft, parseCellSize } from './table-cell-size-units.ts';
+import { createCellSizeUnitDraft, formatCellSize, parseCellSize } from './table-cell-size-units.ts';
 import type {
   InlineObjectKind,
   EquationInsertOptions,
@@ -74,6 +74,7 @@ export function createInlineObjectInsertDialog(
     chartCreateComboVersion?: unknown;
     chartCreateTitleVersion?: unknown;
     format?: string;
+    cellWidth?: number;
   },
 ) {
   const doc = root.ownerDocument,
@@ -309,16 +310,21 @@ export function createInlineObjectInsertDialog(
   };
   const size = section('크기');
   size.className = 'inline-object-insert-size';
+  const cellWidth = chart && callbacks.format === 'hwpx' ? callbacks.cellWidth : undefined;
+  const chartWidth = Math.min(20000, cellWidth ?? 20000);
   const sizeDraft = createCellSizeUnitDraft({
-    width: chart ? 20000 : 6000,
-    height: chart ? 12000 : 2000,
+    width: chart ? chartWidth : 6000,
+    height: chart ? Math.max(6000, Math.round((chartWidth * 3) / 5)) : 2000,
   });
   const baseDraft = createCellSizeUnitDraft({ width: 1000, height: 1000 });
   baseDraft.changeUnit('pt');
   field(size, 'width', '너비 (mm)', sizeDraft.read().width);
   field(size, 'height', '높이 (mm)', sizeDraft.read().height);
   const sizeHelp = doc.createElement('small');
-  sizeHelp.textContent = 'mm 단위로 소수 둘째 자리까지 입력하세요.';
+  sizeHelp.textContent =
+    cellWidth === undefined
+      ? 'mm 단위로 소수 둘째 자리까지 입력하세요.'
+      : `셀 안쪽 너비는 ${formatCellSize(cellWidth, 'mm')} mm입니다. 차트 높이에 따라 행이 늘어날 수 있습니다.`;
   size.append(sizeHelp);
   if (!chart) {
     const advanced = doc.createElement('details'),
@@ -405,6 +411,11 @@ export function createInlineObjectInsertDialog(
   }
   function collect() {
     const size = { width: dimension('width'), height: dimension('height') };
+    if (cellWidth !== undefined && size.width > cellWidth)
+      invalid(
+        'width',
+        `차트 너비를 셀 안쪽 너비(${formatCellSize(cellWidth, 'mm')} mm) 이하로 입력하세요.`,
+      );
     let options: EquationInsertOptions | ChartCreateOptions | Hwp5ChartCreateOptions;
     if (chart) {
       const profile = hwp5Chart ? hwp5GridProfile() : chartTypes?.read();

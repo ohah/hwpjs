@@ -151,6 +151,18 @@ export function paintChartPreview(
     if (!series.has(row.series_node)) series.set(row.series_node, series.size);
   ctx.save();
   try {
+    // Size the axes, legend and data together in a narrow cell. The outer
+    // frame and its hit target stay in document pixels. Limit downscaling
+    // to 2x so a 12px label is still at least 6px at the default zoom.
+    if (item.inCell) {
+      const scale = Math.max(0.5, Math.min(1, item.width / 160, item.height / 112));
+      if (scale < 1) {
+        ctx.translate(item.x, item.y - scrollTop);
+        ctx.scale(scale, scale);
+        item = { ...item, x: 0, y: 0, width: item.width / scale, height: item.height / scale };
+        scrollTop = 0;
+      }
+    }
     ctx.font = '12px sans-serif';
     const presentation = chartPreviewTextLayout(item, (text) => ctx.measureText(text).width, {
       requireTitleFit,

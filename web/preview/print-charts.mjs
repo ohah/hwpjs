@@ -1,3 +1,4 @@
+import { supportedChartHost, fitsChartCell } from './chart-cell-placement.mjs';
 import { printChartPlot } from './print-chart-title.mjs';
 import { completeSeriesGrid } from './print-chart-series.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
@@ -32,7 +33,7 @@ import {
 import { supportedPrintOfPie, supportedPrintOfPieResource } from './print-chart-of-pie.mjs';
 import { supportedPrintPie3D, supportedPrintPie3DResource } from './print-chart-pie-3d.mjs';
 
-// Every chart occupies one body anchor and distinct physical records. Equal
+// Every chart occupies one paragraph anchor and distinct physical records. Equal
 // payloads (including byte-identical chart data) need not share an owner.
 export function printChartSources(content) {
   const h5 = content.format === 'hwp5';
@@ -66,21 +67,19 @@ export function printChartSources(content) {
     const host = hosts.find(section, paragraph),
       flow = flows.find(section, paragraph);
     const anchor = section + ':' + paragraph + ':' + anchorUnit;
+    const ole = alternatives?.get(section + ':' + target.wrapper);
     if (
       target.error_name ||
       ![section, paragraph, anchorUnit].every(validOrdinal) ||
       anchors.has(anchor) ||
       host.count !== 1 ||
       host.first.clipped ||
-      host.first.tableCell ||
       host.first.text?.[anchorUnit] !== '\ufffc' ||
       flow.count !== 1 ||
-      flow.first.host !== 'body' ||
-      flow.first.top_level !== true
+      !supportedChartHost(content, host.first, flow.first, ole)
     )
       throw fail();
     anchors.add(anchor);
-    const ole = alternatives?.get(section + ':' + target.wrapper);
     const nodes = h5
       ? [target.controlNode, target.componentNode, target.oleNode]
       : [target.wrapper, ole?.oleNode];
@@ -96,7 +95,7 @@ export function printChartSources(content) {
         roots.find(section, target.componentNode),
         host.first,
       );
-    // chartPreviewOwners verifies the exact located OLE alternative, body
+    // chartPreviewOwners verifies the exact located OLE alternative, paragraph
     // marker and source frame, and rejects duplicate wrapper bindings.
     if (
       ole.source.geometry?.treat_as_character !== true ||
@@ -104,7 +103,7 @@ export function printChartSources(content) {
       !ole.source.flow.outside_margins.every((value) => value === 0)
     )
       throw fail();
-    return { target, ole };
+    return { target, ole, cell: host.first.tableCell };
   });
 }
 const validOrdinal = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -159,6 +158,7 @@ export function indexPrintCharts(pages, content, layout, layers, readChartSource
   for (const [i, source] of sources.entries()) {
     const { target, ole } = source;
     const item = layers.items[i];
+    if (Boolean(source.cell) !== (item?.inCell === true)) throw error(source);
     if (item?.target !== target || item.placeholder || item.provisional) throw error(source);
     const reservation = isHwp5
       ? hwp5PrintPlacement(target, content, layout)
@@ -295,10 +295,12 @@ function hwp5PrintPlacement(target, content, layout) {
   return placement.state === 'placed' ? placement : null;
 }
 
-function hwpxInlinePrintPlacement({ target, ole }, layout, match) {
+function hwpxInlinePrintPlacement({ target, ole, cell }, layout, match) {
   if (match.count !== 1) return null;
   const reservation = match.first;
-  const placement = inlinePrintPlacement(target, ole.source.geometry, layout);
+  if (cell && (reservation.tableNode !== cell.tableNode || reservation.listNode !== cell.listNode))
+    return null;
+  const placement = inlinePrintPlacement(target, ole.source.geometry, layout, cell);
   return placement &&
     placement.pageOrdinal === reservation.pageOrdinal &&
     ['x', 'y', 'width', 'height'].every(
@@ -315,7 +317,7 @@ function hwpxInlinePrintPlacement({ target, ole }, layout, match) {
     : null;
 }
 
-function inlinePrintPlacement(target, geometry, layout) {
+function inlinePrintPlacement(target, geometry, layout, cell) {
   const hosts = layout.rows
     .map((row, index) => ({ row, index }))
     .filter(
@@ -346,5 +348,10 @@ function inlinePrintPlacement(target, geometry, layout) {
   )
     return null;
   const placement = inlinePictureRowPlacement({ picture: target, width, height }, row, index);
+  if (
+    cell &&
+    (placement.state !== 'placed' || !fitsChartCell(cell, row, layout.boxes, placement.rectangle))
+  )
+    return null;
   return placement.state === 'placed' ? placement : null;
 }

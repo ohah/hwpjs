@@ -104,6 +104,11 @@ for (const kind of ['foot', 'end'] as const)
       assert.equal(p.target, h.target);
       assert.equal(p.options.body, body.value);
       assert.equal(p.options.body_paragraphs, true);
+      assert.equal(p.options.initial_policies[0].shape.line_length, -1);
+      assert.equal(
+        p.options.initial_policies[0].shape.place,
+        kind === 'foot' ? 'EACH_COLUMN' : 'END_OF_DOCUMENT',
+      );
       assert.deepEqual(p.options.resources, { paragraph: 7, character: 3, style: 11 });
       assert.deepEqual(
         p.options.initial_policies.map((p: any) => p.section),
