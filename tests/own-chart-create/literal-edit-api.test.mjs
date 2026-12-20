@@ -302,6 +302,25 @@ test('optional four exact signatures and version are independently required', ()
     assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), false);
     assert.equal(cell.api.supportsHwp5CellChartDataAbi(), true);
   }
+  const bar = fixture({ version: 26 });
+  assert.equal(bar.api.supportsHwp5CellChartDirectionAbi(), false);
+  bar.wasm.hwp5_edit_cell_chart_direction_version = () => 1;
+  assert.equal(bar.api.supportsHwp5CellChartDirectionAbi(), false);
+  bar.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  assert.equal(bar.api.supportsHwp5CellChartDirectionAbi(), true);
+  for (const unsupported of [
+    undefined,
+    () => 2,
+    (_x) => 1,
+    () => {
+      throw Error('unavailable');
+    },
+  ]) {
+    bar.wasm.hwp5_edit_cell_chart_direction_version = unsupported;
+    assert.equal(bar.api.supportsHwp5CellChartDirectionAbi(), false);
+  }
+  cell.wasm.hwp5_edit_cell_chart_direction_version = () => 1;
+  assert.equal(cell.api.supportsHwp5CellChartDirectionAbi(), false);
   const old = fixture({ version: 22 });
   old.wasm.hwp5_edit_cell_chart_title_version = () => 1;
   old.wasm.hwp5_edit_cell_chart_data_version = () => 1;

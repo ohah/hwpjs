@@ -1865,7 +1865,7 @@ pub const Session = opaque {
     fn prepareChartLiteralEdit(self: *const Session, a: std.mem.Allocator, plan: @import("../chart/literal_edit_request.zig").Plan) !@import("../chart/literal_edit_context.zig").Prepared {
         try self.requireChartResourceEditPolicy();
         try @import("../chart/literal_edit_request.zig").validate(plan);
-        try self.admitChartLiteralOwners(a, plan.binding, plan.owners, plan.edits);
+        try self.admitChartLiteralOwners(a, plan.binding, plan.owners, .{ .profile = plan.profile, .edits = plan.edits });
         const bytes = try self.binaryResource(a, plan.owners[0].owner.ordinal, max_stream);
         defer a.free(bytes);
         var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, plan.owners[0].resource_sha256, max_stream);
@@ -1884,7 +1884,12 @@ pub const Session = opaque {
         }
     }
 
-    fn admitChartLiteralOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target, literal_edits: ?[]const @import("../chart/literal_edit_request.zig").Edit) !void {
+    const CellChartEdit = struct {
+        profile: @import("../chart/literal_edit_profile.zig").Profile,
+        edits: []const @import("../chart/literal_edit_request.zig").Edit,
+    };
+
+    fn admitChartLiteralOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target, literal: ?CellChartEdit) !void {
         const state = self.stateConst();
         const ticket = try self.historyTicket();
         if (!std.meta.eql(binding.binding, ticket.binding)) return error.SourceBindingMismatch;
@@ -1905,10 +1910,15 @@ pub const Session = opaque {
             const part = state.document.sections[target.section];
             if (target.owner.paragraph >= part.paragraphs.len) return error.UnsupportedChartHost;
             if (part.paragraphs[target.owner.paragraph].parent_node != null) {
-                const edits = literal_edits orelse return error.UnsupportedChartHost;
+                const operation = literal orelse return error.UnsupportedChartHost;
                 if (targets.len != 1) return error.UnsupportedChartHost;
-                for (edits) |change| switch (change) {
+                for (operation.edits) |change| switch (change) {
                     .value, .coordinate, .category, .series_name, .chart_title => {},
+                    // prepareChartLiteralEdit also requires this profile to match the bound XML.
+                    .bar_direction => switch (operation.profile) {
+                        .spec24_clustered_column_literals_v1, .spec24_clustered_horizontal_bar_literals_v1 => {},
+                        else => return error.UnsupportedChartHost,
+                    },
                     else => return error.UnsupportedChartHost,
                 };
                 const current = try self.observeChartDeletion(a, target.section, target.owner.control_node);

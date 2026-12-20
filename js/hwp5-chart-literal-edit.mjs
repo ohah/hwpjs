@@ -397,6 +397,20 @@ export function createHwp5ChartLiteralEditApi({
       return false;
     }
   };
+  function supportsCellEdit(name, requiredProfile) {
+    if (!cellDataSupported()) return false;
+    try {
+      const version = wasm[name];
+      return (
+        typeof version === 'function' &&
+        version.length === 0 &&
+        version() === 1 &&
+        wasm.hwp5_edit_chart_literal_edit_profile_version() >= requiredProfile
+      );
+    } catch {
+      return false;
+    }
+  }
   const query = (section, controlNode) => {
     if (!supported()) throw Error('Hwp5ChartLiteralEditUnavailable');
     const lease = parse(
@@ -479,18 +493,13 @@ export function createHwp5ChartLiteralEditApi({
     supportsHwp5ChartLiteralEditAbi: supported,
     supportsHwp5CellChartDataAbi: cellDataSupported,
     supportsHwp5CellChartTitleAbi() {
-      if (!cellDataSupported()) return false;
-      try {
-        const version = wasm.hwp5_edit_cell_chart_title_version;
-        return (
-          typeof version === 'function' &&
-          version.length === 0 &&
-          version() === 1 &&
-          wasm.hwp5_edit_chart_literal_edit_profile_version() >= hwp5ChartTitlePresenceVersion
-        );
-      } catch {
-        return false;
-      }
+      return supportsCellEdit('hwp5_edit_cell_chart_title_version', hwp5ChartTitlePresenceVersion);
+    },
+    supportsHwp5CellChartDirectionAbi() {
+      return supportsCellEdit(
+        'hwp5_edit_cell_chart_direction_version',
+        hwp5ChartBarDirectionEditVersion,
+      );
     },
     captureHwp5ChartData(section, controlNode) {
       const lease = query(section, controlNode);

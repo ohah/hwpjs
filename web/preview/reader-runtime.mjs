@@ -715,6 +715,11 @@ export function createReaderRuntime({
       content.hwp5CellChartDataAvailable = true;
     if (content.hwp5CellChartDataAvailable && editor?.supportsHwp5CellChartTitleAbi?.() === true)
       content.hwp5CellChartTitleAvailable = true;
+    if (
+      content.hwp5CellChartDataAvailable &&
+      editor?.supportsHwp5CellChartDirectionAbi?.() === true
+    )
+      content.hwp5CellChartDirectionAvailable = true;
     content.sourceTableCellWidthAvailable =
       Boolean(editor) &&
       historyEnabled &&

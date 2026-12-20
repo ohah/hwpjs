@@ -1291,22 +1291,21 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     const capture = await get();
     assert.equal(capture.cellDataOnly, true);
     assert.equal(capture.cellTitleEditable, true);
+    assert.equal(capture.barDirection, 'col');
     assert.equal(capture.chartTitle, null);
     assert.equal(capture.chartTitleCanChangePresence, true);
-    for (const key of [
-      'chartKind',
-      'barGrouping',
-      'barDirection',
-      'lineAreaGrouping',
-      'rightValueAxisBounds',
-    ])
+    for (const key of ['chartKind', 'barGrouping', 'lineAreaGrouping', 'rightValueAxisBounds'])
       assert.equal(Object.hasOwn(capture, key), false);
     await assert.rejects(
       api.apply(capture, [{ chart_title: { expected: '오래된 제목', value: '제목' } }]),
       /ChartTitleExpectedMismatch/,
     );
     await assert.rejects(
-      api.apply(capture, [{ bar_direction: { expected: 'col', value: 'bar' } }]),
+      api.apply(capture, [{ bar_direction: { expected: 'bar', value: 'col' } }]),
+      /ChartBarDirectionExpectedMismatch/,
+    );
+    await assert.rejects(
+      api.apply(capture, [{ bar_grouping: { expected: 'clustered', value: 'stacked' } }]),
     );
     assert.equal(api.current(capture), true);
     const edited = await api.apply(capture, [
@@ -1364,6 +1363,32 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
       assert.equal(restored.cellTitleEditable, true);
       assert.deepEqual(restored.literals, reopened.literals);
       prior = saved;
+      if (value === '분기별 😀') {
+        for (const [from, to] of [
+          ['col', 'bar'],
+          ['bar', 'col'],
+        ]) {
+          const before = await get();
+          assert.equal(before.barDirection, from);
+          const direction = [{ bar_direction: { expected: from, value: to } }];
+          const result = await api.apply(before, direction);
+          assert.equal(result.status, 'committed-with-snapshot', result.error);
+          await assert.rejects(api.apply(before, direction), /StaleChartLiteralCapture/);
+          const rotated = await save();
+          assert.equal((await get()).barDirection, to);
+          await editor.undo();
+          assert.deepEqual(await save(), prior);
+          await editor.redo();
+          assert.deepEqual(await save(), rotated);
+          await load(rotated);
+          const after = await get();
+          assert.equal(after.barDirection, to);
+          assert.equal(after.chartTitle, value);
+          assert.equal(after.cellDataOnly, true);
+          assert.deepEqual(after.literals, reopened.literals);
+          prior = rotated;
+        }
+      }
     }
     return changed;
   };

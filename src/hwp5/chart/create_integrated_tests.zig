@@ -345,7 +345,7 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartSeriesStructureDiscover(a, 0, control));
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartCategoryStructureCapture(a, 0, control));
     var other = plan;
-    other.edits = &.{.{ .bar_direction = .{ .expected = .col, .value = .bar } }};
+    other.edits = &.{.{ .bar_grouping = .{ .expected = .clustered, .value = .stacked } }};
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartLiteralEditPreview(a, other));
     const bytes = try session.hwp5ChartLiteralEditPreview(a, plan);
     defer a.free(bytes);
@@ -383,23 +383,37 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
     const renewed = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(renewed.bytes);
     try std.testing.expectEqualSlices(u8, saved.bytes, renewed.bytes);
-    try editCellTitles(session, history, control);
+    try editCellChartPresentation(session, history, control);
 }
 
-fn editCellTitles(session: *edit.Session, history: *History, control: usize) !void {
+fn editCellChartPresentation(session: *edit.Session, history: *History, control: usize) !void {
     const literal = @import("literal_edit_request.zig");
     const title = @import("literal_edit_xml.zig").authoredTitle;
-    for ([_]literal.ChartTitle{
-        .{ .expected = null, .value = "자료 <&>" },
-        .{ .expected = "자료 <&>", .value = "총계 😀" },
-        .{ .expected = "총계 😀", .value = null },
+    for ([_]literal.Edit{
+        .{ .chart_title = .{ .expected = null, .value = "자료 <&>" } },
+        .{ .chart_title = .{ .expected = "자료 <&>", .value = "총계 😀" } },
+        .{ .bar_direction = .{ .expected = .col, .value = .bar } },
+        .{ .bar_direction = .{ .expected = .bar, .value = .col } },
+        .{ .chart_title = .{ .expected = "총계 😀", .value = null } },
     }) |change| {
         var lease = try session.hwp5ChartLiteralEditLease(a, 0, control);
         defer lease.deinit(a);
-        const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &.{.{ .chart_title = change }} };
+        const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &.{change} };
         var bad = plan;
-        bad.edits = &.{.{ .chart_title = .{ .expected = "다른 제목", .value = "오류" } }};
-        try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+        switch (change) {
+            .bar_direction => |direction| {
+                bad.profile = .spec24_stacked_column_literals_v1;
+                try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartLiteralEditPreview(a, bad));
+                bad = plan;
+                bad.edits = &.{.{ .bar_direction = .{ .expected = direction.value, .value = direction.expected } }};
+                try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+            },
+            .chart_title => {
+                bad.edits = &.{.{ .chart_title = .{ .expected = "다른 제목", .value = "오류" } }};
+                try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+            },
+            else => unreachable,
+        }
         const before = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(before.bytes);
         const bytes = try session.hwp5ChartLiteralEditPreview(a, plan);
@@ -418,7 +432,10 @@ fn editCellTitles(session: *edit.Session, history: *History, control: usize) !vo
         for ([_]*edit.Session{ session, reopened }) |current| {
             var next = try current.hwp5ChartLiteralEditLease(a, 0, control);
             defer next.deinit(a);
-            try std.testing.expectEqualDeep(change.value, try title(&next.context.patch.values));
+            const expected_title = if (change == .chart_title) change.chart_title.value else try title(&lease.context.patch.values);
+            try std.testing.expectEqualDeep(expected_title, try title(&next.context.patch.values));
+            const expected_profile = if (change == .bar_direction) literal.BarGrouping.clustered.profile(change.bar_direction.value, false) else plan.profile;
+            try std.testing.expectEqual(expected_profile, next.context.patch.profile);
             try std.testing.expectEqualDeep(lease.context.patch.data.data, next.context.patch.data.data);
             var owner = lease.target.owner;
             owner.ordinal += 1;
