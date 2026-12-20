@@ -1,6 +1,7 @@
 //! A single source paragraph split in place by the structure writer.
-//! Bind its two current rows to both serialized members before using either.
+//! Bind all current rows to their ordered serialized members before insertion.
 const std = @import("std");
+const Section = @import("editor_session.zig").Section;
 const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
 const Paragraph = @import("paragraph_structure_values.zig").Paragraph;
@@ -11,30 +12,28 @@ fn eq(a: []const u8, b: []const u8) bool {
 }
 
 pub const Pending = struct {
+    start: usize,
+    count: usize,
     index: usize,
-    generated_id: u32,
 };
 
 pub fn pending(rows: []const Paragraph, at: usize, expected_text: []const u8) !?Pending {
     if (at >= rows.len) return mismatch;
-    const current = rows[at];
-    const index: usize = @intFromBool(current.generated_id != null);
-    const start = std.math.sub(usize, at, index) catch return mismatch;
-    if (start + 1 >= rows.len or rows[start + 1].template_element != rows[start].template_element) return null;
-    const left = rows[start];
-    const right = rows[start + 1];
-    if (left.source_ordinal == null or left.generated_id != null or right.source_ordinal != null or
-        right.generated_id == null or right.generated_id.? == 0) return unsupported;
-    if (start + 2 < rows.len and rows[start + 2].template_element == left.template_element) return unsupported;
-    for (rows[start..][0..2]) |row| {
+    const template = rows[at].template_element;
+    var start = at;
+    while (start > 0 and rows[start - 1].template_element == template) start -= 1;
+    var end = at + 1;
+    while (end < rows.len and rows[end].template_element == template) end += 1;
+    if (end - start == 1) return null;
+    for (rows[start..end], 0..) |row, i| {
+        if (i == 0) {
+            if (row.source_ordinal == null or row.generated_id != null) return unsupported;
+        } else if (row.source_ordinal != null or (row.generated_id orelse 0) == 0) return unsupported;
         if (row.pieces != null or row.break_before != null or row.column_structure_changed or
             row.sites.items.len != 1 or row.sites.items[0].anchor_boundary) return unsupported;
     }
-    // The shared resolver checks the serialized paragraph's decoded anchor
-    // text against this same request. Check the live text owner before its
-    // temporary paragraph view expires, including any freshly typed scalars.
-    if (!eq(current.sites.items[0].text, expected_text)) return mismatch;
-    return .{ .index = index, .generated_id = right.generated_id.? };
+    if (!eq(rows[at].sites.items[0].text, expected_text)) return mismatch;
+    return .{ .start = start, .count = end - start, .index = at - start };
 }
 
 fn singleChild(tree: *const Tree, p: usize, name: []const u8) !usize {
@@ -53,7 +52,7 @@ fn attributes(a: std.mem.Allocator, tree: *const Tree, node: usize, comptime nam
     return result;
 }
 
-const Plain = struct { id: u32, style: [3]u32, text: []const u8 };
+const Plain = struct { id: u32, style: [3]u32, leaf: usize };
 
 fn plain(a: std.mem.Allocator, tree: *const Tree, p: usize) !Plain {
     if (!fields.childIs(tree, p, "p") or tree.elements[p].name.local.encoding != .utf8) return unsupported;
@@ -68,28 +67,46 @@ fn plain(a: std.mem.Allocator, tree: *const Tree, p: usize) !Plain {
     if (t.first_child != null or t.start_tag.end > end.start) return unsupported;
     const text = tree.source[t.start_tag.end..end.start];
     if (std.mem.indexOfScalar(u8, text, '<') != null) return unsupported;
-    return .{ .id = row[0], .style = .{ row[1], row[2], style[0] }, .text = text };
+    return .{ .id = row[0], .leaf = leaf, .style = .{ row[1], row[2], style[0] } };
 }
 
-/// The first saved member retains the original's path. The second has its
-/// own generated ID and must immediately follow the first in the same list.
-pub fn verify(a: std.mem.Allocator, pair: Pending, before: *const Tree, source: usize, after: *const Tree, list: usize, selected: usize) !usize {
-    const first = after.elements[list].first_child orelse return mismatch;
-    const second = after.elements[first].next_sibling orelse return mismatch;
-    if (after.elements[second].next_sibling != null or
-        selected != (if (pair.index == 0) first else second)) return mismatch;
+/// The original starts the list. Each following member must have the
+/// generated ID of the current row at that position, even if an earlier
+/// paragraph was split again and the IDs are no longer in numerical order.
+pub fn verify(a: std.mem.Allocator, group: Pending, live: *const Section, source: usize, saved: *const Section, list: usize, selected: usize) !usize {
+    const before = &live.tree;
+    const after = &saved.tree;
+    const rows = (live.structure_values orelse return mismatch).paragraphs;
+    if (group.start >= rows.len or group.count > rows.len - group.start or group.index >= group.count or
+        saved.structure_values != null) return mismatch;
     const original = try plain(a, before, source);
-    const left = try plain(a, after, first);
-    const right = try plain(a, after, second);
-    if (original.id != left.id or right.id != pair.generated_id or left.id == right.id or
-        !std.meta.eql(left.style, original.style) or !std.meta.eql(right.style, original.style)) return mismatch;
-    // Only the selected member may contain new text. The peer still has to
-    // match its end of the original text, including entity spelling.
-    if (pair.index == 0) {
-        if (!std.mem.endsWith(u8, original.text, right.text)) return mismatch;
-    } else if (!std.mem.startsWith(u8, original.text, left.text)) return mismatch;
+    const first = after.elements[list].first_child orelse return mismatch;
+    var next: ?usize = first;
+    var last = first;
+    var ids = std.AutoHashMap(u32, void).init(a);
+    defer ids.deinit();
+    // The fresh section's decoded text sites are in source byte order.
+    // Walk them once, matching each complete hp:t including an empty one.
+    var sites: []const @import("text_sites.zig").Site = saved.sites.items;
+    for (rows[group.start..][0..group.count], 0..) |row, i| {
+        const node = next orelse return mismatch;
+        if (row.template_element != source or row.sites.items.len != 1 or
+            (i == group.index and node != selected)) return mismatch;
+        const current = try plain(a, after, node);
+        const id = if (i == 0) original.id else row.generated_id orelse return mismatch;
+        if (current.id != id or (try ids.getOrPut(id)).found_existing or
+            !std.meta.eql(current.style, original.style)) return mismatch;
+        const leaf = after.elements[current.leaf];
+        while (sites.len != 0 and sites[0].start < leaf.start_tag.end) sites = sites[1..];
+        if (sites.len == 0 or sites[0].element_index != current.leaf or sites[0].start != leaf.start_tag.end or
+            sites[0].end != leaf.end_tag.?.start or !eq(sites[0].text, row.sites.items[0].text)) return mismatch;
+        sites = sites[1..];
+        last = node;
+        next = after.elements[node].next_sibling;
+    }
+    if (next != null) return mismatch;
     // Require the source section outside this one paragraph to be untouched.
     if (!eq(before.source[0..before.elements[source].start_tag.start], after.source[0..after.elements[first].start_tag.start]) or
-        !eq(before.source[before.elements[source].end..], after.source[after.elements[second].end..])) return mismatch;
+        !eq(before.source[before.elements[source].end..], after.source[after.elements[last].end..])) return mismatch;
     return first;
 }

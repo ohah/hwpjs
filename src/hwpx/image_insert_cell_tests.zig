@@ -862,7 +862,7 @@ test "live image HX single plain cell split matches reopening for both members i
     }
 }
 
-test "live image HX split cell refuses repeated split, changed text and wrong list without publication" {
+test "live image HX split cell refuses another cell split, stale text and wrong list without publication" {
     const input = try fixture();
     defer a.free(input);
     for ([_]enum { again, text, peer, claim }{ .again, .text, .peer, .claim }) |mode| {
@@ -872,14 +872,16 @@ test "live image HX split cell refuses repeated split, changed text and wrong li
         var h = try History.initV2(&s, .{});
         defer h.deinit();
         try t.expect(try h.apply(&s, .{ .kind = .split, .section = 0, .paragraph = 2, .start = 1, .deleted = 0, .inserted = "" }));
-        if (mode == .again) try t.expect(try h.apply(&s, .{ .kind = .split, .paragraph = 3, .start = 1, .deleted = 0, .inserted = "" }));
+        if (mode == .again) try t.expect(try h.apply(&s, .{ .kind = .split, .paragraph = 4, .start = 1, .deleted = 0, .inserted = "" }));
         if (mode == .text or mode == .peer) try t.expect(try h.apply(&s, .{ .paragraph = if (mode == .text) 2 else 4, .start = 0, .deleted = 0, .inserted = "검" }));
         const saved = try s.save();
         defer a.free(saved);
         const rev = h.revision();
         var serial: [20]u8 = undefined;
         var r = try requestAt(&s, &h, &serial, 3, 0);
-        defer a.free(r.target.expected_text);
+        const requested = r.target.expected_text;
+        defer a.free(requested);
+        if (mode == .text) r.target.expected_text = "stale";
         if (mode == .claim) r.target.owner.?.list_node.? += 1;
         if (apply(&s, &h, &r)) |_| return error.ExpectedRefusal else |err| switch (err) {
             error.SourceBindingMismatch, error.UnsupportedPictureInsertionHost, error.StaleInlineObjectOwner => {},
@@ -890,7 +892,7 @@ test "live image HX split cell refuses repeated split, changed text and wrong li
     }
 }
 
-test "live image HX split and type binds the selected live member including escaped text" {
+test "live image HX split and type binds both live members including escaped text" {
     const input = try fixture();
     defer a.free(input);
     for ([_]u32{ 2, 3 }) |pi| {
@@ -901,20 +903,77 @@ test "live image HX split and type binds the selected live member including esca
         defer h.deinit();
         try t.expect(try h.apply(&s, .{ .kind = .split, .paragraph = 2, .start = 1, .deleted = 0, .inserted = "" }));
         try t.expect(try h.apply(&s, .{ .paragraph = pi, .start = 1, .deleted = 0, .inserted = "한😀&" }));
+        const peer = 5 - pi;
+        try t.expect(try h.apply(&s, .{ .paragraph = peer, .start = 0, .deleted = 0, .inserted = "추가<&" }));
         const before = try s.save();
         defer a.free(before);
         var serial: [20]u8 = undefined;
         const r = try requestAt(&s, &h, &serial, pi, 5);
         defer a.free(r.target.expected_text);
         try t.expectEqualStrings(if (pi == 2) "첫한😀&" else " 한😀&행", r.target.expected_text);
+        // Only the unselected sibling differs. The selected text, table
+        // and list still resolve, but this pair must not be published.
+        const changed = try replace(before, "추가", "다른");
+        defer a.free(changed);
+        var stale = try editor.open(a, changed, .{});
+        defer stale.deinit();
+        var proof = try @import("inline_object_table_transfer.zig").verify(&s, &stale, &.{});
+        defer proof.deinit();
+        var resolved = try @import("inline_object_target_resolve.zig").resolve(&s, &stale, &proof, r.target);
+        defer resolved.deinit(a);
+        try t.expectError(error.SourceBindingMismatch, @import("image_insert_cell.zig").prove(&s, &stale, r.target, resolved.target, r.width, r.height));
+        try same(&s, before);
         try t.expect(try apply(&s, &h, &r));
         const saved = try s.save();
         defer a.free(saved);
         var fresh = try editor.open(a, saved, .{});
         defer fresh.deinit();
+        const kept = try fresh.anchorText(0, peer);
+        defer a.free(kept);
+        try t.expectEqualStrings(if (pi == 2) "추가<& 행" else "추가<&첫", kept);
         const inserted = try fresh.anchorText(0, pi);
         defer a.free(inserted);
         try t.expectEqualStrings(if (pi == 2) "첫한😀&" ++ object else " 한😀&" ++ object ++ "행", inserted);
+        try t.expect(try h.undo(&s));
+        try same(&s, before);
+        try t.expect(try h.redo(&s));
+        try same(&s, saved);
+    }
+}
+
+test "live image HX repeated splits bind every paragraph including a blank continuation" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 2, 3, 4, 5 }) |pi| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        for ([_]u32{ 2, 3, 3 }, [_]u32{ 1, 1, 0 }) |paragraph, at| {
+            try t.expect(try h.apply(&s, .{ .kind = .split, .paragraph = paragraph, .start = at, .deleted = 0, .inserted = "" }));
+        }
+        const before = try s.save();
+        defer a.free(before);
+        var serial: [20]u8 = undefined;
+        const r = try requestAt(&s, &h, &serial, pi, if (pi == 3) 0 else 1);
+        defer a.free(r.target.expected_text);
+        const expected = [_][]const u8{ "첫", "", " ", "행" };
+        try t.expectEqualStrings(expected[pi - 2], r.target.expected_text);
+        try t.expect(try apply(&s, &h, &r));
+        const saved = try s.save();
+        defer a.free(saved);
+        var fresh = try editor.open(a, saved, .{});
+        defer fresh.deinit();
+        for (expected, 2..) |text, i| {
+            const got = try fresh.anchorText(0, i);
+            defer a.free(got);
+            if (i == pi) {
+                try t.expectEqual(text.len + object.len, got.len);
+                try t.expectEqualStrings(text, got[0..text.len]);
+                try t.expectEqualStrings(object, got[text.len..]);
+            } else try t.expectEqualStrings(text, got);
+        }
         try t.expect(try h.undo(&s));
         try same(&s, before);
         try t.expect(try h.redo(&s));

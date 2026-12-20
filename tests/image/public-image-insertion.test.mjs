@@ -1118,11 +1118,46 @@ for (const [format, file] of [
   );
   test(
     'public ' + format + ' split, type and insert uses the live text and preserves each undo step',
-    async () => checkSplitInsertion(format, file, '한😀&'),
+    async () => checkSplitInsertion(format, file, { typed: '한😀&' }),
+  );
+  test(
+    'public ' + format + ' split and edit both paragraphs before inserting a picture',
+    async () => checkSplitInsertion(format, file, { typed: '한😀&', peerText: '추가<&' }),
+  );
+  test(
+    'public ' + format + ' repeated cell splits preserve empty paragraphs and cell order',
+    async () =>
+      checkSplitInsertion(format, file, {
+        splits: [
+          [
+            [1, 1],
+            [2, 1],
+            [2, 0],
+          ],
+        ],
+      }),
+  );
+  test(
+    'public ' + format + ' split the first paragraph again and type in all three before insertion',
+    async () =>
+      checkSplitInsertion(format, file, {
+        splits: [
+          [
+            [1, 2],
+            [1, 1],
+          ],
+        ],
+        typed: '한😀&',
+        peerText: '추가<&',
+      }),
   );
 }
 
-async function checkSplitInsertion(format, file, typed = '') {
+async function checkSplitInsertion(
+  format,
+  file,
+  { typed = '', peerText = '', splits = [1, 0, 3].map((at) => [[1, at]]) } = {},
+) {
   const input = await readFile(new URL(file, fixtures));
   const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
   const editor = core.createEditor({
@@ -1164,63 +1199,79 @@ async function checkSplitInsertion(format, file, typed = '') {
     return save();
   };
   try {
-    for (const atUnit of [1, 0, 3])
-      for (const paragraph of [1, 2]) {
+    for (const plan of splits)
+      for (let paragraph = 1; paragraph <= plan.length + 1; paragraph++) {
         await load(input);
-        const lease = editor.acquireInputSurface({
-          commitComposition: () => 'unchanged',
-          cancelComposition() {},
-        });
-        try {
-          const result = await lease.request(
-            { kind: 'split', section: 0, paragraph: 1, atUnit, endUnit: atUnit },
-            { coordinates: 'legacy-native', token: state().token },
-          );
-          assert.equal(result.status, 'committed-with-snapshot', result.error);
-        } finally {
-          lease.release();
-        }
-        const split = await save();
-        assert.deepEqual(
+        const states = [input];
+        const textByRow = ['첫 행'];
+        const cellText = () =>
           state()
-            .content.paragraphs.slice(1, 3)
-            .map((p) => p.text),
-          ['첫 행'.slice(0, atUnit), '첫 행'.slice(atUnit)],
-        );
-        if (format === 'hwp5')
-          assert.equal(state().content.paragraphs[2].currentReference.kind, 'generated');
-        if (typed) {
-          const startUnit = state().content.paragraphs[paragraph].text.length;
+            .content.paragraphs.slice(1, 1 + textByRow.length)
+            .map((p) => p.text);
+        for (const [row, atUnit] of plan) {
+          const lease = editor.acquireInputSurface({
+            commitComposition: () => 'unchanged',
+            cancelComposition() {},
+          });
+          try {
+            const result = await lease.request(
+              { kind: 'split', section: 0, paragraph: row, atUnit, endUnit: atUnit },
+              { coordinates: 'legacy-native', token: state().token },
+            );
+            assert.equal(result.status, 'committed-with-snapshot', result.error);
+          } finally {
+            lease.release();
+          }
+          const value = textByRow[row - 1];
+          textByRow.splice(row - 1, 1, value.slice(0, atUnit), value.slice(atUnit));
+          states.push(await save());
+          assert.deepEqual(cellText(), textByRow);
+          if (format === 'hwp5')
+            for (const p of state().content.paragraphs.slice(2, 1 + textByRow.length))
+              assert.equal(p.currentReference.kind, 'generated');
+        }
+        for (const index of [
+          paragraph,
+          ...textByRow.map((_, i) => i + 1).filter((i) => i !== paragraph),
+        ]) {
+          const text = index === paragraph ? typed : peerText;
+          if (!text) continue;
+          const startUnit = state().content.paragraphs[index].text.length;
           const result = await editor.dispatchCommand(core.SPLICE_TEXT_COMMAND, {
-            target: core.createParagraphSelection(state(), { section: 0, paragraph, startUnit }),
-            text: typed,
+            target: core.createParagraphSelection(state(), {
+              section: 0,
+              paragraph: index,
+              startUnit,
+            }),
+            text,
           });
           assert.equal(result.status, 'committed-with-snapshot', result.error);
-          assert.equal(state().content.paragraphs[paragraph].text.slice(startUnit), typed);
+          textByRow[index - 1] += text;
+          assert.deepEqual(cellText(), textByRow);
+          states.push(await save());
         }
-        const before = typed ? await save() : split;
+        const before = states.at(-1);
         const saved = await insert(paragraph);
-        await editor.undo();
-        assert.deepEqual(await save(), before);
-        if (typed) {
+        const withPicture = textByRow.map((text, i) =>
+          i + 1 === paragraph ? text + '\ufffc' : text,
+        );
+        assert.deepEqual(cellText(), withPicture);
+        for (const prior of [...states].reverse()) {
           await editor.undo();
-          assert.deepEqual(await save(), split);
+          assert.deepEqual(await save(), prior);
         }
-        await editor.undo();
-        assert.deepEqual(await save(), input);
-        await editor.redo();
-        assert.deepEqual(await save(), split);
-        if (typed) {
+        for (const next of [...states.slice(1), saved]) {
           await editor.redo();
-          assert.deepEqual(await save(), before);
+          assert.deepEqual(await save(), next);
         }
-        await editor.redo();
-        assert.deepEqual(await save(), saved);
         await load(before);
+        assert.deepEqual(cellText(), textByRow);
         if (format === 'hwp5')
-          assert.equal(state().content.paragraphs[2].currentReference.kind, 'original');
+          for (const p of state().content.paragraphs.slice(2, 1 + textByRow.length))
+            assert.equal(p.currentReference.kind, 'original');
         assert.deepEqual(await insert(paragraph), saved);
         await load(saved);
+        assert.deepEqual(cellText(), withPicture);
         assert.deepEqual(await save(), saved);
       }
   } finally {

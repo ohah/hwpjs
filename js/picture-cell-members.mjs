@@ -74,6 +74,15 @@ function sourceList(content, cell, host, rows, inserting) {
     (f) => f.section === section && (f.list_node === listNode || ids.has(f.paragraph)),
   );
   if (flows.length !== rows.length) return false;
+  // Repeated splits can create IDs out of numerical order. The physical
+  // list determines membership and order. Only Native can publish them.
+  const split = inserting && flows[1]?.generated === true;
+  if (
+    split &&
+    (flows.some((f) => f.break_flags !== 0) || rows.some((p) => p.text.includes('\ufffc')))
+  )
+    return false;
+  const generated = new Set();
   let previous = listNode;
   for (const [i, row] of rows.entries()) {
     const f = flows[i];
@@ -90,24 +99,25 @@ function sourceList(content, cell, host, rows, inserting) {
       ref.scope !== host.currentReference?.scope
     )
       return false;
-    if (inserting && i === 1 && rows.length === 2 && f.generated === true) {
-      // The second paragraph has an instance ID, never a physical header.
-      // Native also checks the original text, runs and LIST count on apply.
-      return (
-        f.source_node === null &&
-        f.template_node === previous &&
-        previous === listNode + 1 &&
-        ref.kind === 'generated' &&
-        typeof ref.id === 'string' &&
-        /^[1-9][0-9]{0,9}$/.test(ref.id) &&
-        Number(ref.id) <= 0xffffffff &&
-        typeof ref.scope === 'string' &&
-        ref.scope.length > 0 &&
-        typeof ref.epoch === 'string' &&
-        ref.epoch.length > 0 &&
-        flows.every((flow) => flow.break_flags === 0) &&
-        rows.every((member) => !member.text.includes('\ufffc'))
-      );
+    if (split && i > 0) {
+      if (
+        f.generated !== true ||
+        f.source_node !== null ||
+        f.template_node !== previous ||
+        previous !== listNode + 1 ||
+        ref.kind !== 'generated' ||
+        typeof ref.id !== 'string' ||
+        !/^[1-9][0-9]{0,9}$/.test(ref.id) ||
+        Number(ref.id) > 0xffffffff ||
+        generated.has(ref.id) ||
+        typeof ref.scope !== 'string' ||
+        !ref.scope.length ||
+        typeof ref.epoch !== 'string' ||
+        !ref.epoch.length
+      )
+        return false;
+      generated.add(ref.id);
+      continue;
     }
     if (
       f.generated !== false ||
@@ -134,7 +144,7 @@ export function isSplitPictureContinuation(content, host) {
   const cells = tables[0].cells?.filter((cell) => cell.listNode === listNode);
   if (cells?.length !== 1) return false;
   const members = pictureCellMembers(content, cells[0], host, 'insert');
-  return members?.length === 2 && members[1] === host;
+  return !!members && members.length > 1 && members[0] !== host;
 }
 
 export function hwp5CellPictureRun(content, host, members = [host]) {

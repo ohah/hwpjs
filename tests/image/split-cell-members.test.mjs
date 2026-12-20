@@ -84,3 +84,56 @@ test('a generated paragraph must remain with its original cell and template', ()
     );
   }
 });
+
+function repeatedSplit() {
+  const c = splitCell();
+  c.tables[0].cells[0].paragraphs.push(3, 4);
+  for (const [paragraph, id, text] of [
+    [3, '9', ''],
+    [4, '8', '한😀&'],
+  ]) {
+    const peer = c.paragraphs[1];
+    c.paragraphs.push({
+      ...peer,
+      paragraph,
+      text,
+      currentReference: { ...peer.currentReference, id },
+    });
+    c.currentParagraphFlows.push({ ...c.currentParagraphFlows[1], paragraph });
+  }
+  return c;
+}
+
+test('all generated members must share the same source and have distinct current IDs', () => {
+  const c = repeatedSplit();
+  const cell = c.tables[0].cells[0];
+  for (const row of c.paragraphs) {
+    assert.equal(pictureCellMembers(c, cell, row), null);
+    assert.deepEqual(pictureCellMembers(c, cell, row, 'insert'), c.paragraphs);
+    assert.equal(isSplitPictureContinuation(c, row), row.paragraph !== 1);
+  }
+  for (const mutate of [
+    (x) => (x.paragraphs[3].currentReference.id = '7'),
+    (x) => (x.paragraphs[2].currentReference.scope = 'other'),
+    (x) => (x.paragraphs[3].currentReference.epoch = '2'),
+    (x) => (x.paragraphs[2].text = '\ufffc'),
+    (x) => x.currentParagraphFlows[3].template_node++,
+    (x) => (x.currentParagraphFlows[2].break_flags = 1),
+    (x) => (x.currentParagraphFlows[1].generated = false),
+    (x) => {
+      Object.assign(x.currentParagraphFlows[3], {
+        generated: false,
+        source_node: 15,
+        template_node: 15,
+      });
+      Object.assign(x.paragraphs[3].currentReference, { kind: 'original', id: '15' });
+    },
+  ]) {
+    const x = repeatedSplit();
+    mutate(x);
+    for (const row of x.paragraphs) {
+      assert.equal(pictureCellMembers(x, x.tables[0].cells[0], row, 'insert'), null);
+      assert.equal(isSplitPictureContinuation(x, row), false);
+    }
+  }
+});

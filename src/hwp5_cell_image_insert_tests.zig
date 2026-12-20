@@ -450,7 +450,7 @@ test "live image H5 insert on either side of an unsaved plain cell split" {
     }
 }
 
-test "live image H5 pending split refuses a second split or edits outside its cell" {
+test "live image H5 pending split refuses splits and edits outside its cell" {
     const input = try fixture();
     defer a.free(input);
     for ([_]bool{ true, false }) |again| {
@@ -461,7 +461,7 @@ test "live image H5 pending split refuses a second split or edits outside its ce
         defer history.deinit();
         try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 1 } }}));
         if (again) {
-            try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 2, .at_unit = 1 } }}));
+            try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 4, .at_unit = 1 } }}));
         } else {
             try t.expect(try history.applyBatch(session, &.{.{ .splice_text = .{ .section = 0, .paragraph = 4, .start_unit = 0, .end_unit = 0, .utf8 = "편집" } }}));
         }
@@ -480,7 +480,7 @@ test "live image H5 pending split refuses a second split or edits outside its ce
     }
 }
 
-test "live image H5 split and type allows current text only on selected member" {
+test "live image H5 split and type binds both members and rejects another paragraph text" {
     const input = try fixture();
     defer a.free(input);
     for ([_]u32{ 1, 2 }) |pi| {
@@ -491,6 +491,7 @@ test "live image H5 split and type allows current text only on selected member" 
         defer history.deinit();
         try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 1 } }}));
         try t.expect(try history.applyBatch(session, &.{.{ .splice_text = .{ .section = 0, .paragraph = pi, .start_unit = 1, .end_unit = 1, .utf8 = "한😀&" } }}));
+        try t.expect(try history.applyBatch(session, &.{.{ .splice_text = .{ .section = 0, .paragraph = 3 - pi, .start_unit = 0, .end_unit = 0, .utf8 = "추가<&" } }}));
         const before = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(before.bytes);
         const text = try session.copyText(a, 0, pi);
@@ -500,17 +501,69 @@ test "live image H5 split and type allows current text only on selected member" 
         defer a.free(other);
         var req: Request = .{
             .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, peer)).source.host, .unit = 0 } },
-            .expected_text_utf16le = other,
+            .expected_text_utf16le = text,
             .image = png,
             .box = .{ .width = 1200, .height = 900 },
         };
         try t.expectError(error.SourceBindingMismatch, history.applyBatch(session, &.{.{ .insert_image = req }}));
         req.target.anchor = .{ .host = (try session.currentSourceParagraphReference(0, pi)).source.host, .unit = 5 };
-        req.expected_text_utf16le = text;
         try t.expect(try history.applyBatch(session, &.{.{ .insert_image = req }}));
+        const unchanged = try session.copyText(a, 0, peer);
+        defer a.free(unchanged);
+        try t.expectEqualSlices(u8, other, unchanged);
         try t.expect(try history.undo(session));
         const undone = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(undone.bytes);
         try t.expectEqualSlices(u8, before.bytes, undone.bytes);
+    }
+}
+
+test "live image H5 repeated splits bind every paragraph including a blank continuation" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 1, 2, 3, 4 }) |pi| {
+        const session = try Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        // Split the generated middle paragraph after creating its successor.
+        for ([_]u32{ 1, 2, 2 }, [_]u32{ 1, 1, 0 }) |paragraph, at| {
+            try t.expect(try history.applyBatch(session, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = paragraph, .at_unit = at } }}));
+        }
+        const before = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(before.bytes);
+        const raw = try session.copyText(a, 0, pi);
+        defer a.free(raw);
+        const expected = [_][]const u8{ original[0..2] ++ "\r\x00", "\r\x00", " \x00\r\x00", original[4..] };
+        try t.expectEqualSlices(u8, expected[pi - 1], raw);
+        const req: Request = .{
+            .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, pi)).source.host, .unit = if (pi == 2) 0 else 1 } },
+            .expected_text_utf16le = raw,
+            .image = png,
+            .box = .{ .width = 1200, .height = 900 },
+        };
+        try t.expect(try history.applyBatch(session, &.{.{ .insert_image = req }}));
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const fresh = try Session.open(a, saved.bytes);
+        defer fresh.close();
+        for (expected, 1..) |text, i| {
+            const got = try fresh.copyText(a, 0, @intCast(i));
+            defer a.free(got);
+            if (i == pi) {
+                try t.expectEqual(text.len + 16, got.len);
+                try t.expectEqualSlices(u8, text[0 .. text.len - 2], got[0 .. text.len - 2]);
+                try t.expectEqualSlices(u8, inserted[6..], got[text.len - 2 ..]);
+            } else try t.expectEqualSlices(u8, text, got);
+        }
+        try t.expect(try history.undo(session));
+        const undone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try t.expectEqualSlices(u8, before.bytes, undone.bytes);
+        try t.expect(try history.redo(session));
+        const redone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
     }
 }

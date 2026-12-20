@@ -10,20 +10,20 @@ const mismatch = error.SourceBindingMismatch;
 const invalid = error.PictureInsertionVerificationFailed;
 
 /// Require stable physical identities before and after the normal text writer.
-/// A single split has a separate list and paragraph proof. All other records
+/// Splits in one list have a separate paragraph proof. All other records
 /// must retain their position relative to the verified insertion.
-pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: usize, section: usize, pending: @import("created_table_values.zig").Values, backgrounds: @import("cell_background_values.zig").Values, resources: @import("created_table_records.zig").Resources, max_cells: usize) !void {
+pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: model.Section, index: usize, section: usize, pending: @import("created_table_values.zig").Values, backgrounds: @import("cell_background_values.zig").Values, resources: @import("created_table_records.zig").Resources, max_cells: usize) !void {
     if (pending.entries.len != 0) return unsupported;
     for (backgrounds.entries) |entry| if (entry.edit.section == section) return unsupported;
     if (current.table_cell_sizes) |sizes| if (sizes.len != 0) return unsupported;
     const split = @import("image_cell_split.zig");
+    if (index >= current.paragraphs.len) return mismatch;
     const host = current.paragraphs[index];
     const owner: usize = host.source_node orelse host.header_template orelse return mismatch;
     if (owner >= before.nodes.len) return mismatch;
     const divided = before.nodes.len != emitted.nodes.len;
-    if (divided) {
-        try split.verify(before, emitted, current, index, owner);
-    } else if (try host.originalNode() != owner) return mismatch;
+    const added = if (divided) try split.verify(a, before, emitted, current, index, owner) else 0;
+    if (!divided and try host.originalNode() != owner) return mismatch;
     const target = before.nodes[owner];
     if (target.record.value != .header or target.parent == null) return mismatch;
     _ = try @import("source_table_plain_grid.zig").insertionRuns(before, owner, target.subtree_end);
@@ -37,7 +37,7 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
     if (@as(usize, table.row_count) * table.column_count > max_cells) return error.LimitExceeded;
     var pi: usize = 0;
     for (before.nodes, 0..) |old, i| {
-        const offset = if (divided and i >= target.subtree_end) @as(usize, split.record_count) else 0;
+        const offset = if (i >= target.subtree_end) added * split.record_count else 0;
         const new = emitted.nodes[i + offset];
         const parent = if (old.parent) |id| id + (if (id >= target.subtree_end) offset else 0) else null;
         const left = old.record.framing;
@@ -50,7 +50,7 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
             if (pi >= current.paragraphs.len or try current.paragraphs[pi].originalNode() != i) return mismatch;
             if (old.record.value.header.instance_id != current.paragraphs[pi].instance_id or
                 old.record.value.header.instance_id != new.record.value.header.instance_id) return mismatch;
-            pi += if (divided and i == owner) @as(usize, 2) else 1;
+            pi += if (i == owner) added + 1 else 1;
         }
         if (old.parent == control) {
             const border = switch (old.record.value) {

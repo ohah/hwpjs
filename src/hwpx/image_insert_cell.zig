@@ -295,8 +295,8 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
         return error.InvalidParagraphIndex;
     const current = view.paragraphs[target.paragraph - section.first_paragraph];
     const p = current.template_element;
-    const pair = try split.pending(view.paragraphs, target.paragraph - section.first_paragraph, target.expected_text);
-    if ((pair == null and (current.source_ordinal == null or current.generated_id != null)) or current.pieces != null or p >= tree.elements.len)
+    const group = try split.pending(view.paragraphs, target.paragraph - section.first_paragraph, target.expected_text);
+    if ((group == null and (current.source_ordinal == null or current.generated_id != null)) or current.pieces != null or p >= tree.elements.len)
         return error.UnsupportedPictureInsertionHost;
     try @import("inline_object_owner.zig").validate(a, tree, p);
     const owner = (try owners.resolve(a, tree, p)) orelse return error.UnsupportedPictureInsertionHost;
@@ -353,7 +353,7 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     }
     if (bare_run and (target.unit != 0 or target.expected_text.len != 0)) return error.UnsupportedPictureInsertionHost;
     _ = try trailingCache(a, tree, p);
-    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .pending_split = pair, .retained = retained, .originals = .init(tree, p), .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
+    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .pending_split = group, .retained = retained, .originals = .init(tree, p), .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
 }
 
 /// The common resolver has proved current text, original table occurrence and
@@ -368,10 +368,10 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
     const source_tree = &live.sections[target.section].tree;
     const saved_tree = &saved.sections[target.section].tree;
     var path_member = after.paragraph;
-    if (before.pending_split) |pair| {
-        if (before.members.count != 1 or after.members.count != 2 or after.members.index != pair.index or
+    if (before.pending_split) |group| {
+        if (before.members.count != 1 or after.members.count != group.count or after.members.index != group.index or
             before.squeeze or after.members.siblings.count != 0 or before.retained.count != 0) return error.UnsupportedPictureInsertionHost;
-        path_member = try split.verify(live.allocator, pair, source_tree, before.paragraph, saved_tree, after.owner.list_node, after.paragraph);
+        path_member = try split.verify(live.allocator, group, &live.sections[target.section], before.paragraph, &saved.sections[physical.section], after.owner.list_node, after.paragraph);
     } else if (!std.meta.eql(before.members, after.members)) return error.SourceBindingMismatch;
     if (before.squeeze != after.squeeze or before.bare_run != after.bare_run or (after.bare_run and !physical.anchor_insertion)) return error.SourceBindingMismatch;
     const from = before.owner;
