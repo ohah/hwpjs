@@ -372,6 +372,7 @@ import {
   captureInlineObjectInsertPayload,
   type InsertEquationPayload,
   type CreateChartPayload,
+  type Hwp5ChartCreatePreviewMessage,
 } from '../commands/inline-object-insert.ts';
 import { EDIT_HWP5_EQUATION_SCRIPT_COMMAND } from '../commands/commands.ts';
 import {
@@ -7913,6 +7914,14 @@ export function createEditor(options: CreateEditorOptions) {
     getDocumentInsertionCapabilities: geometryGuard(getDocumentInsertionCapabilities),
     getInlineObjectInsertTarget: geometryGuard(getInlineObjectInsertTarget),
     getCreatedCellTextTarget: geometryGuard(getCreatedCellTextTarget),
+    // The free preview helper cannot resolve a logical cell. Keep its current
+    // reference in the editor that issued the target, exactly as for dispatch.
+    getHwp5ChartCreatePreviewMessage(payload: CreateChartPayload): Hwp5ChartCreatePreviewMessage {
+      requireReady(payload.target, true);
+      if (payload.target.format !== 'hwp5') throw Error('UnsupportedChartCreateProfile');
+      const message = inlineObjectInsertMessage(payload, state, 'chart', createdCellTextTargets);
+      return { kind: 'hwp5-chart-create-preview', request: message.request };
+    },
     getOriginalCellAlignmentBlock: geometryGuard(getOriginalCellAlignmentBlock),
     getOriginalCellInsets: geometryGuard(getOriginalCellInsets),
     getOriginalTableDefaultInsets: geometryGuard(getOriginalTableDefaultInsets),

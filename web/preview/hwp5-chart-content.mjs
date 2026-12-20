@@ -1,3 +1,4 @@
+import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { affinePoint, hwpRenderingMatrix } from './affine-point-geometry.mjs';
 import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
@@ -118,11 +119,10 @@ export function projectHwp5ChartContent(content, packet) {
       if (
         !row ||
         row.clipped ||
-        row.tableCell ||
         row.createdCell ||
         row.drawingText ||
         row.drawingCaption ||
-        row.selectionOwner !== `section:${target.section}:body`
+        (!row.tableCell && row.selectionOwner !== `section:${target.section}:body`)
       )
         throw Error('UnsupportedHwp5ChartPreviewOwner');
       if (!anchors.has(id)) anchors.set(id, hwp5ChartAnchorIndex(row));
@@ -135,6 +135,8 @@ export function projectHwp5ChartContent(content, packet) {
         locals.get(key(target.section, target.componentNode)),
         candidate.resource,
       );
+      if (row.tableCell && !hwp5CellChartOwner(content, row, target))
+        throw Error('UnsupportedHwp5ChartPreviewOwner');
     } catch (error) {
       target.error_name = error?.message || String(error);
     }

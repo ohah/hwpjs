@@ -220,6 +220,14 @@ export function createHwp5ChartCreateApi({
       return 0;
     }
   };
+  const supportsCellChartInsertionAbi = () => {
+    try {
+      const query = wasm.hwp5_edit_cell_chart_insert_version;
+      return typeof query === 'function' && query.length === 0 && query() === 1;
+    } catch {
+      return false;
+    }
+  };
   const supportsProfile = (version, { profile, series }) =>
     profile === HWP5_COMBO_CHART_CREATE_PROFILE
       ? comboVersion() === 1
@@ -247,7 +255,10 @@ export function createHwp5ChartCreateApi({
       throw Error('ChartCreateTitleUnavailable');
     // encode owns the editor-scope fence; do not rebuild/strip the reference.
     const referenceBytes = encode(reference).slice();
-    if (!['original', 'generated'].includes(reference.kind))
+    if (
+      !['original', 'generated'].includes(reference.kind) &&
+      !(reference.kind === 'cell' && supportsCellChartInsertionAbi())
+    )
       throw Error('UnsupportedChartInsertOwner');
     const unit = u32(start, 'start');
     const options = checkedHwp5ChartCreateOptions(raw);
@@ -276,6 +287,7 @@ export function createHwp5ChartCreateApi({
     supportsChartCreationAbi() {
       return profileVersion() !== 0;
     },
+    supportsCellChartInsertionAbi,
     chartCreateComboVersion: comboVersion,
     chartCreateTitleVersion: titleVersion,
     chartCreateProfileVersion() {

@@ -320,3 +320,14 @@ test('H5 titled preview loses its lease if title support expires while reading',
   finish({ kind: 'hwp5-chart-create-preview', preview: new Uint8Array([1]) });
   await assert.rejects(pending, /StaleChartCreateInput/);
 });
+
+test('short HWP5 cell keeps its document box but gives chart labels the same space as the live canvas', async () => {
+  const { hwp5ChartRasterSize } = await import('../src/hwp5-chart-raster-size.mjs');
+  const size = Object.freeze({ width: 9000, height: 5400 });
+  assert.deepEqual(hwp5ChartRasterSize(size), { width: 120, height: 72 });
+  assert.deepEqual(hwp5ChartRasterSize(size, true), { width: 187, height: 112 });
+  assert.deepEqual(hwp5ChartRasterSize({ width: 20000, height: 12000 }, true), {
+    width: 267,
+    height: 160,
+  });
+});

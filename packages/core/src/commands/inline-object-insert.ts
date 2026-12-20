@@ -1,3 +1,4 @@
+import { hwp5ChartCellBox } from '../../../../web/preview/hwp5-chart-cell.mjs';
 import { hwp5EquationCellBox } from '../../../../web/preview/hwp5-equation-cell.mjs';
 import { checkedHwp5ChartCreateOptions } from '../../../../js/hwp5-chart-create.mjs';
 import {
@@ -165,9 +166,13 @@ export type InsertEquationPayload =
       readonly selectionVersion: number;
       readonly options: EquationInsertOptions;
     };
-export type CreateChartPayload = InlineObjectInsertPayload<
-  ChartCreateOptions | Hwp5ChartCreateOptions
->;
+export type CreateChartPayload =
+  | InlineObjectInsertPayload<ChartCreateOptions | Hwp5ChartCreateOptions>
+  | {
+      readonly target: CreatedCellTextTarget;
+      readonly selectionVersion: number;
+      readonly options: Hwp5ChartCreateOptions;
+    };
 export type { Hwp5ChartCreateOptions };
 /** Concrete transport unions prevent declarations from inferring JS validator imports. */
 export type InlineObjectInsertMessage =
@@ -226,9 +231,15 @@ export function captureInlineObjectInsertPayload(
   )
     throw Error('InvalidInlineObjectSelectionVersion');
   const space = Object.getOwnPropertyDescriptor(p.target ?? {}, 'coordinateSpace')?.value;
-  if (kind === 'equation' && space === 'created-cell-utf16') {
+  if (space === 'created-cell-utf16') {
     const target = p.target as CreatedCellTextTarget;
     if (!created?.get(target)) throw Error('ForeignCreatedCellTextTarget');
+    if (kind === 'chart')
+      return {
+        target,
+        selectionVersion: p.selectionVersion,
+        options: checkedHwp5ChartCreateOptions(p.options),
+      };
     return {
       target,
       selectionVersion: p.selectionVersion,
@@ -289,10 +300,11 @@ export function currentInlineObjectInsertCaret(
     requiresCaret: 'InlineObjectInsertionRequiresCaret',
   });
   if (
-    kind === 'equation' &&
     target.format === 'hwp5' &&
     row.tableCell &&
-    hwp5EquationCellBox(state.content, target)
+    (kind === 'equation'
+      ? hwp5EquationCellBox(state.content, target)
+      : kind === 'chart' && hwp5ChartCellBox(state.content, target))
   )
     return row;
   const edit = row as typeof row & { plainEditable?: boolean; anchorEditable?: boolean };
@@ -326,13 +338,16 @@ function admit(
   if (state.nativeHistoryStats?.protocolVersion !== 2) throw Error('HistoryV2Required');
   if (target.coordinateSpace === 'created-cell-utf16') {
     if (
-      kind !== 'equation' ||
       target.format !== 'hwp5' ||
       content?.format !== 'hwp5' ||
-      content.cellEquationInsertionAvailable !== true ||
-      content.createdCellEquationInsertionAvailable !== true
+      (kind === 'chart'
+        ? content.cellChartInsertionAvailable !== true
+        : content.cellEquationInsertionAvailable !== true ||
+          content.createdCellEquationInsertionAvailable !== true)
     )
-      throw Error('UnsupportedEquationInsertOwner');
+      throw Error(
+        kind === 'chart' ? 'UnsupportedChartInsertOwner' : 'UnsupportedEquationInsertOwner',
+      );
     validateToken(target, state.token, true);
     if (target.startUnit !== target.endUnit) throw Error('InlineObjectInsertionRequiresCaret');
   }
@@ -395,6 +410,32 @@ export function getInlineObjectInsertAvailability(
     return { enabled: false as const, reason: (error as Error).message };
   }
 }
+function hwp5ChartMessage(
+  state: EditorState,
+  reference: unknown,
+  start: number,
+  raw: unknown,
+): InlineObjectInsertMessage {
+  const version = (state.content as Record<string, unknown>)?.hwp5ChartCreateProfileVersion;
+  if (!supportsHwp5ChartCreateProfile(version, HWP5_CHART_CREATE_PROFILE))
+    throw Error('ChartCreateProfileUnavailable');
+  const options = checkedHwp5ChartCreateOptions(raw);
+  if (
+    options.title !== undefined &&
+    (state.content as Record<string, unknown>)?.hwp5ChartCreateTitleVersion !== 1
+  )
+    throw Error('ChartCreateTitleUnavailable');
+  if (
+    options.profile === HWP5_COMBO_CHART_CREATE_PROFILE
+      ? (state.content as Record<string, unknown>)?.hwp5ChartCreateComboVersion !== 1
+      : !supportsHwp5ChartCreateProfile(version, options.profile, options.series.length)
+  )
+    throw Error('ChartCreateProfileUnavailable');
+  return {
+    kind: 'create-chart',
+    request: { reference, start, ...options },
+  };
+}
 /** Re-evaluate both in the Core queue and at Runtime admission. No preflight no-op. */
 export function inlineObjectInsertMessage(
   payload: InsertEquationPayload | CreateChartPayload,
@@ -406,13 +447,8 @@ export function inlineObjectInsertMessage(
   const row = admit(state, payload.target, payload.selectionVersion, kind);
   const t = payload.target;
   if (t.coordinateSpace === 'created-cell-utf16') {
-    const reference = createdCellInsertReference(
-      state,
-      t,
-      payload.selectionVersion,
-      created,
-      'equation',
-    );
+    const reference = createdCellInsertReference(state, t, payload.selectionVersion, created, kind);
+    if (kind === 'chart') return hwp5ChartMessage(state, reference, t.startUnit, payload.options);
     return {
       kind: 'insert-equation',
       request: {
@@ -441,27 +477,8 @@ export function inlineObjectInsertMessage(
       throw Error(
         kind === 'chart' ? 'InvalidCurrentChartReference' : 'InvalidCurrentEquationReference',
       );
-    if (kind === 'chart') {
-      const version = (state.content as Record<string, unknown>)?.hwp5ChartCreateProfileVersion;
-      if (!supportsHwp5ChartCreateProfile(version, HWP5_CHART_CREATE_PROFILE))
-        throw Error('ChartCreateProfileUnavailable');
-      const options = checkedHwp5ChartCreateOptions(payload.options);
-      if (
-        options.title !== undefined &&
-        (state.content as Record<string, unknown>)?.hwp5ChartCreateTitleVersion !== 1
-      )
-        throw Error('ChartCreateTitleUnavailable');
-      if (
-        options.profile === HWP5_COMBO_CHART_CREATE_PROFILE
-          ? (state.content as Record<string, unknown>)?.hwp5ChartCreateComboVersion !== 1
-          : !supportsHwp5ChartCreateProfile(version, options.profile, options.series.length)
-      )
-        throw Error('ChartCreateProfileUnavailable');
-      return {
-        kind: 'create-chart',
-        request: { reference, start: mapped.startUnit, ...options },
-      };
-    }
+    if (kind === 'chart')
+      return hwp5ChartMessage(state, reference, mapped.startUnit, payload.options);
     return {
       kind: 'insert-equation',
       request: {

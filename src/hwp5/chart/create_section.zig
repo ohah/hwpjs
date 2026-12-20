@@ -140,6 +140,8 @@ fn encodeRanges(a: std.mem.Allocator, ranges: []const model.TextRange) ![]u8 {
 }
 
 const ChartAuthor = struct {
+    pub const checkCell = @import("../edit/image_cell_host.zig").inspectChart;
+    pub const verifyCell = @import("../edit/image_cell_host.zig").verifyChart;
     pub const create = @import("create_records.zig").create;
     pub fn verify(a: std.mem.Allocator, raw: []const u8, version: Version, _: u32, _: u16, _: Request) !void {
         var checked = try @import("../edit/source_tree.zig").parse(a, raw, version, .{});

@@ -34300,6 +34300,11 @@ var init_chart_preview_primitives = __esmMin((() => {
 	]);
 	Object.freeze([...projectors.keys()]);
 }));
+// ../../web/preview/chart-cell-scale.mjs
+function chartCellScale(width, height) {
+	return Math.max(.5, Math.min(1, width / 160, height / 112));
+}
+var init_chart_cell_scale = __esmMin((() => {}));
 // ../../web/preview/chart-radar-axes-paint.mjs
 function validRadarAxes(axes) {
 	return !!axes && typeof axes.category_visible === "boolean" && typeof axes.tick_marks_visible === "boolean" && Number.isFinite(axes.radius) && axes.radius > 0 && axes.radius <= .5 && Array.isArray(axes.directions) && axes.directions.length > 0 && axes.directions.length <= 16384 && axes.directions.every((direction) => direction && Number.isFinite(direction.x) && Number.isFinite(direction.y) && Math.abs(Math.hypot(direction.x, direction.y) - 1) < 1e-9 && (direction.text === null || typeof direction.text === "string" && direction.text.length <= 258 && direction.text.isWellFormed())) && Array.isArray(axes.ticks) && axes.ticks.length <= 5 && axes.ticks.every((tick) => tick && Number.isFinite(tick.fraction) && tick.fraction >= 0 && tick.fraction <= 1 && typeof tick.text === "string" && tick.text.length <= 32);
@@ -35455,7 +35460,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 	ctx.save();
 	try {
 		if (item.inCell) {
-			const scale = Math.max(.5, Math.min(1, item.width / 160, item.height / 112));
+			const scale = chartCellScale(item.width, item.height);
 			if (scale < 1) {
 				ctx.translate(item.x, item.y - scrollTop);
 				ctx.scale(scale, scale);
@@ -35512,6 +35517,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 }
 var palette;
 var init_chart_preview_paint = __esmMin((() => {
+	init_chart_cell_scale();
 	init_chart_family_paint();
 	init_chart_major_ticks();
 	init_chart_preview_text_layout();
@@ -45827,6 +45833,14 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 			return 0;
 		}
 	};
+	const supportsCellChartInsertionAbi = () => {
+		try {
+			const query = wasm.hwp5_edit_cell_chart_insert_version;
+			return typeof query === "function" && query.length === 0 && query() === 1;
+		} catch {
+			return false;
+		}
+	};
 	const supportsProfile = (version, { profile, series }) => profile === "spec24-registered-png-presentation-column-line-combo-v1" ? comboVersion() === 1 : supportsHwp5ChartCreateProfile(version, profile, series.length);
 	const prepare = (input) => {
 		ready();
@@ -45846,7 +45860,7 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 		]);
 		if (Object.hasOwn(raw, "title") && titleVersion() !== 1) throw Error("ChartCreateTitleUnavailable");
 		const referenceBytes = encode(reference).slice();
-		if (!["original", "generated"].includes(reference.kind)) throw Error("UnsupportedChartInsertOwner");
+		if (!["original", "generated"].includes(reference.kind) && !(reference.kind === "cell" && supportsCellChartInsertionAbi())) throw Error("UnsupportedChartInsertOwner");
 		const unit = u32(start, "start");
 		const options = checkedHwp5ChartCreateOptions(raw);
 		if (!supportsProfile(version, options)) throw Error("UnsupportedChartCreateProfile");
@@ -45877,6 +45891,7 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 		supportsChartCreationAbi() {
 			return profileVersion() !== 0;
 		},
+		supportsCellChartInsertionAbi,
 		chartCreateComboVersion: comboVersion,
 		chartCreateTitleVersion: titleVersion,
 		chartCreateProfileVersion() {

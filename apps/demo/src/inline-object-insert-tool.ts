@@ -1,3 +1,4 @@
+import { hwp5ChartCellBox } from '../../../web/preview/hwp5-chart-cell.mjs';
 // @ts-ignore Shared with the command's source-cell admission.
 import { hwp5EquationCellBox } from '../../../web/preview/hwp5-equation-cell.mjs';
 import { chartCellWidth } from './chart-cell-width.ts';
@@ -169,12 +170,19 @@ export function createInlineObjectInsertTool(options: {
       typeof content.format === 'string'
         ? content.format
         : undefined;
+    const chartCell =
+      kind === 'chart' && format === 'hwp5'
+        ? (captured.created?.box ??
+          hwp5ChartCellBox(content, captured.state.selection) ??
+          undefined)
+        : undefined;
     if (kind === 'chart' && format === 'hwp5') {
       const helper = options.core.hwp5ChartCreatePreviewMessage,
         availability = options.core.getInlineObjectInsertAvailability;
       if (!helper || !availability) throw Error('InlineObjectInsertionUnavailable');
       const provider = createHwp5ChartCanvasProvider(options.root.ownerDocument);
       preview = createHwp5ChartCreatePreviewPort({
+        inCell: !!chartCell,
         editor: options.editor,
         core: {
           hwp5ChartCreatePreviewMessage: helper,
@@ -192,6 +200,7 @@ export function createInlineObjectInsertTool(options: {
             hwp5EquationCellBox(content, captured.state.selection) ??
             undefined)
           : undefined,
+      chartCell,
       cellWidth: kind === 'chart' ? chartCellWidth(content, captured.target?.address) : undefined,
       chartCreateProfileVersion: port.chartCreateProfileVersion(),
       chartCreateComboVersion: port.chartCreateComboVersion(),

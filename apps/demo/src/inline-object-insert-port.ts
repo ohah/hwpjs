@@ -1,3 +1,4 @@
+import { hwp5PendingChartBox } from '../../../web/preview/hwp5-chart-cell.mjs';
 import { hwp5PendingEquationBox } from '../../../web/preview/hwp5-equation-cell.mjs';
 import type { ActionAvailability } from './shell-contract.ts';
 import {
@@ -12,13 +13,13 @@ import type {
   EditorState,
   CreatedCellTextTarget,
   InsertEquationPayload,
+  CreateChartPayload,
   EditorCommand,
   SelectionTarget,
   CommandResult,
 } from '@hwpjs/core';
 import type {
   InlineObjectKind,
-  CreateChartPayload,
   EquationInsertOptions,
   ChartCreateOptions,
 } from '../../../packages/core/src/commands/inline-object-insert.ts';
@@ -56,6 +57,7 @@ type Editor = Pick<
   HeadlessEditor,
   'getEditorState' | 'dispatchCommand' | 'registerStateListener'
 > & {
+  getHwp5ChartCreatePreviewMessage?: HeadlessEditor['getHwp5ChartCreatePreviewMessage'];
   getCreatedCellTextTarget?: HeadlessEditor['getCreatedCellTextTarget'];
   readResource?: HeadlessEditor['readResource'];
   getInlineObjectInsertTarget?(
@@ -106,10 +108,9 @@ export function createInlineObjectInsertPort(
     )
       return {
         enabled: false,
-        reason: '현재 HWP5 차트 생성과 본문 커서 연결을 확인할 수 없습니다.',
+        reason: '현재 HWP5 차트 생성과 커서 위치를 확인할 수 없습니다.',
       };
-    const position =
-      kind === 'equation' && (observed.content as any)?.format === 'hwp5' ? captureCaret?.() : null;
+    const position = (observed.content as any)?.format === 'hwp5' ? captureCaret?.() : null;
     if (position?.selector.created_cell) {
       const doc = observed.content as Record<string, unknown>;
       if (
@@ -122,11 +123,15 @@ export function createInlineObjectInsertPort(
         !doc.window &&
         observed.nativeHistoryStats?.protocolVersion === 2 &&
         Number.isSafeInteger(observed.nativeHistoryRevision) &&
-        doc.equationInsertionAvailable === true &&
+        (kind === 'chart'
+          ? doc.chartCreationAvailable === true && !!editor.getHwp5ChartCreatePreviewMessage
+          : doc.equationInsertionAvailable === true) &&
         position.state === observed &&
         position.current() &&
         editor.getEditorState() === observed &&
-        hwp5PendingEquationBox(doc, position)
+        (kind === 'chart'
+          ? hwp5PendingChartBox(doc, position)
+          : hwp5PendingEquationBox(doc, position))
       )
         return { enabled: true, surfaceSelection: true };
       return { enabled: false, reason: '새 표의 편집 가능한 셀에 커서를 놓으세요.' };
@@ -175,7 +180,7 @@ export function createInlineObjectInsertPort(
         reasons[result.reason ?? ''] ??
         (kind === 'equation'
           ? '편집 가능한 본문이나 일반 표 셀에 커서를 놓으세요. HWP5 표 셀에는 수식을 하나씩 삽입할 수 있습니다.'
-          : 'HWP5 본문 또는 HWPX 본문·표 셀의 편집 가능한 위치에 선택 영역 없이 커서를 놓아주세요.'),
+          : '편집 가능한 본문이나 일반 표 셀에 선택 영역 없이 커서를 놓으세요.'),
     };
   };
   const titleVersion = (state: EditorState) => {
@@ -277,12 +282,12 @@ export function createInlineObjectInsertPort(
     },
     async captureAtCaret(kind: InlineObjectKind): Promise<InlineObjectInsertCapture> {
       const initial = editor.getEditorState();
-      const pending =
-        kind === 'equation' && (initial.content as any)?.format === 'hwp5'
-          ? captureCaret?.()
-          : null;
+      const pending = (initial.content as any)?.format === 'hwp5' ? captureCaret?.() : null;
       if (pending?.selector.created_cell) {
-        const box = hwp5PendingEquationBox(initial.content, pending);
+        const box =
+          kind === 'chart'
+            ? hwp5PendingChartBox(initial.content, pending)
+            : hwp5PendingEquationBox(initial.content, pending);
         if (
           !box ||
           !editor.getCreatedCellTextTarget ||
@@ -321,6 +326,7 @@ export function createInlineObjectInsertPort(
           caretCurrent: () => pending.current(),
         });
         captures.add(capture);
+        if (kind === 'chart') activeCapture = capture;
         return capture;
       }
       // Preserve the actual existing section0 body/default wire, even when the
@@ -385,7 +391,7 @@ export function createInlineObjectInsertPort(
           capture.state,
           'chart',
           'combo',
-          capture.target,
+          capture.created?.target ?? capture.target,
         );
         if (!combination?.enabled)
           throw Error(combination?.reason ?? 'ChartCreateComboUnavailable');

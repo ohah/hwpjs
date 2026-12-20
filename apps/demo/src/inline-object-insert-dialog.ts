@@ -75,6 +75,7 @@ export function createInlineObjectInsertDialog(
     chartCreateTitleVersion?: unknown;
     format?: string;
     cellWidth?: number;
+    chartCell?: { width: number; height: number };
     equationCell?: { width: number; height: number };
   },
 ) {
@@ -151,13 +152,16 @@ export function createInlineObjectInsertDialog(
   scope.id = 'inline-object-insert-scope';
   scope.className = 'inline-object-insert-scope';
   const equationCell = hwp5 && !chart ? callbacks.equationCell : undefined;
-  scope.textContent = equationCell
-    ? '표 셀의 커서 위치에 글자처럼 수식을 삽입합니다. 셀 안쪽 크기에 맞춰 너비와 높이를 입력하세요.'
-    : hwp5Chart
-      ? 'HWP5 일반 본문 커서에 선택한 종류의 차트를 만듭니다. 외부 프로그램의 표시 호환성은 아직 확인되지 않았습니다.'
-      : hwp5
-        ? 'HWP5 일반 본문 커서에 수식을 삽입합니다. 검정색과 일반 모드를 기본값으로 사용합니다. 저장 호환성은 후속 검증 대상입니다.'
-        : 'HWPX 본문이나 표 셀에서 커서가 있는 위치에 삽입합니다. 글자를 선택한 경우에는 먼저 선택을 해제하세요.';
+  const chartCell = hwp5Chart ? callbacks.chartCell : undefined;
+  scope.textContent = chartCell
+    ? '표 셀의 커서 위치에 글자처럼 차트를 삽입합니다. 셀 안쪽 크기에 맞춰 너비와 높이를 입력하세요.'
+    : equationCell
+      ? '표 셀의 커서 위치에 글자처럼 수식을 삽입합니다. 셀 안쪽 크기에 맞춰 너비와 높이를 입력하세요.'
+      : hwp5Chart
+        ? 'HWP5 일반 본문 커서에 선택한 종류의 차트를 만듭니다. 외부 프로그램의 표시 호환성은 아직 확인되지 않았습니다.'
+        : hwp5
+          ? 'HWP5 일반 본문 커서에 수식을 삽입합니다. 검정색과 일반 모드를 기본값으로 사용합니다. 저장 호환성은 후속 검증 대상입니다.'
+          : 'HWPX 본문이나 표 셀에서 커서가 있는 위치에 삽입합니다. 글자를 선택한 경우에는 먼저 선택을 해제하세요.';
   dialog.setAttribute('aria-describedby', scope.id);
   const form = doc.createElement('form');
   form.noValidate = true;
@@ -314,12 +318,19 @@ export function createInlineObjectInsertDialog(
   };
   const size = section('크기');
   size.className = 'inline-object-insert-size';
-  const cellWidth = chart && callbacks.format === 'hwpx' ? callbacks.cellWidth : undefined;
-  const chartWidth = Math.min(20000, cellWidth ?? 20000);
+  const cellWidth = chart && callbacks.format === 'hwpx' ? callbacks.cellWidth : chartCell?.width;
+  // Fit the original 5:3 chart inside both limits. A shallow HWP5 cell
+  // should not start with a stretched chart that consumes the entire row.
+  const chartWidth = Math.min(
+    20000,
+    cellWidth ?? 20000,
+    chartCell ? Math.floor((chartCell.height * 5) / 3) : 20000,
+  );
+  const chartHeight = Math.max(6000, Math.round((chartWidth * 3) / 5));
   const sizeDraft = createCellSizeUnitDraft({
     width: chart ? chartWidth : Math.min(6000, equationCell?.width ?? 6000),
     height: chart
-      ? Math.max(6000, Math.round((chartWidth * 3) / 5))
+      ? Math.min(chartHeight, chartCell?.height ?? chartHeight)
       : Math.min(2000, equationCell?.height ?? 2000),
   });
   const baseDraft = createCellSizeUnitDraft({ width: 1000, height: 1000 });
@@ -327,8 +338,9 @@ export function createInlineObjectInsertDialog(
   field(size, 'width', '너비 (mm)', sizeDraft.read().width);
   field(size, 'height', '높이 (mm)', sizeDraft.read().height);
   const sizeHelp = doc.createElement('small');
-  sizeHelp.textContent = equationCell
-    ? `셀 안쪽 너비 ${formatCellSize(equationCell.width, 'mm')} mm · 높이 ${formatCellSize(equationCell.height, 'mm')} mm`
+  const fixedCell = equationCell ?? chartCell;
+  sizeHelp.textContent = fixedCell
+    ? `셀 안쪽 너비 ${formatCellSize(fixedCell.width, 'mm')} mm · 높이 ${formatCellSize(fixedCell.height, 'mm')} mm`
     : cellWidth === undefined
       ? 'mm 단위로 소수 둘째 자리까지 입력하세요.'
       : `셀 안쪽 너비는 ${formatCellSize(cellWidth, 'mm')} mm입니다. 차트 높이에 따라 행이 늘어날 수 있습니다.`;
@@ -435,6 +447,11 @@ export function createInlineObjectInsertDialog(
         'width',
         `차트 너비를 셀 안쪽 너비(${formatCellSize(cellWidth, 'mm')} mm) 이하로 입력하세요.`,
       );
+    if (chartCell && size.height > chartCell.height)
+      invalid(
+        'height',
+        `차트 높이를 셀 안쪽 높이(${formatCellSize(chartCell.height, 'mm')} mm) 이하로 입력하세요.`,
+      );
     let options: EquationInsertOptions | ChartCreateOptions | Hwp5ChartCreateOptions;
     if (chart) {
       const profile = hwp5Chart ? hwp5GridProfile() : chartTypes?.read();
@@ -478,7 +495,7 @@ export function createInlineObjectInsertDialog(
             ...data,
             profile,
             ...(title ? { title } : {}),
-            preview: hwp5ChartRasterSize(size),
+            preview: hwp5ChartRasterSize(size, !!chartCell),
           });
         } catch (error) {
           if ((error as Error).message === 'InvalidChartRadarCategoryCount') {

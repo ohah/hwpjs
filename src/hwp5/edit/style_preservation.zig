@@ -32,6 +32,7 @@ pub const Command = union(enum) {
     insert_created_cell_image: @import("image_created_cell.zig").Request,
     replace_picture: @import("picture_replacement_current.zig").Request,
     insert_chart: @import("../chart/create_request.zig").Request,
+    insert_created_cell_chart: @import("../chart/create_request.zig").CreatedCellRequest,
     delete_note: @import("note_create_session.zig").DeleteRequest,
     insert_note: @import("note_create_session.zig").Request,
     insert_equation: @import("equation_create_request.zig").Request,
@@ -2895,20 +2896,31 @@ pub const Session = opaque {
                 std.mem.swap(@import("../chart/created_resources.zig").Values, &state.chart_resources, &assets.values);
                 state.refreshSourceViews();
             },
-            .insert_chart => |request| {
+            inline .insert_chart, .insert_created_cell_chart => |input| {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedChartSaveFeatures;
-                try @import("../chart/create_request.zig").validate(request);
+                const chart = @import("../chart/create_request.zig");
+                const cell = @import("created_cell_insert_host.zig");
+                const is_created = @TypeOf(input) == chart.CreatedCellRequest;
+                const binding = if (is_created) input.target.binding else input.target.binding orelse return error.SourceBindingMismatch;
                 const ticket = try self.historyTicket();
-                if (!std.meta.eql(request.target.binding.?.binding, ticket.binding)) return error.SourceBindingMismatch;
-                if (request.target.binding.?.epoch != ticket.epoch) return error.StaleMutationEpoch;
-                const info = if (state.chart_resources.docinfo) |bytes| try state.allocator.dupe(u8, bytes) else try state.source.decodeDocInfo(state.allocator, max_stream);
-                defer state.allocator.free(info);
-                var assets = try @import("../chart/create_single_asset.zig").prepare(state.allocator, &state.source.file, state.chart_resources, info, state.source.header.version(), request, max_bytes);
+                if (!std.meta.eql(binding.binding, ticket.binding)) return error.SourceBindingMismatch;
+                if (binding.epoch != ticket.epoch) return error.StaleMutationEpoch;
+                var arena = std.heap.ArenaAllocator.init(state.allocator);
+                defer arena.deinit();
+                const inputs = try self.tableObjectInputs(arena.allocator(), if (is_created) input.target.point.section else null);
+                const basis = if (is_created) try cell.materialize(arena.allocator(), state.decoded, &state.document, inputs.tables, state.source.header.version(), input.target.point, input.target.unit, inputs.resources, created_table_limits) else {};
+                const request = if (is_created) input.resolveCell(.{ .section = input.target.point.section, .anchor = basis.anchor, .binding = binding }) else input;
+                try chart.validate(request);
+                var previous = state.chart_resources;
+                if (inputs.docinfo) |bytes| previous.docinfo = bytes;
+                const info = previous.docinfo orelse try state.source.decodeDocInfo(arena.allocator(), max_stream);
+                var assets = try @import("../chart/create_single_asset.zig").prepare(state.allocator, &state.source.file, previous, info, state.source.header.version(), request, max_bytes);
                 defer assets.deinit(state.allocator);
-                var prepared = try @import("../chart/create_session.zig").prepare(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request, assets.ordinal, self.createdTableResources(), created_table_limits);
+                var prepared = try @import("../chart/create_session.zig").prepare(state.allocator, if (is_created) basis.decoded else state.decoded, if (is_created) &basis.document else &state.document, if (is_created) basis.pending else state.created_tables, state.cell_backgrounds, state.source.header.version(), request, assets.ordinal, inputs.resources, created_table_limits);
                 defer prepared.deinit(state.allocator);
+                if (is_created) try cell.preserveRecordCount(&prepared.section, state.document.sections[request.target.section]);
                 // Validate a borrowed prospective State through the actual save
                 // path. Only pointer arrays are copied; no live value is written.
                 var prospective = state.*;

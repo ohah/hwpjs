@@ -81,6 +81,16 @@ const Inline = struct {
     picture: ?struct { expected: []const u8, ordinal: u16 } = null,
 };
 
+/// A chart occupies a plain physical grid. Unlike inserting another picture,
+/// it must never interpret a retained GSO as a bitmap or a chart resource.
+pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("../chart/create_request.zig").Request, limit: usize) !void {
+    inspectInline(a, tree, raw, version, p, .{ .target = request.target, .box = request.box }, limit) catch |err| switch (err) {
+        error.InvalidPictureInsertionSize => return error.InvalidChartCreateBox,
+        error.UnsupportedPictureInsertionHost => return error.UnsupportedChartHost,
+        else => return err,
+    };
+}
+
 /// Equations use the same physical grid and padding checks, but never consume
 /// a picture resource or admit a pre-existing inline picture in this table.
 pub fn inspectEquation(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("equation_create_request.zig").Request, limit: usize) !void {
@@ -269,9 +279,20 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     if (!bound or retained != 0 or root.control_mask != (mask | 1 << 11 | 1 << 13)) return mismatch;
 }
 
-/// No shifting an adjacent LIST or attaching the picture to the outer body.
-/// Apart from this paragraph's header, text and runs, compare every raw record.
+pub fn verifyChart(before: Tree, after: Tree, actual: []const links.Link, owner: usize, unit: u32, fragment: @import("equation_create_records.zig").Fragment) !void {
+    verifyDrawing(before, after, actual, owner, unit, fragment, .chart) catch |err| switch (err) {
+        error.PictureInsertionVerificationFailed => return error.ChartCreationVerificationFailed,
+        else => return err,
+    };
+}
+
 pub fn verify(before: Tree, after: Tree, actual: []const links.Link, owner: usize, unit: u32, fragment: @import("equation_create_records.zig").Fragment) !void {
+    try verifyDrawing(before, after, actual, owner, unit, fragment, .picture);
+}
+
+/// No shifting an adjacent LIST or attaching the drawing to the outer body.
+/// Apart from this paragraph's header, text and runs, compare every raw record.
+fn verifyDrawing(before: Tree, after: Tree, actual: []const links.Link, owner: usize, unit: u32, fragment: @import("equation_create_records.zig").Fragment, comptime kind: enum { picture, chart }) !void {
     const end = before.nodes[owner].subtree_end;
     if (after.nodes.len != before.nodes.len + 3 or after.nodes[owner].subtree_end != end + 3 or
         after.nodes[owner].parent != before.nodes[owner].parent) return invalid;
@@ -296,10 +317,24 @@ pub fn verify(before: Tree, after: Tree, actual: []const links.Link, owner: usiz
         const next = after.nodes[if (i < control) i else i + 3];
         if (!std.mem.eql(u8, old.record.framing.raw, next.record.framing.raw)) return invalid;
     }
-    const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, end + 3, false, .image_insertion);
-    if (paragraph.pictures != previous + 1 or
-        after.nodes[owner].record.value.header.countHighBit() != before.nodes[owner].record.value.header.countHighBit() or
-        after.nodes[owner].record.value.header.line_segment_count != 0) return invalid;
+    const header = after.nodes[owner].record.value.header;
+    const old_header = before.nodes[owner].record.value.header;
+    if (header.countHighBit() != old_header.countHighBit() or header.line_segment_count != 0) return invalid;
+    switch (kind) {
+        .picture => {
+            const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, end + 3, false, .image_insertion);
+            if (paragraph.pictures != previous + 1) return invalid;
+        },
+        .chart => {
+            // The author already parsed the OLE as Table 118 and checks
+            // its identity and BinData ordinal again on the saved projection.
+            if (previous != 0 or header.control_mask != (old_header.control_mask | (1 << 11)) or
+                header.characterUnits() != old_header.characterUnits() + 8 or
+                after.nodes[control].subtree_end != control + 3 or
+                after.nodes[control + 1].parent != control or after.nodes[control + 2].parent != control + 1 or
+                after.nodes[control + 2].record.framing.tag != 84) return invalid;
+        },
+    }
     var remaining: []const u8 = fragment.records;
     for (after.nodes[control..][0..3]) |entry| {
         const record = entry.record.framing.raw;

@@ -157,3 +157,128 @@ test "H5 chart integrated Native detached single resource exact retained cap plu
     try std.testing.expectEqualSlices(u8, before, info);
     try std.testing.expectEqual(@as(usize, 1), baseline.values.entries.len);
 }
+
+test "H5 chart integrated physical cell caret, history and saved OLE remain in the same LIST" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    for ([_]usize{ 2, 1, 6 }, [_]u32{ 0, 3, 1 }) |index, unit| {
+        const session = try edit.Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        const paragraph = try session.paragraph(0, index);
+        const text = try session.copyText(a, 0, index);
+        defer a.free(text);
+        const host = paragraph.source_node.?;
+        const fixture: Fixture = .{ .input = input, .expected = text, .session = session };
+        var req = try fixture.request();
+        req.target.anchor = .{ .host = .{ .original_node = host }, .unit = unit };
+        req.box = .{ .width = 9000, .height = 3400 };
+        try std.testing.expectError(error.InvalidChartCreateBox, history.applyBatch(session, &.{.{ .insert_chart = req }}));
+        req.box = .{ .width = 9000, .height = 2400 };
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = req }}));
+        try std.testing.expectError(error.LayoutReflowRequired, session.save(a, .{}));
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const reopened = try edit.Session.open(a, saved.bytes);
+        defer reopened.close();
+        for ([_]*edit.Session{ session, reopened }) |candidate| {
+            try checkChart(candidate);
+            const sites = try candidate.hwp5ChartCandidatesWithLayout(a, .spec24);
+            defer a.free(sites);
+            const owner = sites[0].owner;
+            try std.testing.expect(owner.paragraph == index and owner.paragraph_node == host and owner.current_unit == unit);
+            try std.testing.expect((try candidate.paragraph(0, index)).parent_node == 9);
+        }
+        try std.testing.expect(try history.undo(session));
+        try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .insert_chart = req }}));
+        const undo = try session.save(a, .{});
+        defer a.free(undo.bytes);
+        try std.testing.expectEqualSlices(u8, input, undo.bytes);
+        try std.testing.expect(try history.redo(session));
+        const redo = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redo.bytes);
+        try std.testing.expectEqualSlices(u8, saved.bytes, redo.bytes);
+    }
+}
+
+test "H5 chart integrated on a pending table is one edit with the same bytes as saving and reopening" {
+    const source = try @import("../../new_document/root.zig").hwp5(a);
+    defer a.free(source);
+    for ([_]bool{ false, true, true }, [_]u32{ 3, 3, 4 }) |grid, unit| {
+        const session = try edit.Session.open(a, source);
+        defer session.close();
+        session.enableHistoryDelta();
+        var ids = try session.planTableIdsWithAllocator(a, 4);
+        defer ids.deinit(a);
+        const plan = try @import("../../model/table_creation_plan.zig").create(2, 2, 20000, 5400, 4);
+        var table = try @import("../../model/created_table.zig").create(a, ids.identity, ids.instance_id, plan, ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
+        defer table.deinit(a);
+        table.default_grid = grid;
+        const contents: []const u8 = if (unit == 4) "앞😀\n뒤" else "앞😀뒤";
+        for (0..2) |column| _ = try table.replaceText(a, 0, @intCast(column), contents, 100);
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .stage_table = .{ .section = 0, .paragraph = 0, .unit = 16, .table = &table, .options = @import("../../new_document/hwp5_profile_test_options.zig").creationOptions() } }}));
+        const pending = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(pending.bytes);
+
+        const point = @import("../edit/created_cell_text.zig").Point{ .section = 0, .table = table.identity, .row = 0, .column = 1 };
+        const text = try session.copyCurrentParagraphTextUtf16(a, 0, .{ .created_cell = point });
+        defer a.free(text);
+        const fixture: Fixture = .{ .input = source, .expected = text, .session = session };
+        const base = try fixture.request();
+        const req: @import("create_request.zig").CreatedCellRequest = .{
+            .target = .{ .point = point, .unit = unit, .binding = try session.historyTicket() },
+            .expected_text_utf16le = text,
+            .box = .{ .width = 9000, .height = 4800 },
+            .data = base.data,
+            .rendered = base.rendered,
+            .profile = base.profile,
+        };
+        var bad = req;
+        bad.target.point.table += 1;
+        try std.testing.expectError(error.InvalidCreatedTableIdentity, history.applyBatch(session, &.{.{ .insert_created_cell_chart = bad }}));
+        bad = req;
+        bad.target.unit = 2;
+        try std.testing.expectError(error.SplitSurrogatePair, history.applyBatch(session, &.{.{ .insert_created_cell_chart = bad }}));
+        bad = req;
+        bad.box.width = 10001;
+        try std.testing.expectError(error.InvalidChartCreateBox, history.applyBatch(session, &.{.{ .insert_created_cell_chart = bad }}));
+        bad = req;
+        bad.expected_text_utf16le = &.{};
+        try std.testing.expectError(error.SourceBindingMismatch, history.applyBatch(session, &.{.{ .insert_created_cell_chart = bad }}));
+        const untouched = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(untouched.bytes);
+        try std.testing.expectEqualSlices(u8, pending.bytes, untouched.bytes);
+
+        try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_created_cell_chart = req }}));
+        try checkChart(session);
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const control = try edit.Session.open(a, pending.bytes);
+        defer control.close();
+        control.enableHistoryDelta();
+        const other = try History.create(a, control, .{});
+        defer other.deinit();
+        const resolved = req.resolveCell(.{ .section = 0, .binding = try control.historyTicket(), .anchor = .{ .host = (try control.currentSourceParagraphReference(0, 2)).source.host, .unit = unit } });
+        try std.testing.expect(try other.applyBatch(control, &.{.{ .insert_chart = resolved }}));
+        const expected = try control.save(a, .{ .allow_stale_layout = true });
+        defer a.free(expected.bytes);
+        try std.testing.expectEqualSlices(u8, expected.bytes, saved.bytes);
+        try std.testing.expectEqual(control.createdTableResources().border_count, session.createdTableResources().border_count);
+        try std.testing.expect(try history.undo(session));
+        const undone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try std.testing.expectEqualSlices(u8, pending.bytes, undone.bytes);
+        const restored = try session.copyCreatedCellUtf8(a, req.target.point);
+        defer a.free(restored);
+        try std.testing.expectEqualStrings(contents, restored);
+        try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .insert_created_cell_chart = req }}));
+        try std.testing.expect(try history.redo(session));
+        const redone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
+    }
+}

@@ -11,6 +11,7 @@ export function createHwp5ChartCreateApi(options: any): {
   chartCreateProfileVersion(): number;
   chartCreateComboVersion(): number;
   chartCreateTitleVersion(): 0 | 1;
+  supportsCellChartInsertionAbi(): boolean;
   chartCreatePreview(input: unknown): Uint8Array;
   createChart(
     input: unknown,

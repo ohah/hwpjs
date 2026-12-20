@@ -1,3 +1,4 @@
+import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
 import { supportedChartHost, fitsChartCell } from './chart-cell-placement.mjs';
 import { printChartPlot } from './print-chart-title.mjs';
 import { completeSeriesGrid } from './print-chart-series.mjs';
@@ -76,7 +77,9 @@ export function printChartSources(content) {
       host.first.clipped ||
       host.first.text?.[anchorUnit] !== '\ufffc' ||
       flow.count !== 1 ||
-      !supportedChartHost(content, host.first, flow.first, ole)
+      !(h5 && host.first.tableCell
+        ? hwp5CellChartOwner(content, host.first, target, flow.first)
+        : supportedChartHost(content, host.first, flow.first, ole))
     )
       throw fail();
     anchors.add(anchor);
@@ -161,7 +164,7 @@ export function indexPrintCharts(pages, content, layout, layers, readChartSource
     if (Boolean(source.cell) !== (item?.inCell === true)) throw error(source);
     if (item?.target !== target || item.placeholder || item.provisional) throw error(source);
     const reservation = isHwp5
-      ? hwp5PrintPlacement(target, content, layout)
+      ? hwp5PrintPlacement(target, content, layout, source.cell)
       : hwpxInlinePrintPlacement(source, layout, reservations.find(target.section, target.wrapper));
     if (!reservation) throw error(source);
     const display = readChartSource?.(target);
@@ -252,7 +255,7 @@ function printHwp5ChartSource(content, target, roots, host) {
     !frame.out_margin.every((value) => value === 0)
   )
     throw Error('PrintObjectCoverageUnverified:hwp5ChartTargets');
-  return { target, root: roots.first };
+  return { target, root: roots.first, ...(host.tableCell && { cell: host.tableCell }) };
 }
 
 function isolatedFloatingHwp5Chart(content, frame, host) {
@@ -279,9 +282,9 @@ function isolatedFloatingHwp5Chart(content, frame, host) {
   );
 }
 
-function hwp5PrintPlacement(target, content, layout) {
+function hwp5PrintPlacement(target, content, layout, cell) {
   const geometry = target.frame.geometry;
-  if (geometry.treat_as_character) return inlinePrintPlacement(target, geometry, layout);
+  if (geometry.treat_as_character) return inlinePrintPlacement(target, geometry, layout, cell);
   if (
     layout.state !== 'paginated' ||
     layout.rows.some((row) => row.transform !== undefined || row.pageClip !== undefined)

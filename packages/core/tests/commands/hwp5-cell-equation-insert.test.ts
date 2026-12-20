@@ -156,3 +156,45 @@ test('HWP5 equation refuses ambiguous, protected, synthetic and unavailable cell
     assert.throws(() => inlineObjectInsertMessage(request, s, 'equation'));
   }
 });
+
+test('HWP5 chart admission uses its own engine support and the same current physical cell boundaries', () => {
+  const caps = {
+    cellChartInsertionAvailable: true,
+    hwp5ChartCreateProfileVersion: 1,
+    cellEquationInsertionAvailable: false,
+  };
+  const doc = state(caps);
+  const chart = {
+    target,
+    selectionVersion: 7,
+    options: {
+      profile: 'spec24-registered-png-presentation-v1' as const,
+      width: 9000,
+      height: 2400,
+      preview: { width: 300, height: 80 },
+      categories: ['One', 'Two', 'Three'],
+      series: [{ name: 'Own', values: [10, 20, 30] }],
+    },
+  };
+  assert.equal(getInlineObjectInsertAvailability(doc, 'equation').enabled, false);
+  assert.equal(getInlineObjectInsertAvailability(doc, 'chart').enabled, true);
+  const msg = inlineObjectInsertMessage(chart, doc, 'chart');
+  assert.equal(msg.kind, 'create-chart');
+  assert('reference' in msg.request);
+  assert.deepEqual({ ...(msg.request.reference as typeof reference) }, reference);
+  assert.equal(msg.request.start, 0);
+  for (const patch of [
+    { cellChartInsertionAvailable: undefined },
+    { paragraphs: [{ ...row, text: '\ufffc' }] },
+    { tables: [table, table] },
+    { tables: [{ ...table, parentTableNode: 0 }] },
+    { tables: [{ ...table, sourceGeometry: { ...table.sourceGeometry, locked: true } }] },
+    { tables: [{ ...table, cells: [{ ...cell, layoutSource: { protected: true } }] }] },
+    { tables: [{ ...table, cells: [{ ...cell, rowSpan: 2 }] }] },
+    { tables: [{ ...table, cells: [{ ...cell, listNode: 27 }] }] },
+  ]) {
+    const other = state({ ...caps, ...patch });
+    assert.equal(getInlineObjectInsertAvailability(other, 'chart').enabled, false);
+    assert.throws(() => inlineObjectInsertMessage(chart, other, 'chart'));
+  }
+});

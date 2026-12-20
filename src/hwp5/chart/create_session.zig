@@ -231,6 +231,7 @@ fn styleOffsets(a: std.mem.Allocator, raw: []const u8, version: Version, section
 }
 
 const ChartAuthor = struct {
+    pub const checkCellSource = @import("../edit/image_cell_host.zig").checkSource;
     pub const validate = @import("create_request.zig").validate;
     pub const write = @import("create_section.zig").write;
     pub const verify = verifyChart;

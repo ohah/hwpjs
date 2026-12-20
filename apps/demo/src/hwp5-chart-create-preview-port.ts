@@ -1,4 +1,4 @@
-import type { EditorState, HeadlessEditor, SelectionTarget } from '@hwpjs/core';
+import type { CreateChartPayload, EditorState, HeadlessEditor, SelectionTarget } from '@hwpjs/core';
 import {
   checkedHwp5ChartCreateOptions,
   type Hwp5ChartCreateOptions,
@@ -9,7 +9,7 @@ import {
   HWP5_COMBO_CHART_CREATE_PROFILE,
   supportsHwp5ChartCreateProfile,
 } from '../../../js/hwp5-chart-create-profiles.mjs';
-import type { CreateChartPayload } from '../../../packages/core/src/commands/inline-object-insert.ts';
+
 import type { InlineObjectInsertCapture } from './inline-object-insert-port.ts';
 import {
   createHwp5ChartCreateInputLane,
@@ -21,7 +21,7 @@ import { hwp5ChartRasterSize } from './hwp5-chart-raster-size.mjs';
 type Capture = InlineObjectInsertCapture;
 type PreviewDraft = Omit<Hwp5ChartCreateOptions, 'profile' | 'preview'>;
 type Payload = {
-  target: CreateChartPayload['target'];
+  target: Exclude<CreateChartPayload['target'], { coordinateSpace: 'created-cell-utf16' }>;
   selectionVersion: number;
   options: Hwp5ChartCreateOptions;
 };
@@ -34,14 +34,16 @@ export interface Hwp5ChartCreatePreviewCore {
     state: EditorState,
     kind: 'chart',
     chart?: 'combo',
-    target?: Capture['target'],
+    target?: Capture['target'] | NonNullable<Capture['created']>['target'],
   ): { enabled: boolean; reason?: string };
 }
 /** Optional read-only UI adapter. It never enables insertion, selects an
  * experimental profile, sends PNG to create, or dispatches an edit command. */
 export function createHwp5ChartCreatePreviewPort(options: {
-  editor: Pick<HeadlessEditor, 'getEditorState' | 'readResource'>;
+  editor: Pick<HeadlessEditor, 'getEditorState' | 'readResource'> &
+    Partial<Pick<HeadlessEditor, 'getHwp5ChartCreatePreviewMessage'>>;
   core: Hwp5ChartCreatePreviewCore;
+  inCell?: boolean;
   isCaptureCurrent(capture: Capture): boolean;
   render(
     wire: Uint8Array,
@@ -86,7 +88,7 @@ export function createHwp5ChartCreatePreviewPort(options: {
           state,
           'chart',
           combo ? 'combo' : undefined,
-          capture.target,
+          capture.created?.target ?? capture.target,
         ).enabled === true
       );
     } catch {
@@ -99,23 +101,27 @@ export function createHwp5ChartCreatePreviewPort(options: {
     return checkedHwp5ChartCreateOptions({
       ...draft,
       profile,
-      preview: hwp5ChartRasterSize(draft),
+      preview: hwp5ChartRasterSize(draft, options.inCell),
     });
   };
   const lane = createHwp5ChartCreateInputLane<Wrapped>({
     preview: async (draft, wrapped) => {
       if (!wrapped.current()) throw Error('StaleChartCreateInput');
       const capture = wrapped.capture;
-      const target = capture.target ?? (capture.state.selection as SelectionTarget | null);
+      const target =
+        capture.created?.target ??
+        capture.target ??
+        (capture.state.selection as SelectionTarget | null);
       if (!target) throw Error('StaleChartCreateInput');
-      const request = options.core.hwp5ChartCreatePreviewMessage(
-        {
-          target,
-          selectionVersion: capture.state.stateVersion,
-          options: makeOptions(draft, wrapped.profile),
-        },
-        capture.state,
-      );
+      const draftOptions = {
+        selectionVersion: capture.state.stateVersion,
+        options: makeOptions(draft, wrapped.profile),
+      };
+      const request =
+        target.coordinateSpace === 'created-cell-utf16'
+          ? options.editor.getHwp5ChartCreatePreviewMessage?.({ target, ...draftOptions })
+          : options.core.hwp5ChartCreatePreviewMessage({ target, ...draftOptions }, capture.state);
+      if (!request) throw Error('UnsupportedChartInsertOwner');
       const reply = await options.editor.readResource(request, { token: capture.state.token });
       if (!wrapped.current()) throw Error('StaleChartCreateInput');
       if (

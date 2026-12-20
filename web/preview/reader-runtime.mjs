@@ -703,6 +703,8 @@ export function createReaderRuntime({
       editor?.historyStats?.()?.protocolVersion === 2 &&
       content.hwp5ChartCreateProfileVersion !== 0 &&
       typeof globalThis.OffscreenCanvas === 'function';
+    if (content.chartCreationAvailable && editor?.supportsCellChartInsertionAbi?.() === true)
+      content.cellChartInsertionAvailable = true;
     content.hwp5ChartLiteralEditAvailable =
       historyEnabled &&
       !historyPoisoned &&

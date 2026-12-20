@@ -2316,6 +2316,10 @@ export fn hwp5_edit_delete_note(ref_ptr: [*]const u8, ref_size: usize, start: u3
 
 // Optional current-caret authoring. Explicit experimental carrier; no inferred profile.
 const chart_create_profile = @import("../hwp5/chart/create_profile.zig");
+// Independent of the chart family catalogue. Existing engines create only in body paragraphs.
+export fn hwp5_edit_cell_chart_insert_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_chart_create_profile_version() u32 {
     return chart_create_profile.version;
 }
@@ -2343,8 +2347,10 @@ export fn hwp5_edit_chart_create_preview(ref_ptr: [*]const u8, ref_size: usize, 
     if (h.owned.?.poisoned) return fail(error.HistoryMutationUncertain);
     if (ref_size > 1024 or size == 0 or size > 4 * 1024 * 1024) return fail(error.LimitExceeded);
     const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], view_epoch.current() catch |err| return fail(err)) catch |err| return fail(err);
-    if (reference != .source) return fail(error.UnsupportedChartInsertOwner);
-    const witness = s.copyCurrentParagraphTextUtf16(a, reference.source.section, reference) catch |err| return fail(err);
+    const section = switch (reference) {
+        inline else => |r| r.section,
+    };
+    const witness = s.copyCurrentParagraphTextUtf16(a, section, reference) catch |err| return fail(err);
     defer a.free(witness);
     const Wire = struct { start: u32, profile: []const u8, data: @import("../hwpx/chart_create_data.zig").Data, title: ?[]const u8 = null };
     const parsed = std.json.parseFromSlice(Wire, a, ptr[0..size], .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" }) catch |err| return fail(err);
@@ -2366,10 +2372,6 @@ export fn hwp5_edit_create_chart_current(ref_ptr: [*]const u8, ref_size: usize, 
     }
     if (ref_size > 1024 or size == 0 or size > 16 * 1024 * 1024 or image_size == 0 or image_size > 8 * 1024 * 1024) return fail(error.LimitExceeded);
     const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], view_epoch.current() catch |err| return fail(err)) catch |err| return fail(err);
-    const source = switch (reference) {
-        .source => |v| v,
-        else => return fail(error.UnsupportedChartInsertOwner),
-    };
     const Wire = struct {
         start: u32,
         profile: []const u8,
@@ -2394,16 +2396,25 @@ export fn hwp5_edit_create_chart_current(ref_ptr: [*]const u8, ref_size: usize, 
     else
         @as(u64, w.pixel_width) == (@as(u64, w.pixel_height) * w.width + w.height / 2) / w.height;
     if (!aspect_matches) return fail(error.InvalidHwp5ChartPreviewAspect);
-    const request: @import("../hwp5/chart/create_request.zig").Request = .{
-        .target = .{ .section = source.section, .anchor = .{ .host = source.host, .unit = w.start }, .binding = s.historyTicket() catch |err| return fail(err) },
-        .expected_text_utf16le = w.expected_text_utf16le,
-        .box = .{ .width = w.width, .height = w.height },
-        .data = w.data,
-        .rendered = .{ .source_xml_sha256 = w.source_xml_sha256, .pixel_width = w.pixel_width, .pixel_height = w.pixel_height, .bytes = image_ptr[0..image_size] },
-        .profile = profile,
-        .title = w.title,
+    const binding = s.historyTicket() catch |err| return fail(err);
+    const insert: edit.Command = switch (reference) {
+        inline else => |target, kind| blk: {
+            const chart = @import("../hwp5/chart/create_request.zig");
+            const T = if (kind == .source) chart.Request else chart.CreatedCellRequest;
+            const request: T = .{
+                .target = if (kind == .source) .{ .section = target.section, .anchor = .{ .host = target.host, .unit = w.start }, .binding = binding } else .{ .point = target, .unit = w.start, .binding = binding },
+                .expected_text_utf16le = w.expected_text_utf16le,
+                .box = .{ .width = w.width, .height = w.height },
+                .data = w.data,
+                .rendered = .{ .source_xml_sha256 = w.source_xml_sha256, .pixel_width = w.pixel_width, .pixel_height = w.pixel_height, .bytes = image_ptr[0..image_size] },
+                .profile = profile,
+                .title = w.title,
+            };
+            if (kind == .source) break :blk .{ .insert_chart = request };
+            break :blk .{ .insert_created_cell_chart = request };
+        },
     };
-    apply(.{ .insert_chart = request }) catch |err| {
+    apply(insert) catch |err| {
         _ = fail(err);
         return if (h.owned.?.poisoned or err == error.HistoryMutationUncertain or err == error.MutationUncertain) 3 else 0;
     };

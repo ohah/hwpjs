@@ -1,3 +1,5 @@
+import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
+import { fitsChartCell } from './chart-cell-placement.mjs';
 import { chartMovePlacement } from './chart-resize-geometry.mjs';
 import { hwp5ChartDisplayMatchesTarget } from './hwp5-chart-resources.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -18,14 +20,14 @@ function indexContent(content) {
   for (const picture of content.pictures ?? [])
     if (picture.state === 'located')
       conflicts.add(picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit));
-  return { paragraphs, conflicts };
+  return { paragraphs, conflicts, content };
 }
 function owned(target, source) {
   const row = source.paragraphs.get(key(target.section, target.paragraph));
   return Boolean(
     row &&
     !row.clipped &&
-    !row.tableCell &&
+    (!row.tableCell || hwp5CellChartOwner(source.content, row, target)) &&
     !row.drawingText &&
     !row.drawingCaption &&
     row.text?.[target.anchorUnit] === '\ufffc' &&
@@ -162,6 +164,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
     const id = key(target.section, target.paragraph),
       hosts = rows.get(id) ?? [],
       g = target.frame.geometry;
+    const cell = source.paragraphs.get(id).tableCell;
     let placement;
     let movePlacement = null;
     if (g.treat_as_character) {
@@ -186,6 +189,14 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
         continue;
       }
       placement = inlinePictureRowPlacement(item, host.row, host.index);
+      if (
+        cell &&
+        placement.state === 'placed' &&
+        !fitsChartCell(cell, host.row, layout.boxes, placement.rectangle)
+      ) {
+        refuse('UnsupportedHwp5ChartCellPlacement');
+        continue;
+      }
     } else {
       const picture = floatingHwp5ChartPicture(target);
       movePlacement = chartMovePlacement(picture);
@@ -219,6 +230,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       target,
       primitives,
       placeholder,
+      ...(cell && { inCell: true }),
       ...(movePlacement && { movePlacement }),
       provisional: resource.provisional === true,
       x: rectangle.x,

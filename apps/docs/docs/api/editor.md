@@ -359,6 +359,24 @@ HWPX 차트의 `options.title`은 선택 사항입니다. 지원하는 엔진은
 
 `CREATE_CHART_COMMAND`는 HWP5 본문의 편집 가능한 커서에서도 사용할 수 있습니다. 현재 `EditorState`의 `selection`과 `stateVersion`을 각각 `target`과 `selectionVersion`으로 전달하고, 먼저 `getInlineObjectInsertAvailability(state, 'chart')`로 편집 가능 여부를 확인합니다.
 
+`state.content.cellChartInsertionAvailable === true`인 HWP5 문서에서는 일반 표 셀의 커서도 사용할 수 있습니다. 저장 전인 새 표에서는 `editor.getCreatedCellTextTarget`으로 셀과 커서 범위를 지정합니다. 시작과 끝은 같은 UTF-16 위치여야 합니다. 반환된 객체를 복사하지 않고 다음과 같이 사용합니다.
+
+```ts
+const target = await editor.getCreatedCellTextTarget(
+  { section: 0, identity, row: 0, column: 1 },
+  { startUnit: 0, endUnit: 0 },
+)
+const state = editor.getEditorState()
+if (getInlineObjectInsertAvailability(state, 'chart', undefined, target).enabled) {
+  const payload = { target, selectionVersion: state.stateVersion, options }
+  const message = editor.getHwp5ChartCreatePreviewMessage(payload)
+  await editor.readResource(message, { token: state.token })
+  await editor.dispatchCommand(CREATE_CHART_COMMAND, payload)
+}
+```
+
+`identity`는 현재 구역의 새 표에서 읽습니다. 미리보기와 삽입 사이에 문서나 커서가 변경되면 대상을 다시 가져오세요. 셀 안쪽 크기를 넘거나 다른 개체가 있는 표는 삽입을 거부할 수 있습니다.
+
 HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categories`, `series`, 그리고 픽셀 단위의 `preview.width`와 `preview.height`를 지정합니다. `spec24-registered-png-presentation-v1`은 2D 묶은 세로 막대형, `spec24-registered-png-presentation-line-v1`은 2D 표준 꺾은선형, `spec24-registered-png-presentation-horizontal-bar-v1`은 2D 가로 묶은 막대형을 생성합니다. 꺾은선은 `hwp5ChartCreateProfileVersion`이 2 이상인 지원 엔진에서, 가로 묶은 막대는 버전 3 이상인 지원 엔진에서 사용할 수 있습니다. 생성 프로필 버전 4는 `spec24-registered-png-presentation-pie-v1` 표준 2D 원형을 추가했고, 버전 5는 `spec24-registered-png-presentation-doughnut-v1` 표준 2D 도넛을 추가했습니다. 도넛의 구멍 크기는 50%입니다. 생성 프로필 버전 6은 `spec24-registered-png-presentation-area-v1` 표준 2D 영역을 추가했습니다. 영역은 두 개 이상의 범주와 한 개 이상의 계열을 받습니다. 생성 프로필 버전 7의 `spec24-registered-png-presentation-scatter-v1`은 빈 `categories`와 각 계열의 `x_values`·`values`에 같은 수의 X·Y 좌표를 받습니다. 생성 프로필 버전 8의 `spec24-registered-png-presentation-bubble-v1`은 각 계열에 X·Y와 길이가 같은 `bubble_sizes`를 받으며, 음이 아닌 크기를 원의 면적에 반영합니다. 원형은 계열 한 개를 받습니다. 도넛은 생성 프로필 버전 20부터 여러 계열을 받으며 첫 번째 계열이 가장 안쪽 고리가 됩니다. 각 계열에 범주 수만큼 유한한 음이 아닌 값을 지정하고, 계열마다 하나 이상의 양수가 있어야 합니다. 양수 조각의 각도를 표현할 수 없는 입력은 거부합니다. 내장 Worker에서 미리보기 PNG를 만들 수 있어야 차트 생성이 활성화됩니다.
 
 일반 저장이 `LayoutReflowRequired`를 반환하면 레이아웃 변경 가능성을 확인하고 `save({ allowStaleLayout: true })`로 저장할 수 있습니다. [HWP5 차트 데모](../guide/demo.md#새-차트수식-만들기)에서 생성과 재열기 절차를 확인할 수 있습니다.

@@ -7,6 +7,7 @@ import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
 import { supportsHwp5ChartCreateProfile } from '../../js/hwp5-chart-create-profiles.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
+import { hwp5CellChartOwner } from '../../web/preview/hwp5-chart-cell.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 
 // Controlled encoder for the public SDK transport test. Browser tests use
@@ -1129,3 +1130,152 @@ for (const [variant, kind, direction] of [
       }));
   }
 }
+
+test('HWP5 chart in a physical or pending cell binds to the same caret and preserves the default grid', async (t) => {
+  const wasm = await readFile(new URL('../../packages/hwpjs/dist/hwpjs.wasm', import.meta.url));
+  assert.equal(
+    createHash('sha256').update(wasm).digest('hex'),
+    process.env.HWPJS_TEST_WASM_EXPECTED_SHA256,
+  );
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, 'OffscreenCanvas', prior);
+    else delete globalThis.OffscreenCanvas;
+  });
+  globalThis.OffscreenCanvas = class {
+    getContext() {
+      return new Proxy(
+        {},
+        {
+          get: (ctx, k) =>
+            ctx[k] ??
+            (k === 'measureText'
+              ? (text) => ({
+                  width: text.length * 6,
+                  actualBoundingBoxAscent: 7,
+                  actualBoundingBoxDescent: 2,
+                })
+              : () => {}),
+        },
+      );
+    }
+    async convertToBlob({ type }) {
+      return new Blob([raster(this.width, this.height)], { type });
+    }
+  };
+  const wasmModule = await runtime.createWasmModuleLoader({
+    fetch: async () => new Response(wasm),
+  })();
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule }),
+  });
+  t.after(() => editor.dispose());
+  const state = () => editor.getEditorState();
+  const load = (bytes) => editor.load(bytes, { format: 'hwp5', editable: true });
+  const save = async () => (await editor.save({ allowStaleLayout: true })).bytes;
+  const run = async (command, payload) => {
+    const result = await editor.dispatchCommand(command, payload);
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+  };
+  const options = {
+    profile: 'spec24-registered-png-presentation-v1',
+    width: 9000,
+    height: 4800,
+    preview: { width: 300, height: 160 },
+    categories: ['One', 'Two', 'Three'],
+    series: [{ name: 'Own', values: [10, 20, 30] }],
+  };
+  await editor.createDocument({ format: 'hwp5' });
+  assert.equal(state().content.cellChartInsertionAvailable, true);
+  const { resources } = core.getTableInsertAvailability(state(), state().selection);
+  await run(core.INSERT_TABLE_COMMAND, {
+    target: state().selection,
+    options: { rows: 2, columns: 2, width: 36000, rowHeight: 5400, defaultGrid: true, resources },
+  });
+  const [{ identity }] = state().content.createdTables;
+  const at = (column, unit) =>
+    editor.getCreatedCellTextTarget(
+      { section: 0, identity, row: 0, column },
+      { startUnit: unit, endUnit: unit },
+    );
+  for (const column of [0, 1]) {
+    const target = await at(column, 0);
+    await run(core.SPLICE_TEXT_COMMAND, {
+      target,
+      text: '앞😀뒤',
+      selectionVersion: state().stateVersion,
+    });
+  }
+  const pending = await save();
+  const target = await at(1, 3);
+  const payload = { target, selectionVersion: state().stateVersion, options };
+  assert.throws(
+    () => editor.getHwp5ChartCreatePreviewMessage({ ...payload, target: { ...target } }),
+    /ForeignCreatedCellTextTarget/,
+  );
+  const preview = await editor.readResource(editor.getHwp5ChartCreatePreviewMessage(payload));
+  const data = JSON.parse(new TextDecoder().decode(preview.preview)).data;
+  assert.equal(data.plots[0].kind, 'barChart');
+  await run(core.CREATE_CHART_COMMAND, payload);
+  const verify = async () => {
+    const content = state().content;
+    const [chart, other] = content.hwp5ChartTargets;
+    assert.equal(other, undefined);
+    assert.equal(chart.error_name, undefined);
+    assert.equal(chart.anchorUnit, 3);
+    const row = content.paragraphs[chart.paragraph];
+    assert.equal(row.tableCell.column, 1);
+    assert.equal(row.tableCell.row, 0);
+    assert.equal(row.text, '앞😀\ufffc뒤');
+    assert.equal(content.paragraphs[chart.paragraph - 1].text, '앞😀뒤');
+    assert.equal(chart.physicalParagraphNode, row.tableCell.listNode + 1);
+    assert.equal(hwp5CellChartOwner(content, row, chart), true);
+    const otherCell = content.paragraphs[chart.paragraph - 1].tableCell;
+    const flow = content.currentParagraphFlows.find(
+      (r) => r.section === chart.section && r.paragraph === row.paragraph,
+    );
+    assert.equal(
+      hwp5CellChartOwner(content, row, chart, { ...flow, list_node: otherCell.listNode }),
+      false,
+    );
+    for (const changed of [
+      { ...chart, anchorUnit: 2 },
+      { ...chart, physicalParagraphNode: otherCell.listNode + 1 },
+      { ...chart, oleNode: chart.oleNode + 1 },
+      { ...chart, owner: { ...chart.owner, ole_layout: 'observed26' } },
+      { ...chart, frame: { ...chart.frame, has_caption: true } },
+      { ...chart, frame: { ...chart.frame, geometry: { ...chart.frame.geometry, height: 5401 } } },
+    ])
+      assert.equal(hwp5CellChartOwner(content, row, changed), false);
+
+    const reply = await editor.readResource({
+      kind: 'hwp5-chart-display',
+      section: chart.section,
+      controlNode: chart.controlNode,
+    });
+    assert.deepEqual(JSON.parse(JSON.stringify(reply.chart.data)), data);
+  };
+  await verify();
+  const live = await save();
+  await editor.undo();
+  assert.deepEqual(await save(), pending);
+  await editor.redo();
+  assert.deepEqual(await save(), live);
+  await load(live);
+  await verify();
+  await load(pending);
+  const row = state().content.paragraphs.find(
+    (p) => p.tableCell?.row === 0 && p.tableCell.column === 1,
+  );
+  await editor.setSelection(
+    core.createParagraphSelection(state(), { section: 0, paragraph: row.paragraph, startUnit: 3 }),
+  );
+  assert.equal(core.getInlineObjectInsertAvailability(state(), 'chart').enabled, true);
+  await run(core.CREATE_CHART_COMMAND, {
+    target: state().selection,
+    selectionVersion: state().stateVersion,
+    options,
+  });
+  await verify();
+  assert.deepEqual(await save(), live);
+});

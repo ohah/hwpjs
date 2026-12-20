@@ -1,3 +1,4 @@
+import { chartCellScale } from './chart-cell-scale.mjs';
 import { validChartFamily, paintChartFamily } from './chart-family-paint.mjs';
 import { chartMajorTickSegments } from './chart-major-ticks.mjs';
 import { chartPreviewTextLayout } from './chart-preview-text-layout.mjs';
@@ -155,7 +156,7 @@ export function paintChartPreview(
     // frame and its hit target stay in document pixels. Limit downscaling
     // to 2x so a 12px label is still at least 6px at the default zoom.
     if (item.inCell) {
-      const scale = Math.max(0.5, Math.min(1, item.width / 160, item.height / 112));
+      const scale = chartCellScale(item.width, item.height);
       if (scale < 1) {
         ctx.translate(item.x, item.y - scrollTop);
         ctx.scale(scale, scale);

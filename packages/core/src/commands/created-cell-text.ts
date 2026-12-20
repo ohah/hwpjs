@@ -175,7 +175,7 @@ export function createdCellInsertReference(
   t: CreatedCellTextTarget,
   version: number,
   created: CreatedCellInsertTargets | undefined,
-  kind: 'image' | 'equation',
+  kind: 'image' | 'equation' | 'chart',
 ) {
   const content = state.content as Record<string, unknown>;
   const found = created?.get(t);
@@ -195,11 +195,17 @@ export function createdCellInsertReference(
     (kind === 'image'
       ? content.cellImageInsertionAvailable !== true ||
         content.createdCellImageInsertionAvailable !== true
-      : content.cellEquationInsertionAvailable !== true ||
-        content.createdCellEquationInsertionAvailable !== true)
+      : kind === 'chart'
+        ? content.cellChartInsertionAvailable !== true
+        : content.cellEquationInsertionAvailable !== true ||
+          content.createdCellEquationInsertionAvailable !== true)
   )
     throw Error(
-      kind === 'image' ? 'UnsupportedPictureInsertionHost' : 'UnsupportedEquationInsertOwner',
+      kind === 'image'
+        ? 'UnsupportedPictureInsertionHost'
+        : kind === 'chart'
+          ? 'UnsupportedChartInsertOwner'
+          : 'UnsupportedEquationInsertOwner',
     );
   if (t.startUnit !== t.endUnit) throw Error('InlineObjectInsertionRequiresCaret');
   const ref = o.reference as Record<string, unknown> | undefined;
@@ -212,7 +218,11 @@ export function createdCellInsertReference(
     ref.column !== column
   )
     throw Error(
-      kind === 'image' ? 'InvalidCurrentImageReference' : 'InvalidCurrentEquationReference',
+      kind === 'image'
+        ? 'InvalidCurrentImageReference'
+        : kind === 'chart'
+          ? 'InvalidCurrentChartReference'
+          : 'InvalidCurrentEquationReference',
     );
   return ref;
 }
