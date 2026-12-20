@@ -84,7 +84,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   target: Hwp5ChartDataTarget;
   literals: Hwp5ChartLiterals;
   profile?: string;
-  /** Fixed cell frame and series structure. Title and direction require separate native support. */
+  /** Fixed cell frame and series structure. Title, direction and grouping require native support. */
   cellDataOnly?: true;
   cellTitleEditable?: true;
   seriesRenameAvailable?: boolean;
@@ -322,10 +322,18 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         )
           throw Error('InvalidChartLiteralData');
         const cellDataOnly = !currentHwp5ChartTarget(state.content, target);
-        const cellDirectionEditable =
+        const cellDirectionAvailable =
           cellDataOnly &&
-          (state.content as Record<string, unknown>).hwp5CellChartDirectionAvailable === true &&
-          (profile === HWP5_CHART_LITERAL_BAR_PROFILE ||
+          (state.content as Record<string, unknown>).hwp5CellChartDirectionAvailable === true;
+        const cellBarGroupingEditable =
+          cellDirectionAvailable &&
+          (state.content as Record<string, unknown>).hwp5CellChartBarGroupingAvailable === true &&
+          barDirection !== undefined &&
+          barGrouping !== undefined;
+        const cellDirectionEditable =
+          cellDirectionAvailable &&
+          (cellBarGroupingEditable ||
+            profile === HWP5_CHART_LITERAL_BAR_PROFILE ||
             profile === HWP5_CHART_LITERAL_HORIZONTAL_BAR_PROFILE);
         const cellTitleEditable =
           cellDataOnly &&
@@ -340,7 +348,6 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
             ? { cellDataOnly: true as const }
             : {
                 ...(chartKind === undefined ? {} : { chartKind }),
-                ...(barGrouping === undefined ? {} : { barGrouping }),
                 ...(lineAreaGrouping === undefined ? {} : { lineAreaGrouping }),
                 ...(hasBounds
                   ? {
@@ -351,6 +358,9 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
                     }
                   : {}),
               }),
+          ...((!cellDataOnly || cellBarGroupingEditable) && barGrouping !== undefined
+            ? { barGrouping }
+            : {}),
           ...((!cellDataOnly || cellDirectionEditable) && barDirection !== undefined
             ? { barDirection }
             : {}),
@@ -403,6 +413,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
               'series_name' in edit ||
               'coordinate' in edit ||
               (capture.barDirection !== undefined && 'bar_direction' in edit) ||
+              (capture.barGrouping !== undefined && 'bar_grouping' in edit) ||
               (capture.cellTitleEditable === true && 'chart_title' in edit)
             ),
         )

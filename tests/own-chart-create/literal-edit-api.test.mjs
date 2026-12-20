@@ -302,6 +302,27 @@ test('optional four exact signatures and version are independently required', ()
     assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), false);
     assert.equal(cell.api.supportsHwp5CellChartDataAbi(), true);
   }
+  const grouped = fixture({ version: 30 });
+  assert.equal(grouped.api.supportsHwp5CellChartBarGroupingAbi(), false);
+  grouped.wasm.hwp5_edit_cell_chart_bar_grouping_version = () => 1;
+  assert.equal(grouped.api.supportsHwp5CellChartBarGroupingAbi(), false);
+  grouped.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  assert.equal(grouped.api.supportsHwp5CellChartBarGroupingAbi(), true);
+  for (const unsupported of [
+    undefined,
+    () => 2,
+    (_x) => 1,
+    () => {
+      throw Error('unavailable');
+    },
+  ]) {
+    grouped.wasm.hwp5_edit_cell_chart_bar_grouping_version = unsupported;
+    assert.equal(grouped.api.supportsHwp5CellChartBarGroupingAbi(), false);
+  }
+  const prior = fixture({ version: 29 });
+  prior.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  prior.wasm.hwp5_edit_cell_chart_bar_grouping_version = () => 1;
+  assert.equal(prior.api.supportsHwp5CellChartBarGroupingAbi(), false);
   const bar = fixture({ version: 26 });
   assert.equal(bar.api.supportsHwp5CellChartDirectionAbi(), false);
   bar.wasm.hwp5_edit_cell_chart_direction_version = () => 1;

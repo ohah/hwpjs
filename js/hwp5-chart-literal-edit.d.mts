@@ -70,6 +70,7 @@ export function createHwp5ChartLiteralEditApi(options: unknown): {
   supportsHwp5CellChartDataAbi(): boolean;
   supportsHwp5CellChartTitleAbi(): boolean;
   supportsHwp5CellChartDirectionAbi(): boolean;
+  supportsHwp5CellChartBarGroupingAbi(): boolean;
   captureHwp5ChartData(section: number, controlNode: number): Hwp5ChartLiteralSourceCapture;
   isHwp5ChartDataCurrent(capture: Hwp5ChartLiteralSourceCapture): boolean;
   editHwp5ChartData(

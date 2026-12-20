@@ -345,7 +345,7 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartSeriesStructureDiscover(a, 0, control));
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartCategoryStructureCapture(a, 0, control));
     var other = plan;
-    other.edits = &.{.{ .bar_grouping = .{ .expected = .clustered, .value = .stacked } }};
+    other.edits = &.{.{ .chart_kind = .{ .expected = .lineChart, .value = .areaChart } }};
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartLiteralEditPreview(a, other));
     const bytes = try session.hwp5ChartLiteralEditPreview(a, plan);
     defer a.free(bytes);
@@ -393,7 +393,10 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
         .{ .chart_title = .{ .expected = null, .value = "자료 <&>" } },
         .{ .chart_title = .{ .expected = "자료 <&>", .value = "총계 😀" } },
         .{ .bar_direction = .{ .expected = .col, .value = .bar } },
+        .{ .bar_grouping = .{ .expected = .clustered, .value = .stacked } },
+        .{ .bar_grouping = .{ .expected = .stacked, .value = .percentStacked } },
         .{ .bar_direction = .{ .expected = .bar, .value = .col } },
+        .{ .bar_grouping = .{ .expected = .percentStacked, .value = .clustered } },
         .{ .chart_title = .{ .expected = "총계 😀", .value = null } },
     }) |change| {
         var lease = try session.hwp5ChartLiteralEditLease(a, 0, control);
@@ -401,8 +404,14 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
         const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &.{change} };
         var bad = plan;
         switch (change) {
+            .bar_grouping => |grouping| {
+                bad.edits = &.{.{ .bar_grouping = .{ .expected = grouping.value, .value = grouping.expected } }};
+                try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+                bad.edits = &.{ change, .{ .bar_direction = .{ .expected = .col, .value = .bar } } };
+                try std.testing.expectError(error.InvalidChartBarGroupingBatch, session.hwp5ChartLiteralEditPreview(a, bad));
+            },
             .bar_direction => |direction| {
-                bad.profile = .spec24_stacked_column_literals_v1;
+                bad.profile = .spec24_standard_line_literals_v1;
                 try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartLiteralEditPreview(a, bad));
                 bad = plan;
                 bad.edits = &.{.{ .bar_direction = .{ .expected = direction.value, .value = direction.expected } }};
@@ -434,7 +443,12 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
             defer next.deinit(a);
             const expected_title = if (change == .chart_title) change.chart_title.value else try title(&lease.context.patch.values);
             try std.testing.expectEqualDeep(expected_title, try title(&next.context.patch.values));
-            const expected_profile = if (change == .bar_direction) literal.BarGrouping.clustered.profile(change.bar_direction.value, false) else plan.profile;
+            const pair = @import("literal_edit_profile.zig").barDirectionProfiles(plan.profile).?;
+            const expected_profile = switch (change) {
+                .bar_direction => |direction| if (direction.value == .bar) pair.bar else pair.col,
+                .bar_grouping => |grouping| grouping.value.profile(if (plan.profile == pair.bar) .bar else .col, false),
+                else => plan.profile,
+            };
             try std.testing.expectEqual(expected_profile, next.context.patch.profile);
             try std.testing.expectEqualDeep(lease.context.patch.data.data, next.context.patch.data.data);
             var owner = lease.target.owner;

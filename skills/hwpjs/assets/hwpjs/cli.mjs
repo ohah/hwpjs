@@ -16508,6 +16508,9 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 		supportsHwp5CellChartDirectionAbi() {
 			return supportsCellEdit("hwp5_edit_cell_chart_direction_version", 26);
 		},
+		supportsHwp5CellChartBarGroupingAbi() {
+			return supportsCellEdit("hwp5_edit_cell_chart_bar_grouping_version", 30);
+		},
 		captureHwp5ChartData(section, controlNode) {
 			const lease = query(section, controlNode);
 			const version = wasm.hwp5_edit_chart_literal_edit_profile_version();

@@ -1294,7 +1294,8 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     assert.equal(capture.barDirection, 'col');
     assert.equal(capture.chartTitle, null);
     assert.equal(capture.chartTitleCanChangePresence, true);
-    for (const key of ['chartKind', 'barGrouping', 'lineAreaGrouping', 'rightValueAxisBounds'])
+    assert.equal(capture.barGrouping, 'clustered');
+    for (const key of ['chartKind', 'lineAreaGrouping', 'rightValueAxisBounds'])
       assert.equal(Object.hasOwn(capture, key), false);
     await assert.rejects(
       api.apply(capture, [{ chart_title: { expected: '오래된 제목', value: '제목' } }]),
@@ -1305,7 +1306,15 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
       /ChartBarDirectionExpectedMismatch/,
     );
     await assert.rejects(
-      api.apply(capture, [{ bar_grouping: { expected: 'clustered', value: 'stacked' } }]),
+      api.apply(capture, [{ bar_grouping: { expected: 'stacked', value: 'clustered' } }]),
+      /ChartBarGroupingExpectedMismatch/,
+    );
+    await assert.rejects(
+      api.apply(capture, [
+        { bar_grouping: { expected: 'clustered', value: 'stacked' } },
+        { bar_direction: { expected: 'col', value: 'bar' } },
+      ]),
+      /InvalidChartLiteralEdits/,
     );
     assert.equal(api.current(capture), true);
     const edited = await api.apply(capture, [
@@ -1364,25 +1373,34 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
       assert.deepEqual(restored.literals, reopened.literals);
       prior = saved;
       if (value === '분기별 😀') {
-        for (const [from, to] of [
-          ['col', 'bar'],
-          ['bar', 'col'],
+        for (const [barDirection, barGrouping] of [
+          ['bar', 'clustered'],
+          ['bar', 'stacked'],
+          ['bar', 'percentStacked'],
+          ['col', 'percentStacked'],
+          ['col', 'stacked'],
+          ['col', 'clustered'],
         ]) {
           const before = await get();
-          assert.equal(before.barDirection, from);
-          const direction = [{ bar_direction: { expected: from, value: to } }];
-          const result = await api.apply(before, direction);
+          const request =
+            before.barDirection === barDirection
+              ? [{ bar_grouping: { expected: before.barGrouping, value: barGrouping } }]
+              : [{ bar_direction: { expected: before.barDirection, value: barDirection } }];
+          const result = await api.apply(before, request);
           assert.equal(result.status, 'committed-with-snapshot', result.error);
-          await assert.rejects(api.apply(before, direction), /StaleChartLiteralCapture/);
+          await assert.rejects(api.apply(before, request), /StaleChartLiteralCapture/);
           const rotated = await save();
-          assert.equal((await get()).barDirection, to);
+          const currentBar = await get();
+          assert.equal(currentBar.barDirection, barDirection);
+          assert.equal(currentBar.barGrouping, barGrouping);
           await editor.undo();
           assert.deepEqual(await save(), prior);
           await editor.redo();
           assert.deepEqual(await save(), rotated);
           await load(rotated);
           const after = await get();
-          assert.equal(after.barDirection, to);
+          assert.equal(after.barDirection, barDirection);
+          assert.equal(after.barGrouping, barGrouping);
           assert.equal(after.chartTitle, value);
           assert.equal(after.cellDataOnly, true);
           assert.deepEqual(after.literals, reopened.literals);
@@ -1424,19 +1442,65 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
   await load(removed);
   assert.deepEqual(core.listChartObjectDeletionTargets(state()), []);
   assert.deepEqual(await save(), removed);
-  await load(pending);
-  const row = state().content.paragraphs.find(
-    (p) => p.tableCell?.row === 0 && p.tableCell.column === 1,
-  );
-  await editor.setSelection(
-    core.createParagraphSelection(state(), { section: 0, paragraph: row.paragraph, startUnit: 3 }),
-  );
-  assert.equal(core.getInlineObjectInsertAvailability(state(), 'chart').enabled, true);
-  await run(core.CREATE_CHART_COMMAND, {
-    target: state().selection,
-    selectionVersion: state().stateVersion,
-    options,
-  });
+  async function createReopenedCellChart(chartOptions) {
+    await load(pending);
+    const row = state().content.paragraphs.find(
+      (p) => p.tableCell?.row === 0 && p.tableCell.column === 1,
+    );
+    await editor.setSelection(
+      core.createParagraphSelection(state(), {
+        section: 0,
+        paragraph: row.paragraph,
+        startUnit: 3,
+      }),
+    );
+    assert.equal(core.getInlineObjectInsertAvailability(state(), 'chart').enabled, true);
+    await run(core.CREATE_CHART_COMMAND, {
+      target: state().selection,
+      selectionVersion: state().stateVersion,
+      options: chartOptions,
+    });
+  }
+  await createReopenedCellChart(options);
   await verify();
   assert.deepEqual(await save(), live);
+
+  await createReopenedCellChart({
+    ...options,
+    profile: 'spec24-registered-png-presentation-column-3d-v1',
+    series: [
+      { name: 'A', values: [3, -2, 0] },
+      { name: 'B', values: [4, 5, 0] },
+    ],
+  });
+  const chart = core.createHwp5ChartDataEditor(editor);
+  const captureBar = () => chart.capture(chart.targets()[0]);
+  const signed = await captureBar();
+  assert.equal(signed.profile, 'spec24_clustered_column_3d_literals_v1');
+  assert.deepEqual(
+    signed.literals.series.map((s) => s.values),
+    [
+      ['3', '-2', '0'],
+      ['4', '5', '0'],
+    ],
+  );
+  for (const [edit, profile] of [
+    [
+      { bar_grouping: { expected: 'clustered', value: 'stacked' } },
+      'spec24_stacked_column_3d_literals_v1',
+    ],
+    [{ bar_direction: { expected: 'col', value: 'bar' } }, 'spec24_stacked_bar_3d_literals_v1'],
+    [
+      { bar_grouping: { expected: 'stacked', value: 'percentStacked' } },
+      'spec24_percent_stacked_bar_3d_literals_v1',
+    ],
+  ]) {
+    const changed = await chart.apply(await captureBar(), [edit]);
+    assert.equal(changed.status, 'committed-with-snapshot', changed.error);
+    await load(await save());
+    const after = await captureBar();
+    assert.equal(after.cellDataOnly, true);
+    assert.equal(after.profile, profile);
+    assert.deepEqual(after.literals, signed.literals);
+  }
 });

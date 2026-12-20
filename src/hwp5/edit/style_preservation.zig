@@ -1915,9 +1915,9 @@ pub const Session = opaque {
                 for (operation.edits) |change| switch (change) {
                     .value, .coordinate, .category, .series_name, .chart_title => {},
                     // prepareChartLiteralEdit also requires this profile to match the bound XML.
-                    .bar_direction => switch (operation.profile) {
-                        .spec24_clustered_column_literals_v1, .spec24_clustered_horizontal_bar_literals_v1 => {},
-                        else => return error.UnsupportedChartHost,
+                    .bar_direction, .bar_grouping => {
+                        if (@import("../chart/literal_edit_profile.zig").barDirectionProfiles(operation.profile) == null)
+                            return error.UnsupportedChartHost;
                     },
                     else => return error.UnsupportedChartHost,
                 };

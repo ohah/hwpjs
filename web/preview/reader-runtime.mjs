@@ -720,6 +720,11 @@ export function createReaderRuntime({
       editor?.supportsHwp5CellChartDirectionAbi?.() === true
     )
       content.hwp5CellChartDirectionAvailable = true;
+    if (
+      content.hwp5CellChartDirectionAvailable &&
+      editor?.supportsHwp5CellChartBarGroupingAbi?.() === true
+    )
+      content.hwp5CellChartBarGroupingAvailable = true;
     content.sourceTableCellWidthAvailable =
       Boolean(editor) &&
       historyEnabled &&
