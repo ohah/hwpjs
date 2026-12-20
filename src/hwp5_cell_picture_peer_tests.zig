@@ -193,3 +193,70 @@ test "live image H5 two pictures in one cell preserve order and consume the avai
         try t.expectEqualSlices(u8, two.bytes, redo.bytes);
     }
 }
+
+test "live image H5 cell explicit line break separates picture widths and stacks heights" {
+    const input = try fixture();
+    defer a.free(input);
+    // This uncompressed fixture stores the first cell header and text together.
+    // Bind to their actual payloads instead of a CFB sector or a string match.
+    {
+        var src = try Source.open(a, input);
+        defer src.deinit();
+        const raw = try src.decodeSection(a, 0);
+        defer a.free(raw);
+        var tree = try parse(a, raw, src.header.version(), .{});
+        defer tree.deinit(a);
+        const header = tree.nodes[12].record.framing.payload;
+        const text = tree.nodes[13].record.framing.payload;
+        try t.expectEqualSlices(u8, original, text);
+        const extent = @intFromPtr(text.ptr) - @intFromPtr(header.ptr);
+        const span = header.ptr[0 .. extent + text.len];
+        try t.expectEqual(@as(usize, 1), std.mem.count(u8, input, span));
+        const at = std.mem.indexOf(u8, input, span).?;
+        input[at + extent + 2] = 10;
+        // A mismatched control mask is not a source for picture insertion.
+        raw[@intFromPtr(text.ptr) - @intFromPtr(raw.ptr) + 2] = 10;
+        try t.expectError(error.UnsupportedSourceTableGrid, @import("hwp5/edit/source_table_plain_grid.zig").insertionRuns(tree, 12, 15));
+        std.mem.writeInt(u32, input[at + 4 ..][0..4], 1 << 10, .little);
+    }
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    const h = try History.create(a, s, .{});
+    defer h.deinit();
+    const text = original[0..2] ++ "\n\x00" ++ original[4..];
+    const marker = inserted[6..22];
+    var req: Request = .{
+        .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = .{ .original_node = 12 }, .unit = 2 } },
+        .expected_text_utf16le = text,
+        .image = png,
+        .box = .{ .width = 7200, .height = 1600 },
+    };
+    try t.expect(try h.applyBatch(s, &.{.{ .insert_image = req }}));
+    const one = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(one.bytes);
+    req.expected_text_utf16le = text[0..4] ++ marker ++ text[4..];
+    req.target.binding = try s.historyTicket();
+    req.image = jpeg;
+    try t.expectError(error.InvalidPictureInsertionSize, h.applyBatch(s, &.{.{ .insert_image = req }}));
+    req.target.anchor.unit = 1;
+    req.box.height = 1601;
+    try t.expectError(error.InvalidPictureInsertionSize, h.applyBatch(s, &.{.{ .insert_image = req }}));
+    req.box.height = 1600;
+    try t.expect(try h.applyBatch(s, &.{.{ .insert_image = req }}));
+    const saved = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    const fresh = try Session.open(a, saved.bytes);
+    defer fresh.close();
+    const actual = try fresh.copyText(a, 0, 1);
+    defer a.free(actual);
+    try t.expectEqualSlices(u8, text[0..2] ++ marker ++ text[2..4] ++ marker ++ text[4..], actual);
+    try t.expect(try h.undo(s));
+    const undone = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, one.bytes, undone.bytes);
+    try t.expect(try h.redo(s));
+    const redone = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+}

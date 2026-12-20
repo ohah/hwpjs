@@ -10,6 +10,7 @@ export function hwpxCellPictureRun(
   content: unknown,
   host: unknown,
   members?: readonly unknown[],
+  unit?: number,
 ): {
   readonly units: ReadonlyMap<unknown, number>;
   readonly width: number;

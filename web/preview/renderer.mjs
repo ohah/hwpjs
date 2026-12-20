@@ -1700,8 +1700,12 @@ export function createRenderer(
               glyphMetrics = geometry.metrics;
               // Shading covers the advance box at glyphY. Only the ink origin
               // moves within the row, including when the source sets a white shade.
+              // A different line of this cell can own the inline picture.
               const inkY =
-                inlineCellRow && (!script || script.state === 'none') && !relief && !outlineStyle
+                paragraph?.tableCell &&
+                (!script || script.state === 'none') &&
+                !relief &&
+                !outlineStyle
                   ? glyphY +
                     cellGlyphTopOffset(
                       glyphMetrics,

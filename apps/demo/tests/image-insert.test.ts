@@ -1640,3 +1640,48 @@ test('메뉴의 그림을 읽는 도중 중복 실행, 편집기 변경, 커서 
     }
   }
 });
+
+for (const format of ['hwp5', 'hwpx']) {
+  test(
+    format + ' 셀 줄바꿈 뒤에는 현재 줄 그림의 너비와 앞줄의 최대 그림 높이를 반영한다',
+    async () => {
+      const { f, state } = cellFixture(format, true, 1, '가\ufffc\ufffc\n\n나\ufffc');
+      const content = state.content as any;
+      const [table] = content.tables;
+      const pictures = [1, 2, 6].map((anchorUnit, i) => ({
+        section: 0,
+        paragraph: 0,
+        pictureNode: i + 20,
+        anchorUnit,
+        owner: { paragraph: 0, anchorUnit, anchorNode: i + 20 },
+        state: 'located',
+        flow: { textWrap: 0 },
+        geometry: { width: 4000, height: i === 1 ? 1200 : 900, treatAsCharacter: true },
+      }));
+      const sourceOffsets = [
+        { at: 0, source: 0 },
+        { at: 2, source: 9 },
+        { at: 3, source: 17 },
+        { at: 7, source: 28 },
+      ];
+      f.setState(
+        f.makeState({
+          selection: state.selection,
+          content: {
+            ...content,
+            pictures: pictures.reverse(),
+            pageSettings: [pictureCellPage()],
+            tables: [{ ...table, cells: [{ ...table.cells[0], sourceLineWrap: 0 }] }],
+            paragraphs: [{ ...content.paragraphs[0], sourceOffsets }],
+          },
+        }),
+      );
+      const hx = format === 'hwpx';
+      assert.deepEqual((await f.port.capture()).cellBox, {
+        width: 7700,
+        height: hx ? 2500 : 1300,
+        heightMaximum: hx ? 8200 : 1300,
+      });
+    },
+  );
+}

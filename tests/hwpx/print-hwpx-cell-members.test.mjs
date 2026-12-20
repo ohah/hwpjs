@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { verifyPrintPicturePages } from '../../web/preview/print-picture-pages.mjs';
+import { cellGlyphTopOffset } from '../../web/preview/canvas-glyph-geometry.mjs';
 import {
   inlineCellShadeWidth,
   trailingSpaceStart,
@@ -491,4 +493,114 @@ test('only the trailing ASCII space shade stops at an inline picture row edge', 
     assert.equal(inlineCellShadeWidth({ ...row, text }, at, start, end), 6);
   }
   assert.equal(end.x - start.x, 6);
+});
+
+test('one HWPX cell picture after a line break checks fallback ink on the preceding line', () => {
+  const address = {
+    section: 0,
+    tableNode: 8,
+    listNode: 21,
+    row: 1,
+    column: 0,
+    rowSpan: 1,
+    columnSpan: 1,
+  };
+  const host = { section: 0, paragraph: 5, tableCell: address, text: '첫😀\n나\ufffc' };
+  const cell = {
+    ...address,
+    paragraphs: [5],
+    sourceMargin: { has_margin: true, margin: [0, 0, 0, 0] },
+  };
+  const anchor = { section: 0, tableNode: 8, hostParagraph: 0, anchorUnit: 0 };
+  const picture = {
+    section: 0,
+    pictureNode: 36,
+    paragraph: 5,
+    anchorUnit: 5,
+    state: 'located',
+    owner: { anchorNode: 36, paragraph: 5, anchorUnit: 5 },
+    geometry: {
+      width: 1200,
+      height: 900,
+      treatAsCharacter: true,
+      widthRelative: 4,
+      heightRelative: 2,
+    },
+    transform: { identity: true },
+    crop: { clip: [0, 1200, 0, 900] },
+  };
+  const content = {
+    format: 'hwpx',
+    paragraphs: [host],
+    tables: [{ ...anchor, cells: [cell] }],
+    pictures: [picture],
+  };
+  const sheet = { section: 0, ordinal: 0, x: 0, y: 0, width: 500, height: 300 };
+  const box = { ...address, pageOrdinal: 0, x: 20, y: 30, width: 160, height: 75 };
+  const rows = [0, 4].map((startUnit, i) => ({
+    ...address,
+    kind: 'text',
+    paragraph: 5,
+    pageOrdinal: 0,
+    startUnit,
+    endUnit: i ? 6 : 4,
+    text: host.text.slice(startUnit, i ? 6 : 4),
+    x: 20,
+    y: 30 + i * 34,
+    textTop: 0,
+    textHeight: 21,
+    height: 34,
+    boundaries: i
+      ? [
+          { unit: 4, x: 0 },
+          { unit: 5, x: 12 },
+          { unit: 6, x: 28 },
+        ]
+      : [
+          { unit: 0, x: 0 },
+          { unit: 1, x: 12 },
+          { unit: 3, x: 33 },
+          { unit: 4, x: 33 },
+        ],
+  }));
+  const ink = new Map();
+  verifyPrintPicturePages(
+    content,
+    [sheet],
+    [{ behind: [], front: [] }],
+    { boxes: [box], rows, tableAnchors: [anchor] },
+    () => ({ width: 16, height: 12 }),
+    undefined,
+    undefined,
+    [ink],
+  );
+  assert.deepEqual(
+    rows.map((r) => ink.get(r)?.markerUnits),
+    [0, 1],
+  );
+  const bounds = ink.get(rows[0]);
+  assert.equal(bounds.frame, box);
+  assert.equal(bounds.pictures, ink.get(rows[1]).pictures);
+  const metrics = {
+    actualBoundingBoxLeft: 1,
+    actualBoundingBoxRight: 20,
+    actualBoundingBoxAscent: 3.96875,
+    actualBoundingBoxDescent: 17.03125,
+  };
+  const glyph = { metrics, horizontalScale: 1, calibration: 1 };
+  const top = rows[0].y;
+  assert.throws(
+    () => assertPrintTextboxGlyph(bounds, glyph, 32, top),
+    /PrintTextboxGlyphOutsideFrame/,
+  );
+  assertPrintTextboxGlyph(
+    bounds,
+    glyph,
+    32,
+    top + cellGlyphTopOffset(metrics, rows[0].textHeight, 14),
+  );
+  assert.throws(
+    () => assertPrintTextboxGlyph(bounds, glyph, 32, rows[1].y),
+    /PrintCellPictureTextOverlap/,
+  );
 });

@@ -28,11 +28,7 @@ pub fn inspectForInsertion(scratch: std.mem.Allocator, source: []const u8, versi
 }
 
 pub fn insertionRuns(tree: tree_api.Tree, paragraph: usize, end: usize) !usize {
-    const record = tree.nodes[paragraph].record;
-    if (record.value != .header or record.value.header.control_mask == 0) return grid.validateParagraph(tree, paragraph, end);
-    const retained = try @import("source_grid_paragraph.zig").inspect(tree, paragraph, end, false, .retained_picture_cache);
-    if (retained.pictures == 0 or record.value.header.line_segment_count != 0) return error.UnsupportedSourceTableGrid;
-    return retained.runs;
+    return (try @import("source_grid_paragraph.zig").inspect(tree, paragraph, end, false, .image_insertion)).runs;
 }
 
 fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits, comptime policy: enum { plain, image }) !Inventory {

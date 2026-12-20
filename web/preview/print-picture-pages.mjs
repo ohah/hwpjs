@@ -422,7 +422,10 @@ export function verifyPrintPicturePages(
           page,
           row,
           placement.rectangle,
-          content.format === 'hwp5' || cellOwner.run || cellOwner.members?.length > 1
+          content.format === 'hwp5' ||
+            cellOwner.run ||
+            cellOwner.members?.length > 1 ||
+            cellOwner.host.text.includes('\n')
             ? pictureCellPages?.[page.ordinal]
             : undefined,
         )) ||

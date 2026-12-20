@@ -147,24 +147,25 @@ export function isSplitPictureContinuation(content, host) {
   return !!members && members.length > 1 && members[0] !== host;
 }
 
-export function hwp5CellPictureRun(content, host, members = [host]) {
-  return content?.format === 'hwp5' ? cellPictureRun(content, host, members) : null;
+export function hwp5CellPictureRun(content, host, members = [host], unit) {
+  return content?.format === 'hwp5' ? cellPictureRun(content, host, members, unit) : null;
 }
 
-export function hwpxCellPictureRun(content, host, members = [host]) {
-  return content?.format === 'hwpx' ? cellPictureRun(content, host, members) : null;
+export function hwpxCellPictureRun(content, host, members = [host], unit) {
+  return content?.format === 'hwpx' ? cellPictureRun(content, host, members, unit) : null;
 }
 
 // A position is unique within its paragraph. Physical nodes must be distinct
 // across the whole cell, even when two paragraphs use the same UTF-16 offset.
-function cellPictureRun(content, host, members) {
+function cellPictureRun(content, host, members, unit = 0) {
   const hx = content.format === 'hwpx';
   if (!host || !members.includes(host) || !Array.isArray(content.pictures)) return null;
+  if (!Number.isSafeInteger(unit) || unit < 0 || unit > host.text?.length) return null;
   const rows = new Map();
   for (const row of members) {
     if (row.section !== host.section || typeof row.text !== 'string' || rows.has(row.paragraph))
       return null;
-    rows.set(row.paragraph, { row, width: 0, height: 0, anchors: new Map() });
+    rows.set(row.paragraph, { row, anchors: new Map() });
   }
   const nodes = new Set();
   const units = new Map();
@@ -189,22 +190,37 @@ function cellPictureRun(content, host, members) {
       !Number.isSafeInteger(p.geometry.width) ||
       p.geometry.width < 1 ||
       !Number.isSafeInteger(p.geometry.height) ||
-      p.geometry.height < 1 ||
-      !Number.isSafeInteger(line.width + p.geometry.width)
+      p.geometry.height < 1
     )
       return null;
-    line.width += p.geometry.width;
-    line.height = Math.max(line.height, p.geometry.height);
     nodes.add(pictureNode);
     line.anchors.set(anchorUnit, p);
   }
   let siblingHeight = 0;
-  for (const { row, anchors, height } of rows.values()) {
+  let width = 0;
+  for (const { row, anchors } of rows.values()) {
     let count = 0;
     const offsets = row.sourceOffsets;
-    for (let at = row.text.indexOf('\ufffc'); at !== -1; at = row.text.indexOf('\ufffc', at + 1)) {
+    // A caret immediately before LF belongs to the preceding line.
+    // HWP5 control offsets, unlike picture dimensions, span the whole paragraph.
+    let start = 0;
+    let lineWidth = 0;
+    let lineHeight = 0;
+    for (let at = 0; at <= row.text.length; at++) {
+      if (at === row.text.length || row.text[at] === '\n') {
+        if (row === host && start <= unit && unit <= at) width = lineWidth;
+        else siblingHeight += lineHeight;
+        start = at + 1;
+        lineWidth = 0;
+        lineHeight = 0;
+        continue;
+      }
+      if (row.text[at] !== '\ufffc') continue;
       const picture = anchors.get(at);
       if (!picture) return null;
+      lineWidth += picture.geometry.width;
+      if (!Number.isSafeInteger(lineWidth)) return null;
+      lineHeight = Math.max(lineHeight, picture.geometry.height);
       // A HWP5 GSO spans eight raw UTF-16 units. Its offset is local to
       // this PARA_TEXT, even after adding pictures to preceding paragraphs.
       const source = hx ? at : at + 7 * count;
@@ -224,8 +240,7 @@ function cellPictureRun(content, host, members) {
         offsets[0]?.source !== 0)
     )
       return null;
-    if (row !== host) siblingHeight += height;
   }
   if (!units.size || !Number.isSafeInteger(siblingHeight)) return null;
-  return { units, width: rows.get(host.paragraph).width, siblingHeight };
+  return { units, width, siblingHeight };
 }

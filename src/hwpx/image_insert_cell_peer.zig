@@ -7,21 +7,15 @@ const picture = @import("image_insertion_xml.zig");
 const input = @import("../image/picture_input.zig");
 const unsupported = error.UnsupportedPictureInsertionHost;
 
-pub const Summary = struct {
-    count: usize = 0,
-    width: u32 = 0,
-    height: u32 = 0,
+pub const Summary = @import("../image/cell_picture_lines.zig").Lines;
 
-    pub fn add(self: *Summary, a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
-        const box = try @import("picture_geometry_values.zig").read(a, tree, node);
-        const w = box.width orelse return unsupported;
-        const h = box.height orelse return unsupported;
-        if (w == 0 or h == 0 or box.treat_as_character != true or @import("run_anchor.zig").kind(tree, node) != .picture) return unsupported;
-        self.width = std.math.add(u32, self.width, w) catch return error.InvalidPictureInsertionSize;
-        self.height = @max(self.height, h);
-        self.count += 1;
-    }
-};
+pub fn addPicture(lines: *Summary, a: std.mem.Allocator, tree: *const Tree, node: usize) !void {
+    const box = try @import("picture_geometry_values.zig").read(a, tree, node);
+    const w = box.width orelse return unsupported;
+    const h = box.height orelse return unsupported;
+    if (w == 0 or h == 0 or box.treat_as_character != true or @import("run_anchor.zig").kind(tree, node) != .picture) return unsupported;
+    try lines.add(w, h);
+}
 
 /// Compare ordered fragments including their resource identities. Run splits
 /// and changes to nearby text may move physical element indices.

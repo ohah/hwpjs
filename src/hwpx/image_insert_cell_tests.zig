@@ -543,14 +543,14 @@ test "live image HX selected cell paragraph retires only its own and subsequent 
     }
 }
 
-test "live image HX refuses a sibling break, inline control or opaque cell line cache before mutation" {
+test "live image HX refuses a sibling column break, unknown line attributes or opaque cell line cache before mutation" {
     const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const Case = struct { old: []const u8, new: []const u8, err: anyerror };
     const tail = " merged=\"0\"><hp:run charPrIDRef=\"1\"><hp:t>B11";
     for ([_]Case{
         .{ .old = "columnBreak=\"0\"" ++ tail, .new = "columnBreak=\"1\"" ++ tail, .err = error.UnsupportedPictureInsertionHost },
-        .{ .old = "<hp:t>B10</hp:t>", .new = "<hp:t>B10<hp:lineBreak/></hp:t>", .err = error.UnsupportedPictureInsertionHost },
+        .{ .old = "<hp:t>B10</hp:t>", .new = "<hp:t>B10<hp:lineBreak unknown=\"1\"/></hp:t>", .err = error.UnsupportedPictureInsertionHost },
         .{ .old = "B11</hp:t></hp:run><hp:linesegarray>", .new = "B11</hp:t></hp:run><hp:linesegarray><hp:opaque/>", .err = error.UnsupportedSourceLineCache },
     }, [_]u32{ 10, 11, 10 }) |case, paragraph| {
         const changed = try replace(input, case.old, case.new);
@@ -979,4 +979,45 @@ test "live image HX repeated splits bind every paragraph including a blank conti
         try t.expect(try h.redo(&s));
         try same(&s, saved);
     }
+}
+
+test "live image HX cell explicit line breaks preserve empty lines, entities and independent widths" {
+    const base = try fixture();
+    defer a.free(base);
+    const xml = "<hp:t>첫😀&amp;<hp:lineBreak/><hp:lineBreak/>행</hp:t>";
+    const input = try replace(base, "<hp:t>첫 행</hp:t>", xml);
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    var first = try requestAt(&s, &h, &serial, 2, 5);
+    defer a.free(first.target.expected_text);
+    try t.expectEqualStrings("첫😀&\n\n행", first.target.expected_text);
+    first.width = 7200;
+    try t.expect(try apply(&s, &h, &first));
+    const one = try s.save();
+    defer a.free(one);
+    var second = try requestAt(&s, &h, &serial, 2, 5);
+    defer a.free(second.target.expected_text);
+    try t.expectEqualStrings("첫😀&\n" ++ object ++ "\n행", second.target.expected_text);
+    second.width = 7200;
+    try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &second));
+    try same(&s, one);
+    second.target.unit = 4;
+    try t.expect(try apply(&s, &h, &second));
+    const saved = try s.save();
+    defer a.free(saved);
+    var fresh = try editor.open(a, saved, .{});
+    defer fresh.deinit();
+    const actual = try fresh.anchorText(0, 2);
+    defer a.free(actual);
+    try t.expectEqualStrings("첫😀&" ++ object ++ "\n" ++ object ++ "\n행", actual);
+    try t.expectEqual(@as(usize, 2), std.mem.count(u8, fresh.sections[0].tree.source, "<hp:lineBreak/>"));
+    try t.expect(try h.undo(&s));
+    try same(&s, one);
+    try t.expect(try h.redo(&s));
+    try same(&s, saved);
 }

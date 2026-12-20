@@ -106,8 +106,8 @@ function imageCellBox(
     )
       throw Error('UnsupportedPictureInsertionHost');
     const run = hx
-      ? hwpxCellPictureRun(content, host, members)
-      : hwp5CellPictureRun(content, host, members);
+      ? hwpxCellPictureRun(content, host, members, target.address.unit)
+      : hwp5CellPictureRun(content, host, members, target.startUnit);
     if (!run) throw Error('UnsupportedPictureInsertionHost');
     siblingHeight = run.siblingHeight;
     width -= run.width;

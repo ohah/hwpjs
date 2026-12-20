@@ -130,9 +130,8 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         // independently, including members before and after the target.
         const selected = node >= cell.header and node < cell.group.end;
         const width = cell.value.width - padding[0] - padding[1];
-        var remaining_height = cell.value.height - padding[2] - padding[3];
-        var target_width: ?u32 = null;
-        var target_height: u32 = 0;
+        const height = cell.value.height - padding[2] - padding[3];
+        var lines: @import("../../image/cell_picture_lines.zig").Lines = .{};
         var member = cell.header;
         var count: usize = 0;
         if (member != cell.group.header_node + 1) return mismatch;
@@ -140,31 +139,47 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
             const para = tree.nodes[member];
             if (para.parent != parent or para.record.framing.level != 2 or
                 para.record.value.header.countHighBit() != (para.subtree_end == cell.group.end)) return unsupported;
-            var available = width;
-            var tallest: u32 = 0;
             var direct = member + 1;
+            var text: []const u8 = &.{};
             while (direct < para.subtree_end) : (direct = tree.nodes[direct].subtree_end) {
-                const child_record = tree.nodes[direct].record;
-                if (child_record.framing.level != 3) return unsupported;
-                if (child_record.value != .control_header) continue;
-                const frame = try @import("image_cell_peer.zig").checkedFrame(tree, version, direct, available, remaining_height, ordinal);
-                available -= frame.width;
-                tallest = @max(tallest, frame.height);
-                retained += 1;
+                const record = tree.nodes[direct].record;
+                if (record.framing.level != 3) return unsupported;
+                if (record.value == .text) text = record.framing.payload;
             }
-            // Retained inline pictures share the width of their paragraph.
-            // Different paragraphs occupy separate vertical space in the cell.
-            remaining_height -= tallest;
-            if (member == node) {
-                target_width = available;
-                target_height = tallest;
+            // Pair ordered GSO markers with direct children. Links below
+            // independently prove each physical control and its exact bytes.
+            direct = member + 1;
+            var tokens = try @import("../body/text.zig").Iterator.init(text);
+            var target = member == node;
+            while (try tokens.next()) |token| {
+                if (token.value != .control) continue;
+                switch (token.value.control.code) {
+                    10 => {
+                        const here = target and request.target.anchor.unit <= token.start_unit;
+                        try lines.finish(here);
+                        if (here) target = false;
+                    },
+                    11 => {
+                        while (direct < para.subtree_end and tree.nodes[direct].record.value != .control_header)
+                            direct = tree.nodes[direct].subtree_end;
+                        if (direct == para.subtree_end) return mismatch;
+                        const frame = try @import("image_cell_peer.zig").checkedFrame(tree, version, direct, width, height, ordinal);
+                        try lines.add(frame.width, frame.height);
+                        direct = tree.nodes[direct].subtree_end;
+                    },
+                    13 => {},
+                    else => return unsupported,
+                }
             }
+            try lines.finish(target);
             member = para.subtree_end;
         }
         if (member != cell.group.end or count != cell.group.paragraph_count) return mismatch;
+        if (selected != (lines.selected != null)) return mismatch;
+        try lines.check(width, height, request.box.width, request.box.height);
+        retained += lines.count;
         if (!selected) continue;
         if (found or tree.nodes[node].record.value != .header) return mismatch;
-        if (request.box.width > (target_width orelse return mismatch) or request.box.height > remaining_height + target_height) return error.InvalidPictureInsertionSize;
         const parts = try @import("../body/paragraph_children.zig").collect(tree, node);
         const text = tree.nodes[parts.text_node orelse return unsupported].record.framing.payload;
         // insertionRuns already validated plain text or the complete inline token stream.
@@ -238,7 +253,7 @@ pub fn verify(before: Tree, after: Tree, actual: []const links.Link, owner: usiz
         const next = after.nodes[if (i < control) i else i + 3];
         if (!std.mem.eql(u8, old.record.framing.raw, next.record.framing.raw)) return invalid;
     }
-    const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, end + 3, false, .retained_picture_cache);
+    const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, end + 3, false, .image_insertion);
     if (paragraph.pictures != previous + 1 or
         after.nodes[owner].record.value.header.countHighBit() != before.nodes[owner].record.value.header.countHighBit() or
         after.nodes[owner].record.value.header.line_segment_count != 0) return invalid;

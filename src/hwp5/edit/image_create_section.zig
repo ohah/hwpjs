@@ -182,6 +182,8 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     while (try it.next()) |token| {
         if (token.value != .control) continue;
         const control = token.value.control;
+        // Nested hosts must still pass the full physical cell and mask check.
+        if (control.code == 10 and p.parent_node != null) continue;
         if (control.code == 13 and token.start_unit + 1 == text.len / 2) continue;
         if (control.code == 2 and token.start_unit == prefix) {
             const control_id = std.mem.readInt(u32, control.data[0..4], .little);
