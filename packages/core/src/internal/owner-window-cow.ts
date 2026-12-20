@@ -14,6 +14,7 @@ import { validateFullSnapshotTextDelta, exactDisplayValue } from './full-snapsho
 const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'imageInsertionAvailable',
   'cellImageInsertionAvailable',
+  'createdCellImageInsertionAvailable',
   'equationInsertionAvailable',
   'noteCreationAvailable',
   'noteDeletionAvailable',

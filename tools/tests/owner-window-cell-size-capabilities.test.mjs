@@ -21,6 +21,7 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
     assert.equal(state.content.sourceTableCellWidthAvailable, true);
     assert.equal(state.content.sourceTableCellHeightAvailable, true);
     assert.equal(state.content.originalCellVerticalAlignmentBatchAvailable, true);
+    assert.equal(state.content.createdCellImageInsertionAvailable, true);
     assert.equal(isPlainOwnerBaseline(state.content, 0, 15), true);
     const probe = (extra) =>
       isPlainOwnerBaseline(ownObservation({ ...state.content, ...extra })(), 0, 15);
@@ -43,6 +44,8 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       assert.equal(probe({ sourceTableCellSplitProfile: value }), false);
     for (const key of [
       'imageInsertionAvailable',
+      'cellImageInsertionAvailable',
+      'createdCellImageInsertionAvailable',
       'hwp5HyperlinkInsertAvailable',
       'hwp5HyperlinkDiscoveryAvailable',
       'hwp5ChartLiteralEditAvailable',
@@ -126,6 +129,7 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       }
     const legacy = { ...state.content };
     for (const key of [
+      'createdCellImageInsertionAvailable',
       'equationAvailable',
       'equationPaintAvailable',
       'equationSourceStylesAvailable',
