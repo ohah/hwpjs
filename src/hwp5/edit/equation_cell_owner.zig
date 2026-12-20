@@ -45,7 +45,7 @@ pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
         group.memo != null or host.parent != group.parent_node or host.subtree_end > group.end or
         host.subtree_end != p + 5 or host.record.framing.level != 2 or host.record.value != .header) return unsupported;
     const h = host.record.value.header;
-    if (h.countHighBit() != (host.subtree_end == group.end) or h.control_mask != (1 << 11) or (h.merge_tracking orelse 0) != 0 or
+    if (h.countHighBit() != (host.subtree_end == group.end) or (h.merge_tracking orelse 0) != 0 or
         h.range_tag_count != 0 or h.line_segment_count != 0 or h.extra.len != 0 or h.break_flags != 0) return unsupported;
     for (tree.nodes[p + 1 .. p + 4]) |child| if (child.parent != p or child.record.framing.level != 3) return unsupported;
     if (tree.nodes[p + 1].record.value != .text or tree.nodes[p + 2].record.value != .char_runs) return unsupported;
@@ -55,11 +55,13 @@ pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
     var parts = try @import("../body/text.zig").Iterator.init(raw);
     var seen: ?usize = null;
     var ended = false;
+    var mask: u32 = 1 << 11;
     const marker = try anchor.create(rules.equation_id);
     while (try parts.next()) |part| {
         if (ended) return unsupported;
         switch (part.value) {
             .control => |c| switch (c.code) {
+                10 => mask |= 1 << 10,
                 13 => ended = true,
                 11 => {
                     if (seen != null or !std.mem.eql(u8, part.raw, &marker)) return unsupported;
@@ -75,7 +77,7 @@ pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
     }
     const at = seen orelse return unsupported;
     const runs = tree.nodes[p + 2].record.value.char_runs;
-    if (!ended or runs.count() == 0 or runs.count() != h.char_shape_count) return unsupported;
+    if (!ended or h.control_mask != mask or runs.count() == 0 or runs.count() != h.char_shape_count) return unsupported;
     var prev: u32 = 0;
     for (0..runs.count()) |i| {
         const start = runs.get(i).?.start;

@@ -2981,6 +2981,7 @@ export function createCanvasSurface({
                 content?.hwp5ChartCreateProfileVersion,
                 HWP5_CHART_CREATE_PROFILE,
               )) ||
+              content?.createdCellEquationInsertionAvailable === true ||
               content?.imageInsertionAvailable === true ||
               content?.noteCreationAvailable === true ||
               content?.noteDeletionAvailable === true) &&

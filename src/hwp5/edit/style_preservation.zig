@@ -35,6 +35,7 @@ pub const Command = union(enum) {
     delete_note: @import("note_create_session.zig").DeleteRequest,
     insert_note: @import("note_create_session.zig").Request,
     insert_equation: @import("equation_create_request.zig").Request,
+    insert_created_cell_equation: @import("equation_create_request.zig").CreatedCellRequest,
     stage_table: @import("created_table_stage.zig").Edit,
     set_created_cell_text: @import("created_cell_text.zig").Edit,
     splice_created_cell: @import("../../model/created_cell_typing.zig").Edit,
@@ -2848,23 +2849,21 @@ pub const Session = opaque {
                 if (binding.epoch != ticket.epoch) return error.StaleMutationEpoch;
                 var arena = std.heap.ArenaAllocator.init(state.allocator);
                 defer arena.deinit();
+                const inputs = try self.tableObjectInputs(arena.allocator(), if (is_created) input.point.section else null);
                 const basis: generated.Inputs = if (is_created)
-                    try generated.materialize(arena.allocator(), state.decoded, &state.document, state.created_tables, state.source.header.version(), input, self.createdTableResources(), created_table_limits)
+                    try generated.materialize(arena.allocator(), state.decoded, &state.document, inputs.tables, state.source.header.version(), input, inputs.resources, created_table_limits)
                 else
                     .{ .request = input, .decoded = state.decoded, .document = state.document, .pending = state.created_tables };
                 const request = basis.request;
                 try @import("image_create_request.zig").validate(request);
-                const info = if (state.chart_resources.docinfo) |bytes| try state.allocator.dupe(u8, bytes) else try state.source.decodeDocInfo(state.allocator, max_stream);
-                defer state.allocator.free(info);
-                var assets = try @import("image_create_asset.zig").prepare(state.allocator, &state.source.file, state.chart_resources, info, state.source.header.version(), request, max_bytes);
+                var previous = state.chart_resources;
+                if (inputs.docinfo) |bytes| previous.docinfo = bytes;
+                const info = previous.docinfo orelse try state.source.decodeDocInfo(arena.allocator(), max_stream);
+                var assets = try @import("image_create_asset.zig").prepare(state.allocator, &state.source.file, previous, info, state.source.header.version(), request, max_bytes);
                 defer assets.deinit(state.allocator);
-                var prepared = try @import("image_create_session.zig").prepare(state.allocator, basis.decoded, &basis.document, basis.pending, state.cell_backgrounds, state.source.header.version(), request, assets.ordinal, self.createdTableResources(), created_table_limits);
+                var prepared = try @import("image_create_session.zig").prepare(state.allocator, basis.decoded, &basis.document, basis.pending, state.cell_backgrounds, state.source.header.version(), request, assets.ordinal, inputs.resources, created_table_limits);
                 defer prepared.deinit(state.allocator);
-                if (is_created) {
-                    const old = state.document.sections[request.target.section];
-                    const rebased = if (prepared.section.rebased_source) |*source| source else return error.SourceBindingMismatch;
-                    rebased.original_record_count = if (old.rebased_source) |prior| prior.original_record_count else old.source_record_count;
-                }
+                if (is_created) try @import("created_cell_insert_host.zig").preserveRecordCount(&prepared.section, state.document.sections[request.target.section]);
                 // Validate a borrowed prospective State through the actual save
                 // path. Only pointer arrays are copied; no live value is written.
                 var prospective = state.*;
@@ -2974,19 +2973,35 @@ pub const Session = opaque {
                 std.mem.swap(model.Section, &state.document.sections[section], &candidate);
                 state.refreshSourceViews();
             },
-            .insert_equation => |request| {
+            inline .insert_equation, .insert_created_cell_equation => |input| {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedEquationSaveFeatures;
-                if (request.target.binding) |captured| {
+                const is_created = @TypeOf(input) == @import("equation_create_request.zig").CreatedCellRequest;
+                const binding: ?@import("../../model/history_mutation_epoch.zig").Ticket = input.target.binding;
+                if (binding) |captured| {
                     const ticket = try self.historyTicket();
                     if (!std.meta.eql(captured.binding, ticket.binding)) return error.SourceBindingMismatch;
                     if (captured.epoch != ticket.epoch) return error.StaleMutationEpoch;
                 }
-                var prepared = try @import("equation_create_session.zig").prepare(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request, self.createdTableResources(), created_table_limits);
+                const cell = @import("created_cell_insert_host.zig");
+                var arena = std.heap.ArenaAllocator.init(state.allocator);
+                defer arena.deinit();
+                const inputs = try self.tableObjectInputs(arena.allocator(), if (is_created) input.target.point.section else null);
+                const basis = if (is_created) cell.materialize(arena.allocator(), state.decoded, &state.document, inputs.tables, state.source.header.version(), input.target.point, input.target.unit, inputs.resources, created_table_limits) catch |err| switch (err) {
+                    error.UnsupportedCreatedCellInsertHost => return error.UnsupportedEquationHost,
+                    error.UnsupportedChartProtectedHost => return error.UnsupportedEquationProtectedHost,
+                    else => return err,
+                } else {};
+                const request = if (is_created) input.resolveCell(.{ .section = input.target.point.section, .anchor = basis.anchor, .binding = binding }) else input;
+                var prepared = try @import("equation_create_session.zig").prepare(state.allocator, if (is_created) basis.decoded else state.decoded, if (is_created) &basis.document else &state.document, if (is_created) basis.pending else state.created_tables, state.cell_backgrounds, state.source.header.version(), request, inputs.resources, created_table_limits);
                 defer prepared.deinit(state.allocator);
-                // All fallible work precedes this publication. The existing
-                // History/table checkpoint owns the three values as one commit.
+                if (is_created) try cell.preserveRecordCount(&prepared.section, state.document.sections[request.target.section]);
+                var info: ?[]u8 = if (inputs.docinfo) |bytes| try state.allocator.dupe(u8, bytes) else null;
+                defer if (info) |bytes| state.allocator.free(bytes);
+                // The section, pending values and matching resource base share
+                // one History checkpoint. No fallible work follows publication.
+                if (inputs.docinfo != null) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &info);
                 std.mem.swap(model.Section, &state.document.sections[request.target.section], &prepared.section);
                 std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.target.section], &prepared.tables);
                 std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &prepared.backgrounds);
@@ -3905,9 +3920,36 @@ pub const Session = opaque {
         };
     }
 
+    const TableObjectInputs = struct {
+        tables: []const @import("created_table_values.zig").Values,
+        resources: @import("created_table_records.zig").Resources,
+        docinfo: ?[]u8 = null,
+    };
+
+    // Object insertion consumes the generated intent. Resolve its border IDs
+    // and the matching DocInfo together before producing any physical records.
+    // Other sections keep their semantic intents. Everything borrows the arena.
+    fn tableObjectInputs(self: *const Session, arena: std.mem.Allocator, section: ?usize) !TableObjectInputs {
+        const state = self.stateConst();
+        var result: TableObjectInputs = .{ .tables = state.created_tables, .resources = self.createdTableResources() };
+        const si = section orelse return result;
+        if (si >= state.created_tables.len) return error.SourceBindingMismatch;
+        const local = state.created_tables[si..][0..1];
+        const appearance = @import("created_cell_properties_resources.zig");
+        if (!appearance.has(local)) return result;
+        const bytes = state.chart_resources.docinfo orelse try state.source.decodeDocInfo(arena, max_stream);
+        const prepared = try appearance.prepare(arena, bytes, local, state.source.header.version(), max_stream);
+        const tables = try arena.dupe(@import("created_table_values.zig").Values, state.created_tables);
+        tables[si] = prepared.tables[0];
+        result.tables = tables;
+        result.resources.border_count = prepared.border_count;
+        if (!std.mem.eql(u8, bytes, prepared.bytes)) result.docinfo = prepared.bytes;
+        return result;
+    }
+
     pub fn createdTableResources(self: *const Session) @import("created_table_records.zig").Resources {
         const state = self.stateConst();
-        return .{ .paragraphs = .{ .char_shapes = self.characterShapeCount(), .para_shapes = self.paragraphShapeCount(), .styles = state.style_count }, .border_count = state.border_count };
+        return .{ .paragraphs = .{ .char_shapes = self.characterShapeCount(), .para_shapes = self.paragraphShapeCount(), .styles = state.style_count }, .border_count = if (state.chart_resources.docinfo) |bytes| @import("created_cell_properties_resources.zig").currentBorderCount(bytes) catch 0 else state.border_count };
     }
 
     /// Request-local ordinary source proof; caller destroys it before source or

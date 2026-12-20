@@ -172,6 +172,13 @@ export function createHwp5CurrentReferenceApi({
         wasm.hwp5_edit_cell_equation_insert_version() === 1
       );
     },
+    supportsCreatedCellEquationInsertionAbi() {
+      return (
+        this.supportsCellEquationInsertionAbi() &&
+        typeof wasm.hwp5_edit_created_cell_equation_insert_version === 'function' &&
+        wasm.hwp5_edit_created_cell_equation_insert_version() === 1
+      );
+    },
     insertEquation(input) {
       ready();
       if (!this.supportsEquationInsertionAbi()) throw Error('InlineObjectInsertionUnavailable');
@@ -189,7 +196,10 @@ export function createHwp5CurrentReferenceApi({
         'lineMode',
       ]);
       const refBytes = encode(reference); // checks this editor's scope, never strips it blindly
-      if (!['original', 'generated'].includes(reference.kind))
+      if (
+        !['original', 'generated'].includes(reference.kind) &&
+        !(reference.kind === 'cell' && this.supportsCreatedCellEquationInsertionAbi())
+      )
         throw Error('UnsupportedEquationInsertOwner');
       const values = checkedHwp5EquationInsertOptions(options);
       u32(start, 'start');

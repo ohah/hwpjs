@@ -1,4 +1,8 @@
-import type { CreatedCellTextTarget, CreatedCellTextObservation } from './created-cell-text.ts';
+import {
+  createdCellInsertReference,
+  type CreatedCellTextTarget,
+  type CreatedCellInsertTargets,
+} from './created-cell-text.ts';
 import { createCommand, type SelectionTarget } from './commands.ts';
 import type { EditorState } from '../state/editor-state.ts';
 import { currentInlineObjectInsertCaret } from './inline-object-insert.ts';
@@ -141,10 +145,7 @@ export function admitImageInsertTarget(
 export function imageInsertMessage(
   payload: InsertImagePayload,
   state: EditorState,
-  created?: Pick<
-    WeakMap<CreatedCellTextTarget, { state: EditorState; observation: CreatedCellTextObservation }>,
-    'get'
-  >,
+  created?: CreatedCellInsertTargets,
 ) {
   inlineInsertRecord(payload, ['target', 'selectionVersion', 'options']);
   const content = state.content as Record<string, unknown> | undefined;
@@ -164,35 +165,7 @@ export function imageInsertMessage(
   const t = payload.target;
   const options = checkedImageInsertOptions(payload.options) as ImageInsertOptions;
   if (t.coordinateSpace === 'created-cell-utf16') {
-    const found = created?.get(t);
-    if (!found) throw Error('ForeignCreatedCellTextTarget');
-    const { observation: o } = found;
-    if (
-      found.state !== state ||
-      payload.selectionVersion !== state.stateVersion ||
-      o.binding.revision !== state.nativeHistoryRevision ||
-      o.text !== t.text
-    )
-      throw Error('StaleCreatedCellTextTarget');
-    if (
-      content.format !== 'hwp5' ||
-      o.format !== 'hwp5' ||
-      t.format !== 'hwp5' ||
-      content.cellImageInsertionAvailable !== true ||
-      content.createdCellImageInsertionAvailable !== true
-    )
-      throw Error('UnsupportedPictureInsertionHost');
-    if (t.startUnit !== t.endUnit) throw Error('InlineObjectInsertionRequiresCaret');
-    const ref = o.reference as Record<string, unknown> | undefined;
-    const { section, identity, row, column } = o.selector;
-    if (
-      ref?.kind !== 'cell' ||
-      ref.section !== section ||
-      ref.id !== identity ||
-      ref.row !== row ||
-      ref.column !== column
-    )
-      throw Error('InvalidCurrentImageReference');
+    const ref = createdCellInsertReference(state, t, payload.selectionVersion, created, 'image');
     return {
       kind: 'insert-image' as const,
       request: { reference: ref, start: t.startUnit, ...options },

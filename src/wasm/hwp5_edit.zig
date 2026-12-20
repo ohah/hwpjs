@@ -2199,6 +2199,9 @@ export fn hwp5_edit_equation_insert_profile_version() u32 {
 export fn hwp5_edit_cell_equation_insert_version() u32 {
     return 1;
 }
+export fn hwp5_edit_created_cell_equation_insert_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_insert_equation(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]const u8, size: usize) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);
@@ -2207,10 +2210,6 @@ export fn hwp5_edit_insert_equation(ref_ptr: [*]const u8, ref_size: usize, ptr: 
     if (size == 0 or size > 1024 * 1024) return fail(error.LimitExceeded);
     const epoch = view_epoch.current() catch |err| return fail(err);
     const reference = @import("hwp5_current_reference.zig").decode(a, ref_ptr[0..ref_size], epoch) catch |err| return fail(err);
-    const source = switch (reference) {
-        .source => |value| value,
-        else => return fail(error.UnsupportedEquationInsertOwner),
-    };
     const Wire = struct { start: u32, script: []const u8, width: u32, height: u32, baseLine: i16, baseUnit: u32, version: []const u8, font: []const u8, colorRgb: u32, lineMode: bool };
     const parsed = std.json.parseFromSlice(Wire, a, ptr[0..size], .{ .allocate = .alloc_always, .ignore_unknown_fields = false, .duplicate_field_behavior = .@"error" }) catch |err| return fail(err);
     defer parsed.deinit();
@@ -2218,18 +2217,29 @@ export fn hwp5_edit_insert_equation(ref_ptr: [*]const u8, ref_size: usize, ptr: 
     const profile = @import("../hwp5/edit/equation_create_profile.zig");
     const tail = profile.tail(.observed_eq60_hyhwpEQ_zero_word);
     if (!std.mem.eql(u8, w.version, tail.version) or !std.mem.eql(u8, w.font, tail.font)) return fail(error.UnsupportedEquationCreateProfile);
-    const request: @import("../hwp5/edit/equation_create_request.zig").Request = .{
-        .target = .{ .section = source.section, .anchor = .{ .host = source.host, .unit = w.start }, .binding = s.historyTicket() catch |err| return fail(err) },
-        .script = w.script,
-        .font_size = w.baseUnit,
-        .box = .{ .width = w.width, .height = w.height },
-        .color_rgb = w.colorRgb,
-        .baseline = w.baseLine,
-        .line_mode = w.lineMode,
-        .profile = .observed_eq60_hyhwpEQ_zero_word,
+    const binding = s.historyTicket() catch |err| return fail(err);
+    const insert: edit.Command = switch (reference) {
+        inline else => |target, kind| blk: {
+            const equation = @import("../hwp5/edit/equation_create_request.zig");
+            const T = if (kind == .source) equation.Request else equation.CreatedCellRequest;
+            const request: T = .{
+                .target = if (kind == .source) .{ .section = target.section, .anchor = .{ .host = target.host, .unit = w.start }, .binding = binding } else .{ .point = target, .unit = w.start, .binding = binding },
+                .script = w.script,
+                .font_size = w.baseUnit,
+                .box = .{ .width = w.width, .height = w.height },
+                .color_rgb = w.colorRgb,
+                .baseline = w.baseLine,
+                .line_mode = w.lineMode,
+                .profile = .observed_eq60_hyhwpEQ_zero_word,
+            };
+            if (kind == .source) {
+                _ = equation.validate(request) catch |err| return fail(err);
+                break :blk .{ .insert_equation = request };
+            }
+            break :blk .{ .insert_created_cell_equation = request };
+        },
     };
-    _ = @import("../hwp5/edit/equation_create_request.zig").validate(request) catch |err| return fail(err);
-    apply(.{ .insert_equation = request }) catch |err| {
+    apply(insert) catch |err| {
         _ = fail(err);
         return if (h.owned.?.poisoned) 3 else 0;
     };

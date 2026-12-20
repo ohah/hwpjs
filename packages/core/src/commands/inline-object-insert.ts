@@ -7,7 +7,12 @@ import {
 } from '../../../../js/hwp5-chart-create-profiles.mjs';
 import type { Hwp5ChartCreateOptions, Hwp5ChartCreateRequest } from './hwp5-chart-create-dto.ts';
 import { checkedHwp5EquationInsertOptions } from '../../../../js/hwp5-equation-insert.mjs';
-import { selectionMessage } from './selection.ts';
+import {
+  createdCellInsertReference,
+  type CreatedCellTextTarget,
+  type CreatedCellInsertTargets,
+} from './created-cell-text.ts';
+import { selectionMessage, validateToken } from './selection.ts';
 import type { InlineObjectAddress, InlineObjectOwner } from './inline-object-placement-dto.ts';
 import {
   captureInlineObjectCreateTarget,
@@ -153,7 +158,13 @@ export interface InlineObjectInsertPayload<T> {
   readonly selectionVersion: number;
   readonly options: T;
 }
-export type InsertEquationPayload = InlineObjectInsertPayload<EquationInsertOptions>;
+export type InsertEquationPayload =
+  | InlineObjectInsertPayload<EquationInsertOptions>
+  | {
+      readonly target: CreatedCellTextTarget;
+      readonly selectionVersion: number;
+      readonly options: EquationInsertOptions;
+    };
 export type CreateChartPayload = InlineObjectInsertPayload<
   ChartCreateOptions | Hwp5ChartCreateOptions
 >;
@@ -205,10 +216,27 @@ export const CREATE_CHART_COMMAND = createCommand<CreateChartPayload>('create-ch
 export function captureInlineObjectInsertPayload(
   input: unknown,
   kind: InlineObjectKind,
+  created?: CreatedCellInsertTargets,
 ): InsertEquationPayload | CreateChartPayload {
   const p = inlineInsertRecord(input, ['target', 'selectionVersion', 'options']);
+  if (
+    typeof p.selectionVersion !== 'number' ||
+    !Number.isSafeInteger(p.selectionVersion) ||
+    p.selectionVersion < 0
+  )
+    throw Error('InvalidInlineObjectSelectionVersion');
+  const space = Object.getOwnPropertyDescriptor(p.target ?? {}, 'coordinateSpace')?.value;
+  if (kind === 'equation' && space === 'created-cell-utf16') {
+    const target = p.target as CreatedCellTextTarget;
+    if (!created?.get(target)) throw Error('ForeignCreatedCellTextTarget');
+    return {
+      target,
+      selectionVersion: p.selectionVersion,
+      options: checkedHwp5EquationInsertOptions(p.options),
+    };
+  }
   const target =
-    Object.getOwnPropertyDescriptor(p.target ?? {}, 'coordinateSpace')?.value === 'inline-object'
+    space === 'inline-object'
       ? captureInlineObjectCreateTarget(p.target)
       : inlineInsertRecord(p.target, [
           'editorId',
@@ -225,12 +253,6 @@ export function captureInlineObjectInsertPayload(
           'endUnit',
           'affinity',
         ]);
-  if (
-    typeof p.selectionVersion !== 'number' ||
-    !Number.isSafeInteger(p.selectionVersion) ||
-    p.selectionVersion < 0
-  )
-    throw Error('InvalidInlineObjectSelectionVersion');
   const base = {
     target: target as SelectionTarget | InlineObjectCreateTarget,
     selectionVersion: p.selectionVersion,
@@ -292,7 +314,7 @@ export function currentInlineObjectInsertCaret(
 
 function admit(
   state: EditorState,
-  target: SelectionTarget | InlineObjectCreateTarget,
+  target: InsertEquationPayload['target'],
   version: number,
   kind: InlineObjectKind,
 ) {
@@ -302,10 +324,24 @@ function admit(
   if (content?.readOnly || (state.capabilities as { readOnly?: boolean })?.readOnly)
     throw Error('ReadOnlyDocument');
   if (state.nativeHistoryStats?.protocolVersion !== 2) throw Error('HistoryV2Required');
+  if (target.coordinateSpace === 'created-cell-utf16') {
+    if (
+      kind !== 'equation' ||
+      target.format !== 'hwp5' ||
+      content?.format !== 'hwp5' ||
+      content.cellEquationInsertionAvailable !== true ||
+      content.createdCellEquationInsertionAvailable !== true
+    )
+      throw Error('UnsupportedEquationInsertOwner');
+    validateToken(target, state.token, true);
+    if (target.startUnit !== target.endUnit) throw Error('InlineObjectInsertionRequiresCaret');
+  }
   const row =
-    target.coordinateSpace === 'inline-object'
-      ? { text: admitInlineObjectCreateTarget(state, target, version).expected_text }
-      : currentInlineObjectInsertCaret(state, target, version, kind);
+    target.coordinateSpace === 'created-cell-utf16'
+      ? target
+      : target.coordinateSpace === 'inline-object'
+        ? { text: admitInlineObjectCreateTarget(state, target, version).expected_text }
+        : currentInlineObjectInsertCaret(state, target, version, kind);
   if (content?.limited === true || content?.window) throw Error('InlineObjectRequiresFullDocument');
   if (target.coordinateSpace !== 'inline-object' && content?.createdTableHostPending === true)
     throw Error('InlineObjectOwnerRequired');
@@ -324,7 +360,7 @@ export function getInlineObjectInsertAvailability(
   state: EditorState,
   kind: InlineObjectKind,
   chart?: ChartCreateProfile | 'combo',
-  placementTarget?: InlineObjectCreateTarget,
+  placementTarget?: InlineObjectCreateTarget | CreatedCellTextTarget,
 ) {
   try {
     const target = placementTarget ?? (state.selection as SelectionTarget);
@@ -364,10 +400,28 @@ export function inlineObjectInsertMessage(
   payload: InsertEquationPayload | CreateChartPayload,
   state: EditorState,
   kind: InlineObjectKind,
+  created?: CreatedCellInsertTargets,
 ): InlineObjectInsertMessage {
   inlineInsertRecord(payload, ['target', 'selectionVersion', 'options']);
   const row = admit(state, payload.target, payload.selectionVersion, kind);
   const t = payload.target;
+  if (t.coordinateSpace === 'created-cell-utf16') {
+    const reference = createdCellInsertReference(
+      state,
+      t,
+      payload.selectionVersion,
+      created,
+      'equation',
+    );
+    return {
+      kind: 'insert-equation',
+      request: {
+        reference,
+        start: t.startUnit,
+        ...checkedHwp5EquationInsertOptions(payload.options),
+      },
+    };
+  }
   // HWPX row paragraph is zero based; Native source paragraph is one based.
   const address: InlineObjectAddress & { readonly unit: number; readonly expected_text: string } =
     t.coordinateSpace === 'inline-object'

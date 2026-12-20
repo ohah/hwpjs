@@ -675,6 +675,11 @@ export function createReaderRuntime({
       editor?.supportsEquationInsertionAbi?.() === true;
     if (content.equationInsertionAvailable && editor?.supportsCellEquationInsertionAbi?.() === true)
       content.cellEquationInsertionAvailable = true;
+    if (
+      content.cellEquationInsertionAvailable &&
+      editor?.supportsCreatedCellEquationInsertionAbi?.() === true
+    )
+      content.createdCellEquationInsertionAvailable = true;
     const createNote =
       historyEnabled && !historyPoisoned && editor?.supportsNoteCreationAbi?.() === true;
     const deleteNote =

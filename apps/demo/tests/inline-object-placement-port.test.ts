@@ -180,3 +180,96 @@ test('HWPX chart drafts use one physical or pending cell minus the active horizo
   table.cells[0].width = 46;
   assert.equal(chartCellWidth(data, created), undefined);
 });
+
+test('HWP5 unsaved cell uses its issued text target, insets and current caret only for equation insertion', async () => {
+  const text = '앞😀뒤';
+  const point = { identity: '23', row: 0, column: 1 };
+  const state = new EditorState({
+    ...token,
+    status: 'ready',
+    stateVersion: 8,
+    nativeHistoryRevision: 4,
+    nativeHistoryStats: { protocolVersion: 2 } as any,
+    content: {
+      format: 'hwp5',
+      equationInsertionAvailable: true,
+      cellEquationInsertionAvailable: true,
+      createdCellEquationInsertionAvailable: true,
+      createdTables: [
+        {
+          section: 0,
+          identity: point.identity,
+          cells: [
+            {
+              row: 0,
+              column: 1,
+              text,
+              width: 10000,
+              height: 5400,
+              createdCellInsets: { effective: [120, 180, 90, 60] },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  let current = true;
+  const issued = Object.freeze({
+    ...token,
+    format: 'hwp5',
+    coordinateSpace: 'created-cell-utf16',
+    text,
+    startUnit: 3,
+    endUnit: 3,
+  });
+  const writes: unknown[] = [];
+  const port = createInlineObjectInsertPort(
+    {
+      getEditorState: () => state,
+      registerStateListener: () => () => {},
+      async getCreatedCellTextTarget(cell: unknown, range: unknown) {
+        assert.deepEqual(cell, { section: 0, ...point });
+        assert.deepEqual(range, { startUnit: 3, endUnit: 3 });
+        return issued;
+      },
+      async dispatchCommand(command: unknown, payload: { target: unknown }) {
+        assert.equal(command, core.INSERT_EQUATION_COMMAND);
+        writes.push(payload.target);
+        return { status: 'committed-with-snapshot' };
+      },
+    } as any,
+    core,
+    () => ({
+      state,
+      selector: { section: 0, created_cell: point },
+      unit: 3,
+      expected_text: text,
+      current: () => current,
+    }),
+  );
+  assert.equal(port.presentation('chart').enabled, false);
+  assert.equal(port.presentation('equation').enabled, true);
+  assert.throws(() => port.capture('equation'), /InlineObjectOwnerRequired/);
+  const options = {
+    script: 'x over y',
+    width: 6000,
+    height: 2000,
+    baseLine: 85,
+    baseUnit: 1000,
+    version: 'Equation Version 60',
+    font: 'HYhwpEQ',
+    colorRgb: 0,
+    lineMode: false,
+  };
+  const stale = await port.captureAtCaret('equation');
+  current = false;
+  await assert.rejects(port.insert(stale, options), /StaleInlineObjectInsert/);
+  assert.equal(writes.length, 0);
+  current = true;
+  const captured = await port.captureAtCaret('equation');
+  assert.deepEqual(captured.created?.box, { width: 9700, height: 5250 });
+  await port.insert(captured, options);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0], issued);
+  await assert.rejects(port.insert(captured, options), /StaleInlineObjectInsert/);
+});

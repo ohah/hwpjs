@@ -1,4 +1,4 @@
-import type { StateToken } from '../state/editor-state.ts';
+import type { EditorState, StateToken } from '../state/editor-state.ts';
 import type { CreatedCellTypingRequest } from './created-cell-typing-dto.ts';
 import { validateCharacterFormattingPatch } from './character-formatting-patch.ts';
 import { copyOwned, freezeDTO } from '../state/owned.ts';
@@ -162,4 +162,57 @@ export function captureCreatedCellSplicePayload(input: unknown): CreatedCellSpli
     p.insertion = freezeDTO(insertion);
   }
   return Object.freeze(p) as unknown as CreatedCellSplicePayload;
+}
+
+export type CreatedCellInsertTargets = Pick<
+  WeakMap<CreatedCellTextTarget, { state: EditorState; observation: CreatedCellTextObservation }>,
+  'get'
+>;
+
+// Only the editor that issued this target can recover a current Native reference.
+export function createdCellInsertReference(
+  state: EditorState,
+  t: CreatedCellTextTarget,
+  version: number,
+  created: CreatedCellInsertTargets | undefined,
+  kind: 'image' | 'equation',
+) {
+  const content = state.content as Record<string, unknown>;
+  const found = created?.get(t);
+  if (!found) throw Error('ForeignCreatedCellTextTarget');
+  const { observation: o } = found;
+  if (
+    found.state !== state ||
+    version !== state.stateVersion ||
+    o.binding.revision !== state.nativeHistoryRevision ||
+    o.text !== t.text
+  )
+    throw Error('StaleCreatedCellTextTarget');
+  if (
+    content.format !== 'hwp5' ||
+    o.format !== 'hwp5' ||
+    t.format !== 'hwp5' ||
+    (kind === 'image'
+      ? content.cellImageInsertionAvailable !== true ||
+        content.createdCellImageInsertionAvailable !== true
+      : content.cellEquationInsertionAvailable !== true ||
+        content.createdCellEquationInsertionAvailable !== true)
+  )
+    throw Error(
+      kind === 'image' ? 'UnsupportedPictureInsertionHost' : 'UnsupportedEquationInsertOwner',
+    );
+  if (t.startUnit !== t.endUnit) throw Error('InlineObjectInsertionRequiresCaret');
+  const ref = o.reference as Record<string, unknown> | undefined;
+  const { section, identity, row, column } = o.selector;
+  if (
+    ref?.kind !== 'cell' ||
+    ref.section !== section ||
+    ref.id !== identity ||
+    ref.row !== row ||
+    ref.column !== column
+  )
+    throw Error(
+      kind === 'image' ? 'InvalidCurrentImageReference' : 'InvalidCurrentEquationReference',
+    );
+  return ref;
 }

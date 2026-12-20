@@ -45,6 +45,7 @@ test "live image H5 generated cell resolves identical neighbors through table re
         const plan = try @import("model/table_creation_plan.zig").create(2, 2, 20000, 5400, 4);
         var table = try @import("model/created_table.zig").create(a, ids.identity, ids.instance_id, plan, ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
         defer table.deinit(a);
+        table.default_grid = unit == 4;
         for (0..2) |column| _ = try table.replaceText(a, 0, @intCast(column), "앞😀\n뒤", 100);
         var history = try History.initV2(a, s, .{});
         defer history.deinit();
@@ -71,6 +72,9 @@ test "live image H5 generated cell resolves identical neighbors through table re
         const fresh = try edit.Session.open(a, saved.bytes);
         defer fresh.close();
         try verify(fresh, request);
+        const count: usize = if (table.default_grid) 1 else 0;
+        try t.expectEqual(count, fresh.createdTableResources().border_count);
+        try t.expectEqual(count, s.createdTableResources().border_count);
         try t.expect(try history.undo(s));
         const restored = try s.copyCreatedCellUtf8(a, point);
         defer a.free(restored);

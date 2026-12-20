@@ -2064,7 +2064,11 @@ export function createEditor(options: CreateEditorOptions) {
                               : objectGeometry
                                 ? captureObjectGeometryPayload(payload)
                                 : inlineKind
-                                  ? captureInlineObjectInsertPayload(payload, inlineKind)
+                                  ? captureInlineObjectInsertPayload(
+                                      payload,
+                                      inlineKind,
+                                      createdCellTextTargets,
+                                    )
                                   : hwp5EquationScript
                                     ? captureHwp5EquationScriptPayload(payload)
                                     : pageRestart
@@ -2130,11 +2134,11 @@ export function createEditor(options: CreateEditorOptions) {
         const kind = pending.command.id === INSERT_EQUATION_COMMAND.id ? 'equation' : 'chart';
         const guard = () => {
           requireReady(payload.target, true);
-          inlineObjectInsertMessage(payload, state, kind);
+          inlineObjectInsertMessage(payload, state, kind, createdCellTextTargets);
         };
         guard();
         return await mutate(
-          inlineObjectInsertMessage(payload, state, kind),
+          inlineObjectInsertMessage(payload, state, kind, createdCellTextTargets),
           payload.target,
           false,
           guard,

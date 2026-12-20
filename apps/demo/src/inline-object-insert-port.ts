@@ -1,3 +1,4 @@
+import { hwp5PendingEquationBox } from '../../../web/preview/hwp5-equation-cell.mjs';
 import type { ActionAvailability } from './shell-contract.ts';
 import {
   HWP5_CHART_CREATE_PROFILE,
@@ -9,13 +10,14 @@ import type { Hwp5ChartCreateOptions } from '../../../js/hwp5-chart-create.mjs';
 import type {
   HeadlessEditor,
   EditorState,
+  CreatedCellTextTarget,
+  InsertEquationPayload,
   EditorCommand,
   SelectionTarget,
   CommandResult,
 } from '@hwpjs/core';
 import type {
   InlineObjectKind,
-  InsertEquationPayload,
   CreateChartPayload,
   EquationInsertOptions,
   ChartCreateOptions,
@@ -47,13 +49,14 @@ export interface InlineObjectInsertCore {
     state: EditorState,
     kind: InlineObjectKind,
     chart?: 'combo',
-    target?: InlineObjectCreateTarget,
+    target?: InlineObjectCreateTarget | CreatedCellTextTarget,
   ): { enabled: boolean; reason?: string };
 }
 type Editor = Pick<
   HeadlessEditor,
   'getEditorState' | 'dispatchCommand' | 'registerStateListener'
 > & {
+  getCreatedCellTextTarget?: HeadlessEditor['getCreatedCellTextTarget'];
   readResource?: HeadlessEditor['readResource'];
   getInlineObjectInsertTarget?(
     selector: InlineObjectSelector,
@@ -65,6 +68,10 @@ export interface InlineObjectInsertCapture {
   readonly state: EditorState;
   readonly kind: InlineObjectKind;
   readonly target?: InlineObjectCreateTarget;
+  readonly created?: {
+    readonly target: CreatedCellTextTarget;
+    readonly box: { width: number; height: number };
+  };
   readonly caretCurrent?: () => boolean;
 }
 export function createInlineObjectInsertPort(
@@ -101,6 +108,29 @@ export function createInlineObjectInsertPort(
         enabled: false,
         reason: '현재 HWP5 차트 생성과 본문 커서 연결을 확인할 수 없습니다.',
       };
+    const position =
+      kind === 'equation' && (observed.content as any)?.format === 'hwp5' ? captureCaret?.() : null;
+    if (position?.selector.created_cell) {
+      const doc = observed.content as Record<string, unknown>;
+      if (
+        editor.getCreatedCellTextTarget &&
+        observed.status === 'ready' &&
+        !observed.historyRecoveryRequired &&
+        doc.readOnly !== true &&
+        (observed.capabilities as any)?.readOnly !== true &&
+        doc.limited !== true &&
+        !doc.window &&
+        observed.nativeHistoryStats?.protocolVersion === 2 &&
+        Number.isSafeInteger(observed.nativeHistoryRevision) &&
+        doc.equationInsertionAvailable === true &&
+        position.state === observed &&
+        position.current() &&
+        editor.getEditorState() === observed &&
+        hwp5PendingEquationBox(doc, position)
+      )
+        return { enabled: true, surfaceSelection: true };
+      return { enabled: false, reason: '새 표의 편집 가능한 셀에 커서를 놓으세요.' };
+    }
     const result = core.getInlineObjectInsertAvailability(observed, kind);
     if (result.enabled) return result;
     const state = editor.getEditorState(),
@@ -144,7 +174,7 @@ export function createInlineObjectInsertPort(
       reason:
         reasons[result.reason ?? ''] ??
         (kind === 'equation'
-          ? '편집 가능한 본문이나 일반 표 셀에 커서를 놓으세요. HWP5 표 셀은 한 문단만 지원합니다.'
+          ? '편집 가능한 본문이나 일반 표 셀에 커서를 놓으세요. HWP5 표 셀에는 수식을 하나씩 삽입할 수 있습니다.'
           : 'HWP5 본문 또는 HWPX 본문·표 셀의 편집 가능한 위치에 선택 영역 없이 커서를 놓아주세요.'),
     };
   };
@@ -198,6 +228,8 @@ export function createInlineObjectInsertPort(
       const initial = editor.getEditorState();
       const availability = inspect(kind);
       if (!availability.enabled) throw Error(availability.reason);
+      if (availability.surfaceSelection && (initial.content as any)?.format === 'hwp5')
+        throw Error('InlineObjectOwnerRequired');
       if (editor.getEditorState() !== initial) throw Error('StaleInlineObjectInsert');
       const caret =
         kind === 'chart' &&
@@ -245,6 +277,52 @@ export function createInlineObjectInsertPort(
     },
     async captureAtCaret(kind: InlineObjectKind): Promise<InlineObjectInsertCapture> {
       const initial = editor.getEditorState();
+      const pending =
+        kind === 'equation' && (initial.content as any)?.format === 'hwp5'
+          ? captureCaret?.()
+          : null;
+      if (pending?.selector.created_cell) {
+        const box = hwp5PendingEquationBox(initial.content, pending);
+        if (
+          !box ||
+          !editor.getCreatedCellTextTarget ||
+          !inspect(kind).enabled ||
+          pending.state !== initial ||
+          !pending.current() ||
+          editor.getEditorState() !== initial
+        )
+          throw Error('StaleInlineObjectInsert');
+        const target = await editor.getCreatedCellTextTarget(
+          { section: pending.selector.section, ...pending.selector.created_cell },
+          { startUnit: pending.unit, endUnit: pending.unit },
+          { token: initial.token },
+        );
+        if (
+          target.format !== 'hwp5' ||
+          target.startUnit !== pending.unit ||
+          target.endUnit !== pending.unit ||
+          target.text !== pending.expected_text ||
+          !pending.current() ||
+          editor.getEditorState() !== initial
+        )
+          throw Error('StaleInlineObjectInsert');
+        const permission = core.getInlineObjectInsertAvailability?.(
+          initial,
+          kind,
+          undefined,
+          target,
+        );
+        if (!permission?.enabled)
+          throw Error(permission?.reason ?? 'InlineObjectInsertionUnavailable');
+        const capture = Object.freeze({
+          state: initial,
+          kind,
+          created: Object.freeze({ target, box: Object.freeze(box) }),
+          caretCurrent: () => pending.current(),
+        });
+        captures.add(capture);
+        return capture;
+      }
       // Preserve the actual existing section0 body/default wire, even when the
       // newer placement query is available. Explicit owner targets opt in.
       if (core.getInlineObjectInsertAvailability?.(initial, kind).enabled)
@@ -312,13 +390,9 @@ export function createInlineObjectInsertPort(
         if (!combination?.enabled)
           throw Error(combination?.reason ?? 'ChartCreateComboUnavailable');
       }
-      const availability = capture.target
-        ? core.getInlineObjectInsertAvailability?.(
-            capture.state,
-            capture.kind,
-            undefined,
-            capture.target,
-          )
+      const issued = capture.created?.target ?? capture.target;
+      const availability = issued
+        ? core.getInlineObjectInsertAvailability?.(capture.state, capture.kind, undefined, issued)
         : capture.caretCurrent
           ? core.getInlineObjectInsertAvailability?.(capture.state, capture.kind)
           : inspect(capture.kind);
@@ -329,7 +403,7 @@ export function createInlineObjectInsertPort(
       busy = true;
       try {
         const payload = {
-          target: capture.target ?? (capture.state.selection as SelectionTarget),
+          target: issued ?? (capture.state.selection as SelectionTarget),
           selectionVersion: capture.state.stateVersion,
           options,
         };

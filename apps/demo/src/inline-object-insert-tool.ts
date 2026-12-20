@@ -188,7 +188,9 @@ export function createInlineObjectInsertTool(options: {
       format,
       equationCell:
         kind === 'equation'
-          ? (hwp5EquationCellBox(content, captured.state.selection) ?? undefined)
+          ? (captured.created?.box ??
+            hwp5EquationCellBox(content, captured.state.selection) ??
+            undefined)
           : undefined,
       cellWidth: kind === 'chart' ? chartCellWidth(content, captured.target?.address) : undefined,
       chartCreateProfileVersion: port.chartCreateProfileVersion(),

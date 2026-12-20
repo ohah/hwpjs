@@ -347,3 +347,173 @@ test('HWP5 split cell equations bind to each paragraph before and after saving',
     await e.dispose();
   }
 });
+
+for (const grid of [true, false]) {
+  test(`HWP5 equation in an unsaved table (grid ${grid}) preserves duplicate text, cell ownership and history`, async () => {
+    const e = core.createEditor({ runtimeFactory: createReaderRuntimeFactory({ wasmModule }) });
+    const save = async () => Buffer.from((await e.save({ allowStaleLayout: true })).bytes);
+    const state = () => e.getEditorState();
+    const run = async (cmd, payload) => {
+      const result = await e.dispatchCommand(cmd, payload);
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+    };
+    try {
+      await e.createDocument({ format: 'hwp5' });
+      const { resources } = core.getTableInsertAvailability(state(), state().selection);
+      await run(core.INSERT_TABLE_COMMAND, {
+        target: state().selection,
+        options: {
+          rows: 2,
+          columns: 2,
+          width: 20000,
+          rowHeight: 5400,
+          resources,
+          ...(grid ? { defaultGrid: true } : {}),
+        },
+      });
+      const [table] = state().content.createdTables;
+      const cell = { section: 0, identity: table.identity, row: 0, column: 1 };
+      const text = '앞😀\n뒤';
+      for (const column of [0, 1]) {
+        const target = await e.getCreatedCellTextTarget(
+          { ...cell, column },
+          { startUnit: 0, endUnit: 0 },
+        );
+        await run(core.SPLICE_TEXT_COMMAND, {
+          target,
+          text,
+          selectionVersion: state().stateVersion,
+        });
+      }
+      const pending = await save();
+      const before = state();
+      assert.equal(before.content.createdCellEquationInsertionAvailable, true);
+      const u = grid ? 3 : 4;
+      // Saving refreshes the state token, so capture a fresh caret for each attempt.
+      const capture = async () => ({
+        target: await e.getCreatedCellTextTarget(cell, { startUnit: u, endUnit: u }),
+        selectionVersion: state().stateVersion,
+        options,
+      });
+      const first = await capture();
+      const { target } = first;
+      assert.equal(
+        core.getInlineObjectInsertAvailability(before, 'equation', undefined, target).enabled,
+        true,
+      );
+      assert.equal(
+        core.getInlineObjectInsertAvailability(before, 'chart', undefined, target).enabled,
+        false,
+      );
+      const refuse = async (value, error) => {
+        const revision = state().nativeHistoryRevision;
+        const r = await Promise.resolve()
+          .then(() => e.dispatchCommand(core.INSERT_EQUATION_COMMAND, value))
+          .catch((err) => ({ error: err.message }));
+        assert.match(String(r.error), error);
+        assert.equal(state().nativeHistoryRevision, revision);
+        assert.deepEqual(await save(), pending);
+      };
+      await refuse({ ...first, target: { ...target } }, /ForeignCreatedCellTextTarget/);
+      await refuse(
+        {
+          options,
+          selectionVersion: state().stateVersion,
+          target: await e.getCreatedCellTextTarget(cell, { startUnit: 0, endUnit: 1 }),
+        },
+        /InlineObjectInsertionRequiresCaret/,
+      );
+      await refuse(
+        { ...(await capture()), options: { ...options, width: 10001 } },
+        /InvalidEquationBox/,
+      );
+      const payload = await capture();
+      await run(core.INSERT_EQUATION_COMMAND, payload);
+      assert.equal(state().nativeHistoryRevision, before.nativeHistoryRevision + 1);
+      const rows = state().content.paragraphs.filter((p) => p.tableCell);
+      assert.deepEqual(
+        rows.map((p) => p.text),
+        [text, text.slice(0, u) + '\ufffc' + text.slice(u), '', ''],
+      );
+      assert.deepEqual(
+        state().content.tables[0].cells.map((c) => c.layoutSource.border_fill_id),
+        Array(4).fill(grid ? 1 : 0),
+      );
+      assert.equal(rows[1].cellPrintEquations[0].listNode, rows[1].tableCell.listNode);
+      assert.equal(rows[1].equations[0].node, rows[1].cellPrintEquations[0].node);
+      const inserted = await save();
+      await e.dispatchCommand(core.UNDO_COMMAND, { token: state().token });
+      assert.deepEqual(await save(), pending);
+      assert.equal(state().content.createdTables[0].identity, table.identity);
+      await refuse({ ...payload, selectionVersion: state().stateVersion }, /Stale/);
+      await e.dispatchCommand(core.REDO_COMMAND, { token: state().token });
+      assert.deepEqual(await save(), inserted);
+      await e.load(new Uint8Array(pending), { format: 'hwp5', editable: true });
+      const host = state().content.paragraphs.find(
+        (p) => p.tableCell?.row === 0 && p.tableCell.column === 1,
+      );
+      await e.setSelection(
+        core.createParagraphSelection(state(), {
+          section: 0,
+          paragraph: host.paragraph,
+          startUnit: u,
+          endUnit: u,
+        }),
+      );
+      await run(core.INSERT_EQUATION_COMMAND, {
+        target: state().selection,
+        selectionVersion: state().stateVersion,
+        options,
+      });
+      assert.deepEqual(await save(), inserted);
+    } finally {
+      await e.dispose();
+    }
+  });
+}
+
+test('HWP5 generated equation calls require the optional version and this session reference', async () => {
+  const { createHwp5CurrentReferenceApi } = await import('../../js/hwp5-current-references.mjs');
+  const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+  const decode = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
+  const reference = { kind: 'cell', section: 0, id: '4', row: 0, column: 1, epoch: '7' };
+  const calls = [];
+  const wasm = {
+    hwp5_edit_current_references: () => ({
+      bytes: encode({ version: 1, total: 1, first: 0, references: [reference] }),
+    }),
+    hwp5_edit_copy_current_text() {
+      throw Error('unexpected text request');
+    },
+    hwp5_edit_splice_current() {
+      throw Error('unexpected splice');
+    },
+    hwp5_edit_insert_equation(ref, _refLength, body) {
+      calls.push([decode(ref), decode(body)]);
+      return 1;
+    },
+    hwp5_edit_equation_insert_profile_version: () => 1,
+    hwp5_edit_cell_equation_insert_version: () => 1,
+  };
+  const open = () =>
+    createHwp5CurrentReferenceApi({
+      wasm,
+      check() {},
+      u32: (n) => n,
+      output: (cb) => cb(),
+      memory: { withBytes: (b, cb) => cb(b, b.length) },
+    });
+  const api = open();
+  const payload = { reference: api.currentReferences(0).references[0], start: 3, ...options };
+  for (const version of [undefined, 2]) {
+    if (version) wasm.hwp5_edit_created_cell_equation_insert_version = () => version;
+    assert.equal(api.supportsCellEquationInsertionAbi(), true);
+    assert.equal(api.supportsCreatedCellEquationInsertionAbi(), false);
+    assert.throws(() => api.insertEquation(payload), /UnsupportedEquationInsertOwner/);
+  }
+  wasm.hwp5_edit_created_cell_equation_insert_version = () => 1;
+  assert.throws(() => open().insertEquation(payload), /InvalidCurrentReferenceScope/);
+  assert.equal(calls.length, 0);
+  assert.equal(api.insertEquation(payload).application, 'applied');
+  assert.deepEqual(calls, [[reference, { start: 3, ...options }]]);
+});

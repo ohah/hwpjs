@@ -562,9 +562,41 @@ if (read.state === 'available') {
 
 값은 HWPUNIT입니다. 예제의 `bottom_right`는 고정할 점이므로 왼쪽 위를 이동해 크기를 바꿉니다. 크기와 위치는 한 번의 문서 이력으로 기록됩니다. 페이지 기준 절대 위치를 가진 일부 떠 있는 그림을 지원합니다.
 
+## 새 HWP5 수식 삽입
+
+기존 표의 셀에서는 커서를 놓은 뒤 현재 상태의 `selection`을 전달합니다. 저장 전 새 표의 셀에서는 `content.createdCellEquationInsertionAvailable`이 참인지 확인하고 `getCreatedCellTextTarget`으로 커서를 발급받으세요. 해당 구역에 저장 전인 새 표가 하나 있어야 합니다. 다음 예제는 첫 구역에 새로 만든 표의 첫 셀 맨 앞에 분수를 넣습니다. `identity`에는 현재 `content.createdTables`에 있는 표의 식별자를 전달합니다.
+
+```ts
+import { INSERT_EQUATION_COMMAND, type HeadlessEditor } from '@ohah/hwpjs';
+
+export async function insertHwp5CellEquation(editor: HeadlessEditor, identity: string) {
+  const { stateVersion } = editor.getEditorState();
+  const target = await editor.getCreatedCellTextTarget(
+    { section: 0, identity, row: 0, column: 0 },
+    { startUnit: 0, endUnit: 0 },
+  );
+  return editor.dispatchCommand(INSERT_EQUATION_COMMAND, {
+    target,
+    selectionVersion: stateVersion,
+    options: {
+      script: 'x over y',
+      width: 6000,
+      height: 2000,
+      baseLine: 85,
+      baseUnit: 1000,
+      version: 'Equation Version 60',
+      font: 'HYhwpEQ',
+      lineMode: false,
+    },
+  });
+}
+```
+
+크기의 단위는 HWPUNIT입니다. 수식 상자는 안쪽 여백을 뺀 셀 안에 들어가야 합니다. 지원되는 셀마다 수식을 하나씩 넣을 수 있습니다. 발급된 `target`을 복사하거나 저장·편집 후에 재사용하면 거부됩니다. 삽입 후에는 기존 표의 문단으로 바뀌고 실행 취소하면 새 표가 복원됩니다. [셀에서 수식 넣기](../guide/demo.md#hwp5-표-셀에-분수-넣기)에서 화면 조작 방법을 확인하세요.
+
 ## 기존 HWP5 수식 편집
 
-현재 소스의 `@ohah/hwpjs`에서 전체 HWP5 문서를 편집 모드로 열면 기존 본문 수식의 스크립트를 바꿀 수 있습니다. 수식이 있는 셀이나 머리말은 이 API의 지원 범위 밖입니다.
+현재 소스의 `@ohah/hwpjs`에서 전체 HWP5 문서를 편집 모드로 열면 본문과 [지원되는 표 셀](../guide/limitations.md)의 수식 스크립트를 바꿀 수 있습니다. 머리말은 지원하지 않습니다.
 
 ```ts
 import {

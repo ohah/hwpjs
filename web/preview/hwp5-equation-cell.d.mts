@@ -9,3 +9,7 @@ export function hwp5CellEquationOwner(
   unit: number,
   flow?: unknown,
 ): boolean;
+export function hwp5PendingEquationBox(
+  content: unknown,
+  caret: unknown,
+): Readonly<{ width: number; height: number }> | null;

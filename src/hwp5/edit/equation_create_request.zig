@@ -7,16 +7,29 @@ pub const Target = struct {
     binding: ?@import("../../model/history_mutation_epoch.zig").Ticket = null,
     anchor: @import("created_table_anchor.zig").Anchor,
 };
-pub const Request = struct {
-    target: Target,
-    script: []const u8,
-    font_size: u32,
-    box: Box,
-    color_rgb: u32,
-    baseline: i16,
-    line_mode: bool,
-    profile: Profile,
+pub const CellTarget = struct {
+    point: @import("created_cell_text.zig").Point,
+    unit: u32,
+    binding: @import("../../model/history_mutation_epoch.zig").Ticket,
 };
+pub const Request = WithTarget(Target);
+pub const CreatedCellRequest = WithTarget(CellTarget);
+
+pub fn WithTarget(comptime T: type) type {
+    return struct {
+        target: T,
+        script: []const u8,
+        font_size: u32,
+        box: Box,
+        color_rgb: u32,
+        baseline: i16,
+        line_mode: bool,
+        profile: Profile,
+        pub fn resolveCell(self: @This(), anchor: Target) Request {
+            return .{ .target = anchor, .script = self.script, .box = self.box, .color_rgb = self.color_rgb, .baseline = self.baseline, .line_mode = self.line_mode, .font_size = self.font_size, .profile = self.profile };
+        }
+    };
+}
 pub const max_script_bytes: usize = 65535 * 4;
 pub fn validate(request: Request) !usize {
     if (request.script.len == 0) return error.EmptyEquationScript;

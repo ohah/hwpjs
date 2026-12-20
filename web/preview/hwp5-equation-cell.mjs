@@ -160,13 +160,56 @@ function cellBox(content, row, inserting = false) {
     cell.columnSpan !== 1 ||
     cell.layoutSource?.protected !== false ||
     cell.sourceTextDirection !== 0 ||
-    !cellMembers(content, row, cell, inserting) ||
-    !Number.isSafeInteger(cell.width) ||
-    !Number.isSafeInteger(cell.height)
+    !cellMembers(content, row, cell, inserting)
   )
     return null;
   const margins = sourceTableCellInsetUnits(table, cell);
-  if (!margins) return null;
+  return availableBox(cell, margins);
+}
+
+// The freshly inserted table has no physical LIST yet. Resolve only the
+// current logical cell. Native independently verifies the serialized table.
+export function hwp5PendingEquationBox(content, caret) {
+  const selector = caret?.selector;
+  const point = selector?.created_cell;
+  if (
+    !point ||
+    content?.format !== 'hwp5' ||
+    content.createdCellEquationInsertionAvailable !== true ||
+    content.cellEquationInsertionAvailable !== true ||
+    !Array.isArray(content.createdTables)
+  )
+    return null;
+  const tables = content.createdTables.filter((t) => t.section === selector.section);
+  if (
+    tables.length !== 1 ||
+    tables[0].identity !== point.identity ||
+    !Array.isArray(tables[0].cells)
+  )
+    return null;
+  const cells = tables[0].cells.filter((c) => c.row === point.row && c.column === point.column);
+  const cell = cells[0];
+  if (
+    cells.length !== 1 ||
+    typeof cell.text !== 'string' ||
+    cell.text !== caret.expected_text ||
+    !Number.isSafeInteger(caret.unit) ||
+    caret.unit < 0 ||
+    caret.unit > cell.text.length
+  )
+    return null;
+  return availableBox(cell, cell.createdCellInsets?.effective);
+}
+
+function availableBox(cell, margins) {
+  if (
+    !Number.isSafeInteger(cell.width) ||
+    !Number.isSafeInteger(cell.height) ||
+    !Array.isArray(margins) ||
+    margins.length !== 4 ||
+    !margins.every((v) => Number.isSafeInteger(v) && v >= 0)
+  )
+    return null;
   const [left, right, top, bottom] = margins;
   const width = cell.width - left - right;
   const height = cell.height - top - bottom;

@@ -238,3 +238,82 @@ test "HWP5 cell equation in either member of a split list matches reopening befo
         try t.expectEqualSlices(u8, split.bytes, back.bytes);
     }
 }
+
+test "HWP5 cell equation on a pending table is one edit with the same bytes as saving and reopening" {
+    const source = try @import("new_document/root.zig").hwp5(a);
+    defer a.free(source);
+    for ([_]bool{ false, true, true }, [_]u32{ 3, 3, 4 }) |grid, unit| {
+        const session = try Session.open(a, source);
+        defer session.close();
+        session.enableHistoryDelta();
+        var ids = try session.planTableIdsWithAllocator(a, 4);
+        defer ids.deinit(a);
+        const plan = try @import("model/table_creation_plan.zig").create(2, 2, 20000, 5400, 4);
+        var table = try @import("model/created_table.zig").create(a, ids.identity, ids.instance_id, plan, ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
+        defer table.deinit(a);
+        table.default_grid = grid;
+        const contents: []const u8 = if (unit == 4) "앞😀\n뒤" else "앞😀뒤";
+        for (0..2) |column| _ = try table.replaceText(a, 0, @intCast(column), contents, 100);
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        try t.expect(try history.applyBatch(session, &.{.{ .stage_table = .{ .section = 0, .paragraph = 0, .unit = 16, .table = &table, .options = @import("new_document/hwp5_profile_test_options.zig").creationOptions() } }}));
+        const pending = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(pending.bytes);
+
+        const req: @import("hwp5/edit/equation_create_request.zig").CreatedCellRequest = .{
+            .target = .{ .point = .{ .section = 0, .table = table.identity, .row = 0, .column = 1 }, .unit = unit, .binding = try session.historyTicket() },
+            .script = "x over y",
+            .font_size = 1000,
+            .box = .{ .width = 6000, .height = 2000 },
+            .color_rgb = 0x12a4c8,
+            .baseline = 85,
+            .line_mode = false,
+            .profile = .observed_eq60_hyhwpEQ_zero_word,
+        };
+        var bad = req;
+        bad.target.point.table += 1;
+        try t.expectError(error.InvalidCreatedTableIdentity, history.applyBatch(session, &.{.{ .insert_created_cell_equation = bad }}));
+        bad = req;
+        bad.target.unit = 2;
+        try t.expectError(error.SplitSurrogatePair, history.applyBatch(session, &.{.{ .insert_created_cell_equation = bad }}));
+        bad = req;
+        bad.box.width = 10001;
+        try t.expectError(error.InvalidEquationBox, history.applyBatch(session, &.{.{ .insert_created_cell_equation = bad }}));
+        bad = req;
+        bad.line_mode = true;
+        try t.expectError(error.UnsupportedEquationHost, history.applyBatch(session, &.{.{ .insert_created_cell_equation = bad }}));
+        const untouched = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(untouched.bytes);
+        try t.expectEqualSlices(u8, pending.bytes, untouched.bytes);
+
+        try t.expect(try history.applyBatch(session, &.{.{ .insert_created_cell_equation = req }}));
+        try inspect(session, 2, unit);
+        const owners = try session.equationCellSources(a, 0);
+        defer a.free(owners);
+        try t.expectEqual(@as(usize, 1), owners.len);
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const control = try Session.open(a, pending.bytes);
+        defer control.close();
+        control.enableHistoryDelta();
+        const other = try History.create(a, control, .{});
+        defer other.deinit();
+        try t.expect(try other.applyBatch(control, &.{.{ .insert_equation = try request(control, 2, unit) }}));
+        const expected = try control.save(a, .{ .allow_stale_layout = true });
+        defer a.free(expected.bytes);
+        try t.expectEqualSlices(u8, expected.bytes, saved.bytes);
+        try t.expectEqual(control.createdTableResources().border_count, session.createdTableResources().border_count);
+        try t.expect(try history.undo(session));
+        const undone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try t.expectEqualSlices(u8, pending.bytes, undone.bytes);
+        const restored = try session.copyCreatedCellUtf8(a, req.target.point);
+        defer a.free(restored);
+        try t.expectEqualStrings(contents, restored);
+        try t.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .insert_created_cell_equation = req }}));
+        try t.expect(try history.redo(session));
+        const redone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+    }
+}

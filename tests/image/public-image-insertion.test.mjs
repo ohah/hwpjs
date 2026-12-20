@@ -1280,16 +1280,7 @@ async function checkSplitInsertion(
 }
 
 for (const format of ['hwp5', 'hwpx'])
-  for (const [extension, grid] of [
-    ['png'],
-    ['jpg'],
-    ...(format === 'hwpx'
-      ? [
-          ['png', true],
-          ['jpg', true],
-        ]
-      : []),
-  ]) {
+  for (const [extension, grid] of [['png'], ['jpg'], ['png', true], ['jpg', true]]) {
     test(
       'public SDK inserts ' +
         extension +
@@ -1393,6 +1384,10 @@ for (const format of ['hwp5', 'hwpx'])
             );
             const content = state().content;
             if (format === 'hwp5') {
+              assert.deepEqual(
+                content.tables[0].cells.map((c) => c.layoutSource.border_fill_id),
+                Array(4).fill(grid ? 1 : 0),
+              );
               assert.deepEqual(
                 content.hwp5Drawings.map((d) => [d.hostParagraph, d.anchor.source_unit]),
                 [[rows[1].paragraph, unit]],

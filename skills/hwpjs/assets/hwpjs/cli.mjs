@@ -22267,6 +22267,9 @@ function createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u
 		supportsCellEquationInsertionAbi() {
 			return this.supportsEquationInsertionAbi() && typeof wasm.hwp5_edit_cell_equation_insert_version === "function" && wasm.hwp5_edit_cell_equation_insert_version() === 1;
 		},
+		supportsCreatedCellEquationInsertionAbi() {
+			return this.supportsCellEquationInsertionAbi() && typeof wasm.hwp5_edit_created_cell_equation_insert_version === "function" && wasm.hwp5_edit_created_cell_equation_insert_version() === 1;
+		},
 		insertEquation(input) {
 			ready();
 			if (!this.supportsEquationInsertionAbi()) throw Error("InlineObjectInsertionUnavailable");
@@ -22284,7 +22287,7 @@ function createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u
 				"lineMode"
 			]);
 			const refBytes = encode(reference);
-			if (!["original", "generated"].includes(reference.kind)) throw Error("UnsupportedEquationInsertOwner");
+			if (!["original", "generated"].includes(reference.kind) && !(reference.kind === "cell" && this.supportsCreatedCellEquationInsertionAbi())) throw Error("UnsupportedEquationInsertOwner");
 			const values = checkedHwp5EquationInsertOptions(options);
 			u32(start, "start");
 			const bytes = encoder$15.encode(JSON.stringify({
