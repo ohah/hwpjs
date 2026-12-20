@@ -165,6 +165,13 @@ export function createHwp5CurrentReferenceApi({
         wasm.hwp5_edit_equation_insert_profile_version() === 1
       );
     },
+    supportsCellEquationInsertionAbi() {
+      return (
+        this.supportsEquationInsertionAbi() &&
+        typeof wasm.hwp5_edit_cell_equation_insert_version === 'function' &&
+        wasm.hwp5_edit_cell_equation_insert_version() === 1
+      );
+    },
     insertEquation(input) {
       ready();
       if (!this.supportsEquationInsertionAbi()) throw Error('InlineObjectInsertionUnavailable');

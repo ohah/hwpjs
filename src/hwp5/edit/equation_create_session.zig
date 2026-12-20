@@ -26,7 +26,8 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     if (decoded.len != document.sections.len or pending.len != decoded.len) return error.SourceBindingMismatch;
     const current = document.sections[section_index];
     const target = try @import("created_table_anchor.zig").resolve(a, &current, request.target.anchor);
-    if (current.paragraphs[target].parent_node != null) return error.UnsupportedEquationHost;
+    const cell = current.paragraphs[target].parent_node != null;
+    if (cell and (request.target.binding == null or request.target.anchor.host != .original_node or request.line_mode)) return error.UnsupportedEquationHost;
     // Reuse the source protection authority, including retained locked owners.
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, section_index, current);
     defer protection.deinit(a);
@@ -41,6 +42,15 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     defer old_tree.deinit(a);
     var emitted_tree = try @import("source_tree.zig").parse(a, emitted, version, .{});
     defer emitted_tree.deinit(a);
+    if (cell) {
+        // A pending structural edit can move a LIST member to another owner.
+        // Only the current original source paragraph is eligible.
+        if (old_tree.nodes.len != emitted_tree.nodes.len) return error.UnsupportedEquationHost;
+        @import("image_cell_host.zig").checkSource(a, old_tree, emitted_tree, current, target, section_index, pending[section_index], backgrounds, resources, limits.max_cells) catch |err| switch (err) {
+            error.UnsupportedPictureInsertionHost => return error.UnsupportedEquationHost,
+            else => return err,
+        };
+    }
     var projected = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{emitted});
     defer projected.deinit(a);
     var first = try mapping.fromNativeWriter(a, old_tree, emitted_tree, current, projected.sections[0]);
@@ -93,6 +103,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     // is published on a late refusal; all other adapter intents remain owned.
     const verified = try @import("created_table_section.zig").write(a, owned, candidate, &tables, version, resources, limits);
     defer a.free(verified);
+    if (cell and !std.mem.eql(u8, verified, owned)) return error.EquationCreationVerificationFailed;
     try @import("equation_create_ids.zig").verify(verified, version, id, request);
     const sites = try @import("equation_sources.zig").sites(a, owned, version, candidate.paragraphs, .{});
     defer a.free(sites);

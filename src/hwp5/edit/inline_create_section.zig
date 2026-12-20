@@ -8,6 +8,7 @@ pub const Fragment = struct {
     records: []const u8,
     record_count: u32,
     field_end: ?u32 = null,
+    cell_equation: ?@import("equation_create_request.zig").Request = null,
 };
 const Version = @import("../version.zig").Version;
 pub const Result = struct {
@@ -41,7 +42,12 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const p = current.paragraphs[index];
     const owner = try p.originalNode();
-    if (owner >= tree.nodes.len or tree.nodes[owner].parent != null or p.parent_node != null) return error.UnsupportedInlineHost;
+    if (owner >= tree.nodes.len) return error.UnsupportedInlineHost;
+    const cell = if (edit == .insert) edit.insert.cell_equation else null;
+    if (cell) |req| {
+        if (req.line_mode or req.target.binding == null or req.target.anchor.unit != unit or edit.insert.field_end != null or edit.insert.record_count != 2) return error.UnsupportedInlineHost;
+        try @import("image_cell_host.zig").inspectEquation(a, tree, raw, version, p, req, limit);
+    } else if (tree.nodes[owner].parent != null or p.parent_node != null) return error.UnsupportedInlineHost;
     const parts = try @import("../body/paragraph_children.zig").collect(tree, owner);
     const header = tree.nodes[owner].record.value.header;
     if ((header.merge_tracking orelse 0) != 0) return error.UnsupportedParagraphExtension;
@@ -225,6 +231,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     }
     const control = inserted orelse return error.InvalidInlineFragment;
     const host = map[owner] orelse return error.SourceBindingMismatch;
+    if (cell != null) try @import("equation_cell_verify.zig").check(tree, checked, actual_links.items, owner, control, unit, edit.insert);
     if (checked.nodes[control].subtree_end != @as(usize, control) + edit.insert.record_count) return error.InvalidInlineFragment;
     for (actual_links.items) |link| {
         if (link.control_node == control and link.paragraph_node == host and link.id == id and link.code == code and link.start_unit == unit)

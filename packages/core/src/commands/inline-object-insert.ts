@@ -1,3 +1,5 @@
+// @ts-ignore Shared display owner and effective source margins, no UI dependency.
+import { hwp5EquationCellBox } from '../../../../web/preview/hwp5-equation-cell.mjs';
 import { checkedHwp5ChartCreateOptions } from '../../../../js/hwp5-chart-create.mjs';
 import {
   HWP5_CHART_CREATE_PROFILE,
@@ -259,11 +261,19 @@ export function currentInlineObjectInsertCaret(
   state: Parameters<typeof validateCurrentCaret>[0],
   target: SelectionTarget,
   version: number,
+  kind?: InlineObjectKind,
 ) {
   const row = validateCurrentCaret(state, target, version, {
     stale: 'StaleInlineObjectInsertSelection',
     requiresCaret: 'InlineObjectInsertionRequiresCaret',
   });
+  if (
+    kind === 'equation' &&
+    target.format === 'hwp5' &&
+    row.tableCell &&
+    hwp5EquationCellBox(state.content, target)
+  )
+    return row;
   const edit = row as typeof row & { plainEditable?: boolean; anchorEditable?: boolean };
   const emptyAnchor = edit.anchorEditable === true && row.text === '' && target.startUnit === 0;
   if (
@@ -296,7 +306,7 @@ function admit(
   const row =
     target.coordinateSpace === 'inline-object'
       ? { text: admitInlineObjectCreateTarget(state, target, version).expected_text }
-      : currentInlineObjectInsertCaret(state, target, version);
+      : currentInlineObjectInsertCaret(state, target, version, kind);
   if (content?.limited === true || content?.window) throw Error('InlineObjectRequiresFullDocument');
   if (target.coordinateSpace !== 'inline-object' && content?.createdTableHostPending === true)
     throw Error('InlineObjectOwnerRequired');

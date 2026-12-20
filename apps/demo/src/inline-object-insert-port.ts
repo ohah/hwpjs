@@ -143,7 +143,9 @@ export function createInlineObjectInsertPort(
       enabled: false,
       reason:
         reasons[result.reason ?? ''] ??
-        'HWP5 본문 또는 HWPX 본문·표 셀의 편집 가능한 위치에 선택 영역 없이 커서를 놓아주세요.',
+        (kind === 'equation'
+          ? '편집 가능한 본문이나 일반 표 셀에 커서를 놓으세요. HWP5 표 셀은 한 문단만 지원합니다.'
+          : 'HWP5 본문 또는 HWPX 본문·표 셀의 편집 가능한 위치에 선택 영역 없이 커서를 놓아주세요.'),
     };
   };
   const titleVersion = (state: EditorState) => {

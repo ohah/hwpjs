@@ -7,12 +7,15 @@ const inline_section = @import("inline_create_section.zig");
 pub const Result = inline_section.Result;
 
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, req: Request, id: u32, char_count: usize, limit: usize) !Result {
-    var fragment = try @import("equation_create_records.zig").create(a, req, id, 0, limit);
+    if (index >= current.paragraphs.len) return error.InvalidParagraph;
+    const cell = current.paragraphs[index].parent_node != null;
+    var fragment = try @import("equation_create_records.zig").create(a, req, id, if (cell) 2 else 0, limit);
     defer fragment.deinit();
     var result = inline_section.write(a, raw, version, current, index, req.target.anchor.unit, .{
         .anchor = fragment.anchor,
         .records = fragment.records,
         .record_count = 2,
+        .cell_equation = if (cell) req else null,
     }, char_count, limit) catch |err| switch (err) {
         error.UnsupportedInlineHost => return error.UnsupportedEquationHost,
         error.InvalidInlineCaret => return error.InvalidEquationCaret,

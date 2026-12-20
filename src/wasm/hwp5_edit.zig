@@ -2188,6 +2188,9 @@ export fn hwp5_edit_chart_display(section: u32, control: u32) u32 {
 export fn hwp5_edit_equation_insert_profile_version() u32 {
     return 1;
 }
+export fn hwp5_edit_cell_equation_insert_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_insert_equation(ref_ptr: [*]const u8, ref_size: usize, ptr: [*]const u8, size: usize) u32 {
     hwp5_edit_output_free();
     const s = session() catch |err| return fail(err);

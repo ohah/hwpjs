@@ -2969,6 +2969,11 @@ pub const Session = opaque {
                 const state = self.getState();
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedEquationSaveFeatures;
+                if (request.target.binding) |captured| {
+                    const ticket = try self.historyTicket();
+                    if (!std.meta.eql(captured.binding, ticket.binding)) return error.SourceBindingMismatch;
+                    if (captured.epoch != ticket.epoch) return error.StaleMutationEpoch;
+                }
                 var prepared = try @import("equation_create_session.zig").prepare(state.allocator, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request, self.createdTableResources(), created_table_limits);
                 defer prepared.deinit(state.allocator);
                 // All fallible work precedes this publication. The existing

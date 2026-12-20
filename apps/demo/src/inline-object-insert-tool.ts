@@ -1,3 +1,5 @@
+// @ts-ignore Shared with the command's source-cell admission.
+import { hwp5EquationCellBox } from '../../../web/preview/hwp5-equation-cell.mjs';
 import { chartCellWidth } from './chart-cell-width.ts';
 import type { HeadlessEditor } from '@hwpjs/core';
 import type { Hwp5ChartCreateOptions } from '../../../js/hwp5-chart-create.mjs';
@@ -184,6 +186,10 @@ export function createInlineObjectInsertTool(options: {
     }
     view = createInlineObjectInsertDialog(options.root, kind, {
       format,
+      equationCell:
+        kind === 'equation'
+          ? (hwp5EquationCellBox(content, captured.state.selection) ?? undefined)
+          : undefined,
       cellWidth: kind === 'chart' ? chartCellWidth(content, captured.target?.address) : undefined,
       chartCreateProfileVersion: port.chartCreateProfileVersion(),
       chartCreateComboVersion: port.chartCreateComboVersion(),

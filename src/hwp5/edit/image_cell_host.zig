@@ -71,6 +71,26 @@ pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: m
 /// Reuse the split/merge inventory for closed coverage, typed cell attributes,
 /// plain text and direct inline pictures, no captions, fields, nested grids or caches.
 pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("image_create_request.zig").Request, ordinal: u16, limit: usize) !void {
+    return inspectInline(a, tree, raw, version, p, .{ .target = request.target, .box = request.box, .picture = .{ .expected = request.expected_text_utf16le, .ordinal = ordinal } }, limit);
+}
+
+const Inline = struct {
+    target: @import("equation_create_request.zig").Target,
+    box: @import("equation_create_request.zig").Box,
+    picture: ?struct { expected: []const u8, ordinal: u16 } = null,
+};
+
+/// Equations use the same physical grid and padding checks, but never consume
+/// a picture resource or admit a pre-existing inline picture in this table.
+pub fn inspectEquation(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("equation_create_request.zig").Request, limit: usize) !void {
+    inspectInline(a, tree, raw, version, p, .{ .target = request.target, .box = request.box }, limit) catch |err| switch (err) {
+        error.InvalidPictureInsertionSize => return error.InvalidEquationBox,
+        error.UnsupportedPictureInsertionHost => return error.UnsupportedEquationHost,
+        else => return err,
+    };
+}
+
+fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: Inline, limit: usize) !void {
     const node = try p.originalNode();
     const parent: usize = p.parent_node orelse return unsupported;
     if (node >= tree.nodes.len or parent >= tree.nodes.len or tree.nodes[node].parent != parent or
@@ -163,7 +183,8 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
                         while (direct < para.subtree_end and tree.nodes[direct].record.value != .control_header)
                             direct = tree.nodes[direct].subtree_end;
                         if (direct == para.subtree_end) return mismatch;
-                        const frame = try @import("image_cell_peer.zig").checkedFrame(tree, version, direct, width, height, ordinal);
+                        const picture = request.picture orelse return unsupported;
+                        const frame = try @import("image_cell_peer.zig").checkedFrame(tree, version, direct, width, height, picture.ordinal);
                         try lines.add(frame.width, frame.height);
                         direct = tree.nodes[direct].subtree_end;
                     },
@@ -183,7 +204,14 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         const parts = try @import("../body/paragraph_children.zig").collect(tree, node);
         const text = tree.nodes[parts.text_node orelse return unsupported].record.framing.payload;
         // insertionRuns already validated plain text or the complete inline token stream.
-        if (!std.mem.eql(u8, text, request.expected_text_utf16le)) return mismatch;
+        if (request.picture) |picture| {
+            if (!std.mem.eql(u8, text, picture.expected)) return mismatch;
+        } else {
+            if (count != 1 or cell.value.row_span != 1 or cell.value.column_span != 1) return unsupported;
+            const expected = try @import("plain_text_content.zig").textBytes(a, p);
+            defer a.free(expected);
+            if (!std.mem.eql(u8, text, expected)) return mismatch;
+        }
         found = true;
     }
     if (!found) return mismatch;
