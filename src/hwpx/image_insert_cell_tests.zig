@@ -503,3 +503,83 @@ test "live image HX refuses a sibling break, inline control or opaque cell line 
         try same(&s, changed);
     }
 }
+
+test "live image HX table keeps empty paragraphs before and after the selected member" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/table-bug.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    // A cell with seven paragraphs has four blank styled lines.
+    // Another consists of two empty runs in separate paragraphs.
+    for ([_]u32{ 207, 208, 309, 310, 440 }, [_]u32{ 1, 0, 0, 0, 4 }) |paragraph, unit| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        var serial: [20]u8 = undefined;
+        var r = try requestAt(&s, &h, &serial, paragraph, unit);
+        defer a.free(r.target.expected_text);
+        const original: []const u8 = switch (paragraph) {
+            207 => "신",
+            440 => "유의사항",
+            else => "",
+        };
+        try t.expectEqualStrings(original, r.target.expected_text);
+        try t.expect(try apply(&s, &h, &r));
+        const edited = try s.save();
+        defer a.free(edited);
+        var reopened = try editor.open(a, edited, .{});
+        defer reopened.deinit();
+        const first: u32 = if (paragraph <= 208) 207 else if (paragraph <= 310) 309 else 439;
+        const count: u32 = if (first == 207) 7 else 2;
+        for (first..first + count) |id| {
+            const actual = try reopened.anchorText(0, @intCast(id));
+            defer a.free(actual);
+            if (id == paragraph) {
+                try t.expect(std.mem.startsWith(u8, actual, original));
+                try t.expectEqualStrings(object, actual[original.len..]);
+            } else {
+                const prior: []const u8 = switch (id) {
+                    207 => "신",
+                    210 => "청",
+                    213 => "자",
+                    440 => "유의사항",
+                    else => "",
+                };
+                try t.expectEqualStrings(prior, actual);
+            }
+        }
+        try t.expect(try h.undo(&s));
+        try same(&s, input);
+        try t.expect(try h.redo(&s));
+        try same(&s, edited);
+    }
+}
+
+test "live image HX refuses ambiguous empty siblings without touching current history" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const old = "<hp:run charPrIDRef=\"1\"><hp:t>B11</hp:t></hp:run>";
+    const blank = "<hp:run charPrIDRef=\"1\"/>";
+    for ([_][]const u8{
+        "<hp:run/>",
+        blank ++ blank,
+        "<hp:run charPrIDRef=\"1\" extra=\"1\"/>",
+        blank ++ old,
+        "<hp:run charPrIDRef=\"1\"><hp:opaque/></hp:run>",
+    }) |bad| {
+        const changed = try replace(input, old, bad);
+        defer a.free(changed);
+        var s = try editor.open(a, changed, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        const rev = h.revision();
+        var serial: [20]u8 = undefined;
+        var r = try requestAt(&s, &h, &serial, 10, 3);
+        defer a.free(r.target.expected_text);
+        try t.expectError(error.UnsupportedPictureInsertionHost, apply(&s, &h, &r));
+        try t.expectEqual(rev, h.revision());
+        try same(&s, changed);
+    }
+}

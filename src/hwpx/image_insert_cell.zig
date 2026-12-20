@@ -185,6 +185,41 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
     };
 }
 
+// The insertion site must have an unambiguous run. A sibling is copied
+// verbatim except for its line cache, so a single trailing style-only run
+// can also follow its text. Unknown attributes and extra runs still fail.
+fn plainRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: bool) !bool {
+    const gaps = @import("element_whitespace_gaps.zig").empty;
+    var runs = tree.elements[p].first_child;
+    var has_text = false;
+    var bare_run = false;
+    while (runs) |run| : (runs = tree.elements[run].next_sibling) {
+        if (fields.childIs(tree, run, "linesegarray")) continue;
+        if (!fields.childIs(tree, run, "run") or !gaps(tree, run) or bare_run)
+            return error.UnsupportedPictureInsertionHost;
+        if (tree.elements[run].first_child == null) {
+            if (has_text and selected) return error.UnsupportedPictureInsertionHost;
+            var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, run);
+            defer tag.deinit(a);
+            for (tag.attributes) |attribute| {
+                if (try @import("../xml/namespaces.zig").isDeclaration(attribute.name)) continue;
+                if (!attribute.name.equals("charPrIDRef", false)) return error.UnsupportedPictureInsertionHost;
+            }
+            _ = (try fields.optionalUnsigned(a, tree, run, "charPrIDRef", 4096)) orelse return error.UnsupportedPictureInsertionHost;
+            bare_run = true;
+            continue;
+        }
+        var children = tree.elements[run].first_child;
+        while (children) |child| : (children = tree.elements[child].next_sibling) {
+            if (!fields.childIs(tree, child, "t") or tree.elements[child].first_child != null)
+                return error.UnsupportedPictureInsertionHost;
+            has_text = true;
+        }
+    }
+    if (!has_text and !bare_run) return error.UnsupportedPictureInsertionHost;
+    return bare_run and !has_text;
+}
+
 const Members = struct { count: usize, index: usize };
 
 /// Resolve the selected physical paragraph within a contiguous, unlinked list.
@@ -206,19 +241,7 @@ fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, select
         count += 1;
         if (p == selected) continue;
         _ = try trailingCache(a, tree, p);
-        var has_text = false;
-        var run = tree.elements[p].first_child;
-        while (run) |r| : (run = tree.elements[r].next_sibling) {
-            if (fields.childIs(tree, r, "linesegarray")) continue;
-            if (!fields.childIs(tree, r, "run") or !gaps(tree, r) or tree.elements[r].first_child == null)
-                return unsupported;
-            var child = tree.elements[r].first_child;
-            while (child) |node| : (child = tree.elements[node].next_sibling) {
-                if (!fields.childIs(tree, node, "t") or tree.elements[node].first_child != null) return unsupported;
-                has_text = true;
-            }
-        }
-        if (!has_text) return unsupported;
+        _ = try plainRuns(a, tree, p, false);
     }
     const ordinal = index orelse return unsupported;
     if (at < ordinal or count > current.len - (at - ordinal)) return unsupported;
@@ -287,33 +310,8 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     }
     if (!gaps(tree, owner.cell_node) or !gaps(tree, list) or !gaps(tree, p) or try fields.optionalUnsigned(a, tree, p, "merged", 4096) != 0)
         return error.UnsupportedPictureInsertionHost;
-    var runs = tree.elements[p].first_child;
-    var has_text = false;
-    var bare_run = false;
-    while (runs) |run| : (runs = tree.elements[run].next_sibling) {
-        if (fields.childIs(tree, run, "linesegarray")) continue;
-        if (!fields.childIs(tree, run, "run") or !gaps(tree, run) or bare_run)
-            return error.UnsupportedPictureInsertionHost;
-        if (tree.elements[run].first_child == null) {
-            if (has_text or target.unit != 0 or target.expected_text.len != 0) return error.UnsupportedPictureInsertionHost;
-            var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, run);
-            defer tag.deinit(a);
-            for (tag.attributes) |attribute| {
-                if (try @import("../xml/namespaces.zig").isDeclaration(attribute.name)) continue;
-                if (!attribute.name.equals("charPrIDRef", false)) return error.UnsupportedPictureInsertionHost;
-            }
-            _ = (try fields.optionalUnsigned(a, tree, run, "charPrIDRef", 4096)) orelse return error.UnsupportedPictureInsertionHost;
-            bare_run = true;
-            continue;
-        }
-        var children = tree.elements[run].first_child;
-        while (children) |child| : (children = tree.elements[child].next_sibling) {
-            if (!fields.childIs(tree, child, "t") or tree.elements[child].first_child != null)
-                return error.UnsupportedPictureInsertionHost;
-            has_text = true;
-        }
-    }
-    if (!has_text and !bare_run) return error.UnsupportedPictureInsertionHost;
+    const bare_run = try plainRuns(a, tree, p, true);
+    if (bare_run and (target.unit != 0 or target.expected_text.len != 0)) return error.UnsupportedPictureInsertionHost;
     _ = try trailingCache(a, tree, p);
     return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
 }

@@ -25,8 +25,7 @@ export function pictureCellMembers(content, cell, host) {
       row.createdCell ||
       row.clipped ||
       typeof row.text !== 'string' ||
-      (row !== host &&
-        ((!row.text.length && content.format !== 'hwp5') || row.text.includes('\ufffc'))) ||
+      (row !== host && row.text.includes('\ufffc')) ||
       ['row', 'column', 'rowSpan', 'columnSpan'].some((key) => row.tableCell[key] !== cell[key])
     )
       return null;

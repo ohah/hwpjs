@@ -97,6 +97,12 @@ test('inline picture in a later cell paragraph needs every wrapped fragment in s
     assert.throws(source, /PrintPicturePaintIncomplete/);
     before[k] = old;
   }
+  before.text = '';
+  assert.deepEqual(source().members, [before, host]);
+  const blank = part(before, 0, 0);
+  assert.ok(check([blank, ...rows.slice(2)]));
+  assert.equal(check(rows.slice(2)), false);
+  assert.equal(check([blank, blank, ...rows.slice(2)]), false);
 });
 
 test('a squeezed text prefix gives the trailing picture its full measured advance', () => {

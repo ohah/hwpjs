@@ -223,6 +223,25 @@ function matchingFill(expected, placed) {
   );
 }
 
+// Adding a picture to an HWPX cell sends the document through the table
+// and picture paginator. Its owned inline projection must still identify the
+// same textbox and paragraph. The page, frame and glyph checks follow below.
+function retainedInlineTextbox(owner, layout) {
+  const { h5, members } = owner.columns;
+  return (
+    !h5 &&
+    layout?.pageLayoutMode === 'measured-body' &&
+    Array.isArray(layout.inlineDrawingSources) &&
+    layout.inlineDrawingSources.length === 1 &&
+    layout.inlineDrawingSources[0] === owner.row &&
+    Array.isArray(layout.inlineDrawingParagraphs) &&
+    layout.inlineDrawingParagraphs.length === 1 &&
+    layout.inlineDrawingParagraphs[0] === members[0] &&
+    Array.isArray(layout.inlineDrawingPictures) &&
+    layout.inlineDrawingPictures.length === 0
+  );
+}
+
 export function indexPrintTextboxes(
   pages,
   expected,
@@ -242,7 +261,8 @@ export function indexPrintTextboxes(
   const single = expected.size === 1 && expected.values().next().value;
   if (
     single?.columns?.declaration.count === 1 &&
-    layout?.pageLayoutMode !== 'measured-mixed-inline-body'
+    layout?.pageLayoutMode !== 'measured-mixed-inline-body' &&
+    !retainedInlineTextbox(single, layout)
   )
     throw Error('PrintTextboxPaintIncomplete:' + printDrawingKey(single.row));
   if (single?.columns)

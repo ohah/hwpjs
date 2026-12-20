@@ -6,6 +6,10 @@ import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
 import { createExperimentalHwp5Editor } from '../../js/hwp5-editor.mjs';
 import { layoutHwp5PageContent } from '../../web/preview/hwp5-page-layout.mjs';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { previewDrawingOutlineLayers } from '../../web/preview/drawing-outline-layers.mjs';
+import { printTextboxSources, indexPrintTextboxes } from '../../web/preview/print-textboxes.mjs';
+import { planPrintRaster } from '../../web/preview/print-raster-plan.mjs';
 import { previewLineLayers } from '../../web/preview/line-layers.mjs';
 
 const fixtures = new URL('../../apps/docs/docs/public/editor/fixtures/', import.meta.url);
@@ -692,6 +696,88 @@ test('public HWP5 inserts in original cell paragraphs without moving a blank or 
         check();
         assert.deepEqual(await save(), edited);
       }
+    }
+  } finally {
+    await editor.dispose();
+  }
+});
+
+test('public HWPX inserts beside a styled blank line and inside an entirely blank list', async () => {
+  const input = await readFile(new URL('table-bug.hwpx', fixtures));
+  const imageBytes = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwpx', editable: true });
+  const save = async () => Buffer.from((await editor.save()).bytes);
+  const state = () => editor.getEditorState();
+  try {
+    for (const paragraph of [206, 207, 308]) {
+      await load(input);
+      const { paragraphs } = state().content;
+      const expected = paragraphs.map((p) => p.text);
+      assert.deepEqual(expected.slice(206, 213), ['신', '', '', '청', '', '', '자']);
+      assert.deepEqual(expected.slice(308, 310), ['', '']);
+      const unit = expected[paragraph].length;
+      expected[paragraph] += '\ufffc';
+      await editor.setSelection(
+        core.createParagraphSelection(state(), { section: 0, paragraph, startUnit: unit }),
+      );
+      const target = await editor.getInlineObjectInsertTarget(
+        { section: 0, paragraph: paragraph + 1 },
+        unit,
+      );
+      assert.equal(target.address.owner.list_node, paragraphs[paragraph].tableCell.listNode);
+      const result = await editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+        target,
+        selectionVersion: state().stateVersion,
+        options: { imageBytes, width: 1200, height: 900 },
+      });
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+      const saved = await save();
+      await editor.undo();
+      assert.deepEqual(await save(), input);
+      await editor.redo();
+      assert.deepEqual(await save(), saved);
+      await load(saved);
+      const content = state().content;
+      assert.deepEqual(
+        content.paragraphs.map((p) => p.text),
+        expected,
+      );
+      assert.deepEqual(
+        content.pictures
+          .filter((p) => p.paragraph === paragraph)
+          .map((p) => [p.anchorUnit, p.state]),
+        [[unit, 'located']],
+      );
+      const layout = layoutPageContent(
+        content,
+        (t) => ({ width: t.length * 9, height: 40 / 3 }),
+        20000,
+        { documentOutput: true },
+      );
+      const { pages } = planPrintRaster(layout, 2, 0, content);
+      const expectedText = printTextboxSources(content);
+      const { front } = previewDrawingOutlineLayers(content, layout);
+      const index = (l) =>
+        indexPrintTextboxes(pages, expectedText, l.placedDrawings, front, l.rows, l);
+      assert.equal(layout.pageLayoutMode, 'measured-body');
+      const scenes = index(layout);
+      assert.deepEqual(
+        scenes.flatMap((scene) => [...scene.rows.keys()].map((row) => row.text)),
+        ['주제'],
+      );
+      for (const key of ['inlineDrawingSources', 'inlineDrawingParagraphs']) {
+        const [source] = layout[key];
+        for (const values of [[], [{ ...source }], [source, source], { 0: source, length: 1 }])
+          assert.throws(() => index({ ...layout, [key]: values }), /PrintTextboxPaintIncomplete/);
+      }
+      assert.throws(
+        () => index({ ...layout, inlineDrawingPictures: content.pictures }),
+        /PrintTextboxPaintIncomplete/,
+      );
+      assert.deepEqual(await save(), saved);
     }
   } finally {
     await editor.dispose();
