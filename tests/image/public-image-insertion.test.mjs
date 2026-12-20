@@ -1417,7 +1417,7 @@ for (const format of ['hwp5', 'hwpx'])
           const restored = state().content.createdTables[0];
           const tableValues = (t) => ({
             ...t,
-            cells: t.cells.map(({ currentReference, ...cell }) => cell),
+            cells: t.cells.map(({ currentReference: _currentReference, ...cell }) => cell),
           });
           assert.deepEqual(tableValues(restored), tableValues(initialTable));
           if (format === 'hwp5') {
