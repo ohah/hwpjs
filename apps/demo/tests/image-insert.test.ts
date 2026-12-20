@@ -777,7 +777,8 @@ test('HWP5 셀의 기존 그림은 원본 제어 위치를 대조하고 표시 �
     anchorUnit,
     state: 'located',
     flow: { textWrap: 0 },
-    geometry: { width: i ? 4800 : 1200, treatAsCharacter: true },
+    pictureNode: 24 + i,
+    geometry: { width: i ? 4800 : 1200, height: 900, treatAsCharacter: true },
   }));
   const offsets = [
     { at: 0, source: 0 },
@@ -808,7 +809,10 @@ test('HWP5 셀의 기존 그림은 원본 제어 위치를 대조하고 표시 �
   }
   replace(pictures, [...offsets.slice(0, 2), { at: 3, source: 10 }]);
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
-  replace([pictures[0], { ...pictures[1], geometry: { width: 10500, treatAsCharacter: true } }]);
+  replace([
+    pictures[0],
+    { ...pictures[1], geometry: { width: 10500, height: 900, treatAsCharacter: true } },
+  ]);
   await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
   assert.equal(f.writes.length, 0);
 });
@@ -903,5 +907,86 @@ test('HWPX 여러 문단의 그림은 선택 문단의 너비와 다른 문단�
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   set([{ ...picture, geometry: { ...picture.geometry, height: 9400 } }]);
   await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
+  assert.equal(f.writes.length, 0);
+});
+
+test('HWP5는 문단마다 독립된 제어 위치를 확인하고 다른 문단의 최대 그림 높이를 뺀다', async () => {
+  const { f, state } = cellFixture('hwp5', true, 1, '가\ufffc');
+  const content = state.content as any;
+  const [table] = content.tables;
+  const [host] = content.paragraphs;
+  const cell = {
+    ...table.cells[0],
+    ...host.tableCell,
+    paragraphs: [0, 1],
+    layoutSource: { table_record_node: 1, list_node: 2 },
+  };
+  const rows = [host.text, '나\ufffc\ufffc'].map((text, paragraph) => ({
+    ...host,
+    paragraph,
+    text,
+    currentReference: {
+      kind: 'original',
+      section: 0,
+      id: String(3 + paragraph * 6),
+      epoch: '1',
+      scope: '1',
+    },
+    sourceOffsets: [
+      { at: 0, source: 0 },
+      { at: 2, source: 9 },
+      ...(paragraph ? [{ at: 3, source: 17 }] : []),
+    ],
+  }));
+  const pictures = [0, 1, 1].map((paragraph, i) => ({
+    section: 0,
+    paragraph,
+    pictureNode: i + 20,
+    anchorUnit: i === 2 ? 2 : 1,
+    state: 'located',
+    flow: { textWrap: 0 },
+    geometry: { width: 1200, height: i === 1 ? 1500 : 900, treatAsCharacter: true },
+  }));
+  function set(sites: unknown[]) {
+    f.setState(
+      f.makeState({
+        selection: state.selection,
+        content: {
+          ...content,
+          pictures: sites,
+          paragraphs: rows,
+          tables: [
+            {
+              ...table,
+              hostParagraph: 3,
+              cells: [cell],
+              anchorSource: { paragraph: 3, control_node: 0, table_record_node: 1 },
+            },
+          ],
+          currentParagraphFlows: rows.map(({ paragraph, currentReference }) => ({
+            section: 0,
+            paragraph,
+            host: 'table_cell',
+            list_node: 2,
+            parent_node: 0,
+            source_node: Number(currentReference.id),
+            template_node: Number(currentReference.id),
+            top_level: false,
+            generated: false,
+          })),
+        },
+      }),
+    );
+  }
+  set([...pictures].reverse());
+  assert.deepEqual((await f.port.capture()).cellBox, { width: 10500, height: 1000 });
+  set([pictures[0], pictures[1], { ...pictures[2], pictureNode: pictures[0].pictureNode }]);
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  set([pictures[0], pictures[1]]);
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  // EditorState copies the input. Change the source before taking the snapshot.
+  rows[1].sourceOffsets[1].source += 7;
+  set(pictures);
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   assert.equal(f.writes.length, 0);
 });

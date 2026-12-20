@@ -119,9 +119,10 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         // paragraph. Check the physical LIST boundary and the final flag
         // independently, including members before and after the target.
         const selected = node >= cell.header and node < cell.group.end;
-        var picture_paragraph: ?usize = if (selected) node else null;
-        var available = cell.value.width - padding[0] - padding[1];
-        const height = cell.value.height - padding[2] - padding[3];
+        const width = cell.value.width - padding[0] - padding[1];
+        var remaining_height = cell.value.height - padding[2] - padding[3];
+        var target_width: ?u32 = null;
+        var target_height: u32 = 0;
         var member = cell.header;
         var count: usize = 0;
         if (member != cell.group.header_node + 1) return mismatch;
@@ -129,24 +130,31 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
             const para = tree.nodes[member];
             if (para.parent != parent or para.record.framing.level != 2 or
                 para.record.value.header.countHighBit() != (para.subtree_end == cell.group.end)) return unsupported;
+            var available = width;
+            var tallest: u32 = 0;
             var direct = member + 1;
             while (direct < para.subtree_end) : (direct = tree.nodes[direct].subtree_end) {
                 const child_record = tree.nodes[direct].record;
                 if (child_record.framing.level != 3) return unsupported;
                 if (child_record.value != .control_header) continue;
-                // Several inline pictures may share one paragraph in a cell.
-                // Charge the display widths, never the pixel crop widths.
-                if (picture_paragraph) |owner| if (owner != member) return unsupported;
-                picture_paragraph = member;
-                available -= try @import("image_cell_peer.zig").checkedWidth(tree, version, direct, available, height, ordinal);
+                const frame = try @import("image_cell_peer.zig").checkedFrame(tree, version, direct, available, remaining_height, ordinal);
+                available -= frame.width;
+                tallest = @max(tallest, frame.height);
                 retained += 1;
+            }
+            // Retained inline pictures share the width of their paragraph.
+            // Different paragraphs occupy separate vertical space in the cell.
+            remaining_height -= tallest;
+            if (member == node) {
+                target_width = available;
+                target_height = tallest;
             }
             member = para.subtree_end;
         }
         if (member != cell.group.end or count != cell.group.paragraph_count) return mismatch;
         if (!selected) continue;
         if (found or tree.nodes[node].record.value != .header) return mismatch;
-        if (request.box.width > available or request.box.height > height) return error.InvalidPictureInsertionSize;
+        if (request.box.width > (target_width orelse return mismatch) or request.box.height > remaining_height + target_height) return error.InvalidPictureInsertionSize;
         const parts = try @import("../body/paragraph_children.zig").collect(tree, node);
         const text = tree.nodes[parts.text_node orelse return unsupported].record.framing.payload;
         // insertionRuns already validated plain text or the complete inline token stream.

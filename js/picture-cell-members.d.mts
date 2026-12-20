@@ -3,10 +3,7 @@ export function pictureCellMembers(
   cell: unknown,
   host: unknown,
 ): readonly { readonly text: string }[] | null;
-export function hwp5CellPictureRun(
-  content: unknown,
-  host: unknown,
-): { readonly units: ReadonlyMap<unknown, number>; readonly width: number } | null;
+export const hwp5CellPictureRun: typeof hwpxCellPictureRun;
 export function hwpxCellPictureRun(
   content: unknown,
   host: unknown,

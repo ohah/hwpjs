@@ -6,7 +6,13 @@ import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
-export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false) {
+export function hwp5PrintCellPictureOwner(
+  content,
+  picture,
+  flow,
+  inline = false,
+  runs = new Map(),
+) {
   if (
     flow?.host !== 'table_cell' ||
     flow.top_level !== false ||
@@ -69,11 +75,21 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
     return null;
   if (inline) {
     const insets = sourceTableCellInsets(table, cells[0]);
-    const members = pictureCellMembers(content, cells[0], host);
-    const multiple = host.text.indexOf('\ufffc') !== host.text.lastIndexOf('\ufffc');
-    const run = multiple ? hwp5CellPictureRun(content, host) : null;
-    if (multiple && !run?.units.has(picture)) return null;
-    return insets && members
+    let group = runs.get(cells[0]);
+    if (!group) {
+      const members = pictureCellMembers(content, cells[0], host);
+      if (!members) return null;
+      const multiple =
+        host.text.indexOf('\ufffc') !== host.text.lastIndexOf('\ufffc') ||
+        members.some((row) => row !== host && row.text.includes('\ufffc'));
+      const run = multiple ? hwp5CellPictureRun(content, host, members) : null;
+      if (multiple && !run) return null;
+      group = { members, run };
+      runs.set(cells[0], group);
+    }
+    const { members, run } = group;
+    if (!members.includes(host) || (run && !run.units.has(picture))) return null;
+    return insets
       ? {
           table,
           address,

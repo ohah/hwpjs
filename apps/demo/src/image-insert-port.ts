@@ -101,10 +101,11 @@ function imageCellBox(
   let siblingHeight = 0;
   if (members.some((row) => row.text.includes('\ufffc'))) {
     if (hx && cell.sourceLineWrap !== 0) throw Error('UnsupportedPictureInsertionHost');
-    const run = hx ? hwpxCellPictureRun(content, host, members) : hwp5CellPictureRun(content, host);
+    const run = hx
+      ? hwpxCellPictureRun(content, host, members)
+      : hwp5CellPictureRun(content, host, members);
     if (!run) throw Error('UnsupportedPictureInsertionHost');
-    if ('siblingHeight' in run && typeof run.siblingHeight === 'number')
-      siblingHeight = run.siblingHeight;
+    siblingHeight = run.siblingHeight;
     width -= run.width;
     if (width <= 0) throw Error('InvalidPictureInsertionSize');
   }
@@ -120,7 +121,7 @@ function imageCellBox(
     }
   }
   const squeeze = squeezeMaximum === undefined ? {} : { squeezeMaximum };
-  const height = cell.height - top - bottom;
+  const height = cell.height - top - bottom - (hx ? 0 : siblingHeight);
   // Some HWPX rows store only their padding. Give the picture
   // the same indivisible page limit as the writer, without shrinking it to zero.
   if (hx && cell.height > 0 && (height === 0 || siblingHeight > 0)) {

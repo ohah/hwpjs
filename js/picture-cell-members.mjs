@@ -31,9 +31,8 @@ export function pictureCellMembers(content, cell, host) {
   }
   if (
     rows.some((row) => row !== host && row.text.includes('\ufffc')) &&
-    (content.format !== 'hwpx' ||
-      cell.sourceLineWrap !== 0 ||
-      !hwpxCellPictureRun(content, host, rows))
+    ((content.format === 'hwpx' && cell.sourceLineWrap !== 0) ||
+      !cellPictureRun(content, host, rows))
   )
     return null;
   if (content.format === 'hwp5' && !originalList(content, cell, host, rows)) return null;
@@ -92,57 +91,24 @@ function originalList(content, cell, host, rows) {
   return true;
 }
 
-// An inline HWP5 picture occupies one display unit and eight source units.
-// Treat every marker as accounted for only after joining all physical sites.
-export function hwp5CellPictureRun(content, host) {
-  if (
-    content?.format !== 'hwp5' ||
-    typeof host?.text !== 'string' ||
-    !Array.isArray(content.pictures)
-  )
-    return null;
-  const offsets = host.sourceOffsets;
-  if (!Array.isArray(offsets) || offsets[0]?.at !== 0 || offsets[0]?.source !== 0) return null;
-  const pending = new Map();
-  let width = 0;
-  for (const p of content.pictures) {
-    if (p.section !== host.section || p.paragraph !== host.paragraph) continue;
-    const u = p.anchorUnit;
-    if (
-      !Number.isSafeInteger(u) ||
-      pending.has(u) ||
-      p.state !== 'located' ||
-      p.geometry?.treatAsCharacter !== true ||
-      p.flow?.textWrap !== 0 ||
-      !Number.isSafeInteger(p.geometry.width) ||
-      p.geometry.width < 1 ||
-      !Number.isSafeInteger(width + p.geometry.width)
-    )
-      return null;
-    pending.set(u, p);
-    width += p.geometry.width;
-  }
-  const units = new Map();
-  for (let at = host.text.indexOf('\ufffc'); at !== -1; at = host.text.indexOf('\ufffc', at + 1)) {
-    const source = at + 7 * units.size;
-    const next = offsets[units.size + 1];
-    if (next?.at !== at + 1 || next.source !== source + 8 || !pending.has(at)) return null;
-    units.set(pending.get(at), source);
-  }
-  if (!units.size || units.size !== pending.size || offsets.length !== units.size + 1) return null;
-  return { units, width };
+export function hwp5CellPictureRun(content, host, members = [host]) {
+  return content?.format === 'hwp5' ? cellPictureRun(content, host, members) : null;
+}
+
+export function hwpxCellPictureRun(content, host, members = [host]) {
+  return content?.format === 'hwpx' ? cellPictureRun(content, host, members) : null;
 }
 
 // A position is unique within its paragraph. Physical nodes must be distinct
 // across the whole cell, even when two paragraphs use the same UTF-16 offset.
-export function hwpxCellPictureRun(content, host, members = [host]) {
-  if (content?.format !== 'hwpx' || !members.includes(host) || !Array.isArray(content.pictures))
-    return null;
+function cellPictureRun(content, host, members) {
+  const hx = content.format === 'hwpx';
+  if (!host || !members.includes(host) || !Array.isArray(content.pictures)) return null;
   const rows = new Map();
   for (const row of members) {
     if (row.section !== host.section || typeof row.text !== 'string' || rows.has(row.paragraph))
       return null;
-    rows.set(row.paragraph, { row, width: 0, height: 0, anchors: new Set() });
+    rows.set(row.paragraph, { row, width: 0, height: 0, anchors: new Map() });
   }
   const nodes = new Set();
   const units = new Map();
@@ -157,9 +123,10 @@ export function hwpxCellPictureRun(content, host, members = [host]) {
       !Number.isSafeInteger(anchorUnit) ||
       line.anchors.has(anchorUnit) ||
       line.row.text[anchorUnit] !== '\ufffc' ||
-      p.owner?.anchorNode !== pictureNode ||
-      p.owner?.paragraph !== p.paragraph ||
-      p.owner?.anchorUnit !== anchorUnit ||
+      (hx &&
+        (p.owner?.anchorNode !== pictureNode ||
+          p.owner?.paragraph !== p.paragraph ||
+          p.owner?.anchorUnit !== anchorUnit)) ||
       p.state !== 'located' ||
       p.geometry?.treatAsCharacter !== true ||
       p.flow?.textWrap !== 0 ||
@@ -173,16 +140,36 @@ export function hwpxCellPictureRun(content, host, members = [host]) {
     line.width += p.geometry.width;
     line.height = Math.max(line.height, p.geometry.height);
     nodes.add(pictureNode);
-    line.anchors.add(anchorUnit);
-    units.set(p, anchorUnit);
+    line.anchors.set(anchorUnit, p);
   }
-  if (!units.size) return null;
   let siblingHeight = 0;
   for (const { row, anchors, height } of rows.values()) {
-    for (let at = row.text.indexOf('\ufffc'); at !== -1; at = row.text.indexOf('\ufffc', at + 1))
-      if (!anchors.has(at)) return null;
+    let count = 0;
+    const offsets = row.sourceOffsets;
+    for (let at = row.text.indexOf('\ufffc'); at !== -1; at = row.text.indexOf('\ufffc', at + 1)) {
+      const picture = anchors.get(at);
+      if (!picture) return null;
+      // A HWP5 GSO spans eight raw UTF-16 units. Its offset is local to
+      // this PARA_TEXT, even after adding pictures to preceding paragraphs.
+      const source = hx ? at : at + 7 * count;
+      if (!hx) {
+        const next = offsets?.[count + 1];
+        if (next?.at !== at + 1 || next.source !== source + 8) return null;
+      }
+      units.set(picture, source);
+      count++;
+    }
+    if (
+      !hx &&
+      count &&
+      (!Array.isArray(offsets) ||
+        offsets.length !== count + 1 ||
+        offsets[0]?.at !== 0 ||
+        offsets[0]?.source !== 0)
+    )
+      return null;
     if (row !== host) siblingHeight += height;
   }
-  if (!Number.isSafeInteger(siblingHeight)) return null;
+  if (!units.size || !Number.isSafeInteger(siblingHeight)) return null;
   return { units, width: rows.get(host.paragraph).width, siblingHeight };
 }

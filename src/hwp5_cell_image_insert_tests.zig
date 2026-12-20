@@ -339,3 +339,63 @@ test "live image H5 source list keeps first and final markers after a cell parag
         try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
     }
 }
+
+test "live image H5 cell shares width within each paragraph and charges the tallest frame per paragraph" {
+    const input = try fixture();
+    defer a.free(input);
+    const edit = try Session.open(a, input);
+    defer edit.close();
+    edit.enableHistoryDelta();
+    const h = try History.create(a, edit, .{});
+    defer h.deinit();
+    try t.expect(try h.applyBatch(edit, &.{.{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 1 } }}));
+    const split = try edit.save(a, .{ .allow_stale_layout = true });
+    defer a.free(split.bytes);
+
+    for ([_]usize{ 1, 2 }) |first| {
+        const session = try Session.open(a, split.bytes);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        // Width 12000, height 3200. The last picture shares the first
+        // paragraph's line. Its height replaces 900 instead of adding to it.
+        for ([_]usize{ first, 3 - first, first }, [_]u32{ 7000, 8000, 5000 }, [_]u32{ 900, 1500, 1700 }, 0..) |pi, width, height, i| {
+            const p = try session.paragraph(0, pi);
+            const text = try session.copyText(a, 0, @intCast(pi));
+            defer a.free(text);
+            var request: Request = .{
+                .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = @intCast(text.len / 2 - 1) } },
+                .expected_text_utf16le = text,
+                .image = if (i == 1) jpeg else png,
+                .box = .{ .width = width, .height = height },
+            };
+            if (i != 0) {
+                request.box.height = if (i == 1) 2301 else 1701;
+                try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = request }}));
+                request.box.height = height;
+            }
+            if (i == 2) {
+                request.box.width += 1;
+                try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = request }}));
+                request.box.width = width;
+            }
+            try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
+        }
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const reopened = try Session.open(a, saved.bytes);
+        defer reopened.close();
+        const sites = try reopened.pictureSources(a, 0, .base73);
+        defer a.free(sites);
+        try t.expectEqual(@as(usize, 3), sites.len);
+        for (0..3) |_| try t.expect(try history.undo(session));
+        const undone = try session.save(a, .{});
+        defer a.free(undone.bytes);
+        try t.expectEqualSlices(u8, split.bytes, undone.bytes);
+        for (0..3) |_| try t.expect(try history.redo(session));
+        const redone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
+    }
+}

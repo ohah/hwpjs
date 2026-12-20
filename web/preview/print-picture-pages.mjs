@@ -190,6 +190,7 @@ function indexHwp5PictureSources(content, groupedPicture) {
   const owners = new Map();
   const expected = new Map();
   if (content.format !== 'hwp5') return { expected, owners };
+  const cellRuns = new Map();
   const roots = createProjectionPairIndex(content.hwp5Drawings ?? [], 'section', 'componentNode');
   const sources = createProjectionPairIndex(content.hwp5Pictures ?? [], 'section', 'pictureNode');
   const hosts = createProjectionPairIndex(
@@ -214,7 +215,7 @@ function indexHwp5PictureSources(content, groupedPicture) {
       root.first.source.component_attributes === 0 &&
       picture.flow?.textWrap === 0 &&
       picture.transform?.identity === true;
-    const cellOwner = hwp5PrintCellPictureOwner(content, picture, host.first, inlineCell);
+    const cellOwner = hwp5PrintCellPictureOwner(content, picture, host.first, inlineCell, cellRuns);
     if (root.count !== 1 || raw.count !== 1 || host.count !== 1)
       throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
     const needsCentered =

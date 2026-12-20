@@ -730,6 +730,65 @@ test('public HWP5 inserts in original cell paragraphs without moving a blank or 
         await load(edited);
         check();
         assert.deepEqual(await save(), edited);
+
+        if (paragraph === 3) continue;
+        const other = 3 - paragraph;
+        const unit = expected[other].length;
+        const addToOther = async (height) => {
+          await editor.setSelection(
+            core.createParagraphSelection(state(), {
+              section: 0,
+              paragraph: other,
+              startUnit: unit,
+            }),
+          );
+          return editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+            target: state().selection,
+            selectionVersion: state().stateVersion,
+            options: { imageBytes, width: 1200, height },
+          });
+        };
+        assert.equal((await addToOther(2301)).status, 'rejected-unapplied');
+        assert.deepEqual(await save(), edited);
+        assert.equal((await addToOther(2300)).status, 'committed-with-snapshot');
+        const both = await save();
+        const verify = () => {
+          const { content } = state();
+          const sites = [...printHwp5PictureSources(content).values()];
+          assert.deepEqual(
+            sites.map((p) => [p.paragraph, p.anchorUnit]),
+            [
+              [1, atUnit],
+              [2, 3 - atUnit],
+            ],
+          );
+          const [first, second] = content.paragraphs.slice(1, 3);
+          assert.equal(first.text, '첫 행'.slice(0, atUnit) + '\ufffc');
+          assert.equal(second.text, '첫 행'.slice(atUnit) + '\ufffc');
+          const shifted = {
+            ...second,
+            sourceOffsets: [
+              { at: 0, source: 0 },
+              { at: 4 - atUnit, source: 18 - atUnit },
+            ],
+          };
+          assert.throws(
+            () =>
+              printHwp5PictureSources({
+                ...content,
+                paragraphs: content.paragraphs.map((p) => (p === second ? shifted : p)),
+              }),
+            /PrintObjectCoverageUnverified/,
+          );
+        };
+        verify();
+        await editor.undo();
+        assert.deepEqual(await save(), edited);
+        await editor.redo();
+        assert.deepEqual(await save(), both);
+        await load(both);
+        verify();
+        assert.deepEqual(await save(), both);
       }
     }
   } finally {
