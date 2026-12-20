@@ -1,3 +1,5 @@
+import { hwp5CellEquationOwner } from './hwp5-equation-cell.mjs';
+
 // Match a direct cell paragraph to its one physical list before using the
 // measured cell rectangle for any inline object.
 export function supportedInlineCell(content, host, flow, { verifyParagraphs } = {}) {
@@ -90,6 +92,7 @@ export function fitsInlineCell(box, rect) {
 // The display proof ties the atom to one current grid location. Native
 // capture independently checks the underlying editable owner and locks.
 export function supportedCellEquation(content, paragraph, flow, node, unit, options) {
+  if (content.format === 'hwp5') return hwp5CellEquationOwner(content, paragraph, node, unit, flow);
   const cell = paragraph.tableCell;
   if (
     paragraph.inlinePrintEquationNodes?.includes(node) ||

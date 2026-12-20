@@ -1,3 +1,4 @@
+import { hwp5CellEquationOwner } from '../../../../web/preview/hwp5-equation-cell.mjs';
 import type { EditorState } from '../state/editor-state.ts';
 import type { SelectionTarget } from './commands.ts';
 import { validateSelection } from './selection.ts';
@@ -91,11 +92,12 @@ export function hwp5EquationScriptSources(state: EditorState): readonly Hwp5Equa
             ? 'InvalidHwp5EquationAnchor'
             : row.editable !== true ||
                 row.clipped ||
-                row.tableCell ||
                 row.drawingText ||
                 row.drawingCaption ||
                 row.noteBody ||
-                row.selectionOwner !== `section:${row.section}:body` ||
+                (row.tableCell
+                  ? !hwp5CellEquationOwner(content, row, e.node, e.unit)
+                  : row.selectionOwner !== `section:${row.section}:body`) ||
                 reference?.kind !== 'original'
               ? 'UnsupportedHwp5EquationOwner'
               : null;
@@ -135,13 +137,15 @@ export function assertHwp5EquationScriptSelection(
   if (!source || source.issue) throw Error(source?.issue ?? 'AmbiguousHwp5EquationOwner');
   const selection = state.selection as SelectionTarget | null | undefined;
   if (!selection) throw Error('Hwp5EquationAnchorSelectionRequired');
-  validateSelection(selection, state, true);
+  const row = validateSelection(selection, state, true);
   if (
     selection.section !== source.section ||
     selection.paragraph !== source.paragraph ||
     selection.startUnit !== source.unit ||
     selection.endUnit !== source.unit + 1 ||
-    selection.owner !== `section:${source.section}:body`
+    (row.tableCell
+      ? !hwp5CellEquationOwner(state.content, row, source.equationNode, source.unit)
+      : selection.owner !== `section:${source.section}:body`)
   )
     throw Error('Hwp5EquationAnchorSelectionRequired');
   return selection;

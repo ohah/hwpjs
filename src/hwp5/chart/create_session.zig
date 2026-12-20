@@ -72,7 +72,8 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     const current = document.sections[section_index];
     const target = try @import("../edit/created_table_anchor.zig").resolve(a, &current, request.target.anchor);
     const nested = current.paragraphs[target].parent_node != null;
-    if (nested and !@hasDecl(Author, "checkCellSource")) return error.UnsupportedChartHost;
+    const deleting_cell_equation = if (comptime Author == DeleteAuthor) nested and request.kind == .equation and request.grouped_leaf == null else false;
+    if (nested and !deleting_cell_equation and !@hasDecl(Author, "checkCellSource")) return error.UnsupportedChartHost;
     const expected = try @import("../edit/plain_text_content.zig").textBytes(a, current.paragraphs[target]);
     defer a.free(expected);
     if (!std.mem.eql(u8, expected, request.expected_text_utf16le)) return error.SourceBindingMismatch;
@@ -92,6 +93,11 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     defer old_tree.deinit(a);
     var emitted_tree = try @import("../edit/source_tree.zig").parse(a, emitted, version, .{});
     defer emitted_tree.deinit(a);
+    if (deleting_cell_equation) {
+        // The structural splice must start on the same physical cell as capture.
+        if (protection.mode != .strict or pending[section_index].entries.len != 0 or !std.mem.eql(u8, decoded[section_index], emitted)) return error.UnsupportedEquationDeletionOwner;
+        for (backgrounds.entries) |entry| if (entry.edit.section == section_index) return error.UnsupportedEquationDeletionOwner;
+    }
     if (comptime @hasDecl(Author, "checkCellSource")) {
         if (nested) {
             if (protection.mode != .strict) return error.UnsupportedChartProtectedHost;

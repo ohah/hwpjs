@@ -32,7 +32,7 @@ observeEquationScriptEdit는 section/equation_node/명시 layout을 받고 현�
 
 ## Core·Worker·데모 연결
 
-전체 HWP5 문서의 기존 본문 수식은 `hwp5EquationScriptSources(state)`로 열거한다. 조회 대상에는 현재 선택이 가리키는 수식의 section·equationNode와 원본에서 확인한 layout을 전달한다.
+전체 HWP5 문서의 본문 수식과 [표 셀의 인라인 수식](hwp5-equation-rendering.md)은 `hwp5EquationScriptSources(state)`로 열거한다. 조회 대상에는 현재 선택이 가리키는 수식의 section·equationNode와 원본에서 확인한 layout을 전달한다.
 
 1. `editor.getHwp5EquationScript(selector, { token })`으로 현재 스크립트와 편집 대상을 조회한다.
 2. 결과가 `available`이면 반환된 `target`과 새 `script`를 `EDIT_HWP5_EQUATION_SCRIPT_COMMAND`에 전달한다.
@@ -40,6 +40,6 @@ observeEquationScriptEdit는 section/equation_node/명시 layout을 받고 현�
 
 Core는 현재 선택과 조회 순서를 검사한다. Worker는 SDK가 발급한 원본 객체를 보관하며 Native가 현재 문서·이력·보기 상태에서 쓰기 가능 여부를 최종 검증한다. 내부 식별자는 공개 타입에 포함되지 않는다.
 
-데모 수식 도구는 `version-only` 배치의 기존 본문 수식을 선택하고, 현재 스크립트를 확인한 뒤 적용하는 흐름을 제공한다. `with-font`는 원본 배치를 확인한 Core 호출자가 명시한다. 저장과 고정 수식 상자의 제한은 위 계약을 따른다.
+데모 수식 도구는 본문과 확인된 표 셀의 기존 수식을 `version-only`로 선택하고, 현재 스크립트를 확인한 뒤 적용하는 흐름을 제공한다. `with-font`는 원본 배치를 확인한 Core 호출자가 명시한다. 저장과 고정 수식 상자의 제한은 위 계약을 따른다.
 
-통합 소스 검증에서 정확한 선택, 지연 응답, 취소, 외부 대상, 한글 조합 중 제출 방지와 기존 HWPX 수식 동작을 확인했다. 새 WASM의 실제 편집과 브라우저 저장·재열기 검증은 별도로 남아 있다.
+통합 소스 검증에서 정확한 선택, 지연 응답, 취소, 외부 대상, 한글 조합 중 제출 방지와 기존 HWPX 수식 동작을 확인했다. [표 셀 편집과 저장 검증](hwp5-equation-rendering.md)에서는 실제 WASM으로 분수를 변경하고 다시 열었다.

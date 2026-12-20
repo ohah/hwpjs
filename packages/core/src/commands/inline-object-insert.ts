@@ -1,4 +1,3 @@
-// @ts-ignore Shared display owner and effective source margins, no UI dependency.
 import { hwp5EquationCellBox } from '../../../../web/preview/hwp5-equation-cell.mjs';
 import { checkedHwp5ChartCreateOptions } from '../../../../js/hwp5-chart-create.mjs';
 import {

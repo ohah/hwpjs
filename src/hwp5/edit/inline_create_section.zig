@@ -44,9 +44,13 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     const owner = try p.originalNode();
     if (owner >= tree.nodes.len) return error.UnsupportedInlineHost;
     const cell = if (edit == .insert) edit.insert.cell_equation else null;
+    const removing_cell_equation = edit == .remove_drawing and edit.remove_drawing.kind == .equation and tree.nodes[owner].parent != null and p.parent_node != null;
     if (cell) |req| {
         if (req.line_mode or req.target.binding == null or req.target.anchor.unit != unit or edit.insert.field_end != null or edit.insert.record_count != 2) return error.UnsupportedInlineHost;
         try @import("image_cell_host.zig").inspectEquation(a, tree, raw, version, p, req, limit);
+    } else if (removing_cell_equation) {
+        const ctrl = edit.remove_drawing.control;
+        if (ctrl >= tree.nodes.len or tree.nodes[ctrl].parent != owner or !try @import("equation_cell_owner.zig").admits(a, raw, version, current, ctrl + 1)) return error.UnsupportedInlineHost;
     } else if (tree.nodes[owner].parent != null or p.parent_node != null) return error.UnsupportedInlineHost;
     const parts = try @import("../body/paragraph_children.zig").collect(tree, owner);
     const header = tree.nodes[owner].record.value.header;
@@ -100,7 +104,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
                     return error.SourceBindingMismatch;
             },
             .equation => {
-                _ = try @import("equation_delete_session.zig").validateOwner(tree, remove_begin);
+                _ = try @import("equation_delete_session.zig").validateOwner(tree, remove_begin, removing_cell_equation);
             },
             .chart, .picture => {
                 const leaf: u10 = if (kind == .chart) 84 else 85;

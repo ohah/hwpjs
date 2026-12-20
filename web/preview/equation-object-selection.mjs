@@ -34,14 +34,16 @@ function matchesCellParagraphs(content, host, ids) {
 
 function supportedOwner(content, paragraph, anchor) {
   if (!paragraph.tableCell) return paragraph.selectionOwner === `section:${paragraph.section}:body`;
+  const sources =
+    content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows;
   if (
-    content.format !== 'hwpx' ||
+    !['hwpx', 'hwp5'].includes(content.format) ||
     paragraph.selectionOwner !== null ||
-    !Array.isArray(content.paragraphFlows) ||
+    !Array.isArray(sources) ||
     paragraph.equations.filter((entry) => entry.unit === anchor.unit).length !== 1
   )
     return false;
-  const flows = content.paragraphFlows.filter(
+  const flows = sources.filter(
     (entry) => entry.section === paragraph.section && entry.paragraph === paragraph.paragraph,
   );
   return (

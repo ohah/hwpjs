@@ -15,6 +15,17 @@ export function hwp5EquationCellBox(content, target) {
   const rows = content.paragraphs.filter((r) => r.section === section && r.paragraph === paragraph);
   if (rows.length !== 1) return null;
   const [row] = rows;
+  if (row.text.includes('\ufffc')) return null;
+  if (
+    target.owner !==
+    `section:${section}:table:${row.tableCell?.tableNode}:list:${row.tableCell?.listNode}`
+  )
+    return null;
+  return cellBox(content, row);
+}
+
+function cellBox(content, row) {
+  const { section, paragraph } = row;
   const address = row.tableCell;
   if (
     !address ||
@@ -23,10 +34,8 @@ export function hwp5EquationCellBox(content, target) {
     row.drawingCaption ||
     row.currentReference?.kind !== 'original' ||
     row.currentReference.section !== section ||
-    row.text.includes('\ufffc') ||
     address.rowSpan !== 1 ||
-    address.columnSpan !== 1 ||
-    target.owner !== `section:${section}:table:${address.tableNode}:list:${address.listNode}`
+    address.columnSpan !== 1
   )
     return null;
   const tables = content.tables.filter(
@@ -67,4 +76,64 @@ export function hwp5EquationCellBox(content, target) {
   const width = cell.width - left - right;
   const height = cell.height - top - bottom;
   return width > 0 && height > 0 ? { width, height } : null;
+}
+
+// Bind the display unit back to the original LIST via the independent
+// physical equation site and the current paragraph flow.
+export function hwp5CellEquationOwner(content, row, node, unit, flow = undefined) {
+  const cell = row.tableCell;
+  if (
+    content?.format !== 'hwp5' ||
+    content.limited ||
+    content.window ||
+    !cell ||
+    !Array.isArray(content.tables) ||
+    !Array.isArray(content.paragraphs) ||
+    row.selectionOwner !== null ||
+    row.clipped ||
+    row.tableCaption ||
+    row.noteBody ||
+    row.pageArea ||
+    row.inlinePrintEquationNodes?.includes(node) ||
+    row.floatingEquationFrames?.some((frame) => frame.node === node) ||
+    row.cellPrintEquations?.length !== 1 ||
+    row.equations?.length !== 1 ||
+    row.equations[0].unit !== unit ||
+    row.equations[0].node !== node ||
+    row.text?.[unit] !== '\ufffc'
+  )
+    return false;
+  const owner = row.cellPrintEquations[0];
+  if (
+    !Number.isSafeInteger(owner.paragraphNode) ||
+    owner.node !== node ||
+    owner.unit !== unit ||
+    owner.tableNode !== cell.tableNode ||
+    owner.listNode !== cell.listNode ||
+    row.currentReference?.id !== String(owner.paragraphNode)
+  )
+    return false;
+  if (!flow) {
+    const flows = content.currentParagraphFlows?.filter(
+      (entry) => entry.section === row.section && entry.paragraph === row.paragraph,
+    );
+    if (flows?.length !== 1) return false;
+    flow = flows[0];
+  }
+  if (
+    flow.host !== 'table_cell' ||
+    flow.top_level !== false ||
+    flow.source_node !== owner.paragraphNode ||
+    flow.list_node !== cell.listNode ||
+    flow.section !== row.section ||
+    flow.paragraph !== row.paragraph
+  )
+    return false;
+  const members = content.paragraphs.filter(
+    (p) =>
+      p.section === row.section &&
+      (p.paragraph === row.paragraph || p.tableCell?.listNode === cell.listNode),
+  );
+  if (members.length !== 1 || members[0] !== row) return false;
+  return cellBox(content, row) !== null;
 }

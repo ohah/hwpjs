@@ -9,7 +9,7 @@ import {
 } from '@hwpjs/core';
 import { createDialogLayer } from './dialog-layer.ts';
 
-/** Existing body EQEDIT only. Inventory is descriptive; Native capture/commit owns authority. */
+/** Existing body or verified cell EQEDIT. Inventory is descriptive; Native capture/commit owns authority. */
 export function createHwp5EquationScriptTool(o: {
   root: HTMLElement;
   editor: HeadlessEditor;
@@ -80,8 +80,8 @@ export function createHwp5EquationScriptTool(o: {
       form.append(select, text, apply, confirm, back, cancel);
       layer.body.append(status, form);
       status.textContent = rows.length
-        ? '본문의 기존 수식을 선택하세요. 원본에서 관측한 version-only 형식을 사용합니다.'
-        : '편집할 기존 본문 수식이 없습니다.';
+        ? '본문이나 표 셀에서 편집할 수식을 선택하세요.'
+        : '편집할 수 있는 수식이 없습니다.';
       function release() {
         const previous = read;
         read = undefined;

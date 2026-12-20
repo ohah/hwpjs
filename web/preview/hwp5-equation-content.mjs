@@ -14,6 +14,7 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
     ambiguous = new Set();
   for (const paragraph of content.paragraphs) {
     paragraph.equations = [];
+    delete paragraph.cellPrintEquations;
     delete paragraph.inlinePrintEquationNodes;
     delete paragraph.floatingEquationFrames;
     let rows = sections.get(paragraph.section);
@@ -54,7 +55,12 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
             const unit = positions[index * 2];
             if (paragraph.text[unit] !== '\ufffc' || positions[index * 2 + 1] !== unit + 1)
               throw Error('Hwp5EquationBindingMismatch');
-            staged.push({ paragraph, node: sources[index].site.equationNode, unit });
+            staged.push({
+              paragraph,
+              node: sources[index].site.equationNode,
+              paragraphNode: sources[index].site.paragraphNode,
+              unit,
+            });
           }
         }
         let inlinePrint = new Set();
@@ -71,11 +77,35 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
         } catch {
           // Optional print metadata does not affect existing equation preview.
         }
-        for (const { paragraph, node, unit } of staged) {
+        const cells = new Map();
+        if (staged.some(({ paragraph }) => paragraph.tableCell)) {
+          try {
+            for (const row of editor.equationCellSources?.(section) ?? []) {
+              if (cells.has(row.node)) throw Error('AmbiguousHwp5EquationCell');
+              cells.set(row.node, row);
+            }
+          } catch {
+            // Older readers can display the formula without an editable cell proof.
+            cells.clear();
+          }
+        }
+        for (const { paragraph, node, paragraphNode, unit } of staged) {
           paragraph.equations.push({ node, unit });
           if (inlinePrint.has(node)) (paragraph.inlinePrintEquationNodes ??= []).push(node);
           const frame = floatingPrint.get(node);
           if (frame) (paragraph.floatingEquationFrames ??= []).push(frame);
+          const cell = cells.get(node);
+          if (
+            cell &&
+            !frame &&
+            !inlinePrint.has(node) &&
+            cell.paragraphNode === paragraphNode &&
+            paragraph.currentReference?.kind === 'original' &&
+            paragraph.currentReference.id === String(paragraphNode) &&
+            paragraph.tableCell?.tableNode === cell.tableNode &&
+            paragraph.tableCell.listNode === cell.listNode
+          )
+            (paragraph.cellPrintEquations ??= []).push({ ...cell, unit });
         }
         snapshots.set(section, sources);
       } catch (error) {

@@ -40906,6 +40906,30 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (value.schemaVersion !== 1 || !Array.isArray(value.nodes) || value.nodes.length > 1e4 || value.nodes.some((node, i) => !uint$57(node) || i > 0 && node <= value.nodes[i - 1])) invalid$8();
 			return Object.freeze(value.nodes);
 		},
+		equationCellSources(section) {
+			check();
+			const index = u32(section, "section");
+			if (typeof wasm.hwp5_edit_equation_cell_sources !== "function") return [];
+			const value = parse$4(output(() => wasm.hwp5_edit_equation_cell_sources(index)).bytes);
+			keys$5(value, ["schemaVersion", "rows"]);
+			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$8();
+			const fields = [
+				"node",
+				"paragraph_node",
+				"table_node",
+				"list_node"
+			];
+			return Object.freeze(value.rows.map((row, i) => {
+				keys$5(row, fields);
+				if (fields.some((field) => !uint$57(row[field])) || i > 0 && row.node <= value.rows[i - 1].node || row.table_node >= row.list_node || row.list_node + 1 !== row.paragraph_node || row.paragraph_node + 4 !== row.node) invalid$8();
+				return Object.freeze({
+					node: row.node,
+					paragraphNode: row.paragraph_node,
+					tableNode: row.table_node,
+					listNode: row.list_node
+				});
+			}));
+		},
 		equationFloatingPrintSources(section) {
 			check();
 			const index = u32(section, "section");

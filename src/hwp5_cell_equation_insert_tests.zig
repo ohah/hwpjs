@@ -87,3 +87,57 @@ test "HWP5 cell equation insert requires inline mode and a box inside the curren
     try t.expect(try history.applyBatch(session, &.{.{ .insert_equation = req }}));
     try inspect(session, 2, 0);
 }
+
+test "HWP5 cell equation keeps its LIST through script, color, deletion and history" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]usize{ 1, 2, 6 }, [_]u32{ 3, 0, 1 }) |index, unit| {
+        const s = try Session.open(a, input);
+        defer s.close();
+        s.enableHistoryDelta();
+        const h = try History.create(a, s, .{});
+        defer h.deinit();
+        try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = try request(s, index, unit) }}));
+        const proof = try s.equationCellSources(a, 0);
+        defer a.free(proof);
+        try t.expectEqual(@as(usize, 1), proof.len);
+        const p = proof[0];
+        try t.expect(p.table_node == 10 and p.list_node + 1 == p.paragraph_node and p.paragraph_node + 4 == p.node);
+        const standalone = try s.equationInlinePrintSources(a, 0);
+        defer a.free(standalone);
+        try t.expectEqual(@as(usize, 0), standalone.len);
+        const selector = @import("hwp5/edit/equation_script_edit.zig").Selector{ .section = 0, .equation_node = p.node, .layout = .version_only };
+        const stale = try s.hwp5EquationDeletionTarget(a, 0, p.node);
+        const before = try s.observeEquationScriptEdit(a, selector);
+        try t.expect(try h.applyBatch(s, &.{.{ .edit_equation_script = .{ .before = before, .script = "alpha over beta" } }}));
+        try t.expectError(error.StaleMutationEpoch, h.applyBatch(s, &.{.{ .delete_equation = stale }}));
+        const color = try s.observeEquationColorEdit(a, selector);
+        try t.expect(try h.applyBatch(s, &.{.{ .edit_equation_color = .{ .before = color.before, .expected_color_rgb = color.color_rgb, .color_rgb = 0x992277 } }}));
+        const edited = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(edited.bytes);
+        const fresh = try Session.open(a, edited.bytes);
+        fresh.enableHistoryDelta();
+        defer fresh.close();
+        try inspect(fresh, index, unit);
+        try t.expectEqual(@as(u32, 0x992277), (try fresh.observeEquationColorEdit(a, selector)).color_rgb);
+        const target = try s.hwp5EquationDeletionTarget(a, 0, p.node);
+        try t.expect(try h.applyBatch(s, &.{.{ .delete_equation = target }}));
+        const removed = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(removed.bytes);
+        const after = try Session.open(a, removed.bytes);
+        defer after.close();
+        const sites = try after.equationSites(a, 0);
+        defer a.free(sites);
+        try t.expectEqual(@as(usize, 0), sites.len);
+        try t.expectEqual(@as(?u32, 9), (try after.paragraph(0, index)).parent_node);
+        try t.expect(try h.undo(s));
+        const restored = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(restored.bytes);
+        try t.expectEqualSlices(u8, edited.bytes, restored.bytes);
+        try t.expectError(error.StaleMutationEpoch, h.applyBatch(s, &.{.{ .delete_equation = target }}));
+        try t.expect(try h.redo(s));
+        const redone = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try t.expectEqualSlices(u8, removed.bytes, redone.bytes);
+    }
+}

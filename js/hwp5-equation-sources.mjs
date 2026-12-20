@@ -200,6 +200,35 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
         invalid();
       return Object.freeze(value.nodes);
     },
+    equationCellSources(section) {
+      check();
+      const index = u32(section, 'section');
+      if (typeof wasm.hwp5_edit_equation_cell_sources !== 'function') return [];
+      const value = parse(output(() => wasm.hwp5_edit_equation_cell_sources(index)).bytes);
+      keys(value, ['schemaVersion', 'rows']);
+      if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 10000)
+        invalid();
+      const fields = ['node', 'paragraph_node', 'table_node', 'list_node'];
+      return Object.freeze(
+        value.rows.map((row, i) => {
+          keys(row, fields);
+          if (
+            fields.some((field) => !uint(row[field])) ||
+            (i > 0 && row.node <= value.rows[i - 1].node) ||
+            row.table_node >= row.list_node ||
+            row.list_node + 1 !== row.paragraph_node ||
+            row.paragraph_node + 4 !== row.node
+          )
+            invalid();
+          return Object.freeze({
+            node: row.node,
+            paragraphNode: row.paragraph_node,
+            tableNode: row.table_node,
+            listNode: row.list_node,
+          });
+        }),
+      );
+    },
     equationFloatingPrintSources(section) {
       check();
       const index = u32(section, 'section');

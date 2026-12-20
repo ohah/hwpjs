@@ -49,3 +49,7 @@ JS controlled facade 검사34개는 private capture·새 capture/close·invalid 
 Native issuer/wire 명부는 H5 equation script lease7개+registration1이다. clear/take/serial overflow, session/revision/view/full ticket, wire에서 Native witness 부재, strict JSON/decimal, script units exact+1을 준비했다. 아직 컴파일·실행하지 않았다. 이 명부는 allocator가 wasm_allocator인 실제 hwp5_edit export 본체를 Native로 실행하지 않으며 실제 wrapper 검증에는 공식 WASM이 필요하다.
 
 후속 순서는 승인된 전용 source/compiler/cache/resource pin의 focused Native7, 별도 승인 official ReleaseSmall, compiled optional3 signature와 기존 전체 signatures 비교, 일반 SDK declaration/import·실제 apply/noop/stale/close/new capture/save/reopen 검사, Worker/Core/UI와 독립 raw oracle·GUI다. 재시도와 full Native suite는 자동으로 시작하지 않는다.
+
+## 기존 표 셀의 선택적 소유권 조회
+
+`hwp5_edit_equation_cell_sources(section: i32)`는 조회 성공 시 1, 오류 시 0을 반환한다. SDK의 `equationCellSources(section)`은 선택적 함수가 없으면 빈 배열을 반환한다. 성공한 응답의 `schemaVersion`은 1이고 `rows`에는 물리 수식 노드 순으로 `node`, `paragraph_node`, `table_node`, `list_node`가 담긴다. 기존 출력 버퍼의 해제 규칙을 따른다. SDK는 노드 순서와 필드 구성을 검사하고 읽기 전용 값을 반환한다. 각 행은 [셀 수식의 표시 위치](hwp5-equation-rendering.md)를 확인하는 자료다. 편집하려면 현재 선택 범위를 검증해 새 요청을 발급받는다.

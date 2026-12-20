@@ -31,9 +31,25 @@ pub fn insertionRuns(tree: tree_api.Tree, paragraph: usize, end: usize) !usize {
     return (try @import("source_grid_paragraph.zig").inspect(tree, paragraph, end, false, .image_insertion)).runs;
 }
 
-fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits, comptime policy: enum { plain, image }) !Inventory {
+const Policy = enum { plain, image, equation };
+const Group = @import("../body/list_groups.zig").Group;
+
+fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits, comptime policy: Policy) !Inventory {
     if (source.len > limits.max_bytes) return error.LimitExceeded;
     const tree = try @import("source_tree.zig").parse(scratch, source, version, .{ .max_records = limits.max_records });
+    return inspectTree(scratch, tree, null, request, limits, policy);
+}
+
+/// A section-level reader has already built the tree and grouped its LISTs.
+/// Only this read path admits an equation in an otherwise plain grid.
+pub fn equationGrid(scratch: std.mem.Allocator, tree: tree_api.Tree, members: []const Group, marker: usize) !Inventory {
+    if (marker >= tree.nodes.len or tree.nodes[marker].record.value != .table) return error.UnsupportedSourceTableGrid;
+    const table = tree.nodes[marker].record.value.table;
+    if (@as(usize, table.row_count) * table.column_count != members.len) return error.UnsupportedSourceTableGrid;
+    return inspectTree(scratch, tree, members, .{ .table_node = marker, .expected_rows = table.row_count, .expected_columns = table.column_count, .layout = .observed8 }, .{}, .equation);
+}
+
+fn inspectTree(scratch: std.mem.Allocator, tree: tree_api.Tree, supplied: ?[]const Group, request: grid.Request, limits: grid.Limits, comptime policy: Policy) !Inventory {
     if (request.table_node >= tree.nodes.len or tree.nodes[request.table_node].record.value != .table) return error.InvalidSourceTableGridTarget;
     const marker = tree.nodes[request.table_node];
     const table = marker.record.value.table;
@@ -51,8 +67,9 @@ fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import(
     if (tree.nodes[host].parent != null) return error.UnsupportedSourceTableGrid;
     const common = try body.object_common.parseControl(control.record.value.control_header);
     if (!body.object_common.hasAbsoluteDimensions(common.flags) or common.width == 0 or common.height == 0 or common.sizeProtected()) return error.UnsupportedSourceTableGrid;
-    var groups = try @import("../body/list_groups.zig").Groups.build(scratch, tree);
-    defer groups.deinit(scratch);
+    var inventory = if (supplied == null) try @import("../body/list_groups.zig").Groups.build(scratch, tree) else null;
+    defer if (inventory) |*owned| owned.deinit(scratch);
+    const groups = supplied orelse inventory.?.items;
     const cells = try scratch.alloc(grid.Cell, slots);
     const metadata = try scratch.alloc(body.Cell, slots);
     const covered = try scratch.alloc(bool, slots);
@@ -61,7 +78,7 @@ fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import(
     @memset(row_cells, 0);
     var found: usize = 0;
     var previous: ?usize = null;
-    for (groups.items) |group| {
+    for (groups) |group| {
         if (group.parent_node != owner) continue;
         geom.observe("source_cells", 1);
         if (found >= cells.len or group.header_node < request.table_node or group.paragraph_count == 0 or group.intervening_records != 0) return error.UnsupportedSourceTableGrid;
@@ -90,6 +107,10 @@ fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import(
             const runs = switch (policy) {
                 .plain => try grid.validateParagraph(tree, paragraph, group.end),
                 .image => try insertionRuns(tree, paragraph, group.end),
+                .equation => if (tree.nodes[paragraph].record.value == .header and tree.nodes[paragraph].record.value.header.control_mask & (1 << 11) != 0)
+                    try @import("equation_cell_owner.zig").memberRuns(tree, paragraph, group)
+                else
+                    try insertionRuns(tree, paragraph, group.end),
             };
             if (first_runs == null) first_runs = runs;
             last_header = paragraph;

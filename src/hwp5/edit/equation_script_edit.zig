@@ -64,9 +64,11 @@ fn observeScoped(a: std.mem.Allocator, decoded: []const []u8, document: *const m
     const current = document.sections[selector.section];
     const raw = decoded[selector.section];
     const site = try selected(a, raw, version, current, selector.equation_node);
-    if (current.paragraphs[site.paragraph].parent_node != null) return error.UnsupportedEquationHost;
+    const cell = current.paragraphs[site.paragraph].parent_node != null;
+    if (cell and !try @import("equation_cell_owner.zig").admits(a, raw, version, current, selector.equation_node)) return error.UnsupportedEquationHost;
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, selector.section, current);
     defer protection.deinit(a);
+    if (cell and protection.mode != .strict) return error.UnsupportedEquationProtectedHost;
     if (site.paragraph >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;
     if (protection.protected_paragraphs[site.paragraph]) return error.UnsupportedEquationProtectedHost;
     const spans = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, current);

@@ -1209,6 +1209,15 @@ pub const Session = opaque {
         if (section >= state.document.sections.len) return error.InvalidSection;
         return @import("equation_sources.zig").inlinePrintNodes(a, state.decoded[section], state.source.header.version(), state.document.sections[section].paragraphs, .{});
     }
+    pub fn equationCellSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("equation_cell_owner.zig").Row {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        const cells = @import("equation_cell_owner.zig");
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        if (state.created_tables[section].entries.len != 0) return a.alloc(cells.Row, 0);
+        for (state.cell_backgrounds.entries) |entry| if (entry.edit.section == section) return a.alloc(cells.Row, 0);
+        return cells.rows(a, state.decoded[section], state.source.header.version(), state.document.sections[section]);
+    }
     pub fn equationFloatingPrintSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("equation_sources.zig").FloatingPrintSource {
         try self.materializeLiveText();
         const state = self.stateConst();

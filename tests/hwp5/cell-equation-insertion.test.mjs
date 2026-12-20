@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { currentEquationObjectOwner } from '../../web/preview/equation-object-selection.mjs';
 import * as core from '../../packages/hwpjs/dist/index.js';
 import {
   createWasmModuleLoader,
@@ -74,6 +75,15 @@ for (const [paragraph, startUnit] of [
         assert.equal(site.paragraph, paragraph);
         assert.equal(site.currentUnit, startUnit);
         assert.equal(String(site.paragraphNode), host.currentReference.id);
+        assert.deepEqual(fresh.equationInlinePrintSources(0), []);
+        assert.deepEqual(fresh.equationCellSources(0), [
+          {
+            node: site.equationNode,
+            paragraphNode: site.paragraphNode,
+            tableNode: host.tableCell.tableNode,
+            listNode: host.tableCell.listNode,
+          },
+        ]);
         assert.equal(
           fresh.equationSource(0, site.equationNode, 'with-font').script,
           options.script,
@@ -89,6 +99,76 @@ for (const [paragraph, startUnit] of [
       assert.deepEqual(await save(), bytes);
       await e.dispatchCommand(core.REDO_COMMAND, { token: e.getEditorState().token });
       assert.deepEqual(await save(), inserted);
+      const state = e.getEditorState();
+      const owner = state.content.paragraphs[paragraph];
+      const { node } = owner.equations[0];
+      const equation = { kind: 'equation', section: 0, equationNode: node };
+      assert.equal(currentEquationObjectOwner(state.content, equation)?.paragraph, owner);
+      for (const change of [
+        { cellPrintEquations: [] },
+        { cellPrintEquations: [{ ...owner.cellPrintEquations[0], listNode: 99 }] },
+        { inlinePrintEquationNodes: [node] },
+        { currentReference: { ...owner.currentReference, id: '0' } },
+      ]) {
+        const shadow = {
+          ...state.content,
+          paragraphs: state.content.paragraphs.map((row) =>
+            row === owner ? { ...row, ...change } : row,
+          ),
+        };
+        assert.equal(currentEquationObjectOwner(shadow, equation), null);
+      }
+      const selection = core.createParagraphSelection(state, {
+        section: 0,
+        paragraph,
+        startUnit,
+        endUnit: startUnit + 1,
+      });
+      await e.setSelection(selection);
+      const capture = await e.getHwp5EquationScript({
+        section: 0,
+        equationNode: node,
+        layout: 'version-only',
+      });
+      assert.equal(capture.script, options.script);
+      const edited = await e.dispatchCommand(core.EDIT_HWP5_EQUATION_SCRIPT_COMMAND, {
+        target: capture.target,
+        script: 'a over b',
+      });
+      assert.equal(edited.status, 'committed-with-snapshot', edited.error);
+      const c = await e.captureHwp5EquationColor(equation, e.getEditorState().token, () => true);
+      assert.equal(c.colorRgb, 0);
+      const painted = await e.applyHwp5EquationColor(c, {
+        expectedColorRgb: 0,
+        colorRgb: 0x12a4c8,
+      });
+      assert.equal(painted.status, 'committed-with-snapshot', painted.error);
+      const changed = await save();
+      const saved = await createExperimentalHwp5Editor(wasmModule, new Uint8Array(changed));
+      saved.enableHistoryDefault();
+      try {
+        assert.equal(saved.equationSource(0, node, 'with-font').script, 'a over b');
+        assert.equal(saved.captureHwp5EquationColor(equation).colorRgb, 0x12a4c8);
+      } finally {
+        saved.close();
+      }
+      await e.load(new Uint8Array(changed), { format: 'hwp5', editable: true });
+      const deletion = await e.captureHwp5EquationDeletion(
+        equation,
+        e.getEditorState().token,
+        () => true,
+      );
+      const deleted = await e.applyHwp5EquationDeletion(deletion);
+      assert.equal(deleted.status, 'committed-with-snapshot', deleted.error);
+      assert.deepEqual(
+        e.getEditorState().content.paragraphs.map((p) => p.text),
+        text,
+      );
+      const removed = await save();
+      await e.dispatchCommand(core.UNDO_COMMAND, { token: e.getEditorState().token });
+      assert.deepEqual(await save(), changed);
+      await e.dispatchCommand(core.REDO_COMMAND, { token: e.getEditorState().token });
+      assert.deepEqual(await save(), removed);
     } finally {
       await e.dispose();
     }

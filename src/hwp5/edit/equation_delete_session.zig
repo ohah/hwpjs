@@ -20,7 +20,7 @@ pub const Observation = struct {
     instance_id: u32,
 };
 
-pub fn validateOwner(tree: Tree, control: usize) !Owner {
+pub fn validateOwner(tree: Tree, control: usize, verified_cell: bool) !Owner {
     if (control >= tree.nodes.len) return error.UnsupportedEquationDeletionOwner;
     const node = tree.nodes[control];
     const host = node.parent orelse return error.UnsupportedEquationDeletionOwner;
@@ -28,7 +28,7 @@ pub fn validateOwner(tree: Tree, control: usize) !Owner {
         node.subtree_end != control + 2 or tree.nodes[control + 1].parent != control or
         tree.nodes[control + 1].subtree_end != control + 2 or
         tree.nodes[control + 1].record.framing.tag != equation_tag or
-        tree.nodes[host].parent != null or tree.nodes[host].record.value != .header)
+        (tree.nodes[host].parent != null) != verified_cell or tree.nodes[host].record.value != .header)
         return error.UnsupportedEquationDeletionOwner;
     const object = try @import("../body/object_common.zig").parseControl(node.record.value.control_header);
     if (object.sizeProtected()) return error.UnsupportedEquationProtectedHost;
@@ -78,7 +78,10 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     if (leaf >= tree.nodes.len or tree.nodes[leaf].record.framing.tag != equation_tag)
         return error.UnsupportedEquationDeletionOwner;
     const control = tree.nodes[leaf].parent orelse return error.UnsupportedEquationDeletionOwner;
-    const owner = try validateOwner(tree, control);
+    const host = tree.nodes[control].parent orelse return error.UnsupportedEquationDeletionOwner;
+    const cell = tree.nodes[host].parent != null;
+    if (cell and !try @import("equation_cell_owner.zig").admits(a, raw, version, part, leaf)) return error.UnsupportedEquationDeletionOwner;
+    const owner = try validateOwner(tree, control, cell);
     if (leaf != control + 1) return error.UnsupportedEquationDeletionOwner;
     const sites = try @import("equation_sources.zig").sites(a, raw, version, part.paragraphs, .{});
     defer a.free(sites);
@@ -86,7 +89,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
         if (row.equation_node == leaf and row.control_node == control and
             row.paragraph_node == owner.paragraph_node) break row;
     } else return error.SourceBindingMismatch;
-    if (site.paragraph >= part.paragraphs.len or part.paragraphs[site.paragraph].parent_node != null or
+    if (site.paragraph >= part.paragraphs.len or (part.paragraphs[site.paragraph].parent_node != null) != cell or
         try part.paragraphs[site.paragraph].originalNode() != owner.paragraph_node)
         return error.SourceBindingMismatch;
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
@@ -104,6 +107,7 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     try refuseDependencies(decoded, section, tree.nodes[control].record.framing.offset, owner.instance_id);
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, section, part);
     defer protection.deinit(a);
+    if (cell and protection.mode != .strict) return error.UnsupportedEquationProtectedHost;
     if (site.paragraph >= protection.protected_paragraphs.len or protection.protected_paragraphs[site.paragraph])
         return error.UnsupportedEquationProtectedHost;
     const fields = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, part);
