@@ -85,6 +85,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       setDisplayOptions: (value) => ref.current?.surface?.setDisplayOptions(value) ?? false,
       getDisplayOptions: () => ref.current?.surface?.getDisplayOptions(),
       getContextPicture: () => ref.current?.surface?.getContextPicture(),
+      captureInlineObjectInsertCaret: (purpose) =>
+        ref.current?.surface?.captureInlineObjectInsertCaret(purpose) ?? null,
       capturePictureReplacementSelection: () =>
         ref.current?.surface?.capturePictureReplacementSelection() ?? null,
       captureCellAppearanceSelection: () =>
@@ -93,6 +95,8 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         ref.current?.surface?.captureSourceTableGridSelection?.() ?? null,
       captureGeneratedTableGridSelection: () =>
         ref.current?.surface?.captureGeneratedTableGridSelection?.() ?? null,
+      canEditCellProperties: (section, listNode) =>
+        ref.current?.surface?.canEditCellProperties(section, listNode) === true,
       captureOriginalCellPropertiesSelection: () =>
         ref.current?.surface?.captureOriginalCellPropertiesSelection?.() ?? null,
       captureOriginalCellAlignmentBlock: () =>
@@ -221,12 +225,16 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
       setDisplayOptions: (value) => surface?.setDisplayOptions(value) ?? false,
       getDisplayOptions: () => surface?.getDisplayOptions(),
       getContextPicture: () => surface?.getContextPicture(),
+      captureInlineObjectInsertCaret: (purpose) =>
+        surface?.captureInlineObjectInsertCaret(purpose) ?? null,
       capturePictureReplacementSelection: () =>
         surface?.capturePictureReplacementSelection() ?? null,
       captureCellAppearanceSelection: () => surface?.captureCellAppearanceSelection?.() ?? null,
       captureSourceTableGridSelection: () => surface?.captureSourceTableGridSelection?.() ?? null,
       captureGeneratedTableGridSelection: () =>
         surface?.captureGeneratedTableGridSelection?.() ?? null,
+      canEditCellProperties: (section, listNode) =>
+        surface?.canEditCellProperties(section, listNode) === true,
       captureOriginalCellPropertiesSelection: () =>
         surface?.captureOriginalCellPropertiesSelection?.() ?? null,
       captureOriginalCellAlignmentBlock: () =>

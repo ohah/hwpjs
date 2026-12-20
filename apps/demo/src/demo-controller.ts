@@ -176,7 +176,7 @@ export interface DemoHost
     DemoPageStatusHost,
     TableGridHost,
     CreatedCellPropertiesHost {
-  captureInlineObjectInsertCaret?(
+  captureInlineObjectInsertCaret(
     purpose?: 'image',
   ): import('./inline-object-insert-port.ts').InlineObjectCaretCapture | null;
   selectDocumentText?: DocumentSearchSelectionPort;
@@ -215,7 +215,7 @@ export interface DemoHost
   ): () => void;
   registerObjectActivation?(listener: (event: CanvasObjectActivation) => void): () => void;
   canRequestHistory?(kind: 'undo' | 'redo'): boolean;
-  canEditCellProperties?(section: number, listNode: number): boolean;
+  canEditCellProperties(section: number, listNode: number): boolean;
   captureOriginalCellAlignmentBlock?: NonNullable<
     import('./table-cell-properties-port.ts').TableCellCore['captureOriginalCellAlignmentBlock']
   >;
@@ -466,7 +466,7 @@ export async function mountDemo(
     captureOriginalCellPropertiesSelection: () =>
       host?.captureOriginalCellPropertiesSelection?.() ?? null,
     canEditCellProperties: (section: number, listNode: number) =>
-      host?.canEditCellProperties?.(section, listNode) === true,
+      host?.canEditCellProperties(section, listNode) === true,
   };
   const createdCellProperties = createCreatedCellPropertiesTool({
     root,
@@ -694,7 +694,7 @@ export async function mountDemo(
     root,
     editor,
     core: paragraphShapeCore,
-    captureCaret: () => host?.captureInlineObjectInsertCaret?.('image') ?? null,
+    captureCaret: () => host?.captureInlineObjectInsertCaret('image') ?? null,
     getDocumentInput: () =>
       shell.surfaceMount?.querySelector<HTMLTextAreaElement>(
         'textarea[data-hwpjs-document-input]',
@@ -709,7 +709,7 @@ export async function mountDemo(
     root,
     editor,
     core: paragraphShapeCore,
-    captureCaret: () => host?.captureInlineObjectInsertCaret?.() ?? null,
+    captureCaret: () => host?.captureInlineObjectInsertCaret() ?? null,
     onStatus: note,
     onPresentationChange: () => shell.update(),
     onClose: () => {
@@ -752,7 +752,7 @@ export async function mountDemo(
   });
   const noteDelete = createNoteDeleteTool({
     editor,
-    captureCaret: () => host?.captureInlineObjectInsertCaret?.() ?? null,
+    captureCaret: () => host?.captureInlineObjectInsertCaret() ?? null,
     onStatus: note,
     onPresentationChange: () => shell.update(),
     onClose: () => host?.focus?.(),
@@ -760,7 +760,7 @@ export async function mountDemo(
   const noteInsert = createNoteInsertTool({
     root,
     editor,
-    captureCaret: () => host?.captureInlineObjectInsertCaret?.() ?? null,
+    captureCaret: () => host?.captureInlineObjectInsertCaret() ?? null,
     onStatus: note,
     onClose: () => host?.focus?.(),
     onPresentationChange: () => shell.update(),

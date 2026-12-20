@@ -36,6 +36,14 @@ HWPUNIT는 1/7200인치입니다. mm는 소수 둘째 자리까지 표시하고,
 
 증거는 ignored `zig-out/verification/cell-size-units-r1/`의 `HANDOFF.json`, `SOURCE5-FROZEN.json`, `ADVERSARIAL-REVIEWS.md`, strict 타입 로그 및 `baseline/rounding-risk-candidates.json`입니다. 최종83개 실행은 `MAIN-FINAL83.tap`과 `MAIN-FINAL-COHORT.md`가 소유합니다. 새 빌드·타입·정적 검사는 `build/FINAL-BUILD-HANDOFF.json`, `build/TYPES-BASELINE-DELTA.json`, `build/STATIC-PAIR-VERIFICATION.json`을 따릅니다. 기존 Native 지문은 `82031994…155ccc`이며 새 Native 빌드는 필요하지 않습니다. 운영 전환과 공개 배포 후 검증은 `delivery/`의 별도 영수증으로 확인하며 내부 후보 성공만으로 공개 사이트가 갱신됐다고 판단하지 않습니다.
 
+### React·Svelte 데모의 원본 셀 편집
+
+두 데모에서 원본 셀을 클릭해도 **표/셀 속성**이 비활성화되는 현상을 재현했다. 화면에서 해당 셀을 편집할 수 있는지 확인하는 `canEditCellProperties`가 연결되지 않아 편집을 거부했다. 데모 호스트가 이 메서드를 반드시 구현하도록 했다. 현재 화면에 문서의 해당 구역과 셀이 표시되고 편집기가 변경을 허용할 때만 속성을 바꿀 수 있다.
+
+Chrome에서 두 데모로 `hwp5-table-merge.hwp`와 `hwpx-table-merge.hwpx`를 각각 열었다. 첫 셀의 너비 42.33mm를 유지하고 높이는 11.29mm에서 12.7mm로 바꿨다. 네 경우 모두 파일을 다운로드하고 새로 열어 변경한 높이를 확인했다. HWP5는 저장 전 레이아웃 안내를 확인하고 기존 조판 정보로 저장을 허용했다.
+
+CFB의 압축을 푼 본문과 HWPX의 구역 XML을 각각 대조했다. 첫 셀의 높이만 3200에서 3600 HWPUNIT로 바뀌었고 너비 12000 HWPUNIT와 나머지 다섯 셀은 유지됐다. 다른 스트림과 ZIP 항목의 내용도 같았다. 같은 형식에서 두 데모의 저장 파일은 바이트 단위로 일치했다.
+
 ## 원본 셀 세로 정렬
 
 격리 소스 후속은 기존 표/셀 속성 창에 세로 정렬 선택을 연결한다. 원본 단일 셀의 현재 Native 관측이 제공한 TOP, CENTER, BOTTOM만 위쪽, 가운데, 아래쪽으로 표시한다. 미지원 엔진이나 원본 셀이 아닌 선택에는 비활성 항목을 유지한다. 미지정 null은 미지정 그대로 표시하고 기본 TOP을 만들어 쓰지 않는다. HWPX에서 Native가 미지정 값을 명시적으로 설정할 수 있다고 허용한 경우에만 사용자가 새 값을 선택할 수 있다.
