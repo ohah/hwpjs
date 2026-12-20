@@ -695,6 +695,10 @@ export async function mountDemo(
     editor,
     core: paragraphShapeCore,
     captureCaret: () => host?.captureInlineObjectInsertCaret?.('image') ?? null,
+    getDocumentInput: () =>
+      shell.surfaceMount?.querySelector<HTMLTextAreaElement>(
+        'textarea[data-hwpjs-document-input]',
+      ) ?? null,
     onStatus: note,
     onPresentationChange: () => shell.update(),
     onClose: () => {

@@ -143,6 +143,7 @@ function ui(format = 'hwp5', decode: any = async () => ({ width: 96, height: 48 
   let closed = 0;
   const tool = createImageInsertTool({
     root: dom.root as any,
+    getDocumentInput: () => dom.root as any,
     editor: h.editor,
     core: h.core,
     captureCaret: h.caret as any,
@@ -1099,4 +1100,195 @@ test('한 줄 맞춤 셀에서 기존 그림 뒤에 넣을 수 있는 폭을 한
   assert.deepEqual(cap.cellBox, { width: 6000, height: 2500, squeezeMaximum: 6450 });
   await assert.rejects(port.insert(cap, { ...payload(), width: 6451 }), /SqueezedPictureTooWide/);
   assert.equal(f.writes.length, 0);
+});
+
+function paste(
+  h: ReturnType<typeof ui>,
+  files: unknown[],
+  text = '',
+  extra: Record<string, unknown> = {},
+) {
+  const clipboardData = {
+    files,
+    getData(type: string) {
+      assert.equal(type, 'text/plain');
+      return text;
+    },
+  };
+  return fire(h.root, 'paste', { clipboardData, ...extra });
+}
+const clipboardPng = () => new File([png()], 'image.png', { type: 'image/png' });
+
+for (const format of ['hwp5', 'hwpx']) {
+  test(format + ' 그림 붙여넣기는 확인 후 한 번만 삽입한다', async () => {
+    const h = ui(format);
+    h.root.focus();
+    const e = paste(h, [clipboardPng()]);
+    assert.ok(e.defaultPrevented);
+    await tick();
+    assert.match(h.role('image-insert-source-size').textContent, /클립보드.*96 × 48/);
+    assert.equal(h.role('image-insert-width').value, '25.4');
+    assert.equal(h.writes.length, 0);
+    const submit = h.role('image-insert-confirm');
+    fire(submit, 'click');
+    fire(submit, 'click');
+    await tick();
+    assert.equal(h.writes.length, 1);
+    assert.equal(h.writes[0].command, h.core.INSERT_IMAGE_COMMAND);
+    assert.deepEqual(h.writes[0].payload.options, payload());
+    assert.equal(h.closed(), 1);
+    h.tool.dispose();
+  });
+}
+test('텍스트와 그림이 함께 있거나 문서 입력창 밖이면 기존 붙여넣기를 유지한다', async () => {
+  const h = ui();
+  const file = clipboardPng();
+  h.root.focus();
+  for (const t of ['글자', ' ', 'a\nb']) assert.equal(paste(h, [file], t).defaultPrevented, false);
+  assert.equal(paste(h, []).defaultPrevented, false);
+  h.doc.activeElement = null;
+  assert.equal(paste(h, [file]).defaultPrevented, false);
+  h.root.focus();
+  const taken = new Event('paste', { cancelable: true });
+  taken.preventDefault();
+  Object.assign(taken, { clipboardData: { files: [file], getData: () => '' } });
+  h.root.dispatchEvent(taken);
+  await tick();
+  assert.ok(!h.role('image-insert-dialog'));
+  assert.deepEqual(h.statuses, []);
+  h.tool.dispose();
+  assert.equal(paste(h, [file]).defaultPrevented, false);
+});
+test('파일 여러 개, 형식 오류, 읽기 전용 또는 범위 선택에서는 본문을 건드리지 않는다', async () => {
+  const h = ui();
+  h.root.focus();
+  const file = clipboardPng();
+  for (const files of [[file, file], [new File(['gif'], 'a.gif', { type: 'image/gif' })]]) {
+    assert.ok(paste(h, files).defaultPrevented);
+    await tick();
+    assert.ok(!h.role('image-insert-dialog'));
+  }
+  Object.assign(h.root, { selectionStart: 0, selectionEnd: 1 });
+  assert.ok(paste(h, [file]).defaultPrevented);
+  Object.assign(h.root, { selectionEnd: 0, readOnly: true });
+  assert.ok(paste(h, [file]).defaultPrevented);
+  await tick();
+  assert.ok(!h.role('image-insert-dialog'));
+  assert.equal(h.writes.length, 0);
+  h.tool.dispose();
+});
+test('붙여넣은 그림의 지연된 디코딩이 새 파일이나 취소 결과를 덮지 않는다', async () => {
+  let done: any;
+  const h = ui('hwpx', () =>
+    done
+      ? Promise.resolve({ width: 192, height: 96 })
+      : new Promise((r) => {
+          done = r;
+        }),
+  );
+  h.root.focus();
+  paste(h, [clipboardPng()]);
+  await tick();
+  assert.equal(h.role('image-insert-confirm').disabled, true);
+  await h.select();
+  done({ width: 16, height: 12 });
+  await tick();
+  assert.equal(h.role('image-insert-width').value, '50.8');
+  assert.doesNotMatch(h.role('image-insert-source-size').textContent, /클립보드/);
+  fire(h.role('image-insert-cancel'), 'click');
+  assert.equal(h.writes.length, 0);
+  h.tool.dispose();
+});
+test('붙여넣기 대기 중 HWPX 대상이 바뀌면 그림 바이트를 읽지 않는다', async () => {
+  const h = ui('hwpx');
+  let accept: any,
+    reads = 0;
+  h.setQuery(
+    new Promise((resolve) => {
+      accept = resolve;
+    }),
+  );
+  h.root.focus();
+  const f = {
+    type: 'image/png',
+    size: 9,
+    arrayBuffer() {
+      reads++;
+      return Promise.resolve(png().buffer);
+    },
+  };
+  assert.ok(paste(h, [f]).defaultPrevented);
+  assert.equal(h.queries(), 1);
+  h.setSettled(false);
+  accept(h.observed);
+  await tick();
+  assert.equal(reads, 0);
+  assert.equal(h.writes.length, 0);
+  assert.ok(!h.role('image-insert-dialog'));
+  h.tool.dispose();
+});
+test('클립보드 JPEG 바이트를 유지하고 다른 파일로 교체할 수 있다고 알린다', async () => {
+  const h = ui();
+  h.root.focus();
+  const bytes = new Uint8Array([255, 216, 255, 218, 11]);
+  const image = new File([bytes], '', { type: 'image/jpeg' });
+  assert.ok(paste(h, [image]).defaultPrevented);
+  await tick();
+  assert.match(h.role('image-insert-file').getAttribute('aria-label'), /다른 그림/);
+  fire(h.role('image-insert-confirm'), 'click');
+  await tick();
+  assert.equal(h.writes.length, 1);
+  assert.deepEqual(h.writes[0].payload.options.imageBytes, bytes);
+  h.tool.dispose();
+});
+
+test('그림 붙여넣기에서 큰 파일은 읽지 않고 잘못된 서명은 디코더로 보내지 않는다', async () => {
+  for (const tooLarge of [true, false]) {
+    let reads = 0,
+      decodes = 0;
+    const h = ui('hwp5', async () => {
+      decodes++;
+      return { width: 32, height: 16 };
+    });
+    h.root.focus();
+    const file = {
+      type: 'image/png',
+      size: tooLarge ? imageInsertLimit + 1 : 3,
+      async arrayBuffer() {
+        reads++;
+        return new Uint8Array([1, 2, 3]).buffer;
+      },
+    };
+    assert.ok(paste(h, [file]).defaultPrevented);
+    await tick();
+    assert.equal(reads, tooLarge ? 0 : 1);
+    assert.equal(decodes, 0);
+    assert.match(h.role('image-insert-status').textContent, tooLarge ? /8 MiB/ : /PNG/);
+    assert.equal(h.role('image-insert-confirm').disabled, true);
+    fire(h.role('image-insert-cancel'), 'click');
+    assert.equal(h.writes.length, 0);
+    assert.equal(h.closed(), 1);
+    h.tool.dispose();
+  }
+});
+
+test('붙여넣기 대상 확인 도중 다른 모달이 열리면 그림 창을 겹쳐 열지 않는다', async () => {
+  const h = ui('hwpx');
+  let accept!: (value: unknown) => void;
+  h.setQuery(
+    new Promise((resolve) => {
+      accept = resolve;
+    }),
+  );
+  h.root.focus();
+  paste(h, [clipboardPng()]);
+  const other = h.doc.createElement('dialog');
+  h.root.append(other);
+  other.showModal();
+  accept(h.observed);
+  await tick();
+  assert.ok(!h.role('image-insert-dialog'));
+  assert.equal(h.statuses.at(-1), '열린 창을 먼저 닫아주세요.');
+  assert.equal(h.writes.length, 0);
+  h.tool.dispose();
 });

@@ -21,6 +21,7 @@ export function createImageInsertTool(options: {
   editor: HeadlessEditor;
   core: ImageInsertCore;
   captureCaret: () => InlineObjectCaretCapture | null;
+  getDocumentInput?: () => HTMLTextAreaElement | null;
   onStatus: (text: string) => void;
   onPresentationChange?: () => void;
   onClose: () => void;
@@ -51,21 +52,23 @@ export function createImageInsertTool(options: {
     if (active && !pending && !port.current(active.capture)) active.invalidate();
     options.onPresentationChange?.();
   });
-  async function open() {
+  function otherDialogOpen() {
+    if (!options.root.querySelector('dialog:modal')) return false;
+    options.onStatus('열린 창을 먼저 닫아주세요.');
+    return true;
+  }
+  async function open(pasted?: File) {
     if (disposed || opening || pending) return;
     if (active) {
       active.layer.element.focus();
       return;
     }
-    if (options.root.querySelector('dialog:modal')) {
-      options.onStatus('열린 창을 먼저 닫아주세요.');
-      return;
-    }
+    if (otherDialogOpen()) return;
     opening = true;
     const ticket = ++epoch;
     try {
       const capture = await port.capture();
-      if (disposed || ticket !== epoch) return;
+      if (disposed || ticket !== epoch || otherDialogOpen()) return;
       if (!port.current(capture)) throw Error('StaleImageInsert');
       const layer = createDialogLayer(options.root, {
           role: 'image-insert-dialog',
@@ -86,15 +89,19 @@ export function createImageInsertTool(options: {
         lastEdited: 'width' | 'height' = 'width';
       const dirty = { width: false, height: false };
       const fileLabel = doc.createElement('label');
-      fileLabel.textContent = '그림 파일 ';
+      fileLabel.textContent = pasted ? '다른 그림 파일 선택 ' : '그림 파일 ';
       const file = doc.createElement('input');
       file.type = 'file';
       file.accept = 'image/png,image/jpeg,.png,.jpg,.jpeg';
       file.dataset.role = 'image-insert-file';
-      file.setAttribute('aria-label', 'PNG 또는 JPEG 그림 파일');
+      file.setAttribute(
+        'aria-label',
+        pasted ? '다른 그림 파일 선택 (PNG 또는 JPEG)' : 'PNG 또는 JPEG 그림 파일',
+      );
       fileLabel.append(file);
       const dimensions = doc.createElement('p');
       dimensions.dataset.role = 'image-insert-source-size';
+      dimensions.setAttribute('aria-live', 'polite');
       const hint = doc.createElement('p');
       hint.textContent =
         capture.cellBox?.squeezeMaximum !== undefined
@@ -185,8 +192,9 @@ export function createImageInsertTool(options: {
         refresh();
       };
       active = { layer, capture, invalidate };
-      file.addEventListener('change', () => {
+      function readFile(selected: File | undefined, fromClipboard = false) {
         const serial = ++readSerial;
+        loading = false;
         imageBytes = undefined;
         original = undefined;
         dimensions.textContent = '';
@@ -201,7 +209,6 @@ export function createImageInsertTool(options: {
           refresh();
           return;
         }
-        const selected = file.files?.[0];
         if (!selected) {
           status.textContent = '그림 파일을 선택하세요.';
           refresh();
@@ -226,7 +233,7 @@ export function createImageInsertTool(options: {
             original = size;
             fields.width.value = insertImageMillimeters(size.width);
             fields.height.value = insertImageMillimeters(size.height);
-            dimensions.textContent = `원본 ${decoded.width} × ${decoded.height} 픽셀`;
+            dimensions.textContent = `${fromClipboard ? '클립보드 그림 · ' : ''}원본 ${decoded.width} × ${decoded.height} 픽셀`;
           } catch (error) {
             if (owned() && serial === readSerial) status.textContent = imageInsertError(error);
           } finally {
@@ -237,7 +244,8 @@ export function createImageInsertTool(options: {
             }
           }
         })();
-      });
+      }
+      file.addEventListener('change', () => readFile(file.files?.[0]));
       for (const key of ['width', 'height'] as const)
         fields[key].addEventListener('input', () => {
           dirty[key] = true;
@@ -325,6 +333,7 @@ export function createImageInsertTool(options: {
       });
       refresh();
       layer.show(file);
+      if (pasted && owned()) readFile(pasted, true);
     } catch (error) {
       if (!disposed && ticket === epoch) options.onStatus(imageInsertError(error));
     } finally {
@@ -332,8 +341,31 @@ export function createImageInsertTool(options: {
       if (!disposed) options.onPresentationChange?.();
     }
   }
+  // The browser only grants file access during the paste event. Keep the
+  // File, never the DataTransfer, across the async ownership check.
+  function paste(event: ClipboardEvent) {
+    if (disposed || event.defaultPrevented || !event.cancelable) return;
+    const input = options.getDocumentInput?.();
+    if (!input || event.target !== input || input.ownerDocument.activeElement !== input) return;
+    const data = event.clipboardData;
+    if (!data?.files?.length || data.getData('text/plain')) return;
+    // Never pass a file-only paste to the text editor as an empty replacement.
+    event.preventDefault();
+    event.stopPropagation();
+    if (input.readOnly || input.disabled || input.selectionStart !== input.selectionEnd) {
+      options.onStatus('편집할 수 있는 위치에 커서를 놓은 뒤 그림을 붙여넣으세요.');
+      return;
+    }
+    const image = data.files[0];
+    if (data.files.length !== 1 || (image.type !== 'image/png' && image.type !== 'image/jpeg')) {
+      options.onStatus('PNG 또는 JPEG 그림 한 장을 복사한 뒤 붙여넣으세요.');
+      return;
+    }
+    void open(image);
+  }
+  if (options.getDocumentInput) options.root.addEventListener('paste', paste, true);
   return {
-    open,
+    open: () => open(),
     presentation() {
       return disposed || pending || opening || active
         ? { enabled: false, reason: '그림 삽입 창에서 진행하거나 취소하세요.' }
@@ -341,6 +373,7 @@ export function createImageInsertTool(options: {
     },
     dispose() {
       disposed = true;
+      if (options.getDocumentInput) options.root.removeEventListener('paste', paste, true);
       unsubscribe();
       close();
     },
