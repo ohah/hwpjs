@@ -809,3 +809,45 @@ test('HWP5 셀의 기존 그림은 원본 제어 위치를 대조하고 표시 �
   await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
   assert.equal(f.writes.length, 0);
 });
+
+test('HWPX 셀은 그림의 위치와 소유자를 확인하고 남은 너비만 제안한다', async () => {
+  const { f, state } = cellFixture('hwpx', true, 1, '가\ufffc\ufffc');
+  const content = state.content as any;
+  const [table] = content.tables;
+  const pictures = [1, 2].map((anchorUnit, i) => ({
+    section: 0,
+    paragraph: 0,
+    pictureNode: i + 24,
+    anchorUnit,
+    owner: { paragraph: 0, anchorUnit, anchorNode: i + 24 },
+    state: 'located',
+    flow: { textWrap: 0 },
+    geometry: { width: i ? 4800 : 1200, height: 900, treatAsCharacter: true },
+  }));
+  function replace(sites: unknown[], sourceLineWrap = 0) {
+    f.setState(
+      f.makeState({
+        selection: state.selection,
+        content: {
+          ...content,
+          pictures: sites,
+          tables: [{ ...table, cells: [{ ...table.cells[0], sourceLineWrap }] }],
+        },
+      }),
+    );
+  }
+  replace([...pictures].reverse());
+  assert.deepEqual((await f.port.capture()).cellBox, { width: 5700, height: 2500 });
+  for (const sites of [
+    [pictures[0]],
+    [pictures[0], pictures[0]],
+    [pictures[0], { ...pictures[1], owner: pictures[0].owner }],
+    [pictures[0], { ...pictures[1], geometry: { ...pictures[1].geometry, height: 0 } }],
+  ]) {
+    replace(sites);
+    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  }
+  replace(pictures, 1);
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  assert.equal(f.writes.length, 0);
+});

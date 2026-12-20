@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { assertPrintTextboxShade } from '../../web/preview/print-textboxes.mjs';
 import {
   cellEndPictureSpace,
   measureCellSqueezeFlow,
@@ -177,4 +178,95 @@ test('only a complete end-of-cell line suggests the remaining natural width', ()
   assert.equal(cellEndPictureSpace({ rows: [row, row] }, caret), undefined);
   assert.equal(cellEndPictureSpace({ rows: [{ ...row, pageClip: {} }] }, caret), undefined);
   assert.equal(cellEndPictureSpace({ rows: [row] }, { ...caret, unit: 1 }), undefined);
+});
+
+test('HWPX pictures on separate lines both stay inside their original cell', () => {
+  const address = {
+    section: 0,
+    tableNode: 8,
+    listNode: 21,
+    row: 0,
+    column: 0,
+    rowSpan: 1,
+    columnSpan: 1,
+  };
+  const host = { section: 0, paragraph: 1, tableCell: address, text: '첫 행\ufffc\ufffc' };
+  const cell = {
+    ...address,
+    paragraphs: [1],
+    sourceMargin: { has_margin: true, margin: [0, 0, 0, 0] },
+  };
+  const anchor = { section: 0, tableNode: 8, hostParagraph: 0, anchorUnit: 0 };
+  const pictures = [3, 4].map((anchorUnit, i) => ({
+    section: 0,
+    pictureNode: 24 + i,
+    paragraph: 1,
+    anchorUnit,
+    owner: { paragraph: 1, anchorNode: 24 + i, anchorUnit },
+    state: 'located',
+    flow: { textWrap: 0 },
+    geometry: { width: i ? 4800 : 1200, height: 900, treatAsCharacter: true },
+    transform: { identity: true },
+  }));
+  const content = { format: 'hwpx', pictures, tables: [{ ...anchor, cells: [cell] }] };
+  const resolve = (p) =>
+    hwpxInlineCellOwner(content, p, { find: () => ({ first: host, count: 1 }) });
+  const rows = [0, 4].map((startUnit, i) => ({
+    ...address,
+    kind: 'text',
+    paragraph: 1,
+    pageOrdinal: 0,
+    startUnit,
+    endUnit: 4 + i,
+    text: host.text.slice(startUnit, 4 + i),
+  }));
+  const box = { ...address, pageOrdinal: 0, x: 0, y: 0, width: 160, height: 50 };
+  const layout = { boxes: [box], rows, tableAnchors: [anchor] };
+  const ink = new Map();
+  const check = (i, width) => {
+    const pic = pictures[i];
+    const owner = resolve(pic);
+    assert.ok(owner?.inline);
+    return verifyInlineCellPicture(
+      owner,
+      pic,
+      layout,
+      { ordinal: 0 },
+      rows[i],
+      { x: i ? 0 : 18, y: i * 20, width, height: 12 },
+      ink,
+    );
+  };
+  assert.ok(check(0, 16));
+  pictures[1].geometry.width = 13200;
+  assert.equal(check(1, 176), false);
+  pictures[1].geometry.width = 4800;
+  assert.ok(check(1, 64));
+  assert.equal(check(1, 64), false);
+  assert.deepEqual(
+    rows.map((r) => ink.get(r).markerUnits),
+    [1, 1],
+  );
+  const bounds = ink.get(rows[0]);
+  assert.equal(bounds.pictures.length, 2);
+  assert.doesNotThrow(() => assertPrintTextboxShade(bounds, '#FFFFFF', 0, 0, 18, 12));
+  for (const [x, y] of [
+    [17, 0],
+    [60, 20],
+  ]) {
+    assert.throws(
+      () => assertPrintTextboxShade(bounds, '#FFFFFF', x, y, 6, 12),
+      /PrintCellPictureTextOverlap/,
+    );
+  }
+  for (const bad of [
+    { anchorUnit: 3 },
+    { pictureNode: 24 },
+    { owner: pictures[0].owner },
+    { state: 'unsupported_anchor' },
+    { transform: { identity: false } },
+  ]) {
+    content.pictures = [pictures[0], { ...pictures[1], ...bad }];
+    assert.throws(() => resolve(pictures[0]), /PrintPicturePaintIncomplete/);
+  }
 });

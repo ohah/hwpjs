@@ -453,7 +453,8 @@ export function indexPrintTextboxes(
   return scenes;
 }
 
-export function assertPrintTextboxGlyph({ key, frame, excluded, pictures }, geometry, x, y) {
+export function assertPrintTextboxGlyph(bounds, geometry, x, y) {
+  const { key, frame } = bounds;
   const {
     actualBoundingBoxLeft,
     actualBoundingBoxRight,
@@ -467,6 +468,10 @@ export function assertPrintTextboxGlyph({ key, frame, excluded, pictures }, geom
   const bottom = y + actualBoundingBoxDescent;
   if (!printBoundsContain(frame, left, top, right, bottom))
     throw Error(`PrintTextboxGlyphOutsideFrame:${key}`);
+  assertClearOfPictures(bounds, left, top, right, bottom);
+}
+
+function assertClearOfPictures({ key, excluded, pictures }, left, top, right, bottom) {
   if (excluded || pictures) {
     const overlaps = ([l, t, r, b]) => left < r && right > l && top < b && bottom > t;
     if ((excluded && overlaps(excluded)) || pictures?.some(overlaps))
@@ -474,11 +479,13 @@ export function assertPrintTextboxGlyph({ key, frame, excluded, pictures }, geom
   }
 }
 
-export function assertPrintTextboxShade({ key, frame }, color, x, y, width, height) {
+export function assertPrintTextboxShade(bounds, color, x, y, width, height) {
+  const { key, frame } = bounds;
   if (
     typeof color !== 'string' ||
     !/^#[0-9a-f]{6}$/i.test(color) ||
     !printBoundsContain(frame, x, y, x + width, y + height)
   )
     throw Error(`PrintTextboxShadeOutsideFrame:${key}`);
+  assertClearOfPictures(bounds, x, y, x + width, y + height);
 }

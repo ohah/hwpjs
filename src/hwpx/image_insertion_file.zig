@@ -170,6 +170,9 @@ fn prepareImpl(a: std.mem.Allocator, input: []const u8, image: []const u8, reque
     defer checked_tree.deinit(a);
     var inventory = try @import("picture_image_links.zig").inspectSections(a, checked.manifest, &.{checked_tree}, .{});
     defer inventory.deinit(a);
+    if (cell) |plan| {
+        if (plan.retained.count != 0) try @import("image_insert_cell_peer.zig").verifyEmbedded(a, &checked, &checked_tree, plan.paragraph, inventory.sites, plan.retained.count + 1);
+    }
     var found: usize = 0;
     for (inventory.sites) |site| if (site.id) |id| {
         if (std.mem.eql(u8, id, resource) and site.target.state == .embedded) {

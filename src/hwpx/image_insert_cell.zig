@@ -8,6 +8,8 @@ const fields = @import("table_xml_fields.zig");
 const owners = @import("table_display_owner.zig");
 const cache = @import("source_grid_line_cache.zig");
 
+const peer = @import("image_insert_cell_peer.zig");
+
 pub const Plan = struct {
     // All indices and spans below belong to this exact materialized section.
     source: []const u8,
@@ -19,6 +21,8 @@ pub const Plan = struct {
     squeeze: bool,
     host_cache: ?part.Span,
     members: Members,
+    retained: peer.Summary,
+    originals: peer.Cursor,
 
     pub fn write(self: Plan, a: std.mem.Allocator, tree: *const part.Tree, binding: insertion.Binding, target: insertion.Target, fragment: []const u8, limit: usize) ![]u8 {
         // The shared splice invalidates the selected cell paragraph's cache.
@@ -83,21 +87,27 @@ pub const Plan = struct {
         const segments = try @import("anchor_paragraph_edit.zig").segments(a, tree, &section.sites, section.locations, target.paragraph);
         defer a.free(segments);
         var seen = false;
+        var originals = self.originals;
         var offset: usize = 0;
         for (segments) |segment| {
             if (segment.kind == .anchor) {
-                if (seen or segment.start_unit != target.unit or segment.end_unit != segment.start_unit + 1 or
-                    @import("run_anchor.zig").kind(tree, segment.index) != .picture or
-                    try fields.optionalUnsigned(a, tree, segment.index, "instid", 4096) != instance)
+                if (segment.end_unit != segment.start_unit + 1 or
+                    @import("run_anchor.zig").kind(tree, segment.index) != .picture)
                     return error.PictureInsertionVerificationFailed;
-                seen = true;
-                continue;
-            }
+                if (segment.start_unit == target.unit) {
+                    if (seen or try fields.optionalUnsigned(a, tree, segment.index, "instid", 4096) != instance)
+                        return error.PictureInsertionVerificationFailed;
+                    seen = true;
+                    continue;
+                }
+                const original = originals.next() orelse return error.PictureInsertionVerificationFailed;
+                if (!std.mem.eql(u8, original, tree.sourceOf(segment.index))) return error.PictureInsertionVerificationFailed;
+            } else if (segment.kind != .text) return error.SourceBindingMismatch;
             const text = @import("paragraph_text_positions.zig").segmentText(&section.sites, segment);
-            if (segment.kind != .text or !std.mem.startsWith(u8, target.expected_text[offset..], text)) return error.SourceBindingMismatch;
+            if (!std.mem.startsWith(u8, target.expected_text[offset..], text)) return error.SourceBindingMismatch;
             offset += text.len;
         }
-        if (!seen or offset != target.expected_text.len) return error.PictureInsertionVerificationFailed;
+        if (!seen or originals.next() != null or offset != target.expected_text.len) return error.PictureInsertionVerificationFailed;
     }
 };
 
@@ -185,20 +195,21 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
     };
 }
 
-// The insertion site must have an unambiguous run. A sibling is copied
+// Only the selected BREAK paragraph may retain inline pictures. Their
+// XML and embedded images are verified on reopen. A sibling is copied
 // verbatim except for its line cache, so a single trailing style-only run
 // can also follow its text. Unknown attributes and extra runs still fail.
-fn plainRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: bool) !bool {
+fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: bool, retained: ?*peer.Summary) !bool {
     const gaps = @import("element_whitespace_gaps.zig").empty;
     var runs = tree.elements[p].first_child;
-    var has_text = false;
+    var has_content = false;
     var bare_run = false;
     while (runs) |run| : (runs = tree.elements[run].next_sibling) {
         if (fields.childIs(tree, run, "linesegarray")) continue;
         if (!fields.childIs(tree, run, "run") or !gaps(tree, run) or bare_run)
             return error.UnsupportedPictureInsertionHost;
         if (tree.elements[run].first_child == null) {
-            if (has_text and selected) return error.UnsupportedPictureInsertionHost;
+            if (has_content and selected) return error.UnsupportedPictureInsertionHost;
             var tag = try @import("xml_part_attributes.zig").parseStartTag(a, tree, run);
             defer tag.deinit(a);
             for (tag.attributes) |attribute| {
@@ -211,13 +222,16 @@ fn plainRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: b
         }
         var children = tree.elements[run].first_child;
         while (children) |child| : (children = tree.elements[child].next_sibling) {
-            if (!fields.childIs(tree, child, "t") or tree.elements[child].first_child != null)
+            if (fields.childIs(tree, child, "pic")) {
+                const pictures = retained orelse return error.UnsupportedPictureInsertionHost;
+                try pictures.add(a, tree, child);
+            } else if (!fields.childIs(tree, child, "t") or tree.elements[child].first_child != null)
                 return error.UnsupportedPictureInsertionHost;
-            has_text = true;
+            has_content = true;
         }
     }
-    if (!has_text and !bare_run) return error.UnsupportedPictureInsertionHost;
-    return bare_run and !has_text;
+    if (!has_content and !bare_run) return error.UnsupportedPictureInsertionHost;
+    return bare_run and !has_content;
 }
 
 const Members = struct { count: usize, index: usize };
@@ -241,7 +255,7 @@ fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, select
         count += 1;
         if (p == selected) continue;
         _ = try trailingCache(a, tree, p);
-        _ = try plainRuns(a, tree, p, false);
+        _ = try cellRuns(a, tree, p, false, null);
     }
     const ordinal = index orelse return unsupported;
     if (at < ordinal or count > current.len - (at - ordinal)) return unsupported;
@@ -310,10 +324,12 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     }
     if (!gaps(tree, owner.cell_node) or !gaps(tree, list) or !gaps(tree, p) or try fields.optionalUnsigned(a, tree, p, "merged", 4096) != 0)
         return error.UnsupportedPictureInsertionHost;
-    const bare_run = try plainRuns(a, tree, p, true);
+    var retained: peer.Summary = .{};
+    const bare_run = try cellRuns(a, tree, p, true, if (squeeze) null else &retained);
+    if (retained.count != 0 and std.mem.count(u8, target.expected_text, "\xef\xbf\xbc") != retained.count) return error.SourceBindingMismatch;
     if (bare_run and (target.unit != 0 or target.expected_text.len != 0)) return error.UnsupportedPictureInsertionHost;
     _ = try trailingCache(a, tree, p);
-    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
+    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .retained = retained, .originals = .init(tree, p), .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
 }
 
 /// The common resolver has proved current text, original table occurrence and
@@ -334,7 +350,8 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
         from.cell.row_span != to.cell.row_span or from.cell.column_span != to.cell.column_span or
         from.cell.width != to.cell.width or from.cell.height != to.cell.height or
         !std.meta.eql(before.limits, after.limits)) return error.SourceBindingMismatch;
-    if (width > after.limits.width or height > after.limits.height or
+    if (!std.meta.eql(before.retained, after.retained) or !peer.sameOriginals(before.originals, after.originals, after.retained.count)) return error.SourceBindingMismatch;
+    if (width > after.limits.width -| after.retained.width or @max(height, after.retained.height) > after.limits.height or
         (after.squeeze and physical.unit > 0 and width == after.limits.width)) return error.InvalidPictureInsertionSize;
     if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
         after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;

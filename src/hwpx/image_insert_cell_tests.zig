@@ -583,3 +583,96 @@ test "live image HX refuses ambiguous empty siblings without touching current hi
         try same(&s, changed);
     }
 }
+
+test "live image HX existing inline cell pictures keep their anchors and share the width" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 4, 3, 0 }) |at| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        var serial: [20]u8 = undefined;
+        const first = try request(&s, &h, &serial);
+        defer a.free(first.target.expected_text);
+        try t.expect(try apply(&s, &h, &first));
+        const one = try s.save();
+        defer a.free(one);
+        var second = try requestAt(&s, &h, &serial, 2, at);
+        defer a.free(second.target.expected_text);
+        try t.expectEqualStrings("첫 행" ++ object, second.target.expected_text);
+        const revision = h.revision();
+        second.width = 10801;
+        try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &second));
+        try t.expectEqual(revision, h.revision());
+        try same(&s, one);
+        second.width = 4800;
+        try t.expect(try apply(&s, &h, &second));
+        const two = try s.save();
+        defer a.free(two);
+        const current = try s.anchorText(0, 2);
+        defer a.free(current);
+        try t.expectEqualStrings(if (at == 0) object ++ "첫 행" ++ object else "첫 행" ++ object ++ object, current);
+        const sites = try @import("picture_display_sites.zig").read(a, &s, 0);
+        defer a.free(sites);
+        try t.expectEqual(@as(usize, 2), sites.len);
+        for (sites, 0..) |site, index| {
+            try t.expect(site.paragraph == 2 and site.state == .located);
+            try t.expect(site.anchor_unit == (if (index == 0) @min(at, 3) else @as(u32, 4)));
+            const box = try @import("picture_geometry_values.zig").read(a, &s.sections[0].tree, site.picture_node);
+            try t.expect(box.width == @as(u32, if (site.anchor_unit == at) 4800 else 1200));
+        }
+        try t.expect(try h.undo(&s));
+        try same(&s, one);
+        try t.expect(try h.redo(&s));
+        try same(&s, two);
+        var third = try requestAt(&s, &h, &serial, 2, 4);
+        defer a.free(third.target.expected_text);
+        third.width = 6001;
+        try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &third));
+        try same(&s, two);
+        third.width = 6000;
+        try t.expect(try apply(&s, &h, &third));
+        const three = try s.save();
+        defer a.free(three);
+        var fresh = try editor.open(a, three, .{});
+        defer fresh.deinit();
+        try same(&fresh, three);
+    }
+}
+
+test "live image HX existing inline cell pictures reject unsupported peers without rewriting the package" {
+    const original = try fixture();
+    defer a.free(original);
+    var s = try editor.open(a, original, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    const first = try request(&s, &h, &serial);
+    defer a.free(first.target.expected_text);
+    try t.expect(try apply(&s, &h, &first));
+    const one = try s.save();
+    defer a.free(one);
+    for ([_]struct { old: []const u8, new: []const u8 }{
+        .{ .old = "bright=\"0\" contrast=\"0\"", .new = "bright=\"1\" contrast=\"0\"" },
+        .{ .old = "affectLSpacing=\"1\" flowWithText=\"1\"", .new = "affectLSpacing=\"0\" flowWithText=\"1\"" },
+        .{ .old = "lineWrap=\"BREAK\"", .new = "lineWrap=\"SQUEEZE\"" },
+    }) |case| {
+        const changed = try replace(one, case.old, case.new);
+        defer a.free(changed);
+        var fresh = try editor.open(a, changed, .{});
+        defer fresh.deinit();
+        fresh.history_delta_managed = true;
+        var history = try History.initV2(&fresh, .{});
+        defer history.deinit();
+        const revision = history.revision();
+        const second = try requestAt(&fresh, &history, &serial, 2, 4);
+        defer a.free(second.target.expected_text);
+        try t.expectError(error.UnsupportedPictureInsertionHost, apply(&fresh, &history, &second));
+        try t.expectEqual(revision, history.revision());
+        try same(&fresh, changed);
+    }
+}

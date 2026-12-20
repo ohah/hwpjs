@@ -274,6 +274,7 @@ export function verifyPrintPicturePages(
   const { expected, owners } = indexHwp5PictureSources(content, groupedPicture);
   if (content.format === 'hwpx') {
     let hosts;
+    const runs = new Map();
     for (const picture of content.pictures ?? []) {
       if (!needsPrintPictureProof(content.format, picture)) {
         if (
@@ -282,7 +283,7 @@ export function verifyPrintPicturePages(
         )
           continue;
         hosts ??= createProjectionPairIndex(content.paragraphs ?? [], 'section', 'paragraph');
-        const cellOwner = hwpxInlineCellOwner(content, picture, hosts);
+        const cellOwner = hwpxInlineCellOwner(content, picture, hosts, runs);
         if (!cellOwner) continue;
         owners.set(picture, { cellOwner });
       }
@@ -420,7 +421,7 @@ export function verifyPrintPicturePages(
           page,
           row,
           placement.rectangle,
-          content.format === 'hwp5' || cellOwner.members?.length > 1
+          content.format === 'hwp5' || cellOwner.run || cellOwner.members?.length > 1
             ? pictureCellPages?.[page.ordinal]
             : undefined,
         )) ||

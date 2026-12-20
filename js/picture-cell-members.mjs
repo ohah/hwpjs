@@ -126,3 +126,51 @@ export function hwp5CellPictureRun(content, host) {
   if (!units.size || units.size !== pending.size || offsets.length !== units.size + 1) return null;
   return { units, width };
 }
+
+// A paragraph with multiple object markers can also contain other controls.
+// Bind a picture-only paragraph by its physical nodes and distinct UTF-16 units.
+export function hwpxCellPictureRun(content, host) {
+  if (
+    content?.format !== 'hwpx' ||
+    typeof host?.text !== 'string' ||
+    !Array.isArray(content.pictures)
+  )
+    return null;
+  const pictures = content.pictures.filter(
+    (p) => p.section === host.section && p.paragraph === host.paragraph,
+  );
+  if (!pictures.length) return null;
+  let width = 0;
+  const nodes = new Set();
+  const anchors = new Set();
+  const units = new Map();
+  for (const p of pictures) {
+    const { pictureNode, anchorUnit } = p;
+    if (
+      !Number.isSafeInteger(pictureNode) ||
+      nodes.has(pictureNode) ||
+      !Number.isSafeInteger(anchorUnit) ||
+      anchors.has(anchorUnit) ||
+      host.text[anchorUnit] !== '\ufffc' ||
+      p.owner?.anchorNode !== pictureNode ||
+      p.owner?.paragraph !== host.paragraph ||
+      p.owner?.anchorUnit !== anchorUnit ||
+      p.state !== 'located' ||
+      p.geometry?.treatAsCharacter !== true ||
+      p.flow?.textWrap !== 0 ||
+      !Number.isSafeInteger(p.geometry.width) ||
+      p.geometry.width < 1 ||
+      !Number.isSafeInteger(p.geometry.height) ||
+      p.geometry.height < 1 ||
+      !Number.isSafeInteger(width + p.geometry.width)
+    )
+      return null;
+    width += p.geometry.width;
+    nodes.add(pictureNode);
+    anchors.add(anchorUnit);
+    units.set(p, anchorUnit);
+  }
+  for (let at = host.text.indexOf('\ufffc'); at !== -1; at = host.text.indexOf('\ufffc', at + 1))
+    if (!anchors.has(at)) return null;
+  return { units, width };
+}

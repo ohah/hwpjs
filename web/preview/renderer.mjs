@@ -1625,7 +1625,8 @@ export function createRenderer(
                 paintSelection.focus,
                 displayRanges,
               );
-              if (pictureCell && shade) throw Error('PrintCellPictureShadeUnverified');
+              if (pictureCell && shade && !pictureCell.pictures?.length)
+                throw Error('PrintCellPictureShadeUnverified');
               if (shade && !selected && text !== '\ufffc') {
                 const shadeWidth = end.x - start.x;
                 const shadeHeight = fontAt.fontHeight(paragraph, start.unit);

@@ -868,87 +868,113 @@ test('public HWP5 keeps the first picture when adding a second to another cell',
   }
 });
 
-test('public HWP5 preserves and rebinds inline pictures before and after a second cell insertion', async () => {
-  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
-  const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
-  const jpg = new Uint8Array(await readFile(new URL('own-quadrants.jpg', images)));
-  const editor = core.createEditor({
-    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
-  });
-  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
-  const state = () => editor.getEditorState();
-  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
-  const insert = async (startUnit, imageBytes, width, height) => {
-    await editor.setSelection(
-      core.createParagraphSelection(state(), { section: 0, paragraph: 1, startUnit }),
-    );
-    return editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
-      target: state().selection,
-      selectionVersion: state().stateVersion,
-      options: { imageBytes, width, height },
-    });
-  };
-  try {
-    await load(input);
-    assert.equal((await insert(3, png, 1200, 900)).status, 'committed-with-snapshot');
-    const one = await save();
-    for (const at of [4, 3, 0]) {
-      if (at !== 4) await load(one);
-      assert.equal((await insert(at, jpg, 4800, 2400)).status, 'committed-with-snapshot');
-      const check = () => {
-        const content = state().content;
-        const units = at === 0 ? [0, 4] : [3, 4];
-        assert.equal(
-          content.paragraphs[1].text,
-          at === 0 ? '\ufffc첫 행\ufffc' : '첫 행\ufffc\ufffc',
+for (const [format, file] of [
+  ['hwp5', 'hwp5-table-merge.hwp'],
+  ['hwpx', 'hwpx-table-merge.hwpx'],
+]) {
+  test(
+    'public ' +
+      format +
+      ' preserves and rebinds inline pictures before and after a second cell insertion',
+    async () => {
+      const input = await readFile(new URL(file, fixtures));
+      const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+      const jpg = new Uint8Array(await readFile(new URL('own-quadrants.jpg', images)));
+      const editor = core.createEditor({
+        runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+      });
+      const load = (bytes) => editor.load(new Uint8Array(bytes), { format, editable: true });
+      const state = () => editor.getEditorState();
+      const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+      const insert = async (startUnit, imageBytes, width, height) => {
+        await editor.setSelection(
+          core.createParagraphSelection(state(), { section: 0, paragraph: 1, startUnit }),
         );
-        assert.deepEqual(
-          [...printHwp5PictureSources(content).values()].map((p) => [
-            p.anchorUnit,
-            p.geometry.width,
-          ]),
-          [
-            [units[0], at === 4 ? 1200 : 4800],
-            [units[1], at === 4 ? 4800 : 1200],
-          ],
-        );
-        assert.deepEqual(
-          content.hwp5Drawings
-            .filter((d) => d.hostParagraph === 1)
-            .map((d) => d.anchor.source_unit),
-          [units[0], 11],
-        );
-        for (const field of ['source_unit', 'current_unit']) {
-          const drawings = content.hwp5Drawings.map((d) =>
-            d.componentNode === 19 ? { ...d, anchor: { ...d.anchor, [field]: 4 } } : d,
-          );
-          assert.throws(
-            () => printHwp5PictureSources({ ...content, hwp5Drawings: drawings }),
-            /PrintObjectCoverageUnverified/,
-          );
-        }
-        const missing = {
-          ...content,
-          pictures: content.pictures.slice(0, 1),
-          hwp5Pictures: content.hwp5Pictures.slice(0, 1),
-        };
-        assert.throws(() => printHwp5PictureSources(missing), /PrintObjectCoverageUnverified/);
+        return editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+          target:
+            format === 'hwp5'
+              ? state().selection
+              : await editor.getInlineObjectInsertTarget({ section: 0, paragraph: 2 }, startUnit),
+          selectionVersion: state().stateVersion,
+          options: { imageBytes, width, height },
+        });
       };
-      check();
-      const two = await save();
-      await editor.undo();
-      assert.deepEqual(await save(), one);
-      await editor.redo();
-      assert.deepEqual(await save(), two);
-      await load(two);
-      check();
-      assert.deepEqual(await save(), two);
-      assert.equal((await insert(4, png, 6001, 900)).status, 'rejected-unapplied');
-      assert.deepEqual(await save(), two);
-      assert.equal((await insert(4, png, 6000, 900)).status, 'committed-with-snapshot');
-      assert.equal(printHwp5PictureSources(state().content).size, 3);
-    }
-  } finally {
-    await editor.dispose();
-  }
-});
+      try {
+        await load(input);
+        assert.equal((await insert(3, png, 1200, 900)).status, 'committed-with-snapshot');
+        const one = await save();
+        for (const at of [4, 3, 0]) {
+          if (at !== 4) await load(one);
+          assert.equal((await insert(at, jpg, 4800, 2400)).status, 'committed-with-snapshot');
+          const check = () => {
+            const content = state().content;
+            const units = at === 0 ? [0, 4] : [3, 4];
+            assert.equal(
+              content.paragraphs[1].text,
+              at === 0 ? '\ufffc첫 행\ufffc' : '첫 행\ufffc\ufffc',
+            );
+            const pictures =
+              format === 'hwp5' ? [...printHwp5PictureSources(content).values()] : content.pictures;
+            assert.deepEqual(
+              pictures.map((p) => [p.anchorUnit, p.geometry.width]),
+              [
+                [units[0], at === 4 ? 1200 : 4800],
+                [units[1], at === 4 ? 4800 : 1200],
+              ],
+            );
+            if (format === 'hwpx') {
+              assert.equal(new Set(pictures.map((p) => p.pictureNode)).size, 2);
+              for (const picture of pictures) {
+                assert.equal(picture.owner.anchorNode, picture.pictureNode);
+                assert.equal(picture.owner.paragraph, 1);
+                assert.equal(picture.owner.anchorUnit, picture.anchorUnit);
+              }
+              return;
+            }
+            assert.deepEqual(
+              content.hwp5Drawings
+                .filter((d) => d.hostParagraph === 1)
+                .map((d) => d.anchor.source_unit),
+              [units[0], 11],
+            );
+            for (const field of ['source_unit', 'current_unit']) {
+              const drawings = content.hwp5Drawings.map((d) =>
+                d.componentNode === 19 ? { ...d, anchor: { ...d.anchor, [field]: 4 } } : d,
+              );
+              assert.throws(
+                () => printHwp5PictureSources({ ...content, hwp5Drawings: drawings }),
+                /PrintObjectCoverageUnverified/,
+              );
+            }
+            const missing = {
+              ...content,
+              pictures: content.pictures.slice(0, 1),
+              hwp5Pictures: content.hwp5Pictures.slice(0, 1),
+            };
+            assert.throws(() => printHwp5PictureSources(missing), /PrintObjectCoverageUnverified/);
+          };
+          check();
+          const two = await save();
+          await editor.undo();
+          assert.deepEqual(await save(), one);
+          await editor.redo();
+          assert.deepEqual(await save(), two);
+          await load(two);
+          check();
+          assert.deepEqual(await save(), two);
+          assert.equal((await insert(4, png, 6001, 900)).status, 'rejected-unapplied');
+          assert.deepEqual(await save(), two);
+          assert.equal((await insert(4, png, 6000, 900)).status, 'committed-with-snapshot');
+          if (format === 'hwp5') assert.equal(printHwp5PictureSources(state().content).size, 3);
+          else
+            assert.deepEqual(
+              state().content.pictures.map((p) => p.anchorUnit),
+              [at === 0 ? 0 : 3, 4, 5],
+            );
+        }
+      } finally {
+        await editor.dispose();
+      }
+    },
+  );
+}

@@ -1,12 +1,13 @@
-import { pictureCellMembers } from '../../js/picture-cell-members.mjs';
+import { hwpxCellPictureRun, pictureCellMembers } from '../../js/picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
+import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
 // Qualify the same direct source cell that accepts new HWPX pictures.
 // Other structures retain their existing picture and table coverage checks.
-export function hwpxInlineCellOwner(content, picture, hosts) {
+export function hwpxInlineCellOwner(content, picture, hosts, runs = new Map()) {
   const { section, paragraph, anchorUnit } = picture;
   const members = hosts.find(section, paragraph);
   const host = members.first;
@@ -21,11 +22,19 @@ export function hwpxInlineCellOwner(content, picture, hosts) {
   const cells = table.cells.filter((c) => c.listNode === address.listNode);
   const cell = cells[0];
   if (!cell) throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
-  if (host.text?.indexOf('\ufffc') !== host.text?.lastIndexOf('\ufffc')) return null;
+  const multiple = host.text?.indexOf('\ufffc') !== host.text?.lastIndexOf('\ufffc');
+  if (multiple && !runs.has(host)) {
+    const run = hwpxCellPictureRun(content, host);
+    if (!run || [...run.units.keys()].some((p) => picturePaintPlan(p).state !== 'plain'))
+      throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
+    runs.set(host, run);
+  }
+  const run = runs.get(host);
   const cellMembers = pictureCellMembers(content, cell, host);
   if (!cellMembers) throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
   const insets = sourceTableCellInsets(table, cell);
   if (
+    (run && !run.units.has(picture)) ||
     tables.length !== 1 ||
     table.partial ||
     cells.length !== 1 ||
@@ -45,7 +54,7 @@ export function hwpxInlineCellOwner(content, picture, hosts) {
   ) {
     throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
   }
-  return { table, address, host, insets, members: cellMembers, inline: true };
+  return { table, address, host, insets, members: cellMembers, run, inline: true };
 }
 
 export function placedCellPicture(owner, picture, layout, sheet) {
