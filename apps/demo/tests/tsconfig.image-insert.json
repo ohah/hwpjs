@@ -15,6 +15,7 @@
   },
   "files": [
     "../src/assets.d.ts",
+    "../src/clipboard-bridge.ts",
     "../src/image-insert-input.ts",
     "../src/image-insert-port.ts",
     "../src/image-insert-tool.ts"

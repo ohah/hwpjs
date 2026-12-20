@@ -5,6 +5,7 @@ import { EditorState } from '../../../packages/core/src/state/editor-state.ts';
 import { imageInsertMessage } from '../../../packages/core/src/commands/image-insert.ts';
 import { createCommand } from '../../../packages/core/src/commands/commands.ts';
 import { createImageInsertPort } from '../src/image-insert-port.ts';
+import { createClipboardBridge } from '../src/clipboard-bridge.ts';
 import { createImageInsertTool } from '../src/image-insert-tool.ts';
 import {
   checkedInsertImageBytes,
@@ -1434,4 +1435,208 @@ test('HWPX에서 자동으로 늘어나는 셀의 한도를 표시하고 같은 
   assert.equal(h.writes.length, 1);
   assert.equal(h.writes[0].payload.options.height, 9400);
   h.tool.dispose();
+});
+
+function pasteMenu(
+  h: ReturnType<typeof ui>,
+  read?: () => Promise<Pick<ClipboardItem, 'types' | 'getType'>[]>,
+  fallback = '',
+) {
+  let textReads = 0,
+    denied = 0;
+  const bridge = createClipboardBridge({
+    editor: { ...h.editor, update: async () => {} },
+    clipboard: {
+      read,
+      readText: async () => {
+        textReads++;
+        return fallback;
+      },
+    },
+    captureImagePaste: h.tool.capturePaste,
+    onStatus: (status) => h.statuses.push(status),
+    onReadDenied: () => {
+      denied++;
+    },
+  });
+  return {
+    paste: () => bridge.action({ command: 'paste' }),
+    textReads: () => textReads,
+    denied: () => denied,
+    dispose() {
+      bridge.dispose();
+      h.tool.dispose();
+    },
+  };
+}
+function pasteItem(data: Record<string, Blob>, reads: string[] = []) {
+  return {
+    types: Object.keys(data),
+    getType: async (type: string) => {
+      reads.push(type);
+      return data[type];
+    },
+  };
+}
+for (const format of ['hwp5', 'hwpx']) {
+  test(format + ' 편집 메뉴에서 한 번 읽은 그림을 확인한 뒤에만 삽입한다', async () => {
+    const h = ui(format),
+      reads: string[] = [];
+    const menu = pasteMenu(h, async () => [
+      pasteItem(
+        {
+          'text/html': new Blob(['<img>']),
+          'image/png': new Blob([png()], { type: 'image/png' }),
+          'text/plain': new Blob(['']),
+        },
+        reads,
+      ),
+    ]);
+    try {
+      await menu.paste();
+      await tick();
+      assert.equal(menu.textReads(), 0);
+      assert.deepEqual(reads, ['text/plain', 'image/png']);
+      assert.match(h.role('image-insert-source-size').textContent, /클립보드.*96 × 48/);
+      assert.equal(h.writes.length, 0);
+      fire(h.role('image-insert-confirm'), 'click');
+      await tick();
+      assert.equal(h.writes.length, 1);
+      assert.equal(h.writes[0].command, h.core.INSERT_IMAGE_COMMAND);
+      assert.deepEqual(h.writes[0].payload.options, payload());
+    } finally {
+      menu.dispose();
+    }
+  });
+}
+test('메뉴의 일반 텍스트가 공백만 있어도 그림이나 HTML은 읽지 않는다', async () => {
+  const h = ui(),
+    reads: string[] = [];
+  const menu = pasteMenu(h, async () => [
+    pasteItem(
+      {
+        'image/png': clipboardPng(),
+        'text/plain': new Blob(['  ']),
+        'text/html': new Blob(['<img>']),
+      },
+      reads,
+    ),
+  ]);
+  try {
+    await menu.paste();
+    assert.deepEqual(reads, ['text/plain']);
+    assert.equal(menu.textReads(), 0);
+    assert.equal(h.writes.length, 1);
+    assert.equal(h.writes[0].payload.text, '  ');
+    assert.equal(h.root.querySelector('dialog:modal'), null);
+  } finally {
+    menu.dispose();
+  }
+});
+test('범위 선택 또는 그림 읽기 API 부재 시 텍스트 읽기를 한 번만 한다', async () => {
+  for (const range of [true, false]) {
+    const h = ui();
+    if (range)
+      h.setState(
+        h.makeState({ selection: { ...h.editor.getEditorState().selection, endUnit: 2 } }),
+      );
+    const menu = pasteMenu(
+      h,
+      range ? async () => assert.fail('unexpected read') : undefined,
+      range ? '' : '변경😀',
+    );
+    try {
+      await menu.paste();
+      assert.equal(menu.textReads(), 1);
+      if (range) {
+        assert.equal(h.writes.length, 0);
+        assert.deepEqual(h.statuses, ['ClipboardEmpty']);
+      } else assert.equal(h.writes[0].payload.text, '변경😀');
+    } finally {
+      menu.dispose();
+    }
+  }
+});
+test('그림 여러 개, 비지원 형식, MIME 불일치는 삽입하거나 선택을 지우지 않는다', async () => {
+  const pngItem = pasteItem({ 'image/png': clipboardPng() });
+  for (const items of [
+    [pngItem, pngItem],
+    [pasteItem({ 'image/gif': clipboardPng() })],
+    [pasteItem({ 'image/jpeg': clipboardPng() })],
+    [pasteItem({ 'image/png': clipboardPng(), 'image/jpeg': clipboardPng() })],
+  ]) {
+    const h = ui();
+    const menu = pasteMenu(h, async () => items);
+    try {
+      await menu.paste();
+      assert.equal(h.writes.length, 0);
+      assert.equal(h.root.querySelector('dialog:modal'), null);
+      assert.match(h.statuses[0], /그림/);
+    } finally {
+      menu.dispose();
+    }
+  }
+});
+test('클립보드 읽기나 형식 요청을 거부하면 권한 안내와 포커스 복원만 한 번 요청한다', async () => {
+  for (const initial of [true, false]) {
+    const h = ui();
+    const refuse = async () => {
+      throw new DOMException('denied', 'NotAllowedError');
+    };
+    const menu = pasteMenu(
+      h,
+      initial ? refuse : async () => [{ types: ['image/png'], getType: refuse }],
+    );
+    try {
+      await menu.paste();
+      assert.equal(menu.denied(), 1);
+      assert.equal(menu.textReads(), 0);
+      assert.deepEqual(h.statuses, ['ClipboardReadPermissionDenied']);
+      assert.equal(h.writes.length, 0);
+    } finally {
+      menu.dispose();
+    }
+  }
+});
+test('메뉴의 그림을 읽는 도중 중복 실행, 편집기 변경, 커서 이동, 닫기를 구분한다', async () => {
+  for (const event of ['state', 'caret', 'close', 'duplicate']) {
+    const h = ui('hwpx');
+    let resolve!: (file: Blob) => void;
+    let reads = 0;
+    const menu = pasteMenu(h, async () => [
+      {
+        types: ['image/png'],
+        getType: async () => {
+          reads++;
+          return new Promise<Blob>((r) => {
+            resolve = r;
+          });
+        },
+      },
+    ]);
+    try {
+      const pending = menu.paste();
+      await tick();
+      assert.equal(reads, 1);
+      if (event === 'state') h.setState(h.makeState({ stateVersion: 9 }));
+      if (event === 'caret') h.setSettled(false);
+      if (event === 'close') menu.dispose();
+      if (event === 'duplicate') await menu.paste();
+      resolve(clipboardPng());
+      await pending;
+      assert.equal(reads, 1);
+      assert.equal(h.writes.length, 0);
+      if (event === 'duplicate') {
+        assert.deepEqual(h.statuses, ['ClipboardPending']);
+        fire(h.role('image-insert-cancel'), 'click');
+      } else {
+        assert.equal(h.queries(), 0);
+        assert.deepEqual(h.statuses, event === 'close' ? [] : ['StaleClipboardSelection']);
+      }
+      assert.equal(h.root.querySelector('dialog:modal'), null);
+      assert.equal(h.writes.length, 0);
+    } finally {
+      menu.dispose();
+    }
+  }
 });

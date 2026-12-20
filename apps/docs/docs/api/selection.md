@@ -110,7 +110,7 @@ export function underlineResultMessage(result: CommandResult): string {
 | 취소선 | UI 연결·선택 전달은 배포별 실브라우저 검증으로 별도 판정 | `SET_CHARACTER_STRIKE_COMMAND` | `strikeAvailableReason` 확인. caret/readonly/unknown source 및 아래 형식별 한계 유지 |
 | 표 삽입 | 표 만들기 도구 연결; 메뉴 존재와 배포별 실제 적용 검증은 구분 | `INSERT_TABLE_COMMAND`, `getTableInsertAvailability` | 현재 본문의 접힌 caret·편집 권한·참조·관측 자원·크기/capability 제한 확인. 표셀·글상자·각주 등 임의 owner의 삽입 지원 아님 |
 | 표 행·열 삽입/삭제 | 생성/원본 표의 선택과 capability에 따른 메뉴 연결 | `EDIT_CREATED_TABLE_GRID_COMMAND`, `EDIT_SOURCE_TABLE_GRID_COMMAND` | 생성 identity와 원본 tableNode를 구분하고 현재 관측을 사용. 모든 병합·분할·중첩 표나 임의 격자의 편집 지원 아님 |
-| 그림 삽입 | **그림**에서 파일 선택 또는 문서 입력창에 그림 한 장 붙여넣기 | [`INSERT_IMAGE_COMMAND`](./editor.md#그림-신규-삽입) | 일반 본문과 지원되는 기존 셀에서 현재 커서와 같은 상태의 대상을 사용 |
+| 그림 삽입 | **그림**에서 파일 선택 또는 [문서 입력창과 편집 메뉴에서 그림 한 장 붙여넣기](../guide/demo.md#새-그림-삽입) | [`INSERT_IMAGE_COMMAND`](./editor.md#그림-신규-삽입) | 일반 본문과 지원되는 기존 셀에서 현재 커서와 같은 상태의 대상을 사용 |
 
 `MissingSelection`은 선택 필요, capability reason은 현재 대상의 제한, `StaleTarget`은 오래된 관측 대상, `UnsupportedCharacterUnderlineKind`는 해당 형식의 종류 제한입니다. 서로 같은 미구현 상태로 표시하지 마세요. 앱의 진행 중·문서 없음·UI 미연결 상태 역시 엔진 미구현과 별개입니다.
 

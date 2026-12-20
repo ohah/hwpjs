@@ -675,6 +675,7 @@ export async function mountDemo(
   });
   const clipboard = createClipboardBridge({
     editor,
+    captureImagePaste: () => imageInsert.capturePaste(),
     getSurface: () => host,
     onPresentationChange: () => shell.update(),
     onStatus: note,

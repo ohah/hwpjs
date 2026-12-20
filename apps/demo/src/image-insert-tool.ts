@@ -58,7 +58,7 @@ export function createImageInsertTool(options: {
     options.onStatus('열린 창을 먼저 닫아주세요.');
     return true;
   }
-  async function open(pasted?: File) {
+  async function open(pasted?: Blob) {
     if (disposed || opening || pending) return;
     if (active) {
       active.layer.element.focus();
@@ -196,7 +196,7 @@ export function createImageInsertTool(options: {
         refresh();
       };
       active = { layer, capture, invalidate };
-      function readFile(selected: File | undefined, fromClipboard = false) {
+      function readFile(selected: Blob | undefined, fromClipboard = false) {
         const serial = ++readSerial;
         loading = false;
         imageBytes = undefined;
@@ -342,6 +342,9 @@ export function createImageInsertTool(options: {
       if (!disposed) options.onPresentationChange?.();
     }
   }
+  function editableCaret(input: HTMLTextAreaElement) {
+    return !input.readOnly && !input.disabled && input.selectionStart === input.selectionEnd;
+  }
   // The browser only grants file access during the paste event. Keep the
   // File, never the DataTransfer, across the async ownership check.
   function paste(event: ClipboardEvent) {
@@ -353,7 +356,7 @@ export function createImageInsertTool(options: {
     // Never pass a file-only paste to the text editor as an empty replacement.
     event.preventDefault();
     event.stopPropagation();
-    if (input.readOnly || input.disabled || input.selectionStart !== input.selectionEnd) {
+    if (!editableCaret(input)) {
       options.onStatus('편집할 수 있는 위치에 커서를 놓은 뒤 그림을 붙여넣으세요.');
       return;
     }
@@ -367,6 +370,27 @@ export function createImageInsertTool(options: {
   if (options.getDocumentInput) options.root.addEventListener('paste', paste, true);
   return {
     open: () => open(),
+    // A menu click takes focus away from the textarea. Keep the original
+    // Canvas caret across the clipboard permission prompt and data transfer.
+    capturePaste() {
+      const input = options.getDocumentInput?.();
+      if (!input || !editableCaret(input) || disposed || opening || pending || active) return null;
+      const caret = options.captureCaret();
+      if (!caret || !caret.current()) return null;
+      const ticket = epoch;
+      return async (image: Blob) => {
+        if (
+          disposed ||
+          ticket !== epoch ||
+          input !== options.getDocumentInput?.() ||
+          !editableCaret(input) ||
+          options.editor.getEditorState() !== caret.state ||
+          !caret.current()
+        )
+          throw Error('StaleClipboardSelection');
+        await open(image);
+      };
+    },
     presentation() {
       return disposed || pending || opening || active
         ? { enabled: false, reason: '그림 삽입 창에서 진행하거나 취소하세요.' }

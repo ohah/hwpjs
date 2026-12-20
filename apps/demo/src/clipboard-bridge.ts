@@ -16,6 +16,41 @@ export interface PlainTextClipboard {
   readText?: () => Promise<string>;
   writeText?: (text: string) => Promise<void>;
 }
+interface ClipboardPort extends PlainTextClipboard {
+  read?: () => Promise<readonly Pick<ClipboardItem, 'types' | 'getType'>[]>;
+}
+
+// One explicit read. Never fetch HTML, retry a denied read, or turn an
+// image-only clipboard into an empty text replacement.
+async function readPaste(
+  clipboard: ClipboardPort,
+  allowImage: boolean,
+  checkSelection: () => void,
+): Promise<string | Blob> {
+  if (clipboard.readText && (!allowImage || !clipboard.read)) return clipboard.readText();
+  if (!clipboard.read) throw Error('ClipboardReadUnavailable');
+  const items = await clipboard.read();
+  checkSelection();
+  for (const item of items) {
+    if (!item.types.includes('text/plain')) continue;
+    const plain = await item.getType('text/plain');
+    checkSelection();
+    const text = await plain.text();
+    checkSelection();
+    if (text) return text;
+  }
+  if (!allowImage || !items.some((item) => item.types.some((t) => t.startsWith('image/'))))
+    throw Error('ClipboardEmpty');
+  const [item] = items;
+  const images = item.types.filter((t) => t.startsWith('image/'));
+  const [type] = images;
+  if (items.length !== 1 || images.length !== 1 || (type !== 'image/png' && type !== 'image/jpeg'))
+    throw Error('PNG 또는 JPEG 그림 한 장을 복사한 뒤 붙여넣으세요.');
+  const image = await item.getType(type);
+  checkSelection();
+  if (image.type !== type) throw Error('클립보드 그림 형식을 확인할 수 없습니다.');
+  return image;
+}
 export interface SurfaceClipboardPort {
   canTransferSelection?(cut?: boolean, clipboard?: PlainTextClipboard | null): boolean;
   captureTransferSelection?(options: {
@@ -34,14 +69,15 @@ export interface SurfaceClipboardPort {
 export interface ClipboardBridgeOptions {
   readonly editor: Pick<HeadlessEditor, 'getEditorState' | 'dispatchCommand' | 'update'>;
   /** Injectable platform port. null explicitly disables clipboard access. */
-  readonly clipboard?: PlainTextClipboard | null;
+  readonly clipboard?: ClipboardPort | null;
+  readonly captureImagePaste?: () => ((image: Blob) => Promise<void>) | null;
   readonly onPresentationChange?: () => void;
   readonly getSurface?: () => SurfaceClipboardPort | undefined;
   readonly onStatus: (message: string) => void;
   readonly onResult?: (result: CommandResult) => void;
   readonly onReadDenied?: () => void;
 }
-/** Framework-neutral plain-text bridge. No DOM selection, runtime port or Native facade. */
+/** Framework-neutral clipboard bridge. No DOM selection, runtime port or Native facade. */
 export function createClipboardBridge(options: ClipboardBridgeOptions) {
   const { editor, onStatus, onResult } = options;
   let pending = false,
@@ -65,8 +101,11 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
           : selection.editReason;
     if (selectionReason) return selectionReason;
     if (!selection.target) return 'MissingSelection';
-    if (typeof platform()?.[command === 'paste' ? 'readText' : 'writeText'] !== 'function')
-      return command === 'paste' ? 'ClipboardReadUnavailable' : 'ClipboardWriteUnavailable';
+    const clipboard = platform();
+    if (command === 'paste') {
+      if (typeof clipboard?.readText !== 'function' && typeof clipboard?.read !== 'function')
+        return 'ClipboardReadUnavailable';
+    } else if (typeof clipboard?.writeText !== 'function') return 'ClipboardWriteUnavailable';
     return null;
   }
   function surfaceLane(command: 'copy' | 'cut' | 'paste', selection: SelectionClipboard) {
@@ -138,6 +177,11 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
     pending = true;
     let phase: 'read' | 'write' | 'editor' = 'editor';
     try {
+      // Capture the Canvas caret before a composition flush can move it.
+      const receive =
+        command === 'paste' && selection.text === '' && platform()?.read
+          ? options.captureImagePaste?.()
+          : null;
       options.onPresentationChange?.();
       if (closed) return true;
       await editor.update(() => {});
@@ -166,11 +210,20 @@ export function createClipboardBridge(options: ClipboardBridgeOptions) {
       const clipboard = platform()!;
       let text = '';
       if (command === 'paste') {
+        if (receive && !fresh(selection)) throw Error('StaleClipboardSelection');
+        const checkSelection = () => {
+          if (!fresh(captured)) throw Error('StaleClipboardSelection');
+        };
         phase = 'read';
-        text = await clipboard.readText!();
+        const value = await readPaste(clipboard, !!receive, checkSelection);
         phase = 'editor';
-        if (!fresh(captured)) throw Error('StaleClipboardSelection');
-        if (typeof text !== 'string') throw Error('InvalidClipboardText');
+        checkSelection();
+        if (typeof value !== 'string') {
+          if (!receive) throw Error('InvalidClipboardText');
+          await receive(value);
+          return true;
+        }
+        text = value;
         if (!text.length) throw Error('ClipboardEmpty');
       } else {
         phase = 'write';
