@@ -1919,6 +1919,9 @@ pub const Session = opaque {
                         if (@import("../chart/literal_edit_profile.zig").barDirectionProfiles(operation.profile) == null)
                             return error.UnsupportedChartHost;
                     },
+                    .right_value_axis_bounds => {
+                        if (operation.profile != .spec24_column_line_combo_literals_v1) return error.UnsupportedChartHost;
+                    },
                     .line_area_grouping, .chart_kind => {
                         const profile = @import("../chart/literal_edit_profile.zig").createProfile(operation.profile);
                         const source = @import("../chart/create_profile.zig").chartProfile(profile) orelse return error.UnsupportedChartHost;
@@ -1927,7 +1930,6 @@ pub const Session = opaque {
                             else => return error.UnsupportedChartHost,
                         }
                     },
-                    else => return error.UnsupportedChartHost,
                 };
                 const current = try self.observeChartDeletion(a, target.section, target.owner.control_node);
                 if (!std.meta.eql(current.target, target) or !std.meta.eql(current.binding, binding)) return error.SourceBindingMismatch;

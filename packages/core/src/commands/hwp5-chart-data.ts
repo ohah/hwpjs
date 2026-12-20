@@ -322,6 +322,11 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         )
           throw Error('InvalidChartLiteralData');
         const cellDataOnly = !currentHwp5ChartTarget(state.content, target);
+        const cellRightAxisEditable =
+          cellDataOnly &&
+          (state.content as Record<string, unknown>).hwp5CellChartRightAxisAvailable === true &&
+          profile === HWP5_CHART_LITERAL_COMBO_PROFILE &&
+          reply.rightValueAxisBounds !== null;
         const cellLineAreaEditable =
           cellDataOnly &&
           (state.content as Record<string, unknown>).hwp5CellChartLineAreaAvailable === true &&
@@ -356,7 +361,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           ...((!cellDataOnly || cellLineAreaEditable) && lineAreaGrouping !== undefined
             ? { lineAreaGrouping }
             : {}),
-          ...(!cellDataOnly && hasBounds
+          ...((!cellDataOnly || cellRightAxisEditable) && hasBounds
             ? {
                 rightValueAxisBounds:
                   reply.rightValueAxisBounds === null
@@ -420,6 +425,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
               'coordinate' in edit ||
               (capture.barDirection !== undefined && 'bar_direction' in edit) ||
               (capture.barGrouping !== undefined && 'bar_grouping' in edit) ||
+              (capture.rightValueAxisBounds != null && 'right_value_axis_bounds' in edit) ||
               (capture.chartKind !== undefined && 'chart_kind' in edit) ||
               (capture.lineAreaGrouping !== undefined && 'line_area_grouping' in edit) ||
               (capture.cellTitleEditable === true && 'chart_title' in edit)

@@ -507,6 +507,12 @@ export function createHwp5ChartLiteralEditApi({
         hwp5ChartBar3DGroupingEditVersion,
       );
     },
+    supportsHwp5CellChartRightAxisAbi() {
+      return supportsCellEdit(
+        'hwp5_edit_cell_chart_right_axis_version',
+        hwp5ChartRightValueAxisBoundsVersion,
+      );
+    },
     supportsHwp5CellChartLineAreaAbi() {
       return supportsCellEdit(
         'hwp5_edit_cell_chart_line_area_version',

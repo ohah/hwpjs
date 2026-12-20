@@ -302,6 +302,28 @@ test('optional four exact signatures and version are independently required', ()
     assert.equal(cell.api.supportsHwp5CellChartTitleAbi(), false);
     assert.equal(cell.api.supportsHwp5CellChartDataAbi(), true);
   }
+  const axis = fixture({ version: 24 });
+  assert.equal(axis.api.supportsHwp5CellChartRightAxisAbi(), false);
+  axis.wasm.hwp5_edit_cell_chart_right_axis_version = () => 1;
+  assert.equal(axis.api.supportsHwp5CellChartRightAxisAbi(), false);
+  axis.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  assert.equal(axis.api.supportsHwp5CellChartRightAxisAbi(), true);
+  for (const bad of [
+    undefined,
+    () => 2,
+    (_x) => 1,
+    () => {
+      throw Error('unavailable');
+    },
+  ]) {
+    axis.wasm.hwp5_edit_cell_chart_right_axis_version = bad;
+    assert.equal(axis.api.supportsHwp5CellChartRightAxisAbi(), false);
+    assert.equal(axis.api.supportsHwp5CellChartDataAbi(), true);
+  }
+  const beforeAxis = fixture({ version: 23 });
+  beforeAxis.wasm.hwp5_edit_cell_chart_data_version = () => 1;
+  beforeAxis.wasm.hwp5_edit_cell_chart_right_axis_version = () => 1;
+  assert.equal(beforeAxis.api.supportsHwp5CellChartRightAxisAbi(), false);
   const lineArea = fixture({ version: 31 });
   assert.equal(lineArea.api.supportsHwp5CellChartLineAreaAbi(), false);
   lineArea.wasm.hwp5_edit_cell_chart_line_area_version = () => 1;

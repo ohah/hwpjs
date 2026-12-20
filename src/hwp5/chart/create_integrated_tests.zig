@@ -396,6 +396,33 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
 }
 
 test "H5 chart integrated line and area edits in a cell keep ownership, axes dimension and grouping" {
+    try editCellFixture(.spec24_registered_png_presentation_line_v1, data, &.{
+        .{ .chart_title = .{ .expected = null, .value = "분기 😀" } },
+        .{ .line_area_grouping = .{ .expected = .standard, .value = .stacked } },
+        .{ .chart_kind = .{ .expected = .lineChart, .value = .areaChart } },
+        .{ .line_area_grouping = .{ .expected = .stacked, .value = .percentStacked } },
+        .{ .chart_kind = .{ .expected = .areaChart, .value = .lineChart } },
+        .{ .line_area_grouping = .{ .expected = .percentStacked, .value = .standard } },
+    });
+}
+
+test "H5 chart integrated explicit right axis in a cell preserves both plots" {
+    try editCellFixture(.native_spec24_registered_png_column_line_combo, .{
+        .categories = &.{ "A", "B", "C" },
+        .series = &.{
+            .{ .name = "Column", .family = .column, .value_axis = .primary, .values = &.{ "10", "-2", "20" } },
+            .{ .name = "Line", .family = .line, .value_axis = .secondary, .values = &.{ "1000", "1500", "1300" } },
+        },
+        .combo = .{ .secondary_axis = .{ .minimum = "900", .maximum = "1700" } },
+    }, &.{
+        .{ .right_value_axis_bounds = .{
+            .expected = .{ .min = "900", .max = "1700" },
+            .value = .{ .min = "8e2", .max = "1800.00" },
+        } },
+    });
+}
+
+fn editCellFixture(profile: @import("create_profile.zig").Profile, chart_data: @TypeOf(data), changes: []const @import("literal_edit_request.zig").Edit) !void {
     const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const session = try edit.Session.open(a, input);
@@ -409,22 +436,16 @@ test "H5 chart integrated line and area edits in a cell keep ownership, axes dim
     var req = try fixture.request();
     req.target.anchor = .{ .host = .{ .original_node = (try session.paragraph(0, 2)).source_node.? }, .unit = 0 };
     req.box = .{ .width = 9000, .height = 2400 };
-    req.profile = .spec24_registered_png_presentation_line_v1;
-    const xml = try @import("create_profile.zig").create(a, data, req.profile);
+    req.profile = profile;
+    req.data = chart_data;
+    const xml = try @import("create_profile.zig").create(a, chart_data, req.profile);
     defer a.free(xml);
     std.crypto.hash.sha2.Sha256.hash(xml, &req.rendered.source_xml_sha256, .{});
     try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = req }}));
     const sites = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
     defer a.free(sites);
     try std.testing.expectEqual(@as(usize, 1), sites.len);
-    try editCellChartPresentation(session, history, sites[0].owner.control_node, &.{
-        .{ .chart_title = .{ .expected = null, .value = "분기 😀" } },
-        .{ .line_area_grouping = .{ .expected = .standard, .value = .stacked } },
-        .{ .chart_kind = .{ .expected = .lineChart, .value = .areaChart } },
-        .{ .line_area_grouping = .{ .expected = .stacked, .value = .percentStacked } },
-        .{ .chart_kind = .{ .expected = .areaChart, .value = .lineChart } },
-        .{ .line_area_grouping = .{ .expected = .percentStacked, .value = .standard } },
-    });
+    try editCellChartPresentation(session, history, sites[0].owner.control_node, changes);
 }
 
 fn editCellChartPresentation(session: *edit.Session, history: *History, control: usize, changes: []const @import("literal_edit_request.zig").Edit) !void {
@@ -436,6 +457,14 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
         const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &.{change} };
         var bad = plan;
         switch (change) {
+            .right_value_axis_bounds => |bounds| {
+                bad.edits = &.{.{ .right_value_axis_bounds = .{ .expected = bounds.value, .value = bounds.expected } }};
+                try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
+                bad.edits = &.{.{ .right_value_axis_bounds = .{ .expected = bounds.expected, .value = .{ .min = "900", .max = "1499" } } }};
+                try std.testing.expectError(error.InvalidChartCombinationBounds, session.hwp5ChartLiteralEditPreview(a, bad));
+                bad.edits = &.{ change, change };
+                try std.testing.expectError(error.InvalidChartRightValueAxisBoundsBatch, session.hwp5ChartLiteralEditPreview(a, bad));
+            },
             .line_area_grouping => |grouping| {
                 bad.edits = &.{.{ .line_area_grouping = .{ .expected = grouping.value, .value = grouping.expected } }};
                 try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartLiteralEditPreview(a, bad));
@@ -503,7 +532,12 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
                 else => plan.profile,
             };
             try std.testing.expectEqual(expected_profile, next.context.patch.profile);
-            try std.testing.expectEqualDeep(lease.context.patch.data.data, next.context.patch.data.data);
+            var expected_data = lease.context.patch.data.data;
+            if (change == .right_value_axis_bounds) {
+                const edited = change.right_value_axis_bounds.value;
+                expected_data.combo.?.secondary_axis = .{ .minimum = edited.min, .maximum = edited.max };
+            }
+            try std.testing.expectEqualDeep(expected_data, next.context.patch.data.data);
             var owner = lease.target.owner;
             owner.ordinal += 1;
             owner.section_source_sha256 = next.target.owner.section_source_sha256;

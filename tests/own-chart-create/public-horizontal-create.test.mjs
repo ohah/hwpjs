@@ -1503,6 +1503,61 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     assert.equal(after.profile, profile);
     assert.deepEqual(after.literals, signed.literals);
   }
+  for (const dual of [false, true]) {
+    await createReopenedCellChart({
+      ...options,
+      profile: 'spec24-registered-png-presentation-column-line-combo-v1',
+      combo: dual ? { secondary_axis: { minimum: 900, maximum: 1700 } } : {},
+      series: [
+        { name: 'Columns', family: 'column', value_axis: 'primary', values: [10, -2, 20] },
+        {
+          name: 'Line',
+          family: 'line',
+          value_axis: dual ? 'secondary' : 'primary',
+          values: dual ? [1000, 1500, 1300] : [10, 40, 5],
+        },
+      ],
+    });
+    const captureAxis = () => chart.capture(chart.targets()[0]);
+    const expected = { min: '900', max: '1700' },
+      value = { min: '800', max: '1800' };
+    const request = { right_value_axis_bounds: { expected, value } };
+    const beforeBytes = await save();
+    const first = await captureAxis();
+    assert.equal(first.cellDataOnly, true);
+    if (!dual) {
+      assert.equal(Object.hasOwn(first, 'rightValueAxisBounds'), false);
+      await assert.rejects(chart.apply(first, [request]), /UnsupportedChartRightValueAxisBounds/);
+      assert.deepEqual(await save(), beforeBytes);
+      continue;
+    }
+    assert.deepEqual(first.rightValueAxisBounds, expected);
+    await assert.rejects(
+      chart.apply(first, [{ right_value_axis_bounds: { expected: value, value: expected } }]),
+      /ChartRightValueAxisBoundsExpectedMismatch/,
+    );
+    await assert.rejects(chart.apply(first, [request, request]), /InvalidChartLiteralEdits/);
+    assert.equal(chart.current(first), true);
+    const result = await chart.apply(first, [request]);
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    await assert.rejects(chart.apply(first, [request]), /StaleChartLiteralCapture/);
+    const bytes = await save();
+    await editor.undo();
+    assert.deepEqual(await save(), beforeBytes);
+    await editor.redo();
+    assert.deepEqual(await save(), bytes);
+    await load(bytes);
+    const after = await captureAxis();
+    assert.deepEqual(after.rightValueAxisBounds, value);
+    assert.deepEqual(after.literals, first.literals);
+    assert.equal(after.cellDataOnly, true);
+    assert.deepEqual(
+      state()
+        .content.paragraphs.filter((p) => p.tableCell?.row === 0)
+        .map((p) => p.text),
+      ['앞😀뒤', '앞😀\ufffc뒤'],
+    );
+  }
   for (const dimension of ['', '3D']) {
     const line = 'line' + dimension + 'Chart';
     const area = 'area' + dimension + 'Chart';
