@@ -204,7 +204,10 @@ test "H5 chart integrated physical cell caret, history and saved OLE remain in t
         reopened.enableHistoryDelta();
         const fresh_history = try History.create(a, reopened, .{});
         defer fresh_history.deinit();
-        try deleteCellRoundTrip(reopened, fresh_history, index, saved.bytes);
+        try editCellChart(reopened, fresh_history, saved.bytes);
+        const edited = try reopened.save(a, .{ .allow_stale_layout = true });
+        defer a.free(edited.bytes);
+        try deleteCellRoundTrip(reopened, fresh_history, index, edited.bytes);
     }
 }
 
@@ -285,6 +288,7 @@ test "H5 chart integrated on a pending table is one edit with the same bytes as 
         const redone = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(redone.bytes);
         try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
+        try editCellChart(control, other, expected.bytes);
         try deleteCellRoundTrip(session, history, 2, saved.bytes);
     }
 }
@@ -321,4 +325,62 @@ fn deleteCellRoundTrip(session: *edit.Session, history: *History, index: usize, 
     const redone = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(redone.bytes);
     try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
+}
+
+// The raster below is an explicit fixture for the Native protocol. Actual
+// data-dependent painting is exercised by the browser path.
+fn editCellChart(session: *edit.Session, history: *History, original: []const u8) !void {
+    const literal = @import("literal_edit_request.zig");
+    const sites = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(sites);
+    try std.testing.expectEqual(@as(usize, 1), sites.len);
+    const control = sites[0].owner.control_node;
+    var lease = try session.hwp5ChartLiteralEditLease(a, 0, control);
+    defer lease.deinit(a);
+    const edits = [_]literal.Edit{
+        .{ .value = .{ .series = 0, .category = 1, .expected = "20", .value = "45" } },
+        .{ .category = .{ .category = 1, .expected = "Two", .value = "둘<&" } },
+    };
+    const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &edits };
+    try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartSeriesStructureDiscover(a, 0, control));
+    try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartCategoryStructureCapture(a, 0, control));
+    var other = plan;
+    other.edits = &.{.{ .chart_title = .{ .expected = null, .value = "제목" } }};
+    try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartLiteralEditPreview(a, other));
+    const bytes = try session.hwp5ChartLiteralEditPreview(a, plan);
+    defer a.free(bytes);
+    const preview = try std.json.parseFromSlice(struct { changed: bool, xml_sha256: [32]u8 }, a, bytes, .{ .ignore_unknown_fields = true });
+    defer preview.deinit();
+    try std.testing.expect(preview.value.changed);
+    const req: literal.Request = .{ .plan = plan, .rendered = .{ .source_xml_sha256 = preview.value.xml_sha256, .pixel_width = 64, .pixel_height = 64, .bytes = png } };
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_literals = req }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    for ([_]*edit.Session{ session, reopened }) |current| {
+        var next = try current.hwp5ChartLiteralEditLease(a, 0, control);
+        defer next.deinit(a);
+        // Copy-on-write appends a resource and rebinds only this OLE ordinal.
+        var expected_owner = lease.target.owner;
+        expected_owner.ordinal += 1;
+        try std.testing.expect(next.target.physical_id != lease.target.physical_id);
+        try std.testing.expect(!std.meta.eql(expected_owner.section_source_sha256, next.target.owner.section_source_sha256));
+        expected_owner.section_source_sha256 = next.target.owner.section_source_sha256;
+        try std.testing.expectEqualDeep(expected_owner, next.target.owner);
+        const updated = next.context.patch.data.data;
+        try std.testing.expectEqualStrings("45", updated.series[0].values[1]);
+        try std.testing.expectEqualStrings("둘<&", updated.categories[1]);
+        try std.testing.expectEqualStrings("Own", updated.series[0].name);
+    }
+    try std.testing.expect(try history.undo(session));
+    try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .edit_chart_literals = req }}));
+    const undone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(undone.bytes);
+    try std.testing.expectEqualSlices(u8, original, undone.bytes);
+    try std.testing.expect(try history.redo(session));
+    const renewed = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(renewed.bytes);
+    try std.testing.expectEqualSlices(u8, saved.bytes, renewed.bytes);
 }

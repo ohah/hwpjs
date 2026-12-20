@@ -6,7 +6,10 @@ import type { CommandResult } from '../editor/create-editor.ts';
 import type { RuntimeReply } from '../contracts.ts';
 import { readNativeReadSourceEvidence } from '../internal/native-read-source-evidence.ts';
 // @ts-ignore Existing runtime-only current owner validator.
-import { currentHwp5ChartTarget } from '../../../../web/preview/hwp5-chart-resources.mjs';
+import {
+  currentHwp5ChartDataTarget,
+  currentHwp5ChartTarget,
+} from '../../../../web/preview/hwp5-chart-resources.mjs';
 import {
   hwp5ChartLiteralKind,
   HWP5_CHART_LITERAL_COMBO_PROFILE,
@@ -79,6 +82,7 @@ export type Hwp5ChartDataCapture = Readonly<{
   target: Hwp5ChartDataTarget;
   literals: Hwp5ChartLiterals;
   profile?: string;
+  cellDataOnly?: true;
   seriesRenameAvailable?: boolean;
   chartTitle?: string | null;
   chartTitleCanChangePresence?: true;
@@ -211,7 +215,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         hwp5ChartTargets?: readonly { section: number; controlNode: number }[];
       };
     return (c.hwp5ChartTargets ?? [])
-      .filter((t) => currentHwp5ChartTarget(c, t))
+      .filter((t) => currentHwp5ChartDataTarget(c, t))
       .map((t) => Object.freeze({ section: t.section, controlNode: t.controlNode }));
   };
   const current = (capture: Hwp5ChartDataCapture) => {
@@ -219,7 +223,7 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
       return (
         captures.has(capture) &&
         inspect() === capture.state &&
-        !!currentHwp5ChartTarget(capture.state.content, capture.target)
+        !!currentHwp5ChartDataTarget(capture.state.content, capture.target)
       );
     } catch {
       return false;
@@ -242,7 +246,8 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
       const target = ownTarget(value);
       if (busy) throw Error('ChartDataBusy');
       const state = inspect();
-      if (!currentHwp5ChartTarget(state.content, target)) throw Error('StaleChartLiteralCapture');
+      if (!currentHwp5ChartDataTarget(state.content, target))
+        throw Error('StaleChartLiteralCapture');
       busy = true;
       try {
         const reply = await editor.readResource(
@@ -312,31 +317,38 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           (!lineAreaGrouping || reply.lineAreaGrouping !== lineAreaGrouping)
         )
           throw Error('InvalidChartLiteralData');
+        const cellDataOnly = !currentHwp5ChartTarget(state.content, target);
         const capture: Hwp5ChartDataCapture = Object.freeze({
           state,
           target: Object.freeze({ ...target }),
           literals,
-          ...(chartKind === undefined ? {} : { chartKind }),
-          ...(barDirection === undefined ? {} : { barDirection }),
-          ...(barGrouping === undefined ? {} : { barGrouping }),
-          ...(lineAreaGrouping === undefined ? {} : { lineAreaGrouping }),
-          ...(hasBounds
-            ? {
-                rightValueAxisBounds:
-                  reply.rightValueAxisBounds === null
-                    ? null
-                    : checkedHwp5RightValueAxisBounds(reply.rightValueAxisBounds),
-              }
-            : {}),
-          ...(hasTitle
-            ? {
-                chartTitle:
-                  reply.chartTitle === null ? null : checkedHwpxChartCreateTitle(reply.chartTitle),
-              }
-            : {}),
-          ...(reply.chartTitleCanChangePresence === true
-            ? { chartTitleCanChangePresence: true }
-            : {}),
+          ...(cellDataOnly
+            ? { cellDataOnly: true as const }
+            : {
+                ...(chartKind === undefined ? {} : { chartKind }),
+                ...(barDirection === undefined ? {} : { barDirection }),
+                ...(barGrouping === undefined ? {} : { barGrouping }),
+                ...(lineAreaGrouping === undefined ? {} : { lineAreaGrouping }),
+                ...(hasBounds
+                  ? {
+                      rightValueAxisBounds:
+                        reply.rightValueAxisBounds === null
+                          ? null
+                          : checkedHwp5RightValueAxisBounds(reply.rightValueAxisBounds),
+                    }
+                  : {}),
+                ...(hasTitle
+                  ? {
+                      chartTitle:
+                        reply.chartTitle === null
+                          ? null
+                          : checkedHwpxChartCreateTitle(reply.chartTitle),
+                    }
+                  : {}),
+                ...(reply.chartTitleCanChangePresence === true
+                  ? { chartTitleCanChangePresence: true }
+                  : {}),
+              }),
           ...(reply.seriesRenameAvailable === true ? { seriesRenameAvailable: true } : {}),
           ...(profile === undefined ? {} : { profile }),
         });
@@ -366,6 +378,19 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
         isHwp5CircularLiteralProfile(capture.profile)
       )
         checkedHwp5PieLiteralEdits(capture.literals, changes, capture.profile);
+      if (
+        capture.cellDataOnly &&
+        changes.some(
+          (edit) =>
+            !(
+              'value' in edit ||
+              'category' in edit ||
+              'series_name' in edit ||
+              'coordinate' in edit
+            ),
+        )
+      )
+        throw Error('UnsupportedChartHost');
       const leaseKey = captures.get(capture)!;
       captures.delete(capture);
       busy = true;

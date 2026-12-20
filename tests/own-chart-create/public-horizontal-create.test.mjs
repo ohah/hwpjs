@@ -9,6 +9,7 @@ import { supportsHwp5ChartCreateProfile } from '../../js/hwp5-chart-create-profi
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
 import {
   currentHwp5ChartSelectionTarget,
+  currentHwp5ChartDataTarget,
   currentHwp5ChartTarget,
 } from '../../web/preview/hwp5-chart-resources.mjs';
 import { hwp5CellChartOwner } from '../../web/preview/hwp5-chart-cell.mjs';
@@ -1236,6 +1237,15 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     assert.equal(hwp5CellChartOwner(content, row, chart), true);
     assert.equal(currentHwp5ChartTarget(content, chart), null);
     assert.equal(currentHwp5ChartSelectionTarget(content, chart), chart);
+    assert.equal(currentHwp5ChartDataTarget(content, chart), chart);
+    for (const changed of [
+      { hwp5CellChartDataAvailable: undefined },
+      { hwp5ChartLiteralEditAvailable: false },
+      { readOnly: true },
+      { hwp5ChartTargets: [chart, chart] },
+      { currentParagraphFlows: [] },
+    ])
+      assert.equal(currentHwp5ChartDataTarget({ ...content, ...changed }, chart), null);
     for (const changed of [
       { cellChartDeletionAvailable: undefined },
       { chartObjectDeletionAvailable: false },
@@ -1275,6 +1285,59 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
   assert.deepEqual(await save(), pending);
   await editor.redo();
   assert.deepEqual(await save(), live);
+  const update = async () => {
+    const api = core.createHwp5ChartDataEditor(editor);
+    const get = () => api.capture(api.targets()[0]);
+    const capture = await get();
+    assert.equal(capture.cellDataOnly, true);
+    for (const key of [
+      'chartTitle',
+      'chartKind',
+      'barGrouping',
+      'barDirection',
+      'lineAreaGrouping',
+      'rightValueAxisBounds',
+    ])
+      assert.equal(Object.hasOwn(capture, key), false);
+    await assert.rejects(api.apply(capture, [{ chart_title: { expected: null, value: '제목' } }]));
+    assert.equal(api.current(capture), true);
+    const edited = await api.apply(capture, [
+      { value: { series: 0, category: 1, expected: '20', value: '45' } },
+      { category: { category: 1, expected: 'Two', value: '둘<&' } },
+    ]);
+    assert.equal(edited.status, 'committed-with-snapshot', edited.error);
+    assert.equal(api.current(capture), false);
+    const next = await get();
+    assert.deepEqual(next.literals.series[0].values, ['10', '45', '30']);
+    assert.deepEqual(next.literals.categories, ['One', '둘<&', 'Three']);
+    const renamed = await api.apply(next, [
+      { series_name: { series: 0, expected: 'Own', value: '표😀' } },
+    ]);
+    assert.equal(renamed.status, 'committed-with-snapshot', renamed.error);
+    const changed = await save();
+    await editor.undo();
+    await editor.undo();
+    assert.deepEqual(await save(), live);
+    await editor.redo();
+    await editor.redo();
+    assert.deepEqual(await save(), changed);
+    await load(changed);
+    const reopened = await get();
+    assert.equal(reopened.literals.series[0].name, '표😀');
+    assert.equal(reopened.literals.series[0].values[1], '45');
+    assert.equal(reopened.literals.categories[1], '둘<&');
+    assert.deepEqual(
+      state()
+        .content.paragraphs.filter((p) => p.tableCell?.row === 0)
+        .map((p) => p.text),
+      ['앞😀뒤', '앞😀\ufffc뒤'],
+    );
+    return changed;
+  };
+  const edited = await update();
+  await load(live);
+  assert.deepEqual(await update(), edited);
+  await load(live);
   const remove = async () => {
     const [target] = core.listChartObjectDeletionTargets(state());
     assert.equal(target.kind, 'hwp5-chart');

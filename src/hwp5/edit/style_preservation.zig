@@ -1616,14 +1616,18 @@ pub const Session = opaque {
     pub fn hwp5ChartDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         const request = try self.observeChartDeletion(a, section, control);
-        const state = self.stateConst();
-        if (state.document.sections[section].paragraphs[request.target.owner.paragraph].parent_node != null) {
-            // Issue a cell lease only when the inverse splice can establish
-            // the original plain grid. Apply repeats the proof on fresh bytes.
-            var trial = try @import("../chart/create_session.zig").prepareDelete(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request.target, self.createdTableResources(), created_table_limits);
-            trial.deinit(a);
-        }
+        const section_view = self.stateConst().document.sections[section];
+        if (section_view.paragraphs[request.target.owner.paragraph].parent_node != null)
+            try self.verifyChartCellPlacement(a, request.target);
         return request;
+    }
+
+    // Reconstruct the plain grid in scratch storage. No History mutation,
+    // deletion capability or replacement bytes are published by this proof.
+    fn verifyChartCellPlacement(self: *const Session, a: std.mem.Allocator, target: @import("../chart/literal_edit_request.zig").Target) !void {
+        const state = self.stateConst();
+        var trial = try @import("../chart/create_session.zig").prepareDelete(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), target, self.createdTableResources(), created_table_limits);
+        trial.deinit(a);
     }
 
     pub fn observeCreatedTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, identity: u64) !@import("table_delete_created_session.zig").Observation {
@@ -1861,7 +1865,7 @@ pub const Session = opaque {
     fn prepareChartLiteralEdit(self: *const Session, a: std.mem.Allocator, plan: @import("../chart/literal_edit_request.zig").Plan) !@import("../chart/literal_edit_context.zig").Prepared {
         try self.requireChartResourceEditPolicy();
         try @import("../chart/literal_edit_request.zig").validate(plan);
-        try self.admitChartLiteralOwners(a, plan.binding, plan.owners);
+        try self.admitChartLiteralOwners(a, plan.binding, plan.owners, plan.edits);
         const bytes = try self.binaryResource(a, plan.owners[0].owner.ordinal, max_stream);
         defer a.free(bytes);
         var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, plan.owners[0].resource_sha256, max_stream);
@@ -1880,7 +1884,7 @@ pub const Session = opaque {
         }
     }
 
-    fn admitChartLiteralOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target) !void {
+    fn admitChartLiteralOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target, literal_edits: ?[]const @import("../chart/literal_edit_request.zig").Edit) !void {
         const state = self.stateConst();
         const ticket = try self.historyTicket();
         if (!std.meta.eql(binding.binding, ticket.binding)) return error.SourceBindingMismatch;
@@ -1899,7 +1903,18 @@ pub const Session = opaque {
             }
             if (matches != 1) return error.SourceBindingMismatch;
             const part = state.document.sections[target.section];
-            if (target.owner.paragraph >= part.paragraphs.len or part.paragraphs[target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
+            if (target.owner.paragraph >= part.paragraphs.len) return error.UnsupportedChartHost;
+            if (part.paragraphs[target.owner.paragraph].parent_node != null) {
+                const edits = literal_edits orelse return error.UnsupportedChartHost;
+                if (targets.len != 1) return error.UnsupportedChartHost;
+                for (edits) |change| switch (change) {
+                    .value, .coordinate, .category, .series_name => {},
+                    else => return error.UnsupportedChartHost,
+                };
+                const current = try self.observeChartDeletion(a, target.section, target.owner.control_node);
+                if (!std.meta.eql(current.target, target) or !std.meta.eql(current.binding, binding)) return error.SourceBindingMismatch;
+                try self.verifyChartCellPlacement(a, target);
+            }
             var protection = try @import("text_source_protection.zig").read(a, state.decoded, state.source.header.version(), target.section, part);
             defer protection.deinit(a);
             if (target.owner.paragraph >= protection.protected_paragraphs.len or protection.protected_paragraphs[target.owner.paragraph]) return error.UnsupportedChartProtectedHost;
@@ -1917,6 +1932,7 @@ pub const Session = opaque {
     pub fn hwp5ChartSeriesStructureDiscover(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/series_structure.zig").Inventory {
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
+        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         return @import("../chart/series_structure.zig").inventory(a, &lease.context.patch);
     }
 
@@ -1924,6 +1940,7 @@ pub const Session = opaque {
         const structure = @import("../chart/series_structure.zig");
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
+        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         var rows = try structure.inventory(a, &lease.context.patch);
         defer rows.deinit();
         for (rows.plots) |plot| {
@@ -1949,6 +1966,7 @@ pub const Session = opaque {
     pub fn hwp5ChartCategoryStructureCapture(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/category_structure.zig").Capture {
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
+        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         return @import("../chart/category_structure.zig").capture(a, &lease);
     }
 
@@ -1968,6 +1986,7 @@ pub const Session = opaque {
     pub fn hwp5ChartPointStructureCapture(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/point_structure.zig").Capture {
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
+        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         return @import("../chart/point_structure.zig").capture(a, &lease);
     }
 
@@ -1995,7 +2014,7 @@ pub const Session = opaque {
         const owner = target.owner;
         if (owner.ole_layout != .spec24 or owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
             owner.ordinal == 0 or owner.geometry.instance_id == 0) return error.UnsupportedChartLiteralEditOwner;
-        try self.admitChartLiteralOwners(a, ticket, &.{target});
+        try self.admitChartLiteralOwners(a, ticket, &.{target}, null);
         const bytes = try self.binaryResource(a, owner.ordinal, max_stream);
         defer a.free(bytes);
         var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, target.resource_sha256, max_stream);

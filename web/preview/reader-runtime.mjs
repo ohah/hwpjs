@@ -711,6 +711,8 @@ export function createReaderRuntime({
       editor?.historyStats?.()?.protocolVersion === 2 &&
       editor?.supportsHwp5ChartLiteralEditAbi?.() === true &&
       typeof globalThis.OffscreenCanvas === 'function';
+    if (content.hwp5ChartLiteralEditAvailable && editor?.supportsHwp5CellChartDataAbi?.() === true)
+      content.hwp5CellChartDataAvailable = true;
     content.sourceTableCellWidthAvailable =
       Boolean(editor) &&
       historyEnabled &&

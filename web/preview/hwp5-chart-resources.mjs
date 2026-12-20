@@ -108,16 +108,20 @@ export function readHwp5ChartPaintResource(resources, target) {
 
 /** Current read-only membership. No edit binding is issued by a painted hit. */
 export function currentHwp5ChartTarget(content, target) {
-  return resolveTarget(content, target, false);
+  return resolveTarget(content, target, 'root');
 }
 
-// A cell chart may be selected for deletion. Its parent table is never the
-// target. Data editing, properties and resize keep the root-only resolver.
+// Keep deletion and data permissions separate. Properties and resize
+// still use the root-only resolver.
 export function currentHwp5ChartSelectionTarget(content, target) {
-  return resolveTarget(content, target, true);
+  return resolveTarget(content, target, 'selection');
 }
 
-function resolveTarget(content, target, selection) {
+export function currentHwp5ChartDataTarget(content, target) {
+  return resolveTarget(content, target, 'data');
+}
+
+function resolveTarget(content, target, mode) {
   const uint = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff;
   if (
     content?.format !== 'hwp5' ||
@@ -164,10 +168,13 @@ function resolveTarget(content, target, selection) {
     paragraphs.length === 1 &&
     !paragraphs[0].clipped &&
     (!paragraphs[0].tableCell ||
-      (selection &&
-        content.chartObjectDeletionAvailable === true &&
-        content.cellChartDeletionAvailable === true &&
-        !content.readOnly &&
+      (!content.readOnly &&
+        ((mode === 'selection' &&
+          content.chartObjectDeletionAvailable === true &&
+          content.cellChartDeletionAvailable === true) ||
+          (mode === 'data' &&
+            content.hwp5ChartLiteralEditAvailable === true &&
+            content.hwp5CellChartDataAvailable === true)) &&
         hwp5CellChartOwner(content, paragraphs[0], row))) &&
     !paragraphs[0].drawingText &&
     !paragraphs[0].drawingCaption &&

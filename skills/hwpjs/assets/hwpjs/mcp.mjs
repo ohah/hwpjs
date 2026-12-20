@@ -40581,6 +40581,15 @@ function createHwp5ChartLiteralEditApi({ wasm, memory, check, output, u32, canva
 	};
 	return {
 		supportsHwp5ChartLiteralEditAbi: supported,
+		supportsHwp5CellChartDataAbi() {
+			if (!supported()) return false;
+			try {
+				const version = wasm.hwp5_edit_cell_chart_data_version;
+				return typeof version === "function" && version.length === 0 && version() === 1;
+			} catch {
+				return false;
+			}
+		},
 		captureHwp5ChartData(section, controlNode) {
 			const lease = query(section, controlNode);
 			const version = wasm.hwp5_edit_chart_literal_edit_profile_version();

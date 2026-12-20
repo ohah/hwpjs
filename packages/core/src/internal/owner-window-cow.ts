@@ -31,6 +31,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'createdCellInsetsAvailable',
   'chartObjectDeletionAvailable',
   'cellChartDeletionAvailable',
+  'hwp5CellChartDataAvailable',
   'hwpxPictureDeletionAvailable',
   'hwp5PictureDeletionAvailable',
   'hwp5DrawingDeletionAvailable',

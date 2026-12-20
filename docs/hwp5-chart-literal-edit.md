@@ -66,7 +66,7 @@ Native는 현재 History와 물리 차트·플롯·계열을 결합해 대상과
 
 ## 현재 제품 연결
 
-대상은 Native가 현재 문서에서 소유권과 원문을 다시 검증한 자체 생성기 템플릿과 일치하는 spec24 표준 2D 세로 묶은 막대 또는 표준 꺾은선 차트와, 위에서 명시한 자체 생성 차트 프로필이다. 읽어서 표시할 수 있는 모든 HWP5 차트가 편집 가능한 것은 아니다. 현재 일반 본문 root의 소유자, 원본 XML, 자원과 보호 조건을 모두 통과해야 한다. 리터럴 편집은 값, 기존 범주 이름과 위에서 다룬 계열 이름을 수정하며 계열 수와 범주 수를 유지한다. 임의 스타일, 기재된 프로필 밖의 차트 종류와 조합, 크기나 위치 변경과 완전 재조판은 이 기능에 포함되지 않는다.
+대상은 Native가 현재 문서에서 소유권과 원문을 다시 검증한 자체 생성기 템플릿과 일치하는 spec24 표준 2D 세로 묶은 막대 또는 표준 꺾은선 차트와, 위에서 명시한 자체 생성 차트 프로필이다. 읽어서 표시할 수 있는 모든 HWP5 차트가 편집 가능한 것은 아니다. 일반 본문 또는 아래 조건을 만족하는 표 셀에서 소유자, 원본 XML, 자원과 보호 조건을 모두 검증한다. 리터럴 편집은 값, 기존 범주 이름과 위에서 다룬 계열 이름을 수정하며 계열 수와 범주 수를 유지한다. 임의 스타일, 기재된 프로필 밖의 차트 종류와 조합, 크기나 위치 변경과 완전 재조판은 이 기능에 포함되지 않는다.
 
 Core의 `createHwp5ChartDataEditor(editor)`는 현재 상태에서 `presentation()`, `targets()`, `capture(target)`, `current(capture)`, `apply(capture, edits)`를 제공한다. 실제 OffscreenCanvas painter가 있는 내장 Worker의 검증된 모듈과 private transport 관측, History protocol2, 현재 전체 HWP5 view와 실제 원본 소유자를 요구한다. capability boolean이나 직렬화한 State/lease만으로 승인하지 않는다. 모듈을 직접 compile하거나 위조한 상태는 거부한다. `presentation()`은 사용할 수 없으면 false와 사유를 반환하고, `targets()`와 `capture()`는 거부 오류를 낸다.
 
@@ -84,7 +84,7 @@ Worker는 capture에 묶인 Native preview를 받아 실제 OffscreenCanvas와 �
 
 소유자는 최대128개, 리터럴 요청은 최대20480개, expected와 value의 합계는4MiB다. 숫자 문자열은 각각128바이트, 범주 문자열은 각각4096바이트다. 차트 shape 자체의 기존 series64/category4096/points16384/XML8MiB 한계도 유지한다. 문자열·누적 예산은 빼기 전에 검사하므로 overflow를 통한 초과 허용이 없다. 이 제한의 구조 검사는 실제 현재 소유권 증명과 별개다.
 
-선택 소유자는 같은 물리 자원과 SHA를 가져야 한다. spec24/attributes1/꼬리 없음/비영 ordinal·instance ID만 허용한다. Native가 다시 얻은 전체 Site와 대조하며 본문 root 문단만 허용한다. 같은 구역의 중복 instance ID는 거부한다. 기존 source protection과 모든 readable field span을 검사한다. 필드 속성 비트를 해석해 허용하거나 source/current unit을 UI anchor로 재해석하지 않는다. 잠금·배포·서명·변경 이력 등 기존 저장 불가 기능은 거부한다.
+선택 소유자는 같은 물리 자원과 SHA를 가져야 한다. spec24/attributes1/꼬리 없음/비영 ordinal·instance ID만 허용한다. Native가 다시 얻은 전체 Site와 대조한다. 본문 최상위 문단 외에는 일반 표 셀의 인라인 차트 한 개에만 아래의 추가 검증을 적용한다. 같은 구역의 중복 instance ID는 거부한다. 기존 source protection과 모든 readable field span을 검사한다. 필드 속성 비트를 해석해 허용하거나 source/current unit을 UI anchor로 재해석하지 않는다. 잠금·배포·서명·변경 이력 등 기존 저장 불가 기능은 거부한다.
 
 ## XML·PNG·컨테이너 경계
 
@@ -119,3 +119,11 @@ Peirce의 별도 독립 raw oracle은 위의 승인 입력과 저장 결과에�
 `src/hwp5_chart_literal_edit_probe.zig`는 synthetic own 입력만 사용하는 집중 Native 명부다. 데이터·범주 편집, multi-series 범주 확장, 중복·unknown XML 거부, 실제 파일 write/read/fresh reopen, pending와 재열기 원본, 단일 History와 전체 saved bytes undo/redo, 선택/그룹 COW, no-op·PNG-only·누락 PNG, stale owner/XML/PNG, exact/+1 요청 예산과 유효 prior redo를 준비한다. allocation-failure sweep은 별도 필터로 구분한다. 테스트를 준비했다는 사실은 실행 통과와 다르다.
 
 검증 순서는 source fmt/AST와 정확한 diff 검사 → 별도 승인된 집중 Native → 실제 shared painter payload를 이용한 독립 raw oracle → 별도 optional ABI/JS/SDK/Worker → GUI/save/reopen이다. 최초 db614 후보에는 ABI export, schema, JS, SDK와 UI 변경이 없었다. 이후 연결과 실제 결과는 위의 현재 계약과 검증 문단을 따른다. 이 준비 명부 자체를 전체 Native, protection/field 음성 cohort 또는 전체 OOM sweep의 통과 증거로 사용하지 않는다. 실행 명령과 pin·슬롯 gate는 격리 패킷 `EXECUTION-PLAN.json`에서 관리하며 자동 실행하지 않는다.
+
+## 일반 표 셀의 기존 데이터 편집
+
+선택형 `hwp5_edit_cell_chart_data_version()`이 1이고 기존 데이터 편집을 지원할 때 표 셀 차트를 조회한다. 현재 구역, 문단, 셀 LIST, 표시 앵커와 원본 개체의 연결을 확인한다. 데이터 편집 가능 여부는 선택·삭제와 별도로 확인하며 제목이나 크기 변경에는 쓰지 않는다.
+
+Native는 캡처와 변경 계획을 검증할 때 같은 위치의 차트로 원래 레코드를 복원할 수 있는지 임시 사본에서 확인한다. 셀 안과 표 바깥의 보호 조건, 현재 이력과 원본 바인딩도 확인한다. 대상은 한 개로 한정한다. 기존 값과 범주명, 좌표, 계열명만 허용하며 계열명은 별도 요청으로 적용한다. 계열·범주·점의 구조 변경과 제목·축·종류·방향·묶음 변경은 차단한다.
+
+적용하면 기존 BinData를 보존하고 새 차트 자원을 추가한다. 표가 든 구역에서는 대상 OLE 레코드의 참조 번호만 바뀐다. 본문과 표, 다른 셀의 내용은 유지한다.

@@ -122,9 +122,10 @@ export function createHwp5ChartDataTool(options: {
         if (disposed || ticket !== epoch || !api.current(capture)) return;
         const coordinate = isHwp5CoordinateLiteralProfile(capture.profile);
         const seriesPort =
-          coordinate ||
-          capture.profile === HWP5_CHART_LITERAL_COMBO_PROFILE ||
-          hwp5ChartSeriesSingletonKind(capture.profile)
+          !capture.cellDataOnly &&
+          (coordinate ||
+            capture.profile === HWP5_CHART_LITERAL_COMBO_PROFILE ||
+            hwp5ChartSeriesSingletonKind(capture.profile))
             ? options.seriesPort
             : undefined;
         const bubble = capture.profile === HWP5_CHART_LITERAL_BUBBLE_PROFILE;
@@ -383,7 +384,9 @@ export function createHwp5ChartDataTool(options: {
             })
           : null;
         const categoryPort =
-          !coordinate && options.categoryPort?.available() ? options.categoryPort : undefined;
+          !capture.cellDataOnly && !coordinate && options.categoryPort?.available()
+            ? options.categoryPort
+            : undefined;
         let categoryOwner: Hwp5ChartCategoryUiCapture | null = null;
         const releaseCategory = async (owner: Hwp5ChartCategoryUiCapture) => {
           try {
@@ -444,7 +447,7 @@ export function createHwp5ChartDataTool(options: {
               },
             })
           : null;
-        const pointPort = coordinate ? options.pointPort : undefined;
+        const pointPort = coordinate && !capture.cellDataOnly ? options.pointPort : undefined;
         let pointOwner: Hwp5ChartPointUiCapture | null = null;
         const releasePoint = async (owner: Hwp5ChartPointUiCapture) => {
           try {
