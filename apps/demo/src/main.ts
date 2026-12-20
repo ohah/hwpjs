@@ -79,6 +79,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         return ref.current.openPrintPreview(options);
       },
       focus: () => ref.current?.focus() ?? false,
+      captureCreatedCellPaste: () => ref.current?.surface?.captureCreatedCellPaste?.() ?? null,
       canPasteInput: () => ref.current?.surface?.canPasteInput() ?? false,
       canRequestHistory: (kind) => ref.current?.surface?.canRequestHistory(kind) ?? false,
       requestHistory: (kind) => ref.current?.surface?.requestHistory(kind) ?? false,
@@ -219,6 +220,7 @@ const hosts: Record<Exclude<DemoFramework, 'headless'>, MountDemoHost> = {
         return surface.openPrintPreview(options);
       },
       focus: () => surface?.focus() ?? false,
+      captureCreatedCellPaste: () => surface?.captureCreatedCellPaste?.() ?? null,
       canPasteInput: () => surface?.canPasteInput() ?? false,
       canRequestHistory: (kind) => surface?.canRequestHistory(kind) ?? false,
       requestHistory: (kind) => surface?.requestHistory(kind) ?? false,

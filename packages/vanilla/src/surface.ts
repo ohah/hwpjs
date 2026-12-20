@@ -2004,7 +2004,7 @@ export function createCanvasSurface({
   };
   const rangeViewState = (
     modalCurrent: () => boolean = () => !modalOpen(),
-    createdCellClipboard = false,
+    hasSelection: () => boolean = () => direct.hasMultiParagraphSelection() === true,
   ) => {
     if (!viewAllowsCurrentSelection()) return undefined;
     if (closed || nonTextHistoryPending || !lease?.isActive() || bridge?.busy() || !modalCurrent())
@@ -2016,15 +2016,47 @@ export function createCanvasSurface({
       state.selection != null ||
       state.stateVersion !== observedStateVersion ||
       key !== displayed ||
-      (createdCellClipboard
-        ? !direct.captureCreatedCellClipboardSelection()
-        : direct.hasMultiParagraphSelection() !== true) ||
+      !hasSelection() ||
       !direct.settled()
     )
       return undefined;
     return !closed && lease?.isActive() && !bridge?.busy() && editor.getEditorState() === state
       ? state
       : undefined;
+  };
+  const createdCellRange = () =>
+    rangeViewState(undefined, () => Boolean(direct.captureCreatedCellClipboardSelection()));
+  const captureCreatedCellPaste = () => {
+    const captured = direct.captureCreatedCellPaste();
+    if (!captured) return null;
+    const state = rangeViewState(undefined, captured.current);
+    if (!state) return null;
+    const epoch = sourceGridModalRevision();
+    const active = () =>
+      (input.getRootNode() as Document | ShadowRoot).activeElement ?? doc.activeElement;
+    const focus = active();
+    const ownedLease = lease;
+    const current = () =>
+      rangeViewState(undefined, captured.current) === state &&
+      lease === ownedLease &&
+      sourceGridModalRevision() === epoch &&
+      active() === focus &&
+      renderer.historyModelMatches(state) &&
+      rangeWritable(state) &&
+      (state.capabilities as { historyAvailable?: boolean })?.historyAvailable === true &&
+      getHistoryAvailability(state).available &&
+      editor.getEditorState() === state;
+    if (!current()) return null;
+    let used = false;
+    return Object.freeze({
+      current: () => !used && current(),
+      paste(text: string): boolean {
+        if (used) return false;
+        used = true;
+        // Admission to the existing Canvas input queue, not an acknowledgement from Native.
+        return current() && captured.replace(text, current) === true;
+      },
+    });
   };
   const surfaceClipboard = () =>
     environment.clipboard === undefined ? realm.navigator?.clipboard : environment.clipboard;
@@ -2036,7 +2068,7 @@ export function createCanvasSurface({
       onResult?: (result: import('@hwpjs/core').CommandResult) => void;
     } = {},
   ) => {
-    const state = rangeViewState(undefined, true);
+    const state = createdCellRange();
     const clipboard = options.clipboard === undefined ? surfaceClipboard() : options.clipboard;
     if (!state || !renderer.historyModelMatches(state)) return null;
     const captured = direct.captureCreatedCellClipboardSelection();
@@ -2050,11 +2082,11 @@ export function createCanvasSurface({
       getHistoryAvailability(state).available &&
       direct.canCutCreatedCellClipboardSelection() === true;
     const current = () =>
-      rangeViewState(undefined, true) === state &&
+      createdCellRange() === state &&
       renderer.historyModelMatches(state) &&
       active() === focus &&
       (options.cut !== true || writableCurrent()) &&
-      rangeViewState(undefined, true) === state;
+      createdCellRange() === state;
     return captureCreatedCellClipboard({
       editor,
       selection: captured,
@@ -3587,6 +3619,7 @@ export function createCanvasSurface({
         },
       });
     },
+    captureCreatedCellPaste,
     canPasteInput(): boolean {
       return !closed && direct.canPasteInput();
     },

@@ -97,6 +97,8 @@ export function underlineResultMessage(result: CommandResult): string {
 
 찾기·통계는 `findTextMatch`, `selectionMatchesText`, `getDocumentTextStatistics`가 제공합니다. 통계의 complete=false는 부분 관측입니다. OS clipboard는 `getSelectionClipboard`의 조회 결과와 호스트의 권한/읽기/쓰기를 연결해야 하며 rich clipboard를 보장하지 않습니다.
 
+[새 표의 셀](../guide/demo.md#표-만들기)은 Canvas가 입력 위치를 관리합니다. 이때 Core의 본문 선택이 비어 있어도 Surface의 `captureCreatedCellPaste()`가 유효한 캡처를 반환할 수 있습니다. 클립보드를 읽기 전과 후에 `current()`를 확인하고 `paste(text)`를 한 번 호출합니다. 반환값은 입력 처리 요청의 수락 여부입니다. 저장 여부는 편집 결과와 문서 상태로 확인하세요.
+
 ## UI와 headless 지원을 구분하기
 
 버튼이 없거나 비활성이라고 엔진 전체 미구현으로 해석하지 않습니다. UI 연결 여부, 현재 문서/선택의 capability, typed 명령 존재, 실제 형식별 적용 결과는 서로 다릅니다.

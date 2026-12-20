@@ -162,6 +162,7 @@ export function resolveCommandSupport(
       'delete-original-table',
       'copy',
       'cut',
+      'paste',
       'underline',
       'strike',
       'bold',

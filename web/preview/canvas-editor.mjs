@@ -3362,6 +3362,21 @@ export function createCanvasEditor({
       ranges?.length && ranges.every((range) => renderer.paragraph(range)?.editable === true),
     );
   };
+  const canEditCreatedCellSelection = (saved) => {
+    if (
+      !saved ||
+      !historyAvailable ||
+      !richTypingAvailable() ||
+      !controls.ready() ||
+      controls.busy()
+    )
+      return false;
+    const first = renderer.createdCellTypingObservation?.(anchor);
+    const last = renderer.createdCellTypingObservation?.(focus);
+    return Boolean(
+      first && last && first.owner === last.owner && first.scope === last.scope && saved.current(),
+    );
+  };
   const replaceSelectedText = (text, guard = null) => {
     if (typeof text !== 'string' || !text.isWellFormed()) return false;
     if (/[\r\n]/.test(text) || multipleParagraphs()) return replaceSelection(text, guard);
@@ -3904,27 +3919,30 @@ export function createCanvasEditor({
     },
     hasMultiParagraphSelection: () => multipleParagraphs(),
     canCutCreatedCellClipboardSelection() {
-      const saved = this.captureCreatedCellClipboardSelection();
-      if (
-        !saved ||
-        !historyAvailable ||
-        !richTypingAvailable() ||
-        !controls.ready() ||
-        controls.busy()
-      )
-        return false;
-      const first = renderer.createdCellTypingObservation?.(anchor);
-      const last = renderer.createdCellTypingObservation?.(focus);
-      return Boolean(
-        first &&
-        last &&
-        first.owner === last.owner &&
-        first.scope === last.scope &&
-        saved.current(),
-      );
+      return canEditCreatedCellSelection(this.captureCreatedCellClipboardSelection());
     },
-    captureCreatedCellClipboardSelection() {
-      const saved = settledSelection();
+    captureCreatedCellPaste() {
+      const saved = this.captureCreatedCellClipboardSelection(true);
+      const epoch = generatedGridSelectionEpoch;
+      const revision = typingIntentRevision;
+      const current = () =>
+        generatedGridSelectionEpoch === epoch &&
+        Number.isSafeInteger(revision) &&
+        typingIntentRevision === revision &&
+        selectionTextEditAvailable() &&
+        canEditCreatedCellSelection(saved);
+      if (!current()) return null;
+      return Object.freeze({
+        current,
+        replace(text, guard) {
+          if (typeof text !== 'string' || !text || text.includes('\ufffc') || !current())
+            return false;
+          return replaceSelectedText(text, () => guard() && current());
+        },
+      });
+    },
+    captureCreatedCellClipboardSelection(allowEmpty = false) {
+      const saved = settledSelection(allowEmpty);
       if (
         !saved?.target.createdCell ||
         multipleParagraphs() ||

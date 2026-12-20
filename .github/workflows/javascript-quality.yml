@@ -1212,14 +1212,15 @@ jobs:
             ./packages/vanilla/tests/created-cell-clipboard-source.test.mjs \
             ./packages/vanilla/tests/created-cell-clipboard-command.test.mjs \
             ./packages/vanilla/tests/created-cell-clipboard-surface.test.mjs \
+            ./packages/vanilla/tests/created-cell-clipboard-paste.test.mjs \
             ./packages/vanilla/tests/created-cell-clipboard-caret.test.mjs \
             ./packages/vanilla/tests/readonly-cell-navigation.test.mjs > "$log" 2>&1; then
             cat "$log"
             exit 1
           fi
           cat "$log"
-          grep -qx '# tests 70' "$log"
-          grep -qx '# pass 70' "$log"
+          grep -qx '# tests 90' "$log"
+          grep -qx '# pass 90' "$log"
           grep -qx '# fail 0' "$log"
           grep -qx '# skipped 0' "$log"
       - name: Test multi-paragraph formatting history selection lifecycle
