@@ -270,3 +270,88 @@ test('HWPX pictures on separate lines both stay inside their original cell', () 
     assert.throws(() => resolve(pictures[0]), /PrintPicturePaintIncomplete/);
   }
 });
+
+test('pictures at the same unit in adjacent paragraphs share one cell and separate rows', () => {
+  const binding = { section: 0, tableNode: 8, listNode: 21 };
+  const address = { ...binding, row: 1, column: 0, rowSpan: 1, columnSpan: 1 };
+  const paragraphs = [5, 6].map((paragraph) => ({
+    section: 0,
+    paragraph,
+    tableCell: address,
+    text: 'xyz\ufffc',
+  }));
+  const cell = {
+    ...address,
+    paragraphs: [5, 6],
+    sourceLineWrap: 0,
+    sourceMargin: { has_margin: true, margin: [0, 0, 0, 0] },
+  };
+  const anchor = { section: 0, tableNode: 8, hostParagraph: 0, anchorUnit: 0 };
+  const pictures = paragraphs.map(({ paragraph }, i) => ({
+    section: 0,
+    paragraph,
+    pictureNode: 36 + i,
+    anchorUnit: 3,
+    state: 'located',
+    owner: { anchorNode: 36 + i, paragraph, anchorUnit: 3 },
+    flow: { textWrap: 0 },
+    geometry: { width: 1200, height: 900, treatAsCharacter: true },
+    transform: { identity: true },
+  }));
+  const content = { format: 'hwpx', paragraphs, pictures, tables: [{ ...anchor, cells: [cell] }] };
+  const hosts = { find: (_, p) => ({ first: paragraphs[p - 5], count: 1 }) };
+  const rows = paragraphs.map(({ paragraph, text }) => ({
+    ...binding,
+    paragraph,
+    text,
+    kind: 'text',
+    startUnit: 0,
+    endUnit: 4,
+    pageOrdinal: 0,
+  }));
+  const layout = {
+    boxes: [{ ...binding, x: 0, y: 0, width: 100, height: 50, pageOrdinal: 0 }],
+    rows,
+    tableAnchors: [anchor],
+  };
+  const ink = new Map();
+  const runs = new Map();
+  function add(i, y, row = rows[i]) {
+    const owner = hwpxInlineCellOwner(content, pictures[i], hosts, runs);
+    return verifyInlineCellPicture(
+      owner,
+      pictures[i],
+      layout,
+      { ordinal: 0 },
+      row,
+      { x: 20, y, width: 16, height: 12 },
+      ink,
+    );
+  }
+  assert.ok(add(1, 20));
+  assert.equal(add(0, 0, rows[1]), false);
+  assert.equal(add(0, 14), false);
+  assert.ok(add(0, 0));
+  assert.equal(add(1, 20), false);
+  assert.deepEqual(
+    rows.map((row) => ink.get(row).markerUnits),
+    [1, 1],
+  );
+  assert.equal(ink.get(rows[0]).pictures.length, 2);
+  assert.throws(
+    () => assertPrintTextboxShade(ink.get(rows[1]), '#ffffff', 24, 0, 5, 10),
+    /PrintCellPictureTextOverlap/,
+  );
+  for (const bad of [
+    { pictureNode: 36, owner: { ...pictures[1].owner, anchorNode: 36 } },
+    { owner: pictures[0].owner },
+    { state: 'unsupported_anchor' },
+    { transform: { identity: false } },
+  ]) {
+    content.pictures = [pictures[0], { ...pictures[1], ...bad }];
+    assert.throws(
+      () => hwpxInlineCellOwner(content, pictures[0], hosts),
+      /PrintPicturePaintIncomplete/,
+    );
+  }
+});

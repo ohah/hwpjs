@@ -89,19 +89,22 @@ function imageCellBox(
     (t) => t.section === section && t.tableNode === address.tableNode,
   );
   if (tables?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
-  const cells = tables[0].cells.filter(
-    (c) => c.listNode === address.listNode && pictureCellMembers(content, c, host) != null,
-  );
+  const cells = tables[0].cells.filter((c) => c.listNode === address.listNode);
   if (cells.length !== 1) throw Error('UnsupportedPictureInsertionHost');
   const [cell] = cells;
+  const members = pictureCellMembers(content, cell, host);
+  if (!members) throw Error('UnsupportedPictureInsertionHost');
   const margins = sourceTableCellInsetUnits(tables[0], cell);
   if (!margins) throw Error('UnsupportedPictureInsertionHost');
   const [left, right, top, bottom] = margins;
   let width = cell.width - left - right;
-  if (host.text.includes('\ufffc')) {
+  let siblingHeight = 0;
+  if (members.some((row) => row.text.includes('\ufffc'))) {
     if (hx && cell.sourceLineWrap !== 0) throw Error('UnsupportedPictureInsertionHost');
-    const run = hx ? hwpxCellPictureRun(content, host) : hwp5CellPictureRun(content, host);
+    const run = hx ? hwpxCellPictureRun(content, host, members) : hwp5CellPictureRun(content, host);
     if (!run) throw Error('UnsupportedPictureInsertionHost');
+    if ('siblingHeight' in run && typeof run.siblingHeight === 'number')
+      siblingHeight = run.siblingHeight;
     width -= run.width;
     if (width <= 0) throw Error('InvalidPictureInsertionSize');
   }
@@ -120,12 +123,15 @@ function imageCellBox(
   const height = cell.height - top - bottom;
   // Some HWPX rows store only their padding. Give the picture
   // the same indivisible page limit as the writer, without shrinking it to zero.
-  if (hx && cell.height > 0 && height === 0) {
+  if (hx && cell.height > 0 && (height === 0 || siblingHeight > 0)) {
     const pages = content.pageSettings?.filter((p) => p.section_ordinal === section);
     if (pages?.length !== 1) throw Error('UnsupportedPictureInsertionHost');
     const page = pageReferenceBoxes(pages[0], { x: 0, y: 0 });
     if (page.state !== 'placed') throw Error('UnsupportedPictureInsertionHost');
-    const limit = Math.round(page.boxes.page.height / hwpUnitPixels(1)) - top - bottom;
+    const limit =
+      Math.round(page.boxes.page.height / hwpUnitPixels(1)) - top - bottom - siblingHeight;
+    if (height !== 0)
+      return Object.freeze(checkedInsertImageSize({ width, height: Math.min(height, limit) }));
     return Object.freeze({
       ...checkedInsertImageSize({ width, height: limit }),
       growing: true as const,

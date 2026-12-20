@@ -22,18 +22,26 @@ export function hwpxInlineCellOwner(content, picture, hosts, runs = new Map()) {
   const cells = table.cells.filter((c) => c.listNode === address.listNode);
   const cell = cells[0];
   if (!cell) throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
-  const multiple = host.text?.indexOf('\ufffc') !== host.text?.lastIndexOf('\ufffc');
-  if (multiple && !runs.has(host)) {
-    const run = hwpxCellPictureRun(content, host);
-    if (!run || [...run.units.keys()].some((p) => picturePaintPlan(p).state !== 'plain'))
+  let group = runs.get(cell);
+  if (!group) {
+    const rows = pictureCellMembers(content, cell, host);
+    if (!rows) throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
+    const multiple =
+      rows.some((row) => row !== host && row.text.includes('\ufffc')) ||
+      host.text?.indexOf('\ufffc') !== host.text?.lastIndexOf('\ufffc');
+    const run = multiple ? hwpxCellPictureRun(content, host, rows) : null;
+    if (
+      multiple &&
+      (!run || [...run.units.keys()].some((p) => picturePaintPlan(p).state !== 'plain'))
+    )
       throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
-    runs.set(host, run);
+    group = { rows, run };
+    runs.set(cell, group);
   }
-  const run = runs.get(host);
-  const cellMembers = pictureCellMembers(content, cell, host);
-  if (!cellMembers) throw Error(`PrintPicturePaintIncomplete:${section}:${picture.pictureNode}`);
+  const { rows: cellMembers, run } = group;
   const insets = sourceTableCellInsets(table, cell);
   if (
+    !cellMembers.includes(host) ||
     (run && !run.units.has(picture)) ||
     tables.length !== 1 ||
     table.partial ||
@@ -175,28 +183,29 @@ export function verifyInlineCellPicture(owner, picture, layout, sheet, row, rect
     if (previous) {
       if (
         !owner.run?.units.has(picture) ||
-        previous.host !== owner.host ||
+        (previous.host !== owner.host && previous.run !== owner.run) ||
         previous.frame !== cell ||
         !previous.anchors ||
-        previous.anchors.has(picture.anchorUnit) ||
+        previous.anchors.has(picture) ||
         previous.pictures.some(
           ([l, t, r, b]) => x < r && x + width > l && y < b && y + height > t,
         ) ||
         placed.rows.some((part) => inkRows.get(part)?.pictures !== previous.pictures)
       )
         return false;
-      previous.anchors.add(picture.anchorUnit);
+      previous.anchors.add(picture);
       previous.pictures.push(bounds);
       inkRows.get(row).markerUnits++;
     } else {
       if (placed.rows.some((part) => inkRows.has(part))) return false;
       const pictures = [bounds];
-      const anchors = owner.run ? new Set([picture.anchorUnit]) : null;
+      const anchors = owner.run ? new Set([picture]) : null;
       for (const part of placed.rows) {
         inkRows.set(part, {
           key,
           frame: cell,
           host: owner.host,
+          run: owner.run,
           anchors,
           pictures,
           markerUnits: Number(part === row),

@@ -84,6 +84,8 @@ pub const Plan = struct {
             remaining -= 1;
         }
         if (remaining != 0) return error.SourceBindingMismatch;
+        if (self.members.siblings.count != 0 and !peer.sameSiblings(self.originals, .init(tree, p), true))
+            return error.PictureInsertionVerificationFailed;
         const segments = try @import("anchor_paragraph_edit.zig").segments(a, tree, &section.sites, section.locations, target.paragraph);
         defer a.free(segments);
         var seen = false;
@@ -195,7 +197,7 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
     };
 }
 
-// Only the selected BREAK paragraph may retain inline pictures. Their
+// BREAK paragraphs may retain inline pictures. Their
 // XML and embedded images are verified on reopen. A sibling is copied
 // verbatim except for its line cache, so a single trailing style-only run
 // can also follow its text. Unknown attributes and extra runs still fail.
@@ -234,10 +236,16 @@ fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, selected: bo
     return bare_run and !has_content;
 }
 
-const Members = struct { count: usize, index: usize };
+const Members = struct {
+    count: usize,
+    index: usize,
+    // Pictures in different paragraphs consume separate lines. Keep the
+    // widest peer paragraph and add the minimum heights of all peer lines.
+    siblings: peer.Summary = .{},
+};
 
 /// Resolve the selected physical paragraph within a contiguous, unlinked list.
-/// A sibling with a field, object or opaque cache cannot be relocated safely.
+/// A sibling with a field, unknown control or opaque cache cannot be relocated safely.
 fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, selected: usize, current: []const @import("paragraph_structure_values.zig").Paragraph, at: usize) !Members {
     const unsupported = error.UnsupportedPictureInsertionHost;
     const first = tree.elements[list].first_child orelse return unsupported;
@@ -246,6 +254,7 @@ fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, select
     var index: ?usize = null;
     var count: usize = 0;
     var member: ?usize = first;
+    var siblings: peer.Summary = .{};
     while (member) |p| : (member = tree.elements[p].next_sibling) {
         if (!fields.childIs(tree, p, "p") or !gaps(tree, p)) return unsupported;
         for ([_][]const u8{ "merged", "pageBreak", "columnBreak" }) |key| {
@@ -255,7 +264,11 @@ fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, select
         count += 1;
         if (p == selected) continue;
         _ = try trailingCache(a, tree, p);
-        _ = try cellRuns(a, tree, p, false, null);
+        var row: peer.Summary = .{};
+        _ = try cellRuns(a, tree, p, false, &row);
+        siblings.width = @max(siblings.width, row.width);
+        siblings.height = std.math.add(u32, siblings.height, row.height) catch return error.InvalidPictureInsertionSize;
+        siblings.count += row.count;
     }
     const ordinal = index orelse return unsupported;
     if (at < ordinal or count > current.len - (at - ordinal)) return unsupported;
@@ -266,7 +279,7 @@ fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, select
             return unsupported;
         member = tree.elements[node].next_sibling;
     }
-    return .{ .count = count, .index = ordinal };
+    return .{ .count = count, .index = ordinal, .siblings = siblings };
 }
 
 fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
@@ -351,7 +364,10 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
         from.cell.width != to.cell.width or from.cell.height != to.cell.height or
         !std.meta.eql(before.limits, after.limits)) return error.SourceBindingMismatch;
     if (!std.meta.eql(before.retained, after.retained) or !peer.sameOriginals(before.originals, after.originals, after.retained.count)) return error.SourceBindingMismatch;
-    if (width > after.limits.width -| after.retained.width or @max(height, after.retained.height) > after.limits.height or
+    const siblings = after.members.siblings;
+    if (siblings.count != 0 and !peer.sameSiblings(before.originals, after.originals, false)) return error.SourceBindingMismatch;
+    if (siblings.width > after.limits.width or width > after.limits.width -| after.retained.width or
+        @max(height, after.retained.height) > after.limits.height -| siblings.height or
         (after.squeeze and physical.unit > 0 and width == after.limits.width)) return error.InvalidPictureInsertionSize;
     if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
         after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;

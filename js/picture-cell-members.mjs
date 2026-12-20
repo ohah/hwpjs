@@ -25,11 +25,17 @@ export function pictureCellMembers(content, cell, host) {
       row.createdCell ||
       row.clipped ||
       typeof row.text !== 'string' ||
-      (row !== host && row.text.includes('\ufffc')) ||
       ['row', 'column', 'rowSpan', 'columnSpan'].some((key) => row.tableCell[key] !== cell[key])
     )
       return null;
   }
+  if (
+    rows.some((row) => row !== host && row.text.includes('\ufffc')) &&
+    (content.format !== 'hwpx' ||
+      cell.sourceLineWrap !== 0 ||
+      !hwpxCellPictureRun(content, host, rows))
+  )
+    return null;
   if (content.format === 'hwp5' && !originalList(content, cell, host, rows)) return null;
   return rows;
 }
@@ -127,33 +133,32 @@ export function hwp5CellPictureRun(content, host) {
   return { units, width };
 }
 
-// A paragraph with multiple object markers can also contain other controls.
-// Bind a picture-only paragraph by its physical nodes and distinct UTF-16 units.
-export function hwpxCellPictureRun(content, host) {
-  if (
-    content?.format !== 'hwpx' ||
-    typeof host?.text !== 'string' ||
-    !Array.isArray(content.pictures)
-  )
+// A position is unique within its paragraph. Physical nodes must be distinct
+// across the whole cell, even when two paragraphs use the same UTF-16 offset.
+export function hwpxCellPictureRun(content, host, members = [host]) {
+  if (content?.format !== 'hwpx' || !members.includes(host) || !Array.isArray(content.pictures))
     return null;
-  const pictures = content.pictures.filter(
-    (p) => p.section === host.section && p.paragraph === host.paragraph,
-  );
-  if (!pictures.length) return null;
-  let width = 0;
+  const rows = new Map();
+  for (const row of members) {
+    if (row.section !== host.section || typeof row.text !== 'string' || rows.has(row.paragraph))
+      return null;
+    rows.set(row.paragraph, { row, width: 0, height: 0, anchors: new Set() });
+  }
   const nodes = new Set();
-  const anchors = new Set();
   const units = new Map();
-  for (const p of pictures) {
+  for (const p of content.pictures) {
+    if (p.section !== host.section) continue;
+    const line = rows.get(p.paragraph);
+    if (!line) continue;
     const { pictureNode, anchorUnit } = p;
     if (
       !Number.isSafeInteger(pictureNode) ||
       nodes.has(pictureNode) ||
       !Number.isSafeInteger(anchorUnit) ||
-      anchors.has(anchorUnit) ||
-      host.text[anchorUnit] !== '\ufffc' ||
+      line.anchors.has(anchorUnit) ||
+      line.row.text[anchorUnit] !== '\ufffc' ||
       p.owner?.anchorNode !== pictureNode ||
-      p.owner?.paragraph !== host.paragraph ||
+      p.owner?.paragraph !== p.paragraph ||
       p.owner?.anchorUnit !== anchorUnit ||
       p.state !== 'located' ||
       p.geometry?.treatAsCharacter !== true ||
@@ -162,15 +167,22 @@ export function hwpxCellPictureRun(content, host) {
       p.geometry.width < 1 ||
       !Number.isSafeInteger(p.geometry.height) ||
       p.geometry.height < 1 ||
-      !Number.isSafeInteger(width + p.geometry.width)
+      !Number.isSafeInteger(line.width + p.geometry.width)
     )
       return null;
-    width += p.geometry.width;
+    line.width += p.geometry.width;
+    line.height = Math.max(line.height, p.geometry.height);
     nodes.add(pictureNode);
-    anchors.add(anchorUnit);
+    line.anchors.add(anchorUnit);
     units.set(p, anchorUnit);
   }
-  for (let at = host.text.indexOf('\ufffc'); at !== -1; at = host.text.indexOf('\ufffc', at + 1))
-    if (!anchors.has(at)) return null;
-  return { units, width };
+  if (!units.size) return null;
+  let siblingHeight = 0;
+  for (const { row, anchors, height } of rows.values()) {
+    for (let at = row.text.indexOf('\ufffc'); at !== -1; at = row.text.indexOf('\ufffc', at + 1))
+      if (!anchors.has(at)) return null;
+    if (row !== host) siblingHeight += height;
+  }
+  if (!Number.isSafeInteger(siblingHeight)) return null;
+  return { units, width: rows.get(host.paragraph).width, siblingHeight };
 }

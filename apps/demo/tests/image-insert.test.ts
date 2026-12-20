@@ -324,29 +324,32 @@ for (const format of ['hwp5', 'hwpx']) {
     assert.equal(f.writes.length, 0);
   });
 }
+function pictureCellPage() {
+  return {
+    section_ordinal: 0,
+    duplicate_margins: 0,
+    width: 12000,
+    height: 22000,
+    orientation: 'narrowly',
+    gutter_type: 'top_bottom',
+    margin: {
+      left: 100,
+      right: 200,
+      top: 300,
+      bottom: 400,
+      header: 500,
+      footer: 600,
+      gutter: 100,
+    },
+  };
+}
 for (const text of ['', 'A0']) {
   test(`HWPX ${text || '빈'} 셀의 높이가 여백 합과 같으면 그림 크기를 쪽 본문에 맞춘다`, async () => {
     const { f, state } = cellFixture('hwpx', true, 1, text);
     const content = state.content as any;
     const [table] = content.tables;
     const [cell] = table.cells;
-    const page = {
-      section_ordinal: 0,
-      duplicate_margins: 0,
-      width: 12000,
-      height: 22000,
-      orientation: 'narrowly',
-      gutter_type: 'top_bottom',
-      margin: {
-        left: 100,
-        right: 200,
-        top: 300,
-        bottom: 400,
-        header: 500,
-        footer: 600,
-        gutter: 100,
-      },
-    };
+    const page = pictureCellPage();
     function configure(height: number, pageSettings: (typeof page)[]) {
       f.setState(
         f.makeState({
@@ -849,5 +852,56 @@ test('HWPX 셀은 그림의 위치와 소유자를 확인하고 남은 너비만
   }
   replace(pictures, 1);
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  assert.equal(f.writes.length, 0);
+});
+
+test('HWPX 여러 문단의 그림은 선택 문단의 너비와 다른 문단의 최소 높이를 반영한다', async () => {
+  const { f, state } = cellFixture('hwpx', true, 1, '가');
+  const content = state.content as any;
+  const [table] = content.tables;
+  const [base] = table.cells;
+  const cell = {
+    ...base,
+    row: 0,
+    column: 0,
+    rowSpan: 1,
+    columnSpan: 1,
+    paragraphs: [0, 1],
+    sourceLineWrap: 0,
+    height: 700,
+  };
+  const [host] = content.paragraphs;
+  const page = pictureCellPage();
+
+  const picture = {
+    section: 0,
+    paragraph: 1,
+    anchorUnit: 1,
+    pictureNode: 24,
+    owner: { paragraph: 1, anchorNode: 24, anchorUnit: 1 },
+    state: 'located',
+    flow: { textWrap: 0 },
+    geometry: { width: 4800, height: 2400, treatAsCharacter: true },
+  };
+  function set(pictures: unknown[]) {
+    f.setState(
+      f.makeState({
+        selection: state.selection,
+        content: {
+          ...content,
+          pageSettings: [page],
+          tables: [{ ...table, cells: [cell] }],
+          paragraphs: [host, { ...host, paragraph: 1, text: '나\ufffc' }],
+          pictures,
+        },
+      }),
+    );
+  }
+  set([picture]);
+  assert.deepEqual((await f.port.capture()).cellBox, { width: 11700, height: 7000, growing: true });
+  set([]);
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  set([{ ...picture, geometry: { ...picture.geometry, height: 9400 } }]);
+  await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
   assert.equal(f.writes.length, 0);
 });

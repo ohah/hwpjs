@@ -676,3 +676,73 @@ test "live image HX existing inline cell pictures reject unsupported peers witho
         try same(&fresh, changed);
     }
 }
+
+test "live image HX sibling pictures bind equal offsets in different cell paragraphs" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/sample-5017.hwpx", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    for ([_]u32{ 10, 11 }, [_]u32{ 11, 10 }) |p, q| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        var serial: [20]u8 = undefined;
+        const first = try requestAt(&s, &h, &serial, p, 3);
+        defer a.free(first.target.expected_text);
+        try t.expect(try apply(&s, &h, &first));
+        const one = try s.save();
+        defer a.free(one);
+        const altered = try replace(one, "binaryItemIDRef=\"hwpjs-insertion-0\" bright=\"0\"", "binaryItemIDRef=\"hwpjs-insertion-0\" bright=\"1\"");
+        defer a.free(altered);
+        {
+            var invalid = try editor.open(a, altered, .{});
+            defer invalid.deinit();
+            invalid.history_delta_managed = true;
+            var other = try History.initV2(&invalid, .{});
+            defer other.deinit();
+            const rejected = try requestAt(&invalid, &other, &serial, q, 3);
+            defer a.free(rejected.target.expected_text);
+            const revision = other.revision();
+            try t.expectError(error.UnsupportedPictureInsertionHost, apply(&invalid, &other, &rejected));
+            try t.expectEqual(revision, other.revision());
+            try same(&invalid, altered);
+        }
+        var second = try requestAt(&s, &h, &serial, q, 3);
+        defer a.free(second.target.expected_text);
+        const rev = h.revision();
+        second.width = 19946;
+        try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &second));
+        second.width = 19945;
+        second.height = 65482 - 900 + 1;
+        try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &second));
+        try t.expectEqual(rev, h.revision());
+        try same(&s, one);
+        second.height = 2400;
+        try t.expect(try apply(&s, &h, &second));
+        const two = try s.save();
+        defer a.free(two);
+        try t.expect(try h.undo(&s));
+        try same(&s, one);
+        try t.expect(try h.redo(&s));
+        try same(&s, two);
+        var fresh = try editor.open(a, two, .{});
+        defer fresh.deinit();
+        try same(&fresh, two);
+        for ([_]u32{ 10, 11 }) |id| {
+            const text = try fresh.anchorText(0, id);
+            defer a.free(text);
+            try t.expectEqualStrings(if (id == 10) "B10" ++ object else "B11" ++ object, text);
+        }
+        const sites = try @import("picture_display_sites.zig").read(a, &fresh, 0);
+        defer a.free(sites);
+        var found: u32 = 0;
+        for (sites) |site| {
+            if (site.paragraph != p and site.paragraph != q) continue;
+            try t.expect(site.paragraph == 10 + found and site.anchor_unit == 3 and site.state == .located);
+            const box = try @import("picture_geometry_values.zig").read(a, &fresh.sections[0].tree, site.picture_node);
+            try t.expect(box.width == @as(u32, if (site.paragraph == p) 1200 else 19945));
+            found += 1;
+        }
+        try t.expectEqual(2, found);
+    }
+}
