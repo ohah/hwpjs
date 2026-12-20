@@ -1,6 +1,6 @@
 import { currentEquationObjectOwner } from './equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
-import { currentHwp5ChartTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
+import { currentHwp5ChartSelectionTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 const same = (a, b) =>
   !!a &&
   !!b &&
@@ -32,7 +32,7 @@ export function objectSelectionRectangle(target, content, charts, drawings, equa
     if (!observed?.activationSafe) return null;
     owner = observed.row;
   } else if (target.kind === 'hwp5-chart') {
-    owner = currentHwp5ChartTarget(content, target);
+    owner = currentHwp5ChartSelectionTarget(content, target);
     if (!owner) return null;
   } else {
     const owners = (content.chartTargets ?? []).filter(

@@ -200,6 +200,11 @@ test "H5 chart integrated physical cell caret, history and saved OLE remain in t
         const redo = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(redo.bytes);
         try std.testing.expectEqualSlices(u8, saved.bytes, redo.bytes);
+        try deleteCellRoundTrip(session, history, index, saved.bytes);
+        reopened.enableHistoryDelta();
+        const fresh_history = try History.create(a, reopened, .{});
+        defer fresh_history.deinit();
+        try deleteCellRoundTrip(reopened, fresh_history, index, saved.bytes);
     }
 }
 
@@ -280,5 +285,40 @@ test "H5 chart integrated on a pending table is one edit with the same bytes as 
         const redone = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(redone.bytes);
         try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
+        try deleteCellRoundTrip(session, history, 2, saved.bytes);
     }
+}
+
+fn deleteCellRoundTrip(session: *edit.Session, history: *History, index: usize, original: []const u8) !void {
+    const sites = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(sites);
+    try std.testing.expectEqual(@as(usize, 1), sites.len);
+    const control = sites[0].owner.control_node;
+    const request = try session.hwp5ChartDeletionTarget(a, 0, control);
+    try std.testing.expectEqual(index, request.target.owner.paragraph);
+    const parent = (try session.paragraph(0, index)).parent_node.?;
+    var forged = request;
+    forged.target.owner.current_unit += 1;
+    try std.testing.expectError(error.SourceBindingMismatch, history.applyBatch(session, &.{.{ .delete_chart = forged }}));
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .delete_chart = request }}));
+    try std.testing.expectEqual(parent, (try session.paragraph(0, index)).parent_node.?);
+    try std.testing.expectError(error.LayoutReflowRequired, session.save(a, .{}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try @import("delete_verify.zig").verify(a, original, saved.bytes, 0);
+    const reread = try edit.Session.open(a, saved.bytes);
+    defer reread.close();
+    const after = try reread.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(after);
+    try std.testing.expectEqual(@as(usize, 0), after.len);
+    try std.testing.expectEqual(parent, (try reread.paragraph(0, index)).parent_node.?);
+    try std.testing.expect(try history.undo(session));
+    try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .delete_chart = request }}));
+    const restored = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(restored.bytes);
+    try std.testing.expectEqualSlices(u8, original, restored.bytes);
+    try std.testing.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
 }

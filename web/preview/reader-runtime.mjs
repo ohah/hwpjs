@@ -1715,6 +1715,10 @@ export function createReaderRuntime({
                 historyStats.poisoned !== true &&
                 editor?.supportsChartDeletionAbi?.() === true && {
                   chartObjectDeletionAvailable: true,
+                  ...(format === 'hwp5' &&
+                    editor.supportsHwp5CellChartDeletionAbi?.() === true && {
+                      cellChartDeletionAvailable: true,
+                    }),
                 }),
               ...(hwp5ChartSeries.available() && { hwp5ChartSeriesStructureAvailable: true }),
               ...(hwp5ChartPoint.available() && { hwp5ChartPointStructureAvailable: true }),

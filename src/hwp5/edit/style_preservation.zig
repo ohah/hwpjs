@@ -1615,7 +1615,15 @@ pub const Session = opaque {
     }
     pub fn hwp5ChartDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
         if (self.historyTransactionActive()) return error.MutationInProgress;
-        return self.observeChartDeletion(a, section, control);
+        const request = try self.observeChartDeletion(a, section, control);
+        const state = self.stateConst();
+        if (state.document.sections[section].paragraphs[request.target.owner.paragraph].parent_node != null) {
+            // Issue a cell lease only when the inverse splice can establish
+            // the original plain grid. Apply repeats the proof on fresh bytes.
+            var trial = try @import("../chart/create_session.zig").prepareDelete(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request.target, self.createdTableResources(), created_table_limits);
+            trial.deinit(a);
+        }
+        return request;
     }
 
     pub fn observeCreatedTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, identity: u64) !@import("table_delete_created_session.zig").Observation {
@@ -1742,7 +1750,9 @@ pub const Session = opaque {
             snapshot.values.plots.plots.len == 0 or owner.geometry.instance_id == 0)
             return error.UnsupportedChartDeletionOwner;
         const part = state.document.sections[section];
-        if (owner.paragraph >= part.paragraphs.len or part.paragraphs[owner.paragraph].parent_node != null)
+        if (owner.paragraph >= part.paragraphs.len) return error.UnsupportedChartHost;
+        const cell_parent = part.paragraphs[owner.paragraph].parent_node;
+        if (cell_parent != null and (owner.current_unit != owner.source_unit or owner.geometry.flags != @import("../chart/create_records.zig").inline_flags))
             return error.UnsupportedChartHost;
         var protection = try @import("text_source_protection.zig").read(a, state.decoded, state.source.header.version(), section, part);
         defer protection.deinit(a);
@@ -1759,6 +1769,18 @@ pub const Session = opaque {
         if (control >= tree.nodes.len or tree.nodes[control].subtree_end - control != 3 or
             owner.component_node != control + 1 or owner.ole_node != control + 2)
             return error.UnsupportedChartDeletionOwner;
+        if (cell_parent) |parent| {
+            if (parent >= tree.nodes.len or tree.nodes[control].parent != owner.paragraph_node) return error.UnsupportedChartHost;
+            const root = tree.nodes[parent].parent orelse return error.UnsupportedChartHost;
+            var found = false;
+            for (part.paragraphs, 0..) |p, index| {
+                if ((p.originalNode() catch continue) != root) continue;
+                if (found or p.parent_node != null or index >= protection.protected_paragraphs.len or protection.protected_paragraphs[index])
+                    return error.UnsupportedChartProtectedHost;
+                found = true;
+            }
+            if (!found) return error.UnsupportedChartHost;
+        }
         var links = try @import("../body/control_links.zig").Links.build(a, tree);
         defer links.deinit(a);
         for (links.items) |link| {

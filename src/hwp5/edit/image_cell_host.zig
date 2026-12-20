@@ -71,11 +71,11 @@ pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: m
 /// Reuse the split/merge inventory for closed coverage, typed cell attributes,
 /// plain text and direct inline pictures, no captions, fields, nested grids or caches.
 pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("image_create_request.zig").Request, ordinal: u16, limit: usize) !void {
-    return inspectInline(a, tree, raw, version, p, .{ .target = request.target, .box = request.box, .picture = .{ .expected = request.expected_text_utf16le, .ordinal = ordinal } }, limit);
+    return inspectInline(a, tree, raw, version, p, .{ .anchor = request.target.anchor, .box = request.box, .picture = .{ .expected = request.expected_text_utf16le, .ordinal = ordinal } }, limit);
 }
 
 const Inline = struct {
-    target: @import("equation_create_request.zig").Target,
+    anchor: @import("created_table_anchor.zig").Anchor,
     box: @import("equation_create_request.zig").Box,
     equation_section: ?model.Section = null,
     picture: ?struct { expected: []const u8, ordinal: u16 } = null,
@@ -84,7 +84,7 @@ const Inline = struct {
 /// A chart occupies a plain physical grid. Unlike inserting another picture,
 /// it must never interpret a retained GSO as a bitmap or a chart resource.
 pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("../chart/create_request.zig").Request, limit: usize) !void {
-    inspectInline(a, tree, raw, version, p, .{ .target = request.target, .box = request.box }, limit) catch |err| switch (err) {
+    inspectInline(a, tree, raw, version, p, .{ .anchor = request.target.anchor, .box = request.box }, limit) catch |err| switch (err) {
         error.InvalidPictureInsertionSize => return error.InvalidChartCreateBox,
         error.UnsupportedPictureInsertionHost => return error.UnsupportedChartHost,
         else => return err,
@@ -95,7 +95,7 @@ pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: 
 /// a picture resource or admit a pre-existing inline picture in this table.
 pub fn inspectEquation(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("equation_create_request.zig").Request, limit: usize) !void {
     if (index >= current.paragraphs.len) return mismatch;
-    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .target = request.target, .box = request.box, .equation_section = current }, limit) catch |err| switch (err) {
+    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .anchor = request.target.anchor, .box = request.box, .equation_section = current }, limit) catch |err| switch (err) {
         error.InvalidPictureInsertionSize => return error.InvalidEquationBox,
         error.UnsupportedPictureInsertionHost => return error.UnsupportedEquationHost,
         else => return err,
@@ -106,7 +106,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     const node = try p.originalNode();
     const parent: usize = p.parent_node orelse return unsupported;
     if (node >= tree.nodes.len or parent >= tree.nodes.len or tree.nodes[node].parent != parent or
-        request.target.anchor.host != .original_node or request.target.anchor.host.original_node != node) return mismatch;
+        request.anchor.host != .original_node or request.anchor.host.original_node != node) return mismatch;
     const control = tree.nodes[parent];
     if (control.record.value != .control_header or control.record.value.control_header.id != rules.table_id) return unsupported;
     const host = control.parent orelse return unsupported;
@@ -199,7 +199,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
                 if (token.value != .control) continue;
                 switch (token.value.control.code) {
                     10 => {
-                        const here = target and request.target.anchor.unit <= token.start_unit;
+                        const here = target and request.anchor.unit <= token.start_unit;
                         try lines.finish(here);
                         if (here) target = false;
                     },
@@ -348,4 +348,23 @@ fn verifyDrawing(before: Tree, after: Tree, actual: []const links.Link, owner: u
     const at = @as(usize, unit) * 2;
     if (at > left.len or right.len != left.len + 16 or !std.mem.eql(u8, left[0..at], right[0..at]) or
         !std.mem.eql(u8, &fragment.anchor, right[at..][0..16]) or !std.mem.eql(u8, left[at..], right[at + 16 ..])) return invalid;
+}
+
+// Prove the inverse of chart insertion. The edited paragraph retains its
+// physical index and LIST. The remaining grid must independently qualify for
+// the very same frame, and reattaching it must account for all removed bytes.
+pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain_raw: []const u8, version: @import("../version.zig").Version, actual: []const links.Link, draft: model.Paragraph, owner: usize, unit: u32, limit: usize) !void {
+    const ctrl = source.nodes[owner + 3].record;
+    const ole = source.nodes[owner + 5].record.framing.payload;
+    if (ctrl.value != .control_header or ole.len != 24 or owner >= plain.nodes.len) return error.UnsupportedChartDeletionOwner;
+    const common = try @import("../body/object_common.zig").parseControl(ctrl.value.control_header);
+    const box: @import("equation_create_request.zig").Box = .{ .width = common.width, .height = common.height };
+    const ordinal = std.mem.readInt(u16, ole[10..12], .little);
+    var expected = try @import("../chart/create_records.zig").forBox(a, box, common.instance_id, 2, ordinal, limit);
+    defer expected.deinit();
+    try verifyChart(plain, source, actual, owner, unit, expected);
+    try inspectInline(a, plain, plain_raw, version, draft, .{
+        .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
+        .box = box,
+    }, limit);
 }

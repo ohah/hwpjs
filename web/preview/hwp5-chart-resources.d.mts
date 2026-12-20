@@ -51,3 +51,4 @@ export function currentHwp5ChartTarget(
   content: unknown,
   target: unknown,
 ): CurrentHwp5ChartTarget | null;
+export const currentHwp5ChartSelectionTarget: typeof currentHwp5ChartTarget;

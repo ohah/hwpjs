@@ -1,6 +1,6 @@
 import { equationObjectAtPoint } from './equation-object-selection.mjs';
 import { createDrawingSelectionObservationQuery } from './drawing-observation.mjs';
-import { currentHwp5ChartTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
+import { currentHwp5ChartSelectionTarget, sameHwp5ChartOwner } from './hwp5-chart-resources.mjs';
 import { rowAtPoint } from './row-geometry.mjs';
 const uint = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff;
 const contains = (r, x, y) =>
@@ -66,7 +66,7 @@ export function objectActivationTarget(
   for (const item of charts ?? []) {
     if (!contains(item, x, y)) continue;
     if (item.target?.kind === 'hwp5-chart') {
-      const row = currentHwp5ChartTarget(content, item.target);
+      const row = currentHwp5ChartSelectionTarget(content, item.target);
       if (!item.provisional && row && sameHwp5ChartOwner(row.owner, item.target.owner))
         add({ kind: 'hwp5-chart', section: row.section, controlNode: row.controlNode });
     } else add({ kind: 'chart', section: item.target.section, wrapper: item.target.wrapper });

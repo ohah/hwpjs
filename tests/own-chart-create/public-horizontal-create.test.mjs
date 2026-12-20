@@ -7,6 +7,10 @@ import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
 import { supportsHwp5ChartCreateProfile } from '../../js/hwp5-chart-create-profiles.mjs';
 import { createNewDocumentBytes } from '../../js/new-document.mjs';
+import {
+  currentHwp5ChartSelectionTarget,
+  currentHwp5ChartTarget,
+} from '../../web/preview/hwp5-chart-resources.mjs';
 import { hwp5CellChartOwner } from '../../web/preview/hwp5-chart-cell.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
 
@@ -1230,6 +1234,16 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     assert.equal(content.paragraphs[chart.paragraph - 1].text, '앞😀뒤');
     assert.equal(chart.physicalParagraphNode, row.tableCell.listNode + 1);
     assert.equal(hwp5CellChartOwner(content, row, chart), true);
+    assert.equal(currentHwp5ChartTarget(content, chart), null);
+    assert.equal(currentHwp5ChartSelectionTarget(content, chart), chart);
+    for (const changed of [
+      { cellChartDeletionAvailable: undefined },
+      { chartObjectDeletionAvailable: false },
+      { readOnly: true },
+      { hwp5ChartTargets: [chart, chart] },
+      { currentParagraphFlows: [] },
+    ])
+      assert.equal(currentHwp5ChartSelectionTarget({ ...content, ...changed }, chart), null);
     const otherCell = content.paragraphs[chart.paragraph - 1].tableCell;
     const flow = content.currentParagraphFlows.find(
       (r) => r.section === chart.section && r.paragraph === row.paragraph,
@@ -1261,8 +1275,34 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
   assert.deepEqual(await save(), pending);
   await editor.redo();
   assert.deepEqual(await save(), live);
+  const remove = async () => {
+    const [target] = core.listChartObjectDeletionTargets(state());
+    assert.equal(target.kind, 'hwp5-chart');
+    const token = state().token;
+    const outcome = await core.deleteChartObject(editor, target, token);
+    assert.equal(outcome.status, 'committed-with-snapshot', outcome.error);
+    assert.deepEqual(core.listChartObjectDeletionTargets(state()), []);
+    assert.deepEqual(
+      state()
+        .content.paragraphs.filter((p) => p.tableCell?.row === 0)
+        .map((p) => p.text),
+      ['앞😀뒤', '앞😀뒤'],
+    );
+    const removed = await save();
+    await editor.undo();
+    assert.deepEqual(await save(), live);
+    await assert.rejects(core.deleteChartObject(editor, target, token), /StaleChartDeleteTarget/);
+    await editor.redo();
+    assert.deepEqual(await save(), removed);
+    return removed;
+  };
+  const removed = await remove();
   await load(live);
   await verify();
+  assert.deepEqual(await remove(), removed);
+  await load(removed);
+  assert.deepEqual(core.listChartObjectDeletionTargets(state()), []);
+  assert.deepEqual(await save(), removed);
   await load(pending);
   const row = state().content.paragraphs.find(
     (p) => p.tableCell?.row === 0 && p.tableCell.column === 1,

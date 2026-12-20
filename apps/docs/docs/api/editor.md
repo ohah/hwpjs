@@ -387,6 +387,8 @@ HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categ
 
 `committed-with-snapshot` 결과는 삭제가 적용된 새 상태를 반환합니다. 변경되기 전 상태의 토큰이나 최신 상태에서 확인되지 않는 주소는 거부됩니다. 성공한 삭제는 실행 취소 한 단계로 복원할 수 있습니다.
 
+HWP5에서 `state.content.cellChartDeletionAvailable === true`이면 일반 표 셀의 인라인 차트 삭제를 요청할 수 있습니다. 개별 차트의 삭제 가능 여부는 요청 시점에 다시 확인합니다. 차트가 포함된 셀과 문단, 커서 위치에 대응하는 원본 앵커, OLE 자원이 일치해야 합니다. 삭제 후에도 문서 안의 기존 차트 자원은 보존됩니다.
+
 ## 기존 HWPX 차트 제목 편집
 
 `createHwpxChartTitleEditor(editor)`로 현재 차트의 제목을 조회하고, 반환된 capture를 `apply(capture, { expected, value })`에 전달합니다. `expected`에는 capture의 원문을 그대로 사용합니다. `capture.titleCanChangePresence === true`이면 `expected: null`로 한 줄 제목을 추가하거나 `value: null`로 기존 제목을 지울 수 있습니다. 제목 추가는 최대 128자 및 UTF-8 512바이트를 받습니다. 한국어 단일 런 제목과 자동 제목 설정이 함께 저장된 일부 2D 막대 차트에서도 제목을 지우고 추가할 수 있습니다. 제목이 없는 상태는 `null`로 구분합니다. 기존 단일 텍스트 런의 제목 교체는 별도로 지원되며, 배치와 차트 데이터는 보존합니다.

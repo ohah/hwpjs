@@ -5,9 +5,16 @@ pub const inline_flags: u32 = 1 | (1 << 2) | (2 << 3) | (3 << 8) | (4 << 15) | (
 pub const Fragment = @import("../edit/equation_create_records.zig").Fragment;
 pub fn create(a: std.mem.Allocator, req: @import("create_request.zig").Request, instance: u32, level: u10, ordinal: u16, limit: usize) !Fragment {
     try @import("create_request.zig").validate(req);
+    return forBox(a, req.box, instance, level, ordinal, limit);
+}
+
+// Shared with the inverse proof for detaching an inline chart from a cell.
+// Reconstruct only the physical component, never its XML or raster.
+pub fn forBox(a: std.mem.Allocator, box: @import("../edit/equation_create_request.zig").Box, instance: u32, level: u10, ordinal: u16, limit: usize) !Fragment {
+    if (box.width == 0 or box.height == 0 or box.width > std.math.maxInt(i32) or box.height > std.math.maxInt(i32)) return error.InvalidChartCreateBox;
     if (instance == 0 or ordinal == 0) return error.InvalidChartCreateIdentity;
     if (level > std.math.maxInt(u10) - 3) return error.LimitExceeded;
-    const common = try @import("../body/object_common_write.zig").write(a, rules.drawing_id, req.box.width, req.box.height, instance, .{
+    const common = try @import("../body/object_common_write.zig").write(a, rules.drawing_id, box.width, box.height, instance, .{
         .flags = inline_flags,
         .offset_y = 0,
         .offset_x = 0,
@@ -20,10 +27,10 @@ pub fn create(a: std.mem.Allocator, req: @import("create_request.zig").Request, 
     var component: [196]u8 = @splat(0);
     put(u32, &component, 0, rules.id("$ole"));
     put(u32, &component, 4, rules.id("$ole"));
-    put(u32, &component, 20, req.box.width);
-    put(u32, &component, 24, req.box.height);
-    put(u32, &component, 28, req.box.width);
-    put(u32, &component, 32, req.box.height);
+    put(u32, &component, 20, box.width);
+    put(u32, &component, 24, box.height);
+    put(u32, &component, 28, box.width);
+    put(u32, &component, 32, box.height);
     put(u16, &component, 50, 1);
     for ([_]usize{ 52, 100, 148 }) |at| {
         put(u64, &component, at, @bitCast(@as(f64, 1)));
@@ -31,8 +38,8 @@ pub fn create(a: std.mem.Allocator, req: @import("create_request.zig").Request, 
     }
     var ole: [24]u8 = @splat(0);
     put(u16, &ole, 0, 1); // Content aspect; no unrepresentable high kind bits.
-    put(i32, &ole, 2, @intCast(req.box.width));
-    put(i32, &ole, 6, @intCast(req.box.height));
+    put(i32, &ole, 2, @intCast(box.width));
+    put(i32, &ole, 6, @intCast(box.height));
     put(u16, &ole, 10, ordinal);
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);

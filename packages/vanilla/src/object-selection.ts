@@ -8,7 +8,7 @@ import { groupedDescendants } from '../../../web/preview/grouped-descendants.mjs
 import type { StateToken } from '@hwpjs/core';
 import type { CanvasObjectTarget } from './object-activation.ts';
 // @ts-ignore Shared current Native read-only membership.
-import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
+import { currentHwp5ChartSelectionTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
 
 // @ts-ignore Shared keyboard gesture admission for the DOM menu and its selection owner.
 import { isContextMenuKey } from '../../../web/preview/document-context-menu.mjs';
@@ -114,7 +114,7 @@ function ownTarget(value: CanvasObjectTarget | null): CanvasObjectTarget | null 
 }
 /** Native metadata membership only; this deliberately issues no editable target. */
 export function objectSelectionOwner(source: any, target: CanvasObjectTarget): boolean {
-  if (target.kind === 'hwp5-chart') return currentHwp5ChartTarget(source, target) !== null;
+  if (target.kind === 'hwp5-chart') return currentHwp5ChartSelectionTarget(source, target) !== null;
   if (target.kind === 'equation') return currentEquationObjectOwner(source, target) !== null;
   if (target.kind === 'drawing') {
     const observed = createDrawingSelectionObservationQuery(source).get(

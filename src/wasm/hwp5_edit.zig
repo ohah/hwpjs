@@ -3031,6 +3031,10 @@ export fn hwp5_edit_drawing_outline_style_release(ptr: [*]const u8, size: usize)
     return 1;
 }
 
+export fn hwp5_edit_cell_chart_delete_version() u32 {
+    return 1;
+}
+
 export fn hwp5_edit_chart_delete_version() u32 {
     return 1;
 }

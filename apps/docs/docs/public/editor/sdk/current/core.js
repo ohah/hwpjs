@@ -1,1 +1,1 @@
-export * from '../../assets/core-C7b_E9hy.js';
+export * from '../../assets/core-v2-q5WIT.js';

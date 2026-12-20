@@ -7,6 +7,7 @@ export function createChartObjectDeleteApi(options: {
   check(): void;
 }): {
   supportsChartDeletionAbi(): boolean;
+  supportsHwp5CellChartDeletionAbi(): boolean;
   deleteChartObject(section: number, objectNode: number): NativeEditOutcome;
 };
 

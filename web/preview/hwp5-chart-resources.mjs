@@ -1,4 +1,5 @@
 import { createChartDisplayResources } from './chart-display-resources.mjs';
+import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
 import { hwp5ChartAnchorIndex } from './hwp5-chart-anchor.mjs';
 export const hwp5ChartKey = (section, control) => `${section}:${control}`;
 const sameArray = (a, b) =>
@@ -107,6 +108,16 @@ export function readHwp5ChartPaintResource(resources, target) {
 
 /** Current read-only membership. No edit binding is issued by a painted hit. */
 export function currentHwp5ChartTarget(content, target) {
+  return resolveTarget(content, target, false);
+}
+
+// A cell chart may be selected for deletion. Its parent table is never the
+// target. Data editing, properties and resize keep the root-only resolver.
+export function currentHwp5ChartSelectionTarget(content, target) {
+  return resolveTarget(content, target, true);
+}
+
+function resolveTarget(content, target, selection) {
   const uint = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff;
   if (
     content?.format !== 'hwp5' ||
@@ -152,7 +163,12 @@ export function currentHwp5ChartTarget(content, target) {
     uint(row.anchorUnit) &&
     paragraphs.length === 1 &&
     !paragraphs[0].clipped &&
-    !paragraphs[0].tableCell &&
+    (!paragraphs[0].tableCell ||
+      (selection &&
+        content.chartObjectDeletionAvailable === true &&
+        content.cellChartDeletionAvailable === true &&
+        !content.readOnly &&
+        hwp5CellChartOwner(content, paragraphs[0], row))) &&
     !paragraphs[0].drawingText &&
     !paragraphs[0].drawingCaption &&
     paragraphs[0].text?.[row.anchorUnit] === '\ufffc' &&

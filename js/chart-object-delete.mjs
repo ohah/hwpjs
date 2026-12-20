@@ -14,7 +14,19 @@ function checkedIndex(value, label) {
 
 export function createChartObjectDeleteApi(input) {
   const api = createObjectDeleteApi(input, 'chart', 'Chart');
-  return { supportsChartDeletionAbi: api.supported, deleteChartObject: api.remove };
+  return {
+    supportsChartDeletionAbi: api.supported,
+    supportsHwp5CellChartDeletionAbi() {
+      if (input.format !== 'hwp5' || !api.supported()) return false;
+      try {
+        const version = input.wasm.hwp5_edit_cell_chart_delete_version;
+        return typeof version === 'function' && version.length === 0 && version() === 1;
+      } catch {
+        return false;
+      }
+    },
+    deleteChartObject: api.remove,
+  };
 }
 
 export function createHwp5TableDeleteApi(input) {
