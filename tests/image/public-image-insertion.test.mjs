@@ -1108,13 +1108,23 @@ for (const [format, file] of [
   );
 }
 
-test('public HWP5 split and insert in either paragraph matches reopening before insertion', async () => {
-  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
+for (const [format, file] of [
+  ['hwp5', 'hwp5-table-merge.hwp'],
+  ['hwpx', 'hwpx-table-merge.hwpx'],
+]) {
+  test(
+    'public ' + format + ' split and insert in either paragraph matches reopening before insertion',
+    async () => checkSplitInsertion(format, file),
+  );
+}
+
+async function checkSplitInsertion(format, file) {
+  const input = await readFile(new URL(file, fixtures));
   const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
   const editor = core.createEditor({
     runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
   });
-  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format, editable: true });
   const state = () => editor.getEditorState();
   const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
   const insert = async (paragraph) => {
@@ -1123,16 +1133,30 @@ test('public HWP5 split and insert in either paragraph matches reopening before 
       core.createParagraphSelection(state(), { section: 0, paragraph, startUnit }),
     );
     const result = await editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
-      target: state().selection,
+      target:
+        format === 'hwp5'
+          ? state().selection
+          : await editor.getInlineObjectInsertTarget(
+              { section: 0, paragraph: paragraph + 1 },
+              startUnit,
+            ),
       selectionVersion: state().stateVersion,
       options: { imageBytes: png, width: 1200, height: 900 },
     });
     assert.equal(result.status, 'committed-with-snapshot', result.error);
-    assert.deepEqual(
-      [...printHwp5PictureSources(state().content).values()].map((p) => p.paragraph),
-      [paragraph],
-    );
-    await assert.rejects(editor.save(), /LayoutReflowRequired/);
+    const content = state().content;
+    if (format === 'hwp5') {
+      assert.deepEqual(
+        [...printHwp5PictureSources(content).values()].map((p) => p.paragraph),
+        [paragraph],
+      );
+      await assert.rejects(editor.save(), /LayoutReflowRequired/);
+    } else {
+      assert.deepEqual(
+        content.pictures.map((p) => [p.owner.paragraph, p.owner.anchorUnit]),
+        [[paragraph, startUnit]],
+      );
+    }
     return save();
   };
   try {
@@ -1153,17 +1177,26 @@ test('public HWP5 split and insert in either paragraph matches reopening before 
           lease.release();
         }
         const split = await save();
-        assert.equal(state().content.paragraphs[2].currentReference.kind, 'generated');
+        assert.deepEqual(
+          state()
+            .content.paragraphs.slice(1, 3)
+            .map((p) => p.text),
+          ['첫 행'.slice(0, atUnit), '첫 행'.slice(atUnit)],
+        );
+        if (format === 'hwp5')
+          assert.equal(state().content.paragraphs[2].currentReference.kind, 'generated');
         const saved = await insert(paragraph);
         await editor.undo();
         assert.deepEqual(await save(), split);
         await editor.undo();
         assert.deepEqual(await save(), input);
         await editor.redo();
+        assert.deepEqual(await save(), split);
         await editor.redo();
         assert.deepEqual(await save(), saved);
         await load(split);
-        assert.equal(state().content.paragraphs[2].currentReference.kind, 'original');
+        if (format === 'hwp5')
+          assert.equal(state().content.paragraphs[2].currentReference.kind, 'original');
         assert.deepEqual(await insert(paragraph), saved);
         await load(saved);
         assert.deepEqual(await save(), saved);
@@ -1171,4 +1204,4 @@ test('public HWP5 split and insert in either paragraph matches reopening before 
   } finally {
     await editor.dispose();
   }
-});
+}

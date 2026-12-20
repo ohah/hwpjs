@@ -8,6 +8,7 @@ const fields = @import("table_xml_fields.zig");
 const owners = @import("table_display_owner.zig");
 const cache = @import("source_grid_line_cache.zig");
 
+const split = @import("image_insert_cell_split.zig");
 const peer = @import("image_insert_cell_peer.zig");
 
 pub const Plan = struct {
@@ -21,6 +22,7 @@ pub const Plan = struct {
     squeeze: bool,
     host_cache: ?part.Span,
     members: Members,
+    pending_split: ?split.Pending,
     retained: peer.Summary,
     originals: peer.Cursor,
 
@@ -293,7 +295,8 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
         return error.InvalidParagraphIndex;
     const current = view.paragraphs[target.paragraph - section.first_paragraph];
     const p = current.template_element;
-    if (current.source_ordinal == null or current.generated_id != null or current.pieces != null or p >= tree.elements.len)
+    const pair = try split.pending(view.paragraphs, target.paragraph - section.first_paragraph);
+    if ((pair == null and (current.source_ordinal == null or current.generated_id != null)) or current.pieces != null or p >= tree.elements.len)
         return error.UnsupportedPictureInsertionHost;
     try @import("inline_object_owner.zig").validate(a, tree, p);
     const owner = (try owners.resolve(a, tree, p)) orelse return error.UnsupportedPictureInsertionHost;
@@ -350,7 +353,7 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     }
     if (bare_run and (target.unit != 0 or target.expected_text.len != 0)) return error.UnsupportedPictureInsertionHost;
     _ = try trailingCache(a, tree, p);
-    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .retained = retained, .originals = .init(tree, p), .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
+    return .{ .source = tree.source, .paragraph = p, .owner = owner, .host = host, .limits = try imageLimits(a, tree, owner), .members = members, .pending_split = pair, .retained = retained, .originals = .init(tree, p), .bare_run = bare_run, .squeeze = squeeze, .host_cache = try trailingCache(a, tree, host) };
 }
 
 /// The common resolver has proved current text, original table occurrence and
@@ -362,7 +365,14 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
         !std.mem.eql(u8, target.expected_text, physical.expected_text)) return error.SourceBindingMismatch;
     const before = try inspect(live, target);
     const after = try inspect(saved, physical);
-    if (!std.meta.eql(before.members, after.members)) return error.SourceBindingMismatch;
+    const source_tree = &live.sections[target.section].tree;
+    const saved_tree = &saved.sections[target.section].tree;
+    var path_member = after.paragraph;
+    if (before.pending_split) |pair| {
+        if (before.members.count != 1 or after.members.count != 2 or after.members.index != pair.index or
+            before.squeeze or after.members.siblings.count != 0 or before.retained.count != 0) return error.UnsupportedPictureInsertionHost;
+        path_member = try split.verify(live.allocator, pair, source_tree, before.paragraph, saved_tree, after.owner.list_node, after.paragraph);
+    } else if (!std.meta.eql(before.members, after.members)) return error.SourceBindingMismatch;
     if (before.squeeze != after.squeeze or before.bare_run != after.bare_run or (after.bare_run and !physical.anchor_insertion)) return error.SourceBindingMismatch;
     const from = before.owner;
     const to = after.owner;
@@ -379,7 +389,7 @@ pub fn prove(live: *const editor.Session, saved: *const editor.Session, target: 
         (after.squeeze and physical.unit > after.retained.count and width == after.limits.width -| after.retained.width)) return error.InvalidPictureInsertionSize;
     if (before.owner.table_node != claim.table_node or before.owner.list_node != claim.list_node or
         after.paragraph != physical.physical_paragraph) return error.SourceBindingMismatch;
-    try @import("source_table_grid_owner_path.zig").verify(&live.sections[target.section].tree, before.paragraph, &saved.sections[target.section].tree, after.paragraph);
+    try @import("source_table_grid_owner_path.zig").verify(source_tree, before.paragraph, saved_tree, path_member);
     // Resolve inherited locks and style resources against the serialized
     // document. The package splice also retains the field-free section gate.
     var protection = try @import("note_source_protection.zig").Context.init(saved);

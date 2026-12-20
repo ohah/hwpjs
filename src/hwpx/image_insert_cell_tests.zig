@@ -812,3 +812,80 @@ test "live image HX sibling pictures bind equal offsets in different cell paragr
         try t.expectEqual(2, found);
     }
 }
+
+test "live image HX single plain cell split matches reopening for both members including empty ends" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 1, 0, 3 }) |offset| {
+        for ([_]u32{ 2, 3 }) |paragraph| {
+            var s = try editor.open(a, input, .{});
+            defer s.deinit();
+            s.history_delta_managed = true;
+            var h = try History.initV2(&s, .{});
+            defer h.deinit();
+            try t.expect(try h.apply(&s, .{ .kind = .split, .section = 0, .paragraph = 2, .start = offset, .deleted = 0, .inserted = "" }));
+            const pair = try s.save();
+            defer a.free(pair);
+            const unit = if (paragraph == 2) offset else 3 - offset;
+            var serial: [20]u8 = undefined;
+            const r = try requestAt(&s, &h, &serial, paragraph, unit);
+            defer a.free(r.target.expected_text);
+            const rev = h.revision();
+            var wide = r;
+            wide.width = 40000;
+            try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &wide));
+            try t.expectEqual(rev, h.revision());
+            try same(&s, pair);
+            try t.expect(try apply(&s, &h, &r));
+            const saved = try s.save();
+            defer a.free(saved);
+            var other = try editor.open(a, pair, .{});
+            defer other.deinit();
+            other.history_delta_managed = true;
+            var prior = try History.initV2(&other, .{});
+            defer prior.deinit();
+            var reopened_serial: [20]u8 = undefined;
+            const rr = try requestAt(&other, &prior, &reopened_serial, paragraph, unit);
+            defer a.free(rr.target.expected_text);
+            try t.expect(try apply(&other, &prior, &rr));
+            try same(&other, saved);
+            try t.expect(try h.undo(&s));
+            try same(&s, pair);
+            try t.expectError(error.StaleInlineObjectOwner, apply(&s, &h, &r));
+            try t.expect(try h.undo(&s));
+            try same(&s, input);
+            try t.expect(try h.redo(&s));
+            try same(&s, pair);
+            try t.expect(try h.redo(&s));
+            try same(&s, saved);
+        }
+    }
+}
+
+test "live image HX split cell refuses repeated split, changed text and wrong list without publication" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]enum { again, text, peer, claim }{ .again, .text, .peer, .claim }) |mode| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        try t.expect(try h.apply(&s, .{ .kind = .split, .section = 0, .paragraph = 2, .start = 1, .deleted = 0, .inserted = "" }));
+        if (mode == .again) try t.expect(try h.apply(&s, .{ .kind = .split, .paragraph = 3, .start = 1, .deleted = 0, .inserted = "" }));
+        if (mode == .text or mode == .peer) try t.expect(try h.apply(&s, .{ .paragraph = if (mode == .text) 2 else 4, .start = 0, .deleted = 0, .inserted = "검" }));
+        const saved = try s.save();
+        defer a.free(saved);
+        const rev = h.revision();
+        var serial: [20]u8 = undefined;
+        var r = try requestAt(&s, &h, &serial, 3, 0);
+        defer a.free(r.target.expected_text);
+        if (mode == .claim) r.target.owner.?.list_node.? += 1;
+        if (apply(&s, &h, &r)) |_| return error.ExpectedRefusal else |err| switch (err) {
+            error.SourceBindingMismatch, error.UnsupportedPictureInsertionHost, error.StaleInlineObjectOwner => {},
+            else => return err,
+        }
+        try t.expectEqual(rev, h.revision());
+        try same(&s, saved);
+    }
+}
