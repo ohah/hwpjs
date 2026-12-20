@@ -24,7 +24,7 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !void
 const fields = @import("table_xml_fields.zig");
 const unsupported = error.UnsupportedInlineObjectOwner;
 const protected = error.ProtectedInlineObjectOwner;
-pub const Cell = struct { table: usize, list: usize, host: usize, row: u32, column: u32, single_horizontal: bool };
+pub const Cell = struct { table: usize, list: usize, host: usize, row: u32, column: u32, unmerged_horizontal: bool };
 
 /// Content changes preserve layout ownership. Check the physical chain even
 /// for nested tables, without imposing the deletion-only inline/grid profile.
@@ -86,8 +86,7 @@ pub fn changeCell(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !Ce
         .host = host,
         .row = owner.cell.row.?,
         .column = owner.cell.column.?,
-        .single_horizontal = owner.cell.row_span == 1 and owner.cell.column_span == 1 and
-            tree.elements[list].first_child == paragraph and tree.elements[paragraph].next_sibling == null and
+        .unmerged_horizontal = owner.cell.row_span == 1 and owner.cell.column_span == 1 and
             std.mem.eql(u8, attrs.get(.text_direction) orelse "", "HORIZONTAL") and
             std.mem.eql(u8, attrs.get(.line_wrap) orelse "", "BREAK"),
     };

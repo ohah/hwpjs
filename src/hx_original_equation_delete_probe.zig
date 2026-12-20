@@ -122,6 +122,7 @@ fn checkCellDelete(comptime chart: bool) !void {
     const after = "<p:t>옆</p:t></p:run>";
     const body = "</p:p></p:subList><p:cellAddr colAddr='0' rowAddr='0'/><p:cellSpan colSpan='1' rowSpan='1'/><p:cellSz width='9000' height='4500'/></p:tc></p:tr></p:tbl></p:run>";
     const tail = "</p:p><p:p><p:run><p:t>유지</p:t></p:run>" ++ cache ++ "</p:p></s:sec>";
+    const peer = "<p:p><p:run><p:t>새</p:t></p:run>" ++ cache ++ "</p:p>";
     const original = try std.mem.concat(a, u8, &.{ head, object, after, cache, body, cache, tail });
     defer a.free(original);
     const Case = struct { []const u8, []const u8, ?anyerror };
@@ -132,7 +133,9 @@ fn checkCellDelete(comptime chart: bool) !void {
         .{ "sz protect='0'", "sz protect='1'", error.ProtectedInlineObjectOwner },
         .{ "hasNumRef='0'", "hasNumRef='1'", if (chart) error.UnsupportedInlineObjectOwner else error.UnsupportedEquationDeleteOwner },
         .{ "treatAsChar='1'", "treatAsChar='0'", error.UnsupportedInlineObjectOwner },
-        .{ "</p:subList>", "<p:p><p:run><p:t>새</p:t></p:run></p:p></p:subList>", error.UnsupportedEquationDeleteOwner },
+        .{ "</p:subList>", peer ++ "</p:subList>", null },
+        .{ "</p:subList>", "<p:unknown/>" ++ peer ++ "</p:subList>", error.UnsupportedEquationDeleteOwner },
+        .{ "</p:subList>", "<!--opaque-->" ++ peer ++ "</p:subList>", error.UnsupportedEquationDeleteOwner },
         .{ "</p:tbl></p:run>" ++ cache, "</p:tbl></p:run><p:linesegarray other='1'/>", error.UnsupportedSourceLineCache },
     }) |case| {
         const source = try std.mem.replaceOwned(u8, a, original, case[0], case[1]);
@@ -172,7 +175,9 @@ fn checkCellDelete(comptime chart: bool) !void {
             const binding = try history.captureEquationDelete(&s, a, 0, node);
             try std.testing.expect(try history.apply(&s, command(&binding)));
         }
-        try std.testing.expectEqualStrings(head ++ after ++ body ++ tail, s.sections[0].tree.source);
+        const expected = try std.mem.replaceOwned(u8, a, head ++ after ++ body ++ tail, case[0], case[1]);
+        defer a.free(expected);
+        try std.testing.expectEqualStrings(expected, s.sections[0].tree.source);
         const result = try s.save();
         defer a.free(result);
         try std.testing.expect(try history.undo(&s));

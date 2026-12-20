@@ -108,6 +108,13 @@ pub fn cellInlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: 
     for ([_][]const u8{ "linkListIDRef", "linkListNextIDRef", "hasTextRef", "hasNumRef" }) |key| {
         if ((try fields.optionalUnsigned(a, tree, list, key, 32) orelse return null) != 0) return null;
     }
+    // A projected list can hide unknown siblings. Only direct paragraphs
+    // have an ordinal that the saved document can verify again.
+    if (!gaps.empty(tree, list)) return null;
+    var child = tree.elements[list].first_child;
+    while (child) |index| : (child = tree.elements[index].next_sibling) {
+        if (!fields.childIs(tree, index, "p")) return null;
+    }
     if (!try inlineProfile(a, tree, equation, true)) return null;
     return .{ .table_node = table, .list_node = list };
 }

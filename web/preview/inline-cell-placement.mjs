@@ -1,6 +1,6 @@
 // Match a direct cell paragraph to its one physical list before using the
 // measured cell rectangle for any inline object.
-export function supportedInlineCell(content, host, flow, { singleParagraph = false } = {}) {
+export function supportedInlineCell(content, host, flow, { verifyParagraphs } = {}) {
   const ref = host.tableCell;
   if (
     !ref ||
@@ -43,7 +43,7 @@ export function supportedInlineCell(content, host, flow, { singleParagraph = fal
     cell.sourceTextDirection === 0 &&
     cell.sourceLineWrap === 0 &&
     Array.isArray(cell.paragraphs) &&
-    (!singleParagraph || cell.paragraphs.length === 1) &&
+    (!verifyParagraphs || verifyParagraphs(cell.paragraphs)) &&
     cell.paragraphs.filter((p) => p === host.paragraph).length === 1
   );
 }

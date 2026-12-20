@@ -5,6 +5,33 @@ import { hitTransformedBox } from './transformed-box-hit.mjs';
 
 const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 
+// Match the complete physical list in reading order. A repeated id or a
+// missing paragraph must not redirect a selection to another cell.
+function matchesCellParagraphs(content, host, ids) {
+  const ref = host.tableCell;
+  const members = new Set(ids);
+  if (members.size !== ids.length) return false;
+  let index = 0;
+  for (const p of content.paragraphs) {
+    if (p.section !== host.section) continue;
+    const cell = p.tableCell;
+    if (!members.has(p.paragraph) && cell?.listNode !== ref.listNode) continue;
+    if (
+      !uint(p.paragraph) ||
+      p.paragraph !== ids[index++] ||
+      p.selectionOwner !== null ||
+      cell?.listNode !== ref.listNode ||
+      cell.tableNode !== ref.tableNode ||
+      cell.row !== ref.row ||
+      cell.column !== ref.column ||
+      cell.rowSpan !== 1 ||
+      cell.columnSpan !== 1
+    )
+      return false;
+  }
+  return index === ids.length;
+}
+
 function supportedOwner(content, paragraph, anchor) {
   if (!paragraph.tableCell) return paragraph.selectionOwner === `section:${paragraph.section}:body`;
   if (
@@ -20,7 +47,7 @@ function supportedOwner(content, paragraph, anchor) {
   return (
     flows.length === 1 &&
     supportedCellEquation(content, paragraph, flows[0], anchor.node, anchor.unit, {
-      singleParagraph: true,
+      verifyParagraphs: (ids) => matchesCellParagraphs(content, paragraph, ids),
     })
   );
 }

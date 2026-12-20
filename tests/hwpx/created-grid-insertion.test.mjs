@@ -183,7 +183,20 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
           assert.deepEqual(await save(), bytes);
           if (cellTarget && ['equation', 'chart'].includes(kind))
             await verifyProtectedContents(bytes, kind);
-          if (kind === 'equation' && cellTarget) await editCellEquation(editor, state, save, bytes);
+          if (kind === 'equation' && cellTarget) {
+            await editCellEquation(editor, state, save, bytes, ['앞😀뒤', '앞😀뒤', '', '']);
+            const middle = withEquationPeers(bytes);
+            await editor.load(new Uint8Array(middle), { format: 'hwpx', editable: true });
+            await verifyCellEquation(state().content, middle);
+            await editCellEquation(editor, state, save, middle, [
+              '앞😀뒤',
+              '위',
+              '앞😀뒤',
+              '아래',
+              '',
+              '',
+            ]);
+          }
           if (kind === 'chart' && cellTarget) await deleteCellChart(bytes);
         } finally {
           await editor.dispose();
@@ -314,6 +327,19 @@ async function verifyCellEquation(content, bytes) {
   const box = boxes.find((b) => b.listNode === listNode);
   const target = { kind: 'equation', section: p.section, equationNode: eq.node };
   assert.equal(currentEquationObjectOwner(content, target)?.paragraph, p);
+  const peers = content.paragraphs.filter((entry) => entry.tableCell?.listNode === listNode);
+  if (peers.length > 1) {
+    const [first] = peers;
+    for (const paragraphs of [
+      content.paragraphs.filter((entry) => entry !== first),
+      [...content.paragraphs, first],
+      content.paragraphs.map((entry) =>
+        entry === first ? { ...first, tableCell: { ...first.tableCell, column: 0 } } : entry,
+      ),
+    ]) {
+      assert.equal(currentEquationObjectOwner({ ...content, paragraphs }, target), null);
+    }
+  }
   const frame = (changes) =>
     paintedEquationObject(content, p, item.row, eq.unit, item.paint, item.x, item.y, {
       ...layout,
@@ -350,12 +376,34 @@ async function verifyCellEquation(content, bytes) {
   }
 }
 
-async function editCellEquation(editor, state, save, bytes) {
+function withEquationPeers(bytes) {
+  const fixture = `
+import io, sys, zipfile
+out = io.BytesIO()
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as src, zipfile.ZipFile(out, 'w') as dst:
+    for item in src.infolist():
+        data = src.read(item)
+        if item.filename == 'Contents/section0.xml':
+            assert data.count(b'<hp:equation ') == 1
+            eq = data.index(b'<hp:equation ')
+            start = data.rindex(b'<hp:p ', 0, eq)
+            end = data.index(b'</hp:p>', eq) + len(b'</hp:p>')
+            def peer(n, text):
+                return ('<hp:p id="%d" paraPrIDRef="0" styleIDRef="0">'
+                        '<hp:run charPrIDRef="0"><hp:t>%s</hp:t></hp:run></hp:p>' % (n, text)).encode()
+            data = data[:start] + peer(9783, '위') + data[start:end] + peer(9784, '아래') + data[end:]
+        dst.writestr(item, data)
+sys.stdout.buffer.write(out.getvalue())
+`;
+  return execFileSync('python3', ['-I', '-S', '-c', fixture], { input: bytes });
+}
+
+async function editCellEquation(editor, state, save, bytes, expected) {
   const cells = () => state().content.paragraphs.filter((p) => p.tableCell);
   const target = () => ({
     kind: 'equation',
     section: 0,
-    equationNode: cells()[1].equations[0].node,
+    equationNode: cells().find((p) => p.equations?.length).equations[0].node,
   });
   const color = await editor.captureHwpxEquationColor(target(), state().token, () => true);
   assert.equal(color.colorRgb, 0);
@@ -367,7 +415,8 @@ async function editCellEquation(editor, state, save, bytes) {
   assert.equal(editor.isHwpxEquationColorCurrent(color), false);
   const colored = await save();
   assert.notDeepEqual(colored, bytes);
-  assert.equal(cells()[1].equationPaint[0].color.toLowerCase(), '#12a4c8');
+  const changed = cells().find((p) => p.equations?.length);
+  assert.equal(changed.equationPaint[0].color.toLowerCase(), '#12a4c8');
   const remove = await editor.captureHwpxEquationDeletion(target(), state().token, () => true);
   const deleted = await editor.applyHwpxEquationDeletion(remove);
   assert.equal(deleted.status, 'committed-with-snapshot', deleted.error);
@@ -375,7 +424,7 @@ async function editCellEquation(editor, state, save, bytes) {
   const check = () => {
     assert.deepEqual(
       cells().map((p) => p.text),
-      ['앞😀뒤', '앞😀뒤', '', ''],
+      expected,
     );
     assert.equal(
       cells().some((p) => p.equations?.length),
