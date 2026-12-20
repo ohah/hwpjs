@@ -276,6 +276,65 @@ test('HWP5 properties rejects accessor/extra wrapper targets before reads', () =
   assert.equal(getterCalls, 0);
   assert.equal(f.reads.length, 0);
 });
+function placeInCell(f) {
+  const { content, owner, row, value } = f;
+  const address = { tableNode: 8, listNode: 13, row: 0, column: 0, rowSpan: 1, columnSpan: 1 };
+  const geometry = {
+    width: 9000,
+    height: 4800,
+    flags: 0xa0315,
+    treat_as_character: true,
+    horizontal_offset: 0,
+    vertical_offset: 0,
+  };
+  Object.assign(owner, { geometry, ole_layout: 'spec24', attributes: 1, opaque_tail_bytes: 0 });
+  value.owner = structuredClone(owner);
+  row.frame = { geometry: { ...geometry }, has_caption: false, out_margin: [0, 0, 0, 0] };
+  Object.assign(content.paragraphs[0], {
+    tableCell: address,
+    currentReference: { kind: 'original', section: 0, id: '14' },
+  });
+  Object.assign(content, {
+    hwp5ChartLiteralEditAvailable: true,
+    hwp5CellChartDataAvailable: true,
+    currentParagraphFlows: [
+      {
+        section: 0,
+        paragraph: 2,
+        host: 'table_cell',
+        top_level: false,
+        source_node: 14,
+        list_node: 13,
+      },
+    ],
+    tables: [
+      {
+        section: 0,
+        tableNode: 8,
+        partial: false,
+        parentTableNode: null,
+        sourceGeometry: {
+          locked: false,
+          size_protected: false,
+          has_caption: false,
+          in_margin: [0, 0, 0, 0],
+        },
+        layoutSource: { object_flags: 0x6a2211, table_flags: 1 },
+        cells: [
+          {
+            ...address,
+            sourceMargin: { has_margin: false },
+            width: 18000,
+            height: 5400,
+            paragraphs: [2],
+            layoutSource: { protected: false },
+            sourceTextDirection: 0,
+          },
+        ],
+      },
+    ],
+  });
+}
 test('bridge routes HWP5 only to its own properties port and rejects stale tokens', () => {
   const f = fixture(),
     calls = [];
@@ -315,6 +374,13 @@ test('bridge routes HWP5 only to its own properties port and rejects stale token
   assert.deepEqual(calls, [address]);
   dispatch({ type: 'double-click', target: hit, token: { ...f.token, generation: 2 } });
   assert.equal(calls.length, 1);
+  placeInCell(f);
+  assert.equal(currentHwp5ChartTarget(f.content, address), null);
+  dispatch({ type: 'double-click', target: hit, token: f.token });
+  assert.deepEqual(calls, [address, address]);
+  f.content.currentParagraphFlows[0].list_node++;
+  dispatch({ type: 'double-click', target: hit, token: f.token });
+  assert.equal(calls.length, 2);
   stop();
 });
 
@@ -689,7 +755,44 @@ test('H5 Properties applies one retained exact title without mixing geometry or 
   h.tool.dispose();
 });
 
-test('H5 Properties keeps data handoff on old and untitled charts while title stays hidden', async () => {
+test('H5 Properties keeps data handoff and locks unsupported title and geometry edits', async () => {
+  for (const valid of [true, false]) {
+    const h = geometryDialog({
+      titlePort(f) {
+        placeInCell(f);
+        return {
+          capture: async (target) => ({
+            state: f.getState(),
+            target,
+            ...(valid ? { cellDataOnly: true } : {}),
+            chartTitle: 'stale title',
+            chartTitleCanChangePresence: true,
+          }),
+          current: () => true,
+          apply: () => assert.fail('cell title edit'),
+        };
+      },
+    });
+    await tick();
+    assert.deepEqual(h.calls, []);
+    assert.equal(h.button(), undefined);
+    assert.equal(titleApply(h), undefined);
+    if (valid) {
+      dataAction(h).dispatchEvent(new Event('click'));
+      assert.deepEqual(h.data, [address]);
+    } else assert.equal(dataAction(h), undefined);
+    h.tool.dispose();
+  }
+  const f = fixture();
+  placeInCell(f);
+  const port = createHwp5ChartPropertiesPort(f.editor);
+  const observation = port.observe(address);
+  const info = await port.capture(observation);
+  assert.deepEqual([info.width, info.height, info.geometrySelector], [9000, 4800, null]);
+  f.row.frame.geometry.width++;
+  await assert.rejects(port.capture(observation));
+  f.content.hwp5CellChartDataAvailable = false;
+  assert.equal(port.current(observation), false);
   for (const retained of [{}, { chartTitle: null }, { chartTitleCanChangePresence: true }]) {
     const h = geometryDialog({
       canEditData: () => assert.fail('title port capture suffices'),

@@ -142,18 +142,21 @@ export function createHwp5ChartPropertiesTool(options: {
           );
           row('너비', pictureMillimeters(capture.width) + ' mm');
           row('높이', pictureMillimeters(capture.height) + ' mm');
-          current.geometry = createObjectGeometryForm(
-            layer.body,
-            layer.footer,
-            options.editor,
-            capture.geometrySelector,
-            () => {
-              if (session === current) close(true);
-            },
-            gate,
-          );
-          status.textContent =
-            '크기와 위치는 현재 개체의 편집 가능 여부에 따라 변경할 수 있습니다.';
+          if (capture.geometrySelector)
+            current.geometry = createObjectGeometryForm(
+              layer.body,
+              layer.footer,
+              options.editor,
+              capture.geometrySelector,
+              () => {
+                if (session === current) close(true);
+              },
+              gate,
+            );
+          const cellInfo = '표 셀에 삽입된 차트입니다. 여기서는 크기와 위치를 바꿀 수 없습니다.';
+          status.textContent = capture.geometrySelector
+            ? '크기와 위치는 현재 개체의 편집 가능 여부에 따라 변경할 수 있습니다.'
+            : cellInfo;
           const showDataEdit = () => {
             if (!options.onEditData || !live()) return;
             edit = doc.createElement('button');
@@ -166,8 +169,9 @@ export function createHwp5ChartPropertiesTool(options: {
             });
             layer.footer.append(edit);
             refresh();
-            status.textContent =
-              '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기와 위치는 현재 개체의 편집 가능 여부를 따릅니다.';
+            status.textContent = capture.geometrySelector
+              ? '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기와 위치는 현재 개체의 편집 가능 여부를 따릅니다.'
+              : '차트 데이터 편집에서 값과 이름을 바꿀 수 있습니다. 표 셀 안의 크기와 위치는 유지됩니다.';
           };
           if (titlePort) {
             const applyTitle = async (value: string | null) => {
@@ -214,20 +218,22 @@ export function createHwp5ChartPropertiesTool(options: {
                 }
               }
             };
-            current.titleView = createChartPropertiesTitleView({
-              body: layer.body,
-              footer: layer.footer,
-              rows: 1,
-              gate,
-              onChange: refresh,
-              onApply: applyTitle,
-              onClear: () => applyTitle(null),
-            });
+            if (capture.geometrySelector)
+              current.titleView = createChartPropertiesTitleView({
+                body: layer.body,
+                footer: layer.footer,
+                rows: 1,
+                gate,
+                onChange: refresh,
+                onApply: applyTitle,
+                onClear: () => applyTitle(null),
+              });
             void titlePort
               .capture(observation.target)
               .then((retained) => {
                 if (
                   !retained ||
+                  (!capture.geometrySelector && retained.cellDataOnly !== true) ||
                   retained.state !== observation.state ||
                   retained.target.section !== observation.target.section ||
                   retained.target.controlNode !== observation.target.controlNode ||
@@ -236,8 +242,9 @@ export function createHwp5ChartPropertiesTool(options: {
                   !live()
                 )
                   return;
-                editableCapture = retained;
                 showDataEdit();
+                if (!capture.geometrySelector) return;
+                editableCapture = retained;
                 const title = retained.chartTitle;
                 const canChangePresence = retained.chartTitleCanChangePresence === true;
                 if (
@@ -249,7 +256,7 @@ export function createHwp5ChartPropertiesTool(options: {
                 }
               })
               .catch(() => {});
-          } else if (options.canEditData && options.onEditData)
+          } else if (capture.geometrySelector && options.canEditData && options.onEditData)
             void options
               .canEditData(observation.target)
               .then((enabled) => {

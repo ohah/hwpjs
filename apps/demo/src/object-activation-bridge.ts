@@ -1,5 +1,5 @@
 import { createDrawingPropertiesObservationQuery } from '../../../web/preview/drawing-observation.mjs';
-import { currentHwp5ChartTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
+import { currentHwp5ChartDataTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
 import type { CanvasObjectActivation, CanvasObjectPropertiesRequest } from '@hwpjs/vanilla';
 import type { HeadlessEditor } from '@hwpjs/core';
 
@@ -37,7 +37,7 @@ export function connectObjectActivation(
     const content = state.content as any;
     let drawingToken: DrawingPropertiesTarget['token'];
     if (target.kind === 'hwp5-chart') {
-      if (!currentHwp5ChartTarget(content, target)) return;
+      if (!currentHwp5ChartDataTarget(content, target)) return;
     } else if (target.kind === 'drawing') {
       const observed = createDrawingPropertiesObservationQuery(content).get(
         target.section,

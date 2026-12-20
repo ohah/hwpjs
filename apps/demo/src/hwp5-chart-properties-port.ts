@@ -1,6 +1,7 @@
 import type { HeadlessEditor, EditorState, ObjectGeometrySelector } from '@hwpjs/core';
 // @ts-ignore Existing read-only owner and resource identity checks.
 import {
+  currentHwp5ChartDataTarget,
   currentHwp5ChartTarget,
   hwp5ChartDisplayMatchesTarget,
 } from '../../../web/preview/hwp5-chart-resources.mjs';
@@ -43,7 +44,7 @@ export function createHwp5ChartPropertiesPort(editor: Editor) {
     const state = editor.getEditorState();
     const row =
       state.status === 'ready' && state.documentId && !state.historyRecoveryRequired
-        ? currentHwp5ChartTarget(state.content, target)
+        ? currentHwp5ChartDataTarget(state.content, target)
         : null;
     if (!row) throw stale();
     return { state, row };
@@ -102,6 +103,12 @@ export function createHwp5ChartPropertiesPort(editor: Editor) {
         throw stale();
       const g = value.owner.geometry;
       if (!uint(g?.width) || g.width === 0 || !uint(g.height) || g.height === 0) throw stale();
+      const inCell = !currentHwp5ChartTarget(observation.state.content, observation.target);
+      if (
+        inCell &&
+        (row.frame?.geometry?.width !== g.width || row.frame?.geometry?.height !== g.height)
+      )
+        throw stale();
       const projected = chartPreviewTitle(value.data).title;
       const result = Object.freeze({
         ...observation,
@@ -109,11 +116,13 @@ export function createHwp5ChartPropertiesPort(editor: Editor) {
         height: g.height,
         // The painted control address is not the Native geometry component address.
         // This selector only requests a fresh typed capture; it grants no write permission.
-        geometrySelector: Object.freeze({
-          kind: 'chart',
-          section: observation.target.section,
-          node: row.componentNode,
-        } satisfies ObjectGeometrySelector),
+        geometrySelector: inCell
+          ? null
+          : Object.freeze({
+              kind: 'chart',
+              section: observation.target.section,
+              node: row.componentNode,
+            } satisfies ObjectGeometrySelector),
         title: projected
           ? Object.freeze({
               lines: Object.freeze([...projected.lines]),

@@ -5,6 +5,7 @@ export interface CurrentHwp5ChartTarget {
   readonly controlNode: number;
   /** Physical component checked against the current owner; a selector, not edit authority. */
   readonly componentNode: number;
+  readonly frame?: { readonly geometry?: { readonly width: number; readonly height: number } };
   readonly historyRevision: number;
   readonly sourceEpoch: string;
 }
