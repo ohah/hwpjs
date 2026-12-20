@@ -6,13 +6,14 @@ import {
   type ImageInsertCapture,
 } from './image-insert-port.ts';
 import { createDialogLayer } from './dialog-layer.ts';
-import { pictureMillimeters, type PictureSizeDraft } from './object-properties-input.ts';
+import type { PictureSizeDraft } from './object-properties-input.ts';
 import {
   checkedInsertImageBytes,
   fittedInsertImageSize,
   decodeInsertImageSize,
   imageInsertLimit,
   imageInsertError,
+  insertImageMillimeters,
   insertImageSize,
 } from './image-insert-input.ts';
 export function createImageInsertTool(options: {
@@ -99,9 +100,9 @@ export function createImageInsertTool(options: {
         capture.cellBox?.squeezeMaximum !== undefined
           ? `PNG·JPEG, 최대 8 MiB. 글자와 그림을 한 줄에 맞춥니다. 글자가 차지하는 공간을 남겨 그림 크기를 제안합니다.`
           : capture.cellBox?.growing
-            ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 너비 ${pictureMillimeters(capture.cellBox.width)} mm에 맞춥니다. 그림 높이에 따라 행이 늘어납니다.`
+            ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 너비 ${insertImageMillimeters(capture.cellBox.width)} mm에 맞춥니다. 그림 높이에 따라 행이 늘어납니다.`
             : capture.cellBox
-              ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${pictureMillimeters(capture.cellBox.width)} × ${pictureMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
+              ? `PNG·JPEG, 최대 8 MiB. 셀 안쪽 크기 ${insertImageMillimeters(capture.cellBox.width)} × ${insertImageMillimeters(capture.cellBox.height)} mm에 맞춰 그림 크기를 제안합니다.`
               : 'PNG·JPEG, 최대 8 MiB. 원본 비율을 유지해 최대 150 × 150 mm로 크기를 제안합니다. 본문에 맞게 크기를 조절하세요.';
       const fields = {} as Record<'width' | 'height', HTMLInputElement>;
       for (const [name, labelText] of [
@@ -151,13 +152,25 @@ export function createImageInsertTool(options: {
       });
       const refresh = () => {
         if (!owned()) return;
-        let valid = !!imageBytes && !!original;
-        try {
-          if (original) insertImageSize(draft(), original);
-        } catch {
-          valid = false;
+        const ready = current() && !pending && !loading && !composing && !key229;
+        let valid = false;
+        if (ready && original && imageBytes) {
+          try {
+            const input = draft();
+            const size = insertImageSize(input, original);
+            if (input.aspectRatio) {
+              const other = input.aspectRatio === 'width' ? 'height' : 'width';
+              fields[other].value = insertImageMillimeters(size[other]);
+              dirty[other] = true;
+            }
+            valid = true;
+            const message = '크기를 확인한 뒤 삽입하세요.';
+            if (status.textContent !== message) status.textContent = message;
+          } catch (error) {
+            status.textContent = imageInsertError(error);
+          }
         }
-        submit.disabled = !current() || pending || loading || composing || key229 || !valid;
+        submit.disabled = !valid;
         file.disabled = invalid || pending || composing || key229;
         for (const field of Object.values(fields))
           field.disabled = invalid || pending || loading || !original;
@@ -211,10 +224,9 @@ export function createImageInsertTool(options: {
             const size = fittedInsertImageSize(decoded.width, decoded.height, capture.cellBox);
             imageBytes = bytes;
             original = size;
-            fields.width.value = pictureMillimeters(size.width);
-            fields.height.value = pictureMillimeters(size.height);
+            fields.width.value = insertImageMillimeters(size.width);
+            fields.height.value = insertImageMillimeters(size.height);
             dimensions.textContent = `원본 ${decoded.width} × ${decoded.height} 픽셀`;
-            status.textContent = '크기를 확인한 뒤 삽입하세요.';
           } catch (error) {
             if (owned() && serial === readSerial) status.textContent = imageInsertError(error);
           } finally {
@@ -230,16 +242,6 @@ export function createImageInsertTool(options: {
         fields[key].addEventListener('input', () => {
           dirty[key] = true;
           lastEdited = key;
-          if (lock.checked && original) {
-            try {
-              const size = insertImageSize(draft(), original);
-              const other = key === 'width' ? 'height' : 'width';
-              fields[other].value = pictureMillimeters(size[other]);
-              dirty[other] = true;
-            } catch {
-              /* Keep the invalid draft visible and refuse submission. */
-            }
-          }
           refresh();
         });
       lock.addEventListener('change', refresh);

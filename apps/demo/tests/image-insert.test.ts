@@ -10,6 +10,7 @@ import {
   checkedInsertImageBytes,
   fittedInsertImageSize,
   insertImageSize,
+  insertImageMillimeters,
   decodeInsertImageSize,
   imageInsertError,
   imageInsertLimit,
@@ -514,6 +515,79 @@ test('실제 파일 선택 초안과 크기 입력에서 단일 명령까지', a
   assert.equal(h.writes[0].payload.options.width, 14400);
   assert.equal(h.writes[0].payload.options.height, 7200);
   assert.deepEqual(h.statuses, ['그림을 삽입했습니다.']);
+  h.tool.dispose();
+});
+test('그림 삽입 시 소수 셋째 자리까지 지원하고 잘못된 초안은 안내 후 수정할 수 있다', async () => {
+  const h = ui();
+  await h.tool.open();
+  await h.select();
+  const width = h.role('image-insert-width');
+  const height = h.role('image-insert-height');
+  const submit = h.role('image-insert-confirm');
+  const status = h.role('image-insert-status');
+  const ratio = h.role('image-insert-ratio');
+  for (const value of ['10.5831', '0.001', '', '1e1']) {
+    width.value = value;
+    fire(width, 'input');
+    assert.equal(submit.disabled, true);
+    assert.match(status.textContent, /소수 셋째/);
+    fire(submit, 'click');
+    assert.equal(h.writes.length, 0);
+  }
+  width.value = '10.583';
+  fire(width, 'input');
+  assert.equal(submit.disabled, false);
+  assert.doesNotMatch(status.textContent, /소수 셋째/);
+  assert.equal(height.value, '5.292');
+  ratio.checked = false;
+  fire(ratio, 'change');
+  height.value = '1.058';
+  fire(height, 'input');
+  ratio.checked = true;
+  fire(ratio, 'change');
+  assert.equal(width.value, '2.117');
+  width.value = '10.583';
+  fire(width, 'input');
+  ratio.checked = false;
+  fire(ratio, 'change');
+  fire(submit, 'click');
+  await tick();
+  assert.equal(h.writes.length, 1);
+  const result = h.writes[0].payload.options;
+  assert.deepEqual([result.width, result.height], [3000, 1500]);
+  h.tool.dispose();
+});
+
+test('삽입 치수를 다시 입력하면 한 단위부터 상한까지 원래 정수가 복원된다', () => {
+  for (const units of [1, 2, 18, 75, 1200, 1500, 3000, 42520, 0x7ffffffe, 0x7fffffff]) {
+    const mm = insertImageMillimeters(units);
+    assert.deepEqual(insertImageSize({ width: mm, height: mm }, { width: 12, height: 34 }), {
+      width: units,
+      height: units,
+    });
+  }
+  assert.throws(
+    () =>
+      insertImageSize(
+        { width: insertImageMillimeters(0x80000000), height: '1' },
+        { width: 1, height: 1 },
+      ),
+    /InvalidPictureInsertionSize/,
+  );
+});
+
+test('삽입 창은 HWPUNIT 한 단위도 0으로 표시하지 않고 기존 개체 입력은 두 자리로 유지한다', async () => {
+  assert.throws(() => pictureUnits('10.583'), /InvalidPictureDimension/);
+  const h = ui('hwpx', async () => ({ width: 65535, height: 1 }));
+  await h.tool.open();
+  await h.select();
+  assert.equal(h.role('image-insert-height').value, '0.004');
+  const height = h.role('image-insert-height');
+  height.value = '.004';
+  fire(height, 'input');
+  fire(h.role('image-insert-confirm'), 'click');
+  await tick();
+  assert.equal(h.writes[0].payload.options.height, 1);
   h.tool.dispose();
 });
 test('UI decode 대기 중 문서가 바뀌면 제출과 옛 문서 상태 메시지 거부', async () => {

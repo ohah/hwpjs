@@ -1,4 +1,9 @@
-import { pictureUnits, pictureSize, type PictureSizeDraft } from './object-properties-input.ts';
+import {
+  pictureUnits,
+  pictureSize,
+  pictureDimensionMaximum,
+  type PictureSizeDraft,
+} from './object-properties-input.ts';
 // @ts-ignore Existing shared byte ownership and bounded-copy boundary.
 import { copyPictureInput } from '../../../js/picture-replacement-input.mjs';
 // @ts-ignore Canonical HWPUNIT conversion shared with picture layout.
@@ -43,11 +48,17 @@ export function checkedInsertImageSize(size: { width: number; height: number }) 
     throw Error('InvalidPictureInsertionSize');
   return size;
 }
+/** 1 HWPUNIT = 127/36000 mm. Three decimals round-trip even a single unit. */
+export function insertImageMillimeters(units: number): string {
+  if (!Number.isSafeInteger(units) || units < 1 || units > pictureDimensionMaximum)
+    throw Error('InvalidPictureDimension');
+  return String(Math.round((units * 127) / 36) / 1000);
+}
 export function insertImageSize(
   draft: PictureSizeDraft,
   original: { width: number; height: number },
 ) {
-  return checkedInsertImageSize(pictureSize(draft, original));
+  return checkedInsertImageSize(pictureSize(draft, original, 1000));
 }
 export async function decodeInsertImageSize(
   bytes: Uint8Array,
@@ -72,7 +83,7 @@ export function imageInsertError(error: unknown): string {
     InvalidImageBytes: '읽을 수 있는 그림 파일을 선택하세요.',
     UnsupportedInsertImageFormat: 'PNG 또는 JPEG 그림 파일을 선택하세요.',
     InvalidDecodedImageSize: '그림의 원본 크기를 확인할 수 없습니다.',
-    InvalidPictureDimension: '너비와 높이를 올바른 mm 값으로 입력하세요.',
+    InvalidPictureDimension: '너비와 높이는 0.002 mm 이상으로 소수 셋째 자리까지 입력하세요.',
     InvalidPictureInsertionSize: '그림 크기가 지원 범위를 벗어났습니다.',
     SqueezedPictureRequiresEnd: '한 줄로 맞추는 셀에서는 문단 끝에 커서를 놓고 그림을 넣어주세요.',
     SqueezedPictureTooWide: '글자와 그림이 한 줄에 들어가도록 그림 너비를 줄여주세요.',

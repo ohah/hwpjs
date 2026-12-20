@@ -14,27 +14,31 @@ export function pictureMillimeters(units: number): string {
     throw Error('InvalidPictureDimension');
   return String(Math.round(((hwpUnitPixels(units) * 25.4) / 96) * 100) / 100);
 }
-export function pictureUnits(text: string): number {
+export function pictureUnits(text: string, scale: 100 | 1000 = 100): number {
   if (typeof text !== 'string' || text.length > 40) throw Error('InvalidPictureDimension');
   const value = text.trim();
-  const hundredthMm = exactParagraphNumber(value, 100);
-  if (!value || !Number.isSafeInteger(hundredthMm) || hundredthMm <= 0)
+  const scaledMm = exactParagraphNumber(value, scale);
+  if (!value || !Number.isSafeInteger(scaledMm) || scaledMm <= 0)
     throw Error('InvalidPictureDimension');
-  const units = Math.round((hundredthMm * 96) / 2540 / hwpUnitPixels(1));
+  const units = Math.round((scaledMm * 96) / (25.4 * scale) / hwpUnitPixels(1));
   if (!Number.isSafeInteger(units) || units < 1 || units > pictureDimensionMaximum)
     throw Error('InvalidPictureDimension');
   return units;
 }
-export function pictureSize(draft: PictureSizeDraft, original?: { width: number; height: number }) {
+export function pictureSize(
+  draft: PictureSizeDraft,
+  original?: { width: number; height: number },
+  scale: 100 | 1000 = 100,
+) {
   const result = {
     width:
       original && (draft.dirty?.width === false || draft.aspectRatio === 'height')
         ? original.width
-        : pictureUnits(draft.width),
+        : pictureUnits(draft.width, scale),
     height:
       original && (draft.dirty?.height === false || draft.aspectRatio === 'width')
         ? original.height
-        : pictureUnits(draft.height),
+        : pictureUnits(draft.height, scale),
   };
   if (original && draft.aspectRatio) {
     const changed = draft.aspectRatio;
