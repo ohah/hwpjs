@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hwp5PrintCellPictureOwner } from '../../web/preview/print-hwp5-cell-picture.mjs';
+import { assertPrintTextboxGlyph } from '../../web/preview/print-textboxes.mjs';
 import { verifyInlineCellPicture } from '../../web/preview/print-inline-cell-picture.mjs';
 
 test('HWP5 cell picture follows the physical list across a blank and an original text paragraph', () => {
@@ -103,5 +104,72 @@ test('HWP5 cell picture follows the physical list across a blank and an original
     object[key] = bad;
     assert.equal(read(), null, key);
     object[key] = original;
+  }
+});
+
+test('two pictures in one cell exclude both rectangles from every line without covering text between them', () => {
+  const address = { section: 0, pageOrdinal: 0, tableNode: 10, listNode: 11 };
+  const host = { paragraph: 1, text: '\ufffc글\ufffc가' };
+  const rows = [
+    { ...address, paragraph: 1, kind: 'text', text: '\ufffc글\ufffc', startUnit: 0, endUnit: 3 },
+    { ...address, paragraph: 1, kind: 'text', text: '가', startUnit: 3, endUnit: 4 },
+  ];
+  const anchor = { section: 0, tableNode: 10, hostParagraph: 0, anchorUnit: 0 };
+  const cell = { ...address, x: 0, y: 0, width: 160, height: 60 };
+  const pictures = [0, 2].map((anchorUnit) => ({
+    section: 0,
+    paragraph: 1,
+    anchorUnit,
+    geometry: { width: 1200, height: 900 },
+  }));
+  const owner = {
+    host,
+    inline: true,
+    insets: { left: 0, right: 0, top: 0, bottom: 0 },
+    table: anchor,
+    address,
+    run: {
+      units: new Map([
+        [pictures[0], 0],
+        [pictures[1], 9],
+      ]),
+    },
+  };
+  const ink = new Map();
+  const check = (i, x) =>
+    verifyInlineCellPicture(
+      owner,
+      pictures[i],
+      { rows, boxes: [cell], tableAnchors: [anchor] },
+      { ordinal: 0 },
+      rows[0],
+      { x, y: 4, width: 16, height: 12 },
+      ink,
+    );
+  assert.ok(check(1, 40));
+  assert.equal(check(1, 64), false);
+  assert.equal(check(0, 30), false);
+  assert.ok(check(0, 8));
+  assert.deepEqual(
+    rows.map((row) => ink.get(row).markerUnits),
+    [2, 0],
+  );
+  const glyph = {
+    horizontalScale: 1,
+    calibration: 1,
+    metrics: {
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: 6,
+      actualBoundingBoxAscent: 0,
+      actualBoundingBoxDescent: 6,
+    },
+  };
+  for (const row of rows) {
+    const at = (x) => assertPrintTextboxGlyph(ink.get(row), glyph, x, 6);
+    assert.throws(() => at(4), /PrintCellPictureTextOverlap/);
+    assert.throws(() => at(35), /PrintCellPictureTextOverlap/);
+    at(24);
+    at(34);
+    at(56);
   }
 });

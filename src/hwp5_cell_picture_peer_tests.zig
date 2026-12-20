@@ -120,7 +120,7 @@ test "live image H5 retained cell picture requires a previous resource and exact
     const p = doc.sections[0].paragraphs[2];
     try inspect(raw, version, p, 2);
     try t.expectError(error.UnsupportedPictureInsertionHost, inspect(raw, version, p, 1));
-    try t.expectError(error.UnsupportedSourceTableGrid, inspect(raw, version, doc.sections[0].paragraphs[1], 2));
+    try t.expectError(error.SourceBindingMismatch, inspect(raw, version, doc.sections[0].paragraphs[1], 2));
     var tree = try parse(a, raw, version, .{});
     defer tree.deinit(a);
     const copy = try a.dupe(u8, raw);
@@ -131,5 +131,65 @@ test "live image H5 retained cell picture requires a previous resource and exact
         copy[start + field] ^= 1;
         try t.expectError(error.UnsupportedPictureInsertionHost, inspect(copy, version, p, 2));
         copy[start + field] = raw[start + field];
+    }
+}
+
+fn insertBeforeOrAfter(s: *Session, h: *History, unit: u32, width: u32) !void {
+    const p = try s.paragraph(0, 1);
+    const req: Request = .{
+        .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = unit } },
+        .expected_text_utf16le = inserted,
+        .image = jpeg,
+        .box = .{ .width = width, .height = 2400 },
+    };
+    try t.expect(try h.applyBatch(s, &.{.{ .insert_image = req }}));
+}
+
+test "live image H5 two pictures in one cell preserve order and consume the available width" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 0, 3, 11 }) |unit| {
+        const s = try Session.open(a, input);
+        defer s.close();
+        s.enableHistoryDelta();
+        const h = try History.create(a, s, .{});
+        defer h.deinit();
+        try insert(s, h, 1);
+        const one = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(one.bytes);
+        try t.expectError(error.InvalidPictureInsertionSize, insertBeforeOrAfter(s, h, unit, 10801));
+        const unchanged = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(unchanged.bytes);
+        try t.expectEqualSlices(u8, one.bytes, unchanged.bytes);
+        try insertBeforeOrAfter(s, h, unit, if (unit == 0) 10800 else 4800);
+        const two = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(two.bytes);
+        const fresh = try Session.open(a, two.bytes);
+        defer fresh.close();
+        for ([_]*Session{ s, fresh }) |editor| {
+            const sites = try editor.pictureSources(a, 0, .base73);
+            defer a.free(sites);
+            try t.expectEqual(2, sites.len);
+            for (sites, 0..) |site, i| {
+                try t.expectEqual(15 + 3 * i, site.owner_node);
+                const bytes = try editor.binaryResource(a, site.bin_data_id, 1048576);
+                defer a.free(bytes);
+                try t.expectEqualSlices(u8, if ((i == 0) == (unit == 11)) png else jpeg, bytes);
+            }
+            const text = try editor.copyText(a, 0, 1);
+            defer a.free(text);
+            const at = 2 * unit;
+            try t.expectEqualSlices(u8, inserted[0..at], text[0..at]);
+            try t.expectEqualSlices(u8, inserted[6..22], text[at..][0..16]);
+            try t.expectEqualSlices(u8, inserted[at..], text[at + 16 ..]);
+        }
+        try t.expect(try h.undo(s));
+        const undo = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undo.bytes);
+        try t.expectEqualSlices(u8, one.bytes, undo.bytes);
+        try t.expect(try h.redo(s));
+        const redo = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redo.bytes);
+        try t.expectEqualSlices(u8, two.bytes, redo.bytes);
     }
 }

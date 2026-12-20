@@ -159,10 +159,40 @@ export function verifyInlineCellPicture(owner, picture, layout, sheet, row, rect
     return false;
   if (inkRows) {
     const key = cell.section + ':' + cell.listNode;
-    const excluded = [x, y, x + width, y + height];
-    for (const part of placed.rows) {
-      if (inkRows.has(part)) return false;
-      inkRows.set(part, { key, frame: cell, excluded, markerUnits: Number(part === row) });
+    const bounds = [x, y, x + width, y + height];
+    const previous = inkRows.get(placed.rows[0]);
+    // Share all exclusion rectangles across every line of this physical cell.
+    // Floating and single-picture receipts cannot be extended by a second item.
+    if (previous) {
+      if (
+        !owner.run?.units.has(picture) ||
+        previous.host !== owner.host ||
+        previous.frame !== cell ||
+        !previous.anchors ||
+        previous.anchors.has(picture.anchorUnit) ||
+        previous.pictures.some(
+          ([l, t, r, b]) => x < r && x + width > l && y < b && y + height > t,
+        ) ||
+        placed.rows.some((part) => inkRows.get(part)?.pictures !== previous.pictures)
+      )
+        return false;
+      previous.anchors.add(picture.anchorUnit);
+      previous.pictures.push(bounds);
+      inkRows.get(row).markerUnits++;
+    } else {
+      if (placed.rows.some((part) => inkRows.has(part))) return false;
+      const pictures = [bounds];
+      const anchors = owner.run ? new Set([picture.anchorUnit]) : null;
+      for (const part of placed.rows) {
+        inkRows.set(part, {
+          key,
+          frame: cell,
+          host: owner.host,
+          anchors,
+          pictures,
+          markerUnits: Number(part === row),
+        });
+      }
     }
   }
   return true;

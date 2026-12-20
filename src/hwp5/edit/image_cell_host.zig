@@ -20,7 +20,7 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
     if (before.nodes.len != emitted.nodes.len or owner >= before.nodes.len) return mismatch;
     const target = before.nodes[owner];
     if (target.record.value != .header or target.parent == null) return mismatch;
-    _ = try @import("source_table_grid.zig").validateParagraph(before, owner, target.subtree_end);
+    _ = try @import("source_table_plain_grid.zig").insertionRuns(before, owner, target.subtree_end);
     _ = try @import("../body/paragraphs.zig").inspect(emitted, resources.paragraphs);
     const references = @import("../docinfo/reference_rules.zig");
     const control = target.parent.?;
@@ -51,15 +51,15 @@ pub fn checkSource(before: Tree, emitted: Tree, current: model.Section, index: u
             };
             if (border) |id| if (references.resolve(.optional_one_based, id, resources.border_count) == .invalid) return error.InvalidResourceReference;
         }
-        if (i != owner and old.parent != owner and !std.mem.eql(u8, left.raw, right.raw)) return mismatch;
+        if (i == owner or (old.parent == owner and (old.record.value == .text or old.record.value == .char_runs))) continue;
+        if (!std.mem.eql(u8, left.raw, right.raw)) return mismatch;
     }
     if (pi != current.paragraphs.len) return mismatch;
 }
 
 /// LIST_HEADER and its paragraph members are siblings of TABLE, not ancestors.
 /// Reuse the split/merge inventory for closed coverage, typed cell attributes,
-/// plain target paragraphs and no captions, fields, nested grids or caches.
-/// Another LIST may retain one inline picture in the writer's existing profile.
+/// plain text and direct inline pictures, no captions, fields, nested grids or caches.
 pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("image_create_request.zig").Request, ordinal: u16, limit: usize) !void {
     const node = try p.originalNode();
     const parent: usize = p.parent_node orelse return unsupported;
@@ -96,7 +96,7 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         .expected_rows = table.row_count,
         .expected_columns = table.column_count,
         .layout = .observed8,
-    }, .{ .max_bytes = limit }, node);
+    }, .{ .max_bytes = limit });
     const common = grid.common;
     // Match the existing inline table author's absolute, unprotected profile.
     if (common.flags != 0x6a2211 or common.offset_x != 0 or common.offset_y != 0 or common.instance_id == 0 or
@@ -118,7 +118,10 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
         // The plain grid has already checked the text and runs of every
         // paragraph. Check the physical LIST boundary and the final flag
         // independently, including members before and after the target.
-        var peer_picture = false;
+        const selected = node >= cell.header and node < cell.group.end;
+        var picture_paragraph: ?usize = if (selected) node else null;
+        var available = cell.value.width - padding[0] - padding[1];
+        const height = cell.value.height - padding[2] - padding[3];
         var member = cell.header;
         var count: usize = 0;
         if (member != cell.group.header_node + 1) return mismatch;
@@ -131,21 +134,22 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
                 const child_record = tree.nodes[direct].record;
                 if (child_record.framing.level != 3) return unsupported;
                 if (child_record.value != .control_header) continue;
-                if (peer_picture or (node >= cell.header and node < cell.group.end)) return unsupported;
-                try @import("image_cell_peer.zig").check(tree, version, direct, cell.value.width - padding[0] - padding[1], cell.value.height - padding[2] - padding[3], ordinal);
-                peer_picture = true;
+                // Several inline pictures may share one paragraph in a cell.
+                // Charge the display widths, never the pixel crop widths.
+                if (picture_paragraph) |owner| if (owner != member) return unsupported;
+                picture_paragraph = member;
+                available -= try @import("image_cell_peer.zig").checkedWidth(tree, version, direct, available, height, ordinal);
                 retained += 1;
             }
             member = para.subtree_end;
         }
         if (member != cell.group.end or count != cell.group.paragraph_count) return mismatch;
-        if (node < cell.header or node >= cell.group.end) continue;
+        if (!selected) continue;
         if (found or tree.nodes[node].record.value != .header) return mismatch;
-        if (request.box.width > cell.value.width - padding[0] - padding[1] or
-            request.box.height > cell.value.height - padding[2] - padding[3]) return error.InvalidPictureInsertionSize;
+        if (request.box.width > available or request.box.height > height) return error.InvalidPictureInsertionSize;
         const parts = try @import("../body/paragraph_children.zig").collect(tree, node);
         const text = tree.nodes[parts.text_node orelse return unsupported].record.framing.payload;
-        try @import("plain_text_content.zig").validatePlain(text);
+        // insertionRuns already validated plain text or the complete inline token stream.
         if (!std.mem.eql(u8, text, request.expected_text_utf16le)) return mismatch;
         found = true;
     }
@@ -192,16 +196,32 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
 /// No shifting an adjacent LIST or attaching the picture to the outer body.
 /// Apart from this paragraph's header, text and runs, compare every raw record.
 pub fn verify(before: Tree, after: Tree, actual: []const links.Link, owner: usize, unit: u32, fragment: @import("equation_create_records.zig").Fragment) !void {
-    const control = before.nodes[owner].subtree_end;
-    if (after.nodes.len != before.nodes.len + 3 or after.nodes[owner].subtree_end != control + 3 or
+    const end = before.nodes[owner].subtree_end;
+    if (after.nodes.len != before.nodes.len + 3 or after.nodes[owner].subtree_end != end + 3 or
         after.nodes[owner].parent != before.nodes[owner].parent) return invalid;
+    // The new control is inserted before the next marker, or at the end.
+    // Its source unit distinguishes it from every retained identical GSO.
+    var inserted: ?links.Link = null;
+    for (actual) |link| {
+        if (link.paragraph_node != owner or link.start_unit != unit) continue;
+        if (inserted != null or link.identity != .exact or link.id != rules.drawing_id or link.code != 11) return invalid;
+        inserted = link;
+    }
+    const link = inserted orelse return invalid;
+    const control = link.control_node;
+    if (control <= owner or control > end) return invalid;
+    var previous: usize = 0;
     for (before.nodes, 0..) |old, i| {
-        if (i >= owner and i < control) continue;
+        if (i == owner) continue;
+        if (old.parent == owner) {
+            if (old.record.value == .text or old.record.value == .char_runs) continue;
+            if (old.record.value == .control_header) previous += 1;
+        }
         const next = after.nodes[if (i < control) i else i + 3];
         if (!std.mem.eql(u8, old.record.framing.raw, next.record.framing.raw)) return invalid;
     }
-    const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, control + 3, false, .retained_picture_cache);
-    if (paragraph.pictures != 1 or
+    const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, end + 3, false, .retained_picture_cache);
+    if (paragraph.pictures != previous + 1 or
         after.nodes[owner].record.value.header.countHighBit() != before.nodes[owner].record.value.header.countHighBit() or
         after.nodes[owner].record.value.header.line_segment_count != 0) return invalid;
     var remaining: []const u8 = fragment.records;
@@ -213,14 +233,8 @@ pub fn verify(before: Tree, after: Tree, actual: []const links.Link, owner: usiz
     if (remaining.len != 0) return invalid;
     const old = try @import("../body/paragraph_children.zig").collect(before, owner);
     const left = before.nodes[old.text_node orelse return invalid].record.framing.payload;
-    for (actual) |link| {
-        if (link.control_node != control) continue;
-        if (link.paragraph_node != owner or link.start_unit != unit or link.identity != .exact or link.id != rules.drawing_id) return invalid;
-        const right = after.nodes[link.text_node].record.framing.payload;
-        const at = @as(usize, unit) * 2;
-        if (at > left.len or right.len != left.len + 16 or !std.mem.eql(u8, left[0..at], right[0..at]) or
-            !std.mem.eql(u8, &fragment.anchor, right[at..][0..16]) or !std.mem.eql(u8, left[at..], right[at + 16 ..])) return invalid;
-        return;
-    }
-    return invalid;
+    const right = after.nodes[link.text_node].record.framing.payload;
+    const at = @as(usize, unit) * 2;
+    if (at > left.len or right.len != left.len + 16 or !std.mem.eql(u8, left[0..at], right[0..at]) or
+        !std.mem.eql(u8, &fragment.anchor, right[at..][0..16]) or !std.mem.eql(u8, left[at..], right[at + 16 ..])) return invalid;
 }

@@ -1,4 +1,4 @@
-import { pictureCellMembers } from '../../js/picture-cell-members.mjs';
+import { hwp5CellPictureRun, pictureCellMembers } from '../../js/picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { hwp5PictureBaseMatches } from './hwp5-picture-absent-tail-profile.mjs';
 import { placedCellPicture } from './print-inline-cell-picture.mjs';
@@ -24,8 +24,7 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
     hosts.length !== 1 ||
     host.clipped ||
     (inline
-      ? host.text?.[picture.anchorUnit] !== '\ufffc' ||
-        host.text.indexOf('\ufffc') !== host.text.lastIndexOf('\ufffc')
+      ? host.text?.[picture.anchorUnit] !== '\ufffc'
       : wrapped
         ? !host.text?.startsWith('\ufffc')
         : host.text !== '\ufffc') ||
@@ -71,6 +70,9 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
   if (inline) {
     const insets = sourceTableCellInsets(table, cells[0]);
     const members = pictureCellMembers(content, cells[0], host);
+    const multiple = host.text.indexOf('\ufffc') !== host.text.lastIndexOf('\ufffc');
+    const run = multiple ? hwp5CellPictureRun(content, host) : null;
+    if (multiple && !run?.units.has(picture)) return null;
     return insets && members
       ? {
           table,
@@ -79,6 +81,7 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
           body: body[0],
           root: roots[0],
           inline: true,
+          run,
           host,
           members,
           insets,
@@ -110,13 +113,14 @@ export function hwp5PrintCellPictureOwner(content, picture, flow, inline = false
   return { table, address, wrapped, insets, members };
 }
 
-// A plain cell uses literal UTF-16 on both sides of one eight-unit GSO.
+// Every preceding eight-unit GSO adds seven units to the raw offset.
 // Rejoin physical records here, independently of the display aliases.
 export function matchesInlineCellSource(owner, picture, flow, root, raw) {
   const { host, table, cell } = owner;
   const { anchor, source } = root;
   const ref = host.currentReference;
   const unit = picture.anchorUnit;
+  const sourceUnit = owner.run ? owner.run.units.get(picture) : unit;
   const [left, top, right, bottom] = raw?.crop ?? [];
   const clip = picture.crop?.clip;
   return (
@@ -131,16 +135,17 @@ export function matchesInlineCellSource(owner, picture, flow, root, raw) {
     table.anchorSource.paragraph === table.hostParagraph &&
     cell.layoutSource?.table_record_node === table.tableNode &&
     cell.layoutSource.list_node === flow.list_node &&
-    host.sourceOffsets?.length === 2 &&
-    host.sourceOffsets[0].at === 0 &&
-    host.sourceOffsets[0].source === 0 &&
-    host.sourceOffsets[1].at === unit + 1 &&
-    host.sourceOffsets[1].source === unit + 8 &&
+    (owner.run != null ||
+      (host.sourceOffsets?.length === 2 &&
+        host.sourceOffsets[0].at === 0 &&
+        host.sourceOffsets[0].source === 0 &&
+        host.sourceOffsets[1].at === unit + 1 &&
+        host.sourceOffsets[1].source === unit + 8)) &&
     anchor?.paragraph === picture.paragraph &&
     anchor.control_node === root.controlNode &&
     anchor.component_node === picture.pictureNode &&
-    anchor.source_unit === unit &&
-    anchor.current_unit === unit &&
+    anchor.source_unit === sourceUnit &&
+    anchor.current_unit === sourceUnit &&
     source.control_node === root.controlNode &&
     source.component_node === picture.pictureNode &&
     source.offset_x === 0 &&

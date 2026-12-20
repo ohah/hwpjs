@@ -1,11 +1,11 @@
-//! Table 69 and Table 107. A picture in a different physical LIST keeps
+//! Table 69 and Table 107. A retained inline picture keeps
 //! its existing record bytes and BinData ordinal. No second authoring path.
 const std = @import("std");
 const Tree = @import("../body/tree.zig").Tree;
 const Version = @import("../version.zig").Version;
 const unsupported = error.UnsupportedPictureInsertionHost;
 
-pub fn check(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: u16) !void {
+pub fn checkedWidth(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: u16) !u32 {
     const ctrl = tree.nodes[control];
     // The retained-picture paragraph check has already proved CTRL → $pic → 85.
     if (ctrl.subtree_end != control + 3 or ctrl.record.framing.level != 3 or
@@ -29,4 +29,5 @@ pub fn check(tree: Tree, version: Version, control: usize, width: u32, height: u
     if (!std.mem.eql(u8, ctrl.record.framing.payload, &expected.control) or
         !std.mem.eql(u8, tree.nodes[control + 1].record.framing.payload, &expected.component) or
         !std.mem.eql(u8, raw, expected.picture[0..expected.picture_len])) return unsupported;
+    return common.width;
 }

@@ -18,12 +18,24 @@ pub const Inventory = struct {
 
 /// All returned slices and temporary allocations belong to the caller's arena.
 pub fn inspect(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits) !Inventory {
-    return inspectForInsertion(scratch, source, version, request, limits, null);
+    return inspectGrid(scratch, source, version, request, limits, .plain);
 }
 
-/// Split and merge pass null. Only image insertion can retain an inline
-/// picture in another LIST, whose bytes the image writer compares after save.
-pub fn inspectForInsertion(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits, insertion_host: ?usize) !Inventory {
+/// Only inline insertion validates existing picture records and their anchors.
+/// Split and merge retain strict, control-free paragraphs.
+pub fn inspectForInsertion(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits) !Inventory {
+    return inspectGrid(scratch, source, version, request, limits, .image);
+}
+
+pub fn insertionRuns(tree: tree_api.Tree, paragraph: usize, end: usize) !usize {
+    const record = tree.nodes[paragraph].record;
+    if (record.value != .header or record.value.header.control_mask == 0) return grid.validateParagraph(tree, paragraph, end);
+    const retained = try @import("source_grid_paragraph.zig").inspect(tree, paragraph, end, false, .retained_picture_cache);
+    if (retained.pictures == 0 or record.value.header.line_segment_count != 0) return error.UnsupportedSourceTableGrid;
+    return retained.runs;
+}
+
+fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits, comptime policy: enum { plain, image }) !Inventory {
     if (source.len > limits.max_bytes) return error.LimitExceeded;
     const tree = try @import("source_tree.zig").parse(scratch, source, version, .{ .max_records = limits.max_records });
     if (request.table_node >= tree.nodes.len or tree.nodes[request.table_node].record.value != .table) return error.InvalidSourceTableGridTarget;
@@ -78,13 +90,11 @@ pub fn inspectForInsertion(scratch: std.mem.Allocator, source: []const u8, versi
         var paragraph = group.begin;
         var first_runs: ?usize = null;
         var last_header = paragraph;
-        const peer = if (insertion_host) |target| target < group.begin or target >= group.end else false;
         while (paragraph < group.end) {
-            const runs = if (peer and tree.nodes[paragraph].record.value == .header and tree.nodes[paragraph].record.value.header.control_mask != 0) blk: {
-                const retained = try @import("source_grid_paragraph.zig").inspect(tree, paragraph, group.end, false, .retained_picture_cache);
-                if (retained.pictures != 1 or tree.nodes[paragraph].record.value.header.line_segment_count != 0) return error.UnsupportedSourceTableGrid;
-                break :blk retained.runs;
-            } else try grid.validateParagraph(tree, paragraph, group.end);
+            const runs = switch (policy) {
+                .plain => try grid.validateParagraph(tree, paragraph, group.end),
+                .image => try insertionRuns(tree, paragraph, group.end),
+            };
             if (first_runs == null) first_runs = runs;
             last_header = paragraph;
             paragraph = tree.nodes[paragraph].subtree_end;

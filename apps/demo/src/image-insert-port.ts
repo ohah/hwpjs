@@ -1,4 +1,4 @@
-import { pictureCellMembers } from '../../../js/picture-cell-members.mjs';
+import { hwp5CellPictureRun, pictureCellMembers } from '../../../js/picture-cell-members.mjs';
 // @ts-ignore Shared section margins and orientation used to lay out the page.
 import { pageReferenceBoxes } from '../../../web/preview/page-reference-boxes.mjs';
 // @ts-ignore Canonical Canvas unit conversion.
@@ -94,6 +94,12 @@ function imageCellBox(
   if (!margins) throw Error('UnsupportedPictureInsertionHost');
   const [left, right, top, bottom] = margins;
   let width = cell.width - left - right;
+  if (!hx && host.text.includes('\ufffc')) {
+    const run = hwp5CellPictureRun(content, host);
+    if (!run) throw Error('UnsupportedPictureInsertionHost');
+    width -= run.width;
+    if (width <= 0) throw Error('InvalidPictureInsertionSize');
+  }
   let squeezeMaximum: number | undefined;
   if (hx && cell.sourceLineWrap === 1) {
     if (cell.paragraphs.length !== 1 || target.address.unit !== host.text.length)

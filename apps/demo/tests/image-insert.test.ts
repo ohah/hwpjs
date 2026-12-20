@@ -764,3 +764,48 @@ test('HWPX 한 줄 맞춤 셀의 실제 남은 폭을 제안하고 그림이 글
   await port.insert(capture, { ...payload(), width: 6749 });
   assert.equal(f.writes.length, 1);
 });
+
+test('HWP5 셀의 기존 그림은 원본 제어 위치를 대조하고 표시 폭을 한 번씩 뺀다', async () => {
+  const { f, state } = cellFixture('hwp5', true, 1, '가\ufffc\ufffc');
+  const content = state.content as any;
+  const pictures = [1, 2].map((anchorUnit, i) => ({
+    section: 0,
+    paragraph: 0,
+    anchorUnit,
+    state: 'located',
+    flow: { textWrap: 0 },
+    geometry: { width: i ? 4800 : 1200, treatAsCharacter: true },
+  }));
+  const offsets = [
+    { at: 0, source: 0 },
+    { at: 2, source: 9 },
+    { at: 3, source: 17 },
+  ];
+  function replace(sites: unknown[], sourceOffsets = offsets) {
+    f.setState(
+      f.makeState({
+        selection: state.selection,
+        content: {
+          ...content,
+          pictures: sites,
+          paragraphs: [{ ...content.paragraphs[0], sourceOffsets }],
+        },
+      }),
+    );
+  }
+  replace(pictures);
+  assert.deepEqual((await f.port.capture()).cellBox, { width: 5700, height: 2500 });
+  for (const sites of [
+    [pictures[0]],
+    [pictures[0], pictures[0]],
+    [pictures[0], { ...pictures[1], state: 'unsupported_anchor' }],
+  ]) {
+    replace(sites);
+    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  }
+  replace(pictures, [...offsets.slice(0, 2), { at: 3, source: 10 }]);
+  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  replace([pictures[0], { ...pictures[1], geometry: { width: 10500, treatAsCharacter: true } }]);
+  await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
+  assert.equal(f.writes.length, 0);
+});

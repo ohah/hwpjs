@@ -85,3 +85,44 @@ function originalList(content, cell, host, rows) {
   }
   return true;
 }
+
+// An inline HWP5 picture occupies one display unit and eight source units.
+// Treat every marker as accounted for only after joining all physical sites.
+export function hwp5CellPictureRun(content, host) {
+  if (
+    content?.format !== 'hwp5' ||
+    typeof host?.text !== 'string' ||
+    !Array.isArray(content.pictures)
+  )
+    return null;
+  const offsets = host.sourceOffsets;
+  if (!Array.isArray(offsets) || offsets[0]?.at !== 0 || offsets[0]?.source !== 0) return null;
+  const pending = new Map();
+  let width = 0;
+  for (const p of content.pictures) {
+    if (p.section !== host.section || p.paragraph !== host.paragraph) continue;
+    const u = p.anchorUnit;
+    if (
+      !Number.isSafeInteger(u) ||
+      pending.has(u) ||
+      p.state !== 'located' ||
+      p.geometry?.treatAsCharacter !== true ||
+      p.flow?.textWrap !== 0 ||
+      !Number.isSafeInteger(p.geometry.width) ||
+      p.geometry.width < 1 ||
+      !Number.isSafeInteger(width + p.geometry.width)
+    )
+      return null;
+    pending.set(u, p);
+    width += p.geometry.width;
+  }
+  const units = new Map();
+  for (let at = host.text.indexOf('\ufffc'); at !== -1; at = host.text.indexOf('\ufffc', at + 1)) {
+    const source = at + 7 * units.size;
+    const next = offsets[units.size + 1];
+    if (next?.at !== at + 1 || next.source !== source + 8 || !pending.has(at)) return null;
+    units.set(pending.get(at), source);
+  }
+  if (!units.size || units.size !== pending.size || offsets.length !== units.size + 1) return null;
+  return { units, width };
+}

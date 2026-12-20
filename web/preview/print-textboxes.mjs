@@ -453,7 +453,7 @@ export function indexPrintTextboxes(
   return scenes;
 }
 
-export function assertPrintTextboxGlyph({ key, frame, excluded }, geometry, x, y) {
+export function assertPrintTextboxGlyph({ key, frame, excluded, pictures }, geometry, x, y) {
   const {
     actualBoundingBoxLeft,
     actualBoundingBoxRight,
@@ -467,14 +467,11 @@ export function assertPrintTextboxGlyph({ key, frame, excluded }, geometry, x, y
   const bottom = y + actualBoundingBoxDescent;
   if (!printBoundsContain(frame, left, top, right, bottom))
     throw Error(`PrintTextboxGlyphOutsideFrame:${key}`);
-  if (
-    excluded &&
-    left < excluded[2] &&
-    right > excluded[0] &&
-    top < excluded[3] &&
-    bottom > excluded[1]
-  )
-    throw Error(`PrintCellPictureTextOverlap:${key}`);
+  if (excluded || pictures) {
+    const overlaps = ([l, t, r, b]) => left < r && right > l && top < b && bottom > t;
+    if ((excluded && overlaps(excluded)) || pictures?.some(overlaps))
+      throw Error(`PrintCellPictureTextOverlap:${key}`);
+  }
 }
 
 export function assertPrintTextboxShade({ key, frame }, color, x, y, width, height) {
