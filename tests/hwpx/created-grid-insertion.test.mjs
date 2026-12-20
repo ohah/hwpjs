@@ -1,3 +1,10 @@
+import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
+import {
+  indexPrintEquations,
+  printEquationSources,
+  printEquationInkInside,
+} from '../../web/preview/print-equations.mjs';
+import { createHwpxEditor } from '../../js/hwpx-editor.mjs';
 import { paintChartPreview } from '../../web/preview/chart-preview-paint.mjs';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { previewChartLayers } from '../../web/preview/chart-preview-layers.mjs';
@@ -87,7 +94,18 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
         kind +
         ' with unsaved default grid at ' +
         (cellTarget ? 'created cell' : 'body'),
-      async () => {
+      async (t) => {
+        if (kind === 'equation' && cellTarget) {
+          const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'OffscreenCanvas');
+          Object.defineProperty(globalThis, 'OffscreenCanvas', {
+            value: CellMetrics,
+            configurable: true,
+          });
+          t.after(() => {
+            if (descriptor) Object.defineProperty(globalThis, 'OffscreenCanvas', descriptor);
+            else delete globalThis.OffscreenCanvas;
+          });
+        }
         const editor = core.createEditor({
           runtimeFactory: createReaderRuntimeFactory({ wasmModule }),
         });
@@ -145,6 +163,7 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
           };
           const bytes = await save();
           if (kind === 'chart' && cellTarget) await verifyCellChart(editor);
+          if (kind === 'equation' && cellTarget) await verifyCellEquation(state().content, bytes);
           assert.notDeepEqual(bytes, before);
           verify();
           await editor.undo();
@@ -155,6 +174,7 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
           await editor.load(new Uint8Array(bytes), { format: 'hwpx', editable: true });
           verify();
           if (kind === 'chart' && cellTarget) await verifyCellChart(editor);
+          if (kind === 'equation' && cellTarget) await verifyCellEquation(state().content, bytes);
           assert.deepEqual(await save(), bytes);
         } finally {
           await editor.dispose();
@@ -231,4 +251,83 @@ async function verifyCellChart(editor) {
   );
   const stale = { ...layout, chartWrapReservations: undefined };
   assert.equal(previewChartLayers(content, stale, 900, read).items.length, 0);
+}
+
+class CellMetrics {
+  getContext() {
+    return this;
+  }
+  save() {}
+  restore() {}
+  measureText(text) {
+    return { width: 7 * text.length, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 };
+  }
+}
+
+async function verifyCellEquation(content, bytes) {
+  const p = content.paragraphs.find((row) => row.equations?.length);
+  const { tableNode, listNode, column } = p.tableCell;
+  const [eq] = p.equations;
+  assert.equal(column, 1);
+  assert.equal(eq.unit, 3);
+  assert.deepEqual(
+    p.cellPrintEquations.map((row) => ({ ...row })),
+    [{ ...eq, tableNode, listNode }],
+  );
+  assert.equal(p.inlinePrintEquationNodes, undefined);
+  const editor = await createHwpxEditor(wasmModule);
+  try {
+    editor.open(new Uint8Array(bytes));
+    assert.equal(Object.hasOwn(editor.equationSites(0)[0], 'cell_inline_print_source'), false);
+    const [site] = editor.equationSites(0, {
+      includeInlinePrintSource: true,
+      includeCellInlinePrintSource: true,
+    });
+    assert.equal(site.inline_print_source, false);
+    assert.deepEqual(site.cell_inline_print_source, { table_node: tableNode, list_node: listNode });
+    assert.deepEqual(Buffer.from(editor.save()), bytes);
+  } finally {
+    editor.close();
+  }
+
+  const measure = createPreviewTextMeasure(
+    new CellMetrics(),
+    Object.assign(() => '14px sans-serif', { textHeight: () => 20, horizontalScale: () => 1 }),
+  );
+  const layout = layoutPageContent(content, measure, 2000);
+  assert.equal(layout.state, 'paginated', layout.error);
+  const pages = layout.pages.map((page) => ({ ...page, ...page.paper }));
+  const { rows, boxes } = layout;
+  const select = (cells) => indexPrintEquations(pages, content, rows, cells)[0];
+  const result = select(boxes);
+  assert.equal(result.size, 1);
+  const item = result.get('0:' + p.paragraph + ':3');
+  const box = boxes.find((b) => b.listNode === listNode);
+  assert.equal(item.cellBox, box);
+  assert.equal(item.paint, p.equationPaint[0]);
+  assert.ok(item.x > box.x);
+  assert.ok(printEquationInkInside(pages[0], box, item.x, item.y, item.x + 1, item.y + 1));
+  assert.ok(!printEquationInkInside(pages[0], box, box.x - 1, item.y, item.x + 1, item.y + 1));
+  for (const bad of [
+    [],
+    [box, box],
+    [{ ...box, width: 1 }],
+    [{ ...box, pageOrdinal: 1 }],
+    [{ ...box, pageClip: {} }],
+    [{ ...box, listNode: listNode + 1 }],
+  ]) {
+    assert.throws(() => select(bad), /PrintEquationPaintIncomplete/);
+  }
+  const [owner] = p.cellPrintEquations;
+  for (const cellPrintEquations of [
+    undefined,
+    [owner, owner],
+    [{ ...owner, listNode: listNode + 1 }],
+    [{ ...owner, unit: 4 }],
+  ]) {
+    assert.throws(
+      () => printEquationSources({ ...content, paragraphs: [{ ...p, cellPrintEquations }] }),
+      /PrintObjectCoverageUnverified:equations/,
+    );
+  }
 }

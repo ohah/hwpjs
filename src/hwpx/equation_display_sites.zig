@@ -16,12 +16,18 @@ pub const FloatingPrintSource = struct {
     margins: [4]u32,
 };
 
+pub const CellPrintSource = struct {
+    table_node: usize,
+    list_node: usize,
+};
+
 pub const Site = struct {
     source: sources.Site,
     paragraph: ?usize = null,
     anchor_unit: ?usize = null,
     error_name: ?[]const u8 = null,
     inline_print_source: bool = false,
+    cell_inline_print_source: ?CellPrintSource = null,
     floating_print_source: ?FloatingPrintSource = null,
 };
 
@@ -60,6 +66,12 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
             else => false,
         };
         if (!row.inline_print_source) {
+            row.cell_inline_print_source = cellInlinePrintSource(a, &part.tree, source.node, template) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => null,
+            };
+        }
+        if (!row.inline_print_source and row.cell_inline_print_source == null) {
             row.floating_print_source = floatingPrintSource(a, &part.tree, source.node, template) catch |err| switch (err) {
                 error.OutOfMemory => return err,
                 else => null,
@@ -74,13 +86,40 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
 fn inlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, paragraph: usize) !bool {
     const section = tree.elements[paragraph].parent orelse return false;
     if (tree.elements[section].parent != null or !tree.elements[section].is(names.section_uri, "sec")) return false;
+    return inlineProfile(a, tree, equation, false);
+}
+
+fn paragraphParent(tree: *const Tree, node: usize, local: []const u8) ?usize {
+    const parent = tree.elements[node].parent orelse return null;
+    return if (tree.elements[parent].is(names.paragraph_uri, local)) parent else null;
+}
+
+// Only a direct cell paragraph under a top-level body table can supply this
+// binding. The Reader must independently join the current cell and page box.
+fn cellInlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, paragraph: usize) !?CellPrintSource {
+    const list = paragraphParent(tree, paragraph, "subList") orelse return null;
+    const cell = paragraphParent(tree, list, "tc") orelse return null;
+    const row = paragraphParent(tree, cell, "tr") orelse return null;
+    const table = paragraphParent(tree, row, "tbl") orelse return null;
+    const run = paragraphParent(tree, table, "run") orelse return null;
+    const body = paragraphParent(tree, run, "p") orelse return null;
+    const section = tree.elements[body].parent orelse return null;
+    if (tree.elements[section].parent != null or !tree.elements[section].is(names.section_uri, "sec")) return null;
+    for ([_][]const u8{ "linkListIDRef", "linkListNextIDRef", "hasTextRef", "hasNumRef" }) |key| {
+        if ((try fields.optionalUnsigned(a, tree, list, key, 32) orelse return null) != 0) return null;
+    }
+    if (!try inlineProfile(a, tree, equation, true)) return null;
+    return .{ .table_node = table, .list_node = list };
+}
+
+fn inlineProfile(a: std.mem.Allocator, tree: *const Tree, equation: usize, in_cell: bool) !bool {
     if (!gaps.empty(tree, equation)) return false;
     if (((try fields.optionalUnsigned(a, tree, equation, "groupLevel", 32)) orelse 0) != 0) return false;
 
     const nodes = printChildren(tree, equation) orelse return false;
     const position = nodes[1] orelse return false;
     const script = nodes[3] orelse return false;
-    if (try printPosition(a, tree, position, .inline_object)) return true;
+    if (!in_cell and try printPosition(a, tree, position, .inline_object)) return true;
 
     // The editor writes a spacing, paragraph-relative object with a
     // zero outer margin. Keep those choices coupled to the writer's
@@ -88,7 +127,7 @@ fn inlinePrintSource(a: std.mem.Allocator, tree: *const Tree, equation: usize, p
     const size = nodes[0] orelse return false;
     const margins = nodes[2] orelse return false;
     const created = try printPosition(a, tree, position, .created_inline);
-    if (!created and !try printPosition(a, tree, position, .paragraph_inline)) return false;
+    if (!created and (in_cell or !try printPosition(a, tree, position, .paragraph_inline))) return false;
     if (!(size < position and position < margins and margins < script)) return false;
     if (!try fixedInlineRoot(a, tree, equation, created)) return false;
     const frame = try absoluteFrame(a, tree, size, margins) orelse return false;

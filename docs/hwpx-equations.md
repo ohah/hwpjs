@@ -6,6 +6,10 @@
 
 삽입기가 본문에 만든 수식은 문단 기준 왼쪽 위, 줄 간격에 반영하는 인라인 배치, 양축 오프셋과 네 여백 0을 함께 검사합니다. 크기와 기본 단위는 양의 32비트 부호 있는 정수 범위이며 기준선은 1~100, 겹침 순서는 0입니다. `Equation Version 60`과 `HYhwpEQ`, 글자 모드에 적용합니다. 두 배치 모두 `textColor`에는 `#RRGGBB` 형식을 허용합니다. 색상의 여섯 자리만 편집하면 수식의 인라인 배치 자격이 유지됩니다. 도형 설명이나 캡션이 붙거나 알려진 속성이 빠진 경우 인쇄를 승인하지 않습니다. 작성기가 저장하는 XML과 기존 SDK 조회의 기본 필드는 유지합니다.
 
+셀에 삽입한 수식은 본문 수식과 별도로 검사합니다. 구역의 본문 문단에서 직접 시작하는 표의 행, 셀, 목록, 문단과 실행 구간을 순서대로 따라갑니다. 목록의 양방향 연결과 본문·번호 참조가 모두 명시적으로 0이어야 합니다. 이 경로에서는 삽입기가 만든 줄 간격 반영 배치만 인정합니다. 기존 본문용 `inline_print_source`는 거짓으로 유지합니다.
+
+Reader가 `includeCellInlinePrintSource`를 요청하면 `equationSites`에서 `cell_inline_print_source`의 `table_node`와 `list_node`를 읽습니다. 기본 조회에는 이 항목이 없습니다. 구형 엔진에서 해당 근거를 제공하지 않으면 셀 수식의 인쇄를 허용하지 않습니다. 수식 원문 읽기나 편집 권한에는 영향을 주지 않습니다.
+
 [한컴 공개 OWPML 모델의 EquationType](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/EquationType.cpp)은 공통 도형 자식 `sz`, `pos`, `outMargin`, `caption`, `shapeComment`, `parameterset`, `metaTag`와 직접 `script`, 전용 속성 `version`, `baseLine`, `textColor`, `baseUnit`, `lineMode`, `font`를 구분합니다. [AbstractShapeObjectType](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/AbstractShapeObjectType.cpp)은 상속 속성 일곱 개를, [Script 타입](https://github.com/hancom-io/hwpx-owpml-model/blob/1453388472c703a4b299a0834f425cdac16644b9/OWPML/Class/Para/script.h)은 문자열 값 객체를 정의합니다. 이 코드는 해당 모델의 구현을 복사하지 않고 XML 원문을 관측합니다.
 
 ## 반환 계약

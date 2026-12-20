@@ -92,3 +92,43 @@ test "equation display sites accept the editor RGB grammar independently of plac
         try checkSite(a, &session, i < 3);
     }
 }
+
+test "equation display sites bind only direct unlinked created cell math to table and list" {
+    const a = t.allocator;
+    const body = try createdSection(a, 1000);
+    defer a.free(body);
+    const begin = std.mem.indexOf(u8, body, "<p:p>") orelse return error.TestUnexpectedResult;
+    const end = std.mem.indexOf(u8, body, "</s:sec>") orelse return error.TestUnexpectedResult;
+    const prefix = "<p:p><p:run><p:tbl><p:tr><p:tc><p:subList linkListIDRef='0' linkListNextIDRef='0' hasTextRef='0' hasNumRef='0'>";
+    const suffix = "</p:subList></p:tc></p:tr></p:tbl></p:run></p:p>";
+    const source = try std.mem.concat(a, u8, &.{ body[0..begin], prefix, body[begin..end], suffix, body[end..] });
+    defer a.free(source);
+    const cases = [_][2][]const u8{
+        .{ "baseLine=\"85\"", "baseLine=\"85\"" },
+        .{ "hasNumRef='0'", "hasNumRef='1'" },
+        .{ "linkListNextIDRef='0'", "" },
+        .{ "linkListIDRef='0'", "linkListIDRef='9'" },
+        .{ "horzOffset=\"0\"", "horzOffset=\"1\"" },
+        .{ "horzRelTo=\"PARA\"", "horzRelTo=\"COLUMN\"" },
+        .{ "left=\"0\"", "left=\"2\"" },
+        .{ "<hp:script>", "<hp:caption/><hp:script>" },
+        .{ "p:tc", "p:caption" },
+    };
+    for (cases, 0..) |pair, i| {
+        const xml = try std.mem.replaceOwned(u8, a, source, pair[0], pair[1]);
+        defer a.free(xml);
+        if (i != 0) try t.expect(!std.mem.eql(u8, xml, source));
+        var session = try fixture.open(a, xml, 2);
+        defer session.deinit();
+        const rows = try sites.read(a, &session, 0);
+        defer a.free(rows);
+        try t.expectEqual(@as(usize, 1), rows.len);
+        const row = rows[0];
+        try t.expect(row.source.issue == null and row.error_name == null);
+        try t.expectEqual(@as(?usize, 2), row.paragraph);
+        try t.expectEqual(@as(?usize, 2), row.anchor_unit);
+        try t.expect(!row.inline_print_source and row.floating_print_source == null);
+        const expected: ?sites.CellPrintSource = if (i == 0) .{ .table_node = 3, .list_node = 6 } else null;
+        try t.expectEqual(expected, row.cell_inline_print_source);
+    }
+}

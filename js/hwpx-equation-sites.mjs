@@ -3,7 +3,11 @@ import { validateEquationSources } from './hwpx-equation-sources.mjs';
 
 export function decodeEquationSites(
   bytes,
-  { includeInlinePrintSource = false, includeFloatingPrintSource = false } = {},
+  {
+    includeInlinePrintSource = false,
+    includeCellInlinePrintSource = false,
+    includeFloatingPrintSource = false,
+  } = {},
 ) {
   const fail = () => {
     throw new Error('InvalidHwpxEquationSites');
@@ -19,6 +23,22 @@ export function decodeEquationSites(
   const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
   const paragraph = (value) => uint(value) && value > 0;
   for (const row of rows) {
+    if (Object.hasOwn(row, 'cell_inline_print_source')) {
+      const cell = row.cell_inline_print_source;
+      if (includeCellInlinePrintSource !== true) delete row.cell_inline_print_source;
+      else if (
+        cell !== null &&
+        (!uint(cell?.table_node) ||
+          !uint(cell?.list_node) ||
+          cell.list_node <= cell.table_node ||
+          Object.keys(cell).length !== 2 ||
+          row.inline_print_source === true ||
+          row.floating_print_source != null ||
+          row.error_name !== null ||
+          row.source.issue !== null)
+      )
+        return fail();
+    }
     if (Object.hasOwn(row, 'inline_print_source')) {
       if (typeof row.inline_print_source !== 'boolean') return fail();
       if (!includeInlinePrintSource) delete row.inline_print_source;

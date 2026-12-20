@@ -41,7 +41,11 @@ import {
   printLineKey,
 } from './print-page-scene.mjs';
 import { needsPrintPictureProof, verifyPrintPicturePages } from './print-picture-pages.mjs';
-import { indexPrintEquations, printEquationKey } from './print-equations.mjs';
+import {
+  indexPrintEquations,
+  printEquationInkInside,
+  printEquationKey,
+} from './print-equations.mjs';
 import { indexPrintCharts, printChartResourceSupported } from './print-charts.mjs';
 import { indexPrintRectangles, printRectangleSources } from './print-rectangles.mjs';
 import { projectHwpxInheritedHeaders } from './hwpx-inherited-headers.mjs';
@@ -1465,8 +1469,8 @@ export function createRenderer(
             if (equation) {
               const key = printEquationKey(row.section, row.paragraph, start.unit);
               if (floatingEquationFrame(paragraph, equation)) continue;
+              const expected = output?.scene.equations.get(key);
               if (output) {
-                const expected = output.scene.equations.get(key);
                 if (
                   expected?.paint !== equation ||
                   expected.row !== row ||
@@ -1488,8 +1492,9 @@ export function createRenderer(
                   y + equation.layout.box.ascent,
                   output
                     ? (left, top, right, bottom) =>
-                        printBoundsContain(
+                        printEquationInkInside(
                           output.sheet,
+                          expected.cellBox,
                           left,
                           top + viewport.scrollTop,
                           right,
@@ -3309,7 +3314,10 @@ export function createRenderer(
                   ? hwp5ChartResources.get(target.section, target.controlNode)?.value?.data
                   : chartResources.status(target.section, target.wrapper)?.value,
             );
-            const pageEquations = indexPrintEquations(pages, pictureDisplay, layout.rows);
+            const pageEquations = indexPrintEquations(pages, pictureDisplay, layout.rows, [
+              ...(layout.boxes ?? []),
+              ...(layout.repeatedTableHeaderBoxes ?? []),
+            ]);
             const pageEllipses = indexPrintEllipses(
               pages,
               pictureDisplay,

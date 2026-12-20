@@ -5,6 +5,7 @@ export function attachEquations(editor, content, available) {
   for (const paragraph of content.paragraphs) {
     paragraph.equations = [];
     delete paragraph.inlinePrintEquationNodes;
+    delete paragraph.cellPrintEquations;
     delete paragraph.floatingEquationFrames;
   }
   if (!available) return content;
@@ -15,6 +16,7 @@ export function attachEquations(editor, content, available) {
     try {
       const sites = editor.equationSites(section, {
         includeInlinePrintSource: true,
+        includeCellInlinePrintSource: true,
         includeFloatingPrintSource: true,
       });
       const counts = new Map();
@@ -41,6 +43,15 @@ export function attachEquations(editor, content, available) {
         }
         paragraph.equations.push({ node, unit: row.anchor_unit });
         if (row.inline_print_source) (paragraph.inlinePrintEquationNodes ??= []).push(node);
+        if (row.cell_inline_print_source) {
+          const { table_node: tableNode, list_node: listNode } = row.cell_inline_print_source;
+          (paragraph.cellPrintEquations ??= []).push({
+            node,
+            unit: row.anchor_unit,
+            tableNode,
+            listNode,
+          });
+        }
         if (row.floating_print_source) {
           const { width, height, margins } = row.floating_print_source;
           (paragraph.floatingEquationFrames ??= []).push({ node, width, height, margins });

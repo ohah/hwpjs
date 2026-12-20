@@ -1,3 +1,4 @@
+import { supportedInlineCell, fitsInlineCell, inlineCellBox } from './inline-cell-placement.mjs';
 import { printableInlineEquation } from './print-equation-ink.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
@@ -18,6 +19,34 @@ function matchesForeground(paint, node) {
     typeof raw === 'string' &&
     /^#?[0-9a-f]{6}$/i.test(raw) &&
     paint.color === (raw.startsWith('#') ? raw : '#' + raw)
+  );
+}
+
+function verifiedHost(content, paragraph, flow, node, unit, floating) {
+  const cell = paragraph.tableCell;
+  if (!cell) {
+    return (
+      flow.host === 'body' &&
+      flow.top_level === true &&
+      (floating || paragraph.inlinePrintEquationNodes?.includes(node))
+    );
+  }
+  if (
+    floating ||
+    paragraph.inlinePrintEquationNodes?.includes(node) ||
+    !supportedInlineCell(content, paragraph, flow)
+  )
+    return false;
+  const owners = paragraph.cellPrintEquations?.filter(
+    (entry) => entry.node === node || entry.unit === unit,
+  );
+  if (owners?.length !== 1) return false;
+  const [owner] = owners;
+  return (
+    owner.node === node &&
+    owner.unit === unit &&
+    owner.tableNode === cell.tableNode &&
+    owner.listNode === cell.listNode
   );
 }
 
@@ -43,15 +72,12 @@ export function printEquationSources(content) {
       if (
         content.equationPaintAvailable !== true ||
         host?.count !== 1 ||
-        host.first.host !== 'body' ||
-        host.first.top_level !== true ||
+        !verifiedHost(content, paragraph, host.first, node, unit, floating) ||
         paragraph.clipped ||
-        paragraph.tableCell ||
         paragraph.tableCaption ||
         paragraph.drawingText ||
         paragraph.drawingCaption ||
         paragraph.pageArea ||
-        (!floating && !paragraph.inlinePrintEquationNodes?.includes(node)) ||
         paragraph.text?.[unit] !== '\ufffc' ||
         matches.length !== 1 ||
         (content.equationSourceStylesAvailable && !matchesForeground(matches[0], node)) ||
@@ -63,6 +89,7 @@ export function printEquationSources(content) {
       sources.set(key, {
         picture: { section, paragraph: paragraphIndex, anchorUnit: unit },
         paint: matches[0],
+        ...(paragraph.tableCell ? { cell: paragraph.tableCell } : {}),
         ...(floating ? { floating } : {}),
       });
       nodes.add(nodeKey);
@@ -71,7 +98,17 @@ export function printEquationSources(content) {
   return sources;
 }
 
-export function indexPrintEquations(pages, content, rows) {
+// Check actual glyph bearings and rule ink as well as the layout box.
+// A substituted font may extend beyond the measured advance.
+export function printEquationInkInside(page, cellBox, left, top, right, bottom) {
+  return (
+    printBoundsContain(page, left, top, right, bottom) &&
+    (!cellBox ||
+      fitsInlineCell(cellBox, { x: left, y: top, width: right - left, height: bottom - top }))
+  );
+}
+
+export function indexPrintEquations(pages, content, rows, boxes) {
   const equations = pages.map(() => new Map());
   const sources = printEquationSources(content);
   if (!sources.size) return equations;
@@ -129,7 +166,15 @@ export function indexPrintEquations(pages, content, rows) {
     if (placement.state !== 'placed') throw error();
     const { x, y } = placement.rectangle;
     if (!printBoundsContain(page, x, y, x + width, y + height)) throw error();
-    equations[page.ordinal].set(key, { paint, row, x, y });
+    const cellBox = source.cell && inlineCellBox(source.cell, row, boxes);
+    if (
+      source.cell &&
+      (!fitsInlineCell(cellBox, placement.rectangle) ||
+        row.text?.[picture.anchorUnit - row.startUnit] !== '\ufffc' ||
+        row.boundaries[at + 1]?.unit !== picture.anchorUnit + 1)
+    )
+      throw error();
+    equations[page.ordinal].set(key, { paint, row, x, y, ...(cellBox ? { cellBox } : {}) });
   }
   return equations;
 }
