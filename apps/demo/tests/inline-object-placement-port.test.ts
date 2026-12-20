@@ -27,6 +27,7 @@ test('UI lease captures Native-issued generated owner; selection movement revoke
       format: 'hwpx',
       limited: false,
       chartCreationAvailable: true,
+      equationInsertionAvailable: true,
       inlineObjectPlacementVersion: 1,
       chartCreateProfileVersion: 1,
       paragraphs: [],
@@ -77,7 +78,13 @@ test('UI lease captures Native-issued generated owner; selection movement revoke
     expected_text: 'CELL',
     current: () => current,
   }));
-  assert.equal(port.presentation('chart').enabled, true);
+  for (const kind of ['chart', 'equation'] as const) {
+    assert.deepEqual(port.presentation(kind), { enabled: true, surfaceSelection: true });
+    current = false;
+    assert.equal(port.presentation(kind).enabled, false);
+    current = true;
+  }
+  assert.equal(queries, 0);
   const capture = await port.captureAtCaret('chart');
   assert.equal(queries, 1);
   assert.equal(Object.hasOwn(capture.target!.address, 'paragraph'), false);

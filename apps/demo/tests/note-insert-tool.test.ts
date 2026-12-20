@@ -89,7 +89,8 @@ for (const kind of ['foot', 'end'] as const)
     'demo ' + kind + ' uses native target, observed resources and missing-only policies once',
     async () => {
       const h = setup();
-      assert.equal(h.tool.presentation().enabled, true);
+      assert.deepEqual(h.tool.presentation(), { enabled: true, surfaceSelection: true });
+      assert.equal(h.captures, 0);
       await h.tool.open(kind);
       const form: any = all(h.root, (e: any) => e.tagName === 'FORM')[0],
         body: any = all(h.root, (e: any) => e.tagName === 'TEXTAREA')[0];
@@ -112,6 +113,13 @@ for (const kind of ['foot', 'end'] as const)
       h.tool.dispose();
     },
   );
+test('demo stale note caret cannot stand in for the document selection', () => {
+  const h = setup();
+  h.stale();
+  assert.equal(h.tool.presentation().enabled, false);
+  assert.equal(h.captures, 0);
+  h.tool.dispose();
+});
 test('demo stale state disables submission and disposal releases listener', async () => {
   const h = setup();
   await h.tool.open('foot');

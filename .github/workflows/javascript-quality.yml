@@ -1495,6 +1495,12 @@ jobs:
           HWPJS_CHART_E2E_CLI="$entry" HWPJS_CHART_E2E_MCP="$entry" \
             node --test --test-concurrency=1 \
               packages/cli/e2e/hwp5-chart-create.test.mjs packages/cli/e2e/hwpx-chart-edit.test.mjs
+      - name: Test HWPX equation, chart and note insertion before the first table save
+        timeout-minutes: 2
+        run: |
+          node --experimental-transform-types --import ./tools/object-properties-test-css.mjs --test --test-concurrency=1 \
+            apps/demo/tests/inline-object-placement-port.test.ts apps/demo/tests/note-insert-tool.test.ts
+          node --test --test-concurrency=1 tests/hwpx/created-grid-insertion.test.mjs
       - name: Test public SDK picture editing and HWP5 vertical margins
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/image/public-image-insertion.test.mjs tests/image/public-hwp5-vertical-margins.test.mjs tests/image/public-picture-anchored-resize.test.mjs

@@ -87,6 +87,26 @@ test('document print needs a ready host and no busy work, without requiring a se
     assert.equal(result.enabled, false);
   }
 });
+test('only current surface placement can replace a missing selection for inline insertions', () => {
+  const input = { connected: true, hasSelection: false };
+  const placement = { enabled: true, surfaceSelection: true };
+  for (const command of [
+    'insert-chart',
+    'insert-equation',
+    'insert-footnote',
+    'insert-endnote',
+  ] as const) {
+    const support = (availability: typeof placement | { enabled: boolean }) =>
+      resolveCommandSupport(command, { ...input, availability }).kind;
+    assert.equal(support(placement), 'available');
+    assert.equal(support({ enabled: true }), 'missing-selection');
+    assert.equal(support({ ...placement, enabled: false }), 'missing-selection');
+  }
+  assert.equal(
+    resolveCommandSupport('delete-note', { ...input, availability: placement }).kind,
+    'missing-selection',
+  );
+});
 test('unimplemented requires explicit reason and evidence, never inferred from missing wiring', () => {
   assert.equal(resolveCommandSupport('insert-chart', { connected: false }).kind, 'unconnected');
   assert.equal(

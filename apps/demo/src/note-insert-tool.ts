@@ -25,7 +25,8 @@ export function createNoteInsertTool(options: {
     disposed = false,
     epoch = 0;
   function presentation() {
-    const result = getNoteInsertAvailability(editor.getEditorState());
+    const state = editor.getEditorState();
+    const result = getNoteInsertAvailability(state);
     if (pending || opening || disposed)
       return { enabled: false, reason: '주석 입력을 처리하고 있습니다.' };
     if (!result.enabled)
@@ -36,14 +37,15 @@ export function createNoteInsertTool(options: {
             ? '현재 엔진에서 각주와 미주 생성을 지원하지 않습니다.'
             : '문서 전체를 편집 가능한 상태로 열고 현재 입력 위치를 선택하세요.',
       };
-    const content = editor.getEditorState().content as any;
+    const content = state.content as any;
     if (
       !content?.tableCreationResources ||
       (content.format !== 'hwp5' && (!content.noteShapes || content.noteShapesError))
     )
       return { enabled: false, reason: '주석의 문서 설정을 읽을 수 없습니다.' };
-    return options.captureCaret()?.current() === true
-      ? { enabled: true }
+    const caret = options.captureCaret();
+    return caret?.state === state && caret.current() && editor.getEditorState() === state
+      ? { enabled: true, surfaceSelection: content.format === 'hwpx' }
       : { enabled: false, reason: '선택 영역 없이 편집 가능한 본문이나 표 셀에 커서를 놓으세요.' };
   }
   function close() {

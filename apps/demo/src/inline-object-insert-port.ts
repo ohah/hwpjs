@@ -1,3 +1,4 @@
+import type { ActionAvailability } from './shell-contract.ts';
 import {
   HWP5_CHART_CREATE_PROFILE,
   supportsHwp5ChartCreateProfile,
@@ -74,7 +75,7 @@ export function createInlineObjectInsertPort(
   let busy = false;
   let activeCapture: InlineObjectInsertCapture | undefined;
   const captures = new WeakSet<InlineObjectInsertCapture>();
-  const inspect = (kind: InlineObjectKind) => {
+  const inspect = (kind: InlineObjectKind): ActionAvailability => {
     if (busy) return { enabled: false, reason: '삽입 처리 중입니다.' };
     if (
       !core.getInlineObjectInsertAvailability ||
@@ -106,7 +107,7 @@ export function createInlineObjectInsertPort(
       content = state.content as Record<string, unknown> | undefined;
     // This permits asking Native for a target, not writing without proof.
     if (
-      !(kind === 'chart' && content?.format === 'hwp5') &&
+      content?.format === 'hwpx' &&
       captureCaret &&
       editor.getInlineObjectInsertTarget &&
       content?.inlineObjectPlacementVersion === 1 &&
@@ -118,11 +119,12 @@ export function createInlineObjectInsertPort(
       !content.window &&
       state.nativeHistoryStats?.protocolVersion === 2 &&
       Number.isSafeInteger(state.nativeHistoryRevision) &&
-      content[kind === 'chart' ? 'chartCreationAvailable' : 'equationInsertionAvailable'] ===
-        true &&
-      captureCaret()?.current() === true
-    )
-      return { enabled: true };
+      content[kind === 'chart' ? 'chartCreationAvailable' : 'equationInsertionAvailable'] === true
+    ) {
+      const caret = captureCaret();
+      if (caret?.state === state && caret.current() && editor.getEditorState() === state)
+        return { enabled: true, surfaceSelection: true };
+    }
     const reasons: Record<string, string> = {
       ChartCreateProfileUnavailable: '현재 엔진은 선택한 차트 종류 생성을 지원하지 않습니다.',
       InlineObjectPlacementUnavailable:

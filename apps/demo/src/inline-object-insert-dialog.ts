@@ -152,7 +152,7 @@ export function createInlineObjectInsertDialog(
     ? 'HWP5 일반 본문 커서에 선택한 종류의 차트를 만듭니다. 외부 프로그램의 표시 호환성은 아직 확인되지 않았습니다.'
     : hwp5
       ? 'HWP5 일반 본문 커서에 수식을 삽입합니다. 검정색과 일반 모드를 기본값으로 사용합니다. 저장 호환성은 후속 검증 대상입니다.'
-      : 'HWPX 첫 구역의 일반 본문 커서 위치에 삽입합니다. 셀 안과 선택 영역에서는 사용할 수 없습니다.';
+      : 'HWPX 본문이나 표 셀에서 커서가 있는 위치에 삽입합니다. 글자를 선택한 경우에는 먼저 선택을 해제하세요.';
   dialog.setAttribute('aria-describedby', scope.id);
   const form = doc.createElement('form');
   form.noValidate = true;

@@ -101,9 +101,11 @@ test "HWPX inline placement failed save does not publish partial receipt or rese
     try std.testing.expectEqualSlices(u8, before, after);
 }
 
-fn sameHost(a: std.mem.Allocator, chart: bool, backward: bool) !void {
+fn sameHost(a: std.mem.Allocator, chart: bool, backward: bool, grid_peer: bool) !void {
     var session = try setup(a);
     defer session.deinit();
+    // Even an edit next to the first table must verify its styled peer.
+    session.sections[0].created_tables.entries.items[1].table.default_grid = grid_peer;
     var observed = try @import("inline_object_placement.zig").current(&session, .{ .section = 0, .paragraph = 1 }, .{ .session = "s1", .revision = 0, .serial = "0" });
     defer observed.deinit(a);
     const first_table = try @import("created_table_xml.zig").write(a, &session.sections[0].created_tables.entries.items[0].table, 64000);
@@ -151,5 +153,9 @@ fn sameHost(a: std.mem.Allocator, chart: bool, backward: bool) !void {
     try std.testing.expectEqualSlices(u8, after, fresh);
 }
 test "HWPX inline placement same host pending table forward backward carets preserve one history transaction" {
-    for ([_]bool{ false, true }) |chart| for ([_]bool{ false, true }) |backward| try sameHost(std.testing.allocator, chart, backward);
+    for ([_]bool{ false, true }) |chart| for ([_]bool{ false, true }) |backward| try sameHost(std.testing.allocator, chart, backward, false);
+}
+
+test "HWPX inline placement default grid peer on same body preserves both carets and history" {
+    for ([_]bool{ false, true }) |chart| for ([_]bool{ false, true }) |backward| try sameHost(std.testing.allocator, chart, backward, true);
 }

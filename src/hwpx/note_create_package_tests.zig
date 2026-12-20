@@ -1,4 +1,4 @@
-//! Declared product regressions. This file has not been compiled or executed.
+//! Note creation, placement and history in authored HWPX packages.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const histories = @import("editor_history.zig");
@@ -148,7 +148,9 @@ test "HWPX N02 insert before existing note renumbers only following actual famil
     }
 }
 test "HWPX N02 create source and pending generated cell retain canonical owner through undo" {
-    for ([_]bool{ false, true }) |generated| {
+    const Host = enum { source, generated, grid };
+    for (std.meta.tags(Host)) |host| {
+        const generated = host != .source;
         const input = try fixtures.twoSections(a, "");
         defer a.free(input);
         var session = try editor.open(a, input, .{});
@@ -157,6 +159,7 @@ test "HWPX N02 create source and pending generated cell retain canonical owner t
         defer a.free(ids.paragraph_ids);
         var table = try @import("../model/created_table.zig").create(a, ids.identity, ids.instance_id, try @import("../model/table_creation_plan.zig").create(1, 1, 12000, 4000, 1), ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 1 }, 1);
         defer table.deinit(a);
+        table.default_grid = host == .grid;
         _ = try table.replaceText(a, 0, 0, "앞😀뒤", 1000);
         _ = try @import("created_table_session.zig").stage(&session, 1, session.sections[1].first_paragraph, 0, &table);
         if (!generated) {

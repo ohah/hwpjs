@@ -152,6 +152,10 @@ export function resolveCommandSupport(
   const surfaceSelection =
     [
       'insert-image',
+      'insert-chart',
+      'insert-equation',
+      'insert-footnote',
+      'insert-endnote',
       'generated-table-insert-row-before',
       'generated-table-insert-row',
       'generated-table-delete-row',

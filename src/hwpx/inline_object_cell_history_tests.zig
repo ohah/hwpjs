@@ -1,4 +1,4 @@
-//! Synthetic declared tests; Native execution requires a frozen Main slot.
+//! Source and generated cell ownership through object insertion and parked history.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const History = @import("editor_history.zig").History;
@@ -6,7 +6,10 @@ const placement = @import("inline_object_placement.zig");
 const Kind = @import("chart_plot_kind.zig").Kind;
 const chart_cases = @import("chart_create_kinds_tests.zig");
 
-fn exercise(a: std.mem.Allocator, generated: bool, section_index: usize, chart: bool, kind: ?Kind) !void {
+const Host = enum { source, generated, grid };
+
+fn exercise(a: std.mem.Allocator, host: Host, section_index: usize, chart: bool, kind: ?Kind) !void {
+    const generated = host != .source;
     const input = try @import("inline_object_placement_fixture.zig").create(a);
     defer a.free(input);
     var session = try editor.open(a, input, .{});
@@ -15,6 +18,7 @@ fn exercise(a: std.mem.Allocator, generated: bool, section_index: usize, chart: 
     defer a.free(ids.paragraph_ids);
     var table = try @import("../model/created_table.zig").create(a, ids.identity, ids.instance_id, try @import("../model/table_creation_plan.zig").create(2, 2, 20000, 4000, 4), ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 1 }, 4);
     defer table.deinit(a);
+    table.default_grid = host == .grid;
     _ = try table.replaceText(a, 0, 1, "앞😀\n뒤", 1000);
     _ = try table.replaceText(a, 1, 0, "preserve sibling", 1000);
     _ = try @import("created_table_session.zig").stage(&session, section_index, session.sections[section_index].first_paragraph, 0, &table);
@@ -86,20 +90,24 @@ fn exercise(a: std.mem.Allocator, generated: bool, section_index: usize, chart: 
 }
 
 test "HWPX inline placement generated and source cell equation one history edge both sections" {
-    for ([_]bool{ false, true }) |generated| for (0..2) |section| try exercise(std.testing.allocator, generated, section, false, null);
+    for ([_]Host{ .source, .generated }) |host| for (0..2) |section| try exercise(std.testing.allocator, host, section, false, null);
 }
 test "HWPX inline placement generated and source cell chart one history edge both sections" {
-    for ([_]bool{ false, true }) |generated| for (0..2) |section| try exercise(std.testing.allocator, generated, section, true, null);
+    for ([_]Host{ .source, .generated }) |host| for (0..2) |section| try exercise(std.testing.allocator, host, section, true, null);
 }
 test "HWPX inline placement generated cell equation ownership allocation failures" {
     try @import("../testing/allocation_failures.zig").check(struct {
         fn run(a: std.mem.Allocator) !void {
-            try exercise(a, true, 1, false, null);
+            try exercise(a, .generated, 1, false, null);
         }
     }.run, .{});
 }
 
 test "HWPX inline placement all sixteen kinds original generated cells both sections persist exact series" {
-    for (std.meta.tags(Kind)) |kind| for ([_]bool{ false, true }) |generated| for (0..2) |section|
-        try exercise(std.testing.allocator, generated, section, true, kind);
+    for (std.meta.tags(Kind)) |kind| for ([_]Host{ .source, .generated }) |host| for (0..2) |section|
+        try exercise(std.testing.allocator, host, section, true, kind);
+}
+
+test "HWPX inline placement default grid generated cells preserve bindings for equation and chart" {
+    for (0..2) |section| for ([_]bool{ false, true }) |chart| try exercise(std.testing.allocator, .grid, section, chart, null);
 }

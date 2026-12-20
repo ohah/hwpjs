@@ -664,11 +664,7 @@ pub const History = struct {
         var saved_owner: ?editor.Session = if (inline_creation) try editor.open(s.allocator, before, s.options) else null;
         defer if (saved_owner) |*saved| saved.deinit();
         const transfer = @import("inline_object_table_transfer.zig");
-        var owner_proof: ?transfer.Proof = if (saved_owner) |*saved| blk: {
-            if (command.kind == .image_insert and command.image_insert.?.target.owner.?.kind == .createdCell)
-                break :blk try @import("image_insert.zig").verifyCreatedTables(s, saved, &placements);
-            break :blk try transfer.verify(s, saved, &placements);
-        } else null;
+        var owner_proof: ?transfer.Proof = if (saved_owner) |*saved| try transfer.verify(s, saved, &placements) else null;
         defer if (owner_proof) |*proof| proof.deinit();
         var physical_target: ?struct { section: usize, paragraph: usize } = null;
         var note_receipt: ?@import("note_create_caret.zig").Receipt = null;

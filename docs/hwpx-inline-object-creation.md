@@ -4,16 +4,30 @@
 
 ## 대상과 권한
 
-- HWPX 첫 구역 `section=0`의 일반 원본 본문에서 선택 영역이 없는 현재 커서만 대상으로 한다. Core 문단 번호는 0 기반, Native/소스 SDK 문단 번호는 문서 전체 1 기반이다. Core가 한 번만 변환한다.
+- 일반 선택으로 요청할 때는 HWPX 첫 구역 `section=0`의 본문 커서가 대상이다. Core의 일반 선택은 문단 번호가 0부터 시작한다. 별도의 위치 조회 API에서는 문서 전체의 첫 문단을 1로 센다.
 - 현재 상태의 owner·문서·세대·선택 버전과 UTF-16 scalar 경계를 검사한다. 전체 문단 텍스트를 원문 증인으로 사용하며 서로게이트 내부, stale 위치·상태를 거부한다.
-- 전체 편집 문서와 Native history v2가 필요하다. HWP5, 셀·생성 셀, clipped/window/limited·읽기 전용, 복잡한 소유자와 기존 개체가 섞인 문단은 이 생성 계약의 대상이 아니다. Native는 field-free section·원본 cache·보안 메타데이터·parked document 예산을 추가로 검사한다.
+- 전체 편집 문서와 Native history v2가 필요하다. HWP5, clipped/window/limited·읽기 전용, 복잡한 소유자와 기존 개체가 섞인 문단은 이 생성 계약의 대상이 아니다. Native는 field-free section·원본 cache·보안 메타데이터·parked document 예산을 추가로 검사한다.
 - 일반 본문으로 표시됐다는 사실만으로 생성이 성공하는 것은 아니다. availability는 현재 SDK/Native 지원과 대상의 사전 관측이며, 최종 요청도 Native에서 거부될 수 있다. 생성 뒤의 임의 입력·문단 분할·연속 생성 조합은 별도 편집 계약이다.
+
+## 셀 또는 다른 구역에 삽입하기
+
+`inlineObjectPlacementVersion === 1`인 HWPX에서 `editor.getInlineObjectInsertTarget(selector, unit)`으로 현재 위치를 조회한다. 기존 문단은 `{ section, paragraph }`를 사용한다. 아직 저장하지 않은 새 표의 셀은 `{ section, created_cell: { identity, row, column } }`을 사용한다. 구역·행·열은 0부터 시작한다. 현재 표의 identity를 그대로 사용하며 임의의 문단 번호를 배정하지 않는다. `unit`은 해당 텍스트 안의 UTF-16 위치다. 결과를 명령의 `target`으로 넘기고 위치나 문서가 바뀌면 다시 조회한다.
+
+새 표의 기본 테두리와 셀별 서식에 쓰이는 테두리 ID는 저장하면서 결정될 수 있다. 수식·차트·그림·[각주와 미주](hwpx-note-creation.md)는 같은 검증을 거친다. 현재 세션의 서식과 글꼴로 헤더와 표를 별도로 계산해 저장 후보의 헤더, 표 XML, 표가 속한 문단과 위치를 대조한다. 다른 셀이나 같은 본문을 대상으로 해도 모든 대기 중인 표가 일치해야 한다. 불일치하면 요청을 거부한다. 성공 시 한 번의 실행 취소로 삽입 전의 생성 표 상태를 복구한다.
+
+데모에서 새 셀의 커서는 일반 문단 선택과 별도로 관리한다. 메뉴는 현재 편집 화면의 커서가 확인될 때만 이 위치를 표시 근거로 인정한다. 실제 삽입 요청은 Native가 돌려준 현재 대상과 실행 직전 커서 검사를 거친다.
+
+### 기본 테두리 회귀 검증
+
+수정 전에는 기본 테두리가 있는 새 표가 남아 있으면 셀과 본문에서 각각 네 종류 모두 `SourceBindingMismatch`가 발생했다. 저장 시 확정한 테두리 번호가 검증 시점의 임시 번호와 달랐다. 별도 계산으로 비교 기준을 맞춘 뒤 공개 SDK의 [삽입 검사](../tests/hwpx/created-grid-insertion.test.mjs) 8건에서 저장, 실행 취소와 다시 실행, 새 세션 열기를 확인했다. 셀 서식이 달라진 저장 후보는 계속 거부한다.
+
+Chrome에서 새 문서의 기본 테두리 2행 2열 표 첫 셀에 수식, 차트, 각주, 미주를 각각 넣었다. 실행 취소한 파일과 다시 실행한 파일을 내려받아 네 테두리, 나머지 세 셀, 첫 셀의 해당 개체 한 개를 XML로 대조했다. 차트는 연결된 차트 XML과 OLE, 각주와 미주는 이모지를 포함한 본문도 확인했다. 재열기 시 수식과 각주는 페이지에 나타났다. 차트는 기호로, 미주는 번호와 본문으로 표시되는 문단별 편집 화면을 확인했다. 이 검사는 한컴 조판과의 일치나 인쇄 지원을 확인하지 않는다.
 
 ## 공통 caret과 빈 anchored 본문 예외
 
 최종 Core의 내부 current-caret 검사는 selectionVersion, target/live의 collapsed caret·token·owner·affinity·UTF-16 경계를 공통으로 확인한다. 문서 삽입은 그 뒤 기존 strict plain body owner 규칙을 유지한다.
 
-차트·수식 생성은 첫 구역 본문의 text가 빈 문자열이고 anchorEditable=true이며 caret0인 행도 허용한다. plainEditable 값을 바꾸거나 가짜 state를 만들지 않는다. 비어 있지 않은 anchored 문단·셀·미편집/제한 행은 계속 거부한다. 이 예외가 INSERT_DOCUMENT_COMMAND의 허용 범위를 넓히지 않는다. saved/live의 빈 두 번째 본문, 기존 문서 삽입 거부 및 이력 보존은 별도 r9 실제7개와 shared4/empty6 합성으로 구분한다.
+차트·수식 생성은 첫 구역 본문의 text가 빈 문자열이고 anchorEditable=true이며 caret0인 행도 허용한다. plainEditable 값을 바꾸거나 가짜 state를 만들지 않는다. 이 본문 예외는 비어 있지 않은 anchored 문단·셀·미편집/제한 행에 적용하지 않는다. 이 예외가 INSERT_DOCUMENT_COMMAND의 허용 범위를 넓히지 않는다. saved/live의 빈 두 번째 본문, 기존 문서 삽입 거부 및 이력 보존은 별도 r9 실제7개와 shared4/empty6 합성으로 구분한다.
 
 ## 차트 제목
 

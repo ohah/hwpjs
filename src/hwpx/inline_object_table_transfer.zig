@@ -17,11 +17,44 @@ pub const Proof = struct {
     }
 };
 
+/// A created table's default grid and custom cell borders can receive new
+/// header IDs during save. Derive those IDs from live state, never from the
+/// claimed cell or from the table XML we are about to validate.
+pub fn verify(live: *const editor.Session, saved: *const editor.Session, placements: *const receipts_mod.Receipts) !Proof {
+    const styles = @import("created_cell_properties_resources.zig");
+    if (!styles.has(live.sections)) return verifyResolved(live, saved, placements);
+    const a = live.allocator;
+    const limit = live.options.max_xml_bytes;
+    const header = if (live.cell_backgrounds.items.len != 0) block: {
+        const current = try @import("table_cell_background_save.zig").currentHeader(live);
+        defer a.free(current.ids);
+        defer a.free(current.offsets);
+        defer a.free(current.indices);
+        break :block current.replacement;
+    } else try @import("header_resource_save.zig").replacementWithFonts(a, live.source, &live.paragraph_resources, &live.character_resources, &live.font_resources, limit);
+    defer a.free(header.bytes);
+    var resolved = try styles.prepare(a, header.bytes, live.sections, limit, try @import("table_cell_background_session.zig").profile(live));
+    defer resolved.deinit(a);
+    {
+        var package = try @import("package.zig").inspectDocument(a, saved.source, .{});
+        defer package.deinit(a);
+        var actual = try package.readHeaderTree(a, .{ .tree = .{ .max_xml_bytes = limit } });
+        defer actual.deinit(a);
+        if (!std.mem.eql(u8, actual.source, resolved.bytes)) return error.SourceBindingMismatch;
+    }
+    var rendering = live.*;
+    rendering.sections = try a.dupe(editor.Section, live.sections);
+    defer a.free(rendering.sections);
+    for (rendering.sections, resolved.tables) |*section, tables| section.created_tables = tables;
+    // Only value-type ownership and placement records leave this scope.
+    return verifyResolved(&rendering, saved, placements);
+}
+
 /// Linear inventories plus the existing per-host position SSOT's ordering.
 /// Exact comparison delegates cell layout,
 /// resource ids, paragraph ids and text encoding to the sole table serializer.
 /// Every pending owner must match once; duplicate physical IDs reject.
-pub fn verify(live: *const editor.Session, saved: *const editor.Session, receipts: *const receipts_mod.Receipts) !Proof {
+fn verifyResolved(live: *const editor.Session, saved: *const editor.Session, receipts: *const receipts_mod.Receipts) !Proof {
     if (live.sections.len != saved.sections.len) return error.SourceBindingMismatch;
     const a = live.allocator;
     var proof: Proof = .{ .a = a, .owners = .init(a) };

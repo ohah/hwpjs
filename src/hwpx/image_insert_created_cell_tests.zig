@@ -6,6 +6,7 @@ const editor = @import("editor_session.zig");
 const History = @import("editor_history.zig").History;
 const placement = @import("inline_object_placement.zig");
 const image = @import("image_insert.zig");
+const transfer = @import("inline_object_table_transfer.zig");
 const png = @embedFile("../hwp5/chart/test_fixtures/create-transport-bars-64.png");
 
 fn apply(s: *editor.Session, h: *History, r: *const image.Request) !bool {
@@ -124,7 +125,7 @@ fn checkGridProof(s: *editor.Session, before: []const u8) !void {
     try t.expectEqualSlices(u8, before, raw);
     var saved = try editor.open(a, raw, .{});
     defer saved.deinit();
-    var proof = try image.verifyCreatedTables(s, &saved, &placements);
+    var proof = try transfer.verify(s, &saved, &placements);
     defer proof.deinit();
     try t.expectEqual(@as(usize, 1), proof.owners.count());
     // Retain the table and receipt, but change a grid color in the header.
@@ -141,7 +142,7 @@ fn checkGridProof(s: *editor.Session, before: []const u8) !void {
         defer a.free(changed);
         var other = try editor.open(a, changed, .{});
         defer other.deinit();
-        try t.expectError(error.SourceBindingMismatch, image.verifyCreatedTables(s, &other, &placements));
+        try t.expectError(error.SourceBindingMismatch, transfer.verify(s, &other, &placements));
         try same(s, before);
         return;
     }

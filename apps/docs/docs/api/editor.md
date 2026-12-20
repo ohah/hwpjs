@@ -318,7 +318,36 @@ export async function createChartDocument(editor: HeadlessEditor) {
 
 `INSERT_EQUATION_COMMAND`도 `{ target, selectionVersion, options }`를 받습니다. options에 `script`, `width`, `height`, `baseLine`, `baseUnit`, `version`, `font`를 명시합니다. 예시는 `script: 'x over y'`, `width: 6000`, `height: 2000`, `baseLine: 85`, `baseUnit: 1000`, `version: 'Equation Version 60'`, `font: 'HYhwpEQ'`입니다. API의 크기는 HWPUNIT 원값이고, 데모는 mm·pt 입력을 변환합니다.
 
-첫 구역의 일반 본문 커서만 대상으로 합니다. 차트 뒤 Enter로 만든 빈 본문도 생성할 수 있지만 셀·선택 영역·기존 개체가 섞인 문단은 제외합니다. `chart`를 생략하면 기존 2D 묶은 세로 막대형을 생성합니다. 명시적 `chart`로 막대·꺾은선·영역·원형의 2D/3D, 도넛·보조 원형·방사형·분산형·버블·주가·표면형을 선택할 수 있습니다. 종류별 필수 필드를 검사하며 분산형·버블의 X·Y·크기와 주가 역할을 자동 추정하지 않습니다. 구형 엔진은 명시 종류를 거절합니다. 수식 크기는 자동 계산하지 않습니다. 같은 캡처로 두 번 호출하면 앞선 편집 뒤 낡은 상태가 된 요청을 거절합니다.
+위 예시는 첫 구역의 일반 본문에 적용합니다. 차트 뒤에서 Enter로 만든 빈 본문에도 삽입할 수 있습니다. 선택 영역이나 기존 개체가 섞인 문단은 제외합니다.
+
+HWPX의 `inlineObjectPlacementVersion`이 1이면 기존 셀과 저장 전 새 표의 셀에서도 삽입 위치를 조회할 수 있습니다. 기존 셀은 `{ section, paragraph }`를 사용하며 이 조회에서는 문서 전체의 첫 문단을 1로 셉니다. 새 셀은 아래처럼 현재 표의 식별자와 0부터 시작하는 행·열을 지정합니다. 아래 함수는 첫 구역에 새로 만든 표의 첫 셀에 수식을 넣습니다. `identity`에는 현재 `content.createdTables`에서 선택한 표의 식별자를 전달합니다.
+
+```ts
+import { INSERT_EQUATION_COMMAND, type HeadlessEditor } from '@ohah/hwpjs';
+
+export async function insertCellEquation(editor: HeadlessEditor, identity: string) {
+  const { stateVersion } = editor.getEditorState();
+  const target = await editor.getInlineObjectInsertTarget(
+    { section: 0, created_cell: { identity, row: 0, column: 0 } },
+    0,
+  );
+  return editor.dispatchCommand(INSERT_EQUATION_COMMAND, {
+    target,
+    selectionVersion: stateVersion,
+    options: {
+      script: 'x over y',
+      width: 6000,
+      height: 2000,
+      baseLine: 85,
+      baseUnit: 1000,
+      version: 'Equation Version 60',
+      font: 'HYhwpEQ',
+    },
+  });
+}
+```
+
+차트는 `chart`를 생략하면 기존 2D 묶은 세로 막대형을 생성합니다. 명시적 `chart`로 막대·꺾은선·영역·원형의 2D/3D, 도넛·보조 원형·방사형·분산형·버블·주가·표면형을 선택할 수 있습니다. 종류별 필수 필드를 검사하며 분산형·버블의 X·Y·크기와 주가 역할을 자동 추정하지 않습니다. 구형 엔진은 명시 종류를 거절합니다. 수식 크기는 자동 계산하지 않습니다. 같은 캡처로 두 번 호출하면 앞선 편집 뒤 낡은 상태가 된 요청을 거절합니다.
 
 HWPX 차트의 `options.title`은 선택 사항입니다. 지원하는 엔진은 `state.content.chartCreateTitleVersion === 1`을 제공합니다. 제목은 1~128자의 한 줄 문자열이며, 앞뒤 공백을 보존합니다.
 

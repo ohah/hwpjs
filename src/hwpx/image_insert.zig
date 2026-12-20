@@ -25,41 +25,6 @@ pub fn validate(request: Request) !void {
     _ = try insertion.picture_input.inspectImage(request.image, insertion.picture_input.max_image_bytes);
     _ = try insertion.byteOffset(request.target.expected_text, request.target.unit);
 }
-const transfer = @import("inline_object_table_transfer.zig");
-
-/// A created table's default grid and custom cell borders can receive new
-/// header IDs during save. Derive those IDs from live state, never from the
-/// claimed cell or from the table XML we are about to validate.
-pub fn verifyCreatedTables(live: *const editor.Session, saved: *const editor.Session, placements: *const @import("created_table_placement_receipts.zig").Receipts) !transfer.Proof {
-    const styles = @import("created_cell_properties_resources.zig");
-    if (!styles.has(live.sections)) return transfer.verify(live, saved, placements);
-    const a = live.allocator;
-    const limit = live.options.max_xml_bytes;
-    const header = if (live.cell_backgrounds.items.len != 0) block: {
-        const current = try @import("table_cell_background_save.zig").currentHeader(live);
-        defer a.free(current.ids);
-        defer a.free(current.offsets);
-        defer a.free(current.indices);
-        break :block current.replacement;
-    } else try @import("header_resource_save.zig").replacementWithFonts(a, live.source, &live.paragraph_resources, &live.character_resources, &live.font_resources, limit);
-    defer a.free(header.bytes);
-    var resolved = try styles.prepare(a, header.bytes, live.sections, limit, try @import("table_cell_background_session.zig").profile(live));
-    defer resolved.deinit(a);
-    {
-        var package = try @import("package.zig").inspectDocument(a, saved.source, .{});
-        defer package.deinit(a);
-        var actual = try package.readHeaderTree(a, .{ .tree = .{ .max_xml_bytes = limit } });
-        defer actual.deinit(a);
-        if (!std.mem.eql(u8, actual.source, resolved.bytes)) return error.SourceBindingMismatch;
-    }
-    var rendering = live.*;
-    rendering.sections = try a.dupe(editor.Section, live.sections);
-    defer a.free(rendering.sections);
-    for (rendering.sections, resolved.tables) |*section, tables| section.created_tables = tables;
-    // Only value-type ownership and placement records leave this scope.
-    return transfer.verify(&rendering, saved, placements);
-}
-
 pub fn prepareCandidate(live: *const editor.Session, saved: *const editor.Session, before: []const u8, request: Request, physical: @import("inline_object_insert.zig").Target, owners: *const @import("inline_object_table_transfer.zig").Proof) !editor.Session {
     const a = live.allocator;
     try validate(request);
