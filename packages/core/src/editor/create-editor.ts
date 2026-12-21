@@ -1570,7 +1570,17 @@ export function createEditor(options: CreateEditorOptions) {
               (observed.content as any)?.format === 'hwp5' &&
               !(observed.content as any)?.viewKind
             ) {
-              install(contentPatch(observed), false, readContext, undefined, undefined, source);
+              let patch = contentPatch(observed);
+              if (message.kind === 'insert-image') {
+                // An unapplied insertion can refresh the Native read serial
+                // without moving the caret. Keep its display coordinates only
+                // after checking the new owner, text and source offsets. The
+                // fresh stateVersion still invalidates outstanding commands.
+                const sameView = { ...patch, viewRevision: state.viewRevision };
+                const selection = reobserveReadViewSelection(state, sameView);
+                if (selection) patch = { ...sameView, selection };
+              }
+              install(patch, false, readContext, undefined, undefined, source);
             }
           } else if (
             state === beforeMutation &&

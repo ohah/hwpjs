@@ -178,7 +178,19 @@ for (const format of ['hwp5', 'hwpx']) {
               selectionVersion: state().stateVersion,
               options: { imageBytes: new Uint8Array(bytes), width: 2400, height },
             });
+          const beforeReject = state();
           assert.notEqual((await command(42521)).status, 'committed-with-snapshot');
+          if (format === 'hwp5') {
+            assert.deepEqual(state().selection, target);
+            assert.equal(state().viewRevision, beforeReject.viewRevision);
+            assert(state().stateVersion > beforeReject.stateVersion);
+            const stale = await editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+              target,
+              selectionVersion: beforeReject.stateVersion,
+              options: { imageBytes: new Uint8Array(bytes), width: 2400, height: 1200 },
+            });
+            assert.equal(stale.status, 'rejected-unapplied');
+          }
           assert.equal(state().nativeHistoryRevision, 0);
           assert.deepEqual(await save(), input);
           assert.equal((await command(1200)).status, 'committed-with-snapshot');
