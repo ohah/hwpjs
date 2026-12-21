@@ -225,7 +225,8 @@ function supportedPrintFamily(primitives, display, kind) {
   // current resource before checking the family-specific paint constraints.
   if (!['scatterChart', 'bar3DChart', 'doughnutChart', 'areaChart'].includes(kind)) return false;
   if (JSON.stringify(primitives) !== JSON.stringify(chartPreviewPrimitives(display))) return false;
-  if (kind === 'scatterChart') return supportedPrintScatter(primitives);
+  if (kind === 'scatterChart')
+    return supportedPrintScatterResource(display) && supportedPrintScatter(primitives);
   if (kind === 'bar3DChart') return supportedPrintBar3D(primitives, display);
   if (!completeSeriesGrid(display, primitives.area_rows ?? primitives.rings)) return false;
   if (kind === 'doughnutChart') return supportedPrintDoughnut(primitives);

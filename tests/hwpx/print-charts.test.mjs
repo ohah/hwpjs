@@ -582,16 +582,21 @@ test('print 3D pie keeps genuine zero slices and draws only source front walls',
   assert.equal(printChartResourceSupported(source), false);
 });
 
-test('bar-of-pie print requires audited source and exact split membership including zero slots', () => {
-  const source = model('ofPieChart', [[2, 0, 6]]);
+function splitPieSource(type, values) {
+  const source = model('ofPieChart', [values]);
   source.axes = [];
   source.axis_links = [];
   Object.assign(source.plot_settings[0], {
     axis_references: [],
     family_unparsed_children: false,
-    of_pie_type: { node: 4, value: 'bar' },
+    of_pie_type: { node: 4, value: type },
     split_type: { node: 5, value: 'auto' },
   });
+  return source;
+}
+
+test('split pie print binds both panels to the source including zero slots', () => {
+  const source = splitPieSource('bar', [2, 0, 6]);
   const expected = chartPreviewPrimitives(source);
   assert.equal(printChartResourceSupported(source), true);
   assert.equal(supportedPrintOfPie(expected, source), true);
@@ -604,15 +609,42 @@ test('bar-of-pie print requires audited source and exact split membership includ
   forged.of_pie.bars[0].rectangle.height = 0.01;
   assert.equal(supportedPrintOfPie(forged, source), false);
 
-  for (const settings of [
-    { family_unparsed_children: true },
-    { family_unparsed_children: null },
-    { gap_width: { node: 6, value: 150 } },
-    { split_type: { node: 5, value: 'pos' } },
+  for (const values of [
+    [2, 1, 3],
+    [0, 1, 1],
+    [2, 6, 0],
   ]) {
-    const altered = structuredClone(source);
-    Object.assign(altered.plot_settings[0], settings);
-    assert.equal(printChartResourceSupported(altered), false);
+    const pie = splitPieSource('pie', values);
+    const preview = chartPreviewPrimitives(pie);
+    assert.equal(printChartResourceSupported(pie), true);
+    assert.equal(supportedPrintOfPie(preview, pie), true);
+    const [primary, secondary] = preview.of_pie.groups;
+    assert.equal(primary.slices.length, 2);
+    assert.equal(secondary.slices.length, 2);
+    assert.equal(primary.slices[1].end_fraction, 1);
+    assert.equal(primary.slices[1].start_fraction, values[0] / (values[0] + values[1] + values[2]));
+    assert.equal(secondary.slices[0].end_fraction, values[1] / (values[1] + values[2]));
+    assert.deepEqual(
+      secondary.slices.map((s) => s.color_index),
+      [1, 2],
+    );
+    secondary.slices.reverse();
+    assert.equal(supportedPrintOfPie(preview, pie), false);
+  }
+
+  for (const type of ['bar', 'pie']) {
+    assert.equal(printChartResourceSupported(splitPieSource(type, [1, 0, 0])), false);
+    for (const settings of [
+      { family_unparsed_children: true },
+      { family_unparsed_children: null },
+      { gap_width: { node: 6, value: 150 } },
+      { split_type: { node: 5, value: 'pos' } },
+      { split_position: { node: 7, value: { kind: 'finite', value: 1 } } },
+    ]) {
+      const altered = splitPieSource(type, [2, 1, 3]);
+      Object.assign(altered.plot_settings[0], settings);
+      assert.equal(printChartResourceSupported(altered), false);
+    }
   }
 });
 

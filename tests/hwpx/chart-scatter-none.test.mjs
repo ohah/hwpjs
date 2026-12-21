@@ -237,12 +237,15 @@ test('record-derived none full entry preserves explicit supported marker overrid
 });
 
 test('print proves source scatter ticks, XY positions, default markers and cubic paths', () => {
-  for (const style of ['none', 'marker', 'smoothMarker']) {
+  for (const style of ['none', 'marker', 'line', 'lineMarker', 'smooth', 'smoothMarker']) {
+    const dots = ['marker', 'lineMarker', 'smoothMarker'].includes(style);
+    const straight = style === 'line' || style === 'lineMarker';
+    const smooth = style === 'smooth' || style === 'smoothMarker';
     const dto = source(style);
     dto.blank_policy = { node: 999, value: 'gap' };
     dto.series_settings[0].marker = {
       node: 997,
-      symbol: { node: 998, value: style === 'none' ? 'none' : 'circle' },
+      symbol: { node: 998, value: dots ? 'circle' : 'none' },
       size: null,
     };
     dto.series_settings[0].smooth = null;
@@ -259,14 +262,27 @@ test('print proves source scatter ticks, XY positions, default markers and cubic
     assert.equal(printChartResourceSupported(dto), true, style);
     const primitives = chartScatterPrimitives(dto, 3);
     assert.equal(supportedPrintScatter(primitives), true, style);
+    const calls = paint(primitives.scatter);
+    const count = (name) => calls.filter(([op]) => op === name).length;
+    assert.equal(count('arc'), dots ? 3 : 0, style);
+    assert.equal(count('lineTo'), straight ? 2 : 0, style);
+    assert.equal(count('bezierCurveTo'), smooth ? 2 : 0, style);
+    if (straight || smooth) {
+      const single = structuredClone(primitives);
+      single.scatter.rows[0].points.length = 1;
+      assert.equal(supportedPrintScatter(single), false, style);
+    }
     for (const mutate of [
+      (p) => (p.scatter.rows[0].smooth = !smooth),
+      (p) => (p.scatter.rows[0].points[1].break_before = true),
+      (p) => (p.scatter.rows[0].marker.symbol = dots ? 'none' : 'circle'),
       (p) => (p.scatter.missing_pairs = 1),
       (p) => (p.scatter.rows[0].points[0].x += 0.01),
       (p) => (p.scatter.rows[0].points[1].x_ordinal = p.scatter.rows[0].points[0].y_ordinal),
       (p) => (p.category_ticks[0].fraction = 0.1),
       (p) => (p.scatter.rows[0].marker.radius += 1),
       (p) => {
-        if (style === 'smoothMarker') p.scatter.rows[0].curves[0][0].control1.y += 0.01;
+        if (smooth) p.scatter.rows[0].curves[0][0].control1.y += 0.01;
         else p.scatter.rows[0].curves = [];
       },
     ]) {
@@ -274,6 +290,16 @@ test('print proves source scatter ticks, XY positions, default markers and cubic
       mutate(changed);
       assert.equal(supportedPrintScatter(changed), false, style);
     }
+    if (style === 'line' || style === 'smooth') {
+      const collapsed = structuredClone(dto);
+      for (const point of collapsed.points) point.value = '2';
+      const flat = chartScatterPrimitives(collapsed, 3);
+      assert.equal(flat.state, 'ready');
+      assert.equal(supportedPrintScatter(flat), false, style);
+    }
+    const hidden = structuredClone(dto);
+    hidden.series_settings[0].stroke = { node: 1000, no_fill_node: 1001 };
+    assert.equal(printChartResourceSupported(hidden), !(straight || smooth), style);
     dto.axes[0].scaling.orientation.value = 'maxMin';
     assert.equal(printChartResourceSupported(dto), false);
   }

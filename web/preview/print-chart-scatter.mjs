@@ -2,7 +2,8 @@ import { chartCurvePaths, validChartCurvePaths } from './chart-curve-paths.mjs';
 import { validChartMarker } from './chart-marker-policy.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 
-const styles = new Set(['none', 'marker', 'smoothMarker']);
+const paths = new Set(['line', 'lineMarker', 'smooth', 'smoothMarker']);
+const styles = new Set(['none', 'marker', ...paths]);
 const warnings = new Set([
   'SourceStylesNotApplied',
   'PreviewDefaultMarkerSize',
@@ -11,8 +12,13 @@ const warnings = new Set([
 ]);
 
 export function supportedPrintScatterResource(display) {
+  const style = display.plot_settings?.[0]?.scatter_style?.value;
   return (
-    styles.has(display.plot_settings?.[0]?.scatter_style?.value) &&
+    styles.has(style) &&
+    (!paths.has(style) ||
+      (Array.isArray(display.series_settings) &&
+        display.series_settings.length > 0 &&
+        display.series_settings.every((row) => row && row.stroke?.no_fill_node == null))) &&
     display.axes?.length === 2 &&
     ['b', 'l'].every((position) =>
       display.axes.some(
@@ -65,7 +71,9 @@ function sameCurves(row) {
 
 export function supportedPrintScatter(primitives) {
   const { style, rows, missing_pairs } = primitives.scatter;
-  const smooth = style === 'smoothMarker';
+  const smooth = style === 'smooth' || style === 'smoothMarker';
+  const connected = paths.has(style);
+  const markers = style === 'marker' || style === 'lineMarker' || style === 'smoothMarker';
   if (
     !styles.has(style) ||
     missing_pairs !== 0 ||
@@ -91,16 +99,17 @@ export function supportedPrintScatter(primitives) {
       series.has(row.series_node) ||
       primitives.legend[i]?.series_node !== row.series_node ||
       !Array.isArray(row.points) ||
-      row.points.length < (smooth ? 2 : 1) ||
+      row.points.length < (connected ? 2 : 1) ||
       row.smooth !== smooth ||
       !validChartMarker(row.marker) ||
-      row.marker.symbol !== (style === 'none' ? 'none' : 'circle') ||
-      row.marker.radius !== (style === 'none' ? 0 : 3) ||
+      row.marker.symbol !== (markers ? 'circle' : 'none') ||
+      row.marker.radius !== (markers ? 3 : 0) ||
       row.marker.source_size !== false ||
       row.marker.automatic !== false
     )
       return false;
     series.add(row.series_node);
+    let spansDistance = false;
     for (const [index, point] of row.points.entries()) {
       if (
         !point ||
@@ -113,11 +122,14 @@ export function supportedPrintScatter(primitives) {
         )
       )
         return false;
+      if (point.x !== row.points[0].x || point.y !== row.points[0].y) spansDistance = true;
       ordinals.add(point.x_ordinal);
       ordinals.add(point.y_ordinal);
       xValues.push(point.x_value);
       yValues.push(point.y_value);
     }
+    // A line-only series of coincident points would leave the plot empty.
+    if (connected && !markers && !spansDistance) return false;
   }
   const x = createChartValueScale(xValues),
     y = createChartValueScale(yValues);
