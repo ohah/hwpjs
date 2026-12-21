@@ -1,3 +1,4 @@
+import { hwp5InlineCellRun } from '../../js/hwp5-inline-cell-run.mjs';
 import { inlineCellReference } from './merged-inline-cell.mjs';
 import { sourceTableCellInsetUnits } from './table-source-insets.mjs';
 
@@ -15,19 +16,23 @@ export function insertionBox(content, target, grids) {
   const rows = content.paragraphs.filter((r) => r.section === section && r.paragraph === paragraph);
   if (rows.length !== 1) return null;
   const [row] = rows;
-  if (typeof row.text !== 'string' || row.text.includes('\ufffc')) return null;
+  if (typeof row.text !== 'string') return null;
   if (
     target.owner !==
     `section:${section}:table:${row.tableCell?.tableNode}:list:${row.tableCell?.listNode}`
   )
     return null;
-  return cellPlacement(content, row, true, 2, grids)?.box ?? null;
+  const placement = cellPlacement(content, row, true, 2, grids, target.startUnit);
+  if (!placement?.run) return placement?.box ?? null;
+  const width = placement.box.width - placement.run.width;
+  const height = placement.box.height - placement.run.siblingHeight;
+  return width > 0 && height > 0 ? { width, height } : null;
 }
 
 // Splitting a paragraph retains its original first member. Later members
 // are generated until the writer materializes the complete LIST. Only a
 // fresh caret may use those references. Existing objects need physical IDs.
-function cellMembers(content, row, cell, inserting, objectRecords) {
+function cellMembers(content, row, cell, inserting, objectRecords, members, run) {
   const address = row.tableCell;
   const indices = cell.paragraphs;
   if (!Array.isArray(indices) || !indices.length || !Number.isSafeInteger(indices[0])) return false;
@@ -35,11 +40,6 @@ function cellMembers(content, row, cell, inserting, objectRecords) {
     p.section === row.section &&
     (p.list_node === address.listNode ||
       (p.paragraph >= indices[0] && p.paragraph < indices[0] + indices.length));
-  const members = content.paragraphs.filter(
-    (p) =>
-      p.section === row.section &&
-      (p.tableCell?.listNode === address.listNode || p.paragraph === row.paragraph),
-  );
   if (members.length !== indices.length || !members.includes(row)) return false;
   if (indices.length === 1)
     return (
@@ -88,7 +88,7 @@ function cellMembers(content, row, cell, inserting, objectRecords) {
       ref.epoch !== row.currentReference.epoch ||
       flow?.host !== 'table_cell' ||
       flow.top_level !== false ||
-      (member !== row && member.text.includes('\ufffc'))
+      (!run && member !== row && member.text.includes('\ufffc'))
     )
       return false;
     const key = ref.kind + ':' + ref.id;
@@ -104,7 +104,8 @@ function cellMembers(content, row, cell, inserting, objectRecords) {
         // a header, text and runs. Empty members can omit the text record.
         const prior = members[i - 1];
         const span = node - previousNode;
-        const expected = prior === row && !inserting ? 3 + objectRecords : 3;
+        const expected =
+          3 + (run ? run.records.get(prior) : prior === row && !inserting ? objectRecords : 0);
         if (span !== expected && !(span === 2 && prior.text === '')) return false;
       }
       previousNode = node;
@@ -121,7 +122,7 @@ function cellMembers(content, row, cell, inserting, objectRecords) {
   });
 }
 
-export function cellPlacement(content, row, inserting, objectRecords, grids) {
+export function cellPlacement(content, row, inserting, objectRecords, grids, unit = 0) {
   const { section } = row;
   const address = row.tableCell;
   if (
@@ -152,6 +153,19 @@ export function cellPlacement(content, row, inserting, objectRecords, grids) {
   const cells = table.cells.filter((c) => c.listNode === address.listNode);
   if (cells.length !== 1) return null;
   const [cell] = cells;
+  const members = content.paragraphs.filter(
+    (p) =>
+      p.section === row.section &&
+      (p.tableCell?.listNode === address.listNode || p.paragraph === row.paragraph),
+  );
+  if (members.some((p) => typeof p.text !== 'string')) return null;
+  const shared = members.some(
+    (p) =>
+      p.text.includes('\ufffc') &&
+      (inserting || p !== row || p.text.indexOf('\ufffc') !== p.text.lastIndexOf('\ufffc')),
+  );
+  const run = shared ? hwp5InlineCellRun(content, row, members, unit) : null;
+  if (shared && !run) return null;
   if (
     cell.row !== address.row ||
     cell.column !== address.column ||
@@ -159,15 +173,15 @@ export function cellPlacement(content, row, inserting, objectRecords, grids) {
     cell.columnSpan !== address.columnSpan ||
     cell.layoutSource?.protected !== false ||
     cell.sourceTextDirection !== 0 ||
-    !cellMembers(content, row, cell, inserting, objectRecords)
+    !cellMembers(content, row, cell, inserting, objectRecords, members, run)
   )
     return null;
   const box = availableBox(cell, sourceTableCellInsetUnits(table, cell));
-  if (!box) return null;
-  if (address.rowSpan === 1 && address.columnSpan === 1) return { box, reference: address };
+  if (!box || (run && (run.totalHeight > box.height || run.maxWidth > box.width))) return null;
+  if (address.rowSpan === 1 && address.columnSpan === 1) return { box, reference: address, run };
   if (table.sourceGeometry.geometry?.treat_as_character !== true) return null;
   const reference = inlineCellReference(address, { table, cell }, grids);
-  return reference ? { box, reference } : null;
+  return reference ? { box, reference, run } : null;
 }
 
 // The freshly inserted table has no physical LIST yet. Resolve only the

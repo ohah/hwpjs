@@ -129,9 +129,9 @@ fn requireCell(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     if (@import("image_cell_host.zig").hasSequence(tree, parent)) {
         try @import("image_cell_host.zig").checkSequence(scratch.allocator(), tree, decoded[section], version, part, member);
     } else {
-        const grid = (try @import("equation_cell_owner.zig").insertionPeers(scratch.allocator(), tree, parent, null, decoded[section], version, part, null, false)) orelse return unsupported;
+        const grid = (try @import("equation_cell_owner.zig").insertionPeers(scratch.allocator(), tree, parent, decoded[section], version, part, null, false)) orelse return unsupported;
         for (grid.cells) |cell| {
-            if (@import("cell_inline_grid.zig").objectMember(tree, cell.group) == member) break;
+            if (member >= cell.header and member < cell.group.end) break;
         } else return unsupported;
     }
     try @import("drawing_delete_session.zig").refuseUnprovedConnectorDependencies(decoded);

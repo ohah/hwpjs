@@ -7,11 +7,12 @@ const invalid = error.EquationCreationVerificationFailed;
 
 pub fn check(before: Tree, after: Tree, links: []const @import("../body/control_links.zig").Link, owner: usize, control: usize, unit: usize, fragment: @import("inline_create_section.zig").Fragment) !void {
     const end = before.nodes[owner].subtree_end;
-    if (after.nodes.len != before.nodes.len + 2 or control != end or
+    if (after.nodes.len != before.nodes.len + 2 or control < owner + 3 or control > end or
         after.nodes[owner].subtree_end != end + 2 or after.nodes[owner].parent != before.nodes[owner].parent or
         after.nodes[control].parent != owner or after.nodes[control + 1].parent != control or
         after.nodes[control].record.framing.level != 3 or after.nodes[control + 1].record.framing.level != 4 or
         after.nodes[control + 1].record.framing.tag != 88) return invalid;
+    _ = try @import("cell_inline_grid.zig").objectRuns(after, owner);
     const old = before.nodes[owner].record.value.header;
     const new = after.nodes[owner].record.value.header;
     if (old.countHighBit() != new.countHighBit() or old.instance_id != new.instance_id or
@@ -34,7 +35,7 @@ pub fn check(before: Tree, after: Tree, links: []const @import("../body/control_
     const at = unit * 2;
     var seen = false;
     for (links) |link| {
-        if (link.paragraph_node != owner) continue;
+        if (link.paragraph_node != owner or link.start_unit != unit) continue;
         if (seen or link.control_node != control or link.code != 11 or link.id != rules.equation_id or
             link.start_unit != unit or link.identity != .exact) return invalid;
         const right = after.nodes[link.text_node].record.framing.payload;

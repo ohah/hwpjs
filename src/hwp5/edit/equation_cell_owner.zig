@@ -11,19 +11,16 @@ const rules = @import("../body/control_rules.zig");
 const anchor = @import("../body/object_anchor_write.zig");
 const grids = @import("source_table_plain_grid.zig");
 const unsupported = error.UnsupportedEquationHost;
-pub const Row = struct { node: u32, paragraph_node: u32, table_node: u32, list_node: u32 };
+pub const Row = struct { node: u32, paragraph_node: u32, table_node: u32, list_node: u32, width: u32, height: u32 };
 
 const peers = @import("cell_inline_grid.zig");
 
-fn bind(a: std.mem.Allocator, tree: Tree, cell: @import("source_table_grid.zig").Cell, site: query.Site, p: model.Paragraph) !Row {
-    const member = peers.objectMember(tree, cell.group) orelse return unsupported;
-    if (member != site.paragraph_node or site.control_node != member + 3 or
-        site.equation_node != site.control_node + 1 or site.source_unit != site.current_unit or try p.originalNode() != member or
-        (p.parent_node orelse return unsupported) != cell.group.parent_node or p.instance_id != tree.nodes[member].record.value.header.instance_id) return unsupported;
+fn liveMember(a: std.mem.Allocator, tree: Tree, member: usize, parent: usize, p: model.Paragraph) !void {
+    if (try p.originalNode() != member or (p.parent_node orelse return unsupported) != parent or
+        p.instance_id != tree.nodes[member].record.value.header.instance_id) return unsupported;
     const text = try @import("plain_text_content.zig").textBytes(a, p);
     defer a.free(text);
     if (!std.mem.eql(u8, text, tree.nodes[member + 1].record.framing.payload)) return unsupported;
-    return .{ .node = @intCast(site.equation_node), .paragraph_node = @intCast(member), .table_node = @intCast(cell.group.parent_node + 1), .list_node = @intCast(cell.group.header_node) };
 }
 
 fn less(_: void, l: Row, r: Row) bool {
@@ -36,16 +33,18 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
     if (part.table_cell_sizes) |sizes| if (sizes.len != 0) return a.alloc(Row, 0);
     const sites = try query.sites(a, raw, version, part.paragraphs, .{});
     defer a.free(sites);
-    var by_para: std.AutoHashMapUnmanaged(usize, query.Site) = .empty;
-    defer by_para.deinit(a);
+    var by_control: std.AutoHashMapUnmanaged(usize, query.Site) = .empty;
+    defer by_control.deinit(a);
     var parents: std.AutoHashMapUnmanaged(usize, void) = .empty;
     defer parents.deinit(a);
     for (sites) |site| {
         const parent = part.paragraphs[site.paragraph].parent_node orelse continue;
-        try by_para.put(a, site.paragraph_node, site);
+        const entry = try by_control.getOrPut(a, site.control_node);
+        if (entry.found_existing) return a.alloc(Row, 0);
+        entry.value_ptr.* = site;
         try parents.put(a, parent, {});
     }
-    if (by_para.count() == 0) return a.alloc(Row, 0);
+    if (by_control.count() == 0) return a.alloc(Row, 0);
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
     // A structural edit can renumber an otherwise valid original cell. Do
@@ -77,8 +76,8 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
     var out: std.ArrayList(Row) = .empty;
     errdefer out.deinit(a);
     var cursor = lists.OwnerCursor{ .groups = groups.items };
-    for (tree.nodes, 0..) |ctrl, parent| {
-        if (ctrl.record.value != .control_header or ctrl.record.value.control_header.id != rules.table_id or !exact.contains(parent)) continue;
+    for (tree.nodes, 0..) |table_ctrl, parent| {
+        if (table_ctrl.record.value != .control_header or table_ctrl.record.value.control_header.id != rules.table_id or !exact.contains(parent)) continue;
         const members = cursor.take(parent);
         if (!parents.contains(parent)) continue;
         var arena = std.heap.ArenaAllocator.init(a);
@@ -88,14 +87,29 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
             else => continue,
         };
         for (grid.cells) |cell| {
-            const member = peers.objectMember(tree, cell.group) orelse continue;
-            const site = by_para.get(member) orelse continue;
-            if (!exact.contains(site.control_node)) continue;
-            const row = bind(a, tree, cell, site, part.paragraphs[site.paragraph]) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => continue,
-            };
-            try out.append(a, row);
+            var member = cell.header;
+            while (member < cell.group.end) : (member = tree.nodes[member].subtree_end) {
+                const host = tree.nodes[member];
+                if (host.record.value.header.control_mask & (1 << 11) == 0) continue;
+                var ctrl = member + 3;
+                var bound = false;
+                while (ctrl < host.subtree_end) : (ctrl = tree.nodes[ctrl].subtree_end) {
+                    const site = by_control.get(ctrl) orelse continue;
+                    if (site.paragraph_node != member or site.equation_node != ctrl + 1 or
+                        site.current_unit != site.source_unit or !exact.contains(ctrl)) continue;
+                    if (!bound) {
+                        liveMember(a, tree, member, parent, part.paragraphs[site.paragraph]) catch |err| switch (err) {
+                            error.OutOfMemory => return error.OutOfMemory,
+                            else => break,
+                        };
+                        bound = true;
+                    }
+                    // Already authenticated by tableGrid. These are the stored
+                    // extents, independent of the font used by the preview.
+                    const box = try @import("../body/object_common.zig").parseControl(tree.nodes[ctrl].record.value.control_header);
+                    try out.append(a, .{ .width = box.width, .height = box.height, .node = @intCast(site.equation_node), .paragraph_node = @intCast(member), .table_node = @intCast(parent + 1), .list_node = @intCast(cell.group.header_node) });
+                }
+            }
         }
     }
     std.mem.sort(Row, out.items, {}, less);
@@ -111,7 +125,7 @@ pub fn admits(a: std.mem.Allocator, raw: []const u8, version: Version, part: mod
 
 /// Insertion has the live, normalized paragraphs. The inverse chart
 /// proof instead checks the post-removal tree, whose node indices changed.
-pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, target: ?usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, inserting_picture: bool) !?grids.Inventory {
+pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, inserting_picture: bool) !?grids.Inventory {
     const end = tree.nodes[parent].subtree_end;
     var equations: usize = 0;
     var charts: usize = 0;
@@ -135,62 +149,58 @@ pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, tar
     var cursor = lists.OwnerCursor{ .groups = groups.items };
     const grid = try peers.tableGrid(scratch, tree, parent, cursor.take(parent), version, reserved);
     const current = part orelse return grid;
-    var by_para: std.AutoHashMapUnmanaged(usize, query.Site) = .empty;
+    // Join by physical control, never by paragraph. A single paragraph can
+    // contain repeated EQEDITs and both kinds of GSO in arbitrary order.
+    const Position = struct { paragraph: usize, unit: usize };
+    var typed: std.AutoHashMapUnmanaged(usize, Position) = .empty;
     if (equations > 0) {
         for (try query.sites(scratch, raw, version, current.paragraphs, .{})) |site| {
             if (site.control_node <= parent or site.control_node >= end) continue;
-            const entry = try by_para.getOrPut(scratch, site.paragraph_node);
+            if (site.source_unit != site.current_unit or site.equation_node != site.control_node + 1) return unsupported;
+            const entry = try typed.getOrPut(scratch, site.control_node);
             if (entry.found_existing) return unsupported;
-            entry.value_ptr.* = site;
+            entry.value_ptr.* = .{ .paragraph = site.paragraph_node, .unit = site.source_unit };
         }
-        if (by_para.count() != equations) return unsupported;
-    }
-    if (pictures > 0) {
-        // Reconcile the current control tokens with the physical anchors.
-        // A chart and a picture use the same drawing id, so require the
-        // actual direct leaf, the original paragraph and its exact bytes.
-        const links = try @import("../body/control_links.zig").Links.build(scratch, tree);
-        const units = try @import("current_control_anchor_index.zig").positions(scratch, links.items, current.paragraphs);
-        const owners = try @import("current_paragraph_sources.zig").build(scratch, current.paragraphs);
-        for (links.items, units) |link, unit| {
-            const ctrl = link.control_node;
-            if (ctrl <= parent or ctrl >= end or tree.nodes[ctrl].subtree_end != ctrl + 3 or
-                tree.nodes[ctrl + 2].record.framing.tag != @import("../body/shape_picture.zig").tag) continue;
-            if (pictures == 0 or link.identity != .exact or link.id != rules.drawing_id or link.header_id != link.id or
-                link.code != 11 or link.start_unit != unit or ctrl != link.paragraph_node + 3 or link.text_node != link.paragraph_node + 1) return unsupported;
-            const index = owners.get(@intCast(link.paragraph_node)) orelse return unsupported;
-            const p = current.paragraphs[index];
-            if (try p.originalNode() != link.paragraph_node or (p.parent_node orelse return unsupported) != parent or
-                p.instance_id != tree.nodes[link.paragraph_node].record.value.header.instance_id) return unsupported;
-            const text = try @import("plain_text_content.zig").textBytes(scratch, p);
-            if (!std.mem.eql(u8, text, tree.nodes[link.text_node].record.framing.payload)) return unsupported;
-            pictures -= 1;
-        }
-        if (pictures != 0) return unsupported;
+        if (typed.count() != equations) return unsupported;
     }
     if (charts > 0) {
         for (try @import("../chart/ole_sites.zig").read(scratch, raw, version, current.paragraphs, .spec24)) |site| {
             if (site.control_node <= parent or site.control_node >= end) continue;
-            const p = current.paragraphs[site.paragraph];
-            if (charts == 0 or site.source_unit != site.current_unit or site.control_node != site.paragraph_node + 3 or
-                site.component_node != site.control_node + 1 or site.ole_node != site.control_node + 2 or
-                try p.originalNode() != site.paragraph_node or (p.parent_node orelse return unsupported) != parent or p.instance_id != tree.nodes[site.paragraph_node].record.value.header.instance_id) return unsupported;
-            const text = try @import("plain_text_content.zig").textBytes(scratch, p);
-            if (!std.mem.eql(u8, text, tree.nodes[site.paragraph_node + 1].record.framing.payload)) return unsupported;
-            charts -= 1;
+            if (site.source_unit != site.current_unit or site.component_node != site.control_node + 1 or site.ole_node != site.control_node + 2) return unsupported;
+            const entry = try typed.getOrPut(scratch, site.control_node);
+            if (entry.found_existing) return unsupported;
+            entry.value_ptr.* = .{ .paragraph = site.paragraph_node, .unit = site.source_unit };
         }
-        if (charts != 0) return unsupported;
+        if (typed.count() != equations + charts) return unsupported;
     }
-    for (grid.cells) |cell| {
-        const member = peers.objectMember(tree, cell.group) orelse continue;
-        // A removal validates the original occupied cell, while an insertion
-        // requires the destination LIST to be free of other objects.
-        if (target) |node| if (node >= cell.header and node < cell.group.end) return unsupported;
-        if (tree.nodes[member + 3].record.value.control_header.id != rules.equation_id) continue;
-        const site = by_para.get(member) orelse return unsupported;
-        _ = try bind(scratch, tree, cell, site, current.paragraphs[site.paragraph]);
-        equations -= 1;
+    const links = try @import("../body/control_links.zig").Links.build(scratch, tree);
+    const units = try @import("current_control_anchor_index.zig").positions(scratch, links.items, current.paragraphs);
+    const owners = try @import("current_paragraph_sources.zig").build(scratch, current.paragraphs);
+    var previous: ?usize = null;
+    var next: usize = 0;
+    for (links.items, units) |link, unit| {
+        const ctrl = link.control_node;
+        if (ctrl <= parent or ctrl >= end) continue;
+        const member = link.paragraph_node;
+        if (link.identity != .exact or link.header_id != link.id or link.code != 11 or
+            link.start_unit != unit or link.text_node != member + 1 or tree.nodes[member].parent != parent) return unsupported;
+        if (member != previous) {
+            if (previous) |last| if (last >= member or next != tree.nodes[last].subtree_end) return unsupported;
+            const index = owners.get(@intCast(member)) orelse return unsupported;
+            try liveMember(scratch, tree, member, parent, current.paragraphs[index]);
+            previous = member;
+            next = member + 3;
+        }
+        if (ctrl != next) return unsupported;
+        next = tree.nodes[ctrl].subtree_end;
+        if (typed.fetchRemove(ctrl)) |item| {
+            if (item.value.paragraph != member or item.value.unit != unit) return unsupported;
+        } else {
+            if (pictures == 0 or link.id != rules.drawing_id or next != ctrl + 3 or
+                tree.nodes[ctrl + 2].record.framing.tag != @import("../body/shape_picture.zig").tag) return unsupported;
+            pictures -= 1;
+        }
     }
-    if (equations != 0) return unsupported;
+    if (typed.count() != 0 or pictures != 0 or next != tree.nodes[previous orelse return unsupported].subtree_end) return unsupported;
     return grid;
 }

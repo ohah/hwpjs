@@ -80,7 +80,8 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
         const cells = new Map();
         if (staged.some(({ paragraph }) => paragraph.tableCell)) {
           try {
-            for (const row of editor.equationCellSources?.(section) ?? []) {
+            for (const row of editor.equationCellSources?.(section, { includeFrames: true }) ??
+              []) {
               if (cells.has(row.node)) throw Error('AmbiguousHwp5EquationCell');
               cells.set(row.node, row);
             }

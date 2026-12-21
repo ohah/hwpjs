@@ -1194,6 +1194,30 @@ export fn hwp5_edit_equation_cell_sources(section: u32) u32 {
     const s = session() catch |err| return fail(err);
     const rows = s.equationCellSources(a, section) catch |err| return fail(err);
     defer a.free(rows);
+    // Keep the original wire contract for readers which require a single
+    // first control and a strictly increasing LIST per equation.
+    const Legacy = struct { node: u32, paragraph_node: u32, table_node: u32, list_node: u32 };
+    const legacy = a.alloc(Legacy, rows.len) catch |err| return fail(err);
+    defer a.free(legacy);
+    var count: usize = 0;
+    for (rows, 0..) |row, i| {
+        if (row.node != row.paragraph_node + 4 or
+            (i > 0 and rows[i - 1].list_node == row.list_node) or
+            (i + 1 < rows.len and rows[i + 1].list_node == row.list_node)) continue;
+        legacy[count] = .{ .node = row.node, .paragraph_node = row.paragraph_node, .table_node = row.table_node, .list_node = row.list_node };
+        count += 1;
+    }
+    output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = 1, .rows = legacy[0..count] }, .{}) catch |err| return fail(err);
+    return 1;
+}
+
+// Optional mixed-cell profile. The caller joins these rows to EQEDIT sites
+// by physical node and computes the display unit from the source offsets.
+export fn hwp5_edit_equation_cell_frames(section: u32) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    const rows = s.equationCellSources(a, section) catch |err| return fail(err);
+    defer a.free(rows);
     output = std.json.Stringify.valueAlloc(a, .{ .schemaVersion = 1, .rows = rows }, .{}) catch |err| return fail(err);
     return 1;
 }

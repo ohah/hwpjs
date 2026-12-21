@@ -46,6 +46,7 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
       'imageInsertionAvailable',
       'cellImageInsertionAvailable',
       'createdCellImageInsertionAvailable',
+      'hwp5InlineCellFramesAvailable',
       'hwp5HyperlinkInsertAvailable',
       'hwp5HyperlinkDiscoveryAvailable',
       'hwp5ChartLiteralEditAvailable',
@@ -130,6 +131,7 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
     const legacy = { ...state.content };
     for (const key of [
       'createdCellImageInsertionAvailable',
+      'hwp5InlineCellFramesAvailable',
       'equationAvailable',
       'equationPaintAvailable',
       'equationSourceStylesAvailable',

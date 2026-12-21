@@ -1315,12 +1315,16 @@ export function createRenderer(
               end = row.boundaries[b + 1];
             if (
               row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
-              (paintedChartAnchors.has(
-                picturePositionKey(row.section, row.paragraph, start.unit),
-              ) ||
-                pageAreaTableAnchors.has(
-                  `${row.section}:${row.pageOrdinal}:${row.pageArea}:${row.paragraph}:${start.unit}`,
-                ))
+              paintedChartAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit))
+            ) {
+              if (pictureCell) paintedCellUnits += end.unit - start.unit;
+              continue;
+            }
+            if (
+              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
+              pageAreaTableAnchors.has(
+                `${row.section}:${row.pageOrdinal}:${row.pageArea}:${row.paragraph}:${start.unit}`,
+              )
             )
               continue;
             if (
@@ -1504,6 +1508,7 @@ export function createRenderer(
                     : undefined,
                 );
                 printedEquations?.add(key);
+                if (pictureCell) paintedCellUnits += end.unit - start.unit;
                 if (!output && !draft) {
                   const proof = paintedEquationObject(
                     display,

@@ -192,6 +192,9 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
                 continue;
             }
         }
+        // EQEDIT is a sibling of GSO only in a verified cell. The cell
+        // writer binds each marker to its physical control before splicing.
+        if (p.parent_node != null and control.code == 11 and std.mem.readInt(u32, control.data[0..4], .little) == rules.equation_id) continue;
         if (control.code == 11 and std.mem.readInt(u32, control.data[0..4], .little) == rules.drawing_id) {
             drawings += 1;
             continue;

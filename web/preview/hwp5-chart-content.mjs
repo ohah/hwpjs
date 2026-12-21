@@ -135,17 +135,23 @@ export function projectHwp5ChartContent(content, packet) {
         locals.get(key(target.section, target.componentNode)),
         candidate.resource,
       );
-      if (row.tableCell && !hwp5CellChartOwner(content, row, target))
-        throw Error('UnsupportedHwp5ChartPreviewOwner');
     } catch (error) {
       target.error_name = error?.message || String(error);
     }
     targets.push(target);
   }
+  // The first chart may have a later GSO sibling. Resolve LIST ownership
+  // only after all physical candidates have their own display anchors.
+  const projected = { ...content, hwp5ChartTargets: targets };
+  for (const target of targets) {
+    if (target.error_name) continue;
+    const row = paragraphs.get(key(target.section, target.paragraph));
+    if (row.tableCell && !hwp5CellChartOwner(projected, row, target))
+      target.error_name = 'UnsupportedHwp5ChartPreviewOwner';
+  }
   return {
-    ...content,
+    ...projected,
     hwp5ChartDisplayAvailable: true,
-    hwp5ChartTargets: targets,
     hwp5ChartUnresolved: unresolved,
     hwp5ChartSourceEpoch: packet.source_epoch,
     hwp5ChartHistoryRevision: packet.history_revision,

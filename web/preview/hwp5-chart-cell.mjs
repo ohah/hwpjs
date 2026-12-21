@@ -34,7 +34,6 @@ export function hwp5ChartCellReference(content, row, target, flow, grids) {
     row.pageArea ||
     row.selectionOwner != null ||
     row.text?.[target?.anchorUnit] !== '\ufffc' ||
-    row.text.indexOf('\ufffc') !== row.text.lastIndexOf('\ufffc') ||
     target.section !== row.section ||
     target.paragraph !== row.paragraph ||
     !Number.isSafeInteger(target.physicalParagraphNode) ||
@@ -44,10 +43,8 @@ export function hwp5ChartCellReference(content, row, target, flow, grids) {
     owner.control_node !== target.controlNode ||
     owner.component_node !== target.componentNode ||
     owner.ole_node !== target.oleNode ||
-    owner.control_node !== owner.paragraph_node + 3 ||
     owner.component_node !== owner.control_node + 1 ||
     owner.ole_node !== owner.component_node + 1 ||
-    owner.current_unit !== target.anchorUnit ||
     owner.ole_layout !== 'spec24' ||
     owner.attributes !== 1 ||
     owner.opaque_tail_bytes !== 0 ||
@@ -78,7 +75,13 @@ export function hwp5ChartCellReference(content, row, target, flow, grids) {
     return null;
   const placement = cellPlacement(content, row, false, 3, grids);
   if (!placement) return null;
-  const { box, reference } = placement;
+  const { box, reference, run } = placement;
+  if (
+    run
+      ? run.units.get(target) !== owner.current_unit || !run.units.has(target)
+      : owner.control_node !== owner.paragraph_node + 3 || owner.current_unit !== target.anchorUnit
+  )
+    return null;
   return g.width > 0 && g.height > 0 && g.width <= box.width && g.height <= box.height
     ? reference
     : null;

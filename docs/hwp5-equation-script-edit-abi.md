@@ -52,4 +52,8 @@ Native issuer/wire 명부는 H5 equation script lease7개+registration1이다. c
 
 ## 기존 표 셀의 선택적 소유권 조회
 
-`hwp5_edit_equation_cell_sources(section: i32)`는 조회 성공 시 1, 오류 시 0을 반환한다. SDK의 `equationCellSources(section)`은 선택적 함수가 없으면 빈 배열을 반환한다. 성공한 응답의 `schemaVersion`은 1이고 `rows`에는 물리 수식 노드 순으로 `node`, `paragraph_node`, `table_node`, `list_node`가 담긴다. 기존 출력 버퍼의 해제 규칙을 따른다. SDK는 노드 순서와 필드 구성을 검사하고 읽기 전용 값을 반환한다. 각 행은 [셀 수식의 표시 위치](hwp5-equation-rendering.md)를 확인하는 자료다. 편집하려면 현재 선택 범위를 검증해 새 요청을 발급받는다.
+`hwp5_edit_equation_cell_sources(section: i32)`는 조회 성공 시 1, 오류 시 0을 반환한다. 성공한 응답의 `schemaVersion`은 1이고 `rows`에는 물리 수식 노드 순으로 `node`, `paragraph_node`, `table_node`, `list_node`가 담긴다. 기존 출력 버퍼의 해제 규칙을 따른다. SDK는 노드 순서와 필드 구성을 검사하고 읽기 전용 값을 반환한다. 각 행은 [셀 수식의 표시 위치](hwp5-equation-rendering.md)를 확인하는 자료다. 편집하려면 현재 선택 범위를 검증해 새 요청을 발급받는다.
+
+`hwp5_edit_equation_cell_frames(section: i32)`는 같은 반환 코드와 버퍼 해제 규칙을 사용한다. `schemaVersion`은 1이다. 각 행에는 위 네 필드와 함께 양수인 `width`, `height`가 HWPUNIT 단위로 담긴다. 같은 LIST가 반복될 수 있으며 수식 앞에 그림이나 차트가 있어도 실제 EQEDIT 노드를 반환한다. 기존 함수는 수식이 하나이고 그 문단의 첫 제어가 해당 수식일 때만 행을 반환한다.
+
+SDK의 `equationCellSources(section)`은 새 함수를 우선 사용하고 크기를 생략한 네 필드를 반환한다. `{ includeFrames: true }`를 두 번째 인수로 주면 새 함수가 제공하는 크기도 반환한다. 구버전 엔진에서는 기존 함수를 사용하며 두 함수가 모두 없으면 빈 배열을 반환한다. 이전 조회 결과에서 다른 개체의 위치나 크기를 추정하지 않는다.

@@ -201,8 +201,38 @@ test('HWP5 equations follow their own cells when an earlier insertion changes re
     const old = e.getEditorState().content.paragraphs[6].equations[0].node;
     assert.equal((await insert(1, 3, 'a over b')).status, 'committed-with-snapshot');
     const pair = await save();
-    assert.equal((await insert(1, 0, 'z')).status, 'rejected-unapplied');
-    assert.deepEqual(await save(), pair);
+    assert.equal((await insert(1, 0, 'z')).status, 'committed-with-snapshot');
+    const triple = await save();
+    {
+      await e.load(new Uint8Array(triple), { format: 'hwp5', editable: true });
+      const row = e.getEditorState().content.paragraphs[1];
+      assert.deepEqual(
+        row.equations.map((q) => q.unit),
+        [0, 4],
+      );
+      for (const [index, eq] of row.equations.entries()) {
+        const target = { kind: 'equation', section: 0, equationNode: eq.node };
+        assert.equal(currentEquationObjectOwner(e.getEditorState().content, target)?.unit, eq.unit);
+        const selector = { section: 0, equationNode: eq.node, layout: 'version-only' };
+        // Neither an empty selection nor the previous sibling authorizes this equation.
+        await assert.rejects(
+          e.getHwp5EquationScript(selector),
+          /Hwp5EquationAnchorSelectionRequired/,
+        );
+        await e.setSelection(
+          core.createParagraphSelection(e.getEditorState(), {
+            section: 0,
+            paragraph: 1,
+            startUnit: eq.unit,
+            endUnit: eq.unit + 1,
+          }),
+        );
+        const current = await e.getHwp5EquationScript(selector);
+        assert.equal(current.script, index === 0 ? 'z' : 'a over b');
+      }
+    }
+    assert.equal((await insert(1, 0, 'too wide')).status, 'rejected-unapplied');
+    assert.deepEqual(await save(), triple);
     await e.load(new Uint8Array(pair), { format: 'hwp5', editable: true });
     const { content } = e.getEditorState();
     const at = (equationNode) => ({ kind: 'equation', section: 0, equationNode });
@@ -299,8 +329,23 @@ test('HWP5 split cell equations bind to each paragraph before and after saving',
       assert.equal(reopened.status, 'committed-with-snapshot', reopened.error);
       assert.deepEqual(await save(), live);
       const again = await insert(3 - paragraph);
-      assert.equal(again.status, 'rejected-unapplied');
-      assert.deepEqual(await save(), live);
+      assert.equal(again.status, 'committed-with-snapshot', again.error);
+      const both = await save();
+      await load(both);
+      const peers = state().content.paragraphs.slice(1, 3);
+      assert.deepEqual(
+        peers.map((p) => p.cellPrintEquations[0].listNode),
+        [11, 11],
+      );
+      assert.equal(
+        peers[1].cellPrintEquations[0].paragraphNode,
+        peers[0].cellPrintEquations[0].paragraphNode + 5,
+      );
+      assert.equal((await insert(2)).status, 'committed-with-snapshot');
+      const overflow = await insert(2);
+      assert.equal(overflow.status, 'rejected-unapplied');
+      await e.undo();
+      assert.deepEqual(await save(), both);
       await load(live);
       const { content } = state();
       const host = content.paragraphs[paragraph];

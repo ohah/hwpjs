@@ -40968,11 +40968,17 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (value.schemaVersion !== 1 || !Array.isArray(value.nodes) || value.nodes.length > 1e4 || value.nodes.some((node, i) => !uint$57(node) || i > 0 && node <= value.nodes[i - 1])) invalid$8();
 			return Object.freeze(value.nodes);
 		},
-		equationCellSources(section) {
+		supportsInlineCellFrames() {
+			check();
+			return typeof wasm.hwp5_edit_equation_cell_frames === "function";
+		},
+		equationCellSources(section, { includeFrames = false } = {}) {
 			check();
 			const index = u32(section, "section");
-			if (typeof wasm.hwp5_edit_equation_cell_sources !== "function") return [];
-			const value = parse$4(output(() => wasm.hwp5_edit_equation_cell_sources(index)).bytes);
+			const frames = typeof wasm.hwp5_edit_equation_cell_frames === "function";
+			const read = frames ? wasm.hwp5_edit_equation_cell_frames : wasm.hwp5_edit_equation_cell_sources;
+			if (typeof read !== "function") return [];
+			const value = parse$4(output(() => read(index)).bytes);
 			keys$5(value, ["schemaVersion", "rows"]);
 			if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 1e4) invalid$8();
 			const fields = [
@@ -40981,14 +40987,21 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 				"table_node",
 				"list_node"
 			];
+			if (frames) fields.push("width", "height");
 			return Object.freeze(value.rows.map((row, i) => {
 				keys$5(row, fields);
-				if (fields.some((field) => !uint$57(row[field])) || i > 0 && row.list_node <= value.rows[i - 1].node || row.table_node >= row.list_node || row.list_node >= row.paragraph_node || row.list_node + 2 === row.paragraph_node || row.paragraph_node + 4 !== row.node) invalid$8();
+				const previous = value.rows[i - 1];
+				const sameList = previous && previous.list_node === row.list_node;
+				if (fields.some((field) => !uint$57(row[field])) || frames && (!row.width || !row.height) || previous && (sameList ? !frames || previous.table_node !== row.table_node || (row.paragraph_node === previous.paragraph_node ? row.node < previous.node + 2 || row.node === previous.node + 3 : row.paragraph_node <= previous.node) : row.list_node <= previous.node) || row.table_node >= row.list_node || row.list_node >= row.paragraph_node || row.list_node + 2 === row.paragraph_node || (frames ? row.node < row.paragraph_node + 4 || row.node === row.paragraph_node + 5 : row.paragraph_node + 4 !== row.node)) invalid$8();
 				return Object.freeze({
 					node: row.node,
 					paragraphNode: row.paragraph_node,
 					tableNode: row.table_node,
-					listNode: row.list_node
+					listNode: row.list_node,
+					...frames && includeFrames ? {
+						width: row.width,
+						height: row.height
+					} : {}
 				});
 			}));
 		},

@@ -200,28 +200,49 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
         invalid();
       return Object.freeze(value.nodes);
     },
-    equationCellSources(section) {
+    supportsInlineCellFrames() {
+      check();
+      return typeof wasm.hwp5_edit_equation_cell_frames === 'function';
+    },
+    equationCellSources(section, { includeFrames = false } = {}) {
       check();
       const index = u32(section, 'section');
-      if (typeof wasm.hwp5_edit_equation_cell_sources !== 'function') return [];
-      const value = parse(output(() => wasm.hwp5_edit_equation_cell_sources(index)).bytes);
+      const frames = typeof wasm.hwp5_edit_equation_cell_frames === 'function';
+      const read = frames
+        ? wasm.hwp5_edit_equation_cell_frames
+        : wasm.hwp5_edit_equation_cell_sources;
+      if (typeof read !== 'function') return [];
+      const value = parse(output(() => read(index)).bytes);
       keys(value, ['schemaVersion', 'rows']);
       if (value.schemaVersion !== 1 || !Array.isArray(value.rows) || value.rows.length > 10000)
         invalid();
       const fields = ['node', 'paragraph_node', 'table_node', 'list_node'];
+      if (frames) fields.push('width', 'height');
       return Object.freeze(
         value.rows.map((row, i) => {
           keys(row, fields);
+          const previous = value.rows[i - 1];
+          const sameList = previous && previous.list_node === row.list_node;
+          // The legacy ABI requires disjoint lists. In the extended ABI,
+          // EQEDIT takes two records and a drawing takes three. The reader
+          // independently joins the intervening controls to their markers.
           if (
             fields.some((field) => !uint(row[field])) ||
-            // Native walks every member of this LIST. Separate equation owners
-            // must occupy disjoint lists, and even an empty preceding paragraph
-            // has at least a header and a character run.
-            (i > 0 && row.list_node <= value.rows[i - 1].node) ||
+            (frames && (!row.width || !row.height)) ||
+            (previous &&
+              (sameList
+                ? !frames ||
+                  previous.table_node !== row.table_node ||
+                  (row.paragraph_node === previous.paragraph_node
+                    ? row.node < previous.node + 2 || row.node === previous.node + 3
+                    : row.paragraph_node <= previous.node)
+                : row.list_node <= previous.node)) ||
             row.table_node >= row.list_node ||
             row.list_node >= row.paragraph_node ||
             row.list_node + 2 === row.paragraph_node ||
-            row.paragraph_node + 4 !== row.node
+            (frames
+              ? row.node < row.paragraph_node + 4 || row.node === row.paragraph_node + 5
+              : row.paragraph_node + 4 !== row.node)
           )
             invalid();
           return Object.freeze({
@@ -229,6 +250,7 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
             paragraphNode: row.paragraph_node,
             tableNode: row.table_node,
             listNode: row.list_node,
+            ...(frames && includeFrames ? { width: row.width, height: row.height } : {}),
           });
         }),
       );

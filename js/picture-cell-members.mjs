@@ -1,3 +1,5 @@
+import { hwp5InlineCellRun } from './hwp5-inline-cell-run.mjs';
+
 // The single-line policy compresses text spacing only. Each trailing
 // picture keeps its own measured width in source order.
 export function trailingCellPictures(text) {
@@ -159,6 +161,18 @@ export function hwpxCellPictureRun(content, host, members = [host], unit) {
 // across the whole cell, even when two paragraphs use the same UTF-16 offset.
 function cellPictureRun(content, host, members, unit = 0) {
   const hx = content.format === 'hwpx';
+  if (
+    !hx &&
+    host &&
+    members.some(
+      (row) =>
+        row.equations?.length ||
+        content.hwp5ChartTargets?.some(
+          (t) => t.section === row.section && t.paragraph === row.paragraph,
+        ),
+    )
+  )
+    return hwp5InlineCellRun(content, host, members, unit);
   if (!host || !members.includes(host) || !Array.isArray(content.pictures)) return null;
   if (!Number.isSafeInteger(unit) || unit < 0 || unit > host.text?.length) return null;
   const rows = new Map();

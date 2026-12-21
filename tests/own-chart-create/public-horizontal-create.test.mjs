@@ -1985,8 +1985,13 @@ test('HWP5 chart in a physical cell coexists with charts and equations in other 
     [6, core.INSERT_EQUATION_COMMAND, equation],
     [1, core.CREATE_CHART_COMMAND, chart],
   ]) {
-    const denied = await editor.dispatchCommand(command, await at(paragraph, args));
+    const payload = await at(paragraph, args);
+    const denied = await editor.dispatchCommand(command, payload);
     assert.equal(denied.status, 'rejected-unapplied');
+    assert.equal(state().selection.paragraph, paragraph);
+    assert.equal(state().selection.startUnit, 0);
+    assert.ok(state().stateVersion > payload.selectionVersion);
+    assert.equal(core.createHwp5ChartDataEditor(editor).targets().length, 2);
     assert.deepEqual(await save(), triple);
   }
   const data = core.createHwp5ChartDataEditor(editor);
@@ -2095,8 +2100,8 @@ test('HWP5 chart in a physical cell keeps a nearby raster and equation across ed
     for (const [cell, command, value] of [
       [6, core.INSERT_IMAGE_COMMAND, image],
       [1, core.CREATE_CHART_COMMAND, chart],
-      [1, core.INSERT_EQUATION_COMMAND, equation],
-      [3, core.INSERT_IMAGE_COMMAND, image],
+      [1, core.INSERT_EQUATION_COMMAND, { ...equation, width: 7201 }],
+      [3, core.INSERT_IMAGE_COMMAND, { ...image, width: 6001 }],
     ]) {
       const result = await editor.dispatchCommand(command, await at(cell, value));
       assert.equal(result.status, 'rejected-unapplied');
@@ -2119,5 +2124,129 @@ test('HWP5 chart in a physical cell keeps a nearby raster and equation across ed
     verify();
     await editor.undo();
     assert.deepEqual(await save(), edited);
+  }
+});
+
+test('HWP5 chart in a physical cell shares its actual line with a picture and an equation', async (t) => {
+  const { editor, state, load, save, run, options } = await cellEditor(t);
+  const input = await readFile(
+    new URL('../../apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp', import.meta.url),
+  );
+  await load(new Uint8Array(input));
+  const at = async (startUnit, value) => {
+    await editor.setSelection(
+      core.createParagraphSelection(state(), {
+        section: 0,
+        paragraph: 1,
+        startUnit,
+        endUnit: startUnit,
+      }),
+    );
+    return { target: state().selection, selectionVersion: state().stateVersion, options: value };
+  };
+  const img = new Uint8Array(
+    await readFile(
+      new URL('../../src/testing/fixtures/image-source-crop/own-quadrants.png', import.meta.url),
+    ),
+  );
+  await run(
+    core.CREATE_CHART_COMMAND,
+    await at(0, { ...options, width: 6000, height: 2400, preview: { width: 300, height: 120 } }),
+  );
+  await run(core.INSERT_IMAGE_COMMAND, await at(0, { imageBytes: img, width: 3000, height: 1500 }));
+  const before = await save();
+  const formula = {
+    script: 'x',
+    width: 3000,
+    height: 1500,
+    baseLine: 85,
+    baseUnit: 1000,
+    version: 'Equation Version 60',
+    font: 'HYhwpEQ',
+    colorRgb: 0,
+    lineMode: false,
+  };
+  const previous = await at(1, { ...formula, width: 3001 });
+  const tooWide = await editor.dispatchCommand(core.INSERT_EQUATION_COMMAND, previous);
+  assert.equal(tooWide.status, 'rejected-unapplied');
+  assert.equal(state().selection.startUnit, 1);
+  assert.ok(state().stateVersion > previous.selectionVersion);
+  assert.deepEqual(await save(), before);
+  const stale = await editor.dispatchCommand(core.INSERT_EQUATION_COMMAND, {
+    ...previous,
+    options: formula,
+  });
+  assert.equal(stale.status, 'rejected-unapplied');
+  assert.deepEqual(await save(), before);
+  await run(core.INSERT_EQUATION_COMMAND, {
+    target: state().selection,
+    selectionVersion: state().stateVersion,
+    options: formula,
+  });
+  const saved = await save();
+  await editor.undo();
+  assert.deepEqual(await save(), before);
+  await editor.redo();
+  assert.deepEqual(await save(), saved);
+  await load(saved);
+  const verify = () => {
+    const c = state().content;
+    const [pic] = c.pictures;
+    const [eq] = c.paragraphs[1].cellPrintEquations;
+    const [chart] = c.hwp5ChartTargets;
+    assert.equal(chart.error_name, undefined);
+    assert.deepEqual(
+      [pic.anchorUnit, eq.unit, chart.anchorUnit, chart.owner.current_unit],
+      [0, 1, 2, 16],
+    );
+    assert.deepEqual([eq.node - pic.recordNode, chart.controlNode - eq.node], [2, 1]);
+    assert.equal(core.listChartObjectDeletionTargets(state()).length, 1);
+  };
+  verify();
+  const data = core.createHwp5ChartDataEditor(editor);
+  const update = await data.apply(await data.capture(data.targets()[0]), [
+    { value: { series: 0, category: 1, expected: '20', value: '45' } },
+  ]);
+  assert.equal(update.status, 'committed-with-snapshot', update.error);
+  const edited = await save();
+  await load(edited);
+  verify();
+  assert.equal((await data.capture(data.targets()[0])).literals.series[0].values[1], '45');
+  for (const which of ['picture', 'chart', 'equation']) {
+    const { content, token } = state();
+    const result =
+      which === 'picture'
+        ? await editor.applyHwp5PictureDeletion(
+            await editor.captureHwp5PictureDeletion(
+              { kind: 'picture', section: 0, pictureNode: content.pictures[0].recordNode },
+              token,
+              () => true,
+            ),
+          )
+        : which === 'chart'
+          ? await core.deleteChartObject(
+              editor,
+              core.listChartObjectDeletionTargets(state())[0],
+              token,
+            )
+          : await editor.applyHwp5EquationDeletion(
+              await editor.captureHwp5EquationDeletion(
+                {
+                  kind: 'equation',
+                  section: 0,
+                  equationNode: content.paragraphs[1].equations[0].node,
+                },
+                token,
+                () => true,
+              ),
+            );
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    const c = state().content;
+    assert.equal(c.pictures?.length ?? 0, Number(which !== 'picture'));
+    assert.equal(c.hwp5ChartTargets?.length ?? 0, Number(which !== 'chart'));
+    assert.equal(c.paragraphs[1].equations.length, Number(which !== 'equation'));
+    await editor.undo();
+    assert.deepEqual(await save(), edited);
+    verify();
   }
 });

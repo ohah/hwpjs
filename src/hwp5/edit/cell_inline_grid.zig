@@ -24,7 +24,7 @@ fn frame(a: std.mem.Allocator, tree: Tree, ctrl: usize, version: Version) !Frame
     if (control.subtree_end != ctrl + 3 or tree.nodes[ctrl + 1].parent != ctrl or tree.nodes[ctrl + 2].parent != ctrl + 1) return unsupported;
     const leaf = tree.nodes[ctrl + 2].record.framing;
     if (leaf.tag == @import("../body/shape_picture.zig").tag) {
-        try @import("source_grid_retained_picture.zig").validate(tree, ctrl - 3, ctrl);
+        try @import("source_grid_retained_picture.zig").validate(tree, control.parent orelse return unsupported, ctrl);
         // Reuse the picture writer proof. The LIST extent and identity are
         // compared with the rest of this grid below, independently of order.
         const pic = try @import("image_cell_peer.zig").checkedFrame(tree, version, ctrl, std.math.maxInt(u32), std.math.maxInt(u32), null);
@@ -77,24 +77,34 @@ fn properties(tree: Tree, ctrl: usize) !@import("../body/object_common.zig").Pro
 // Dedicated read policy. Plain split, merge and picture-only insertion never call this.
 pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
     const host = tree.nodes[p];
-    if (group.header_node + 1 != group.begin or p < group.begin or
-        group.memo != null or host.parent != group.parent_node or host.subtree_end > group.end or
-        (host.subtree_end != p + 5 and host.subtree_end != p + 6) or host.record.framing.level != 2 or host.record.value != .header) return unsupported;
+    if (group.header_node + 1 != group.begin or p < group.begin or group.memo != null or
+        host.parent != group.parent_node or host.subtree_end > group.end or host.record.value != .header or
+        host.record.value.header.countHighBit() != (host.subtree_end == group.end)) return unsupported;
+    return objectRuns(tree, p);
+}
+
+// HWP5 Table 69. Picture and chart markers share the GSO id. Match each
+// occurrence to the next physical control, never by id alone. The complete
+// grid proof checks each component, leaf, identity and frame separately.
+pub fn objectRuns(tree: Tree, p: usize) !usize {
+    const host = tree.nodes[p];
+    if (host.subtree_end < p + 5 or host.record.framing.level != 2 or host.record.value != .header) return unsupported;
     const h = host.record.value.header;
-    if (h.countHighBit() != (host.subtree_end == group.end) or (h.merge_tracking orelse 0) != 0 or
-        h.range_tag_count != 0 or h.line_segment_count != 0 or h.extra.len != 0 or h.break_flags != 0) return unsupported;
-    for (tree.nodes[p + 1 .. p + 4]) |child| if (child.parent != p or child.record.framing.level != 3) return unsupported;
+    if ((h.merge_tracking orelse 0) != 0 or h.range_tag_count != 0 or
+        h.line_segment_count != 0 or h.extra.len != 0 or h.break_flags != 0) return unsupported;
+    for (tree.nodes[p + 1 .. p + 3], p + 1..) |child, i| {
+        if (child.parent != p or child.record.framing.level != 3 or child.subtree_end != i + 1) return unsupported;
+    }
     if (tree.nodes[p + 1].record.value != .text or tree.nodes[p + 2].record.value != .char_runs) return unsupported;
-    const id = if (host.subtree_end == p + 5) rules.equation_id else rules.drawing_id;
-    const ctrl = tree.nodes[p + 3];
-    if (ctrl.record.value != .control_header or ctrl.record.value.control_header.id != id or ctrl.subtree_end != host.subtree_end) return unsupported;
+    const runs = tree.nodes[p + 2].record.value.char_runs;
+    if (runs.count() == 0 or runs.count() != h.char_shape_count) return unsupported;
+    var run: usize = 0;
+    var direct = p + 3;
     const raw = tree.nodes[p + 1].record.framing.payload;
     if (raw.len != @as(usize, h.characterUnits()) * 2) return unsupported;
     var parts = try @import("../body/text.zig").Iterator.init(raw);
-    var seen: ?usize = null;
     var ended = false;
     var mask: u32 = 1 << 11;
-    const marker = try anchor.create(id);
     while (try parts.next()) |part| {
         if (ended) return unsupported;
         switch (part.value) {
@@ -102,8 +112,19 @@ pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
                 10 => mask |= 1 << 10,
                 13 => ended = true,
                 11 => {
-                    if (seen != null or !std.mem.eql(u8, part.raw, &marker)) return unsupported;
-                    seen = part.start_unit;
+                    if (direct >= host.subtree_end) return unsupported;
+                    const ctrl = tree.nodes[direct];
+                    if (ctrl.record.value != .control_header or ctrl.parent != p or ctrl.record.framing.level != 3) return unsupported;
+                    const id = ctrl.record.value.control_header.id;
+                    const span: usize = switch (id) {
+                        rules.drawing_id => 3,
+                        rules.equation_id => 2,
+                        else => return unsupported,
+                    };
+                    if (ctrl.subtree_end != direct + span or !std.mem.eql(u8, part.raw, &try anchor.create(id))) return unsupported;
+                    while (run < runs.count() and runs.get(run).?.start <= part.start_unit) run += 1;
+                    if (run < runs.count() and runs.get(run).?.start < part.start_unit + 8) return unsupported;
+                    direct = ctrl.subtree_end;
                 },
                 else => return unsupported,
             },
@@ -113,13 +134,11 @@ pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
             },
         }
     }
-    const at = seen orelse return unsupported;
-    const runs = tree.nodes[p + 2].record.value.char_runs;
-    if (!ended or h.control_mask != mask or runs.count() == 0 or runs.count() != h.char_shape_count) return unsupported;
+    if (!ended or direct != host.subtree_end or h.control_mask != mask) return unsupported;
     var prev: u32 = 0;
     for (0..runs.count()) |i| {
         const start = runs.get(i).?.start;
-        if ((i == 0 and start != 0) or (i != 0 and start <= prev) or (start > at and start < at + 8) or start >= h.characterUnits()) return unsupported;
+        if ((i == 0 and start != 0) or (i != 0 and start <= prev) or start >= h.characterUnits()) return unsupported;
         try @import("plain_text_content.zig").boundary(raw, start);
         prev = start;
     }
@@ -156,25 +175,37 @@ pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members:
         if (cell.group.header_node != next or cell.group.memo != null or list.record.framing.level != 2 or list.subtree_end != cell.header or
             view.unknown != 0 or view.attributes & ~@import("cell_insets_plan.zig").use_cell_mask != 0) return unsupported;
         next = cell.header;
-        var occupied = false;
+        const insets = @import("cell_insets_plan.zig");
+        const pad = try @import("../../model/original_cell_insets.zig").effective(insets.sourceInsets(view.attributes, cell.value.margins, table.margins), .{ .width = cell.value.width, .height = cell.value.height });
+        const width = cell.value.width - pad[0] - pad[1];
+        const height = cell.value.height - pad[2] - pad[3];
+        var lines: @import("../../image/cell_picture_lines.zig").Lines = .{};
         while (next < cell.group.end) {
             const member = tree.nodes[next];
             if (member.parent != parent or member.record.framing.level != 2 or member.record.value.header.countHighBit() != (member.subtree_end == cell.group.end)) return unsupported;
             if (member.record.value.header.control_mask & (1 << 11) != 0) {
-                if (occupied) return unsupported;
-                occupied = true;
-                const obj = try frame(scratch, tree, next + 3, version);
-                if ((try ids.getOrPut(scratch, obj.instance)).found_existing) return unsupported;
-                if (obj.ordinal) |id| if ((try ordinals.getOrPut(scratch, id)).found_existing) return unsupported;
-                const insets = @import("cell_insets_plan.zig");
-                const pad = try @import("../../model/original_cell_insets.zig").effective(insets.sourceInsets(view.attributes, cell.value.margins, table.margins), .{ .width = cell.value.width, .height = cell.value.height });
-                const width = cell.value.width - pad[0] - pad[1];
-                const height = cell.value.height - pad[2] - pad[3];
-                if (obj.box.width > width or obj.box.height > height) return unsupported;
-                if (obj.original) |box| if (box.width > width or box.height > height) return unsupported;
+                var direct = next + 3;
+                var parts = try @import("../body/text.zig").Iterator.init(tree.nodes[next + 1].record.framing.payload);
+                while (try parts.next()) |part| {
+                    if (part.value != .control) continue;
+                    switch (part.value.control.code) {
+                        10 => try lines.finish(false),
+                        11 => {
+                            const obj = try frame(scratch, tree, direct, version);
+                            if (obj.instance == 0 or (try ids.getOrPut(scratch, obj.instance)).found_existing) return unsupported;
+                            if (obj.ordinal) |id| if (id == 0 or (try ordinals.getOrPut(scratch, id)).found_existing) return unsupported;
+                            if (obj.original) |box| if (box.width > width or box.height > height) return unsupported;
+                            try lines.add(obj.box.width, obj.box.height);
+                            direct = tree.nodes[direct].subtree_end;
+                        },
+                        else => {},
+                    }
+                }
+                try lines.finish(false);
             }
             next = member.subtree_end;
         }
+        try lines.check(width, height, 0, 0);
     }
     if (next != ctrl.subtree_end) return unsupported;
     const geom = @import("source_table_cell_split_geometry.zig");
@@ -182,14 +213,4 @@ pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members:
     const y = try geom.axis(scratch, grid.metadata, table.row_count, false);
     if (x[table.column_count] != common.width or y[table.row_count] != common.height) return unsupported;
     return grid;
-}
-
-/// Call only after tableGrid established the paragraph boundaries and the
-/// one-object limit for each LIST. Its anchor may be in any member.
-pub fn objectMember(tree: Tree, group: lists.Group) ?usize {
-    var p = group.begin;
-    while (p < group.end) : (p = tree.nodes[p].subtree_end) {
-        if (tree.nodes[p].record.value.header.control_mask & (1 << 11) != 0) return p;
-    }
-    return null;
 }

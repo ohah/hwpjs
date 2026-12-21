@@ -35,15 +35,16 @@ export function hwp5EquationCellReference(content, row, node, unit, flow, grids)
     row.pageArea ||
     row.inlinePrintEquationNodes?.includes(node) ||
     row.floatingEquationFrames?.some((frame) => frame.node === node) ||
-    row.cellPrintEquations?.length !== 1 ||
-    row.equations?.length !== 1 ||
-    row.equations[0].unit !== unit ||
-    row.equations[0].node !== node ||
+    !Array.isArray(row.cellPrintEquations) ||
+    !Array.isArray(row.equations) ||
+    row.equations.length !== row.cellPrintEquations.length ||
     row.text?.[unit] !== '\ufffc'
   )
     return null;
-  const owner = row.cellPrintEquations[0];
+  const index = row.equations.findIndex((eq) => eq.unit === unit && eq.node === node);
+  const owner = row.cellPrintEquations[index];
   if (
+    !owner ||
     !Number.isSafeInteger(owner.paragraphNode) ||
     owner.node !== node ||
     owner.unit !== unit ||
@@ -68,5 +69,8 @@ export function hwp5EquationCellReference(content, row, node, unit, flow, grids)
     flow.paragraph !== row.paragraph
   )
     return null;
-  return cellPlacement(content, row, false, 2, grids)?.reference ?? null;
+  const placement = cellPlacement(content, row, false, 2, grids);
+  if (!placement || (placement.run ? !placement.run.units.has(owner) : row.equations.length !== 1))
+    return null;
+  return placement.reference;
 }

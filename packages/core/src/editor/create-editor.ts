@@ -1538,11 +1538,15 @@ export function createEditor(options: CreateEditorOptions) {
         // adapter for its current Native binding before publishing a new state.
         try {
           const readContext = context(token);
-          // HWP5 can advance the native read serial even when image insertion or
-          // chart resizing fails. Never attach a new serial to old content.
+          // Even a rejected inline insert or chart resize can advance the
+          // HWP5 read serial. Reobserve the content and its binding together.
+          const inlineInsert =
+            message.kind === 'insert-image' ||
+            message.kind === 'insert-equation' ||
+            message.kind === 'create-chart';
           const refreshSource =
             beforeReadSource.format === 'hwp5' &&
-            (message.kind === 'insert-image' ||
+            (inlineInsert ||
               (message.kind === 'object-geometry-set' &&
                 (message.request as ReturnType<typeof objectGeometryMessage>['request']).selector
                   .kind === 'chart')) &&
@@ -1571,7 +1575,7 @@ export function createEditor(options: CreateEditorOptions) {
               !(observed.content as any)?.viewKind
             ) {
               let patch = contentPatch(observed);
-              if (message.kind === 'insert-image') {
+              if (inlineInsert) {
                 // An unapplied insertion can refresh the Native read serial
                 // without moving the caret. Keep its display coordinates only
                 // after checking the new owner, text and source offsets. The

@@ -1003,33 +1003,31 @@ export function createReaderRuntime({
         ),
       ),
     );
-    const chartContent = attachHwp5Charts(editor, prepared);
+    // Bind each EQEDIT before resolving a neighboring chart's physical
+    // control. The raw and displayed indices diverge after the first marker.
+    if (editor?.supportsInlineCellFrames?.() === true)
+      prepared.hwp5InlineCellFramesAvailable = true;
+    const chartContent = attachHwp5Charts(editor, attachHwp5EquationRendering(editor, prepared));
     const roots = projectHwp5RootContent(chartContent);
     if (roots.state === 'projected')
-      return attachHwp5EquationRendering(
-        editor,
-        attachParagraphNumbering(editor, attachHwp5NoteSelectionOwners(roots.content)),
-      );
+      return attachParagraphNumbering(editor, attachHwp5NoteSelectionOwners(roots.content));
     if (
       prepared.hwp5Drawings?.length &&
       prepared.hwp5Drawings.every((row) => row.source.kind_id === 0x24636f6e)
     )
       prepared.hwp5GroupPageModelError = roots.error;
     else prepared.hwp5DrawingPageModelError = roots.error;
-    return attachHwp5EquationRendering(
+    return attachParagraphNumbering(
       editor,
-      attachParagraphNumbering(
-        editor,
-        attachHwp5NoteSelectionOwners({
-          ...chartContent,
-          ...(prepared.hwp5GroupPageModelError
-            ? { hwp5GroupPageModelError: prepared.hwp5GroupPageModelError }
-            : {}),
-          ...(prepared.hwp5DrawingPageModelError
-            ? { hwp5DrawingPageModelError: prepared.hwp5DrawingPageModelError }
-            : {}),
-        }),
-      ),
+      attachHwp5NoteSelectionOwners({
+        ...chartContent,
+        ...(prepared.hwp5GroupPageModelError
+          ? { hwp5GroupPageModelError: prepared.hwp5GroupPageModelError }
+          : {}),
+        ...(prepared.hwp5DrawingPageModelError
+          ? { hwp5DrawingPageModelError: prepared.hwp5DrawingPageModelError }
+          : {}),
+      }),
     );
   }
   function currentTextboxBodyFlowOptions(witness) {

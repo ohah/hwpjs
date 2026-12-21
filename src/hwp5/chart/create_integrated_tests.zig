@@ -929,3 +929,75 @@ test "H5 chart integrated picture before and after a chart retains the actual ra
         try t.expectEqualSlices(u8, saved.bytes, redo.bytes);
     }
 }
+
+test "H5 chart integrated same cell orders GSO and EQEDITs, bounds the line and removes each by physical node" {
+    const t = std.testing;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const s = try edit.Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    const h = try History.create(a, s, .{});
+    defer h.deinit();
+    try insertPeerChart(input, s, h, 1);
+    // Both GSO and EQEDIT markers occupy eight UTF-16 units. Reject
+    // 12001 HWPUNIT before accepting the exact 12000-unit line.
+    for ([_]u32{ 0, 16 }, 0..) |at, i| {
+        if (i == 1) {
+            // Insert the raster between an existing equation and a chart.
+            const text = try s.copyText(a, 0, 1);
+            defer a.free(text);
+            const image: @import("../edit/image_create_request.zig").Request = .{
+                .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = (try s.currentSourceParagraphReference(0, 1)).source.host, .unit = 8 } },
+                .expected_text_utf16le = text,
+                .image = @embedFile("../../testing/fixtures/image-source-crop/own-quadrants.png"),
+                .box = .{ .width = 2400, .height = 1200 },
+            };
+            try t.expect(try h.applyBatch(s, &.{.{ .insert_image = image }}));
+        }
+        var eq: @import("../edit/equation_create_request.zig").Request = .{
+            .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = (try s.currentSourceParagraphReference(0, 1)).source.host, .unit = at } },
+            .script = if (i == 0) "x" else "y",
+            .font_size = 1000,
+            .box = .{ .width = 1251, .height = 1200 },
+            .color_rgb = 0,
+            .baseline = 85,
+            .line_mode = false,
+            .profile = .observed_eq60_hyhwpEQ_zero_word,
+        };
+        if (i == 1) try t.expectError(error.InvalidEquationBox, h.applyBatch(s, &.{.{ .insert_equation = eq }}));
+        eq.box.width = 1250;
+        try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = eq }}));
+    }
+    const saved = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    const fresh = try edit.Session.open(a, saved.bytes);
+    defer fresh.close();
+    fresh.enableHistoryDelta();
+    const history = try History.create(a, fresh, .{});
+    defer history.deinit();
+    const eqs = try fresh.equationCellSources(a, 0);
+    defer a.free(eqs);
+    const pics = try fresh.pictureSources(a, 0, .base73);
+    defer a.free(pics);
+    const charts = try fresh.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(charts);
+    try t.expect(eqs.len == 2 and pics.len == 1 and charts.len == 1);
+    try t.expect(eqs[0].list_node == eqs[1].list_node and eqs[0].node + 3 == pics[0].picture_node and pics[0].picture_node + 2 == eqs[1].node);
+    try t.expect(charts[0].owner.control_node == eqs[1].node + 1 and charts[0].owner.source_unit == 24);
+    for (0..4) |i| {
+        const changed = switch (i) {
+            0, 1 => try history.applyBatch(fresh, &.{.{ .delete_equation = try fresh.hwp5EquationDeletionTarget(a, 0, eqs[i].node) }}),
+            2 => try history.applyBatch(fresh, &.{.{ .delete_picture = try fresh.hwp5PictureDeletionTarget(a, 0, pics[0].picture_node) }}),
+            else => try history.applyBatch(fresh, &.{.{ .delete_chart = try fresh.hwp5ChartDeletionTarget(a, 0, charts[0].owner.control_node) }}),
+        };
+        try t.expect(changed);
+        const remaining = try fresh.equationCellSources(a, 0);
+        defer a.free(remaining);
+        try t.expectEqual(@as(usize, if (i < 2) 1 else 2), remaining.len);
+        try t.expect(try history.undo(fresh));
+        const restored = try fresh.save(a, .{ .allow_stale_layout = true });
+        defer a.free(restored.bytes);
+        try t.expectEqualSlices(u8, saved.bytes, restored.bytes);
+    }
+}

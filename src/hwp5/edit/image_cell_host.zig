@@ -26,7 +26,11 @@ pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: m
     if (!divided and try host.originalNode() != owner) return mismatch;
     const target = before.nodes[owner];
     if (target.record.value != .header or target.parent == null) return mismatch;
-    _ = try @import("source_table_plain_grid.zig").insertionRuns(before, owner, target.subtree_end);
+    if (target.record.value.header.control_mask & (1 << 11) != 0) {
+        _ = try @import("cell_inline_grid.zig").objectRuns(before, owner);
+    } else {
+        _ = try @import("source_table_plain_grid.zig").insertionRuns(before, owner, target.subtree_end);
+    }
     _ = try @import("../body/paragraphs.zig").inspect(emitted, resources.paragraphs);
     const references = @import("../docinfo/reference_rules.zig");
     const control = target.parent.?;
@@ -88,6 +92,7 @@ pub fn inspectPicture(a: std.mem.Allocator, tree: Tree, raw: []const u8, version
 const Inline = struct {
     anchor: @import("created_table_anchor.zig").Anchor,
     box: @import("equation_create_request.zig").Box,
+    original: ?@import("equation_create_request.zig").Box = null,
     section: ?model.Section = null,
     reserved: ?@import("cell_inline_grid.zig").DrawingId = null,
     // Null ordinal checks a deletion against existing resources. Unlike a new
@@ -148,7 +153,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     const scratch = arena.allocator();
     if (raw.len > limit) return error.LimitExceeded;
     const peers = if (request.picture == null or request.section != null)
-        @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, node, raw, version, request.section, request.reserved, request.picture != null) catch |err| switch (err) {
+        @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, raw, version, request.section, request.reserved, request.picture != null) catch |err| switch (err) {
             error.UnsupportedEquationHost => return if (request.picture != null) unsupported else if (request.reserved == null) error.UnsupportedEquationHost else error.UnsupportedChartHost,
             else => return err,
         }
@@ -183,12 +188,6 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         // paragraph. Check the physical LIST boundary and the final flag
         // independently, including members before and after the target.
         const selected = node >= cell.header and node < cell.group.end;
-        // A retained object occupies its entire LIST, even with multiple paragraphs.
-        if (peers != null and @import("cell_inline_grid.zig").objectMember(tree, cell.group) != null) {
-            if (selected) return unsupported;
-            retained += 1;
-            continue;
-        }
         const width = cell.value.width - padding[0] - padding[1];
         const height = cell.value.height - padding[2] - padding[3];
         var lines: @import("../../image/cell_picture_lines.zig").Lines = .{};
@@ -223,9 +222,16 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
                         while (direct < para.subtree_end and tree.nodes[direct].record.value != .control_header)
                             direct = tree.nodes[direct].subtree_end;
                         if (direct == para.subtree_end) return mismatch;
-                        const picture = request.picture orelse return unsupported;
-                        const frame = try @import("image_cell_peer.zig").checkedFrame(tree, version, direct, width, height, picture.ordinal);
-                        try lines.add(frame.width, frame.height);
+                        if (peers != null) {
+                            // The mixed grid has authenticated every frame and leaf.
+                            // Include the retained advances on the caret's line.
+                            const obj = try @import("../body/object_common.zig").parseControl(tree.nodes[direct].record.value.control_header);
+                            try lines.add(obj.width, obj.height);
+                        } else {
+                            const picture = request.picture orelse return unsupported;
+                            const frame = try @import("image_cell_peer.zig").checkedFrame(tree, version, direct, width, height, picture.ordinal);
+                            try lines.add(frame.width, frame.height);
+                        }
                         direct = tree.nodes[direct].subtree_end;
                     },
                     13 => {},
@@ -241,6 +247,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         try lines.check(width, height, request.box.width, request.box.height);
         retained += lines.count;
         if (!selected) continue;
+        if (request.original) |original| if (original.width > width or original.height > height) return invalid;
         if (found or tree.nodes[node].record.value != .header) return mismatch;
         const parts = try @import("../body/paragraph_children.zig").collect(tree, node);
         const text = tree.nodes[parts.text_node orelse return unsupported].record.framing.payload;
@@ -325,12 +332,16 @@ fn verifyDrawing(before: Tree, after: Tree, actual: []const links.Link, owner: u
     const link = inserted orelse return invalid;
     const control = link.control_node;
     if (control <= owner or control > end) return invalid;
+    var only_pictures = true;
     var previous: usize = 0;
     for (before.nodes, 0..) |old, i| {
         if (i == owner) continue;
         if (old.parent == owner) {
             if (old.record.value == .text or old.record.value == .char_runs) continue;
-            if (old.record.value == .control_header) previous += 1;
+            if (old.record.value == .control_header) {
+                previous += 1;
+                if (old.subtree_end != i + 3 or before.nodes[i + 2].record.framing.tag != 85) only_pictures = false;
+            }
         }
         const next = after.nodes[if (i < control) i else i + 3];
         if (!std.mem.eql(u8, old.record.framing.raw, next.record.framing.raw)) return invalid;
@@ -338,20 +349,14 @@ fn verifyDrawing(before: Tree, after: Tree, actual: []const links.Link, owner: u
     const header = after.nodes[owner].record.value.header;
     const old_header = before.nodes[owner].record.value.header;
     if (header.countHighBit() != old_header.countHighBit() or header.line_segment_count != 0) return invalid;
-    switch (kind) {
-        .picture => {
-            const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, end + 3, false, .image_insertion);
-            if (paragraph.pictures != previous + 1) return invalid;
-        },
-        .chart => {
-            // The author already parsed the OLE as Table 118 and checks
-            // its identity and BinData ordinal again on the saved projection.
-            if (previous != 0 or header.control_mask != (old_header.control_mask | (1 << 11)) or
-                header.characterUnits() != old_header.characterUnits() + 8 or
-                after.nodes[control].subtree_end != control + 3 or
-                after.nodes[control + 1].parent != control or after.nodes[control + 2].parent != control + 1 or
-                after.nodes[control + 2].record.framing.tag != 84) return invalid;
-        },
+    if (header.control_mask != (old_header.control_mask | (1 << 11)) or header.characterUnits() != old_header.characterUnits() + 8 or
+        after.nodes[control].subtree_end != control + 3 or after.nodes[control + 1].parent != control or after.nodes[control + 2].parent != control + 1 or
+        after.nodes[control + 2].record.framing.tag != (if (kind == .picture) @as(u10, 85) else 84)) return invalid;
+    if (kind == .picture and only_pictures) {
+        const paragraph = try @import("source_grid_paragraph.zig").inspect(after, owner, end + 3, false, .image_insertion);
+        if (paragraph.pictures != previous + 1) return invalid;
+    } else {
+        _ = try @import("cell_inline_grid.zig").objectRuns(after, owner);
     }
     var remaining: []const u8 = fragment.records;
     for (after.nodes[control..][0..3]) |entry| {
@@ -371,9 +376,9 @@ fn verifyDrawing(before: Tree, after: Tree, actual: []const links.Link, owner: u
 // Prove the inverse of chart insertion. The edited paragraph retains its
 // physical index and LIST. The remaining grid must independently qualify for
 // the very same frame, and reattaching it must account for all removed bytes.
-pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain_raw: []const u8, version: @import("../version.zig").Version, actual: []const links.Link, draft: model.Paragraph, owner: usize, unit: u32, limit: usize) !void {
-    const ctrl = source.nodes[owner + 3].record;
-    const ole = source.nodes[owner + 5].record.framing.payload;
+pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain_raw: []const u8, version: @import("../version.zig").Version, actual: []const links.Link, draft: model.Paragraph, owner: usize, control: usize, unit: u32, limit: usize) !void {
+    const ctrl = source.nodes[control].record;
+    const ole = source.nodes[control + 2].record.framing.payload;
     if (ctrl.value != .control_header or ole.len != 24 or owner >= plain.nodes.len) return error.UnsupportedChartDeletionOwner;
     const common = try @import("../body/object_common.zig").parseControl(ctrl.value.control_header);
     const box: @import("equation_create_request.zig").Box = .{ .width = common.width, .height = common.height };
@@ -385,31 +390,31 @@ pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain
     var expected = try @import("../chart/create_records.zig").forFrame(a, box, original, common.instance_id, 2, ordinal, limit);
     defer expected.deinit();
     try verifyChart(plain, source, actual, owner, unit, expected);
-    // A scaled-down display cannot legitimize an oversized source object.
-    if (!std.meta.eql(original, box)) try inspectInline(a, plain, plain_raw, version, draft, .{
-        .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
-        .reserved = .{ .instance = common.instance_id, .ordinal = ordinal },
-        .box = original,
-    }, limit);
+    // The intrinsic OLE extent must fit the cell. Only the displayed
+    // extent consumes space on the line shared with other objects.
     try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
         .reserved = .{ .instance = common.instance_id, .ordinal = ordinal },
+        .original = original,
         .box = box,
     }, limit);
 }
 
-/// Several direct pictures in a paragraph require the picture insertion
-/// grid, not the one-object-per-LIST chart and equation profile.
+/// Preserve the original picture-only sequence path. Seeing the same GSO
+/// twice cannot identify a picture sequence when a chart shares its id.
 pub fn hasSequence(tree: Tree, parent: usize) bool {
     var previous: ?usize = null;
-    for (tree.nodes[parent + 1 .. tree.nodes[parent].subtree_end]) |node| {
-        if (node.record.value != .control_header or node.record.value.control_header.id != rules.drawing_id) continue;
-        const para = node.parent orelse continue;
-        if (tree.nodes[para].parent != parent) continue;
-        if (previous == para) return true;
+    var repeated = false;
+    for (tree.nodes[parent + 1 .. tree.nodes[parent].subtree_end], parent + 1..) |node, i| {
+        if (node.record.value != .control_header) continue;
+        if (node.record.value.control_header.id != rules.drawing_id or
+            node.subtree_end != i + 3 or tree.nodes[i + 2].record.framing.tag != 85) return false;
+        const para = node.parent orelse return false;
+        if (tree.nodes[para].parent != parent) return false;
+        if (previous == para) repeated = true;
         previous = para;
     }
-    return false;
+    return repeated;
 }
 
 /// Bind every retained picture to its original marker and current text. The
