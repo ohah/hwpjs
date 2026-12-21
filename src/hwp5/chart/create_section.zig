@@ -29,7 +29,7 @@ pub fn writeWith(a: std.mem.Allocator, raw: []const u8, version: Version, curren
     const nested = tree.nodes[owner].parent != null or p.parent_node != null;
     if (nested) {
         if (comptime @hasDecl(Author, "checkCell")) {
-            try Author.checkCell(a, tree, raw, version, p, req, limit);
+            try Author.checkCell(a, tree, raw, version, current, index, req, id, ordinal, limit);
         } else return error.UnsupportedChartHost;
     }
     const parts = try @import("../body/paragraph_children.zig").collect(tree, owner);

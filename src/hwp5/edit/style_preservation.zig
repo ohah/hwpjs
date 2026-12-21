@@ -1237,7 +1237,9 @@ pub const Session = opaque {
         if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedEquationSaveFeatures;
         const edit = @import("equation_script_edit.zig");
         const observe = if (color) &edit.observeColor else &edit.observe;
-        return observe(a, state.decoded, &state.document, state.source.header.version(), selector, try self.historyTicket());
+        const witness = try observe(a, state.decoded, &state.document, state.source.header.version(), selector, try self.historyTicket());
+        try @import("cell_chart_resources.zig").require(a, self, state, selector.section, witness.site.paragraph);
+        return witness;
     }
     pub const EquationScriptEditCapture = struct {
         before: @import("equation_script_edit.zig").Witness,
@@ -1753,7 +1755,9 @@ pub const Session = opaque {
         inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
             if (state.source.header.has(flag)) return error.UnsupportedEquationDeletionSaveFeatures;
         }
-        return @import("equation_delete_session.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[section], section, node, try self.historyTicket());
+        const target = try @import("equation_delete_session.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[section], section, node, try self.historyTicket());
+        try @import("cell_chart_resources.zig").require(a, self, state, section, target.paragraph);
+        return target;
     }
 
     fn observeChartDeletion(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
@@ -1800,6 +1804,7 @@ pub const Session = opaque {
                 found = true;
             }
             if (!found) return error.UnsupportedChartHost;
+            try @import("cell_chart_resources.zig").require(a, self, state, section, owner.paragraph);
         }
         var links = try @import("../body/control_links.zig").Links.build(a, tree);
         defer links.deinit(a);
@@ -3000,6 +3005,7 @@ pub const Session = opaque {
                 defer assets.deinit(state.allocator);
                 var prepared = try @import("../chart/create_session.zig").prepare(state.allocator, if (is_created) basis.decoded else state.decoded, if (is_created) &basis.document else &state.document, if (is_created) basis.pending else state.created_tables, state.cell_backgrounds, state.source.header.version(), request, assets.ordinal, inputs.resources, created_table_limits);
                 defer prepared.deinit(state.allocator);
+                if (!is_created) try self.requireCellChartPeers(state.allocator, request.target.section, request.target.anchor);
                 if (is_created) try cell.preserveRecordCount(&prepared.section, state.document.sections[request.target.section]);
                 // Validate a borrowed prospective State through the actual save
                 // path. Only pointer arrays are copied; no live value is written.
@@ -3045,6 +3051,7 @@ pub const Session = opaque {
                 if (state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview)) return error.UnsupportedEquationSaveFeatures;
                 var candidate = (try equation_edit.prepare(state.allocator, state.decoded, &state.document, state.source.header.version(), mutation, try self.historyTicket(), state.style_count, max_stream)) orelse return;
                 defer candidate.deinit(state.allocator);
+                try @import("cell_chart_resources.zig").require(state.allocator, self, state, section, mutation.witness().site.paragraph);
                 var prospective = state.*;
                 const sections = try state.allocator.dupe(model.Section, state.document.sections);
                 defer state.allocator.free(sections);
@@ -3088,6 +3095,7 @@ pub const Session = opaque {
                 const request = if (is_created) input.resolveCell(.{ .section = input.target.point.section, .anchor = basis.anchor, .binding = binding }) else input;
                 var prepared = try @import("equation_create_session.zig").prepare(state.allocator, if (is_created) basis.decoded else state.decoded, if (is_created) &basis.document else &state.document, if (is_created) basis.pending else state.created_tables, state.cell_backgrounds, state.source.header.version(), request, inputs.resources, created_table_limits);
                 defer prepared.deinit(state.allocator);
+                if (!is_created) try self.requireCellChartPeers(state.allocator, request.target.section, request.target.anchor);
                 if (is_created) try cell.preserveRecordCount(&prepared.section, state.document.sections[request.target.section]);
                 var info: ?[]u8 = if (inputs.docinfo) |bytes| try state.allocator.dupe(u8, bytes) else null;
                 defer if (info) |bytes| state.allocator.free(bytes);
@@ -4017,6 +4025,13 @@ pub const Session = opaque {
         resources: @import("created_table_records.zig").Resources,
         docinfo: ?[]u8 = null,
     };
+
+    fn requireCellChartPeers(self: *const Session, a: std.mem.Allocator, section: usize, anchor: @import("created_table_anchor.zig").Anchor) !void {
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const index = try @import("created_table_anchor.zig").resolve(a, &state.document.sections[section], anchor);
+        try @import("cell_chart_resources.zig").require(a, self, state, section, index);
+    }
 
     // Object insertion consumes the generated intent. Resolve its border IDs
     // and the matching DocInfo together before producing any physical records.

@@ -33,7 +33,7 @@ pub const Batch = struct {
     }
 };
 
-fn inspect(a: std.mem.Allocator, index: *const @import("../edit/binary_resource_index.zig").Index, ordinal: u16, total: *usize) !Resource {
+pub fn inspect(a: std.mem.Allocator, index: *const @import("../edit/binary_resource_index.zig").Index, ordinal: u16, total: *usize) !Resource {
     if (ordinal == 0) return .{ .state = .unavailable, .error_name = "InvalidOleBinaryReference" };
     if (total.* >= max_total_resource_bytes) return .{ .state = .unavailable, .error_name = "LimitExceeded" };
     const bytes = index.read(a, ordinal, @min(@as(usize, 32 * 1024 * 1024), max_total_resource_bytes - total.*)) catch |err| {

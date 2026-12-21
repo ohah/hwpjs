@@ -31,7 +31,7 @@ pub fn insertionRuns(tree: tree_api.Tree, paragraph: usize, end: usize) !usize {
     return (try @import("source_grid_paragraph.zig").inspect(tree, paragraph, end, false, .image_insertion)).runs;
 }
 
-const Policy = enum { plain, image, equation };
+const Policy = enum { plain, image, inline_object };
 const Group = @import("../body/list_groups.zig").Group;
 
 fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import("../version.zig").Version, request: grid.Request, limits: grid.Limits, comptime policy: Policy) !Inventory {
@@ -48,12 +48,12 @@ pub fn inlineObjectGridSize(rows: u16, columns: u16, lists: usize) bool {
 }
 
 /// A section-level reader has already built the tree and grouped its LISTs.
-/// Only this read path admits an equation in an otherwise plain grid.
-pub fn equationGrid(scratch: std.mem.Allocator, tree: tree_api.Tree, members: []const Group, marker: usize) !Inventory {
+/// Only this read path admits retained inline equations and spec24 chart frames.
+pub fn inlineObjectGrid(scratch: std.mem.Allocator, tree: tree_api.Tree, members: []const Group, marker: usize) !Inventory {
     if (marker >= tree.nodes.len or tree.nodes[marker].record.value != .table) return error.UnsupportedSourceTableGrid;
     const table = tree.nodes[marker].record.value.table;
     if (!inlineObjectGridSize(table.row_count, table.column_count, members.len)) return error.UnsupportedSourceTableGrid;
-    return inspectTree(scratch, tree, members, .{ .table_node = marker, .expected_rows = table.row_count, .expected_columns = table.column_count, .layout = .observed8 }, .{}, .equation);
+    return inspectTree(scratch, tree, members, .{ .table_node = marker, .expected_rows = table.row_count, .expected_columns = table.column_count, .layout = .observed8 }, .{}, .inline_object);
 }
 
 fn inspectTree(scratch: std.mem.Allocator, tree: tree_api.Tree, supplied: ?[]const Group, request: grid.Request, limits: grid.Limits, comptime policy: Policy) !Inventory {
@@ -114,8 +114,8 @@ fn inspectTree(scratch: std.mem.Allocator, tree: tree_api.Tree, supplied: ?[]con
             const runs = switch (policy) {
                 .plain => try grid.validateParagraph(tree, paragraph, group.end),
                 .image => try insertionRuns(tree, paragraph, group.end),
-                .equation => if (tree.nodes[paragraph].record.value == .header and tree.nodes[paragraph].record.value.header.control_mask & (1 << 11) != 0)
-                    try @import("equation_cell_owner.zig").memberRuns(tree, paragraph, group)
+                .inline_object => if (tree.nodes[paragraph].record.value == .header and tree.nodes[paragraph].record.value.header.control_mask & (1 << 11) != 0)
+                    try @import("cell_inline_grid.zig").memberRuns(tree, paragraph, group)
                 else
                     try insertionRuns(tree, paragraph, group.end),
             };

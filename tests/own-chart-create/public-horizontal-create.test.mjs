@@ -1915,3 +1915,119 @@ for (const [height, width] of [
     assert.deepEqual(await save(), edited);
   });
 }
+
+test('HWP5 chart in a physical cell coexists with charts and equations in other LISTs', async (t) => {
+  const { editor, state, load, save, run, options } = await cellEditor(t);
+  const input = await readFile(
+    new URL('../../apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp', import.meta.url),
+  );
+  await load(new Uint8Array(input));
+  const chart = { ...options, width: 9000, height: 2400, preview: { width: 300, height: 80 } };
+  const equation = {
+    script: 'x over y',
+    width: 6000,
+    height: 2000,
+    baseLine: 85,
+    baseUnit: 1000,
+    version: 'Equation Version 60',
+    font: 'HYhwpEQ',
+    colorRgb: 0,
+    lineMode: false,
+  };
+  const at = async (paragraph, value) => {
+    await editor.setSelection(
+      core.createParagraphSelection(state(), { section: 0, paragraph, startUnit: 0, endUnit: 0 }),
+    );
+    return { target: state().selection, selectionVersion: state().stateVersion, options: value };
+  };
+  await run(core.CREATE_CHART_COMMAND, await at(6, chart));
+  const [old] = state().content.hwp5ChartTargets;
+  const size = await editor.getObjectGeometry({
+    kind: 'chart',
+    section: 0,
+    node: old.componentNode,
+  });
+  assert.equal(size.state, 'available', size.reason);
+  await run(core.SET_OBJECT_GEOMETRY_COMMAND, { target: size.target, patch: { width: 7800 } });
+  await run(core.INSERT_EQUATION_COMMAND, await at(3, equation));
+  const pair = await save();
+  await load(pair);
+  await run(core.CREATE_CHART_COMMAND, await at(1, chart));
+  const triple = await save();
+  const verify = () => {
+    const { content } = state();
+    const charts = content.hwp5ChartTargets;
+    assert.deepEqual(
+      charts.map((item) => item.paragraph),
+      [1, 6],
+    );
+    assert.notEqual(charts[0].owner.ordinal, charts[1].owner.ordinal);
+    assert.equal(charts[1].owner.ordinal, old.owner.ordinal);
+    assert.equal(currentHwp5ChartSelectionTarget(content, old), null);
+    for (const target of charts) {
+      const row = content.paragraphs[target.paragraph];
+      assert.equal(target.physicalParagraphNode, row.tableCell.listNode + 1);
+      assert.equal(currentHwp5ChartSelectionTarget(content, target), target);
+      assert.equal(currentHwp5ChartDataTarget(content, target), target);
+    }
+    const row = content.paragraphs[3];
+    assert.equal(row.cellPrintEquations[0].listNode, row.tableCell.listNode);
+  };
+  verify();
+  await editor.undo();
+  assert.deepEqual(await save(), pair);
+  await editor.redo();
+  assert.deepEqual(await save(), triple);
+  await load(triple);
+  verify();
+  for (const [paragraph, command, args] of [
+    [3, core.CREATE_CHART_COMMAND, chart],
+    [6, core.INSERT_EQUATION_COMMAND, equation],
+    [1, core.CREATE_CHART_COMMAND, chart],
+  ]) {
+    const denied = await editor.dispatchCommand(command, await at(paragraph, args));
+    assert.equal(denied.status, 'rejected-unapplied');
+    assert.deepEqual(await save(), triple);
+  }
+  const data = core.createHwp5ChartDataEditor(editor);
+  const read = (index) => data.capture(data.targets()[index]);
+  const edit = await data.apply(await read(0), [
+    { value: { series: 0, category: 1, expected: '20', value: '45' } },
+  ]);
+  assert.equal(edit.status, 'committed-with-snapshot', edit.error);
+  const edited = await save();
+  await load(edited);
+  verify();
+  assert.equal((await read(0)).literals.series[0].values[1], '45');
+  assert.equal((await read(1)).literals.series[0].values[1], '20');
+  const targets = core.listChartObjectDeletionTargets(state());
+  assert.equal(targets.length, 2);
+  const deleted = await core.deleteChartObject(editor, targets[0], state().token);
+  assert.equal(deleted.status, 'committed-with-snapshot', deleted.error);
+  const single = await save();
+  await editor.undo();
+  assert.deepEqual(await save(), edited);
+  await load(single);
+  const { content } = state();
+  assert.equal(content.hwp5ChartTargets.length, 1);
+  assert.equal(content.hwp5ChartTargets[0].paragraph, 6);
+  assert.equal((await read(0)).literals.series[0].values[1], '20');
+  const [last] = content.hwp5ChartTargets;
+  const current = await editor.getObjectGeometry({
+    kind: 'chart',
+    section: 0,
+    node: last.componentNode,
+  });
+  assert.equal(current.observation.frame.width, 7800);
+  const [eq] = content.paragraphs[3].equations;
+  const target = await editor.captureHwp5EquationDeletion(
+    { kind: 'equation', section: 0, equationNode: eq.node },
+    state().token,
+    () => true,
+  );
+  const removed = await editor.applyHwp5EquationDeletion(target);
+  assert.equal(removed.status, 'committed-with-snapshot', removed.error);
+  assert.equal((await read(0)).literals.series[0].values[1], '20');
+  await editor.undo();
+  assert.deepEqual(await save(), single);
+});

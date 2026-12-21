@@ -744,3 +744,100 @@ test "H5 chart integrated merged cell uses one LIST for the entire chart lifecyc
     defer a.free(edited.bytes);
     try deleteCellRoundTrip(reopened, fresh_history, 1, edited.bytes);
 }
+
+fn insertPeerChart(input: []u8, session: *edit.Session, history: *History, index: usize) !void {
+    const text = try session.copyText(a, 0, index);
+    defer a.free(text);
+    const fixture: Fixture = .{ .input = input, .expected = text, .session = session };
+    var req = try fixture.request();
+    req.target.anchor = .{ .host = .{ .original_node = (try session.paragraph(0, index)).source_node.? }, .unit = 0 };
+    req.box = .{ .width = 7100, .height = 2100 };
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = req }}));
+}
+
+test "H5 chart integrated mixed table cells bind both chart resources and the equation across renumbering" {
+    const t = std.testing;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try History.create(a, session, .{});
+    defer history.deinit();
+    try insertPeerChart(input, session, history, 6);
+    const eq: @import("../edit/equation_create_request.zig").Request = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, 3)).source.host, .unit = 0 } },
+        .script = "x over y",
+        .font_size = 1000,
+        .box = .{ .width = 6000, .height = 2000 },
+        .color_rgb = 0x12a4c8,
+        .baseline = 85,
+        .line_mode = false,
+        .profile = .observed_eq60_hyhwpEQ_zero_word,
+    };
+    try t.expect(try history.applyBatch(session, &.{.{ .insert_equation = eq }}));
+    const pair = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(pair.bytes);
+    try insertPeerChart(input, session, history, 1);
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try t.expect(try history.undo(session));
+    const undone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, pair.bytes, undone.bytes);
+    try t.expect(try history.redo(session));
+    const fresh = try edit.Session.open(a, saved.bytes);
+    defer fresh.close();
+    for ([_]*edit.Session{ session, fresh }) |current| {
+        const sites = try current.hwp5ChartCandidatesWithLayout(a, .spec24);
+        defer a.free(sites);
+        try t.expectEqual(@as(usize, 2), sites.len);
+        try t.expect(sites[0].owner.paragraph == 1 and sites[1].owner.paragraph == 6);
+        try t.expect(sites[0].owner.ordinal != sites[1].owner.ordinal);
+        const rows = try current.equationCellSources(a, 0);
+        defer a.free(rows);
+        try t.expect(rows.len == 1 and rows[0].paragraph_node == (try current.paragraph(0, 3)).source_node.?);
+        const bytes = try current.save(a, .{ .allow_stale_layout = true });
+        defer a.free(bytes.bytes);
+        try t.expectEqualSlices(u8, saved.bytes, bytes.bytes);
+    }
+    const charts = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(charts);
+    try verifyMissingCellChart(saved.bytes, charts[1].owner, charts[0].owner.control_node);
+    const target = try session.hwp5ChartDeletionTarget(a, 0, charts[0].owner.control_node);
+    try t.expect(try history.applyBatch(session, &.{.{ .delete_chart = target }}));
+    const remaining = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(remaining);
+    try t.expect(remaining.len == 1 and remaining[0].owner.ordinal == charts[1].owner.ordinal and remaining[0].owner.paragraph == 6);
+    const cells = try session.equationCellSources(a, 0);
+    defer a.free(cells);
+    try t.expect(cells.len == 1 and cells[0].paragraph_node == (try session.paragraph(0, 3)).source_node.?);
+}
+
+fn verifyMissingCellChart(saved: []const u8, site: @import("ole_sites.zig").Site, retained: usize) !void {
+    const t = std.testing;
+    var source = try @import("../text_source.zig").Source.open(a, saved);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var tree = try @import("../edit/source_tree.zig").parse(a, raw, source.header.version(), .{});
+    defer tree.deinit(a);
+    const record = tree.nodes[site.ole_node].record.framing;
+    try t.expect(record.tag == 84 and record.payload.len == 24);
+    const at = record.offset + record.raw.len - record.payload.len + @import("../body/ole.zig").spec24_bin_data_offset;
+    std.mem.writeInt(u16, raw[at..][0..2], 4096, .little);
+    const encoded = if (source.header.has(.compressed)) try @import("../../compression/raw_deflate.zig").encodeStored(a, raw, 32 * 1024 * 1024) else try a.dupe(u8, raw);
+    defer a.free(encoded);
+    const file = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BodyText/Section0", encoded, .{});
+    defer a.free(file);
+    const session = try edit.Session.open(a, file);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try History.create(a, session, .{});
+    defer history.deinit();
+    try t.expectError(error.UnsupportedCellChartResource, insertPeerChart(file, session, history, 2));
+    try t.expectError(error.UnsupportedCellChartResource, session.hwp5ChartDeletionTarget(a, 0, retained));
+    const unchanged = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(unchanged.bytes);
+    try t.expectEqualSlices(u8, file, unchanged.bytes);
+}

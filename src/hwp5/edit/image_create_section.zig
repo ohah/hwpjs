@@ -205,8 +205,8 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
 }
 const Author = struct {
     pub const verifyCell = @import("image_cell_host.zig").verify;
-    pub fn checkCell(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: Version, p: model.Paragraph, req: DrawingRequest, limit: usize) !void {
-        try @import("image_cell_host.zig").inspect(a, tree, raw, version, p, req.plain(), req.ordinal, limit);
+    pub fn checkCell(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: Version, current: model.Section, index: usize, req: DrawingRequest, _: u32, _: u16, limit: usize) !void {
+        try @import("image_cell_host.zig").inspect(a, tree, raw, version, current.paragraphs[index], req.plain(), req.ordinal, limit);
     }
     pub fn create(a: std.mem.Allocator, req: DrawingRequest, id: u32, level: u10, ordinal: u16, limit: usize) !@import("equation_create_records.zig").Fragment {
         try @import("image_create_request.zig").validate(req.plain());

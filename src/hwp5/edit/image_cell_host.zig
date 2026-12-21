@@ -77,14 +77,14 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
 const Inline = struct {
     anchor: @import("created_table_anchor.zig").Anchor,
     box: @import("equation_create_request.zig").Box,
-    equation_section: ?model.Section = null,
+    section: ?model.Section = null,
+    chart: ?@import("cell_inline_grid.zig").ChartId = null,
     picture: ?struct { expected: []const u8, ordinal: u16 } = null,
 };
 
-/// A chart occupies a plain physical grid. Unlike inserting another picture,
-/// it must never interpret a retained GSO as a bitmap or a chart resource.
-pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, p: model.Paragraph, request: @import("../chart/create_request.zig").Request, limit: usize) !void {
-    inspectInline(a, tree, raw, version, p, .{ .anchor = request.target.anchor, .box = request.box }, limit) catch |err| switch (err) {
+/// Keep the new chart identity distinct from every retained object.
+pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("../chart/create_request.zig").Request, id: u32, ordinal: u16, limit: usize) !void {
+    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .anchor = request.target.anchor, .box = request.box, .section = current, .chart = .{ .instance = id, .ordinal = ordinal } }, limit) catch |err| switch (err) {
         error.InvalidPictureInsertionSize => return error.InvalidChartCreateBox,
         error.UnsupportedPictureInsertionHost => return error.UnsupportedChartHost,
         else => return err,
@@ -95,7 +95,7 @@ pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: 
 /// a picture resource or admit a pre-existing inline picture in this table.
 pub fn inspectEquation(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("equation_create_request.zig").Request, limit: usize) !void {
     if (index >= current.paragraphs.len) return mismatch;
-    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .anchor = request.target.anchor, .box = request.box, .equation_section = current }, limit) catch |err| switch (err) {
+    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .anchor = request.target.anchor, .box = request.box, .section = current }, limit) catch |err| switch (err) {
         error.InvalidPictureInsertionSize => return error.InvalidEquationBox,
         error.UnsupportedPictureInsertionHost => return error.UnsupportedEquationHost,
         else => return err,
@@ -134,8 +134,11 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     defer arena.deinit();
     const scratch = arena.allocator();
     if (raw.len > limit) return error.LimitExceeded;
-    const peers = if (request.equation_section) |section|
-        try @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, node, raw, version, section)
+    const peers = if (request.picture == null)
+        @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, node, raw, version, request.section, request.chart) catch |err| switch (err) {
+            error.UnsupportedEquationHost => return if (request.chart == null) error.UnsupportedEquationHost else error.UnsupportedChartHost,
+            else => return err,
+        }
     else
         null;
     const grid = peers orelse try @import("source_table_plain_grid.zig").inspectForInsertion(scratch, raw, version, .{
@@ -167,9 +170,8 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         // paragraph. Check the physical LIST boundary and the final flag
         // independently, including members before and after the target.
         const selected = node >= cell.header and node < cell.group.end;
-        // Only insertionPeers can admit an existing equation. It has checked
-        // the complete LIST and its sole equation, its live text, marker and box.
-        if (peers != null and @import("equation_cell_owner.zig").equationMember(tree, cell.group) != null) {
+        // A retained object occupies its entire LIST, even with multiple paragraphs.
+        if (peers != null and @import("cell_inline_grid.zig").objectMember(tree, cell.group) != null) {
             if (selected) return unsupported;
             retained += 1;
             continue;
@@ -252,11 +254,11 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     const witness = try @import("../body/object_anchor_write.zig").create(rules.table_id);
     var prefix: usize = 0;
     var bound = false;
-    const peer_id: u32 = if (peers != null) rules.equation_id else rules.drawing_id;
-    const peer_anchor = try @import("../body/object_anchor_write.zig").create(peer_id);
     for (mapping.items) |link| {
         if (tree.nodes[link.paragraph_node].parent == parent) {
-            if (retained == 0 or link.identity != .exact or link.id != peer_id or link.code != 11) return mismatch;
+            if (retained == 0 or link.identity != .exact or link.header_id != link.id or link.code != 11) return mismatch;
+            if (link.id != rules.drawing_id and (peers == null or link.id != rules.equation_id)) return mismatch;
+            const peer_anchor = try @import("../body/object_anchor_write.zig").create(link.id);
             const source = tree.nodes[link.text_node].record.framing.payload;
             const start = link.start_unit * 2;
             if (start > source.len or source.len - start < peer_anchor.len or !std.mem.eql(u8, source[start..][0..16], &peer_anchor)) return mismatch;
@@ -372,10 +374,12 @@ pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain
     // A scaled-down display cannot legitimize an oversized source object.
     if (!std.meta.eql(original, box)) try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
+        .chart = .{ .instance = common.instance_id, .ordinal = ordinal },
         .box = original,
     }, limit);
     try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
+        .chart = .{ .instance = common.instance_id, .ordinal = ordinal },
         .box = box,
     }, limit);
 }
