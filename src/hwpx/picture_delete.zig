@@ -1,4 +1,4 @@
-//! Remove an owned body picture without rewriting its shared payload.
+//! Remove an owned picture without rewriting its shared payload.
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const package = @import("package.zig");
@@ -22,8 +22,9 @@ pub const Binding = struct {
     package_sha256: [32]u8,
 };
 
-const Owner = struct { paragraph: usize, anchor: usize, id: []const u8 };
-const Saved = struct { node: usize, paragraph: ?usize, entry: usize };
+const owners = @import("inline_object_owner.zig");
+const Owner = struct { paragraph: usize, anchor: usize, id: []const u8, cell: ?owners.Cell };
+const Saved = struct { node: usize, paragraph: ?usize, host: ?usize, entry: usize };
 
 fn digest(bytes: []const u8) [32]u8 {
     var hash: [32]u8 = undefined;
@@ -55,14 +56,21 @@ fn validateOwner(a: std.mem.Allocator, document: *const package.Document, tree: 
     };
     const run = tree.elements[anchor].parent orelse return unsupported;
     const paragraph = tree.elements[run].parent.?;
-    const section = tree.elements[paragraph].parent orelse return unsupported;
-    if (!tree.elements[section].is(xml.section_uri, "sec") or tree.elements[section].parent != null) return unsupported;
+    const parent = tree.elements[paragraph].parent orelse return unsupported;
+    const cell: ?owners.Cell = if (tree.elements[parent].is(xml.section_uri, "sec") and tree.elements[parent].parent == null)
+        null
+    else cell: {
+        if (group != null or !tree.elements[parent].is(xml.paragraph_uri, "subList")) return unsupported;
+        const owner = try owners.changeCell(a, tree, paragraph);
+        if (!owner.horizontal_break or owner.list != parent) return unsupported;
+        break :cell owner;
+    };
 
     const flags = try protection.protection(a, tree, node);
     if (flags.locked or flags.size) return error.ProtectedPictureDeleteOwner;
     const frame = try protection.protection(a, tree, anchor);
     if (frame.locked or frame.size) return error.ProtectedPictureDeleteOwner;
-    for ([_]usize{ run, paragraph, section }) |ancestor| {
+    for ([_]usize{ run, paragraph, parent }) |ancestor| {
         if ((try protection.protection(a, tree, ancestor)).locked) return error.ProtectedPictureDeleteOwner;
     }
     const end = tree.elements[node].end;
@@ -82,17 +90,26 @@ fn validateOwner(a: std.mem.Allocator, document: *const package.Document, tree: 
 
     // Other owners may use the same image. Prove only that this one link
     // resolves to an unambiguous embedded entry, and leave that entry intact.
-    var found = false;
-    for (document.manifest.items) |item| {
+    var found: ?usize = null;
+    for (document.manifest.items, 0..) |item, index| {
         if (!std.mem.eql(u8, item.id, link)) continue;
-        if (found) return ambiguous;
+        if (found != null) return ambiguous;
         if (item.embedded == false or item.entry_index == null or !std.mem.startsWith(u8, item.media_type, "image/"))
             return unsupported;
-        found = true;
+        found = index;
     }
-    if (!found) return unsupported;
+    const item = found orelse return unsupported;
+    if (cell != null) {
+        if (document.manifest.items[item].embedded != true) return unsupported;
+        const identity = @import("image_insert_cell_peer.zig").verifyPicture(a, document, tree, node, item, link) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => return unsupported,
+        };
+        if (identity.object_id == identity.instance_id) return ambiguous;
+        try @import("drawing_delete.zig").validateConnectorSubjects(a, tree, node, id);
+    }
     if (group == null) try @import("source_grid_line_cache.zig").validate(a, tree, paragraph);
-    return .{ .paragraph = paragraph, .anchor = anchor, .id = id };
+    return .{ .paragraph = paragraph, .anchor = anchor, .id = id, .cell = cell };
 }
 
 fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u32, node: u32) !Owner {
@@ -116,7 +133,7 @@ fn validateLive(a: std.mem.Allocator, session: *const editor.Session, section: u
     return owner;
 }
 
-fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, id: []const u8, saved: *const Tree) !Saved {
+fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *const Tree, original: usize, owner: Owner, saved: *const Tree) !Saved {
     const entry = try publication.sectionEntry(document, saved, ambiguous);
     var node: ?usize = null;
     for (saved.elements, 0..) |element, i| {
@@ -124,7 +141,7 @@ fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *
         const raw = try saved.attributeValue(a, i, "", "id") orelse continue;
         const text = try raw.toUtf8(a, 4096);
         defer a.free(text);
-        if (!std.mem.eql(u8, text, id)) continue;
+        if (!std.mem.eql(u8, text, owner.id)) continue;
         if (node != null) return ambiguous;
         node = i;
     }
@@ -132,8 +149,9 @@ fn savedOwner(a: std.mem.Allocator, document: *const package.Document, source: *
     if (!std.mem.eql(u8, source.sourceOf(original), saved.sourceOf(chosen))) return stale;
     const facts = try validateOwner(a, document, saved, chosen);
     defer a.free(facts.id);
+    try owners.verifySavedCell(source, owner.paragraph, owner.cell, saved, facts.paragraph, facts.cell);
     // Removing only a member retains the host marker and fixed group frame.
-    return .{ .node = chosen, .paragraph = if (facts.anchor == chosen) facts.paragraph else null, .entry = entry };
+    return .{ .node = chosen, .paragraph = if (facts.anchor == chosen) facts.paragraph else null, .host = if (facts.cell) |cell| cell.host else null, .entry = entry };
 }
 
 pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64, revision: u32, section: u32, node: u32) !Binding {
@@ -146,7 +164,7 @@ pub fn observe(a: std.mem.Allocator, session: *const editor.Session, scope: u64,
     var saved = try document.readSectionTree(a, section, .{});
     defer saved.deinit(a);
     const source = &session.sections[section].tree;
-    _ = try savedOwner(a, &document, source, node, owner.id, &saved);
+    _ = try savedOwner(a, &document, source, node, owner, &saved);
     return .{
         .scope = scope,
         .section = section,
@@ -168,6 +186,6 @@ pub fn prepare(a: std.mem.Allocator, session: *const editor.Session, before: []c
     defer document.deinit(a);
     var saved = try document.readSectionTree(a, binding.section, .{});
     defer saved.deinit(a);
-    const target = try savedOwner(a, &document, source, binding.picture_node, owner.id, &saved);
-    return publication.remove(a, session, before, binding.section, target.entry, &saved, target.paragraph, target.node, error.InvalidPictureDeleteResult);
+    const target = try savedOwner(a, &document, source, binding.picture_node, owner, &saved);
+    return publication.removeWithHost(a, session, before, binding.section, target.entry, &saved, target.paragraph, target.host, target.node, error.InvalidPictureDeleteResult);
 }

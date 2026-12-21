@@ -1556,4 +1556,34 @@ test('public HWPX reserves both inline owners before inserting a picture between
     assert.equal(measure(v), null);
   }
   assert.deepEqual(await save(), after);
+
+  await t.test('delete just the inserted picture and rebind the chart and equation', async () => {
+    const captured = await editor.captureHwpxPictureDeletion(
+      { kind: 'picture', section: 0, pictureNode: c.pictures[0].pictureNode },
+      state().token,
+      () => true,
+    );
+    const result = await editor.applyHwpxPictureDeletion(captured);
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    assert.equal(editor.isHwpxPictureDeletionCurrent(captured), false);
+    const verify = () => {
+      const content = state().content;
+      assert.equal(content.pictures?.length ?? 0, 0);
+      assert.equal(content.paragraphs[1].text, '첫 행￼￼');
+      assert.equal(content.chartTargets.length, 1);
+      assert.equal(content.chartTargets[0].anchorUnit, 3);
+      assert.equal(content.paragraphs[1].equations.length, 1);
+      assert.equal(content.paragraphs[1].equations[0].unit, 4);
+    };
+    verify();
+    const removed = await save();
+    await editor.undo();
+    assert.deepEqual(await save(), after);
+    await editor.redo();
+    assert.deepEqual(await save(), removed);
+    verify();
+    await load(removed);
+    assert.deepEqual(await save(), removed);
+    verify();
+  });
 });

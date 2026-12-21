@@ -1113,3 +1113,96 @@ fn expectPeerRefusal(changed: []const u8, expected: anyerror) !void {
     try t.expectEqual(rev, h.revision());
     try same(&s, changed);
 }
+
+test "live image HX selected cell picture deletion retains other picture and text across history" {
+    const input = try fixture();
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    for ([_]u32{ 3, 4 }) |unit| {
+        var serial: [20]u8 = undefined;
+        const r = try requestAt(&s, &h, &serial, 2, unit);
+        defer a.free(r.target.expected_text);
+        try t.expect(try apply(&s, &h, &r));
+    }
+    const before = try s.save();
+    defer a.free(before);
+    const sites = try @import("picture_display_sites.zig").read(a, &s, 0);
+    defer a.free(sites);
+    try t.expectEqual(2, sites.len);
+    const tree = &s.sections[0].tree;
+    const survivor = try a.dupe(u8, tree.sourceOf(sites[1].picture_node));
+    defer a.free(survivor);
+    const binding = try h.capturePictureDelete(&s, a, 0, @intCast(sites[0].picture_node));
+    const cmd = @import("editor_history.zig").Command{ .kind = .picture_delete, .section = 0, .paragraph = 0, .start = 0, .deleted = 0, .inserted = "", .picture_delete = &binding };
+    try t.expect(try h.apply(&s, cmd));
+    try check(&s, "첫 행" ++ object);
+    const after = try s.save();
+    defer a.free(after);
+    try t.expectError(error.StalePictureDeleteCapture, h.apply(&s, cmd));
+    try t.expect(try h.undo(&s));
+    try same(&s, before);
+    try t.expect(try h.redo(&s));
+    try same(&s, after);
+    var reopened = try editor.open(a, after, .{});
+    defer reopened.deinit();
+    try check(&reopened, "첫 행" ++ object);
+    const current = try @import("picture_display_sites.zig").read(a, &reopened, 0);
+    defer a.free(current);
+    try t.expectEqualSlices(u8, survivor, reopened.sections[0].tree.sourceOf(current[0].picture_node));
+    try same(&reopened, after);
+}
+
+test "live image HX selected cell picture deletion checks canonical shape, list protection and both caches" {
+    const input = try fixture();
+    defer a.free(input);
+    var s = try editor.open(a, input, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    const r = try request(&s, &h, &serial);
+    defer a.free(r.target.expected_text);
+    try t.expect(try apply(&s, &h, &r));
+    const saved = try s.save();
+    defer a.free(saved);
+    const cache = "<hp:linesegarray><hp:lineseg textpos=\"0\" vertpos=\"0\" vertsize=\"1000\" textheight=\"1000\" baseline=\"800\" spacing=\"0\" horzpos=\"0\" horzsize=\"12000\" flags=\"3\"/></hp:linesegarray>";
+    const cached = try replace(saved, "</hp:p>", cache ++ "</hp:p>");
+    defer a.free(cached);
+    const unsupported = error.UnsupportedPictureDeleteOwner;
+    const cases = [_]struct { old: []const u8, new: []const u8, err: anyerror }{
+        .{ .old = "hasMargin=\"0\" protect=\"0\"", .new = "hasMargin=\"0\" protect=\"1\"", .err = error.ProtectedInlineObjectOwner },
+        .{ .old = "lineWrap=\"BREAK\"", .new = "lineWrap=\"SQUEEZE\"", .err = unsupported },
+        .{ .old = "linkListNextIDRef=\"0\"", .new = "linkListNextIDRef=\"7\"", .err = error.UnsupportedInlineObjectOwner },
+        .{ .old = "effect=\"REAL_PIC\"", .new = "effect=\"GRAY_SCALE\"", .err = unsupported },
+        .{ .old = "<hp:effects/>", .new = "<hp:effects unexpected=\"1\"/>", .err = unsupported },
+    };
+    for (cases) |case| {
+        const mutated = try replace(cached, case.old, case.new);
+        defer a.free(mutated);
+        var invalid = try editor.open(a, mutated, .{});
+        defer invalid.deinit();
+        const sites = try @import("picture_display_sites.zig").read(a, &invalid, 0);
+        defer a.free(sites);
+        try t.expectEqual(1, sites.len);
+        try t.expectError(case.err, @import("picture_delete.zig").observe(a, &invalid, 1, 0, 0, @intCast(sites[0].picture_node)));
+        try same(&invalid, mutated);
+    }
+    var current = try editor.open(a, cached, .{});
+    defer current.deinit();
+    const sites = try @import("picture_display_sites.zig").read(a, &current, 0);
+    defer a.free(sites);
+    const deletion = @import("picture_delete.zig");
+    const bound = try deletion.observe(a, &current, 1, 0, 0, @intCast(sites[0].picture_node));
+    var removed = try deletion.prepare(a, &current, cached, bound);
+    defer removed.deinit();
+    const xml = removed.sections[0].tree.source;
+    try t.expectEqual(@as(usize, 5), std.mem.count(u8, xml, cache));
+    try t.expect(std.mem.indexOf(u8, xml, "첫 행의 문단</hp:t></hp:run>" ++ cache) != null);
+    try t.expect(std.mem.indexOf(u8, xml, "<hp:pic ") == null);
+    try same(&current, cached);
+}

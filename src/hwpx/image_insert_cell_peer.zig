@@ -130,7 +130,23 @@ pub fn sameSiblings(before: Cursor, after: Cursor, inserted: bool) bool {
     return past_target and new == null;
 }
 
-/// Use the writer's own canonical fragment and actual embedded raster dimensions.
+/// Insertion peers and a single selected cell picture must match the same
+/// generated XML and embedded raster. Resource sharing is a separate check.
+pub fn verifyPicture(a: std.mem.Allocator, doc: *const @import("package.zig").Document, tree: *const Tree, node: usize, item: usize, resource: []const u8) !picture.Identity {
+    const object = try fields.optionalUnsigned(a, tree, node, "id", 4096) orelse return unsupported;
+    const instance = try fields.optionalUnsigned(a, tree, node, "instid", 4096) orelse return unsupported;
+    const identity = picture.Identity{ .object_id = object, .instance_id = instance, .resource_id = resource };
+    const bytes = try @import("embedded_image_source_bytes.zig").read(doc.archive, doc.manifest, item, input.max_image_bytes);
+    defer doc.archive.allocator.free(bytes);
+    const raster = try input.inspectRaster(bytes, input.max_image_bytes);
+    if (!std.mem.eql(u8, raster.media.mime, doc.manifest.items[item].media_type)) return unsupported;
+    const box = try @import("picture_geometry_values.zig").read(a, tree, node);
+    const raw = try picture.create(a, .{ .width = box.width orelse return unsupported, .height = box.height orelse return unsupported }, raster.pixels, identity, 4096);
+    defer a.free(raw);
+    if (!std.mem.eql(u8, raw, tree.sourceOf(node))) return unsupported;
+    return identity;
+}
+
 /// The new package has already been reopened and its image links resolved.
 pub fn verifyEmbedded(a: std.mem.Allocator, doc: *const @import("package.zig").Document, tree: *const Tree, list: usize, sites: []const @import("picture_image_links.zig").Site, expected: usize) !void {
     var ids: std.AutoHashMapUnmanaged(u32, void) = .empty;
@@ -145,17 +161,8 @@ pub fn verifyEmbedded(a: std.mem.Allocator, doc: *const @import("package.zig").D
         if (site.target.state != .embedded) return unsupported;
         const item = site.target.item_index orelse return unsupported;
         if ((try resources.getOrPut(a, item)).found_existing) return unsupported;
-        const object = try fields.optionalUnsigned(a, tree, node, "id", 4096) orelse return unsupported;
-        const instance = try fields.optionalUnsigned(a, tree, node, "instid", 4096) orelse return unsupported;
-        for ([_]u32{ object, instance }) |id| if ((try ids.getOrPut(a, id)).found_existing) return unsupported;
-        const bytes = try @import("embedded_image_source_bytes.zig").read(doc.archive, doc.manifest, item, input.max_image_bytes);
-        defer a.free(bytes);
-        const raster = try input.inspectRaster(bytes, input.max_image_bytes);
-        if (!std.mem.eql(u8, raster.media.mime, doc.manifest.items[item].media_type)) return unsupported;
-        const box = try @import("picture_geometry_values.zig").read(a, tree, node);
-        const raw = try picture.create(a, .{ .width = box.width orelse return unsupported, .height = box.height orelse return unsupported }, raster.pixels, .{ .object_id = object, .instance_id = instance, .resource_id = site.id orelse return unsupported }, 4096);
-        defer a.free(raw);
-        if (!std.mem.eql(u8, raw, tree.sourceOf(node))) return unsupported;
+        const identity = try verifyPicture(a, doc, tree, node, item, site.id orelse return unsupported);
+        for ([_]u32{ identity.object_id, identity.instance_id }) |id| if ((try ids.getOrPut(a, id)).found_existing) return unsupported;
     }
     var count: usize = resources.count();
     var charts: std.StringHashMapUnmanaged(void) = .empty;
