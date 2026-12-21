@@ -141,7 +141,18 @@ pub fn verifyPicture(a: std.mem.Allocator, doc: *const @import("package.zig").Do
     const raster = try input.inspectRaster(bytes, input.max_image_bytes);
     if (!std.mem.eql(u8, raster.media.mime, doc.manifest.items[item].media_type)) return unsupported;
     const box = try @import("picture_geometry_values.zig").read(a, tree, node);
-    const raw = try picture.create(a, .{ .width = box.width orelse return unsupported, .height = box.height orelse return unsupported }, raster.pixels, identity, 4096);
+    // Rebuild all XML, including the four canonical crop integers. A smaller
+    // right or bottom edge does not change the resource's source extent.
+    const crop = try @import("picture_crop_values.zig").read(a, tree, node);
+    const raw = picture.withCrop(a, .{ .width = box.width orelse return unsupported, .height = box.height orelse return unsupported }, raster.pixels, identity, 4096, .{
+        .left = crop.clip[0] orelse return unsupported,
+        .right = crop.clip[1] orelse return unsupported,
+        .top = crop.clip[2] orelse return unsupported,
+        .bottom = crop.clip[3] orelse return unsupported,
+    }) catch |err| switch (err) {
+        error.InvalidPictureCropRectangle => return unsupported,
+        else => return err,
+    };
     defer a.free(raw);
     if (!std.mem.eql(u8, raw, tree.sourceOf(node))) return unsupported;
     return identity;

@@ -1591,9 +1591,9 @@ test('public HWPX reserves both inline owners before inserting a picture between
   }
   assert.deepEqual(await save(), after);
 
-  await t.test('delete just the inserted picture and rebind the chart and equation', async () => {
+  const deletePicture = async (expected) => {
     const captured = await editor.captureHwpxPictureDeletion(
-      { kind: 'picture', section: 0, pictureNode: c.pictures[0].pictureNode },
+      { kind: 'picture', section: 0, pictureNode: state().content.pictures[0].pictureNode },
       state().token,
       () => true,
     );
@@ -1612,12 +1612,38 @@ test('public HWPX reserves both inline owners before inserting a picture between
     verify();
     const removed = await save();
     await editor.undo();
-    assert.deepEqual(await save(), after);
+    assert.deepEqual(await save(), expected);
     await editor.redo();
     assert.deepEqual(await save(), removed);
     verify();
     await load(removed);
     assert.deepEqual(await save(), removed);
     verify();
+  };
+  await t.test('delete just the inserted picture and rebind the chart and equation', () =>
+    deletePicture(after),
+  );
+
+  await t.test('crop the middle picture and delete it before or after reopening', async () => {
+    await load(after);
+    const selected = await editor.getPictureCrop({
+      section: 0,
+      pictureNode: state().content.pictures[0].pictureNode,
+    });
+    assert.equal(selected.state, 'available');
+    const result = await editor.dispatchCommand(core.SET_PICTURE_CROP_COMMAND, {
+      target: selected.target,
+      crop: { left: 37, top: 51, right: 2337, bottom: 2113 },
+    });
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    const cropped = await save();
+    assert.notDeepEqual(cropped, after);
+    for (const reopen of [false, true]) {
+      if (reopen) await load(cropped);
+      const content = state().content;
+      assert.deepEqual(content.pictures[0].crop.clip, [37, 2337, 51, 2113]);
+      assert.equal(measure(content)?.width, 12000);
+      await deletePicture(cropped);
+    }
   });
 });

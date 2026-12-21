@@ -1180,6 +1180,12 @@ test "live image HX selected cell picture deletion checks canonical shape, list 
         .{ .old = "linkListNextIDRef=\"0\"", .new = "linkListNextIDRef=\"7\"", .err = error.UnsupportedInlineObjectOwner },
         .{ .old = "effect=\"REAL_PIC\"", .new = "effect=\"GRAY_SCALE\"", .err = unsupported },
         .{ .old = "<hp:effects/>", .new = "<hp:effects unexpected=\"1\"/>", .err = unsupported },
+        .{ .old = "<hp:imgClip left=\"0\"", .new = "<hp:imgClip left=\"-1\"", .err = unsupported },
+        .{ .old = "<hp:imgClip left=\"0\"", .new = "<hp:imgClip left=\"4800\"", .err = unsupported },
+        .{ .old = "<hp:imgClip left=\"0\"", .new = "<hp:imgClip left=\"01\"", .err = unsupported },
+        .{ .old = "<hp:imgClip left=\"0\"", .new = "<hp:imgClip", .err = unsupported },
+        .{ .old = "right=\"4800\" top=", .new = "right=\"4801\" top=", .err = unsupported },
+        .{ .old = "top=\"0\" bottom=\"4800\"", .new = "top=\"1500\" bottom=\"1499\"", .err = unsupported },
     };
     for (cases) |case| {
         const mutated = try replace(cached, case.old, case.new);
@@ -1192,17 +1198,22 @@ test "live image HX selected cell picture deletion checks canonical shape, list 
         try t.expectError(case.err, @import("picture_delete.zig").observe(a, &invalid, 1, 0, 0, @intCast(sites[0].picture_node)));
         try same(&invalid, mutated);
     }
-    var current = try editor.open(a, cached, .{});
-    defer current.deinit();
-    const sites = try @import("picture_display_sites.zig").read(a, &current, 0);
-    defer a.free(sites);
-    const deletion = @import("picture_delete.zig");
-    const bound = try deletion.observe(a, &current, 1, 0, 0, @intCast(sites[0].picture_node));
-    var removed = try deletion.prepare(a, &current, cached, bound);
-    defer removed.deinit();
-    const xml = removed.sections[0].tree.source;
-    try t.expectEqual(@as(usize, 5), std.mem.count(u8, xml, cache));
-    try t.expect(std.mem.indexOf(u8, xml, "첫 행의 문단</hp:t></hp:run>" ++ cache) != null);
-    try t.expect(std.mem.indexOf(u8, xml, "<hp:pic ") == null);
-    try same(&current, cached);
+    // This 64 x 64 raster uses 75 source units per pixel, independent of display size.
+    const clipped = try replace(cached, "left=\"0\" right=\"4800\" top=\"0\" bottom=\"4800\"", "left=\"37\" right=\"2337\" top=\"51\" bottom=\"2113\"");
+    defer a.free(clipped);
+    for ([_][]const u8{ cached, clipped }) |source| {
+        var current = try editor.open(a, source, .{});
+        defer current.deinit();
+        const sites = try @import("picture_display_sites.zig").read(a, &current, 0);
+        defer a.free(sites);
+        const deletion = @import("picture_delete.zig");
+        const bound = try deletion.observe(a, &current, 1, 0, 0, @intCast(sites[0].picture_node));
+        var removed = try deletion.prepare(a, &current, source, bound);
+        defer removed.deinit();
+        const xml = removed.sections[0].tree.source;
+        try t.expectEqual(@as(usize, 5), std.mem.count(u8, xml, cache));
+        try t.expect(std.mem.indexOf(u8, xml, "첫 행의 문단</hp:t></hp:run>" ++ cache) != null);
+        try t.expect(std.mem.indexOf(u8, xml, "<hp:pic ") == null);
+        try same(&current, source);
+    }
 }
