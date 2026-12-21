@@ -67,7 +67,7 @@ fn findIdentity(a: std.mem.Allocator, tree: *const Tree, id: []const u8) !?usize
 fn cellOwner(a: std.mem.Allocator, tree: *const Tree, node: usize, paragraph: usize) !Cell {
     const source = try @import("equation_display_sites.zig").cellInlinePrintSource(a, tree, node, paragraph) orelse return unsupported;
     const cell = try owners.changeCell(a, tree, paragraph);
-    if (!cell.unmerged_horizontal or cell.table != source.table_node or cell.list != source.list_node) return unsupported;
+    if (!cell.horizontal_break or cell.table != source.table_node or cell.list != source.list_node) return unsupported;
     return cell;
 }
 

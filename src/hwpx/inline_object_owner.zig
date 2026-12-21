@@ -24,7 +24,16 @@ pub fn validate(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !void
 const fields = @import("table_xml_fields.zig");
 const unsupported = error.UnsupportedInlineObjectOwner;
 const protected = error.ProtectedInlineObjectOwner;
-pub const Cell = struct { table: usize, list: usize, host: usize, row: u32, column: u32, unmerged_horizontal: bool };
+pub const Cell = struct {
+    table: usize,
+    list: usize,
+    host: usize,
+    row: u32,
+    column: u32,
+    row_span: u32,
+    column_span: u32,
+    horizontal_break: bool,
+};
 
 /// Content changes preserve layout ownership. Check the physical chain even
 /// for nested tables, without imposing the deletion-only inline/grid profile.
@@ -86,8 +95,9 @@ pub fn changeCell(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !Ce
         .host = host,
         .row = owner.cell.row.?,
         .column = owner.cell.column.?,
-        .unmerged_horizontal = owner.cell.row_span == 1 and owner.cell.column_span == 1 and
-            std.mem.eql(u8, attrs.get(.text_direction) orelse "", "HORIZONTAL") and
+        .row_span = owner.cell.row_span.?,
+        .column_span = owner.cell.column_span.?,
+        .horizontal_break = std.mem.eql(u8, attrs.get(.text_direction) orelse "", "HORIZONTAL") and
             std.mem.eql(u8, attrs.get(.line_wrap) orelse "", "BREAK"),
     };
 }
@@ -95,7 +105,11 @@ pub fn changeCell(a: std.mem.Allocator, tree: *const Tree, paragraph: usize) !Ce
 pub fn verifySavedCell(source: *const Tree, paragraph: usize, cell: ?Cell, saved: *const Tree, saved_paragraph: usize, saved_cell: ?Cell) !void {
     if (cell) |live| {
         const current = saved_cell orelse return error.SourceBindingMismatch;
-        if (live.row != current.row or live.column != current.column) return error.SourceBindingMismatch;
+        // A spanning cell is one physical list. A move or resize must not
+        // silently rebind the captured object to a different logical range.
+        if (live.row != current.row or live.column != current.column or
+            live.row_span != current.row_span or live.column_span != current.column_span)
+            return error.SourceBindingMismatch;
         try @import("source_table_grid_owner_path.zig").verify(source, paragraph, saved, saved_paragraph);
     } else if (saved_cell != null) return error.SourceBindingMismatch;
 }

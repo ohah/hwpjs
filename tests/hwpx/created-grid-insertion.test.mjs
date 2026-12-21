@@ -205,6 +205,10 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
               if (kind === 'chart') await verifyCellChart(editor, axis);
               else await verifyCellEquation(state().content, merged, axis);
               assert.deepEqual(await save(), merged);
+              if (kind === 'equation') {
+                const expected = axis === 'row' ? ['앞😀뒤', '앞😀뒤', ''] : ['앞😀뒤', '', ''];
+                await editCellEquation(editor, state, save, merged, expected);
+              }
             }
           }
         } finally {
@@ -395,6 +399,11 @@ async function verifyCellEquation(content, bytes, axis) {
   const item = result.get('0:' + p.paragraph + ':3');
   const box = boxes.find((b) => b.listNode === listNode);
   const target = { kind: 'equation', section: p.section, equationNode: eq.node };
+  const frame = (changes) =>
+    paintedEquationObject(content, p, item.row, eq.unit, item.paint, item.x, item.y, {
+      ...layout,
+      ...changes,
+    });
   if (axis) {
     assert.deepEqual(item.cellBox, {
       x: box.x + 5,
@@ -406,17 +415,28 @@ async function verifyCellEquation(content, bytes, axis) {
       printEquationInkInside(pages[0], item.cellBox, box.x + 4, item.y, item.x + 1, item.y + 1),
       false,
     );
-    // Printing a merged cell must not authorize object edits.
-    assert.equal(currentEquationObjectOwner(content, target), null);
+    assert.equal(currentEquationObjectOwner(content, target)?.paragraph, p);
+
+    assert.equal(
+      paintedEquationObject(content, p, item.row, eq.unit, item.paint, box.x, item.y, layout),
+      null,
+    );
     const peer = boxes.find((entry) => entry !== box);
+    assert.equal(frame({ repeatedTableHeaderBoxes: [peer] }), null);
     for (const changed of [
       boxes.filter((b) => b !== peer),
       [...boxes, peer],
       boxes.map((b) => (b === peer ? { ...b, x: b.x + 1 } : b)),
-    ])
+    ]) {
+      assert.equal(frame({ boxes: changed }), null);
       assert.throws(() => select(changed), /PrintEquationPaintIncomplete/);
+    }
     const [table] = content.tables;
     const cells = table.cells.filter((c) => c.listNode !== peer.listNode);
+    assert.equal(
+      currentEquationObjectOwner({ ...content, tables: [{ ...table, cells }] }, target),
+      null,
+    );
     assert.throws(
       () => printEquationSources({ ...content, tables: [{ ...table, cells }] }),
       /PrintObjectCoverageUnverified:equations/,
@@ -435,12 +455,7 @@ async function verifyCellEquation(content, bytes, axis) {
       assert.equal(currentEquationObjectOwner({ ...content, paragraphs }, target), null);
     }
   }
-  const frame = (changes) =>
-    paintedEquationObject(content, p, item.row, eq.unit, item.paint, item.x, item.y, {
-      ...layout,
-      ...changes,
-    });
-  assert.deepEqual(frame({})?.target, axis ? undefined : target);
+  assert.deepEqual(frame({})?.target, target);
   assert.equal(frame({ repeatedTableHeaderBoxes: [box] }), null);
   if (!axis) assert.equal(item.cellBox, box);
   assert.equal(item.paint, p.equationPaint[0]);

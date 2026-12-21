@@ -2,8 +2,8 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { sourceTableRowHorizontals } from './source-table-row-horizontals.mjs';
 
-// Only layout and output callers supply a per-pass grid cache. A validated
-// merged frame never confers permission to mutate the cell or its objects.
+// Selection and output each resolve the current physical grid. An edit
+// also requires a fresh native capture of the object and its owner.
 export function inlineCellReference(ref, owner, grids) {
   if (ref.rowSpan === 1 && ref.columnSpan === 1) return ref;
   if (!grids) return null;

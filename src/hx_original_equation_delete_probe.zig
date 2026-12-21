@@ -87,14 +87,18 @@ test "HWPX original equation deletion refuses locked ambiguous and referenced at
 }
 
 test "HWPX original equation deletion binds an unprotected cell and discards only both owning lines" {
-    try checkCellDelete(false);
+    try checkCellDelete(false, false);
+}
+
+test "HWPX original equation deletion binds the whole merged range and preserves peers" {
+    try checkCellDelete(false, true);
 }
 
 test "HWPX original equation and chart deletes enforce the same cell and table protections" {
-    try checkCellDelete(true);
+    try checkCellDelete(true, false);
 }
 
-fn checkCellDelete(comptime chart: bool) !void {
+fn checkCellDelete(comptime chart: bool, comptime merged: bool) !void {
     const input = try load(if (chart) "chart-create-barChart" else "equation-edit");
     defer a.free(input);
     var doc = try @import("hwpx/package.zig").inspectDocument(a, input, .{});
@@ -115,12 +119,15 @@ fn checkCellDelete(comptime chart: bool) !void {
     }, 2, .{});
     defer a.free(object);
     const cache = "<p:linesegarray><p:lineseg textpos='0' vertpos='0' vertsize='20' textheight='20' baseline='12' spacing='0' horzpos='0' horzsize='400' flags='0'/></p:linesegarray>";
+    const counts = if (merged) "rowCnt='2' colCnt='2'" else "rowCnt='1' colCnt='1'";
+    const spans = if (merged) "colSpan='2' rowSpan='2'" else "colSpan='1' rowSpan='1'";
+    const covered_row = if (merged) "<p:tr/>" else "";
     const head = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'>" ++
-        "<p:p><p:run><p:t>표</p:t><p:tbl id='1' lock='0' rowCnt='1' colCnt='1'><p:sz protect='0'/><p:pos treatAsChar='1'/>" ++
+        "<p:p><p:run><p:t>표</p:t><p:tbl id='1' lock='0' " ++ counts ++ "><p:sz protect='0'/><p:pos treatAsChar='1'/>" ++
         "<p:tr><p:tc protect='0'><p:subList id='' textDirection='HORIZONTAL' lineWrap='BREAK' vertAlign='TOP' linkListIDRef='0' linkListNextIDRef='0' hasTextRef='0' hasNumRef='0'>" ++
         "<p:p><p:run><p:t>😀</p:t>";
     const after = "<p:t>옆</p:t></p:run>";
-    const body = "</p:p></p:subList><p:cellAddr colAddr='0' rowAddr='0'/><p:cellSpan colSpan='1' rowSpan='1'/><p:cellSz width='9000' height='4500'/></p:tc></p:tr></p:tbl></p:run>";
+    const body = "</p:p></p:subList><p:cellAddr colAddr='0' rowAddr='0'/><p:cellSpan " ++ spans ++ "/><p:cellSz width='9000' height='4500'/></p:tc></p:tr>" ++ covered_row ++ "</p:tbl></p:run>";
     const tail = "</p:p><p:p><p:run><p:t>유지</p:t></p:run>" ++ cache ++ "</p:p></s:sec>";
     const peer = "<p:p><p:run><p:t>새</p:t></p:run>" ++ cache ++ "</p:p>";
     const original = try std.mem.concat(a, u8, &.{ head, object, after, cache, body, cache, tail });
@@ -128,6 +135,9 @@ fn checkCellDelete(comptime chart: bool) !void {
     const Case = struct { []const u8, []const u8, ?anyerror };
     for ([_]Case{
         .{ head, head, null },
+        .{ counts, if (merged) "rowCnt='2' colCnt='3'" else "rowCnt='1' colCnt='2'", error.InvalidSourceTableGrid },
+        .{ "textDirection='HORIZONTAL'", "textDirection='VERTICAL'", error.UnsupportedEquationDeleteOwner },
+        .{ "lineWrap='BREAK'", "lineWrap='SQUEEZE'", error.UnsupportedEquationDeleteOwner },
         .{ "tc protect='0'", "tc protect='1'", error.ProtectedInlineObjectOwner },
         .{ "lock='0'", "lock='1'", error.ProtectedInlineObjectOwner },
         .{ "sz protect='0'", "sz protect='1'", error.ProtectedInlineObjectOwner },
@@ -154,7 +164,7 @@ fn checkCellDelete(comptime chart: bool) !void {
             const observe = @import("hwpx/chart_delete.zig").observe;
             const wrapper = sites[0].wrapper;
             if (case[2]) |refusal| {
-                if (std.mem.eql(u8, case[0], "</p:subList>")) continue;
+                if (refusal == error.UnsupportedEquationDeleteOwner) continue;
                 try std.testing.expectError(refusal, observe(a, &s, history.revision(), 0, wrapper));
                 try expectSave(&s, bytes);
                 continue;

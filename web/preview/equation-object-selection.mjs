@@ -1,4 +1,4 @@
-import { supportedCellEquation, inlineCellBox, fitsInlineCell } from './inline-cell-placement.mjs';
+import { equationCellReference, inlineCellBox, fitsInlineCell } from './inline-cell-placement.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
 import { hitTransformedBox } from './transformed-box-hit.mjs';
@@ -24,16 +24,15 @@ function matchesCellParagraphs(content, host, ids) {
       cell.tableNode !== ref.tableNode ||
       cell.row !== ref.row ||
       cell.column !== ref.column ||
-      cell.rowSpan !== 1 ||
-      cell.columnSpan !== 1
+      cell.rowSpan !== ref.rowSpan ||
+      cell.columnSpan !== ref.columnSpan
     )
       return false;
   }
   return index === ids.length;
 }
 
-function supportedOwner(content, paragraph, anchor) {
-  if (!paragraph.tableCell) return paragraph.selectionOwner === `section:${paragraph.section}:body`;
+function currentCell(content, paragraph, anchor) {
   const sources =
     content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows;
   if (
@@ -42,16 +41,15 @@ function supportedOwner(content, paragraph, anchor) {
     !Array.isArray(sources) ||
     paragraph.equations.filter((entry) => entry.unit === anchor.unit).length !== 1
   )
-    return false;
+    return null;
   const flows = sources.filter(
     (entry) => entry.section === paragraph.section && entry.paragraph === paragraph.paragraph,
   );
-  return (
-    flows.length === 1 &&
-    supportedCellEquation(content, paragraph, flows[0], anchor.node, anchor.unit, {
-      verifyParagraphs: (ids) => matchesCellParagraphs(content, paragraph, ids),
-    })
-  );
+  if (flows.length !== 1) return null;
+  return equationCellReference(content, paragraph, flows[0], anchor.node, anchor.unit, {
+    verifyParagraphs: (ids) => matchesCellParagraphs(content, paragraph, ids),
+    grids: new Map(),
+  });
 }
 
 export function currentEquationObjectOwner(content, target) {
@@ -74,7 +72,6 @@ export function currentEquationObjectOwner(content, target) {
       if (anchor.node !== target.equationNode) continue;
       if (
         observed ||
-        !supportedOwner(content, paragraph, anchor) ||
         paragraph.clipped ||
         paragraph.drawingText ||
         paragraph.drawingCaption ||
@@ -84,7 +81,14 @@ export function currentEquationObjectOwner(content, target) {
         paragraph.text?.[anchor.unit] !== '\ufffc'
       )
         return null;
-      observed = { paragraph, unit: anchor.unit };
+      const cell = paragraph.tableCell ? currentCell(content, paragraph, anchor) : null;
+      if (
+        paragraph.tableCell
+          ? !cell
+          : paragraph.selectionOwner !== `section:${paragraph.section}:body`
+      )
+        return null;
+      observed = { paragraph, unit: anchor.unit, cell };
     }
   }
   return observed;
@@ -118,8 +122,8 @@ export function paintedEquationObject(content, paragraph, row, unit, paint, x, y
     rectangle.height <= 0
   )
     return null;
-  if (paragraph.tableCell) {
-    const cell = paragraph.tableCell;
+  const { cell } = owner;
+  if (cell) {
     if (
       paint.unit !== unit ||
       !fitsInlineCell(inlineCellBox(cell, row, layout?.boxes), rectangle) ||
@@ -127,7 +131,7 @@ export function paintedEquationObject(content, paragraph, row, unit, paint, x, y
         (box) =>
           box.section === paragraph.section &&
           box.tableNode === cell.tableNode &&
-          box.listNode === cell.listNode,
+          (cell.mergedGrid || box.listNode === cell.listNode),
       )
     )
       return null;

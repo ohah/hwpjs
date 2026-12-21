@@ -91,10 +91,6 @@ export function fitsInlineCell(box, rect) {
 
 // The display proof ties the atom to one current grid location. Native
 // capture independently checks the underlying editable owner and locks.
-export function supportedCellEquation(content, paragraph, flow, node, unit, options) {
-  return equationCellReference(content, paragraph, flow, node, unit, options) !== null;
-}
-
 export function equationCellReference(content, paragraph, flow, node, unit, options) {
   const ref = paragraph.tableCell;
   if (content.format === 'hwp5') {
