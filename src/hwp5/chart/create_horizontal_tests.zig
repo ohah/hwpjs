@@ -246,25 +246,7 @@ test "H5 horizontal chart exhaustive checked source and preview allocation failu
     try @import("../../testing/allocation_failures.zig").check(previewAllocationCase, .{});
 }
 test "H5 horizontal chart retained click field nested host refuses without changing source" {
-    const retained = @import("../edit/click_retained_fixture.zig");
-    const raw = try retained.bytes(a);
-    defer a.free(raw);
-    const before = try a.dupe(u8, raw);
-    defer a.free(before);
-    var document = try @import("../model_projection.zig").fromDecodedSections(a, retained.version, &.{raw});
-    defer document.deinit(a);
     var f = try Fixture.open();
     defer f.deinit();
-    var request = try f.request();
-    const paragraph = document.sections[0].paragraphs[1];
-    request.target.anchor = .{ .host = .{ .original_node = paragraph.source_node.? }, .unit = 8 };
-    const expected = try @import("../edit/plain_text_content.zig").textBytes(a, paragraph);
-    defer a.free(expected);
-    request.expected_text_utf16le = expected;
-    const Tables = @import("../edit/created_table_values.zig").Values;
-    try std.testing.expectError(error.UnsupportedChartHost, @import("create_session.zig").prepare(a, &.{raw}, &document, &[_]Tables{.{}}, .{}, retained.version, request, 1, .{
-        .paragraphs = .{ .char_shapes = 1, .para_shapes = 1, .styles = 1 },
-        .border_count = 1,
-    }, .{ .max_cells = 16, .max_bytes = 1048576 }));
-    try std.testing.expectEqualSlices(u8, before, raw);
+    try @import("create_protected_host_test.zig").expectRetainedClick(try f.request());
 }
