@@ -1,4 +1,4 @@
-import { supportedCellEquation, fitsInlineCell, inlineCellBox } from './inline-cell-placement.mjs';
+import { equationCellReference, fitsInlineCell, inlineCellBox } from './inline-cell-placement.mjs';
 import { printableInlineEquation } from './print-equation-ink.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
@@ -22,20 +22,22 @@ function matchesForeground(paint, node) {
   );
 }
 
-function verifiedHost(content, paragraph, flow, node, unit, floating) {
-  const cell = paragraph.tableCell;
-  if (!cell) {
-    return (
-      flow.host === 'body' &&
+function verifiedHost(content, paragraph, flow, node, unit, floating, grids) {
+  if (!paragraph.tableCell) {
+    return flow.host === 'body' &&
       flow.top_level === true &&
       (floating || paragraph.inlinePrintEquationNodes?.includes(node))
-    );
+      ? {}
+      : null;
   }
-  return !floating && supportedCellEquation(content, paragraph, flow, node, unit);
+  if (floating) return null;
+  const cell = equationCellReference(content, paragraph, flow, node, unit, { grids });
+  return cell ? { cell } : null;
 }
 
 export function printEquationSources(content) {
   const sources = new Map();
+  const grids = new Map();
   const flows = content.format === 'hwp5' ? content.currentParagraphFlows : content.paragraphFlows;
   const owners = createProjectionPairIndex(flows ?? [], 'section', 'paragraph');
   const nodes = new Set();
@@ -56,7 +58,6 @@ export function printEquationSources(content) {
       if (
         content.equationPaintAvailable !== true ||
         host?.count !== 1 ||
-        !verifiedHost(content, paragraph, host.first, node, unit, floating) ||
         paragraph.clipped ||
         paragraph.tableCaption ||
         paragraph.drawingText ||
@@ -70,10 +71,12 @@ export function printEquationSources(content) {
         (!floating && !printableInlineEquation(matches[0]))
       )
         throw Error('PrintObjectCoverageUnverified:equations');
+      const owner = verifiedHost(content, paragraph, host.first, node, unit, floating, grids);
+      if (!owner) throw Error('PrintObjectCoverageUnverified:equations');
       sources.set(key, {
         picture: { section, paragraph: paragraphIndex, anchorUnit: unit },
         paint: matches[0],
-        ...(paragraph.tableCell ? { cell: paragraph.tableCell } : {}),
+        ...owner,
         ...(floating ? { floating } : {}),
       });
       nodes.add(nodeKey);

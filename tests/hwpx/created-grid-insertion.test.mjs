@@ -197,12 +197,13 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
               '',
             ]);
           }
-          if (kind === 'chart' && cellTarget) {
-            await deleteCellChart(bytes);
+          if (cellTarget && (kind === 'chart' || kind === 'equation')) {
+            if (kind === 'chart') await deleteCellChart(bytes);
             for (const axis of ['row', 'column']) {
-              const merged = mergedChartDocument(bytes, axis);
+              const merged = mergedCellDocument(bytes, axis);
               await editor.load(new Uint8Array(merged), { format: 'hwpx', editable: true });
-              await verifyCellChart(editor, axis);
+              if (kind === 'chart') await verifyCellChart(editor, axis);
+              else await verifyCellEquation(state().content, merged, axis);
               assert.deepEqual(await save(), merged);
             }
           }
@@ -214,8 +215,8 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
   }
 }
 
-// Keep the real inline chart, alternative and text on both sides of its anchor.
-function mergedChartDocument(bytes, axis) {
+// Keep the real inline object and text on both sides of its anchor.
+function mergedCellDocument(bytes, axis) {
   const fixture = `
 import io, re, sys, zipfile
 out = io.BytesIO()
@@ -223,16 +224,19 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as src, zipfile.ZipFil
     for item in src.infolist():
         data = src.read(item)
         if item.filename == 'Contents/section0.xml':
-            a, chart, c, d = re.findall(rb'<hp:tc .*?</hp:tc>', data, re.S)
-            assert b'<hp:chart ' in chart
+            a, owner, c, d = re.findall(rb'<hp:tc .*?</hp:tc>', data, re.S)
+            assert b'<hp:chart ' in owner or b'<hp:equation ' in owner
+            if b'<hp:equation ' in owner:
+                data = data.replace(b'<hp:inMargin left="0" right="0" top="0" bottom="0"/>',
+                    b'<hp:inMargin left="375" right="300" top="225" bottom="150"/>')
             if sys.argv[1] == 'row':
-                merged = chart.replace(b'rowSpan="1"', b'rowSpan="2"').replace(
+                merged = owner.replace(b'rowSpan="1"', b'rowSpan="2"').replace(
                     b'cellSz width="18000" height="9000"', b'cellSz width="18000" height="18000"')
-                data = data.replace(chart, merged).replace(d, b'')
+                data = data.replace(owner, merged).replace(d, b'')
             else:
-                merged = chart.replace(b'colAddr="1"', b'colAddr="0"').replace(
+                merged = owner.replace(b'colAddr="1"', b'colAddr="0"').replace(
                     b'colSpan="1"', b'colSpan="2"').replace(b'cellSz width="18000"', b'cellSz width="36000"')
-                data = data.replace(a + chart, merged)
+                data = data.replace(a + owner, merged)
         dst.writestr(item, data)
 sys.stdout.buffer.write(out.getvalue())
 `;
@@ -349,11 +353,13 @@ class CellMetrics {
   }
 }
 
-async function verifyCellEquation(content, bytes) {
+async function verifyCellEquation(content, bytes, axis) {
   const p = content.paragraphs.find((row) => row.equations?.length);
   const { tableNode, listNode, column } = p.tableCell;
   const [eq] = p.equations;
-  assert.equal(column, 1);
+  assert.equal(column, axis === 'column' ? 0 : 1);
+  assert.equal(p.tableCell.rowSpan, axis === 'row' ? 2 : 1);
+  assert.equal(p.tableCell.columnSpan, axis === 'column' ? 2 : 1);
   assert.equal(eq.unit, 3);
   assert.deepEqual(
     p.cellPrintEquations.map((row) => ({ ...row })),
@@ -389,7 +395,33 @@ async function verifyCellEquation(content, bytes) {
   const item = result.get('0:' + p.paragraph + ':3');
   const box = boxes.find((b) => b.listNode === listNode);
   const target = { kind: 'equation', section: p.section, equationNode: eq.node };
-  assert.equal(currentEquationObjectOwner(content, target)?.paragraph, p);
+  if (axis) {
+    assert.deepEqual(item.cellBox, {
+      x: box.x + 5,
+      y: box.y + 3,
+      width: box.width - 9,
+      height: box.height - 5,
+    });
+    assert.equal(
+      printEquationInkInside(pages[0], item.cellBox, box.x + 4, item.y, item.x + 1, item.y + 1),
+      false,
+    );
+    // Printing a merged cell must not authorize object edits.
+    assert.equal(currentEquationObjectOwner(content, target), null);
+    const peer = boxes.find((entry) => entry !== box);
+    for (const changed of [
+      boxes.filter((b) => b !== peer),
+      [...boxes, peer],
+      boxes.map((b) => (b === peer ? { ...b, x: b.x + 1 } : b)),
+    ])
+      assert.throws(() => select(changed), /PrintEquationPaintIncomplete/);
+    const [table] = content.tables;
+    const cells = table.cells.filter((c) => c.listNode !== peer.listNode);
+    assert.throws(
+      () => printEquationSources({ ...content, tables: [{ ...table, cells }] }),
+      /PrintObjectCoverageUnverified:equations/,
+    );
+  } else assert.equal(currentEquationObjectOwner(content, target)?.paragraph, p);
   const peers = content.paragraphs.filter((entry) => entry.tableCell?.listNode === listNode);
   if (peers.length > 1) {
     const [first] = peers;
@@ -408,13 +440,15 @@ async function verifyCellEquation(content, bytes) {
       ...layout,
       ...changes,
     });
-  assert.deepEqual(frame({})?.target, target);
+  assert.deepEqual(frame({})?.target, axis ? undefined : target);
   assert.equal(frame({ repeatedTableHeaderBoxes: [box] }), null);
-  assert.equal(item.cellBox, box);
+  if (!axis) assert.equal(item.cellBox, box);
   assert.equal(item.paint, p.equationPaint[0]);
   assert.ok(item.x > box.x);
-  assert.ok(printEquationInkInside(pages[0], box, item.x, item.y, item.x + 1, item.y + 1));
-  assert.ok(!printEquationInkInside(pages[0], box, box.x - 1, item.y, item.x + 1, item.y + 1));
+  assert.ok(printEquationInkInside(pages[0], item.cellBox, item.x, item.y, item.x + 1, item.y + 1));
+  assert.ok(
+    !printEquationInkInside(pages[0], item.cellBox, box.x - 1, item.y, item.x + 1, item.y + 1),
+  );
   for (const bad of [
     [],
     [box, box],

@@ -1,3 +1,4 @@
+import { inlineCellReference, mergedCellInterior } from './merged-inline-cell.mjs';
 import { hwp5CellEquationOwner } from './hwp5-equation-cell.mjs';
 
 // Match a direct cell paragraph to its one physical list before using the
@@ -64,16 +65,17 @@ export function inlineCellBox(ref, row, boxes) {
       b.section === row.section && b.tableNode === ref.tableNode && b.listNode === ref.listNode,
   );
   const [box] = cells;
-  return cells.length === 1 &&
+  const valid =
+    cells.length === 1 &&
     row.pageOrdinal === box.pageOrdinal &&
     row.columnOrdinal === box.columnOrdinal &&
     box.pageClip === undefined &&
     box.transform === undefined &&
     [box.x, box.y, box.width, box.height].every(Number.isFinite) &&
     box.width > 0 &&
-    box.height > 0
-    ? box
-    : null;
+    box.height > 0;
+  if (!valid) return null;
+  return ref.mergedGrid ? mergedCellInterior(ref, box, boxes) : box;
 }
 
 export function fitsInlineCell(box, rect) {
@@ -90,24 +92,28 @@ export function fitsInlineCell(box, rect) {
 // The display proof ties the atom to one current grid location. Native
 // capture independently checks the underlying editable owner and locks.
 export function supportedCellEquation(content, paragraph, flow, node, unit, options) {
-  if (content.format === 'hwp5') return hwp5CellEquationOwner(content, paragraph, node, unit, flow);
-  const cell = paragraph.tableCell;
-  if (
-    paragraph.inlinePrintEquationNodes?.includes(node) ||
-    cell?.rowSpan !== 1 ||
-    cell.columnSpan !== 1 ||
-    !inlineCellOwner(content, paragraph, flow, options)
-  )
-    return false;
+  return equationCellReference(content, paragraph, flow, node, unit, options) !== null;
+}
+
+export function equationCellReference(content, paragraph, flow, node, unit, options) {
+  const ref = paragraph.tableCell;
+  if (content.format === 'hwp5') {
+    return hwp5CellEquationOwner(content, paragraph, node, unit, flow) ? ref : null;
+  }
+  if (paragraph.inlinePrintEquationNodes?.includes(node)) return null;
+  const cell = inlineCellOwner(content, paragraph, flow, options);
+  if (!cell) return null;
   const owners = paragraph.cellPrintEquations?.filter(
     (entry) => entry.node === node || entry.unit === unit,
   );
-  if (owners?.length !== 1) return false;
+  if (owners?.length !== 1) return null;
   const [owner] = owners;
-  return (
-    owner.node === node &&
-    owner.unit === unit &&
-    owner.tableNode === cell.tableNode &&
-    owner.listNode === cell.listNode
-  );
+  if (
+    owner.node !== node ||
+    owner.unit !== unit ||
+    owner.tableNode !== ref.tableNode ||
+    owner.listNode !== ref.listNode
+  )
+    return null;
+  return inlineCellReference(ref, cell, options?.grids);
 }
