@@ -51,6 +51,16 @@ export function chartPreviewTextLayout(item, measure, { requireTitleFit = false 
     title: { ...title, x: item.width / 2, y: 8, lineHeight: 16, maxWidth: item.width - 16 },
   };
 }
+// Keep the full tick list for grid lines and major tick marks. Downscaled
+// table charts can have only 24 layout pixels for five 12px labels.
+function cellTickLabels(ticks, plotHeight) {
+  if (ticks?.length !== 5 || plotHeight >= 4 * fontHeight) return;
+  const reversed = ticks[0].fraction > ticks[4].fraction;
+  if (!ticks.every(({ fraction }, i) => Math.abs(fraction - (reversed ? 4 - i : i) / 4) < 1e-9))
+    return;
+  return [ticks[0], ticks[2], ticks[4]];
+}
+
 function chartPreviewBodyTextLayout(item, measure) {
   const p = item.primitives;
   if (p.pie || p.pie_3d || p.of_pie) return chartPieTextLayout(item, measure);
@@ -151,11 +161,19 @@ function chartPreviewBodyTextLayout(item, measure) {
       ? 0
       : Math.max(0, p.categories.length - categories.length);
   const legendOmitted = legendLayout.omitted;
+  const verticalInCell = item.inCell === true && p.direction === 'col';
+  const labels = verticalInCell && cellTickLabels(ticks, plot.height);
+  const rightLabels = verticalInCell && cellTickLabels(rightTicks, plot.height);
+  const tickLabelsOmitted =
+    (labels ? ticks.length - labels.length : 0) +
+    (rightLabels ? rightTicks.length - rightLabels.length : 0);
   return {
     state: 'ready',
     plot,
     ticks,
     ...(rightTicks ? { right_ticks: rightTicks } : {}),
+    ...(labels && { tick_labels: labels }),
+    ...(rightLabels && { right_tick_labels: rightLabels }),
     categories,
     legend,
     category_count: numericCategories?.length ?? p.categories.length,
@@ -163,6 +181,11 @@ function chartPreviewBodyTextLayout(item, measure) {
     ...(axisPositions ? { axis_positions: axisPositions } : {}),
     fontHeight,
     direction: p.direction,
-    summary: { categoryOmitted, legendOmitted, shortened },
+    summary: {
+      categoryOmitted,
+      legendOmitted,
+      shortened,
+      ...(tickLabelsOmitted ? { tickLabelsOmitted } : {}),
+    },
   };
 }

@@ -10611,6 +10611,16 @@ function chartPreviewTextLayout(item, measure, { requireTitleFit = false } = {})
 		}
 	};
 }
+function cellTickLabels(ticks, plotHeight) {
+	if (ticks?.length !== 5 || plotHeight >= 48) return;
+	const reversed = ticks[0].fraction > ticks[4].fraction;
+	if (!ticks.every(({ fraction }, i) => Math.abs(fraction - (reversed ? 4 - i : i) / 4) < 1e-9)) return;
+	return [
+		ticks[0],
+		ticks[2],
+		ticks[4]
+	];
+}
 function chartPreviewBodyTextLayout(item, measure) {
 	const p = item.primitives;
 	if (p.pie || p.pie_3d || p.of_pie) return chartPieTextLayout(item, measure);
@@ -10702,11 +10712,17 @@ function chartPreviewBodyTextLayout(item, measure) {
 	for (const entry of legend) entry.y = plot.y + plot.height + bottom + entry.line * 18;
 	const categoryOmitted = axesHidden.category || numericCategories ? 0 : Math.max(0, p.categories.length - categories.length);
 	const legendOmitted = legendLayout.omitted;
+	const verticalInCell = item.inCell === true && p.direction === "col";
+	const labels = verticalInCell && cellTickLabels(ticks, plot.height);
+	const rightLabels = verticalInCell && cellTickLabels(rightTicks, plot.height);
+	const tickLabelsOmitted = (labels ? ticks.length - labels.length : 0) + (rightLabels ? rightTicks.length - rightLabels.length : 0);
 	return {
 		state: "ready",
 		plot,
 		ticks,
 		...rightTicks ? { right_ticks: rightTicks } : {},
+		...labels && { tick_labels: labels },
+		...rightLabels && { right_tick_labels: rightLabels },
 		categories,
 		legend,
 		category_count: numericCategories?.length ?? p.categories.length,
@@ -10717,7 +10733,8 @@ function chartPreviewBodyTextLayout(item, measure) {
 		summary: {
 			categoryOmitted,
 			legendOmitted,
-			shortened
+			shortened,
+			...tickLabelsOmitted ? { tickLabelsOmitted } : {}
 		}
 	};
 }
@@ -10760,7 +10777,7 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	ctx.lineWidth = 1;
 	ctx.font = "12px sans-serif";
 	ctx.fillStyle = "#334155";
-	for (const tick of layout.ticks) {
+	for (const tick of layout.tick_labels ?? layout.ticks) {
 		const px = x + tick.fraction * plot.width, py = y + (1 - tick.fraction) * plot.height;
 		ctx.textAlign = horizontal ? "center" : valueOnRight ? "left" : "right";
 		ctx.textBaseline = horizontal ? "top" : "middle";
@@ -10769,7 +10786,7 @@ function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color) {
 	if (layout.right_ticks) {
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
-		for (const tick of layout.right_ticks) ctx.fillText(tick.text, x + plot.width + 6, y + (1 - tick.fraction) * plot.height, Math.max(1, item.width - plot.x - plot.width - 8));
+		for (const tick of layout.right_tick_labels ?? layout.right_ticks) ctx.fillText(tick.text, x + plot.width + 6, y + (1 - tick.fraction) * plot.height, Math.max(1, item.width - plot.x - plot.width - 8));
 	}
 	for (const row of layout.categories) if (row.text !== null) {
 		ctx.textAlign = horizontal ? "right" : "center";

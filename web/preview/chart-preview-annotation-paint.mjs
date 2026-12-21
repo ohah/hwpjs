@@ -32,7 +32,7 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
   ctx.lineWidth = 1;
   ctx.font = '12px sans-serif';
   ctx.fillStyle = '#334155';
-  for (const tick of layout.ticks) {
+  for (const tick of layout.tick_labels ?? layout.ticks) {
     const px = x + tick.fraction * plot.width,
       py = y + (1 - tick.fraction) * plot.height;
     ctx.textAlign = horizontal ? 'center' : valueOnRight ? 'left' : 'right';
@@ -49,7 +49,7 @@ export function paintChartPreviewAnnotations(ctx, layout, item, scrollTop, color
   if (layout.right_ticks) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    for (const tick of layout.right_ticks)
+    for (const tick of layout.right_tick_labels ?? layout.right_ticks)
       ctx.fillText(
         tick.text,
         x + plot.width + 6,

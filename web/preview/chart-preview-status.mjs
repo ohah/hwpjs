@@ -10,7 +10,12 @@ export function chartPreviewStatus(coverage) {
   if (!coverage?.total) return { hidden: true, text: '' };
   const abbreviated =
     coverage.annotations?.reduce(
-      (sum, row) => sum + row.categoryOmitted + row.legendOmitted + row.shortened,
+      (sum, row) =>
+        sum +
+        row.categoryOmitted +
+        row.legendOmitted +
+        row.shortened +
+        (row.tickLabelsOmitted ?? 0),
       0,
     ) ?? 0;
   const titleCount =
