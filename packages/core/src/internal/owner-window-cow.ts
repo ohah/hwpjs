@@ -35,6 +35,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'hwp5CellChartTitleAvailable',
   'hwp5CellChartDirectionAvailable',
   'hwp5CellChartBarGroupingAvailable',
+  'hwp5CellChartStructureAvailable',
   'hwp5CellChartRightAxisAvailable',
   'hwp5CellChartLineAreaAvailable',
   'hwpxPictureDeletionAvailable',

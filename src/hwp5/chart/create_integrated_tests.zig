@@ -342,8 +342,7 @@ fn editCellChart(session: *edit.Session, history: *History, original: []const u8
         .{ .category = .{ .category = 1, .expected = "Two", .value = "둘<&" } },
     };
     const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &edits };
-    try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartSeriesStructureDiscover(a, 0, control));
-    try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartCategoryStructureCapture(a, 0, control));
+    try std.testing.expectError(error.UnsupportedChartPointStructure, session.hwp5ChartPointStructureCapture(a, 0, control));
     var other = plan;
     other.edits = &.{.{ .chart_kind = .{ .expected = .lineChart, .value = .areaChart } }};
     try std.testing.expectError(error.UnsupportedChartHost, session.hwp5ChartLiteralEditPreview(a, other));
@@ -423,6 +422,10 @@ test "H5 chart integrated explicit right axis in a cell preserves both plots" {
 }
 
 fn editCellFixture(profile: @import("create_profile.zig").Profile, chart_data: @TypeOf(data), changes: []const @import("literal_edit_request.zig").Edit) !void {
+    try withCellFixture(profile, chart_data, changes, editCellChartPresentation);
+}
+
+fn withCellFixture(profile: @import("create_profile.zig").Profile, chart_data: @TypeOf(data), args: anytype, comptime check: anytype) !void {
     const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const session = try edit.Session.open(a, input);
@@ -445,7 +448,7 @@ fn editCellFixture(profile: @import("create_profile.zig").Profile, chart_data: @
     const sites = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
     defer a.free(sites);
     try std.testing.expectEqual(@as(usize, 1), sites.len);
-    try editCellChartPresentation(session, history, sites[0].owner.control_node, changes);
+    try check(session, history, sites[0].owner.control_node, args);
 }
 
 fn editCellChartPresentation(session: *edit.Session, history: *History, control: usize, changes: []const @import("literal_edit_request.zig").Edit) !void {
@@ -552,4 +555,83 @@ fn editCellChartPresentation(session: *edit.Session, history: *History, control:
         defer a.free(redone.bytes);
         try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
     }
+}
+
+fn structureRaster(preview: []const u8) !@import("create_rendered_resources.zig").Payload {
+    const parsed = try std.json.parseFromSlice(struct { xml_sha256: [32]u8 }, a, preview, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    return .{ .source_xml_sha256 = parsed.value.xml_sha256, .pixel_width = 64, .pixel_height = 64, .bytes = png };
+}
+
+test "H5 chart integrated cell series and categories recheck the same table and binding" {
+    try withCellFixture(.spec24_registered_png_presentation_v1, data, {}, checkCellSeries);
+}
+
+fn checkCellSeries(session: *edit.Session, history: *History, control: usize, _: void) !void {
+    var inventory = try session.hwp5ChartSeriesStructureDiscover(a, 0, control);
+    defer inventory.deinit();
+    const binding = try session.hwp5ChartSeriesStructureCapture(a, 0, control, inventory.plots[0].plotNode);
+    const append: @import("series_structure.zig").Change = .{ .append = .{ .name = "둘", .values = &.{ "3", "-2", "0" } } };
+    var foreign = binding;
+    foreign.target.owner.paragraph += 1;
+    try std.testing.expectError(error.SourceBindingMismatch, session.hwp5ChartSeriesStructurePreview(a, foreign, append, 1048576));
+    const preview = try session.hwp5ChartSeriesStructurePreview(a, binding, append, 1048576);
+    defer a.free(preview);
+    const add: @import("series_structure.zig").Request = .{ .binding = binding, .change = append, .rendered = try structureRaster(preview) };
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_series_structure = add }}));
+    try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .edit_chart_series_structure = add }}));
+    var categories = try session.hwp5ChartCategoryStructureCapture(a, 0, control);
+    defer categories.deinit();
+    const remove: @import("category_structure.zig").Change = .{ .remove_category = .{ .categoryIndex = 1, .expectedLabel = "Two" } };
+    const next = try session.hwp5ChartCategoryStructurePreview(a, categories.binding, remove, 1048576);
+    defer a.free(next);
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_category_structure = .{
+        .binding = categories.binding,
+        .change = remove,
+        .rendered = try structureRaster(next),
+    } }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    var lease = try reopened.hwp5ChartLiteralEditLease(a, 0, control);
+    defer lease.deinit(a);
+    try std.testing.expectEqual(binding.target.owner.paragraph_node, lease.target.owner.paragraph_node);
+    const after = lease.context.patch.data.data;
+    try std.testing.expectEqualDeep(@as([]const []const u8, &.{ "One", "Three" }), after.categories);
+    try std.testing.expectEqual(@as(usize, 2), after.series.len);
+    try std.testing.expectEqualDeep(@as([]const []const u8, &.{ "10", "30" }), after.series[0].values);
+    try std.testing.expectEqualDeep(@as([]const []const u8, &.{ "3", "0" }), after.series[1].values);
+}
+
+test "H5 chart integrated cell scatter appends one XY point and undoes exactly" {
+    try withCellFixture(.spec24_registered_png_presentation_scatter_v1, .{
+        .categories = &.{},
+        .series = &.{.{ .name = "XY", .x_values = &.{ "-3", "0" }, .values = &.{ "8", "-2" } }},
+    }, {}, checkCellPoints);
+}
+
+fn checkCellPoints(session: *edit.Session, history: *History, control: usize, _: void) !void {
+    const before = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(before.bytes);
+    var points = try session.hwp5ChartPointStructureCapture(a, 0, control);
+    defer points.deinit();
+    const point: @import("point_structure.zig").Point = .{ .x = "4.25", .y = "6" };
+    const change: @import("point_structure.zig").Change = .{ .append_point = .{ .seriesNode = points.series[0].seriesNode, .point = point } };
+    const preview = try session.hwp5ChartPointStructurePreview(a, points.binding, change, 1048576);
+    defer a.free(preview);
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_chart_point_structure = .{
+        .binding = points.binding,
+        .change = change,
+        .rendered = try structureRaster(preview),
+    } }}));
+    var after = try session.hwp5ChartPointStructureCapture(a, 0, control);
+    defer after.deinit();
+    try std.testing.expectEqual(@as(usize, 3), after.series[0].points.len);
+    try std.testing.expectEqualDeep(point, after.series[0].points[2]);
+    try std.testing.expect(try history.undo(session));
+    const restored = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(restored.bytes);
+    try std.testing.expectEqualSlices(u8, before.bytes, restored.bytes);
 }

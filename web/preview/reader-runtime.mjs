@@ -713,6 +713,11 @@ export function createReaderRuntime({
       typeof globalThis.OffscreenCanvas === 'function';
     if (content.hwp5ChartLiteralEditAvailable && editor?.supportsHwp5CellChartDataAbi?.() === true)
       content.hwp5CellChartDataAvailable = true;
+    if (
+      content.hwp5CellChartDataAvailable &&
+      editor?.supportsHwp5CellChartStructureAbi?.() === true
+    )
+      content.hwp5CellChartStructureAvailable = true;
     if (content.hwp5CellChartDataAvailable && editor?.supportsHwp5CellChartTitleAbi?.() === true)
       content.hwp5CellChartTitleAvailable = true;
     if (

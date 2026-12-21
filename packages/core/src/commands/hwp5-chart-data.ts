@@ -84,8 +84,10 @@ export type Hwp5ChartDataCapture = Readonly<{
   target: Hwp5ChartDataTarget;
   literals: Hwp5ChartLiterals;
   profile?: string;
-  /** Fixed cell frame and series structure. Presentation edits require native support. */
+  /** Fixed cell frame. Presentation and structure edits require native support. */
   cellDataOnly?: true;
+  /** Each structure editor still validates its own profile and current resource. */
+  cellStructureAvailable?: true;
   cellTitleEditable?: true;
   seriesRenameAvailable?: boolean;
   chartTitle?: string | null;
@@ -355,6 +357,10 @@ export function createHwp5ChartDataEditor(editor: Editor): Hwp5ChartDataEditor {
           target: Object.freeze({ ...target }),
           literals,
           ...(cellDataOnly ? { cellDataOnly: true as const } : {}),
+          ...(cellDataOnly &&
+          (state.content as Record<string, unknown>).hwp5CellChartStructureAvailable === true
+            ? { cellStructureAvailable: true as const }
+            : {}),
           ...((!cellDataOnly || cellLineAreaEditable) && chartKind !== undefined
             ? { chartKind }
             : {}),

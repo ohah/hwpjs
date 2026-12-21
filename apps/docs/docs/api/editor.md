@@ -387,7 +387,9 @@ HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categ
 
 `committed-with-snapshot` 결과는 삭제가 적용된 새 상태를 반환합니다. 변경되기 전 상태의 토큰이나 최신 상태에서 확인되지 않는 주소는 거부됩니다. 성공한 삭제는 실행 취소 한 단계로 복원할 수 있습니다.
 
-`state.content.hwp5CellChartDataAvailable === true`이면 `createHwp5ChartDataEditor(editor)`의 `targets()`에 일반 표 셀의 차트도 포함될 수 있습니다. `capture(target)`는 현재 소유자와 원본을 다시 확인합니다. `capture.cellDataOnly === true`인 경우 기존 숫자와 범주 또는 좌표를 편집할 수 있고, 지원되는 계열명 변경은 따로 적용합니다. 제목, 축, 종류나 계열·범주·점의 개수를 변경하는 요청은 지원하지 않습니다. 적용하거나 실행을 취소한 뒤에는 다시 캡처하세요.
+`state.content.hwp5CellChartDataAvailable === true`이면 `createHwp5ChartDataEditor(editor)`의 `targets()`에 일반 표 셀의 차트도 포함될 수 있습니다. `capture(target)`는 현재 소유자와 원본을 다시 확인합니다. `capture.cellDataOnly === true`인 경우 기존 숫자와 범주 또는 좌표를 편집할 수 있고, 지원되는 계열명 변경은 따로 적용합니다. 제목, 방향, 그룹 방식, 꺾은선과 영역 사이의 전환, 오른쪽 값 축 범위 변경은 캡처에서 제공한 항목만 각각 적용합니다.
+
+`capture.cellStructureAvailable === true`이면 셀 차트의 계열·범주·점 추가와 삭제도 요청할 수 있습니다. 계열은 `createHwp5ChartSeriesStructureEditor(editor)`의 `discover(capture)`로 플롯을 조회합니다. 범주형은 `createHwp5ChartCategoryStructureEditor(editor)`, 분산형과 거품형은 `createHwp5ChartPointStructureEditor(editor)`로 대상을 확인합니다. 각 편집기의 캡처와 적용 요청은 서로 구분합니다. 적용하거나 실행을 취소한 뒤에는 다시 캡처하세요.
 
 HWP5에서 `state.content.cellChartDeletionAvailable === true`이면 일반 표 셀의 인라인 차트 삭제를 요청할 수 있습니다. 개별 차트의 삭제 가능 여부는 요청 시점에 다시 확인합니다. 차트가 포함된 셀과 문단, 커서 위치에 대응하는 원본 앵커, OLE 자원이 일치해야 합니다. 삭제 후에도 문서 안의 기존 차트 자원은 보존됩니다.
 

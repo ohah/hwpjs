@@ -1503,6 +1503,115 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     assert.equal(after.profile, profile);
     assert.deepEqual(after.literals, signed.literals);
   }
+  const series = core.createHwp5ChartSeriesStructureEditor(editor);
+  const categories = core.createHwp5ChartCategoryStructureEditor(editor);
+  const points = core.createHwp5ChartPointStructureEditor(editor);
+  const getCellChart = async () => {
+    const capture = await chart.capture(chart.targets()[0]);
+    assert.equal(capture.cellDataOnly, true);
+    assert.equal(capture.cellStructureAvailable, true);
+    assert.deepEqual(
+      state()
+        .content.paragraphs.filter((p) => p.tableCell?.row === 0)
+        .map((p) => p.text),
+      ['앞😀뒤', '앞😀\ufffc뒤'],
+    );
+    return capture;
+  };
+  // Saving refreshes the editor state. Record the baseline before binding an edit.
+  let before = live;
+  const applyStructure = async (port, owner, change) => {
+    const result = await port.apply(owner, change);
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    await assert.rejects(port.apply(owner, change), /StaleChart(Series|Category|Point)Capture/);
+    const edited = await save();
+    assert.notDeepEqual(edited, before);
+    await editor.undo();
+    assert.deepEqual(await save(), before);
+    await editor.redo();
+    assert.deepEqual(await save(), edited);
+    before = edited;
+    await load(edited);
+    return getCellChart();
+  };
+  await load(live);
+  const initialBar = await getCellChart();
+  const discover = async (capture) => {
+    const discovery = await series.discover(capture);
+    assert.equal(discovery.plots.length, 1);
+    return series.capturePlot(discovery, discovery.plots[0]);
+  };
+  const retired = await discover(initialBar);
+  assert.equal(series.current(retired), true);
+  assert.deepEqual(await save(), live);
+  assert.equal(series.current(retired), false);
+  const extraSeries = await applyStructure(series, await discover(await getCellChart()), {
+    kind: 'append',
+    name: '표😀',
+    values: ['3', '-2', '0'],
+  });
+  assert.deepEqual(extraSeries.literals.series[1].values, ['3', '-2', '0']);
+  const rows = await categories.capture(extraSeries);
+  const extraRow = await applyStructure(categories, rows, {
+    kind: 'append_category',
+    label: '넷<&>',
+    values: rows.series.map(({ seriesNode }, i) => ({ seriesNode, value: ['40', '-8'][i] })),
+  });
+  assert.deepEqual(extraRow.literals.categories, ['One', 'Two', 'Three', '넷<&>']);
+  assert.deepEqual(
+    extraRow.literals.series.map((s) => s.values.at(-1)),
+    ['40', '-8'],
+  );
+  const minusRow = await applyStructure(categories, await categories.capture(extraRow), {
+    kind: 'remove_category',
+    categoryIndex: 3,
+    expectedLabel: '넷<&>',
+  });
+  assert.deepEqual(minusRow.literals, extraSeries.literals);
+  const currentPlot = await discover(minusRow);
+  const { seriesNode, index, order } = currentPlot.plot.series[1];
+  const original = await applyStructure(series, currentPlot, {
+    kind: 'remove',
+    seriesNode,
+    index,
+    order,
+  });
+  assert.deepEqual(original.literals, initialBar.literals);
+  for (const bubble of [false, true]) {
+    await createReopenedCellChart({
+      ...options,
+      profile: bubble
+        ? 'spec24-registered-png-presentation-bubble-v1'
+        : 'spec24-registered-png-presentation-scatter-v1',
+      categories: [],
+      series: [
+        {
+          name: 'A',
+          x_values: [-3, 0, 4.25],
+          values: [8, -2, 6],
+          ...(bubble ? { bubble_sizes: [3, 0, 7] } : {}),
+        },
+      ],
+    });
+    before = await save();
+    const initial = await getCellChart();
+    const xy = await points.capture(initial);
+    const point = { x: '-7.50', y: '11', ...(bubble ? { size: '4' } : {}) };
+    const appended = await applyStructure(points, xy, {
+      kind: 'append_point',
+      seriesNode: xy.series[0].seriesNode,
+      point,
+    });
+    const grown = await points.capture(appended);
+    assert.deepEqual(grown.series[0].points, [...xy.series[0].points, point]);
+    const reversed = await applyStructure(points, grown, {
+      kind: 'remove_point',
+      seriesNode: grown.series[0].seriesNode,
+      pointIndex: 3,
+      expected: point,
+    });
+    assert.deepEqual(reversed.literals, initial.literals);
+  }
   for (const dual of [false, true]) {
     await createReopenedCellChart({
       ...options,

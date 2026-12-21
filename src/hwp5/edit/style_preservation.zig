@@ -1865,7 +1865,7 @@ pub const Session = opaque {
     fn prepareChartLiteralEdit(self: *const Session, a: std.mem.Allocator, plan: @import("../chart/literal_edit_request.zig").Plan) !@import("../chart/literal_edit_context.zig").Prepared {
         try self.requireChartResourceEditPolicy();
         try @import("../chart/literal_edit_request.zig").validate(plan);
-        try self.admitChartLiteralOwners(a, plan.binding, plan.owners, .{ .profile = plan.profile, .edits = plan.edits });
+        try self.admitChartResourceOwners(a, plan.binding, plan.owners, .{ .literal = .{ .profile = plan.profile, .edits = plan.edits } });
         const bytes = try self.binaryResource(a, plan.owners[0].owner.ordinal, max_stream);
         defer a.free(bytes);
         var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, plan.owners[0].resource_sha256, max_stream);
@@ -1884,12 +1884,17 @@ pub const Session = opaque {
         }
     }
 
-    const CellChartEdit = struct {
-        profile: @import("../chart/literal_edit_profile.zig").Profile,
-        edits: []const @import("../chart/literal_edit_request.zig").Edit,
+    const CellChartEdit = union(enum) {
+        // Structure changes use their own XML profile, shape and capacity
+        // checks after opening the same authenticated resource.
+        structure,
+        literal: struct {
+            profile: @import("../chart/literal_edit_profile.zig").Profile,
+            edits: []const @import("../chart/literal_edit_request.zig").Edit,
+        },
     };
 
-    fn admitChartLiteralOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target, literal: ?CellChartEdit) !void {
+    fn admitChartResourceOwners(self: *const Session, a: std.mem.Allocator, binding: @import("../../model/history_mutation_epoch.zig").Ticket, targets: []const @import("../chart/literal_edit_request.zig").Target, edit_kind: CellChartEdit) !void {
         const state = self.stateConst();
         const ticket = try self.historyTicket();
         if (!std.meta.eql(binding.binding, ticket.binding)) return error.SourceBindingMismatch;
@@ -1910,27 +1915,29 @@ pub const Session = opaque {
             const part = state.document.sections[target.section];
             if (target.owner.paragraph >= part.paragraphs.len) return error.UnsupportedChartHost;
             if (part.paragraphs[target.owner.paragraph].parent_node != null) {
-                const operation = literal orelse return error.UnsupportedChartHost;
                 if (targets.len != 1) return error.UnsupportedChartHost;
-                for (operation.edits) |change| switch (change) {
-                    .value, .coordinate, .category, .series_name, .chart_title => {},
-                    // prepareChartLiteralEdit also requires this profile to match the bound XML.
-                    .bar_direction, .bar_grouping => {
-                        if (@import("../chart/literal_edit_profile.zig").barDirectionProfiles(operation.profile) == null)
-                            return error.UnsupportedChartHost;
-                    },
-                    .right_value_axis_bounds => {
-                        if (operation.profile != .spec24_column_line_combo_literals_v1) return error.UnsupportedChartHost;
-                    },
-                    .line_area_grouping, .chart_kind => {
-                        const profile = @import("../chart/literal_edit_profile.zig").createProfile(operation.profile);
-                        const source = @import("../chart/create_profile.zig").chartProfile(profile) orelse return error.UnsupportedChartHost;
-                        switch (source.kind) {
-                            .lineChart, .areaChart, .line3DChart, .area3DChart => {},
-                            else => return error.UnsupportedChartHost,
-                        }
-                    },
-                };
+                if (edit_kind == .literal) {
+                    const operation = edit_kind.literal;
+                    for (operation.edits) |change| switch (change) {
+                        .value, .coordinate, .category, .series_name, .chart_title => {},
+                        // prepareChartLiteralEdit also requires this profile to match the bound XML.
+                        .bar_direction, .bar_grouping => {
+                            if (@import("../chart/literal_edit_profile.zig").barDirectionProfiles(operation.profile) == null)
+                                return error.UnsupportedChartHost;
+                        },
+                        .right_value_axis_bounds => {
+                            if (operation.profile != .spec24_column_line_combo_literals_v1) return error.UnsupportedChartHost;
+                        },
+                        .line_area_grouping, .chart_kind => {
+                            const profile = @import("../chart/literal_edit_profile.zig").createProfile(operation.profile);
+                            const source = @import("../chart/create_profile.zig").chartProfile(profile) orelse return error.UnsupportedChartHost;
+                            switch (source.kind) {
+                                .lineChart, .areaChart, .line3DChart, .area3DChart => {},
+                                else => return error.UnsupportedChartHost,
+                            }
+                        },
+                    };
+                }
                 const current = try self.observeChartDeletion(a, target.section, target.owner.control_node);
                 if (!std.meta.eql(current.target, target) or !std.meta.eql(current.binding, binding)) return error.SourceBindingMismatch;
                 try self.verifyChartCellPlacement(a, target);
@@ -1952,7 +1959,6 @@ pub const Session = opaque {
     pub fn hwp5ChartSeriesStructureDiscover(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/series_structure.zig").Inventory {
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
-        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         return @import("../chart/series_structure.zig").inventory(a, &lease.context.patch);
     }
 
@@ -1960,7 +1966,6 @@ pub const Session = opaque {
         const structure = @import("../chart/series_structure.zig");
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
-        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         var rows = try structure.inventory(a, &lease.context.patch);
         defer rows.deinit();
         for (rows.plots) |plot| {
@@ -1986,7 +1991,6 @@ pub const Session = opaque {
     pub fn hwp5ChartCategoryStructureCapture(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/category_structure.zig").Capture {
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
-        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         return @import("../chart/category_structure.zig").capture(a, &lease);
     }
 
@@ -2006,7 +2010,6 @@ pub const Session = opaque {
     pub fn hwp5ChartPointStructureCapture(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/point_structure.zig").Capture {
         var lease = try self.hwp5ChartLiteralEditLease(a, section, control);
         defer lease.deinit(a);
-        if (self.stateConst().document.sections[section].paragraphs[lease.target.owner.paragraph].parent_node != null) return error.UnsupportedChartHost;
         return @import("../chart/point_structure.zig").capture(a, &lease);
     }
 
@@ -2034,7 +2037,7 @@ pub const Session = opaque {
         const owner = target.owner;
         if (owner.ole_layout != .spec24 or owner.attributes != 1 or owner.opaque_tail_bytes != 0 or
             owner.ordinal == 0 or owner.geometry.instance_id == 0) return error.UnsupportedChartLiteralEditOwner;
-        try self.admitChartLiteralOwners(a, ticket, &.{target}, null);
+        try self.admitChartResourceOwners(a, ticket, &.{target}, .structure);
         const bytes = try self.binaryResource(a, owner.ordinal, max_stream);
         defer a.free(bytes);
         var input = try @import("../chart/literal_edit_resource.zig").open(a, bytes, target.resource_sha256, max_stream);
