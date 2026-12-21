@@ -460,6 +460,71 @@ for (const format of ['hwp5', 'hwpx']) {
         verify,
         /PrintPicturePaintIncomplete:0:14|PrintObjectCoverageUnverified:hwp5Pictures/,
       );
+    if (format === 'hwp5') {
+      // Keep display dimensions independent of the four subpixel source edges.
+      const original = structuredClone(picture);
+      const bind = (left, top, right, bottom) => {
+        picture.source.crop = [left, top, right, bottom];
+        content.hwp5Pictures[0].source = structuredClone(picture.source);
+        picture.crop.clip = [left, right, top, bottom];
+      };
+      const tail = {
+        owner_node: 13,
+        component_node: 14,
+        picture_node: 15,
+        section: 0,
+        effects_flags: 0,
+        extra_bytes: 0,
+        fileVersion: 0x05000300,
+        layout: 'effects_only',
+        image_width: null,
+        image_height: null,
+        image_alpha: null,
+      };
+      Object.assign(picture, {
+        tailSource: tail,
+        tailPolicy: 'selected-tail',
+        unselectedPictureTail: 0,
+        paintError: null,
+      });
+      picture.crop.imageDimensions = [null, null];
+      picture.crop.zeroSizeUnitsPerPixel = null;
+      bind(37, 51, 580, 711);
+      assert.deepEqual(verify()[0].get('0:0:2').placement.rectangle, receipt.placement.rectangle);
+      for (const edges of [
+        [-1, 0, 580, 711],
+        [0, 0, 601, 750],
+        [0, 0, 1, 751],
+        [9, 3, 9, 4],
+        [0.5, 0, 10, 10],
+      ]) {
+        bind(...edges);
+        rejects();
+      }
+      bind(37, 51, 580, 711);
+      picture.crop.clip[0]++;
+      rejects();
+      picture.crop.clip[0]--;
+      tail.picture_node++;
+      rejects();
+      tail.picture_node--;
+      Object.assign(tail, {
+        fileVersion: 0x05010001,
+        layout: 'with_alpha9',
+        image_width: 600,
+        image_height: 750,
+        image_alpha: 0,
+      });
+      rejects();
+      picture.crop.imageDimensions = [600, 750];
+      assert.equal(verify()[0].get('0:0:2').bitmap, bitmap);
+      tail.image_width = 675;
+      picture.crop.imageDimensions[0] = 675;
+      rejects();
+      for (const k of Object.keys(picture)) if (!Object.hasOwn(original, k)) delete picture[k];
+      Object.assign(picture, original);
+      content.hwp5Pictures[0].source = structuredClone(picture.source);
+    }
     box.width -= 1 / 75;
     rejects();
     box.width = 45;

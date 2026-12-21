@@ -1,5 +1,5 @@
 //! Closed physical LIST inventory shared by cell equation and chart edits.
-//! Only direct, full-source writer pictures may accompany a chart or equation.
+//! Only direct, source-bounded writer pictures may accompany a chart or equation.
 const std = @import("std");
 const Tree = @import("../body/tree.zig").Tree;
 const Version = @import("../version.zig").Version;

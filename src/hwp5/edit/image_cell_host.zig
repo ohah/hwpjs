@@ -400,6 +400,29 @@ pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain
     }, limit);
 }
 
+// A cell's LIST is a sibling of its paragraphs. Prove membership using
+// the complete grid, including its other physical drawing anchors.
+pub fn requireMember(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, part: model.Section, tree: Tree, parent: usize, member: usize, protected: []const bool) !void {
+    if (!@import("created_cell_insets_profile.zig").supportsVersion(version)) return unsupported;
+    if (part.table_cell_sizes) |sizes| if (sizes.len != 0) return unsupported;
+    const table = tree.nodes[parent];
+    if (table.record.value != .control_header or table.record.value.control_header.id != rules.table_id) return unsupported;
+    const root = table.parent orelse return unsupported;
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const owners = try @import("current_paragraph_sources.zig").build(scratch.allocator(), part.paragraphs);
+    const index = owners.get(@intCast(root)) orelse return unsupported;
+    if (part.paragraphs[index].parent_node != null or index >= protected.len or protected[index]) return error.UnsupportedPictureProtectedHost;
+    if (hasSequence(tree, parent)) {
+        try checkSequence(scratch.allocator(), tree, raw, version, part, member);
+    } else {
+        const grid = (try @import("equation_cell_owner.zig").insertionPeers(scratch.allocator(), tree, parent, raw, version, part, null, false)) orelse return unsupported;
+        for (grid.cells) |cell| {
+            if (member >= cell.header and member < cell.group.end) break;
+        } else return unsupported;
+    }
+}
+
 /// Preserve the original picture-only sequence path. Seeing the same GSO
 /// twice cannot identify a picture sequence when a chart shares its id.
 pub fn hasSequence(tree: Tree, parent: usize) bool {

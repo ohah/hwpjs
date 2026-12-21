@@ -25,6 +25,66 @@ export function fullRaster(picture, bitmap) {
   return !!bitmap && coversRaster(mappedCrop(picture, bitmap), bitmap);
 }
 
+// Only after matchesInlineCellSource has bound the four edges to the same
+// physical record and row. The displayed frame is independent of this crop.
+export function croppedInlineCellRaster(picture, bitmap) {
+  const { source, tailSource: tail, crop } = picture;
+  if (
+    !bitmap ||
+    picture.tailPolicy !== 'selected-tail' ||
+    picture.unselectedPictureTail !== 0 ||
+    picture.paintError !== null ||
+    picture.transform?.identity !== true ||
+    tail?.section !== picture.section ||
+    tail.owner_node !== source.owner_node ||
+    tail.component_node !== picture.pictureNode ||
+    tail.picture_node !== picture.recordNode ||
+    tail.effects_flags !== 0 ||
+    tail.extra_bytes !== 0 ||
+    crop.zeroSizeUnitsPerPixel !== null ||
+    !Array.isArray(crop.imageDimensions) ||
+    crop.imageDimensions.length !== 2 ||
+    tail.image_width !== crop.imageDimensions[0] ||
+    tail.image_height !== crop.imageDimensions[1]
+  )
+    return false;
+  const width = bitmap.width * 75,
+    height = bitmap.height * 75;
+  const explicit =
+    tail.fileVersion === 0x05010001 &&
+    tail.layout === 'with_alpha9' &&
+    tail.image_alpha === 0 &&
+    tail.image_width === width &&
+    tail.image_height === height;
+  const inferred =
+    tail.fileVersion === 0x05000300 &&
+    tail.layout === 'effects_only' &&
+    tail.image_alpha === null &&
+    tail.image_width === null &&
+    tail.image_height === null;
+  if (!explicit && !inferred) return false;
+  const [left, top, right, bottom] = source.crop;
+  if (
+    ![left, top, right, bottom].every(Number.isSafeInteger) ||
+    left < 0 ||
+    top < 0 ||
+    right <= left ||
+    bottom <= top ||
+    right > width ||
+    bottom > height
+  )
+    return false;
+  const mapped = mappedCrop(picture, bitmap);
+  return (
+    mapped.state === 'mapped' &&
+    !mapped.outsideSource &&
+    mapped.rectangle.x === left / 75 &&
+    mapped.rectangle.y === top / 75 &&
+    mapped.rectangle.width === (right - left) / 75 &&
+    mapped.rectangle.height === (bottom - top) / 75
+  );
+}
+
 // For the observed HWP 5.0.3.0 profile both stored ends are on a 60-unit
 // grid. This is a source restriction, not an alternative units-per-pixel rule.
 // Every pixel center must remain inside the stored span. drawImage uses that

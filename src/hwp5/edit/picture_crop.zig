@@ -69,8 +69,27 @@ pub fn sourceExtent(payload: []const u8, version: Version, attributes: ?u32, res
     return result;
 }
 
-pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool, resource: []const u8) !Observation {
+/// Re-read the same live source, cell inventory and raster for capture and
+/// commit. Only the current history ticket can authorize the four-word patch.
+pub fn observe(self: anytype, state: anytype, selector: Selector, ticket: epoch.Ticket) !Observation {
+    if (selector.section >= state.document.sections.len) return error.InvalidSection;
+    if (state.formatting_batch != null) return error.MutationInProgress;
+    const raw = state.decoded[selector.section];
+    const ordinal = try @import("picture_replacement_current.zig").ordinal(state.allocator, raw, state.source.header.version(), selector.picture_node);
+    const resource = try self.binaryResource(state.allocator, ordinal, 8 * 1024 * 1024);
+    defer state.allocator.free(resource);
+    const read_only = state.source.header.has(.distribution) or state.source.header.has(.history) or state.source.header.has(.digital_signature) or state.source.header.has(.signature_preview);
+    const current = state.document.sections[selector.section];
+    const before = try inspect(state.allocator, state.decoded, state.source.header.version(), current, selector, ticket, read_only, resource);
+    if (current.paragraphs[before.target.paragraph].parent_node != null)
+        try @import("cell_chart_resources.zig").require(state.allocator, self, state, selector.section, before.target.paragraph);
+    return before;
+}
+
+fn inspect(a: std.mem.Allocator, decoded: []const []u8, version: Version, current: model.Section, selector: Selector, ticket: epoch.Ticket, read_only: bool, resource: []const u8) !Observation {
     if (read_only) return error.PictureCropReadOnly;
+    if (selector.section >= decoded.len) return error.InvalidSection;
+    const raw = decoded[selector.section];
     if (raw.len > max_source_bytes) return error.LimitExceeded;
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
@@ -95,7 +114,21 @@ pub fn observe(a: std.mem.Allocator, raw: []const u8, version: Version, current:
     };
     const anchor = selected orelse return error.MissingPictureCropAnchor;
     const paragraph_node = tree.nodes[root].parent orelse return error.UnsupportedPictureCropHost;
-    if (anchor.paragraph >= current.paragraphs.len or current.paragraphs[anchor.paragraph].parent_node != null or (current.paragraphs[anchor.paragraph].source_node == null or @as(usize, current.paragraphs[anchor.paragraph].source_node.?) != paragraph_node) or tree.nodes[paragraph_node].parent != null) return error.UnsupportedPictureCropHost;
+    if (anchor.paragraph >= current.paragraphs.len) return error.UnsupportedPictureCropHost;
+    const host = current.paragraphs[anchor.paragraph];
+    const parent = tree.nodes[paragraph_node].parent;
+    const host_parent: ?usize = if (host.parent_node) |node| node else null;
+    if (host_parent != parent or host.source_node == null or host.source_node.? != paragraph_node) return error.UnsupportedPictureCropHost;
+    if (parent) |table| {
+        if (anchor.source_unit != anchor.current_unit) return error.UnsupportedPictureCropHost;
+        var protection = try @import("text_source_protection.zig").read(a, decoded, version, selector.section, current);
+        defer protection.deinit(a);
+        const protected = protection.protected_paragraphs;
+        if (protection.mode != .strict or anchor.paragraph >= protected.len or protected[anchor.paragraph])
+            return error.UnsupportedPictureProtectedHost;
+        try @import("source_grid_retained_picture.zig").validate(tree, paragraph_node, root);
+        try @import("image_cell_host.zig").requireMember(a, raw, version, current, tree, table, paragraph_node, protected);
+    }
     // Existing current-token/field-span fence. Never turn a size or crop edit into field access.
     try @import("picture_replacement_current.zig").validateOwner(a, raw, version, current, selector.picture_node);
     const bodies = try @import("drawing_list_sources.zig").read(a, raw, version);
@@ -133,8 +166,11 @@ pub fn writeRectPayload(payload: []u8, rect: Rect) !void {
 }
 
 /// Exactly the four signed words at table107 payload offset44. All other bytes remain identical.
-pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, request: Request, ticket: epoch.Ticket, read_only: bool, resource: []const u8) !?[]u8 {
-    const before = try observe(a, raw, version, current, request.before.target.selector, ticket, read_only, resource);
+pub fn write(session: anytype, state: anytype, request: Request, ticket: epoch.Ticket) !?[]u8 {
+    const before = try observe(session, state, request.before.target.selector, ticket);
+    const a = state.allocator;
+    const raw = state.decoded[before.target.selector.section];
+    const version = state.source.header.version();
     if (!try validate(before, request)) return null;
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);

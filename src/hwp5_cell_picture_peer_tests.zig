@@ -125,10 +125,14 @@ test "live image H5 retained cell picture requires a previous resource and exact
     defer tree.deinit(a);
     const copy = try a.dupe(u8, raw);
     defer a.free(copy);
-    // Change only inline status, an affine coefficient, the crop or the identity.
-    for ([_]usize{ 15, 16, 17, 17 }, [_]usize{ 4, 108, 44, 74 }) |node, field| {
+    // A one-unit inset is a valid crop. A negative left edge is not.
+    const at = @intFromPtr(tree.nodes[17].record.framing.payload.ptr) - @intFromPtr(raw.ptr);
+    copy[at + 44] = 1;
+    try inspect(copy, version, p, 2);
+    copy[at + 44] = raw[at + 44];
+    for ([_]usize{ 15, 16, 17, 17 }, [_]usize{ 4, 108, 47, 74 }) |node, field| {
         const start = @intFromPtr(tree.nodes[node].record.framing.payload.ptr) - @intFromPtr(raw.ptr);
-        copy[start + field] ^= 1;
+        copy[start + field] ^= if (field == 47) @as(u8, 128) else 1;
         try t.expectError(error.UnsupportedPictureInsertionHost, inspect(copy, version, p, 2));
         copy[start + field] = raw[start + field];
     }
@@ -307,5 +311,53 @@ test "live image H5 selecting either adjacent picture removes only its marker an
             defer a.free(undo.bytes);
             try t.expectEqualSlices(u8, before.bytes, undo.bytes);
         }
+    }
+}
+
+test "live image H5 crop inside a cell keeps the selected picture editable and its peer unchanged" {
+    const input = try fixture();
+    defer a.free(input);
+    const crop = @import("hwp5/edit/picture_crop.zig");
+    const wanted: crop.Rect = .{ .left = 37, .top = 51, .right = 2337, .bottom = 2113 };
+    for (0..2) |i| {
+        const s = try Session.open(a, input);
+        defer s.close();
+        s.enableHistoryDelta();
+        const h = try History.create(a, s, .{});
+        defer h.deinit();
+        try insert(s, h, 1);
+        try insertBeforeOrAfter(s, h, 11, 4800);
+        const before = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(before.bytes);
+        const sites = try s.pictureSources(a, 0, .base73);
+        defer a.free(sites);
+        const sel: crop.Selector = .{ .section = 0, .picture_node = @intCast(sites[i].picture_node) };
+        const initial = try s.pictureCrop(sel);
+        var invalid = wanted;
+        invalid.right = @intCast(initial.extent.width + 1);
+        try t.expectError(error.InvalidPictureCropRectangle, h.applyBatch(s, &.{.{ .set_picture_crop = .{ .before = initial, .rect = invalid } }}));
+        const fresh = try s.pictureCrop(sel);
+        try t.expect(try h.applyBatch(s, &.{.{ .set_picture_crop = .{ .before = fresh, .rect = wanted } }}));
+        try t.expectEqualDeep(wanted, (try s.pictureCrop(sel)).rect);
+        try t.expectError(error.StaleMutationEpoch, h.applyBatch(s, &.{.{ .set_picture_crop = .{ .before = fresh, .rect = initial.rect } }}));
+        const changed = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(changed.bytes);
+        try @import("hwp5/edit/picture_crop_fixture.zig").assertRawAt(a, before.bytes, changed.bytes, i, 2, wanted);
+        try t.expect(try h.undo(s));
+        try t.expectEqualDeep(initial.rect, (try s.pictureCrop(sel)).rect);
+        try t.expect(try h.redo(s));
+        try t.expectEqualDeep(wanted, (try s.pictureCrop(sel)).rect);
+        const reopened = try Session.open(a, changed.bytes);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        const more = try History.create(a, reopened, .{});
+        defer more.deinit();
+        try t.expectEqualDeep(wanted, (try reopened.pictureCrop(sel)).rect);
+        const target = try reopened.hwp5PictureDeletionTarget(a, 0, sel.picture_node);
+        try t.expect(try more.applyBatch(reopened, &.{.{ .delete_picture = target }}));
+        const left = try reopened.pictureSources(a, 0, .base73);
+        defer a.free(left);
+        try t.expectEqual(@as(usize, 1), left.len);
+        try t.expectEqual(sites[1 - i].bin_data_id, left[0].bin_data_id);
     }
 }

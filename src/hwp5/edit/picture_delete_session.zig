@@ -112,28 +112,12 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     };
 }
 
-// A cell's LIST is a sibling of its paragraphs. Prove membership using
-// the complete grid, including its other physical drawing anchors.
 fn requireCell(a: std.mem.Allocator, decoded: []const []u8, version: Version, part: model.Section, section: usize, tree: @import("../body/tree.zig").Tree, parent: usize, member: usize, protected: []const bool) !void {
     const unsupported = error.UnsupportedPictureDeletionOwner;
-    if (!@import("created_cell_insets_profile.zig").supportsVersion(version)) return unsupported;
-    if (part.table_cell_sizes) |sizes| if (sizes.len != 0) return unsupported;
-    const table = tree.nodes[parent];
-    if (table.record.value != .control_header or table.record.value.control_header.id != rules.table_id) return unsupported;
-    const root = table.parent orelse return unsupported;
-    var scratch = std.heap.ArenaAllocator.init(a);
-    defer scratch.deinit();
-    const owners = try @import("current_paragraph_sources.zig").build(scratch.allocator(), part.paragraphs);
-    const index = owners.get(@intCast(root)) orelse return unsupported;
-    if (part.paragraphs[index].parent_node != null or index >= protected.len or protected[index]) return error.UnsupportedPictureProtectedHost;
-    if (@import("image_cell_host.zig").hasSequence(tree, parent)) {
-        try @import("image_cell_host.zig").checkSequence(scratch.allocator(), tree, decoded[section], version, part, member);
-    } else {
-        const grid = (try @import("equation_cell_owner.zig").insertionPeers(scratch.allocator(), tree, parent, decoded[section], version, part, null, false)) orelse return unsupported;
-        for (grid.cells) |cell| {
-            if (member >= cell.header and member < cell.group.end) break;
-        } else return unsupported;
-    }
+    @import("image_cell_host.zig").requireMember(a, decoded[section], version, part, tree, parent, member, protected) catch |err| switch (err) {
+        error.UnsupportedPictureInsertionHost => return unsupported,
+        else => return err,
+    };
     try @import("drawing_delete_session.zig").refuseUnprovedConnectorDependencies(decoded);
     // Do not delete a numbered or cross-referenced figure without a
     // dependency update plan. The full picture resource stays in BinData.

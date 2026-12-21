@@ -13,7 +13,7 @@ import {
 import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
-import { fullRaster } from './print-picture-raster.mjs';
+import { croppedInlineCellRaster, fullRaster } from './print-picture-raster.mjs';
 export { fullRaster };
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
@@ -408,7 +408,10 @@ export function verifyPrintPicturePages(
       row.pageClip !== undefined ||
       row.text?.[picture.anchorUnit - row.startUnit] !== '\ufffc' ||
       !bitmap ||
-      (content.format === 'hwp5' && !centered && !fullRaster(picture, bitmap))
+      (content.format === 'hwp5' &&
+        !centered &&
+        !fullRaster(picture, bitmap) &&
+        !(cellOwner?.inline && croppedInlineCellRaster(picture, bitmap)))
     )
       throw error();
     const { x, y, width, height } = placement.rectangle;

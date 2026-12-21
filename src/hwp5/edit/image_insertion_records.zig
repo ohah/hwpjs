@@ -24,8 +24,15 @@ fn matrix(bytes: []u8) void {
 /// instance_id와 bin_data_ordinal은 문서 전체에서 검증·예약한 값이어야 합니다.
 /// Display dimensions stay explicit; full source crop comes only from inspected pixels.
 pub fn create(version: @import("../version.zig").Version, size: Size, pixels: @import("../../image/picture_input.zig").PixelSize, bin_data_ordinal: u16, instance_id: u32) !Payloads {
-    const profile = try @import("image_insertion_profile.zig").layout(version);
     const source = try @import("image_insertion_profile.zig").sourceSize(pixels);
+    return withCrop(version, size, source, .{ 0, 0, @intCast(source.width), @intCast(source.height) }, bin_data_ordinal, instance_id);
+}
+
+/// Reconstruct an existing record with the exact four source edges. Effects-only
+/// files carry no dimensions here; the resource check binds the crop to BinData.
+pub fn withCrop(version: @import("../version.zig").Version, size: Size, source: ?Size, crop: [4]i32, bin_data_ordinal: u16, instance_id: u32) !Payloads {
+    const profile = try @import("image_insertion_profile.zig").layout(version);
+    if (profile != .effects_only and source == null) return error.InvalidPictureInsertionSourceSize;
     if (size.width == 0 or size.height == 0 or size.width > std.math.maxInt(i32) or size.height > std.math.maxInt(i32)) return error.InvalidPictureInsertionSize;
     if (bin_data_ordinal == 0 or instance_id == 0) return error.InvalidPictureInsertionIdentity;
     var result: Payloads = .{
@@ -64,14 +71,13 @@ pub fn create(version: @import("../version.zig").Version, size: Size, pixels: @i
     put32(&result.picture, 28, size.width);
     put32(&result.picture, 32, size.height);
     put32(&result.picture, 40, size.height);
-    put32(&result.picture, 52, source.width);
-    put32(&result.picture, 56, source.height);
+    for (crop, 0..) |edge, i| put32(&result.picture, 44 + i * 4, @bitCast(edge));
     std.mem.writeInt(u16, result.picture[71..73], bin_data_ordinal, .little);
     put32(&result.picture, 74, instance_id);
     if (profile != .effects_only) {
         // Table116: original image size in HWPUNIT, independent of display box.
-        put32(&result.picture, 82, source.width);
-        put32(&result.picture, 86, source.height);
+        put32(&result.picture, 82, source.?.width);
+        put32(&result.picture, 86, source.?.height);
     }
     // with_alpha9 keeps explicit zero transparency; absent fields stay absent.
     return result;

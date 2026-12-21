@@ -1103,6 +1103,40 @@ for (const [format, file] of [
           await load(two);
           check();
           assert.deepEqual(await save(), two);
+          if (format === 'hwp5') {
+            const pictures = () => [...printHwp5PictureSources(state().content).values()];
+            const initial = pictures();
+            const read = () =>
+              editor.getPictureCrop({ section: 0, pictureNode: pictures()[0].recordNode });
+            const picked = await read();
+            assert.equal(picked.state, 'available');
+            const crop = { left: 37, top: 51, right: 2337, bottom: 2113 };
+            const applied = await editor.dispatchCommand(core.SET_PICTURE_CROP_COMMAND, {
+              target: picked.target,
+              crop,
+            });
+            assert.equal(applied.status, 'committed-with-snapshot');
+            const cut = await save();
+            const checkCrop = () => {
+              const [first, second] = pictures();
+              assert.deepEqual(first.geometry, initial[0].geometry);
+              assert.deepEqual(first.crop.clip, [37, 2337, 51, 2113]);
+              assert.deepEqual(second.crop, initial[1].crop);
+            };
+            checkCrop();
+            await editor.undo();
+            assert.deepEqual(await save(), two);
+            await editor.redo();
+            assert.deepEqual(await save(), cut);
+            await load(cut);
+            checkCrop();
+            const observed = await read();
+            assert.deepEqual(observed.observation.crop, crop);
+            await editor.releasePictureCrop(observed.target);
+            assert.equal((await insert(4, png, 6000, 900)).status, 'committed-with-snapshot');
+            assert.deepEqual(pictures()[0].crop.clip, [37, 2337, 51, 2113]);
+            await load(two);
+          }
           assert.equal((await insert(4, png, 6001, 900)).status, 'rejected-unapplied');
           assert.deepEqual(await save(), two);
           assert.equal((await insert(4, png, 6000, 900)).status, 'committed-with-snapshot');

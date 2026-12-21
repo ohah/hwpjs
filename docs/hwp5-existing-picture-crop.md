@@ -18,9 +18,21 @@ rect는 named left/top/right/bottom이며 HWP5 raw INT32 저장 순서도 같다
 
 PNG eXIf/APNG 및 JPEG APP1은 첫 프로필에서 거부한다. 이것은 EXIF가 모두 회전이라는 판정이 아니다. 단일 wellformed EXIF Orientation1과 일관된 XMP 정책은 기존 exif_tiff/marker inspector를 사용하는 별도 후속이다. 원본 픽셀 전체 디코딩·DPI·EXIF 변환·한컴 화면 동치는 증명하지 않는다.
 
+## 표의 일반 셀과 병합 셀
+
+HWP5 5.0.3.0과 5.1.0.1에서 [편집기가 셀에 삽입하는 형식](live-picture-insertion.md)의 인라인 PNG·JPEG도 자를 수 있다. 그림을 선택하고 `P`를 눌러 그림 속성에서 원본의 왼쪽·위·오른쪽·아래 좌표를 입력한다. 64 × 32픽셀 그림의 전체 범위가 (0, 0, 4800, 2400)이면 오른쪽 아래 4분의 1은 (2400, 1200, 4800, 2400)이다. 선택 영역을 기존 표시 크기에 맞춰 그리므로 같은 줄의 수식과 차트 위치를 유지한다.
+
+**가려진 부분도 문서에 남는다.** 자르기는 원본 이미지 파일을 보존한다. 민감한 부분을 없애려면 해당 부분이 제거된 이미지로 교체해야 한다.
+
+- 최상위 표의 격자와 병합 범위, 셀 목록, 문단과 그림의 제어 문자, 그림 레코드와 현재 선택이 일치해야 한다. 같은 셀에 그림이 여러 장이면 선택한 그림 레코드만 바꾼다. 글자처럼 놓인 수식과 차트도 표 안의 현재 소속과 크기를 확인한다.
+- 그림만 있는 표도 새 개체를 추가하기 전에 기존 그림의 BinData와 실제 PNG·JPEG 크기를 확인한다. 삽입 형식에서 1픽셀은 원본 좌표 75단위다. 명시 크기는 파일의 픽셀 수와 일치해야 한다. 현재 자르기 범위의 끝 좌표로 전체 원본 크기를 추정하지 않는다.
+- 셀 그림은 프레임·제어 정보가 삽입 형식과 일치하고 보호되지 않은 경우에 지원한다. 중첩 표, 그룹, 변환된 그림, 캡션, 효과, 누락되거나 중복된 자원, 원본 경계를 벗어난 영역은 거부한다.
+
+5.0.3.0 브라우저 예제에서 수식·차트 앞과 뒤에 둔 그림을 각각 왼쪽 위와 오른쪽 아래로 잘랐다. 실행 취소, 다시 실행, 줄 배치 변경 동의 후 저장, 다시 열기와 PDF에서 해당 영역을 확인했다. 공개 SDK로는 소수 픽셀에 걸치는 좌표도 포함해 그림 33개를 각각 편집했다. 저장 후 CFB를 비교해 해당 그림의 좌표 네 개 외에 달라진 데이터가 없음을 확인했다.
+
 ## 보존과 거부
 
-최상위 본문에 속한 단일 그림의 정확한 현재 control anchor와 field fence를 사용한다. inline/floating 자체를 바꾸지 않는다. 그룹·중첩 셀/도형·캡션·회전/flip·비대각/비양수 transform·상대 크기·sizeProtected·읽기 전용·보호 field를 거부한다. field fence는 기존 picture_replacement_current.validateOwner를 재사용한다. 새 범용 lock bit를 만들거나 기존 가드를 완화하지 않는다.
+본문 그림은 최상위 문단에 속한 단일 그림의 정확한 현재 control anchor와 field fence를 사용한다. inline/floating 자체를 바꾸지 않는다. 그룹·중첩 셀/도형·캡션·회전/flip·비대각/비양수 transform·상대 크기·sizeProtected·읽기 전용·보호 field를 거부한다. field fence는 기존 picture_replacement_current.validateOwner를 재사용한다. 새 범용 lock bit를 만들거나 기존 가드를 완화하지 않는다.
 
 writer는 검증 후 구역을 복제하고 tag85 payload offset44의16바이트만 바꾼다. BinData/DocInfo/불투명 tail/테두리/quad/control/component/display geometry는 그대로다. publishFixedSection.keep으로 pending current-size/matrix intent와 다른 모델 값을 보존한다. source cache를 새 표시 기하로 굽지 않는다.
 

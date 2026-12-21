@@ -5,6 +5,49 @@ const Tree = @import("../body/tree.zig").Tree;
 const Version = @import("../version.zig").Version;
 const unsupported = error.UnsupportedPictureInsertionHost;
 
+const Size = @import("../../image/image_insertion.zig").Size;
+const profile = @import("image_insertion_profile.zig");
+pub const Source = struct {
+    ordinal: u16,
+    crop: [4]i32,
+    dimensions: ?Size,
+
+    pub fn fits(self: Source, size: Size) bool {
+        const r: @import("../../model/picture_crop_rectangle.zig").Rectangle = .{
+            .left = self.crop[0],
+            .top = self.crop[1],
+            .right = self.crop[2],
+            .bottom = self.crop[3],
+        };
+        return r.fits(size.width, size.height);
+    }
+};
+
+/// The last visible source pixel need not be the last pixel in the bitmap.
+pub fn source(raw: []const u8, version: Version) !Source {
+    const value = try @import("../body/shape_picture.zig").Picture.parse(raw, .interleaved, .with_instance78);
+    var reader: @import("../../binary/reader.zig").Reader = .{ .bytes = value.extra };
+    const tail = try @import("../body/picture_tail.zig").Tail.read(&reader, switch (try profile.layout(version)) {
+        .effects_only => null,
+        .dimensions8 => .dimensions8,
+        .with_alpha9 => .with_alpha9,
+    });
+    if (reader.offset != value.extra.len or tail.effects.flags != 0 or value.image.bin_data_id == 0) return unsupported;
+    const result: Source = .{
+        .ordinal = value.image.bin_data_id,
+        .crop = value.crop,
+        .dimensions = if (tail.properties) |properties| .{
+            .width = properties.width,
+            .height = properties.height,
+        } else null,
+    };
+    if (result.dimensions) |d| {
+        if (d.width % profile.units_per_pixel != 0 or d.height % profile.units_per_pixel != 0) return unsupported;
+    }
+    if (!result.fits(result.dimensions orelse .{ .width = std.math.maxInt(i32), .height = std.math.maxInt(i32) })) return unsupported;
+    return result;
+}
+
 const Frame = struct { width: u32, height: u32, ordinal: u16, instance: u32 };
 
 pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: ?u16) !Frame {
@@ -21,16 +64,14 @@ pub fn check(tree: Tree, version: Version, control: usize, width: u32, height: u
     const common = try @import("../body/object_common.zig").parseControl(ctrl.record.value.control_header);
     if (common.width > width or common.height > height) return unsupported;
     const raw = tree.nodes[control + 2].record.framing.payload;
-    const value = try @import("../body/shape_picture.zig").Picture.parse(raw, .interleaved, .base73);
-    const ordinal = value.image.bin_data_id;
-    if (ordinal == 0 or (new_ordinal != null and ordinal >= new_ordinal.?) or value.crop[2] <= 0 or value.crop[3] <= 0) return unsupported;
-    const unit = @import("image_insertion_profile.zig").units_per_pixel;
-    // Reconstruct the existing inline writer profile, including the absolute
-    // frame, identity matrices, uncropped raster and version-specific tail.
-    const expected = try @import("image_insertion_records.zig").create(
+    const parsed = try source(raw, version);
+    const ordinal = parsed.ordinal;
+    if (new_ordinal != null and ordinal >= new_ordinal.?) return unsupported;
+    const expected = try @import("image_insertion_records.zig").withCrop(
         version,
         .{ .width = common.width, .height = common.height },
-        .{ .width = @as(u32, @intCast(value.crop[2])) / unit, .height = @as(u32, @intCast(value.crop[3])) / unit },
+        parsed.dimensions,
+        parsed.crop,
         ordinal,
         common.instance_id,
     );
