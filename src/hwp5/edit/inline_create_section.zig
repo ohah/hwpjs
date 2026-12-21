@@ -54,9 +54,12 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
         const ctrl = edit.remove_drawing.control;
         if (ctrl >= tree.nodes.len or tree.nodes[ctrl].parent != owner or !try @import("equation_cell_owner.zig").admits(a, raw, version, current, ctrl + 1)) return error.UnsupportedInlineHost;
     } else if (removing_cell_chart or removing_cell_picture) {
+        const ctrl = edit.remove_drawing.control;
+        const end = tree.nodes[owner].subtree_end;
         if (tree.nodes[owner].parent != p.parent_node.? or tree.nodes[owner].record.value != .header or
-            tree.nodes[owner].record.value.header.instance_id != p.instance_id or tree.nodes[owner].subtree_end != owner + 6 or
-            edit.remove_drawing.control != owner + 3 or tree.nodes[owner + 1].record.value != .text or
+            tree.nodes[owner].record.value.header.instance_id != p.instance_id or end < owner + 6 or
+            ctrl < owner + 3 or ctrl >= end or (ctrl - owner) % 3 != 0 or tree.nodes[ctrl].parent != owner or
+            (removing_cell_chart and end != owner + 6) or tree.nodes[owner + 1].record.value != .text or
             tree.nodes[owner + 2].record.value != .char_runs) return if (removing_cell_chart) error.UnsupportedChartDeletionOwner else error.UnsupportedPictureDeletionOwner;
     } else if (tree.nodes[owner].parent != null or p.parent_node != null) return error.UnsupportedInlineHost;
     const parts = try @import("../body/paragraph_children.zig").collect(tree, owner);
@@ -238,7 +241,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
             return error.SourceBindingMismatch;
     }
     if (removing_cell_picture) {
-        try @import("image_cell_host.zig").verifyPictureRemoval(a, tree, checked, out.items, version, links.items, draft, owner, unit, limit);
+        try @import("image_cell_host.zig").verifyPictureRemoval(a, tree, checked, out.items, version, links.items, draft, owner, remove_begin, unit, limit);
     }
     if (removing_cell_chart) {
         try @import("image_cell_host.zig").verifyChartRemoval(a, tree, checked, out.items, version, links.items, draft, owner, unit, limit);

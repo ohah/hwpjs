@@ -90,7 +90,9 @@ const Inline = struct {
     box: @import("equation_create_request.zig").Box,
     section: ?model.Section = null,
     reserved: ?@import("cell_inline_grid.zig").DrawingId = null,
-    picture: ?struct { expected: []const u8, ordinal: u16 } = null,
+    // Null ordinal checks a deletion against existing resources. Unlike a new
+    // stream, the removed ordinal can precede or follow any retained picture.
+    picture: ?struct { expected: []const u8, ordinal: ?u16 } = null,
 };
 
 /// Keep the new chart identity distinct from every retained object.
@@ -158,7 +160,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         .expected_columns = table.column_count,
         .layout = .observed8,
     }, .{ .max_bytes = limit });
-    if (request.picture == null and !@import("source_table_plain_grid.zig").inlineObjectGridSize(table.row_count, table.column_count, grid.cells.len)) return unsupported;
+    if ((request.picture == null or request.picture.?.ordinal == null) and !@import("source_table_plain_grid.zig").inlineObjectGridSize(table.row_count, table.column_count, grid.cells.len)) return unsupported;
     const common = grid.common;
     // Match the existing inline table author's absolute, unprotected profile.
     if (common.flags != 0x6a2211 or common.offset_x != 0 or common.offset_y != 0 or common.instance_id == 0 or
@@ -235,6 +237,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         }
         if (member != cell.group.end or count != cell.group.paragraph_count) return mismatch;
         if (selected != (lines.selected != null)) return mismatch;
+        if (lines.selected) |line| if (line.width > width) return error.InvalidPictureInsertionSize;
         try lines.check(width, height, request.box.width, request.box.height);
         retained += lines.count;
         if (!selected) continue;
@@ -395,20 +398,81 @@ pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain
     }, limit);
 }
 
+/// Several direct pictures in a paragraph require the picture insertion
+/// grid, not the one-object-per-LIST chart and equation profile.
+pub fn hasSequence(tree: Tree, parent: usize) bool {
+    var previous: ?usize = null;
+    for (tree.nodes[parent + 1 .. tree.nodes[parent].subtree_end]) |node| {
+        if (node.record.value != .control_header or node.record.value.control_header.id != rules.drawing_id) continue;
+        const para = node.parent orelse continue;
+        if (tree.nodes[para].parent != parent) continue;
+        if (previous == para) return true;
+        previous = para;
+    }
+    return false;
+}
+
+/// Bind every retained picture to its original marker and current text. The
+/// insertion grid checks the LISTs, all three records per picture and total
+/// line extents. The resource reader separately checks all ordinal streams.
+pub fn checkSequence(scratch: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, owner: usize) !void {
+    const parent = tree.nodes[owner].parent orelse return mismatch;
+    const owners = try @import("current_paragraph_sources.zig").build(scratch, current.paragraphs);
+    const selected = current.paragraphs[owners.get(@intCast(owner)) orelse return mismatch];
+    const bytes = try @import("plain_text_content.zig").textBytes(scratch, selected);
+    try inspectInline(scratch, tree, raw, version, selected, .{
+        .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = 0 },
+        .box = .{ .width = 0, .height = 0 },
+        .picture = .{ .expected = bytes, .ordinal = null },
+    }, raw.len);
+    const mapping = try links.Links.build(scratch, tree);
+    const positions = try @import("current_control_anchor_index.zig").positions(scratch, mapping.items, current.paragraphs);
+    var ids: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    const table = try @import("../body/object_common.zig").parseControl(tree.nodes[parent].record.value.control_header);
+    try ids.put(scratch, table.instance_id, {});
+    var next: usize = 0;
+    var previous: ?usize = null;
+    for (mapping.items, positions) |link, unit| {
+        const member = link.paragraph_node;
+        if (tree.nodes[member].parent != parent) continue;
+        if (link.start_unit != unit or link.text_node != member + 1) return mismatch;
+        if (previous != member) {
+            if (previous) |prev| if (member <= prev or next != tree.nodes[prev].subtree_end) return mismatch;
+            const p = current.paragraphs[owners.get(@intCast(member)) orelse return mismatch];
+            if ((p.parent_node orelse return mismatch) != parent or p.instance_id != tree.nodes[member].record.value.header.instance_id or
+                try p.originalNode() != member or tree.nodes[member + 2].record.value != .char_runs) return mismatch;
+            const text = try @import("plain_text_content.zig").textBytes(scratch, p);
+            if (!std.mem.eql(u8, text, tree.nodes[link.text_node].record.framing.payload)) return mismatch;
+            previous = member;
+            next = member + 3;
+        }
+        if (link.control_node != next or tree.nodes[next].parent != member or tree.nodes[next].subtree_end != next + 3) return mismatch;
+        const ctrl = try @import("../body/object_common.zig").parseControl(tree.nodes[next].record.value.control_header);
+        if (ctrl.instance_id == 0 or (try ids.getOrPut(scratch, ctrl.instance_id)).found_existing) return mismatch;
+        next += 3;
+    }
+    if (next != tree.nodes[previous orelse return mismatch].subtree_end) return mismatch;
+}
+
 // A cell deletion must be reversible by exactly the original picture
 // fragment. No new resource is allocated and no surviving record is moved
 // into a different LIST, even when it shares the same drawing control id.
-pub fn verifyPictureRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain_raw: []const u8, version: @import("../version.zig").Version, actual: []const links.Link, draft: model.Paragraph, owner: usize, unit: u32, limit: usize) !void {
-    const ctrl = owner + 3;
+pub fn verifyPictureRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain_raw: []const u8, version: @import("../version.zig").Version, actual: []const links.Link, draft: model.Paragraph, owner: usize, ctrl: usize, unit: u32, limit: usize) !void {
     try @import("source_grid_retained_picture.zig").validate(source, owner, ctrl);
     const checked = try @import("image_cell_peer.zig").check(source, version, ctrl, std.math.maxInt(u32), std.math.maxInt(u32), null);
     const records = try @import("image_insertion_records.zig").encode(a, &checked.payloads, 2, limit);
     defer a.free(records);
     try verify(plain, source, actual, owner, unit, .{ .allocator = a, .anchor = checked.payloads.text_control, .records = records });
     const frame = checked.frame;
+    const remaining = if (hasSequence(source, source.nodes[owner].parent orelse return mismatch))
+        try @import("plain_text_content.zig").textBytes(a, draft)
+    else
+        null;
+    defer if (remaining) |bytes| a.free(bytes);
     try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
         .reserved = .{ .instance = frame.instance, .ordinal = frame.ordinal },
+        .picture = if (remaining) |bytes| .{ .expected = bytes, .ordinal = null } else null,
         .box = .{ .width = frame.width, .height = frame.height },
     }, limit);
 }

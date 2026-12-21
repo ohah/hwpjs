@@ -260,3 +260,52 @@ test "live image H5 cell explicit line break separates picture widths and stacks
     defer a.free(redone.bytes);
     try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
 }
+
+test "live image H5 selecting either adjacent picture removes only its marker and direct subtree" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]u32{ 0, 3, 11 }) |unit| {
+        const s = try Session.open(a, input);
+        defer s.close();
+        s.enableHistoryDelta();
+        const h = try History.create(a, s, .{});
+        defer h.deinit();
+        try insert(s, h, 1);
+        try insertBeforeOrAfter(s, h, unit, 4800);
+        const before = try s.save(a, .{ .allow_stale_layout = true });
+        defer a.free(before.bytes);
+        const images = try s.pictureSources(a, 0, .base73);
+        defer a.free(images);
+        try t.expectEqual(2, images.len);
+        for (images, 0..) |site, i| {
+            const target = try s.hwp5PictureDeletionTarget(a, 0, site.picture_node);
+            const removing_png = (i == 0) == (unit == 11);
+            try t.expectEqual(if (removing_png) @as(u32, if (unit == 11) 3 else 11) else unit, target.current_unit);
+            try t.expect(try h.applyBatch(s, &.{.{ .delete_picture = target }}));
+            const result = try s.save(a, .{ .allow_stale_layout = true });
+            defer a.free(result.bytes);
+            const reopened = try Session.open(a, result.bytes);
+            defer reopened.close();
+            for ([_]*Session{ s, reopened }) |editor| {
+                const left = try editor.pictureSources(a, 0, .base73);
+                defer a.free(left);
+                try t.expectEqual(1, left.len);
+                try t.expectEqual(images[1 - i].bin_data_id, left[0].bin_data_id);
+                const retained = try editor.binaryResource(a, left[0].bin_data_id, 1048576);
+                defer a.free(retained);
+                try t.expectEqualSlices(u8, if (removing_png) jpeg else png, retained);
+                const text = try editor.copyText(a, 0, 1);
+                defer a.free(text);
+                const at: usize = if (removing_png and unit == 0) 0 else 6;
+                try t.expectEqual(original.len + 16, text.len);
+                try t.expectEqualSlices(u8, original[0..at], text[0..at]);
+                try t.expectEqualSlices(u8, inserted[6..22], text[at..][0..16]);
+                try t.expectEqualSlices(u8, original[at..], text[at + 16 ..]);
+            }
+            try t.expect(try h.undo(s));
+            const undo = try s.save(a, .{ .allow_stale_layout = true });
+            defer a.free(undo.bytes);
+            try t.expectEqualSlices(u8, before.bytes, undo.bytes);
+        }
+    }
+}
