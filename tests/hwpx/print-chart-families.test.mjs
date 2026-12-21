@@ -111,6 +111,39 @@ for (const grouping of ['standard', 'stacked', 'percentStacked']) {
     source.plot_settings[0].grouping.value = grouping;
     const layer = chartPreviewPrimitives(source);
     assert.equal(supportedPrintArea(layer), true);
+    const zero = chart('areaChart', [
+      [0, '-0.0', '0E-8'],
+      [0, 0, 0],
+    ]);
+    zero.plot_settings[0].grouping.value = grouping;
+    const empty = chartPreviewPrimitives(zero);
+    assert.equal(completeSeriesGrid(zero, empty.area_rows), true);
+    assert.equal(supportedPrintArea(empty), true);
+    assert.equal(empty.family_geometry.polygons.length, 4);
+    assert.ok(
+      empty.area_rows.every((row) => row.points.every((point) => point.y === point.base_y)),
+    );
+    for (const change of [
+      (p) => (p.axes_hidden.value = true),
+      (p) => (p.value_ticks[1].fraction = 0),
+      (p) => (p.area_rows[0].points[1].generated = true),
+      (p) => (p.family_geometry.polygons[0].points[0].y = 0.9),
+      (p) => p.family_geometry.polygons.pop(),
+    ]) {
+      const forged = structuredClone(empty);
+      change(forged);
+      assert.equal(supportedPrintArea(forged), false);
+    }
+    // The projected number is 0 in both cases. Only its source can distinguish them.
+    const underflow = structuredClone(zero);
+    underflow.points[empty.area_rows[0].points[1].ordinal].value = '1e-450';
+    assert.equal(completeSeriesGrid(underflow, empty.area_rows), false);
+    const missing = chart('areaChart', [
+      [0, null, 0],
+      [0, 0, 0],
+    ]);
+    missing.plot_settings[0].grouping.value = grouping;
+    assert.equal(completeSeriesGrid(missing, empty.area_rows), false);
     const last = layer.area_rows.at(-1).points;
     const start = { standard: [0, 0, 0], stacked: [2, 3, 0], percentStacked: [0.25, 0.3, 0] };
     const end = { standard: [-2, 1, 0], stacked: [0, 4, 0], percentStacked: [0, 0.4, 0] };

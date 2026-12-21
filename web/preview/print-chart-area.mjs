@@ -96,7 +96,11 @@ export function supportedPrintArea(primitives) {
       if (!addChartAreaBand(expected, points[i - 1], points[i], row.series_node)) return false;
   }
   return (
-    rows.some(({ points }) => points.some(({ y, base_y }) => y !== base_y)) &&
+    // completeSeriesGrid verifies source zeros. Empty bands must retain the
+    // scale ticks and every vertex, even where the top and base coincide.
+    (rows.some(({ points }) => points.some(({ y, base_y }) => y !== base_y)) ||
+      (rows.every(({ points }) => points.every((point) => point.value === 0)) &&
+        JSON.stringify(primitives.value_ticks) === JSON.stringify(scale.ticks()))) &&
     geometry.polygons.length === expected.polygons.length &&
     geometry.polygons.every((polygon, index) => {
       const match = expected.polygons[index];

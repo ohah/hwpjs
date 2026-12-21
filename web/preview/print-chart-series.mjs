@@ -27,7 +27,6 @@ export function orderedSeries(plot, settings) {
 export function completeBarGrid(display, count, bars) {
   const [plot] = display.plots;
   if (bars.length !== plot.series_nodes.length * count) return false;
-  if (bars.some((bar) => bar.value === 0 && !isChartValueZero(display, bar.ordinal))) return false;
   return completeSeriesGrid(
     display,
     plot.series_nodes.map((series_node, i) => ({
@@ -72,7 +71,8 @@ export function completeSeriesGrid(display, rows) {
           point.index === index &&
           value?.ordinal === point.ordinal &&
           display.bindings[point.ordinal]?.point === point.ordinal &&
-          value?.number?.value === point.value
+          value?.number?.value === point.value &&
+          (!cartesian || point.value !== 0 || isChartValueZero(display, point.ordinal))
         );
       })
     );
