@@ -46,7 +46,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
         // Only a proven split of this original LIST may change the record
         // count. Rebind generated members through the verified writer map.
         if (old_tree.nodes.len == emitted_tree.nodes.len and request.target.anchor.host != .original_node) return error.UnsupportedEquationHost;
-        @import("image_cell_host.zig").checkSource(a, old_tree, emitted_tree, current, target, section_index, pending[section_index], backgrounds, resources, limits.max_cells, null) catch |err| switch (err) {
+        @import("image_cell_host.zig").checkSource(a, old_tree, emitted_tree, current, target, section_index, pending[section_index], backgrounds, resources, limits.max_cells, version) catch |err| switch (err) {
             error.UnsupportedPictureInsertionHost => return error.UnsupportedEquationHost,
             else => return err,
         };

@@ -12,7 +12,7 @@ const invalid = error.PictureInsertionVerificationFailed;
 /// Require stable physical identities before and after the normal text writer.
 /// Splits in one list have a separate paragraph proof. All other records
 /// must retain their position relative to the verified insertion.
-pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: model.Section, index: usize, section: usize, pending: @import("created_table_values.zig").Values, backgrounds: @import("cell_background_values.zig").Values, resources: @import("created_table_records.zig").Resources, max_cells: usize, picture_version: ?@import("../version.zig").Version) !void {
+pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: model.Section, index: usize, section: usize, pending: @import("created_table_values.zig").Values, backgrounds: @import("cell_background_values.zig").Values, resources: @import("created_table_records.zig").Resources, max_cells: usize, version: @import("../version.zig").Version) !void {
     if (pending.entries.len != 0) return unsupported;
     for (backgrounds.entries) |entry| if (entry.edit.section == section) return unsupported;
     if (current.table_cell_sizes) |sizes| if (sizes.len != 0) return unsupported;
@@ -40,7 +40,7 @@ pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: m
     const table = before.nodes[control + 1].record.value.table;
     if (@as(usize, table.row_count) * table.column_count > max_cells) return error.LimitExceeded;
     const root = ctrl.parent orelse return unsupported;
-    const retain_lines = if (picture_version) |v| @import("cell_table_host.zig").matches(before, v, control) else false;
+    const retain_lines = @import("cell_table_host.zig").matches(before, version, control);
     var pi: usize = 0;
     for (before.nodes, 0..) |old, i| {
         const offset = if (i >= target.subtree_end) added * split.record_count else 0;
@@ -109,9 +109,6 @@ const Inline = struct {
     // Null ordinal checks a deletion against existing resources. Unlike a new
     // stream, the removed ordinal can precede or follow any retained picture.
     picture: ?struct { expected: []const u8, ordinal: ?u16 } = null,
-    // Removing the only picture still validates the original table owner.
-    // It need not have any picture peers on the inverse insertion path.
-    removing_picture: bool = false,
 };
 
 /// Keep the new chart identity distinct from every retained object.
@@ -144,7 +141,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     const host = control.parent orelse return unsupported;
     if (tree.nodes[host].parent != null or tree.nodes[host].record.value != .header) return unsupported;
     const root = tree.nodes[host].record.value.header;
-    const existing_body = (request.picture != null or request.removing_picture) and @import("cell_table_host.zig").matches(tree, version, parent);
+    const existing_body = @import("cell_table_host.zig").matches(tree, version, parent);
     if (root.control_mask & (1 << 11) == 0 or root.range_tag_count != 0 or
         (root.merge_tracking orelse 0) != 0 or root.extra.len != 0 or (root.break_flags != 0 and !existing_body) or
         tree.nodes[host].record.framing.level != 0 or control.record.framing.level != 1) return unsupported;
@@ -168,7 +165,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     const scratch = arena.allocator();
     if (raw.len > limit) return error.LimitExceeded;
     const peers = if (request.picture == null or request.section != null)
-        @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, raw, version, request.section, request.reserved, if (request.removing_picture) .picture_member else if (request.picture != null) .insert_picture else .other) catch |err| switch (err) {
+        @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, raw, version, request.section, request.reserved, request.picture != null) catch |err| switch (err) {
             error.UnsupportedEquationHost => return if (request.picture != null) unsupported else if (request.reserved == null) error.UnsupportedEquationHost else error.UnsupportedChartHost,
             else => return err,
         }
@@ -437,7 +434,7 @@ pub fn requireMember(a: std.mem.Allocator, raw: []const u8, version: @import("..
     if (hasSequence(tree, parent)) {
         try checkSequence(scratch.allocator(), tree, raw, version, part, member);
     } else {
-        const grid = (try @import("equation_cell_owner.zig").insertionPeers(scratch.allocator(), tree, parent, raw, version, part, null, .picture_member)) orelse return unsupported;
+        const grid = (try @import("equation_cell_owner.zig").insertionPeers(scratch.allocator(), tree, parent, raw, version, part, null, false)) orelse return unsupported;
         for (grid.cells) |cell| {
             if (member >= cell.header and member < cell.group.end) break;
         } else return unsupported;
@@ -521,7 +518,6 @@ pub fn verifyPictureRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, pla
     try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
         .reserved = .{ .instance = frame.instance, .ordinal = frame.ordinal },
-        .removing_picture = true,
         .picture = if (remaining) |bytes| .{ .expected = bytes, .ordinal = null } else null,
         .box = .{ .width = frame.width, .height = frame.height },
     }, limit);

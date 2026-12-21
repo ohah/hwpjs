@@ -145,7 +145,7 @@ pub fn objectRuns(tree: Tree, p: usize) !usize {
     return p + 2;
 }
 
-pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members: []const lists.Group, version: Version, reserved: ?DrawingId, picture_member: bool) !grids.Inventory {
+pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members: []const lists.Group, version: Version, reserved: ?DrawingId) !grids.Inventory {
     const ctrl = tree.nodes[parent];
     const body = ctrl.parent orelse return unsupported;
     const root = tree.nodes[body];
@@ -154,7 +154,7 @@ pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members:
         parent + 1 >= ctrl.subtree_end or tree.nodes[parent + 1].record.framing.level != 2) return unsupported;
     const h = root.record.value.header;
     if (h.control_mask & (1 << 11) == 0 or (h.merge_tracking orelse 0) != 0 or h.extra.len != 0 or
-        (h.break_flags != 0 and !(picture_member and @import("cell_table_host.zig").matches(tree, version, parent))) or tree.nodes[parent + 1].record.value != .table or tree.nodes[parent + 1].parent != parent) return unsupported;
+        (h.break_flags != 0 and !@import("cell_table_host.zig").matches(tree, version, parent)) or tree.nodes[parent + 1].record.value != .table or tree.nodes[parent + 1].parent != parent) return unsupported;
     try @import("source_grid_line_cache.zig").validate(tree, body);
     const grid = try grids.inlineObjectGrid(scratch, tree, members, parent + 1);
     const common = grid.common;

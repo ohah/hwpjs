@@ -1001,3 +1001,83 @@ test "H5 chart integrated same cell orders GSO and EQEDITs, bounds the line and 
         try t.expectEqualSlices(u8, saved.bytes, restored.bytes);
     }
 }
+
+test "H5 chart integrated Native 5.1 original body keeps the table through chart and equation history" {
+    for ([_][]const u8{ "page.hwp", "headerfooter.hwp", "charstyle.hwp" }) |name| {
+        const path = try std.fmt.allocPrint(a, "apps/docs/docs/public/editor/fixtures/{s}", .{name});
+        defer a.free(path);
+        const original = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(2 * 1024 * 1024));
+        defer a.free(original);
+        const author = try edit.Session.open(a, original);
+        defer author.close();
+        author.enableHistoryDelta();
+        var ids = try author.planTableIdsWithAllocator(a, 4);
+        defer ids.deinit(a);
+        const plan = try @import("../../model/table_creation_plan.zig").create(2, 2, 20000, 5400, 4);
+        var table = try @import("../../model/created_table.zig").create(a, ids.identity, ids.instance_id, plan, ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
+        defer table.deinit(a);
+        const create = try History.create(a, author, .{});
+        defer create.deinit();
+        const body = try author.copyText(a, 0, 0);
+        defer a.free(body);
+        const end: u32 = @intCast(body.len / 2 - 1);
+        try std.testing.expect(try create.applyBatch(author, &.{.{ .stage_table = .{ .section = 0, .paragraph = 0, .unit = end, .table = &table, .options = @import("../../new_document/hwp5_profile_test_options.zig").creationOptions() } }}));
+        const grid = try author.save(a, .{ .allow_stale_layout = true });
+        defer a.free(grid.bytes);
+        for ([_]bool{ false, true }) |equation| {
+            const session = try edit.Session.open(a, grid.bytes);
+            defer session.close();
+            session.enableHistoryDelta();
+            const history = try History.create(a, session, .{});
+            defer history.deinit();
+            const text = try session.copyText(a, 0, 2);
+            defer a.free(text);
+            const host = (try session.currentSourceParagraphReference(0, 2)).source.host;
+            if (equation) {
+                const req: @import("../edit/equation_create_request.zig").Request = .{
+                    .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = host, .unit = 0 } },
+                    .script = "x over y",
+                    .font_size = 1000,
+                    .box = .{ .width = 6000, .height = 2000 },
+                    .color_rgb = 0,
+                    .baseline = 85,
+                    .line_mode = false,
+                    .profile = .observed_eq60_hyhwpEQ_zero_word,
+                };
+                try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_equation = req }}));
+            } else {
+                const fixture: Fixture = .{ .input = grid.bytes, .expected = text, .session = session };
+                var req = try fixture.request();
+                req.target.anchor = .{ .host = host, .unit = 0 };
+                req.box = .{ .width = 9000, .height = 2400 };
+                try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = req }}));
+            }
+            try std.testing.expectError(error.LayoutReflowRequired, session.save(a, .{}));
+            const saved = try session.save(a, .{ .allow_stale_layout = true });
+            defer a.free(saved.bytes);
+            try std.testing.expect(try history.undo(session));
+            const undo = try session.save(a, .{});
+            defer a.free(undo.bytes);
+            try std.testing.expectEqualSlices(u8, grid.bytes, undo.bytes);
+            const fresh = try edit.Session.open(a, saved.bytes);
+            defer fresh.close();
+            fresh.enableHistoryDelta();
+            const next = try History.create(a, fresh, .{});
+            defer next.deinit();
+            if (!equation) {
+                try deleteCellRoundTrip(fresh, next, 2, saved.bytes);
+                continue;
+            }
+            const proof = try fresh.equationCellSources(a, 0);
+            defer a.free(proof);
+            try std.testing.expectEqual(@as(usize, 1), proof.len);
+            try std.testing.expect(proof[0].paragraph_node == host.original_node);
+            const deletion = try fresh.hwp5EquationDeletionTarget(a, 0, proof[0].node);
+            try std.testing.expect(try next.applyBatch(fresh, &.{.{ .delete_equation = deletion }}));
+            try std.testing.expect(try next.undo(fresh));
+            const restored = try fresh.save(a, .{});
+            defer a.free(restored.bytes);
+            try std.testing.expectEqualSlices(u8, saved.bytes, restored.bytes);
+        }
+    }
+}

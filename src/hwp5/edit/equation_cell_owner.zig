@@ -47,16 +47,25 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
     if (by_control.count() == 0) return a.alloc(Row, 0);
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
-    // A structural edit can renumber an otherwise valid original cell. Do
-    // not authorize a stale owner or a cached line in the same section.
+    // A structural edit can renumber an otherwise valid original cell.
+    // Validate retained lines once. A table member can never own them.
+    var retained_lines = false;
     var pi: usize = 0;
     for (tree.nodes, 0..) |n, i| {
-        if (n.record.value == .line_segments) return a.alloc(Row, 0);
+        if (n.record.value == .line_segments) {
+            const parent = n.parent orelse return a.alloc(Row, 0);
+            const owner = tree.nodes[parent];
+            if (owner.record.value != .header or owner.record.value.header.line_segment_count == 0) return a.alloc(Row, 0);
+        }
         if (n.record.value != .header) continue;
         if (pi >= part.paragraphs.len) return a.alloc(Row, 0);
         const current = part.paragraphs[pi];
         if ((current.originalNode() catch return a.alloc(Row, 0)) != i or current.instance_id != n.record.value.header.instance_id or
-            (if (current.parent_node) |node| @as(?usize, node) else null) != n.parent or n.record.value.header.line_segment_count != 0) return a.alloc(Row, 0);
+            (if (current.parent_node) |node| @as(?usize, node) else null) != n.parent) return a.alloc(Row, 0);
+        if (n.record.value.header.line_segment_count != 0) {
+            @import("source_grid_line_cache.zig").validateRetained(tree, i) catch return a.alloc(Row, 0);
+            retained_lines = true;
+        }
         pi += 1;
     }
     if (pi != part.paragraphs.len) return a.alloc(Row, 0);
@@ -80,9 +89,10 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
         if (table_ctrl.record.value != .control_header or table_ctrl.record.value.control_header.id != rules.table_id or !exact.contains(parent)) continue;
         const members = cursor.take(parent);
         if (!parents.contains(parent)) continue;
+        if (retained_lines and !@import("cell_table_host.zig").matches(tree, version, parent)) continue;
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
-        const grid = peers.tableGrid(arena.allocator(), tree, parent, members, version, null, false) catch |err| switch (err) {
+        const grid = peers.tableGrid(arena.allocator(), tree, parent, members, version, null) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => continue,
         };
@@ -125,7 +135,7 @@ pub fn admits(a: std.mem.Allocator, raw: []const u8, version: Version, part: mod
 
 /// Insertion has the live, normalized paragraphs. The inverse chart
 /// proof instead checks the post-removal tree, whose node indices changed.
-pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, purpose: enum { insert_picture, picture_member, other }) !?grids.Inventory {
+pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, inserting_picture: bool) !?grids.Inventory {
     const end = tree.nodes[parent].subtree_end;
     var equations: usize = 0;
     var charts: usize = 0;
@@ -144,10 +154,10 @@ pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, raw
         }
     }
     // A picture-only table retains its original multi-picture line policy.
-    if (equations == 0 and charts == 0 and (purpose == .insert_picture or pictures == 0)) return null;
+    if (equations == 0 and charts == 0 and (inserting_picture or pictures == 0)) return null;
     const groups = try lists.Groups.build(scratch, tree);
     var cursor = lists.OwnerCursor{ .groups = groups.items };
-    const grid = try peers.tableGrid(scratch, tree, parent, cursor.take(parent), version, reserved, purpose != .other);
+    const grid = try peers.tableGrid(scratch, tree, parent, cursor.take(parent), version, reserved);
     const current = part orelse return grid;
     // Join by physical control, never by paragraph. A single paragraph can
     // contain repeated EQEDITs and both kinds of GSO in arbitrary order.
