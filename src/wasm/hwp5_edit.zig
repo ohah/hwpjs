@@ -2323,6 +2323,9 @@ const chart_create_profile = @import("../hwp5/chart/create_profile.zig");
 export fn hwp5_edit_cell_chart_insert_version() u32 {
     return 1;
 }
+export fn hwp5_edit_merged_cell_chart_insert_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_chart_create_profile_version() u32 {
     return chart_create_profile.version;
 }

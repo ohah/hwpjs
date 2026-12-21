@@ -42,7 +42,7 @@ fn inspectGrid(scratch: std.mem.Allocator, source: []const u8, version: @import(
 
 /// A merged LIST covers multiple slots. Bound sparse grids before allocating
 /// slot arrays. inspectTree independently checks every span, row and slot.
-pub fn equationGridSize(rows: u16, columns: u16, lists: usize) bool {
+pub fn inlineObjectGridSize(rows: u16, columns: u16, lists: usize) bool {
     const slots = @as(usize, rows) * columns;
     return lists != 0 and lists <= slots and (lists == slots or slots <= 4096);
 }
@@ -52,7 +52,7 @@ pub fn equationGridSize(rows: u16, columns: u16, lists: usize) bool {
 pub fn equationGrid(scratch: std.mem.Allocator, tree: tree_api.Tree, members: []const Group, marker: usize) !Inventory {
     if (marker >= tree.nodes.len or tree.nodes[marker].record.value != .table) return error.UnsupportedSourceTableGrid;
     const table = tree.nodes[marker].record.value.table;
-    if (!equationGridSize(table.row_count, table.column_count, members.len)) return error.UnsupportedSourceTableGrid;
+    if (!inlineObjectGridSize(table.row_count, table.column_count, members.len)) return error.UnsupportedSourceTableGrid;
     return inspectTree(scratch, tree, members, .{ .table_node = marker, .expected_rows = table.row_count, .expected_columns = table.column_count, .layout = .observed8 }, .{}, .equation);
 }
 

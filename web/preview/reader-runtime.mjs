@@ -710,6 +710,11 @@ export function createReaderRuntime({
       typeof globalThis.OffscreenCanvas === 'function';
     if (content.chartCreationAvailable && editor?.supportsCellChartInsertionAbi?.() === true)
       content.cellChartInsertionAvailable = true;
+    if (
+      content.cellChartInsertionAvailable &&
+      editor?.supportsMergedCellChartInsertionAbi?.() === true
+    )
+      content.mergedCellChartInsertionAvailable = true;
     content.hwp5ChartLiteralEditAvailable =
       historyEnabled &&
       !historyPoisoned &&

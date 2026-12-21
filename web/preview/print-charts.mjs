@@ -1,4 +1,4 @@
-import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
+import { hwp5ChartCellReference } from './hwp5-chart-cell.mjs';
 import { chartPageHost, fitsChartCell } from './chart-cell-placement.mjs';
 import { printChartPlot } from './print-chart-title.mjs';
 import { completeSeriesGrid } from './print-chart-series.mjs';
@@ -82,7 +82,7 @@ export function printChartSources(content) {
       throw fail();
     const owner =
       h5 && host.first.tableCell
-        ? hwp5CellChartOwner(content, host.first, target, flow.first)
+        ? hwp5ChartCellReference(content, host.first, target, flow.first, grids)
         : chartPageHost(content, host.first, flow.first, ole, grids);
     if (!owner) throw fail();
     anchors.add(anchor);
@@ -100,6 +100,7 @@ export function printChartSources(content) {
         target,
         roots.find(section, target.componentNode),
         host.first,
+        host.first.tableCell ? owner : undefined,
       );
     // chartPreviewOwners verifies the exact located OLE alternative, paragraph
     // marker and source frame, and rejects duplicate wrapper bindings.
@@ -236,7 +237,7 @@ function supportedPrintFamily(primitives, display, kind) {
   return supportedPrintArea(primitives);
 }
 
-function printHwp5ChartSource(content, target, roots, host) {
+function printHwp5ChartSource(content, target, roots, host, cell) {
   const { paragraph, anchorUnit, componentNode, controlNode, frame, owner } = target;
   if (
     target.resource?.state !== 'modern_chart' ||
@@ -259,7 +260,7 @@ function printHwp5ChartSource(content, target, roots, host) {
     !frame.out_margin.every((value) => value === 0)
   )
     throw Error('PrintObjectCoverageUnverified:hwp5ChartTargets');
-  return { target, root: roots.first, ...(host.tableCell && { cell: host.tableCell }) };
+  return { target, root: roots.first, ...(cell && { cell }) };
 }
 
 function isolatedFloatingHwp5Chart(content, frame, host) {

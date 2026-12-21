@@ -121,10 +121,6 @@ function cellMembers(content, row, cell, inserting, objectRecords) {
   });
 }
 
-export function cellBox(content, row, inserting = false, objectRecords = 2) {
-  return cellPlacement(content, row, inserting, objectRecords)?.box ?? null;
-}
-
 export function cellPlacement(content, row, inserting, objectRecords, grids) {
   const { section } = row;
   const address = row.tableCell;

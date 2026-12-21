@@ -1,7 +1,9 @@
-import { cellBox, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
+import { cellPlacement, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
 
 export function hwp5ChartCellBox(content, target) {
-  return content?.cellChartInsertionAvailable === true ? insertionBox(content, target) : null;
+  if (content?.cellChartInsertionAvailable !== true) return null;
+  const grids = content.mergedCellChartInsertionAvailable === true ? new Map() : undefined;
+  return insertionBox(content, target, grids);
 }
 
 export function hwp5PendingChartBox(content, caret) {
@@ -11,6 +13,10 @@ export function hwp5PendingChartBox(content, caret) {
 // One physical GSO, its direct component and the spec24 OLE must belong
 // to the current LIST member. A cell target never promotes the outer table.
 export function hwp5CellChartOwner(content, row, target, flow = undefined) {
+  return hwp5ChartCellReference(content, row, target, flow, new Map()) !== null;
+}
+
+export function hwp5ChartCellReference(content, row, target, flow, grids) {
   const cell = row?.tableCell;
   const owner = target?.owner;
   const frame = target?.frame;
@@ -53,12 +59,12 @@ export function hwp5CellChartOwner(content, row, target, flow = undefined) {
     frame.out_margin?.length !== 4 ||
     !frame.out_margin.every((value) => value === 0)
   )
-    return false;
+    return null;
   if (!flow) {
     const flows = content.currentParagraphFlows?.filter(
       (entry) => entry.section === row.section && entry.paragraph === row.paragraph,
     );
-    if (flows?.length !== 1) return false;
+    if (flows?.length !== 1) return null;
     flow = flows[0];
   }
   if (
@@ -69,7 +75,11 @@ export function hwp5CellChartOwner(content, row, target, flow = undefined) {
     flow.section !== row.section ||
     flow.paragraph !== row.paragraph
   )
-    return false;
-  const box = cellBox(content, row, false, 3);
-  return !!box && g.width > 0 && g.height > 0 && g.width <= box.width && g.height <= box.height;
+    return null;
+  const placement = cellPlacement(content, row, false, 3, grids);
+  if (!placement) return null;
+  const { box, reference } = placement;
+  return g.width > 0 && g.height > 0 && g.width <= box.width && g.height <= box.height
+    ? reference
+    : null;
 }

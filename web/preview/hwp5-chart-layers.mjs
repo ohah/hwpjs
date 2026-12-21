@@ -1,4 +1,4 @@
-import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
+import { hwp5ChartCellReference } from './hwp5-chart-cell.mjs';
 import { fitsChartCell } from './chart-cell-placement.mjs';
 import { chartMovePlacement } from './chart-resize-geometry.mjs';
 import { hwp5ChartDisplayMatchesTarget } from './hwp5-chart-resources.mjs';
@@ -20,19 +20,22 @@ function indexContent(content) {
   for (const picture of content.pictures ?? [])
     if (picture.state === 'located')
       conflicts.add(picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit));
-  return { paragraphs, conflicts, content };
+  return { paragraphs, conflicts, content, grids: new Map() };
 }
 function owned(target, source) {
   const row = source.paragraphs.get(key(target.section, target.paragraph));
-  return Boolean(
-    row &&
-    !row.clipped &&
-    (!row.tableCell || hwp5CellChartOwner(source.content, row, target)) &&
-    !row.drawingText &&
-    !row.drawingCaption &&
-    row.text?.[target.anchorUnit] === '\ufffc' &&
-    !source.conflicts.has(picturePositionKey(target.section, target.paragraph, target.anchorUnit)),
-  );
+  if (
+    !row ||
+    row.clipped ||
+    row.drawingText ||
+    row.drawingCaption ||
+    row.text?.[target.anchorUnit] !== '\ufffc' ||
+    source.conflicts.has(picturePositionKey(target.section, target.paragraph, target.anchorUnit))
+  )
+    return null;
+  if (!row.tableCell) return {};
+  const cell = hwp5ChartCellReference(source.content, row, target, undefined, source.grids);
+  return cell ? { cell } : null;
 }
 export function inlineHwp5ChartIndex(content) {
   const result = new Map();
@@ -132,7 +135,8 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       refuse(target.error_name);
       continue;
     }
-    if (!owned(target, source)) {
+    const owner = owned(target, source);
+    if (!owner) {
       refuse('UnsupportedHwp5ChartPreviewOwner');
       continue;
     }
@@ -164,7 +168,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
     const id = key(target.section, target.paragraph),
       hosts = rows.get(id) ?? [],
       g = target.frame.geometry;
-    const cell = source.paragraphs.get(id).tableCell;
+    const { cell } = owner;
     let placement;
     let movePlacement = null;
     if (g.treat_as_character) {

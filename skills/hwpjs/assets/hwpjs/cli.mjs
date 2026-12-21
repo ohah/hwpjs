@@ -21791,14 +21791,14 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 			return 0;
 		}
 	};
-	const supportsCellChartInsertionAbi = () => {
+	const versionOne = (query) => {
 		try {
-			const query = wasm.hwp5_edit_cell_chart_insert_version;
 			return typeof query === "function" && query.length === 0 && query() === 1;
 		} catch {
 			return false;
 		}
 	};
+	const supportsCellChartInsertionAbi = () => versionOne(wasm.hwp5_edit_cell_chart_insert_version);
 	const supportsProfile = (version, { profile, series }) => profile === "spec24-registered-png-presentation-column-line-combo-v1" ? comboVersion() === 1 : supportsHwp5ChartCreateProfile(version, profile, series.length);
 	const prepare = (input) => {
 		ready();
@@ -21850,6 +21850,9 @@ function createHwp5ChartCreateApi({ wasm, memory, ready, check, encode, copyCurr
 			return profileVersion() !== 0;
 		},
 		supportsCellChartInsertionAbi,
+		supportsMergedCellChartInsertionAbi() {
+			return supportsCellChartInsertionAbi() && versionOne(wasm.hwp5_edit_merged_cell_chart_insert_version);
+		},
 		chartCreateComboVersion: comboVersion,
 		chartCreateTitleVersion: titleVersion,
 		chartCreateProfileVersion() {

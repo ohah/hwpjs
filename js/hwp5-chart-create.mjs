@@ -220,14 +220,14 @@ export function createHwp5ChartCreateApi({
       return 0;
     }
   };
-  const supportsCellChartInsertionAbi = () => {
+  const versionOne = (query) => {
     try {
-      const query = wasm.hwp5_edit_cell_chart_insert_version;
       return typeof query === 'function' && query.length === 0 && query() === 1;
     } catch {
       return false;
     }
   };
+  const supportsCellChartInsertionAbi = () => versionOne(wasm.hwp5_edit_cell_chart_insert_version);
   const supportsProfile = (version, { profile, series }) =>
     profile === HWP5_COMBO_CHART_CREATE_PROFILE
       ? comboVersion() === 1
@@ -288,6 +288,12 @@ export function createHwp5ChartCreateApi({
       return profileVersion() !== 0;
     },
     supportsCellChartInsertionAbi,
+    supportsMergedCellChartInsertionAbi() {
+      return (
+        supportsCellChartInsertionAbi() &&
+        versionOne(wasm.hwp5_edit_merged_cell_chart_insert_version)
+      );
+    },
     chartCreateComboVersion: comboVersion,
     chartCreateTitleVersion: titleVersion,
     chartCreateProfileVersion() {

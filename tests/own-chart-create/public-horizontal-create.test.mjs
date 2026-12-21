@@ -1136,7 +1136,7 @@ for (const [variant, kind, direction] of [
   }
 }
 
-test('HWP5 chart in a physical or pending cell binds to the same caret and preserves the default grid', async (t) => {
+async function cellEditor(t) {
   const wasm = await readFile(new URL('../../packages/hwpjs/dist/hwpjs.wasm', import.meta.url));
   assert.equal(
     createHash('sha256').update(wasm).digest('hex'),
@@ -1190,6 +1190,11 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     categories: ['One', 'Two', 'Three'],
     series: [{ name: 'Own', values: [10, 20, 30] }],
   };
+  return { editor, state, load, save, run, options };
+}
+
+test('HWP5 chart in a physical or pending cell binds to the same caret and preserves the default grid', async (t) => {
+  const { editor, state, load, save, run, options } = await cellEditor(t);
   await editor.createDocument({ format: 'hwp5' });
   assert.equal(state().content.cellChartInsertionAvailable, true);
   const { resources } = core.getTableInsertAvailability(state(), state().selection);
@@ -1788,3 +1793,125 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     }
   }
 });
+
+for (const [height, width] of [
+  [1, 2],
+  [2, 1],
+  [2, 2],
+]) {
+  test(`HWP5 chart in a physical merged ${height}×${width} cell stays in its LIST`, async (t) => {
+    const { editor, state, load, save, run, options } = await cellEditor(t);
+    await editor.createDocument({ format: 'hwp5' });
+    const { resources } = core.getTableInsertAvailability(state(), state().selection);
+    await run(core.INSERT_TABLE_COMMAND, {
+      target: state().selection,
+      options: { rows: 2, columns: 2, width: 36000, rowHeight: 5400, resources, defaultGrid: true },
+    });
+    await load(await save());
+    const surface = editor.acquireInputSurface({
+      commitComposition: () => 'unchanged',
+      cancelComposition() {},
+    });
+    const { section, tableNode, rows, columns, cells } = state().content.tables[0];
+    const merge = surface.captureSourceTableCellMerge(
+      {
+        section,
+        tableNode,
+        rows,
+        columns,
+        cells: cells
+          .filter((c) => c.row < height && c.column < width)
+          .map(({ listNode, row, column, paragraphs }) => ({ listNode, row, column, paragraphs })),
+      },
+      () => true,
+    );
+    assert(merge);
+    await run(core.MERGE_SOURCE_TABLE_CELLS_COMMAND, merge);
+    const original = await save();
+    const [cell] = state().content.tables[0].cells;
+    const [paragraph] = cell.paragraphs;
+    assert.deepEqual([cell.rowSpan, cell.columnSpan], [height, width]);
+    assert.equal(state().content.mergedCellChartInsertionAvailable, true);
+    await editor.setSelection(
+      core.createParagraphSelection(state(), { section, paragraph, startUnit: 0, endUnit: 0 }),
+    );
+    const frame = { width: width === 2 ? 24000 : 12000, height: height === 2 ? 7200 : 3600 };
+    const payload = (patch = {}) => {
+      const box = { ...frame, ...patch };
+      // Keep a valid PNG aspect even when testing an oversized frame.
+      const preview = { width: 648, height: Math.round((648 * box.height) / box.width) };
+      return {
+        target: state().selection,
+        selectionVersion: state().stateVersion,
+        options: { ...options, ...box, preview },
+      };
+    };
+    for (const over of [{ width: cell.width + 1 }, { height: cell.height + 1 }]) {
+      const denied = await editor.dispatchCommand(core.CREATE_CHART_COMMAND, payload(over));
+      assert.equal(denied.status, 'rejected-unapplied');
+      assert.doesNotMatch(denied.error, /Stale/);
+      assert.deepEqual(await save(), original);
+    }
+    await run(core.CREATE_CHART_COMMAND, payload());
+    const inserted = await save();
+    await editor.undo();
+    assert.deepEqual(await save(), original);
+    await editor.redo();
+    assert.deepEqual(await save(), inserted);
+    const verify = () => {
+      const { content } = state();
+      const [chart, other] = content.hwp5ChartTargets;
+      assert.equal(other, undefined);
+      assert.equal(chart.error_name, undefined);
+      const row = content.paragraphs[paragraph];
+      assert.equal(row.tableCell.listNode, cell.listNode);
+      assert.equal(chart.physicalParagraphNode, cell.listNode + 1);
+      assert.equal(currentHwp5ChartSelectionTarget(content, chart), chart);
+      assert.equal(currentHwp5ChartDataTarget(content, chart), chart);
+      const [table] = content.tables;
+      for (const patch of [
+        { width: cell.width - 1 },
+        { rowSpan: height + 1 },
+        { columnSpan: width + 1 },
+      ]) {
+        const forged = {
+          ...content,
+          tables: [{ ...table, cells: [{ ...table.cells[0], ...patch }, ...table.cells.slice(1)] }],
+        };
+        assert.equal(hwp5CellChartOwner(forged, row, chart), false);
+      }
+      return chart;
+    };
+    verify();
+    await load(inserted);
+    const chart = verify();
+    const size = await editor.getObjectGeometry({
+      kind: 'chart',
+      section,
+      node: chart.componentNode,
+    });
+    assert.equal(size.state, 'available', size.reason);
+    assert.equal(size.observation.frame.width, frame.width);
+    await run(core.SET_OBJECT_GEOMETRY_COMMAND, {
+      target: size.target,
+      patch: { width: frame.width - 100 },
+    });
+    const data = core.createHwp5ChartDataEditor(editor);
+    const get = () => data.capture(data.targets()[0]);
+    const result = await data.apply(await get(), [
+      { value: { series: 0, category: 1, expected: '20', value: '45' } },
+    ]);
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+    const edited = await save();
+    await load(edited);
+    verify();
+    assert.equal((await get()).literals.series[0].values[1], '45');
+    const [target] = core.listChartObjectDeletionTargets(state());
+    const outcome = await core.deleteChartObject(editor, target, state().token);
+    assert.equal(outcome.status, 'committed-with-snapshot', outcome.error);
+    assert.equal(state().content.paragraphs[paragraph].text, '');
+    assert.deepEqual(core.listChartObjectDeletionTargets(state()), []);
+    await editor.undo();
+    assert.deepEqual(await save(), edited);
+  });
+}

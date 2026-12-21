@@ -686,3 +686,61 @@ fn checkCellSize(session: *edit.Session, history: *History, control: usize, _: v
     try std.testing.expectEqual(@as(usize, 1), inventory.plots.len);
     try deleteCellRoundTrip(session, history, 2, saved.bytes);
 }
+
+test "H5 chart integrated merged cell uses one LIST for the entire chart lifecycle" {
+    const input = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    const session = try edit.Session.open(a, input);
+    defer session.close();
+    session.enableHistoryDelta();
+    const history = try History.create(a, session, .{});
+    defer history.deinit();
+    const text = try session.copyText(a, 0, 1);
+    defer a.free(text);
+    const fixture: Fixture = .{ .input = input, .expected = text, .session = session };
+    var req = try fixture.request();
+    req.target.anchor = .{ .host = .{ .original_node = (try session.paragraph(0, 1)).source_node.? }, .unit = 3 };
+    req.box = .{ .width = 18000, .height = 2400 };
+    try std.testing.expectError(error.InvalidChartCreateBox, history.applyBatch(session, &.{.{ .insert_chart = req }}));
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_source_table_grid = .{
+        .section = 0,
+        .table_node = 10,
+        .expected_rows = 2,
+        .expected_columns = 3,
+        .layout = .observed8,
+        .merge = .{ .row = 0, .last_row = 0, .first_column = 0, .last_column = 1 },
+    } }}));
+    const merged = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(merged.bytes);
+    try std.testing.expectError(error.StaleMutationEpoch, history.applyBatch(session, &.{.{ .insert_chart = req }}));
+    req.target.binding = try session.historyTicket();
+    req.box.width = 24001;
+    try std.testing.expectError(error.InvalidChartCreateBox, history.applyBatch(session, &.{.{ .insert_chart = req }}));
+    req.box.width = 18000;
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = req }}));
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    for ([_]*edit.Session{ session, reopened }) |current| {
+        try checkChart(current);
+        const sites = try current.hwp5ChartCandidatesWithLayout(a, .spec24);
+        defer a.free(sites);
+        const owner = sites[0].owner;
+        try std.testing.expect(owner.paragraph == 1 and owner.paragraph_node == 12 and owner.current_unit == 3);
+        try std.testing.expectEqual(@as(u32, 18000), owner.geometry.width);
+    }
+    try std.testing.expect(try history.undo(session));
+    const undo = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(undo.bytes);
+    try std.testing.expectEqualSlices(u8, merged.bytes, undo.bytes);
+    try std.testing.expect(try history.redo(session));
+    try deleteCellRoundTrip(session, history, 1, saved.bytes);
+    reopened.enableHistoryDelta();
+    const fresh_history = try History.create(a, reopened, .{});
+    defer fresh_history.deinit();
+    try editCellChart(reopened, fresh_history, saved.bytes);
+    const edited = try reopened.save(a, .{ .allow_stale_layout = true });
+    defer a.free(edited.bytes);
+    try deleteCellRoundTrip(reopened, fresh_history, 1, edited.bytes);
+}
