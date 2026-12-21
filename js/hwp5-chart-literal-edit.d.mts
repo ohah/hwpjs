@@ -71,6 +71,7 @@ export function createHwp5ChartLiteralEditApi(options: unknown): {
   supportsHwp5CellChartTitleAbi(): boolean;
   supportsHwp5CellChartDirectionAbi(): boolean;
   supportsHwp5CellChartBarGroupingAbi(): boolean;
+  supportsHwp5CellChartSizeAbi(): boolean;
   supportsHwp5CellChartStructureAbi(): boolean;
   supportsHwp5CellChartRightAxisAbi(): boolean;
   supportsHwp5CellChartLineAreaAbi(): boolean;

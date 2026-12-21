@@ -635,3 +635,54 @@ fn checkCellPoints(session: *edit.Session, history: *History, control: usize, _:
     defer a.free(restored.bytes);
     try std.testing.expectEqualSlices(u8, before.bytes, restored.bytes);
 }
+
+test "H5 chart integrated cell size keeps OLE coordinates, allows data and deletion, and refuses overflow" {
+    try withCellFixture(.spec24_registered_png_presentation_v1, data, {}, checkCellSize);
+}
+
+fn checkCellSize(session: *edit.Session, history: *History, control: usize, _: void) !void {
+    const t = @import("../../model/object_geometry.zig");
+    const selector = t.Selector{ .kind = .chart, .section = 0, .node = @intCast(control + 1) };
+    const binding = t.Binding{ .session = "cell-chart-size", .serial = "0" };
+    const original = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(original.bytes);
+    var view = try session.objectGeometry(a, selector, history.stack.current.revision, binding);
+    defer view.deinit(a);
+    try std.testing.expect(view.frame.treatAsCharacter and view.editable.size and !view.editable.position and view.editable.inlinePlacement == false);
+    var change: t.Request = .{ .selector = selector, .owner = view.owner, .expected = view.frame, .historyRevision = view.historyRevision, .binding = binding, .patch = .{ .width = 7200, .treatAsCharacter = false } };
+    try std.testing.expectError(error.ObjectGeometryReadOnly, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
+    change.patch = .{ .horizontalOffset = 1 };
+    try std.testing.expectError(error.ObjectGeometryReadOnly, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
+    for ([_]t.Patch{ .{ .width = 100000 }, .{ .height = 100000 } }) |oversize| {
+        change.patch = oversize;
+        try std.testing.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
+    }
+    change.patch = .{ .width = 7123 };
+    try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
+    try std.testing.expectError(error.StaleObjectGeometryBinding, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
+    var resized = try session.objectGeometry(a, selector, history.stack.current.revision, binding);
+    defer resized.deinit(a);
+    try std.testing.expectEqual(@as(u32, 7123), resized.frame.width);
+    try std.testing.expectEqual(view.frame.height, resized.frame.height);
+    const saved = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(saved.bytes);
+    try std.testing.expect(try history.undo(session));
+    const restored = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(restored.bytes);
+    try std.testing.expectEqualSlices(u8, original.bytes, restored.bytes);
+    try std.testing.expect(try history.redo(session));
+    const redone = try session.save(a, .{ .allow_stale_layout = true });
+    defer a.free(redone.bytes);
+    try std.testing.expectEqualSlices(u8, saved.bytes, redone.bytes);
+    const reopened = try edit.Session.open(a, saved.bytes);
+    defer reopened.close();
+    const rows = try reopened.hwp5ChartCandidates(a);
+    defer a.free(rows);
+    try std.testing.expectEqual(@as(usize, 1), rows.len);
+    try std.testing.expect(rows[0].owner.extent_x == 9000 and rows[0].owner.extent_y == 2400);
+    try std.testing.expect(rows[0].owner.geometry.width == 7123 and rows[0].owner.geometry.height == 2400);
+    var inventory = try session.hwp5ChartSeriesStructureDiscover(a, 0, control);
+    defer inventory.deinit();
+    try std.testing.expectEqual(@as(usize, 1), inventory.plots.len);
+    try deleteCellRoundTrip(session, history, 2, saved.bytes);
+}

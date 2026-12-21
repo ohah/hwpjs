@@ -11,5 +11,6 @@ export const isNativeReadSourceRead = (kind: string): boolean =>
 export const isNativeReadSourceMutation = (kind: string): boolean =>
   surfaceOperation(kind) === 'mutation' ||
   kind === 'picture-crop-set' ||
+  kind === 'object-geometry-set' ||
   kind === 'edit-page-restart' ||
   kind === 'hwp5-equation-script-edit';

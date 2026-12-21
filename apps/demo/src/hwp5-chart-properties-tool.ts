@@ -153,8 +153,10 @@ export function createHwp5ChartPropertiesTool(options: {
               },
               gate,
             );
-          const cellInfo = '표 셀에 삽입된 차트입니다. 여기서는 크기와 위치를 바꿀 수 없습니다.';
-          status.textContent = capture.geometrySelector
+          const cellInfo = capture.geometrySelector
+            ? '표 셀 안에 들어가는 너비와 높이만 변경할 수 있습니다.'
+            : '표 셀에 삽입된 차트입니다. 여기서는 크기와 위치를 바꿀 수 없습니다.';
+          status.textContent = !capture.inCell
             ? '크기와 위치는 현재 개체의 편집 가능 여부에 따라 변경할 수 있습니다.'
             : cellInfo;
           const showDataEdit = () => {
@@ -169,9 +171,11 @@ export function createHwp5ChartPropertiesTool(options: {
             });
             layer.footer.append(edit);
             refresh();
-            status.textContent = capture.geometrySelector
+            status.textContent = !capture.inCell
               ? '값과 범주는 데이터 편집에서 수정할 수 있습니다. 크기와 위치는 현재 개체의 편집 가능 여부를 따릅니다.'
-              : '차트 데이터 편집에서 값과 이름을 바꿀 수 있습니다. 표 셀 안의 크기와 위치는 유지됩니다.';
+              : capture.geometrySelector
+                ? cellInfo
+                : '차트 데이터 편집에서 값과 이름을 바꿀 수 있습니다. 표 셀 안의 크기와 위치는 유지됩니다.';
           };
           if (titlePort) {
             const applyTitle = async (value: string | null) => {
@@ -228,13 +232,13 @@ export function createHwp5ChartPropertiesTool(options: {
                 onApply: applyTitle,
                 onClear: () => applyTitle(null),
               });
-            if (capture.geometrySelector) current.titleView = createTitleView();
+            if (!capture.inCell) current.titleView = createTitleView();
             void titlePort
               .capture(observation.target)
               .then((retained) => {
                 if (
                   !retained ||
-                  (!capture.geometrySelector && retained.cellDataOnly !== true) ||
+                  (capture.inCell && retained.cellDataOnly !== true) ||
                   retained.state !== observation.state ||
                   retained.target.section !== observation.target.section ||
                   retained.target.controlNode !== observation.target.controlNode ||
@@ -244,7 +248,7 @@ export function createHwp5ChartPropertiesTool(options: {
                 )
                   return;
                 showDataEdit();
-                if (!capture.geometrySelector) {
+                if (capture.inCell) {
                   if (retained.cellTitleEditable !== true) return;
                   current.titleView = createTitleView();
                 }
@@ -260,7 +264,7 @@ export function createHwp5ChartPropertiesTool(options: {
                 }
               })
               .catch(() => {});
-          } else if (capture.geometrySelector && options.canEditData && options.onEditData)
+          } else if (!capture.inCell && options.canEditData && options.onEditData)
             void options
               .canEditData(observation.target)
               .then((enabled) => {

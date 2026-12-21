@@ -414,8 +414,8 @@ function geometryDialog(options = {}) {
           observation: {
             format: 'hwp5',
             frame: {
-              width: 20000,
-              height: 12000,
+              width: options.cell ? f.owner.geometry.width : 20000,
+              height: options.cell ? f.owner.geometry.height : 12000,
               horizontalOffset: 0,
               verticalOffset: 0,
               treatAsCharacter: !options.floating,
@@ -826,6 +826,49 @@ test('H5 Properties keeps data handoff and locks unsupported title and geometry 
   const observation = port.observe(address);
   const info = await port.capture(observation);
   assert.deepEqual([info.width, info.height, info.geometrySelector], [9000, 4800, null]);
+  f.content.hwp5CellChartSizeAvailable = true;
+  const active = await port.capture(port.observe(address));
+  assert.equal(active.inCell, true);
+  assert.deepEqual(active.geometrySelector, { kind: 'chart', section: 0, node: 18 });
+  for (const locked of [false, true]) {
+    const h = geometryDialog({
+      cell: true,
+      protected: locked,
+      titlePort(inner) {
+        placeInCell(inner);
+        inner.content.hwp5CellChartSizeAvailable = true;
+        return {
+          capture: async (target) => ({
+            state: inner.getState(),
+            target,
+            cellDataOnly: true,
+            chartTitle: 'uneditable',
+          }),
+          current: () => true,
+          apply: () => assert.fail('size does not imply title authority'),
+        };
+      },
+    });
+    await tick();
+    assert.equal(h.input('width').disabled, locked);
+    assert.equal(h.input('height').disabled, locked);
+    assert.equal(h.input('horizontalOffset').disabled, true);
+    assert.equal(h.input('verticalOffset').disabled, true);
+    assert.equal(all(h.root, (n) => n.type === 'checkbox')[0].disabled, true);
+    assert.equal(titleApply(h), undefined);
+    assert(dataAction(h));
+    if (!locked) {
+      h.input('width').value = '25.4';
+      h.input('width').dispatchEvent(new Event('input'));
+      h.button().dispatchEvent(new Event('click'));
+      await tick();
+      assert.deepEqual(
+        h.calls.filter((c) => c.kind === 'write').map((c) => c.payload.patch),
+        [{ width: 7200 }],
+      );
+    }
+    h.tool.dispose();
+  }
   f.row.frame.geometry.width++;
   await assert.rejects(port.capture(observation));
   f.content.hwp5CellChartDataAvailable = false;

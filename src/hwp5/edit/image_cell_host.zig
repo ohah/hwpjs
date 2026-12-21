@@ -360,9 +360,18 @@ pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain
     const common = try @import("../body/object_common.zig").parseControl(ctrl.value.control_header);
     const box: @import("equation_create_request.zig").Box = .{ .width = common.width, .height = common.height };
     const ordinal = std.mem.readInt(u16, ole[10..12], .little);
-    var expected = try @import("../chart/create_records.zig").forBox(a, box, common.instance_id, 2, ordinal, limit);
+    const original: @TypeOf(box) = .{
+        .width = std.mem.readInt(u32, ole[2..6], .little),
+        .height = std.mem.readInt(u32, ole[6..10], .little),
+    };
+    var expected = try @import("../chart/create_records.zig").forFrame(a, box, original, common.instance_id, 2, ordinal, limit);
     defer expected.deinit();
     try verifyChart(plain, source, actual, owner, unit, expected);
+    // A scaled-down display cannot legitimize an oversized source object.
+    if (!std.meta.eql(original, box)) try inspectInline(a, plain, plain_raw, version, draft, .{
+        .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
+        .box = original,
+    }, limit);
     try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
         .box = box,

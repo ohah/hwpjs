@@ -3031,6 +3031,9 @@ export fn hwp5_edit_drawing_outline_style_release(ptr: [*]const u8, size: usize)
     return 1;
 }
 
+export fn hwp5_edit_cell_chart_size_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_cell_chart_structure_version() u32 {
     return 1;
 }

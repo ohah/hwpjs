@@ -1538,14 +1538,40 @@ export function createEditor(options: CreateEditorOptions) {
         // adapter for its current Native binding before publishing a new state.
         try {
           const readContext = context(token);
+          // A refused HWP5 chart resize can still advance the native read serial.
+          // Publish a new full observation only. Never attach a new serial to old content.
+          const refreshChart =
+            beforeReadSource.format === 'hwp5' &&
+            message.kind === 'object-geometry-set' &&
+            (message.request as ReturnType<typeof objectGeometryMessage>['request']).selector
+              .kind === 'chart' &&
+            reply.meta?.application === 'unapplied' &&
+            !!reply.error;
           const observed = await active!.request(
-            { kind: 'document-text-read-binding' },
+            { kind: refreshChart ? 'refresh' : 'document-text-read-binding' },
             readContext,
           );
           verifyReply(observed, readContext);
           requireReady(token);
           const source = consumeNativeReadSourceOrigin(active!, observed, readContext);
-          if (
+          if (refreshChart) {
+            if (
+              state === beforeMutation &&
+              !observed.error &&
+              source?.kind === 'refresh' &&
+              source.binding.format === beforeReadSource.format &&
+              source.binding.session === beforeReadSource.session &&
+              source.binding.epoch === beforeReadSource.epoch &&
+              observed.historyStats?.protocolVersion === 2 &&
+              !observed.historyStats.poisoned &&
+              !observed.historyPoisoned &&
+              history(observed) === state.nativeHistoryRevision &&
+              (observed.content as any)?.format === 'hwp5' &&
+              !(observed.content as any)?.viewKind
+            ) {
+              install(contentPatch(observed), false, readContext, undefined, undefined, source);
+            }
+          } else if (
             state === beforeMutation &&
             !observed.error &&
             source &&

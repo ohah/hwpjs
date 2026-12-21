@@ -1630,6 +1630,22 @@ pub const Session = opaque {
         trial.deinit(a);
     }
 
+    // Both the live section and a fixed-length resize draft must still
+    // permit an exact inverse splice in this cell. Never publish the draft here.
+    pub fn checkCellChartFrame(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, raw: []const u8, resized: ?[]u8) !void {
+        const state = self.stateConst();
+        if (section >= state.decoded.len or !std.mem.eql(u8, state.decoded[section], raw)) return error.SourceBindingMismatch;
+        const request = try self.observeChartDeletion(a, section, control);
+        if (state.document.sections[section].paragraphs[request.target.owner.paragraph].parent_node == null) return error.UnsupportedChartHost;
+        const candidate = resized orelse return self.verifyChartCellPlacement(a, request.target);
+        if (candidate.len != raw.len) return error.SourceBindingMismatch;
+        const sections = try a.dupe([]u8, state.decoded);
+        defer a.free(sections);
+        sections[section] = candidate;
+        var trial = try @import("../chart/create_session.zig").prepareDelete(a, sections, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request.target, self.createdTableResources(), created_table_limits);
+        trial.deinit(a);
+    }
+
     pub fn observeCreatedTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, identity: u64) !@import("table_delete_created_session.zig").Observation {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         try self.materializeLiveText();

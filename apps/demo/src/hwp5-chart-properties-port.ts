@@ -116,13 +116,16 @@ export function createHwp5ChartPropertiesPort(editor: Editor) {
         height: g.height,
         // The painted control address is not the Native geometry component address.
         // This selector only requests a fresh typed capture; it grants no write permission.
-        geometrySelector: inCell
-          ? null
-          : Object.freeze({
-              kind: 'chart',
-              section: observation.target.section,
-              node: row.componentNode,
-            } satisfies ObjectGeometrySelector),
+        inCell,
+        geometrySelector:
+          inCell &&
+          (observation.state.content as Record<string, unknown>).hwp5CellChartSizeAvailable !== true
+            ? null
+            : Object.freeze({
+                kind: 'chart',
+                section: observation.target.section,
+                node: row.componentNode,
+              } satisfies ObjectGeometrySelector),
         title: projected
           ? Object.freeze({
               lines: Object.freeze([...projected.lines]),

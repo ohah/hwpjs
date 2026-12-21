@@ -54,7 +54,9 @@ fn proof(a: std.mem.Allocator, session: anytype, source: *const Source, pending_
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
     if (!std.mem.eql(u8, &digest, &row.owner.section_source_sha256)) return error.StaleObjectGeometryOwner;
-    if (row.owner.paragraph >= part.paragraphs.len or part.paragraphs[row.owner.paragraph].parent_node != null) return error.UnsupportedHwp5ChartGeometryHost;
+    if (row.owner.paragraph >= part.paragraphs.len) return error.UnsupportedHwp5ChartGeometryHost;
+    if (part.paragraphs[row.owner.paragraph].parent_node != null)
+        try session.checkCellChartFrame(a, selector.section, row.owner.control_node, raw, null);
     var current = try session.hwp5ChartDisplay(a, selector.section, row.owner.control_node);
     defer current.deinit(a);
     if (!std.meta.eql(current.owner, row.owner) or current.physical_id != row.resource.physical_id or !std.mem.eql(u8, &current.resource_sha256, &row.resource.resource_sha256.?)) return error.StaleObjectGeometryOwner;
@@ -121,7 +123,7 @@ pub fn observe(a: std.mem.Allocator, session: anytype, source: *const Source, pe
     errdefer a.free(link);
     const session_binding = try a.dupe(u8, binding.session);
     errdefer a.free(session_binding);
-    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = common.offset_x, .verticalOffset = common.offset_y, .treatAsCharacter = inline_object }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = !denied and !common.sizeProtected(), .position = !inline_object and !denied, .inlinePlacement = !denied and supportedInlineTransition(common.flags) }, .reason = if (denied) "ObjectGeometryReadOnly" else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
+    return .{ .format = .hwp5, .selector = selector, .frame = .{ .width = common.width, .height = common.height, .horizontalOffset = common.offset_x, .verticalOffset = common.offset_y, .treatAsCharacter = inline_object }, .owner = .{ .ownerNode = @intCast(bound.site.control_node), .componentNode = @intCast(bound.site.component_node), .paragraph = @intCast(bound.site.paragraph), .anchorUnit = bound.site.current_unit, .sourceSha256 = bound.site.section_source_sha256, .link = link }, .editable = .{ .size = !denied and !common.sizeProtected(), .position = !inline_object and !denied, .inlinePlacement = !denied and part.paragraphs[bound.site.paragraph].parent_node == null and supportedInlineTransition(common.flags) }, .reason = if (denied) "ObjectGeometryReadOnly" else if (common.sizeProtected()) "ObjectGeometrySizeProtected" else null, .historyRevision = revision, .binding = .{ .session = session_binding, .serial = try a.dupe(u8, binding.serial) } };
 }
 pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pending_resources: bool, raw: []const u8, decoded: []const []u8, version: Version, part: Section, request: t.Request, read_only: bool) !?[]u8 {
     var current = try observe(a, session, source, pending_resources, raw, decoded, version, part, request.selector, request.historyRevision, request.binding, read_only);
@@ -145,7 +147,9 @@ pub fn write(a: std.mem.Allocator, session: anytype, source: *const Source, pend
     const common_offset = payloadOffset(control);
     if (after.width != current.frame.width or after.height != current.frame.height) {
         const shape = tree.nodes[request.selector.node].record.framing;
-        try resizeFrame(a, output, control, shape, current.frame, after);
+        const in_cell = part.paragraphs[current.owner.paragraph].parent_node != null;
+        try resizeFrame(a, output, control, shape, current.frame, after, in_cell);
+        if (in_cell) try session.checkCellChartFrame(a, request.selector.section, current.owner.ownerNode, raw, output);
     }
     if (request.patch.treatAsCharacter) |inline_object| {
         const bits = std.mem.readInt(u32, control.payload[4..][0..4], .little);
@@ -163,12 +167,17 @@ fn payloadOffset(record: Record) usize {
     return record.offset + record.raw.len - record.payload.len;
 }
 
-fn resizeFrame(a: std.mem.Allocator, output: []u8, control: Record, shape_record: Record, before: t.Frame, after: t.Frame) !void {
+fn resizeFrame(a: std.mem.Allocator, output: []u8, control: Record, shape_record: Record, before: t.Frame, after: t.Frame, in_cell: bool) !void {
     const shape = try component.Component.parse(shape_record.payload, .double_id);
     const matrix = try @import("../body/rendering_affine.zig").compose(shape.rendering);
     var scaled = try @import("../../geometry/resize_axes.zig").resize(matrix, .{ 0, 0 }, .{ matrix[0] * @as(f64, @floatFromInt(shape.original_width)), matrix[4] * @as(f64, @floatFromInt(shape.original_height)) }, .{ after.width, after.height });
     // The profile has exactly one diagonal scale and identity translation/rotation.
     // A one-axis edit must not normalize the other axis or zero coefficient bits.
+    if (in_cell) {
+        const records = @import("../chart/create_records.zig");
+        scaled[0] = records.axisScale(after.width, shape.original_width);
+        scaled[4] = records.axisScale(after.height, shape.original_height);
+    }
     const original_scale = shape.rendering.pairs.get(0).?.scale.bits;
     for ([_]usize{ 1, 2, 3, 5 }) |axis| scaled[axis] = @bitCast(original_scale[axis]);
     if (after.width == before.width) scaled[0] = @bitCast(original_scale[0]);

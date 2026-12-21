@@ -718,6 +718,8 @@ export function createReaderRuntime({
       editor?.supportsHwp5CellChartStructureAbi?.() === true
     )
       content.hwp5CellChartStructureAvailable = true;
+    if (content.hwp5CellChartDataAvailable && editor?.supportsHwp5CellChartSizeAbi?.() === true)
+      content.hwp5CellChartSizeAvailable = true;
     if (content.hwp5CellChartDataAvailable && editor?.supportsHwp5CellChartTitleAbi?.() === true)
       content.hwp5CellChartTitleAvailable = true;
     if (

@@ -1474,6 +1474,60 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
     ],
   });
   const chart = core.createHwp5ChartDataEditor(editor);
+  const sizeBaseline = await save();
+  const sizeQuery = () =>
+    editor.getObjectGeometry({
+      kind: 'chart',
+      section: 0,
+      node: state().content.hwp5ChartTargets[0].componentNode,
+    });
+  assert.equal(state().content.hwp5CellChartSizeAvailable, true);
+  const beforeSize = await sizeQuery();
+  assert.equal(beforeSize.state, 'available');
+  assert.equal(beforeSize.observation.editable.size, true);
+  assert.equal(beforeSize.observation.editable.position, false);
+  assert.equal(beforeSize.observation.editable.inlinePlacement, false);
+  const assertLiveChart = async () => {
+    const targets = chart.targets();
+    assert.equal(targets.length, 1);
+    const current = await chart.capture(targets[0]);
+    assert.equal(current.cellDataOnly, true);
+    assert.equal(current.cellStructureAvailable, true);
+    assert.equal(current.literals.series[0].values[0], '3');
+  };
+  const tooWide = await editor.dispatchCommand(core.SET_OBJECT_GEOMETRY_COMMAND, {
+    target: beforeSize.target,
+    patch: { width: 18001 },
+  });
+  assert.equal(tooWide.status, 'rejected-unapplied');
+  await assertLiveChart();
+  assert.deepEqual(await save(), sizeBaseline);
+  await run(core.SET_OBJECT_GEOMETRY_COMMAND, {
+    target: (await sizeQuery()).target,
+    patch: { width: 7200, height: 3600 },
+  });
+  await assertLiveChart();
+  const smaller = await save();
+  await assertLiveChart();
+  await editor.undo();
+  assert.deepEqual(await save(), sizeBaseline);
+  await editor.redo();
+  assert.deepEqual(await save(), smaller);
+  await load(smaller);
+  const sized = await sizeQuery();
+  assert.equal(sized.state, 'available');
+  assert.equal(sized.observation.frame.width, 7200);
+  assert.equal(sized.observation.frame.height, 3600);
+  assert.equal(sized.observation.frame.treatAsCharacter, true);
+  const resizedData = await chart.capture(chart.targets()[0]);
+  assert.equal(resizedData.cellDataOnly, true);
+  assert.equal(resizedData.cellStructureAvailable, true);
+  const [resizedTarget] = core.listChartObjectDeletionTargets(state());
+  const detached = await core.deleteChartObject(editor, resizedTarget, state().token);
+  assert.equal(detached.status, 'committed-with-snapshot', detached.error);
+  await editor.undo();
+  assert.deepEqual(await save(), smaller);
+  await load(sizeBaseline);
   const captureBar = () => chart.capture(chart.targets()[0]);
   const signed = await captureBar();
   assert.equal(signed.profile, 'spec24_clustered_column_3d_literals_v1');
