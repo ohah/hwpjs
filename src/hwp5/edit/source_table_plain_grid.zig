@@ -48,7 +48,7 @@ pub fn inlineObjectGridSize(rows: u16, columns: u16, lists: usize) bool {
 }
 
 /// A section-level reader has already built the tree and grouped its LISTs.
-/// Only this read path admits retained inline equations and spec24 chart frames.
+/// Only this read path admits retained inline equations, direct picture frames and spec24 chart frames.
 pub fn inlineObjectGrid(scratch: std.mem.Allocator, tree: tree_api.Tree, members: []const Group, marker: usize) !Inventory {
     if (marker >= tree.nodes.len or tree.nodes[marker].record.value != .table) return error.UnsupportedSourceTableGrid;
     const table = tree.nodes[marker].record.value.table;

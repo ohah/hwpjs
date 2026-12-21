@@ -841,3 +841,67 @@ fn verifyMissingCellChart(saved: []const u8, site: @import("ole_sites.zig").Site
     defer a.free(unchanged.bytes);
     try t.expectEqualSlices(u8, file, unchanged.bytes);
 }
+
+test "H5 chart integrated picture before and after a chart retains the actual raster and the other cells" {
+    const t = std.testing;
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    for ([_]bool{ false, true }) |picture_first| {
+        const session = try edit.Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        if (!picture_first) try insertPeerChart(input, session, history, 6);
+        const text = try session.copyText(a, 0, 1);
+        defer a.free(text);
+        const pixels = if (picture_first) @as([]const u8, @embedFile("../../testing/fixtures/image-source-crop/own-quadrants.jpg")) else @as([]const u8, @embedFile("../../testing/fixtures/image-source-crop/own-quadrants.png"));
+        const image: @import("../edit/image_create_request.zig").Request = .{
+            .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, 1)).source.host, .unit = 3 } },
+            .expected_text_utf16le = text,
+            .image = pixels,
+            .box = .{ .width = 2400, .height = 1200 },
+        };
+        try t.expect(try history.applyBatch(session, &.{.{ .insert_image = image }}));
+        if (picture_first) try insertPeerChart(input, session, history, 6);
+        const saved = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(saved.bytes);
+        const fresh = try edit.Session.open(a, saved.bytes);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        if (!picture_first) {
+            // A valid JPEG substituted for BIN0002.png must not be
+            // authenticated by the unchanged $pic geometry alone.
+            var source = try @import("../text_source.zig").Source.open(a, saved.bytes);
+            defer source.deinit();
+            const wrong = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BinData/BIN0002.png", @embedFile("../../testing/fixtures/image-source-crop/own-quadrants.jpg"), .{});
+            defer a.free(wrong);
+            const damaged = try edit.Session.open(a, wrong);
+            defer damaged.close();
+            damaged.enableHistoryDelta();
+            const undo = try History.create(a, damaged, .{});
+            defer undo.deinit();
+            try t.expectError(error.UnsupportedCellPictureResource, insertPeerChart(wrong, damaged, undo, 2));
+            const unchanged = try damaged.save(a, .{ .allow_stale_layout = true });
+            defer a.free(unchanged.bytes);
+            try t.expectEqualSlices(u8, wrong, unchanged.bytes);
+        }
+        for ([_]*edit.Session{ session, fresh }) |current| {
+            const charts = try current.hwp5ChartCandidatesWithLayout(a, .spec24);
+            defer a.free(charts);
+            const images = try current.pictureSources(a, 0, .base73);
+            defer a.free(images);
+            try t.expect(charts.len == 1 and charts[0].owner.paragraph == 6 and images.len == 1);
+            try t.expect(images[0].bin_data_id != charts[0].owner.ordinal);
+            const actual = try current.binaryResource(a, images[0].bin_data_id, 1048576);
+            defer a.free(actual);
+            try t.expectEqualSlices(u8, pixels, actual);
+            _ = try current.hwp5ChartDeletionTarget(a, 0, charts[0].owner.control_node);
+        }
+        try t.expect(try history.undo(session));
+        try t.expect(try history.redo(session));
+        const redo = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redo.bytes);
+        try t.expectEqualSlices(u8, saved.bytes, redo.bytes);
+    }
+}

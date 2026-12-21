@@ -83,7 +83,7 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
         if (!parents.contains(parent)) continue;
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
-        const grid = peers.tableGrid(arena.allocator(), tree, parent, members, null) catch |err| switch (err) {
+        const grid = peers.tableGrid(arena.allocator(), tree, parent, members, version, null) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => continue,
         };
@@ -111,22 +111,29 @@ pub fn admits(a: std.mem.Allocator, raw: []const u8, version: Version, part: mod
 
 /// Insertion has the live, normalized paragraphs. The inverse chart
 /// proof instead checks the post-removal tree, whose node indices changed.
-pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, target: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.ChartId) !?grids.Inventory {
+pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, target: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, inserting_picture: bool) !?grids.Inventory {
     const end = tree.nodes[parent].subtree_end;
     var equations: usize = 0;
     var charts: usize = 0;
-    for (tree.nodes[parent + 1 .. end]) |n| {
+    var pictures: usize = 0;
+    for (tree.nodes[parent + 1 .. end], parent + 1..) |n, i| {
         if (n.record.value != .control_header) continue;
         switch (n.record.value.control_header.id) {
             rules.equation_id => equations += 1,
-            rules.drawing_id => charts += 1,
+            rules.drawing_id => {
+                if (n.subtree_end == i + 3 and tree.nodes[i + 2].record.framing.tag == @import("../body/shape_picture.zig").tag)
+                    pictures += 1
+                else
+                    charts += 1;
+            },
             else => return unsupported,
         }
     }
-    if (equations == 0 and charts == 0) return null;
+    // A picture-only table retains its original multi-picture line policy.
+    if (equations == 0 and charts == 0 and (inserting_picture or pictures == 0)) return null;
     const groups = try lists.Groups.build(scratch, tree);
     var cursor = lists.OwnerCursor{ .groups = groups.items };
-    const grid = try peers.tableGrid(scratch, tree, parent, cursor.take(parent), reserved);
+    const grid = try peers.tableGrid(scratch, tree, parent, cursor.take(parent), version, reserved);
     const current = part orelse return grid;
     var by_para: std.AutoHashMapUnmanaged(usize, query.Site) = .empty;
     if (equations > 0) {
@@ -137,6 +144,29 @@ pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, tar
             entry.value_ptr.* = site;
         }
         if (by_para.count() != equations) return unsupported;
+    }
+    if (pictures > 0) {
+        // Reconcile the current control tokens with the physical anchors.
+        // A chart and a picture use the same drawing id, so require the
+        // actual direct leaf, the original paragraph and its exact bytes.
+        const links = try @import("../body/control_links.zig").Links.build(scratch, tree);
+        const units = try @import("current_control_anchor_index.zig").positions(scratch, links.items, current.paragraphs);
+        const owners = try @import("current_paragraph_sources.zig").build(scratch, current.paragraphs);
+        for (links.items, units) |link, unit| {
+            const ctrl = link.control_node;
+            if (ctrl <= parent or ctrl >= end or tree.nodes[ctrl].subtree_end != ctrl + 3 or
+                tree.nodes[ctrl + 2].record.framing.tag != @import("../body/shape_picture.zig").tag) continue;
+            if (pictures == 0 or link.identity != .exact or link.id != rules.drawing_id or link.header_id != link.id or
+                link.code != 11 or link.start_unit != unit or ctrl != link.paragraph_node + 3 or link.text_node != link.paragraph_node + 1) return unsupported;
+            const index = owners.get(@intCast(link.paragraph_node)) orelse return unsupported;
+            const p = current.paragraphs[index];
+            if (try p.originalNode() != link.paragraph_node or (p.parent_node orelse return unsupported) != parent or
+                p.instance_id != tree.nodes[link.paragraph_node].record.value.header.instance_id) return unsupported;
+            const text = try @import("plain_text_content.zig").textBytes(scratch, p);
+            if (!std.mem.eql(u8, text, tree.nodes[link.text_node].record.framing.payload)) return unsupported;
+            pictures -= 1;
+        }
+        if (pictures != 0) return unsupported;
     }
     if (charts > 0) {
         for (try @import("../chart/ole_sites.zig").read(scratch, raw, version, current.paragraphs, .spec24)) |site| {

@@ -1,5 +1,5 @@
 //! Closed physical LIST inventory shared by cell equation and chart edits.
-//! No picture, nested table or arbitrary drawing can be a retained member.
+//! Only direct, full-source writer pictures may accompany a chart or equation.
 const std = @import("std");
 const Tree = @import("../body/tree.zig").Tree;
 const Version = @import("../version.zig").Version;
@@ -9,11 +9,11 @@ const anchor = @import("../body/object_anchor_write.zig");
 const grids = @import("source_table_plain_grid.zig");
 const unsupported = error.UnsupportedEquationHost;
 
-pub const ChartId = struct { instance: u32, ordinal: u16 };
+pub const DrawingId = struct { instance: u32, ordinal: u16 };
 const Box = @import("equation_create_request.zig").Box;
 const Frame = struct { instance: u32, box: Box, original: ?Box = null, ordinal: ?u16 = null };
 
-fn frame(a: std.mem.Allocator, tree: Tree, ctrl: usize) !Frame {
+fn frame(a: std.mem.Allocator, tree: Tree, ctrl: usize, version: Version) !Frame {
     const control = tree.nodes[ctrl];
     if (control.record.value.control_header.id == rules.equation_id) {
         const o = try properties(tree, ctrl);
@@ -22,7 +22,15 @@ fn frame(a: std.mem.Allocator, tree: Tree, ctrl: usize) !Frame {
     // A drawing marker alone is insufficient. Recreate all three immutable
     // record envelopes, including the original OLE extent and scale matrix.
     if (control.subtree_end != ctrl + 3 or tree.nodes[ctrl + 1].parent != ctrl or tree.nodes[ctrl + 2].parent != ctrl + 1) return unsupported;
-    const ole = tree.nodes[ctrl + 2].record.framing.payload;
+    const leaf = tree.nodes[ctrl + 2].record.framing;
+    if (leaf.tag == @import("../body/shape_picture.zig").tag) {
+        try @import("source_grid_retained_picture.zig").validate(tree, ctrl - 3, ctrl);
+        // Reuse the picture writer proof. The LIST extent and identity are
+        // compared with the rest of this grid below, independently of order.
+        const pic = try @import("image_cell_peer.zig").checkedFrame(tree, version, ctrl, std.math.maxInt(u32), std.math.maxInt(u32), null);
+        return .{ .instance = pic.instance, .ordinal = pic.ordinal, .box = .{ .width = pic.width, .height = pic.height } };
+    }
+    const ole = leaf.payload;
     if (ole.len != 24) return unsupported;
     const o = try @import("../body/object_common.zig").parseControl(control.record.value.control_header);
     const original: Box = .{ .width = std.mem.readInt(u32, ole[2..6], .little), .height = std.mem.readInt(u32, ole[6..10], .little) };
@@ -66,7 +74,7 @@ fn properties(tree: Tree, ctrl: usize) !@import("../body/object_common.zig").Pro
     return o;
 }
 
-// Dedicated read policy. Plain split, merge and picture insertion never call this.
+// Dedicated read policy. Plain split, merge and picture-only insertion never call this.
 pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
     const host = tree.nodes[p];
     if (group.header_node + 1 != group.begin or p < group.begin or
@@ -118,7 +126,7 @@ pub fn memberRuns(tree: Tree, p: usize, group: lists.Group) !usize {
     return p + 2;
 }
 
-pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members: []const lists.Group, reserved: ?ChartId) !grids.Inventory {
+pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members: []const lists.Group, version: Version, reserved: ?DrawingId) !grids.Inventory {
     const ctrl = tree.nodes[parent];
     const body = ctrl.parent orelse return unsupported;
     const root = tree.nodes[body];
@@ -155,7 +163,7 @@ pub fn tableGrid(scratch: std.mem.Allocator, tree: Tree, parent: usize, members:
             if (member.record.value.header.control_mask & (1 << 11) != 0) {
                 if (occupied) return unsupported;
                 occupied = true;
-                const obj = try frame(scratch, tree, next + 3);
+                const obj = try frame(scratch, tree, next + 3, version);
                 if ((try ids.getOrPut(scratch, obj.instance)).found_existing) return unsupported;
                 if (obj.ordinal) |id| if ((try ordinals.getOrPut(scratch, id)).found_existing) return unsupported;
                 const insets = @import("cell_insets_plan.zig");

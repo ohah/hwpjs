@@ -74,17 +74,28 @@ pub fn inspect(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @impo
     return inspectInline(a, tree, raw, version, p, .{ .anchor = request.target.anchor, .box = request.box, .picture = .{ .expected = request.expected_text_utf16le, .ordinal = ordinal } }, limit);
 }
 
+pub fn inspectPicture(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("image_create_request.zig").Request, id: u32, ordinal: u16, limit: usize) !void {
+    if (index >= current.paragraphs.len) return mismatch;
+    return inspectInline(a, tree, raw, version, current.paragraphs[index], .{
+        .anchor = request.target.anchor,
+        .box = request.box,
+        .section = current,
+        .reserved = .{ .instance = id, .ordinal = ordinal },
+        .picture = .{ .expected = request.expected_text_utf16le, .ordinal = ordinal },
+    }, limit);
+}
+
 const Inline = struct {
     anchor: @import("created_table_anchor.zig").Anchor,
     box: @import("equation_create_request.zig").Box,
     section: ?model.Section = null,
-    chart: ?@import("cell_inline_grid.zig").ChartId = null,
+    reserved: ?@import("cell_inline_grid.zig").DrawingId = null,
     picture: ?struct { expected: []const u8, ordinal: u16 } = null,
 };
 
 /// Keep the new chart identity distinct from every retained object.
 pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("../chart/create_request.zig").Request, id: u32, ordinal: u16, limit: usize) !void {
-    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .anchor = request.target.anchor, .box = request.box, .section = current, .chart = .{ .instance = id, .ordinal = ordinal } }, limit) catch |err| switch (err) {
+    inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .anchor = request.target.anchor, .box = request.box, .section = current, .reserved = .{ .instance = id, .ordinal = ordinal } }, limit) catch |err| switch (err) {
         error.InvalidPictureInsertionSize => return error.InvalidChartCreateBox,
         error.UnsupportedPictureInsertionHost => return error.UnsupportedChartHost,
         else => return err,
@@ -92,7 +103,7 @@ pub fn inspectChart(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: 
 }
 
 /// Equations use the same physical grid and padding checks, but never consume
-/// a picture resource or admit a pre-existing inline picture in this table.
+/// a picture resource. Existing peer images keep their own identities.
 pub fn inspectEquation(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @import("../version.zig").Version, current: model.Section, index: usize, request: @import("equation_create_request.zig").Request, limit: usize) !void {
     if (index >= current.paragraphs.len) return mismatch;
     inspectInline(a, tree, raw, version, current.paragraphs[index], .{ .anchor = request.target.anchor, .box = request.box, .section = current }, limit) catch |err| switch (err) {
@@ -134,9 +145,9 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
     defer arena.deinit();
     const scratch = arena.allocator();
     if (raw.len > limit) return error.LimitExceeded;
-    const peers = if (request.picture == null)
-        @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, node, raw, version, request.section, request.chart) catch |err| switch (err) {
-            error.UnsupportedEquationHost => return if (request.chart == null) error.UnsupportedEquationHost else error.UnsupportedChartHost,
+    const peers = if (request.picture == null or request.section != null)
+        @import("equation_cell_owner.zig").insertionPeers(scratch, tree, parent, node, raw, version, request.section, request.reserved, request.picture != null) catch |err| switch (err) {
+            error.UnsupportedEquationHost => return if (request.picture != null) unsupported else if (request.reserved == null) error.UnsupportedEquationHost else error.UnsupportedChartHost,
             else => return err,
         }
     else
@@ -374,12 +385,12 @@ pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain
     // A scaled-down display cannot legitimize an oversized source object.
     if (!std.meta.eql(original, box)) try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
-        .chart = .{ .instance = common.instance_id, .ordinal = ordinal },
+        .reserved = .{ .instance = common.instance_id, .ordinal = ordinal },
         .box = original,
     }, limit);
     try inspectInline(a, plain, plain_raw, version, draft, .{
         .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
-        .chart = .{ .instance = common.instance_id, .ordinal = ordinal },
+        .reserved = .{ .instance = common.instance_id, .ordinal = ordinal },
         .box = box,
     }, limit);
 }

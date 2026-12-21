@@ -5,9 +5,9 @@ const Tree = @import("../body/tree.zig").Tree;
 const Version = @import("../version.zig").Version;
 const unsupported = error.UnsupportedPictureInsertionHost;
 
-const Frame = struct { width: u32, height: u32 };
+const Frame = struct { width: u32, height: u32, ordinal: u16, instance: u32 };
 
-pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: u16) !Frame {
+pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: ?u16) !Frame {
     const ctrl = tree.nodes[control];
     // The retained-picture paragraph check has already proved CTRL → $pic → 85.
     if (ctrl.subtree_end != control + 3 or ctrl.record.framing.level != 3 or
@@ -17,7 +17,7 @@ pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, he
     const raw = tree.nodes[control + 2].record.framing.payload;
     const value = try @import("../body/shape_picture.zig").Picture.parse(raw, .interleaved, .base73);
     const ordinal = value.image.bin_data_id;
-    if (ordinal == 0 or ordinal >= new_ordinal or value.crop[2] <= 0 or value.crop[3] <= 0) return unsupported;
+    if (ordinal == 0 or (new_ordinal != null and ordinal >= new_ordinal.?) or value.crop[2] <= 0 or value.crop[3] <= 0) return unsupported;
     const unit = @import("image_insertion_profile.zig").units_per_pixel;
     // Reconstruct the existing inline writer profile, including the absolute
     // frame, identity matrices, uncropped raster and version-specific tail.
@@ -31,5 +31,5 @@ pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, he
     if (!std.mem.eql(u8, ctrl.record.framing.payload, &expected.control) or
         !std.mem.eql(u8, tree.nodes[control + 1].record.framing.payload, &expected.component) or
         !std.mem.eql(u8, raw, expected.picture[0..expected.picture_len])) return unsupported;
-    return .{ .width = common.width, .height = common.height };
+    return .{ .width = common.width, .height = common.height, .ordinal = ordinal, .instance = common.instance_id };
 }

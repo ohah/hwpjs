@@ -10,6 +10,7 @@ export const isNativeReadSourceRead = (kind: string): boolean =>
   kind === 'hwp5-equation-script-close';
 export const isNativeReadSourceMutation = (kind: string): boolean =>
   surfaceOperation(kind) === 'mutation' ||
+  kind === 'insert-image' ||
   kind === 'picture-crop-set' ||
   kind === 'object-geometry-set' ||
   kind === 'edit-page-restart' ||

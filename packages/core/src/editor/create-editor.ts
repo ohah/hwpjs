@@ -1538,23 +1538,24 @@ export function createEditor(options: CreateEditorOptions) {
         // adapter for its current Native binding before publishing a new state.
         try {
           const readContext = context(token);
-          // A refused HWP5 chart resize can still advance the native read serial.
-          // Publish a new full observation only. Never attach a new serial to old content.
-          const refreshChart =
+          // HWP5 can advance the native read serial even when image insertion or
+          // chart resizing fails. Never attach a new serial to old content.
+          const refreshSource =
             beforeReadSource.format === 'hwp5' &&
-            message.kind === 'object-geometry-set' &&
-            (message.request as ReturnType<typeof objectGeometryMessage>['request']).selector
-              .kind === 'chart' &&
+            (message.kind === 'insert-image' ||
+              (message.kind === 'object-geometry-set' &&
+                (message.request as ReturnType<typeof objectGeometryMessage>['request']).selector
+                  .kind === 'chart')) &&
             reply.meta?.application === 'unapplied' &&
             !!reply.error;
           const observed = await active!.request(
-            { kind: refreshChart ? 'refresh' : 'document-text-read-binding' },
+            { kind: refreshSource ? 'refresh' : 'document-text-read-binding' },
             readContext,
           );
           verifyReply(observed, readContext);
           requireReady(token);
           const source = consumeNativeReadSourceOrigin(active!, observed, readContext);
-          if (refreshChart) {
+          if (refreshSource) {
             if (
               state === beforeMutation &&
               !observed.error &&
