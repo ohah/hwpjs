@@ -1,8 +1,9 @@
+import { inlineCellReference } from './merged-inline-cell.mjs';
 import { sourceTableCellInsetUnits } from './table-source-insets.mjs';
 
 // Only the existing cell under the current display caret. Native rechecks
 // physical LIST membership, the source text and the frame on every insertion.
-export function insertionBox(content, target) {
+export function insertionBox(content, target, grids) {
   if (
     content?.format !== 'hwp5' ||
     target?.format !== 'hwp5' ||
@@ -20,7 +21,7 @@ export function insertionBox(content, target) {
     `section:${section}:table:${row.tableCell?.tableNode}:list:${row.tableCell?.listNode}`
   )
     return null;
-  return cellBox(content, row, true);
+  return cellPlacement(content, row, true, 2, grids)?.box ?? null;
 }
 
 // Splitting a paragraph retains its original first member. Later members
@@ -68,8 +69,8 @@ function cellMembers(content, row, cell, inserting, objectRecords) {
       a.listNode !== address.listNode ||
       a.row !== cell.row ||
       a.column !== cell.column ||
-      a.rowSpan !== 1 ||
-      a.columnSpan !== 1 ||
+      a.rowSpan !== cell.rowSpan ||
+      a.columnSpan !== cell.columnSpan ||
       indices[i] !== member.paragraph ||
       member.paragraph !== indices[0] + i ||
       member.createdCell ||
@@ -121,6 +122,10 @@ function cellMembers(content, row, cell, inserting, objectRecords) {
 }
 
 export function cellBox(content, row, inserting = false, objectRecords = 2) {
+  return cellPlacement(content, row, inserting, objectRecords)?.box ?? null;
+}
+
+export function cellPlacement(content, row, inserting, objectRecords, grids) {
   const { section } = row;
   const address = row.tableCell;
   if (
@@ -129,8 +134,7 @@ export function cellBox(content, row, inserting = false, objectRecords = 2) {
     row.drawingText ||
     row.drawingCaption ||
     row.currentReference?.section !== section ||
-    address.rowSpan !== 1 ||
-    address.columnSpan !== 1
+    (!grids && (address.rowSpan !== 1 || address.columnSpan !== 1))
   )
     return null;
   const tables = content.tables.filter(
@@ -155,15 +159,19 @@ export function cellBox(content, row, inserting = false, objectRecords = 2) {
   if (
     cell.row !== address.row ||
     cell.column !== address.column ||
-    cell.rowSpan !== 1 ||
-    cell.columnSpan !== 1 ||
+    cell.rowSpan !== address.rowSpan ||
+    cell.columnSpan !== address.columnSpan ||
     cell.layoutSource?.protected !== false ||
     cell.sourceTextDirection !== 0 ||
     !cellMembers(content, row, cell, inserting, objectRecords)
   )
     return null;
-  const margins = sourceTableCellInsetUnits(table, cell);
-  return availableBox(cell, margins);
+  const box = availableBox(cell, sourceTableCellInsetUnits(table, cell));
+  if (!box) return null;
+  if (address.rowSpan === 1 && address.columnSpan === 1) return { box, reference: address };
+  if (table.sourceGeometry.geometry?.treat_as_character !== true) return null;
+  const reference = inlineCellReference(address, { table, cell }, grids);
+  return reference ? { box, reference } : null;
 }
 
 // The freshly inserted table has no physical LIST yet. Resolve only the

@@ -1,5 +1,5 @@
 import { inlineCellReference, mergedCellInterior } from './merged-inline-cell.mjs';
-import { hwp5CellEquationOwner } from './hwp5-equation-cell.mjs';
+import { hwp5EquationCellReference } from './hwp5-equation-cell.mjs';
 
 // Match a direct cell paragraph to its one physical list before using the
 // measured cell rectangle for any inline object.
@@ -94,7 +94,7 @@ export function fitsInlineCell(box, rect) {
 export function equationCellReference(content, paragraph, flow, node, unit, options) {
   const ref = paragraph.tableCell;
   if (content.format === 'hwp5') {
-    return hwp5CellEquationOwner(content, paragraph, node, unit, flow) ? ref : null;
+    return hwp5EquationCellReference(content, paragraph, node, unit, flow, options?.grids);
   }
   if (paragraph.inlinePrintEquationNodes?.includes(node)) return null;
   const cell = inlineCellOwner(content, paragraph, flow, options);

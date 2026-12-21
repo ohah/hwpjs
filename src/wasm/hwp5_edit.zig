@@ -2199,6 +2199,9 @@ export fn hwp5_edit_equation_insert_profile_version() u32 {
 export fn hwp5_edit_cell_equation_insert_version() u32 {
     return 1;
 }
+export fn hwp5_edit_merged_cell_equation_insert_version() u32 {
+    return 1;
+}
 export fn hwp5_edit_created_cell_equation_insert_version() u32 {
     return 1;
 }

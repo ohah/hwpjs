@@ -517,3 +517,127 @@ test('HWP5 generated equation calls require the optional version and this sessio
   assert.equal(api.insertEquation(payload).application, 'applied');
   assert.deepEqual(calls, [[reference, { start: 3, ...options }]]);
 });
+
+for (const [height, width] of [
+  [1, 2],
+  [2, 1],
+  [2, 2],
+]) {
+  test(`HWP5 equation in a merged ${height}×${width} physical cell retains its owner`, async () => {
+    const e = core.createEditor({ runtimeFactory: createReaderRuntimeFactory({ wasmModule }) });
+    const state = () => e.getEditorState();
+    const save = async () => Buffer.from((await e.save({ allowStaleLayout: true })).bytes);
+    const load = (data) => e.load(new Uint8Array(data), { format: 'hwp5', editable: true });
+    const apply = async (command, payload) => {
+      const result = await e.dispatchCommand(command, payload);
+      assert.equal(result.status, 'committed-with-snapshot', result.error);
+    };
+    try {
+      await e.createDocument({ format: 'hwp5' });
+      const { resources } = core.getTableInsertAvailability(state(), state().selection);
+      await apply(core.INSERT_TABLE_COMMAND, {
+        target: state().selection,
+        options: {
+          rows: 2,
+          columns: 2,
+          width: 30000,
+          rowHeight: 8000,
+          defaultGrid: true,
+          resources,
+        },
+      });
+      await load(await save());
+      const lease = e.acquireInputSurface({
+        commitComposition: () => 'unchanged',
+        cancelComposition() {},
+      });
+      const { section, tableNode, rows, columns, cells } = state().content.tables[0];
+      const merge = lease.captureSourceTableCellMerge(
+        {
+          section,
+          tableNode,
+          rows,
+          columns,
+          cells: cells
+            .filter((c) => c.row < height && c.column < width)
+            .map(({ listNode, row, column, paragraphs }) => ({
+              listNode,
+              row,
+              column,
+              paragraphs,
+            })),
+        },
+        () => true,
+      );
+      assert(merge);
+      await apply(core.MERGE_SOURCE_TABLE_CELLS_COMMAND, merge);
+      const merged = await save();
+      const [cell] = state().content.tables[0].cells;
+      assert.deepEqual([cell.rowSpan, cell.columnSpan], [height, width]);
+      const [paragraph] = cell.paragraphs;
+      await e.setSelection(
+        core.createParagraphSelection(state(), { section, paragraph, startUnit: 0, endUnit: 0 }),
+      );
+      const payload = () => ({
+        target: state().selection,
+        selectionVersion: state().stateVersion,
+        options,
+      });
+      for (const oversized of [{ width: cell.width + 1 }, { height: cell.height + 1 }]) {
+        const denied = await e.dispatchCommand(core.INSERT_EQUATION_COMMAND, {
+          ...payload(),
+          options: { ...options, ...oversized },
+        });
+        assert.equal(denied.status, 'rejected-unapplied');
+        assert.doesNotMatch(denied.error, /Stale/);
+        assert.deepEqual(await save(), merged);
+      }
+      await apply(core.INSERT_EQUATION_COMMAND, payload());
+      const inserted = await save();
+      const [site] = state().content.paragraphs[paragraph].equations;
+      const target = { kind: 'equation', section, equationNode: site.node };
+      for (const fresh of [false, true]) {
+        if (fresh) await load(inserted);
+        const { content } = state();
+        const { tableCell } = content.paragraphs[paragraph];
+        assert.equal(tableCell.listNode, cell.listNode);
+        assert.equal(
+          currentEquationObjectOwner(content, target)?.paragraph,
+          content.paragraphs[paragraph],
+        );
+        const [table] = content.tables;
+        for (const patch of [
+          { columnSpan: width + 1 },
+          { rowSpan: height + 1 },
+          { width: cell.width - 1 },
+        ]) {
+          const forged = {
+            ...content,
+            tables: [
+              { ...table, cells: [{ ...table.cells[0], ...patch }, ...table.cells.slice(1)] },
+            ],
+          };
+          assert.equal(currentEquationObjectOwner(forged, target), null);
+        }
+      }
+      const color = await e.captureHwp5EquationColor(target, state().token, () => true);
+      const painted = await e.applyHwp5EquationColor(color, {
+        expectedColorRgb: 0,
+        colorRgb: 0x12a4c8,
+      });
+      assert.equal(painted.status, 'committed-with-snapshot', painted.error);
+      const colored = await save();
+      assert.notDeepEqual(colored, inserted);
+      const deletion = await e.captureHwp5EquationDeletion(target, state().token, () => true);
+      const removed = await e.applyHwp5EquationDeletion(deletion);
+      assert.equal(removed.status, 'committed-with-snapshot', removed.error);
+      assert.deepEqual(await save(), merged);
+      await e.dispatchCommand(core.UNDO_COMMAND, { token: state().token });
+      assert.deepEqual(await save(), colored);
+      await e.dispatchCommand(core.REDO_COMMAND, { token: state().token });
+      assert.deepEqual(await save(), merged);
+    } finally {
+      await e.dispose();
+    }
+  });
+}

@@ -144,6 +144,7 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         .expected_columns = table.column_count,
         .layout = .observed8,
     }, .{ .max_bytes = limit });
+    if (request.equation_section != null and !@import("source_table_plain_grid.zig").equationGridSize(table.row_count, table.column_count, grid.cells.len)) return unsupported;
     const common = grid.common;
     // Match the existing inline table author's absolute, unprotected profile.
     if (common.flags != 0x6a2211 or common.offset_x != 0 or common.offset_y != 0 or common.instance_id == 0 or
@@ -231,7 +232,8 @@ fn inspectInline(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: @im
         if (request.picture) |picture| {
             if (!std.mem.eql(u8, text, picture.expected)) return mismatch;
         } else {
-            if (cell.value.row_span != 1 or cell.value.column_span != 1) return unsupported;
+            // Equation insertion uses the full extent of the verified LIST.
+            if (request.equation_section == null and (cell.value.row_span != 1 or cell.value.column_span != 1)) return unsupported;
             const expected = try @import("plain_text_content.zig").textBytes(a, p);
             defer a.free(expected);
             if (!std.mem.eql(u8, text, expected)) return mismatch;

@@ -145,7 +145,7 @@ fn bind(a: std.mem.Allocator, tree: Tree, cell: @import("source_table_grid.zig")
     const list = tree.nodes[cell.group.header_node];
     const insets = @import("cell_insets_plan.zig");
     const view = try list.record.value.list_header.view(.observed8);
-    if (cell.value.row_span != 1 or cell.value.column_span != 1 or member != site.paragraph_node or site.control_node != member + 3 or
+    if (member != site.paragraph_node or site.control_node != member + 3 or
         site.equation_node != site.control_node + 1 or site.source_unit != site.current_unit or try p.originalNode() != member or
         (p.parent_node orelse return unsupported) != cell.group.parent_node or p.instance_id != tree.nodes[member].record.value.header.instance_id) return unsupported;
     const o = try properties(tree, site.control_node);

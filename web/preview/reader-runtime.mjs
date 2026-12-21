@@ -677,6 +677,11 @@ export function createReaderRuntime({
       content.cellEquationInsertionAvailable = true;
     if (
       content.cellEquationInsertionAvailable &&
+      editor?.supportsMergedCellEquationInsertionAbi?.() === true
+    )
+      content.mergedCellEquationInsertionAvailable = true;
+    if (
+      content.cellEquationInsertionAvailable &&
       editor?.supportsCreatedCellEquationInsertionAbi?.() === true
     )
       content.createdCellEquationInsertionAvailable = true;

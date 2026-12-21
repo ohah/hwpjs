@@ -317,3 +317,54 @@ test "HWP5 cell equation on a pending table is one edit with the same bytes as s
         try t.expectEqualSlices(u8, saved.bytes, redone.bytes);
     }
 }
+
+test "HWP5 cell equation binds the merged LIST and uses its full width" {
+    const input = try fixture();
+    defer a.free(input);
+    const s = try Session.open(a, input);
+    defer s.close();
+    s.enableHistoryDelta();
+    const h = try History.create(a, s, .{});
+    defer h.deinit();
+    const old = try request(s, 1, 3);
+    try t.expect(try h.applyBatch(s, &.{.{ .edit_source_table_grid = .{
+        .section = 0,
+        .table_node = 10,
+        .expected_rows = 2,
+        .expected_columns = 3,
+        .layout = .observed8,
+        .merge = .{ .row = 0, .last_row = 0, .first_column = 0, .last_column = 1 },
+    } }}));
+    const merged = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(merged.bytes);
+    try t.expectError(error.StaleMutationEpoch, h.applyBatch(s, &.{.{ .insert_equation = old }}));
+    var req = try request(s, 1, 3);
+    req.box.width = 24001;
+    try t.expectError(error.InvalidEquationBox, h.applyBatch(s, &.{.{ .insert_equation = req }}));
+    const unchanged = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(unchanged.bytes);
+    try t.expectEqualSlices(u8, merged.bytes, unchanged.bytes);
+    req.box.width = 18000;
+    try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = req }}));
+    const inserted = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(inserted.bytes);
+    const reopened = try Session.open(a, inserted.bytes);
+    defer reopened.close();
+    for ([_]*Session{ s, reopened }) |current| {
+        try inspect(current, 1, 3);
+        const sites = try current.equationCellSources(a, 0);
+        defer a.free(sites);
+        try t.expect(sites.len == 1 and sites[0].table_node == 10 and sites[0].list_node == 11 and sites[0].paragraph_node == 12);
+    }
+    const target = try s.hwp5EquationDeletionTarget(a, 0, 16);
+    try t.expect(try h.applyBatch(s, &.{.{ .delete_equation = target }}));
+    const removed = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(removed.bytes);
+    try t.expectEqualSlices(u8, merged.bytes, removed.bytes);
+    try t.expect(try h.undo(s));
+    try inspect(s, 1, 3);
+    try t.expect(try h.undo(s));
+    const undone = try s.save(a, .{ .allow_stale_layout = true });
+    defer a.free(undone.bytes);
+    try t.expectEqualSlices(u8, merged.bytes, undone.bytes);
+}

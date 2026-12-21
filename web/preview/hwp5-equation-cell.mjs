@@ -1,7 +1,9 @@
-import { cellBox, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
+import { cellPlacement, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
 
 export function hwp5EquationCellBox(content, target) {
-  return content?.cellEquationInsertionAvailable === true ? insertionBox(content, target) : null;
+  if (content?.cellEquationInsertionAvailable !== true) return null;
+  const grids = content.mergedCellEquationInsertionAvailable === true ? new Map() : undefined;
+  return insertionBox(content, target, grids);
 }
 
 export function hwp5PendingEquationBox(content, caret) {
@@ -14,6 +16,10 @@ export function hwp5PendingEquationBox(content, caret) {
 // Bind the display unit back to the original LIST via the independent
 // physical equation site and the current paragraph flow.
 export function hwp5CellEquationOwner(content, row, node, unit, flow = undefined) {
+  return hwp5EquationCellReference(content, row, node, unit, flow, new Map()) !== null;
+}
+
+export function hwp5EquationCellReference(content, row, node, unit, flow, grids) {
   const cell = row.tableCell;
   if (
     content?.format !== 'hwp5' ||
@@ -35,7 +41,7 @@ export function hwp5CellEquationOwner(content, row, node, unit, flow = undefined
     row.equations[0].node !== node ||
     row.text?.[unit] !== '\ufffc'
   )
-    return false;
+    return null;
   const owner = row.cellPrintEquations[0];
   if (
     !Number.isSafeInteger(owner.paragraphNode) ||
@@ -45,12 +51,12 @@ export function hwp5CellEquationOwner(content, row, node, unit, flow = undefined
     owner.listNode !== cell.listNode ||
     row.currentReference?.id !== String(owner.paragraphNode)
   )
-    return false;
+    return null;
   if (!flow) {
     const flows = content.currentParagraphFlows?.filter(
       (entry) => entry.section === row.section && entry.paragraph === row.paragraph,
     );
-    if (flows?.length !== 1) return false;
+    if (flows?.length !== 1) return null;
     flow = flows[0];
   }
   if (
@@ -61,6 +67,6 @@ export function hwp5CellEquationOwner(content, row, node, unit, flow = undefined
     flow.section !== row.section ||
     flow.paragraph !== row.paragraph
   )
-    return false;
-  return cellBox(content, row) !== null;
+    return null;
+  return cellPlacement(content, row, false, 2, grids)?.reference ?? null;
 }

@@ -22338,6 +22338,9 @@ function createHwp5CurrentReferenceApi({ wasm, memory, check, output, success, u
 		supportsCellEquationInsertionAbi() {
 			return this.supportsEquationInsertionAbi() && typeof wasm.hwp5_edit_cell_equation_insert_version === "function" && wasm.hwp5_edit_cell_equation_insert_version() === 1;
 		},
+		supportsMergedCellEquationInsertionAbi() {
+			return this.supportsCellEquationInsertionAbi() && typeof wasm.hwp5_edit_merged_cell_equation_insert_version === "function" && wasm.hwp5_edit_merged_cell_equation_insert_version() === 1;
+		},
 		supportsCreatedCellEquationInsertionAbi() {
 			return this.supportsCellEquationInsertionAbi() && typeof wasm.hwp5_edit_created_cell_equation_insert_version === "function" && wasm.hwp5_edit_created_cell_equation_insert_version() === 1;
 		},

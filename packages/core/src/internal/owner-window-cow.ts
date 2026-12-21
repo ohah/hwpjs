@@ -17,6 +17,7 @@ const PLAIN_BOOLEAN_CAPABILITY_KEYS = [
   'createdCellImageInsertionAvailable',
   'equationInsertionAvailable',
   'cellEquationInsertionAvailable',
+  'mergedCellEquationInsertionAvailable',
   'cellChartInsertionAvailable',
   'createdCellEquationInsertionAvailable',
   'noteCreationAvailable',
