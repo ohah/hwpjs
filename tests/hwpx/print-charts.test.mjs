@@ -633,7 +633,40 @@ test('split pie print binds both panels to the source including zero slots', () 
   }
 
   for (const type of ['bar', 'pie']) {
-    assert.equal(printChartResourceSupported(splitPieSource(type, [1, 0, 0])), false);
+    const zero = splitPieSource(type, [1, '-0.00', '0e7']);
+    const projected = chartPreviewPrimitives(zero);
+    assert.equal(printChartResourceSupported(zero), true);
+    assert.equal(supportedPrintOfPie(projected, zero), true);
+    assert.equal(projected.of_pie.membership.combined.global_fraction, 0);
+    const primary = projected.of_pie.groups[0].slices;
+    assert.equal(primary[0].end_fraction, 1);
+    assert.equal(primary[1].start_angle, primary[1].end_angle);
+    if (type === 'bar') {
+      assert.deepEqual(
+        projected.of_pie.bars.map((b) => b.rectangle.height),
+        [0, 0],
+      );
+      projected.of_pie.bars[0].rectangle.height = 0.01;
+    } else {
+      const slices = projected.of_pie.groups[1].slices;
+      assert.equal(slices.length, 2);
+      assert.ok(slices.every((s) => s.start_angle === s.end_angle));
+      slices.pop();
+    }
+    assert.equal(supportedPrintOfPie(projected, zero), false);
+    for (const values of [
+      [0, 0, 0],
+      [1, '1e-450', 0],
+      [1, -1, 0],
+      [1, 'NaN', 0],
+    ]) {
+      assert.equal(printChartResourceSupported(splitPieSource(type, values)), false);
+    }
+    const missing = splitPieSource(type, [1, 0, 0]);
+    // A category with no numeric cell cannot stand in for a zero.
+    missing.bindings[2].role = 'category';
+    missing.points[2].kind = 'string_literal';
+    assert.equal(printChartResourceSupported(missing), false);
     for (const settings of [
       { family_unparsed_children: true },
       { family_unparsed_children: null },
@@ -859,7 +892,7 @@ test('3D bar resource rejects dangling or mismatched axes even when the picture 
   }
 });
 
-test('3D bars keep distinct series, physical point order and non-empty geometry', () => {
+test('3D bars keep distinct series, physical point order and visible axes for zero data', () => {
   for (const rows of [
     [
       [0, 0],
@@ -874,14 +907,41 @@ test('3D bars keep distinct series, physical point order and non-empty geometry'
     const d = boxChart('bar', 'percentStacked', rows);
     assert.equal(supportedPrintBar3D(chartPreviewPrimitives(d), d), true);
   }
-  for (const d of [
-    boxChart('bar', 'clustered', [
-      [0, 0],
-      [0, 0],
-    ]),
-    boxChart('col', 'stacked', [[1, 2], [3]]),
-  ])
-    assert.equal(supportedPrintBar3D(chartPreviewPrimitives(d), d), false);
+  for (const direction of ['bar', 'col']) {
+    for (const grouping of ['standard', 'clustered', 'stacked', 'percentStacked']) {
+      const source = boxChart(direction, grouping, [
+        [0, 0],
+        ['0.0e-9', '-0'],
+      ]);
+      const zero = chartPreviewPrimitives(source);
+      assert.equal(supportedPrintBar3D(zero, source), true);
+      assert.deepEqual(zero.axes_hidden, { value: false, category: false });
+      assert.deepEqual(zero.bar_3d.faces, []);
+      assert.equal(zero.bar_3d.base_bars.length, 4);
+      assert.equal(zero.value_ticks[0].value, 0);
+      for (const change of [
+        (p) => (p.axes_hidden.category = true),
+        (p) => (p.value_ticks = []),
+        (p) => p.bar_3d.base_bars.pop(),
+        (p) => (p.bar_3d.base_bars[0].ordinal = 1),
+        (p) => (p.bar_3d.base_bars[0].rectangle.width = 1),
+        (p) => p.bar_3d.faces.push({}),
+      ]) {
+        const forged = structuredClone(zero);
+        change(forged);
+        assert.equal(supportedPrintBar3D(forged, source), false);
+      }
+    }
+    const hidden = boxChart(direction, 'clustered', [[0, 0]]);
+    hidden.axes.find((a) => a.kind === 'valAx').deleted = { value: true };
+    const suppressed = chartPreviewPrimitives(hidden);
+    assert.equal(suppressed.axes_hidden.value, true);
+    assert.equal(supportedPrintBar3D(suppressed, hidden), false);
+    for (const rows of [[[0, 0], [0]], [[1, 2], [3]], [['1e-450', 0]]]) {
+      const d = boxChart(direction, 'stacked', rows);
+      assert.equal(supportedPrintBar3D(chartPreviewPrimitives(d), d), false);
+    }
+  }
   for (const field of ['order', 'index']) {
     const d = boxChart('bar', 'stacked');
     d.series_settings[1][field].value = 0;

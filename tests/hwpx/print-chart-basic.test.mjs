@@ -80,7 +80,26 @@ test('clustered bars retain distinct series placement, signs and zero slots', ()
       false,
     );
     const zero = basicChart('barChart', [[0, 0, 0]], direction);
-    assert.equal(supportedPrintBasicChart(chartPreviewPrimitives(zero), zero, false), false);
+    for (const hwp5 of [true, false]) {
+      const projected = chartPreviewPrimitives(zero);
+      assert.equal(supportedPrintBasicChart(projected, zero, hwp5), true);
+      assert.ok(
+        projected.bars.every(
+          (bar) => bar.rectangle[direction === 'bar' ? 'width' : 'height'] === 0,
+        ),
+      );
+      const missing = basicChart(
+        'barChart',
+        [
+          [0, null, 0],
+          [0, 0, 0],
+        ],
+        direction,
+      );
+      assert.equal(supportedPrintBasicChart(chartPreviewPrimitives(missing), missing, hwp5), false);
+      const tiny = basicChart('barChart', [[0, '1e-450', 0]], direction);
+      assert.equal(supportedPrintBasicChart(chartPreviewPrimitives(tiny), tiny, hwp5), false);
+    }
   }
 });
 

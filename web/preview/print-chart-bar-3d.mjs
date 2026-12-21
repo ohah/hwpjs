@@ -10,6 +10,7 @@ const warnings = new Set([
   'PreviewNormalized3DDepth',
   'Preview3DFaceOrder',
   'Preview3DAxesOmitted',
+  'PreviewZeroBarAxes',
 ]);
 
 // The painter hides all three axes. Reprojection alone cannot reveal a
@@ -67,10 +68,14 @@ export function supportedPrintBar3D(primitives, display) {
   const { direction, categories, spacing, bar_3d: geometry } = primitives;
   if (!geometry || !supportedPrintBar3DResource(display)) return false;
   const { camera, base_bars: bars } = geometry;
+  if (!Array.isArray(bars) || !bars.length) return false;
+  const zeroPlane = bars.every((bar) => bar?.value === 0);
   if (
     primitives.warnings?.some((warning) => !warnings.has(warning)) ||
-    primitives.axes_hidden?.value !== true ||
-    primitives.axes_hidden?.category !== true ||
+    primitives.warnings?.includes('PreviewZeroBarAxes') !== zeroPlane ||
+    primitives.warnings?.includes('Preview3DAxesOmitted') === zeroPlane ||
+    primitives.axes_hidden?.value !== !zeroPlane ||
+    primitives.axes_hidden?.category !== !zeroPlane ||
     primitives.title != null ||
     spacing?.gap_width_defaulted !== false ||
     spacing.gap_width !== 150 ||

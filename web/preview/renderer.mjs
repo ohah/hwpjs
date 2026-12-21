@@ -1169,7 +1169,8 @@ export function createRenderer(
               requireLegendFit:
                 !!output &&
                 ((item.primitives?.lines ?? item.primitives?.area_rows)?.length > 1 ||
-                  (item.primitives?.bar_3d && item.primitives.legend?.length > 1)),
+                  (item.primitives?.bar_3d && item.primitives.legend?.length > 1) ||
+                  item.primitives?.of_pie?.membership?.combined?.global_fraction === 0),
             },
           )
         )

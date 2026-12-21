@@ -80,7 +80,13 @@ export function verifiedBarGeometry(primitives, bars, kind = 'barChart') {
     scale.state === 'ready' &&
     scale.minimum === primitives.minimum &&
     scale.maximum === primitives.maximum &&
-    segments.segments.some(({ start, end }) => start !== end) &&
+    // completeBarGrid verifies the raw zero and its binding. A zero plot
+    // must still paint the source axes with the ordinary scale ticks.
+    (segments.segments.some(({ start, end }) => start !== end) ||
+      (bars.every((bar) => bar.value === 0) &&
+        primitives.axes_hidden?.value === false &&
+        primitives.axes_hidden?.category === false &&
+        JSON.stringify(primitives.value_ticks) === JSON.stringify(scale.ticks()))) &&
     segments.segments.every((segment, i) => {
       const { normalized_value, start, end } = segment;
       const bar = bars[i];

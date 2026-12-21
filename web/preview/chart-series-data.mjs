@@ -12,6 +12,22 @@ export function chartDisplayNumber(raw) {
     : { kind: 'non_finite', value: null };
 }
 
+// A finite JS zero can also be the result of decimal underflow. Only an
+// authored zero mantissa can justify an empty bar or a zero-area panel.
+export function isChartValueZero(display, ordinal) {
+  const point = display.points[ordinal];
+  const binding = display.bindings[ordinal];
+  return (
+    Number.isSafeInteger(ordinal) &&
+    binding?.point === ordinal &&
+    binding.role === 'value' &&
+    numericKinds.has(point?.kind) &&
+    typeof point.value === 'string' &&
+    chartDisplayNumber(point.value).value === 0 &&
+    !/[1-9]/.test(point.value.split(/[eE]/, 1)[0])
+  );
+}
+
 export function projectChartSeries(display) {
   const diagnostics = [],
     owners = new Map(),

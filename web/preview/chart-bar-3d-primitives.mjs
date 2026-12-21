@@ -1,3 +1,4 @@
+import { isChartValueZero } from './chart-series-data.mjs';
 import { chartBarLayout } from './chart-bar-layout.mjs';
 import { validChartView3D } from '../../js/chart-view-3d.mjs';
 const unavailable = (reason) => ({ state: 'unavailable', reason });
@@ -36,16 +37,22 @@ export function chartBar3DPrimitives(display, plotNode) {
     camera,
     layout.grouping === 'standard' ? display.plots[index].series_nodes : null,
   );
+  // With no faces, keep the source's category and value axes on the front
+  // plane. A collapsed projection or a missing point cannot establish zero.
+  const zeroPlane =
+    geometry.faces.length === 0 &&
+    layout.bars.length === display.plots[index].series_nodes.length * layout.categories.length &&
+    layout.bars.every((bar) => bar.value === 0 && isChartValueZero(display, bar.ordinal));
   const { bars: _geometryBars, ...metadata } = layout;
   return {
     ...metadata,
-    axes_hidden: { value: true, category: true },
+    axes_hidden: zeroPlane ? layout.axes_hidden : { value: true, category: true },
     warnings: [
       ...layout.warnings,
       'PreviewRightAngleShear',
       'PreviewNormalized3DDepth',
       'Preview3DFaceOrder',
-      'Preview3DAxesOmitted',
+      zeroPlane ? 'PreviewZeroBarAxes' : 'Preview3DAxesOmitted',
     ],
     bar_3d: { ...geometry, camera, base_bars: layout.bars },
   };

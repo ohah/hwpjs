@@ -6923,6 +6923,11 @@ function chartDisplayNumber(raw) {
 		value: null
 	};
 }
+function isChartValueZero(display, ordinal) {
+	const point = display.points[ordinal];
+	const binding = display.bindings[ordinal];
+	return Number.isSafeInteger(ordinal) && binding?.point === ordinal && binding.role === "value" && numericKinds.has(point?.kind) && typeof point.value === "string" && chartDisplayNumber(point.value).value === 0 && !/[1-9]/.test(point.value.split(/[eE]/, 1)[0]);
+}
 function projectChartSeries(display) {
 	const diagnostics = [], owners = /* @__PURE__ */ new Map(), directNames = /* @__PURE__ */ new Map();
 	for (const value of display.series_text) {
@@ -9179,10 +9184,11 @@ function chartBar3DPrimitives(display, plotNode) {
 		gap_depth: gap
 	};
 	const geometry = projectRightAngleChartBarFaces(layout.bars, layout.direction, camera, layout.grouping === "standard" ? display.plots[index].series_nodes : null);
+	const zeroPlane = geometry.faces.length === 0 && layout.bars.length === display.plots[index].series_nodes.length * layout.categories.length && layout.bars.every((bar) => bar.value === 0 && isChartValueZero(display, bar.ordinal));
 	const { bars: _geometryBars, ...metadata } = layout;
 	return {
 		...metadata,
-		axes_hidden: {
+		axes_hidden: zeroPlane ? layout.axes_hidden : {
 			value: true,
 			category: true
 		},
@@ -9191,7 +9197,7 @@ function chartBar3DPrimitives(display, plotNode) {
 			"PreviewRightAngleShear",
 			"PreviewNormalized3DDepth",
 			"Preview3DFaceOrder",
-			"Preview3DAxesOmitted"
+			zeroPlane ? "PreviewZeroBarAxes" : "Preview3DAxesOmitted"
 		],
 		bar_3d: {
 			...geometry,
@@ -9319,6 +9325,7 @@ function projectRightAngleChartBarFaces(bars, direction, view, depthSeries = nul
 }
 var unavailable$8;
 var init_chart_bar_3d_primitives = __esmMin((() => {
+	init_chart_series_data();
 	init_chart_bar_layout();
 	init_chart_view_3d();
 	unavailable$8 = (reason) => ({

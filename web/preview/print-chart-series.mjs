@@ -1,3 +1,4 @@
+import { isChartValueZero } from './chart-series-data.mjs';
 import { chartCartesianData } from './chart-cartesian-data.mjs';
 import { chartSeriesInput } from './chart-plot-input.mjs';
 
@@ -26,6 +27,7 @@ export function orderedSeries(plot, settings) {
 export function completeBarGrid(display, count, bars) {
   const [plot] = display.plots;
   if (bars.length !== plot.series_nodes.length * count) return false;
+  if (bars.some((bar) => bar.value === 0 && !isChartValueZero(display, bar.ordinal))) return false;
   return completeSeriesGrid(
     display,
     plot.series_nodes.map((series_node, i) => ({
