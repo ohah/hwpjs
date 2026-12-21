@@ -97,10 +97,10 @@ pub const Plan = struct {
         for (segments) |segment| {
             if (segment.kind == .anchor) {
                 if (segment.end_unit != segment.start_unit + 1 or
-                    @import("run_anchor.zig").kind(tree, segment.index) != .picture)
+                    !peer.retainedAnchor(tree, segment.index))
                     return error.PictureInsertionVerificationFailed;
                 if (segment.start_unit == target.unit) {
-                    if (seen or try fields.optionalUnsigned(a, tree, segment.index, "instid", 4096) != instance)
+                    if (seen or !fields.childIs(tree, segment.index, "pic") or try fields.optionalUnsigned(a, tree, segment.index, "instid", 4096) != instance)
                         return error.PictureInsertionVerificationFailed;
                     seen = true;
                     continue;
@@ -204,11 +204,11 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
     };
 }
 
-// BREAK paragraphs may retain inline pictures. Their
+// BREAK paragraphs may retain inline pictures, equations and paired charts. Their
 // XML and embedded images are verified on reopen. A sibling is copied
 // verbatim except for its line cache, so a single trailing style-only run
 // can also follow its text. Unknown attributes and extra runs still fail.
-fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, target: ?insertion.Target, retained: *peer.Summary) !bool {
+fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, target: ?insertion.Target, squeeze: bool, retained: *peer.Summary) !bool {
     const selected = target != null;
     const line = if (target) |at| line: {
         const byte = try @import("../image/image_insertion.zig").byteOffset(at.expected_text, at.unit);
@@ -239,6 +239,8 @@ fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, target: ?ins
         while (children) |child| : (children = tree.elements[child].next_sibling) {
             if (fields.childIs(tree, child, "pic")) {
                 try peer.addPicture(retained, a, tree, child);
+            } else if (!squeeze and peer.retainedAnchor(tree, child)) {
+                try peer.addInline(retained, a, tree, p, child);
             } else {
                 if (!fields.childIs(tree, child, "t")) return error.UnsupportedPictureInsertionHost;
                 var unit = tree.elements[child].first_child;
@@ -269,7 +271,7 @@ fn cellRuns(a: std.mem.Allocator, tree: *const part.Tree, p: usize, target: ?ins
 const Members = struct {
     count: usize,
     index: usize,
-    // Pictures in different paragraphs consume separate lines. Keep the
+    // Inline objects in different paragraphs consume separate lines. Keep the
     // widest peer paragraph and add the minimum heights of all peer lines.
     siblings: peer.Summary = .{},
 };
@@ -294,7 +296,7 @@ fn listMembers(a: std.mem.Allocator, tree: *const part.Tree, list: usize, select
         count += 1;
         if (p == selected) continue;
         _ = try trailingCache(a, tree, p);
-        _ = try cellRuns(a, tree, p, null, &siblings);
+        _ = try cellRuns(a, tree, p, null, false, &siblings);
     }
     const ordinal = index orelse return unsupported;
     if (at < ordinal or count > current.len - (at - ordinal)) return unsupported;
@@ -365,7 +367,7 @@ fn inspect(session: *const editor.Session, target: insertion.Target) !Plan {
     if (!gaps(tree, owner.cell_node) or !gaps(tree, list) or !gaps(tree, p) or try fields.optionalUnsigned(a, tree, p, "merged", 4096) != 0)
         return error.UnsupportedPictureInsertionHost;
     var retained: peer.Summary = .{};
-    const bare_run = try cellRuns(a, tree, p, target, &retained);
+    const bare_run = try cellRuns(a, tree, p, target, squeeze, &retained);
     const marker = "\xef\xbf\xbc";
     if (retained.count != 0 or squeeze) {
         if (std.mem.count(u8, target.expected_text, marker) != retained.count) return error.SourceBindingMismatch;

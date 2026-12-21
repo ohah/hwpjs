@@ -17,6 +17,15 @@ pub fn create(a: std.mem.Allocator, size: Size, ids: Identity, chart_path: []con
         if (value == 0) return error.InvalidChartCreateIdentity;
         for (numbers[0..i]) |previous| if (previous == value) return error.InvalidChartCreateIdentity;
     }
+    return physicalXml(a, size, ids.chart, ids.ole, ids.ole_instance, chart_path, ole_id);
+}
+
+/// A retained switch carries exactly three physical IDs. The fourth number
+/// reserved during creation was never serialized.
+pub fn physicalXml(a: std.mem.Allocator, size: Size, chart_id: u32, ole_id_value: u32, instance: u32, chart_path: []const u8, ole_id: []const u8) ![]u8 {
+    try validateSize(size);
+    if (chart_id == 0 or ole_id_value == 0 or instance == 0 or chart_id == ole_id_value or chart_id == instance or ole_id_value == instance)
+        return error.InvalidChartCreateIdentity;
     // Package planner supplies ASCII names; never interpolate caller XML.
     for ([_][]const u8{ chart_path, ole_id }) |value| {
         if (value.len == 0 or value.len > 256) return error.InvalidChartCreateIdentity;
@@ -28,9 +37,9 @@ pub fn create(a: std.mem.Allocator, size: Size, ids: Identity, chart_path: []con
     defer a.free(component_shape);
     const ole_shape = try std.mem.concat(a, u8, &.{ component_shape, object_shape });
     defer a.free(ole_shape);
-    const chart = try std.fmt.allocPrint(a, "<hp:chart id=\"{d}\" chartIDRef=\"{s}\"" ++ common ++ ">{s}</hp:chart>", .{ ids.chart, chart_path, object_shape });
+    const chart = try std.fmt.allocPrint(a, "<hp:chart id=\"{d}\" chartIDRef=\"{s}\"" ++ common ++ ">{s}</hp:chart>", .{ chart_id, chart_path, object_shape });
     defer a.free(chart);
-    const ole = try std.fmt.allocPrint(a, "<hp:ole id=\"{d}\" instid=\"{d}\" href=\"\" groupLevel=\"0\" binaryItemIDRef=\"{s}\" objectType=\"EMBEDDED\" drawAspect=\"CONTENT\" hasMoniker=\"0\"" ++ common ++ ">{s}</hp:ole>", .{ ids.ole, ids.ole_instance, ole_id, ole_shape });
+    const ole = try std.fmt.allocPrint(a, "<hp:ole id=\"{d}\" instid=\"{d}\" href=\"\" groupLevel=\"0\" binaryItemIDRef=\"{s}\" objectType=\"EMBEDDED\" drawAspect=\"CONTENT\" hasMoniker=\"0\"" ++ common ++ ">{s}</hp:ole>", .{ ole_id_value, instance, ole_id, ole_shape });
     defer a.free(ole);
     return std.fmt.allocPrint(a, "<hp:switch xmlns:hp=\"http://www.hancom.co.kr/hwpml/2011/paragraph\" xmlns:hc=\"http://www.hancom.co.kr/hwpml/2011/core\"><hp:case hp:required-namespace=\"http://www.hancom.co.kr/hwpml/2016/ooxmlchart\">{s}</hp:case><hp:default>{s}</hp:default></hp:switch>", .{ chart, ole });
 }

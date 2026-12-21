@@ -1447,3 +1447,113 @@ for (const format of ['hwp5', 'hwpx'])
       },
     );
   }
+
+test('public HWPX reserves both inline owners before inserting a picture between a chart and equation', async (t) => {
+  const { hwpxCellPictureRun } = await import('../../js/picture-cell-members.mjs');
+  const prev = globalThis.OffscreenCanvas;
+  globalThis.OffscreenCanvas = class {
+    getContext() {
+      return {
+        save() {},
+        restore() {},
+        measureText: (text) => ({
+          width: text.length * 7,
+          actualBoundingBoxAscent: 8,
+          actualBoundingBoxDescent: 2,
+          actualBoundingBoxLeft: 0,
+          actualBoundingBoxRight: text.length * 7,
+        }),
+      };
+    }
+  };
+  t.after(() => {
+    if (prev === undefined) delete globalThis.OffscreenCanvas;
+    else globalThis.OffscreenCanvas = prev;
+  });
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  t.after(() => editor.dispose());
+  const state = () => editor.getEditorState();
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwpx', editable: true });
+  const save = async () => Buffer.from((await editor.save()).bytes);
+  const send = async (command, unit, options) => {
+    const target = await editor.getInlineObjectInsertTarget({ section: 0, paragraph: 2 }, unit);
+    assert.equal(target.address.owner.kind, 'sourceCell');
+    return editor.dispatchCommand(command, {
+      target,
+      selectionVersion: state().stateVersion,
+      options,
+    });
+  };
+  const bytes = await readFile(new URL('hwpx-table-merge.hwpx', fixtures));
+  await load(bytes);
+  assert.equal(
+    (
+      await send(core.CREATE_CHART_COMMAND, 3, {
+        width: 5100,
+        height: 2400,
+        categories: ['A', 'B'],
+        series: [{ name: 'S', values: [10, -2] }],
+      })
+    ).status,
+    'committed-with-snapshot',
+  );
+  assert.equal(
+    (
+      await send(core.INSERT_EQUATION_COMMAND, 4, {
+        width: 3800,
+        height: 2000,
+        script: 'x over y',
+        baseLine: 85,
+        baseUnit: 1000,
+        font: 'HYhwpEQ',
+        version: 'Equation Version 60',
+      })
+    ).status,
+    'committed-with-snapshot',
+  );
+  const before = await save();
+  const measure = (content) => hwpxCellPictureRun(content, content.paragraphs[1]);
+  assert.equal(measure(state().content)?.width, 8900);
+  const imageBytes = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const picture = (width) => send(core.INSERT_IMAGE_COMMAND, 4, { width, height: 900, imageBytes });
+  assert.equal((await picture(3101)).status, 'rejected-unapplied');
+  assert.deepEqual(await save(), before);
+  const added = await picture(3100);
+  assert.equal(added.status, 'committed-with-snapshot', added.error);
+  const after = await save();
+  await editor.undo();
+  assert.deepEqual(await save(), before);
+  await editor.redo();
+  assert.deepEqual(await save(), after);
+  await load(after);
+  const c = state().content;
+  const run = measure(c);
+  assert.equal(run?.width, 12000);
+  assert.equal(run.units.size, 1);
+  assert.equal(run.units.get(c.pictures[0]), 4);
+  assert.equal(c.paragraphs[1].text, '첫 행\ufffc\ufffc\ufffc');
+  assert.equal(c.chartTargets[0].anchorUnit, 3);
+  assert.equal(c.paragraphs[1].equations[0].unit, 5);
+  for (const change of [
+    (v) => v.oles[0].chartWrapper++,
+    (v) => v.oles[0].anchorUnit++,
+    (v) => v.paragraphs[1].cellPrintEquations[0].listNode++,
+    (v) => (v.paragraphs[1].equationPaint[0].sourceStyle.source_size.width = '0'),
+    (v) => v.pictures[0].anchorUnit++,
+    (v) => v.oles.push(v.oles[0]),
+  ]) {
+    const v = structuredClone({
+      format: c.format,
+      paragraphs: c.paragraphs,
+      pictures: c.pictures,
+      oles: c.oles,
+      chartTargets: c.chartTargets,
+      tables: c.tables,
+    });
+    change(v);
+    assert.equal(measure(v), null);
+  }
+  assert.deepEqual(await save(), after);
+});

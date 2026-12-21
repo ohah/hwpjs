@@ -1,4 +1,4 @@
-//! Retained pictures in a single cell paragraph. A matching tag alone cannot
+//! Retained inline objects in a single cell paragraph. A matching tag alone cannot
 //! authorize an anchor or determine the remaining horizontal space.
 const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
@@ -17,6 +17,51 @@ pub fn addPicture(lines: *Summary, a: std.mem.Allocator, tree: *const Tree, node
     try lines.add(w, h);
 }
 
+const chart_pair = @import("chart_pair_target.zig");
+
+pub fn retainedAnchor(tree: *const Tree, node: usize) bool {
+    return switch (@import("run_anchor.zig").kind(tree, node) orelse return false) {
+        .picture, .equation => true,
+        .conditional_object => @import("run_switch_anchor.zig").supported(tree, node),
+        else => false,
+    };
+}
+
+fn number(a: std.mem.Allocator, tree: *const Tree, node: usize, key: []const u8) !u32 {
+    const value = try fields.optionalUnsigned(a, tree, node, key, 32) orelse return unsupported;
+    return if (value == 0) unsupported else value;
+}
+
+fn reference(a: std.mem.Allocator, tree: *const Tree, node: usize, key: []const u8) ![]u8 {
+    const value = try tree.attributeValue(a, node, "", key) orelse return unsupported;
+    return value.toUtf8(a, 256);
+}
+
+/// Measure only a checked, directly owned equation or the exact inline
+/// chart + OLE switch. The two representations occupy one display unit.
+pub fn addInline(lines: *Summary, a: std.mem.Allocator, tree: *const Tree, p: usize, node: usize) !void {
+    const equation = fields.childIs(tree, node, "equation");
+    const pair = if (equation) null else try chart_pair.objects(tree, node);
+    const shape = if (pair) |objects| objects.chart else node;
+    const sz = tree.elements[shape].first_child orelse return unsupported;
+    if (!fields.childIs(tree, sz, "sz")) return unsupported;
+    const w = try number(a, tree, sz, "width");
+    const h = try number(a, tree, sz, "height");
+    if (pair) |objects| {
+        const chart = try reference(a, tree, shape, "chartIDRef");
+        defer a.free(chart);
+        const binary = try reference(a, tree, objects.ole, "binaryItemIDRef");
+        defer a.free(binary);
+        const xml = try @import("chart_create_host.zig").physicalXml(a, .{ .width = w, .height = h }, try number(a, tree, shape, "id"), try number(a, tree, objects.ole, "id"), try number(a, tree, objects.ole, "instid"), chart, binary);
+        defer a.free(xml);
+        if (!std.mem.eql(u8, tree.sourceOf(node), xml)) return unsupported;
+    } else {
+        const current = try @import("equation_display_sites.zig").cellInlinePrintSource(a, tree, node, p) orelse return unsupported;
+        if (current.list_node != tree.elements[p].parent) return unsupported;
+    }
+    try lines.add(w, h);
+}
+
 /// Compare ordered fragments including their resource identities. Run splits
 /// and changes to nearby text may move physical element indices.
 pub const Cursor = struct {
@@ -32,7 +77,9 @@ pub const Cursor = struct {
         while (self.index < elements.len and elements[self.index].start_tag.start < elements[self.paragraph].end) {
             const node = self.index;
             self.index += 1;
-            if (fields.childIs(self.tree, node, "pic")) return self.tree.sourceOf(node);
+            const run = elements[node].parent orelse continue;
+            if (elements[run].parent == self.paragraph and retainedAnchor(self.tree, node))
+                return self.tree.sourceOf(node);
         }
         return null;
     }
@@ -110,5 +157,38 @@ pub fn verifyEmbedded(a: std.mem.Allocator, doc: *const @import("package.zig").D
         defer a.free(raw);
         if (!std.mem.eql(u8, raw, tree.sourceOf(node))) return unsupported;
     }
-    if (resources.count() != expected) return error.PictureInsertionVerificationFailed;
+    var count: usize = resources.count();
+    var charts: std.StringHashMapUnmanaged(void) = .empty;
+    defer charts.deinit(a);
+    var budget: usize = 128 * 1024 * 1024;
+    // Non-picture peers neither consume picture IDs nor authorize missing
+    // pictures. Count the actual direct child objects, including siblings.
+    var index = list + 1;
+    while (index < tree.elements.len and tree.elements[index].start_tag.start < tree.elements[list].end) : (index += 1) {
+        const run = tree.elements[index].parent orelse continue;
+        const p = tree.elements[run].parent orelse continue;
+        if (tree.elements[p].parent != list or !retainedAnchor(tree, index) or fields.childIs(tree, index, "pic")) continue;
+        if (fields.childIs(tree, index, "equation")) {
+            if ((try ids.getOrPut(a, try number(a, tree, index, "id"))).found_existing) return unsupported;
+        } else {
+            const owners = try chart_pair.objects(tree, index);
+            for ([_]u32{ try number(a, tree, owners.chart, "id"), try number(a, tree, owners.ole, "id"), try number(a, tree, owners.ole, "instid") }) |id| {
+                if ((try ids.getOrPut(a, id)).found_existing) return unsupported;
+            }
+            // Pair resolution also checks this physical section. Bound total
+            // decompression work across many switches in a single cell.
+            budget = std.math.sub(usize, budget, tree.source.len) catch return unsupported;
+            var pair = try chart_pair.resolve(a, doc, tree, index);
+            defer pair.deinit(a);
+            if (pair.declared_external) return unsupported;
+            for ([_][]const u8{ pair.chart_path, pair.ole_path }) |path| {
+                const entry = doc.archive.find(path) orelse return unsupported;
+                budget = std.math.sub(usize, budget, entry.uncompressed_size) catch return unsupported;
+                if ((try charts.getOrPut(a, entry.name)).found_existing) return unsupported;
+            }
+            try @import("chart_create_package.zig").verifyChartBytes(a, doc, pair.chart_path, pair.ole_path, null);
+        }
+        count += 1;
+    }
+    if (count != expected) return error.PictureInsertionVerificationFailed;
 }

@@ -145,19 +145,6 @@ pub fn prepare(a: std.mem.Allocator, input: []const u8, request: api.Request) !a
 fn verify(a: std.mem.Allocator, output: []const u8, ordinal: usize, ids: @import("chart_create_host.zig").Identity, chart_path: []const u8, ole_path: []const u8, expected: []const u8) !void {
     var doc = try package.inspectDocument(a, output, .{});
     defer doc.deinit(a);
-    var chart_items: usize = 0;
-    var ole_items: usize = 0;
-    for (doc.manifest.items) |item| {
-        if (std.mem.eql(u8, item.href, chart_path)) {
-            if (item.embedded != true or item.entry_index == null or !std.mem.eql(u8, item.media_type, "application/xml")) return error.ChartCreateVerificationFailed;
-            chart_items += 1;
-        }
-        if (std.mem.eql(u8, item.href, ole_path)) {
-            if (item.embedded != true or item.entry_index == null or !std.mem.eql(u8, item.media_type, "application/ole")) return error.ChartCreateVerificationFailed;
-            ole_items += 1;
-        }
-    }
-    if (chart_items != 1 or ole_items != 1) return error.ChartCreateVerificationFailed;
     var tree = try doc.readSectionTree(a, ordinal, .{});
     defer tree.deinit(a);
     var matches: usize = 0;
@@ -175,10 +162,28 @@ fn verify(a: std.mem.Allocator, output: []const u8, ordinal: usize, ids: @import
         matches += 1;
     }
     if (matches != 1) return error.ChartCreateVerificationFailed;
+    return verifyChartBytes(a, &doc, chart_path, ole_path, expected);
+}
+
+/// Existing chart alternatives must agree even when no new chart was authored.
+pub fn verifyChartBytes(a: std.mem.Allocator, doc: *const package.Document, chart_path: []const u8, ole_path: []const u8, expected: ?[]const u8) !void {
+    var chart_items: usize = 0;
+    var ole_items: usize = 0;
+    for (doc.manifest.items) |item| {
+        if (std.mem.eql(u8, item.href, chart_path)) {
+            if (item.embedded != true or item.entry_index == null or !std.mem.eql(u8, item.media_type, "application/xml")) return error.ChartCreateVerificationFailed;
+            chart_items += 1;
+        }
+        if (std.mem.eql(u8, item.href, ole_path)) {
+            if (item.embedded != true or item.entry_index == null or !std.mem.eql(u8, item.media_type, "application/ole")) return error.ChartCreateVerificationFailed;
+            ole_items += 1;
+        }
+    }
+    if (chart_items != 1 or ole_items != 1) return error.ChartCreateVerificationFailed;
     const chart_entry = doc.archive.find(chart_path) orelse return error.ChartCreateVerificationFailed;
     const chart = try doc.archive.decode(chart_entry, xml_limit);
     defer a.free(chart);
-    if (!std.mem.eql(u8, chart, expected)) return error.ChartCreateVerificationFailed;
+    if (expected != null and !std.mem.eql(u8, chart, expected.?)) return error.ChartCreateVerificationFailed;
     var chart_tree = try @import("chart_tree.zig").parse(a, chart, 0, .{ .max_xml_bytes = xml_limit });
     defer chart_tree.deinit(a);
     var values = try @import("chart_point_values.zig").collect(a, &chart_tree, .{});

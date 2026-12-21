@@ -57,6 +57,10 @@ fn same(s: *editor.Session, expected: []const u8) !void {
 }
 
 fn check(s: *editor.Session, text: []const u8) !void {
+    return checkAt(s, text, 3);
+}
+
+fn checkAt(s: *editor.Session, text: []const u8, unit: u32) !void {
     const current = try s.anchorText(0, 2);
     defer a.free(current);
     try t.expectEqualStrings(text, current);
@@ -67,7 +71,7 @@ fn check(s: *editor.Session, text: []const u8) !void {
     defer a.free(sites);
     try t.expectEqual(@as(usize, 1), sites.len);
     const site = sites[0];
-    try t.expect(site.state == .located and site.paragraph == 2 and site.anchor_unit == 3);
+    try t.expect(site.state == .located and site.paragraph == 2 and site.anchor_unit == unit);
     const bytes = try @import("picture_source_bytes.zig").read(a, s, 0, site.picture_node, 1024 * 1024);
     defer a.free(bytes);
     try t.expectEqualSlices(u8, png, bytes);
@@ -1020,4 +1024,92 @@ test "live image HX cell explicit line breaks preserve empty lines, entities and
     try same(&s, one);
     try t.expect(try h.redo(&s));
     try same(&s, saved);
+}
+
+test "live image HX reserves equation and chart widths before inserting a cell picture" {
+    const input = try fixture();
+    defer a.free(input);
+    for ([_]bool{ true, false }) |chart_first| {
+        var s = try editor.open(a, input, .{});
+        defer s.deinit();
+        s.history_delta_managed = true;
+        var h = try History.initV2(&s, .{});
+        defer h.deinit();
+        var serial: [20]u8 = undefined;
+        for ([_]bool{ chart_first, !chart_first }, 3..) |chart, unit| {
+            const r = try requestAt(&s, &h, &serial, 2, @intCast(unit));
+            defer a.free(r.target.expected_text);
+            if (chart) {
+                const c: @import("chart_create.zig").Request = .{ .target = r.target, .expected_source_sha256 = r.expected_source_sha256, .size = .{ .width = 5100, .height = 2400 }, .data = .{ .categories = &.{ "A", "B" }, .series = &.{.{ .name = "S", .values = &.{ "10", "-2" } }} } };
+                try t.expect(try h.apply(&s, .{ .kind = .chart_create, .section = 0, .paragraph = 2, .start = r.target.unit, .deleted = 0, .inserted = "", .chart_create = &c }));
+            } else {
+                const eq: @import("equation_insert.zig").Request = .{ .target = r.target, .expected_source_sha256 = r.expected_source_sha256, .script = "x over y", .width = 3800, .height = 2000, .base_line = 85, .base_unit = 1000, .font = "HYhwpEQ", .version = "Equation Version 60" };
+                try t.expect(try h.apply(&s, .{ .kind = .equation_insert, .section = 0, .paragraph = 2, .start = r.target.unit, .deleted = 0, .inserted = "", .equation_insert = &eq }));
+            }
+        }
+        const before = try s.save();
+        defer a.free(before);
+        if (chart_first) {
+            try rejectWrongOleType(before);
+            try rejectChangedPeer(before, "lineMode=\"CHAR\"", "lineMode=\"LINE\"");
+            try rejectChangedPeer(before, "<hp:orgSz width=\"5100\"", "<hp:orgSz width=\"5101\"");
+        }
+        const revision = h.revision();
+        var picture_request = try requestAt(&s, &h, &serial, 2, if (chart_first) 4 else 5);
+        defer a.free(picture_request.target.expected_text);
+        try t.expectEqualStrings("첫 행" ++ object ++ object, picture_request.target.expected_text);
+        picture_request.width = 3101;
+        try t.expectError(error.InvalidPictureInsertionSize, apply(&s, &h, &picture_request));
+        try t.expectEqual(revision, h.revision());
+        try same(&s, before);
+        picture_request.width = 3100;
+        try t.expect(try apply(&s, &h, &picture_request));
+        const after = try s.save();
+        defer a.free(after);
+        var reopened = try editor.open(a, after, .{});
+        defer reopened.deinit();
+        try checkAt(&reopened, "첫 행" ++ object ++ object ++ object, picture_request.target.unit);
+        try same(&reopened, after);
+        try t.expect(try h.undo(&s));
+        try same(&s, before);
+        try t.expect(try h.redo(&s));
+        try same(&s, after);
+    }
+}
+
+fn rejectWrongOleType(before: []const u8) !void {
+    var doc = try @import("package.zig").inspectDocument(a, before, .{});
+    defer doc.deinit(a);
+    const index = for (doc.archive.entries, 0..) |entry, i| {
+        if (std.mem.eql(u8, entry.name, doc.container.path)) break i;
+    } else return error.TestMissingManifest;
+    const original = try doc.archive.decode(doc.archive.entries[index], 1024 * 1024);
+    defer a.free(original);
+    const xml = try std.mem.replaceOwned(u8, a, original, "application/ole", "image/png");
+    defer a.free(xml);
+    try t.expect(!std.mem.eql(u8, original, xml));
+    const changed = try @import("../zip/replace_writer.zig").write(a, before, &.{.{ .entry_index = index, .bytes = xml }}, .{});
+    defer a.free(changed);
+    try expectPeerRefusal(changed, error.ChartCreateVerificationFailed);
+}
+
+fn rejectChangedPeer(before: []const u8, old: []const u8, new: []const u8) !void {
+    const changed = try replace(before, old, new);
+    defer a.free(changed);
+    try expectPeerRefusal(changed, error.UnsupportedPictureInsertionHost);
+}
+
+fn expectPeerRefusal(changed: []const u8, expected: anyerror) !void {
+    var s = try editor.open(a, changed, .{});
+    defer s.deinit();
+    s.history_delta_managed = true;
+    var h = try History.initV2(&s, .{});
+    defer h.deinit();
+    var serial: [20]u8 = undefined;
+    const r = try requestAt(&s, &h, &serial, 2, 5);
+    defer a.free(r.target.expected_text);
+    const rev = h.revision();
+    try t.expectError(expected, apply(&s, &h, &r));
+    try t.expectEqual(rev, h.revision());
+    try same(&s, changed);
 }

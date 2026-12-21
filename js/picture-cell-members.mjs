@@ -1,3 +1,4 @@
+import { addHwpxInlinePeers } from './hwpx-cell-inline-peers.mjs';
 import { hwp5InlineCellRun } from './hwp5-inline-cell-run.mjs';
 
 // The single-line policy compresses text spacing only. Each trailing
@@ -210,9 +211,15 @@ function cellPictureRun(content, host, members, unit = 0) {
     nodes.add(pictureNode);
     line.anchors.set(anchorUnit, p);
   }
+  // Only pictures have bitmap receipts. Other inline objects reserve space
+  // here, but keep their own independent source and print checks.
+  const pictureCount = nodes.size;
+  if (hx && !addHwpxInlinePeers(content, host, rows, nodes)) return null;
   let siblingHeight = 0;
   let width = 0;
-  for (const { row, anchors } of rows.values()) {
+  const mixed = nodes.size !== pictureCount;
+  let previousNode = -1;
+  for (const { row, anchors, peers } of rows.values()) {
     let count = 0;
     const offsets = row.sourceOffsets;
     // A caret immediately before LF belongs to the preceding line.
@@ -231,10 +238,17 @@ function cellPictureRun(content, host, members, unit = 0) {
       }
       if (row.text[at] !== '\ufffc') continue;
       const picture = anchors.get(at);
-      if (!picture) return null;
-      lineWidth += picture.geometry.width;
+      const peer = peers?.get(at);
+      const box = picture?.geometry ?? peer?.geometry;
+      if (!box) return null;
+      if (mixed) {
+        const node = picture?.pictureNode ?? peer.node;
+        if (node <= previousNode) return null;
+        previousNode = peer?.last ?? node;
+      }
+      lineWidth += box.width;
       if (!Number.isSafeInteger(lineWidth)) return null;
-      lineHeight = Math.max(lineHeight, picture.geometry.height);
+      lineHeight = Math.max(lineHeight, box.height);
       // A HWP5 GSO spans eight raw UTF-16 units. Its offset is local to
       // this PARA_TEXT, even after adding pictures to preceding paragraphs.
       const source = hx ? at : at + 7 * count;
@@ -242,7 +256,7 @@ function cellPictureRun(content, host, members, unit = 0) {
         const next = offsets?.[count + 1];
         if (next?.at !== at + 1 || next.source !== source + 8) return null;
       }
-      units.set(picture, source);
+      if (picture) units.set(picture, source);
       count++;
     }
     if (
@@ -255,6 +269,6 @@ function cellPictureRun(content, host, members, unit = 0) {
     )
       return null;
   }
-  if (!units.size || !Number.isSafeInteger(siblingHeight)) return null;
+  if ((!units.size && !mixed) || !Number.isSafeInteger(siblingHeight)) return null;
   return { units, width, siblingHeight };
 }
