@@ -1065,7 +1065,12 @@ test "H5 chart integrated Native 5.1 original body keeps the table through chart
             const next = try History.create(a, fresh, .{});
             defer next.deinit();
             if (!equation) {
-                try deleteCellRoundTrip(fresh, next, 2, saved.bytes);
+                // Changing the display size must retain the other paragraphs'
+                // line segments and keep the physical cell editable on reopen.
+                const sites = try fresh.hwp5ChartCandidates(a);
+                defer a.free(sites);
+                try std.testing.expectEqual(@as(usize, 1), sites.len);
+                try checkCellSize(fresh, next, sites[0].owner.control_node, {});
                 continue;
             }
             const proof = try fresh.equationCellSources(a, 0);

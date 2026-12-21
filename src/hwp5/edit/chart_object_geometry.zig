@@ -10,12 +10,19 @@ const component = @import("../body/shape_component.zig");
 const affine = @import("../../geometry/affine_row.zig");
 const Site = @import("../chart/ole_sites.zig").Site;
 const Bound = struct { site: Site, physical_id: u16, resource_sha256: [32]u8, ticket: @import("../../model/history_mutation_epoch.zig").Ticket, protected: bool };
-fn noLineCache(a: std.mem.Allocator, decoded: []const []u8, version: Version) !void {
-    for (decoded) |bytes| {
+fn checkLineCaches(a: std.mem.Allocator, decoded: []const []u8, version: Version, section: usize, cell_table: ?u32) !void {
+    const table_host = @import("cell_table_host.zig");
+    for (decoded, 0..) |bytes, i| {
         var tree = try @import("source_tree.zig").parse(a, bytes, version, .{});
         defer tree.deinit(a);
-        for (tree.nodes) |node| {
-            if (node.record.value == .line_segments or (node.record.value == .header and node.record.value.header.line_segment_count != 0)) return error.Hwp5ChartGeometryLineCacheUnproved;
+        // Only the cell whose original and resized frames pass the inverse
+        // splice proof can keep unrelated lines in its own section.
+        const root = if (i == section and cell_table != null and table_host.matches(tree, version, cell_table.?))
+            tree.nodes[cell_table.?].parent
+        else
+            null;
+        for (0..tree.nodes.len) |node| {
+            table_host.checkLineCache(tree, node, root) catch return error.Hwp5ChartGeometryLineCacheUnproved;
         }
     }
 }
@@ -55,7 +62,8 @@ fn proof(a: std.mem.Allocator, session: anytype, source: *const Source, pending_
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
     if (!std.mem.eql(u8, &digest, &row.owner.section_source_sha256)) return error.StaleObjectGeometryOwner;
     if (row.owner.paragraph >= part.paragraphs.len) return error.UnsupportedHwp5ChartGeometryHost;
-    if (part.paragraphs[row.owner.paragraph].parent_node != null)
+    const cell_table = part.paragraphs[row.owner.paragraph].parent_node;
+    if (cell_table != null)
         try session.checkCellChartFrame(a, selector.section, row.owner.control_node, raw, null);
     var current = try session.hwp5ChartDisplay(a, selector.section, row.owner.control_node);
     defer current.deinit(a);
@@ -70,7 +78,7 @@ fn proof(a: std.mem.Allocator, session: anytype, source: *const Source, pending_
     std.crypto.hash.sha2.Sha256.hash(resource, &digest, .{});
     if (!std.mem.eql(u8, &digest, &current.resource_sha256) or try index.physicalId(row.owner.ordinal) != row.resource.physical_id.?) return error.StaleObjectGeometryOwner;
     try validatePresentation(a, resource);
-    try noLineCache(a, decoded, version);
+    try checkLineCaches(a, decoded, version, selector.section, cell_table);
     var protection = try @import("text_source_protection.zig").read(a, decoded, version, selector.section, part);
     defer protection.deinit(a);
     if (row.owner.paragraph >= protection.protected_paragraphs.len) return error.SourceBindingMismatch;

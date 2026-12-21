@@ -391,7 +391,7 @@ HWP5의 `options`에는 `profile`, HWPUNIT 단위의 `width`와 `height`, `categ
 
 `capture.cellStructureAvailable === true`이면 셀 차트의 계열·범주·점 추가와 삭제도 요청할 수 있습니다. 계열은 `createHwp5ChartSeriesStructureEditor(editor)`의 `discover(capture)`로 플롯을 조회합니다. 범주형은 `createHwp5ChartCategoryStructureEditor(editor)`, 분산형과 거품형은 `createHwp5ChartPointStructureEditor(editor)`로 대상을 확인합니다. 각 편집기의 캡처와 적용 요청은 서로 구분합니다. 적용하거나 실행을 취소한 뒤에는 다시 캡처하세요.
 
-일반 셀에서 `state.content.hwp5CellChartSizeAvailable === true`이면 크기 편집을 요청할 수 있습니다. 현재 차트 행의 `componentNode`를 사용해 `editor.getObjectGeometry({ kind: 'chart', section, node: componentNode })`를 호출하세요. 결과가 `available`이고 `observation.editable.size`가 참이면 그 결과의 `target`과 `patch`를 `SET_OBJECT_GEOMETRY_COMMAND`에 전달합니다. `width`와 `height`는 HWPUNIT 단위로 바꿀 항목만 지정합니다. 셀 안에서는 배치 전환과 위치 간격 요청을 거부합니다. 데이터 편집용 캡처는 크기 변경에 사용할 수 없습니다.
+일반 셀에서 `state.content.hwp5CellChartSizeAvailable === true`이면 크기 편집을 요청할 수 있습니다. 현재 차트 행의 `componentNode`를 사용해 `editor.getObjectGeometry({ kind: 'chart', section, node: componentNode })`를 호출하세요. 결과가 `available`이고 `observation.editable.size`가 참이면 그 결과의 `target`과 `patch`를 `SET_OBJECT_GEOMETRY_COMMAND`에 전달합니다. `width`와 `height`는 HWPUNIT 단위로 바꿀 항목만 지정합니다. 셀 안에서는 배치 전환과 위치 간격 요청을 거부합니다. 데이터 편집용 캡처는 크기 변경에 사용할 수 없습니다. HWP5 5.1.0.1 문서에 만든 표에서는 같은 구역의 다른 문단에 남은 줄 배치 기록을 검증해 보존합니다. 표가 놓인 문단과 셀 내부에 줄 배치 기록이 있거나 다른 구역에 기록이 있으면 크기 변경을 거부합니다.
 
 HWP5에서 `state.content.cellChartDeletionAvailable === true`이면 일반 표 셀의 인라인 차트 삭제를 요청할 수 있습니다. 개별 차트의 삭제 가능 여부는 요청 시점에 다시 확인합니다. 차트가 포함된 셀과 문단, 커서 위치에 대응하는 원본 앵커, OLE 자원이 일치해야 합니다. 삭제 후에도 문서 안의 기존 차트 자원은 보존됩니다.
 

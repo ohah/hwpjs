@@ -57,6 +57,25 @@ pub fn matches(tree: Tree, version: Version, table: usize) bool {
     return false;
 }
 
+/// A fixed table never consumes a cached line. Only keep validated
+/// paragraphs outside its entire host subtree, including header/footer text.
+/// A null root retains the strict no-cache rule.
+pub fn checkLineCache(tree: Tree, index: usize, retained_root: ?usize) !void {
+    const node = tree.nodes[index];
+    const paragraph = switch (node.record.value) {
+        .line_segments => node.parent orelse return error.UnsupportedSourceLineCache,
+        .header => |h| if (h.line_segment_count != 0) index else return,
+        else => return,
+    };
+    const root = retained_root orelse return error.UnsupportedSourceLineCache;
+    if (paragraph >= root and paragraph < tree.nodes[root].subtree_end) return error.UnsupportedSourceLineCache;
+    // Validate the payload once at its header. Also reject stray records
+    // whose parent did not declare any line segments.
+    if (paragraph == index) return @import("source_grid_line_cache.zig").validateRetained(tree, paragraph);
+    const parent = tree.nodes[paragraph].record.value;
+    if (parent != .header or parent.header.line_segment_count == 0) return error.UnsupportedSourceLineCache;
+}
+
 fn takeMarker(it: *@import("../body/text.zig").Iterator, code: u16, id: u32) bool {
     const token = (it.next() catch return false) orelse return false;
     return std.mem.eql(u8, token.raw, &wire.extended(code, id));

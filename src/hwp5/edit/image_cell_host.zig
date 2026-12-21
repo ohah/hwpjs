@@ -40,7 +40,8 @@ pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: m
     const table = before.nodes[control + 1].record.value.table;
     if (@as(usize, table.row_count) * table.column_count > max_cells) return error.LimitExceeded;
     const root = ctrl.parent orelse return unsupported;
-    const retain_lines = @import("cell_table_host.zig").matches(before, version, control);
+    const table_host = @import("cell_table_host.zig");
+    const retained_root: ?usize = if (table_host.matches(before, version, control)) root else null;
     var pi: usize = 0;
     for (before.nodes, 0..) |old, i| {
         const offset = if (i >= target.subtree_end) added * split.record_count else 0;
@@ -49,19 +50,8 @@ pub fn checkSource(a: std.mem.Allocator, before: Tree, emitted: Tree, current: m
         const left = old.record.framing;
         const right = new.record.framing;
         if (left.tag != right.tag or left.level != right.level or parent != new.parent) return mismatch;
-        // The fixed table and all other paragraphs remain byte-identical.
-        // A cached line is never admitted on this table or any of its cells.
-        if (old.record.value == .line_segments) {
-            const p = old.parent orelse return error.UnsupportedSourceLineCache;
-            if (!retain_lines or (p >= root and p < before.nodes[root].subtree_end)) return error.UnsupportedSourceLineCache;
-            if (before.nodes[p].record.value != .header or before.nodes[p].record.value.header.line_segment_count == 0)
-                return error.UnsupportedSourceLineCache;
-        }
+        try table_host.checkLineCache(before, i, retained_root);
         if (old.record.value == .header) {
-            if (old.record.value.header.line_segment_count != 0) {
-                if (!retain_lines or (i >= root and i < before.nodes[root].subtree_end)) return error.UnsupportedSourceLineCache;
-                try @import("source_grid_line_cache.zig").validateRetained(before, i);
-            }
             if (pi >= current.paragraphs.len or try current.paragraphs[pi].originalNode() != i) return mismatch;
             if (old.record.value.header.instance_id != current.paragraphs[pi].instance_id or
                 old.record.value.header.instance_id != new.record.value.header.instance_id) return mismatch;
