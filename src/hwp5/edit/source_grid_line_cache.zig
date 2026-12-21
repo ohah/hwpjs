@@ -16,6 +16,27 @@ fn admitCacheParagraph(tree: Tree, paragraph: usize) !void {
     }
 }
 pub fn validate(tree: Tree, paragraph: usize) !void {
+    try validateRecords(tree, paragraph, false);
+}
+
+/// Only for verbatim retention outside a fixed inline table. Header/footer
+/// lines are not table-owned and must never go through the removal writer.
+pub fn validateRetained(tree: Tree, paragraph: usize) !void {
+    const node = tree.nodes[paragraph];
+    if (node.record.value != .header or node.record.value.header.line_segment_count == 0) return error.UnsupportedSourceLineCache;
+    if (node.parent) |index| {
+        const parent = tree.nodes[index];
+        const rules = @import("../body/control_rules.zig");
+        if (parent.record.value != .control_header) return error.UnsupportedSourceLineCache;
+        const id = parent.record.value.control_header.id;
+        if (id != rules.id("head") and id != rules.id("foot")) return error.UnsupportedSourceLineCache;
+        const body_owner = parent.parent orelse return error.UnsupportedSourceLineCache;
+        if (tree.nodes[body_owner].parent != null or tree.nodes[body_owner].record.value != .header) return error.UnsupportedSourceLineCache;
+    }
+    try validateRecords(tree, paragraph, true);
+}
+
+fn validateRecords(tree: Tree, paragraph: usize, retained: bool) !void {
     const header = tree.nodes[paragraph].record.value.header;
     const children = try @import("../body/paragraph_children.zig").collect(tree, paragraph);
     // A derived cache can be retired only when it owns no opaque subtree.
@@ -25,7 +46,7 @@ pub fn validate(tree: Tree, paragraph: usize) !void {
         if (cache.parent != paragraph or cache.subtree_end != index + 1) return error.UnsupportedSourceLineCache;
     }
     const count = if (children.metadata.lines) |lines| lines.count() else 0;
-    if (children.metadata.lines != null or header.line_segment_count != 0) try admitCacheParagraph(tree, paragraph);
+    if (!retained and (children.metadata.lines != null or header.line_segment_count != 0)) try admitCacheParagraph(tree, paragraph);
     if (count != header.line_segment_count) return error.UnsupportedSourceLineCache;
     if (children.metadata.lines) |lines| {
         var previous: u32 = 0;

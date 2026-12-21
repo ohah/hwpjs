@@ -82,7 +82,7 @@ pub fn rows(a: std.mem.Allocator, raw: []const u8, version: Version, part: model
         if (!parents.contains(parent)) continue;
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
-        const grid = peers.tableGrid(arena.allocator(), tree, parent, members, version, null) catch |err| switch (err) {
+        const grid = peers.tableGrid(arena.allocator(), tree, parent, members, version, null, false) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => continue,
         };
@@ -125,7 +125,7 @@ pub fn admits(a: std.mem.Allocator, raw: []const u8, version: Version, part: mod
 
 /// Insertion has the live, normalized paragraphs. The inverse chart
 /// proof instead checks the post-removal tree, whose node indices changed.
-pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, inserting_picture: bool) !?grids.Inventory {
+pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, purpose: enum { insert_picture, picture_member, other }) !?grids.Inventory {
     const end = tree.nodes[parent].subtree_end;
     var equations: usize = 0;
     var charts: usize = 0;
@@ -144,10 +144,10 @@ pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, raw
         }
     }
     // A picture-only table retains its original multi-picture line policy.
-    if (equations == 0 and charts == 0 and (inserting_picture or pictures == 0)) return null;
+    if (equations == 0 and charts == 0 and (purpose == .insert_picture or pictures == 0)) return null;
     const groups = try lists.Groups.build(scratch, tree);
     var cursor = lists.OwnerCursor{ .groups = groups.items };
-    const grid = try peers.tableGrid(scratch, tree, parent, cursor.take(parent), version, reserved);
+    const grid = try peers.tableGrid(scratch, tree, parent, cursor.take(parent), version, reserved, purpose != .other);
     const current = part orelse return grid;
     // Join by physical control, never by paragraph. A single paragraph can
     // contain repeated EQEDITs and both kinds of GSO in arbitrary order.

@@ -105,7 +105,8 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     if (comptime @hasDecl(Author, "checkCellSource")) {
         if (nested) {
             if (protection.mode != .strict) return error.UnsupportedChartProtectedHost;
-            try Author.checkCellSource(a, old_tree, emitted_tree, current, target, section_index, pending[section_index], backgrounds, resources, limits.max_cells);
+            const picture_version = if (comptime Author == @import("../edit/image_create_session.zig")) version else null;
+            try Author.checkCellSource(a, old_tree, emitted_tree, current, target, section_index, pending[section_index], backgrounds, resources, limits.max_cells, picture_version);
         }
     }
     var projected = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{emitted});
