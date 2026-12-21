@@ -197,7 +197,15 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
               '',
             ]);
           }
-          if (kind === 'chart' && cellTarget) await deleteCellChart(bytes);
+          if (kind === 'chart' && cellTarget) {
+            await deleteCellChart(bytes);
+            for (const axis of ['row', 'column']) {
+              const merged = mergedChartDocument(bytes, axis);
+              await editor.load(new Uint8Array(merged), { format: 'hwpx', editable: true });
+              await verifyCellChart(editor, axis);
+              assert.deepEqual(await save(), merged);
+            }
+          }
         } finally {
           await editor.dispose();
         }
@@ -206,7 +214,32 @@ for (const kind of ['equation', 'chart', 'foot', 'end']) {
   }
 }
 
-async function verifyCellChart(editor) {
+// Keep the real inline chart, alternative and text on both sides of its anchor.
+function mergedChartDocument(bytes, axis) {
+  const fixture = `
+import io, re, sys, zipfile
+out = io.BytesIO()
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as src, zipfile.ZipFile(out, 'w') as dst:
+    for item in src.infolist():
+        data = src.read(item)
+        if item.filename == 'Contents/section0.xml':
+            a, chart, c, d = re.findall(rb'<hp:tc .*?</hp:tc>', data, re.S)
+            assert b'<hp:chart ' in chart
+            if sys.argv[1] == 'row':
+                merged = chart.replace(b'rowSpan="1"', b'rowSpan="2"').replace(
+                    b'cellSz width="18000" height="9000"', b'cellSz width="18000" height="18000"')
+                data = data.replace(chart, merged).replace(d, b'')
+            else:
+                merged = chart.replace(b'colAddr="1"', b'colAddr="0"').replace(
+                    b'colSpan="1"', b'colSpan="2"').replace(b'cellSz width="18000"', b'cellSz width="36000"')
+                data = data.replace(a + chart, merged)
+        dst.writestr(item, data)
+sys.stdout.buffer.write(out.getvalue())
+`;
+  return execFileSync('python3', ['-I', '-S', '-c', fixture, axis], { input: bytes });
+}
+
+async function verifyCellChart(editor, axis) {
   const { content, token } = editor.getEditorState();
   const [target] = content.chartTargets;
   const { section, wrapper, paragraph, anchorUnit } = target;
@@ -226,7 +259,9 @@ async function verifyCellChart(editor) {
   const cell = content.paragraphs.find(
     (p) => p.section === section && p.paragraph === paragraph,
   ).tableCell;
-  assert.equal(cell.column, 1);
+  assert.equal(cell.column, axis === 'column' ? 0 : 1);
+  assert.equal(cell.columnSpan, axis === 'column' ? 2 : 1);
+  assert.equal(cell.rowSpan, axis === 'row' ? 2 : 1);
   assert.equal(r.tableNode, cell.tableNode);
   assert.equal(r.listNode, cell.listNode);
   const box = layout.boxes.find((b) => b.listNode === cell.listNode);
@@ -261,6 +296,34 @@ async function verifyCellChart(editor) {
   bad({ boxes: [...layout.boxes, box] });
   for (const change of [{ width: 1 }, { pageOrdinal: 1 }, { pageClip: {} }, { height: 1 }])
     bad({ boxes: layout.boxes.map((b) => (b === box ? { ...b, ...change } : b)) });
+  if (axis) {
+    const peer = layout.boxes.find((b) => b !== box);
+    bad({ boxes: layout.boxes.filter((b) => b !== peer) });
+    bad({ boxes: [...layout.boxes, peer] });
+    for (const change of [
+      { x: peer.x + 1 },
+      { pageOrdinal: 1 },
+      { pageClip: {} },
+      { transform: {} },
+    ])
+      bad({ boxes: layout.boxes.map((b) => (b === peer ? { ...b, ...change } : b)) });
+    const [table] = content.tables;
+    const owner = table.cells.find((c) => c.listNode === cell.listNode);
+    const rest = table.cells.filter((c) => c !== owner);
+    const refuse = (cells) =>
+      assert.throws(
+        () => printChartSources({ ...content, tables: [{ ...table, cells }] }),
+        /PrintObjectCoverageUnverified/,
+      );
+    refuse([owner, rest[0]]);
+    refuse([...rest, owner, { ...owner, listNode: 999, paragraphs: [] }]);
+    for (const change of [
+      { width: owner.width - 1 },
+      { height: owner.height - 1 },
+      { columnSpan: 1, rowSpan: 1 },
+    ])
+      refuse([...rest, { ...owner, ...change }]);
+  }
   bad({ chartWrapReservations: [{ ...r, listNode: cell.listNode + 1 }] });
   bad({
     rows: layout.rows.map((row) =>

@@ -1,5 +1,5 @@
 import { hwp5CellChartOwner } from './hwp5-chart-cell.mjs';
-import { supportedChartHost, fitsChartCell } from './chart-cell-placement.mjs';
+import { chartPageHost, fitsChartCell } from './chart-cell-placement.mjs';
 import { printChartPlot } from './print-chart-title.mjs';
 import { completeSeriesGrid } from './print-chart-series.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
@@ -61,6 +61,7 @@ export function printChartSources(content) {
     ? createProjectionPairIndex(content.hwp5Drawings, 'section', 'componentNode')
     : null;
   const alternatives = h5 ? null : chartPreviewOwners(content);
+  const grids = new Map();
   const anchors = new Set(),
     records = new Set();
   return targets.map((target) => {
@@ -76,12 +77,14 @@ export function printChartSources(content) {
       host.count !== 1 ||
       host.first.clipped ||
       host.first.text?.[anchorUnit] !== '\ufffc' ||
-      flow.count !== 1 ||
-      !(h5 && host.first.tableCell
-        ? hwp5CellChartOwner(content, host.first, target, flow.first)
-        : supportedChartHost(content, host.first, flow.first, ole))
+      flow.count !== 1
     )
       throw fail();
+    const owner =
+      h5 && host.first.tableCell
+        ? hwp5CellChartOwner(content, host.first, target, flow.first)
+        : chartPageHost(content, host.first, flow.first, ole, grids);
+    if (!owner) throw fail();
     anchors.add(anchor);
     const nodes = h5
       ? [target.controlNode, target.componentNode, target.oleNode]
@@ -106,7 +109,7 @@ export function printChartSources(content) {
       !ole.source.flow.outside_margins.every((value) => value === 0)
     )
       throw fail();
-    return { target, ole, cell: host.first.tableCell };
+    return { target, ole, cell: owner.cell };
   });
 }
 const validOrdinal = (value) => Number.isSafeInteger(value) && value >= 0;

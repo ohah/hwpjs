@@ -2,7 +2,7 @@ import { hwp5CellEquationOwner } from './hwp5-equation-cell.mjs';
 
 // Match a direct cell paragraph to its one physical list before using the
 // measured cell rectangle for any inline object.
-export function supportedInlineCell(content, host, flow, { verifyParagraphs } = {}) {
+export function inlineCellOwner(content, host, flow, { verifyParagraphs } = {}) {
   const ref = host.tableCell;
   if (
     !ref ||
@@ -15,7 +15,7 @@ export function supportedInlineCell(content, host, flow, { verifyParagraphs } = 
       (n) => Number.isSafeInteger(n) && n >= 0,
     )
   )
-    return false;
+    return null;
   const tables = content.tables.filter(
     (t) => t.section === host.section && t.tableNode === ref.tableNode,
   );
@@ -28,26 +28,24 @@ export function supportedInlineCell(content, host, flow, { verifyParagraphs } = 
     table.sourceGeometry?.geometry?.treat_as_character !== true ||
     !Array.isArray(table.cells)
   )
-    return false;
+    return null;
   const cells = table.cells.filter(
     (c) => c.listNode === ref.listNode || c.paragraphs?.includes(host.paragraph),
   );
   const [cell] = cells;
-  return (
-    cells.length === 1 &&
+  return cells.length === 1 &&
     cell.listNode === ref.listNode &&
     cell.row === ref.row &&
     cell.column === ref.column &&
-    cell.rowSpan === 1 &&
-    cell.columnSpan === 1 &&
-    ref.rowSpan === 1 &&
-    ref.columnSpan === 1 &&
+    cell.rowSpan === ref.rowSpan &&
+    cell.columnSpan === ref.columnSpan &&
     cell.sourceTextDirection === 0 &&
     cell.sourceLineWrap === 0 &&
     Array.isArray(cell.paragraphs) &&
     (!verifyParagraphs || verifyParagraphs(cell.paragraphs)) &&
     cell.paragraphs.filter((p) => p === host.paragraph).length === 1
-  );
+    ? { table, cell }
+    : null;
 }
 
 // Page and column bounds alone cannot prove an object stays inside its cell.
@@ -96,7 +94,9 @@ export function supportedCellEquation(content, paragraph, flow, node, unit, opti
   const cell = paragraph.tableCell;
   if (
     paragraph.inlinePrintEquationNodes?.includes(node) ||
-    !supportedInlineCell(content, paragraph, flow, options)
+    cell?.rowSpan !== 1 ||
+    cell.columnSpan !== 1 ||
+    !inlineCellOwner(content, paragraph, flow, options)
   )
     return false;
   const owners = paragraph.cellPrintEquations?.filter(

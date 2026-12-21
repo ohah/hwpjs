@@ -1,4 +1,4 @@
-import { supportedChartHost } from './chart-cell-placement.mjs';
+import { chartPageHost } from './chart-cell-placement.mjs';
 import { hasOleSourceFrame } from '../../js/ole-source-frame.mjs';
 import { chartDisplayMatchesOle } from './chart-source-frame.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
@@ -23,6 +23,7 @@ export function selectChartPageSources(content, read) {
     )
   )
     return fail('AmbiguousChartPageOwner');
+  const grids = new Map();
   const selected = [],
     wrappers = new Set(),
     anchors = new Set();
@@ -57,10 +58,11 @@ export function selectChartPageSources(content, read) {
       owners.length !== 1 ||
       owners[0].clipped ||
       owners[0].text?.[ole.anchorUnit] !== '\ufffc' ||
-      flows.length !== 1 ||
-      !supportedChartHost(content, owners[0], flows[0], ole)
+      flows.length !== 1
     )
       return fail('AmbiguousChartPageOwner');
+    const host = chartPageHost(content, owners[0], flows[0], ole, grids);
+    if (!host) return fail('AmbiguousChartPageOwner');
     const key = `${ole.section}:${ole.chartWrapper}`,
       anchor = `${ole.section}:${ole.paragraph}:${ole.anchorUnit}`;
     if (wrappers.has(key) || anchors.has(anchor)) return fail('AmbiguousChartPageOwner');
@@ -96,7 +98,7 @@ export function selectChartPageSources(content, read) {
       wrapper: ole.chartWrapper,
       primitives,
       inlineItem,
-      cell: owners[0].tableCell,
+      cell: host.cell,
     });
   }
   if (content.chartTargets.length !== selected.length) return fail('IncompleteChartPageSources');
