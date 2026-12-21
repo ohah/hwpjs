@@ -74,7 +74,9 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     const nested = current.paragraphs[target].parent_node != null;
     const deleting_cell_equation = if (comptime Author == DeleteAuthor) nested and request.kind == .equation and request.grouped_leaf == null else false;
     const deleting_cell_chart = if (comptime Author == DeleteAuthor) nested and request.kind == .chart and request.grouped_leaf == null else false;
-    if (nested and !deleting_cell_equation and !deleting_cell_chart and !@hasDecl(Author, "checkCellSource")) return error.UnsupportedChartHost;
+    const deleting_cell_picture = if (comptime Author == DeleteAuthor) nested and request.kind == .picture and request.grouped_leaf == null else false;
+    const deleting_cell_object = deleting_cell_equation or deleting_cell_chart or deleting_cell_picture;
+    if (nested and !deleting_cell_object and !@hasDecl(Author, "checkCellSource")) return error.UnsupportedChartHost;
     const expected = try @import("../edit/plain_text_content.zig").textBytes(a, current.paragraphs[target]);
     defer a.free(expected);
     if (!std.mem.eql(u8, expected, request.expected_text_utf16le)) return error.SourceBindingMismatch;
@@ -94,9 +96,9 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     defer old_tree.deinit(a);
     var emitted_tree = try @import("../edit/source_tree.zig").parse(a, emitted, version, .{});
     defer emitted_tree.deinit(a);
-    if (deleting_cell_equation or deleting_cell_chart) {
+    if (deleting_cell_object) {
         // The structural splice must start on the same physical cell as capture.
-        const unsupported = if (deleting_cell_chart) error.UnsupportedChartDeletionOwner else error.UnsupportedEquationDeletionOwner;
+        const unsupported = if (deleting_cell_picture) error.UnsupportedPictureDeletionOwner else if (deleting_cell_chart) error.UnsupportedChartDeletionOwner else error.UnsupportedEquationDeletionOwner;
         if (protection.mode != .strict or pending[section_index].entries.len != 0 or !std.mem.eql(u8, decoded[section_index], emitted)) return unsupported;
         for (backgrounds.entries) |entry| if (entry.edit.section == section_index) return unsupported;
     }

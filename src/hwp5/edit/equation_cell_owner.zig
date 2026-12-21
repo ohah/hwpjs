@@ -111,7 +111,7 @@ pub fn admits(a: std.mem.Allocator, raw: []const u8, version: Version, part: mod
 
 /// Insertion has the live, normalized paragraphs. The inverse chart
 /// proof instead checks the post-removal tree, whose node indices changed.
-pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, target: usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, inserting_picture: bool) !?grids.Inventory {
+pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, target: ?usize, raw: []const u8, version: Version, part: ?model.Section, reserved: ?peers.DrawingId, inserting_picture: bool) !?grids.Inventory {
     const end = tree.nodes[parent].subtree_end;
     var equations: usize = 0;
     var charts: usize = 0;
@@ -183,7 +183,9 @@ pub fn insertionPeers(scratch: std.mem.Allocator, tree: Tree, parent: usize, tar
     }
     for (grid.cells) |cell| {
         const member = peers.objectMember(tree, cell.group) orelse continue;
-        if (target >= cell.header and target < cell.group.end) return unsupported;
+        // A removal validates the original occupied cell, while an insertion
+        // requires the destination LIST to be free of other objects.
+        if (target) |node| if (node >= cell.header and node < cell.group.end) return unsupported;
         if (tree.nodes[member + 3].record.value.control_header.id != rules.equation_id) continue;
         const site = by_para.get(member) orelse return unsupported;
         _ = try bind(scratch, tree, cell, site, current.paragraphs[site.paragraph]);

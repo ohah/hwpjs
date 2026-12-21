@@ -394,3 +394,21 @@ pub fn verifyChartRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain
         .box = box,
     }, limit);
 }
+
+// A cell deletion must be reversible by exactly the original picture
+// fragment. No new resource is allocated and no surviving record is moved
+// into a different LIST, even when it shares the same drawing control id.
+pub fn verifyPictureRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, plain_raw: []const u8, version: @import("../version.zig").Version, actual: []const links.Link, draft: model.Paragraph, owner: usize, unit: u32, limit: usize) !void {
+    const ctrl = owner + 3;
+    try @import("source_grid_retained_picture.zig").validate(source, owner, ctrl);
+    const checked = try @import("image_cell_peer.zig").check(source, version, ctrl, std.math.maxInt(u32), std.math.maxInt(u32), null);
+    const records = try @import("image_insertion_records.zig").encode(a, &checked.payloads, 2, limit);
+    defer a.free(records);
+    try verify(plain, source, actual, owner, unit, .{ .allocator = a, .anchor = checked.payloads.text_control, .records = records });
+    const frame = checked.frame;
+    try inspectInline(a, plain, plain_raw, version, draft, .{
+        .anchor = .{ .host = .{ .original_node = @intCast(owner) }, .unit = unit },
+        .reserved = .{ .instance = frame.instance, .ordinal = frame.ordinal },
+        .box = .{ .width = frame.width, .height = frame.height },
+    }, limit);
+}

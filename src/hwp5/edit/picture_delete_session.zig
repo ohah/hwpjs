@@ -1,4 +1,4 @@
-//! Exact current ownership of a standalone original picture.
+//! Resolve a physical picture and its current paragraph before granting a deletion lease.
 const std = @import("std");
 const model = @import("../../model/document.zig");
 const Version = @import("../version.zig").Version;
@@ -32,10 +32,11 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const grouped = tree.nodes[parent].record.framing.tag == component.tag;
     const control = if (grouped) (tree.nodes[parent].parent orelse return error.UnsupportedPictureDeletionOwner) else parent;
     const paragraph_node = tree.nodes[control].parent orelse return error.UnsupportedPictureDeletionOwner;
+    const cell_parent = tree.nodes[paragraph_node].parent;
     const control_value = tree.nodes[control].record.value;
     if (control_value != .control_header or control_value.control_header.id != rules.drawing_id or
         (!grouped and (tree.nodes[control].subtree_end - control != 3 or component_node != control + 1 or node != control + 2)) or
-        tree.nodes[paragraph_node].parent != null or tree.nodes[paragraph_node].record.value != .header)
+        (cell_parent != null and grouped) or tree.nodes[paragraph_node].record.value != .header)
         return error.UnsupportedPictureDeletionOwner;
     const selected = try @import("../body/owned_record.zig").componentChild(tree, component_node, rules.id("$pic"), picture.tag);
     if (selected != node) return error.UnsupportedPictureDeletionOwner;
@@ -60,7 +61,9 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     const anchor = for (anchors) |row| {
         if (row.control_node == control and row.component_node == (if (grouped) parent else component_node)) break row;
     } else return error.SourceBindingMismatch;
-    if (anchor.paragraph >= part.paragraphs.len or part.paragraphs[anchor.paragraph].parent_node != null or
+    if (anchor.paragraph >= part.paragraphs.len) return error.UnsupportedPictureDeletionOwner;
+    const current_parent: ?usize = if (part.paragraphs[anchor.paragraph].parent_node) |p| p else null;
+    if (current_parent != cell_parent or
         try part.paragraphs[anchor.paragraph].originalNode() != paragraph_node)
         return error.UnsupportedPictureDeletionOwner;
     var links = try @import("../body/control_links.zig").Links.build(a, tree);
@@ -75,6 +78,11 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     defer protection.deinit(a);
     if (anchor.paragraph >= protection.protected_paragraphs.len or protection.protected_paragraphs[anchor.paragraph])
         return error.UnsupportedPictureProtectedHost;
+    if (cell_parent) |table_control| {
+        if (protection.mode != .strict or anchor.current_unit != anchor.source_unit or control != paragraph_node + 3)
+            return error.UnsupportedPictureDeletionOwner;
+        try requireCell(a, decoded, version, part, section, tree, table_control, paragraph_node, protection.protected_paragraphs);
+    }
     const fields = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, part);
     defer a.free(fields);
     const end = try std.math.add(u32, anchor.current_unit, 8);
@@ -102,4 +110,42 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
         .resource_ordinal = parsed.image.bin_data_id,
         .grouped = grouped,
     };
+}
+
+// A cell's LIST is a sibling of its paragraphs. Prove membership using
+// the complete grid, including its other physical drawing anchors.
+fn requireCell(a: std.mem.Allocator, decoded: []const []u8, version: Version, part: model.Section, section: usize, tree: @import("../body/tree.zig").Tree, parent: usize, member: usize, protected: []const bool) !void {
+    const unsupported = error.UnsupportedPictureDeletionOwner;
+    if (!@import("created_cell_insets_profile.zig").supportsVersion(version)) return unsupported;
+    if (part.table_cell_sizes) |sizes| if (sizes.len != 0) return unsupported;
+    const table = tree.nodes[parent];
+    if (table.record.value != .control_header or table.record.value.control_header.id != rules.table_id) return unsupported;
+    const root = table.parent orelse return unsupported;
+    var scratch = std.heap.ArenaAllocator.init(a);
+    defer scratch.deinit();
+    const owners = try @import("current_paragraph_sources.zig").build(scratch.allocator(), part.paragraphs);
+    const index = owners.get(@intCast(root)) orelse return unsupported;
+    if (part.paragraphs[index].parent_node != null or index >= protected.len or protected[index]) return error.UnsupportedPictureProtectedHost;
+    const grid = (try @import("equation_cell_owner.zig").insertionPeers(scratch.allocator(), tree, parent, null, decoded[section], version, part, null, false)) orelse return unsupported;
+    for (grid.cells) |cell| {
+        if (@import("cell_inline_grid.zig").objectMember(tree, cell.group) == member) break;
+    } else return unsupported;
+    try @import("drawing_delete_session.zig").refuseUnprovedConnectorDependencies(decoded);
+    // Do not delete a numbered or cross-referenced figure without a
+    // dependency update plan. The full picture resource stays in BinData.
+    for (decoded) |raw| {
+        var it = @import("../record.zig").Iterator.init(raw, .{});
+        while (try it.next()) |record| {
+            if (record.tag != 71) continue;
+            const header = try @import("../body/control_header.zig").Header.parse(record.payload);
+            if (header.id == rules.id("%xrf")) return unsupported;
+            if (try @import("../body/number_control.zig").parse(header.id, header.properties)) |number| {
+                const kind = switch (number) {
+                    .auto => |value| value.header.kind(),
+                    .restart => |value| value.header.kind(),
+                };
+                if (kind == 3) return unsupported;
+            }
+        }
+    }
 }

@@ -8,6 +8,12 @@ const unsupported = error.UnsupportedPictureInsertionHost;
 const Frame = struct { width: u32, height: u32, ordinal: u16, instance: u32 };
 
 pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: ?u16) !Frame {
+    return (try check(tree, version, control, width, height, new_ordinal)).frame;
+}
+
+const Checked = struct { frame: Frame, payloads: @import("image_insertion_records.zig").Payloads };
+
+pub fn check(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: ?u16) !Checked {
     const ctrl = tree.nodes[control];
     // The retained-picture paragraph check has already proved CTRL → $pic → 85.
     if (ctrl.subtree_end != control + 3 or ctrl.record.framing.level != 3 or
@@ -31,5 +37,8 @@ pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, he
     if (!std.mem.eql(u8, ctrl.record.framing.payload, &expected.control) or
         !std.mem.eql(u8, tree.nodes[control + 1].record.framing.payload, &expected.component) or
         !std.mem.eql(u8, raw, expected.picture[0..expected.picture_len])) return unsupported;
-    return .{ .width = common.width, .height = common.height, .ordinal = ordinal, .instance = common.instance_id };
+    return .{
+        .frame = .{ .width = common.width, .height = common.height, .ordinal = ordinal, .instance = common.instance_id },
+        .payloads = expected,
+    };
 }

@@ -1737,6 +1737,10 @@ pub const Session = opaque {
             if (state.source.header.has(flag)) return error.UnsupportedPictureDeletionSaveFeatures;
         }
         const result = try @import("picture_delete_session.zig").observe(a, state.decoded, state.source.header.version(), state.document.sections[section], section, node, try self.historyTicket());
+        if (state.document.sections[section].paragraphs[result.paragraph].parent_node != null) {
+            try @import("cell_chart_resources.zig").require(a, self, state, section, result.paragraph);
+            return result;
+        }
         const resource = try self.binaryResource(a, result.resource_ordinal, max_stream);
         defer a.free(resource);
         return result;

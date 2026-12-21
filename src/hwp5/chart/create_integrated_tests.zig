@@ -882,6 +882,9 @@ test "H5 chart integrated picture before and after a chart retains the actual ra
             const undo = try History.create(a, damaged, .{});
             defer undo.deinit();
             try t.expectError(error.UnsupportedCellPictureResource, insertPeerChart(wrong, damaged, undo, 2));
+            const damaged_images = try damaged.pictureSources(a, 0, .base73);
+            defer a.free(damaged_images);
+            try t.expectError(error.UnsupportedCellPictureResource, damaged.hwp5PictureDeletionTarget(a, 0, damaged_images[0].picture_node));
             const unchanged = try damaged.save(a, .{ .allow_stale_layout = true });
             defer a.free(unchanged.bytes);
             try t.expectEqualSlices(u8, wrong, unchanged.bytes);
@@ -897,6 +900,27 @@ test "H5 chart integrated picture before and after a chart retains the actual ra
             defer a.free(actual);
             try t.expectEqualSlices(u8, pixels, actual);
             _ = try current.hwp5ChartDeletionTarget(a, 0, charts[0].owner.control_node);
+            const target = try current.hwp5PictureDeletionTarget(a, 0, images[0].picture_node);
+            try t.expect(target.paragraph == 1 and target.current_unit == 3);
+            const journal = if (current == session) history else try History.create(a, current, .{});
+            defer if (current != session) journal.deinit();
+            try t.expect(try journal.applyBatch(current, &.{.{ .delete_picture = target }}));
+            const gone = try current.pictureSources(a, 0, .base73);
+            defer a.free(gone);
+            try t.expectEqual(0, gone.len);
+            const restored_text = try current.copyText(a, 0, 1);
+            defer a.free(restored_text);
+            try t.expectEqualSlices(u8, text, restored_text);
+            const peers = try current.hwp5ChartCandidatesWithLayout(a, .spec24);
+            defer a.free(peers);
+            try t.expect(peers.len == 1 and peers[0].owner.control_node + 3 == charts[0].owner.control_node);
+            const resource = try current.binaryResource(a, images[0].bin_data_id, 1048576);
+            defer a.free(resource);
+            try t.expectEqualSlices(u8, pixels, resource);
+            try t.expect(try journal.undo(current));
+            const restored = try current.save(a, .{ .allow_stale_layout = true });
+            defer a.free(restored.bytes);
+            try t.expectEqualSlices(u8, saved.bytes, restored.bytes);
         }
         try t.expect(try history.undo(session));
         try t.expect(try history.redo(session));
