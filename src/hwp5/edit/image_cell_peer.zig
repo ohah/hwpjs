@@ -48,7 +48,7 @@ pub fn source(raw: []const u8, version: Version) !Source {
     return result;
 }
 
-const Frame = struct { width: u32, height: u32, ordinal: u16, instance: u32 };
+const Frame = struct { width: u32, height: u32, original: Size, ordinal: u16, instance: u32 };
 
 pub fn checkedFrame(tree: Tree, version: Version, control: usize, width: u32, height: u32, new_ordinal: ?u16) !Frame {
     return (try check(tree, version, control, width, height, new_ordinal)).frame;
@@ -67,19 +67,18 @@ pub fn check(tree: Tree, version: Version, control: usize, width: u32, height: u
     const parsed = try source(raw, version);
     const ordinal = parsed.ordinal;
     if (new_ordinal != null and ordinal >= new_ordinal.?) return unsupported;
-    const expected = try @import("image_insertion_records.zig").withCrop(
-        version,
-        .{ .width = common.width, .height = common.height },
-        parsed.dimensions,
-        parsed.crop,
-        ordinal,
-        common.instance_id,
-    );
+    const records = @import("image_insertion_records.zig");
+    const shape = try @import("../body/shape_component.zig").Component.parse(tree.nodes[control + 1].record.framing.payload, .double_id);
+    const original: Size = .{ .width = shape.original_width, .height = shape.original_height };
+    if (original.width > width or original.height > height or shape.rendering.pairs.count() != 1) return unsupported;
+    var expected = try records.withCrop(version, original, parsed.dimensions, parsed.crop, ordinal, common.instance_id);
+    const scale = shape.rendering.pairs.get(0).?.scale.bits;
+    try records.resized(&expected, original, .{ .width = common.width, .height = common.height }, .{ scale[0], scale[4] });
     if (!std.mem.eql(u8, ctrl.record.framing.payload, &expected.control) or
         !std.mem.eql(u8, tree.nodes[control + 1].record.framing.payload, &expected.component) or
         !std.mem.eql(u8, raw, expected.picture[0..expected.picture_len])) return unsupported;
     return .{
-        .frame = .{ .width = common.width, .height = common.height, .ordinal = ordinal, .instance = common.instance_id },
+        .frame = .{ .original = original, .width = common.width, .height = common.height, .ordinal = ordinal, .instance = common.instance_id },
         .payloads = expected,
     };
 }

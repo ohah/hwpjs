@@ -926,6 +926,105 @@ test('public HWPX inserts beside a styled blank line and inside an entirely blan
   }
 });
 
+for (const reopen of [false, true])
+  test(
+    'public HWP5 edits other cells after resizing a picture ' +
+      (reopen ? 'and reopening the file' : 'in the same session'),
+    async () => {
+      const png = await readFile(new URL('own-quadrants.png', images));
+      const jpeg = await readFile(new URL('own-quadrants.jpg', images));
+      const editor = core.createEditor({
+        runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+      });
+      const load = (bytes) =>
+        editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+      const state = () => editor.getEditorState();
+      const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+      const committed = (result) =>
+        assert.equal(result.status, 'committed-with-snapshot', result.error);
+      const select = async (row) => {
+        await editor.setSelection(
+          core.createParagraphSelection(state(), {
+            section: 0,
+            paragraph: row.paragraph,
+            startUnit: row.text.length,
+          }),
+        );
+        return state().selection;
+      };
+      const insert = async (cell, image) => {
+        const target = await select(state().content.paragraphs.filter((p) => p.tableCell)[cell]);
+        return editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+          target,
+          selectionVersion: state().stateVersion,
+          options: { imageBytes: new Uint8Array(image), width: 4800, height: 2400 },
+        });
+      };
+      const resize = (picture, width, height) =>
+        editor.requestExperimental(
+          { kind: 'picture-resize', section: 0, pictureNode: picture.recordNode, width, height },
+          { mutation: true, token: state().token },
+        );
+      const sizes = () =>
+        state().content.pictures.map(({ geometry }) => [geometry.width, geometry.height]);
+      try {
+        await load(await readFile(new URL('charstyle.hwp', fixtures)));
+        const target = await select(state().content.paragraphs[0]);
+        const { resources } = core.getTableInsertAvailability(state(), target);
+        committed(
+          await editor.dispatchCommand(core.INSERT_TABLE_COMMAND, {
+            target,
+            options: { rows: 2, columns: 2, width: 20000, rowHeight: 5400, resources },
+          }),
+        );
+        await load(await save());
+        committed(await insert(1, png));
+        const placed = await save();
+        committed(await resize(state().content.pictures[0], 3600, 1800));
+        committed(await resize(state().content.pictures[0], 3000, 2100));
+        const resized = await save();
+        assert.deepEqual(sizes(), [[3000, 2100]]);
+        if (reopen) await load(resized);
+
+        committed(await insert(0, jpeg));
+        const both = await save();
+        assert.deepEqual(sizes(), [
+          [4800, 2400],
+          [3000, 2100],
+        ]);
+        const { pictures } = state().content;
+        const capture = await editor.captureHwp5PictureDeletion(
+          { kind: 'picture', section: 0, pictureNode: pictures[1].recordNode },
+          state().token,
+          () => true,
+        );
+        committed(await editor.applyHwp5PictureDeletion(capture));
+        const deleted = await save();
+        assert.deepEqual(sizes(), [[4800, 2400]]);
+
+        await editor.undo();
+        assert.deepEqual(await save(), both);
+        await editor.undo();
+        assert.deepEqual(await save(), resized);
+        if (!reopen) {
+          await editor.undo();
+          await editor.undo();
+          assert.deepEqual(await save(), placed);
+          await editor.redo();
+          await editor.redo();
+          assert.deepEqual(await save(), resized);
+        }
+        await editor.redo();
+        await editor.redo();
+        assert.deepEqual(await save(), deleted);
+        await load(both);
+        assert.deepEqual(await save(), both);
+      } finally {
+        await editor.dispose();
+      }
+    },
+  );
+
 test('public HWP5 keeps the first picture when adding a second to another cell', async () => {
   const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
   const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));

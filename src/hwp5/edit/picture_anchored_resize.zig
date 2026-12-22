@@ -29,7 +29,7 @@ pub fn after(before: Frame, width: u32, height: u32, anchor: Anchor) !Frame {
 
 /// Resolve just this target's pending legacy size/matrices before binding or rewriting it.
 /// Other picture intents stay owned by the caller and are not baked into this source basis.
-fn effective(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, picture: u32) ![]u8 {
+pub fn effective(a: std.mem.Allocator, raw: []const u8, version: Version, section: model.Section, picture: u32) ![]u8 {
     var selected: ?model.PictureCurrentSize = null;
     for (section.picture_current_sizes orelse &.{}) |value| if (value.source_picture_node == picture) {
         if (selected != null) return error.DuplicatePictureEdit;

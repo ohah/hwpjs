@@ -28,7 +28,7 @@ fn frame(a: std.mem.Allocator, tree: Tree, ctrl: usize, version: Version) !Frame
         // Reuse the picture writer proof. The LIST extent and identity are
         // compared with the rest of this grid below, independently of order.
         const pic = try @import("image_cell_peer.zig").checkedFrame(tree, version, ctrl, std.math.maxInt(u32), std.math.maxInt(u32), null);
-        return .{ .instance = pic.instance, .ordinal = pic.ordinal, .box = .{ .width = pic.width, .height = pic.height } };
+        return .{ .instance = pic.instance, .ordinal = pic.ordinal, .original = .{ .width = pic.original.width, .height = pic.original.height }, .box = .{ .width = pic.width, .height = pic.height } };
     }
     const ole = leaf.payload;
     if (ole.len != 24) return unsupported;

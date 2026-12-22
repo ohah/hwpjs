@@ -83,6 +83,22 @@ pub fn withCrop(version: @import("../version.zig").Version, size: Size, source: 
     return result;
 }
 
+/// Tables 70, 83–85. A local-axis resize keeps the initial rectangle,
+/// rotation center and picture coordinates. Only the current size and the
+/// two scale coefficients change. Retain their exact bits for inverse checks.
+pub fn resized(payloads: *Payloads, original: Size, current: Size, scale: [2]u64) !void {
+    for ([_]u32{ original.width, original.height }, [_]u32{ current.width, current.height }, scale, 0..) |initial, displayed, bits, i| {
+        if (initial == 0 or displayed == 0 or displayed > std.math.maxInt(i32)) return error.UnsupportedPictureInsertionHost;
+        const factor: f64 = @bitCast(bits);
+        const expected = @as(f64, @floatFromInt(displayed)) / @as(f64, @floatFromInt(initial));
+        // Successive edits multiply the previous scale by an axis correction.
+        if (!std.math.isFinite(factor) or !std.math.approxEqRel(f64, expected, factor, 32 * std.math.floatEps(f64))) return error.UnsupportedPictureInsertionHost;
+        put32(&payloads.control, 16 + 4 * i, displayed);
+        put32(&payloads.component, 28 + 4 * i, displayed);
+        std.mem.writeInt(u64, payloads.component[100 + 32 * i ..][0..8], bits, .little);
+    }
+}
+
 /// 호출자의 출력에 부분 레코드를 남기지 않고 세 레코드를 소유한 새 버퍼로 반환합니다.
 pub fn encode(a: std.mem.Allocator, payloads: *const Payloads, paragraph_level: u10, limit: usize) ![]u8 {
     if (paragraph_level > std.math.maxInt(u10) - 3) return error.LimitExceeded;

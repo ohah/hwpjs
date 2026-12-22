@@ -510,5 +510,6 @@ pub fn verifyPictureRemoval(a: std.mem.Allocator, source: Tree, plain: Tree, pla
         .reserved = .{ .instance = frame.instance, .ordinal = frame.ordinal },
         .picture = if (remaining) |bytes| .{ .expected = bytes, .ordinal = null } else null,
         .box = .{ .width = frame.width, .height = frame.height },
+        .original = .{ .width = frame.original.width, .height = frame.original.height },
     }, limit);
 }

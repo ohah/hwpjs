@@ -3660,6 +3660,21 @@ pub const Session = opaque {
             .resize_picture => |edit| {
                 const state = self.getState();
                 if (edit.section >= state.document.sections.len) return error.InvalidSection;
+                // Managed history can restore the source basis. Unmanaged callers keep
+                // the save-time intent, as do pictures outside a physical table cell.
+                if (self.historyTransactionActive() and state.history_poison_observer != null and state.formatting_batch == null) {
+                    const section = &state.document.sections[edit.section];
+                    if (try @import("cell_picture_resize.zig").write(state.allocator, state.decoded[edit.section], state.source.header.version(), section.*, edit, max_stream)) |result| {
+                        const bytes = switch (result) {
+                            .unchanged => return,
+                            .bytes => |value| value,
+                        };
+                        errdefer state.allocator.free(bytes);
+                        const remaining = try @import("picture_anchored_resize.zig").withoutSelected(state.allocator, section.*, edit.picture_node);
+                        errdefer if (remaining) |values| state.allocator.free(values);
+                        return self.publishFixedSection(edit.section, bytes, .{ .replace = remaining });
+                    }
+                }
                 try @import("picture_resize_values.zig").apply(state.allocator, state.decoded[edit.section], state.source.header.version(), &state.document.sections[edit.section], edit, max_stream);
             },
             .merge_paragraph => |merge| {
