@@ -5,15 +5,23 @@ import { readFileSync } from 'node:fs';
 import { fixturePaths } from './hwp5-edit-corpus-lib.mjs';
 import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
 import { verifySplit } from '../tests/hwp5/style-preservation/structure-record-oracle.mjs';
+import {
+  hasControls,
+  splitUnits,
+  verifyObjectSplit,
+} from '../tests/hwp5/style-preservation/object-paragraph-oracle.mjs';
 
-const module = await WebAssembly.compile(readFileSync('zig-out/bin/hwpjs.wasm'));
-const paths = fixturePaths(execFileSync('git', ['ls-files', '-z']).toString().split('\0')).filter(
-  (p) => /\.hwp$/i.test(p),
+const module = await WebAssembly.compile(
+  readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
+);
+const paths = fixturePaths(
+  execFileSync('git', ['ls-files', '-z', '--', '*.hwp', '*.HWP']).toString().split('\0'),
 );
 assert(paths.length, 'EmptyFixtureInventory');
 const totals = {
   attempted: 0,
   verified: 0,
+  withObjects: 0,
   refusals: {},
   openRefusals: {},
   verificationFailures: [],
@@ -35,7 +43,13 @@ for (const path of paths) {
       for (let paragraph = 0; paragraph < count; paragraph++) {
         const text = editor.text(section, paragraph),
           end = Math.max(0, text.length - 1);
-        for (const atUnit of new Set([0, Math.floor(end / 2), end])) {
+        const objects = hasControls(bytes, section, paragraph),
+          units = objects ? splitUnits(bytes, section, paragraph) : [];
+        for (const atUnit of new Set([
+          0,
+          objects ? units[units.length >> 1] : Math.floor(end / 2),
+          end,
+        ])) {
           totals.attempted++;
           try {
             editor.splitParagraph({ section, paragraph, atUnit });
@@ -62,7 +76,10 @@ for (const path of paths) {
             continue;
           }
           const saved = editor.save({ allowStaleLayout: true }).bytes;
-          verifySplit(bytes, saved, section, paragraph, atUnit);
+          if (objects) {
+            verifyObjectSplit(bytes, saved, section, paragraph, atUnit);
+            totals.withObjects++;
+          } else verifySplit(bytes, saved, section, paragraph, atUnit);
           assert.equal(editor.paragraphCount(section), count + 1);
           assert.equal(editor.undo(), true);
           assert.deepEqual(Buffer.from(editor.save().bytes), bytes);

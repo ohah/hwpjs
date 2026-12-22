@@ -270,7 +270,9 @@ const EMPTY_KEYS = [
   'hwp5PolygonPoints',
   'hwp5CurvePoints',
 ];
-const OWNER_KEYS = new Set([
+// Typing keeps paragraph order, so these reader hints stay valid.
+const MERGE_NEIGHBOR_KEYS = ['nextMergeParagraph', 'previousMergeParagraph'] as const;
+const OWNER_KEYS = new Set<string>([
   'section',
   'paragraph',
   'editable',
@@ -288,6 +290,7 @@ const OWNER_KEYS = new Set([
   'pageControls',
   'equations',
   'equationPaint',
+  ...MERGE_NEIGHBOR_KEYS,
 ]);
 // Reader runtime uses the same positive load request ticket for both ports.
 // Null is its explicit unavailable value (including an older Native ABI), not
@@ -418,6 +421,9 @@ export function isPlainOwnerBaseline(content: any, section: number, paragraph: n
       if (row.section === section && row.paragraph === paragraph) {
         owner = row;
         if (Object.keys(row).some((k) => !OWNER_KEYS.has(k))) return false;
+        for (const key of MERGE_NEIGHBOR_KEYS)
+          if (Object.hasOwn(row, key) && (!Number.isSafeInteger(row[key]) || row[key] < 0))
+            return false;
         for (const key of ['automaticNumbers', 'automaticNumberPrefixes', 'pageControls'])
           if (!Array.isArray(row[key]) || row[key].length) return false;
         if (

@@ -202,10 +202,15 @@ fn fixtureWithPlainSibling() ![]u8 {
     return @import("../../cfb/writer.zig").write(a, nodes, .{});
 }
 test "H5 equation script pending generated paragraph and body text survive source basis edit" {
-    const rejected = try open();
-    defer rejected.close();
-    try std.testing.expectError(error.UnsupportedStructuralControl, rejected.apply(.{ .split_paragraph = .{ .section = 0, .paragraph = 0, .at_unit = 24 } }));
-    try sameSave(rejected, raw_fixture);
+    // The equation keeps its paragraph when that paragraph itself is split.
+    const divided = try open();
+    defer divided.close();
+    const original = try witness(divided);
+    try divided.apply(.{ .split_paragraph = .{ .section = 0, .paragraph = 0, .at_unit = 24 } });
+    try std.testing.expectEqual(@as(usize, 2), try divided.paragraphCount(0));
+    const kept = try witness(divided);
+    try std.testing.expectEqualSlices(u8, &original.control_sha256, &kept.control_sha256);
+    try std.testing.expectEqualSlices(u8, &original.payload_sha256, &kept.payload_sha256);
     const input = try fixtureWithPlainSibling();
     defer a.free(input);
     const s = try Session.open(a, input);

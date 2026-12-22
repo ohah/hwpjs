@@ -50,18 +50,36 @@ test('derived empty range marker survives disjoint input and current-boundary re
   const editor = await createExperimentalHwp5Editor(wasm, derived);
   try {
     editor.enableHistory();
-    for (const atUnit of [0, point]) {
-      assert.throws(
-        () => editor.splitParagraph({ section: 0, paragraph: 1, atUnit }),
-        /UnsupportedRangeSemantics/,
-      );
-      assert.deepEqual(editor.save().bytes, derived);
-      assert.equal(editor.undo(), false);
-    }
+    // At the marker itself neither side owns it. Elsewhere it follows its text.
+    assert.throws(
+      () => editor.splitParagraph({ section: 0, paragraph: 1, atUnit: point }),
+      /UnsupportedRangeSemantics/,
+    );
+    assert.deepEqual(editor.save().bytes, derived);
+    assert.equal(editor.undo(), false);
+    const markers = (paragraph) =>
+      paragraphRecords(
+        inspect(editor.save({ allowStaleLayout: true }).bytes).sections[0].bytes,
+        paragraph,
+      ).direct.filter((r) => r.tag === 70);
+    editor.splitParagraph({ section: 0, paragraph: 1, atUnit: 1 });
+    assert.equal(markers(1).length, 0);
+    assert.deepEqual(
+      markers(2).map((r) => [0, 4, 8].map((at) => r.payload.readUInt32LE(at))),
+      [[point - 1, point - 1, 0x0100000e]],
+    );
+    editor.mergeParagraph({ section: 0, paragraph: 1 });
+    assert.deepEqual(
+      markers(1).map((r) => r.payload),
+      [marker],
+    );
+    assert.equal(editor.undo(), true);
+    assert.equal(editor.undo(), true);
+    assert.deepEqual(editor.save().bytes, derived);
     editor.splice({ section: 0, paragraph: 1, startUnit: 0, endUnit: 0, text: '한😀' });
     const saved = editor.save({ allowStaleLayout: true }).bytes;
     assert.throws(
-      () => editor.splitParagraph({ section: 0, paragraph: 1, atUnit: 0 }),
+      () => editor.splitParagraph({ section: 0, paragraph: 1, atUnit: point + 3 }),
       /UnsupportedRangeSemantics/,
     );
     assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, saved);

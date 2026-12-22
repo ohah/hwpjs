@@ -1476,7 +1476,7 @@ pub const Session = opaque {
         };
         errdefer section.deinit(a);
         if (section.paragraphs.len != current.paragraphs.len) return error.SourceBindingMismatch;
-        var tables = try rebind.body(a, &state.created_tables[index], &current, &section, null, max_stream);
+        var tables = try rebind.body(a, &state.created_tables[index], &current, &section, .none, max_stream);
         errdefer tables.deinit(a);
         var backgrounds: @import("cell_background_values.zig").Values = if (styled) .{ .entries = try a.dupe(@import("cell_background_values.zig").Entry, others.items) } else try state.cell_backgrounds.clone(a);
         errdefer backgrounds.deinit(a);
@@ -1630,6 +1630,99 @@ pub const Session = opaque {
         // Never settle twice: the direct path still proves the exact source.
         try self.applyDirect(direct, font_cache);
         return true;
+    }
+    fn applyPlainStructure(self: *Session, command: @import("created_table_structure.zig").Command) !void {
+        const state = self.getState();
+        const version = state.source.header.version();
+        for (state.created_tables) |tables| if (tables.entries.len != 0)
+            return @import("created_table_structure.zig").apply(state.allocator, state.decoded, &state.document, state.created_tables, version, command, self.createdTableResources(), created_table_limits);
+        switch (command) {
+            .split => |edit| try @import("structure_session.zig").split(state.allocator, state.decoded, &state.document, version, edit, self.characterShapeCount(), max_stream),
+            .merge => |edit| try @import("merge_session.zig").apply(state.allocator, state.decoded, &state.document, version, edit, self.characterShapeCount(), max_stream),
+        }
+    }
+    /// Controls own records, so their paragraph is cut in physical bytes. Selected
+    /// text goes first. A refusal restores it together with the settled section.
+    fn splitObjectParagraph(self: *Session, edit: @import("structure_session.zig").Split) !void {
+        const state = self.getState();
+        const end = edit.end_unit orelse edit.at_unit;
+        if (end < edit.at_unit) return error.InvalidTextPosition;
+        const checkpoint = if (end != edit.at_unit) try self.createCheckpoint(max_bytes) else null;
+        defer if (checkpoint) |value| value.deinit();
+        errdefer if (checkpoint) |value| {
+            @import("table_checkpoint.zig").rollbackWithCharts(value, state.allocator, self, &state.document, &state.created_tables, &state.cell_backgrounds, &state.chart_resources) catch unreachable;
+            state.refreshSourceViews();
+        };
+        if (checkpoint != null) try self.applyDirect(.{ .splice_text = .{ .section = edit.section, .paragraph = edit.paragraph, .start_unit = edit.at_unit, .end_unit = end, .utf8 = "" } }, null);
+        try self.restructureObjectParagraph(.{ .split = edit });
+    }
+    fn joinObjectParagraph(self: *Session, edit: @import("merge_session.zig").Merge) !void {
+        try self.restructureObjectParagraph(.{ .merge = edit });
+    }
+    fn restructureObjectParagraph(self: *Session, command: @import("created_table_structure.zig").Command) !void {
+        const index, const host = switch (command) {
+            inline else => |edit| .{ edit.section, edit.paragraph },
+        };
+        const physical = @import("object_paragraph_structure.zig");
+        const rebind = @import("created_table_rebind.zig");
+        const state = self.getState();
+        const a = state.allocator;
+        const version = state.source.header.version();
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        if (!try rebind.inBody(a, &state.created_tables[index], &state.document.sections[index])) return error.UnsupportedStructuralControl;
+        for (state.decoded, 0..) |bytes, other| if (other != index) try @import("source_policy.zig").validateUnselectedStructureSection(a, bytes, version);
+        const formulas = try @import("structure_source_policy.zig").inspect(a, state.decoded[index], version);
+        var settled = try self.settledSection(a, index);
+        defer if (settled) |*value| value.deinit(a);
+        if (settled) |*value| value.exchange(state, index);
+        errdefer if (settled) |*value| value.exchange(state, index);
+
+        const current = &state.document.sections[index];
+        const raw = state.decoded[index];
+        const node = try current.paragraphs[host].originalNode();
+        const nested = current.paragraphs[host].parent_node != null;
+        // A joined pair shares one cell, so one check covers both sides.
+        if (formulas) try @import("formula_structure_scope.zig").validate(a, raw, version, current.paragraphs[host]);
+        const limits: physical.Limits = .{ .char_shapes = self.characterShapeCount(), .max_bytes = max_stream };
+        var change: rebind.Change = .none;
+        const bytes = switch (command) {
+            .split => |edit| cut: {
+                if (!nested) change = .{ .split = .{ .paragraph = host, .unit = edit.at_unit } };
+                const id = try self.unusedParagraphId(a);
+                break :cut try physical.split(a, raw, version, .{ .paragraph = node, .unit = edit.at_unit, .instance_id = id, .break_before = edit.break_before }, limits);
+            },
+            .merge => taken: {
+                const text = try @import("plain_text_content.zig").editableTextBytes(a, current.paragraphs[host]);
+                defer a.free(text);
+                if (text.len < 2) return error.UnsupportedParagraphTerminator;
+                if (!nested) change = .{ .joined = .{ .paragraph = host, .unit = std.math.cast(u32, text.len / 2 - 1) orelse return error.LimitExceeded } };
+                break :taken try physical.join(a, raw, version, node, limits);
+            },
+        };
+        const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
+        var next = @import("page_settings_rebase.zig").project(a, bytes, version, count, state.style_count) catch |err| {
+            a.free(bytes);
+            return err;
+        };
+        defer next.deinit(a);
+        var tables = try rebind.body(a, &state.created_tables[index], current, &next, change, max_stream);
+        defer tables.deinit(a);
+        try self.publishSectionWithTables(index, &next, &tables);
+    }
+    /// Unused by every saved, pending and unsaved-table paragraph of the document.
+    fn unusedParagraphId(self: *const Session, a: std.mem.Allocator) !u32 {
+        const state = self.stateConst();
+        var sections: std.ArrayList([]const u8) = .empty;
+        defer sections.deinit(a);
+        for (state.decoded) |bytes| try sections.append(a, bytes);
+        var ids: std.ArrayList(u32) = .empty;
+        defer ids.deinit(a);
+        for (state.document.sections) |section| for (section.paragraphs) |p| try ids.append(a, p.instance_id);
+        for (state.created_tables) |tables| for (tables.entries) |entry| {
+            try ids.append(a, entry.value.table.instance_id);
+            for (entry.value.table.cells) |cell| try ids.append(a, cell.paragraph_id);
+        };
+        return @import("instance_ids.zig").fromSections(a, sections.items, state.source.header.version(), ids.items, 2_000_000);
     }
     /// A save-time size belongs only to its picture. Drop it with the deleted owner.
     /// Call only inside a transaction: its checkpoint keeps the previous list.
@@ -3003,7 +3096,7 @@ pub const Session = opaque {
                 defer candidate.deinit(a);
 
                 const host = try @import("created_table_anchor.zig").resolve(a, &current, .{ .host = .{ .original_node = @intCast(actual.target.host_node) }, .unit = @intCast(actual.target.anchor_unit) });
-                var tables = try @import("created_table_rebind.zig").body(a, &state.created_tables[section], &current, &candidate, .{ .paragraph = host, .unit = @intCast(actual.target.anchor_unit) }, max_stream);
+                var tables = try @import("created_table_rebind.zig").body(a, &state.created_tables[section], &current, &candidate, .{ .removed = .{ .paragraph = host, .unit = @intCast(actual.target.anchor_unit) } }, max_stream);
                 defer tables.deinit(a);
 
                 var prospective = bare;
@@ -3537,7 +3630,7 @@ pub const Session = opaque {
                 const original_count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
                 var candidate = try @import("source_table_grid_session.zig").prepare(state.allocator, saved.bytes, state.decoded[edit.section], state.source.header.version(), edit, original_count, state.style_count, reserved);
                 defer candidate.deinit(state.allocator);
-                var tables = try rebind.body(state.allocator, pending, &current, &candidate, null, max_stream);
+                var tables = try rebind.body(state.allocator, pending, &current, &candidate, .none, max_stream);
                 defer tables.deinit(state.allocator);
                 try self.publishSectionWithTables(edit.section, &candidate, &tables);
             },
@@ -3964,19 +4057,13 @@ pub const Session = opaque {
                 }
                 try @import("picture_resize_values.zig").apply(state.allocator, state.decoded[edit.section], state.source.header.version(), &state.document.sections[edit.section], edit, max_stream);
             },
-            .merge_paragraph => |merge| {
-                const state = self.getState();
-                for (state.created_tables) |tables| if (tables.entries.len != 0) {
-                    return @import("created_table_structure.zig").apply(state.allocator, state.decoded, &state.document, state.created_tables, state.source.header.version(), .{ .merge = merge }, self.createdTableResources(), created_table_limits);
-                };
-                try @import("merge_session.zig").apply(state.allocator, state.decoded, &state.document, state.source.header.version(), merge, self.characterShapeCount(), max_stream);
+            .merge_paragraph => |merge| self.applyPlainStructure(.{ .merge = merge }) catch |err| switch (err) {
+                error.UnsupportedStructuralControl, error.UnsupportedTextControl, error.UnsupportedRangeSemantics, error.ParagraphOwnerMismatch => try self.joinObjectParagraph(merge),
+                else => return err,
             },
-            .split_paragraph => |edit| {
-                const state = self.getState();
-                for (state.created_tables) |tables| if (tables.entries.len != 0) {
-                    return @import("created_table_structure.zig").apply(state.allocator, state.decoded, &state.document, state.created_tables, state.source.header.version(), .{ .split = edit }, self.createdTableResources(), created_table_limits);
-                };
-                try @import("structure_session.zig").split(state.allocator, state.decoded, &state.document, state.source.header.version(), edit, self.characterShapeCount(), max_stream);
+            .split_paragraph => |edit| self.applyPlainStructure(.{ .split = edit }) catch |err| switch (err) {
+                error.UnsupportedStructuralControl, error.UnsupportedTextControl, error.UnsupportedRangeSemantics => try self.splitObjectParagraph(edit),
+                else => return err,
             },
             .set_style => |edit| {
                 if (edit.paragraph >= try self.paragraphCount(edit.section)) return error.InvalidParagraph;

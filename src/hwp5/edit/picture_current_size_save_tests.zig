@@ -13,7 +13,7 @@ test "HWP5 picture current size survives paragraph split before and after edit w
         const pictures = try session.pictureSources(a, 0, .base73);
         defer a.free(pictures);
         const original_count = try session.paragraphCount(0);
-        try std.testing.expectError(error.UnsupportedStructuralControl, history.apply(session, .{ .split_paragraph = .{ .section = 0, .paragraph = 0, .at_unit = 0 } }));
+        try std.testing.expectError(error.UnsupportedSectionAnchorRelocation, history.apply(session, .{ .split_paragraph = .{ .section = 0, .paragraph = 0, .at_unit = 0 } }));
         const size: edit.Command = .{ .set_picture_current_size = .{ .section = 0, .picture_node = @intCast(pictures[0].picture_node), .width = 10000, .height = 6000 } };
         const split: edit.Command = .{ .split_paragraph = .{ .section = 0, .paragraph = 1, .at_unit = 0 } };
         try std.testing.expect(try history.apply(session, if (size_first) size else split));

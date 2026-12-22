@@ -58,6 +58,7 @@ import { attachParagraphNumbering } from './paragraph-numbering.mjs';
 import { copyDocumentInsertRuntimeMessage } from '../../js/hwpx-document-insert.mjs';
 import { renameHwpxNamedField, setHwpxNamedFieldValue } from './hwpx-named-field-value.mjs';
 import { projectHwp5NamedFields } from './hwp5-named-fields.mjs';
+import { hwp5MergeNeighbors } from './hwp5-merge-neighbors.mjs';
 import { prepareRichTypingTarget, richTypingProjectionOwners } from './rich-typing-admission.mjs';
 import {
   prepareCreatedCellTypingTarget,
@@ -5677,23 +5678,35 @@ export function createReaderRuntime({
           });
           return;
         }
-        if (message.kind === 'merge' && message.rightParagraph !== undefined)
+        // The next paragraph of the same owner follows the cells of its tables.
+        const neighbor = () => {
+          try {
+            return hwp5MergeNeighbors(editor.paragraphFlow(message.section)).get(message.paragraph);
+          } catch {
+            return message.paragraph + 1;
+          }
+        };
+        if (
+          message.kind === 'merge' &&
+          message.rightParagraph !== undefined &&
+          message.rightParagraph !== neighbor()
+        )
           throw new Error('UnsupportedMergeTarget');
         if (message.kind === 'split') applyParagraphSplit(editor, message, message);
         else editor.mergeParagraph(message);
         applied = true;
         await refreshHwp5PreviewFallback();
         const content = hwp5Display();
-        // HWP5 native split inserts one right paragraph in its flat section list.
+        const rightParagraph = message.kind === 'split' ? neighbor() : undefined;
         const right =
-          message.kind === 'split'
-            ? content.paragraphs.find(
+          rightParagraph === undefined
+            ? null
+            : content.paragraphs.find(
                 (row) =>
                   row.section === message.section &&
-                  row.paragraph === message.paragraph + 1 &&
+                  row.paragraph === rightParagraph &&
                   row.editable,
-              )
-            : null;
+              );
         reply({
           kind: message.kind,
           content,

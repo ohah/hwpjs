@@ -128,6 +128,20 @@ test('actual HWP5 cell-size capabilities retain plain-owner admission and reject
         for (const value of [undefined, null, false, 0, '', {}, [{ node: 1, unit: 0 }]])
           assert.equal(paragraphProbe(value), false);
       }
+    // Reader hints for Enter and Backspace beside a table keep the fast typing path.
+    assert(Number.isInteger(state.content.paragraphs[18].previousMergeParagraph));
+    assert.equal(isPlainOwnerBaseline(state.content, 0, 18), true);
+    for (const key of ['nextMergeParagraph', 'previousMergeParagraph']) {
+      const neighborProbe = (value) =>
+        probe({
+          paragraphs: state.content.paragraphs.map((row, at) =>
+            at === 15 ? { ...row, [key]: value } : row,
+          ),
+        });
+      for (const value of [0, 14]) assert.equal(neighborProbe(value), true);
+      for (const value of [undefined, null, false, -1, 1.5, '14', {}])
+        assert.equal(neighborProbe(value), false);
+    }
     const legacy = { ...state.content };
     for (const key of [
       'createdCellImageInsertionAvailable',

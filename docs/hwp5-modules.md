@@ -382,6 +382,7 @@
 - [Renderer 성능 진단과 후보 판정](renderer-performance-status.md)
 - [HWPX 원본 색상 호환 정책](source-color-policy.md)
 - [문단 분할·병합 구조 편집 기반](paragraph-structure-edit.md)
+- [개체가 든 HWP5 문단의 나누기와 합치기](object-paragraph-structure.md)
 - [명시적 쪽·단 나누기 편집](paragraph-flow-break-edit.md)
 - [쪽·단 나누기 메뉴와 선택 보존](paragraph-break-menu.md)
 - [계산 필드 구역의 문단 구조 범위](hwp5-formula-structure-scope.md)

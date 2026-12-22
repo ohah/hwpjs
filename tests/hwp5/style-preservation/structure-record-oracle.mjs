@@ -53,7 +53,16 @@ export function expectedSplitSection(sections, section, paragraph, atUnit, endUn
   const right = paragraphRecords(expectedSection(source, paragraph, 0, atUnit, ''), paragraph);
   const header = Buffer.from(right.head.payload);
   const rightText = right.direct.find((r) => r.tag === 67)?.payload ?? Buffer.from('\r', 'utf16le');
-  const shapes = right.direct.find((r) => r.tag === 68).payload;
+  let shapes = right.direct.find((r) => r.tag === 68).payload;
+  // Enter after the last visible character goes on with that character's style.
+  if (endUnit === atUnit && atUnit === end && end > 0 && text.readUInt16LE((end - 1) * 2) >= 32) {
+    const runs = original.direct.find((r) => r.tag === 68).payload;
+    let id = 0;
+    for (let i = 0; i < runs.length; i += 8)
+      if (runs.readUInt32LE(i) < end) id = runs.readUInt32LE(i + 4);
+    shapes = Buffer.alloc(8);
+    shapes.writeUInt32LE(id, 4);
+  }
   header.writeUInt32LE(((last ? 0x80000000 : 0) | (rightText.length / 2)) >>> 0, 0);
   // The eight-unit column control and its CTRL_HEADER stay in the
   // original paragraph. The plain continuation inherits no control code 2.

@@ -5,15 +5,23 @@ import { readFileSync } from 'node:fs';
 import { fixturePaths } from './hwp5-edit-corpus-lib.mjs';
 import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
 import { verifyMerge } from '../tests/hwp5/style-preservation/merge-record-oracle.mjs';
+import {
+  afterObjects,
+  hasControls,
+  verifyObjectJoin,
+} from '../tests/hwp5/style-preservation/object-paragraph-oracle.mjs';
 
-const module = await WebAssembly.compile(readFileSync('zig-out/bin/hwpjs.wasm'));
-const paths = fixturePaths(execFileSync('git', ['ls-files', '-z']).toString().split('\0')).filter(
-  (p) => /\.hwp$/i.test(p),
+const module = await WebAssembly.compile(
+  readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
+);
+const paths = fixturePaths(
+  execFileSync('git', ['ls-files', '-z', '--', '*.hwp', '*.HWP']).toString().split('\0'),
 );
 assert(paths.length, 'EmptyFixtureInventory');
 const totals = {
   attempted: 0,
   verified: 0,
+  withObjects: 0,
   refusals: {},
   openRefusals: {},
   verificationFailures: [],
@@ -51,7 +59,11 @@ for (const path of paths) {
           continue;
         }
         const saved = editor.save({ allowStaleLayout: true }).bytes;
-        verifyMerge(bytes, saved, section, paragraph);
+        const next = afterObjects(bytes, section, paragraph);
+        if ([paragraph, next].some((index) => hasControls(bytes, section, index))) {
+          verifyObjectJoin(bytes, saved, section, paragraph, next);
+          totals.withObjects++;
+        } else verifyMerge(bytes, saved, section, paragraph);
         assert.equal(editor.paragraphCount(section), count - 1);
         const reopened = await createExperimentalHwp5Editor(module, saved);
         try {

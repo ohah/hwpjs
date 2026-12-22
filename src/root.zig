@@ -363,6 +363,7 @@ test {
     _ = @import("hwp5/edit/picture_current_size_values.zig");
     _ = @import("hwp5/edit/picture_size_protection.zig");
     _ = @import("hwp5/edit/picture_current_size_save_tests.zig");
+    _ = @import("hwp5/edit/object_paragraph_structure_tests.zig");
     _ = @import("hwpx/table_cell_size_save.zig");
     _ = @import("hwpx/table_display_owner.zig");
     _ = @import("hwpx/table_display_bindings.zig");

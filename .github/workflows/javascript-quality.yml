@@ -1530,6 +1530,9 @@ jobs:
         run: |
           node --experimental-transform-types --test --test-concurrency=1 --test-reporter=tap tests/hwpx/textbox-inner-insets-wire.test.mjs apps/demo/tests/textbox-inner-insets-form.test.mjs 2>&1 | tee "$RUNNER_TEMP/textbox-inner-insets.tap"
           grep -Eq '^# tests 9$' "$RUNNER_TEMP/textbox-inner-insets.tap"
+      - name: Test Enter and Backspace in paragraphs that hold objects
+        timeout-minutes: 2
+        run: node --test --test-concurrency=1 tests/hwp5/object-paragraph-structure.test.mjs
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/textbox-inner-insets.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/textbox-inner-insets.tap"
       - name: Test public SDK HWP5 horizontal chart creation

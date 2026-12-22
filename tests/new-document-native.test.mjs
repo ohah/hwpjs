@@ -409,7 +409,7 @@ test(
         }
         if (initialDisplay === 0) {
           assert.equal(enter.status, 'rejected-unapplied');
-          assert.equal(enter.error, 'UnsupportedStructuralControl');
+          assert.equal(enter.error, 'UnsupportedSectionAnchorRelocation');
           assert.deepEqual(await saved(e), firstKey);
         } else {
           assert.equal(enter.status, 'committed-with-snapshot', enter.error);

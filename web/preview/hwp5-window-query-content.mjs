@@ -12,6 +12,7 @@ import { attachHwp5WindowStructuralAnchors } from './hwp5-window-structural-cont
 import { attachHwp5WindowRepeatedAreas } from './hwp5-window-repeated-content.mjs';
 import { attachHwp5WindowNumbering } from './hwp5-window-numbering-content.mjs';
 import { memoHwp5WindowFlows } from './hwp5-window-flows.mjs';
+import { attachHwp5MergeNeighbors } from './hwp5-merge-neighbors.mjs';
 
 // Query preparation only; does not change active navigation or edit permission.
 export function queryHwp5WindowContent(editor, preview, options, paragraphFormatsAvailable) {
@@ -26,6 +27,8 @@ export function queryHwp5WindowContent(editor, preview, options, paragraphFormat
     content,
     new Set(content.paragraphs.map((row) => row.section)),
   );
+  for (const section of new Set(content.paragraphs.map((row) => row.section)))
+    attachHwp5MergeNeighbors(content, section, editor.paragraphFlow(section));
   attachHwp5WindowObjects(editor, preview, content);
   attachHwp5WindowRepeatedAreas(editor, content);
   attachHwp5WindowStructuralAnchors(editor, content);
