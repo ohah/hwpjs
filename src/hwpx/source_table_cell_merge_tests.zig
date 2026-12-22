@@ -154,6 +154,55 @@ test "HWPX source cell merge invalidates only selected paragraph caches" {
     try std.testing.expectEqualSlices(u8, unknown, unchanged);
 }
 
+test "HWPX source cell merge leaves no paragraph for an empty cell" {
+    const bodies = .{
+        .{ "<hp:run charPrIDRef='0'><hp:t></hp:t></hp:run>", false },
+        .{ "<hp:run charPrIDRef='0'><hp:t/></hp:run><hp:run charPrIDRef='0'/>", false },
+        .{ "<hp:run charPrIDRef='0'/>", false },
+        .{ "<hp:run charPrIDRef='0'><hp:t> </hp:t></hp:run>", true },
+        .{ "<hp:run charPrIDRef='0'><hp:t><hp:tab/></hp:t></hp:run>", true },
+        .{ "<hp:run charPrIDRef='0'/></hp:p><hp:p id='3' paraPrIDRef='0' styleIDRef='0'><hp:run charPrIDRef='0'/>", true },
+    };
+    const text = "<hp:run charPrIDRef='0'><hp:t>B<hp:tab width='100'/>C</hp:t></hp:run>";
+    const source = try authoredTable("", "", "", distinct_ids);
+    defer a.free(source);
+    inline for (bodies) |case| {
+        for ([_][]const u8{ "A😀", "" }) |anchor| {
+            var document = try @import("package.zig").inspectDocument(a, source, .{});
+            defer document.deinit(a);
+            const input = for (document.archive.entries, 0..) |entry, i| {
+                if (!std.mem.eql(u8, entry.name, "Contents/section0.xml")) continue;
+                const xml = try document.archive.decode(entry, 1024 * 1024);
+                defer a.free(xml);
+                const donor = try std.mem.replaceOwned(u8, a, xml, text, case[0]);
+                defer a.free(donor);
+                const updated = try std.mem.replaceOwned(u8, a, donor, "A😀", anchor);
+                defer a.free(updated);
+                break try @import("../zip/replace_writer.zig").write(a, source, &.{.{ .entry_index = i, .bytes = updated }}, .{});
+            } else return error.MissingTestSection;
+            defer a.free(input);
+            var session = try editor.open(a, input, .{});
+            defer session.deinit();
+            var h = try history.History.initV2(&session, .{});
+            defer h.deinit();
+            try std.testing.expect(try h.apply(&session, try mergeCommand(&session)));
+            const output = try session.save();
+            defer a.free(output);
+            var saved = try editor.open(a, output, .{});
+            defer saved.deinit();
+            const xml = saved.sections[0].tree.source;
+            // The first cell always keeps its paragraph.
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, "<hp:p id='1'"));
+            try std.testing.expectEqual(@as(usize, @intFromBool(case[1])), std.mem.count(u8, xml, "<hp:p id='2'"));
+            try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, xml, "<hp:tc "));
+            try std.testing.expect(try h.undo(&session));
+            const undone = try session.save();
+            defer a.free(undone);
+            try std.testing.expectEqualSlices(u8, input, undone);
+        }
+    }
+}
+
 test "HWPX source cell merge preserves original paragraph ID metadata" {
     const cases = .{
         [2][]const u8{ " id='0'", " id='0'" },

@@ -19,6 +19,12 @@ const formats = {
       ),
     open: (bytes) => createExperimentalHwp5Editor(module, bytes),
     save: (editor) => editor.save({ allowStaleLayout: true }).bytes,
+    texts: (editor) =>
+      Array.from({ length: editor.paragraphCount(0) }, (_, index) =>
+        editor.text(0, index).replace(/\r$/, ''),
+      ),
+    replaceText: (editor, paragraph, length, text) =>
+      editor.splice({ section: 0, paragraph, startUnit: 0, endUnit: length, text }),
     colors(editor) {
       const styles = new Map(editor.borderFillSources().map((style) => [style.id, style.borders]));
       return editor.cellLayoutSources(0).map((cell) =>
@@ -37,6 +43,9 @@ const formats = {
       return editor;
     },
     save: (editor) => editor.save(),
+    // 구역 설정만 있는 0번 문단은 snapshot에 나오지 않는다.
+    texts: (editor) => ['', ...editor.paragraphTextSnapshot(0).map((row) => row.text)],
+    replaceText: (editor, paragraph, length, text) => editor.splice(0, paragraph, 0, length, text),
     colors(editor) {
       const { cells, styles } = editor.tableBorderSources(0);
       return cells.map((cell) => styles[cell.style_index].edges.map((edge) => edge.color));
@@ -101,6 +110,37 @@ for (const [format, api] of Object.entries(formats)) {
     assert.deepEqual(await saved(editor), before);
     assert.equal(editor.redo(), true);
     assert.deepEqual(await saved(editor), after);
+  });
+
+  test(`${format}: 빈 셀을 합치면 빈 문단이 남지 않는다`, async (t) => {
+    const editor = await api.open(await api.source());
+    t.after(() => editor.close());
+    editor.enableHistoryV2();
+    const cells = editor.tableBindings(0).filter((cell) => cell.row < 2 && cell.column < 2);
+    const lengths = api.texts(editor).map((text) => text.length);
+    for (const { row, column, paragraph } of cells)
+      api.replaceText(editor, paragraph, lengths[paragraph], row === 1 && column === 1 ? '글' : '');
+    const before = api.texts(editor);
+    const { rows, columns, tableNode } = editor.tableBindings(0)[0];
+    const result = editor.mergeSourceTableCells({
+      binding: editor.sourceTableCellMergeBinding(),
+      section: 0,
+      tableNode,
+      expectedRows: rows,
+      expectedColumns: columns,
+      top: 0,
+      left: 0,
+      bottom: 2,
+      right: 2,
+    });
+    assert.equal(result.application, 'applied', result.error);
+    // 첫 셀의 문단은 비어 있어도 남고, 나머지 셀은 내용이 있을 때만 남는다.
+    const kept = [cells[0].paragraph, cells[3].paragraph];
+    const outside = before.filter((_, i) => cells.every((cell) => cell.paragraph !== i));
+    outside.splice(kept[0], 0, ...kept.map((paragraph) => before[paragraph]));
+    assert.deepEqual(api.texts(editor), outside);
+    assert.equal(editor.undo(), true);
+    assert.deepEqual(api.texts(editor), before);
   });
 
   test(`${format}: 테두리를 바꾼 표에 저장하지 않고 행과 열을 넣고 지운다`, async (t) => {

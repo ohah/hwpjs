@@ -574,6 +574,24 @@ pub const MergeRequest = struct {
     max_cells: usize = 4096,
 };
 
+/// One paragraph without text or objects. The list was already inspected with the
+/// merge profile, so its runs hold only text and retained pictures.
+fn isEmptyCell(t: *const Tree, list: usize) bool {
+    const paragraph = t.elements[list].first_child orelse return false;
+    if (t.elements[paragraph].next_sibling != null) return false;
+    var runs = t.elements[paragraph].first_child;
+    while (runs) |run| : (runs = t.elements[run].next_sibling) {
+        if (!fields.childIs(t, run, "run")) continue;
+        var content = t.elements[run].first_child;
+        while (content) |text| : (content = t.elements[text].next_sibling) {
+            if (!fields.childIs(t, text, "t")) return false;
+            const element = t.elements[text];
+            if (element.end_tag) |end| if (end.start != element.start_tag.end) return false;
+        }
+    }
+    return true;
+}
+
 fn appendMergeText(a: std.mem.Allocator, content: *std.ArrayList(u8), bytes: []const u8, limit: usize) !void {
     if (bytes.len > limit -| content.items.len) return error.LimitExceeded;
     try content.appendSlice(a, bytes);
@@ -671,6 +689,10 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
     var changes: std.ArrayList(writer.Change) = .empty;
     var donor_caches: std.ArrayList(writer.Change) = .empty;
     for (selected[1..]) |donor| {
+        const node = tree.elements[donor.node];
+        try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = "" });
+        // An empty cell leaves nothing behind.
+        if (isEmptyCell(&tree, donor.list)) continue;
         const list = tree.elements[donor.list];
         const end = list.end_tag orelse return error.UnsupportedSourceTableStructure;
         donor_caches.clearRetainingCapacity();
@@ -681,8 +703,6 @@ pub fn prepareMerge(allocator: std.mem.Allocator, source: []const u8, request: M
             cursor = removal.end;
         }
         try appendMergeText(a, &content, source[cursor..end.start], request.max_bytes);
-        const node = tree.elements[donor.node];
-        try changes.append(a, .{ .start = node.start_tag.start, .end = node.end, .text = "", .serialized_xml = "" });
     }
     var anchor_changes: std.ArrayList(writer.Change) = .empty;
     try cache.appendValidatedListRemovals(a, &tree, anchor.list, &anchor_changes);
