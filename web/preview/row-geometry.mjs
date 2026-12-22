@@ -13,11 +13,35 @@ export const rowTop = (row, index) => row.y ?? index * DEFAULT_ROW_HEIGHT;
 export const rowHeight = (row) => row.height ?? DEFAULT_ROW_HEIGHT;
 export const rowTextHeight = (row) => row.textHeight ?? DEFAULT_TEXT_HEIGHT;
 export const rowTextTop = (row) => row.textTop ?? TEXT_TOP;
+// One item of a mixed line, relative to the row's top. Other lines have a single
+// height, so every item starts at the text top.
+export function rowItemBox(row, unit) {
+  const item = row.lineItems?.[unit];
+  return item
+    ? { top: rowTextTop(row) + item.top, height: item.height }
+    : { top: rowTextTop(row), height: rowTextHeight(row) };
+}
+// The items of a unit range together, or the whole line without a range.
+export function rowItemsBox(row, startUnit = -Infinity, endUnit = Infinity) {
+  let top = Infinity,
+    bottom = -Infinity;
+  for (const key in row.lineItems) {
+    const unit = Number(key),
+      item = row.lineItems[key];
+    if (!(unit >= startUnit && unit < endUnit)) continue;
+    top = Math.min(top, item.top);
+    bottom = Math.max(bottom, item.top + item.height);
+  }
+  return bottom > top
+    ? { top: rowTextTop(row) + top, height: bottom - top }
+    : { top: rowTextTop(row), height: rowTextHeight(row) };
+}
 // Ink/input extent is independent of the distance to the following line.
-export const rowVisualHeight = (row) =>
-  row.kind === 'text'
-    ? Math.max(rowHeight(row), rowTextTop(row) + rowTextHeight(row))
-    : rowHeight(row);
+export const rowVisualHeight = (row) => {
+  if (row.kind !== 'text') return rowHeight(row);
+  const box = rowItemsBox(row);
+  return Math.max(rowHeight(row), box.top + box.height);
+};
 export const rowLeft = (row) => (row.x ?? TEXT_LEFT) + (row.paragraphX ?? 0);
 
 export function isZeroAdvanceTextAnchor(row) {
@@ -78,7 +102,8 @@ export function rowAtPoint(layout, x, y) {
     const start = boundaries[0]?.x,
       end = boundaries.at(-1)?.x;
     const localX = point[0] - rowLeft(row);
-    const textY = rowTop(row, index) + rowTextTop(row);
+    const items = rowItemsBox(row),
+      textY = rowTop(row, index) + items.top;
     if (
       !(
         Number.isFinite(start) &&
@@ -86,7 +111,7 @@ export function rowAtPoint(layout, x, y) {
         localX >= start &&
         localX < end &&
         point[1] >= textY &&
-        point[1] < textY + rowTextHeight(row)
+        point[1] < textY + items.height
       )
     )
       return false;

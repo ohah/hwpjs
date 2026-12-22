@@ -1,4 +1,4 @@
-import { rowLeft, rowTop, rowTextTop, rowTextHeight } from './row-geometry.mjs';
+import { rowItemBox, rowLeft, rowTop } from './row-geometry.mjs';
 import { paragraphSelectionOwner } from './paragraph-selection.mjs';
 /** A complete observed source paragraph end. Original cells require a current paint scope. */
 export function paragraphMarkPlan(row, index, paragraph, cellRowIsCurrent = null) {
@@ -40,9 +40,11 @@ export function paragraphMarkPlan(row, index, paragraph, cellRowIsCurrent = null
     return null;
   const last = row.boundaries.at(-1);
   if (!last || last.unit !== row.endUnit || !Number.isFinite(last.x)) return null;
-  const size = rowTextHeight(row) * 0.6,
+  // The mark follows the last item of a mixed line.
+  const item = rowItemBox(row, row.boundaries.at(-2)?.unit),
+    size = item.height * 0.6,
     x = rowLeft(row) + last.x + 2,
-    y = rowTop(row, index) + rowTextTop(row) + rowTextHeight(row) * 0.2;
+    y = rowTop(row, index) + item.top + item.height * 0.2;
   if (![x, y, size].every(Number.isFinite) || size <= 0) return null;
   if (
     paragraph.tableCell &&

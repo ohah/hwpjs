@@ -1,4 +1,4 @@
-import { rowLeft, rowTop, rowTextTop, rowTextHeight } from './row-geometry.mjs';
+import { rowItemBox, rowLeft, rowTop, rowTextTop, rowTextHeight } from './row-geometry.mjs';
 import { paragraphSelectionOwner } from './paragraph-selection.mjs';
 const EMPTY = Object.freeze([]);
 /** 현재 원문과 행 경계를 검사하며 원본 셀은 현재 그리기 범위도 확인합니다. */
@@ -94,19 +94,21 @@ export function formattingMarkPlans(row, index, paragraph, cellRowIsCurrent = nu
       kind = 'tab';
     } else if ((text === '\n' || text === '\r' || text === '\r\n') && width === 0)
       kind = 'line-break';
-    if (kind)
+    if (kind) {
+      const item = rowItemBox(row, start.unit);
       plans.push(
         Object.freeze({
           kind,
           x: left + start.x,
-          y,
+          y: rowTop(row, index) + item.top + item.height * 0.55,
           width,
-          height,
+          height: item.height,
           unit: start.unit,
           section: row.section,
           paragraph: row.paragraph,
         }),
       );
+    }
   }
   return Object.freeze(plans);
 }

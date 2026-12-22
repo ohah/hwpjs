@@ -1,12 +1,5 @@
 import { rowPageClipContains } from './row-page-clip.mjs';
-import {
-  rowAtPoint,
-  rowLocalPoint,
-  rowLeft,
-  rowTop,
-  rowTextTop,
-  rowTextHeight,
-} from './row-geometry.mjs';
+import { rowAtPoint, rowLocalPoint, rowLeft, rowTop, rowItemBox } from './row-geometry.mjs';
 import { boundaryGlyphWidth } from './text-line-width.mjs';
 
 /** Real cell ink wins; a supplied frame also admits selectable cell interiors. */
@@ -55,14 +48,17 @@ export function cellTextAtBoundaryPoint(layout, x, y, frame = null) {
   )
     return true;
   const point = rowLocalPoint(row, x, y),
-    top = rowTop(row, index) + rowTextTop(row);
-  if (!point || point[1] < top || point[1] >= top + rowTextHeight(row)) return false;
+    top = rowTop(row, index);
+  if (!point) return false;
   const localX = point[0] - rowLeft(row);
   return row.boundaries.slice(1).some((end, index) => {
     const start = row.boundaries[index],
       width = boundaryGlyphWidth(start, end);
     const text = row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit);
+    const item = rowItemBox(row, start.unit);
     return (
+      point[1] >= top + item.top &&
+      point[1] < top + item.top + item.height &&
       width !== null &&
       width > 0 &&
       text.length > 0 &&

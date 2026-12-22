@@ -1,4 +1,4 @@
-import { rowLeft, rowTop, rowTextTop } from './row-geometry.mjs';
+import { rowItemBox, rowLeft, rowTop } from './row-geometry.mjs';
 
 // Stored prefix display uses its native owner's style, not a text code unit.
 export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop) {
@@ -12,7 +12,7 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop)
       ctx.fillText(
         marker.text,
         rowLeft(row) + marker.offset,
-        rowTop(row, index) - scrollTop + rowTextTop(row),
+        rowTop(row, index) - scrollTop + rowItemBox(row, 'prefix').top,
       );
     } finally {
       ctx.restore();
@@ -25,7 +25,7 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop)
     rowLeft(row),
     rowTop(row, index) -
       scrollTop +
-      rowTextTop(row) +
+      rowItemBox(row, 'prefix').top +
       (fontAt.script(paragraph, 0, 'number-prefix')?.offset ?? 0),
   );
   return true;

@@ -2,7 +2,7 @@ import { affineBox, inverseAffine } from './affine-point-geometry.mjs';
 import { automaticNumberText } from './automatic-number-text.mjs';
 import { isUtf16Boundary } from './utf16-boundary.mjs';
 import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
-import { rowLeft, rowTextHeight, rowTextTop } from './row-geometry.mjs';
+import { rowItemsBox, rowLeft } from './row-geometry.mjs';
 
 const kinds = ['body', 'table', 'textbox', 'caption'];
 const MAX_VISITS = 1_000_000;
@@ -73,11 +73,12 @@ function inside(rect, clip) {
 }
 
 function textExtent(row, startX, endX) {
+  const items = rowItemsBox(row);
   const bounds = {
     x: rowLeft(row) + Math.min(startX, endX),
-    y: row.y + rowTextTop(row),
+    y: row.y + items.top,
     width: Math.abs(endX - startX),
-    height: rowTextHeight(row),
+    height: items.height,
   };
   return row.transform === undefined ? bounds : affineBox(row.transform, bounds);
 }

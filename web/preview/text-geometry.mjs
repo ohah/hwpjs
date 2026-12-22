@@ -4,8 +4,8 @@ import {
   rowLeft,
   rowTop,
   rowHeight,
-  rowTextHeight,
-  rowTextTop,
+  rowItemBox,
+  rowItemsBox,
 } from './row-geometry.mjs';
 import { rowPageClipContains } from './row-page-clip.mjs';
 import { affinePoint, affineBox, inverseAffine } from './affine-point-geometry.mjs';
@@ -120,11 +120,12 @@ export function caretGeometry(layout, point) {
   if (!item) return tableBoundaryCaret(layout, point);
   const boundary = item.row.boundaries.find((b) => b.unit === point.unit);
   if (!boundary) return null;
+  const box = caretItemBox(item.row, point.unit);
   const local = {
     x: rowLeft(item.row) + boundary.x,
-    y: rowTop(item.row, item.index) + rowTextTop(item.row),
+    y: rowTop(item.row, item.index) + box.top,
     row: item.index,
-    height: rowTextHeight(item.row),
+    height: box.height,
     ...(item.row.pageClip === undefined ? {} : { pageClip: item.row.pageClip }),
   };
   if (item.row.transform === undefined) return local;
@@ -139,6 +140,16 @@ export function caretGeometry(layout, point) {
     screenBounds,
     paintGeometry: { ...local, transform: item.row.transform },
   };
+}
+
+// In a mixed line the caret takes the size of the text it touches, the text
+// before it first. Between two objects it keeps the height of the line.
+function caretItemBox(row, unit) {
+  const at = row.boundaries.findIndex((b) => b.unit === unit);
+  const text = [row.boundaries[at - 1]?.unit, unit].find(
+    (u) => row.lineItems?.[u] && row.text[u - row.startUnit] !== '\ufffc',
+  );
+  return rowItemBox(row, text);
 }
 
 export function selectionRects(layout, anchor, focus, ranges = null) {
@@ -170,13 +181,14 @@ export function rowSelectionRects(row, index, anchor, focus, ranges = null) {
   if (!selectionIntersectsText(row, row.startUnit, row.endUnit, anchor, focus)) return [];
   const left = row.boundaries.find((b) => b.unit >= Math.max(start, row.startUnit));
   const right = row.boundaries.find((b) => b.unit >= Math.min(end, row.endUnit));
+  const items = rowItemsBox(row, left?.unit, right?.unit);
   return left && right
     ? [
         {
           x: rowLeft(row) + left.x,
-          y: rowTop(row, index) + rowTextTop(row),
+          y: rowTop(row, index) + items.top,
           width: right.x - left.x,
-          height: rowTextHeight(row),
+          height: items.height,
           ...(row.pageClip === undefined ? {} : { pageClip: row.pageClip }),
           ...(row.transform === undefined ? {} : { transform: row.transform }),
         },

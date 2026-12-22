@@ -1,4 +1,4 @@
-import { rowLeft, rowTop, rowTextTop } from './row-geometry.mjs';
+import { rowItemBox, rowLeft, rowTop } from './row-geometry.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 
 /** Shared Canvas origin and physical footprint for the current inline anchor. */
@@ -30,7 +30,10 @@ export function inlinePictureRowPlacement(item, row, index) {
     row.endUnit <= unit
   )
     return fail('InvalidInlinePictureRow');
-  const origin = { x: rowLeft(row) + boundary.x, y: rowTop(row, index) + rowTextTop(row) };
+  const origin = {
+    x: rowLeft(row) + boundary.x,
+    y: rowTop(row, index) + rowItemBox(row, unit).top,
+  };
   const box = { ...origin, width: item.width, height: item.height };
   const rectangle = row.transform === undefined ? box : affineBox(row.transform, box);
   if (

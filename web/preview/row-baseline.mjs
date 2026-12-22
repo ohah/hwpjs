@@ -1,0 +1,96 @@
+import { equationPaintAt } from './equation-render-content.mjs';
+import { floatingEquationFrame } from './floating-equation.mjs';
+import { picturePositionKey } from './picture-inline.mjs';
+
+// Hancom stores a line's baseline at 85% of its height for text, pictures,
+// tables and shapes. An equation brings its own ascent.
+const ASCENT = 0.85;
+const EPSILON = 1e-6;
+
+const finite = (value) => Number.isFinite(value) && value >= 0;
+
+/**
+ * Give each item of a mixed line the distance from the line's text top at which
+ * it shares one baseline. The line height and the page flow stay as measured.
+ * `describe(paragraph, unit)` returns { height, ascent?, fixed? } or null for an
+ * anchor without advance. Fixed items were already placed at the line's top.
+ */
+export function attachRowBaselines(layout, paragraphs, describe) {
+  const owners = new Map(paragraphs.map((p) => [`${p.section}:${p.paragraph}`, p]));
+  for (const row of layout.rows) {
+    if (row.lineItems !== undefined) delete row.lineItems;
+    if (row.kind !== 'text' || !(row.boundaries?.length > 1) || !finite(row.textHeight)) continue;
+    const paragraph = owners.get(`${row.section}:${row.paragraph}`);
+    if (!paragraph || !isMixed(row, paragraph)) continue;
+    const items = [];
+    if (row.numberPrefix) {
+      const { height } = row.numberPrefix;
+      if (finite(height)) items.push({ unit: 'prefix', height, ascent: height * ASCENT });
+    }
+    for (const { unit } of row.boundaries.slice(0, -1)) {
+      const item = describe(paragraph, unit, row);
+      if (!item) continue;
+      const ascent = item.ascent ?? item.height * ASCENT;
+      if (!finite(item.height) || !finite(ascent)) {
+        items.length = 0;
+        break;
+      }
+      items.push({ unit, height: item.height, ascent, fixed: item.fixed === true });
+    }
+    const baseline = Math.max(...items.map((item) => item.ascent));
+    const limit = Math.max(row.textHeight, ...items.map((item) => item.height));
+    const placed = {};
+    let moved = false;
+    for (const { unit, height, ascent, fixed } of items) {
+      // An item never leaves the measured line, even if ascents and descents
+      // of different equations would need a taller one.
+      const top = fixed ? 0 : Math.max(0, Math.min(baseline - ascent, limit - height));
+      placed[unit] = { top, height };
+      if (top > EPSILON) moved = true;
+    }
+    if (moved) row.lineItems = placed;
+  }
+  return layout;
+}
+
+function isMixed(row, paragraph) {
+  if (row.text.includes('\ufffc')) return true;
+  if (row.numberPrefix && Math.abs(row.numberPrefix.height - row.textHeight) > EPSILON) return true;
+  const ranges = paragraph.characterRanges;
+  return (
+    ranges?.length > 1 &&
+    !ranges.some((range) => range.start <= row.startUnit && row.endUnit <= range.end)
+  );
+}
+
+/** Read the current size of each item from the same projections that paint it. */
+export function lineItemDescriber({ fontAt, pictures, forms, checkBoxes, charts, drawings = [] }) {
+  const shapes = new Map(
+    drawings.map((d) => [picturePositionKey(d.section, d.hostParagraph, d.anchorUnit), d]),
+  );
+  return (paragraph, unit, row) => {
+    if (row.text[unit - row.startUnit] !== '\ufffc')
+      return { height: fontAt.fontHeight(paragraph, unit) };
+    const table = [
+      row.inlineTableAnchor,
+      ...(row.inlineTableAnchors ?? []).map((entry) => entry.anchor),
+    ].find((anchor) => anchor?.unit === unit);
+    if (table) return { height: (table.y ?? 0) + table.height, fixed: true };
+    const equation = equationPaintAt(paragraph, unit);
+    if (equation) {
+      if (floatingEquationFrame(paragraph, equation)) return null;
+      const { ascent, descent } = equation.layout.box;
+      return { height: ascent + descent, ascent };
+    }
+    const key = picturePositionKey(row.section, row.paragraph, unit);
+    const item = pictures.get(key) ?? forms.get(key) ?? checkBoxes.get(key) ?? charts.get(key);
+    if (item) return item.affectLineSpacing === false ? null : { height: item.height };
+    // Shapes keep the frame that the page flow gave them.
+    const shape = shapes.get(key)?.rectangle;
+    const at = row.boundaries.findIndex((boundary) => boundary.unit === unit);
+    const advance = row.boundaries[at + 1]?.x - row.boundaries[at]?.x;
+    return shape && advance > 0 && advance + EPSILON >= shape.width
+      ? { height: shape.y + shape.height - row.y, fixed: true }
+      : null;
+  };
+}

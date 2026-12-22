@@ -134,6 +134,7 @@ import {
   rowLeft,
   rowVisualHeight,
   rowTop,
+  rowItemBox,
   rowTextTop,
   TEXT_LEFT,
 } from './row-geometry.mjs';
@@ -178,6 +179,7 @@ import { previewChartLayers } from './chart-preview-layers.mjs';
 import { paintChartPreview } from './chart-preview-paint.mjs';
 import { inlinePictureIndex, picturePositionKey, paintInlinePicture } from './picture-inline.mjs';
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { attachRowBaselines, lineItemDescriber } from './row-baseline.mjs';
 import { layoutHwp5MemoFallback } from './hwp5-memo-fallback-layout.mjs';
 import { paintMemoPane } from './memo-pane-paint.mjs';
 import { inlineChartIndex } from './chart-inline.mjs';
@@ -1398,7 +1400,7 @@ export function createRenderer(
                     row.pageNumber,
                   );
             const x = rowLeft(row) + start.x,
-              y = rowTop(row, i) - viewport.scrollTop + rowTextTop(row);
+              y = rowTop(row, i) - viewport.scrollTop + rowItemBox(row, start.unit).top;
             let glyphMetrics;
             const script = fontAt.script(paragraph, start.unit);
             const glyphY = y + (script?.offset ?? 0);
@@ -2608,6 +2610,18 @@ export function createRenderer(
       layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
       layout = projectHwpxInheritedHeaders(pictureDisplay, layout, measure);
     }
+    attachRowBaselines(
+      layout,
+      pictureDisplay.paragraphs,
+      lineItemDescriber({
+        fontAt,
+        pictures,
+        forms: inlineForms,
+        checkBoxes: inlineCheckBoxes,
+        charts: inlineCharts,
+        drawings: layout.placedDrawings,
+      }),
+    );
     pictureLayers = previewPictureLayers(pictureDisplay, layout, logicalWidth);
     chartLayers = previewChartLayers(pictureDisplay, layout, logicalWidth, chartPreviewRead);
     const hwp5Layers = previewHwp5ChartLayers(pictureDisplay, layout, logicalWidth, (target) =>
