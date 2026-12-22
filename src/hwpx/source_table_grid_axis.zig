@@ -1,4 +1,6 @@
-//! Resolve exact HWPX grid track bounds from physical cell intervals.
+//! Resolve exact HWPX grid track bounds from physical cell intervals. The size of
+//! the table object is independent of them, as in HWP5. It only closes an axis
+//! whose cells do not reach the last line.
 const std = @import("std");
 const grid = @import("source_table_grid.zig");
 
@@ -7,7 +9,6 @@ pub fn axis(a: std.mem.Allocator, cells: []const grid.Cell, count: u32, extent: 
     if (extent == 0) return error.UnsupportedSourceTableGeometry;
     const links = try a.alloc(std.ArrayList(Link), @as(usize, count) + 1);
     @memset(links, .empty);
-    try connect(a, links, 0, count, extent, counter);
     for (cells) |cell| {
         const start = if (horizontal) cell.column else cell.row;
         const span = if (horizontal) cell.column_span else cell.row_span;
@@ -20,11 +21,16 @@ pub fn axis(a: std.mem.Allocator, cells: []const grid.Cell, count: u32, extent: 
     var read: usize = 0;
     var written: usize = 1;
     queue[0] = 0;
-    while (read < written) : (read += 1) {
+    while (read < written or positions[count] == null) : (read += 1) {
+        if (read == written) {
+            positions[count] = extent;
+            queue[written] = count;
+            written += 1;
+        }
         const from = queue[read];
         for (links[from].items) |link| {
             const value = positions[from].? + link.delta;
-            if (value < 0 or value > extent) return error.UnsupportedSourceTableGeometry;
+            if (value < 0 or value > std.math.maxInt(u32)) return error.UnsupportedSourceTableGeometry;
             if (positions[link.node]) |previous| {
                 if (previous != value) return error.UnsupportedSourceTableGeometry;
             } else {

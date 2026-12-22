@@ -18,7 +18,7 @@
 
 지원 격자의 기하를 바꾸면 영향 구역의 알려진 줄 배치 캐시를 제거합니다. HWP5는 선언·실제 line segment 수, 문자 수 상한·순서·치수·알려진 flags를 확인합니다. HWPX는 필수 수치·단조로운 textpos·치수·알려진 flags와 배열/세그먼트의 속성·자식을 검사합니다. HWPX textpos를 현재 본문의 anchor로 사용하거나 본문 길이와 일치한다고 보증하지 않습니다. 알려진 파생 캐시를 통째로 제거하는 정책이며 실제 내용 높이 계산 근거로 삼지 않습니다.
 
-제거할 캐시에는 물리 소유권이 필요합니다. HWPX는 구역 직속 문단 또는 paragraph/run/table/row/cell/subList/paragraph 경로를 namespace와 함께 확인하며 깊이는 64 이내입니다. foreign wrapper·미지 owner·switch/case·잘못 배치된 알려진 요소 아래의 HP 캐시는 전체 거래를 `UnsupportedSourceLineCache`로 거부합니다. HP 캐시가 없는 opaque 원문과 다른 namespace의 배열은 그대로 보존합니다. 알려지지 않은 캐시 속성·자식은 제거 대상으로 보정하지 않습니다.
+제거할 캐시에는 물리 소유권이 필요합니다. HWPX는 구역 직속 문단, 셀의 paragraph/run/table/row/cell/subList/paragraph 경로 또는 표 캡션의 table/caption/subList/paragraph 경로를 namespace와 함께 확인하며 깊이는 64 이내입니다. 글상자·머리말·각주처럼 자기 배치를 가진 문단의 캐시는 표의 크기에 영향받지 않으므로 그대로 둡니다. foreign wrapper·미지 owner·switch/case·잘못 배치된 알려진 요소 아래의 HP 캐시는 전체 거래를 `UnsupportedSourceLineCache`로 거부합니다. HP 캐시가 없는 opaque 원문과 다른 namespace의 배열은 그대로 보존합니다. 알려지지 않은 캐시 속성·자식은 제거 대상으로 보정하지 않습니다.
 
 HWP5도 루트 문단 또는 알려진 tbl 제어 아래 셀 문단의 물리 조상을 확인합니다. 알 수 없는 제어 아래의 캐시는 빈 레코드라도 제거하지 않습니다. 상위 표 입장 검사에서 먼저 거부되는 경우와 캐시 writer 자체의 소유권 거부는 별도로 검사합니다.
 

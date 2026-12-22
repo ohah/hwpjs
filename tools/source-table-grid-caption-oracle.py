@@ -54,6 +54,8 @@ def hx(before,after,request,cells):
             addr=cell.find(P+'cellAddr');key=(int(addr.get('rowAddr')),int(addr.get('colAddr')));o.require(key not in newcells,'duplicate output source address');newcells[key]=cell
     o.require(len(newcells)==len(cells),'physical cell count')
     row_count=len(request['matrix']);col_count=len(request['matrix'][0]);target.set('rowCnt',str(row_count));target.set('colCnt',str(col_count));size=target.find(P+'sz');size.set('width',str(6000*col_count));size.set('height',str(3000*row_count))
+    # The text of this caption is as wide as the table.
+    caption_width=6000*col_count;caption_node=target.find(P+'caption');o.require(caption_node.get('lastWidth')=='18000','caption as wide as the table');caption_node.set('lastWidth',str(caption_width))
     original_children=list(target);newrows=[]
     inserted=set()
     for r in range(row_count):
@@ -76,7 +78,7 @@ def hx(before,after,request,cells):
             for row in replacement.get(old_row_indices[id(child)],[]):target.append(row)
         else:target.append(child)
     o.require(E.tostring(root)==E.tostring(newroot),'whole section XML')
-    ca,cz=caption_xml_bounds(raw,request['table']);na,nz=caption_xml_bounds(changed,request['table']);o.require(raw[ca:cz]==changed[na:nz],'raw caption bytes and order');
+    ca,cz=caption_xml_bounds(raw,request['table']);na,nz=caption_xml_bounds(changed,request['table']);o.require(raw[ca:cz].count(b'lastWidth="18000"')==1 and raw[ca:cz].replace(b'lastWidth="18000"',b'lastWidth="%d"'%caption_width)==changed[na:nz],'raw caption bytes and order');
     aa,az=xml_bounds(raw,request['table']);ba,bz=xml_bounds(changed,request['table']);o.require(raw[:aa]==changed[:ba] and raw[az:]==changed[bz:],'outside target XML bytes')
     for name in a.namelist():
         if name!=part:o.require(a.read(name)==b.read(name),'other ZIP part '+name)

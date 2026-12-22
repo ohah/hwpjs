@@ -42,12 +42,11 @@ for (const format of ['hwp5', 'hwpx'])
         await editor.load(original, { format, editable: true });
         assert.deepEqual(await save(editor), original);
         const originalCaption = captionSnapshot(editor.getEditorState());
-        // HWP5 stores the table width as the width of a caption above or below it.
+        // The text of a caption above or below a table is as wide as the table.
         const savedCaption = structuredClone(originalCaption);
-        if (format === 'hwp5') {
-          assert.equal(originalCaption.scalar.max_text_width, 18000);
-          savedCaption.scalar.max_text_width = 6000 * value.matrix[0].length;
-        }
+        const captionWidth = format === 'hwp5' ? 'max_text_width' : 'last_width';
+        assert.equal(originalCaption.scalar[captionWidth], 18000);
+        savedCaption.scalar[captionWidth] = 6000 * value.matrix[0].length;
         assert.equal(editor.getEditorState().capabilities.sourceTableGridAvailable, true);
         assert.equal(editor.getEditorState().content.sourceTableGridAvailable, true);
         const table = editor.getEditorState().content.tables.at(-1);
@@ -266,12 +265,12 @@ for (const format of ['hwp5', 'hwpx'])
     'unknown-extension',
     'unknown-flags',
     'list-extension',
-    'field',
     'cache',
-    'nested',
     'duplicate',
     'wrong-owner',
-    ...(format === 'hwpx' ? ['list-cache', 'reference'] : ['presence', 'presence-without-list']),
+    ...(format === 'hwpx'
+      ? ['list-cache', 'reference']
+      : ['field', 'nested', 'presence', 'presence-without-list']),
   ])
     test(`${format} caption ${mode}: Native refusal owns bytes and history`, async () => {
       const path = new URL(
@@ -311,93 +310,100 @@ for (const format of ['hwp5', 'hwpx'])
         assert.deepEqual(nativeSave(n, format), source);
       });
     });
-for (const format of ['hwpx'])
-  test(`${format} actual table-caption fixture remains unsupported and byte exact`, async () => {
-    const source = new Uint8Array(
-      readFileSync(
-        new URL('../../apps/docs/docs/public/editor/fixtures/table-caption.hwpx', import.meta.url),
-      ),
-    );
-    await native(format, source, (n) => {
-      const cells = n.tableBindings(0);
-      const nodes = [...new Set(cells.map((c) => c.tableNode))];
-      assert.equal(nodes.length, 8);
-      for (const node of nodes)
-        for (const action of ['insert-row', 'insert-column'])
-          assert.throws(
-            () =>
-              n.editSourceTableGrid({
-                section: 0,
-                tableNode: node,
-                expectedRows: 1,
-                expectedColumns: 1,
-                action,
-                index: 1,
-              }),
-            /UnsupportedSourceTableGrid|UnsupportedSourceTableStructure/,
-          );
-      assert.equal(n.historyRevision(), 0);
-      assert.equal(n.historyStats().undoCount, 0);
-      assert.equal(n.historyStats().poisoned, false);
-      assert.deepEqual(nativeSave(n, format), source);
+for (const mode of ['field', 'nested'])
+  test(`hwpx caption ${mode}: the caption keeps its own objects`, async () => {
+    const source = new Uint8Array(readFileSync(new URL(`caption-reject-${mode}.hwpx`, root)));
+    await native('hwpx', source, (n) => {
+      const caption = [
+        '\ud55c\uae00 \ucea1\uc158\ud83d\ude00',
+        '\ubcf4\uc874 \ub450 \ubc88\uc9f8\ud83d\ude00',
+      ];
+      const text = () => n.paragraphTextSnapshot(0).map((row) => row.text);
+      const kept = () => text().filter((value) => caption.some((line) => value.startsWith(line)));
+      assert.equal(kept().length, 2);
+      const before = [kept(), text().length];
+      // The caption can hold a table, so the selected one is the table with cells.
+      const tableNode = n.tableBindings(0)[0].tableNode;
+      n.editSourceTableGrid({
+        section: 0,
+        tableNode,
+        expectedRows: 3,
+        expectedColumns: 3,
+        action: 'delete-row',
+        index: 2,
+      });
+      assert.equal(n.historyRevision(), 1);
+      // Only the paragraphs of the three deleted cells are gone.
+      assert.deepEqual([kept(), text().length + 3], before);
+      assert.equal(n.undo(), true);
+      assert.deepEqual(nativeSave(n, 'hwpx'), source);
     });
   });
 
-test('hwp5 actual table-caption fixture grows each table and keeps its captions', async () => {
-  const source = readFileSync(
-    new URL('../../apps/docs/docs/public/editor/fixtures/table-caption.hwp', import.meta.url),
-  );
-  await native('hwp5', new Uint8Array(source), (n) => {
-    const tables = () => [...Map.groupBy(n.tableBindings(0), (cell) => cell.tableNode)];
-    // Node numbers move when a line cache is dropped, so tables go by their order.
-    const captions = () =>
-      n.captionSources(0).map((row) => ({
-        ...row,
-        control_node: null,
-        table_record_node: null,
-        list_node: null,
-      }));
-    const texts = () => Array.from({ length: n.paragraphCount(0) }, (_, i) => n.text(0, i));
-    const before = { captions: captions(), text: texts() },
-      originalTables = tables();
-    assert.equal(originalTables.length, 8);
-    assert.equal(before.captions.length, 8);
-    for (const [index, [tableNode, [cell]]] of originalTables.entries())
-      for (const action of ['insert-row', 'insert-column']) {
-        n.editSourceTableGrid({
-          section: 0,
-          tableNode,
-          expectedRows: 1,
-          expectedColumns: 1,
-          action,
-          index: 1,
-          layout: 'observed8',
-        });
-        const down = action === 'insert-row';
-        assert.deepEqual(
-          tables()[index][1].map((row) => [row.row, row.column, row.width, row.height]),
-          [
-            [0, 0, cell.width, cell.height],
-            [down ? 1 : 0, down ? 0 : 1, cell.width, cell.height],
-          ],
+for (const format of ['hwp5', 'hwpx'])
+  test(`${format} actual table-caption fixture grows each table and keeps its captions`, async () => {
+    const source = readFileSync(
+      new URL(
+        '../../apps/docs/docs/public/editor/fixtures/table-caption.' +
+          (format === 'hwp5' ? 'hwp' : 'hwpx'),
+        import.meta.url,
+      ),
+    );
+    await native(format, new Uint8Array(source), (n) => {
+      const tables = () => [...Map.groupBy(n.tableBindings(0), (cell) => cell.tableNode)];
+      const sources = () =>
+        format === 'hwp5'
+          ? n.captionSources(0)
+          : tables().map(([node]) => ({ ...n.tableCaption(0, node), table_record_node: node }));
+      // Node numbers move when a line cache is dropped, so tables go by their order.
+      const captions = () =>
+        sources().map((row) =>
+          Object.fromEntries(Object.entries(row).filter(([name]) => !name.endsWith('_node'))),
         );
-        const expected = structuredClone(before.captions),
-          own = n
-            .captionSources(0)
-            .findIndex((row) => row.table_record_node === tables()[index][0]);
-        assert(own >= 0);
-        // The low bits 2 and 3 are above and below. That text is as wide as the table,
-        // with its margins when the next bit is set. A caption at the side keeps its width.
-        if (!down && (expected[own].flags & 3) >= 2) expected[own].max_text_width += cell.width;
-        assert.deepEqual(captions(), expected);
-        const blank = texts();
-        assert.equal(blank.length, before.text.length + 1);
-        assert.deepEqual(
-          blank.filter((text) => text.trim()),
-          before.text.filter((text) => text.trim()),
-        );
-        assert.equal(n.undo(), true);
-        assert.deepEqual(nativeSave(n, 'hwp5'), new Uint8Array(source));
-      }
+      const texts = () =>
+        format === 'hwp5'
+          ? Array.from({ length: n.paragraphCount(0) }, (_, i) => n.text(0, i))
+          : n.paragraphTextSnapshot(0).map((row) => row.text);
+      const before = { captions: captions(), text: texts() },
+        originalTables = tables();
+      assert.equal(originalTables.length, 8);
+      assert.equal(before.captions.length, 8);
+      for (const [index, [tableNode, [cell]]] of originalTables.entries())
+        for (const action of ['insert-row', 'insert-column']) {
+          n.editSourceTableGrid({
+            section: 0,
+            tableNode,
+            expectedRows: 1,
+            expectedColumns: 1,
+            action,
+            index: 1,
+            ...(format === 'hwp5' ? { layout: 'observed8' } : {}),
+          });
+          const down = action === 'insert-row';
+          assert.deepEqual(
+            tables()[index][1].map((row) => [row.row, row.column, row.width, row.height]),
+            [
+              [0, 0, cell.width, cell.height],
+              [down ? 1 : 0, down ? 0 : 1, cell.width, cell.height],
+            ],
+          );
+          const expected = structuredClone(before.captions),
+            own = sources().findIndex((row) => row.table_record_node === tables()[index][0]);
+          assert(own >= 0);
+          // Sides 2 and 3 are above and below. That text is as wide as the table, with
+          // its margins when the full size is set. A caption at the side keeps its width.
+          const row = expected[own];
+          if (!down && (format === 'hwp5' ? row.flags & 3 : row.side) >= 2)
+            row[format === 'hwp5' ? 'max_text_width' : 'last_width'] += cell.width;
+          assert.deepEqual(captions(), expected);
+          const blank = texts();
+          assert.equal(blank.length, before.text.length + 1);
+          assert.deepEqual(
+            blank.filter((text) => text.trim()),
+            before.text.filter((text) => text.trim()),
+          );
+          assert.equal(n.undo(), true);
+          assert.deepEqual(nativeSave(n, format), new Uint8Array(source));
+        }
+    });
   });
-});

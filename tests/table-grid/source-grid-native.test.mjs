@@ -110,7 +110,9 @@ for (const format of ['hwp5', 'hwpx'])
       });
 
 for (const format of ['hwp5', 'hwpx'])
-  for (const mode of ['protected-nested', 'outer-nested'])
+  for (const mode of format === 'hwp5'
+    ? ['protected-nested', 'outer-nested']
+    : ['protected-nested'])
     test(`${format} ${mode}: Native owns rejection, exact source and no history`, async () => {
       const { createExperimentalHwp5Editor } = await import('../../js/hwp5-editor.mjs');
       const { createHwpxEditor } = await import('../../js/hwpx-editor.mjs');
@@ -153,6 +155,37 @@ for (const format of ['hwp5', 'hwpx'])
         n.close();
       }
     });
+test('hwpx outer-nested: the outer table grows and keeps the table inside its cell', async () => {
+  const { createHwpxEditor } = await import('../../js/hwpx-editor.mjs');
+  const source = new Uint8Array(readFileSync(new URL('nested.hwpx', root)));
+  const n = await createHwpxEditor(module);
+  n.open(source);
+  try {
+    n.enableHistoryV2();
+    const tables = () => [...Map.groupBy(n.tableBindings(0), (cell) => cell.tableNode).values()];
+    const shape = (cells) => cells.map((c) => [c.row, c.column, c.width, c.height]);
+    const [outer, inner] = tables();
+    assert.deepEqual([outer.length, inner.length], [1, 9]);
+    n.editSourceTableGrid({
+      section: 0,
+      tableNode: outer[0].tableNode,
+      expectedRows: 1,
+      expectedColumns: 1,
+      action: 'insert-row',
+      index: 1,
+    });
+    const [grown, kept] = tables();
+    assert.deepEqual(shape(grown), [
+      [0, 0, outer[0].width, outer[0].height],
+      [1, 0, outer[0].width, outer[0].height],
+    ]);
+    assert.deepEqual(shape(kept), shape(inner));
+    assert.equal(n.undo(), true);
+    assert.deepEqual(n.save(), source);
+  } finally {
+    n.close();
+  }
+});
 for (const format of ['hwp5', 'hwpx'])
   test(`${format}: a table merged into one cell still takes a new row or column`, async (t) => {
     const source = new Uint8Array(

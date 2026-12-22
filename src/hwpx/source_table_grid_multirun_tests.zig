@@ -6,8 +6,9 @@ const a = std.testing.allocator;
 const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:q='http://www.hancom.co.kr/hwpml/2011/paragraph'><q:p id='90000'><q:run><q:tbl rowCnt='";
 const runs = "<q:run charPrIDRef='4'><q:t>한&amp;😀</q:t><q:t/><q:t>&#xAC00;&lt;</q:t></q:run><!--styles--><m:run xmlns:m='http://www.hancom.co.kr/hwpml/2011/paragr&#97;ph' charPrIDRef=\"27\"><m:t>乙&#13;B</m:t><q:t></q:t></m:run><q:run charPrIDRef='9'/><q:run charPrIDRef='10'></q:run>";
 // Independent lexical oracle: no production writer, source spans, or replacement
-// of input text is used to construct the expected blank shell.
-const blank = "<q:run charPrIDRef='4'><q:t></q:t><q:t/><q:t></q:t></q:run><!--styles--><m:run xmlns:m='http://www.hancom.co.kr/hwpml/2011/paragr&#97;ph' charPrIDRef=\"27\"><m:t></m:t><q:t></q:t></m:run><q:run charPrIDRef='9'/><q:run charPrIDRef='10'></q:run>";
+// of input text is used to construct the expected blank cell. As in HWP5, it has
+// one paragraph with the first character shape.
+const blank = "<q:run charPrIDRef='4'><q:t/></q:run>";
 const suffix = "</q:tbl></q:run></q:p><q:p id='90001'><q:run><q:t>OUTSIDE&amp;한</q:t></q:run></q:p></s:sec>";
 const Spec = struct { id: u32, r: u32, c: u32, body: []const u8 = runs };
 fn cell(alloc: std.mem.Allocator, out: *std.ArrayList(u8), spec: Spec) !void {
@@ -75,15 +76,31 @@ test "source grid multirun independent full XML all commands and future blank te
     }
 }
 
+test "source grid multirun keeps opaque run content of surviving cells" {
+    const source = try document(a, 2, 2, &original);
+    defer a.free(source);
+    for ([_][2][]const u8{
+        .{ "<q:run charPrIDRef='9'/>", "<q:run id='opaque'/>" },
+        .{ "<m:t>", "<m:t xml:space='preserve'>" },
+        .{ "<q:t/>", "<q:t opaque='x'/>" },
+        .{ "<q:t/>", "<q:t><q:tab/></q:t>" },
+        .{ "<q:run charPrIDRef='9'/>", "<q:run><q:ctrl><q:colPr id=''/></q:ctrl><q:equation><q:script>1 over 2</q:script></q:equation></q:run>" },
+    }) |case| {
+        const input = try std.mem.replaceOwned(u8, a, source, case[0], case[1]);
+        defer a.free(input);
+        const output = try grid.prepare(a, input, try request(input, 2, 2, .{ .insert_row = 1 }, &.{ 100, 101 }));
+        defer a.free(output);
+        try std.testing.expectEqual(4, std.mem.count(u8, output, case[1]));
+        try std.testing.expectEqual(2, std.mem.count(u8, output, "paraPrIDRef='3' styleIDRef='2'>" ++ blank ++ "</q:p></q:subList>"));
+    }
+}
+
 test "source grid multirun rejects unknown attributes children controls caches and multiple owners" {
     const source = try document(a, 2, 2, &original);
     defer a.free(source);
     const cases = [_]struct { from: []const u8, to: []const u8, err: anyerror = error.UnsupportedSourceTableStructure }{
-        .{ .from = "<q:run charPrIDRef='9'/>", .to = "<q:run id='unsafe'/>", .err = error.UnsupportedSourceTableAttributes },
-        .{ .from = "<m:t>", .to = "<m:t xml:space='preserve'>", .err = error.UnsupportedSourceTableAttributes },
-        .{ .from = "<q:t/>", .to = "<q:t opaque='x'/>", .err = error.UnsupportedSourceTableAttributes },
-        .{ .from = "<q:run charPrIDRef='9'/>", .to = "<q:run><q:ctrl/></q:run>" },
-        .{ .from = "<q:t/>", .to = "<q:t><q:tab/></q:t>" },
+        .{ .from = "<q:run charPrIDRef='4'>", .to = "<q:run charPrIDRef='4' id='unsafe'>", .err = error.UnsupportedSourceTableAttributes },
+        .{ .from = "<q:run charPrIDRef='9'/>", .to = "<q:run><q:ctrl><q:unknown/></q:ctrl></q:run>" },
         .{ .from = "<q:t/>", .to = "<q:t><q:tbl/></q:t>" },
         .{ .from = "<q:t/>", .to = "<q:t><q:fieldBegin/></q:t>", .err = error.ProtectedFieldRange },
         .{ .from = "<q:t/>", .to = "<q:t/><q:linesegarray/>" },
@@ -125,12 +142,7 @@ test "source grid multirun full shared allocation failure sweep all commands" {
 test "source grid multirun tall many run linear assembly with large text bytes" {
     var body: std.ArrayList(u8) = .empty;
     defer body.deinit(a);
-    var empty_body: std.ArrayList(u8) = .empty;
-    defer empty_body.deinit(a);
-    for (0..16) |_| {
-        try body.appendSlice(a, runs);
-        try empty_body.appendSlice(a, blank);
-    }
+    for (0..16) |_| try body.appendSlice(a, runs);
     var specs: std.ArrayList(Spec) = .empty;
     defer specs.deinit(a);
     for (0..2048) |r| try specs.append(a, .{ .id = @intCast(r + 1), .r = @intCast(r), .c = 0, .body = body.items });
@@ -139,7 +151,7 @@ test "source grid multirun tall many run linear assembly with large text bytes" 
     const req = try request(source, 2048, 1, .{ .insert_row = 1024 }, &.{80000});
     const output = try grid.prepare(a, source, req);
     defer a.free(output);
-    try specs.insert(a, 1024, .{ .id = 80000, .r = 1024, .c = 0, .body = empty_body.items });
+    try specs.insert(a, 1024, .{ .id = 80000, .r = 1024, .c = 0, .body = blank });
     for (specs.items, 0..) |*spec, r| spec.r = @intCast(r);
     const expected = try document(a, 2049, 1, specs.items);
     defer a.free(expected);
@@ -148,16 +160,17 @@ test "source grid multirun tall many run linear assembly with large text bytes" 
 
 test "source grid multirun accepts exclusively blank run shells on repeated edits" {
     const shells = "<q:run charPrIDRef='21'/><m:run xmlns:m='http://www.hancom.co.kr/hwpml/2011/paragraph' charPrIDRef='22'></m:run>";
+    const first = "<q:run charPrIDRef='21'><q:t/></q:run>";
     const source = try document(a, 1, 1, &.{.{ .id = 1, .r = 0, .c = 0, .body = shells }});
     defer a.free(source);
     const output = try grid.prepare(a, source, try request(source, 1, 1, .{ .insert_column = 1 }, &.{100}));
     defer a.free(output);
-    const expected = try document(a, 1, 2, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = shells } });
+    const expected = try document(a, 1, 2, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = first } });
     defer a.free(expected);
     try std.testing.expectEqualStrings(expected, output);
     const again = try grid.prepare(a, output, try request(output, 1, 2, .{ .insert_column = 2 }, &.{101}));
     defer a.free(again);
-    const expected_again = try document(a, 1, 3, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = shells }, .{ .id = 101, .r = 0, .c = 2, .body = shells } });
+    const expected_again = try document(a, 1, 3, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = first }, .{ .id = 101, .r = 0, .c = 2, .body = first } });
     defer a.free(expected_again);
     try std.testing.expectEqualStrings(expected_again, again);
 }

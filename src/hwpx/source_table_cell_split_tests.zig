@@ -168,7 +168,7 @@ test "HWPX source cell split linear work for N32 N64 N128 independent source cel
         });
         defer a.free(result);
         try std.testing.expectEqual(@as(usize, n), split.Work.source_cells);
-        try std.testing.expectEqual(@as(usize, 4 * n + 4), split.Work.axis_links);
+        try std.testing.expectEqual(@as(usize, 4 * n), split.Work.axis_links);
         try std.testing.expectEqual(@as(usize, 2 * n), split.Work.emitted_cells);
         try std.testing.expectEqual(@as(usize, 2 * n), split.Work.output_slots);
         std.debug.print("N={d} source={d} links={d} emitted={d} slots={d} input={d} output={d}\n", .{

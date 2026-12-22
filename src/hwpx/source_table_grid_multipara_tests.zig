@@ -6,16 +6,16 @@ const a = std.testing.allocator;
 const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:q='http://www.hancom.co.kr/hwpml/2011/paragraph'><q:p id='90000'><q:run><q:tbl rowCnt='";
 const runs = "<q:run charPrIDRef='4'><q:t>한&amp;😀</q:t><q:t/><q:t>&#xAC00;&lt;</q:t></q:run><!--styles--><m:run xmlns:m='http://www.hancom.co.kr/hwpml/2011/paragr&#97;ph' charPrIDRef=\"27\"><m:t>乙&#13;B</m:t><q:t></q:t></m:run><q:run charPrIDRef='9'/><q:run charPrIDRef='10'></q:run>";
 // Independent lexical oracle: no production writer, source spans, or replacement
-// of input text is used to construct the expected blank shell.
-const blank = "<q:run charPrIDRef='4'><q:t></q:t><q:t/><q:t></q:t></q:run><!--styles--><m:run xmlns:m='http://www.hancom.co.kr/hwpml/2011/paragr&#97;ph' charPrIDRef=\"27\"><m:t></m:t><q:t></q:t></m:run><q:run charPrIDRef='9'/><q:run charPrIDRef='10'></q:run>";
+// of input text is used to construct the expected blank cell. As in HWP5, it has
+// one paragraph with the first character shape.
+const blank = "<q:run charPrIDRef='4'><q:t/></q:run>";
 const suffix = "</q:tbl></q:run></q:p><q:p id='90001'><q:run><q:t>OUTSIDE&amp;한</q:t></q:run></q:p></s:sec>";
-const Spec = struct { id: u32, r: u32, c: u32, body: []const u8 = runs, later_count: u32 = 2, gaps: u32 = 0 };
+const Spec = struct { id: u32, r: u32, c: u32, body: []const u8 = runs, later_count: u32 = 2, fresh: bool = false };
 fn cell(alloc: std.mem.Allocator, out: *std.ArrayList(u8), spec: Spec) !void {
-    try out.print(alloc, "<q:tc borderFillIDRef='7'><q:cellAddr rowAddr='{d}' colAddr='{d}'/><q:subList id='' vertAlign='CENTER'>\n<!--before--><q:p id='{d}' paraPrIDRef='3' styleIDRef='2'>{s}</q:p><!--between-->\n", .{ spec.r, spec.c, spec.id, spec.body });
+    try out.print(alloc, "<q:tc borderFillIDRef='7'><q:cellAddr rowAddr='{d}' colAddr='{d}'/><q:subList id='' vertAlign='CENTER'>{s}<q:p id='{d}' paraPrIDRef='3' styleIDRef='2'>{s}</q:p>{s}", .{ spec.r, spec.c, if (spec.fresh) "" else "\n<!--before-->", spec.id, spec.body, if (spec.fresh) "" else "<!--between-->\n" });
     for (0..spec.later_count) |j| {
         try out.print(alloc, "<z:p xmlns:z='http://www.hancom.co.kr/hwpml/2011/paragraph' id='{d}' paraPrIDRef='18' styleIDRef='6'><z:run charPrIDRef='32'><z:t>後&amp;한😀&#xAC00;</z:t><z:t/></z:run><z:run charPrIDRef='33'/></z:p><!--after-p-->\n", .{spec.id + (j + 1) * 10000});
     }
-    for (0..spec.gaps) |_| try out.appendSlice(alloc, "<!--after-p-->\n");
     try out.appendSlice(alloc, "</q:subList><q:cellSpan rowSpan='1' colSpan='1'/><q:cellSz width='20' height='10'/></q:tc>");
 }
 fn document(alloc: std.mem.Allocator, rows: u32, cols: u32, specs: []const Spec) ![]u8 {
@@ -38,8 +38,8 @@ fn request(source: []const u8, rows: u32, cols: u32, command: grid.Command, ids:
 }
 const original = [_]Spec{ .{ .id = 1, .r = 0, .c = 0 }, .{ .id = 2, .r = 0, .c = 1 }, .{ .id = 3, .r = 1, .c = 0 }, .{ .id = 4, .r = 1, .c = 1 } };
 const cases = [_]struct { cmd: grid.Command, rows: u32, cols: u32, ids: []const u32, specs: []const Spec }{
-    .{ .cmd = .{ .insert_row = 1 }, .rows = 3, .cols = 2, .ids = &.{ 100, 101 }, .specs = &.{ original[0], original[1], .{ .id = 100, .r = 1, .c = 0, .body = blank, .later_count = 0, .gaps = 2 }, .{ .id = 101, .r = 1, .c = 1, .body = blank, .later_count = 0, .gaps = 2 }, .{ .id = 3, .r = 2, .c = 0 }, .{ .id = 4, .r = 2, .c = 1 } } },
-    .{ .cmd = .{ .insert_column = 1 }, .rows = 2, .cols = 3, .ids = &.{ 100, 101 }, .specs = &.{ original[0], .{ .id = 100, .r = 0, .c = 1, .body = blank, .later_count = 0, .gaps = 2 }, .{ .id = 2, .r = 0, .c = 2 }, original[2], .{ .id = 101, .r = 1, .c = 1, .body = blank, .later_count = 0, .gaps = 2 }, .{ .id = 4, .r = 1, .c = 2 } } },
+    .{ .cmd = .{ .insert_row = 1 }, .rows = 3, .cols = 2, .ids = &.{ 100, 101 }, .specs = &.{ original[0], original[1], .{ .id = 100, .r = 1, .c = 0, .body = blank, .later_count = 0, .fresh = true }, .{ .id = 101, .r = 1, .c = 1, .body = blank, .later_count = 0, .fresh = true }, .{ .id = 3, .r = 2, .c = 0 }, .{ .id = 4, .r = 2, .c = 1 } } },
+    .{ .cmd = .{ .insert_column = 1 }, .rows = 2, .cols = 3, .ids = &.{ 100, 101 }, .specs = &.{ original[0], .{ .id = 100, .r = 0, .c = 1, .body = blank, .later_count = 0, .fresh = true }, .{ .id = 2, .r = 0, .c = 2 }, original[2], .{ .id = 101, .r = 1, .c = 1, .body = blank, .later_count = 0, .fresh = true }, .{ .id = 4, .r = 1, .c = 2 } } },
     .{ .cmd = .{ .delete_row = 0 }, .rows = 1, .cols = 2, .ids = &.{}, .specs = &.{ .{ .id = 3, .r = 0, .c = 0 }, .{ .id = 4, .r = 0, .c = 1 } } },
     .{ .cmd = .{ .delete_column = 0 }, .rows = 2, .cols = 1, .ids = &.{}, .specs = &.{ .{ .id = 2, .r = 0, .c = 0 }, .{ .id = 4, .r = 1, .c = 0 } } },
 };
@@ -68,7 +68,7 @@ test "source grid multipara independent full XML all commands and future blank t
                 const inserted = if (row_edit) r == 2 else c == 2;
                 const sr = r - @intFromBool(row_edit and r > 2);
                 const sc = c - @intFromBool(!row_edit and c > 2);
-                var spec = if (inserted) Spec{ .id = fresh, .r = @intCast(r), .c = @intCast(c), .body = blank, .later_count = 0, .gaps = 2 } else case.specs[sr * case.cols + sc];
+                var spec = if (inserted) Spec{ .id = fresh, .r = @intCast(r), .c = @intCast(c), .body = blank, .later_count = 0, .fresh = true } else case.specs[sr * case.cols + sc];
                 if (inserted) fresh += 1;
                 spec.r = @intCast(r);
                 spec.c = @intCast(c);
@@ -112,12 +112,7 @@ test "source grid multipara validates unsafe later paragraphs even in non-templa
         .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><z:linesegarray opaque='unsafe'/>", .err = error.UnsupportedSourceLineCache },
         .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><z:linesegarray><z:lineseg/></z:linesegarray>", .err = error.UnsupportedSourceLineCache },
         .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><z:linesegarray><z:lineseg><z:t/></z:lineseg></z:linesegarray>", .err = error.UnsupportedSourceLineCache },
-        .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><z:run><z:tbl/></z:run>", .err = error.UnsupportedSourceTableStructure },
         .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><z:run><z:fieldBegin/></z:run>", .err = error.ProtectedFieldRange },
-        .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6' pageBreak='1'>", .err = error.ProtectedSourceTable },
-        .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6' opaqueID='unsafe'>", .err = error.UnsupportedSourceTableAttributes },
-        .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><z:run id='unsafe'/>", .err = error.UnsupportedSourceTableAttributes },
-        .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><z:run><z:t><z:tab/></z:t></z:run>", .err = error.UnsupportedSourceTableStructure },
         .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'>RAW", .err = error.UnsupportedSourceTableStructure },
         .{ .replacement = "id='20004' paraPrIDRef='18' styleIDRef='6'><x:run xmlns:x='urn:unknown'/>", .err = error.UnsupportedSourceTableStructure },
     };
@@ -130,6 +125,27 @@ test "source grid multipara validates unsafe later paragraphs even in non-templa
                 else => false,
             };
             try expectRefusal(bad.err, input, try request(input, 2, 2, cmd, if (insert) &.{ 100, 101 } else &.{}));
+        }
+    }
+}
+
+test "source grid multipara keeps later paragraphs of surviving cells and drops them with a deleted cell" {
+    const source = try document(a, 2, 2, &original);
+    defer a.free(source);
+    for ([_][]const u8{
+        "id='20004' paraPrIDRef='18' styleIDRef='6'><z:run><z:tbl/></z:run>",
+        "id='20004' paraPrIDRef='18' styleIDRef='6' pageBreak='1'>",
+        "id='20004' paraPrIDRef='18' styleIDRef='6' opaqueID='kept'>",
+        "id='20004' paraPrIDRef='18' styleIDRef='6'><z:run id='kept'/>",
+        "id='20004' paraPrIDRef='18' styleIDRef='6'><z:run><z:t><z:tab/></z:t></z:run>",
+    }) |replacement| {
+        const input = try std.mem.replaceOwned(u8, a, source, "id='20004' paraPrIDRef='18' styleIDRef='6'>", replacement);
+        defer a.free(input);
+        for ([_]grid.Command{ .{ .insert_row = 2 }, .{ .insert_column = 2 }, .{ .delete_row = 1 }, .{ .delete_column = 1 } }) |cmd| {
+            const insert = cmd == .insert_row or cmd == .insert_column;
+            const output = try grid.prepare(a, input, try request(input, 2, 2, cmd, if (insert) &.{ 100, 101 } else &.{}));
+            defer a.free(output);
+            try std.testing.expectEqual(@as(usize, @intFromBool(insert)), std.mem.count(u8, output, replacement));
         }
     }
 }
@@ -225,12 +241,7 @@ test "source grid multipara full shared allocation failure sweep all commands" {
 test "source grid multipara tall many run linear assembly with large text bytes" {
     var body: std.ArrayList(u8) = .empty;
     defer body.deinit(a);
-    var empty_body: std.ArrayList(u8) = .empty;
-    defer empty_body.deinit(a);
-    for (0..4) |_| {
-        try body.appendSlice(a, runs);
-        try empty_body.appendSlice(a, blank);
-    }
+    for (0..4) |_| try body.appendSlice(a, runs);
     var specs: std.ArrayList(Spec) = .empty;
     defer specs.deinit(a);
     for (0..1024) |r| try specs.append(a, .{ .id = @intCast(r + 1), .r = @intCast(r), .c = 0, .body = body.items, .later_count = 7 });
@@ -239,7 +250,7 @@ test "source grid multipara tall many run linear assembly with large text bytes"
     const req = try request(source, 1024, 1, .{ .insert_row = 512 }, &.{80000});
     const output = try grid.prepare(a, source, req);
     defer a.free(output);
-    try specs.insert(a, 512, .{ .id = 80000, .r = 512, .c = 0, .body = empty_body.items, .later_count = 0, .gaps = 7 });
+    try specs.insert(a, 512, .{ .id = 80000, .r = 512, .c = 0, .body = blank, .later_count = 0, .fresh = true });
     for (specs.items, 0..) |*spec, r| spec.r = @intCast(r);
     const expected = try document(a, 1025, 1, specs.items);
     defer a.free(expected);
@@ -248,16 +259,17 @@ test "source grid multipara tall many run linear assembly with large text bytes"
 
 test "source grid multipara accepts exclusively blank run shells on repeated edits" {
     const shells = "<q:run charPrIDRef='21'/><m:run xmlns:m='http://www.hancom.co.kr/hwpml/2011/paragraph' charPrIDRef='22'></m:run>";
+    const first = "<q:run charPrIDRef='21'><q:t/></q:run>";
     const source = try document(a, 1, 1, &.{.{ .id = 1, .r = 0, .c = 0, .body = shells }});
     defer a.free(source);
     const output = try grid.prepare(a, source, try request(source, 1, 1, .{ .insert_column = 1 }, &.{100}));
     defer a.free(output);
-    const expected = try document(a, 1, 2, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = shells, .later_count = 0, .gaps = 2 } });
+    const expected = try document(a, 1, 2, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = first, .later_count = 0, .fresh = true } });
     defer a.free(expected);
     try std.testing.expectEqualStrings(expected, output);
     const again = try grid.prepare(a, output, try request(output, 1, 2, .{ .insert_column = 2 }, &.{101}));
     defer a.free(again);
-    const expected_again = try document(a, 1, 3, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = shells, .later_count = 0, .gaps = 2 }, .{ .id = 101, .r = 0, .c = 2, .body = shells, .later_count = 0, .gaps = 2 } });
+    const expected_again = try document(a, 1, 3, &.{ .{ .id = 1, .r = 0, .c = 0, .body = shells }, .{ .id = 100, .r = 0, .c = 1, .body = first, .later_count = 0, .fresh = true }, .{ .id = 101, .r = 0, .c = 2, .body = first, .later_count = 0, .fresh = true } });
     defer a.free(expected_again);
     try std.testing.expectEqualStrings(expected_again, again);
 }

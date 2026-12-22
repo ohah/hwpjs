@@ -77,7 +77,17 @@ fn hxEdit(allocator: std.mem.Allocator, c: hx.Request) !void {
     defer allocator.free(before);
     const after = try hxCaption(allocator, out);
     defer allocator.free(after);
-    try std.testing.expectEqualSlices(u8, before, after);
+    // The caption stands below the table, so its text is as wide as the table.
+    const width: u32 = switch (c.command) {
+        .insert_row, .delete_row => 18000,
+        .insert_column => 24000,
+        .delete_column => 12000,
+    };
+    const value = try std.fmt.allocPrint(allocator, "lastWidth=\"{d}\"", .{width});
+    defer allocator.free(value);
+    const expected = try std.mem.replaceOwned(u8, allocator, before, "lastWidth=\"18000\"", value);
+    defer allocator.free(expected);
+    try std.testing.expectEqualStrings(expected, after);
 }
 test "source caption HWP5 typed prefix and paragraph groups survive four actions and every allocation failure" {
     const target = try h5Target(a);

@@ -4,6 +4,8 @@ const grid = @import("source_table_grid.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
 const fields = @import("table_xml_fields.zig");
 const writer = @import("xml_source_writer.zig");
+const content_rules = @import("source_table_cell_content.zig");
+const cache = @import("source_grid_line_cache.zig");
 const builtin = @import("builtin");
 pub const Work = if (builtin.is_test) struct {
     pub var source_cells: usize = 0;
@@ -47,6 +49,35 @@ pub const Request = struct {
     max_cells: usize = 4096,
 };
 
+fn lines(a: std.mem.Allocator, cells: []const grid.Cell, selected: []const bool, mode: Mode, count: u32, extent: u32, horizontal: bool) ![]const u32 {
+    const counter = if (builtin.is_test) &Work.axis_links else null;
+    return @import("source_table_grid_axis.zig").axis(a, cells, count, extent, horizontal, counter) catch |reason| switch (reason) {
+        error.UnsupportedSourceTableGeometry, error.UnsupportedSourceTableSplitGeometry => try separateTracks(a, cells, selected, mode, count, horizontal) orelse reason,
+        else => reason,
+    };
+}
+
+/// Hangul can store sizes that do not form one set of tracks. A cell on a single
+/// track has no grid line inside, so its division needs only its own size. The
+/// other lines give an order; every other cell keeps its stored size.
+fn separateTracks(a: std.mem.Allocator, cells: []const grid.Cell, selected: []const bool, mode: Mode, count: u32, horizontal: bool) !?[]const u32 {
+    if (mode != .each) return null;
+    const sizes = try a.alloc(u32, count);
+    @memset(sizes, 0);
+    for (cells, selected) |cell, is_selected| {
+        if (!is_selected) continue;
+        if ((if (horizontal) cell.column_span else cell.row_span) != 1) return null;
+        const size = if (horizontal) cell.width else cell.height;
+        const track = &sizes[if (horizontal) cell.column else cell.row];
+        if (track.* != 0 and track.* != size) return null;
+        track.* = size;
+    }
+    const result = try a.alloc(u32, sizes.len + 1);
+    result[0] = 0;
+    for (sizes, 1..) |size, i| result[i] = std.math.add(u32, result[i - 1], @max(size, 1)) catch return null;
+    return result;
+}
+
 fn divisions(a: std.mem.Allocator, edges: []const u32, start: u32, end: u32, parts: u32, preserve: bool) ![]const u32 {
     if (parts == 1) return a.dupe(u32, &.{ edges[start], edges[end] });
     if (preserve and end - start > 1) {
@@ -59,7 +90,7 @@ fn divisions(a: std.mem.Allocator, edges: []const u32, start: u32, end: u32, par
     for (values, 0..) |*value, i| value.* = edges[start] + @as(u32, @intCast(@as(u64, width) * i / parts));
     return values;
 }
-const Pieces = struct { cell: grid.Cell, x: []const u32, y: []const u32, content: []const u8 };
+const Pieces = struct { cell: grid.Cell, x: []const u32, y: []const u32, content: []const u8 = &.{} };
 const EdgeIndex = struct {
     values: []u32,
     index: std.AutoHashMapUnmanaged(u32, u32),
@@ -96,26 +127,6 @@ fn edgeIndex(a: std.mem.Allocator, original: []const u32, pieces: []const Pieces
     try sortCoordinates(a, values);
     for (values, 0..) |value, i| unique.getPtr(value).?.* = @intCast(i);
     return .{ .values = values, .index = unique };
-}
-fn listContents(tree: *const Tree, cell: grid.Cell) ![]const u8 {
-    const node = tree.elements[cell.list];
-    const end = node.end_tag orelse return error.UnsupportedSourceTableStructure;
-    return tree.source[node.start_tag.end..end.start];
-}
-fn emptyParagraph(a: std.mem.Allocator, tree: *const Tree, cell: grid.Cell, id: u32, limit: usize) ![]u8 {
-    const p = tree.elements[cell.paragraph];
-    const run = p.first_child orelse return error.UnsupportedSourceTableStructure;
-    const r = tree.elements[run];
-    const paragraph_opening = try @import("xml_unsigned_attributes_write.zig").write(a, tree, cell.paragraph, &.{"id"}, .{id}, limit);
-    const run_tag = tree.source[r.start_tag.start..r.start_tag.end];
-    var input = try @import("../xml/input.zig").Input.init(run_tag, .utf8, .{ .max_bytes = run_tag.len, .max_characters = run_tag.len });
-    const parsed = try @import("../xml/tags.zig").parse(a, &input, .{ .max_bytes = run_tag.len });
-    const name = parsed.name.raw;
-    if (!std.mem.endsWith(u8, name, "run")) return error.UnsupportedSourceTableStructure;
-    const prefix = name[0 .. name.len - 3];
-    const p_end = p.end_tag orelse return error.UnsupportedSourceTableStructure;
-    const run_opening = if (r.end_tag != null) run_tag else try std.fmt.allocPrint(a, "{s}>", .{run_tag[0 .. run_tag.len - 2]});
-    return std.fmt.allocPrint(a, "{s}{s}<{s}t/></{s}>{s}", .{ paragraph_opening, run_opening, prefix, name, tree.source[p_end.start..p_end.end] });
 }
 fn render(a: std.mem.Allocator, tree: *const Tree, cell: grid.Cell, row: u32, column: u32, end_row: u32, end_column: u32, width: u32, height: u32, body: ?[]const u8, limit: usize) ![]u8 {
     var changes: std.ArrayList(writer.Change) = .empty;
@@ -167,24 +178,21 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
     const added = try settings.addedParagraphs(request.max_cells);
     if (request.fresh_paragraph_ids.len != added) return error.InvalidTableParagraphIds;
     var tree = try @import("section_tree.zig").parse(a, source, 0, 0, .{ .max_xml_bytes = request.max_bytes });
-    try @import("field_free_section.zig").validate(a, &tree, request.max_bytes);
     if (tree.xml_report.processing_instructions != 0) return error.UnsupportedSourceTableStructure;
     const table = try grid.select(&tree, request.target);
     if (tree.elements[table].name.local.encoding != .utf8) return error.UnsupportedEditEncoding;
-    const original = try grid.inspectForSplit(a, &tree, table, request.expected_rows, request.expected_columns, request.max_cells);
+    try content_rules.validateFields(a, &tree, table, request.max_bytes);
+    const original = try grid.inspectGrid(a, &tree, table, request.expected_rows, request.expected_columns, request.max_cells);
+    try grid.requireMovable(a, &tree, original);
     if (builtin.is_test) Work.source_cells = original.cells.len;
     var ids: std.AutoHashMapUnmanaged(u32, void) = .empty;
     for (tree.elements, 0..) |_, i| if (fields.childIs(&tree, i, "p")) {
-        const id = (try fields.optionalUnsigned(a, &tree, i, "id", 4096)) orelse return error.InvalidTableParagraphIds;
-        if ((try ids.getOrPut(a, id)).found_existing) return error.InvalidTableParagraphIds;
+        // Existing source metadata is not a global object identity.
+        if (try fields.optionalUnsigned(a, &tree, i, "id", 4096)) |id| try ids.put(a, id, {});
     };
     for (request.fresh_paragraph_ids) |id| {
         if (id == 0 or (try ids.getOrPut(a, id)).found_existing) return error.InvalidTableParagraphIds;
     }
-    const axis = @import("source_table_grid_axis.zig").axis;
-    const counter = if (builtin.is_test) &Work.axis_links else null;
-    const x = try axis(a, original.cells, request.expected_columns, original.width, true, counter);
-    const y = try axis(a, original.cells, request.expected_rows, original.height, false, counter);
     const selected = try a.alloc(bool, original.cells.len);
     @memset(selected, false);
     const rect = settings.rectangle;
@@ -200,13 +208,11 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
         selected[i] = true;
         count += 1;
         if (anchor == null) anchor = i;
-        if (settings.mode == .merge_then_split) {
-            const contents = try listContents(&tree, cell);
-            if (contents.len > request.max_bytes -| merged.items.len) return error.LimitExceeded;
-            try merged.appendSlice(a, contents);
-        }
+        if (settings.mode == .merge_then_split) try cache.appendListWithoutCaches(a, &tree, cell.list, &merged, request.max_bytes);
     }
     if (anchor == null or count != settings.selected_cells) return error.StaleSourceTableSplitSelection;
+    const x = try lines(a, original.cells, selected, settings.mode, request.expected_columns, original.width, true);
+    const y = try lines(a, original.cells, selected, settings.mode, request.expected_rows, original.height, false);
     var groups: std.ArrayList(Pieces) = .empty;
     for (original.cells, 0..) |cell, i| {
         if (!selected[i] or (settings.mode == .merge_then_split and i != anchor.?)) continue;
@@ -215,8 +221,21 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
             .cell = cell,
             .x = try divisions(a, x, r.left, r.right, settings.columns, false),
             .y = try divisions(a, y, r.top, r.bottom, settings.rows, !settings.equalize_rows),
-            .content = if (settings.mode == .each) try listContents(&tree, cell) else merged.items,
+            .content = if (settings.mode == .each) contents: {
+                var own: std.ArrayList(u8) = .empty;
+                try cache.appendListWithoutCaches(a, &tree, cell.list, &own, request.max_bytes);
+                break :contents own.items;
+            } else merged.items,
         });
+    }
+    // The first piece keeps the content of its cells.
+    var group_index: usize = 0;
+    for (original.cells, selected) |cell, is_selected| {
+        if (!is_selected) continue;
+        const piece = groups.items[group_index];
+        if (settings.mode == .each) group_index += 1;
+        const width = piece.x[1] - piece.x[0];
+        if (width < cell.width) try content_rules.requireWidth(a, &tree, table, cell.node, cell.list, width);
     }
     const nx = try edgeIndex(a, x, groups.items, true);
     const ny = try edgeIndex(a, y, groups.items, false);
@@ -237,7 +256,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
     for (groups.items) |group| for (0..settings.rows) |r| {
         for (0..settings.columns) |c| {
             const content = if (r == 0 and c == 0) group.content else contents: {
-                const blank = try emptyParagraph(a, &tree, group.cell, request.fresh_paragraph_ids[fresh], request.max_bytes);
+                const blank = try content_rules.blankParagraph(a, &tree, group.cell.paragraph, request.fresh_paragraph_ids[fresh], request.max_bytes);
                 fresh += 1;
                 break :contents blank;
             };
@@ -249,6 +268,12 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
     if (fresh != added) return error.InvalidSourceTableSplitResult;
     var changes: std.ArrayList(writer.Change) = .empty;
     try grid.patch(a, &tree, &changes, table, &.{ "rowCnt", "colCnt" }, .{ @intCast(rows), @intCast(columns) }, request.max_bytes);
+    const old_rows = try a.alloc(u32, y.len);
+    for (y, old_rows) |edge, *line| line.* = ny.index.get(edge).?;
+    const old_columns = try a.alloc(u32, x.len);
+    for (x, old_columns) |edge, *line| line.* = nx.index.get(edge).?;
+    const moved: @import("../model/table_zone_lines.zig").Lines = .{ .rows = old_rows, .columns = old_columns };
+    try @import("source_table_zones.zig").appendChanges(a, &tree, table, .{ .starts = moved, .ends = moved }, &changes, request.max_bytes);
     for (original.rows, 0..) |row, r| {
         const start_row = ny.index.get(y[r]).?;
         const end_row = ny.index.get(y[r + 1]).?;
@@ -286,6 +311,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
         }
         try changes.append(a, .{ .start = row_node.start_tag.start, .end = row_node.end, .text = "", .serialized_xml = rendered.items });
     }
+    std.mem.sort(writer.Change, changes.items, {}, grid.less);
     const result = try writer.write(a, source, changes.items, request.max_bytes);
     var checked = try @import("section_tree.zig").parse(a, result, 0, 0, .{ .max_xml_bytes = request.max_bytes });
     try grid.validateSpanGrid(a, &checked, table, @intCast(rows), @intCast(columns), output.count, request.max_cells);

@@ -70,7 +70,7 @@ test "source grid all four commands preserve survivors and non-target bytes" {
             paragraphs += 1;
             const id = try num(&t, i, "id");
             if (id >= 100) {
-                try std.testing.expect(std.mem.indexOf(u8, t.sourceOf(i), "<q:t></q:t>") != null);
+                try std.testing.expect(std.mem.indexOf(u8, t.sourceOf(i), "<q:run charPrIDRef='4'><q:t/></q:run></q:p>") != null);
             } else {
                 try std.testing.expect(std.mem.indexOfScalar(u32, case.kept, id) != null);
                 var original = try trees.parse(a, source, 0, 0, .{});
@@ -177,7 +177,7 @@ test "source grid rejects merged nested conditional protected and unknown identi
         .{ .needle = "id=''", .replacement = "id='identity'", .err = error.UnsupportedSourceTableStructure },
         .{ .needle = "<q:tr>", .replacement = "<q:tr id='identity'>", .err = error.UnsupportedSourceTableAttributes },
         .{ .needle = "<q:tc", .replacement = "<q:tc opaqueID='identity'", .err = error.UnsupportedSourceTableAttributes },
-        .{ .needle = "<q:sz", .replacement = "<q:cellzoneList/><q:sz", .err = error.UnsupportedSourceTableStructure },
+        .{ .needle = "<q:sz", .replacement = "<q:cellzoneList><q:cellzone startRowAddr='0' startColAddr='0' endRowAddr='2' endColAddr='0'/></q:cellzoneList><q:sz", .err = error.UnsupportedSourceTableStructure },
         .{ .needle = "<q:sz", .replacement = "<q:sz/><q:sz", .err = error.UnsupportedSourceTableStructure },
         .{ .needle = "colAddr='1'", .replacement = "colAddr='0'", .err = error.InvalidSourceTableGrid },
         .{ .needle = "width='20'", .replacement = "width='0'", .err = error.UnsupportedSourceTableGeometry },
