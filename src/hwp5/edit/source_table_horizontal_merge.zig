@@ -1,7 +1,8 @@
 //! Merge one rectangular range of a source table. Surviving records retain their
 //! original framing. The merged cell keeps the paragraphs of its first cell and,
 //! after them, those of every other selected cell that has content. Its paragraphs
-//! lose their line caches. Other cells keep theirs.
+//! lose their line caches. Other cells keep theirs. The caller resolves the border
+//! resource of the merged cell (merged_cell_border.zig).
 const std = @import("std");
 const grid = @import("source_table_grid.zig");
 const plain_grid = @import("source_table_plain_grid.zig");
@@ -9,7 +10,8 @@ const lines = @import("source_grid_line_cache.zig");
 const Version = @import("../version.zig").Version;
 const Header = @import("../body/reader.zig").Header;
 
-pub const Selection = struct { row: u16, first_column: u16, last_column: u16, last_row: ?u16 = null };
+pub const Selection = struct { row: u16, first_column: u16, last_column: u16, last_row: ?u16 = null, border_fill_id: ?u16 = null };
+const border_fill_offset = 24;
 
 fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), bytes: []const u8, limit: usize) !void {
     if (bytes.len > limit -| out.items.len) return error.LimitExceeded;
@@ -128,6 +130,8 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, reque
     std.mem.writeInt(u16, out[cell_at + 6 ..][0..2], row_span, .little);
     @import("source_grid_cell_extension.zig").writeWidth(out[cell_at..][0 .. list_record.payload.len - list_prefix], width);
     std.mem.writeInt(u32, out[cell_at + 12 ..][0..4], height, .little);
+    const border = selection.border_fill_id orelse before.cells[first_index.?].value.border_fill_id;
+    std.mem.writeInt(u16, out[cell_at + border_fill_offset ..][0..2], border, .little);
 
     const after = try plain_grid.inspect(scratch, out, version, request, limits);
     if (after.cells.len != before.cells.len - removed) return error.OutputValidationFailed;
@@ -135,6 +139,6 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: Version, reque
     const merged = after.cells[first_index.?].value;
     if (merged.row != selection.row or
         merged.column != selection.first_column or merged.column_span != column_span or merged.row_span != row_span or
-        merged.width != width or merged.height != height) return error.OutputValidationFailed;
+        merged.width != width or merged.height != height or merged.border_fill_id != border) return error.OutputValidationFailed;
     return out;
 }

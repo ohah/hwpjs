@@ -319,6 +319,188 @@ test "live image H5 table grid edits keep a cell picture or remove it with its c
     }
 }
 
+const BorderFixture = struct { first: u32, end_of_row: u32, end_of_column: u32 };
+/// A two by three table whose outer right and bottom edges differ from the rest.
+fn outline(o: Open) !BorderFixture {
+    const table = try sourceTable(o);
+    var nodes: BorderFixture = undefined;
+    const bindings = try o.session.tableBindings(a, 0);
+    defer a.free(bindings);
+    for (bindings) |cell| {
+        if (cell.table_node != table.node) continue;
+        const node: u32 = @intCast(cell.list_node);
+        if (cell.row == 0 and cell.column == 0) nodes.first = node;
+        if (cell.row == 0 and cell.column == 2) nodes.end_of_row = node;
+        if (cell.row == 1 and cell.column == 0) nodes.end_of_column = node;
+    }
+    try o.apply(.{ .set_cell_borders = &.{
+        .{ .section = 0, .table_node = table.node, .list_node = nodes.first, .edges = 15, .style = .SOLID, .width_hundredth_mm = 12, .color = 0 },
+        .{ .section = 0, .table_node = table.node, .list_node = nodes.end_of_row, .edges = 2, .style = .DOUBLE_SLIM, .width_hundredth_mm = 50, .color = 0xff0000 },
+        .{ .section = 0, .table_node = table.node, .list_node = nodes.end_of_column, .edges = 8, .style = .SOLID, .width_hundredth_mm = 100, .color = 0x0000ff },
+    } });
+    return nodes;
+}
+const Resources = struct {
+    source: Source,
+    info: []u8,
+    index: @import("hwp5/edit/cell_background_write.zig").Index,
+    cells: []@import("hwp5/edit/cell_layout_sources.zig").Source,
+
+    fn read(bytes: []const u8) !Resources {
+        var source = try Source.open(a, bytes);
+        errdefer source.deinit();
+        const info = try source.decodeDocInfo(a, 1 << 20);
+        errdefer a.free(info);
+        const section = try source.decodeSection(a, 0);
+        defer a.free(section);
+        var index = try @import("hwp5/edit/cell_background_write.zig").resourceIndex(a, info, source.header.version(), 1 << 20);
+        errdefer index.deinit(a);
+        return .{ .source = source, .info = info, .index = index, .cells = try @import("hwp5/edit/cell_layout_sources.zig").read(a, section, source.header.version()) };
+    }
+    fn deinit(self: *Resources) void {
+        a.free(self.cells);
+        self.index.deinit(a);
+        a.free(self.info);
+        self.source.deinit();
+    }
+    fn border(self: Resources, node: u32) ![]const u8 {
+        for (self.cells) |cell| if (cell.list_node == node) return (try self.index.resource(cell.border_fill_id)).payload;
+        return error.TestUnexpectedResult;
+    }
+};
+fn merging(o: Open, row: u16, last_row: u16, last_column: u16) !edit.Command {
+    var command = try prepare(o, .merge_cells);
+    command.edit_source_table_grid.merge = .{ .row = row, .last_row = last_row, .first_column = 0, .last_column = last_column };
+    return command;
+}
+
+test "live image H5 merged cell keeps the outer right and bottom edges" {
+    const text = try plain();
+    defer a.free(text);
+    const o = try Open.init(a, text);
+    defer o.deinit();
+    const nodes = try outline(o);
+    const styled = try o.save();
+    defer a.free(styled);
+    var before = try Resources.read(styled);
+    defer before.deinit();
+    const expected = try a.dupe(u8, try before.border(nodes.first));
+    defer a.free(expected);
+    @memcpy(expected[8..14], (try before.border(nodes.end_of_row))[8..14]);
+    @memcpy(expected[20..26], (try before.border(nodes.end_of_column))[20..26]);
+    try t.expect(!std.mem.eql(u8, expected, try before.border(nodes.first)));
+
+    try o.apply(try merging(o, 0, 1, 2));
+    const merged = try o.save();
+    defer a.free(merged);
+    var after = try Resources.read(merged);
+    defer after.deinit();
+    try t.expectEqual(1, after.cells.len);
+    try t.expectEqualSlices(u8, expected, try after.border(@intCast(after.cells[0].list_node)));
+    try t.expectEqual(before.index.resources.len + 1, after.index.resources.len);
+    for (before.index.resources, after.index.resources[0..before.index.resources.len]) |old, new| try t.expectEqualSlices(u8, old.payload, new.payload);
+
+    // The same edit on the saved file writes the same bytes.
+    const reopened = try Open.init(a, styled);
+    defer reopened.deinit();
+    try reopened.apply(try merging(reopened, 0, 1, 2));
+    try reopened.expectSaved(merged);
+    try t.expect(try o.history.undo(o.session));
+    try o.expectSaved(styled);
+    try t.expect(try o.history.undo(o.session));
+    try o.expectSaved(text);
+    for (0..2) |_| try t.expect(try o.history.redo(o.session));
+    try o.expectSaved(merged);
+}
+
+test "live image H5 merged cells add a border resource only when the document has none" {
+    const text = try plain();
+    defer a.free(text);
+    const o = try Open.init(a, text);
+    defer o.deinit();
+    _ = try outline(o);
+    const styled = try o.save();
+    defer a.free(styled);
+    var before = try Resources.read(styled);
+    defer before.deinit();
+    // The outline of the first two cells already matches the first cell.
+    {
+        const row = try Open.init(a, styled);
+        defer row.deinit();
+        try row.apply(try merging(row, 0, 0, 1));
+        const saved = try row.save();
+        defer a.free(saved);
+        var after = try Resources.read(saved);
+        defer after.deinit();
+        try t.expectEqualSlices(u8, before.info, after.info);
+    }
+    // The last cell of the first row already has the outline of that whole row.
+    {
+        const row = try Open.init(a, styled);
+        defer row.deinit();
+        try row.apply(try merging(row, 0, 0, 2));
+        const saved = try row.save();
+        defer a.free(saved);
+        var after = try Resources.read(saved);
+        defer after.deinit();
+        try t.expectEqualSlices(u8, before.info, after.info);
+        try t.expectEqualSlices(u8, (try before.index.resource(before.cells[2].border_fill_id)).payload, (try after.border(@intCast(after.cells[0].list_node))));
+    }
+    // Merging, undoing and merging again must not collect resources.
+    const table = try Open.init(a, styled);
+    defer table.deinit();
+    try table.apply(try merging(table, 0, 1, 2));
+    const first = try table.save();
+    defer a.free(first);
+    try t.expect(try table.history.undo(table.session));
+    try table.expectSaved(styled);
+    try table.apply(try merging(table, 0, 1, 2));
+    try table.expectSaved(first);
+}
+
+test "live image H5 merged cell copies border kinds the editor cannot create" {
+    const text = try plain();
+    defer a.free(text);
+    const o = try Open.init(a, text);
+    defer o.deinit();
+    _ = try outline(o);
+    const styled = try o.save();
+    defer a.free(styled);
+    var source = try Resources.read(styled);
+    defer source.deinit();
+    const section = try source.source.decodeSection(a, 0);
+    defer a.free(section);
+    const version = source.source.header.version();
+    const command = (try merging(o, 0, 1, 2)).edit_source_table_grid;
+    const resolve = @import("hwp5/edit/merged_cell_border.zig").resolve;
+    // A dashed right edge has no name in the shared border model.
+    const id = for (source.cells) |cell| {
+        const payload = (try source.index.resource(cell.border_fill_id)).payload;
+        if (payload[8] == 8) break cell.border_fill_id;
+    } else return error.TestUnexpectedResult;
+    const payload = (try source.index.resource(id)).payload;
+    const at = @intFromPtr(payload.ptr) - @intFromPtr(source.info.ptr);
+    source.info[at + 8] = 2;
+    var result = (try resolve(a, source.info, section, version, command, 1 << 20)).?;
+    defer result.deinit(a);
+    var written = try @import("hwp5/edit/cell_background_write.zig").resourceIndex(a, result.docinfo.?, version, 1 << 20);
+    defer written.deinit(a);
+    const made = (try written.resource(result.id)).payload;
+    try t.expectEqual(2, made[8]);
+    try t.expectEqualSlices(u8, payload[8..14], made[8..14]);
+    // The document now holds the same resource, so nothing is added.
+    const again = (try resolve(a, result.docinfo.?, section, version, command, 1 << 20)).?;
+    try t.expectEqual(result.id, again.id);
+    try t.expectEqual(null, again.docinfo);
+    try t.expectError(error.LimitExceeded, resolve(a, source.info, section, version, command, source.info.len));
+    try t.checkAllAllocationFailures(a, struct {
+        fn run(allocator: std.mem.Allocator, info: []const u8, raw: []const u8, v: @TypeOf(version), request: @TypeOf(command)) !void {
+            var value = (try resolve(allocator, info, raw, v, request, 1 << 20)).?;
+            value.deinit(allocator);
+        }
+    }.run, .{ source.info, section, version, command });
+}
+
 test "live image H5 empty cells without a text record accept a picture or an equation" {
     const pictured = try base();
     defer a.free(pictured);

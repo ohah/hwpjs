@@ -3622,16 +3622,32 @@ pub const Session = opaque {
                 }
                 var bare = try self.withoutCreatedTables(state.allocator, edit.section);
                 defer state.allocator.free(bare.created_tables);
+                var outlined = edit;
+                var docinfo: ?[]u8 = null;
+                defer if (docinfo) |bytes| state.allocator.free(bytes);
+                if (outlined.merge) |*merge| {
+                    const original = try self.originalInfo();
+                    defer if (original.owned) state.allocator.free(original.bytes);
+                    if (try @import("merged_cell_border.zig").resolve(state.allocator, original.bytes, state.decoded[edit.section], state.source.header.version(), edit, max_stream)) |border| {
+                        merge.border_fill_id = border.id;
+                        docinfo = border.docinfo;
+                    }
+                }
+                if (docinfo) |bytes| bare.chart_resources.docinfo = bytes;
                 const saved = try @as(*const Session, @ptrCast(&bare)).save(state.allocator, .{ .allow_stale_layout = true });
                 defer state.allocator.free(saved.bytes);
                 const reserved = try rebind.paragraphIds(state.allocator, pending);
                 defer state.allocator.free(reserved);
                 const current = state.document.sections[edit.section];
                 const original_count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
-                var candidate = try @import("source_table_grid_session.zig").prepare(state.allocator, saved.bytes, state.decoded[edit.section], state.source.header.version(), edit, original_count, state.style_count, reserved);
+                var candidate = try @import("source_table_grid_session.zig").prepare(state.allocator, saved.bytes, state.decoded[edit.section], state.source.header.version(), outlined, original_count, state.style_count, reserved);
                 defer candidate.deinit(state.allocator);
                 var tables = try rebind.body(state.allocator, pending, &current, &candidate, .none, max_stream);
                 defer tables.deinit(state.allocator);
+                // The border resource and the cell that refers to it move together.
+                const adds_resource = docinfo != null;
+                if (adds_resource) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
+                errdefer if (adds_resource) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &docinfo);
                 try self.publishSectionWithTables(edit.section, &candidate, &tables);
             },
             .set_character_font_name => |edit| {
