@@ -50,9 +50,9 @@ export function createCellInsetsDraft(original: CellInsetsValue) {
     const values = mode === 'inherit' ? original.tableDefaults : fields.values();
     if (mode === 'custom' && values.some((value) => value === null || value > 32767))
       throw Error('InvalidCellInsetsPatch');
-    const [left, right, top, bottom] = values as readonly number[];
-    if (original.frame.width <= left + right || original.frame.height <= top + bottom)
-      throw Error('InvalidCellInsetsInnerBox');
+    // Vertical insets make the row taller, so only the width has to leave room.
+    const [left, right] = values as readonly number[];
+    if (original.frame.width <= left + right) throw Error('InvalidCellInsetsInnerBox');
     if (mode === 'inherit') return Object.freeze({ mode });
     const out: { mode: 'custom'; left?: number; right?: number; top?: number; bottom?: number } = {
       mode,

@@ -873,7 +873,7 @@ test "created cell persistence H5 table defaults preserve custom and dormant LIS
         .address = address,
         .expected_ticket = before.ticket,
         .expected = before.margins,
-        .patch = .{ 5, null, 20, null },
+        .patch = .{ 5000, null, 2, null },
     };
     try std.testing.expectError(error.HistoryProtocol2Required, session.apply(.{ .set_created_table_default_insets = request }));
     const revision = history.revision();
@@ -881,7 +881,7 @@ test "created cell persistence H5 table defaults preserve custom and dormant LIS
     try std.testing.expectEqual(revision, history.revision());
 
     request.expected_ticket = try session.historyTicket();
-    request.patch[2] = 2;
+    request.patch[0] = 5;
     try std.testing.expect(try history.apply(session, .{ .set_created_table_default_insets = request }));
     try std.testing.expectEqual(revision + 1, history.revision());
     try std.testing.expectError(error.StaleMutationEpoch, history.apply(session, .{ .set_created_table_default_insets = request }));

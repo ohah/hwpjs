@@ -35,6 +35,13 @@ test('insets unit changes keep exact effective axes and sparse zero distinguishe
   assert.deepEqual(d.patch(), { mode: 'inherit' });
   assert.equal(d.changed(), false);
 });
+test('insets taller than the stored row are kept because the row grows', () => {
+  const d = createCellInsetsDraft({ ...observation, frame: { width: 10000, height: 282 } });
+  d.setMode('custom');
+  d.changeUnit('pt');
+  d.edit('top', '9');
+  assert.deepEqual(d.patch(), { mode: 'custom', top: 900 });
+});
 test('insets invalid, oversized and empty inner frame refuse without clamping', () => {
   for (const text of ['-1', '1e3', '327.68', 'NaN']) {
     const d = createCellInsetsDraft(observation);

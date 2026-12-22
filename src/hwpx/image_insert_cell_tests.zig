@@ -225,16 +225,22 @@ test "live image HX source cell width and unsplit page height use only active ma
     try sizeBoundary(custom, 11100, 42520);
 }
 
-test "live image HX text cell grows from its active vertical insets but rejects an undersized row" {
+test "live image HX text cell grows from its active vertical insets" {
     const input = try fixture();
     defer a.free(input);
     const inset = try replace(input, "<hp:inMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"", "<hp:inMargin left=\"0\" right=\"0\" top=\"1200\" bottom=\"2000\"");
     defer a.free(inset);
     try sizeBoundary(inset, 12000, 42520 - 3200);
 
+    // The stored row is shorter than its insets; the content still makes it taller.
     const short = try replace(inset, "bottom=\"2000\"", "bottom=\"2001\"");
     defer a.free(short);
-    var s = try editor.open(a, short, .{});
+    try sizeBoundary(short, 12000, 42520 - 3201);
+
+    // The insets alone fill the page.
+    const full = try replace(inset, "top=\"1200\" bottom=\"2000\"", "top=\"12000\" bottom=\"30520\"");
+    defer a.free(full);
+    var s = try editor.open(a, full, .{});
     defer s.deinit();
     s.history_delta_managed = true;
     var h = try History.initV2(&s, .{});
@@ -245,7 +251,7 @@ test "live image HX text cell grows from its active vertical insets but rejects 
     const rev = h.revision();
     try t.expectError(error.InvalidCellInsetsInnerBox, apply(&s, &h, &r));
     try t.expectEqual(rev, h.revision());
-    try same(&s, short);
+    try same(&s, full);
 }
 
 test "live image HX source cell protected, linked, overlapping, extra paragraph and unknown cache stay closed" {
@@ -310,7 +316,7 @@ test "live image HX blank cell with a bare run and zero stored inner height" {
     try same(&s, edited);
 }
 
-test "live image HX blank cell refuses ambiguous runs, protection and invalid margins atomically" {
+test "live image HX blank cell refuses ambiguous runs and protection atomically" {
     const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/table2.hwpx", a, .limited(2 * 1024 * 1024));
     defer a.free(input);
     const run = "<hp:run charPrIDRef=\"0\"/>";
@@ -323,7 +329,6 @@ test "live image HX blank cell refuses ambiguous runs, protection and invalid ma
         .{ .new = "<hp:run charPrIDRef=\"0\"><hp:t></hp:t></hp:run>" ++ run },
         .{ .new = run ++ "<hp:run charPrIDRef=\"0\"><hp:t></hp:t></hp:run>" },
         .{ .old = "hasMargin=\"0\" protect=\"0\"", .new = "hasMargin=\"0\" protect=\"1\"", .err = error.ProtectedInlineObjectOwner },
-        .{ .old = "height=\"282\"", .new = "height=\"281\"", .err = error.InvalidCellInsetsInnerBox },
     }) |case| {
         const changed = try replace(input, case.old, case.new);
         defer a.free(changed);

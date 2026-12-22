@@ -10,8 +10,10 @@ fn axis(raw: ?i64) !u32 {
     if (value < 0 or value > std.math.maxInt(i16)) return error.UnsupportedCellInsets;
     return @intCast(value);
 }
+/// Text needs some width. The stored height is only a minimum: Hangul stores a
+/// new row as the sum of its vertical insets and the content makes it taller.
 pub fn validateFrame(frame: Frame, values: [4]u32) !void {
-    if (frame.width == 0 or frame.height == 0 or @as(u64, values[0]) + values[1] >= frame.width or @as(u64, values[2]) + values[3] >= frame.height) return error.InvalidCellInsetsInnerBox;
+    if (@as(u64, values[0]) + values[1] >= frame.width) return error.InvalidCellInsetsInnerBox;
 }
 pub fn tableDefaults(raw: [4]?i64) ![4]u32 {
     var values: [4]u32 = undefined;
@@ -91,6 +93,11 @@ test "original cell insets shared refuses unknown out-of-domain and exhausted in
     const frame: Frame = .{ .width = 10000, .height = 4000 };
     try std.testing.expectError(error.UnsupportedCellInsets, prepare(source, frame, .{ .custom = .{ 32768, null, null, null } }));
     try std.testing.expectError(error.InvalidCellInsetsInnerBox, prepare(source, frame, .{ .custom = .{ 9712, null, null, null } }));
+    // The row grows with its vertical insets, whatever its stored height is.
+    for ([_]u32{ 0, 1008, 4000 }) |height| {
+        const taller = try prepare(source, .{ .width = 10000, .height = height }, .{ .custom = .{ null, null, 9000, null } });
+        try std.testing.expectEqualDeep([4]u32{ 144, 288, 9000, 576 }, taller.effective);
+    }
     source.use_cell = null;
     try std.testing.expectError(error.UnknownCellInsets, prepare(source, frame, .inherit));
 }

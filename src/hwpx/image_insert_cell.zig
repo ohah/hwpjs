@@ -188,19 +188,19 @@ fn imageLimits(a: std.mem.Allocator, tree: *const part.Tree, owner: owners.Owner
         defaults[i] = try fields.margin(a, raw, 4096);
     }
     const width = owner.cell.width orelse return error.UnknownCellInsets;
-    const height = owner.cell.height orelse return error.UnknownCellInsets;
-    // Even a nonempty single paragraph may store just the vertical margins. Its line and the
-    // picture supply the row's content height when the table is laid out.
+    // The stored height is a minimum. Hangul stores just the vertical margins for a new row,
+    // and the lines and pictures supply the content height when the table is laid out.
+    if (owner.cell.height == null) return error.UnknownCellInsets;
     const body = try bodyHeight(a, tree);
     const insets = try @import("../model/original_cell_insets.zig").effective(.{
         .use_cell = cell.has_margin,
         .cell = cell.margin orelse return error.UnknownCellInsets,
         .table = defaults,
     }, .{ .width = width, .height = body });
-    if (height == 0 or height < insets[2] + insets[3]) return error.InvalidCellInsetsInnerBox;
+    if (insets[2] + insets[3] >= body) return error.InvalidCellInsetsInnerBox;
     return .{
         .width = width - insets[0] - insets[1],
-        .height = body -| insets[2] -| insets[3],
+        .height = body - insets[2] - insets[3],
     };
 }
 

@@ -43,7 +43,7 @@ test "table default insets guard inherited current frames and keep custom effect
     const frame: insets.Frame = .{ .width = 1000, .height = 700 };
     try validateCell(source, frame, .{ 500, 100, 100, 100 });
     try std.testing.expectError(error.InvalidCellInsetsInnerBox, validateCell(source, frame, .{ 500, 500, 100, 100 }));
-    try std.testing.expectError(error.InvalidCellInsetsInnerBox, validateCell(source, frame, .{ 100, 100, 600, 100 }));
+    try validateCell(source, frame, .{ 100, 100, 600, 100 });
     source.use_cell = true;
     source.cell[0] = 10;
     try validateCell(source, frame, .{ 500, 500, 600, 100 });

@@ -72,8 +72,7 @@ export function createCreatedCellInsetsApi({ wasm, memory, ready, prefix }) {
         ) ||
         !uint(frame.width) ||
         !uint(frame.height) ||
-        frame.width <= effective[0] + effective[1] ||
-        frame.height <= effective[2] + effective[3]
+        frame.width <= effective[0] + effective[1]
       )
         throw Error('InvalidCreatedCellInsetsReply');
       const capture = Object.freeze({

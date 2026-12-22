@@ -79,7 +79,6 @@ export function checkedCellInsetsObservation(input) {
     !uint(frame.width) ||
     !uint(frame.height) ||
     frame.width <= v.effective[0] + v.effective[1] ||
-    frame.height <= v.effective[2] + v.effective[3] ||
     (v.mode === 'inherit' && !v.effective.every((n, i) => n === v.tableDefaults[i]))
   )
     throw Error('InvalidCellInsetsObservation');
@@ -95,11 +94,8 @@ export function checkedCellInsetsRequest(input) {
     patch.mode === 'inherit'
       ? before.tableDefaults
       : axes.map((key, i) => (Object.hasOwn(patch, key) ? patch[key] : before.effective[i]));
-  if (
-    before.frame.width <= effective[0] + effective[1] ||
-    before.frame.height <= effective[2] + effective[3]
-  )
-    throw Error('InvalidCellInsetsInnerBox');
+  // The row grows with its vertical insets; only the width has to leave room.
+  if (before.frame.width <= effective[0] + effective[1]) throw Error('InvalidCellInsetsInnerBox');
   return Object.freeze({ before, patch });
 }
 function same(a, b) {
