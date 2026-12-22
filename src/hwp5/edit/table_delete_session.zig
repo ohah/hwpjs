@@ -14,7 +14,12 @@ pub const Target = struct {
     instance_id: u32,
     source_sha256: [32]u8,
 };
-pub const Observation = struct { target: Target, binding: Ticket };
+pub const Observation = struct {
+    target: Target,
+    binding: Ticket,
+    /// Node numbers belong to the section as the current save writes it.
+    settled: bool = false,
+};
 
 pub fn observe(a: std.mem.Allocator, source: []const u8, version: Version, section: u32, table_node: u32, binding: Ticket) !Observation {
     if (!@import("created_cell_insets_profile.zig").supportsVersion(version)) return error.UnsupportedTableDeletionContext;

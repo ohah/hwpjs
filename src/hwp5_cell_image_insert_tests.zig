@@ -450,7 +450,7 @@ test "live image H5 insert on either side of an unsaved plain cell split" {
     }
 }
 
-test "live image H5 pending split refuses splits and edits outside its cell" {
+test "live image H5 pending split outside its cell writes the same file as after reopening" {
     const input = try fixture();
     defer a.free(input);
     for ([_]bool{ true, false }) |again| {
@@ -467,13 +467,25 @@ test "live image H5 pending split refuses splits and edits outside its cell" {
         }
         const before = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(before.bytes);
-        const req: Request = .{
-            .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, 1)).source.host, .unit = 1 } },
-            .expected_text_utf16le = original[0..2] ++ "\r\x00",
-            .image = png,
-            .box = .{ .width = 1200, .height = 900 },
-        };
-        try t.expectError(error.SourceBindingMismatch, history.applyBatch(session, &.{.{ .insert_image = req }}));
+        const reopened = try Session.open(a, before.bytes);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        const other = try History.create(a, reopened, .{});
+        defer other.deinit();
+        var results: [2][]u8 = undefined;
+        for ([_]*Session{ session, reopened }, [_]*History{ history, other }, &results) |s, h, *result| {
+            const req: Request = .{
+                .target = .{ .section = 0, .binding = try s.historyTicket(), .anchor = .{ .host = (try s.currentSourceParagraphReference(0, 1)).source.host, .unit = 1 } },
+                .expected_text_utf16le = original[0..2] ++ "\r\x00",
+                .image = png,
+                .box = .{ .width = 1200, .height = 900 },
+            };
+            try t.expect(try h.applyBatch(s, &.{.{ .insert_image = req }}));
+            result.* = (try s.save(a, .{ .allow_stale_layout = true })).bytes;
+        }
+        defer for (results) |result| a.free(result);
+        try t.expectEqualSlices(u8, results[1], results[0]);
+        try t.expect(try history.undo(session));
         const after = try session.save(a, .{ .allow_stale_layout = true });
         defer a.free(after.bytes);
         try t.expectEqualSlices(u8, before.bytes, after.bytes);

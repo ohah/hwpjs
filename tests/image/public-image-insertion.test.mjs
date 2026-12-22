@@ -1078,6 +1078,117 @@ test('public HWP5 deletes a body picture right after resizing it', async () => {
   }
 });
 
+test('public HWP5 edits table cells while typed text is unsaved', async () => {
+  const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
+  const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+  const committed = (result) =>
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+  const select = async (paragraph) => {
+    await editor.setSelection(
+      core.createParagraphSelection(state(), { section: 0, paragraph, startUnit: 0 }),
+    );
+    return { target: state().selection, selectionVersion: state().stateVersion };
+  };
+  const picture = async (paragraph) =>
+    committed(
+      await editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
+        ...(await select(paragraph)),
+        options: { width: 1200, height: 900, imageBytes: png },
+      }),
+    );
+  const actions = [
+    () => picture(6),
+    async () =>
+      committed(
+        await editor.dispatchCommand(core.INSERT_EQUATION_COMMAND, {
+          ...(await select(6)),
+          options: {
+            script: 'x over y',
+            width: 2000,
+            height: 1000,
+            baseLine: 85,
+            baseUnit: 1000,
+            version: 'Equation Version 60',
+            font: 'HYhwpEQ',
+            colorRgb: 0,
+            lineMode: false,
+          },
+        }),
+      ),
+    async () =>
+      committed(
+        await editor.applyHwp5PictureDeletion(
+          await editor.captureHwp5PictureDeletion(
+            { kind: 'picture', section: 0, pictureNode: state().content.pictures[0].recordNode },
+            state().token,
+            () => true,
+          ),
+        ),
+      ),
+    async () => {
+      const [table] = state().content.tables;
+      const [cell] = state().content.paragraphs.filter((row) => row.tableCell);
+      await select(cell.paragraph);
+      const surface = editor.acquireInputSurface({
+        commitComposition: () => 'unchanged',
+        cancelComposition() {},
+      });
+      try {
+        const captured = state();
+        const selection = surface.captureOriginalCellProperties(
+          {
+            section: 0,
+            paragraph: cell.paragraph,
+            tableNode: table.tableNode,
+            listNode: cell.tableCell.listNode,
+          },
+          () => state() === captured,
+        );
+        committed(await editor.dispatchCommand(core.DELETE_HWP5_TABLE_COMMAND, { selection }));
+      } finally {
+        surface.release();
+      }
+    },
+  ];
+  try {
+    await load(input);
+    await picture(4);
+    const start = await save();
+    for (const action of actions) {
+      await load(start);
+      // The second cell starts empty, so typing moves every later record.
+      for (const [paragraph, text] of [
+        [2, '새 글자'],
+        [1, '앞 '],
+      ])
+        committed(
+          await editor.dispatchCommand(core.SPLICE_TEXT_COMMAND, {
+            ...(await select(paragraph)),
+            text,
+          }),
+        );
+      const typed = await save();
+      await action();
+      const edited = await save();
+      await editor.undo();
+      assert.deepEqual(await save(), typed);
+      await editor.redo();
+      assert.deepEqual(await save(), edited);
+      await load(typed);
+      await action();
+      assert.deepEqual(await save(), edited);
+    }
+  } finally {
+    await editor.dispose();
+  }
+});
+
 test('public HWP5 keeps the first picture when adding a second to another cell', async () => {
   const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
   const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));

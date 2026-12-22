@@ -1415,6 +1415,140 @@ pub const Session = opaque {
         if (old) |*basis| basis.deinit(state.allocator);
         if (sizes == .replace) if (old_sizes) |values| state.allocator.free(values);
     }
+    /// This section rebased on the bytes the current save writes for it. Null when
+    /// nothing is pending, or while a created table or cell style owns the section.
+    fn settledSection(self: *const Session, a: std.mem.Allocator, index: usize) !?model.Section {
+        const state = self.stateConst();
+        if (index >= state.document.sections.len) return error.InvalidSection;
+        if (state.formatting_batch != null or state.created_tables[index].entries.len != 0) return null;
+        for (state.cell_backgrounds.entries) |entry| if (entry.edit.section == index) return null;
+        const current = state.document.sections[index];
+        if (!sectionChanged(state, index, current)) return null;
+        var arena = std.heap.ArenaAllocator.init(a);
+        defer arena.deinit();
+        const written = try self.writeSectionText(arena.allocator(), index, current, try self.writeSectionValues(arena.allocator(), index, current));
+        if (std.mem.eql(u8, written, state.decoded[index])) return null;
+        const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
+        const raw = try a.dupe(u8, written);
+        var result = @import("page_settings_rebase.zig").project(a, raw, state.source.header.version(), count, state.style_count) catch |err| {
+            a.free(raw);
+            return err;
+        };
+        errdefer result.deinit(a);
+        if (result.paragraphs.len != current.paragraphs.len) return error.SourceBindingMismatch;
+        return result;
+    }
+    /// Objects in the body keep their own current-text proof. Only a cell splice
+    /// needs the whole physical section to equal the current one.
+    fn observeSettledObject(self: *const Session, a: std.mem.Allocator, section: usize, node: usize, comptime observe: anytype) !@TypeOf(@as(?SettledObservation(observe), null)) {
+        if (self.stateConst().document.sections.len <= section) return error.InvalidSection;
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        {
+            var tree = try @import("source_tree.zig").parse(a, state.decoded[section], state.source.header.version(), .{});
+            defer tree.deinit(a);
+            if (!@import("settled_section.zig").nested(tree, node)) return null;
+        }
+        return self.observeSettled(a, section, node, observe);
+    }
+    /// Run one read-only target check on a private settled copy of the section.
+    fn observeSettled(self: *const Session, a: std.mem.Allocator, section: usize, node: usize, comptime observe: anytype) !@TypeOf(@as(?SettledObservation(observe), null)) {
+        const draft = try self.settledDraft(a, section) orelse return null;
+        defer draft.destroy(a);
+        const target = try @import("settled_section.zig").follow(self.stateConst().decoded[section], draft.state.decoded[section], node);
+        var result = try observe(draft.session(), a, section, target);
+        result.settled = true;
+        return result;
+    }
+    /// A private read-only view whose selected section is already settled.
+    const SettledDraft = struct {
+        state: State,
+        section: model.Section,
+        sections: []model.Section,
+        decoded: [][]u8,
+        offsets: [][]usize,
+
+        fn session(self: *const SettledDraft) *const Session {
+            return @ptrCast(&self.state);
+        }
+        fn destroy(self: *SettledDraft, a: std.mem.Allocator) void {
+            self.section.deinit(a);
+            a.free(self.sections);
+            a.free(self.decoded);
+            a.free(self.offsets);
+            a.destroy(self);
+        }
+    };
+    fn settledDraft(self: *const Session, a: std.mem.Allocator, index: usize) !?*SettledDraft {
+        var settled = try self.settledSection(a, index) orelse return null;
+        errdefer settled.deinit(a);
+        const state = self.stateConst();
+        const draft = try a.create(SettledDraft);
+        errdefer a.destroy(draft);
+        const sections = try a.dupe(model.Section, state.document.sections);
+        errdefer a.free(sections);
+        const decoded = try a.dupe([]u8, state.decoded);
+        errdefer a.free(decoded);
+        const offsets = try a.dupe([]usize, state.style_offsets);
+        sections[index] = settled;
+        draft.* = .{ .state = state.*, .section = settled, .sections = sections, .decoded = decoded, .offsets = offsets };
+        draft.state.document.sections = sections;
+        draft.state.decoded = decoded;
+        draft.state.style_offsets = offsets;
+        draft.state.refreshSourceViews();
+        return draft;
+    }
+    /// The section a command must settle first. Invalid targets keep their
+    /// original error from the direct path.
+    fn commandSectionToSettle(self: *const Session, command: Command) !?usize {
+        const state = self.stateConst();
+        switch (command) {
+            inline .delete_picture, .delete_equation => |request| return if (request.settled) request.section else null,
+            inline .delete_chart, .delete_table => |request| return if (request.settled) request.target.section else null,
+            inline .insert_image, .insert_equation, .insert_chart => |request| {
+                const target = request.target;
+                const header = state.source.header;
+                if (target.section >= state.document.sections.len or header.has(.distribution) or header.has(.history) or
+                    header.has(.digital_signature) or header.has(.signature_preview)) return null;
+                if (target.binding) |binding| if (!std.meta.eql(binding, try self.historyTicket())) return null;
+                const section = &state.document.sections[target.section];
+                const index = @import("created_table_anchor.zig").resolve(state.allocator, section, target.anchor) catch |err|
+                    return if (err == error.OutOfMemory) err else null;
+                return if (section.paragraphs[index].parent_node != null) target.section else null;
+            },
+            else => return null,
+        }
+    }
+    /// Publish the settled basis only together with the command that needs it.
+    fn applyOnSettled(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) anyerror!bool {
+        const index = try self.commandSectionToSettle(command) orelse return false;
+        const state = self.getState();
+        const a = state.allocator;
+        var other = try self.settledSection(a, index) orelse switch (command) {
+            .insert_image, .insert_equation, .insert_chart => return false,
+            else => return error.SourceBindingMismatch,
+        };
+        defer other.deinit(a);
+        var direct = command;
+        switch (direct) {
+            inline .delete_picture, .delete_equation, .delete_chart, .delete_table => |*request| request.settled = false,
+            inline .insert_image, .insert_equation, .insert_chart => |*request| {
+                const anchors = @import("created_table_anchor.zig");
+                const host = try anchors.resolve(a, &state.document.sections[index], request.target.anchor);
+                request.target.anchor = try anchors.capture(a, &other, host, request.target.anchor.unit);
+            },
+            else => unreachable,
+        }
+        std.mem.swap(model.Section, &state.document.sections[index], &other);
+        errdefer {
+            std.mem.swap(model.Section, &state.document.sections[index], &other);
+            state.refreshSourceViews();
+        }
+        state.refreshSourceViews();
+        // Never settle twice: the direct path still proves the exact source.
+        try self.applyDirect(direct, font_cache);
+        return true;
+    }
     /// A save-time size belongs only to its picture. Drop it with the deleted owner.
     /// Call only inside a transaction: its checkpoint keeps the previous list.
     fn dropRemovedPictureSizes(state: *State, index: usize, first: usize, end: usize) !void {
@@ -1618,6 +1752,11 @@ pub const Session = opaque {
     }
     pub fn hwp5ChartDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
         if (self.historyTransactionActive()) return error.MutationInProgress;
+        return try self.observeSettledObject(a, section, control, chartDeletionTarget) orelse
+            self.chartDeletionTarget(a, section, control);
+    }
+
+    fn chartDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, control: usize) !@import("../chart/delete_request.zig").Request {
         const request = try self.observeChartDeletion(a, section, control);
         const section_view = self.stateConst().document.sections[section];
         if (section_view.paragraphs[request.target.owner.paragraph].parent_node != null)
@@ -1633,11 +1772,31 @@ pub const Session = opaque {
         trial.deinit(a);
     }
 
+    // Pending text is settled first, so typing elsewhere does not hide the grid.
+    fn verifyCurrentCellChart(self: *const Session, a: std.mem.Allocator, target: @import("../chart/literal_edit_request.zig").Target) !void {
+        const draft = try self.settledDraft(a, target.section) orelse return self.verifyChartCellPlacement(a, target);
+        defer draft.destroy(a);
+        const control = try @import("settled_section.zig").follow(self.stateConst().decoded[target.section], draft.state.decoded[target.section], target.owner.control_node);
+        _ = try draft.session().chartDeletionTarget(a, target.section, control);
+    }
+
     // Both the live section and a fixed-length resize draft must still
     // permit an exact inverse splice in this cell. Never publish the draft here.
     pub fn checkCellChartFrame(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, raw: []const u8, resized: ?[]u8) !void {
         const state = self.stateConst();
         if (section >= state.decoded.len or !std.mem.eql(u8, state.decoded[section], raw)) return error.SourceBindingMismatch;
+        const draft = try self.settledDraft(a, section) orelse
+            return self.checkCellChartFrameCurrent(a, section, control, raw, resized);
+        defer draft.destroy(a);
+        const settled = @import("settled_section.zig");
+        const bytes = draft.state.decoded[section];
+        const candidate = if (resized) |changed| try settled.transfer(a, raw, changed, bytes) else null;
+        defer if (candidate) |value| a.free(value);
+        return draft.session().checkCellChartFrameCurrent(a, section, try settled.follow(raw, bytes, control), bytes, candidate);
+    }
+
+    fn checkCellChartFrameCurrent(self: *const Session, a: std.mem.Allocator, section: usize, control: usize, raw: []const u8, resized: ?[]u8) !void {
+        const state = self.stateConst();
         const request = try self.observeChartDeletion(a, section, control);
         if (state.document.sections[section].paragraphs[request.target.owner.paragraph].parent_node == null) return error.UnsupportedChartHost;
         const candidate = resized orelse return self.verifyChartCellPlacement(a, request.target);
@@ -1686,10 +1845,13 @@ pub const Session = opaque {
     pub fn observeTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, table_node: u32) !@import("table_delete_session.zig").Observation {
         if (self.historyTransactionActive()) return error.MutationInProgress;
         try self.materializeLiveText();
-        return self.observeTableDeletionCurrent(a, section, table_node);
+        return try self.observeSettled(a, section, table_node, observeTableDeletionCurrent) orelse
+            self.observeTableDeletionCurrent(a, section, table_node);
     }
 
-    fn observeTableDeletionCurrent(self: *const Session, a: std.mem.Allocator, section: u32, table_node: u32) !@import("table_delete_session.zig").Observation {
+    fn observeTableDeletionCurrent(self: *const Session, a: std.mem.Allocator, section_index: usize, node: usize) !@import("table_delete_session.zig").Observation {
+        const section = std.math.cast(u32, section_index) orelse return error.InvalidSection;
+        const table_node = std.math.cast(u32, node) orelse return error.InvalidTableDeletionTarget;
         const state = self.stateConst();
         if (section >= state.document.sections.len) return error.InvalidSection;
         if (state.formatting_batch != null) return error.MutationInProgress;
@@ -1697,8 +1859,9 @@ pub const Session = opaque {
         inline for (.{ .distribution, .encrypted, .drm, .certificate_encryption, .certificate_drm, .history, .digital_signature, .signature_preview }) |flag| {
             if (header.has(flag)) return error.UnsupportedTableDeletionSaveFeatures;
         }
-        if (state.created_tables[section].entries.len != 0 or state.chart_resources.entries.len != 0)
-            return error.UnsupportedTableDeletionPendingObjects;
+        // Unsaved pictures and charts stay in the resource set. The deletion
+        // proof compares every other stream, including theirs.
+        if (state.created_tables[section].entries.len != 0) return error.UnsupportedTableDeletionPendingObjects;
         for (state.cell_backgrounds.entries) |entry|
             if (entry.edit.section == section) return error.UnsupportedTableDeletionPendingCellStyle;
         return @import("table_delete_session.zig").observe(a, state.decoded[section], header.version(), section, table_node, try self.historyTicket());
@@ -1726,7 +1889,8 @@ pub const Session = opaque {
 
     pub fn hwp5PictureDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("picture_delete_session.zig").Observation {
         if (self.historyTransactionActive()) return error.MutationInProgress;
-        return self.observePictureDeletion(a, section, node);
+        return try self.observeSettledObject(a, section, node, observePictureDeletion) orelse
+            self.observePictureDeletion(a, section, node);
     }
 
     fn observePictureDeletion(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("picture_delete_session.zig").Observation {
@@ -1749,7 +1913,8 @@ pub const Session = opaque {
 
     pub fn hwp5EquationDeletionTarget(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("equation_delete_session.zig").Observation {
         if (self.historyTransactionActive()) return error.MutationInProgress;
-        return self.observeEquationDeletion(a, section, node);
+        return try self.observeSettledObject(a, section, node, observeEquationDeletion) orelse
+            self.observeEquationDeletion(a, section, node);
     }
 
     fn observeEquationDeletion(self: *const Session, a: std.mem.Allocator, section: usize, node: usize) !@import("equation_delete_session.zig").Observation {
@@ -1966,7 +2131,7 @@ pub const Session = opaque {
                 }
                 const current = try self.observeChartDeletion(a, target.section, target.owner.control_node);
                 if (!std.meta.eql(current.target, target) or !std.meta.eql(current.binding, binding)) return error.SourceBindingMismatch;
-                try self.verifyChartCellPlacement(a, target);
+                try self.verifyCurrentCellChart(a, target);
             }
             var protection = try @import("text_source_protection.zig").read(a, state.decoded, state.source.header.version(), target.section, part);
             defer protection.deinit(a);
@@ -2691,6 +2856,10 @@ pub const Session = opaque {
 
     fn applyBody(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) anyerror!void {
         try self.materializeLiveText();
+        if (try self.applyOnSettled(command, font_cache)) return;
+        return self.applyDirect(command, font_cache);
+    }
+    fn applyDirect(self: *Session, command: Command, font_cache: ?*@import("../../model/batch_font_lookup.zig").Cache) anyerror!void {
         // Formula-definition label rebasing with pending objects is not wired.
         switch (command) {
             .set_formula_definition => {
@@ -3990,32 +4159,15 @@ pub const Session = opaque {
         }
         for (state.document.sections, 0..) |section, index| {
             if (options.strict_layout == null and !cells.hasSection(index) and !sectionChanged(state, index, section)) continue;
-            var structural = section.paragraphs.len != state.style_offsets[index].len;
-            if (section.table_cell_sizes) |sizes| if (sizes.len != 0) {
-                structural = true;
-            };
-            for (section.paragraphs) |p| if (p.source_node == null) {
-                structural = true;
-                break;
-            };
-            const form_source = if (section.form_values) |values|
-                try @import("form_current_section.zig").writeAll(scratch, state.decoded[index], state.source.header.version(), values, max_stream)
-            else
-                state.decoded[index];
-            const picture_source = if (section.picture_current_sizes) |sizes|
-                try @import("picture_current_size_section.zig").writeAll(scratch, form_source, state.source.header.version(), sizes, max_stream)
-            else
-                form_source;
+            const picture_source = try self.writeSectionValues(scratch, index, section);
             const cell_source = if (cells.hasSection(index))
                 try cells.writeSection(scratch, picture_source, state.source.header.version(), section, index, max_stream)
             else
                 picture_source;
             const decoded = if (state.created_tables[index].entries.len != 0)
                 try @import("created_table_section.zig").write(scratch, cell_source, section, if (generated) |*value| &value.tables[index] else &state.created_tables[index], state.source.header.version(), generated_limits, created_table_limits)
-            else if (structural)
-                try @import("structure_section_writer.zig").writeWithDeletions(scratch, cell_source, section, state.source.header.version(), self.characterShapeCount(), max_stream, true)
             else
-                try @import("text_section_writer.zig").write(scratch, cell_source, section, state.source.header.version(), max_stream);
+                try self.writeSectionText(scratch, index, section, cell_source);
             if (chart_ordinals) |*ordinals| {
                 const original = try state.source.decodeSection(scratch, index);
                 if (!try chart_layout.preservesSection(original, decoded, ordinals)) return error.LayoutReflowRequired;
@@ -4038,6 +4190,36 @@ pub const Session = opaque {
             .bytes = try @import("../chart/created_resource_write.zig").rebuild(a, &state.source.file, replacements.items, state.chart_resources.entries, .{ .max_output_bytes = options.max_output_bytes }),
             .layout_requires_reflow = options.strict_layout == null and chart_ordinals == null,
         };
+    }
+
+    // Form and picture values of one section. Everything borrows the arena.
+    fn writeSectionValues(self: *const Session, scratch: std.mem.Allocator, index: usize, section: model.Section) ![]const u8 {
+        const state = self.stateConst();
+        const version = state.source.header.version();
+        const forms = if (section.form_values) |values|
+            try @import("form_current_section.zig").writeAll(scratch, state.decoded[index], version, values, max_stream)
+        else
+            state.decoded[index];
+        const sizes = section.picture_current_sizes orelse return forms;
+        return @import("picture_current_size_section.zig").writeAll(scratch, forms, version, sizes, max_stream);
+    }
+
+    // Current paragraphs and cell sizes on top of the prepared source values.
+    fn writeSectionText(self: *const Session, scratch: std.mem.Allocator, index: usize, section: model.Section, source: []const u8) ![]const u8 {
+        const state = self.stateConst();
+        const version = state.source.header.version();
+        var structural = section.paragraphs.len != state.style_offsets[index].len;
+        if (section.table_cell_sizes) |sizes| if (sizes.len != 0) {
+            structural = true;
+        };
+        for (section.paragraphs) |p| if (p.source_node == null) {
+            structural = true;
+            break;
+        };
+        return if (structural)
+            @import("structure_section_writer.zig").writeWithDeletions(scratch, source, section, version, self.characterShapeCount(), max_stream, true)
+        else
+            @import("text_section_writer.zig").write(scratch, source, section, version, max_stream);
     }
 
     const TableObjectInputs = struct {
@@ -4135,6 +4317,10 @@ pub const Session = opaque {
         return @ptrCast(@alignCast(self));
     }
 };
+
+fn SettledObservation(comptime observe: anytype) type {
+    return @typeInfo(@typeInfo(@TypeOf(observe)).@"fn".return_type.?).error_union.payload;
+}
 
 fn sectionChanged(state: *const State, index: usize, section: model.Section) bool {
     if (section.rebased_source != null) return true;

@@ -10,6 +10,8 @@ const equation_tag = @import("../body/equation.zig").tag;
 const Owner = struct { paragraph_node: usize, instance_id: u32 };
 pub const Observation = struct {
     binding: Ticket,
+    /// Node numbers belong to the section as the current save writes it.
+    settled: bool = false,
     section: usize,
     equation_node: usize,
     control_node: usize,

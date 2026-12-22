@@ -9,6 +9,8 @@ const component = @import("../body/shape_component.zig");
 
 pub const Observation = struct {
     binding: Ticket,
+    /// Node numbers belong to the section as the current save writes it.
+    settled: bool = false,
     section: usize,
     picture_node: usize,
     control_node: usize,

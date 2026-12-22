@@ -814,6 +814,114 @@ test "H5 chart integrated mixed table cells bind both chart resources and the eq
     try t.expect(cells.len == 1 and cells[0].paragraph_node == (try session.paragraph(0, 3)).source_node.?);
 }
 
+const SettledAction = enum { insert_chart, insert_equation, resize_chart, edit_data, delete_chart, delete_equation };
+
+fn cellEquation(session: *edit.Session, index: usize) !edit.Command {
+    return .{ .insert_equation = .{
+        .target = .{ .section = 0, .binding = try session.historyTicket(), .anchor = .{ .host = (try session.currentSourceParagraphReference(0, index)).source.host, .unit = 0 } },
+        .script = "x over y",
+        .font_size = 1000,
+        .box = .{ .width = 6000, .height = 2000 },
+        .color_rgb = 0x12a4c8,
+        .baseline = 85,
+        .line_mode = false,
+        .profile = .observed_eq60_hyhwpEQ_zero_word,
+    } };
+}
+
+fn applySettledAction(input: []u8, session: *edit.Session, history: *History, action: SettledAction) !void {
+    const t = std.testing;
+    const charts = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
+    defer a.free(charts);
+    try t.expectEqual(@as(usize, 1), charts.len);
+    const control = charts[0].owner.control_node;
+    switch (action) {
+        .insert_chart => try insertPeerChart(input, session, history, 4),
+        .insert_equation => try t.expect(try history.applyBatch(session, &.{try cellEquation(session, 5)})),
+        .resize_chart => {
+            const geometry = @import("../../model/object_geometry.zig");
+            const binding = geometry.Binding{ .session = "settled-cell-chart", .serial = "0" };
+            const selector = geometry.Selector{ .kind = .chart, .section = 0, .node = @intCast(control + 1) };
+            var view = try session.objectGeometry(a, selector, history.stack.current.revision, binding);
+            defer view.deinit(a);
+            var change: geometry.Request = .{ .selector = selector, .owner = view.owner, .expected = view.frame, .historyRevision = view.historyRevision, .binding = binding, .patch = .{ .width = 100000 } };
+            try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
+            change.patch = .{ .width = 6400, .height = 1800 };
+            try t.expect(try history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
+        },
+        .edit_data => {
+            const literal = @import("literal_edit_request.zig");
+            var lease = try session.hwp5ChartLiteralEditLease(a, 0, control);
+            defer lease.deinit(a);
+            const edits = [_]literal.Edit{.{ .value = .{ .series = 0, .category = 1, .expected = "20", .value = "45" } }};
+            const plan: literal.Plan = .{ .profile = lease.context.patch.profile, .binding = lease.binding, .owners = &.{lease.target}, .source_xml_sha256 = lease.source_xml_sha256, .edits = &edits };
+            const bytes = try session.hwp5ChartLiteralEditPreview(a, plan);
+            defer a.free(bytes);
+            const preview = try std.json.parseFromSlice(struct { xml_sha256: [32]u8 }, a, bytes, .{ .ignore_unknown_fields = true });
+            defer preview.deinit();
+            try t.expect(try history.applyBatch(session, &.{.{ .edit_chart_literals = .{ .plan = plan, .rendered = .{ .source_xml_sha256 = preview.value.xml_sha256, .pixel_width = 64, .pixel_height = 64, .bytes = png } } }}));
+        },
+        .delete_chart => try t.expect(try history.applyBatch(session, &.{.{ .delete_chart = try session.hwp5ChartDeletionTarget(a, 0, control) }})),
+        .delete_equation => {
+            const rows = try session.equationCellSources(a, 0);
+            defer a.free(rows);
+            try t.expectEqual(@as(usize, 1), rows.len);
+            try t.expect(try history.applyBatch(session, &.{.{ .delete_equation = try session.hwp5EquationDeletionTarget(a, 0, rows[0].node) }}));
+        },
+    }
+}
+
+test "H5 chart integrated settled cell objects equal save and reopen while other text is unsaved" {
+    const t = std.testing;
+    const plain = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(plain);
+    const input = base: {
+        const session = try edit.Session.open(a, plain);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        try insertPeerChart(plain, session, history, 6);
+        try t.expect(try history.applyBatch(session, &.{try cellEquation(session, 3)}));
+        break :base (try session.save(a, .{ .allow_stale_layout = true })).bytes;
+    };
+    defer a.free(input);
+    for (std.enums.values(SettledAction)) |action| {
+        const session = try edit.Session.open(a, input);
+        defer session.close();
+        session.enableHistoryDelta();
+        const history = try History.create(a, session, .{});
+        defer history.deinit();
+        // The empty cell gains a text record, so every later node number moves.
+        for ([_]struct { usize, u32, []const u8 }{ .{ 2, 0, "새 글자" }, .{ 0, 24, "본문" }, .{ 1, 0, "앞 " } }) |row|
+            try t.expect(try history.applyBatch(session, &.{.{ .splice_text = .{ .section = 0, .paragraph = row[0], .start_unit = row[1], .end_unit = row[1], .utf8 = row[2] } }}));
+        const typed = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(typed.bytes);
+        try applySettledAction(input, session, history, action);
+        const actual = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(actual.bytes);
+
+        const fresh = try edit.Session.open(a, typed.bytes);
+        defer fresh.close();
+        fresh.enableHistoryDelta();
+        const other = try History.create(a, fresh, .{});
+        defer other.deinit();
+        try applySettledAction(typed.bytes, fresh, other, action);
+        const expected = try fresh.save(a, .{ .allow_stale_layout = true });
+        defer a.free(expected.bytes);
+        try t.expectEqualSlices(u8, expected.bytes, actual.bytes);
+
+        try t.expect(try history.undo(session));
+        const undone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(undone.bytes);
+        try t.expectEqualSlices(u8, typed.bytes, undone.bytes);
+        try t.expect(try history.redo(session));
+        const redone = try session.save(a, .{ .allow_stale_layout = true });
+        defer a.free(redone.bytes);
+        try t.expectEqualSlices(u8, actual.bytes, redone.bytes);
+    }
+}
+
 fn verifyMissingCellChart(saved: []const u8, site: @import("ole_sites.zig").Site, retained: usize) !void {
     const t = std.testing;
     var source = try @import("../text_source.zig").Source.open(a, saved);
