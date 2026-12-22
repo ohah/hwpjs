@@ -179,6 +179,28 @@ for (const format of ['hwp5', 'hwpx'])
     );
     const before = await save(e);
     const rejected = await e.dispatchCommand(GRID, request('delete-column', 1));
+    if (format === 'hwp5') {
+      // HWP5 keeps the stored cell sizes, so it needs no height for each row.
+      assert.equal(rejected.status, 'committed-with-snapshot', rejected.error);
+      const table = e.getEditorState().content.tables[0];
+      assert.deepEqual(
+        [
+          table.rows,
+          table.columns,
+          ...table.cells.map((c) => [c.row, c.rowSpan, c.width, c.height]),
+        ],
+        [3, 1, [0, 2, 6000, 6000], [2, 1, 6000, 3000]],
+      );
+      const narrow = await save(e);
+      await command(e, UNDO_COMMAND);
+      assert.deepEqual(await save(e), before);
+      await command(e, REDO_COMMAND);
+      assert.deepEqual(await save(e), narrow);
+      await command(e, UNDO_COMMAND);
+      await command(e, UNDO_COMMAND);
+      assert.deepEqual(await save(e), source);
+      return;
+    }
     assert.equal(rejected.status, 'rejected-unapplied');
     assert.equal(rejected.error, 'AmbiguousSourceTableTracks');
     assert.equal(e.getEditorState().nativeHistoryRevision, 1);

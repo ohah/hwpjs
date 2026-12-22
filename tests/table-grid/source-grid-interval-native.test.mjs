@@ -109,7 +109,52 @@ for (const format of ['hwp5', 'hwpx'])
         assert.deepEqual(await save(editor), after);
       });
 
-for (const format of ['hwp5', 'hwpx'])
+for (const mode of ['interval-conflict', 'interval-nonpositive'])
+  test(`hwp5 ${mode}: a row edit keeps the stored cell sizes`, async () => {
+    const { createExperimentalHwp5Editor } = await import('../../js/hwp5-editor.mjs');
+    const source = new Uint8Array(readFileSync(new URL(mode + '.hwp', root)));
+    const n = await createExperimentalHwp5Editor(module, source);
+    const cells = () =>
+      [...new Map(n.tableBindings(0).map((cell) => [cell.listNode, cell])).values()].map((cell) => [
+        cell.row,
+        cell.column,
+        cell.rowSpan,
+        cell.columnSpan,
+        cell.width,
+        cell.height,
+      ]);
+    const bytes = () => n.save({ allowStaleLayout: true }).bytes;
+    try {
+      n.enableHistoryV2();
+      const before = cells();
+      n.editSourceTableGrid({
+        section: 0,
+        tableNode: n.tableBindings(0)[0].tableNode,
+        expectedRows: 3,
+        expectedColumns: 3,
+        action: 'insert-row',
+        index: 1,
+        layout: 'observed8',
+      });
+      const top = before.filter(([row]) => row === 0),
+        rest = before.filter(([row]) => row > 0);
+      // The new row repeats the cells above it, with the widths they store.
+      assert.deepEqual(cells(), [
+        ...top,
+        ...top.map(([, ...cell]) => [1, ...cell]),
+        ...rest.map(([row, ...cell]) => [row + 1, ...cell]),
+      ]);
+      assert.equal(n.historyRevision(), 1);
+      const after = bytes();
+      assert.equal(n.undo(), true);
+      assert.deepEqual(bytes(), source);
+      assert.equal(n.redo(), true);
+      assert.deepEqual(bytes(), after);
+    } finally {
+      n.close();
+    }
+  });
+for (const format of ['hwpx'])
   for (const mode of ['interval-conflict', 'interval-nonpositive'])
     test(`${format} ${mode}: Native rejects without source/history mutation`, async () => {
       const { createExperimentalHwp5Editor } = await import('../../js/hwp5-editor.mjs');

@@ -103,7 +103,9 @@ def h5(before,after,request,cells):
         value=payload(changed,new[start]);key=(o.u16(value,10),o.u16(value,8));o.require(key not in actual,'duplicate output cell');actual[key]=(start,stop)
     o.require(len(actual)==len(cells),'output cell count');used={o.u32(payload(raw,r),18)for r in rs if r[0]==66};fresh=set();expected=[]
     def frame(record,value):return struct.pack('<I',record[0]|(record[1]<<10)|(len(value)<<20))+value
-    control=bytearray(payload(raw,rs[ci]));struct.pack_into('<2I',control,16,6000*len(request['matrix'][0]),3000*len(request['matrix']));expected.append(frame(rs[ci],control));caption=raw[rs[ci+1][2]:rs[ti][2]];o.require(caption==changed[new[nci+1][2]:new[nti][2]],'exact typed caption prefix');expected.append(caption)
+    control=bytearray(payload(raw,rs[ci]));struct.pack_into('<2I',control,16,6000*len(request['matrix'][0]),3000*len(request['matrix']));expected.append(frame(rs[ci],control));caption=bytearray(raw[rs[ci+1][2]:rs[ti][2]]);width=rs[ci+1][3]-rs[ci+1][2]+18
+    # The text of this caption is as wide as the table: the last field of its list.
+    o.require(rs[ci+1][0]==72 and o.u32(caption,width)==o.u32(payload(raw,rs[ci]),16)==18000,'caption as wide as the table');struct.pack_into('<I',caption,width,6000*len(request['matrix'][0]));o.require(caption==changed[new[nci+1][2]:new[nti][2]],'exact typed caption prefix');expected.append(caption)
     table=bytearray(payload(raw,rs[ti]));rows=o.u16(table,4);rowcount=len(request['matrix']);struct.pack_into('<2H',table,4,rowcount,len(request['matrix'][0]));counts=[sum(1 for c in cells if c['at'][0]==r)for r in range(rowcount)];expected.append(frame(rs[ti],table[:18]+struct.pack('<'+'H'*rowcount,*counts)+table[18+rows*2:]))
     for plan in cells:
         start,stop=source[plan['source']];value=bytearray(payload(raw,rs[start]));r,c=plan['at'];rr,cc=plan['span'];width,height=plan['size'];struct.pack_into('<4H2I',value,8,c,r,cc,rr,width,height)
