@@ -17,7 +17,8 @@ test "HWP5 resize intents remain atomic at all allocation failures for append an
     var tree = try @import("../body/tree.zig").Tree.parse(a, raw, version, .{});
     defer tree.deinit(a);
     const original = try values.prepare(a, raw, version, @intCast(pictures[0].picture_node), .{ 10000, 6000 }, raw.len);
-    for (0..3) |mode| try std.testing.checkAllAllocationFailures(a, struct {
+    // Forced allocate/copy growth keeps the failure index deterministic.
+    for (0..3) |mode| try @import("../../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, bytes: []const u8, v: Version, count: usize, initial: model.PictureCurrentSize, other: u32, phase: usize) !void {
             var paragraphs: [0]model.Paragraph = .{};
             var section: model.Section = .{ .paragraphs = &paragraphs, .source_record_count = count };
