@@ -61,7 +61,11 @@ fn fixture(layout: Layout, mutation: Mutation) ![]u8 {
     put(u16, &table, 18, 2);
     put(u16, &table, 20, 2);
     put(u16, &table, 22, 9);
-    if (mutation == .zones) put(u16, &table, 24, 1);
+    if (mutation == .zones) {
+        // The only zone ends after the last row.
+        put(u16, &table, 24, 1);
+        put(u16, &table, 30, 2);
+    }
     const table_len: usize = if (mutation == .zones) 36 else if (mutation == .extra_table) 27 else 26;
     try writer.append(a, &out, 77, 2, table[0..table_len], budget);
     for (0..4) |i| {
@@ -294,7 +298,7 @@ test "HWP5 source file grid rejects unsafe features complex structures bindings 
         defer a.free(input);
         var r = req(.{ .insert_row = 1 }, .observed8);
         if (mutation == .caption) r.table_node = 9;
-        try std.testing.expectError(error.UnsupportedSourceTableGrid, file_grid.transform(a, input, r, .{}));
+        try std.testing.expectError(if (mutation == .cache) error.UnsupportedSourceLineCache else error.UnsupportedSourceTableGrid, file_grid.transform(a, input, r, .{}));
     }
     const raw = try fixture(.observed8, .none);
     defer a.free(raw);

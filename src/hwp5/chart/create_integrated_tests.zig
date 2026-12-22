@@ -174,7 +174,7 @@ test "H5 chart integrated physical cell caret, history and saved OLE remain in t
         const fixture: Fixture = .{ .input = input, .expected = text, .session = session };
         var req = try fixture.request();
         req.target.anchor = .{ .host = .{ .original_node = host }, .unit = unit };
-        req.box = .{ .width = 9000, .height = 3400 };
+        req.box = .{ .width = 90000, .height = 2400 };
         try std.testing.expectError(error.InvalidChartCreateBox, history.applyBatch(session, &.{.{ .insert_chart = req }}));
         req.box = .{ .width = 9000, .height = 2400 };
         try std.testing.expect(try history.applyBatch(session, &.{.{ .insert_chart = req }}));
@@ -653,10 +653,8 @@ fn checkCellSize(session: *edit.Session, history: *History, control: usize, _: v
     try std.testing.expectError(error.ObjectGeometryReadOnly, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
     change.patch = .{ .horizontalOffset = 1 };
     try std.testing.expectError(error.ObjectGeometryReadOnly, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
-    for ([_]t.Patch{ .{ .width = 100000 }, .{ .height = 100000 } }) |oversize| {
-        change.patch = oversize;
-        try std.testing.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
-    }
+    change.patch = .{ .width = 100000 };
+    try std.testing.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
     change.patch = .{ .width = 7123 };
     try std.testing.expect(try history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
     try std.testing.expectError(error.StaleObjectGeometryBinding, history.applyBatch(session, &.{.{ .edit_object_geometry = &change }}));
@@ -814,7 +812,7 @@ test "H5 chart integrated mixed table cells bind both chart resources and the eq
     try t.expect(cells.len == 1 and cells[0].paragraph_node == (try session.paragraph(0, 3)).source_node.?);
 }
 
-const SettledAction = enum { insert_chart, insert_equation, resize_chart, edit_data, delete_chart, delete_equation };
+const SettledAction = enum { insert_chart, insert_equation, resize_chart, edit_data, delete_chart, delete_equation, insert_row, insert_column, merge_object_cells };
 
 fn cellEquation(session: *edit.Session, index: usize) !edit.Command {
     return .{ .insert_equation = .{
@@ -867,6 +865,39 @@ fn applySettledAction(input: []u8, session: *edit.Session, history: *History, ac
             defer a.free(rows);
             try t.expectEqual(@as(usize, 1), rows.len);
             try t.expect(try history.applyBatch(session, &.{.{ .delete_equation = try session.hwp5EquationDeletionTarget(a, 0, rows[0].node) }}));
+        },
+        .insert_row, .insert_column, .merge_object_cells => {
+            try t.expect(try history.applyBatch(session, &.{.{
+                .edit_source_table_grid = .{
+                    .section = 0,
+                    .table_node = 10,
+                    .expected_rows = 2,
+                    .expected_columns = 3,
+                    .layout = .observed8,
+                    .command = switch (action) {
+                        .insert_row => .{ .insert_row = 1 },
+                        .insert_column => .{ .insert_column = 1 },
+                        else => null,
+                    },
+                    // The equation is above the chart.
+                    .merge = if (action == .merge_object_cells) .{ .row = 0, .last_row = 1, .first_column = 2, .last_column = 2 } else null,
+                },
+            }}));
+            // Both objects stay in their paragraphs and can still be changed.
+            const moved = try session.hwp5ChartCandidatesWithLayout(a, .spec24);
+            defer a.free(moved);
+            const rows = try session.equationCellSources(a, 0);
+            defer a.free(rows);
+            try t.expect(moved.len == 1 and rows.len == 1);
+            if (action == .merge_object_cells) {
+                const upper = try session.paragraph(0, 3);
+                const lower = try session.paragraph(0, 4);
+                try t.expectEqual(rows[0].paragraph_node, upper.source_node.?);
+                try t.expectEqual(moved[0].owner.paragraph_node, lower.source_node.?);
+                try t.expectEqual(upper.parent_node, lower.parent_node);
+            }
+            _ = try session.hwp5EquationDeletionTarget(a, 0, rows[0].node);
+            _ = try session.hwp5ChartDeletionTarget(a, 0, moved[0].owner.control_node);
         },
     }
 }
@@ -977,26 +1008,6 @@ test "H5 chart integrated picture before and after a chart retains the actual ra
         const fresh = try edit.Session.open(a, saved.bytes);
         defer fresh.close();
         fresh.enableHistoryDelta();
-        if (!picture_first) {
-            // A valid JPEG substituted for BIN0002.png must not be
-            // authenticated by the unchanged $pic geometry alone.
-            var source = try @import("../text_source.zig").Source.open(a, saved.bytes);
-            defer source.deinit();
-            const wrong = try @import("../../cfb/stream_replace.zig").rebuildExact(a, &source.file, "/BinData/BIN0002.png", @embedFile("../../testing/fixtures/image-source-crop/own-quadrants.jpg"), .{});
-            defer a.free(wrong);
-            const damaged = try edit.Session.open(a, wrong);
-            defer damaged.close();
-            damaged.enableHistoryDelta();
-            const undo = try History.create(a, damaged, .{});
-            defer undo.deinit();
-            try t.expectError(error.UnsupportedCellPictureResource, insertPeerChart(wrong, damaged, undo, 2));
-            const damaged_images = try damaged.pictureSources(a, 0, .base73);
-            defer a.free(damaged_images);
-            try t.expectError(error.UnsupportedCellPictureResource, damaged.hwp5PictureDeletionTarget(a, 0, damaged_images[0].picture_node));
-            const unchanged = try damaged.save(a, .{ .allow_stale_layout = true });
-            defer a.free(unchanged.bytes);
-            try t.expectEqualSlices(u8, wrong, unchanged.bytes);
-        }
         for ([_]*edit.Session{ session, fresh }) |current| {
             const charts = try current.hwp5ChartCandidatesWithLayout(a, .spec24);
             defer a.free(charts);

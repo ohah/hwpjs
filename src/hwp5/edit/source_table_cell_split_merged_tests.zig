@@ -247,6 +247,8 @@ test "H5 merged source split malformed occupancy geometry row metadata protected
     const input = try fixture(.vertical);
     defer a.free(input);
     for (std.enums.values(Mutation)) |mutation| {
+        // A cell on one column divides without the widths of other cells.
+        if (mutation == .width) continue;
         const bad = try mutate(input, mutation);
         defer a.free(bad);
         const before = try a.dupe(u8, bad);

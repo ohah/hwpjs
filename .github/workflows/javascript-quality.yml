@@ -389,7 +389,7 @@ jobs:
       - name: Test HWPX picture source crop rendering contract
         run: node --test --test-concurrency=1 tests/image/hwpx-source-crop-rendering.test.mjs
       - name: Test HWP5 picture source crop rendering contract
-        run: node --test --test-concurrency=1 tests/image/source-crop-rendering.test.mjs
+        run: node --test --test-concurrency=1 tests/image/source-crop-rendering.test.mjs tests/image/split-cell-members.test.mjs
       - name: Test live image insertion transport and Core guards
         run: node --experimental-transform-types --test --test-concurrency=1 tests/image/live-image-insertion.test.mjs
       - name: Test cell picture insertion and print coverage
@@ -1535,6 +1535,9 @@ jobs:
       - name: Test public SDK HWP5 horizontal chart creation
         timeout-minutes: 2
         run: node --test --test-concurrency=1 tests/own-chart-create/public-horizontal-create.test.mjs
+      - name: Test objects and merges in cells of Hangul tables
+        timeout-minutes: 2
+        run: node --test --test-concurrency=1 tests/hwp5/source-table-objects.test.mjs
       - name: Test portable fixture author and independent oracle
         run: |
           python3 -B tools/testing/portable_five/test_portable_five.py

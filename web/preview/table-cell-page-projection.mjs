@@ -140,6 +140,9 @@ export function projectCellPageCuts(
         section: table.section,
         tableNode: table.tableNode,
         pageOrdinal: placement.pageOrdinal,
+        ...(placement.columnOrdinal === undefined
+          ? {}
+          : { columnOrdinal: placement.columnOrdinal }),
         continuesBefore: start > top,
         continuesAfter: finish < bottom,
         referenceBoxes: placement.referenceBoxes,

@@ -1,36 +1,9 @@
-//! Cell edits retain their neighbors. A frame that looks like the writer's
-//! spec24 OLE or inline picture still needs a distinct, current BinData stream.
+//! A cell edit can append a BinData stream. A reference beyond the current
+//! streams would then point to it, so such a table is refused.
 const std = @import("std");
-const candidate = @import("../chart/candidate_snapshot.zig");
-const unsupported = error.UnsupportedCellChartResource;
-
-const raster = @import("../../image/picture_input.zig");
 const picture = @import("../body/shape_picture.zig");
-const peer = @import("image_cell_peer.zig");
-const Index = @import("binary_resource_index.zig").Index;
+const ole = @import("../body/ole.zig");
 
-fn pictureId(a: std.mem.Allocator, index: *const Index, ordinal: u16, expected: peer.Source, total: *usize) !u16 {
-    const id = index.physicalId(ordinal) catch return error.UnsupportedCellPictureResource;
-    const item = index.records[ordinal - 1];
-    if (id == 0 or item.attributes != 0x21 or item.data != .embedding or item.extra.len != 0)
-        return error.UnsupportedCellPictureResource;
-    const limit = @min(raster.max_image_bytes, candidate.max_total_resource_bytes -| total.*);
-    const bytes = try index.read(a, ordinal, limit);
-    defer a.free(bytes);
-    total.* += bytes.len;
-    const actual = try raster.inspectRaster(bytes, limit);
-    const ext = item.data.embedding.extension_utf16;
-    const size = try @import("image_insertion_profile.zig").sourceSize(actual.pixels);
-    if (!expected.fits(size) or (expected.dimensions != null and !std.meta.eql(expected.dimensions.?, size)) or actual.media.extension.len * 2 != ext.len)
-        return error.UnsupportedCellPictureResource;
-    for (actual.media.extension, 0..) |v, i|
-        if (std.mem.readInt(u16, ext[i * 2 ..][0..2], .little) != v) return error.UnsupportedCellPictureResource;
-    return id;
-}
-
-/// Use the *previous* resource set. A newly appended stream must never make
-/// a dangling reference in another cell appear valid. The section writer
-/// independently proves the exact owner chain, marker and component bytes.
 pub fn require(a: std.mem.Allocator, session: anytype, state: anytype, section: usize, paragraph: usize) !void {
     if (section >= state.decoded.len or section >= state.document.sections.len) return error.InvalidSection;
     const part = state.document.sections[section];
@@ -39,47 +12,23 @@ pub fn require(a: std.mem.Allocator, session: anytype, state: anytype, section: 
     var tree = try @import("source_tree.zig").parse(a, state.decoded[section], state.source.header.version(), .{});
     defer tree.deinit(a);
     if (parent >= tree.nodes.len) return error.SourceBindingMismatch;
-    const ctrl = tree.nodes[parent];
-    if (ctrl.record.value != .control_header or ctrl.record.value.control_header.id != @import("../body/control_rules.zig").table_id) return error.SourceBindingMismatch;
-    const members = tree.nodes[parent + 1 .. ctrl.subtree_end];
-    // The source rectangle alone cannot prove the raster size, even in a
-    // picture-only cell. Check the retained resources before appending any.
-    var ordinals: std.AutoHashMapUnmanaged(u16, ?peer.Source) = .empty;
-    defer ordinals.deinit(a);
-    for (members) |member| {
-        const f = member.record.framing;
-        if (f.tag != @import("../body/ole.zig").tag and f.tag != picture.tag) continue;
-        if (ordinals.count() == candidate.max_sites) return error.LimitExceeded;
-        if (f.tag == picture.tag) {
-            const v = peer.source(f.payload, state.source.header.version()) catch return error.UnsupportedCellPictureResource;
-            const entry = try ordinals.getOrPut(a, v.ordinal);
-            if (entry.found_existing) return error.UnsupportedCellPictureResource;
-            entry.value_ptr.* = v;
-        } else {
-            const ole = try @import("../body/ole.zig").Properties.read(f.payload, .{ .explicit = .spec24 });
-            const entry = try ordinals.getOrPut(a, ole.bin_data_id);
-            if (ole.bin_data_id == 0 or entry.found_existing) return unsupported;
-            entry.value_ptr.* = null;
+    const control = tree.nodes[parent];
+    if (control.record.value != .control_header or control.record.value.control_header.id != @import("../body/control_rules.zig").table_id) return error.SourceBindingMismatch;
+    // The highest reference of a picture and of a chart.
+    var last: [2]u16 = @splat(0);
+    for (tree.nodes[parent + 1 .. control.subtree_end]) |member| {
+        const record = member.record.framing;
+        switch (record.tag) {
+            picture.tag => last[0] = @max(last[0], (try picture.Picture.parse(record.payload, .interleaved, .base73)).image.bin_data_id),
+            ole.tag => last[1] = @max(last[1], (try ole.Properties.parseKnown(record.payload)).bin_data_id),
+            else => {},
         }
     }
-    if (ordinals.count() == 0) return;
+    if (last[0] == 0 and last[1] == 0) return;
     var source = try @import("../chart/created_resource_read.zig").prepare(a, session, !state.chart_resources.empty());
     defer source.deinit(a);
     var index = try @import("binary_resource_index.zig").Index.init(a, source.get(&state.source));
     defer index.deinit(a);
-    var ids: std.AutoHashMapUnmanaged(u16, void) = .empty;
-    defer ids.deinit(a);
-    var total: usize = 0;
-    var iter = ordinals.iterator();
-    while (iter.next()) |entry| {
-        const ordinal = entry.key_ptr.*;
-        const id = if (entry.value_ptr.*) |image|
-            try pictureId(a, &index, ordinal, image, &total)
-        else blk: {
-            const item = try candidate.inspect(a, &index, ordinal, &total);
-            if (item.state != .modern_chart or item.resource_sha256 == null or item.presentation_streams != 1) return unsupported;
-            break :blk item.physical_id orelse return unsupported;
-        };
-        if ((try ids.getOrPut(a, id)).found_existing) return unsupported;
-    }
+    if (last[0] > index.records.len) return error.UnsupportedCellPictureResource;
+    if (last[1] > index.records.len) return error.UnsupportedCellChartResource;
 }

@@ -12,7 +12,7 @@ HWPX는 최초 tree의 Session 소유권과 현재 optional owned basis를 구�
 
 표 구조 변경은 v2의 기존 full/bridge 경로를 사용합니다. 전후 일반 입력은 기존 text delta 경로를 유지합니다. 삭제의 undo는 반대 명령 재실행이 아니라 이전 모델·basis 복원이므로 삭제된 본문과 서식도 돌아옵니다. 스칼라 실패·예산·할당 실패는 후보를 버리고 이전 값과 redo를 보존합니다.
 
-HWP5 직사각형 병합도 Native 열린 세션에서 같은 경로를 사용합니다. 현재 구역을 저장한 뒤 TABLE의 순번으로 대상을 다시 찾아 파일 병합기를 호출하고, 검증된 새 구역을 이력에 한 번 반영합니다. 기존 병합과 겹치거나 덮이는 셀에 내용이 있으면 변경을 거부합니다. 웹에서는 이 조건을 충족하는 원본 셀 블록의 컨텍스트 메뉴에서 **셀 합치기**를 실행합니다. HWP5 병합은 기존 세션·리비전·이력 티켓을 재사용하며, WASM에 선택 export가 없으면 메뉴를 비활성화합니다.
+HWP5 직사각형 병합도 Native 열린 세션에서 같은 경로를 사용합니다. 현재 구역을 저장한 뒤 TABLE의 순번으로 대상을 다시 찾아 파일 병합기를 호출하고, 검증된 새 구역을 이력에 한 번 반영합니다. 내용이 있는 셀의 문단은 [첫 셀 뒤에 이어 붙입니다](hwp5-cell-objects.md#셀-병합). 기존 병합과 겹치면 변경을 거부합니다. 웹에서는 셀 블록을 선택하고 컨텍스트 메뉴에서 **셀 합치기**를 실행합니다. HWP5 병합은 기존 세션·리비전·이력 티켓을 재사용하며, WASM에 선택 export가 없으면 메뉴를 비활성화합니다.
 
 ## 명령과 표시
 
@@ -28,7 +28,7 @@ HWP5 웹 선택은 기존 Reader의 `observed8` 정책을 사용하며 파일 �
 
 ## 지원 경계
 
-두 형식 모두 완전한 직사각형 타일 격자를 지원합니다. 각 셀 크기를 축 경계의 차이 `prefix[end] - prefix[start]`로 취급하고, 표 전체 크기와 함께 모든 경계를 정확한 정수 합으로 결정해야 합니다. 모든 단일 span 값이 있으면 선형 직접 검증을 사용합니다. 단일 span 값이 없는 칸도 겹치는 원본 병합 구간의 합으로 유일하게 결정되면 허용합니다. 전 경계를 연결하지 못하는 입력은 `AmbiguousSourceTableTracks`, 모순이나 비양수 해는 기존 포맷별 기하 오류로 거부합니다. 평균 분할·반올림·부호 보정은 하지 않습니다. 변경 결과도 모든 축 경계를 다시 확정할 수 있어야 하므로 편집으로 마지막 결정 근거가 사라지면 원자 거부합니다. 전체 논리 slot 수는 기존 크기 한도를 따릅니다.
+두 형식 모두 완전한 직사각형 타일 격자를 지원합니다. HWP5의 셀 내용·캡션·확장 바이트 조건은 [HWP5 행·열 편집](hwp5-cell-objects.md#행열-편집)이 소유하며, 이 절의 내용 조건은 HWPX에 적용합니다. 각 셀 크기를 축 경계의 차이 `prefix[end] - prefix[start]`로 취급하고, 표 전체 크기와 함께 모든 경계를 정확한 정수 합으로 결정합니다. 모든 단일 span 값이 있으면 선형 직접 검증을 사용합니다. 단일 span 값이 없는 칸도 겹치는 원본 병합 구간의 합으로 유일하게 결정되면 허용합니다. HWPX는 전 경계를 연결하지 못하는 입력을 `AmbiguousSourceTableTracks`, 모순이나 비양수 해를 기하 오류로 거부합니다. HWP5는 이런 표에서 저장된 셀 크기를 유지하고, 편집한 줄에 걸친 셀과 표 크기만 그 줄의 크기만큼 바꿉니다. 평균 분할·반올림·부호 보정은 하지 않습니다. 전체 논리 slot 수는 기존 크기 한도를 따릅니다.
 
 삽입선을 가로지르는 기존 병합 셀은 span과 크기를 늘리고 본문을 보존합니다. 빈 slot에는 인접 원본 셀의 반대 축 span·첫 문단 서식으로 빈 셀을 만듭니다. 삭제선을 가로지르는 span>1 셀은 줄어들며, anchor가 삭제돼도 살아 있는 셀의 모든 문단을 보존합니다. 해당 축 span=1 셀만 제거하고 undo는 제거된 본문도 복원합니다. 이는 공식 필드와 자체 모델에 근거한 편집 정책이며 한컴 UI의 병합 편집 결과와 동치라는 주장은 아닙니다.
 
@@ -43,13 +43,13 @@ HWP5 웹 선택은 기존 Reader의 `observed8` 정책을 사용하며 파일 �
 
 줄·칸 삽입/삭제는 알려진 단순 캡션을 가진 원본 표에도 적용합니다. 캡션 속성/본문을 설정하는 새 API는 추가하지 않습니다. 기존 파서의 typed owner/list와 현재 문단 그룹이 소유권의 단일 출처이며, 캡션 문단을 셀 paragraph 목록으로 취급하지 않습니다.
 
-HWP5는 `table_lists`/`table_list_index`의 caption 분류와 `Groups`를 함께 확인합니다. 표시 위치가 위/아래여도 원본 caption list는 TABLE 앞에 위치합니다. 그룹의 일반 end에는 TABLE 경계가 포함될 수 있으므로, 실제 plain 문단 subtrees·개수와 TABLE까지의 경계를 별도로 일치시킨 뒤 전체 prefix bytes를 그대로 보존합니다. TABLE 뒤의 caption처럼 보이는 짧은 list를 길이로 재분류하거나 순서를 다시 쓰지 않습니다. Caption의 알려진 14바이트 필드와 list의 알려진 enum/비트만 허용하고, reserved/extension은 zero 값의 추가 byte도 포함해 거부합니다. 기존 object-common의 caption 존재 비트와 typed list의 실제 존재가 다르면 보정하지 않고 거부합니다.
+HWP5는 `table_lists`/`table_list_index`의 caption 분류와 `Groups`를 함께 확인합니다. 표시 위치가 위/아래여도 원본 caption list는 TABLE 앞에 위치합니다. 그룹의 일반 end에는 TABLE 경계가 포함될 수 있으므로, 실제 문단 subtrees·개수와 TABLE까지의 경계를 별도로 일치시킨 뒤 전체 prefix bytes를 보존합니다. 표 너비가 바뀌면 위·아래 캡션의 글자 폭만 함께 고칩니다. TABLE 뒤의 caption처럼 보이는 짧은 list를 길이로 재분류하거나 순서를 다시 쓰지 않습니다. Caption의 알려진 14바이트 필드 뒤에는 0인 8바이트만 허용하고, list는 알려진 enum/비트만 허용합니다. 기존 object-common의 caption 존재 비트와 typed list의 실제 존재가 다르면 보정하지 않고 거부합니다.
 
 HWPX는 기존 `table_caption_values`, `para_list_attributes`, `caption_list_owner`로 직접 caption/subList/p 소유 관계와 typed 값을 확인합니다. caption의 원래 table 자식 위치와 전체 XML bytes는 그대로 둡니다. 행 앞/뒤 위치와 표시 위/아래를 별개로 검증하며, 생략값을 기본값으로 정규화하지 않습니다. 캡션의 선언된 width/gap/lastWidth 등 source scalar는 고치지 않으며, 실제 문단 line cache나 list textWidth/textHeight cache를 허용한다는 뜻이 아닙니다.
 
-한 caption/list 아래 하나 이상의 plain 문단·run/t만 허용합니다. field/자동번호 컨트롤, 줄 캐시, 연결 list/ref/cache, 중첩/복합 owner, 중복 caption/list, 알 수 없는 속성·자식·꼬리 확장은 명시적으로 거부합니다. 기존 merge/split의 지원 입장은 이 확장으로 바뀌지 않습니다.
+HWP5 캡션은 자동 번호 하나와 줄 캐시를 포함할 수 있습니다. HWPX는 한 caption/list 아래 하나 이상의 plain 문단·run/t만 허용하고 field/자동번호 컨트롤과 줄 캐시를 거부합니다. 두 형식 모두 연결 list/ref/cache, 중첩/복합 owner, 중복 caption/list, 알 수 없는 속성·자식·꼬리 확장을 명시적으로 거부합니다.
 
-독립 합성 캡션에는 한글·emoji와 여러 문단, 위/아래 표시 및 양/음수 gap을 넣습니다. 실제 `table-caption.hwp`/`.hwpx`는 자동번호·줄 캐시를 포함하므로 원본 그대로 거부·저장 불변 대조군으로 검사하며, 단순 캡션 긍정 cohort로 표시하지 않습니다. 오라클은 raw caption span과 원래 순서, 전체 CFB/XML target 및 다른 stream/part를 검사합니다. HWPX의 의미가 같은 quote 변경이나 HWP5 caption scalar 변경도 normal/-O 양쪽에서 거부합니다.
+독립 합성 캡션에는 한글·emoji와 여러 문단, 위/아래 표시 및 양/음수 gap을 넣습니다. 오라클은 raw caption span과 원래 순서, 전체 CFB/XML target 및 다른 stream/part를 검사합니다. HWPX의 의미가 같은 quote 변경이나 HWP5 caption scalar 변경도 normal/-O 양쪽에서 거부합니다.
 
 
 ## 현재 검증

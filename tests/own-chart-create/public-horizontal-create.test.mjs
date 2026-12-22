@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { crc32, deflateSync } from 'node:zlib';
 import * as core from '../../packages/hwpjs/dist/index.js';
 import * as runtime from '../../packages/hwpjs/dist/runtime.js';
 import { supportsHwp5ChartCreateProfile } from '../../js/hwp5-chart-create-profiles.mjs';
@@ -12,31 +11,9 @@ import {
   currentHwp5ChartDataTarget,
   currentHwp5ChartTarget,
 } from '../../web/preview/hwp5-chart-resources.mjs';
+import { raster } from './png-raster.mjs';
 import { hwp5CellChartOwner } from '../../web/preview/hwp5-chart-cell.mjs';
 import { chartPreviewPrimitives } from '../../web/preview/chart-preview-primitives.mjs';
-
-// Controlled encoder for the public SDK transport test. Browser tests use
-// Chromium's native encoder to verify the actual image stored by the Worker.
-function raster(width, height) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  function chunk(name, data) {
-    const bytes = Buffer.alloc(12 + data.length);
-    bytes.writeUInt32BE(data.length);
-    bytes.write(name, 4);
-    bytes.set(data, 8);
-    bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
-    return bytes;
-  }
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.alloc((width * 3 + 1) * height))),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
 
 async function verifyCreate({
   profile,
@@ -1273,7 +1250,7 @@ test('HWP5 chart in a physical or pending cell binds to the same caret and prese
       { ...chart, oleNode: chart.oleNode + 1 },
       { ...chart, owner: { ...chart.owner, ole_layout: 'observed26' } },
       { ...chart, frame: { ...chart.frame, has_caption: true } },
-      { ...chart, frame: { ...chart.frame, geometry: { ...chart.frame.geometry, height: 5401 } } },
+      { ...chart, frame: { ...chart.frame, geometry: { ...chart.frame.geometry, height: 0 } } },
     ])
       assert.equal(hwp5CellChartOwner(content, row, changed), false);
 
@@ -1846,12 +1823,17 @@ for (const [height, width] of [
         options: { ...options, ...box, preview },
       };
     };
-    for (const over of [{ width: cell.width + 1 }, { height: cell.height + 1 }]) {
-      const denied = await editor.dispatchCommand(core.CREATE_CHART_COMMAND, payload(over));
-      assert.equal(denied.status, 'rejected-unapplied');
-      assert.doesNotMatch(denied.error, /Stale/);
-      assert.deepEqual(await save(), original);
-    }
+    const denied = await editor.dispatchCommand(
+      core.CREATE_CHART_COMMAND,
+      payload({ width: cell.width + 1 }),
+    );
+    assert.equal(denied.status, 'rejected-unapplied');
+    assert.doesNotMatch(denied.error, /Stale/);
+    assert.deepEqual(await save(), original);
+    // A chart that is taller than the cell makes the row grow.
+    await run(core.CREATE_CHART_COMMAND, payload({ height: cell.height + 1 }));
+    await editor.undo();
+    assert.deepEqual(await save(), original);
     await run(core.CREATE_CHART_COMMAND, payload());
     const inserted = await save();
     await editor.undo();
@@ -1869,11 +1851,7 @@ for (const [height, width] of [
       assert.equal(currentHwp5ChartSelectionTarget(content, chart), chart);
       assert.equal(currentHwp5ChartDataTarget(content, chart), chart);
       const [table] = content.tables;
-      for (const patch of [
-        { width: cell.width - 1 },
-        { rowSpan: height + 1 },
-        { columnSpan: width + 1 },
-      ]) {
+      for (const patch of [{ rowSpan: height + 1 }, { columnSpan: width + 1 }]) {
         const forged = {
           ...content,
           tables: [{ ...table, cells: [{ ...table.cells[0], ...patch }, ...table.cells.slice(1)] }],

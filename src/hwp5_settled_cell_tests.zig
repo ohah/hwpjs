@@ -1,5 +1,6 @@
-//! Unsaved typing must not change what a cell edit writes. Every case compares
-//! the live result with the same edit after saving and opening the file again.
+//! Unsaved typing, tables and cell styles must not change what a cell or table
+//! edit writes. Every case compares the live result with the same edit after
+//! saving and opening the file again.
 const std = @import("std");
 const t = std.testing;
 const a = t.allocator;
@@ -9,8 +10,24 @@ const History = @import("hwp5/edit/history_v2.zig").History;
 const Source = @import("hwp5/text_source.zig").Source;
 const png = @embedFile("testing/fixtures/image-source-crop/own-quadrants.png");
 
-const Pending = enum { body_text, cell_text, new_cell_text, bold, body_and_cells };
-const Action = enum { insert_picture, delete_picture, delete_table };
+const Pending = enum { body_text, cell_text, new_cell_text, bold, body_and_cells, new_table, cell_style, everything };
+const Action = enum {
+    insert_picture,
+    insert_equation,
+    delete_picture,
+    delete_table,
+    insert_row,
+    delete_column,
+    merge_cells,
+
+    /// These also run on the table before it holds a picture.
+    fn grid(self: Action) bool {
+        return switch (self) {
+            .insert_row, .delete_column, .merge_cells => true,
+            else => false,
+        };
+    }
+};
 
 const Open = struct {
     session: *Session,
@@ -56,8 +73,47 @@ fn change(o: Open, pending: Pending) !usize {
             for ([_]Pending{ .new_cell_text, .body_text, .cell_text }) |part| _ = try change(o, part);
             return 3;
         },
+        .new_table => {
+            // The empty paragraph after the old table owns the unsaved one.
+            const host = try o.session.paragraphCount(0) - 1;
+            try t.expectEqual(null, (try o.session.paragraph(0, host)).parent_node);
+            try stageTable(o, host, 0, true);
+        },
+        .cell_style => {
+            const table = try sourceTable(o);
+            const bindings = try o.session.tableBindings(a, 0);
+            defer a.free(bindings);
+            for (bindings) |cell| if (cell.table_node == table.node and cell.row == 1 and cell.column == 2) {
+                try o.apply(.{ .set_cell_background = .{ .section = 0, .table_node = @intCast(cell.table_node), .list_node = @intCast(cell.list_node), .color = 0x336699 } });
+                return 1;
+            };
+            return error.TestUnexpectedResult;
+        },
+        .everything => {
+            var steps: usize = 0;
+            for ([_]Pending{ .new_cell_text, .new_table, .cell_style, .cell_text }) |part| steps += try change(o, part);
+            return steps;
+        },
     }
     return 1;
+}
+
+fn stageTable(o: Open, paragraph: usize, unit: u32, bordered: bool) !void {
+    var ids = try o.session.planTableIdsWithAllocator(a, 4);
+    defer ids.deinit(a);
+    const plan = try @import("model/table_creation_plan.zig").create(2, 2, 20000, 5400, 4);
+    var table = try @import("model/created_table.zig").create(a, ids.identity, ids.instance_id, plan, ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
+    defer table.deinit(a);
+    table.default_grid = bordered;
+    try o.apply(.{ .stage_table = .{ .section = 0, .paragraph = paragraph, .unit = unit, .table = &table, .options = @import("new_document/hwp5_profile_test_options.zig").creationOptions() } });
+}
+
+/// The table that was already in the file has three columns.
+fn sourceTable(o: Open) !struct { node: u32, rows: u32, columns: u32 } {
+    const bindings = try o.session.tableBindings(a, 0);
+    defer a.free(bindings);
+    for (bindings) |cell| if (cell.columns == 3) return .{ .node = @intCast(cell.table_node), .rows = cell.rows, .columns = cell.columns };
+    return error.TestUnexpectedResult;
 }
 
 fn insertion(o: Open, paragraph: usize, text: []const u8) !edit.Command {
@@ -79,13 +135,102 @@ fn prepare(o: Open, action: Action) !edit.Command {
             try t.expectEqual(1, pictures.len);
             return .{ .delete_picture = try o.session.hwp5PictureDeletionTarget(a, 0, pictures[0].picture_node) };
         },
-        .delete_table => return .{ .delete_table = try o.session.observeTableDeletion(a, 0, 10) },
+        .delete_table => return .{ .delete_table = try o.session.observeTableDeletion(a, 0, (try sourceTable(o)).node) },
+        .insert_equation => {
+            const p = try o.session.paragraph(0, 5);
+            return .{ .insert_equation = .{
+                .target = .{ .section = 0, .binding = try o.session.historyTicket(), .anchor = .{ .host = .{ .original_node = p.source_node.? }, .unit = 0 } },
+                .script = "x over y",
+                .font_size = 1000,
+                .box = .{ .width = 6000, .height = 2000 },
+                .color_rgb = 0,
+                .baseline = 85,
+                .line_mode = false,
+                .profile = .observed_eq60_hyhwpEQ_zero_word,
+            } };
+        },
+        .insert_row, .delete_column, .merge_cells => {
+            const table = try sourceTable(o);
+            return .{ .edit_source_table_grid = .{
+                .section = 0,
+                .table_node = table.node,
+                .expected_rows = table.rows,
+                .expected_columns = table.columns,
+                .layout = .observed8,
+                .command = switch (action) {
+                    .insert_row => .{ .insert_row = 1 },
+                    .delete_column => .{ .delete_column = 0 },
+                    else => null,
+                },
+                .merge = if (action == .merge_cells) .{ .row = 1, .last_row = 1, .first_column = 0, .last_column = 1 } else null,
+            } };
+        },
     }
+}
+
+/// The public table with border resource 1 and one cell without a text record,
+/// followed by one empty body paragraph.
+fn plain() ![]u8 {
+    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    defer a.free(input);
+    var source = try Source.open(a, input);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    const append = @import("hwp5/record_writer.zig").append;
+    var records = @import("hwp5/record.zig").Iterator.init(raw, .{});
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(a);
+    var tail: std.ArrayList(u8) = .empty;
+    defer tail.deinit(a);
+    var headers: usize = 0;
+    while (try records.next()) |record| {
+        const payload = try a.dupe(u8, record.payload);
+        defer a.free(payload);
+        if (record.tag == 66) {
+            headers += 1;
+            // Only the last paragraph of a list keeps the high count bit.
+            if (headers == 1) payload[3] &= 0x7f;
+        }
+        // Leave the third paragraph as Hangul saves an empty one: one unit and
+        // no text record. Typing there later moves every record number.
+        if (headers == 3 and record.tag == 67) {
+            try t.expectEqualSlices(u8, "\r\x00", payload);
+            continue;
+        }
+        // A cell style is a changed copy of a real border resource.
+        if (record.tag == 72) std.mem.writeInt(u16, payload[32..34], 1, .little);
+        try append(a, &out, record.tag, record.level, payload, 1 << 20);
+        // The third paragraph is an empty cell. Its two records become the new one.
+        if (headers != 3 or (record.tag != 66 and record.tag != 68)) continue;
+        if (record.tag == 66) std.mem.writeInt(u32, payload[0..4], 0x80000001, .little);
+        try append(a, &tail, record.tag, if (record.tag == 66) 0 else 1, payload, 1 << 20);
+    }
+    try out.appendSlice(a, tail.items);
+    const stored = if (source.header.has(.compressed)) try @import("compression/raw_deflate.zig").encodeStored(a, out.items, 1 << 20) else try a.dupe(u8, out.items);
+    defer a.free(stored);
+    const rebuild = @import("cfb/stream_replace.zig").rebuildExact;
+    const text = try rebuild(a, &source.file, "/BodyText/Section0", stored, .{ .max_output_bytes = 2 * 1024 * 1024 });
+    defer a.free(text);
+    // A visible new table writes real border resources. Borrow that DocInfo.
+    const donor = donor: {
+        const o = try Open.init(a, input);
+        defer o.deinit();
+        try stageTable(o, 0, 24, true);
+        break :donor try o.save();
+    };
+    defer a.free(donor);
+    var bordered = try Source.open(a, donor);
+    defer bordered.deinit();
+    const info = bordered.file.entries[(try bordered.file.findExact("/DocInfo")).?].content;
+    var target = try Source.open(a, text);
+    defer target.deinit();
+    return rebuild(a, &target.file, "/DocInfo", info, .{ .max_output_bytes = 2 * 1024 * 1024 });
 }
 
 /// The public table with one picture in its fourth cell. Other cells stay plain.
 fn base() ![]u8 {
-    const input = try std.Io.Dir.cwd().readFileAlloc(t.io, "apps/docs/docs/public/editor/fixtures/hwp5-table-merge.hwp", a, .limited(2 * 1024 * 1024));
+    const input = try plain();
     defer a.free(input);
     const o = try Open.init(a, input);
     defer o.deinit();
@@ -94,9 +239,13 @@ fn base() ![]u8 {
 }
 
 test "live image H5 settled cell edits after unsaved typing equal save and reopen" {
-    const input = try base();
-    defer a.free(input);
-    for (std.enums.values(Pending)) |pending| for (std.enums.values(Action)) |action| {
+    const pictured = try base();
+    defer a.free(pictured);
+    const text = try plain();
+    defer a.free(text);
+    for ([_][]const u8{ pictured, text }) |input| for (std.enums.values(Pending)) |pending| for (std.enums.values(Action)) |action| {
+        if (input.ptr == text.ptr and !action.grid()) continue;
+        errdefer std.debug.print("{t} then {t} (picture: {})\n", .{ pending, action, input.ptr == pictured.ptr });
         const live = try Open.init(a, input);
         defer live.deinit();
         const steps = try change(live, pending);
@@ -139,6 +288,95 @@ fn deleteFirst(o: Open) !edit.Command {
     return .{ .delete_picture = try o.session.hwp5PictureDeletionTarget(a, 0, pictures[0].picture_node) };
 }
 
+test "live image H5 table grid edits keep a cell picture or remove it with its cell" {
+    const pictured = try base();
+    defer a.free(pictured);
+    for ([_]struct { Action, usize, usize }{ .{ .insert_row, 1, 10 }, .{ .delete_column, 0, 5 }, .{ .merge_cells, 1, 6 } }) |row| {
+        const action, const pictures, const cells = row;
+        errdefer std.debug.print("{t}\n", .{action});
+        const o = try Open.init(a, pictured);
+        defer o.deinit();
+        const before = try pictureRecords(pictured);
+        defer a.free(before);
+        try t.expect(before.len != 0);
+        try o.apply(try prepare(o, action));
+        const saved = try o.save();
+        defer a.free(saved);
+        const after = try pictureRecords(saved);
+        defer a.free(after);
+        try t.expectEqualSlices(u8, if (pictures == 1) before else "", after);
+        const reopened = try Open.init(a, saved);
+        defer reopened.deinit();
+        const rows = try reopened.session.pictureSources(a, 0, .base73);
+        defer a.free(rows);
+        try t.expectEqual(pictures, rows.len);
+        const bindings = try reopened.session.tableBindings(a, 0);
+        defer a.free(bindings);
+        // The empty paragraph after the table is not a cell.
+        try t.expectEqual(cells, bindings.len + 1);
+        // A further edit accepts the written table.
+        if (pictures == 1) try reopened.apply(.{ .delete_picture = try reopened.session.hwp5PictureDeletionTarget(a, 0, rows[0].picture_node) });
+    }
+}
+
+test "live image H5 empty cells without a text record accept a picture or an equation" {
+    const pictured = try base();
+    defer a.free(pictured);
+    for ([_]Action{ .insert_picture, .insert_equation }) |action| for ([_]bool{ false, true }) |inserted_row| {
+        errdefer std.debug.print("{t} in a new row: {}\n", .{ action, inserted_row });
+        const o = try Open.init(a, pictured);
+        defer o.deinit();
+        if (inserted_row) try o.apply(try prepare(o, .insert_row));
+        const before = try o.save();
+        defer a.free(before);
+        // Paragraph 2 is an old empty cell. After the new row it starts the
+        // second row, whose cells have one implicit unit and no text record.
+        const paragraph: usize = if (inserted_row) 4 else 2;
+        const text = try o.session.copyText(a, 0, paragraph);
+        defer a.free(text);
+        try t.expectEqual(0, text.len);
+        var command = if (action == .insert_picture) try insertion(o, paragraph, text) else try prepare(o, action);
+        const host = (try o.session.paragraph(0, paragraph)).source_node.?;
+        if (action == .insert_equation) command.insert_equation.target.anchor.host = .{ .original_node = host };
+        try o.apply(command);
+        const saved = try o.save();
+        defer a.free(saved);
+        const reopened = try Open.init(a, saved);
+        defer reopened.deinit();
+        const pictures = try reopened.session.pictureSources(a, 0, .base73);
+        defer a.free(pictures);
+        try t.expectEqual(@as(usize, if (action == .insert_picture) 2 else 1), pictures.len);
+        const equations = try reopened.session.equationCellSources(a, 0);
+        defer a.free(equations);
+        try t.expectEqual(@as(usize, if (action == .insert_picture) 0 else 1), equations.len);
+        const written = try reopened.session.copyText(a, 0, paragraph);
+        defer a.free(written);
+        try t.expect(written.len == 18 and written[0] == 11 and written[16] == 13);
+        try t.expect(try o.history.undo(o.session));
+        try o.expectSaved(before);
+        try t.expect(try o.history.redo(o.session));
+        try o.expectSaved(saved);
+    };
+}
+
+/// The complete picture control, component and picture records.
+fn pictureRecords(input: []const u8) ![]u8 {
+    var source = try Source.open(a, input);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var tree = try @import("hwp5/edit/source_tree.zig").parse(a, raw, source.header.version(), .{});
+    defer tree.deinit(a);
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    for (tree.nodes) |node| if (node.record.framing.tag == 85) {
+        const control = tree.nodes[tree.nodes[node.parent.?].parent.?];
+        const end = node.record.framing.offset + node.record.framing.raw.len;
+        try out.appendSlice(a, raw[control.record.framing.offset..end]);
+    };
+    return out.toOwnedSlice(a);
+}
+
 test "live image H5 settled cell edits refuse stale and relabelled targets" {
     const input = try base();
     defer a.free(input);
@@ -179,13 +417,14 @@ test "live image H5 settled cell edits refuse stale and relabelled targets" {
 }
 
 test "live image H5 settled cell edits restore the typed section after every failed allocation" {
-    const input = try base();
-    defer a.free(input);
-    for (std.enums.values(Action)) |action| {
+    const pictured = try base();
+    defer a.free(pictured);
+    for ([_]Pending{ .new_cell_text, .everything }) |pending| for (std.enums.values(Action)) |action| {
+        errdefer std.debug.print("{t} then {t}\n", .{ pending, action });
         var failing = t.FailingAllocator.init(a, .{});
-        const o = try Open.init(failing.allocator(), input);
+        const o = try Open.init(failing.allocator(), pictured);
         defer o.deinit();
-        _ = try change(o, .new_cell_text);
+        _ = try change(o, pending);
         const typed = try o.save();
         defer a.free(typed);
         const host = (try o.session.paragraph(0, 5)).source_node;
@@ -211,5 +450,5 @@ test "live image H5 settled cell edits restore the typed section after every fai
         try t.expect(failures > 32);
         try t.expect(try o.history.undo(o.session));
         try o.expectSaved(typed);
-    }
+    };
 }

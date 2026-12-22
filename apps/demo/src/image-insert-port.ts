@@ -1,9 +1,11 @@
+import { hwp5CellSpace, hwp5SourceCell } from '../../../web/preview/hwp5-inline-cell-box.mjs';
 import {
-  hwp5CellPictureRun,
   hwpxCellPictureRun,
   pictureCellMembers,
   trailingCellPictures,
 } from '../../../js/picture-cell-members.mjs';
+// @ts-ignore Page declarations of HWP5 in the shared form.
+import { hwp5PageGeometry } from '../../../web/preview/hwp5-page-geometry.mjs';
 // @ts-ignore Shared section margins and orientation used to lay out the page.
 import { pageReferenceBoxes } from '../../../web/preview/page-reference-boxes.mjs';
 // @ts-ignore Canonical Canvas unit conversion.
@@ -83,10 +85,8 @@ function createdCellBox(
   section: number,
   { identity, row, column }: { identity: string; row: number; column: number },
 ): CellBox {
-  const content = state.content as {
-    format: string;
+  const content = state.content as PageDeclarations & {
     createdTables?: readonly CreatedTable[];
-    pageSettings?: readonly { section_ordinal: number }[];
   };
   if ((state.content as Record<string, unknown>).createdCellImageInsertionAvailable !== true)
     throw Error('UnsupportedPictureInsertionHost');
@@ -105,17 +105,8 @@ function createdCellBox(
   )
     throw Error('UnsupportedPictureInsertionHost');
   const [left, right, top, bottom] = margins;
-  if (content.format === 'hwp5') {
-    if (content.createdTables?.filter((t) => t.section === section).length !== 1)
-      throw Error('UnsupportedPictureInsertionHost');
-    const height = cell.height - top - bottom;
-    return Object.freeze({
-      ...checkedInsertImageSize({ width: cell.width - left - right, height }),
-      heightMaximum: height,
-    });
-  }
-  return hwpxCellBox(
-    content.pageSettings,
+  return growingCellBox(
+    content,
     section,
     cell.width - left - right,
     cell.height,
@@ -130,7 +121,7 @@ function imageCellBox(
   line: InlineObjectCaretCapture['cellLine'],
 ): CellBox | undefined {
   const hx = target.coordinateSpace === 'inline-object';
-  const content = state.content as {
+  const content = state.content as PageDeclarations & {
     paragraphs: readonly {
       section: number;
       paragraph: number;
@@ -138,7 +129,6 @@ function imageCellBox(
       tableCell?: { tableNode: number; listNode: number };
     }[];
     tables?: readonly TableSource[];
-    pageSettings?: readonly { section_ordinal: number }[];
   };
   const section = hx ? target.address.section : target.section;
   if (hx && target.address.owner?.kind === 'createdCell')
@@ -155,30 +145,34 @@ function imageCellBox(
   const cells = tables[0].cells.filter((c) => c.listNode === address.listNode);
   if (cells.length !== 1) throw Error('UnsupportedPictureInsertionHost');
   const [cell] = cells;
-  const members = pictureCellMembers(content, cell, host, 'insert');
-  if (!members) throw Error('UnsupportedPictureInsertionHost');
+  if (!hx) {
+    if (!hwp5SourceCell(content, host)) throw Error('UnsupportedPictureInsertionHost');
+    const space = hwp5CellSpace(content, host, target.startUnit);
+    if (!space) throw Error('InvalidPictureInsertionSize');
+    const { width, height, insets } = space;
+    return growingCellBox(content, section, width, height + insets, insets, 0, {});
+  }
   const margins = sourceTableCellInsetUnits(tables[0], cell);
   if (!margins) throw Error('UnsupportedPictureInsertionHost');
   const [left, right, top, bottom] = margins;
+  const members = pictureCellMembers(content, cell, host);
+  if (!members) throw Error('UnsupportedPictureInsertionHost');
   let width = cell.width - left - right;
   let siblingHeight = 0;
   if (members.some((row) => row.text.includes('\ufffc'))) {
     if (
-      hx &&
       cell.sourceLineWrap !== 0 &&
       !(cell.sourceLineWrap === 1 && members.length === 1 && trailingCellPictures(host.text) >= 0)
     )
       throw Error('UnsupportedPictureInsertionHost');
-    const run = hx
-      ? hwpxCellPictureRun(content, host, members, target.address.unit)
-      : hwp5CellPictureRun(content, host, members, target.startUnit);
+    const run = hwpxCellPictureRun(content, host, members, target.address.unit);
     if (!run) throw Error('UnsupportedPictureInsertionHost');
     siblingHeight = run.siblingHeight;
     width -= run.width;
     if (width <= 0) throw Error('InvalidPictureInsertionSize');
   }
   let squeezeMaximum: number | undefined;
-  if (hx && cell.sourceLineWrap === 1) {
+  if (cell.sourceLineWrap === 1) {
     if (cell.paragraphs.length !== 1 || target.address.unit !== host.text.length)
       throw Error('SqueezedPictureRequiresEnd');
     if (host.text) {
@@ -189,22 +183,28 @@ function imageCellBox(
     }
   }
   const squeeze = squeezeMaximum === undefined ? {} : { squeezeMaximum };
-  const height = cell.height - top - bottom - (hx ? 0 : siblingHeight);
-  if (!hx)
-    return Object.freeze({ ...checkedInsertImageSize({ width, height }), heightMaximum: height });
-  return hwpxCellBox(
-    content.pageSettings,
-    section,
-    width,
-    cell.height,
-    top + bottom,
-    siblingHeight,
-    squeeze,
-  );
+  return growingCellBox(content, section, width, cell.height, top + bottom, siblingHeight, squeeze);
 }
 
-function hwpxCellBox(
-  pageSettings: readonly { section_ordinal: number }[] | undefined,
+interface PageDeclarations {
+  readonly format: string;
+  readonly pageSettings?: readonly { section_ordinal: number }[];
+  readonly pageSources?: readonly { section: number }[];
+}
+function sectionPage(content: PageDeclarations, section: number) {
+  try {
+    const pages =
+      content.format === 'hwp5'
+        ? content.pageSources?.filter((p) => p.section === section).map(hwp5PageGeometry)
+        : content.pageSettings?.filter((p) => p.section_ordinal === section);
+    return pages?.length === 1 ? pages[0] : undefined;
+  } catch {
+    return;
+  }
+}
+
+function growingCellBox(
+  content: PageDeclarations,
   section: number,
   width: number,
   storedHeight: number,
@@ -213,15 +213,14 @@ function hwpxCellBox(
   squeeze: Pick<CellBox, 'squeezeMaximum'>,
 ): CellBox {
   const height = storedHeight - verticalInsets;
-  // A stored HWPX row height is a useful suggestion. The writer lets it
-  // grow up to the body height minus insets and the other picture lines.
-  const pages = pageSettings?.filter((p) => p.section_ordinal === section);
-  const page = pages?.length === 1 ? pageReferenceBoxes(pages[0], { x: 0, y: 0 }) : undefined;
-  if (page?.state !== 'placed') {
+  // A stored row height is a useful suggestion. The row can grow up to the
+  // body height minus insets and the other picture lines.
+  const page = pageReferenceBoxes(sectionPage(content, section), { x: 0, y: 0 });
+  if (page.state !== 'placed') {
     if (height === 0 || siblingHeight > 0) throw Error('UnsupportedPictureInsertionHost');
     return Object.freeze({ ...checkedInsertImageSize({ width, height }), ...squeeze });
   }
-  if (storedHeight <= 0 || height < 0) throw Error('InvalidPictureInsertionSize');
+  if (storedHeight < 0 || height < 0) throw Error('InvalidPictureInsertionSize');
   const limit =
     Math.round(page.boxes.page.height / hwpUnitPixels(1)) - verticalInsets - siblingHeight;
   return Object.freeze({

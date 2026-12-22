@@ -11296,6 +11296,12 @@ var init_chart_pie_3d_paint = __esmMin((() => {
 	init_chart_pie_paint();
 }));
 // ../../web/preview/chart-preview-paint.mjs
+function clipToCell(ctx, clip, scrollTop) {
+	if (!clip) return;
+	ctx.beginPath();
+	ctx.rect(clip.x, clip.y - scrollTop, clip.width, clip.height);
+	ctx.clip();
+}
 /** Preview colors only. Source chart style, axes and labels are not applied yet. */
 function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTitleFit = false, requireLegendFit = false } = {}) {
 	if (!item || ![
@@ -11308,6 +11314,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 	if (item.placeholder === true && item.primitives?.state === "unavailable") {
 		ctx.save();
 		try {
+			clipToCell(ctx, item.clip, scrollTop);
 			const y = item.y - scrollTop;
 			ctx.fillStyle = "#f1f4f8";
 			ctx.fillRect(item.x, y, item.width, item.height);
@@ -11385,6 +11392,7 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 	]) if (!series.has(row.series_node)) series.set(row.series_node, series.size);
 	ctx.save();
 	try {
+		clipToCell(ctx, item.clip, scrollTop);
 		if (item.inCell) {
 			const scale = chartCellScale(item.width, item.height);
 			if (scale < 1) {
@@ -16909,9 +16917,7 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 			if (frames) fields.push("width", "height");
 			return Object.freeze(value.rows.map((row, i) => {
 				keys$5(row, fields);
-				const previous = value.rows[i - 1];
-				const sameList = previous && previous.list_node === row.list_node;
-				if (fields.some((field) => !uint$56(row[field])) || frames && (!row.width || !row.height) || previous && (sameList ? !frames || previous.table_node !== row.table_node || (row.paragraph_node === previous.paragraph_node ? row.node < previous.node + 2 || row.node === previous.node + 3 : row.paragraph_node <= previous.node) : row.list_node <= previous.node) || row.table_node >= row.list_node || row.list_node >= row.paragraph_node || row.list_node + 2 === row.paragraph_node || (frames ? row.node < row.paragraph_node + 4 || row.node === row.paragraph_node + 5 : row.paragraph_node + 4 !== row.node)) invalid$8();
+				if (fields.some((field) => !uint$56(row[field])) || frames && (!row.width || !row.height) || row.node <= (value.rows[i - 1]?.node ?? 0) || row.table_node >= row.list_node || row.list_node >= row.paragraph_node || row.paragraph_node >= row.node) invalid$8();
 				return Object.freeze({
 					node: row.node,
 					paragraphNode: row.paragraph_node,

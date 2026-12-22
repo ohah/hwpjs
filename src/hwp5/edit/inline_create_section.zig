@@ -44,23 +44,24 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
     const owner = try p.originalNode();
     if (owner >= tree.nodes.len) return error.UnsupportedInlineHost;
     const cell = if (edit == .insert) edit.insert.cell_equation else null;
-    const removing_cell_equation = edit == .remove_drawing and edit.remove_drawing.kind == .equation and tree.nodes[owner].parent != null and p.parent_node != null;
-    const removing_cell_chart = edit == .remove_drawing and edit.remove_drawing.kind == .chart and tree.nodes[owner].parent != null and p.parent_node != null;
-    const removing_cell_picture = edit == .remove_drawing and edit.remove_drawing.kind == .picture and tree.nodes[owner].parent != null and p.parent_node != null;
+    const removing = if (edit == .remove_drawing) switch (edit.remove_drawing.kind) {
+        .equation, .chart, .picture => tree.nodes[owner].parent != null and p.parent_node != null,
+        .shape, .textbox, .group => false,
+    } else false;
     if (cell) |req| {
         if (req.line_mode or req.target.binding == null or req.target.anchor.unit != unit or edit.insert.field_end != null or edit.insert.record_count != 2) return error.UnsupportedInlineHost;
-        try @import("image_cell_host.zig").inspectEquation(a, tree, raw, version, current, index, req, limit);
-    } else if (removing_cell_equation) {
-        const ctrl = edit.remove_drawing.control;
-        if (ctrl >= tree.nodes.len or tree.nodes[ctrl].parent != owner or !try @import("equation_cell_owner.zig").admits(a, raw, version, current, ctrl + 1)) return error.UnsupportedInlineHost;
-    } else if (removing_cell_chart or removing_cell_picture) {
-        const ctrl = edit.remove_drawing.control;
-        const end = tree.nodes[owner].subtree_end;
-        if (tree.nodes[owner].parent != p.parent_node.? or tree.nodes[owner].record.value != .header or
-            tree.nodes[owner].record.value.header.instance_id != p.instance_id or end < owner + 6 or
-            ctrl < owner + 3 or ctrl >= end or tree.nodes[ctrl].parent != owner or
-            tree.nodes[ctrl].subtree_end != ctrl + 3 or tree.nodes[owner + 1].record.value != .text or
-            tree.nodes[owner + 2].record.value != .char_runs) return if (removing_cell_chart) error.UnsupportedChartDeletionOwner else error.UnsupportedPictureDeletionOwner;
+        try @import("image_cell_host.zig").inspectEquation(a, tree, raw, current, index, req, limit);
+    } else if (removing) {
+        const cells = @import("cell_object_host.zig");
+        try cells.requireText(a, tree, owner, p);
+        _ = cells.find(a, tree, owner) catch |err| switch (err) {
+            error.UnsupportedPictureInsertionHost => return switch (edit.remove_drawing.kind) {
+                .chart => error.UnsupportedChartDeletionOwner,
+                .picture => error.UnsupportedPictureDeletionOwner,
+                else => error.UnsupportedInlineHost,
+            },
+            else => return err,
+        };
     } else if (tree.nodes[owner].parent != null or p.parent_node != null) return error.UnsupportedInlineHost;
     const parts = try @import("../body/paragraph_children.zig").collect(tree, owner);
     const header = tree.nodes[owner].record.value.header;
@@ -114,7 +115,7 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
                     return error.SourceBindingMismatch;
             },
             .equation => {
-                _ = try @import("equation_delete_session.zig").validateOwner(tree, remove_begin, removing_cell_equation);
+                _ = try @import("equation_delete_session.zig").validateOwner(tree, remove_begin, removing);
             },
             .chart, .picture => {
                 const leaf: u10 = if (kind == .chart) 84 else 85;
@@ -240,18 +241,15 @@ fn rewrite(a: std.mem.Allocator, raw: []const u8, version: Version, current: mod
         if (next_index != actual_links.items.len or number_removed != (caption_number != null))
             return error.SourceBindingMismatch;
     }
-    if (removing_cell_picture) {
-        try @import("image_cell_host.zig").verifyPictureRemoval(a, tree, checked, out.items, version, links.items, draft, owner, remove_begin, unit, limit);
-    }
-    if (removing_cell_chart) {
-        try @import("image_cell_host.zig").verifyChartRemoval(a, tree, checked, out.items, version, links.items, draft, owner, remove_begin, unit, limit);
-    }
+    // Putting the control back must give the source. The edit moves no other
+    // record, even when a neighbor has the same drawing control id.
+    if (removing) try @import("cell_object_host.zig").verifySplice(checked, tree, links.items, owner, remove_begin, remove_end - remove_begin, unit, null);
     if (edit != .insert) {
         return .{ .raw = try out.toOwnedSlice(a), .map = .{ .nodes = map }, .control_node = @intCast(remove_begin) };
     }
     const control = inserted orelse return error.InvalidInlineFragment;
     const host = map[owner] orelse return error.SourceBindingMismatch;
-    if (cell != null) try @import("equation_cell_verify.zig").check(tree, checked, actual_links.items, owner, control, unit, edit.insert);
+    if (cell != null) try @import("image_cell_host.zig").verifyEquation(tree, checked, actual_links.items, owner, unit, edit.insert);
     if (checked.nodes[control].subtree_end != @as(usize, control) + edit.insert.record_count) return error.InvalidInlineFragment;
     for (actual_links.items) |link| {
         if (link.control_node == control and link.paragraph_node == host and link.id == id and link.code == code and link.start_unit == unit)

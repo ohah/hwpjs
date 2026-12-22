@@ -95,7 +95,8 @@ fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: 
         host = anchor;
     };
     const anchor = host orelse return error.MissingOuterMarginAnchor;
-    if (anchor.paragraph >= current.paragraphs.len or current.paragraphs[anchor.paragraph].parent_node != null) return error.UnsupportedOuterMarginHost;
+    if (anchor.paragraph >= current.paragraphs.len) return error.UnsupportedOuterMarginHost;
+    const in_body = current.paragraphs[anchor.paragraph].parent_node == null;
     const shape = try component.Component.parse(tree.nodes[selected_component].record.framing.payload, .double_id);
     if (shape.group_count != 0) return error.UnsupportedOuterMarginGroup;
     const bodies = try @import("drawing_list_sources.zig").read(a, raw, version);
@@ -151,7 +152,7 @@ fn readPolicy(a: std.mem.Allocator, raw: []const u8, version: Version, current: 
     }
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(raw, &digest, .{});
-    const reason: ?[]const u8 = if (read_only or protected) "OuterMarginsReadOnly" else if (!simple) "UnsupportedOuterMarginTransform" else if (!common.hasAbsoluteDimensions(properties.flags)) "UnsupportedOuterMarginRelativeSize" else if (!renderer_flags_supported) "UnsupportedOuterMarginRendererFlags" else if (inline_object) "OuterMarginsInlineEffectUnverified" else if (ordinal == 1 and policy == .square_v1) "OuterMarginsTopBottomFollowUpRequired" else if (!supported_wrap) (switch (policy) {
+    const reason: ?[]const u8 = if (read_only or protected) "OuterMarginsReadOnly" else if (!in_body) "UnsupportedOuterMarginHost" else if (!simple) "UnsupportedOuterMarginTransform" else if (!common.hasAbsoluteDimensions(properties.flags)) "UnsupportedOuterMarginRelativeSize" else if (!renderer_flags_supported) "UnsupportedOuterMarginRendererFlags" else if (inline_object) "OuterMarginsInlineEffectUnverified" else if (ordinal == 1 and policy == .square_v1) "OuterMarginsTopBottomFollowUpRequired" else if (!supported_wrap) (switch (policy) {
         .square_v1 => "OuterMarginsNoCurrentExclusionEffect",
         .observed_vertical_v1 => "VerticalMarginsRequiresObservedRaw1",
         .textbox_body_flow_v1 => "UnsupportedTextboxBodyFlowMode",

@@ -264,13 +264,7 @@ export function createTableCellPropertiesPort(
       if (!Array.isArray(rows) || rows.length !== 1) throw Error('AmbiguousCellParagraph');
       const row = rows[0],
         binding = row.tableCell;
-      if (
-        !binding ||
-        !uint(binding.tableNode) ||
-        !uint(binding.listNode) ||
-        row.clipped ||
-        row.sourceOffsets
-      )
+      if (!binding || !uint(binding.tableNode) || !uint(binding.listNode) || row.clipped)
         throw Error('OriginalTableCellRequired');
       if (content.format === 'hwp5' && row.currentReference?.kind !== 'original')
         throw Error('OriginalTableCellRequired');

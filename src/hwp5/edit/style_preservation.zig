@@ -1216,8 +1216,6 @@ pub const Session = opaque {
         const state = self.stateConst();
         const cells = @import("equation_cell_owner.zig");
         if (section >= state.document.sections.len) return error.InvalidSection;
-        if (state.created_tables[section].entries.len != 0) return a.alloc(cells.Row, 0);
-        for (state.cell_backgrounds.entries) |entry| if (entry.edit.section == section) return a.alloc(cells.Row, 0);
         return cells.rows(a, state.decoded[section], state.source.header.version(), state.document.sections[section]);
     }
     pub fn equationFloatingPrintSources(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("equation_sources.zig").FloatingPrintSource {
@@ -1415,28 +1413,104 @@ pub const Session = opaque {
         if (old) |*basis| basis.deinit(state.allocator);
         if (sizes == .replace) if (old_sizes) |values| state.allocator.free(values);
     }
-    /// This section rebased on the bytes the current save writes for it. Null when
-    /// nothing is pending, or while a created table or cell style owns the section.
-    fn settledSection(self: *const Session, a: std.mem.Allocator, index: usize) !?model.Section {
+    /// One settled section and the pending values that move with it.
+    const Settled = struct {
+        section: model.Section,
+        /// Unsaved tables have no records. They stay pending on the same paragraphs.
+        tables: @import("created_table_values.zig").Values,
+        /// Styles of other sections. The selected ones are records now.
+        backgrounds: @import("cell_background_values.zig").Values,
+        /// DocInfo that holds the borders the settled cells refer to.
+        docinfo: ?[]u8 = null,
+        replaces_docinfo: bool = false,
+
+        fn deinit(self: *Settled, a: std.mem.Allocator) void {
+            self.section.deinit(a);
+            self.tables.deinit(a);
+            self.backgrounds.deinit(a);
+            if (self.docinfo) |bytes| a.free(bytes);
+        }
+        /// Calling this twice restores the state.
+        fn exchange(self: *Settled, state: *State, index: usize) void {
+            std.mem.swap(model.Section, &state.document.sections[index], &self.section);
+            std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[index], &self.tables);
+            std.mem.swap(@import("cell_background_values.zig").Values, &state.cell_backgrounds, &self.backgrounds);
+            if (self.replaces_docinfo) std.mem.swap(?[]u8, &state.chart_resources.docinfo, &self.docinfo);
+            state.refreshSourceViews();
+        }
+    };
+    /// This section rebased on the bytes the current save writes for it, without
+    /// its unsaved tables. Null when no record would change.
+    fn settledSection(self: *const Session, a: std.mem.Allocator, index: usize) !?Settled {
         const state = self.stateConst();
         if (index >= state.document.sections.len) return error.InvalidSection;
-        if (state.formatting_batch != null or state.created_tables[index].entries.len != 0) return null;
-        for (state.cell_backgrounds.entries) |entry| if (entry.edit.section == index) return null;
+        if (state.formatting_batch != null) return null;
         const current = state.document.sections[index];
-        if (!sectionChanged(state, index, current)) return null;
+        const styled = state.cell_backgrounds.hasSection(index);
+        if (!styled and !sectionChanged(state, index, current)) return null;
+        const rebind = @import("created_table_rebind.zig");
+        if (!try rebind.inBody(a, &state.created_tables[index], &current)) return null;
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
-        const written = try self.writeSectionText(arena.allocator(), index, current, try self.writeSectionValues(arena.allocator(), index, current));
-        if (std.mem.eql(u8, written, state.decoded[index])) return null;
+        const scratch = arena.allocator();
+        const version = state.source.header.version();
+        var values = try self.writeSectionValues(scratch, index, current);
+        var docinfo: []const u8 = &.{};
+        var others: std.ArrayList(@import("cell_background_values.zig").Entry) = .empty;
+        if (styled) {
+            var selected: std.ArrayList(@import("cell_background_values.zig").Entry) = .empty;
+            for (state.cell_backgrounds.entries) |entry|
+                try (if (entry.edit.section == index) &selected else &others).append(scratch, entry);
+            const base = state.chart_resources.docinfo orelse try state.source.decodeDocInfo(scratch, max_stream);
+            const cells = try @import("cell_background_write.zig").info(scratch, base, version, selected.items, max_stream);
+            values = try cells.writeSection(scratch, values, version, current, index, max_stream);
+            docinfo = cells.bytes;
+        }
+        const written = try self.writeSectionText(scratch, index, current, values);
+        if (!styled and std.mem.eql(u8, written, state.decoded[index])) return null;
         const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
         const raw = try a.dupe(u8, written);
-        var result = @import("page_settings_rebase.zig").project(a, raw, state.source.header.version(), count, state.style_count) catch |err| {
+        var section = @import("page_settings_rebase.zig").project(a, raw, version, count, state.style_count) catch |err| {
             a.free(raw);
             return err;
         };
-        errdefer result.deinit(a);
-        if (result.paragraphs.len != current.paragraphs.len) return error.SourceBindingMismatch;
-        return result;
+        errdefer section.deinit(a);
+        if (section.paragraphs.len != current.paragraphs.len) return error.SourceBindingMismatch;
+        var tables = try rebind.body(a, &state.created_tables[index], &current, &section, null, max_stream);
+        errdefer tables.deinit(a);
+        var backgrounds: @import("cell_background_values.zig").Values = if (styled) .{ .entries = try a.dupe(@import("cell_background_values.zig").Entry, others.items) } else try state.cell_backgrounds.clone(a);
+        errdefer backgrounds.deinit(a);
+        return .{
+            .section = section,
+            .tables = tables,
+            .backgrounds = backgrounds,
+            .docinfo = if (styled) try a.dupe(u8, docinfo) else null,
+            .replaces_docinfo = styled,
+        };
+    }
+    /// The same document without the unsaved tables of one section. Source record
+    /// proofs run on this copy. The caller frees only the outer table list.
+    fn withoutCreatedTables(self: *const Session, a: std.mem.Allocator, index: usize) !State {
+        var state = self.stateConst().*;
+        state.created_tables = try a.dupe(@import("created_table_values.zig").Values, state.created_tables);
+        state.created_tables[index] = .{};
+        return state;
+    }
+    /// Publish one section and its unsaved tables together. The complete save
+    /// must accept the pair, or both keep their old values.
+    fn publishSectionWithTables(self: *Session, index: usize, section: *model.Section, tables: *@import("created_table_values.zig").Values) !void {
+        const state = self.getState();
+        std.mem.swap(model.Section, &state.document.sections[index], section);
+        std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[index], tables);
+        state.refreshSourceViews();
+        errdefer {
+            std.mem.swap(model.Section, &state.document.sections[index], section);
+            std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[index], tables);
+            state.refreshSourceViews();
+        }
+        if (state.created_tables[index].entries.len == 0) return;
+        const saved = try self.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        state.allocator.free(saved.bytes);
     }
     /// Objects in the body keep their own current-text proof. Only a cell splice
     /// needs the whole physical section to equal the current one.
@@ -1463,8 +1537,9 @@ pub const Session = opaque {
     /// A private read-only view whose selected section is already settled.
     const SettledDraft = struct {
         state: State,
-        section: model.Section,
+        settled: Settled,
         sections: []model.Section,
+        tables: []@import("created_table_values.zig").Values,
         decoded: [][]u8,
         offsets: [][]usize,
 
@@ -1472,8 +1547,9 @@ pub const Session = opaque {
             return @ptrCast(&self.state);
         }
         fn destroy(self: *SettledDraft, a: std.mem.Allocator) void {
-            self.section.deinit(a);
+            self.settled.deinit(a);
             a.free(self.sections);
+            a.free(self.tables);
             a.free(self.decoded);
             a.free(self.offsets);
             a.destroy(self);
@@ -1487,12 +1563,18 @@ pub const Session = opaque {
         errdefer a.destroy(draft);
         const sections = try a.dupe(model.Section, state.document.sections);
         errdefer a.free(sections);
+        const tables = try a.dupe(@import("created_table_values.zig").Values, state.created_tables);
+        errdefer a.free(tables);
         const decoded = try a.dupe([]u8, state.decoded);
         errdefer a.free(decoded);
         const offsets = try a.dupe([]usize, state.style_offsets);
-        sections[index] = settled;
-        draft.* = .{ .state = state.*, .section = settled, .sections = sections, .decoded = decoded, .offsets = offsets };
+        sections[index] = settled.section;
+        tables[index] = settled.tables;
+        draft.* = .{ .state = state.*, .settled = settled, .sections = sections, .tables = tables, .decoded = decoded, .offsets = offsets };
         draft.state.document.sections = sections;
+        draft.state.created_tables = tables;
+        draft.state.cell_backgrounds = settled.backgrounds;
+        if (settled.replaces_docinfo) draft.state.chart_resources.docinfo = settled.docinfo;
         draft.state.decoded = decoded;
         draft.state.style_offsets = offsets;
         draft.state.refreshSourceViews();
@@ -1516,6 +1598,9 @@ pub const Session = opaque {
                     return if (err == error.OutOfMemory) err else null;
                 return if (section.paragraphs[index].parent_node != null) target.section else null;
             },
+            // The grid writer reads a complete save. Only a pending style needs
+            // its border resource and record first.
+            .edit_source_table_grid => |edit| return if (!state.source.header.has(.distribution) and state.cell_backgrounds.hasSection(edit.section)) edit.section else null,
             else => return null,
         }
     }
@@ -1535,16 +1620,13 @@ pub const Session = opaque {
             inline .insert_image, .insert_equation, .insert_chart => |*request| {
                 const anchors = @import("created_table_anchor.zig");
                 const host = try anchors.resolve(a, &state.document.sections[index], request.target.anchor);
-                request.target.anchor = try anchors.capture(a, &other, host, request.target.anchor.unit);
+                request.target.anchor = try anchors.capture(a, &other.section, host, request.target.anchor.unit);
             },
+            .edit_source_table_grid => |*edit| edit.table_node = try @import("settled_section.zig").follow(state.decoded[index], other.section.rebased_source.?.bytes, edit.table_node),
             else => unreachable,
         }
-        std.mem.swap(model.Section, &state.document.sections[index], &other);
-        errdefer {
-            std.mem.swap(model.Section, &state.document.sections[index], &other);
-            state.refreshSourceViews();
-        }
-        state.refreshSourceViews();
+        other.exchange(state, index);
+        errdefer other.exchange(state, index);
         // Never settle twice: the direct path still proves the exact source.
         try self.applyDirect(direct, font_cache);
         return true;
@@ -1806,6 +1888,9 @@ pub const Session = opaque {
         sections[section] = candidate;
         var trial = try @import("../chart/create_session.zig").prepareDelete(a, sections, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), request.target, self.createdTableResources(), created_table_limits);
         trial.deinit(a);
+        var tree = try @import("source_tree.zig").parse(a, candidate, state.source.header.version(), .{});
+        defer tree.deinit(a);
+        try @import("cell_object_host.zig").requireObject(a, tree, request.target.owner.paragraph_node, request.target.owner.control_node);
     }
 
     pub fn observeCreatedTableDeletion(self: *const Session, a: std.mem.Allocator, section: u32, identity: u64) !@import("table_delete_created_session.zig").Observation {
@@ -1861,9 +1946,8 @@ pub const Session = opaque {
         }
         // Unsaved pictures and charts stay in the resource set. The deletion
         // proof compares every other stream, including theirs.
-        if (state.created_tables[section].entries.len != 0) return error.UnsupportedTableDeletionPendingObjects;
-        for (state.cell_backgrounds.entries) |entry|
-            if (entry.edit.section == section) return error.UnsupportedTableDeletionPendingCellStyle;
+        if (!try @import("created_table_rebind.zig").inBody(a, &state.created_tables[section], &state.document.sections[section])) return error.UnsupportedTableDeletionPendingObjects;
+        if (state.cell_backgrounds.hasSection(section)) return error.UnsupportedTableDeletionPendingCellStyle;
         return @import("table_delete_session.zig").observe(a, state.decoded[section], header.version(), section, table_node, try self.historyTicket());
     }
 
@@ -1965,15 +2049,11 @@ pub const Session = opaque {
             return error.UnsupportedChartDeletionOwner;
         if (cell_parent) |parent| {
             if (parent >= tree.nodes.len or tree.nodes[control].parent != owner.paragraph_node) return error.UnsupportedChartHost;
-            const root = tree.nodes[parent].parent orelse return error.UnsupportedChartHost;
-            var found = false;
-            for (part.paragraphs, 0..) |p, index| {
-                if ((p.originalNode() catch continue) != root) continue;
-                if (found or p.parent_node != null or index >= protection.protected_paragraphs.len or protection.protected_paragraphs[index])
-                    return error.UnsupportedChartProtectedHost;
-                found = true;
-            }
-            if (!found) return error.UnsupportedChartHost;
+            _ = @import("cell_object_host.zig").requireMember(a, tree, part, owner.paragraph_node, protection.protected_paragraphs) catch |err| switch (err) {
+                error.UnsupportedPictureProtectedHost => return error.UnsupportedChartProtectedHost,
+                error.UnsupportedPictureInsertionHost => return error.UnsupportedChartHost,
+                else => return err,
+            };
             try @import("cell_chart_resources.zig").require(a, self, state, section, owner.paragraph);
         }
         var links = try @import("../body/control_links.zig").Links.build(a, tree);
@@ -2905,7 +2985,10 @@ pub const Session = opaque {
                 if (!std.meta.eql(actual.target, request.target)) return error.SourceBindingMismatch;
                 const state = self.getState();
                 const raw = state.decoded[section];
-                const before = try self.save(a, .{ .allow_stale_layout = true });
+                // Unsaved tables stay out of this proof and come back at the end.
+                var bare = try self.withoutCreatedTables(a, section);
+                defer a.free(bare.created_tables);
+                const before = try @as(*const Session, @ptrCast(&bare)).save(a, .{ .allow_stale_layout = true });
                 defer a.free(before.bytes);
                 var saved_source = try Source.open(a, before.bytes);
                 defer saved_source.deinit();
@@ -2919,7 +3002,11 @@ pub const Session = opaque {
                 var candidate = try @import("table_delete_session.zig").prepare(a, raw, state.source.header.version(), actual.target, state.char_count, state.style_count, count, max_stream);
                 defer candidate.deinit(a);
 
-                var prospective = state.*;
+                const host = try @import("created_table_anchor.zig").resolve(a, &current, .{ .host = .{ .original_node = @intCast(actual.target.host_node) }, .unit = @intCast(actual.target.anchor_unit) });
+                var tables = try @import("created_table_rebind.zig").body(a, &state.created_tables[section], &current, &candidate, .{ .paragraph = host, .unit = @intCast(actual.target.anchor_unit) }, max_stream);
+                defer tables.deinit(a);
+
+                var prospective = bare;
                 const sections = try a.dupe(model.Section, state.document.sections);
                 defer a.free(sections);
                 sections[section] = candidate;
@@ -2936,8 +3023,7 @@ pub const Session = opaque {
                     error.ChartDeletionVerificationFailed => return error.TableDeletionVerificationFailed,
                     else => return err,
                 };
-                std.mem.swap(model.Section, &state.document.sections[section], &candidate);
-                state.refreshSourceViews();
+                try self.publishSectionWithTables(section, &candidate, &tables);
             },
             .delete_chart => |request| {
                 const state = self.getState();
@@ -3154,7 +3240,18 @@ pub const Session = opaque {
                 const draft: *const Session = @ptrCast(&prospective);
                 const saved = try draft.save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer state.allocator.free(saved.bytes);
-                try @import("image_create_session.zig").verifyFile(state.allocator, saved.bytes, request, assets.ordinal, assets.values.entries[assets.values.entries.len - 1], basis.document.sections[request.target.section], &prepared);
+                const verify = @import("image_create_session.zig").verifyFile;
+                const entry = assets.values.entries[assets.values.entries.len - 1];
+                const before = basis.document.sections[request.target.section];
+                const alone = prepared.tables.entries.len == 0;
+                try verify(state.allocator, saved.bytes, request, assets.ordinal, entry, before, &prepared, alone);
+                if (!alone) {
+                    var bare = try draft.withoutCreatedTables(state.allocator, request.target.section);
+                    defer state.allocator.free(bare.created_tables);
+                    const plain = try @as(*const Session, @ptrCast(&bare)).save(state.allocator, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+                    defer state.allocator.free(plain.bytes);
+                    try verify(state.allocator, plain.bytes, request, assets.ordinal, entry, before, &prepared, true);
+                }
                 // All validation and allocation precede the single publication.
                 std.mem.swap(model.Section, &state.document.sections[request.target.section], &prepared.section);
                 std.mem.swap(@import("created_table_values.zig").Values, &state.created_tables[request.target.section], &prepared.tables);
@@ -3414,9 +3511,11 @@ pub const Session = opaque {
                 if (edit.section >= state.document.sections.len) return error.InvalidSection;
                 if (state.formatting_batch != null) return error.MutationInProgress;
                 if (state.source.header.has(.distribution)) return error.UnsupportedSourceTableGrid;
-                if (state.created_tables[edit.section].entries.len != 0) return error.UnsupportedSourceTableGridPendingObjects;
-                // These transient DocInfo clones require an explicit node/resource remap.
-                for (state.cell_backgrounds.entries) |entry| if (entry.edit.section == edit.section) return error.UnsupportedSourceTableGridPendingCellStyle;
+                const rebind = @import("created_table_rebind.zig");
+                const pending = &state.created_tables[edit.section];
+                if (!try rebind.inBody(state.allocator, pending, &state.document.sections[edit.section])) return error.UnsupportedSourceTableGridPendingObjects;
+                // applyOnSettled turns pending styles into records first.
+                if (state.cell_backgrounds.hasSection(edit.section)) return error.UnsupportedSourceTableGridPendingCellStyle;
                 if (edit.merge != null) {
                     const version = state.source.header.version();
                     const policy = @import("source_policy.zig");
@@ -3428,14 +3527,19 @@ pub const Session = opaque {
                         }
                     }
                 }
-                const saved = try self.save(state.allocator, .{ .allow_stale_layout = true });
+                var bare = try self.withoutCreatedTables(state.allocator, edit.section);
+                defer state.allocator.free(bare.created_tables);
+                const saved = try @as(*const Session, @ptrCast(&bare)).save(state.allocator, .{ .allow_stale_layout = true });
                 defer state.allocator.free(saved.bytes);
+                const reserved = try rebind.paragraphIds(state.allocator, pending);
+                defer state.allocator.free(reserved);
                 const current = state.document.sections[edit.section];
                 const original_count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
-                var candidate = try @import("source_table_grid_session.zig").prepare(state.allocator, saved.bytes, state.decoded[edit.section], state.source.header.version(), edit, original_count, state.style_count);
+                var candidate = try @import("source_table_grid_session.zig").prepare(state.allocator, saved.bytes, state.decoded[edit.section], state.source.header.version(), edit, original_count, state.style_count, reserved);
                 defer candidate.deinit(state.allocator);
-                std.mem.swap(model.Section, &state.document.sections[edit.section], &candidate);
-                state.refreshSourceViews();
+                var tables = try rebind.body(state.allocator, pending, &current, &candidate, null, max_stream);
+                defer tables.deinit(state.allocator);
+                try self.publishSectionWithTables(edit.section, &candidate, &tables);
             },
             .set_character_font_name => |edit| {
                 if (edit.paragraph >= try self.paragraphCount(edit.section)) return error.InvalidParagraph;

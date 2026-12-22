@@ -143,6 +143,7 @@ test "H5 split extent disagreement keeps late refusals source and existing redo 
     const input = try declared(matching, 7777, 4000);
     defer a.free(input);
     for (std.enums.values(Mutation)) |mutation| {
+        if (mutation == .width_conflict) continue;
         const bad = try mutate(input, mutation);
         defer a.free(bad);
         const before = try a.dupe(u8, bad);
@@ -178,6 +179,48 @@ test "H5 split extent disagreement keeps late refusals source and existing redo 
         try std.testing.expectEqualSlices(u8, redo, restored);
     }
 }
+const Size = struct { width: u32, height: u32 };
+fn sizes(input: []const u8) !struct { frame: Size, cells: []Size } {
+    var source = try Source.open(a, input);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    var out: std.ArrayList(Size) = .empty;
+    errdefer out.deinit(a);
+    var frame: Size = .{ .width = 0, .height = 0 };
+    var it = records.Iterator.init(raw, .{});
+    while (try it.next()) |entry| {
+        const at: usize = switch (entry.tag) {
+            71 => if (std.mem.eql(u8, entry.payload[0..4], " lbt")) 16 else continue,
+            72 => 16,
+            else => continue,
+        };
+        const size: Size = .{ .width = std.mem.readInt(u32, entry.payload[at..][0..4], .little), .height = std.mem.readInt(u32, entry.payload[at + 4 ..][0..4], .little) };
+        if (entry.tag == 71) frame = size else try out.append(a, size);
+    }
+    return .{ .frame = frame, .cells = try out.toOwnedSlice(a) };
+}
+test "H5 split divides one cell and keeps the sizes of cells that disagree" {
+    const matching = try merged.fixture(.vertical);
+    defer a.free(matching);
+    const input = try mutate(matching, .width_conflict);
+    defer a.free(input);
+    const before = try sizes(input);
+    defer a.free(before.cells);
+    const output = try fileSplit(a, input);
+    defer a.free(output);
+    const after = try sizes(output);
+    defer a.free(after.cells);
+    try std.testing.expectEqual(before.frame, after.frame);
+    try std.testing.expectEqual(before.cells.len + 5, after.cells.len);
+    // The second cell has the odd width. Rows 1 to 3 of the divided cell follow.
+    try std.testing.expectEqual(@as(u32, 1), before.cells[1].width);
+    try std.testing.expectEqual(before.cells[1], after.cells[2]);
+    try std.testing.expectEqual(before.cells[0].width, after.cells[0].width + after.cells[1].width);
+    var kept: usize = 0;
+    for (after.cells) |size| kept += @intFromBool(std.meta.eql(size, before.cells[2]));
+    try std.testing.expect(kept != 0);
+}
 test "H5 split extent mismatch immutable file complete OOM fallback sweep" {
     const matching = try merged.fixture(.vertical);
     defer a.free(matching);
@@ -185,18 +228,39 @@ test "H5 split extent mismatch immutable file complete OOM fallback sweep" {
     defer a.free(input);
     try @import("../../testing/allocation_failures.zig").check(oom, .{input});
 }
-test "H5 split extent mismatch grid row column policy stays rejected" {
+test "H5 row and column edits keep stored cells when the table frame disagrees" {
     const matching = try base.authoredInput();
     defer a.free(matching);
     const input = try declared(matching, 7777, 4000);
     defer a.free(input);
     const session = try Session.open(a, input);
     defer session.close();
-    var source = try Source.open(a, input);
-    defer source.deinit();
     const table = try base.tableNode(session);
+    const before = try sizes(input);
+    defer a.free(before.cells);
+    try std.testing.expectEqual(@as(usize, 4), before.cells.len);
     for ([_]@import("../../model/table_grid_edit_plan.zig").Command{ .{ .insert_row = 1 }, .{ .delete_row = 1 }, .{ .insert_column = 1 }, .{ .delete_column = 1 } }) |command| {
-        try std.testing.expectError(error.UnsupportedSourceTableGrid, @import("source_table_grid_file.zig").transform(a, input, .{ .section = 0, .table_node = table, .expected_rows = 2, .expected_columns = 2, .command = command, .layout = .observed8 }, .{}));
+        const output = @import("source_table_grid_file.zig").transform(a, input, .{ .section = 0, .table_node = table, .expected_rows = 2, .expected_columns = 2, .command = command, .layout = .observed8 }, .{}) catch |err| {
+            // The frame is smaller than the deleted track.
+            try std.testing.expect(switch (command) {
+                .delete_row => before.frame.height <= before.cells[2].height,
+                .delete_column => before.frame.width <= before.cells[1].width,
+                else => false,
+            });
+            try std.testing.expectEqual(error.UnsupportedSourceTableGrid, err);
+            continue;
+        };
+        defer a.free(output);
+        const after = try sizes(output);
+        defer a.free(after.cells);
+        try std.testing.expectEqual(before.cells[0], after.cells[0]);
+        const frame: Size = switch (command) {
+            .insert_row => .{ .width = before.frame.width, .height = before.frame.height + before.cells[0].height },
+            .delete_row => .{ .width = before.frame.width, .height = before.frame.height - before.cells[2].height },
+            .insert_column => .{ .width = before.frame.width + before.cells[0].width, .height = before.frame.height },
+            .delete_column => .{ .width = before.frame.width - before.cells[1].width, .height = before.frame.height },
+        };
+        try std.testing.expectEqual(frame, after.frame);
     }
 }
 fn seedRedo(session: *Session, history: *History) ![]u8 {

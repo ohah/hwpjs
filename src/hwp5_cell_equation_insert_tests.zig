@@ -78,12 +78,11 @@ test "HWP5 cell equation insert requires inline mode and a box inside the curren
     req.line_mode = false;
     req.box.width = 12001;
     try t.expectError(error.InvalidEquationBox, history.applyBatch(session, &.{.{ .insert_equation = req }}));
-    req.box = .{ .width = 12000, .height = 3201 };
-    try t.expectError(error.InvalidEquationBox, history.applyBatch(session, &.{.{ .insert_equation = req }}));
     const same = try session.save(a, .{});
     defer a.free(same.bytes);
     try t.expectEqualSlices(u8, input, same.bytes);
-    req.box.height = 3200;
+    // The stored height of a cell is a minimum. The row grows with its content.
+    req.box = .{ .width = 12000, .height = 5000 };
     try t.expect(try history.applyBatch(session, &.{.{ .insert_equation = req }}));
     try inspect(session, 2, 0);
 }
@@ -222,8 +221,6 @@ test "HWP5 cell equation in either member of a split list matches reopening befo
         const row = rows[0];
         try t.expect(row.table_node == 10 and row.list_node == 11 and row.paragraph_node == 12 + 3 * (target - 1) and row.node == row.paragraph_node + 4);
         var other = try request(s, 3 - target, 0);
-        // Each paragraph starts a fresh line. Their minimum heights add up.
-        try t.expectError(error.InvalidEquationBox, h.applyBatch(s, &.{.{ .insert_equation = other }}));
         other.box.height = 1300;
         try t.expect(try h.applyBatch(s, &.{.{ .insert_equation = other }}));
         const both = try s.equationCellSources(a, 0);

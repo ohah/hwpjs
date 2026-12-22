@@ -205,7 +205,11 @@ test "H5 observed vertical margins approved table-cell raw1 remains unsupported 
     const rows = try s.pictureSources(a, 0, .base73);
     defer a.free(rows);
     for (rows) |row| if (row.owner_node == 226) {
-        try std.testing.expectError(error.UnsupportedOuterMarginHost, s.objectVerticalOuterMargins(.{ .section = 0, .kind = .picture, .node = @intCast(row.picture_node) }));
+        const picked = margins.Selector{ .section = 0, .kind = .picture, .node = @intCast(row.picture_node) };
+        for ([_]margins.Observation{ try s.objectVerticalOuterMargins(picked), try s.objectOuterMargins(picked) }) |seen| {
+            try std.testing.expect(!seen.editable);
+            try std.testing.expectEqualStrings("UnsupportedOuterMarginHost", seen.reason.?);
+        }
         return;
     };
     return error.MissingApprovedNestedPicture;

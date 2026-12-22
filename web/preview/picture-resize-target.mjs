@@ -101,6 +101,15 @@ export function anchoredPictureResizeSelector(target, format) {
   return { section: target.section, pictureNode };
 }
 
+/** The text line places an inline picture, so it has no opposite corner to keep. */
+export function isInlineResizePicture(picture, target) {
+  return (
+    picture?.geometry?.treatAsCharacter === true &&
+    picture.section === target?.section &&
+    picture.pictureNode === target?.pictureNode
+  );
+}
+
 // Read-only bootstrap when legacy resize refuses an otherwise selected picture.
 // The renderer witness certifies membership/physical identity, never edit authority.
 export function anchoredPictureResizeDisplayTarget(picture, format, witness) {

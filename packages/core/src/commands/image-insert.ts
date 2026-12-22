@@ -17,7 +17,7 @@ import {
   checkedImageInsertOptions,
   imageInsertProjectionAllowed,
 } from '../../../../js/live-image-insertion.mjs';
-import { isSplitPictureContinuation } from '../../../../js/picture-cell-members.mjs';
+import { hwp5SourceCell } from '../../../../web/preview/hwp5-inline-cell-box.mjs';
 import { matchesSpanningPictureCell } from '../../../../js/spanning-picture-cell.mjs';
 import { inlineInsertRecord } from '../../../../js/hwpx-inline-object-record.mjs';
 export interface ImageInsertOptions {
@@ -78,6 +78,7 @@ function requireImageSourceCell(
   paragraph: number,
 ) {
   const content = state.content as {
+    format?: string;
     cellImageInsertionAvailable?: boolean;
     paragraphs?: readonly {
       section: number;
@@ -92,8 +93,9 @@ function requireImageSourceCell(
     content.cellImageInsertionAvailable !== true ||
     !cell ||
     row?.createdCell ||
-    ((cell.rowSpan !== 1 || cell.columnSpan !== 1) &&
-      !matchesSpanningPictureCell(content, row, 'insert'))
+    (content.format === 'hwp5'
+      ? !hwp5SourceCell(content, row)
+      : (cell.rowSpan !== 1 || cell.columnSpan !== 1) && !matchesSpanningPictureCell(content, row))
   )
     throw Error('UnsupportedPictureInsertionHost');
 }
@@ -109,11 +111,6 @@ export function currentImageInsertCaret(
       requiresCaret: 'InlineObjectInsertionRequiresCaret',
     });
     requireImageSourceCell(state, target.section, target.paragraph);
-    if (
-      (row.currentReference as { kind?: string } | undefined)?.kind !== 'original' &&
-      !isSplitPictureContinuation(state.content, row)
-    )
-      throw Error('UnsupportedPictureInsertionHost');
     return row;
   }
   return currentInlineObjectInsertCaret(state, target, version);

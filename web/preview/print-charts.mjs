@@ -1,5 +1,5 @@
 import { hwp5ChartCellReference } from './hwp5-chart-cell.mjs';
-import { chartPageHost, fitsChartCell } from './chart-cell-placement.mjs';
+import { chartPageHost, chartCellClip } from './chart-cell-placement.mjs';
 import { printChartPlot } from './print-chart-title.mjs';
 import { completeSeriesGrid } from './print-chart-series.mjs';
 import { chartPreviewPrimitives } from './chart-preview-primitives.mjs';
@@ -82,7 +82,7 @@ export function printChartSources(content) {
       throw fail();
     const owner =
       h5 && host.first.tableCell
-        ? hwp5ChartCellReference(content, host.first, target, flow.first, grids)
+        ? hwp5ChartCellReference(content, host.first, target, flow.first)
         : chartPageHost(content, host.first, flow.first, ole, grids);
     if (!owner) throw fail();
     anchors.add(anchor);
@@ -173,6 +173,7 @@ export function indexPrintCharts(pages, content, layout, layers, readChartSource
     if (!reservation) throw error(source);
     const display = readChartSource?.(target);
     const { x, y, width, height } = item;
+    const seen = visiblePart(item);
     const page = pages[reservation.pageOrdinal];
     if (
       (!isHwp5 && !chartDisplayMatchesOle(display, ole)) ||
@@ -184,15 +185,29 @@ export function indexPrintCharts(pages, content, layout, layers, readChartSource
       y !== reservation.rectangle?.y ||
       width !== reservation.rectangle?.width ||
       height !== reservation.rectangle?.height ||
-      width <= 0 ||
-      height <= 0 ||
-      !printBoundsContain(page, x, y, x + width, y + height) ||
-      pageCharts[page.ordinal].some((other) => overlaps(other, item))
+      JSON.stringify(item.clip) !== JSON.stringify(reservation.clip) ||
+      seen.width <= 0 ||
+      seen.height <= 0 ||
+      !printBoundsContain(page, seen.x, seen.y, seen.x + seen.width, seen.y + seen.height) ||
+      pageCharts[page.ordinal].some((other) => overlaps(visiblePart(other), seen))
     )
       throw error(source);
     pageCharts[page.ordinal].push(item);
   }
   return pageCharts;
+}
+
+/** A chart wider than its cell shows only the part inside the cell. */
+function visiblePart({ x, y, width, height, clip }) {
+  if (!clip) return { x, y, width, height };
+  const left = Math.max(x, clip.x),
+    top = Math.max(y, clip.y);
+  return {
+    x: left,
+    y: top,
+    width: Math.min(x + width, clip.x + clip.width) - left,
+    height: Math.min(y + height, clip.y + clip.height) - top,
+  };
 }
 
 // The same tolerance as measured inline advances allows shared edges.
@@ -309,7 +324,9 @@ function hwpxInlinePrintPlacement({ target, ole, cell }, layout, match) {
   if (cell && (reservation.tableNode !== cell.tableNode || reservation.listNode !== cell.listNode))
     return null;
   const placement = inlinePrintPlacement(target, ole.source.geometry, layout, cell);
+  // Page layout refuses a chart that leaves its HWPX cell.
   return placement &&
+    !placement.clip &&
     placement.pageOrdinal === reservation.pageOrdinal &&
     ['x', 'y', 'width', 'height'].every(
       (key) => placement.rectangle[key] === reservation.rectangle?.[key],
@@ -356,10 +373,7 @@ function inlinePrintPlacement(target, geometry, layout, cell) {
   )
     return null;
   const placement = inlinePictureRowPlacement({ picture: target, width, height }, row, index);
-  if (
-    cell &&
-    (placement.state !== 'placed' || !fitsChartCell(cell, row, layout.boxes, placement.rectangle))
-  )
-    return null;
-  return placement.state === 'placed' ? placement : null;
+  if (placement.state !== 'placed') return null;
+  const inside = cell ? chartCellClip(cell, row, layout.boxes, placement.rectangle) : {};
+  return inside && { ...placement, ...inside };
 }

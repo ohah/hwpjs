@@ -9,7 +9,15 @@ pub const Result = inline_section.Result;
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, req: Request, id: u32, char_count: usize, limit: usize) !Result {
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const cell = current.paragraphs[index].parent_node != null;
-    var fragment = try @import("equation_create_records.zig").create(a, req, id, if (cell) 2 else 0, limit);
+    // A cell of a nested table is deeper than a cell of a body table.
+    const level = blk: {
+        var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
+        defer tree.deinit(a);
+        const owner = try current.paragraphs[index].originalNode();
+        if (owner >= tree.nodes.len) return error.SourceBindingMismatch;
+        break :blk tree.nodes[owner].record.framing.level;
+    };
+    var fragment = try @import("equation_create_records.zig").create(a, req, id, level, limit);
     defer fragment.deinit();
     var result = inline_section.write(a, raw, version, current, index, req.target.anchor.unit, .{
         .anchor = fragment.anchor,

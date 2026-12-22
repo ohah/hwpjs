@@ -1,5 +1,5 @@
 import { hwp5ChartCellReference } from './hwp5-chart-cell.mjs';
-import { fitsChartCell } from './chart-cell-placement.mjs';
+import { chartCellClip } from './chart-cell-placement.mjs';
 import { chartMovePlacement } from './chart-resize-geometry.mjs';
 import { hwp5ChartDisplayMatchesTarget } from './hwp5-chart-resources.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -20,7 +20,7 @@ function indexContent(content) {
   for (const picture of content.pictures ?? [])
     if (picture.state === 'located')
       conflicts.add(picturePositionKey(picture.section, picture.paragraph, picture.anchorUnit));
-  return { paragraphs, conflicts, content, grids: new Map() };
+  return { paragraphs, conflicts, content };
 }
 function owned(target, source) {
   const row = source.paragraphs.get(key(target.section, target.paragraph));
@@ -34,7 +34,7 @@ function owned(target, source) {
   )
     return null;
   if (!row.tableCell) return {};
-  const cell = hwp5ChartCellReference(source.content, row, target, undefined, source.grids);
+  const cell = hwp5ChartCellReference(source.content, row, target);
   return cell ? { cell } : null;
 }
 export function inlineHwp5ChartIndex(content) {
@@ -171,6 +171,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
     const { cell } = owner;
     let placement;
     let movePlacement = null;
+    let inside = {};
     if (g.treat_as_character) {
       const cursor = cursors.get(id) ?? { at: 0, last: -1 };
       if (target.anchorUnit <= cursor.last) {
@@ -193,11 +194,9 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
         continue;
       }
       placement = inlinePictureRowPlacement(item, host.row, host.index);
-      if (
-        cell &&
-        placement.state === 'placed' &&
-        !fitsChartCell(cell, host.row, layout.boxes, placement.rectangle)
-      ) {
+      if (cell && placement.state === 'placed')
+        inside = chartCellClip(cell, host.row, layout.boxes, placement.rectangle);
+      if (!inside) {
         refuse('UnsupportedHwp5ChartCellPlacement');
         continue;
       }
@@ -234,7 +233,7 @@ export function previewHwp5ChartLayers(content, layout, columnWidth, read) {
       target,
       primitives,
       placeholder,
-      ...(cell && { inCell: true }),
+      ...(cell && { inCell: true, ...inside }),
       ...(movePlacement && { movePlacement }),
       provisional: resource.provisional === true,
       x: rectangle.x,

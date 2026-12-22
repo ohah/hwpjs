@@ -24,7 +24,6 @@ function sourceCell(content, paragraph, point) {
     !paragraph ||
     paragraph.createdCell ||
     paragraph.clipped ||
-    paragraph.sourceOffsets ||
     paragraph.editable !== true
   )
     return null;
@@ -36,7 +35,6 @@ function sourceCell(content, paragraph, point) {
     !source ||
     source.createdCell ||
     source.clipped ||
-    source.sourceOffsets ||
     source.editable !== true ||
     source.text !== paragraph.text ||
     paragraph.section !== point.section ||

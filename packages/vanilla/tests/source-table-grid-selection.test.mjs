@@ -368,12 +368,6 @@ const refusals = [
       c.paragraphs[0].currentReference = { kind: 'created' };
     },
   ],
-  [
-    'source mapping',
-    (c) => {
-      c.paragraphs[0].sourceOffsets = [0, 1, 2, 3, 4];
-    },
-  ],
 ];
 for (const [name, mutate] of refusals)
   test(`source refusal: ${name}`, () =>
@@ -384,6 +378,17 @@ for (const [name, mutate] of refusals)
       },
       mutate,
     ));
+test('a cell paragraph with an object keeps its source address', () =>
+  run(
+    'hwp5',
+    async (f, s) => assert.equal(s.captureSourceTableGridSelection()?.listNode, 20),
+    (c) => {
+      c.paragraphs[0].sourceOffsets = [
+        { at: 0, source: 0 },
+        { at: 1, source: 8 },
+      ];
+    },
+  ));
 test('own uint32 numbers, positive dimensions, safe area and stale DTO', () =>
   run('hwpx', async (f, s, select, content) => {
     for (const [object, key, value] of [

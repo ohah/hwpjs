@@ -11,7 +11,7 @@ export function trailingCellPictures(text) {
 
 // Every participating row must belong to the same original physical list.
 // Do not infer a target from a text match or from the rendered rectangle.
-export function pictureCellMembers(content, cell, host, operation) {
+export function pictureCellMembers(content, cell, host) {
   const ids = cell?.paragraphs;
   const address = host?.tableCell;
   if (!address || !Array.isArray(ids) || !ids.length || cell.listNode !== address.listNode)
@@ -46,14 +46,13 @@ export function pictureCellMembers(content, cell, host, operation) {
       !cellPictureRun(content, host, rows))
   )
     return null;
-  if (content.format === 'hwp5' && !sourceList(content, cell, host, rows, operation === 'insert'))
-    return null;
+  if (content.format === 'hwp5' && !sourceList(content, cell, host, rows)) return null;
   return rows;
 }
 
 // A projected paragraph number can change after materialization. Resolve the
 // ordered original PARA_HEADERs from this table control and LIST_HEADER.
-function sourceList(content, cell, host, rows, inserting) {
+function sourceList(content, cell, host, rows) {
   const {
     section,
     tableCell: { tableNode, listNode },
@@ -77,14 +76,7 @@ function sourceList(content, cell, host, rows, inserting) {
     (f) => f.section === section && (f.list_node === listNode || ids.has(f.paragraph)),
   );
   if (flows.length !== rows.length) return false;
-  // Repeated splits can create IDs out of numerical order. The physical
-  // list determines membership and order. Only Native can publish them.
-  const split = inserting && flows[1]?.generated === true;
-  if (
-    split &&
-    (flows.some((f) => f.break_flags !== 0) || rows.some((p) => p.text.includes('\ufffc')))
-  )
-    return false;
+  const originals = new Set();
   const generated = new Set();
   let previous = listNode;
   for (const [i, row] of rows.entries()) {
@@ -102,21 +94,13 @@ function sourceList(content, cell, host, rows, inserting) {
       ref.scope !== host.currentReference?.scope
     )
       return false;
-    if (split && i > 0) {
+    // A live split adds a paragraph with its own ID after its source paragraph.
+    if (f.generated === true) {
       if (
-        f.generated !== true ||
         f.source_node !== null ||
-        f.template_node !== previous ||
-        previous !== listNode + 1 ||
+        !originals.has(f.template_node) ||
         ref.kind !== 'generated' ||
-        typeof ref.id !== 'string' ||
-        !/^[1-9][0-9]{0,9}$/.test(ref.id) ||
-        Number(ref.id) > 0xffffffff ||
-        generated.has(ref.id) ||
-        typeof ref.scope !== 'string' ||
-        !ref.scope.length ||
-        typeof ref.epoch !== 'string' ||
-        !ref.epoch.length
+        generated.has(ref.id)
       )
         return false;
       generated.add(ref.id);
@@ -132,22 +116,9 @@ function sourceList(content, cell, host, rows, inserting) {
     )
       return false;
     previous = f.source_node;
+    originals.add(previous);
   }
   return true;
-}
-
-export function isSplitPictureContinuation(content, host) {
-  if (content?.format !== 'hwp5' || host?.currentReference?.kind !== 'generated' || !host.tableCell)
-    return false;
-  const { tableNode, listNode } = host.tableCell;
-  const tables = content.tables?.filter(
-    (t) => t.section === host.section && t.tableNode === tableNode,
-  );
-  if (tables?.length !== 1) return false;
-  const cells = tables[0].cells?.filter((cell) => cell.listNode === listNode);
-  if (cells?.length !== 1) return false;
-  const members = pictureCellMembers(content, cells[0], host, 'insert');
-  return !!members && members.length > 1 && members[0] !== host;
 }
 
 export function hwp5CellPictureRun(content, host, members = [host], unit) {

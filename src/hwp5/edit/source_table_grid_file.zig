@@ -29,6 +29,8 @@ pub const Options = struct {
     /// Counts occurrences, including pre-existing zero/duplicate IDs.
     max_paragraphs: usize = 100_000,
     max_cells: usize = 100_000,
+    /// Paragraph numbers used by values that are not in these bytes yet.
+    reserved_paragraph_ids: []const u32 = &.{},
 };
 
 /// Caller frees the new CFB bytes. Source and all non-target stream contents
@@ -72,6 +74,7 @@ pub fn transform(a: std.mem.Allocator, input: []const u8, request: Request, opti
     defer ids.deinit();
     const inventory = try inspect(s, &opened, request.section, options, if (selection == null) &ids else null);
     if (inserted_count > options.max_paragraphs - inventory.total.paragraphs) return error.LimitExceeded;
+    for (options.reserved_paragraph_ids) |id| try ids.put(id, {});
     const fresh = try s.alloc(u32, inserted_count);
     // One monotone cursor: expected O(records + paragraphs + inserted cells),
     // independent of existing ID magnitudes, with no wraparound.

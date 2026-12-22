@@ -154,7 +154,7 @@ export function createHwp5ChartPropertiesTool(options: {
               gate,
             );
           const cellInfo = capture.geometrySelector
-            ? '표 셀 안에 들어가는 너비와 높이만 변경할 수 있습니다.'
+            ? '너비는 셀 안쪽 너비까지 변경할 수 있습니다. 높이에 따라 행이 늘어납니다.'
             : '표 셀에 삽입된 차트입니다. 여기서는 크기와 위치를 바꿀 수 없습니다.';
           status.textContent = !capture.inCell
             ? '크기와 위치는 현재 개체의 편집 가능 여부에 따라 변경할 수 있습니다.'

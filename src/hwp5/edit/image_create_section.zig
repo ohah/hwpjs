@@ -151,6 +151,29 @@ fn requireDirectDrawings(a: std.mem.Allocator, tree: Tree, owner: usize, expecte
     if (count != expected) return error.UnsupportedPictureInsertionControl;
 }
 
+/// The host text keeps every other character and control as it is. Only the
+/// records of one new drawing are added between them.
+fn retainedControl(code: u16, data: []const u8) bool {
+    return switch (code) {
+        // Tab, line break, hyphen and fixed spaces have no record.
+        9, 10, 24, 30, 31 => true,
+        11 => id: {
+            const value = std.mem.readInt(u32, data[0..4], .little);
+            break :id value == rules.table_id or value == rules.equation_id;
+        },
+        // Hidden comment, header or footer, note, numbers, page controls,
+        // bookmark and ruby text.
+        15, 16, 17, 18, 21, 22, 23 => true,
+        else => false,
+    };
+}
+
+fn requireExactLinks(a: std.mem.Allocator, tree: Tree, owner: usize) !void {
+    var links = try @import("../body/control_links.zig").Links.build(a, tree);
+    defer links.deinit(a);
+    for (links.items) |link| if (link.paragraph_node == owner and link.identity != .exact) return error.UnsupportedPictureInsertionControl;
+}
+
 // Ephemeral author-only context. The file version is from the current source,
 // never an ABI/client field and never retained by History.
 const DrawingRequest = struct {
@@ -168,7 +191,6 @@ const DrawingRequest = struct {
 pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: model.Section, index: usize, req: Request, id: u32, ordinal: u16, char_count: usize, limit: usize) !@import("../chart/create_section.zig").Result {
     var tree = try @import("source_tree.zig").parse(a, raw, version, .{});
     defer tree.deinit(a);
-    try @import("field_free_section.zig").validate(tree);
     if (index >= current.paragraphs.len) return error.InvalidParagraph;
     const p = current.paragraphs[index];
     // The shared splice requires the image author's physical cell proof below.
@@ -179,11 +201,10 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
     var it = try @import("../body/text.zig").Iterator.init(text);
     var prefix: usize = 0;
     var drawings: usize = 0;
+    var retained = false;
     while (try it.next()) |token| {
         if (token.value != .control) continue;
         const control = token.value.control;
-        // Nested hosts must still pass the full physical cell and mask check.
-        if (control.code == 10 and p.parent_node != null) continue;
         if (control.code == 13 and token.start_unit + 1 == text.len / 2) continue;
         if (control.code == 2 and token.start_unit == prefix) {
             const control_id = std.mem.readInt(u32, control.data[0..4], .little);
@@ -192,15 +213,17 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
                 continue;
             }
         }
-        // EQEDIT is a sibling of GSO only in a verified cell. The cell
-        // writer binds each marker to its physical control before splicing.
-        if (p.parent_node != null and control.code == 11 and std.mem.readInt(u32, control.data[0..4], .little) == rules.equation_id) continue;
         if (control.code == 11 and std.mem.readInt(u32, control.data[0..4], .little) == rules.drawing_id) {
             drawings += 1;
             continue;
         }
+        if (retainedControl(control.code, control.data)) {
+            retained = true;
+            continue;
+        }
         return error.UnsupportedPictureInsertionControl;
     }
+    if (retained) try requireExactLinks(a, tree, try p.originalNode());
     if (drawings != 0) try requireDirectDrawings(a, tree, try p.originalNode(), drawings);
     if (req.target.anchor.unit < prefix) return error.InvalidPictureInsertionPosition;
     const drawing: DrawingRequest = .{ .target = req.target, .expected_text_utf16le = req.expected_text_utf16le, .box = req.box, .image = req.image, .version = version, .ordinal = ordinal };
@@ -208,8 +231,8 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, current: m
 }
 const Author = struct {
     pub const verifyCell = @import("image_cell_host.zig").verify;
-    pub fn checkCell(a: std.mem.Allocator, tree: Tree, raw: []const u8, version: Version, current: model.Section, index: usize, req: DrawingRequest, id: u32, _: u16, limit: usize) !void {
-        try @import("image_cell_host.zig").inspectPicture(a, tree, raw, version, current, index, req.plain(), id, req.ordinal, limit);
+    pub fn checkCell(a: std.mem.Allocator, tree: Tree, raw: []const u8, _: Version, current: model.Section, index: usize, req: DrawingRequest, _: u32, _: u16, limit: usize) !void {
+        try @import("image_cell_host.zig").inspectPicture(a, tree, raw, current, index, req.plain(), limit);
     }
     pub fn create(a: std.mem.Allocator, req: DrawingRequest, id: u32, level: u10, ordinal: u16, limit: usize) !@import("equation_create_records.zig").Fragment {
         try @import("image_create_request.zig").validate(req.plain());

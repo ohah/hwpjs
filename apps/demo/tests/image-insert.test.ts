@@ -60,7 +60,7 @@ function fixture(format = 'hwp5', text = 'abc') {
             selectionOwner: 'section:0:body',
             editable: true,
             plainEditable: true,
-            currentReference: { kind: 'original' },
+            currentReference: { kind: 'original', section: 0 },
           },
         ],
       },
@@ -279,10 +279,18 @@ function cellFixture(format: string, available = true, span = 1, text = '가') {
         {
           section: 0,
           tableNode: 1,
+          partial: false,
           sourceGeometry: { in_margin: [100, 200, 300, 400] },
+          layoutSource: { object_flags: 1, inner_margins: [100, 200, 300, 400] },
           cells: [
             {
               listNode: 2,
+              row: 0,
+              column: 0,
+              rowSpan: 1,
+              columnSpan: 1,
+              layoutSource: { protected: false },
+              sourceTextDirection: 0,
               width: 12000,
               height: 3200,
               paragraphs: [0],
@@ -306,20 +314,12 @@ for (const format of ['hwp5', 'hwpx']) {
     const { f, state } = cellFixture(format);
     assert.equal(f.port.presentation().enabled, true);
     const captured = await f.port.capture();
-    assert.deepEqual(captured.cellBox, {
-      width: 11700,
-      height: 2500,
-      ...(format === 'hwp5' ? { heightMaximum: 2500 } : {}),
-    });
+    assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
     assert.deepEqual(fittedInsertImageSize(1000, 500, captured.cellBox), {
       width: 5000,
       height: 2500,
     });
     assert.deepEqual(fittedInsertImageSize(16, 12, captured.cellBox), { width: 1200, height: 900 });
-    if (format === 'hwp5') {
-      await assert.rejects(f.port.insert(captured, payload()), /CellPictureTooTall/);
-      assert.equal(f.writes.length, 0);
-    }
     await f.port.insert(captured, { ...payload(), height: 2500 });
     const { request } = imageInsertMessage(f.writes[0].payload, state);
     if (format === 'hwp5') {
@@ -340,6 +340,21 @@ for (const format of ['hwp5', 'hwpx']) {
     await assert.rejects(f.port.insert(captured, payload()), /Stale/);
     assert.equal(f.writes.length, 0);
   });
+}
+function hwp5CellPage(patch = {}) {
+  const { margin, width, height } = pictureCellPage();
+  return {
+    section: 0,
+    source_node: 1,
+    ...margin,
+    width,
+    height,
+    orientation: 'widely',
+    binding: 'top',
+    flags: 5,
+    extra_bytes: 0,
+    ...patch,
+  };
 }
 function pictureCellPage() {
   return {
@@ -418,14 +433,9 @@ for (const format of ['hwp5', 'hwpx'])
     }
     replaceCells([selected, other]);
     const captured = await f.port.capture();
-    assert.deepEqual(captured.cellBox, {
-      width: 11700,
-      height: 2500,
-      ...(format === 'hwp5' ? { heightMaximum: 2500 } : {}),
-    });
+    assert.deepEqual(captured.cellBox, { width: 11700, height: 2500 });
     for (const cells of [
-      [selected],
-      [selected, { ...other, column: 1 }],
+      ...(format === 'hwpx' ? [[selected], [selected, { ...other, column: 1 }]] : []),
       [selected, { ...other, listNode: 2 }],
       [
         { ...selected, columnSpan: 1 },
@@ -867,55 +877,24 @@ test('HWPX 한 줄 맞춤 셀의 실제 남은 폭을 제안하고 그림이 글
   assert.equal(f.writes.length, 1);
 });
 
-test('HWP5 셀의 기존 그림은 원본 제어 위치를 대조하고 표시 폭을 한 번씩 뺀다', async () => {
+test('HWP5 셀의 기존 그림은 같은 줄의 너비만 한 번씩 뺀다', async () => {
   const { f, state } = cellFixture('hwp5', true, 1, '가\ufffc\ufffc');
   const content = state.content as any;
-  const pictures = [1, 2].map((anchorUnit, i) => ({
+  const picture = (paragraph: number, anchorUnit: number, width: number) => ({
     section: 0,
-    paragraph: 0,
+    paragraph,
     anchorUnit,
-    state: 'located',
-    flow: { textWrap: 0 },
-    pictureNode: 24 + i,
-    geometry: { width: i ? 4800 : 1200, height: 900, treatAsCharacter: true },
-  }));
-  const offsets = [
-    { at: 0, source: 0 },
-    { at: 2, source: 9 },
-    { at: 3, source: 17 },
-  ];
-  function replace(sites: unknown[], sourceOffsets = offsets) {
-    f.setState(
-      f.makeState({
-        selection: state.selection,
-        content: {
-          ...content,
-          pictures: sites,
-          paragraphs: [{ ...content.paragraphs[0], sourceOffsets }],
-        },
-      }),
-    );
-  }
-  replace(pictures);
-  assert.deepEqual((await f.port.capture()).cellBox, {
-    width: 5700,
-    height: 2500,
-    heightMaximum: 2500,
+    geometry: { width, height: 9000, treatAsCharacter: true },
   });
-  for (const sites of [
-    [pictures[0]],
-    [pictures[0], pictures[0]],
-    [pictures[0], { ...pictures[1], state: 'unsupported_anchor' }],
-  ]) {
-    replace(sites);
-    await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
+  const pair = [picture(0, 1, 1200), picture(0, 2, 4800)];
+  function replace(pictures: unknown[]) {
+    f.setState(f.makeState({ selection: state.selection, content: { ...content, pictures } }));
   }
-  replace(pictures, [...offsets.slice(0, 2), { at: 3, source: 10 }]);
-  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
-  replace([
-    pictures[0],
-    { ...pictures[1], geometry: { width: 10500, height: 900, treatAsCharacter: true } },
-  ]);
+  for (const pictures of [pair, [...pair, ...pair], [...pair, picture(1, 1, 700)]]) {
+    replace(pictures);
+    assert.deepEqual((await f.port.capture()).cellBox, { width: 5700, height: 2500 });
+  }
+  replace([pair[0], picture(0, 2, 10500)]);
   await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
   assert.equal(f.writes.length, 0);
 });
@@ -1018,94 +997,6 @@ test('HWPX 여러 문단의 그림은 선택 문단의 너비와 다른 문단�
   await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   set([{ ...picture, geometry: { ...picture.geometry, height: 9400 } }]);
   await assert.rejects(f.port.capture(), /InvalidPictureInsertionSize/);
-  assert.equal(f.writes.length, 0);
-});
-
-test('HWP5는 문단마다 독립된 제어 위치를 확인하고 다른 문단의 최대 그림 높이를 뺀다', async () => {
-  const { f, state } = cellFixture('hwp5', true, 1, '가\ufffc');
-  const content = state.content as any;
-  const [table] = content.tables;
-  const [host] = content.paragraphs;
-  const cell = {
-    ...table.cells[0],
-    ...host.tableCell,
-    paragraphs: [0, 1],
-    layoutSource: { table_record_node: 1, list_node: 2 },
-  };
-  const rows = [host.text, '나\ufffc\ufffc'].map((text, paragraph) => ({
-    ...host,
-    paragraph,
-    text,
-    currentReference: {
-      kind: 'original',
-      section: 0,
-      id: String(3 + paragraph * 6),
-      epoch: '1',
-      scope: '1',
-    },
-    sourceOffsets: [
-      { at: 0, source: 0 },
-      { at: 2, source: 9 },
-      ...(paragraph ? [{ at: 3, source: 17 }] : []),
-    ],
-  }));
-  const pictures = [0, 1, 1].map((paragraph, i) => ({
-    section: 0,
-    paragraph,
-    pictureNode: i + 20,
-    anchorUnit: i === 2 ? 2 : 1,
-    state: 'located',
-    flow: { textWrap: 0 },
-    geometry: { width: 1200, height: i === 1 ? 1500 : 900, treatAsCharacter: true },
-  }));
-  function set(sites: unknown[]) {
-    f.setState(
-      f.makeState({
-        selection: state.selection,
-        content: {
-          ...content,
-          pictures: sites,
-          paragraphs: rows,
-          tables: [
-            {
-              ...table,
-              hostParagraph: 3,
-              cells: [cell],
-              anchorSource: { paragraph: 3, control_node: 0, table_record_node: 1 },
-            },
-          ],
-          currentParagraphFlows: rows.map(({ paragraph, currentReference }) => ({
-            section: 0,
-            paragraph,
-            host: 'table_cell',
-            list_node: 2,
-            parent_node: 0,
-            source_node: Number(currentReference.id),
-            template_node: Number(currentReference.id),
-            top_level: false,
-            generated: false,
-          })),
-        },
-      }),
-    );
-  }
-  set([...pictures].reverse());
-  const peer = await f.port.capture();
-  await assert.rejects(f.port.insert(peer, { ...payload(), height: 1001 }), /CellPictureTooTall/);
-  assert.equal(f.writes.length, 0);
-  assert.deepEqual((await f.port.capture()).cellBox, {
-    width: 10500,
-    height: 1000,
-    heightMaximum: 1000,
-  });
-  set([pictures[0], pictures[1], { ...pictures[2], pictureNode: pictures[0].pictureNode }]);
-  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
-  set([pictures[0], pictures[1]]);
-  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
-  // EditorState copies the input. Change the source before taking the snapshot.
-  rows[1].sourceOffsets[1].source += 7;
-  set(pictures);
-  await assert.rejects(f.port.capture(), /UnsupportedPictureInsertionHost/);
   assert.equal(f.writes.length, 0);
 });
 
@@ -1370,18 +1261,27 @@ for (const format of ['hwp5', 'hwpx']) {
   );
 }
 
-test('HWP5 비율을 유지해 계산한 높이가 한도를 넘으면 삽입 전에 알려준다', async () => {
-  const { f } = cellFixture('hwp5');
+test('HWP5 비율을 유지해 계산한 높이가 쪽 본문을 넘으면 삽입 전에 알려준다', async () => {
+  const { f, state } = cellFixture('hwp5');
+  f.setState(
+    f.makeState({
+      selection: state.selection,
+      content: {
+        ...(state.content as any),
+        pageSources: [hwp5CellPage({ width: 4000 })],
+      },
+    }),
+  );
   const h = ui('hwp5', undefined, f);
   await h.tool.open();
   await h.select();
   const width = h.role('image-insert-width');
-  width.value = insertImageMillimeters(5002);
+  width.value = insertImageMillimeters(2802);
   fire(width, 'input');
-  assert.equal(h.role('image-insert-height').value, insertImageMillimeters(2501));
+  assert.equal(h.role('image-insert-height').value, insertImageMillimeters(1401));
   assert.equal(h.role('image-insert-confirm').disabled, true);
-  assert.match(h.role('image-insert-status').textContent, /높이.*8[.]819 mm/);
-  width.value = insertImageMillimeters(5000);
+  assert.match(h.role('image-insert-status').textContent, /높이.*4[.]939 mm/);
+  width.value = insertImageMillimeters(2800);
   fire(width, 'input');
   assert.equal(h.role('image-insert-confirm').disabled, false);
   h.tool.dispose();
@@ -1674,6 +1574,7 @@ for (const format of ['hwp5', 'hwpx']) {
             ...content,
             pictures: pictures.reverse(),
             pageSettings: [pictureCellPage()],
+            pageSources: [hwp5CellPage()],
             tables: [{ ...table, cells: [{ ...table.cells[0], sourceLineWrap: 0 }] }],
             paragraphs: [{ ...content.paragraphs[0], sourceOffsets }],
           },
@@ -1682,8 +1583,8 @@ for (const format of ['hwp5', 'hwpx']) {
       const hx = format === 'hwpx';
       assert.deepEqual((await f.port.capture()).cellBox, {
         width: 7700,
-        height: hx ? 2500 : 1300,
-        heightMaximum: hx ? 8200 : 1300,
+        height: 2500,
+        heightMaximum: hx ? 8200 : 9400,
       });
     },
   );
@@ -1813,6 +1714,7 @@ test('HWP5 새 표의 그림 삽입은 같은 글자가 든 두 번째 셀의 �
   const selector = { section: 0, ...address };
   const content = {
     ...f.editor.getEditorState().content,
+    pageSources: [hwp5CellPage()],
     cellImageInsertionAvailable: true,
     createdCellImageInsertionAvailable: true,
     createdTables: [
@@ -1865,8 +1767,8 @@ test('HWP5 새 표의 그림 삽입은 같은 글자가 든 두 번째 셀의 �
   }));
   assert.equal(port.presentation().enabled, true);
   const c = await port.capture();
-  assert.deepEqual(c.cellBox, { width: 7500, height: 3800, heightMaximum: 3800 });
-  await assert.rejects(port.insert(c, { ...payload(), height: 3801 }), /CellPictureTooTall/);
+  assert.deepEqual(c.cellBox, { width: 7500, height: 3800, heightMaximum: 9400 });
+  await assert.rejects(port.insert(c, { ...payload(), height: 9401 }), /CellPictureTooTall/);
   await port.insert(c, payload());
   assert.equal(f.writes.length, 1);
   const captured = captureImageInsertPayload(f.writes[0].payload);

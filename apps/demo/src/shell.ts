@@ -348,7 +348,7 @@ export function createDemoShell(root: HTMLElement, options: DemoShellOptions) {
   const shapeCopyFocusTargets: HTMLElement[] = [];
   const commandButton = (
     command: DemoCommand,
-    label = labels.get(command) || command,
+    label = labels.get(command) ?? DEMO_COMMAND_REGISTRY[command].label,
     icon?: ShellIcon,
     beforeDispatch?: () => void,
   ) => {

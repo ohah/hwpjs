@@ -1,9 +1,9 @@
-import { cellPlacement, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
+import { hwp5SourceCell, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
 
 export function hwp5EquationCellBox(content, target) {
-  if (content?.cellEquationInsertionAvailable !== true) return null;
-  const grids = content.mergedCellEquationInsertionAvailable === true ? new Map() : undefined;
-  return insertionBox(content, target, grids);
+  return content?.cellEquationInsertionAvailable === true
+    ? insertionBox(content, target, content.mergedCellEquationInsertionAvailable === true)
+    : null;
 }
 
 export function hwp5PendingEquationBox(content, caret) {
@@ -16,10 +16,10 @@ export function hwp5PendingEquationBox(content, caret) {
 // Bind the display unit back to the original LIST via the independent
 // physical equation site and the current paragraph flow.
 export function hwp5CellEquationOwner(content, row, node, unit, flow = undefined) {
-  return hwp5EquationCellReference(content, row, node, unit, flow, new Map()) !== null;
+  return hwp5EquationCellReference(content, row, node, unit, flow) !== null;
 }
 
-export function hwp5EquationCellReference(content, row, node, unit, flow, grids) {
+export function hwp5EquationCellReference(content, row, node, unit, flow) {
   const cell = row.tableCell;
   if (
     content?.format !== 'hwp5' ||
@@ -69,8 +69,5 @@ export function hwp5EquationCellReference(content, row, node, unit, flow, grids)
     flow.paragraph !== row.paragraph
   )
     return null;
-  const placement = cellPlacement(content, row, false, 2, grids);
-  if (!placement || (placement.run ? !placement.run.units.has(owner) : row.equations.length !== 1))
-    return null;
-  return placement.reference;
+  return hwp5SourceCell(content, row) ? cell : null;
 }

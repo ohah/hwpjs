@@ -3,7 +3,6 @@ export function pictureCellMembers(
   content: unknown,
   cell: unknown,
   host: unknown,
-  operation?: 'insert',
 ): readonly { readonly text: string }[] | null;
 export const hwp5CellPictureRun: typeof hwpxCellPictureRun;
 export function hwpxCellPictureRun(
@@ -16,4 +15,3 @@ export function hwpxCellPictureRun(
   readonly width: number;
   readonly siblingHeight: number;
 } | null;
-export function isSplitPictureContinuation(content: unknown, host: unknown): boolean;

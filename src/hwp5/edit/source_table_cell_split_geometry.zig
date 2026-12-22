@@ -78,6 +78,15 @@ pub fn axis(a: std.mem.Allocator, cells: []const Cell, count: u32, horizontal: b
     }
     return result;
 }
+/// Hangul can store sizes that do not form one set of tracks. A cell on a single
+/// track has no grid line inside, so its division needs only its own size. The
+/// other lines give an order; every other cell keeps its stored size.
+fn unitAxis(a: std.mem.Allocator, count: u32, start: u32, span: u32, size: u32, reason: anyerror) ![]u32 {
+    if (reason != error.UnsupportedSourceTableSplitGeometry or span != 1) return reason;
+    const result = try a.alloc(u32, @as(usize, count) + 1);
+    for (result, 0..) |*line, index| line.* = @intCast(if (index <= start) index else index - 1 + size);
+    return result;
+}
 pub const Edges = struct { values: []const u32, old: []const u32, pieces: []const u32 };
 pub fn refine(a: std.mem.Allocator, original: []const u32, start: usize, end: usize, parts: u32) !Edges {
     const length = original[end] - original[start];
@@ -108,7 +117,8 @@ pub fn refine(a: std.mem.Allocator, original: []const u32, start: usize, end: us
     return .{ .values = combined[0..count], .old = old, .pieces = pieces };
 }
 pub const Output = struct { template: usize, row: u32, column: u32, row_span: u32, column_span: u32, width: u32, height: u32, blank: bool };
-pub const Plan = struct { rows: u32, columns: u32, starts: []?Output, row_cells: []u16 };
+/// `old_rows` and `old_columns` give the new position of each old grid line.
+pub const Plan = struct { rows: u32, columns: u32, starts: []?Output, row_cells: []u16, old_rows: []const u32, old_columns: []const u32 };
 fn place(plan: Plan, covered: []bool, cell: Output) !void {
     if (cell.row_span == 0 or cell.column_span == 0 or cell.row + cell.row_span > plan.rows or cell.column + cell.column_span > plan.columns)
         return error.InvalidSourceTableGrid;
@@ -127,16 +137,16 @@ pub fn create(a: std.mem.Allocator, cells: []const Cell, rows: u32, columns: u32
     // Keep the existing positive declared-extent admission. Its bytes remain
     // owned by the untouched control header, independently of cell sums.
     if (width == 0 or height == 0) return error.UnsupportedSourceTableSplitGeometry;
-    const x = try axis(a, cells, columns, true);
-    const y = try axis(a, cells, rows, false);
     const cell = cells[selected];
+    const x = axis(a, cells, columns, true) catch |err| try unitAxis(a, columns, cell.column, cell.column_span, cell.width, err);
+    const y = axis(a, cells, rows, false) catch |err| try unitAxis(a, rows, cell.row, cell.row_span, cell.height, err);
     const next_x = try refine(a, x, cell.column, @as(usize, cell.column) + cell.column_span, request.columns);
     const next_y = try refine(a, y, cell.row, @as(usize, cell.row) + cell.row_span, request.rows);
     const nr = next_y.values.len - 1;
     const nc = next_x.values.len - 1;
     const count = try std.math.mul(usize, nr, nc);
     if (nr > 65535 or nc > 65535 or count > limit) return error.LimitExceeded;
-    const plan: Plan = .{ .rows = @intCast(nr), .columns = @intCast(nc), .starts = try a.alloc(?Output, count), .row_cells = try a.alloc(u16, nr) };
+    const plan: Plan = .{ .rows = @intCast(nr), .columns = @intCast(nc), .starts = try a.alloc(?Output, count), .row_cells = try a.alloc(u16, nr), .old_rows = next_y.old, .old_columns = next_x.old };
     @memset(plan.starts, null);
     @memset(plan.row_cells, 0);
     const covered = try a.alloc(bool, count);

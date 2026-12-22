@@ -1,9 +1,9 @@
-import { cellPlacement, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
+import { hwp5SourceCell, insertionBox, pendingBox } from './hwp5-inline-cell-box.mjs';
 
 export function hwp5ChartCellBox(content, target) {
-  if (content?.cellChartInsertionAvailable !== true) return null;
-  const grids = content.mergedCellChartInsertionAvailable === true ? new Map() : undefined;
-  return insertionBox(content, target, grids);
+  return content?.cellChartInsertionAvailable === true
+    ? insertionBox(content, target, content.mergedCellChartInsertionAvailable === true)
+    : null;
 }
 
 export function hwp5PendingChartBox(content, caret) {
@@ -13,10 +13,10 @@ export function hwp5PendingChartBox(content, caret) {
 // One physical GSO, its direct component and the spec24 OLE must belong
 // to the current LIST member. A cell target never promotes the outer table.
 export function hwp5CellChartOwner(content, row, target, flow = undefined) {
-  return hwp5ChartCellReference(content, row, target, flow, new Map()) !== null;
+  return hwp5ChartCellReference(content, row, target, flow) !== null;
 }
 
-export function hwp5ChartCellReference(content, row, target, flow, grids) {
+export function hwp5ChartCellReference(content, row, target, flow) {
   const cell = row?.tableCell;
   const owner = target?.owner;
   const frame = target?.frame;
@@ -73,16 +73,5 @@ export function hwp5ChartCellReference(content, row, target, flow, grids) {
     flow.paragraph !== row.paragraph
   )
     return null;
-  const placement = cellPlacement(content, row, false, 3, grids);
-  if (!placement) return null;
-  const { box, reference, run } = placement;
-  if (
-    run
-      ? run.units.get(target) !== owner.current_unit || !run.units.has(target)
-      : owner.control_node !== owner.paragraph_node + 3 || owner.current_unit !== target.anchorUnit
-  )
-    return null;
-  return g.width > 0 && g.height > 0 && g.width <= box.width && g.height <= box.height
-    ? reference
-    : null;
+  return g.width > 0 && g.height > 0 && hwp5SourceCell(content, row) ? cell : null;
 }

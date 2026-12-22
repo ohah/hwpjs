@@ -99,7 +99,7 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     if (deleting_cell_object) {
         // The structural splice must start on the same physical cell as capture.
         const unsupported = if (deleting_cell_picture) error.UnsupportedPictureDeletionOwner else if (deleting_cell_chart) error.UnsupportedChartDeletionOwner else error.UnsupportedEquationDeletionOwner;
-        if (protection.mode != .strict or pending[section_index].entries.len != 0 or !std.mem.eql(u8, decoded[section_index], emitted)) return unsupported;
+        if (protection.mode != .strict or !try @import("../edit/created_table_rebind.zig").inBody(a, &pending[section_index], &current) or !std.mem.eql(u8, decoded[section_index], emitted)) return unsupported;
         for (backgrounds.entries) |entry| if (entry.edit.section == section_index) return unsupported;
     }
     if (comptime @hasDecl(Author, "checkCellSource")) {
@@ -193,7 +193,12 @@ pub fn prepareWith(a: std.mem.Allocator, decoded: []const []u8, document: *const
     // is published on a late refusal; all other adapter intents remain owned.
     const verified = try @import("../edit/created_table_section.zig").write(a, owned, candidate, &tables, version, resources, limits);
     defer a.free(verified);
-    if (nested and !std.mem.eql(u8, owned, verified)) return error.PictureInsertionVerificationFailed;
+    if (nested) {
+        // The cell splice itself must be exact. Unsaved tables only add records.
+        const exact = try @import("../edit/created_table_section.zig").write(a, owned, candidate, &.{}, version, resources, limits);
+        defer a.free(exact);
+        if (!std.mem.eql(u8, owned, exact)) return error.PictureInsertionVerificationFailed;
+    }
     if (!deleting) {
         try Author.verify(a, owned, version, id, ordinal, request, candidate, target, true);
         var actual = try @import("../model_projection.zig").fromDecodedSections(a, version, &.{verified});

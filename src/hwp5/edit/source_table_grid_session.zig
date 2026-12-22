@@ -45,9 +45,9 @@ fn materializedSite(raw: []const u8, site: TableSite) !usize {
 
 /// Saved bytes contain the CURRENT section text and resource intents. Source
 /// record ordinals can move during serialization, so resolve the preserved TABLE
-/// order instead of reusing the old node index. Generated objects are excluded
-/// by the session before preparation.
-pub fn prepare(a: std.mem.Allocator, current_file: []const u8, active_source: []const u8, version: Version, edit: Edit, original_record_count: usize, style_count: usize) !model.Section {
+/// order instead of reusing the old node index. The session leaves unsaved
+/// tables out of these bytes and reserves their paragraph numbers.
+pub fn prepare(a: std.mem.Allocator, current_file: []const u8, active_source: []const u8, version: Version, edit: Edit, original_record_count: usize, style_count: usize, reserved_paragraph_ids: []const u32) !model.Section {
     const site = try tableSite(active_source, edit.table_node);
     var current = try Source.open(a, current_file);
     defer current.deinit();
@@ -63,7 +63,7 @@ pub fn prepare(a: std.mem.Allocator, current_file: []const u8, active_source: []
         .split = edit.split,
         .layout = edit.layout,
         .merge = edit.merge,
-    }, .{});
+    }, .{ .reserved_paragraph_ids = reserved_paragraph_ids });
     defer a.free(changed_file);
     var changed = try Source.open(a, changed_file);
     defer changed.deinit();

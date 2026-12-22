@@ -15,6 +15,10 @@ export function anchoredPictureResizeSelector(
   target: unknown,
   format: unknown,
 ): Readonly<{ section: number; pictureNode: number }> | null;
+export function isInlineResizePicture(
+  picture: unknown,
+  target: Readonly<{ section: number; pictureNode: number }> | null | undefined,
+): boolean;
 export function anchoredPictureResizeDisplayTarget(
   picture: unknown,
   format: unknown,

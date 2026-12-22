@@ -367,10 +367,11 @@ test('HWP5 split cell equations bind to each paragraph before and after saving',
       const equation = { kind: 'equation', section: 0, equationNode: host.equations[0].node };
       assert.equal(currentEquationObjectOwner(content, equation)?.paragraph, host);
       const [p, q] = content.paragraphs.slice(1, 3);
+      const other = host === p ? q : p;
       for (const rows of [
-        [q, p],
-        [p],
-        [p, { ...q, tableCell: { ...q.tableCell, listNode: 99 } }],
+        [other],
+        [p, q, host],
+        [other, { ...host, tableCell: { ...host.tableCell, listNode: 99 } }],
       ]) {
         const malformed = {
           ...content,
@@ -628,15 +629,20 @@ for (const [height, width] of [
         selectionVersion: state().stateVersion,
         options,
       });
-      for (const oversized of [{ width: cell.width + 1 }, { height: cell.height + 1 }]) {
-        const denied = await e.dispatchCommand(core.INSERT_EQUATION_COMMAND, {
-          ...payload(),
-          options: { ...options, ...oversized },
-        });
-        assert.equal(denied.status, 'rejected-unapplied');
-        assert.doesNotMatch(denied.error, /Stale/);
-        assert.deepEqual(await save(), merged);
-      }
+      const denied = await e.dispatchCommand(core.INSERT_EQUATION_COMMAND, {
+        ...payload(),
+        options: { ...options, width: cell.width + 1 },
+      });
+      assert.equal(denied.status, 'rejected-unapplied');
+      assert.doesNotMatch(denied.error, /Stale/);
+      assert.deepEqual(await save(), merged);
+      // An equation that is taller than the cell makes the row grow.
+      await apply(core.INSERT_EQUATION_COMMAND, {
+        ...payload(),
+        options: { ...options, height: cell.height + 1 },
+      });
+      await e.undo();
+      assert.deepEqual(await save(), merged);
       await apply(core.INSERT_EQUATION_COMMAND, payload());
       const inserted = await save();
       const [site] = state().content.paragraphs[paragraph].equations;
@@ -651,11 +657,7 @@ for (const [height, width] of [
           content.paragraphs[paragraph],
         );
         const [table] = content.tables;
-        for (const patch of [
-          { columnSpan: width + 1 },
-          { rowSpan: height + 1 },
-          { width: cell.width - 1 },
-        ]) {
+        for (const patch of [{ columnSpan: width + 1 }, { rowSpan: height + 1 }]) {
           const forged = {
             ...content,
             tables: [

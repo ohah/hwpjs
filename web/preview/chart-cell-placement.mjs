@@ -22,3 +22,11 @@ export function chartPageHost(content, host, flow, ole, grids) {
 export function fitsChartCell(ref, row, boxes, rect) {
   return fitsInlineCell(inlineCellBox(ref, row, boxes), rect);
 }
+
+/** A chart wider than its line shows only the part inside the cell. */
+export function chartCellClip(ref, row, boxes, rect) {
+  const box = inlineCellBox(ref, row, boxes);
+  if (!box) return null;
+  const { x, y, width, height } = box;
+  return fitsInlineCell(box, rect) ? {} : { clip: { x, y, width, height } };
+}

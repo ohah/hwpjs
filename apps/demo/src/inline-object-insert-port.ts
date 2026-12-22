@@ -178,9 +178,7 @@ export function createInlineObjectInsertPort(
       enabled: false,
       reason:
         reasons[result.reason ?? ''] ??
-        (kind === 'equation'
-          ? '편집 가능한 본문이나 일반 표 셀에 커서를 놓으세요. HWP5 표 셀에는 수식을 하나씩 삽입할 수 있습니다.'
-          : '편집 가능한 본문이나 일반 표 셀에 선택 영역 없이 커서를 놓으세요.'),
+        '편집 가능한 본문이나 표 셀에 선택 영역 없이 커서를 놓으세요.',
     };
   };
   const titleVersion = (state: EditorState) => {

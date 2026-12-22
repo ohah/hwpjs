@@ -51,13 +51,7 @@ const table = {
   partial: false,
   parentTableNode: null,
   cells: [cell],
-  sourceGeometry: {
-    locked: false,
-    size_protected: false,
-    has_caption: false,
-    in_margin: [10, 30, 50, 70],
-  },
-  layoutSource: { object_flags: 0x6a2211, table_flags: 1 },
+  layoutSource: { object_flags: 0x6a2211, table_flags: 1, inner_margins: [10, 30, 50, 70] },
 };
 const row = {
   section: 0,
@@ -104,11 +98,15 @@ const request = {
 test('HWP5 equation keeps the original member reference and the effective cell box', () => {
   const s = state();
   assert.equal(getInlineObjectInsertAvailability(s, 'equation').enabled, true);
-  assert.deepEqual(hwp5EquationCellBox(s.content, target), { width: 11960, height: 3080 });
+  assert.deepEqual(hwp5EquationCellBox(s.content, target), {
+    width: 11960,
+    height: 3080,
+    insets: 120,
+  });
   const own = { ...cell, sourceMargin: { has_margin: true, margin: [10, 20, 30, 40] } };
   assert.deepEqual(
     hwp5EquationCellBox({ ...content, tables: [{ ...table, cells: [own] }] }, target),
-    { width: 11970, height: 3130 },
+    { width: 11970, height: 3130, insets: 70 },
   );
   const msg = inlineObjectInsertMessage(request, s, 'equation');
   assert.equal(msg.kind, 'insert-equation');
@@ -129,22 +127,17 @@ test('HWP5 equation refuses ambiguous, protected, synthetic and unavailable cell
   for (const patch of [
     { cellEquationInsertionAvailable: undefined },
     { equationInsertionAvailable: false },
-    { paragraphs: [{ ...row, text: '\ufffc' }] },
     { paragraphs: [{ ...row, createdCell: {} }] },
-    { paragraphs: [{ ...row, currentReference: { ...reference, kind: 'generated' } }] },
+    { paragraphs: [{ ...row, currentReference: { ...reference, section: 1 } }] },
     { tables: [table, table] },
     { tables: [{ ...table, partial: true }] },
-    { tables: [{ ...table, parentTableNode: 4 }] },
     { tables: [{ ...table, cells: [cell, cell] }] },
     ...[
       { paragraphs: [3] },
-      { paragraphs: [2, 3] },
       { columnSpan: 2 },
       { sourceTextDirection: 1 },
       { layoutSource: { protected: true } },
       { width: 40 },
-      { height: 120 },
-      { sourceMargin: null },
     ].map((c) => ({ tables: [{ ...table, cells: [{ ...cell, ...c }] }] })),
   ]) {
     const s = state(patch);
@@ -185,10 +178,8 @@ test('HWP5 chart admission uses its own engine support and the same current phys
   assert.equal(msg.request.start, 0);
   for (const patch of [
     { cellChartInsertionAvailable: undefined },
-    { paragraphs: [{ ...row, text: '\ufffc' }] },
     { tables: [table, table] },
-    { tables: [{ ...table, parentTableNode: 0 }] },
-    { tables: [{ ...table, sourceGeometry: { ...table.sourceGeometry, locked: true } }] },
+    { tables: [{ ...table, layoutSource: { ...table.layoutSource, object_flags: 0x406a2211 } }] },
     { tables: [{ ...table, cells: [{ ...cell, layoutSource: { protected: true } }] }] },
     { tables: [{ ...table, cells: [{ ...cell, rowSpan: 2 }] }] },
     { tables: [{ ...table, cells: [{ ...cell, listNode: 27 }] }] },

@@ -6,6 +6,17 @@ import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { placeFloatingPicture } from './picture-placement.mjs';
 import { printBoundsContain } from './print-page-scene.mjs';
 
+// The strict geometry is absent for a table with unknown flags. Its cells still
+// use the inner margins of the source table.
+function inlineCellInsets(table, cell) {
+  return sourceTableCellInsets(
+    table.sourceGeometry
+      ? table
+      : { sourceGeometry: { in_margin: table.layoutSource?.inner_margins } },
+    cell,
+  );
+}
+
 export function hwp5PrintCellPictureOwner(
   content,
   picture,
@@ -74,7 +85,7 @@ export function hwp5PrintCellPictureOwner(
   )
     return null;
   if (inline) {
-    const insets = sourceTableCellInsets(table, cells[0]);
+    const insets = inlineCellInsets(table, cells[0]);
     let group = runs.get(cells[0]);
     if (!group) {
       const members = pictureCellMembers(content, cells[0], host);

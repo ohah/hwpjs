@@ -80,10 +80,10 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     defer protection.deinit(a);
     if (anchor.paragraph >= protection.protected_paragraphs.len or protection.protected_paragraphs[anchor.paragraph])
         return error.UnsupportedPictureProtectedHost;
-    if (cell_parent) |table_control| {
+    if (cell_parent != null) {
         if (protection.mode != .strict or anchor.current_unit != anchor.source_unit)
             return error.UnsupportedPictureDeletionOwner;
-        try requireCell(a, decoded, version, part, section, tree, table_control, paragraph_node, protection.protected_paragraphs);
+        try requireCell(a, decoded, part, tree, paragraph_node, protection.protected_paragraphs);
     }
     const fields = try @import("local_field_spans.zig").collectReadableBound(a, raw, version, part);
     defer a.free(fields);
@@ -111,9 +111,9 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
     };
 }
 
-fn requireCell(a: std.mem.Allocator, decoded: []const []u8, version: Version, part: model.Section, section: usize, tree: @import("../body/tree.zig").Tree, parent: usize, member: usize, protected: []const bool) !void {
+fn requireCell(a: std.mem.Allocator, decoded: []const []u8, part: model.Section, tree: @import("../body/tree.zig").Tree, member: usize, protected: []const bool) !void {
     const unsupported = error.UnsupportedPictureDeletionOwner;
-    @import("image_cell_host.zig").requireMember(a, decoded[section], version, part, tree, parent, member, protected) catch |err| switch (err) {
+    _ = @import("cell_object_host.zig").requireMember(a, tree, part, member, protected) catch |err| switch (err) {
         error.UnsupportedPictureInsertionHost => return unsupported,
         else => return err,
     };

@@ -2387,7 +2387,8 @@ export fn hwp5_edit_chart_create_preview(ref_ptr: [*]const u8, ref_size: usize, 
     defer parsed.deinit();
     const profile = chart_create_profile.decode(parsed.value.profile) catch |err| return fail(err);
     checkChartCreateWire(ptr[0..size], profile, parsed.value.title) catch |err| return fail(err);
-    if (parsed.value.start >= witness.len / 2) return fail(error.InvalidChartCreateCaret);
+    // A paragraph without a text record still has its end mark.
+    if (parsed.value.start >= @max(witness.len / 2, 1)) return fail(error.InvalidChartCreateCaret);
     output = @import("../hwp5/chart/create_preview.zig").writeForTitle(a, parsed.value.data, profile, parsed.value.title, 16 * 1024 * 1024) catch |err| return fail(err);
     return 1;
 }

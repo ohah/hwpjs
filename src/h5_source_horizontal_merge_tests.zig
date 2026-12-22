@@ -140,13 +140,70 @@ test "H5 source horizontal merge authored 3x4 preserves anchor siblings axes and
     }
 }
 
-test "H5 source horizontal merge refuses covered content and stale table dimensions" {
+/// The paragraphs of one cell in order. Only the last one ends the list.
+fn expectCell(file: []const u8, table: usize, selection: anytype, expected: []const []const u8) !void {
+    var source = try source_api.Source.open(a, file);
+    defer source.deinit();
+    const raw = try source.decodeSection(a, 0);
+    defer a.free(raw);
+    const version = source.header.version();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const s = arena.allocator();
+    const inventory = try @import("hwp5/edit/source_table_plain_grid.zig").inspect(s, raw, version, .{
+        .table_node = table,
+        .expected_rows = 3,
+        .expected_columns = 4,
+        .layout = .observed8,
+    }, .{});
+    const cell = for (inventory.cells) |cell| {
+        if (cell.value.row == selection.row and cell.value.column == selection.first_column) break cell;
+    } else return error.MissingMergedCell;
+    try testing.expectEqual(expected.len, cell.group.paragraph_count);
+    var node = cell.group.begin;
+    for (expected, 0..) |text, index| {
+        const header = inventory.tree.nodes[node].record.value.header;
+        try testing.expectEqual(index + 1 == expected.len, header.countHighBit());
+        try testing.expectEqual(@as(u16, 0), header.line_segment_count);
+        const parts = try @import("hwp5/body/paragraph_children.zig").collect(inventory.tree, node);
+        const wide = try std.unicode.utf8ToUtf16LeAlloc(s, text);
+        const units = inventory.tree.nodes[parts.text_node.?].record.framing.payload;
+        try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(wide), units[0 .. units.len - 2]);
+        try testing.expectEqualSlices(u8, &.{ 13, 0 }, units[units.len - 2 ..]);
+        node = inventory.tree.nodes[node].subtree_end;
+    }
+    try testing.expectEqual(cell.group.end, node);
+}
+
+test "H5 source merge appends the paragraphs of every cell with content" {
+    const fixture = try authored("keep me");
+    defer a.free(fixture.bytes);
+    const row = request(fixture);
+    const merged = try transform.mergeHorizontal(a, fixture.bytes, row, .{});
+    defer a.free(merged);
+    try expectCell(merged, fixture.table_node, row.selection, &.{ "앵커😀", "keep me" });
+
+    // The first covered row has cells between the selected ones.
+    var column = row;
+    column.selection = .{ .row = 0, .last_row = 2, .first_column = 3, .last_column = 3 };
+    const vertical = try transform.mergeHorizontal(a, fixture.bytes, column, .{});
+    defer a.free(vertical);
+    try expectCell(vertical, fixture.table_node, column.selection, &.{ "keep me", "tail" });
+    try expectCell(vertical, fixture.table_node, row.selection, &.{"앵커😀"});
+
+    var all = row;
+    all.selection = .{ .row = 0, .last_row = 2, .first_column = 0, .last_column = 3 };
+    const whole = try transform.mergeHorizontal(a, fixture.bytes, all, .{});
+    defer a.free(whole);
+    try expectCell(whole, fixture.table_node, all.selection, &.{ "left", "앵커😀", "keep me", "tail" });
+}
+
+test "H5 source horizontal merge refuses stale table dimensions" {
     const fixture = try authored("keep me");
     defer a.free(fixture.bytes);
     const original = try a.dupe(u8, fixture.bytes);
     defer a.free(original);
     const target = request(fixture);
-    try testing.expectError(error.NonemptyCoveredSourceTableCell, transform.mergeHorizontal(a, fixture.bytes, target, .{}));
     var stale = target;
     stale.expected_columns = 3;
     try testing.expectError(error.SourceBindingMismatch, transform.mergeHorizontal(a, fixture.bytes, stale, .{}));
@@ -192,7 +249,10 @@ test "H5 source rectangle merge sums dimensions and refuses selection in a cover
     target.selection = .{ .row = 1, .last_row = 2, .first_column = 0, .last_column = 2 };
     var nonempty = target;
     nonempty.selection.last_column = 3;
-    try testing.expectError(error.NonemptyCoveredSourceTableCell, transform.mergeHorizontal(a, fixture.bytes, nonempty, .{}));
+    const joined = try transform.mergeHorizontal(a, fixture.bytes, nonempty, .{});
+    defer a.free(joined);
+    // The first cell keeps its own empty paragraph.
+    try expectCell(joined, fixture.table_node, nonempty.selection, &.{ "", "tail" });
     const merged = try transform.mergeHorizontal(a, fixture.bytes, target, .{});
     defer a.free(merged);
 
@@ -257,9 +317,9 @@ test "H5 source rectangle merge commits one history entry and reopens" {
     defer a.free(undo.bytes);
     try testing.expectEqualSlices(u8, baseline.bytes, undo.bytes);
     var rejected = edit;
-    rejected.merge.?.last_column = 3;
+    rejected.merge.?.last_column = 4;
     const before_rejection = history.stats();
-    try testing.expectError(error.NonemptyCoveredSourceTableCell, history.apply(session, .{ .edit_source_table_grid = rejected }));
+    try testing.expectError(error.InvalidSourceTableCellMerge, history.apply(session, .{ .edit_source_table_grid = rejected }));
     try testing.expectEqualDeep(before_rejection, history.stats());
     const preserved = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(preserved.bytes);

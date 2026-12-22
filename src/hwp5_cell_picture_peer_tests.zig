@@ -99,7 +99,7 @@ fn inspect(raw: []const u8, version: @import("hwp5/version.zig").Version, second
     try @import("hwp5/edit/image_cell_host.zig").inspect(a, tree, raw, version, second, req, next, 1024 * 1024);
 }
 
-test "live image H5 retained cell picture requires a previous resource and exact inline profile" {
+test "live image H5 retained cell picture does not restrict a neighboring cell" {
     const input = try fixture();
     defer a.free(input);
     const session = try Session.open(a, input);
@@ -119,21 +119,17 @@ test "live image H5 retained cell picture requires a previous resource and exact
     defer doc.deinit(a);
     const p = doc.sections[0].paragraphs[2];
     try inspect(raw, version, p, 2);
-    try t.expectError(error.UnsupportedPictureInsertionHost, inspect(raw, version, p, 1));
     try t.expectError(error.SourceBindingMismatch, inspect(raw, version, doc.sections[0].paragraphs[1], 2));
     var tree = try parse(a, raw, version, .{});
     defer tree.deinit(a);
     const copy = try a.dupe(u8, raw);
     defer a.free(copy);
-    // A one-unit inset is a valid crop. A negative left edge is not.
-    const at = @intFromPtr(tree.nodes[17].record.framing.payload.ptr) - @intFromPtr(raw.ptr);
-    copy[at + 44] = 1;
-    try inspect(copy, version, p, 2);
-    copy[at + 44] = raw[at + 44];
+    // A picture of another program can have any crop, effect or position. It
+    // stays in its own cell with all its bytes.
     for ([_]usize{ 15, 16, 17, 17 }, [_]usize{ 4, 108, 47, 74 }) |node, field| {
         const start = @intFromPtr(tree.nodes[node].record.framing.payload.ptr) - @intFromPtr(raw.ptr);
         copy[start + field] ^= if (field == 47) @as(u8, 128) else 1;
-        try t.expectError(error.UnsupportedPictureInsertionHost, inspect(copy, version, p, 2));
+        try inspect(copy, version, p, 2);
         copy[start + field] = raw[start + field];
     }
 }
@@ -218,9 +214,6 @@ test "live image H5 cell explicit line break separates picture widths and stacks
         try t.expectEqual(@as(usize, 1), std.mem.count(u8, input, span));
         const at = std.mem.indexOf(u8, input, span).?;
         input[at + extent + 2] = 10;
-        // A mismatched control mask is not a source for picture insertion.
-        raw[@intFromPtr(text.ptr) - @intFromPtr(raw.ptr) + 2] = 10;
-        try t.expectError(error.UnsupportedSourceTableGrid, @import("hwp5/edit/source_table_plain_grid.zig").insertionRuns(tree, 12, 15));
         std.mem.writeInt(u32, input[at + 4 ..][0..4], 1 << 10, .little);
     }
     const s = try Session.open(a, input);
@@ -244,9 +237,6 @@ test "live image H5 cell explicit line break separates picture widths and stacks
     req.image = jpeg;
     try t.expectError(error.InvalidPictureInsertionSize, h.applyBatch(s, &.{.{ .insert_image = req }}));
     req.target.anchor.unit = 1;
-    req.box.height = 1601;
-    try t.expectError(error.InvalidPictureInsertionSize, h.applyBatch(s, &.{.{ .insert_image = req }}));
-    req.box.height = 1600;
     try t.expect(try h.applyBatch(s, &.{.{ .insert_image = req }}));
     const saved = try s.save(a, .{ .allow_stale_layout = true });
     defer a.free(saved.bytes);
@@ -410,7 +400,7 @@ test "live image H5 resized cell picture survives save, peer insertion and rever
     try t.expectEqualSlices(u8, after.bytes, removed.bytes);
 }
 
-test "live image H5 resized cell picture refuses every record that a local-axis resize cannot write" {
+test "live image H5 resized cell picture keeps its neighbors editable after many resizes" {
     const input = try fixture();
     defer a.free(input);
     const session = try Session.open(a, input);
@@ -440,44 +430,15 @@ test "live image H5 resized cell picture refuses every record that a local-axis 
     defer doc.deinit(a);
     const p = doc.sections[0].paragraphs[2];
     try inspect(raw, version, p, 2);
-    var tree = try parse(a, raw, version, .{});
-    defer tree.deinit(a);
-    const copy = try a.dupe(u8, raw);
-    defer a.free(copy);
-    const Change = struct { node: usize, at: usize, bytes: []const u8 };
-    const nan = std.mem.toBytes(std.mem.nativeToLittle(u64, 0x7ff8000000000001));
-    const two = std.mem.toBytes(std.mem.nativeToLittle(u64, @bitCast(@as(f64, 2))));
-    const minus = std.mem.toBytes(std.mem.nativeToLittle(u64, @bitCast(@as(f64, -1))));
-    const wide = std.mem.toBytes(std.mem.nativeToLittle(u32, 60000));
-    for ([_]Change{
-        .{ .node = 15, .at = 16, .bytes = &.{0xff} }, // common width only
-        .{ .node = 15, .at = 20, .bytes = &.{0xff} }, // common height only
-        .{ .node = 16, .at = 28, .bytes = &.{0xff} }, // current width only
-        .{ .node = 16, .at = 32, .bytes = &.{0xff} }, // current height only
-        .{ .node = 16, .at = 20, .bytes = &wide }, // original wider than the cell
-        .{ .node = 16, .at = 24, .bytes = &wide }, // original taller than the cell
-        .{ .node = 16, .at = 20, .bytes = &.{ 0, 0, 0, 0 } }, // no original extent
-        .{ .node = 16, .at = 42, .bytes = &.{0xff} }, // rotation center
-        .{ .node = 16, .at = 68, .bytes = &two }, // translation
-        .{ .node = 16, .at = 100, .bytes = &two }, // scale differs from the ratio
-        .{ .node = 16, .at = 132, .bytes = &nan },
-        .{ .node = 16, .at = 100, .bytes = &minus }, // flipped axis
-        .{ .node = 16, .at = 108, .bytes = &two }, // shear
-        .{ .node = 16, .at = 148, .bytes = &minus }, // rotation
-        .{ .node = 17, .at = 20, .bytes = &.{0xff} }, // picture rectangle
-    }) |change| {
-        const start = @intFromPtr(tree.nodes[change.node].record.framing.payload.ptr) - @intFromPtr(raw.ptr) + change.at;
-        try t.expect(!std.mem.eql(u8, change.bytes, raw[start..][0..change.bytes.len]));
-        @memcpy(copy[start..][0..change.bytes.len], change.bytes);
-        if (inspect(copy, version, p, 2)) |_| return error.TestUnexpectedResult else |_| {}
-        @memcpy(copy[start..][0..change.bytes.len], raw[start..][0..change.bytes.len]);
-    }
-    try inspect(copy, version, p, 2);
-    // A frame resized past its physical cell cannot authorize a neighbor.
+    // Even a frame that is wider than its cell does not affect a neighbor.
     try t.expect(try history.applyBatch(session, &.{.{ .resize_picture = .{ .section = 0, .picture_node = 17, .width = 60000, .height = 900 } }}));
     const outside = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(outside.bytes);
-    try t.expectError(error.UnsupportedPictureInsertionHost, insert(session, history, 2));
+    try insert(session, history, 2);
+    const both = try session.pictureSources(a, 0, .base73);
+    defer a.free(both);
+    try t.expectEqual(2, both.len);
+    try t.expect(try history.undo(session));
     const kept = try session.save(a, .{ .allow_stale_layout = true });
     defer a.free(kept.bytes);
     try t.expectEqualSlices(u8, outside.bytes, kept.bytes);

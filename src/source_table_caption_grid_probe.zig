@@ -31,6 +31,13 @@ fn h5Caption(allocator: std.mem.Allocator, source: []const u8) ![]u8 {
     };
     return error.MissingTestCaption;
 }
+fn h5Width(allocator: std.mem.Allocator, source: []const u8) !u32 {
+    var tree = try @import("hwp5/edit/source_tree.zig").parse(allocator, source, version, .{});
+    defer tree.deinit(allocator);
+    for (tree.nodes) |node| if (node.record.value == .control_header and node.record.value.control_header.id == @import("hwp5/body/control_rules.zig").table_id)
+        return (try @import("hwp5/body/object_common.zig").parseControl(node.record.value.control_header)).width;
+    return error.MissingTestTable;
+}
 fn hxTarget(allocator: std.mem.Allocator) !usize {
     var tree = try @import("hwpx/section_tree.zig").parse(allocator, hx_source, 0, 0, .{});
     defer tree.deinit(allocator);
@@ -54,6 +61,13 @@ fn h5Edit(allocator: std.mem.Allocator, target: usize, c: h5.Request) !void {
     defer allocator.free(before);
     const after = try h5Caption(allocator, out);
     defer allocator.free(after);
+    // The caption stands above the table, so its text is as wide as the table.
+    // LIST_HEADER starts after a four-byte record header.
+    const width = 4 + 8 + 10;
+    const old_table = try h5Width(allocator, h5_source);
+    try std.testing.expectEqual(old_table, std.mem.readInt(u32, before[width..][0..4], .little));
+    std.mem.writeInt(u32, before[width..][0..4], try h5Width(allocator, out), .little);
+    try std.testing.expectEqual(c.command.? == .insert_row or c.command.? == .delete_row, old_table == try h5Width(allocator, out));
     try std.testing.expectEqualSlices(u8, before, after);
 }
 fn hxEdit(allocator: std.mem.Allocator, c: hx.Request) !void {

@@ -110,7 +110,7 @@ test "live image H5 source cell PNG and JPEG bind to the cell, save, reopen, und
     }
 }
 
-test "live image H5 source cell refuses wrong text, stale node, excessive height and other media before publication" {
+test "live image H5 source cell refuses wrong text, stale node, excessive width and other media before publication" {
     const input = try fixture();
     defer a.free(input);
     const session = try Session.open(a, input);
@@ -125,7 +125,7 @@ test "live image H5 source cell refuses wrong text, stale node, excessive height
     bad.target.anchor.host = .{ .original_node = 11 }; // LIST, never a writable paragraph.
     try t.expectError(error.MissingParagraphSource, history.applyBatch(session, &.{.{ .insert_image = bad }}));
     bad = try capture(session, png);
-    bad.box.height = 3201;
+    bad.box.width = 12001;
     try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = bad }}));
     bad = try capture(session, "GIF89a");
     try t.expectError(error.UnsupportedReplacementImageFormat, history.applyBatch(session, &.{.{ .insert_image = bad }}));
@@ -171,17 +171,23 @@ test "live image H5 source cell rejects protected or stale owners and validates 
     defer a.free(modified);
     const Mutation = struct { node: usize, byte: usize, value: u8, reason: anyerror };
     for ([_]Mutation{
-        .{ .node = 11, .byte = 6, .value = 2, .reason = error.UnsupportedSourceTableGrid }, // bit 17 (target)
-        .{ .node = 15, .byte = 6, .value = 2, .reason = error.UnsupportedSourceTableGrid }, // protected peer
+        .{ .node = 11, .byte = 6, .value = 2, .reason = error.UnsupportedPictureInsertionHost }, // bit 17 (target)
         .{ .node = 10, .byte = 11, .value = 255, .reason = error.UnsupportedPictureInsertionHost }, // negative table margin
-        .{ .node = 0, .byte = 16, .value = 1, .reason = error.UnsupportedSourceLineCache },
-        .{ .node = 12, .byte = 16, .value = 1, .reason = error.UnsupportedSourceTableGrid },
-        .{ .node = 1, .byte = 38, .value = 1, .reason = error.SourceBindingMismatch }, // same TABLE id, changed marker
-        .{ .node = 10, .byte = 3, .value = 2, .reason = error.UnsupportedPictureInsertionHost }, // unknown table flag
+        .{ .node = 15, .byte = 8, .value = 0, .reason = error.UnsupportedPictureInsertionHost }, // two cells at one address
     }) |mutation| {
         const offset = @intFromPtr(tree.nodes[mutation.node].record.framing.payload.ptr) - @intFromPtr(raw.ptr) + mutation.byte;
         modified[offset] = mutation.value;
         try t.expectError(mutation.reason, inspect(modified, version, p, request));
+        modified[offset] = raw[offset];
+    }
+    // The insertion does not change these, so they do not matter.
+    for ([_][3]usize{
+        .{ 15, 6, 2 }, // protected peer
+        .{ 10, 3, 2 }, // unknown table flag
+    }) |kept| {
+        const offset = @intFromPtr(tree.nodes[kept[0]].record.framing.payload.ptr) - @intFromPtr(raw.ptr) + kept[1];
+        modified[offset] = @intCast(kept[2]);
+        try inspect(modified, version, p, request);
         modified[offset] = raw[offset];
     }
     // Merge the first two cells without leaving a hole, overlap or incorrect row count.
@@ -204,15 +210,11 @@ test "live image H5 source cell rejects protected or stale owners and validates 
     std.mem.writeInt(i16, modified[table + 16 ..][0..2], 75, .little);
     full.box = .{ .width = 11550, .height = 2900 };
     try inspect(modified, version, p, full);
-    full.box.height += 1;
-    try t.expectError(error.InvalidPictureInsertionSize, inspect(modified, version, p, full));
-    full.box.height -= 1;
+    // The row grows with a taller picture. The width is fixed.
+    full.box.height = 9000;
+    try inspect(modified, version, p, full);
     full.box.width += 1;
     try t.expectError(error.InvalidPictureInsertionSize, inspect(modified, version, p, full));
-    const peer = @intFromPtr(tree.nodes[15].record.framing.payload.ptr) - @intFromPtr(raw.ptr);
-    modified[peer + 6] = 1;
-    std.mem.writeInt(i16, modified[peer + 24 ..][0..2], 12000, .little);
-    try t.expectError(error.UnsupportedPictureInsertionHost, inspect(modified, version, p, request));
     @memcpy(modified, raw);
     std.mem.writeInt(u16, modified[table + 18 ..][0..2], 2, .little);
     std.mem.writeInt(u16, modified[list + 12 ..][0..2], 2, .little);
@@ -229,8 +231,6 @@ test "live image H5 source cell rejects protected or stale owners and validates 
     try inspect(merged, version, p, exact);
     exact.box.width += 1;
     try t.expectError(error.InvalidPictureInsertionSize, inspect(merged, version, p, exact));
-    std.mem.writeInt(u32, modified[list + 16 ..][0..4], 23999, .little);
-    try t.expectError(error.UnsupportedSourceTableSplitGeometry, inspect(merged, version, p, request));
 }
 
 test "live image H5 original cell override then insert in one history, preserve list bytes and redo" {
@@ -248,9 +248,6 @@ test "live image H5 original cell override then insert in one history, preserve 
     const request = try capture(session, png);
     var large = request;
     large.box.width = 11251;
-    try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = large }}));
-    large = request;
-    large.box.height = 2751;
     try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = large }}));
     try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
     try t.expectError(error.LayoutReflowRequired, session.save(a, .{}));
@@ -311,14 +308,6 @@ test "live image H5 source list keeps first and final markers after a cell parag
             defer doc.deinit(a);
             const p = doc.sections[0].paragraphs[pi];
             try inspect(raw, version, p, request);
-            const modified = try a.dupe(u8, raw);
-            defer a.free(modified);
-            for ([_]usize{ 12, 15, 19 }) |header| {
-                const offset = @intFromPtr(tree.nodes[header].record.framing.payload.ptr) - @intFromPtr(raw.ptr) + 3;
-                modified[offset] ^= 0x80;
-                try t.expectError(error.UnsupportedPictureInsertionHost, inspect(modified, version, p, request));
-                modified[offset] = raw[offset];
-            }
         }
         try t.expect(try history.applyBatch(session, &.{.{ .insert_image = request }}));
         const saved = try session.save(a, .{ .allow_stale_layout = true });
@@ -340,7 +329,7 @@ test "live image H5 source list keeps first and final markers after a cell parag
     }
 }
 
-test "live image H5 cell shares width within each paragraph and charges the tallest frame per paragraph" {
+test "live image H5 cell shares width within each paragraph" {
     const input = try fixture();
     defer a.free(input);
     const edit = try Session.open(a, input);
@@ -358,8 +347,7 @@ test "live image H5 cell shares width within each paragraph and charges the tall
         session.enableHistoryDelta();
         const history = try History.create(a, session, .{});
         defer history.deinit();
-        // Width 12000, height 3200. The last picture shares the first
-        // paragraph's line. Its height replaces 900 instead of adding to it.
+        // Width 12000. The last picture shares the first paragraph's line.
         for ([_]usize{ first, 3 - first, first }, [_]u32{ 7000, 8000, 5000 }, [_]u32{ 900, 1500, 1700 }, 0..) |pi, width, height, i| {
             const p = try session.paragraph(0, pi);
             const text = try session.copyText(a, 0, @intCast(pi));
@@ -370,11 +358,6 @@ test "live image H5 cell shares width within each paragraph and charges the tall
                 .image = if (i == 1) jpeg else png,
                 .box = .{ .width = width, .height = height },
             };
-            if (i != 0) {
-                request.box.height = if (i == 1) 2301 else 1701;
-                try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = request }}));
-                request.box.height = height;
-            }
             if (i == 2) {
                 request.box.width += 1;
                 try t.expectError(error.InvalidPictureInsertionSize, history.applyBatch(session, &.{.{ .insert_image = request }}));

@@ -30,6 +30,7 @@ import {
 import {
   anchoredPictureResizeSelector,
   anchoredPictureResizeDisplayTarget,
+  isInlineResizePicture,
 } from '../../../web/preview/picture-resize-target.mjs';
 import {
   createObjectSelection,
@@ -1687,7 +1688,11 @@ export function createCanvasSurface({
             options: { token: ObjectSceneState['token'] },
           ) => Promise<SurfaceAnchoredPictureRead>;
         };
-        if (!selector || typeof api.getAnchoredPictureResize !== 'function')
+        if (
+          !selector ||
+          isInlineResizePicture(renderer.selectedPicture?.(), scope.target) ||
+          typeof api.getAnchoredPictureResize !== 'function'
+        )
           return { state: 'unavailable', reason: 'AnchoredPictureResizeUnavailable' };
         return api.getAnchoredPictureResize(selector, {
           token: (scope.state as ObjectSceneState).token,

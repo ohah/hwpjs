@@ -10,7 +10,7 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const @im
 pub fn verify(a: std.mem.Allocator, raw: []const u8, version: @import("../version.zig").Version, id: u32, ordinal: u16, request: Request, _: @import("../../model/document.zig").Section, _: usize, check_anchor: bool) !void {
     try @import("image_create_section.zig").verifyDrawing(a, raw, version, id, ordinal, request, if (check_anchor) request.target.anchor.unit else null);
 }
-pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ordinal: u16, entry: @import("../chart/created_resources.zig").Entry, before: @import("../../model/document.zig").Section, prepared: *const Prepared) !void {
+pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ordinal: u16, entry: @import("../chart/created_resources.zig").Entry, before: @import("../../model/document.zig").Section, prepared: *const Prepared, exact: bool) !void {
     var source = try @import("../text_source.zig").Source.open(a, bytes);
     defer source.deinit();
     var resources = try @import("binary_resource_index.zig").Index.init(a, &source);
@@ -24,8 +24,9 @@ pub fn verifyFile(a: std.mem.Allocator, bytes: []const u8, request: Request, ord
     defer a.free(raw);
     // Check the prospective CFB, including the effect of deferred save writers,
     // against the exact section whose physical cell and splice were verified.
+    // Unsaved tables add records, so the caller repeats this without them.
     const target = try @import("created_table_anchor.zig").resolve(a, &before, request.target.anchor);
-    if (before.paragraphs[target].parent_node != null) {
+    if (exact and before.paragraphs[target].parent_node != null) {
         const basis = prepared.section.rebased_source orelse return error.SourceBindingMismatch;
         if (!std.mem.eql(u8, raw, basis.bytes)) return error.PictureInsertionVerificationFailed;
     }

@@ -18,6 +18,12 @@ import { validChartBar3D, paintChartBar3D } from './chart-bar-3d-paint.mjs';
 import { validChartPie3D, paintChartPie3D } from './chart-pie-3d-paint.mjs';
 import { validEmptyCircularPreview } from './chart-empty-circular.mjs';
 const palette = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'];
+function clipToCell(ctx, clip, scrollTop) {
+  if (!clip) return;
+  ctx.beginPath();
+  ctx.rect(clip.x, clip.y - scrollTop, clip.width, clip.height);
+  ctx.clip();
+}
 /** Preview colors only. Source chart style, axes and labels are not applied yet. */
 export function paintChartPreview(
   ctx,
@@ -36,6 +42,7 @@ export function paintChartPreview(
   if (item.placeholder === true && item.primitives?.state === 'unavailable') {
     ctx.save();
     try {
+      clipToCell(ctx, item.clip, scrollTop);
       const y = item.y - scrollTop;
       ctx.fillStyle = '#f1f4f8';
       ctx.fillRect(item.x, y, item.width, item.height);
@@ -152,6 +159,7 @@ export function paintChartPreview(
     if (!series.has(row.series_node)) series.set(row.series_node, series.size);
   ctx.save();
   try {
+    clipToCell(ctx, item.clip, scrollTop);
     // Size the axes, legend and data together in a narrow cell. The outer
     // frame and its hit target stay in document pixels. Limit downscaling
     // to 2x so a 12px label is still at least 6px at the default zoom.

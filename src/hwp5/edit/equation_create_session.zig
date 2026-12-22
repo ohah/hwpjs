@@ -103,7 +103,12 @@ pub fn prepare(a: std.mem.Allocator, decoded: []const []u8, document: *const mod
     // is published on a late refusal; all other adapter intents remain owned.
     const verified = try @import("created_table_section.zig").write(a, owned, candidate, &tables, version, resources, limits);
     defer a.free(verified);
-    if (cell and !std.mem.eql(u8, verified, owned)) return error.EquationCreationVerificationFailed;
+    if (cell) {
+        // The cell splice itself must be exact. Unsaved tables only add records.
+        const exact = try @import("created_table_section.zig").write(a, owned, candidate, &.{}, version, resources, limits);
+        defer a.free(exact);
+        if (!std.mem.eql(u8, exact, owned)) return error.EquationCreationVerificationFailed;
+    }
     try @import("equation_create_ids.zig").verify(verified, version, id, request);
     const sites = try @import("equation_sources.zig").sites(a, owned, version, candidate.paragraphs, .{});
     defer a.free(sites);

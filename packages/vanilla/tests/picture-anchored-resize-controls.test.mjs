@@ -6,6 +6,7 @@ import { createObjectPropertiesPort } from '../../../apps/demo/src/object-proper
 import {
   anchoredPictureResizeDisplayTarget,
   anchoredPictureResizeSelector,
+  isInlineResizePicture,
   pictureResizeTarget,
 } from '../../../web/preview/picture-resize-target.mjs';
 
@@ -608,6 +609,10 @@ test('H5 floating PAGE/PAGE metadata uses geometry when resizeGeometry is null a
   );
   receipt = {};
   assert.equal(anchoredPictureResizeDisplayTarget(picture, 'hwp5', witness), null);
+  const inline = { ...picture, geometry: { ...picture.geometry, treatAsCharacter: true } };
+  assert.equal(isInlineResizePicture(inline, picture), true);
+  assert.equal(isInlineResizePicture(picture, picture), false);
+  assert.equal(isInlineResizePicture(inline, { ...picture, pictureNode: -1 }), false);
 });
 test('anchor-only certified selection queries before handles appear and never exposes a legacy fallback', async () => {
   const f = fixture('hwp5', { legacyAvailable: false });

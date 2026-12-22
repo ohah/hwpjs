@@ -221,28 +221,15 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
       return Object.freeze(
         value.rows.map((row, i) => {
           keys(row, fields);
-          const previous = value.rows[i - 1];
-          const sameList = previous && previous.list_node === row.list_node;
-          // The legacy ABI requires disjoint lists. In the extended ABI,
-          // EQEDIT takes two records and a drawing takes three. The reader
-          // independently joins the intervening controls to their markers.
+          // A nested table lies between two paragraphs of its outer cell, so
+          // only the equation nodes themselves have one common order.
           if (
             fields.some((field) => !uint(row[field])) ||
             (frames && (!row.width || !row.height)) ||
-            (previous &&
-              (sameList
-                ? !frames ||
-                  previous.table_node !== row.table_node ||
-                  (row.paragraph_node === previous.paragraph_node
-                    ? row.node < previous.node + 2 || row.node === previous.node + 3
-                    : row.paragraph_node <= previous.node)
-                : row.list_node <= previous.node)) ||
+            row.node <= (value.rows[i - 1]?.node ?? 0) ||
             row.table_node >= row.list_node ||
             row.list_node >= row.paragraph_node ||
-            row.list_node + 2 === row.paragraph_node ||
-            (frames
-              ? row.node < row.paragraph_node + 4 || row.node === row.paragraph_node + 5
-              : row.paragraph_node + 4 !== row.node)
+            row.paragraph_node >= row.node
           )
             invalid();
           return Object.freeze({

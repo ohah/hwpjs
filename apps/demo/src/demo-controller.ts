@@ -938,7 +938,7 @@ export async function mountDemo(
       },
       'table-cell-merge': {
         enabled: host?.captureSourceTableCellMerge?.() != null,
-        reason: '편집 가능한 HWPX 표에서 연속된 셀을 두 개 이상 선택하세요.',
+        reason: '편집 가능한 표에서 연속된 셀을 두 개 이상 선택하세요.',
       },
       'select-behind-text-object': behindTextObjectSelectionAvailability(state, host),
       'select-group-object': {

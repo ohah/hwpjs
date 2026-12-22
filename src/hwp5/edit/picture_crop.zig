@@ -119,7 +119,7 @@ fn inspect(a: std.mem.Allocator, decoded: []const []u8, version: Version, curren
     const parent = tree.nodes[paragraph_node].parent;
     const host_parent: ?usize = if (host.parent_node) |node| node else null;
     if (host_parent != parent or host.source_node == null or host.source_node.? != paragraph_node) return error.UnsupportedPictureCropHost;
-    if (parent) |table| {
+    if (parent != null) {
         if (anchor.source_unit != anchor.current_unit) return error.UnsupportedPictureCropHost;
         var protection = try @import("text_source_protection.zig").read(a, decoded, version, selector.section, current);
         defer protection.deinit(a);
@@ -127,7 +127,7 @@ fn inspect(a: std.mem.Allocator, decoded: []const []u8, version: Version, curren
         if (protection.mode != .strict or anchor.paragraph >= protected.len or protected[anchor.paragraph])
             return error.UnsupportedPictureProtectedHost;
         try @import("source_grid_retained_picture.zig").validate(tree, paragraph_node, root);
-        try @import("image_cell_host.zig").requireMember(a, raw, version, current, tree, table, paragraph_node, protected);
+        _ = try @import("cell_object_host.zig").requireMember(a, tree, current, paragraph_node, protected);
     }
     // Existing current-token/field-span fence. Never turn a size or crop edit into field access.
     try @import("picture_replacement_current.zig").validateOwner(a, raw, version, current, selector.picture_node);

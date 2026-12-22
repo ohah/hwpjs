@@ -36,7 +36,6 @@ type Paragraph = {
   paragraph: number;
   editable: boolean;
   clipped?: boolean;
-  sourceOffsets?: unknown;
   createdCell?: unknown;
   tableCell?: { tableNode: number; listNode: number };
 };
@@ -206,7 +205,6 @@ export function sourceTableCellBlockPlan(
         !p ||
         p.editable !== true ||
         p.clipped ||
-        p.sourceOffsets ||
         p.createdCell ||
         p.tableCell?.tableNode !== tableNode ||
         p.tableCell.listNode !== cell.listNode ||

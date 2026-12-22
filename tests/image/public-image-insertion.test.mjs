@@ -172,14 +172,16 @@ for (const format of ['hwp5', 'hwpx']) {
             format === 'hwp5'
               ? state().selection
               : await editor.getInlineObjectInsertTarget({ section: 0, paragraph: 2 }, 3);
-          const command = (height) =>
+          const command = (height, width = 2400) =>
             editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
               target,
               selectionVersion: state().stateVersion,
-              options: { imageBytes: new Uint8Array(bytes), width: 2400, height },
+              options: { imageBytes: new Uint8Array(bytes), width, height },
             });
           const beforeReject = state();
-          assert.notEqual((await command(42521)).status, 'committed-with-snapshot');
+          // A HWP5 row grows with its picture, so only the cell width is a limit.
+          const over = format === 'hwp5' ? await command(1200, 42521) : await command(42521);
+          assert.notEqual(over.status, 'committed-with-snapshot');
           if (format === 'hwp5') {
             assert.deepEqual(state().selection, target);
             assert.equal(state().viewRevision, beforeReject.viewRevision);
@@ -430,9 +432,8 @@ test('public HWP5 inserts the same picture immediately after merging and after r
         horizontal ? [0, 0, 1, 2, 24000, 3200] : [0, 1, 2, 1, 12000, 6400],
       );
       await select();
-      const [, , , , w, h] = previous[paragraph - 1];
+      const [, , , , w] = previous[paragraph - 1];
       assert.notEqual((await insert(w + 1, 900)).status, 'committed-with-snapshot');
-      assert.notEqual((await insert(1200, h + 1)).status, 'committed-with-snapshot');
       assert.equal(state().nativeHistoryRevision, 0);
       assert.deepEqual(await save(), merged);
       assert.equal((await insert(1200, 900)).status, 'committed-with-snapshot');
@@ -679,16 +680,12 @@ test('public HWP5 inserts using current table padding or the selected cell overr
           selectionVersion: state().stateVersion,
           options: { imageBytes, width, height },
         });
-      const [w, h] = inherit ? [11550, 2900] : [11250, 2750];
+      // The picture is one unit taller than the space in the cell. The row grows.
+      const [w, h] = inherit ? [11550, 2901] : [11250, 2751];
       const revision = state().nativeHistoryRevision;
-      for (const [width, height] of [
-        [w + 1, h],
-        [w, h + 1],
-      ]) {
-        assert.notEqual((await insert(width, height)).status, 'committed-with-snapshot');
-        assert.equal(state().nativeHistoryRevision, revision);
-        assert.deepEqual(await save(), before);
-      }
+      assert.notEqual((await insert(w + 1, h)).status, 'committed-with-snapshot');
+      assert.equal(state().nativeHistoryRevision, revision);
+      assert.deepEqual(await save(), before);
       const inserted = await insert(w, h);
       assert.equal(inserted.status, 'committed-with-snapshot', inserted.error);
       const final = await save();
@@ -782,7 +779,7 @@ test('public HWP5 inserts in original cell paragraphs without moving a blank or 
         if (paragraph === 3) continue;
         const other = 3 - paragraph;
         const unit = expected[other].length;
-        const addToOther = async (height) => {
+        const addToOther = async (width) => {
           await editor.setSelection(
             core.createParagraphSelection(state(), {
               section: 0,
@@ -793,12 +790,12 @@ test('public HWP5 inserts in original cell paragraphs without moving a blank or 
           return editor.dispatchCommand(core.INSERT_IMAGE_COMMAND, {
             target: state().selection,
             selectionVersion: state().stateVersion,
-            options: { imageBytes, width: 1200, height },
+            options: { imageBytes, width, height: 2301 },
           });
         };
-        assert.equal((await addToOther(2301)).status, 'rejected-unapplied');
+        assert.equal((await addToOther(12001)).status, 'rejected-unapplied');
         assert.deepEqual(await save(), edited);
-        assert.equal((await addToOther(2300)).status, 'committed-with-snapshot');
+        assert.equal((await addToOther(1200)).status, 'committed-with-snapshot');
         const both = await save();
         const verify = () => {
           const { content } = state();

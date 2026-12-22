@@ -94,7 +94,7 @@ export function fitsInlineCell(box, rect) {
 export function equationCellReference(content, paragraph, flow, node, unit, options) {
   const ref = paragraph.tableCell;
   if (content.format === 'hwp5') {
-    return hwp5EquationCellReference(content, paragraph, node, unit, flow, options?.grids);
+    return hwp5EquationCellReference(content, paragraph, node, unit, flow);
   }
   if (paragraph.inlinePrintEquationNodes?.includes(node)) return null;
   const cell = inlineCellOwner(content, paragraph, flow, options);
