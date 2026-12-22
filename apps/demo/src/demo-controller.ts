@@ -161,6 +161,7 @@ import { getInitialAvailableFixtures, fetchAvailableFixtures } from './available
 // @ts-ignore Canonical fixture catalog is shared with the server.
 import { fixtureUrl } from '../../../web/preview/fixture-catalog.mjs';
 
+import { isFailedOperation } from './editor-error.ts';
 import { createEquationColorTool, type EquationColorSelection } from './equation-color-tool.ts';
 import type { DocumentSearchSelectionPort } from './document-search-controller.ts';
 
@@ -340,8 +341,8 @@ export async function mountDemo(
   const runtimeFactory = workerFactory;
   const editor = createEditor({
     runtimeFactory,
-    onError: () => {
-      if (!closed) note('문서 작업에 실패했습니다.');
+    onError: (event) => {
+      if (!closed && isFailedOperation(event)) note('문서 작업에 실패했습니다.');
     },
   });
   const formatting = createFormattingBridge({

@@ -622,6 +622,8 @@ export interface EditorError {
   readonly error: unknown;
   readonly context?: RuntimeRequestContext;
   readonly applied: boolean | 'unknown';
+  /** The request only read the document, and its caller received this error too. */
+  readonly read?: true;
 }
 export interface LoadOptions {
   readonly format: 'hwp5' | 'hwpx';
@@ -783,13 +785,15 @@ export function createEditor(options: CreateEditorOptions) {
     error: unknown,
     context?: RuntimeRequestContext,
     applied: boolean | 'unknown' = false,
+    read = false,
   ) {
     geometry.invalidate();
     if (terminal) return;
-    const event = Object.freeze({
+    const event: EditorError = Object.freeze({
       error,
       context: context ? Object.freeze({ ...context }) : undefined,
       applied,
+      ...(read ? { read: true as const } : {}),
     });
     const final = (cause: unknown) => {
       try {
@@ -6834,7 +6838,7 @@ export function createEditor(options: CreateEditorOptions) {
       guard();
       return freezeDTO(copyOwned(reply, true));
     } catch (error) {
-      notifyError(error, ctx, false);
+      notifyError(error, ctx, false, true);
       throw error;
     }
   }

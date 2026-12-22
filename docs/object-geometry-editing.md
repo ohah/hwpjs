@@ -85,6 +85,8 @@ Canvas가 확인한 현재 개체 선택은 표시 identity이며 Native 변경 
 
 속성 버튼과 그 버튼이 있는 메뉴의 제목만 명시적으로 Surface에 등록합니다. 등록된 컨트롤 자체, 하위 입력, 상위 FORM·editable 및 shadow host를 포함한 전체 composed path의 편집 입력 경계에서는 포커스 보존을 거부합니다. Canvas에 포커스가 있고 현재 선택이 확인된 trusted primary pointerdown만 이 컨트롤에서 포커스를 유지합니다. 전체 popup이나 다른 메뉴 명령을 선택 보존 영역으로 등록하지 않습니다. 키보드 Tab으로 다른 요소에 포커스를 옮기는 경우, 다른 외부 클릭·실제 Window blur·현재 viewport scroll·문서/상태/lease/원본/frame/modal 변경은 기존 선택 취소 규칙을 따릅니다. 컨트롤 등록은 선택을 만들거나 stale token을 복구하지 않습니다.
 
+HWPX에서 본문 배치나 바깥 여백을 바꿀 수 없는 개체는 조회 오류가 아니라 `unavailable`과 이유로 응답합니다. 데모는 조회가 `Unsupported…`로 거부된 오류 이벤트(`read: true`)를 문서 작업 실패로 표시하지 않습니다.
+
 명시적 command도 P와 같은 private dispatch에서 선택을 소비한 뒤 원본과 현재성을 다시 검사합니다. 이 후속의 source-unit·type 결과는 새 entry를 반영한 정상 GUI 결과와 구분하며, 적용 전 GUI3 증거를 toolbar/menu 실행 증거로 재사용하지 않습니다.
 
 ## 일반 웹 빌드의 리본·메뉴 검증

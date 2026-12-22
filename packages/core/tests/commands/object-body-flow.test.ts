@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createEditor } from '../../src/editor/create-editor.ts';
+import { createEditor, type EditorError } from '../../src/editor/create-editor.ts';
 import { SET_OBJECT_BODY_FLOW_COMMAND } from '../../src/commands/object-body-flow.ts';
 import { bindRuntimeAdmission } from '../../src/internal/runtime-admission.ts';
 import type { EditorRuntime, RuntimeReply } from '../../src/contracts.ts';
@@ -13,6 +13,7 @@ type Options = {
   protocol?: 1 | 2;
   atomic?: boolean;
   old?: boolean;
+  refusal?: string;
   noOp?: boolean;
   reply?: Partial<RuntimeReply>;
   wrongNode?: boolean;
@@ -85,6 +86,8 @@ async function setup(o: Options = {}) {
         },
         meta: { context, application: 'unapplied', changed: false },
       };
+      if (message.kind === 'object-body-flow-query' && o.refusal)
+        return { ...base, error: o.refusal };
       if (message.kind === 'object-body-flow-query' && o.hwp5V1) {
         const words = { lo: 1, hi: 0 };
         return {
@@ -306,6 +309,20 @@ for (const options of [
       await h.editor.dispose();
     }
   });
+test('a failed read is marked in the error event and still reaches its caller', async () => {
+  const h = await setup({ refusal: 'UnsupportedLayout' });
+  const events: EditorError[] = [];
+  const stop = h.editor.registerErrorListener((event) => events.push(event));
+  try {
+    await assert.rejects(h.editor.getObjectBodyFlow(selector), { message: 'UnsupportedLayout' });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].read, true);
+    assert.equal(events[0].applied, false);
+  } finally {
+    stop();
+    await h.editor.dispose();
+  }
+});
 test('body flow known old ABI does not expose a target', async () => {
   const h = await setup({ old: true });
   try {

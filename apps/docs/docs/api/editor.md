@@ -21,6 +21,8 @@
 | 구독         | `registerStateListener`, `registerUpdateListener`, `registerErrorListener`             | 반환된 해제 함수로 구독 정리                                |
 | 종료         | `dispose()`                                                                            | terminal 종료; 같은 객체 재사용 불가                        |
 
+`EditorError`의 `read: true`는 문서를 읽기만 한 요청의 실패입니다. 같은 오류가 호출한 쪽의 Promise로도 전달되므로, 지원 여부를 묻는 조회의 거부를 편집 실패와 구분할 수 있습니다.
+
 `EditorState`는 저장 문서 모델이 아닙니다. `content`, `capabilities`, `selection`은 공개 타입상 unknown인 관측값입니다. 임의 JSON 구조로 수정해서 Native 문서를 바꿀 수 없습니다. `state.token`은 editor/document/generation/revision 소유권을 검증하며, 저장 bytes를 다시 여는 것과 과거 snapshot을 재주입하는 것은 다릅니다.
 
 `read()`와 state.read() 콜백은 동기 조회만 수행합니다. 이 콜백 안에서 load/dispatch/save를 하거나 async 함수를 넘기지 마세요. 상태 구독은 등록 전에 현재값을 `getEditorState()`로 읽고, 종료 시 구독을 해제하는 방식으로 구성할 수 있습니다.

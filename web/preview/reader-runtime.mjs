@@ -169,6 +169,7 @@ import { setHwp5CreatedCellText } from './hwp5-table-creation-command.mjs';
 import { insertTable } from './source-table-insert-command.mjs';
 import { selectionEditQuery, selectionSplitQuery } from './selection-edit-query.mjs';
 import { applySourceTableGridCommand } from './source-table-grid-command.mjs';
+import { readObjectProperty } from './object-property-read.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
 
 /** Copy before the first await; no caller buffers or shared memory cross the queue. */
@@ -2165,7 +2166,8 @@ export function createReaderRuntime({
           return;
         }
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
-        reply({ kind: message.kind, outerMargins: editor.objectOuterMargins(message.selector) });
+        const margins = readObjectProperty(() => editor.objectOuterMargins(message.selector));
+        reply({ kind: message.kind, outerMargins: margins.value, reason: margins.reason });
         return;
       }
       if (message.kind === 'object-outer-margins-set') {
@@ -2373,7 +2375,8 @@ export function createReaderRuntime({
           return;
         }
         if (historyPoisoned) throw Error('HistoryMutationUncertain');
-        reply({ kind: message.kind, bodyFlow: editor.objectBodyFlow(message.selector) });
+        const flow = readObjectProperty(() => editor.objectBodyFlow(message.selector));
+        reply({ kind: message.kind, bodyFlow: flow.value, reason: flow.reason });
         return;
       }
       if (message.kind === 'object-body-flow-set') {
