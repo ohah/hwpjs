@@ -4,6 +4,7 @@ import {
   contextTarget,
   mountDemoContextMenu,
   selectedObjectContext,
+  withTableDeletion,
   type ContextTarget,
 } from '../src/context-menu.ts';
 import {
@@ -46,6 +47,39 @@ function state(extra: Record<string, unknown> = {}) {
     },
   } as any;
 }
+test('whole-table deletion stays beside cell split and needs both captures', () => {
+  let cell = true,
+    table = true;
+  const split = { target: {}, current: () => cell } as unknown as ContextTarget['splitCapture'];
+  const target: ContextTarget = {
+    kind: 'source-table-cell',
+    key: 'cell-block',
+    current: () => cell,
+    splitCapture: split,
+  };
+  const deletion = (kind: 'original' | 'created') =>
+    ({ kind, state: state(), target: {}, current: () => table }) as unknown as NonNullable<
+      ContextTarget['tableDeletion']
+    >;
+  const original = deletion('original');
+  const both = withTableDeletion(target, original);
+  assert.equal(both.kind, 'source-table-cell');
+  assert.equal(both.splitCapture, split);
+  assert.equal(both.tableDeletion, original);
+  assert.equal(both.current?.(), true);
+  cell = false;
+  assert.equal(both.current?.(), false);
+  cell = true;
+  table = false;
+  assert.equal(both.current?.(), false);
+  assert.equal(withTableDeletion(target, null), target);
+  const picture: ContextTarget = { kind: 'picture', key: 'picture' };
+  assert.equal(withTableDeletion(picture, original), picture);
+  const created = withTableDeletion({ kind: 'body', key: 'body' }, deletion('created'));
+  assert.equal(created.kind, 'generated-table-cell');
+  assert.equal(created.tableDeletion?.kind, 'created');
+});
+
 test('공개 선택 validator를 통과한 본문과 셀만 표시 종류를 구분한다', () => {
   assert.equal(contextTarget(state(), null).kind, 'body');
   assert.equal(

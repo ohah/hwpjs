@@ -60,6 +60,35 @@ export interface ContextTarget {
   readonly heightTarget?: SourceTableCellHeightTarget;
   readonly tableDeletion?: TableDeletionCapture;
 }
+/** Offer whole-table removal beside the cell commands. Both captures must stay current. */
+export function withTableDeletion(
+  target: ContextTarget,
+  deletion: TableDeletionCapture | null,
+): ContextTarget {
+  if (!deletion) return target;
+  const owner: ContextTarget =
+    deletion.kind === 'created' && target.kind !== 'generated-table-cell'
+      ? {
+          kind: 'generated-table-cell',
+          key: JSON.stringify([
+            deletion.state.token,
+            deletion.state.stateVersion,
+            'generated-table-delete',
+          ]),
+        }
+      : target;
+  if (
+    owner.kind !== 'table-cell' &&
+    owner.kind !== 'source-table-cell' &&
+    owner.kind !== 'generated-table-cell'
+  )
+    return owner;
+  return {
+    ...owner,
+    tableDeletion: deletion,
+    current: () => (owner.current?.() ?? true) && deletion.current(),
+  };
+}
 /** Only current Canvas object-selection identity, without minting edit authority. */
 export function selectedObjectContext(
   state: State,

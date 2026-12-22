@@ -126,6 +126,7 @@ import {
   type ContextTarget,
   type TableDeletionCapture,
   selectedObjectContext,
+  withTableDeletion,
   type ContextPicture,
 } from './context-menu.ts';
 import { createDemoShell } from './shell.ts';
@@ -1552,56 +1553,33 @@ export async function mountDemo(
           const width = host?.captureSourceTableCellWidth?.();
           const height = host?.captureSourceTableCellHeight?.();
           const alignment = host?.captureOriginalCellAlignmentBlock?.();
-          if (merge || split || width || height || alignment)
-            return {
-              kind: 'source-table-cell',
-              key: JSON.stringify([
-                editor.getEditorState().token,
-                editor.getEditorState().stateVersion,
-                'cell-block',
-              ]),
-              current: () =>
-                (!merge || merge.current()) &&
-                (!split || split.current()) &&
-                (!width || width.current()) &&
-                (!height || height.current()) &&
-                (!alignment || alignment.current()),
-              hasAlignmentBlock: alignment ? true : undefined,
-              mergeTarget: merge?.target,
-              splitCapture: split ?? undefined,
-              widthTarget: width?.target,
-              heightTarget: height?.target,
-            };
-          const existing =
-            generatedTableGrid.contextTarget() ??
-            selectedObjectContext(editor.getEditorState(), host?.getSelectedObject?.(), () =>
-              host?.getSelectedObject?.(),
-            ) ??
-            contextTarget(editor.getEditorState(), host ? host.getContextPicture?.() : null);
-          const deletion = captureTableDelete();
-          if (!deletion) return existing;
-          const target: ContextTarget =
-            deletion.kind === 'created' && existing.kind !== 'generated-table-cell'
+          const selected: ContextTarget =
+            merge || split || width || height || alignment
               ? {
-                  kind: 'generated-table-cell',
+                  kind: 'source-table-cell',
                   key: JSON.stringify([
-                    deletion.state.token,
-                    deletion.state.stateVersion,
-                    'generated-table-delete',
+                    editor.getEditorState().token,
+                    editor.getEditorState().stateVersion,
+                    'cell-block',
                   ]),
+                  current: () =>
+                    (!merge || merge.current()) &&
+                    (!split || split.current()) &&
+                    (!width || width.current()) &&
+                    (!height || height.current()) &&
+                    (!alignment || alignment.current()),
+                  hasAlignmentBlock: alignment ? true : undefined,
+                  mergeTarget: merge?.target,
+                  splitCapture: split ?? undefined,
+                  widthTarget: width?.target,
+                  heightTarget: height?.target,
                 }
-              : existing;
-          if (
-            target.kind !== 'table-cell' &&
-            target.kind !== 'source-table-cell' &&
-            target.kind !== 'generated-table-cell'
-          )
-            return target;
-          return {
-            ...target,
-            tableDeletion: deletion,
-            current: () => (target.current?.() ?? true) && deletion.current(),
-          };
+              : (generatedTableGrid.contextTarget() ??
+                selectedObjectContext(editor.getEditorState(), host?.getSelectedObject?.(), () =>
+                  host?.getSelectedObject?.(),
+                ) ??
+                contextTarget(editor.getEditorState(), host ? host.getContextPicture?.() : null));
+          return withTableDeletion(selected, captureTableDelete());
         },
         execute: (action, target) =>
           runAction(
