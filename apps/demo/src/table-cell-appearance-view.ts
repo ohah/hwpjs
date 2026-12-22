@@ -307,6 +307,13 @@ export function createTableCellAppearanceView(
     linearInputs[key] = input;
     field(linearNumbers, text, input);
   }
+  const linearDefaults: Record<keyof typeof linearInputs, string> = {
+    angle: '0',
+    centerX: '0',
+    centerY: '0',
+    step: '100',
+    stepCenter: '50',
+  };
   linearFields.append(linearNumbers);
   fillFields.append(hatchFields, linearFields);
   const fillNote = doc.createElement('p');
@@ -584,6 +591,12 @@ export function createTableCellAppearanceView(
       input.addEventListener(type, () => {
         if (disposed || input.disabled) return;
         backgroundEnabled.checked = true;
+        // A newly chosen gradient needs only its two colours; stored values stay as observed.
+        if (input === fillKind && fillKind.value === 'linear')
+          for (const [key, value] of Object.entries(linearDefaults)) {
+            const number = linearInputs[key as keyof typeof linearInputs];
+            if (number.value === '') number.value = value;
+          }
         refresh();
       });
   for (const input of [

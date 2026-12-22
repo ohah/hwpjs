@@ -401,6 +401,28 @@ test('experimental controls produce one combined form draft and retain exact num
   s.view.destroy();
 });
 
+test('a newly chosen gradient needs only two colours and keeps numbers already entered', () => {
+  const s = setup(true, { styleBatch: true });
+  s.choose('angle', '90');
+  s.choose('fill-kind', 'linear');
+  s.choose('background-hex', '#ffffff');
+  s.choose('end-hex', '#123456');
+  assert.equal(s.role('apply').disabled, false);
+  fire(s.role('apply'), 'click');
+  assert.deepEqual(s.calls.at(-1).d.background, {
+    color: '#ffffff',
+    dirty: true,
+    kind: 'linear',
+    endColor: '#123456',
+    angle: '90',
+    centerX: '0',
+    centerY: '0',
+    step: '100',
+    stepCenter: '50',
+  });
+  s.view.destroy();
+});
+
 test('busy, stale and detached guards cover every new fill field', () => {
   const s = setup(true, { styleBatch: true });
   s.choose('fill-kind', 'linear');
