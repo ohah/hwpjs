@@ -1,6 +1,6 @@
 ---
 name: hwpjs
-description: HWP5·HWPX 원본 읽기·문단 원문 조회·명시 편집·새 문서·text-only 변환·그림 조회/추출·로컬 OCR에 사용합니다. 포함된 CLI/MCP를 사용하며 전체 조판이나 무손실 교차 변환을 보장하지 않습니다.
+description: HWP5·HWPX 문서를 읽거나 고칠 때 사용합니다. 문단·서식·표·그림 편집, 표 삭제와 행·열 변경, 셀 병합, 그림 삽입·교체·추출, 차트·수식·주석 삽입, 새 문서 생성, text-only 변환, HTML 내보내기, 로컬 OCR을 포함된 CLI/MCP로 처리합니다. 전체 조판이나 무손실 교차 변환은 보장하지 않습니다.
 ---
 
 # HWPJS 문서 도구
@@ -22,7 +22,7 @@ node "$SKILL_DIR/scripts/hwpjs.mjs" read ./document.hwpx --format markdown
 node "$SKILL_DIR/scripts/hwpjs.mjs" read ./문서.hwp --format markdown > ./문서.md
 ```
 
-편집할 때는 `--view structure`로 다시 읽어 원문 ID·SHA와 진단 상세를 얻습니다. 기존 설치분은 갱신된 CLI의 `--help` 또는 MCP `tools/list`에서 이 옵션을 확인합니다.
+편집할 때는 `--view structure`로 다시 읽어 원문 ID·SHA와 진단 상세를 얻습니다.
 
 ```sh
 node "$SKILL_DIR/scripts/hwpjs.mjs" read ./document.hwpx --view structure
@@ -44,7 +44,14 @@ node "$SKILL_DIR/scripts/hwpjs.mjs" edit ./document.hwpx \
 
 ## 명시 편집·새 문서·변환·OCR
 
-갱신한 실행 자산의 `--help`에서 `paragraph`, `apply`, `create`, `convert`, `ocr`를 확인합니다. 기존 읽기·조회·추출을 포함한 CLI 명령은 12개이며 이전 설치에는 확장 명령이 없을 수 있습니다. 새 기능은 실제 설치된 런처와 MCP `tools/list`의 스키마를 따릅니다.
+명령의 정확한 인수는 `--help`에서, MCP 입력은 `tools/list`의 스키마에서 확인합니다.
+
+- 읽기: `read`, `read-many`, `info`, `images`, `object`, `paragraph`
+- 편집: `edit`(문자열 하나 교체), `apply`(작업 묶음), `edit-table-grid`(표의 행·열 하나 추가·삭제, 셀 병합), `delete-table`, `insert-image`, `replace-image`
+- 새 파일: `create`, `convert`, `export-html`, `extract-images`
+- 그림 글자 인식: `ocr`
+
+표를 대상으로 하는 명령에는 표 참조를, `replace-image`에는 이미지 참조를 씁니다. `insert-image`는 최상위 본문 문단에만 넣을 수 있고 표 셀·글상자 안은 지원하지 않습니다.
 
 복수 편집은 구조 보기의 원본 SHA·Native ID를 얻은 뒤 `paragraph`로 실제 Native 원문을 확인합니다.
 
@@ -57,7 +64,15 @@ node "$SKILL_DIR/scripts/hwpjs.mjs" apply ./document.hwpx \
 
 문단 조회의 `expectedText (JSON ASCII)`는 JSON 문자열입니다. 이 값을 JSON으로 해석한 원문을 `expectedText`·`expectedRangeText` 조건에 사용합니다. HWP5의 CR과 구조 컨트롤도 이스케이프되어 있으므로 삭제하거나 표시 텍스트로 대체하지 않습니다. 모든 좌표는 Native UTF-16 기준이며 작업의 `coordinates`는 `current-transaction`입니다. 뒤 작업은 앞 작업 후의 실제 문단·범위를 지목하고 문단 번호를 자동 보정하지 않습니다.
 
-apply의 지원 작업은 `splice`, `replace-paragraph-ranges`, `split-paragraph`, `merge-paragraph`, `character-properties`, `character-format`, `paragraph-format`, `paragraph-alignment`, `paragraph-margins`, `paragraph-spacing`, `cell-sizes`, `cell-styles`, `picture-resize`, `table-insert`입니다. 스키마를 전체 사전 검증하고 사전조건이 맞는 작업을 순서대로 실행한 뒤 한 번 저장합니다. 마지막 작업 실패 시 새 문서 파일을 게시하지 않습니다. 실제 리소스 ID·셀/그림 소유자·지원 속성을 추측하지 말고 알 수 없으면 필요한 관측부터 확인합니다.
+apply가 받는 작업은 다음과 같습니다. 작업별 필드는 MCP `tools/list`의 `apply_document_changes` 스키마에 있습니다.
+
+- 문단: `splice`, `replace-paragraph-ranges`, `split-paragraph`, `merge-paragraph`, `created-cell-splice`(같은 묶음에서 만든 표 셀의 글자)
+- 서식: `character-properties`, `character-format`, `paragraph-format`, `paragraph-alignment`, `paragraph-margins`, `paragraph-spacing`, `paragraph-bullet-definition`, `page-settings`
+- 표·그림: `table-insert`, `created-table-grid`, `source-table-cell-split`, `cell-sizes`, `cell-styles`, `picture-resize`
+- 차트·수식·주석: `chart-create`, `chart-data-edit`, `equation-insert`(HWPX 전용), `footnote-insert`, `endnote-insert`, `note-delete`
+- 양식 개체: `form-checkbox-state`, `form-radio-select`, `form-text`
+
+스키마를 전체 사전 검증하고 사전조건이 맞는 작업을 순서대로 실행한 뒤 한 번 저장합니다. 마지막 작업 실패 시 새 문서 파일을 게시하지 않습니다. 실제 리소스 ID·셀/그림 소유자·지원 속성을 추측하지 말고 알 수 없으면 필요한 관측부터 확인합니다.
 
 HWP5 본문 `chart-create`는 호환 WASM과 최상위 본문의 Native 주소·원문 조건을 사용합니다. 독립 실행 Skill은 동봉된 CanvasKit과 한글 글꼴로 PNG 미리보기를 생성합니다. 네트워크와 시스템 Canvas 설치 없이 실행할 수 있습니다. 기존 차트의 범주나 값을 바꿀 때는 구조 보기에서 얻은 개체 참조와 원문 기대값으로 `chart-data-edit`를 계획의 첫 작업에 둡니다. 결과 파일에는 새 참조가 발급되므로 이어서 편집할 때는 다시 조회합니다. HWPX의 `/chart/` 참조는 `object`의 값 순번으로 `{ "point": 0, "expected": "1.50", "value": "2.00" }`처럼 지정합니다.
 
@@ -93,11 +108,9 @@ node "$SKILL_DIR/scripts/hwpjs.mjs" extract-images ./document.hwpx \
 
 실제 그림이 관측됐지만 추출 inventory와 연결되는 참조를 확인하지 못하면 `[이미지: 추출 참조 확인 불가]`로 표시합니다. 이는 그림이 없다는 뜻이 아니며, 가짜 조회 URI를 만들지 않습니다.
 
-차트·수식·도형·OLE 등은 실제 관측한 종류만 안내합니다. 전용 source API가 없는 HWP5 차트·수식이나 위치를 확인할 수 없는 개체는 미분류·참조 미확정으로 남을 수 있습니다. 참조가 없는 개체를 빈 개체로 간주하거나 가짜 참조를 생성하지 않습니다. 설치분에 새 조회·참조 추출 계약이 있는지는 `--help`·`tools/list`로 확인합니다.
+차트·수식·도형·OLE 등은 실제 관측한 종류만 안내합니다. 전용 source API가 없는 HWP5 차트·수식이나 위치를 확인할 수 없는 개체는 미분류·참조 미확정으로 남을 수 있습니다. 참조가 없는 개체를 빈 개체로 간주하거나 가짜 참조를 생성하지 않습니다.
 
 ## 여러 명시 파일 읽기
-
-여러 파일 읽기의 이전 설치 실측은 구조가 기본이던 버전의 증거입니다. 아래 본문 기본값과 `view` 옵션은 갱신된 패키지·Skill이 필요하므로 CLI의 `--help` 또는 MCP `tools/list`에서 제공 여부를 확인합니다. 없다면 기존 `read`를 명시 파일별로 사용하며, 임의의 대체 실행 코드를 다운로드하지 않습니다.
 
 ```sh
 node "$SKILL_DIR/scripts/hwpjs.mjs" read-many ./one.hwp ./two.hwpx \
@@ -152,16 +165,23 @@ stdio 서버 명령을 받는 클라이언트에는 실제 설치된 절대 스�
 - `list_document_images`: `inputPath`, 선택 사항 `expectedSha256`.
 - `extract_document_image`: `inputPath`, `outputPath`, `reference` 또는 기존 `id`·`expectedSha256` 중 한 방식만 전달합니다. 같은 그림 조회 결과의 ID·SHA 대안도 유지하며, `outputPath`는 CLI와 달리 **새 파일**입니다. 인식된 확장자와 일치해야 하며 미인식 원시 데이터는 `.bin`을 사용합니다.
 
-- `get_document_object`: `inputPath`, `reference`, 선택 사항 `format`(`text` 기본 또는 `markdown`). 본문 참조의 개체 관측 정보를 조회하며 텍스트의 `상태: available`·`상태: unavailable`과 사유를 확인합니다. 기존 6개 뒤에 추가된 일곱 번째 도구입니다.
+- `get_document_object`: `inputPath`, `reference`, 선택 사항 `format`(`text` 기본 또는 `markdown`). 본문 참조의 개체 관측 정보를 조회하며 텍스트의 `상태: available`·`상태: unavailable`과 사유를 확인합니다.
 
 - `get_document_paragraph`: `inputPath`, `target`, 선택 사항 `expectedSha256`, `format`. 같은 문서의 Native 원문과 UTF-16 길이를 조회합니다.
-- `apply_document_changes`: `inputPath`, `outputPath`, `expectedSha256`, `operations`, 선택 사항 `allowStaleLayout`. 위 14종의 명시 작업을 적용합니다.
+- `apply_document_changes`: `inputPath`, `outputPath`, `expectedSha256`, `operations`, 선택 사항 `allowStaleLayout`. 위 명시 작업을 적용합니다.
 - `create_document`: `outputPath`, `format`(`hwp5` 또는 `hwpx`), 선택 사항 `text`, `allowStaleLayout`.
 - `convert_document`: `inputPath`, `outputPath`, `to`, 선택 사항 `expectedSha256`, `lossPolicy`(`reject` 기본 또는 명시 `text-only`), `allowStaleLayout`.
-- `ocr_document`: `inputPath`, 선택 사항 `reference`, `provider`, `languages`, `format`. 다음 미배포 보안 후보는 요청 인수 `executable`을 거부하며, 서버 운영자가 시작할 때 `--ocr-executable PATH`로 Tesseract 경로를 고정합니다. Vision은 기존 OS 실행파일을 사용합니다. 공개 npm 0.1.1에는 이 변경이 아직 반영되지 않았습니다.
+- `ocr_document`: `inputPath`, 선택 사항 `reference`, `provider`, `languages`, `format`. 요청 인수 `executable`은 거부하며, 서버 운영자가 시작할 때 `--ocr-executable PATH`로 Tesseract 경로를 고정합니다. Vision은 기존 OS 실행파일을 사용합니다.
 
-기존 7도구와 이 5도구를 포함해 12도구이며, 실제 설치분의 `tools/list`에서 제공 여부와 입력 스키마를 확인합니다.
+- `edit_document_table_grid`: `inputPath`, `outputPath`, 표 `reference`, `action`, `expectedRows`, `expectedColumns`, `index` 또는 병합용 `range`, 선택 사항 `layout`, `allowStaleLayout`. 행 또는 열 하나를 추가·삭제하거나 셀을 병합합니다.
+- `delete_document_table`: `inputPath`, `outputPath`, 표 `reference`, `allowStaleLayout`. 표와 셀 내용을 함께 제거합니다.
+- `insert_document_image`: `inputPath`, `outputPath`, `expectedSha256`, `target`, `unit`, `expectedText`, `imagePath`, `width`, `height`, `allowStaleLayout`. PNG·JPEG를 최상위 본문 문단에 넣습니다.
+- `replace_document_image`: `inputPath`, `outputPath`, 이미지 `reference`, `imagePath`.
+- `export_document_html`: `inputPath`, `outputPath`, 선택 사항 `embedImages`(`supported` 기본 또는 `none`).
+- `open_document_session`, `read_document_session`, `close_document_session`: 같은 문서를 여러 번 읽을 때 씁니다. 읽기 전용이며 끝나면 닫습니다.
+
+입력 형식이 이 문서와 다르면 `tools/list`의 스키마를 따릅니다.
 
 MCP도 도구별 원본 SHA·정확한 Native ID·명시 범위·새 출력 규칙을 적용합니다. 유일한 문자열 일치는 `edit_document`의 조건이며 apply는 명시한 원문 사전조건과 현재 좌표를 검증합니다. 추출 도구가 오류를 반환해도 이미 게시된 파일이 있을 수 있으므로 반환된 경로·개수·생략 상태부터 확인합니다. JSON은 도구 호출의 전송 형식이며 문서 전체 JSON 변환 API를 제공하는 것은 아닙니다.
 
-새 원시 그림 삽입·교체, 임의 행/열 구조 변경, 차트·수식 래스터화, OLE 원시 추출, 전체 의미 보존 교차 변환은 별도 미완료 범위입니다. 현재 apply의 표 생성·셀 크기/서식과 그림 크기 조정 범위를 넘어 성공을 추정하지 않습니다. 표 안의 텍스트도 Native가 허용하는 문단·범위만 수정합니다. 미관측 내용은 미관측 상태로 남기며 부분 관측에서 빈 셀·그림 부재·문서 전체의 완전성을 추정하지 않습니다.
+차트·수식 래스터화, OLE 원시 추출, 전체 의미 보존 교차 변환은 제공하지 않습니다. 표의 행·열 변경과 셀 병합, 표 삭제, 그림 삽입·교체는 위 전용 도구로 처리합니다. 지원하지 않는 배치는 거부될 수 있으므로 결과를 확인하기 전에 성공을 추정하지 않습니다. 표 안의 텍스트도 Native가 허용하는 문단·범위만 수정합니다. 미관측 내용은 미관측 상태로 남기며 부분 관측에서 빈 셀·그림 부재·문서 전체의 완전성을 추정하지 않습니다.
