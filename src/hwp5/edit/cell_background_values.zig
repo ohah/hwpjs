@@ -127,7 +127,6 @@ pub fn reference(a: std.mem.Allocator, source: []const u8, version: Version, sec
         id = cell.border_fill_id;
     };
     const selected = id orelse return error.InvalidCellDisplayOwner;
-    if (selected == 0) return error.MissingBorderFillReference;
     const bindings = try @import("table_display_bindings.zig").read(a, source, version, section.paragraphs);
     defer a.free(bindings);
     for (bindings) |binding| if (binding.table_node == edit.table_node and binding.list_node == edit.list_node) return selected;

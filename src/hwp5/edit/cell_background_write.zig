@@ -130,11 +130,15 @@ pub const Index = struct {
         a.free(self.resources);
     }
     pub fn resource(self: Index, id: u16) !Resource {
-        if (id == 0) return error.MissingBorderFillReference;
-        if (id > self.resources.len) return error.InvalidBorderFillReference;
-        return self.resources[id - 1];
+        return at(self.resources, id);
     }
 };
+/// Id 0 is a cell without border fill: no lines and no fill.
+fn at(resources: []const Resource, id: u16) !Resource {
+    if (id == 0) return .{ .payload = &@as([40]u8, @splat(0)) };
+    if (id > resources.len) return error.InvalidBorderFillReference;
+    return resources[id - 1];
+}
 pub fn resourceIndex(a: std.mem.Allocator, input: []const u8, version: Version, limit: usize) !Index {
     if (input.len > limit) return error.LimitExceeded;
     var resources: std.ArrayList(Resource) = .empty;
@@ -181,9 +185,7 @@ pub fn infoIndexed(a: std.mem.Allocator, input: []const u8, indexed: Index, entr
     const refs = try a.alloc(Ref, entries.len);
     errdefer a.free(refs);
     for (entries, refs) |entry, *ref| {
-        if (entry.source_id == 0) return error.MissingBorderFillReference;
-        if (entry.source_id > resources.len) return error.InvalidBorderFillReference;
-        const source = resources[entry.source_id - 1];
+        const source = try at(resources, entry.source_id);
         const patch = try entry.effectivePatch(source.payload);
         const key = try CloneKey.init(entry.source_id, patch);
         const slot = try clones.getOrPut(key);
@@ -202,11 +204,11 @@ pub fn infoIndexed(a: std.mem.Allocator, input: []const u8, indexed: Index, entr
     if (entries.len == 0) {
         try output.appendSlice(a, input);
     } else {
-        const at = insertion orelse return error.MissingBorderFillReference;
+        const end = insertion orelse return error.MissingBorderFillReference;
         const count_offset = mapping orelse return error.MissingIdMappings;
-        try output.appendSlice(a, input[0..at]);
+        try output.appendSlice(a, input[0..end]);
         for (payloads.items) |payload| try @import("../record_writer.zig").append(a, &output, 20, 1, payload, limit);
-        try output.appendSlice(a, input[at..]);
+        try output.appendSlice(a, input[end..]);
         if (output.items.len > limit) return error.LimitExceeded;
         std.mem.writeInt(i32, output.items[count_offset..][0..4], @intCast(resources.len + payloads.items.len), .little);
     }

@@ -131,15 +131,15 @@ pub fn apply(session: *editor.Session, requests: []const Request) !bool {
         const before: cell.Entry = if (found) |i| candidate.items[i] else .{ .section = r.section, .table_node = r.table_node, .cell_node = owner.cell_node, .list_node = r.list_node, .source_id = owner.source_id };
         var next = before;
         if (patch.background != null) {
-            const original = source.background orelse return error.UnsupportedCellBackgroundContents;
+            // A fill of another kind has no scalar value; the new one replaces it.
+            const original: p.Patch = .{ .background = source.background };
             // A solid request without hatch_color retains the CURRENT effective
             // hatch color, including a preceding pending hatch/solid intent.
-            const current = p.merge(.{ .background = original }, cell.patch(before)).background.?;
-            const pending = p.merge(.{ .background = current }, .{ .background = patch.background }).background.?;
+            const current = p.merge(original, cell.patch(before)).background;
+            const pending = p.merge(.{ .background = current }, .{ .background = patch.background }).background;
             // The existing XML writer retains source hatchColor when a solid
             // still has no explicit foreground (e.g. after none/linear).
-            const resolved = p.merge(.{ .background = original }, .{ .background = pending }).background.?;
-            patch.background = resolved;
+            patch.background = p.merge(original, .{ .background = pending }).background;
         }
         const normalized = p.canonical(source, p.merge(cell.patch(before), patch));
         next.border = normalized.border;

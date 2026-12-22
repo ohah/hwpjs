@@ -138,12 +138,6 @@ fn solidFragment(a: std.mem.Allocator, source: *const Tree, node: usize, identit
         }
     }
     const patch = request.patch;
-    // Border-only patches must never interpret or replace opaque/image fills.
-    if (patch.background != null) {
-        const observed = try helpers.observeSelected(a, &local, 1, profile, @splat(false), true);
-        const background = observed.background orelse return error.UnsupportedCellBackgroundContents;
-        try @import("../model/border_fill_patch.zig").validate(.{ .background = background });
-    }
     const changed = try helpers.write(a, &local, 1, patch, limit, profile);
     defer a.free(changed);
     const rewrapped = try std.fmt.allocPrint(a, "{s}{s}</cellbgctx:head>", .{ prefix, changed });

@@ -374,7 +374,7 @@ test "whole-w3/sparse resource merge는 밖의 edge·background·7언어를 보�
     try std.testing.expect(!Eq.semantic(r.Background, .{ .solid = .{ .color = 0 } }, .{ .solid = .{ .color = 0, .hatch_color = 0 } }));
     try std.testing.expect(Eq.semantic(r.Background, .{ .hatch = .{ .face = 0, .hatch = 1, .style = .CROSS } }, .{ .hatch = .{ .face = 0, .hatch = 1, .style = .CROSS } }));
 }
-test "whole-w3/HWP5 opaque fill border-only exact tail·배경교체 거부" {
+test "whole-w3/HWP5 opaque fill은 선 변경에 보존·배경교체는 전체 교체" {
     const a = std.testing.allocator;
     var input: [51]u8 = @splat(0xa5);
     std.mem.writeInt(u32, input[32..36], 0x80, .little);
@@ -385,9 +385,12 @@ test "whole-w3/HWP5 opaque fill border-only exact tail·배경교체 거부" {
     var expected = input;
     expected[3] = 3;
     try std.testing.expectEqualSlices(u8, &expected, result);
-    try std.testing.expectError(error.UnsupportedOpaqueBackground, @import("../hwp5/edit/border_fill_payload_patch.zig").write(a, &input, .{ .background = .none }, 1024));
+    const cleared = try @import("../hwp5/edit/border_fill_payload_patch.zig").write(a, &input, .{ .background = .none }, 1024);
+    defer a.free(cleared);
+    try std.testing.expectEqualSlices(u8, input[0..32], cleared[0..32]);
+    try std.testing.expectEqualSlices(u8, &@as([8]u8, @splat(0)), cleared[32..]);
 }
-test "whole-w3/HWPX opaque fill은 선 변경에 보존·배경교체는 명시 거부" {
+test "whole-w3/HWPX opaque fill은 선 변경에 보존·배경교체는 전체 교체" {
     const a = std.testing.allocator;
     const xml = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:c='http://www.hancom.co.kr/hwpml/2011/core' xmlns:f='urn:future'><h:borderFill id='9'><h:leftBorder type='NONE' width='0.1 mm' color='#000000'/><c:fillBrush><f:future raw='keep'/></c:fillBrush></h:borderFill></h:head>";
     var tree = try @import("../hwpx/xml_part_tree.zig").parse(a, xml, .header, null, 0, .{});
@@ -398,7 +401,10 @@ test "whole-w3/HWPX opaque fill은 선 변경에 보존·배경교체는 명시 
     defer a.free(result);
     try std.testing.expect(std.mem.indexOf(u8, result, "<c:fillBrush><f:future raw='keep'/></c:fillBrush>") != null);
     try std.testing.expect(std.mem.indexOf(u8, result, "width='0.20 mm'") != null);
-    try std.testing.expectError(error.UnsupportedOpaqueBackground, @import("../hwpx/border_fill_xml_patch.zig").write(a, &tree, 1, .{ .background = .none }, 4096, .{}));
+    const cleared = try @import("../hwpx/border_fill_xml_patch.zig").write(a, &tree, 1, .{ .background = .none }, 4096, .{});
+    defer a.free(cleared);
+    try std.testing.expect(std.mem.indexOf(u8, cleared, "future") == null);
+    try std.testing.expect(std.mem.indexOf(u8, cleared, "leftBorder") != null);
     try std.testing.expectEqualStrings(xml, tree.source);
 }
 test "whole-w3/reset부재는 ID0이 아닌 명시 오류·명령예산선검사" {

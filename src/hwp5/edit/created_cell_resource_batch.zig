@@ -18,11 +18,8 @@ pub fn write(a: std.mem.Allocator, input: []const u8, version: Version, requests
         for (payloads.items) |payload| a.free(payload);
         payloads.deinit(a);
     }
-    // Explicit new-output NONE/black profile for an owned table whose optional
-    // HWP5 resource ID is zero. This never interprets an unknown old resource.
-    const empty: [40]u8 = @splat(0);
     for (requests, ids) |request, *id| {
-        const source = if (request.source_id == 0) existing.Resource{ .payload = &empty } else try index.resource(request.source_id);
+        const source = try index.resource(request.source_id);
         if (source.children) return error.UnsupportedBorderFillChildren;
         var change = request.patch;
         if (change.background != null and change.background.? == .solid and change.background.?.solid.hatch_color == null) {

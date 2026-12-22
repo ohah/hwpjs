@@ -244,23 +244,30 @@ test "HX fill batch writer all sixteen variant transitions dedup and old templat
     }
 }
 
-test "HX fill batch writer unknown opaque extension profile refusal and canonical key distinctions" {
+test "HX fill batch writer replaces every kind of old fill and refuses an unknown profile" {
     const a = t.allocator;
-    const cases = [_]struct { brush: []const u8, expected: anyerror }{
-        .{ .brush = "<c:fillBrush><c:imgBrush/></c:fillBrush>", .expected = error.UnsupportedCellBackgroundContents },
-        .{ .brush = "<c:fillBrush custom='keep'><c:winBrush faceColor='#123456'/></c:fillBrush>", .expected = error.UnsupportedBackgroundExtension },
-        .{ .brush = "<c:fillBrush><c:winBrush faceColor='#123456' unsupported='keep'/></c:fillBrush>", .expected = error.UnsupportedBackgroundExtension },
-        .{ .brush = "<c:fillBrush><c:gradation type='RADIAL'/></c:fillBrush>", .expected = error.UnsupportedCellBackgroundContents },
-    };
-    for (cases) |case| {
-        const xml = try std.fmt.allocPrint(a, "{s}<h:borderFill id='3'>{s}</h:borderFill>{s}", .{ header_prefix, case.brush, header_suffix });
+    for ([_][]const u8{
+        "<c:fillBrush><c:imgBrush/></c:fillBrush>",
+        "<c:fillBrush custom='keep'><c:winBrush faceColor='#123456'/></c:fillBrush>",
+        "<c:fillBrush><c:winBrush faceColor='#123456' unsupported='keep'/></c:fillBrush>",
+        "<c:fillBrush><c:gradation type='RADIAL'/></c:fillBrush>",
+        "<c:fillBrush><!-- note --><c:winBrush faceColor='#123456'/><c:imgBrush/></c:fillBrush>",
+    }) |brush| {
+        const xml = try std.fmt.allocPrint(a, "{s}<h:borderFill id='3'>{s}</h:borderFill>{s}", .{ header_prefix, brush, header_suffix });
         defer a.free(xml);
         var tree = try @import("hwpx/header_tree.zig").parse(a, xml, 0, .{});
         defer tree.deinit(a);
         var stats: resource.SolidBatchStats = .{};
-        try t.expectError(case.expected, resource.writePatchBatch(a, &tree, &.{.{ .source_id = 3, .patch = .{ .background = hatch } }}, 16000, verified, &stats));
-        try t.expectEqualSlices(u8, xml, tree.source);
         try t.expectError(error.UnsupportedCellBackgroundProfile, resource.writePatchBatch(a, &tree, &.{.{ .source_id = 3, .patch = .{ .background = .none } }}, 16000, .{}, &stats));
+        const result = try resource.writePatchBatch(a, &tree, &.{.{ .source_id = 3, .patch = .{ .background = hatch } }}, 16000, verified, &stats);
+        defer a.free(result.bytes);
+        defer a.free(result.ids);
+        var after = try @import("hwpx/header_tree.zig").parse(a, result.bytes, 0, .{});
+        defer after.deinit(a);
+        const value = try xmlpatch.observeSelected(a, &after, try resource.sourceNode(a, &after, result.ids[0]), verified, @splat(false), true);
+        try t.expectEqualDeep(hatch, value.background.?);
+        // Other cells keep the old fill.
+        try t.expect(std.mem.indexOf(u8, after.sourceOf(try resource.sourceNode(a, &after, 3)), brush) != null);
     }
     const absent = resource.patchKey(.{ .source_id = 3, .patch = .{} });
     const clear = resource.patchKey(.{ .source_id = 3, .patch = .{ .background = .none } });

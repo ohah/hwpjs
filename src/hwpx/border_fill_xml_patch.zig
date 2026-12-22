@@ -309,41 +309,21 @@ pub fn write(a: std.mem.Allocator, tree: *const Tree, node: usize, patch: p.Patc
         var old_hatch: ?[]u8 = null;
         defer if (old_hatch) |raw| a.free(raw);
         if (child) |brush| {
-            const original = parsed.sourceOf(brush);
-            if (std.mem.indexOf(u8, original, "<!--") != null or std.mem.indexOf(u8, original, "<?") != null) return error.UnsupportedBackgroundExtension;
-            // 미해석 alpha/확장을 지우지 않으며 정확히 해석한 원본만 교체합니다.
-            const input = try @import("xml_part_attributes.zig").parseStartTag(a, &parsed, brush);
-            var owned = input;
-            defer owned.deinit(a);
-            for (owned.attributes) |attr| if (!try @import("../xml/root.zig").namespaces.isDeclaration(attr.name)) return error.UnsupportedBackgroundExtension;
-            var cursor = parsed.elements[brush].first_child;
-            while (cursor) |index| : (cursor = parsed.elements[index].next_sibling) {
-                if (!parsed.elements[index].is(core, "winBrush") and !parsed.elements[index].is(core, "gradation")) return error.UnsupportedOpaqueBackground;
-                if (parsed.elements[index].is(core, "winBrush")) if (try parsed.attributeValue(a, index, "", "hatchColor")) |raw| {
-                    if (old_hatch != null) return error.UnsupportedBackgroundCombination;
+            // The new fill replaces the old one as a whole, whatever that was. Only a
+            // single color or gradient hands over its hatch color and transparency.
+            if (parsed.elements[brush].first_child) |index| if (parsed.elements[index].next_sibling == null) {
+                const color = parsed.elements[index].is(core, "winBrush");
+                if (color) if (try parsed.attributeValue(a, index, "", "hatchColor")) |raw| {
                     old_hatch = try a.dupe(u8, raw.raw);
                 };
-                if (try parsed.attributeValue(a, index, "", "alpha")) |raw| {
-                    if (alpha != null) return error.UnsupportedBackgroundAlphaCombination;
+                if (color or parsed.elements[index].is(core, "gradation")) if (try parsed.attributeValue(a, index, "", "alpha")) |raw| {
                     const decoded = try raw.toUtf8(a, 4096);
                     defer a.free(decoded);
-                    try @import("xml_values.zig").floatLexical(decoded);
-                    alpha = try a.dupe(u8, raw.raw);
-                }
-                if (parsed.elements[index].is(core, "gradation")) {
-                    const kind = (try readText(a, &parsed, index, "type")) orelse return error.UnsupportedBackgroundGradient;
-                    defer a.free(kind);
-                    if (!std.mem.eql(u8, kind, "LINEAR")) return error.UnsupportedBackgroundGradient;
-                }
-                // 다른 미지 속성은 기존 reader 진단으로 탐지합니다.
-            }
-            var report = try @import("fill_brush.zig").inspectBrush(a, &parsed, brush, .{});
-            defer report.deinit(a);
-            if (report.unknown_enums != 0) return error.UnsupportedBackgroundKind;
-            for (report.brushes) |b| if (b.element_index == brush and b.other_attributes != 0) return error.UnsupportedBackgroundExtension;
-            for (report.nodes) |n| {
-                if (n.other_attributes != 0 or n.direct_children != n.recognized_children) return error.UnsupportedBackgroundExtension;
-            }
+                    if (@import("xml_values.zig").floatLexical(decoded)) |_| {
+                        alpha = try a.dupe(u8, raw.raw);
+                    } else |_| {}
+                };
+            };
         }
         const replacement = try backgroundXml(a, background, profile, alpha, old_hatch);
         defer a.free(replacement);

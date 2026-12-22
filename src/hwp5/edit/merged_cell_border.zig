@@ -25,9 +25,8 @@ fn stroke(comptime edge: usize) [2]usize {
 const right = stroke(1);
 const bottom = stroke(3);
 
-/// Null keeps the border of the first cell: the outline already matches, or a
-/// selected cell has no resource that can be copied. The merge itself reports
-/// an invalid selection.
+/// Null keeps the border of the first cell: the outline already matches. The
+/// merge itself reports an invalid selection.
 pub fn resolve(a: std.mem.Allocator, info: []const u8, section: []const u8, version: Version, edit: Edit, limit: usize) !?Resolved {
     const selection = edit.merge orelse return null;
     const last_row = selection.last_row orelse selection.row;
@@ -48,7 +47,6 @@ pub fn resolve(a: std.mem.Allocator, info: []const u8, section: []const u8, vers
         if (cell.row == selection.row and cell.column == selection.last_column) end_of_row = cell.border_fill_id;
         if (cell.row == last_row and cell.column == selection.first_column) end_of_column = cell.border_fill_id;
     }
-    if (first == 0 or end_of_row == 0 or end_of_column == 0) return null;
     if (first == end_of_row and first == end_of_column) return null;
     const resources = try @import("cell_background_write.zig").resourceIndex(scratch, info, version, limit);
     const base = try resources.resource(first);

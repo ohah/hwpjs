@@ -1,15 +1,17 @@
 const std = @import("std");
 const a = std.testing.allocator;
 
-test "cell background HWP5 explicit no-fill construction derives RGB including black while generic writer stays strict" {
+test "cell background HWP5 explicit no-fill construction derives RGB including black" {
     for ([_]usize{ 36, 40 }) |length| for ([_]u32{ 0, 0x123456 }) |color| {
         const original: [40]u8 = @splat(0);
         const input = original[0..length];
-        try std.testing.expectError(error.IncompleteBackgroundCreation, @import("border_fill_payload_patch.zig").write(a, input, .{ .background = .{ .solid = .{ .color = color } } }, 4096));
         const patch = try @import("cell_background_values.zig").solidPatch(input, color);
         try std.testing.expectEqual(@as(?u32, color), patch.background.?.solid.hatch_color);
         const output = try @import("border_fill_payload_patch.zig").write(a, input, patch, 4096);
         defer a.free(output);
+        const same = try @import("border_fill_payload_patch.zig").write(a, input, .{ .background = .{ .solid = .{ .color = color } } }, 4096);
+        defer a.free(same);
+        try std.testing.expectEqualSlices(u8, output, same);
         const wire = ((color >> 16) & 255) | (color & 0xff00) | ((color & 255) << 16);
         try std.testing.expectEqual(length + 12, output.len);
         try std.testing.expectEqualSlices(u8, input[0..32], output[0..32]);
@@ -22,28 +24,32 @@ test "cell background HWP5 explicit no-fill construction derives RGB including b
     };
 }
 
-test "cell background HWP5 constructor does not bypass opaque alpha extension and image guards" {
-    for ([_]u32{ 8, 0 }) |flags| {
-        var original: [41]u8 = @splat(0);
-        std.mem.writeInt(u32, original[32..36], flags, .little);
-        original[40] = 1;
-        const patch = try @import("cell_background_values.zig").solidPatch(&original, 0);
-        try std.testing.expectEqual(@as(?u32, null), patch.background.?.solid.hatch_color);
-        if (flags == 8)
-            try std.testing.expectError(error.UnsupportedOpaqueBackground, @import("border_fill_payload_patch.zig").write(a, &original, patch, 4096))
-        else
-            try std.testing.expectError(error.UnsupportedBackgroundAlphaCombination, @import("border_fill_payload_patch.zig").write(a, &original, patch, 4096));
-    }
+test "cell background HWP5 a new fill replaces every kind of old fill" {
+    // Fill kinds: unknown, none with a stray byte, none with an extension, picture, radial gradient.
+    var unknown: [41]u8 = @splat(0);
+    std.mem.writeInt(u32, unknown[32..36], 8, .little);
+    var stray: [41]u8 = @splat(0);
+    stray[40] = 1;
     var extended: [41]u8 = @splat(0);
     std.mem.writeInt(u32, extended[36..40], 1, .little);
-    const extended_patch = try @import("cell_background_values.zig").solidPatch(&extended, 0);
-    try std.testing.expectEqual(@as(?u32, null), extended_patch.background.?.solid.hatch_color);
-    try std.testing.expectError(error.UnsupportedBackgroundExtension, @import("border_fill_payload_patch.zig").write(a, &extended, extended_patch, 4096));
     var image: [46]u8 = @splat(0);
     std.mem.writeInt(u32, image[32..36], 2, .little);
-    const image_patch = try @import("cell_background_values.zig").solidPatch(&image, 0);
-    try std.testing.expectEqual(@as(?u32, null), image_patch.background.?.solid.hatch_color);
-    try std.testing.expectError(error.UnsupportedOpaqueBackground, @import("border_fill_payload_patch.zig").write(a, &image, image_patch, 4096));
+    var radial: [70]u8 = @splat(0);
+    std.mem.writeInt(u32, radial[32..36], 4, .little);
+    radial[36] = 2;
+    std.mem.writeInt(u32, radial[53..57], 2, .little);
+    std.mem.writeInt(u32, radial[65..69], 1, .little);
+    const write = @import("border_fill_payload_patch.zig").write;
+    for ([_][]const u8{ &unknown, &stray, &extended, &image, &radial }) |original| {
+        const patch = try @import("cell_background_values.zig").solidPatch(original, 0x123456);
+        const solid = try write(a, original, patch, 4096);
+        defer a.free(solid);
+        try std.testing.expectEqualSlices(u8, original[0..32], solid[0..32]);
+        try std.testing.expectEqualSlices(u8, &.{ 1, 0, 0, 0, 0x12, 0x34, 0x56, 0, 0x12, 0x34, 0x56, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0 }, solid[32..]);
+        const cleared = try write(a, original, .{ .background = .none }, 4096);
+        defer a.free(cleared);
+        try std.testing.expectEqualSlices(u8, &@as([8]u8, @splat(0)), cleared[32..]);
+    }
 }
 
 test "cell background HWP5 COW preserves source and borders under allocation failures" {

@@ -125,7 +125,6 @@ fn checked(bound: std.AutoHashMap(Owner, Bound), key: Owner) !Bound {
     const cell = bound.get(key) orelse return error.InvalidCellDisplayOwner;
     if (!cell.live) return error.InvalidCellDisplayOwner;
     if (cell.protected) return error.ProtectedCell;
-    if (cell.id == 0) return error.MissingBorderFillReference;
     return cell;
 }
 

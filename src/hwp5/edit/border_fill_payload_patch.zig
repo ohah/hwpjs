@@ -69,19 +69,16 @@ pub fn write(a: std.mem.Allocator, input: []const u8, patch: p.Patch, limit: usi
         if (diagonal.stroke.color) |color| std.mem.writeInt(u32, out.items[28..32], RGB.hwp5(color), .little);
     }
     if (patch.background) |background| {
-        if (source.fill.data != .known) return error.UnsupportedOpaqueBackground;
-        const old = source.fill.data.known;
-        if (old.image != null or source.fill.flags & ~@as(u32, 7) != 0) return error.UnsupportedOpaqueBackground;
-        if (old.extra.len != 0 and !(old.extra.len == 1 and (source.fill.flags == 1 or source.fill.flags == 4))) return error.UnsupportedBackgroundAlphaCombination;
-        if (old.pattern) |pattern| if (pattern.kind != -1 and (p.fromHwp5Hatch(pattern.kind) == null)) return error.UnsupportedBackgroundPattern;
-        if (old.gradient) |g| if (g.kind != 1 or old.additional.len != 1) return error.UnsupportedBackgroundGradient;
-        if (old.additional.len != 0 and old.gradient == null) return error.UnsupportedBackgroundExtension;
+        // The new fill replaces the old one as a whole, whatever that was. Only a
+        // plain color or gradient hands over its foreground and transparency.
+        const old: ?Fill.Known = if (source.fill.data == .known) source.fill.data.known else null;
         switch (background) {
             .none => try appendInt(a, &out, u32, 0),
             .solid => |v| {
                 try appendInt(a, &out, u32, 1);
                 try appendInt(a, &out, u32, RGB.hwp5(v.color));
-                const hatch = if (v.hatch_color) |c| RGB.hwp5(c) else if (old.pattern) |pattern| pattern.foreground else return error.IncompleteBackgroundCreation;
+                const pattern = if (old) |value| value.pattern else null;
+                const hatch = if (v.hatch_color) |c| RGB.hwp5(c) else if (pattern) |value| value.foreground else RGB.hwp5(v.color);
                 try appendInt(a, &out, u32, hatch);
                 try appendInt(a, &out, i32, -1);
             },
@@ -105,10 +102,11 @@ pub fn write(a: std.mem.Allocator, input: []const u8, patch: p.Patch, limit: usi
         if (background == .linear) {
             try appendInt(a, &out, u32, 1);
             try out.append(a, background.linear.step_center);
-        } else if (old.additional_present or old.extra.len != 0) {
+        } else if (old == null or old.?.additional_present or old.?.extra.len != 0) {
             try appendInt(a, &out, u32, 0);
         }
-        if (background != .none and old.extra.len == 1) try out.appendSlice(a, old.extra);
+        const plain = source.fill.flags == 1 or source.fill.flags == 4;
+        if (background != .none and plain and old.?.extra.len == 1) try out.appendSlice(a, old.?.extra);
     } else try out.appendSlice(a, input[32..]);
     if (out.items.len > limit) return error.LimitExceeded;
     return out.toOwnedSlice(a);
