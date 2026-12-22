@@ -54,7 +54,13 @@ export function pageReferenceBoxes(setting, origin, pageOrdinal = 0) {
   top += header;
   bottom += footer;
   if (width <= left + right || height <= top + bottom) return invalid;
-  const paper = { x: origin.x, y: origin.y, width, height };
+  const paper = {
+    x: origin.x,
+    y: origin.y,
+    width,
+    height,
+    ...(setting.wide_tables === true ? { wideTables: true } : {}),
+  };
   const page = {
     x: origin.x + left,
     y: origin.y + top,

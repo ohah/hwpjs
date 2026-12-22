@@ -90,6 +90,7 @@ export function tableHorizontalBoundsContain(table, rectangle, reference, margin
     rectangle.width <= 0
   )
     return false;
+  if (reference?.paper?.wideTables) return true;
   const left =
     source?.horizontal_relative === 3 ||
     source?.vertical_relative === 1 ||

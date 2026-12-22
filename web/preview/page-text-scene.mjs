@@ -281,7 +281,6 @@ function collectScene(content, layout) {
     issues.set(`${code}:${kind ?? ''}`, Object.freeze({ code, ...(kind ? { kind } : {}) }));
   if (
     layout.sourceCoverage === 'incomplete' ||
-    layout.previewReadOnlyTables?.length ||
     layout.unverifiedTableSources?.length ||
     layout.unverifiedDrawingSources?.length ||
     layout.unverifiedSectionSources?.length

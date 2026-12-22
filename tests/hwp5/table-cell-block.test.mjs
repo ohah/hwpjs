@@ -62,14 +62,6 @@ test('block arrows stop at grid edges, skip the current span, and extend over me
   assert.deepEqual([...paint('table').cells], [8, 9, 10, 11, 12]);
   assert(tableCellBlockContainsBox(paint('cell'), { section, tableNode, listNode: 11 }));
   assert(!tableCellBlockContainsBox(paint('cell'), { section, tableNode: 1, listNode: 11 }));
-  assert(
-    !tableCellBlockContainsBox(paint('cell'), {
-      section,
-      tableNode,
-      listNode: 11,
-      previewOnly: true,
-    }),
-  );
 });
 
 test('generated cells retain identity and never alias a source cell or another table', () => {

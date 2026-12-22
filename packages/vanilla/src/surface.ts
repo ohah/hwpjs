@@ -329,8 +329,7 @@ export function createCanvasSurface({
   let closed = false,
     renderer: any,
     direct: any,
-    lease: InputSurfaceLease | undefined,
-    geometryLease: InputSurfaceLease | undefined;
+    lease: InputSurfaceLease | undefined;
   let frameObserver: ResizeObserver | undefined;
   let unsubscribe: (() => void) | undefined,
     bridge: ReturnType<typeof createControlBridge> | undefined;
@@ -568,43 +567,6 @@ export function createCanvasSurface({
     stage.style.minWidth = frame ? '0px' : '100%';
     stage.style.overflow = frame ? 'clip' : 'visible';
   };
-  const viewAllowsRequest = (message: RuntimeMessage): boolean => {
-    try {
-      return renderer?.viewAllowsRequest
-        ? renderer.viewAllowsRequest(message) === true
-        : renderer?.viewEditPolicyActive?.() !== true;
-    } catch {
-      return false;
-    }
-  };
-  const viewAllowsSelection = (selection: SelectionTarget | null | undefined): boolean => {
-    if (!selection) return true;
-    try {
-      return renderer?.viewAllowsRange
-        ? renderer.viewAllowsRange(
-            {
-              section: selection.section,
-              paragraph: selection.paragraph,
-              unit: selection.startUnit,
-            },
-            { section: selection.section, paragraph: selection.paragraph, unit: selection.endUnit },
-          ) === true
-        : renderer?.viewEditPolicyActive?.() !== true;
-    } catch {
-      return false;
-    }
-  };
-  const viewAllowsCurrentSelection = (): boolean => {
-    try {
-      if (renderer?.viewEditPolicyActive?.() !== true) return true;
-      const selection = direct?.currentFormattingSelection();
-      return Boolean(
-        selection && renderer.viewAllowsRange?.(selection.anchor, selection.focus) === true,
-      );
-    } catch {
-      return false;
-    }
-  };
   const render = (state: ReturnType<HeadlessEditor['getEditorState']>) => {
     if (createdCellCutReceipt && state !== createdCellCutReceipt.before) {
       if (createdCellCutReceipt.observed && createdCellCutReceipt.observed !== state)
@@ -632,12 +594,7 @@ export function createCanvasSurface({
       renderer.suspendGeometryEvidence();
       return;
     }
-    // Preview owner IDs belong to the full public snapshot. A private edit
-    // window can retain yesterday's table coordinates after ordinary body input.
-    const geometry =
-      geometryLease && renderer.viewEditPolicyActive?.() !== true
-        ? readGeometryProjection(geometryLease, state)
-        : undefined;
+    const geometry = lease ? readGeometryProjection(lease, state) : undefined;
     if (key === displayed) {
       renderer.observeSourceState(state);
       renderer.setGeometryEvidence(geometry?.content, geometry?.evidence);
@@ -1087,21 +1044,12 @@ export function createCanvasSurface({
   objectSelection = createObjectSelection<ObjectSceneState>({
     capture: captureObjectScene,
     canStartChartContext: () => objectContextMenus.size > 0,
-    hit: (_scene, x, y) =>
-      renderer.readOnlyPreviewAtLogicalPoint?.(x, y) === true
-        ? null
-        : renderer.objectAtLogicalPoint(x, y),
+    hit: (_scene, x, y) => renderer.objectAtLogicalPoint(x, y),
     pendingHit: (scene, x, y) => (scene.frame as any).objectIntentAtLogicalPoint?.(x, y) ?? null,
-    groupHit: (_scene, x, y) =>
-      renderer.readOnlyPreviewAtLogicalPoint?.(x, y) === true
-        ? null
-        : renderer.groupAtLogicalPoint(x, y),
+    groupHit: (_scene, x, y) => renderer.groupAtLogicalPoint(x, y),
     pendingGroupHit: (scene, x, y) =>
       (scene.frame as any).groupIntentAtLogicalPoint?.(x, y) ?? null,
-    behindTextHit: (_scene, x, y) =>
-      renderer.readOnlyPreviewAtLogicalPoint?.(x, y) === true
-        ? null
-        : (renderer.behindTextObjectAtLogicalPoint?.(x, y) ?? null),
+    behindTextHit: (_scene, x, y) => renderer.behindTextObjectAtLogicalPoint?.(x, y) ?? null,
     pendingBehindTextHit: (scene, x, y) =>
       (scene.frame as any).behindTextObjectIntentAtLogicalPoint?.(x, y) ?? null,
     acknowledgeArmedPaint: (previous, next) =>
@@ -1303,7 +1251,6 @@ export function createCanvasSurface({
       viewport,
       spacer,
       (layout: any) => {
-        direct?.reconcilePreviewPolicy?.();
         alignFrame(layout);
         notifyPageStatus();
       },
@@ -1332,35 +1279,7 @@ export function createCanvasSurface({
         }
       },
     });
-    geometryLease = nativeLease; // Private geometry is bound to the original lease identity.
-    // Recheck at the actual asynchronous Native gateway, not only at capture.
-    lease = {
-      ...nativeLease,
-      request(message, options) {
-        if (!viewAllowsRequest(message)) return Promise.reject(new Error('PreviewReadOnlyTarget'));
-        return nativeLease.request(message, options);
-      },
-      publishSelection(selected) {
-        const read =
-          selected &&
-          direct?.isDocumentReadSelectionCurrent?.() === true &&
-          (() => {
-            const value = direct.currentFormattingSelection();
-            return (
-              value &&
-              !value.anchor.createdCell &&
-              !value.focus.createdCell &&
-              selected.section === value.anchor.section &&
-              selected.paragraph === value.anchor.paragraph &&
-              selected.startUnit === Math.min(value.anchor.unit, value.focus.unit) &&
-              selected.endUnit === Math.max(value.anchor.unit, value.focus.unit)
-            );
-          })();
-        return nativeLease.publishSelection(
-          viewAllowsSelection(selected) || read ? selected : null,
-        );
-      },
-    };
+    lease = nativeLease;
     bridge = createControlBridge(
       {
         state: () => editor.getEditorState(),
@@ -1421,7 +1340,7 @@ export function createCanvasSurface({
         !bridge!.busy() &&
         direct?.settled() === true,
       request: (message: RuntimeMessage) =>
-        !closed && !nonTextHistoryPending && viewAllowsRequest(message) && bridge!.request(message),
+        !closed && !nonTextHistoryPending && bridge!.request(message),
     };
     checkBoxControls = createCheckBoxCanvasControls(formControlsOptions);
     formTextControls = createFormTextCanvasControls(formControlsOptions);
@@ -1436,9 +1355,7 @@ export function createCanvasSurface({
         ready: () => nonTextHistoryPending === undefined && bridge!.ready(),
         busy: () => nonTextHistoryPending !== undefined || bridge!.busy(),
         request: (message: RuntimeMessage) =>
-          nonTextHistoryPending === undefined &&
-          viewAllowsRequest(message) &&
-          bridge!.request(message),
+          nonTextHistoryPending === undefined && bridge!.request(message),
       },
       deferQueuedTypingProjection(draft: any, controllerCurrent: () => boolean) {
         const current = activeHistoryAcknowledgement;
@@ -1561,9 +1478,9 @@ export function createCanvasSurface({
         return state ? requestNonTextHistory(kind, state) : false;
       },
       queryEditRange: (m: RuntimeMessage) =>
-        rangeWritable(editor.getEditorState()) && viewAllowsRequest(m) && bridge!.request(m),
+        rangeWritable(editor.getEditorState()) && bridge!.request(m),
       querySplitRange: (m: RuntimeMessage) =>
-        rangeWritable(editor.getEditorState()) && viewAllowsRequest(m) && bridge!.request(m),
+        rangeWritable(editor.getEditorState()) && bridge!.request(m),
       onCommittedSelection(value: any, observation?: { origin?: string }) {
         if (closed || !lease?.isActive()) return;
         if (value) objectSelection?.clear('text-selection');
@@ -1577,11 +1494,7 @@ export function createCanvasSurface({
           !value.focus.createdCell &&
           value.anchor.section === value.focus.section &&
           value.anchor.paragraph === value.focus.paragraph;
-        const point =
-            singleOwnerRange &&
-            (viewAllowsCurrentSelection() || direct.isDocumentReadSelectionCurrent?.() === true)
-              ? value.anchor
-              : null,
+        const point = singleOwnerRange ? value.anchor : null,
           row = point && renderer.paragraph(point);
         const owner = paragraphSelectionOwner(row);
         const target: SelectionTarget | null =
@@ -2013,7 +1926,6 @@ export function createCanvasSurface({
     hasSelection: () => boolean = () => direct.hasMultiParagraphSelection() === true,
     expectedSelection: SelectionTarget | null = null,
   ) => {
-    if (!viewAllowsCurrentSelection()) return undefined;
     if (closed || nonTextHistoryPending || !lease?.isActive() || bridge?.busy() || !modalCurrent())
       return undefined;
     const state = editor.getEditorState();
@@ -2452,7 +2364,6 @@ export function createCanvasSurface({
   function captureCurrentGeneratedCell(kind: 'grid' | 'delete') {
     const state = editor.getEditorState();
     const current = () =>
-      viewAllowsCurrentSelection() &&
       !closed &&
       !nonTextHistoryPending &&
       lease?.isActive() === true &&
@@ -2529,13 +2440,6 @@ export function createCanvasSurface({
         paragraph: (point) => renderer.paragraph(point),
         geometry: (anchor, focus) => {
           const layout = renderer.layout();
-          if (
-            direct.isDocumentReadSelectionCurrent?.() !== true &&
-            (renderer.viewAllowsRange
-              ? renderer.viewAllowsRange(anchor, focus) !== true
-              : renderer.viewEditPolicyActive?.() === true)
-          )
-            return false;
           return Boolean(caretGeometry(layout, anchor) && caretGeometry(layout, focus));
         },
       });
@@ -2651,13 +2555,6 @@ export function createCanvasSurface({
             if (!admitted || (admitted.paragraph && admitted.paragraph !== row)) return false;
             const start = { ...point, unit: range.startUnit },
               end = { ...point, unit: range.endUnit };
-            if (
-              !(readToken && documentReadPermit?.current(readToken, range)) &&
-              (renderer.viewAllowsRange
-                ? renderer.viewAllowsRange(start, end) !== true
-                : renderer.viewEditPolicyActive?.() === true)
-            )
-              return false;
             if (!range.createdCell)
               createParagraphSelection(state, {
                 section: range.section,
@@ -2677,13 +2574,7 @@ export function createCanvasSurface({
           const row = renderer.paragraph(point);
           const editing =
             (editor.getEditorState().capabilities as any)?.readOnly !== true &&
-            row?.editable === true &&
-            (renderer.viewAllowsRange
-              ? renderer.viewAllowsRange(
-                  { ...point, unit: range.startUnit },
-                  { ...point, unit: range.endUnit },
-                ) === true
-              : renderer.viewEditPolicyActive?.() !== true);
+            row?.editable === true;
           return editing
             ? direct.selectTextRange(range, { focusInput: false, selectionOrigin: 'canvas' })
             : Boolean(readToken && direct.selectDocumentReadRange(range, readToken));
@@ -2728,18 +2619,16 @@ export function createCanvasSurface({
     canEditCellProperties(section: number, listNode: number): boolean {
       const state = editor.getEditorState();
       const key = `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}`;
-      if (
-        closed ||
-        !lease?.isActive() ||
-        state.status !== 'ready' ||
-        state.stateVersion !== observedStateVersion ||
-        key !== displayed ||
-        ![section, listNode].every(
+      return (
+        !closed &&
+        lease?.isActive() === true &&
+        state.status === 'ready' &&
+        state.stateVersion === observedStateVersion &&
+        key === displayed &&
+        [section, listNode].every(
           (n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff && !Object.is(n, -0),
         )
-      )
-        return false;
-      return viewAllowsRequest({ kind: 'cell-size', section, listNode } as RuntimeMessage);
+      );
     },
     canRequestHistory(kind: 'undo' | 'redo'): boolean {
       if (!historyKind(kind) || closed || nonTextHistoryPending) return false;
@@ -2873,7 +2762,6 @@ export function createCanvasSurface({
           editor.getEditorState() !== state ||
           state.status !== 'ready' ||
           state.selection !== selection ||
-          !viewAllowsSelection(selected) ||
           state.content !== content ||
           state.stateVersion !== observedStateVersion ||
           displayed !==
@@ -2901,17 +2789,7 @@ export function createCanvasSurface({
       };
       if (!current()) return null;
       const captured = direct.captureSourceTableGridSelection(content);
-      if (
-        !captured ||
-        !viewAllowsRequest({
-          kind: 'source-table-grid',
-          section: captured.section,
-          tableNode: captured.tableNode,
-        } as RuntimeMessage) ||
-        !captured.current() ||
-        !current()
-      )
-        return null;
+      if (!captured || !captured.current() || !current()) return null;
       let invalid = false,
         historyRecorded = false;
       return Object.freeze({
@@ -3052,7 +2930,6 @@ export function createCanvasSurface({
           state.stateVersion === observedStateVersion &&
           displayed ===
             `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}` &&
-          viewAllowsCurrentSelection() &&
           direct.settled() &&
           renderer.historyModelMatches(state) &&
           modal.current() &&
@@ -3133,7 +3010,6 @@ export function createCanvasSurface({
     captureCreatedCellPropertiesSelection() {
       const state = editor.getEditorState();
       const canonical = () =>
-        viewAllowsCurrentSelection() &&
         !closed &&
         !nonTextHistoryPending &&
         lease?.isActive() === true &&
@@ -3264,7 +3140,6 @@ export function createCanvasSurface({
       )
         return null;
       const canonical = () => {
-        if (!viewAllowsSelection(selected) || !viewAllowsCurrentSelection()) return false;
         if (
           closed ||
           nonTextHistoryPending ||
@@ -3689,7 +3564,6 @@ export function createCanvasSurface({
         state.stateVersion === observedStateVersion &&
         displayed ===
           `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}` &&
-        viewAllowsCurrentSelection() &&
         renderer.historyModelMatches(state) &&
         direct.settled();
       if (!current() || !direct.hasCellBlock()) return null;
@@ -3737,7 +3611,6 @@ export function createCanvasSurface({
         state.stateVersion === observedStateVersion &&
         displayed ===
           `${state.documentId}:${state.generation}:${state.operationRevision}:${state.viewRevision}` &&
-        viewAllowsCurrentSelection() &&
         direct.settled() &&
         renderer.historyModelMatches(state);
       if (!canonical() || !modal.current()) return null;
@@ -4130,15 +4003,7 @@ export function createCanvasSurface({
       )
         return undefined;
       const picture = renderer.selectedPicture?.();
-      if (
-        !picture ||
-        !viewAllowsRequest({
-          kind: 'picture-resize',
-          section: picture.section,
-          pictureNode: picture.pictureNode,
-        })
-      )
-        return null;
+      if (!picture) return null;
       if (
         ![picture.section, picture.pictureNode].every(
           (value) => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff,
@@ -4182,12 +4047,7 @@ export function createCanvasSurface({
         point.section === target.section &&
         point.paragraph === target.paragraph &&
         point.unit === target.startUnit;
-      if (
-        !points ||
-        !matches(points.anchor) ||
-        !matches(points.focus) ||
-        !viewAllowsSelection(target)
-      )
+      if (!points || !matches(points.anchor) || !matches(points.focus))
         return unavailable('caret-not-observed');
       return renderer.getHeadingString(state, target, points.anchor);
     },

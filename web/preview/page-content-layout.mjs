@@ -31,9 +31,19 @@ import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
 import { drawingHasOwnWrap } from './drawing-own-wrap.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { allowWideTables, hideBeyondPaper } from './wide-table-paper.mjs';
 
 /** Physical-page flow for the currently supported single-section body path. */
-export function layoutPageContent(
+export function layoutPageContent(content, measure, maxRows = 20000, options = {}) {
+  const { wideTables = false, ...rest } = options;
+  if (typeof wideTables !== 'boolean')
+    return { state: 'unavailable', error: 'InvalidWideTablePolicy' };
+  return wideTables
+    ? hideBeyondPaper(layoutPageBody(allowWideTables(content), measure, maxRows, rest))
+    : layoutPageBody(content, measure, maxRows, rest);
+}
+
+function layoutPageBody(
   content,
   measure,
   maxRows = 20000,
@@ -45,11 +55,8 @@ export function layoutPageContent(
     columnBottom,
     paginateRows,
     chartDisplay,
-    oversizeInlineTablePreview = false,
   } = {},
 ) {
-  if (typeof oversizeInlineTablePreview !== 'boolean')
-    return { state: 'unavailable', error: 'InvalidInlineTablePaperPreview' };
   content = paragraphStylePageBreaks(content);
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (columnBottom !== undefined && typeof columnBottom !== 'function')
@@ -180,7 +187,6 @@ export function layoutPageContent(
         chartDisplay,
         pageNumbers,
         minimumCellHeight,
-        oversizeInlineTablePreview,
         ...flowOptions,
       });
     if (floatingGroups)
@@ -394,7 +400,6 @@ export function layoutPageContent(
     return layoutDrawingBodyContent(content, measure, maxRows, layoutBody);
   if (content.tables?.length)
     return layoutTableBodyContent(content, measure, maxRows, {
-      oversizeInlineTablePreview,
       minimumCellHeight,
       rowY,
       minimumRowPage,
@@ -425,7 +430,6 @@ export function layoutPageContent(
       minimumRowPage,
       columnBottom,
       paginateRows,
-      oversizeInlineTablePreview,
       pageNumbers,
     });
   }

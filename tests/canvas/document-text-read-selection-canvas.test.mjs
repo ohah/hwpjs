@@ -73,10 +73,6 @@ function fixture() {
     fallback = false;
   const renderer = {
     layout: () => layout,
-    viewActive: () => true,
-    viewAllowsPoint: () => false,
-    viewAllowsRange: () => false,
-    viewAllowsRequest: () => false,
     paragraph(point) {
       if (fallback) return { section: 2, paragraph: 9, text: '앞😀뒤', editable: true };
       return layout.createdCellParagraphs.find((row) => sameCreatedCell(row, point));
@@ -127,10 +123,9 @@ function fixture() {
   };
 }
 
-test('read-only range selects the exact generated owner while ordinary edit selection stays denied', () => {
+test('read-only range selects the exact generated owner with a current permit only', () => {
   const f = fixture();
   try {
-    assert.equal(f.direct.selectTextRange(f.range(), { focusInput: false }), false);
     assert.equal(f.direct.selectDocumentReadRange(f.range(), {}), false);
     assert.equal(f.direct.selectDocumentReadRange(f.range(), f.token), true);
     assert.equal(f.direct.isDocumentReadSelectionCurrent(), true);
@@ -156,7 +151,6 @@ test('read-only range blocks controlled input mutations and revoked proof cannot
     assert.deepEqual(f.requests, []);
     f.revoke();
     assert.equal(f.direct.isDocumentReadSelectionCurrent(), false);
-    f.direct.reconcilePreviewPolicy();
     assert.equal(f.direct.selectDocumentReadRange(f.range(), f.token), false);
     assert.deepEqual(f.requests, []);
   } finally {

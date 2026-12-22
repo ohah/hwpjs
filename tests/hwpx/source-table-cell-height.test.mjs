@@ -463,8 +463,7 @@ test('candidate projection rejects nonnumeric heights and duplicate source boxes
             (b) =>
               b.section === table.section &&
               b.tableNode === table.tableNode &&
-              b.listNode === table.cells[0].listNode &&
-              !b.previewOnly,
+              b.listNode === table.cells[0].listNode,
           );
           assert(index >= 0);
           const boxes = [...layout.boxes];
@@ -482,8 +481,7 @@ test('candidate projection rejects nonnumeric heights and duplicate source boxes
           (b) =>
             b.section === table.section &&
             b.tableNode === table.tableNode &&
-            b.listNode === table.cells[0].listNode &&
-            !b.previewOnly,
+            b.listNode === table.cells[0].listNode,
         );
         assert(first);
         return { ...layout, boxes: [...layout.boxes, first] };

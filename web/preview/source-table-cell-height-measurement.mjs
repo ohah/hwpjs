@@ -40,8 +40,7 @@ export function measureSourceTableCellHeights(content, table, rectangle, measure
   const boxes = new Map();
   for (const box of candidate.boxes) {
     if (!box || typeof box !== 'object') throw Error('SourceTableCellHeightLayoutOverflow');
-    if (box.section !== table.section || box.tableNode !== table.tableNode || box.previewOnly)
-      continue;
+    if (box.section !== table.section || box.tableNode !== table.tableNode) continue;
     boxes.set(box.listNode, boxes.has(box.listNode) ? null : box);
   }
   const cellsByList = new Map(resized.cells.map((cell) => [cell.listNode, cell]));

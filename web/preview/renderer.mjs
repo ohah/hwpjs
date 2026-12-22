@@ -57,9 +57,6 @@ import {
   createdCellTypingObservation,
   createdCellTypingDraftRanges,
 } from './created-cell-typing-observation.mjs';
-import { retainOverflowPreviewBarrier } from './overflow-preview-barrier.mjs';
-import { projectVisibleOverflowCells } from './visible-overflow-cell-edit.mjs';
-import { createPreviewEditPolicy } from './preview-edit-policy.mjs';
 import {
   createMeasurementPlacementPort,
   isMeasurementPlacementPort,
@@ -134,7 +131,6 @@ import { paintCharacterOutline } from './character-outline-paint.mjs';
 import { selectedFontIds } from './character-font-selection.mjs';
 import {
   rowAtY,
-  rowAtPoint,
   rowLeft,
   rowVisualHeight,
   rowTop,
@@ -268,18 +264,6 @@ export function createRenderer(
     layout = { rows: [], limited: false };
   let projectionDeferred = false;
   const paragraphLookup = createParagraphLookup();
-  let policyContent, policyLayout, cachedViewPolicy, overflowPreviewDocument;
-  const viewPolicy = () => {
-    // Normal queued typing keeps its deferred projection. Only an active
-    // partial-preview barrier needs fresh Native identities before permission.
-    if (layout.previewReadOnlyTables?.length) flushProjection();
-    if (content !== policyContent || layout !== policyLayout) {
-      cachedViewPolicy = createPreviewEditPolicy(content, layout);
-      policyContent = content;
-      policyLayout = layout;
-    }
-    return cachedViewPolicy;
-  };
   const evidenceDescriptor = Object.getOwnPropertyDescriptor(
     environment,
     'nativeGeometryEvidenceReader',
@@ -2409,10 +2393,6 @@ export function createRenderer(
       });
   };
   const reflow = ({ scrollOrigin = null, scheduleFrame = true } = {}) => {
-    const previousOverflowLayout =
-      resourceDocument !== undefined && resourceDocument === overflowPreviewDocument
-        ? layout
-        : null;
     cellHeightMeasurement = cellHeightCapture = null;
     queuedTypingHold = null;
     refreshFontWatch();
@@ -2568,11 +2548,11 @@ export function createRenderer(
             pictureDisplay,
             measure,
             undefined,
-            windowFragment ? {} : { oversizeInlineTablePreview: true, documentOutput },
+            windowFragment ? { wideTables: true } : { wideTables: true, documentOutput },
           )
         : layoutPageContent(pictureDisplay, measure, undefined, {
             chartDisplay: chartPreviewRead,
-            oversizeInlineTablePreview: true,
+            wideTables: true,
           });
     const logicalWidth = Math.max(1, viewport.clientWidth / viewScale - 2 * TEXT_LEFT);
     const fallbackLayout =
@@ -2620,17 +2600,14 @@ export function createRenderer(
             undefined,
             {
               chartDisplay: (section, wrapper) => chartResources.status(section, wrapper),
-              oversizeInlineTablePreview: true,
+              wideTables: true,
             },
           ),
       };
-    layout = projectVisibleOverflowCells(content, layout, display);
     if (pictureDisplay.format === 'hwpx') {
       layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
       layout = projectHwpxInheritedHeaders(pictureDisplay, layout, measure);
     }
-    layout = retainOverflowPreviewBarrier(content, layout, previousOverflowLayout);
-    overflowPreviewDocument = resourceDocument;
     pictureLayers = previewPictureLayers(pictureDisplay, layout, logicalWidth);
     chartLayers = previewChartLayers(pictureDisplay, layout, logicalWidth, chartPreviewRead);
     const hwp5Layers = previewHwp5ChartLayers(pictureDisplay, layout, logicalWidth, (target) =>
@@ -3663,7 +3640,6 @@ export function createRenderer(
         paragraph.clipped ||
         point.createdCell ||
         paragraphSelectionOwner(paragraph) !== target.owner ||
-        !viewPolicy().allowsPoint(point) ||
         !caretGeometry(layout, point)
       )
         return unavailableHeading('caret-not-observed');
@@ -3734,85 +3710,34 @@ export function createRenderer(
             Object.entries(content.tableCreationResources).map(([key, ids]) => [key, ids.slice()]),
           )
         : null,
-    readOnlyPreviewAtLogicalPoint(x, y) {
-      flushProjection();
-      const index = rowAtPoint(layout, x, y),
-        row = layout.rows[index];
-      if (row?.previewOnly) return !(row.editable || row.selectable);
-      const box = layout.boxes?.find(
-        (b) =>
-          b.previewOnly &&
-          rowPageClipContains(b, x, y) &&
-          x >= b.x &&
-          x < b.x + b.width &&
-          y >= b.y &&
-          y < b.y + b.height,
-      );
-      if (!box) return false;
-      const table = content.tables?.find(
-        (t) => t.section === box.section && t.tableNode === box.tableNode,
-      );
-      const cell = table?.cells?.find((c) => c.listNode === box.listNode);
-      return (
-        !cell?.paragraphs?.length ||
-        !viewPolicy().allowsPoint({ section: box.section, paragraph: cell.paragraphs[0] })
-      );
-    },
-    viewEditPolicyActive: () => viewPolicy().active,
-    viewAllowsPoint: (point) => viewPolicy().allowsPoint(point),
-    viewAllowsRange: (anchor, focus) => viewPolicy().allowsRange(anchor, focus),
-    viewAllowsRequest: (message) => viewPolicy().allowsRequest(message),
-    viewContent: () => viewPolicy().content,
-    findText: (query) => findText(viewPolicy().content.paragraphs, query),
+    viewContent: () => content,
+    findText: (query) => findText(content.paragraphs, query),
     adjacentCell: (point, backward) => {
       flushProjection();
-      const policy = viewPolicy();
-      if (!policy.allowsPoint(point)) return null;
-      const next = adjacentCell(policy.content, layout, point, backward);
-      return next && policy.allowsPoint(next) ? next : null;
+      return adjacentCell(content, layout, point, backward);
     },
     adjacentParagraph: (point, forward) => {
       flushProjection();
-      const policy = viewPolicy();
-      if (!policy.allowsPoint(point)) return null;
-      const next = adjacentOwnedParagraph(policy.content.paragraphs, point, forward);
-      return next && policy.allowsPoint(next) && caretGeometry(layout, next) ? next : null;
+      const next = adjacentOwnedParagraph(content.paragraphs, point, forward);
+      return next && caretGeometry(layout, next) ? next : null;
     },
     paragraph: (point) => {
       if (projectionDeferred && point?.createdCell) flushProjection();
-      const policy = viewPolicy();
-      return (
-        createdCellParagraph(layout, point) ??
-        paragraphLookup.find(policy.content.paragraphs, point)
-      );
+      return createdCellParagraph(layout, point) ?? paragraphLookup.find(content.paragraphs, point);
     },
-    selectionRanges: (anchor, focus) => {
-      const policy = viewPolicy();
-      return policy.allowsRange(anchor, focus)
-        ? paragraphSelectionRanges(policy.content.paragraphs, anchor, focus)
-        : [];
-    },
+    selectionRanges: (anchor, focus) => paragraphSelectionRanges(content.paragraphs, anchor, focus),
     textColorRangesAvailable: () => content.characterTextColorRangesAvailable === true,
     characterStrikeColorAvailable: () => content.characterStrikeColorAvailable === true,
     characterFontAvailable: () => content.characterFontAvailable === true,
     characterFontNameAvailable: () => content.characterFontNameAvailable === true,
     createdCellClipboardSource(point) {
-      const policy = viewPolicy();
-      return policy.allowsPoint(point)
-        ? createdCellClipboardSource(content, createdCellParagraph(layout, point), point)
-        : null;
+      return createdCellClipboardSource(content, createdCellParagraph(layout, point), point);
     },
     createdCellTypingOwner(point) {
-      const policy = viewPolicy();
-      return policy.allowsPoint(point)
-        ? createdCellTypingOwner(content, createdCellParagraph(layout, point), point)
-        : null;
+      return createdCellTypingOwner(content, createdCellParagraph(layout, point), point);
     },
     createdCellTypingObservation(point) {
-      const policy = viewPolicy();
-      return policy.allowsPoint(point)
-        ? createdCellTypingObservation(content, createdCellParagraph(layout, point), point)
-        : null;
+      return createdCellTypingObservation(content, createdCellParagraph(layout, point), point);
     },
     createdCellCanonicalRuns(point) {
       return createdCellParagraph(layout, point)?.hasCanonicalCharacterRuns === true;
@@ -3828,10 +3753,9 @@ export function createRenderer(
       );
     },
     richTypingScope(point) {
-      const policy = viewPolicy();
       if (point?.createdCell) return this.createdCellTypingOwner(point)?.scope ?? null;
-      if (!policy.allowsPoint(point) || !Number.isSafeInteger(content.richTypingScope)) return null;
-      const row = paragraphLookup.find(policy.content.paragraphs, point);
+      if (!Number.isSafeInteger(content.richTypingScope)) return null;
+      const row = paragraphLookup.find(content.paragraphs, point);
       return richTypingOwnerAllowed(content.format, row) ? content.richTypingScope : null;
     },
     emptyCaretDecoration(point, property) {
@@ -3860,21 +3784,12 @@ export function createRenderer(
       content.namedFontPropertyReplacementAvailable === true,
     characterFontNameRangesAvailable: () => content.characterFontNameRangesAvailable === true,
     characterFontRangesAvailable: () => content.characterFontRangesAvailable === true,
-    replacementRanges: (anchor, focus) => {
-      const policy = viewPolicy();
-      return policy.allowsRange(anchor, focus)
-        ? paragraphSelectionRanges(policy.content.paragraphs, anchor, focus, undefined, {
-            includeEmpty: true,
-          })
-        : [];
-    },
+    replacementRanges: (anchor, focus) =>
+      paragraphSelectionRanges(content.paragraphs, anchor, focus, undefined, {
+        includeEmpty: true,
+      }),
     paragraphReplacementAvailable: () => content.paragraphReplacementAvailable === true,
-    selectionText: (anchor, focus) => {
-      const policy = viewPolicy();
-      return policy.allowsRange(anchor, focus)
-        ? paragraphSelectionText(policy.content.paragraphs, anchor, focus)
-        : null;
-    },
+    selectionText: (anchor, focus) => paragraphSelectionText(content.paragraphs, anchor, focus),
     selectionCharacterState: (anchor, focus, property) =>
       (property === 'strike'
         ? content.characterStrikeRangesAvailable
@@ -3917,13 +3832,8 @@ export function createRenderer(
           sourcePositions: false,
         }),
       ),
-    tableCreationWidthHint: (point) =>
-      viewPolicy().allowsPoint(point) &&
-      viewPolicy().allowsRequest({ kind: 'insert-table', ...point })
-        ? createdTableWidthHint(content, point)
-        : null,
+    tableCreationWidthHint: (point) => createdTableWidthHint(content, point),
     cell: (point, { includeTableNode = false } = {}) => {
-      if (!viewPolicy().allowsPoint(point)) return null;
       if (content.format !== 'hwpx' && content.format !== 'hwp5') return null;
       const p = paragraphLookup.find(content.paragraphs, point);
       const table = content.tables?.find(
@@ -3931,15 +3841,6 @@ export function createRenderer(
       );
       if (!table || table.partial) return null;
       const cell = table.cells.find((c) => c.listNode === p.tableCell.listNode);
-      if (
-        cell &&
-        !viewPolicy().allowsRequest({
-          kind: 'cell-size',
-          section: point.section,
-          listNode: cell.listNode,
-        })
-      )
-        return null;
       return cell && Number.isInteger(cell.width) && Number.isInteger(cell.height)
         ? {
             section: point.section,
@@ -3950,8 +3851,7 @@ export function createRenderer(
           }
         : null;
     },
-    formula: (point) =>
-      viewPolicy().allowsPoint(point) ? formulaAtParagraph(content, point) : null,
+    formula: (point) => formulaAtParagraph(content, point),
     preview(value) {
       draft = value;
       reflow();

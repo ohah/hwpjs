@@ -66,9 +66,10 @@ export function projectTablePageCaption(table, reservation, layout, { maxRows = 
       : column;
   if (
     ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) ||
-    bounds.x < horizontal.x - 1e-8 ||
+    (!reference.paper?.wideTables &&
+      (bounds.x < horizontal.x - 1e-8 ||
+        bounds.x + bounds.width > horizontal.x + horizontal.width + 1e-8)) ||
     bounds.y < column.y - 1e-8 ||
-    bounds.x + bounds.width > horizontal.x + horizontal.width + 1e-8 ||
     bounds.y + bounds.height > column.y + column.height + 1e-8
   )
     return unavailable('TableCaptionPageOverflow');

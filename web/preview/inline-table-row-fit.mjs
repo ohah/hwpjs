@@ -20,10 +20,17 @@ function inlineTablePaperBounds(row, context) {
   return { start, end, width, fits: start >= paper.x && end <= paper.x + paper.width + 1e-8 };
 }
 
-/** Original inline width may exceed a column, but cannot exceed physical paper. */
+/**
+ * Original inline width may exceed a column. It may exceed the physical paper only
+ * where the paper hides the rest and no other column of the page can hold it.
+ */
 export function inlineTableRowFitsPaper(row, context) {
   if (row.inlineTableFit === undefined) return true;
-  return inlineTablePaperBounds(row, context)?.fits ?? null;
+  const bounds = inlineTablePaperBounds(row, context);
+  if (!bounds || bounds.fits || !context.paper.wideTables) return bounds?.fits ?? null;
+  return !context.columns?.some(
+    (column) => inlineTablePaperBounds(row, { ...context, column })?.fits,
+  );
 }
 
 /** Opt in only for immutable table bands and page-invariant horizontal geometry. */

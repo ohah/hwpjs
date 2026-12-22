@@ -38,9 +38,10 @@ export function sourceInlineTablePaperBounds(tables, layout, content) {
       )
         return fail();
       if (
-        rectangle.x < paper.x - 1e-8 ||
+        (!paper.wideTables &&
+          (rectangle.x < paper.x - 1e-8 ||
+            rectangle.x + rectangle.width > paper.x + paper.width + 1e-8)) ||
         rectangle.y < paper.y - 1e-8 ||
-        rectangle.x + rectangle.width > paper.x + paper.width + 1e-8 ||
         rectangle.y + rectangle.height > paper.y + paper.height + 1e-8
       )
         return {

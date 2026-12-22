@@ -337,6 +337,7 @@ export function paginateBodyRows(
         pageOrdinal: current.ordinal,
         columnOrdinal,
         columnCount: current.columns.length,
+        columns: current.columns,
       };
       const fits = rowFitsColumn && !logicalAnchor ? rowFitsColumn(row, fitContext) : true;
       if (typeof fits !== 'boolean') return unavailable('InvalidPageRowFit');

@@ -119,44 +119,13 @@ export function createCanvasEditor({
   const activeElement =
     environment.activeElement ??
     (() => input.getRootNode?.().activeElement ?? ownerDocument?.activeElement);
-  let guardPreviewEvent = null,
-    reconcilePreviewPolicy = null;
-  const viewActive = () => {
-    try {
-      return renderer.viewEditPolicyActive?.() === true;
-    } catch {
-      return true;
-    }
-  };
-  const viewAllowsPoint = (point) => {
-    try {
-      return renderer.viewAllowsPoint ? renderer.viewAllowsPoint(point) === true : !viewActive();
-    } catch {
-      return false;
-    }
-  };
-  const viewAllowsRange = (a, f) => {
-    try {
-      return renderer.viewAllowsRange ? renderer.viewAllowsRange(a, f) === true : !viewActive();
-    } catch {
-      return false;
-    }
-  };
-  const viewAllowsRequest = (message) => {
-    try {
-      return renderer.viewAllowsRequest
-        ? renderer.viewAllowsRequest(message) === true
-        : !viewActive();
-    } catch {
-      return false;
-    }
-  };
+  let guardReadSelectionEvent = null;
   const events = new AbortController(),
     listen = (node, type, fn) =>
       node.addEventListener(
         type,
         (event) => {
-          if (guardPreviewEvent?.(node, type, event) === false) return;
+          if (guardReadSelectionEvent?.(node, type, event) === false) return;
           fn(event);
         },
         { signal: events.signal },
@@ -190,7 +159,6 @@ export function createCanvasEditor({
       !events.signal.aborted &&
       (!documentReadSelection ||
         ['undo', 'redo', 'query-edit-range', 'query-split-range'].includes(message.kind)) &&
-      viewAllowsRequest(message) &&
       hostControls.request(message),
   };
   const readPointMatches = (range, point) =>
@@ -265,8 +233,6 @@ export function createCanvasEditor({
   // Buffer only a draft descended from an active text edit. Native submission
   // still uses textEditable(), including a fresh selection-scoped permission.
   const pendingDraftEditable = () =>
-    viewAllowsRange(anchor, focus) &&
-    viewAllowsPoint(target) &&
     Boolean(target) &&
     controls.ready() &&
     !historyPending &&
@@ -450,8 +416,6 @@ export function createCanvasEditor({
     );
   };
   const wholeTextEditable = () =>
-    viewAllowsPoint(target) &&
-    viewAllowsRange(anchor, focus) &&
     Boolean(target) &&
     !multipleParagraphs() &&
     renderer.paragraph(target)?.editable === true &&
@@ -477,16 +441,9 @@ export function createCanvasEditor({
   };
   const textEditable = () =>
     !cellBlock &&
-    viewAllowsPoint(target) &&
-    viewAllowsRange(anchor, focus) &&
     (wholeTextEditable() || Boolean(editRange() && rangePermission.allowed(editRange())));
   const multiCompositionAvailable = () => {
-    if (
-      !viewAllowsRange(anchor, focus) ||
-      !multipleParagraphs() ||
-      renderer.paragraphReplacementAvailable?.() !== true
-    )
-      return false;
+    if (!multipleParagraphs() || renderer.paragraphReplacementAvailable?.() !== true) return false;
     const ranges = renderer.replacementRanges?.(anchor, focus);
     return Boolean(
       ranges?.length && ranges.every((range) => renderer.paragraph(range)?.editable === true),
@@ -620,7 +577,6 @@ export function createCanvasEditor({
     input.style.top = `${Math.max(viewport.scrollTop, Math.min(bounds.y, viewport.scrollTop + viewport.clientHeight - bounds.height))}px`;
   };
   renderer.onGeometry(() => {
-    reconcilePreviewPolicy?.();
     place();
     historyPaintBarrier.notify();
   });
@@ -767,10 +723,6 @@ export function createCanvasEditor({
     const read =
       documentRead && controls.admitDocumentReadSelection(documentRead.token, documentRead.range);
     if (documentRead && !read) return false;
-    if (!read && !viewAllowsRange(a, f)) {
-      reconcilePreviewPolicy?.();
-      return false;
-    }
     if (a && f && !composing) compositionInvalidated = false;
     documentReadSelection = read ? documentRead : null;
     if (!read) {
@@ -816,10 +768,8 @@ export function createCanvasEditor({
     drag === null &&
     controller.settled() &&
     controls.ready() &&
-    !controls.busy() &&
-    viewAllowsRange(anchor, focus);
+    !controls.busy();
   const applyBlockSelection = (a, f, block, nextX = null, nextCellBlock = null) => {
-    if (!viewAllowsRange(a, f)) return false;
     if (sameParagraph(a, f) && !sameParagraph(target, f)) {
       const row = renderer.paragraph(f);
       if (!selectableText(row)) return false;
@@ -842,7 +792,6 @@ export function createCanvasEditor({
       historyPaintBarrier.pending ||
       !controls.ready() ||
       controls.busy() ||
-      !viewAllowsRange(anchor, focus) ||
       !caretGeometry(renderer.layout(), focus)
     )
       return null;
@@ -877,8 +826,7 @@ export function createCanvasEditor({
       context.created ||
       (!split && !appearance && (!block || block.paint.cells.size < 2)) ||
       !['hwpx', 'hwp5'].includes(content?.format) ||
-      (!appearance && content[capability] !== true) ||
-      renderer.viewEditPolicyActive?.() === true
+      (!appearance && content[capability] !== true)
     )
       return null;
     if (
@@ -955,7 +903,6 @@ export function createCanvasEditor({
       const row = renderer.paragraph(point);
       if (
         tableCellBlockContext(renderer.viewContent?.(), point, row)?.cell === cell &&
-        viewAllowsPoint(point) &&
         caretGeometry(renderer.layout(), point)
       ) {
         applyCellBlock(
@@ -1286,11 +1233,11 @@ export function createCanvasEditor({
   const point = (event, constrained = null) => {
     const { x, y } = coordinates(event);
     const layout = renderer.layout();
-    const found =
+    return (
       hitTableBoundary(layout, x, y, (target) => renderer.paragraph(target), constrained) ??
       hitDrawingBoundary(layout, x, y, constrained) ??
-      hitText(layout, x, y, constrained);
-    return found && viewAllowsPoint(found) ? found : null;
+      hitText(layout, x, y, constrained)
+    );
   };
   listen(canvas, 'pointermove', (event) => {
     if (historyPaintBarrier.pending) return;
@@ -1365,18 +1312,6 @@ export function createCanvasEditor({
       return;
     }
     const location = coordinates(event);
-    if (renderer.readOnlyPreviewAtLogicalPoint?.(location.x, location.y) === true) {
-      event.preventDefault();
-      if (historyPending || composing || pending || input.value !== committed || controls.busy()) {
-        report('입력 반영 중에는 선택을 변경할 수 없습니다.');
-        return;
-      }
-      resetExternalSelection(controller);
-      input.readOnly = true;
-      input.blur();
-      report('이 셀은 현재 읽기 전용입니다. 편집 가능한 셀을 선택하세요.');
-      return;
-    }
     const picture =
       !event.shiftKey && !event.metaKey && !event.ctrlKey
         ? renderer.pictureAtLogicalPoint?.(location.x, location.y, {
@@ -3244,8 +3179,7 @@ export function createCanvasEditor({
   }
   const selectedRange = () => {
     if (cellBlock) return null;
-    if (!viewAllowsPoint(target) || !viewAllowsRange(anchor, focus) || target?.createdCell)
-      return null;
+    if (target?.createdCell) return null;
     if (
       !target ||
       multipleParagraphs() ||
@@ -3306,7 +3240,7 @@ export function createCanvasEditor({
     paragraphBreakAvailable = breaks;
   };
   const settledSelection = (allowEmpty = false) => {
-    if (cellBlock || !viewAllowsPoint(target) || !viewAllowsRange(anchor, focus)) return null;
+    if (cellBlock) return null;
     if (
       events.signal.aborted ||
       !target ||
@@ -3353,8 +3287,7 @@ export function createCanvasEditor({
     );
   };
   const selectionTextEditAvailable = () => {
-    if (!viewAllowsRange(anchor, focus) || !viewAllowsPoint(target) || !controls.ready())
-      return false;
+    if (!controls.ready()) return false;
     if (!multipleParagraphs()) return textEditable();
     if (renderer.paragraphReplacementAvailable?.() === false) return false;
     const ranges = renderer.replacementRanges?.(anchor, focus);
@@ -3857,7 +3790,6 @@ export function createCanvasEditor({
     const next = admitted.target,
       row = renderer.paragraph(next);
     if (
-      (!readToken && !viewAllowsRange({ ...next, unit: startUnit }, { ...next, unit: endUnit })) ||
       !row ||
       (admitted.paragraph && row !== admitted.paragraph) ||
       (expectedText !== undefined && row.text !== expectedText) ||
@@ -4394,7 +4326,6 @@ export function createCanvasEditor({
         : null;
     },
     tableCreationSelection() {
-      if (!viewAllowsPoint(target) || !viewAllowsRange(anchor, focus)) return null;
       if (
         !target ||
         target.createdCell ||
@@ -4699,7 +4630,6 @@ export function createCanvasEditor({
     selectedTextColorRanges,
     selectedCell() {
       if (cellBlock) return null;
-      if (!viewAllowsPoint(target) || !viewAllowsRange(anchor, focus)) return null;
       if (
         !target ||
         composing ||
@@ -4713,7 +4643,6 @@ export function createCanvasEditor({
       return renderer.cell?.(target) ?? null;
     },
     selectedFormula() {
-      if (!viewAllowsPoint(target) || !viewAllowsRange(anchor, focus)) return null;
       if (
         !target ||
         composing ||
@@ -4785,7 +4714,6 @@ export function createCanvasEditor({
         historyPaintBarrier.pending ||
         !controls.ready() ||
         controls.busy() ||
-        renderer.readOnlyPreviewAtLogicalPoint?.(x, y) === true ||
         typeof current !== 'function' ||
         !current()
       )
@@ -4845,10 +4773,7 @@ export function createCanvasEditor({
         controls.busy()
       )
         return null;
-      const selected = pictureResizeTarget(renderer.selectedPicture?.());
-      return selected && viewAllowsRequest({ kind: 'picture-resize', ...selected })
-        ? selected
-        : null;
+      return pictureResizeTarget(renderer.selectedPicture?.());
     },
     resizePicture(width, height) {
       const picture = this.selectedPicture();
@@ -5795,7 +5720,6 @@ export function createCanvasEditor({
           });
         } else pump();
       } finally {
-        reconcilePreviewPolicy?.();
         if (versioned && !message.error && !retiredAckPublication) {
           historyRevision = revision;
           if (revisionChanged && !travelMessage)
@@ -5839,43 +5763,7 @@ export function createCanvasEditor({
       renderer.onGeometry(() => {});
     },
   };
-  let resettingPreview = false;
-  reconcilePreviewPolicy = () => {
-    if (
-      resettingPreview ||
-      !target ||
-      documentReadSelectionCurrent(anchor, focus) ||
-      (viewAllowsPoint(target) && viewAllowsRange(anchor, focus))
-    )
-      return false;
-    resettingPreview = true;
-    try {
-      const discardedDraft = Boolean(
-        input.value !== committed ||
-        composing ||
-        multiComposition ||
-        deferredComposition ||
-        inputIntents.size,
-      );
-      // These coordinates can belong to a draft or a new model projection,
-      // not historyRevision. Keep its last proven bookmark instead.
-      resetExternalSelection(controller, 'canvas', { rememberSelection: false });
-      input.readOnly = true;
-      input.setSelectionRange(0, 0);
-      compositionInvalidated = false; // The draft and target were explicitly cancelled.
-      report(
-        discardedDraft
-          ? '현재 미리보기에서 편집 범위를 확인할 수 없어 미확정 입력을 취소했습니다. 편집 가능한 문단을 다시 선택해주세요.'
-          : '현재 미리보기에서 이 선택 범위를 편집할 수 없습니다. 편집 가능한 문단을 다시 선택해주세요.',
-      );
-    } finally {
-      resettingPreview = false;
-    }
-    return true;
-  };
-  controller.reconcilePreviewPolicy = reconcilePreviewPolicy;
-  guardPreviewEvent = (node, type, event) => {
-    const denied = reconcilePreviewPolicy();
+  guardReadSelectionEvent = (node, type, event) => {
     if (node !== input) return true;
     const historyKey =
       type === 'keydown' &&
@@ -5884,7 +5772,6 @@ export function createCanvasEditor({
       ['z', 'y'].includes(event.key?.toLowerCase());
     if (historyKey) return true;
     if (
-      node === input &&
       documentReadSelectionCurrent(anchor, focus) &&
       ([
         'beforeinput',
@@ -5899,11 +5786,6 @@ export function createCanvasEditor({
           !((event.metaKey || event.ctrlKey) && !event.altKey && event.key?.toLowerCase() === 'c')))
     ) {
       event.preventDefault?.();
-      return false;
-    }
-    if (denied || (viewActive() && !target)) {
-      event.preventDefault?.();
-      if (type === 'copy' || type === 'cut') event.clipboardData?.clearData?.();
       return false;
     }
     return true;

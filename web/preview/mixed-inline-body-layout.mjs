@@ -359,9 +359,10 @@ export function layoutMixedInlineBody(content, measure, maxRows = 20000) {
         ].every(Number.isFinite) ||
         paper.width <= 0 ||
         paper.height <= 0 ||
-        rectangle.x < paper.x ||
+        (!(paper.wideTables && measuredTables.has(placement.objectNode)) &&
+          (rectangle.x < paper.x ||
+            rectangle.x + rectangle.width > paper.x + paper.width + 1e-8)) ||
         rectangle.y < paper.y ||
-        rectangle.x + rectangle.width > paper.x + paper.width + 1e-8 ||
         rectangle.y + rectangle.height > paper.y + paper.height + 1e-8
       )
         return {

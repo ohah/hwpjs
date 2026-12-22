@@ -124,8 +124,7 @@ export function projectSplitInlineTables(tables, page, { maxRows = 20000 } = {})
         row.height <= 0 ||
         paper.width <= 0 ||
         paper.height <= 0 ||
-        left < paper.x ||
-        left + width > paper.x + paper.width + 1e-8 ||
+        (!paper.wideTables && (left < paper.x || left + width > paper.x + paper.width + 1e-8)) ||
         row.y < paper.y ||
         row.y + row.height > paper.y + paper.height + 1e-8
       )

@@ -1,4 +1,4 @@
-// Existing independently authored own DTO from inline-table-paper-preview.test.mjs.
+// Independently constructed DTO. No file parser, WASM, legacy or reference fixture.
 export function inlineTableHostFixture(format = 'hwp5', width = 9000) {
   const paragraphShape = { alignment: 1, left: 0, right: 0, indent: 0, before: 0, after: 0 };
   const table = {

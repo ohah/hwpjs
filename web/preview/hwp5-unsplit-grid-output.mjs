@@ -65,7 +65,6 @@ function placed(item, page) {
     item.transform == null &&
     !item.pageArea &&
     !item.clipped &&
-    !item.previewOnly &&
     item.bandOrdinal == null &&
     !item.repeatedTableHeader &&
     !item.coverageOnly &&
@@ -280,7 +279,6 @@ function matchesLayout(content, layout, index) {
     layout.limited !== false ||
     layout.spatialRows !== true ||
     layout.tableCollisionFootprintErrors.length ||
-    layout.previewReadOnlyTables?.length ||
     layout.flowAnchors?.length ||
     layout.repeatedTableHeaderRows?.length ||
     layout.repeatedTableHeaderBoxes?.length ||

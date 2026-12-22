@@ -284,9 +284,6 @@ test('whole-block movement, rowless owner swaps, alternate pages and clips are r
     (_, l) => {
       text(l, 17).pageClip = {};
     },
-    (_, l) => {
-      box(l, 82).previewOnly = true;
-    },
     (_, l) => box(l, 82).pageOrdinal++,
     (_, l) => box(l, 26).listNode++,
     (_, l) => text(l, 3).tableNode++,

@@ -44,9 +44,9 @@ export function nestedTablePaperBounds(boxes) {
         tableNode: box.tableNode,
       };
     if (
-      box.x < paper.x - 1e-8 ||
+      (!paper.wideTables &&
+        (box.x < paper.x - 1e-8 || box.x + box.width > paper.x + paper.width + 1e-8)) ||
       box.y < paper.y - 1e-8 ||
-      box.x + box.width > paper.x + paper.width + 1e-8 ||
       box.y + box.height > paper.y + paper.height + 1e-8
     )
       return {

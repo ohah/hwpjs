@@ -107,7 +107,7 @@ export function tableCellBlockPaint({ table, created, start, cell, stage }) {
 }
 
 export function tableCellBlockContainsBox(block, box) {
-  if (!block || block.section !== box.section || box.previewOnly) return false;
+  if (!block || block.section !== box.section) return false;
   if (block.identity !== undefined)
     return (
       box.createdCell?.identity === block.identity &&

@@ -25,7 +25,6 @@ export function planPrintRaster(layout, scale = 1, singleSection, content) {
     layout.pageLayoutError ||
     layout.sourceCoverage === 'incomplete' ||
     layout.documentPageNumbersExact === false ||
-    layout.previewReadOnlyTables?.length ||
     (layout.pageAreaOverflow?.length && !headerTableOverhangs) ||
     layout.unverifiedTableSources?.length ||
     layout.unverifiedDrawingSources?.length ||

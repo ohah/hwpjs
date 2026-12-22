@@ -481,15 +481,11 @@ for (const format of ['hwp5', 'hwpx'])
       expect(calls[0].payload.index).toBe(1);
       calls.length = 0;
       h.actions.length = 0;
-      for (const blocked of ['modal', 'composition', 'readonly', 'overflow']) {
+      for (const blocked of ['modal', 'composition', 'readonly']) {
         await select();
         if (blocked === 'modal') f.setDialogs([f.dialog()]);
         if (blocked === 'composition') f.input().dispatchEvent(new Event('compositionstart'));
         if (blocked === 'readonly') content.readOnly = true;
-        if (blocked === 'overflow') {
-          f.renderer.viewAllowsRequest = (m: any) => m.kind !== 'source-table-grid';
-          f.renderer.viewAllowsRange = () => true; // Visible text remains eligible; structural policy alone denies.
-        }
         const event = h.key();
         await tick();
         expect(event.defaultPrevented).toBe(true);
@@ -502,8 +498,6 @@ for (const format of ['hwp5', 'hwpx'])
           await surfaceTick();
         }
         content.readOnly = false;
-        delete f.renderer.viewAllowsRequest;
-        delete f.renderer.viewAllowsRange;
       }
       await select();
       let release!: () => void;
