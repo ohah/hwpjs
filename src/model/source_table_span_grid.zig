@@ -99,20 +99,46 @@ fn ownersOf(a: std.mem.Allocator, rows: u32, cols: u32, cells: []const Cell) ![]
     return owners;
 }
 
+/// Size of one stored track: the largest cell that covers only this track. A row
+/// or column that lies inside merged cells everywhere has no size of its own. It
+/// takes an equal share of what the known tracks leave of such a cell.
+fn trackSize(a: std.mem.Allocator, cells: []const Cell, count: u32, index: u32, rows: bool) !u32 {
+    const known = try a.alloc(u32, count);
+    defer a.free(known);
+    @memset(known, 0);
+    for (cells) |c| {
+        const start, const span, const size = if (rows) .{ c.row, c.row_span, c.height } else .{ c.column, c.column_span, c.width };
+        if (span == 1) known[start] = @max(known[start], size);
+    }
+    if (known[index] != 0) return known[index];
+    var fewest: u32 = std.math.maxInt(u32);
+    var track: u32 = 0;
+    for (cells) |c| {
+        const start, const span, const size = if (rows) .{ c.row, c.row_span, c.height } else .{ c.column, c.column_span, c.width };
+        if (index < start or index - start >= span) continue;
+        var rest: u64 = 0;
+        var unknown: u32 = 0;
+        for (known[start .. start + span]) |value| {
+            rest += value;
+            unknown += @intFromBool(value == 0);
+        }
+        if (unknown > fewest or size <= rest) continue;
+        const share: u32 = @intCast((size - rest) / unknown);
+        if (share == 0) continue;
+        track = if (unknown < fewest) share else @max(track, share);
+        fewest = unknown;
+    }
+    return if (track == 0) error.AmbiguousSourceTableTracks else track;
+}
+
 /// Hangul can store cell sizes that do not add up to one set of tracks or to the
-/// table frame. This edit needs only the size of the edited track, which is the
-/// largest single-track cell on it.
+/// table frame. This edit needs only the size of the edited track.
 pub fn prepareStored(a: std.mem.Allocator, rows: u32, cols: u32, cells: []const Cell, width: u32, height: u32, command: regular.Command, limit: usize) !Plan {
     const edit = try regular.create(rows, cols, command, limit);
     const owners = try ownersOf(a, rows, cols, cells);
     defer a.free(owners);
     const index = if (edit.insertion) edit.index - @intFromBool(edit.index != 0) else edit.index;
-    var track: u32 = 0;
-    for (cells) |c| {
-        const start, const span, const size = if (edit.row_edit) .{ c.row, c.row_span, c.height } else .{ c.column, c.column_span, c.width };
-        if (start == index and span == 1) track = @max(track, size);
-    }
-    if (track == 0) return error.AmbiguousSourceTableTracks;
+    const track = try trackSize(a, cells, if (edit.row_edit) rows else cols, index, edit.row_edit);
     const next_width = if (edit.row_edit) width else try resized(width, track, edit.insertion);
     const next_height = if (edit.row_edit) try resized(height, track, edit.insertion) else height;
     const arranged = try arrange(a, cols, cells, owners, edit, .{ .stored = track });
@@ -255,4 +281,59 @@ test "stored source sizes survive row and column edits of inconsistent tables" {
     var short = cells;
     short[1].height = 12;
     try t.expectError(error.UnsupportedSourceSpanGeometry, prepareStored(a, 2, 2, &short, 50, 40, .{ .delete_row = 1 }, 100));
+}
+
+test "a row or column inside merged cells takes an equal share of their size" {
+    const t = std.testing;
+    const a = t.allocator;
+    // The first two rows are one cell. The last row has two columns.
+    const cells = [_]Cell{
+        .{ .row = 0, .column = 0, .row_span = 2, .column_span = 2, .width = 50, .height = 21 },
+        .{ .row = 2, .column = 0, .row_span = 1, .column_span = 1, .width = 30, .height = 12 },
+        .{ .row = 2, .column = 1, .row_span = 1, .column_span = 1, .width = 20, .height = 12 },
+    };
+    try t.expectError(error.AmbiguousSourceTableTracks, prepare(a, 3, 2, &cells, 50, 33, .{ .insert_row = 2 }, 100));
+    // Below the merged cell, above it and through its middle.
+    const below = try prepareStored(a, 3, 2, &cells, 50, 33, .{ .insert_row = 2 }, 100);
+    defer below.deinit(a);
+    try t.expectEqual(43, below.height);
+    try t.expectEqualDeep(&[_]Output{
+        .{ .source = 0, .fresh = false, .cell = cells[0] },
+        .{ .source = 0, .fresh = true, .cell = .{ .row = 2, .column = 0, .row_span = 1, .column_span = 2, .width = 50, .height = 10 } },
+        .{ .source = 1, .fresh = false, .cell = .{ .row = 3, .column = 0, .row_span = 1, .column_span = 1, .width = 30, .height = 12 } },
+        .{ .source = 2, .fresh = false, .cell = .{ .row = 3, .column = 1, .row_span = 1, .column_span = 1, .width = 20, .height = 12 } },
+    }, below.cells);
+    const above = try prepareStored(a, 3, 2, &cells, 50, 33, .{ .insert_row = 0 }, 100);
+    defer above.deinit(a);
+    try t.expectEqual(Cell{ .row = 0, .column = 0, .row_span = 1, .column_span = 2, .width = 50, .height = 10 }, above.cells[0].cell);
+    try t.expectEqual(Cell{ .row = 1, .column = 0, .row_span = 2, .column_span = 2, .width = 50, .height = 21 }, above.cells[1].cell);
+    const middle = try prepareStored(a, 3, 2, &cells, 50, 33, .{ .insert_row = 1 }, 100);
+    defer middle.deinit(a);
+    try t.expectEqual(Cell{ .row = 0, .column = 0, .row_span = 3, .column_span = 2, .width = 50, .height = 31 }, middle.cells[0].cell);
+    const deleted = try prepareStored(a, 3, 2, &cells, 50, 33, .{ .delete_row = 1 }, 100);
+    defer deleted.deinit(a);
+    try t.expectEqual(23, deleted.height);
+    try t.expectEqual(Cell{ .row = 0, .column = 0, .row_span = 1, .column_span = 2, .width = 50, .height = 11 }, deleted.cells[0].cell);
+
+    // Known tracks leave less to divide: row 1 is what rows 0 and 2 do not cover.
+    const crossed = [_]Cell{
+        .{ .row = 0, .column = 0, .row_span = 2, .column_span = 1, .width = 30, .height = 25 },
+        .{ .row = 0, .column = 1, .row_span = 1, .column_span = 1, .width = 20, .height = 10 },
+        .{ .row = 1, .column = 1, .row_span = 2, .column_span = 1, .width = 20, .height = 40 },
+        .{ .row = 2, .column = 0, .row_span = 1, .column_span = 1, .width = 30, .height = 28 },
+    };
+    const inside = try prepareStored(a, 3, 2, &crossed, 50, 60, .{ .insert_row = 2 }, 100);
+    defer inside.deinit(a);
+    try t.expectEqual(75, inside.height);
+    try t.checkAllAllocationFailures(a, struct {
+        fn run(allocator: std.mem.Allocator, source: []const Cell) !void {
+            const plan = try prepareStored(allocator, 3, 2, source, 50, 33, .{ .insert_row = 2 }, 100);
+            plan.deinit(allocator);
+        }
+    }.run, .{&cells});
+
+    // A merged cell smaller than the rows it covers has nothing to share.
+    var tiny = cells;
+    tiny[0].height = 1;
+    try t.expectError(error.AmbiguousSourceTableTracks, prepareStored(a, 3, 2, &tiny, 50, 33, .{ .insert_row = 2 }, 100));
 }

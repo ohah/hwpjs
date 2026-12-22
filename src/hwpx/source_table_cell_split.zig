@@ -266,15 +266,23 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
         if (!inserted) {
             var bytes: std.ArrayList(u8) = .empty;
             try output.appendRow(&bytes, start_row);
-            const at = row_node.end_tag.?.start;
-            if (bytes.items.len != 0) try row_changes.append(a, .{ .start = at, .end = at, .text = "", .serialized_xml = bytes.items });
+            if (bytes.items.len != 0) try row_changes.append(a, grid.emptyRowContent(row_node, bytes.items));
         }
         var rendered: std.ArrayList(u8) = .empty;
         try rendered.appendSlice(a, try grid.fragment(a, &tree, row, row_changes.items, request.max_bytes, true));
         for (start_row + 1..end_row) |new_row| {
-            try rendered.appendSlice(a, tree.source[row_node.start_tag.start..row_node.start_tag.end]);
-            try output.appendRow(&rendered, new_row);
-            try rendered.appendSlice(a, tree.source[row_node.end_tag.?.start..row_node.end_tag.?.end]);
+            var cells: std.ArrayList(u8) = .empty;
+            try output.appendRow(&cells, new_row);
+            if (row_node.end_tag) |end| {
+                try rendered.appendSlice(a, tree.source[row_node.start_tag.start..row_node.start_tag.end]);
+                try rendered.appendSlice(a, cells.items);
+                try rendered.appendSlice(a, tree.source[end.start..end.end]);
+            } else {
+                var change = grid.emptyRowContent(row_node, cells.items);
+                change.start = 0;
+                change.end = row_node.end - row_node.start_tag.start;
+                try rendered.appendSlice(a, try writer.write(a, tree.sourceOf(row), &.{change}, request.max_bytes));
+            }
         }
         try changes.append(a, .{ .start = row_node.start_tag.start, .end = row_node.end, .text = "", .serialized_xml = rendered.items });
     }

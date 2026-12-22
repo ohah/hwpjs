@@ -287,7 +287,7 @@ fn inspect(a: std.mem.Allocator, t: *const Tree, table: usize, rows: u32, cols: 
     var cursor = t.elements[table].first_child;
     while (cursor) |row| : (cursor = t.elements[row].next_sibling) {
         if (!fields.childIs(t, row, "tr")) continue;
-        if (r == rows or (!grid_edit and t.elements[row].end_tag == null)) return error.InvalidSourceTableGrid;
+        if (r == rows) return error.InvalidSourceTableGrid;
         rs[r] = row;
         try attributes(a, t, row, &.{});
         if (merging) try rejectLocalNamespaces(a, t, row);
@@ -377,6 +377,12 @@ pub fn fragment(a: std.mem.Allocator, t: *const Tree, node: usize, changes: []wr
     if (!ordered) std.mem.sort(writer.Change, changes, {}, less);
     return writer.write(a, t.sourceOf(node), changes, limit);
 }
+/// Merged cells can cover a whole row, which is then stored without cells as
+/// `<tr></tr>` or `<tr/>`. The second form has no place to insert before.
+pub fn emptyRowContent(row: tree_mod.Element, cells: []const u8) writer.Change {
+    if (row.end_tag) |end| return .{ .start = end.start, .end = end.start, .text = "", .serialized_xml = cells };
+    return .{ .start = row.start_tag.start, .end = row.end, .text = "", .expand_empty_element = true, .serialized_content = cells };
+}
 fn cellXml(a: std.mem.Allocator, t: *const Tree, cell: Cell, value: @import("../model/source_table_span_grid.zig").Cell, fresh: ?u32, limit: usize) ![]u8 {
     var changes: std.ArrayList(writer.Change) = .empty;
     try patch(a, t, &changes, cell.addr, &.{ "rowAddr", "colAddr" }, .{ value.row, value.column }, limit);
@@ -452,10 +458,15 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
     const spans = @import("../model/source_table_span_grid.zig");
     const input = try a.alloc(spans.Cell, g.cells.len);
     for (g.cells, 0..) |c, i| input[i] = .{ .row = c.row, .column = c.column, .row_span = c.row_span, .column_span = c.column_span, .width = c.width, .height = c.height };
-    const plan = @import("../model/source_table_column_grid.zig").prepareSource(a, rows, cols, input, g.width, g.height, request.command, request.max_cells) catch |err| return switch (err) {
-        error.InvalidSourceSpanGrid => error.InvalidSourceTableGrid,
-        error.UnsupportedSourceSpanGeometry, error.ConflictingSourceTableTracks => error.UnsupportedSourceTableGeometry,
-        else => err,
+    const plan = @import("../model/source_table_column_grid.zig").prepareSource(a, rows, cols, input, g.width, g.height, request.command, request.max_cells) catch |err| switch (err) {
+        error.InvalidSourceSpanGrid => return error.InvalidSourceTableGrid,
+        // The same rule as HWP5: stored sizes stay, and only the edited track moves.
+        error.UnsupportedSourceSpanGeometry, error.ConflictingSourceTableTracks, error.AmbiguousSourceTableTracks => spans.prepareStored(a, rows, cols, input, g.width, g.height, request.command, request.max_cells) catch |reason| return switch (reason) {
+            error.InvalidSourceSpanGrid => error.InvalidSourceTableGrid,
+            error.UnsupportedSourceSpanGeometry => error.UnsupportedSourceTableGeometry,
+            else => reason,
+        },
+        else => return err,
     };
     const retained = try a.alloc(bool, g.cells.len);
     @memset(retained, false);
@@ -502,8 +513,7 @@ pub fn prepare(allocator: std.mem.Allocator, source: []const u8, request: Reques
             try row_changes.append(a, .{ .start = e.start_tag.start, .end = e.end, .text = "", .serialized_xml = if (i == 0) bytes.items else "" });
         }
         if (starts[sr] == starts[sr + 1] and bytes.items.len != 0) {
-            const at = (t.elements[row].end_tag orelse return error.UnsupportedSourceTableStructure).start;
-            try row_changes.append(a, .{ .start = at, .end = at, .text = "", .serialized_xml = bytes.items });
+            try row_changes.append(a, emptyRowContent(t.elements[row], bytes.items));
         }
         try output_rows.append(a, try fragment(a, &t, row, row_changes.items, request.max_bytes, true));
     }

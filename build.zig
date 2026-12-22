@@ -667,7 +667,7 @@ pub fn build(b: *std.Build) void {
         .{ "src/h5_source_table_grid_probe.zig", "HWP5 source table grid" },
         .{ "src/hx_source_table_grid_probe.zig", "source grid" },
         .{ "src/hx_source_table_grid_multirun_probe.zig", "source grid multirun" },
-        .{ "src/hx_source_table_cell_merge_probe.zig", "HWPX source cell merge" },
+        .{ "src/hx_source_table_cell_merge_probe.zig", "HWPX source cell" },
     }) |entry| {
         const probe = b.addTest(.{
             .use_llvm = true,

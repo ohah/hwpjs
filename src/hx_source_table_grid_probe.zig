@@ -181,7 +181,6 @@ test "source grid rejects merged nested conditional protected and unknown identi
         .{ .needle = "<q:sz", .replacement = "<q:sz/><q:sz", .err = error.UnsupportedSourceTableStructure },
         .{ .needle = "colAddr='1'", .replacement = "colAddr='0'", .err = error.InvalidSourceTableGrid },
         .{ .needle = "width='20'", .replacement = "width='0'", .err = error.UnsupportedSourceTableGeometry },
-        .{ .needle = "width='40'", .replacement = "width='41'", .err = error.UnsupportedSourceTableGeometry },
         .{ .needle = "'ABSOLUTE'", .replacement = "'PERCENT'", .err = error.UnsupportedSourceTableGeometry },
     };
     for (cases) |case| {
@@ -194,6 +193,33 @@ test "source grid rejects merged nested conditional protected and unknown identi
     const branch = try std.mem.replaceOwned(u8, a, wrapped, "</q:tbl>", "</q:tbl></q:switch>");
     defer a.free(branch);
     try std.testing.expectError(error.UnsupportedSourceTableStructure, grid.prepare(a, branch, req(try target(branch), .{ .delete_row = 0 }, &.{})));
+}
+
+test "source grid keeps stored sizes that do not add up to the table frame" {
+    const source = try fixture(a, 2, 2);
+    defer a.free(source);
+    const wide = try std.mem.replaceOwned(u8, a, source, "width='40'", "width='41'");
+    defer a.free(wide);
+    const result = try grid.prepare(a, wide, req(try target(wide), .{ .insert_row = 1 }, &.{ 100, 101 }));
+    defer a.free(result);
+    try std.testing.expectEqual(1, std.mem.count(u8, result, "width='41' height='30'"));
+    try std.testing.expectEqual(6, std.mem.count(u8, result, "width='20' height='10'"));
+}
+
+test "source grid adds cells to self-closing rows that a merged cell covers" {
+    const source = try std.fmt.allocPrint(a, "{s}<q:tbl rowCnt='2' colCnt='2'><q:sz width='40' height='20' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE'/><q:tr><q:tc borderFillIDRef='7'><q:subList id=''><q:p id='1'><q:run charPrIDRef='4'><q:t>A</q:t></q:run></q:p></q:subList><q:cellAddr rowAddr='0' colAddr='0'/><q:cellSpan rowSpan='2' colSpan='2'/><q:cellSz width='40' height='20'/></q:tc></q:tr><q:tr /></q:tbl>{s}", .{ opening, closing });
+    defer a.free(source);
+    const cases = [_]struct { command: grid.Command, ids: []const u32, rows: []const u8 }{
+        .{ .command = .{ .insert_row = 2 }, .ids = &.{ 100, 101 }, .rows = "<q:tr /><q:tr ><q:tc borderFillIDRef='7'>" },
+        .{ .command = .{ .insert_row = 0 }, .ids = &.{ 100, 101 }, .rows = "</q:tr><q:tr /></q:tbl>" },
+        .{ .command = .{ .delete_row = 0 }, .ids = &.{}, .rows = "ABSOLUTE'/><q:tr ><q:tc borderFillIDRef='7'>" },
+    };
+    for (cases) |case| {
+        const result = try grid.prepare(a, source, req(try target(source), case.command, case.ids));
+        defer a.free(result);
+        try std.testing.expectEqual(1, std.mem.count(u8, result, case.rows));
+        try std.testing.expectEqual(0, std.mem.count(u8, result, "height='15'"));
+    }
 }
 
 test "source grid preceding style policy keeps nonuniform geometry and empty text namespaces" {

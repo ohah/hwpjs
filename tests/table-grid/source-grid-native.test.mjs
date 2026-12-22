@@ -110,7 +110,7 @@ for (const format of ['hwp5', 'hwpx'])
       });
 
 for (const format of ['hwp5', 'hwpx'])
-  for (const mode of ['ambiguous', 'protected-nested', 'outer-nested'])
+  for (const mode of ['protected-nested', 'outer-nested'])
     test(`${format} ${mode}: Native owns rejection, exact source and no history`, async () => {
       const { createExperimentalHwp5Editor } = await import('../../js/hwp5-editor.mjs');
       const { createHwpxEditor } = await import('../../js/hwpx-editor.mjs');
@@ -154,7 +154,50 @@ for (const format of ['hwp5', 'hwpx'])
       }
     });
 for (const format of ['hwp5', 'hwpx'])
-  test(`${format}: refusal that would erase track witnesses keeps exact bytes and undo/redo`, async (t) => {
+  test(`${format}: a table merged into one cell still takes a new row or column`, async (t) => {
+    const source = new Uint8Array(
+      readFileSync(new URL('ambiguous.' + (format === 'hwp5' ? 'hwp' : 'hwpx'), root)),
+    );
+    const e = createEditor({ runtimeFactory: createReaderRuntimeFactory({ wasmModule: module }) });
+    t.after(() => e.dispose());
+    await e.load(source, { format, editable: true });
+    const table = () => e.getEditorState().content.tables[0];
+    for (const [action, index, expected] of [
+      ['insert-row', 1, [4, 3, [0, 0, 4, 3, 18000, 12000]]],
+      ['insert-column', 0, [3, 4, [0, 0, 3, 1, 6000, 9000], [0, 1, 3, 3, 18000, 9000]]],
+      ['insert-row', 3, [4, 3, [0, 0, 3, 3, 18000, 9000], [3, 0, 1, 3, 18000, 3000]]],
+      ['delete-column', 2, [3, 2, [0, 0, 3, 2, 12000, 9000]]],
+    ]) {
+      const result = await e.dispatchCommand(GRID, {
+        section: 0,
+        tableNode: table().tableNode,
+        expectedRows: 3,
+        expectedColumns: 3,
+        action,
+        index,
+        ...(format === 'hwp5' ? { layout: 'observed8' } : {}),
+      });
+      assert.equal(result.status, 'committed-with-snapshot', action + ' ' + result.error);
+      const { rows, columns, cells } = table();
+      assert.deepEqual(
+        [
+          rows,
+          columns,
+          ...cells.map((c) => [c.row, c.column, c.rowSpan, c.columnSpan, c.width, c.height]),
+        ],
+        expected,
+        action,
+      );
+      const after = await save(e);
+      await command(e, UNDO_COMMAND);
+      assert.deepEqual(await save(e), source);
+      await command(e, REDO_COMMAND);
+      assert.deepEqual(await save(e), after);
+      await command(e, UNDO_COMMAND);
+    }
+  });
+for (const format of ['hwp5', 'hwpx'])
+  test(`${format}: a column edit keeps the stored sizes when no cell shows one row's height`, async (t) => {
     const source = new Uint8Array(
       readFileSync(new URL('vertical.' + (format === 'hwp5' ? 'hwp' : 'hwpx'), root)),
     );
@@ -178,37 +221,37 @@ for (const format of ['hwp5', 'hwpx'])
       'committed-with-snapshot',
     );
     const before = await save(e);
-    const rejected = await e.dispatchCommand(GRID, request('delete-column', 1));
-    if (format === 'hwp5') {
-      // HWP5 keeps the stored cell sizes, so it needs no height for each row.
-      assert.equal(rejected.status, 'committed-with-snapshot', rejected.error);
+    const grid = () => {
       const table = e.getEditorState().content.tables[0];
-      assert.deepEqual(
-        [
-          table.rows,
-          table.columns,
-          ...table.cells.map((c) => [c.row, c.rowSpan, c.width, c.height]),
-        ],
-        [3, 1, [0, 2, 6000, 6000], [2, 1, 6000, 3000]],
-      );
-      const narrow = await save(e);
-      await command(e, UNDO_COMMAND);
-      assert.deepEqual(await save(e), before);
-      await command(e, REDO_COMMAND);
-      assert.deepEqual(await save(e), narrow);
-      await command(e, UNDO_COMMAND);
-      await command(e, UNDO_COMMAND);
-      assert.deepEqual(await save(e), source);
-      return;
-    }
-    assert.equal(rejected.status, 'rejected-unapplied');
-    assert.equal(rejected.error, 'AmbiguousSourceTableTracks');
-    assert.equal(e.getEditorState().nativeHistoryRevision, 1);
+      return [
+        table.rows,
+        table.columns,
+        ...table.cells.map((c) => [c.row, c.rowSpan, c.width, c.height]),
+      ];
+    };
+    const narrowed = await e.dispatchCommand(GRID, request('delete-column', 1));
+    assert.equal(narrowed.status, 'committed-with-snapshot', narrowed.error);
+    assert.deepEqual(grid(), [3, 1, [0, 2, 6000, 6000], [2, 1, 6000, 3000]]);
+    const narrow = await save(e);
+    // The first two rows are one cell now. A new row takes half of its height.
+    const added = await e.dispatchCommand(GRID, request('insert-row', 2));
+    assert.equal(added.status, 'committed-with-snapshot', added.error);
+    assert.deepEqual(grid(), [4, 1, [0, 2, 6000, 6000], [2, 1, 6000, 3000], [3, 1, 6000, 3000]]);
+    await command(e, UNDO_COMMAND);
+    assert.deepEqual(await save(e), narrow);
+    // Deleting one of the two rows keeps the merged cell with the rest.
+    const removed = await e.dispatchCommand(GRID, request('delete-row', 0));
+    assert.equal(removed.status, 'committed-with-snapshot', removed.error);
+    assert.deepEqual(grid(), [2, 1, [0, 1, 6000, 3000], [1, 1, 6000, 3000]]);
+    await command(e, UNDO_COMMAND);
+    assert.deepEqual(await save(e), narrow);
+    await command(e, UNDO_COMMAND);
     assert.deepEqual(await save(e), before);
+    await command(e, REDO_COMMAND);
+    assert.deepEqual(await save(e), narrow);
+    await command(e, UNDO_COMMAND);
     await command(e, UNDO_COMMAND);
     assert.deepEqual(await save(e), source);
-    await command(e, REDO_COMMAND);
-    assert.deepEqual(await save(e), before);
   });
 for (const format of ['hwp5', 'hwpx'])
   test(`${format}: after a real commit a mismatched reply requires refresh and never retries`, async (t) => {

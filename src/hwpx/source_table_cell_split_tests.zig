@@ -111,6 +111,29 @@ test "HWPX source cell split owned History allocation samples preserve merged co
     }
 }
 
+test "HWPX source cell split fills self-closing rows that the split cell covers" {
+    const split = @import("source_table_cell_split.zig");
+    const source = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:hp='http://www.hancom.co.kr/hwpml/2011/paragraph'><hp:p id='0'><hp:run><hp:tbl id='1' rowCnt='2' colCnt='1'><hp:sz width='100' height='200' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE'/><hp:tr><hp:tc><hp:subList id=''><hp:p id='1'><hp:run><hp:t>A</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr rowAddr='0' colAddr='0'/><hp:cellSpan rowSpan='2' colSpan='1'/><hp:cellSz width='100' height='200'/></hp:tc></hp:tr><hp:tr/></hp:tbl></hp:run></hp:p></s:sec>";
+    var tree = try @import("section_tree.zig").parse(a, source, 0, 0, .{});
+    defer tree.deinit(a);
+    for ([_]u32{ 2, 4 }) |rows| {
+        const table = for (tree.elements, 0..) |_, i| {
+            if (fields.childIs(&tree, i, "tbl")) break i;
+        } else return error.MissingTestTable;
+        const result = try split.prepare(a, source, .{
+            .target = .{ .element = table },
+            .expected_rows = 2,
+            .expected_columns = 1,
+            .options = .{ .rectangle = .{ .top = 0, .left = 0, .bottom = 2, .right = 1 }, .selected_cells = 1, .rows = rows, .columns = 1, .mode = .each, .equalize_rows = true },
+            .fresh_paragraph_ids = ([_]u32{ 1000, 1001, 1002 })[0 .. rows - 1],
+        });
+        defer a.free(result);
+        try std.testing.expectEqual(rows, std.mem.count(u8, result, "<hp:tr><hp:tc>"));
+        try std.testing.expectEqual(rows, std.mem.count(u8, result, "</hp:tc></hp:tr>"));
+        try std.testing.expectEqual(0, std.mem.count(u8, result, "<hp:tr/>"));
+    }
+}
+
 test "HWPX source cell split linear work for N32 N64 N128 independent source cells" {
     const split = @import("source_table_cell_split.zig");
     for ([_]u32{ 32, 64, 128 }) |n| {
