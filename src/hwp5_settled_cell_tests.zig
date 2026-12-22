@@ -99,13 +99,17 @@ fn change(o: Open, pending: Pending) !usize {
 }
 
 fn stageTable(o: Open, paragraph: usize, unit: u32, bordered: bool) !void {
+    return insertTable(o, paragraph, unit, bordered, null);
+}
+const Placed = @import("hwp5/edit/created_table_stage.zig").Placed;
+fn insertTable(o: Open, paragraph: usize, unit: u32, bordered: bool, placed: ?*Placed) !void {
     var ids = try o.session.planTableIdsWithAllocator(a, 4);
     defer ids.deinit(a);
     const plan = try @import("model/table_creation_plan.zig").create(2, 2, 20000, 5400, 4);
     var table = try @import("model/created_table.zig").create(a, ids.identity, ids.instance_id, plan, ids.paragraph_ids, .{ .paragraph = 0, .character = 0, .style = 0, .border_fill = 0 }, 4);
     defer table.deinit(a);
     table.default_grid = bordered;
-    try o.apply(.{ .stage_table = .{ .section = 0, .paragraph = paragraph, .unit = unit, .table = &table, .options = @import("new_document/hwp5_profile_test_options.zig").creationOptions() } });
+    try o.apply(.{ .stage_table = .{ .section = 0, .paragraph = paragraph, .unit = unit, .table = &table, .options = @import("new_document/hwp5_profile_test_options.zig").creationOptions(), .placed = placed } });
 }
 
 /// The table that was already in the file has three columns.
@@ -278,6 +282,69 @@ test "live image H5 settled cell edits after unsaved typing equal save and reope
             defer a.free(pictures);
             try t.expectEqual(1, pictures.len);
         }
+    };
+}
+
+test "live image H5 a new table joins the section source with the bytes a save writes for it" {
+    const input = try base();
+    defer a.free(input);
+    for (std.enums.values(Pending)) |pending| for ([_]bool{ true, false }) |bordered| {
+        errdefer std.debug.print("{t} (bordered: {})\n", .{ pending, bordered });
+        const live = try Open.init(a, input);
+        defer live.deinit();
+        const steps = try change(live, pending);
+        const before = try live.save();
+        defer a.free(before);
+        var placed: Placed = .{};
+        // Tables that still have a pending identity keep it.
+        if (pending == .new_table or pending == .everything) {
+            try t.expectError(error.UnsupportedSourceTableGridPendingObjects, insertTable(live, 0, 24, bordered, &placed));
+            try live.expectSaved(before);
+            continue;
+        }
+        const saved = saved: {
+            const generated = try Open.init(a, input);
+            defer generated.deinit();
+            _ = try change(generated, pending);
+            try stageTable(generated, 0, 24, bordered);
+            break :saved try generated.save();
+        };
+        defer a.free(saved);
+        try insertTable(live, 0, 24, bordered, &placed);
+        try live.expectSaved(saved);
+
+        // The reply names the new table, and a cell merge accepts it.
+        const reopened = try Open.init(a, saved);
+        defer reopened.deinit();
+        const merge: edit.Command = .{ .edit_source_table_grid = .{
+            .section = 0,
+            .table_node = placed.table_node,
+            .expected_rows = 2,
+            .expected_columns = 2,
+            .layout = .observed8,
+            .merge = .{ .row = 0, .last_row = 1, .first_column = 0, .last_column = 1 },
+        } };
+        for ([_]Open{ live, reopened }) |o| {
+            const bindings = try o.session.tableBindings(a, 0);
+            defer a.free(bindings);
+            for (bindings) |cell| {
+                if (cell.table_node != placed.table_node) continue;
+                try t.expectEqual(2, cell.columns);
+                if (cell.row == 0 and cell.column == 0) try t.expectEqual(placed.paragraph, cell.paragraph);
+            }
+            try typeText(o, placed.paragraph, 0, "첫 셀");
+            try o.apply(merge);
+        }
+        const merged = try reopened.save();
+        defer a.free(merged);
+        try live.expectSaved(merged);
+
+        for (0..3) |_| try t.expect(try live.history.undo(live.session));
+        try live.expectSaved(before);
+        for (0..steps) |_| try t.expect(try live.history.undo(live.session));
+        try live.expectSaved(input);
+        for (0..steps + 3) |_| try t.expect(try live.history.redo(live.session));
+        try live.expectSaved(merged);
     };
 }
 

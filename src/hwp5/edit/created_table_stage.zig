@@ -9,7 +9,31 @@ pub const Edit = struct {
     unit: u32,
     table: *const @import("../../model/created_table.zig").Table,
     options: records.Options,
+    /// Set when the table becomes part of the section source at once.
+    placed: ?*Placed = null,
 };
+/// The TABLE record and the section paragraph of the first cell.
+pub const Placed = struct { table_node: u32 = 0, paragraph: u32 = 0 };
+
+/// Find a table that this section already holds as records. Its first cell
+/// starts with TABLE, LIST_HEADER and the paragraph that carries a planned number.
+pub fn locate(section: *const model.Section, table: *const @import("../../model/created_table.zig").Table) !Placed {
+    const mismatch = error.SourceBindingMismatch;
+    const basis = section.rebased_source orelse return mismatch;
+    var found: ?usize = null;
+    for (section.paragraphs, 0..) |paragraph, index| {
+        if (paragraph.instance_id != table.cells[0].paragraph_id) continue;
+        if (found != null) return mismatch;
+        found = index;
+    }
+    const paragraph = found orelse return mismatch;
+    const node = section.paragraphs[paragraph].source_node orelse return mismatch;
+    if (node < 2) return mismatch;
+    var it = @import("../record.zig").Iterator.init(basis.bytes, .{});
+    for (0..node - 2) |_| _ = try it.next() orelse return mismatch;
+    for ([_]u10{ 77, 72, 66 }) |tag| if ((try it.next() orelse return mismatch).tag != tag) return mismatch;
+    return .{ .table_node = node - 2, .paragraph = std.math.cast(u32, paragraph) orelse return error.LimitExceeded };
+}
 
 pub fn apply(a: std.mem.Allocator, sources: []const []const u8, document: *const model.Document, pending: []values.Values, version: @import("../version.zig").Version, edit: Edit, resources: records.Resources, limits: records.Limits) !void {
     if (edit.section >= document.sections.len or pending.len != document.sections.len or sources.len != document.sections.len) return error.InvalidSection;

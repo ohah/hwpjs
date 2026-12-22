@@ -1442,20 +1442,27 @@ pub const Session = opaque {
     /// This section rebased on the bytes the current save writes for it, without
     /// its unsaved tables. Null when no record would change.
     fn settledSection(self: *const Session, a: std.mem.Allocator, index: usize) !?Settled {
+        return self.settle(a, index, .keep);
+    }
+    /// `.write` turns the unsaved tables of the section into records as well.
+    fn settle(self: *const Session, a: std.mem.Allocator, index: usize, unsaved_tables: enum { keep, write }) !?Settled {
         const state = self.stateConst();
         if (index >= state.document.sections.len) return error.InvalidSection;
         if (state.formatting_batch != null) return null;
         const current = state.document.sections[index];
         const styled = state.cell_backgrounds.hasSection(index);
-        if (!styled and !sectionChanged(state, index, current)) return null;
+        const pending = &state.created_tables[index];
+        const tabled = unsaved_tables == .write and pending.entries.len != 0;
+        if (!styled and !tabled and !sectionChanged(state, index, current)) return null;
         const rebind = @import("created_table_rebind.zig");
-        if (!try rebind.inBody(a, &state.created_tables[index], &current)) return null;
+        if (!tabled and !try rebind.inBody(a, pending, &current)) return null;
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
         const scratch = arena.allocator();
         const version = state.source.header.version();
         var values = try self.writeSectionValues(scratch, index, current);
-        var docinfo: []const u8 = &.{};
+        // DocInfo with the new border resources, when there are any.
+        var docinfo: ?[]const u8 = null;
         var others: std.ArrayList(@import("cell_background_values.zig").Entry) = .empty;
         if (styled) {
             var selected: std.ArrayList(@import("cell_background_values.zig").Entry) = .empty;
@@ -1466,8 +1473,23 @@ pub const Session = opaque {
             values = try cells.writeSection(scratch, values, version, current, index, max_stream);
             docinfo = cells.bytes;
         }
-        const written = try self.writeSectionText(scratch, index, current, values);
-        if (!styled and std.mem.eql(u8, written, state.decoded[index])) return null;
+        var added: usize = 0;
+        const written = if (tabled) block: {
+            const appearance = @import("created_cell_properties_resources.zig");
+            var tables = pending.*;
+            var resources = self.createdTableResources();
+            if (docinfo) |bytes| resources.border_count = try appearance.currentBorderCount(bytes);
+            if (appearance.has(&.{tables})) {
+                const base = docinfo orelse state.chart_resources.docinfo orelse try state.source.decodeDocInfo(scratch, max_stream);
+                const prepared = try appearance.prepare(scratch, base, &.{tables}, version, max_stream);
+                tables = prepared.tables[0];
+                resources.border_count = prepared.border_count;
+                if (!std.mem.eql(u8, base, prepared.bytes)) docinfo = prepared.bytes;
+            }
+            for (tables.entries) |entry| added += entry.value.table.cells.len;
+            break :block try @import("created_table_section.zig").write(scratch, values, current, &tables, version, resources, created_table_limits);
+        } else try self.writeSectionText(scratch, index, current, values);
+        if (!styled and !tabled and std.mem.eql(u8, written, state.decoded[index])) return null;
         const count = if (current.rebased_source) |basis| basis.original_record_count else current.source_record_count;
         const raw = try a.dupe(u8, written);
         var section = @import("page_settings_rebase.zig").project(a, raw, version, count, state.style_count) catch |err| {
@@ -1475,8 +1497,8 @@ pub const Session = opaque {
             return err;
         };
         errdefer section.deinit(a);
-        if (section.paragraphs.len != current.paragraphs.len) return error.SourceBindingMismatch;
-        var tables = try rebind.body(a, &state.created_tables[index], &current, &section, .none, max_stream);
+        if (section.paragraphs.len != current.paragraphs.len + added) return error.SourceBindingMismatch;
+        var tables: @import("created_table_values.zig").Values = if (tabled) .{} else try rebind.body(a, pending, &current, &section, .none, max_stream);
         errdefer tables.deinit(a);
         var backgrounds: @import("cell_background_values.zig").Values = if (styled) .{ .entries = try a.dupe(@import("cell_background_values.zig").Entry, others.items) } else try state.cell_backgrounds.clone(a);
         errdefer backgrounds.deinit(a);
@@ -1484,9 +1506,32 @@ pub const Session = opaque {
             .section = section,
             .tables = tables,
             .backgrounds = backgrounds,
-            .docinfo = if (styled) try a.dupe(u8, docinfo) else null,
-            .replaces_docinfo = styled,
+            .docinfo = if (docinfo) |bytes| try a.dupe(u8, bytes) else null,
+            .replaces_docinfo = docinfo != null,
         };
+    }
+    /// Stage one new table on a private copy, then publish the section that
+    /// already holds its records. Table and object commands accept it at once.
+    fn insertSourceTable(self: *Session, edit: @import("created_table_stage.zig").Edit, placed: *@import("created_table_stage.zig").Placed) !void {
+        const state = self.getState();
+        const a = state.allocator;
+        if (edit.section >= state.document.sections.len) return error.InvalidSection;
+        if (state.formatting_batch != null) return error.MutationInProgress;
+        // The caller still addresses these tables by their pending identity.
+        if (state.created_tables[edit.section].entries.len != 0) return error.UnsupportedSourceTableGridPendingObjects;
+        var draft = try self.withoutCreatedTables(a, edit.section);
+        defer a.free(draft.created_tables);
+        defer draft.created_tables[edit.section].deinit(a);
+        const stage = @import("created_table_stage.zig");
+        try stage.apply(a, state.decoded, &state.document, draft.created_tables, state.source.header.version(), edit, self.createdTableResources(), created_table_limits);
+        var settled = try @as(*const Session, @ptrCast(&draft)).settle(a, edit.section, .write) orelse return error.SourceBindingMismatch;
+        defer settled.deinit(a);
+        const found = try stage.locate(&settled.section, edit.table);
+        settled.exchange(state, edit.section);
+        errdefer settled.exchange(state, edit.section);
+        const saved = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
+        a.free(saved.bytes);
+        placed.* = found;
     }
     /// The same document without the unsaved tables of one section. Source record
     /// proofs run on this copy. The caller frees only the outer table list.
@@ -3497,6 +3542,7 @@ pub const Session = opaque {
                 state.refreshSourceViews();
             },
             .stage_table => |edit| {
+                if (edit.placed) |placed| return self.insertSourceTable(edit, placed);
                 const state = self.getState();
                 try @import("created_table_stage.zig").apply(state.allocator, state.decoded, &state.document, state.created_tables, state.source.header.version(), edit, self.createdTableResources(), created_table_limits);
             },

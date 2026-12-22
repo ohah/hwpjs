@@ -563,6 +563,24 @@ export fn hwpx_edit_insert_table_with_texts(ptr: [*]const u8, size: usize) u32 {
     output = result;
     return 1;
 }
+/// The new table is part of the source at once. The reply names its TABLE
+/// element and the paragraph of its first cell instead of a pending identity.
+export fn hwpx_edit_insert_source_table(ptr: [*]const u8, size: usize) u32 {
+    hwpx_edit_output_free();
+    if (active == null) return fail(error.EditorNotOpen);
+    const parsed = @import("../hwpx/created_table_initial_text.zig").parseAny(a, ptr[0..size]) catch |err| return fail(err);
+    defer parsed.deinit();
+    const r = &parsed.value;
+    var placed: @import("../hwpx/source_table_insert.zig").Placed = .{};
+    const replies = @import("source_table_insert_reply.zig");
+    const reply = replies.reserve(a) catch |err| return fail(err);
+    apply(.{ .kind = .source_table_insert, .section = r.section, .paragraph = r.paragraph, .start = r.unit, .deleted = 0, .inserted = "", .source_table_insert = r, .source_table_placed = &placed }) catch |err| {
+        a.free(reply);
+        return fail(err);
+    };
+    output = replies.write(reply, placed.table_node, placed.paragraph);
+    return 1;
+}
 export fn hwpx_edit_table_bindings(section: u32) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
@@ -1281,7 +1299,7 @@ fn apply(command: histories.Command) !void {
         _ = try @import("../hwpx/display_resource_generation.zig").applyOwned(value, session, &.{command});
     } else switch (command.kind) {
         // Independent source-axis batches require the existing owned History.
-        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
+        .original_table_default_insets, .original_cell_insets, .cell_vertical_alignment, .cell_vertical_alignment_block, .created_table_default_insets, .created_table_delete, .created_cell_properties, .page_restart, .page_settings, .object_geometry, .object_outer_margins, .textbox_inner_insets, .object_body_flow, .bullet_definition, .paragraph_bullet, .independent_text, .document_text, .insert_document, .source_table_insert, .equation_insert, .chart_create, .chart_delete, .picture_delete, .equation_delete, .equation_color, .drawing_color, .drawing_outline_width, .drawing_outline_style, .drawing_delete, .chart_title_presence, .original_table_delete, .table_caption_side, .chart_series_structure, .image_insert, .picture_replace, .picture_crop, .note_delete, .note_create, .named_field_rename, .named_field_create, .named_field_parameters, .hyperlink_insert, .hyperlink_retarget, .source_table_cell_merge, .source_table_cell_split, .splice_created_cell => return error.HistoryNotEnabled,
         .source_table_grid => {
             _ = try @import("../hwpx/source_table_grid_session.zig").apply(session, .{ .section = command.section, .node = command.source_grid_node, .expected_rows = command.source_grid_expected_rows, .expected_columns = command.source_grid_expected_columns, .action = command.source_grid_action });
         },

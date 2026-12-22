@@ -604,6 +604,25 @@ export fn hwp5_edit_insert_table(ptr: [*]const u8, size: usize) u32 {
     output = response;
     return 1;
 }
+/// The new table is part of the section source at once. The reply names its
+/// TABLE record and the paragraph of its first cell instead of a pending identity.
+export fn hwp5_edit_insert_source_table(ptr: [*]const u8, size: usize) u32 {
+    hwp5_edit_output_free();
+    const s = session() catch |err| return fail(err);
+    var prepared = @import("hwp5_table_creation_request.zig").prepare(a, s, ptr[0..size]) catch |err| return fail(err);
+    defer prepared.deinit(a);
+    var placed: @import("../hwp5/edit/created_table_stage.zig").Placed = .{};
+    var command = prepared.command();
+    command.stage_table.placed = &placed;
+    const replies = @import("source_table_insert_reply.zig");
+    const reply = replies.reserve(a) catch |err| return fail(err);
+    apply(command) catch |err| {
+        a.free(reply);
+        return fail(err);
+    };
+    output = replies.write(reply, placed.table_node, placed.paragraph);
+    return 1;
+}
 // Additive capability: old WASM must never silently discard initial cell text.
 export fn hwp5_edit_insert_table_with_texts(ptr: [*]const u8, size: usize) u32 {
     return hwp5_edit_insert_table(ptr, size);

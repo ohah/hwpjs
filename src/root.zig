@@ -381,6 +381,8 @@ test {
     _ = @import("hwpx/current_paragraph_reference_tests.zig");
     _ = @import("hwpx/created_table_anchor.zig");
     _ = @import("hwpx/created_table_session_tests.zig");
+    _ = @import("hwpx/source_table_insert_tests.zig");
+    _ = @import("wasm/source_table_insert_reply.zig");
     _ = @import("hwpx/created_table_save_edges_tests.zig");
     _ = @import("hwpx/created_table_snapshot_tests.zig");
     _ = @import("hwpx/created_cell_text_tests.zig");
