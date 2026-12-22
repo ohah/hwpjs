@@ -1,23 +1,29 @@
-# 원본 HWPX 셀 높이 균등화
+# 셀 높이를 같게
 
-`EQUALIZE_SOURCE_TABLE_CELL_HEIGHT_COMMAND`는 현재 F5 직사각형 셀 블록에서 소유 Surface가 발급한 `SourceTableCellHeightTarget`으로 실행합니다. 표 메뉴의 ‘셀 높이를 같게’와 우클릭 메뉴는 같은 Surface/Core/Worker 경로를 사용하며 Vanilla·React·Svelte가 공유합니다. Native의 기존 원자적 셀 크기 배치를 재사용합니다.
+`EQUALIZE_SOURCE_TABLE_CELL_HEIGHT_COMMAND`는 현재 F5 셀 블록에서 소유 Surface가 발급한 `SourceTableCellHeightTarget`으로 실행합니다. 표 메뉴와 우클릭 메뉴는 같은 Surface·Core·Worker 경로를 쓰며 Vanilla·React·Svelte가 공유합니다. 저장은 Native의 원자적 셀 크기 배치를 씁니다.
 
-## 지원 범위와 계산
+## 규칙
 
-최상위 원본 HWPX 표의 모든 열을 포함한 연속 두 행 이상을 지원합니다. 전체 격자가 완전한 비병합 셀이고 최대 4096셀, 셀 간격0이며 각 행의 원본 높이가 일치해야 합니다. 선택 행의 HU 높이 합을 보존해 행 수로 나누고 나머지는 위쪽 행부터 1HU씩 배분합니다. 높이0도 실제 값으로 취급합니다. 너비·미선택 셀·표 바깥 크기 선언과 다른 XML/ZIP payload는 보존합니다.
+HWP와 HWPX에 같은 계획(`web/preview/source-table-cell-height.mjs`)을 씁니다.
 
-[HWP5 연결](hwp5-cell-size-equalization.md)은 별도 원본 metadata 계약을 따릅니다. 생성·중첩 표, 병합 셀, 일부 열만 선택한 영역 및 전체 높이0인 자동 성장 표는 아직 지원 범위 밖입니다. 이 제한은 전체 목표의 남은 작업이며 한컴의 제한이라고 해석하지 않습니다. 공식 [셀 높이를 같게](https://help.hancom.com/docs/ko-KR/mergedProjects/hoffice_hwp/topics/hancomoffice/hwp/table/table(eqheight).htm)의 직사각형 선택 의미와 [표/셀 속성: 셀](https://help.hancom.com/hoffice130/ko-KR/Hwp/table/tableattribute/table(cellattribute).htm)의 행 높이·내용 성장·안여백 의미를 기준으로 합니다. 합 보존·나머지 배분은 자체 편집 정책이며 한컴 내부 계산과 동일하다고 주장하지 않습니다.
+- 대상은 선택이 걸친 행 전체입니다. 한 행의 셀은 높이가 같아야 하므로 일부 열만 선택해도 그 행의 모든 셀에 적용합니다.
+- 행의 현재 높이는 저장된 셀 높이와 내용에 필요한 높이 가운데 가장 큰 값입니다. 이 높이들의 합을 행 수로 나누고, 나머지 HWPUNIT은 위쪽 행부터 1씩 더합니다.
+- 나눈 높이보다 내용이 더 필요한 행이 있으면 모든 행을 그 높이로 늘립니다. 이때만 표가 커집니다.
+- 병합 셀은 자기가 차지한 행들의 높이를 모두 받습니다. 선택한 행 밖까지 걸친 병합 셀은 안쪽 행이 변한 만큼만 조정합니다.
+- 잠긴 표와 크기를 고정한 표는 거부합니다(`ProtectedSourceTableSize`).
 
-## 내용 측정과 소유권
+셀 안의 표, 병합 셀, 셀 간격이 있는 표도 대상입니다. 너비, 셀 내용과 선택하지 않은 행의 다른 값은 바뀌지 않습니다. 두 행 이상, 최대 4,096셀이며 저장하기 전의 새 표와 일부만 읽은 표는 아직 지원하지 않습니다. 형식별 저장 차이는 [HWP 셀 크기](hwp5-cell-size-equalization.md)에 있습니다.
 
-기존 셀 조판기를 저장 높이0·위 정렬인 측정 복사본에 적용해 실제 텍스트·개체·유효 안여백의 최소높이를 구합니다. 제안 높이를 적용한 전체 문서를 기존 renderer로 다시 조판해 선택 셀이 분할되지 않고 요청 높이에 들어가는지 검증합니다. 원본 저장값이나 UI 입력을 측정 결과로 덮어쓰지 않습니다.
+공식 [셀 높이를 같게](<https://help.hancom.com/docs/ko-KR/mergedProjects/hoffice_hwp/topics/hancomoffice/hwp/table/table(eqheight).htm>)의 직사각형 선택 의미와 [표/셀 속성: 셀](<https://help.hancom.com/hoffice130/ko-KR/Hwp/table/tableattribute/table(cellattribute).htm>)의 행 높이·내용 성장·안여백 의미를 기준으로 했습니다. 나머지 배분 순서는 이 프로젝트가 정한 규칙입니다.
 
-`source-table-rectangular-grid.mjs`가 너비·높이 계획의 주소별 슬롯 구성을 공유합니다. 셀 수 n에 대해 계획·측정 결과 대조는 선형 순회와 Map/Set을 사용하며, 행마다 전체 셀 재검색·정렬 및 선택 셀마다 전체 box 검색을 하지 않습니다. 실제 문서 조판 비용까지 O(n)으로 증명한 것은 아닙니다.
+## 내용 측정
 
-최종 box 높이의 NaN·Infinity·음수·문자열·누락과 중복 box는 거부합니다. 기존 후보에서 NaN이 차이 비교를 통과하는 반례를 재현했고 유한 숫자 검사로 차단했습니다. 반려 시 편집과 이력은 바뀌지 않습니다. 선택·문서·레이아웃·글꼴·draft·close 수명을 검사하고, 측정 epoch가 없는 호스트는 접수 시 재측정합니다. 무변경은 redo를 보존하며 반영 후 잘못된 응답은 refresh-required로 처리합니다.
+`source-table-cell-height-measurement.mjs`는 저장 높이를 0으로 둔 복사본을 화면과 같은 셀 조판기로 재고, 셀마다 텍스트·개체 높이와 안여백을 더해 필요한 높이를 구합니다. 셀보다 넓은 표가 안에 있어도 잽니다. 원본 저장값은 측정값으로 덮어쓰지 않습니다. 유한하지 않은 높이와 빠지거나 겹친 측정값은 거부하며 편집과 이력은 그대로입니다.
 
-## 검증 결과
+선택·문서·배치·글꼴·입력 상태가 바뀌면 대상은 만료되고, 측정 시점을 알 수 없는 호스트는 접수할 때 다시 잽니다. 바뀌는 값이 없으면 다시 실행 이력을 보존하며, 반영 뒤 응답이 잘못되면 refresh-required로 처리합니다.
 
-결합 후보의 실제 Native 높이17·나누기9·너비11·공통 격자2건이 통과했습니다. 역순 입력 1024·2048·4096셀의 원본 접근 횟수, 정렬 미사용과 정확한 크기 결과를 검사했습니다. NaN 반례는 이전 구현의 허용과 수정본의 거부를 같은 실제 문서 모델로 확인했습니다. 메뉴·Core/Worker 회귀와 제한된 타입·lint·포맷 검사를 별도 실행했습니다. Node 전용 label 시험을 Bun에서 실행한 준비 오류는 Node에서 재실행했으며 제품 실패나 정상 통과에 합산하지 않습니다.
+## 검증
 
-최종 공개 후보의 실제 F5·메뉴·다운로드 검증은 `zig-out/verification/cell-height-delivery-r1` 아래 각 `gui-*/result.json`이 소유합니다. 성공 시 전체 XML과 다른 ZIP payload를 독립 Python 일반/-O 모드로 대조하고 잘못된 기대 높이 거부, undo/redo 바이트 복원과 저장본 재열기를 확인합니다. 소유 브라우저·서버 종료와 manifest/WASM/Worker 해시를 각 결과에 남깁니다. 이 집중 검증은 한컴 앱과의 픽셀 조판 동치나 모든 표 지원 완료를 의미하지 않습니다.
+`tests/hwpx/source-table-cell-band.test.mjs`가 병합 셀·경계에 걸친 셀·내용 성장·나머지와 선형 접근 횟수를, 형식별 `source-table-cell-height.test.mjs`가 저장 바이트·이력·측정·경합을 검사합니다. 저장 결과는 독립 Python 검사기와 대조합니다.
+
+공개 예제의 두 행 이상 표(HWP 42개, HWPX 39개)에 모두 적용해 행 높이, 내용이 들어가는지, 실행 취소·다시 실행, 저장·재열기와 이어지는 행 삽입을 확인했습니다. 한글과 픽셀 단위로 같은 배치인지는 확인하지 않았습니다.

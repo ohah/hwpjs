@@ -56,8 +56,10 @@ import {
   isChartObjectDeletionAvailable,
   planCellAppearanceSelection,
 } from '@hwpjs/core';
-// @ts-ignore Pure format admission shared with Core and the Worker.
-import { sourceTableCellWidthPlanForFormat } from '../../../web/preview/source-table-cell-width-format.mjs';
+// @ts-ignore The width plan shared with Core and the Worker is a JavaScript module.
+import { sourceTableCellWidthPlan } from '../../../web/preview/source-table-cell-width.mjs';
+// @ts-ignore The shared selection geometry is a JavaScript module.
+import { sourceTableBlockRectangle } from '../../../web/preview/source-table-cell-band.mjs';
 import { openPrintPreview } from '../../../web/preview/print-preview-dialog.mjs';
 import { capturePrintPages } from '../../../web/preview/host-print.mjs';
 import {
@@ -2232,20 +2234,7 @@ export function createCanvasSurface({
     try {
       const w: Parameters<NonNullable<InputSurfaceLease['captureSourceTableCellWidth']>>[0] =
         captured.witness;
-      sourceTableCellWidthPlanForFormat(
-        (state.content as { format?: string })?.format,
-        captured.table,
-        {
-          section: w.section,
-          tableNode: w.tableNode,
-          expectedRows: w.rows,
-          expectedColumns: w.columns,
-          top: Math.min(...w.cells.map((cell) => cell.row)),
-          left: Math.min(...w.cells.map((cell) => cell.column)),
-          bottom: Math.max(...w.cells.map((cell) => cell.row)) + 1,
-          right: Math.max(...w.cells.map((cell) => cell.column)) + 1,
-        },
-      );
+      sourceTableCellWidthPlan(captured.table, sourceTableBlockRectangle(captured.table, w));
     } catch (error) {
       return {
         capture: null,

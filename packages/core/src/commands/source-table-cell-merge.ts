@@ -76,7 +76,7 @@ function sourceTableCellPlan(
     content.createdTableHostPending
   )
     throw Error(split ? 'SourceTableCellSplitUnavailable' : 'SourceTableCellMergeUnavailable');
-  const plan = sourceTableCellBlockPlan(state, witness, split);
+  const plan = sourceTableCellBlockPlan(state, witness, { split });
   if (split && content?.format === 'hwp5') {
     const table = content.tables?.find(
       (value) => value.section === witness.section && value.tableNode === witness.tableNode,
@@ -94,18 +94,23 @@ function sourceTableCellPlan(
   return plan;
 }
 
-/** Common source owner/rectangle validation, without granting a mutation capability. */
+/**
+ * Common source owner/rectangle validation, without granting a mutation capability.
+ * `attributes` changes cell attributes only, so it takes merged cells, tables in a cell and
+ * cells with text the editor cannot change.
+ */
 export function sourceTableCellBlockPlan(
   state: EditorState,
   witness: SourceTableCellBlockWitness,
-  split = false,
+  { split = false, attributes = false } = {},
 ) {
   const content = state.content as {
     tables?: Table[];
     paragraphs?: Paragraph[];
     sourceTableCellMergeWithSpansAvailable?: boolean;
   };
-  const allowExistingSpans = split || content.sourceTableCellMergeWithSpansAvailable === true;
+  const allowExistingSpans =
+    split || attributes || content.sourceTableCellMergeWithSpansAvailable === true;
   const { section, tableNode, rows, columns, cells } = witness;
   if (
     ![section, tableNode, rows, columns].every(uint) ||
@@ -126,7 +131,7 @@ export function sourceTableCellBlockPlan(
     !table ||
     table.partial ||
     table.createdTable ||
-    table.parentListNode != null ||
+    (!attributes && table.parentListNode != null) ||
     table.rows !== rows ||
     table.columns !== columns ||
     table.cells.length > rows * columns ||
@@ -184,7 +189,7 @@ export function sourceTableCellBlockPlan(
     if (
       !cell ||
       selected.has(cell.listNode) ||
-      (!split && (cell.rowSpan !== 1 || cell.columnSpan !== 1)) ||
+      (!split && !attributes && (cell.rowSpan !== 1 || cell.columnSpan !== 1)) ||
       selection.row !== cell.row ||
       selection.column !== cell.column ||
       !Array.isArray(selection.paragraphs) ||
@@ -203,8 +208,7 @@ export function sourceTableCellBlockPlan(
         selection.paragraphs[index] !== paragraph ||
         actualParagraphs[index] !== paragraph ||
         !p ||
-        p.editable !== true ||
-        p.clipped ||
+        (!attributes && (p.editable !== true || p.clipped)) ||
         p.createdCell ||
         p.tableCell?.tableNode !== tableNode ||
         p.tableCell.listNode !== cell.listNode ||

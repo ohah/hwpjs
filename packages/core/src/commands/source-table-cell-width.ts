@@ -4,7 +4,7 @@ import {
   type SourceTableCellBlockWitness,
 } from './source-table-cell-merge.ts';
 // @ts-ignore Pure source geometry is shared with the Worker.
-import { sourceTableCellWidthPlanForFormat } from '../../../../web/preview/source-table-cell-width-format.mjs';
+import { sourceTableCellWidthPlan } from '../../../../web/preview/source-table-cell-width.mjs';
 
 declare const widthTarget: unique symbol;
 /** A current F5 rectangle issued by the editor's owning surface. */
@@ -36,10 +36,10 @@ export function sourceTableCellWidthRequest(
     content.createdTableHostPending
   )
     throw Error('SourceTableCellWidthUnavailable');
-  const request = sourceTableCellBlockPlan(state, witness);
+  const request = sourceTableCellBlockPlan(state, witness, { attributes: true });
   const table = content.tables?.find(
     (t) => t.section === request.section && t.tableNode === request.tableNode,
   );
-  sourceTableCellWidthPlanForFormat(content.format, table, request);
+  sourceTableCellWidthPlan(table, request);
   return request;
 }

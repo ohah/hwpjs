@@ -829,16 +829,9 @@ export async function mountDemo(
     };
     const height = host?.getSourceTableCellHeightAvailability?.();
     const heightReasons: Record<string, string> = {
-      UnsupportedHwp5CellHeightMetadata:
-        '원본 HWP5 셀의 metadata 또는 부호 있는 크기를 안전하게 해석할 수 없습니다.',
-      SourceTableCellHeightContentOverflow: '균등 높이가 셀 내용과 상하 여백보다 작습니다.',
-      SourceTableCellHeightLayoutOverflow:
-        '균등 높이를 적용하면 현재 조판의 셀 높이와 일치하지 않습니다.',
+      ProtectedSourceTableSize: '크기가 고정되었거나 잠긴 표입니다.',
       SourceTableCellHeightLayoutUnavailable: '현재 조판에서 셀 높이 전체를 확인할 수 없습니다.',
-      UnsupportedSourceTableCellHeightSpans: '병합 셀이 있는 표의 높이 균등화는 지원하지 않습니다.',
-      ConflictingSourceTableRowHeights: '같은 행의 원본 셀 높이가 서로 다릅니다.',
-      InvalidSourceTableCellHeightRectangle:
-        '표의 모든 열을 포함하는 두 행 이상의 셀 블록을 선택하세요.',
+      InvalidSourceTableCellHeightRectangle: '두 행 이상의 셀 블록을 선택하세요.',
     };
     const cellAppearance = tableCellAppearance.presentation();
     const availability = {
@@ -916,25 +909,23 @@ export async function mountDemo(
         enabled: height?.available === true,
         reason:
           heightReasons[height?.reason ?? ''] ??
-          '원본 HWP5/HWPX 표에서 모든 열을 포함하는 두 행 이상을 선택하세요.',
+          '문서에서 연 표에서 두 행 이상의 셀 블록을 선택하세요.',
       },
       'table-cell-width-equal': {
         enabled: widthAvailability?.available ?? host?.captureSourceTableCellWidth?.() != null,
         reason:
           (
             {
-              UnsupportedHwp5CellWidthMetadata:
-                '원본 HWP5 셀의 metadata 또는 부호 있는 크기를 안전하게 해석할 수 없습니다.',
-              UnsupportedSourceTableCellWidthGeometry:
-                '병합 셀이나 지원하지 않는 원본 크기가 있는 표입니다.',
+              ProtectedSourceTableSize: '크기가 고정되었거나 잠긴 표입니다.',
+              UnsupportedSourceTableCellWidthGeometry: '너비를 알 수 없는 셀이 있는 표입니다.',
               UnsupportedSourceTableCellWidthInsets:
                 '셀 안여백을 확인할 수 없거나 균등 너비가 안여백보다 작습니다.',
               NonRectangularSourceTableCellWidthGeometry:
-                '선택 행의 실제 셀 경계가 같은 직사각형이 아닙니다.',
+                '너비의 합이 서로 다른 행에 걸쳐 병합된 셀이 있습니다.',
               SourceTableCellWidthInputPending: '입력이나 문서 처리가 끝난 뒤 다시 선택하세요.',
             } as Record<string, string>
           )[widthAvailability?.reason ?? ''] ??
-          '원본 HWP5/HWPX 표에서 물리 경계가 같은 직사각형의 두 칸 이상을 선택하세요.',
+          '문서에서 연 표에서 두 칸 이상의 셀 블록을 선택하세요.',
       },
       'table-cell-merge': {
         enabled: host?.captureSourceTableCellMerge?.() != null,

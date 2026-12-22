@@ -17,7 +17,7 @@ def verify(request):
         o.require(size==base+26,'source metadata');x,y,cs,rs=struct.unpack_from('<4H',a,p+base)
         if not(top<=y<bottom and left<=x<right):continue
         o.require(cs==rs==1 and (y,x) not in selected,'cell span/duplicate');selected.add((y,x));totals[x]=totals.get(x,0)+o.u32(a,p+base+12);struct.pack_into('<I',expected,p+base+12,heights[y-top])
-    o.require(len(selected)==(bottom-top)*(right-left),'coverage');o.require(all(v==sum(heights) for v in totals.values()),'height sum');o.require(bytes(expected)==b,'unexpected record/payload change')
+    o.require(len(selected)==(bottom-top)*(right-left),'coverage');o.require(all(v==request.get('total',sum(heights)) for v in totals.values()),'height sum');o.require(bytes(expected)==b,'unexpected record/payload change')
     for name,raw in before.streams.items():
         if name!=part:o.require(raw==after.streams[name],'other CFB stream '+name)
     return {'cells':len(selected),'otherStreams':len(before.streams)-1}

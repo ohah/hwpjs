@@ -25,7 +25,7 @@ export function planCellAppearanceSelection(
     content.createdTableHostPending
   )
     throw Error('CellAppearanceUnavailable');
-  const plan = sourceTableCellBlockPlan(state, witness, true);
+  const plan = sourceTableCellBlockPlan(state, witness, { split: true, attributes: true });
   const tables = content.tables.filter(
     (t: any) => t.section === witness.section && t.tableNode === witness.tableNode,
   );

@@ -1,75 +1,59 @@
-import { orderedSourceTableCells } from './source-table-rectangular-grid.mjs';
+import { cellsInBand, equalParts, sourceTableCellBand, sum } from './source-table-cell-band.mjs';
+import { withHwp5OpaqueTableGeometry } from './hwp5-table-geometry.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
-import { sourceTableRowHorizontals } from './source-table-row-horizontals.mjs';
 
-// Redistribute the selected physical rectangle. HU remainders go left to right.
+/**
+ * Give the selected columns one width. Every row keeps the width it had in the
+ * selection, so cells outside it do not move. HU remainders go left to right.
+ */
 export function sourceTableCellWidthPlan(table, request) {
-  const fail = (error) => {
-    throw Error(error);
-  };
-  const uint = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff && !Object.is(n, -0);
-  if (
-    !request ||
-    ![
-      request.section,
-      request.tableNode,
-      request.expectedRows,
-      request.expectedColumns,
-      request.top,
-      request.left,
-      request.bottom,
-      request.right,
-    ].every(uint) ||
-    request.top >= request.bottom ||
-    request.left + 1 >= request.right ||
-    request.bottom > request.expectedRows ||
-    request.right > request.expectedColumns ||
-    table?.section !== request.section ||
-    table.tableNode !== request.tableNode ||
-    table.rows !== request.expectedRows ||
-    table.columns !== request.expectedColumns ||
-    table.partial ||
-    table.createdTable ||
-    table.parentListNode != null ||
-    table.rows * table.columns > 4096 ||
-    table.cells?.length !== table.rows * table.columns
-  )
-    fail('InvalidSourceTableCellWidthRectangle');
-  if (table.cells.some((cell) => cell.rowSpan !== 1 || cell.columnSpan !== 1 || !uint(cell.height)))
-    fail('UnsupportedSourceTableCellWidthGeometry');
-  const slots = orderedSourceTableCells(table, 'InvalidSourceTableCellWidthRectangle');
-  const geometry = sourceTableRowHorizontals({ ...table, cells: slots }, { orderedCells: true });
-  if (geometry.state !== 'resolved') fail(geometry.error);
-  const boxes = new Map(geometry.cells.map((cell) => [cell.listNode, cell]));
-  const selectedRows = [];
-  let start, extent;
-  for (let row = request.top; row < request.bottom; row++) {
-    const cells = slots.slice(
-      row * table.columns + request.left,
-      row * table.columns + request.right,
-    );
-    const x = boxes.get(cells[0].listNode).x;
-    const width = cells.reduce((sum, cell) => sum + cell.width, 0);
-    if (start !== undefined && (x !== start || width !== extent))
-      fail('NonRectangularSourceTableCellWidthGeometry');
-    start = x;
-    extent = width;
-    selectedRows.push(cells);
+  const slots = sourceTableCellBand(table, request, 'InvalidSourceTableCellWidthRectangle');
+  const { top, left, bottom, right } = request;
+  if (left + 1 >= right) throw Error('InvalidSourceTableCellWidthRectangle');
+  const selected = cellsInBand(slots, table.columns, request);
+  for (const cell of selected) {
+    if (
+      cell.row < top ||
+      cell.column < left ||
+      cell.row + cell.rowSpan > bottom ||
+      cell.column + cell.columnSpan > right
+    )
+      throw Error('InvalidSourceTableCellWidthRectangle');
+    if (!(cell.width > 0 && cell.width <= 0x7fffffff) || !(cell.height >= 0))
+      throw Error('UnsupportedSourceTableCellWidthGeometry');
   }
-  const count = request.right - request.left;
-  const base = Math.floor(extent / count),
-    remainder = extent % count;
-  if (base < 1) fail('UnsupportedSourceTableCellWidthGeometry');
-  const edits = [];
-  for (const cells of selectedRows)
-    for (const [index, cell] of cells.entries()) {
-      const width = base + Number(index < remainder);
-      const insets = sourceTableCellInsets(table, cell);
-      if (!insets || hwpUnitPixels(width) <= insets.left + insets.right)
-        fail('UnsupportedSourceTableCellWidthInsets');
-      if (cell.width !== width)
-        edits.push({ section: table.section, listNode: cell.listNode, width, height: cell.height });
+  const extents = [];
+  for (let row = top; row < bottom; row++)
+    extents.push(
+      sum(
+        cellsInBand(slots, table.columns, { top: row, left, bottom: row + 1, right }).map(
+          (cell) => cell.width,
+        ),
+      ),
+    );
+  const edges = new Map();
+  for (const extent of extents)
+    if (!edges.has(extent)) {
+      const edge = [0];
+      for (const width of equalParts(extent, right - left)) edge.push(edge.at(-1) + width);
+      edges.set(extent, edge);
     }
+  const source = withHwp5OpaqueTableGeometry(table);
+  const edits = [];
+  for (const cell of selected) {
+    const rows = extents.slice(cell.row - top, cell.row - top + cell.rowSpan);
+    // A cell over rows of different widths has no single place in them.
+    if (rows.some((extent) => extent !== rows[0]))
+      throw Error('NonRectangularSourceTableCellWidthGeometry');
+    const edge = edges.get(rows[0]),
+      start = cell.column - left;
+    const width = edge[start + cell.columnSpan] - edge[start];
+    const insets = sourceTableCellInsets(source, cell);
+    if (!insets || hwpUnitPixels(width) <= insets.left + insets.right)
+      throw Error('UnsupportedSourceTableCellWidthInsets');
+    if (cell.width !== width)
+      edits.push({ section: table.section, listNode: cell.listNode, width, height: cell.height });
+  }
   return edits;
 }

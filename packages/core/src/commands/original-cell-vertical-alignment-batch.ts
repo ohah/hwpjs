@@ -57,11 +57,10 @@ export function originalCellAlignmentBlockWitness(
   )
     throw Error('OriginalCellVerticalAlignmentBatchUnavailable');
   const witness = copyOwned(input);
-  const { selectedCells, top, left, bottom, right } = sourceTableCellBlockPlan(
-    state,
-    witness,
-    true,
-  );
+  const { selectedCells, top, left, bottom, right } = sourceTableCellBlockPlan(state, witness, {
+    split: true,
+    attributes: true,
+  });
   if (selectedCells < 2) throw Error('OriginalCellAlignmentBlockRequiresMultipleCells');
   return freezeDTO({
     section: witness.section,

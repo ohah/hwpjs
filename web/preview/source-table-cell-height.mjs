@@ -1,75 +1,79 @@
-import { orderedSourceTableCells } from './source-table-rectangular-grid.mjs';
-import { sourceTableRowHorizontals } from './source-table-row-horizontals.mjs';
+import { cellsInBand, equalParts, sourceTableCellBand, sum } from './source-table-cell-band.mjs';
 
-/** Keep the selected full-width band's total HU height and all column widths. */
+// A stored height is a minimum. A negative one in HWP5 sets none.
+const storedHeight = (cell) => (cell.height > 0 && cell.height <= 0x7fffffff ? cell.height : 0);
+
+/** Row heights from cells of one row. A row covered only by merged cells shares their rest. */
+function rowHeights(table, minimums) {
+  const heights = Array.from({ length: table.rows }, () => null);
+  const needed = (cell) => Math.max(storedHeight(cell), minimums.get(cell.listNode) ?? 0);
+  const merged = [];
+  for (const cell of table.cells)
+    if (cell.rowSpan > 1) merged.push(cell);
+    else heights[cell.row] = Math.max(heights[cell.row] ?? 0, needed(cell));
+  if (merged.length > 1) merged.sort((a, b) => a.rowSpan - b.rowSpan);
+  for (const cell of merged) {
+    const open = [];
+    let rest = needed(cell);
+    for (let row = cell.row; row < cell.row + cell.rowSpan; row++) {
+      if (heights[row] === null) open.push(row);
+      else rest -= heights[row];
+    }
+    if (open.length)
+      for (const [index, height] of equalParts(Math.max(rest, 0), open.length).entries())
+        heights[open[index]] = height;
+  }
+  return heights.map((height) => height ?? 0);
+}
+
+/**
+ * Give the selected rows one height. The rows keep their total height unless a
+ * cell needs more for its content; then every row takes what that cell needs.
+ * A row has one height, so cells beside the selection change with it.
+ * `minimums` holds the content height of every cell in those rows.
+ */
 export function sourceTableCellHeightPlan(table, request) {
-  const uint = (value) =>
-    Number.isInteger(value) && value >= 0 && value <= 0xffffffff && !Object.is(value, -0);
-  if (
-    !request ||
-    ![
-      request.section,
-      request.tableNode,
-      request.expectedRows,
-      request.expectedColumns,
-      request.top,
-      request.left,
-      request.bottom,
-      request.right,
-    ].every(uint) ||
-    request.bottom - request.top < 2 ||
-    request.top >= request.bottom ||
-    request.left !== 0 ||
-    request.right !== request.expectedColumns ||
-    request.bottom > request.expectedRows ||
-    table?.section !== request.section ||
-    table.tableNode !== request.tableNode ||
-    table.rows !== request.expectedRows ||
-    table.columns !== request.expectedColumns ||
-    table.partial ||
-    table.createdTable ||
-    table.parentListNode != null ||
-    table.rows * table.columns > 4096 ||
-    table.cells?.length !== table.rows * table.columns
-  )
-    throw Error('InvalidSourceTableCellHeightRectangle');
-  if (table.cells.some((cell) => cell.rowSpan !== 1 || cell.columnSpan !== 1))
-    throw Error('UnsupportedSourceTableCellHeightSpans');
-  if (table.cells.some((cell) => !uint(cell.height)))
+  const slots = sourceTableCellBand(table, request, 'InvalidSourceTableCellHeightRectangle');
+  const { top, bottom } = request;
+  if (bottom - top < 2) throw Error('InvalidSourceTableCellHeightRectangle');
+  const cells = cellsInBand(slots, table.columns, { top, left: 0, bottom, right: table.columns });
+  if (cells.some((cell) => !Number.isInteger(cell.height) || !Number.isInteger(cell.width)))
     throw Error('UnsupportedSourceTableCellHeightGeometry');
-  const slots = orderedSourceTableCells(table, 'InvalidSourceTableCellHeightRectangle');
-  const geometry = sourceTableRowHorizontals({ ...table, cells: slots }, { orderedCells: true });
-  if (geometry.state !== 'resolved') throw Error(geometry.error);
-  const cells = slots.slice(request.top * table.columns, request.bottom * table.columns);
-  if (!Array.isArray(request.minimums) || request.minimums.length !== cells.length)
-    throw Error('InvalidSourceTableCellHeightMinimums');
   const minimums = new Map();
-  for (const minimum of request.minimums) {
+  for (const minimum of Array.isArray(request.minimums) ? request.minimums : []) {
     if (
-      !minimum ||
-      !uint(minimum.listNode) ||
-      !uint(minimum.height) ||
+      !Number.isInteger(minimum?.height) ||
+      minimum.height < 0 ||
+      minimum.height > 0x7fffffff ||
       minimums.has(minimum.listNode)
     )
       throw Error('InvalidSourceTableCellHeightMinimums');
     minimums.set(minimum.listNode, minimum.height);
   }
-  const heights = [];
-  for (let row = request.top; row < request.bottom; row++) {
-    const members = slots.slice(row * table.columns, (row + 1) * table.columns);
-    const height = members[0]?.height;
-    if (members.length !== table.columns || members.some((cell) => cell.height !== height))
-      throw Error('ConflictingSourceTableRowHeights');
-    heights.push(height);
-  }
-  const total = heights.reduce((sum, height) => sum + height, 0);
-  const base = Math.floor(total / heights.length),
-    remainder = total % heights.length;
+  if (minimums.size !== cells.length || cells.some((cell) => !minimums.has(cell.listNode)))
+    throw Error('InvalidSourceTableCellHeightMinimums');
+  const old = rowHeights(table, minimums);
+  const inside = (cell) => [Math.max(cell.row, top), Math.min(cell.row + cell.rowSpan, bottom)];
+  const needed = Math.max(
+    ...cells.map((cell) => {
+      const [start, end] = inside(cell);
+      const outside =
+        sum(old.slice(cell.row, start)) + sum(old.slice(end, cell.row + cell.rowSpan));
+      return Math.ceil((minimums.get(cell.listNode) - outside) / (end - start));
+    }),
+  );
+  const total = sum(old.slice(top, bottom));
+  const next = equalParts(Math.max(total, needed * (bottom - top)), bottom - top);
   const edits = [];
   for (const cell of cells) {
-    const height = base + Number(cell.row - request.top < remainder);
-    if (!uint(minimums.get(cell.listNode))) throw Error('InvalidSourceTableCellHeightMinimums');
-    if (height < minimums.get(cell.listNode)) throw Error('SourceTableCellHeightContentOverflow');
+    const [start, end] = inside(cell);
+    const rows = sum(next.slice(start - top, end - top));
+    let height = rows;
+    if (end - start !== cell.rowSpan) {
+      if (storedHeight(cell) === 0) continue;
+      height = Math.max(0, cell.height + rows - sum(old.slice(start, end)));
+    }
+    if (height > 0x7fffffff) throw Error('UnsupportedSourceTableCellHeightGeometry');
     if (cell.height !== height)
       edits.push({ section: table.section, listNode: cell.listNode, width: cell.width, height });
   }

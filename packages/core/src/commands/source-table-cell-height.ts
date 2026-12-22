@@ -4,7 +4,7 @@ import {
   type SourceTableCellBlockWitness,
 } from './source-table-cell-merge.ts';
 // @ts-ignore Pure source geometry is shared with the Worker.
-import { sourceTableCellHeightPlanForFormat } from '../../../../web/preview/source-table-cell-height-format.mjs';
+import { sourceTableCellHeightPlan } from '../../../../web/preview/source-table-cell-height.mjs';
 
 export interface SourceTableCellHeightMinimum {
   readonly listNode: number;
@@ -41,10 +41,10 @@ export function sourceTableCellHeightRequest(
     content.createdTableHostPending
   )
     throw Error('SourceTableCellHeightUnavailable');
-  const request = { ...sourceTableCellBlockPlan(state, witness), minimums };
+  const request = { ...sourceTableCellBlockPlan(state, witness, { attributes: true }), minimums };
   const table = content.tables?.find(
     (t) => t.section === request.section && t.tableNode === request.tableNode,
   );
-  sourceTableCellHeightPlanForFormat(content.format, table, request);
+  sourceTableCellHeightPlan(table, request);
   return request;
 }

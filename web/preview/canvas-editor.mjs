@@ -66,6 +66,7 @@ import {
 import { projectTypingDraftRanges } from './typing-format-draft.mjs';
 import { createHistorySelectionStore } from './history-selection.mjs';
 import { sourceTableGridHistory } from './source-table-grid-history.mjs';
+import { sourceTableBlockRectangle } from './source-table-cell-band.mjs';
 import { hitDrawingBoundary } from './drawing-boundary-hit.mjs';
 import { hitTableBoundary } from './table-boundary-geometry.mjs';
 import { appendQueuedText } from './queued-input.mjs';
@@ -4938,19 +4939,7 @@ export function createCanvasEditor({
       const block = captureSourceTableCellBlock('height');
       if (!block) throw Error('MissingSourceTableCellHeightSelection');
       const { witness } = block;
-      const selected = witness.cells;
-      const top = Math.min(...selected.map((cell) => cell.row));
-      const bottom = Math.max(...selected.map((cell) => cell.row)) + 1;
-      const rectangle = {
-        section: witness.section,
-        tableNode: witness.tableNode,
-        expectedRows: witness.rows,
-        expectedColumns: witness.columns,
-        top,
-        left: Math.min(...selected.map((cell) => cell.column)),
-        bottom,
-        right: Math.max(...selected.map((cell) => cell.column)) + 1,
-      };
+      const rectangle = sourceTableBlockRectangle(cellBlock.table, witness);
       const measured = renderer.captureSourceTableCellHeightMinimums(cellBlock.table, rectangle);
       const current = () => block.current() && measured.current() && block.current();
       if (!current()) throw Error('StaleSourceTableCellHeightMeasurement');

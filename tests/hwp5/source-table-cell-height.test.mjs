@@ -14,7 +14,6 @@ import {
 import { createCellHeightFixture } from '../helpers/hwp5-cell-height-fixture.mjs';
 import { measureSourceTableCellHeights } from '../../web/preview/source-table-cell-height-measurement.mjs';
 import { sourceTableCellHeightPlan } from '../../web/preview/source-table-cell-height.mjs';
-import { layoutHwp5PageContent as layoutPageContent } from '../../web/preview/hwp5-page-layout.mjs';
 
 const module = await WebAssembly.compile(
   readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
@@ -59,14 +58,13 @@ const minima = (editor, top = 0, bottom = 2, height = 12) => {
   const content = editor.getEditorState().content,
     table = content.tables[0],
     measure = () => ({ width: 8, height });
-  return measureSourceTableCellHeights(content, table, rect(table, top, bottom), measure, (next) =>
-    layoutPageContent(next, measure),
-  );
+  return measureSourceTableCellHeights(content, table, rect(table, top, bottom), measure);
 };
 const save = async (editor) => (await editor.save({ allowStaleLayout: true })).bytes;
 const dispatch = async (editor, command) =>
   editor.dispatchCommand(command, { token: editor.getEditorState().token });
-function oracle(before, after, rectangle, heights) {
+/** `total` is the stored height of the rows before the edit when content makes them grow. */
+function oracle(before, after, rectangle, heights, total) {
   const request = {
     before: Buffer.from(before).toString('base64'),
     after: Buffer.from(after).toString('base64'),
@@ -74,6 +72,7 @@ function oracle(before, after, rectangle, heights) {
     listHeaderBytes: 8,
     rectangle,
     heights,
+    total,
   };
   for (const flags of [[], ['-O']]) {
     const path = new URL('../../tools/hwp5-cell-height-oracle.py', import.meta.url).pathname;
@@ -128,23 +127,24 @@ for (const [name, top, bottom, heights] of [
     assert.deepEqual(await save(editor), after);
   });
 }
-test('intrinsic height includes actual line flow, source margins, and rejects overflow without editing', async (t) => {
+test('intrinsic height includes actual line flow and grows every selected row', async (t) => {
   const source = await createCellHeightFixture(module, {
     text: '긴 문장 '.repeat(60),
   });
   const { editor, lease } = await create(t, { source });
   const before = await save(editor);
-  assert.throws(() => minima(editor), /ContentOverflow/);
-  const w = witness(editor);
-  const fake = w.cells.map((c) => ({ listNode: c.listNode, height: 3001 }));
-  assert.equal(
-    lease.captureSourceTableCellHeight(w, fake, () => true),
-    null,
-  );
-  assert.equal(editor.getEditorState().nativeHistoryRevision, 0);
+  const minimums = minima(editor);
+  const needed = minimums[0].height;
+  assert(needed > 3000);
+  assert(minimums.slice(1).every((minimum) => minimum.height === 900));
+  const target = lease.captureSourceTableCellHeight(witness(editor), minimums, () => true);
+  assert(target);
+  assert.equal((await editor.dispatchCommand(HEIGHT, target)).status, 'committed-with-snapshot');
+  oracle(before, await save(editor), [0, 0, 2, 2], [needed, needed], 6000);
+  await dispatch(editor, UNDO_COMMAND);
   assert.deepEqual(await save(editor), before);
 });
-test('geometry and measurement remain read-only and mixed row spans are refused', async (t) => {
+test('geometry and measurement remain read-only and invalid grids are refused', async (t) => {
   const { editor, lease } = await create(t);
   const content = editor.getEditorState().content;
   const before = JSON.stringify(content);
@@ -157,14 +157,12 @@ test('geometry and measurement remain read-only and mixed row spans are refused'
     { ...table.cells[0], columnSpan: 2 },
   ]) {
     const mixed = { ...table, cells: [cell, ...table.cells.slice(1)] };
-    assert.throws(() => sourceTableCellHeightPlan(mixed, request), /Spans/);
+    assert.throws(() => sourceTableCellHeightPlan(mixed, request), /Rectangle/);
   }
-  const conflicting = structuredClone(table);
-  conflicting.cells[0].height++;
-  assert.throws(
-    () => sourceTableCellHeightPlan(conflicting, request),
-    /ConflictingSourceTableRowHeights/,
-  );
+  // A row is as high as its highest cell.
+  const uneven = structuredClone(table);
+  uneven.cells[0].height += 2;
+  assert(sourceTableCellHeightPlan(uneven, request).every((edit) => edit.height === 3001));
   assert.equal(
     lease.captureSourceTableCellHeight(
       { ...witness(editor), cells: witness(editor).cells.slice(0, 2) },
@@ -399,12 +397,13 @@ test('explicit source zero height is measured without inventing a stored default
   const target = lease.captureSourceTableCellHeight(witness(editor), minimums, () => true);
   assert(target);
   assert.equal((await editor.dispatchCommand(HEIGHT, target)).status, 'committed-with-snapshot');
-  oracle(source, await save(editor), [0, 0, 2, 2], [3000, 3000]);
+  // The empty row was as high as its text.
+  oracle(source, await save(editor), [0, 0, 2, 2], [3450, 3450], 6000);
   await dispatch(editor, UNDO_COMMAND);
   assert.deepEqual(await save(editor), source);
 });
 
-test('actual unknown, signed-height and overlapping-span HWP5 sources remain untouched', async (t) => {
+test('unknown attributes and signed heights are equalized and an overlapping span is refused', async (t) => {
   for (const kind of ['attributes', 'row-span', 'signed']) {
     const source =
       kind === 'signed'
@@ -424,18 +423,33 @@ test('actual unknown, signed-height and overlapping-span HWP5 sources remain unt
             ),
           );
     const { editor, lease } = await create(t, { source });
-    const w = witness(editor);
-    assert.equal(
-      lease.captureSourceTableCellHeight(
-        w,
-        w.cells.map((c) => ({ listNode: c.listNode, height: 0 })),
+    if (kind === 'row-span') {
+      const w = witness(editor);
+      assert.equal(
+        lease.captureSourceTableCellHeight(
+          w,
+          w.cells.map((c) => ({ listNode: c.listNode, height: 0 })),
+          () => true,
+        ),
+        null,
+      );
+      assert.throws(() => minima(editor), /Rectangle|Grid|Geometry|Unavailable/);
+    } else {
+      const target = lease.captureSourceTableCellHeight(
+        witness(editor),
+        minima(editor),
         () => true,
-      ),
-      null,
-    );
-    assert.throws(() => minima(editor), /Metadata|Spans|Geometry|Unavailable/);
+      );
+      assert(target, kind);
+      const result = await editor.dispatchCommand(HEIGHT, target);
+      assert.equal(result.status, 'committed-with-snapshot', kind + ' ' + result.error);
+      // A negative height sets none, so the content height of 900 counts for that row.
+      const height = kind === 'signed' ? 2700 : 3000;
+      const total = kind === 'signed' ? 0xffffffff + 4500 : 6000;
+      oracle(source, await save(editor), [0, 0, 2, 2], [height, height], total);
+      await dispatch(editor, UNDO_COMMAND);
+    }
     assert.deepEqual(await save(editor), source);
-    assert.equal(editor.getEditorState().nativeHistoryRevision, 0);
   }
 });
 test('actual HWP5 has-margin flag selects source insets and preserves inactive raw fields', async (t) => {
@@ -462,74 +476,77 @@ test('actual HWP5 has-margin flag selects source insets and preserves inactive r
     const table = editor.getEditorState().content.tables[0];
     assert.equal(table.cells[0].sourceMargin.has_margin, active);
     assert.deepEqual(table.cells[0].sourceMargin.margin, [0, 0, margin, margin]);
-    if (minimum > 3000) {
-      assert.throws(() => minima(editor), /ContentOverflow/);
-      assert.equal(
-        lease.captureSourceTableCellHeight(
-          witness(editor),
-          witness(editor).cells.map((c, i) => ({
-            listNode: c.listNode,
-            height: i === 0 ? minimum : 900,
-          })),
-          () => true,
-        ),
-        null,
-      );
-      assert.deepEqual(await save(editor), source);
-      assert.equal(editor.getEditorState().nativeHistoryRevision, 0);
-    } else {
-      const m = minima(editor);
-      assert.equal(m[0].height, minimum);
-      const target = lease.captureSourceTableCellHeight(witness(editor), m, () => true);
-      assert(target);
-      assert.equal(
-        (await editor.dispatchCommand(HEIGHT, target)).status,
-        'committed-with-snapshot',
-      );
-      oracle(source, await save(editor), [0, 0, 2, 2], [3000, 3000]);
-      await dispatch(editor, UNDO_COMMAND);
-      assert.deepEqual(await save(editor), source);
-    }
+    const m = minima(editor);
+    assert.equal(m[0].height, minimum);
+    const target = lease.captureSourceTableCellHeight(witness(editor), m, () => true);
+    assert(target);
+    assert.equal((await editor.dispatchCommand(HEIGHT, target)).status, 'committed-with-snapshot');
+    // The rows are stored as 1500 and 4500, and the first is as high as its content.
+    const height = (Math.max(1500, minimum) + 4500) / 2;
+    oracle(source, await save(editor), [0, 0, 2, 2], [height, height], 6000);
+    await dispatch(editor, UNDO_COMMAND);
+    assert.deepEqual(await save(editor), source);
   }
 });
 
-test('candidate projection rejects nonnumeric heights and duplicate source boxes', async (t) => {
+test('content heights must be complete finite numbers', async (t) => {
   const { editor } = await create(t);
-  const content = editor.getEditorState().content,
-    table = content.tables[0];
-  const measure = () => ({ width: 8, height: 12 });
-  for (const height of [NaN, Infinity, -1, undefined, '40']) {
+  const table = editor.getEditorState().content.tables[0];
+  const minimums = minima(editor);
+  const plan = (values) => sourceTableCellHeightPlan(table, { ...rect(table), minimums: values });
+  assert.equal(plan(minimums).length, 4);
+  for (const height of [NaN, Infinity, -1, undefined, '40'])
     assert.throws(
-      () =>
-        measureSourceTableCellHeights(content, table, rect(table, 0, 2), measure, (next) => {
-          const layout = layoutPageContent(next, measure);
-          const index = layout.boxes.findIndex(
-            (b) =>
-              b.section === table.section &&
-              b.tableNode === table.tableNode &&
-              b.listNode === table.cells[0].listNode,
-          );
-          assert(index >= 0);
-          const boxes = [...layout.boxes];
-          boxes[index] = { ...boxes[index], height };
-          return { ...layout, boxes };
-        }),
-      /SourceTableCellHeightLayoutOverflow/,
+      () => plan([{ ...minimums[0], height }, ...minimums.slice(1)]),
+      /InvalidSourceTableCellHeightMinimums/,
     );
+  for (const values of [undefined, minimums.slice(1), [...minimums, minimums[0]]])
+    assert.throws(() => plan(values), /InvalidSourceTableCellHeightMinimums/);
+});
+
+test('Hancom tables with unknown attribute bits, merged cells or a wide nested table get equal rows', async (t) => {
+  for (const [name, index] of [
+    ['noori.hwp', 0],
+    ['table-bug.hwp', 7],
+  ]) {
+    const source = new Uint8Array(
+      readFileSync(
+        new URL(`../../legacy/rust/crates/hwp-core/tests/fixtures/${name}`, import.meta.url),
+      ),
+    );
+    const { editor, lease } = await create(t, { source });
+    const table = () => editor.getEditorState().content.tables[index];
+    assert.equal(table().sourceGeometry, undefined, name);
+    assert(table().cells.some((cell) => cell.columnSpan > 1));
+    const { section, tableNode, rows, columns, cells } = table();
+    const minimums = measureSourceTableCellHeights(
+      editor.getEditorState().content,
+      table(),
+      rect(table(), 0, rows),
+      () => ({ width: 8, height: 12 }),
+    );
+    const target = lease.captureSourceTableCellHeight(
+      {
+        section,
+        tableNode,
+        rows,
+        columns,
+        cells: cells.map(({ listNode, row, column, paragraphs }) => ({
+          listNode,
+          row,
+          column,
+          paragraphs,
+        })),
+      },
+      minimums,
+      () => true,
+    );
+    assert(target, name);
+    const result = await editor.dispatchCommand(HEIGHT, target);
+    assert.equal(result.status, 'committed-with-snapshot', name + ' ' + result.error);
+    await editor.load(await save(editor), { format: 'hwp5', editable: true });
+    const heights = table().cells.map((cell) => cell.height);
+    assert(Math.max(...heights) - Math.min(...heights) <= 1, name + ' ' + heights);
+    assert(minimums.every(({ height }) => height <= Math.max(...heights)));
   }
-  assert.throws(
-    () =>
-      measureSourceTableCellHeights(content, table, rect(table, 0, 2), measure, (next) => {
-        const layout = layoutPageContent(next, measure);
-        const first = layout.boxes.find(
-          (b) =>
-            b.section === table.section &&
-            b.tableNode === table.tableNode &&
-            b.listNode === table.cells[0].listNode,
-        );
-        assert(first);
-        return { ...layout, boxes: [...layout.boxes, first] };
-      }),
-    /SourceTableCellHeightLayoutOverflow/,
-  );
 });

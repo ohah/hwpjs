@@ -155,9 +155,9 @@ C2에서는 문단18:2→19:26의 다중 선택에서 우클릭 굵게 mixed→t
 
 HWPX의 완료 poll은 감시·전송을 포함한 관측이므로 응답 속도나 성능 보장으로 쓰지 않습니다. 원래 준비·조기관측·포커스 실패와 성공은 각각 보존합니다. 저장·재열기·Native 필드 독립 해독과 모든6 정렬의 조판 동등성·전체 UI 완료는 이 검증 범위가 아닙니다. 양 형식의 소유 Chrome 종료·독립 PS 빈 목록·정확한 postHTTP manifest는 기능 근거와 별도로 확인했습니다. QA 후보의 검증을 운영·공개 배포 완료로 승계하지 않습니다.
 
-원본 HWPX 표의 전체 열을 포함한 비병합 행 블록에는 `EQUALIZE_SOURCE_TABLE_CELL_HEIGHT_COMMAND`를 제공합니다. 현재 Surface가 발급한 측정 포함 target만 허용하며 범위·실패 원자성과 실제 검증은 [셀 높이 균등화](cell-height-equalization.md)를 따릅니다.
+셀 높이를 같게 하는 `EQUALIZE_SOURCE_TABLE_CELL_HEIGHT_COMMAND`는 두 행 이상의 셀 블록에 씁니다. 현재 Surface가 발급한 측정 포함 target만 받으며 규칙과 거부 조건은 [셀 높이를 같게](cell-height-equalization.md)를 따릅니다.
 
-두 셀 크기 균등화 명령은 같은 원본 선택/측정 target으로 HWP5도 연결합니다. Native 소유권·보호/미해석 metadata·저장 동의와 검증 범위는 [HWP5 셀 크기 균등화](hwp5-cell-size-equalization.md)가 소유합니다.
+두 명령은 HWP와 HWPX에 같은 규칙을 씁니다. HWP의 원본 값 보존과 저장 동의는 [HWP 셀 크기를 같게](hwp5-cell-size-equalization.md)를 따릅니다.
 
 `listParagraphBulletDefinitions({token?})`는 HWP5 DocInfo·HWPX 현재 헤더 전체 선언을 complete inventory로 반환합니다. 기존 선언의 UI 적용/해제 및 형식별 unavailable·수명·저장 검증은 [글머리표 정의 목록](paragraph-bullet-inventory.md)을 따릅니다.
 

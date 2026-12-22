@@ -515,9 +515,9 @@ CFB 단계의 현재 경계: 읽기 기본값은 레거시 호환, strict는 명
 
 [플랫폼 기능 계약](platform-compatibility.md)은 Node·Web·CLI·React Native에서 제공할 기능과 현재 검증 범위를 구분합니다. Rust의 호출 형식이나 출력 문자열을 그대로 복제하는 것을 요구하지 않습니다. [정보·이미지 도구](cli-resource-tools.md)는 공통 관측, Native 수명, 파일 호스트와 결과 보고의 책임을 분리합니다.
 
-[원본 셀 높이 균등화](cell-height-equalization.md)는 현재 F5 선택의 내용 최소높이·후보 조판·typed 권한을 소유합니다. 너비/높이는 공통 주소 슬롯을 공유하고 저장은 기존 Native 셀 크기 배치를 재사용합니다.
+[셀 너비](cell-width-equalization.md)와 [셀 높이를 같게](cell-height-equalization.md)는 병합 셀과 중첩 표를 포함해 HWP와 HWPX에 같은 계획을 씁니다. 셀 주소 해석은 `source-table-cell-band.mjs`를 공유하고 저장은 Native 셀 크기 배치를 재사용합니다.
 
-[HWP5 셀 크기 균등화](hwp5-cell-size-equalization.md)는 형식별 metadata 입장 검사만 소유하며 HWPX의 공통 격자·분배·최소높이와 기존 Native 배치/이력을 재사용합니다.
+[HWP 셀 크기를 같게](hwp5-cell-size-equalization.md)는 알 수 없는 비트 보존과 셀 확장 바이트의 너비 갱신처럼 HWP에만 있는 저장 규칙을 소유합니다.
 
 [문단 글머리표 정의 목록](paragraph-bullet-inventory.md)은 현재 헤더의 읽기 전용 선언 조회와 UI 연결을 소유합니다. Native header read lease와 기존 heading 판정을 재사용하며 본문 사용 ID로 정의를 추측하지 않습니다.
 

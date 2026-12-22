@@ -62,6 +62,19 @@ export function hwp5TableGeometry(
     in_margin: [...source.inner_margins],
   };
 }
+/**
+ * An HWP5 table with an unknown attribute bit has no `sourceGeometry`, so the page
+ * layout does not use it as proven. Its size, margins and protection are still plain.
+ */
+export function withHwp5OpaqueTableGeometry(table) {
+  if (table?.sourceGeometry || !table?.layoutSource) return table;
+  try {
+    const sourceGeometry = hwp5TableGeometry(table.layoutSource, { allowOpaqueTableFlags: true });
+    return { ...table, sourceGeometry };
+  } catch {
+    return table;
+  }
+}
 export function hwp5TablePagination(source, { allowOpaqueTableFlags = false } = {}) {
   if (typeof allowOpaqueTableFlags !== 'boolean') throw new Error('InvalidOpaqueTablePolicy');
   validateHwp5TableLayoutSources([source]);

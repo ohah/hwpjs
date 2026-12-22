@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import {
   createEditor,
+  EDIT_SOURCE_TABLE_GRID_COMMAND as GRID,
   EQUALIZE_SOURCE_TABLE_CELL_WIDTH_COMMAND as WIDTH,
   MERGE_SOURCE_TABLE_CELLS_COMMAND as MERGE,
   UNDO_COMMAND,
@@ -14,7 +15,7 @@ import {
   createReaderRuntimeFactory,
 } from '../../packages/core/src/runtime.ts';
 import { createHwp5CellWidthFixture } from '../helpers/hwp5-cell-width-fixture.mjs';
-import { sourceTableCellWidthPlanForFormat } from '../../web/preview/source-table-cell-width-format.mjs';
+import { sourceTableCellWidthPlan } from '../../web/preview/source-table-cell-width.mjs';
 const module = await WebAssembly.compile(readFileSync(process.env.HWPJS_TEST_WASM));
 const original = await createHwp5CellWidthFixture(module);
 async function create(
@@ -118,7 +119,7 @@ test('partial columns and one-HU remainder preserve all unselected record bytes'
   await dispatch(editor, REDO_COMMAND);
   assert.deepEqual(await save(editor), after);
 });
-test('unknown source metadata, merges and signed heights never gain width authority', async (t) => {
+test('unknown attribute bits and signed heights keep their bytes beside a new width', async (t) => {
   const { editor } = await create(t);
   const table = editor.getEditorState().content.tables[0];
   const request = {
@@ -131,62 +132,80 @@ test('unknown source metadata, merges and signed heights never gain width author
     bottom: 2,
     right: 2,
   };
-  const variants = [
-    () => {
-      const x = structuredClone(table);
-      delete x.layoutSource;
-      return x;
-    },
-    () => {
-      const x = structuredClone(table);
-      delete x.sourceGeometry;
-      return x;
-    },
-    () => {
-      const x = structuredClone(table);
-      delete x.cells[0].layoutSource;
-      return x;
-    },
-    () => {
-      const x = structuredClone(table);
-      x.cells[0].layoutSource.extra_bytes = 2;
-      return x;
-    },
-    () => {
-      const x = structuredClone(table);
-      x.cells[0].layoutSource.attributes = 0x80000000;
-      return x;
-    },
-    () => {
-      const x = structuredClone(table);
-      x.cells[0].height = -1;
-      return x;
-    },
-    () => {
-      const x = structuredClone(table);
-      x.cells[0].height = 0xffffffff;
-      return x;
-    },
-    () => {
-      const x = structuredClone(table);
-      x.cells[0].rowSpan = 2;
-      return x;
-    },
-  ];
-  for (const variant of variants)
-    assert.throws(
-      () => sourceTableCellWidthPlanForFormat('hwp5', variant(), request),
-      /Metadata|Geometry/,
-    );
-  assert.deepEqual(await save(editor), original);
-  assert.equal(editor.getEditorState().nativeHistoryRevision, 0);
+  const expected = sourceTableCellWidthPlan(table, request);
+  assert.equal(expected.length, 4);
+  // An unknown bit hides the table geometry, not its margins.
+  const { sourceGeometry: _, ...hidden } = table;
+  assert.deepEqual(sourceTableCellWidthPlan(hidden, request), expected);
+  assert.throws(
+    () => sourceTableCellWidthPlan({ ...hidden, layoutSource: undefined }, request),
+    /Insets/,
+  );
+  const { layoutSource } = table;
+  const flags = { table_flags: layoutSource.table_flags | 0x02000000 };
+  assert.deepEqual(
+    sourceTableCellWidthPlan({ ...hidden, layoutSource: { ...layoutSource, ...flags } }, request),
+    expected,
+  );
+  // Bit 20 of the object attributes keeps the size.
+  flags.object_flags = (layoutSource.object_flags | 0x100000) >>> 0;
+  assert.throws(
+    () =>
+      sourceTableCellWidthPlan({ ...hidden, layoutSource: { ...layoutSource, ...flags } }, request),
+    /ProtectedSourceTableSize/,
+  );
+  for (const change of [{ height: -1 }, { width: 0 }, { width: 0x80000000 }]) {
+    const invalid = structuredClone(table);
+    Object.assign(invalid.cells[0], change);
+    assert.throws(() => sourceTableCellWidthPlan(invalid, request), /Geometry/);
+  }
   const signed = await createHwp5CellWidthFixture(module, { heights: [0xffffffff, 3000] });
   const b = await create(t, { source: signed });
-  assert.equal(
-    b.lease.captureSourceTableCellWidth(witness(b.editor), () => true),
-    null,
+  const target = b.lease.captureSourceTableCellWidth(witness(b.editor), () => true);
+  assert(target);
+  assert.equal((await b.editor.dispatchCommand(WIDTH, target)).status, 'committed-with-snapshot');
+  oracle(signed, await save(b.editor), [0, 0, 2, 2], [10000, 10000]);
+});
+test('rows and columns stay editable after equal widths in a file that repeats the cell width', async (t) => {
+  // The 13 bytes after a cell of this Hancom file start with its width.
+  const source = new Uint8Array(
+    readFileSync(
+      new URL('../../legacy/rust/crates/hwp-core/tests/fixtures/noori.hwp', import.meta.url),
+    ),
   );
-  assert.deepEqual(await save(b.editor), signed);
+  const { editor, lease } = await create(t, { source });
+  const table = () => editor.getEditorState().content.tables[0];
+  const total = () =>
+    table()
+      .cells.filter((cell) => cell.row === 0)
+      .reduce((sum, cell) => sum + cell.width, 0);
+  const before = total();
+  const { rows, columns } = table();
+  const target = lease.captureSourceTableCellWidth(
+    witness(editor, 0, rows, 0, columns),
+    () => true,
+  );
+  assert(target);
+  assert.equal((await editor.dispatchCommand(WIDTH, target)).status, 'committed-with-snapshot');
+  assert.equal(total(), before);
+  await editor.load(await save(editor), { format: 'hwp5', editable: true });
+  for (const [action, index] of [
+    ['insert-row', 0],
+    ['insert-column', 1],
+  ]) {
+    const { section, tableNode, rows: expectedRows, columns: expectedColumns } = table();
+    const result = await editor.dispatchCommand(GRID, {
+      section,
+      tableNode,
+      expectedRows,
+      expectedColumns,
+      layout: 'observed8',
+      action,
+      index,
+    });
+    assert.equal(result.status, 'committed-with-snapshot', action + ' ' + result.error);
+  }
+  assert.deepEqual([table().rows, table().columns], [rows + 1, columns + 1]);
 });
 test('zero source height remains zero while redistributing widths', async (t) => {
   const source = await createHwp5CellWidthFixture(module, { heights: [0, 3000] });
@@ -300,7 +319,7 @@ test('real post-commit reply mismatch requires refresh and never retries HWP5 ba
   assert.equal(writes, 1);
   oracle(original, await save(editor), [0, 0, 2, 2], [10000, 10000]);
 });
-test('actual malformed source attributes, metadata and overlapping row span retain CFB and history', async (t) => {
+test('unknown source attributes keep every other byte and an overlapping row span is refused', async (t) => {
   for (const [field, value] of [
     ['attributes', 0x80000000],
     ['unknown', 7],
@@ -319,14 +338,16 @@ test('actual malformed source attributes, metadata and overlapping row span reta
     );
     const { editor, lease } = await create(t, { source });
     const table = editor.getEditorState().content.tables[0];
-    if (table)
-      assert.equal(
-        lease.captureSourceTableCellWidth(witness(editor), () => true),
-        null,
-        field,
-      );
+    const target = table && lease.captureSourceTableCellWidth(witness(editor), () => true);
+    if (field === 'row-span') assert(!target);
+    else {
+      assert(target, field);
+      const result = await editor.dispatchCommand(WIDTH, target);
+      assert.equal(result.status, 'committed-with-snapshot', field + ' ' + result.error);
+      oracle(source, await save(editor), [0, 0, 2, 2], [10000, 10000]);
+      await dispatch(editor, UNDO_COMMAND);
+    }
     assert.deepEqual(await save(editor), source, field);
-    assert.equal(editor.getEditorState().nativeHistoryRevision, 0, field);
   }
 });
 test('missing optional HWP5 batch ABI reports unsupported, never falls back to single-cell writes', async (t) => {

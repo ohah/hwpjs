@@ -2595,16 +2595,6 @@ export function createRenderer(
             projectionMemo: true,
             stableContext: true,
           }),
-        project: (candidate, measure) =>
-          (candidate.format === 'hwp5' ? layoutHwp5PageContent : layoutPageContent)(
-            candidate,
-            measure,
-            undefined,
-            {
-              chartDisplay: (section, wrapper) => chartResources.status(section, wrapper),
-              wideTables: true,
-            },
-          ),
       };
     if (pictureDisplay.format === 'hwpx') {
       layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
@@ -3556,13 +3546,7 @@ export function createRenderer(
         ctx.save();
         try {
           const measure = saved.createMeasure();
-          return measureSourceTableCellHeights(
-            saved.content,
-            sourceTable,
-            rectangle,
-            measure,
-            (candidate) => saved.project(candidate, measure),
-          );
+          return measureSourceTableCellHeights(saved.content, sourceTable, rectangle, measure);
         } finally {
           ctx.restore();
         }

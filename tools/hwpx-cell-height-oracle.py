@@ -23,7 +23,7 @@ def verify(request):
             old_totals[x]+=int(size.attrib['height'])
             size.set('height',str(heights[y-top]));count+=1
     require(count==(bottom-top)*(right-left),'rectangle coverage')
-    require(all(value==sum(heights) for value in old_totals.values()),'band height changed')
+    require(all(value==request.get('total',sum(heights)) for value in old_totals.values()),'band height changed')
     for name in before.namelist():
         if name==part:
             require(ET.tostring(root)==ET.tostring(ET.fromstring(after.read(name))),'section XML')

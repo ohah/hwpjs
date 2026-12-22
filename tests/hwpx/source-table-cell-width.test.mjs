@@ -204,7 +204,7 @@ test('invalid source rectangles retain redo and merge target authority', async (
   await editor.dispatchCommand(REDO_COMMAND, { token: editor.getEditorState().token });
   assert.deepEqual(await save(editor), after);
 });
-test('geometry preserves physical borders and HU remainder, rejects nonrectangular or merged shape', () => {
+test('geometry preserves physical borders and HU remainder and rejects an overlapping shape', () => {
   const table = {
     section: 0,
     tableNode: 1,
@@ -242,10 +242,11 @@ test('geometry preserves physical borders and HU remainder, rejects nonrectangul
   assert.equal(table.cells[0].width, 3000);
   const mixed = structuredClone(table);
   mixed.cells[3].width++;
-  assert.throws(() => sourceTableCellWidthPlan(mixed, req), /NonRectangular/);
+  // The other row starts one unit later. Its selected cells keep their own total.
+  assert.deepEqual(sourceTableCellWidthPlan(mixed, req), edits);
   const merged = structuredClone(table);
   merged.cells[0].columnSpan = 2;
-  assert.throws(() => sourceTableCellWidthPlan(merged, req), /Geometry/);
+  assert.throws(() => sourceTableCellWidthPlan(merged, req), /Rectangle/);
   const narrow = structuredClone(table);
   narrow.cells[1].sourceMargin = { has_margin: true, margin: [4000, 4000, 0, 0] };
   assert.throws(() => sourceTableCellWidthPlan(narrow, req), /Insets/);

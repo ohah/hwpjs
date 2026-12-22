@@ -48,12 +48,12 @@ import {
   requireChartCreateProfile,
   requireHwp5ChartCreateTitle,
 } from './chart-create-capability.mjs';
-import { sourceTableCellWidthPlanForFormat } from './source-table-cell-width-format.mjs';
+import { sourceTableCellWidthPlan } from './source-table-cell-width.mjs';
 import {
   readHwpxNamedFieldParameters,
   setHwpxNamedFieldParameters,
 } from './hwpx-named-field-parameters.mjs';
-import { sourceTableCellHeightPlanForFormat } from './source-table-cell-height-format.mjs';
+import { sourceTableCellHeightPlan } from './source-table-cell-height.mjs';
 import { attachParagraphNumbering } from './paragraph-numbering.mjs';
 import { copyDocumentInsertRuntimeMessage } from '../../js/hwpx-document-insert.mjs';
 import { renameHwpxNamedField, setHwpxNamedFieldValue } from './hwpx-named-field-value.mjs';
@@ -2971,7 +2971,7 @@ export function createReaderRuntime({
             t.section === message.request?.section && t.tableNode === message.request?.tableNode,
         );
         if (tables?.length !== 1) throw Error('InvalidSourceTableCellWidthRectangle');
-        const cells = sourceTableCellWidthPlanForFormat(format, tables[0], message.request);
+        const cells = sourceTableCellWidthPlan(tables[0], message.request);
         if (cells.length === 0) {
           reply({ kind: message.kind, changed: false });
           return;
@@ -2993,7 +2993,7 @@ export function createReaderRuntime({
             t.section === message.request?.section && t.tableNode === message.request?.tableNode,
         );
         if (tables?.length !== 1) throw Error('InvalidSourceTableCellHeightRectangle');
-        const cells = sourceTableCellHeightPlanForFormat(format, tables[0], message.request);
+        const cells = sourceTableCellHeightPlan(tables[0], message.request);
         if (cells.length === 0) {
           reply({ kind: message.kind, changed: false });
           return;
