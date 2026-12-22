@@ -2,12 +2,9 @@
 //! covered. Every other table field after the row counts is copied unchanged.
 const std = @import("std");
 const Table = @import("../body/reader.zig").Table;
-const Bounds = @import("../body/table_zone.zig").Bounds;
+const lines = @import("../../model/table_zone_lines.zig");
 const Command = @import("../../model/table_grid_edit_plan.zig").Command;
 const unsupported = error.UnsupportedSourceTableGrid;
-
-/// Old grid line number to new grid line number for both axes.
-pub const Lines = struct { rows: []const u32, columns: []const u32 };
 
 pub fn admits(table: Table) bool {
     const zones = table.zones orelse return true;
@@ -20,34 +17,10 @@ pub fn admits(table: Table) bool {
 
 /// `tail` is the TABLE payload after its row counts.
 pub fn appendCommand(a: std.mem.Allocator, out: *std.ArrayList(u8), table: Table, tail: []const u8, command: Command) !void {
-    const rows = try a.alloc(u32, @as(usize, table.row_count) + 1);
-    const columns = try a.alloc(u32, @as(usize, table.column_count) + 1);
-    for (rows, 0..) |*line, i| line.* = switch (command) {
-        .insert_row => |at| @intCast(if (i >= at) i + 1 else i),
-        .delete_row => |at| @intCast(if (i > at) i - 1 else i),
-        else => @intCast(i),
-    };
-    for (columns, 0..) |*line, i| line.* = switch (command) {
-        .insert_column => |at| @intCast(if (i >= at) i + 1 else i),
-        .delete_column => |at| @intCast(if (i > at) i - 1 else i),
-        else => @intCast(i),
-    };
-    const inserted: Lines = .{
-        .rows = if (command == .insert_row) try shifted(a, rows, command.insert_row) else rows,
-        .columns = if (command == .insert_column) try shifted(a, columns, command.insert_column) else columns,
-    };
-    // A track added at the end of a zone stays outside. One added at its start
-    // moves the whole zone.
-    try append(a, out, table, tail, .{ .rows = rows, .columns = columns }, inserted);
+    try append(a, out, table, tail, try lines.command(a, table.row_count, table.column_count, command));
 }
 
-fn shifted(a: std.mem.Allocator, lines: []const u32, at: u32) ![]const u32 {
-    const ends = try a.dupe(u32, lines);
-    ends[at] = at;
-    return ends;
-}
-
-pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), table: Table, tail: []const u8, starts: Lines, ends: Lines) !void {
+pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), table: Table, tail: []const u8, move: lines.Move) !void {
     const zones = table.zones orelse return out.appendSlice(a, tail);
     if (tail.len != 4 + zones.count() * 10) return unsupported;
     try out.appendSlice(a, tail[0..2]);
@@ -56,13 +29,8 @@ pub fn append(a: std.mem.Allocator, out: *std.ArrayList(u8), table: Table, tail:
     var count: u16 = 0;
     for (0..zones.count()) |i| {
         const old = zones.get(i).?.view(.observed_row_first);
-        const top = starts.rows[old.start_row];
-        const left = starts.columns[old.start_column];
-        const bottom = ends.rows[@as(usize, old.end_row) + 1];
-        const right = ends.columns[@as(usize, old.end_column) + 1];
-        // Deleting its only row or column removes the zone.
-        if (bottom <= top or right <= left) continue;
-        for ([_]u32{ top, left, bottom - 1, right - 1 }) |value| {
+        const zone = move.apply(.{ .start_row = old.start_row, .start_column = old.start_column, .end_row = old.end_row, .end_column = old.end_column }) orelse continue;
+        for ([_]u32{ zone.start_row, zone.start_column, zone.end_row, zone.end_column }) |value| {
             var bytes: [2]u8 = undefined;
             std.mem.writeInt(u16, &bytes, std.math.cast(u16, value) orelse return error.LimitExceeded, .little);
             try out.appendSlice(a, &bytes);

@@ -53,8 +53,8 @@ pub fn prepare(a: std.mem.Allocator, source: []const u8, version: @import("../ve
         std.mem.writeInt(u16, &bytes, count, .little);
         try payload.appendSlice(scratch, &bytes);
     }
-    const lines: zones.Lines = .{ .rows = plan.old_rows, .columns = plan.old_columns };
-    try zones.append(scratch, &payload, table, marker.record.framing.payload[18 + @as(usize, table.row_count) * 2 ..], lines, lines);
+    const lines: @import("../../model/table_zone_lines.zig").Lines = .{ .rows = plan.old_rows, .columns = plan.old_columns };
+    try zones.append(scratch, &payload, table, marker.record.framing.payload[18 + @as(usize, table.row_count) * 2 ..], .{ .starts = lines, .ends = lines });
     try framing.append(scratch, &out, 77, marker.record.framing.level, payload.items, limits.max_bytes);
     var fresh: usize = 0;
     for (plan.starts) |entry| {
