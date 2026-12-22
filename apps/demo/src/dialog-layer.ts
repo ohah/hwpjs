@@ -5,6 +5,8 @@ export interface DialogLayerOptions {
   mode: 'modeless' | 'modal';
   onDismiss: () => void;
 }
+const submitsOnEnter = (field: HTMLInputElement) =>
+  field.tagName === 'INPUT' && !['button', 'color', 'file', 'image'].includes(field.type);
 /** Common window lifecycle. Modeless search never makes the document inert or traps focus. */
 export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions) {
   const doc = root.ownerDocument,
@@ -14,6 +16,7 @@ export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions
     dismiss = doc.createElement('button'),
     body = doc.createElement('div'),
     footer = doc.createElement('footer');
+  let defaultButton: HTMLButtonElement | undefined;
   element.className = 'hwp-dialog-layer';
   element.dataset.role = options.role;
   element.dataset.mode = options.mode;
@@ -59,6 +62,17 @@ export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions
       event.stopPropagation();
       stopDrag();
       options.onDismiss();
+      return;
+    }
+    if (event.key === 'Enter') {
+      const field = event.target as HTMLInputElement;
+      if (!defaultButton || event.defaultPrevented || event.repeat || !submitsOnEnter(field))
+        return;
+      event.preventDefault();
+      // Leaving the field first commits its value, as clicking the button would.
+      defaultButton.focus();
+      if (!defaultButton.disabled) defaultButton.click();
+      if (!disposed && element.open && !field.disabled) field.focus();
       return;
     }
     if (options.mode !== 'modal' || event.key !== 'Tab') return;
@@ -133,6 +147,10 @@ export function createDialogLayer(root: HTMLElement, options: DialogLayerOptions
     element,
     body,
     footer,
+    /** Enter in an input field presses this button. Selects, text areas and buttons keep their own Enter. */
+    setDefaultButton(button: HTMLButtonElement) {
+      defaultButton = button;
+    },
     setTitle(value: string) {
       title.textContent = value;
       element.setAttribute('aria-label', value);

@@ -108,6 +108,7 @@ export function createTableCellBackgroundView(
   cancel.addEventListener('click', dismiss);
   layer.body.append(current, label, status);
   layer.footer.append(apply, cancel);
+  layer.setDefaultButton(apply);
   refresh();
   layer.show(hex);
   return {

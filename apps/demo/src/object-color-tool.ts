@@ -115,6 +115,7 @@ export function createObjectColorTool<
     cancel.type = 'button';
     cancel.textContent = '취소';
     layer.footer.append(cancel, apply);
+    layer.setDefaultButton(apply);
     const color = (): number | null => parseCharacterColor(hex.value);
     const refresh = () => {
       const valid = current() && capture !== undefined && port.current(capture);

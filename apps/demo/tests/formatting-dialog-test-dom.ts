@@ -48,6 +48,9 @@ export class Element extends EventTarget {
   focus() {
     if (!this.disabled) this.ownerDocument.activeElement = this;
   }
+  click() {
+    if (!this.disabled) this.dispatchEvent(new Event('click', { cancelable: true }));
+  }
   show() {
     this.open = true;
   }

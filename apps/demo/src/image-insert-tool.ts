@@ -152,6 +152,7 @@ export function createImageInsertTool(options: {
       cancel.dataset.role = 'image-insert-cancel';
       layer.body.append(fileLabel, hint, dimensions, lockLabel, status);
       layer.footer.append(submit, cancel);
+      layer.setDefaultButton(submit);
       const owned = () => !disposed && ticket === epoch && active?.layer === layer;
       const current = () => owned() && !invalid && port.current(capture);
       const draft = (): PictureSizeDraft => ({

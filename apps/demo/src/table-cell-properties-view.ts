@@ -430,6 +430,7 @@ export function createTableCellPropertiesView(
   layer.body.append(status);
   if (appearance) layer.footer.append(appearance);
   layer.footer.append(apply, cancel);
+  layer.setDefaultButton(apply);
   refresh();
   try {
     layer.show(batch ? cancel : width, callbacks.verticalAlignment?.prepareDialog);

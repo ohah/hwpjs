@@ -90,6 +90,7 @@ export function createTableInsertDialog(
   cancel.addEventListener('click', options.onDismiss);
   layer.body.append(note, status);
   layer.footer.append(insert, cancel);
+  layer.setDefaultButton(insert);
   refresh();
   layer.show(fields.rows);
   return {

@@ -89,6 +89,7 @@ export function createDrawingOutlineWidthTool(options: {
     cancel.textContent = '취소';
     layer.body.append(label, status);
     layer.footer.append(cancel, apply);
+    layer.setDefaultButton(apply);
 
     const value = () => (capture ? widthValue(field.value, capture.maxWidth) : null);
     const refresh = () => {

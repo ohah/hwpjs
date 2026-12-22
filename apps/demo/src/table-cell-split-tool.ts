@@ -158,6 +158,7 @@ export function createTableCellSplitTool(
       accept.className = 'hwp-cell-split-accept';
       layer.body.append(status);
       layer.footer.append(accept, cancel);
+      layer.setDefaultButton(accept);
       root.append(dialog);
       let busy = false,
         closed = false;

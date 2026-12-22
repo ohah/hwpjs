@@ -94,6 +94,7 @@ export function createDrawingOutlineStyleTool(options: {
     cancel.textContent = '취소';
     layer.body.append(label, status);
     layer.footer.append(cancel, apply);
+    layer.setDefaultButton(apply);
 
     const value = () => (Object.hasOwn(styles, field.value) ? (field.value as Style) : null);
     const refresh = () => {

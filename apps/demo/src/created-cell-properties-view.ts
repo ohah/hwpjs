@@ -154,6 +154,7 @@ export function createCreatedCellPropertiesView(
   cancel.dataset.role = 'created-cell-cancel';
   layer.body.append(status);
   layer.footer.append(apply, cancel);
+  layer.setDefaultButton(apply);
   let busy = false,
     stale = false,
     disposed = false,

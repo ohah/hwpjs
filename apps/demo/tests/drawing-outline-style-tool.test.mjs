@@ -65,6 +65,9 @@ function fixture(format) {
   const dialog = {
     body: doc.createElement('div'),
     footer: doc.createElement('div'),
+    setDefaultButton(button) {
+      assert.equal(button.tagName, 'BUTTON');
+    },
     show() {},
     destroy() {
       ++destroyed;

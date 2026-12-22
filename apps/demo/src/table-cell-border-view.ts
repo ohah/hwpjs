@@ -190,6 +190,7 @@ export function createTableCellBorderView(
   cancel.addEventListener('click', dismiss);
   layer.body.append(current, sides, style.label, width.label, label, status);
   layer.footer.append(apply, cancel);
+  layer.setDefaultButton(apply);
   refresh();
   layer.show(hex);
   return {

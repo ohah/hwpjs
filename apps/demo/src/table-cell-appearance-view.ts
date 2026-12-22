@@ -361,6 +361,7 @@ export function createTableCellAppearanceView(
     button.dataset.role = 'appearance-' + name;
     layer.footer.append(button);
   }
+  layer.setDefaultButton(confirm);
   const targetDraft = () => ({
     mode: mode.value as 'cell' | 'range' | 'table',
     region: region.value as 'outer' | 'inner' | 'all',

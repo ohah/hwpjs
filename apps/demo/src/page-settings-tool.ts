@@ -197,6 +197,7 @@ export function createPageSettingsTool(o: {
       cancel.addEventListener('click', () => destroy());
       layer.body.prepend(scopeLabel, paperLabel, directionLabel, gutterLabel, form, instruction);
       layer.footer.append(apply, cancel);
+      layer.setDefaultButton(apply);
       const source: PageSettingsSource | null =
         captured.sections.find((r) => r.section === captured.currentSection)?.source ?? null;
       const sourceValue = (key: (typeof numeric)[number]) =>

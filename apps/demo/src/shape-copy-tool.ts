@@ -210,6 +210,7 @@ export function createShapeCopyTool(o: {
       copy.dataset.role = 'shape-copy-confirm';
       cancel.dataset.role = 'shape-copy-cancel';
       layer.footer.append(copy, cancel);
+      layer.setDefaultButton(copy);
       const render = () => {
         copy.disabled = loading || !current() || !selected().length;
         for (const [group, section] of sections)
