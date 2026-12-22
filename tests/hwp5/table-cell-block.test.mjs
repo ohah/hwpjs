@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   adjacentBlockCell,
+  tableCellAtPoint,
   tableCellBlockContainsBox,
   tableCellBlockContext,
   tableCellBlockPaint,
@@ -62,6 +63,53 @@ test('block arrows stop at grid edges, skip the current span, and extend over me
   assert.deepEqual([...paint('table').cells], [8, 9, 10, 11, 12]);
   assert(tableCellBlockContainsBox(paint('cell'), { section, tableNode, listNode: 11 }));
   assert(!tableCellBlockContainsBox(paint('cell'), { section, tableNode: 1, listNode: 11 }));
+});
+
+test('a point finds its painted cell, the nearest cell outside, and no hidden cell', () => {
+  const box = (listNode, x, y, width = 10, extra = {}) => ({
+    section,
+    tableNode,
+    listNode,
+    x,
+    y,
+    width,
+    height: 10,
+    ...extra,
+  });
+  const boxes = [
+    box(8, 0, 0),
+    box(9, 10, 0, 20),
+    box(10, 0, 10),
+    box(11, 10, 10),
+    box(12, 20, 10, 10, { pageClip: { x: 0, y: 0, width: 0, height: 100 } }),
+    // Row 1 continues on the next page; another table lies over the first cell.
+    box(11, 10, 100),
+    { ...box(30, 0, 0), tableNode: 99 },
+  ];
+  const at = (x, y, layout = { boxes }) =>
+    tableCellAtPoint(layout, { table, created: false }, x, y)?.listNode ?? null;
+  assert.equal(at(5, 5), 8);
+  assert.equal(at(25, 5), 9);
+  assert.equal(at(12, 105), 11);
+  assert.equal(at(-50, 15), 10);
+  assert.equal(at(24, 16), 11);
+  assert.equal(at(5, 5, { boxes: [] }), null);
+  assert.equal(at(5, 5, {}), null);
+  assert.equal(
+    at(5, 105, { boxes: [box(8, 0, 0, 10, { transform: [1, 0, 0, 1, 0, 100] }), box(9, 50, 0)] }),
+    8,
+  );
+  const createdCell = { identity: 'generated-1', row: 0, column: 0 };
+  const generated = { identity: 'generated-1', section, cells: [{ row: 0, column: 0 }] };
+  assert.equal(
+    tableCellAtPoint(
+      { boxes: [...boxes, { ...box(0, 5, 5), tableNode: undefined, createdCell }] },
+      { table: generated, created: true },
+      0,
+      0,
+    ),
+    generated.cells[0],
+  );
 });
 
 test('generated cells retain identity and never alias a source cell or another table', () => {

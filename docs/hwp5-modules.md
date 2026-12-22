@@ -562,6 +562,7 @@
 - [Native 픽스처 사전 점검](native-fixture-preflight.md)
 
 - [종이보다 넓은 표](wide-table-paper.md)
+- [마우스 드래그로 셀 블록 선택](cell-block-drag.md)
 
 - [표 삽입 대상 가용성과 기본 리소스 조회](table-insert-target-availability.md)
 

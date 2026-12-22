@@ -2,6 +2,7 @@ import { allowsCellBlockMenuFocus, bindCellBlockMenuFocus } from './cell-block-m
 import { textRangeTarget } from './text-range-target.mjs';
 import {
   adjacentBlockCell,
+  tableCellAtPoint,
   tableCellBlockContext,
   tableCellBlockPaint,
 } from './table-cell-block.mjs';
@@ -189,7 +190,8 @@ export function createCanvasEditor({
     focus = null,
     pending = null,
     composing = false,
-    drag = null;
+    drag = null,
+    dragOrigin = null;
   let blockSelection = null,
     cellBlock = null;
   let preferredX = null,
@@ -769,7 +771,7 @@ export function createCanvasEditor({
     controller.settled() &&
     controls.ready() &&
     !controls.busy();
-  const applyBlockSelection = (a, f, block, nextX = null, nextCellBlock = null) => {
+  const applyBlockSelection = (a, f, block, nextX = null, nextCellBlock = null, scroll = true) => {
     if (sameParagraph(a, f) && !sameParagraph(target, f)) {
       const row = renderer.paragraph(f);
       if (!selectableText(row)) return false;
@@ -778,7 +780,7 @@ export function createCanvasEditor({
     }
     resetTypingForUserSelection(a, f);
     if (!setSelection(a, f, nextX, 'canvas', block, nextCellBlock)) return false;
-    reveal();
+    if (scroll) reveal();
     return true;
   };
   const currentCellBlockContext = () => {
@@ -797,10 +799,27 @@ export function createCanvasEditor({
       return null;
     return tableCellBlockContext(renderer.viewContent?.(), focus, renderer.paragraph(focus));
   };
-  const applyCellBlock = (context, stage, start, cell, point) => {
+  const applyCellBlock = (context, stage, start, cell, point, scroll = true) => {
     const next = { ...context, stage, start, cell };
     next.paint = tableCellBlockPaint(next);
-    return applyBlockSelection(point, point, null, null, next);
+    return applyBlockSelection(point, point, null, null, next, scroll);
+  };
+  // The first place in a cell that can hold the block's hidden caret.
+  const cellBlockPoint = ({ table, created }, cell) => {
+    const { section, identity } = table;
+    const points = created
+      ? [{ section, createdCell: { identity, row: cell.row, column: cell.column } }]
+      : cell.paragraphs.map((paragraph) => ({ section, paragraph }));
+    for (const address of points) {
+      const point = editablePoint({ ...address, unit: 0, affinity: 'forward' });
+      if (
+        tableCellBlockContext(renderer.viewContent?.(), point, renderer.paragraph(point))?.cell ===
+          cell &&
+        caretGeometry(renderer.layout(), point)
+      )
+        return point;
+    }
+    return null;
   };
   const captureSourceTableCellBlock = (purpose = 'merge') => {
     const split = purpose === 'split';
@@ -894,27 +913,59 @@ export function createCanvasEditor({
     if (!context || current.table !== context.table || current.stage === 'table') return;
     const cell = adjacentBlockCell(current.table, current.cell, key);
     if (!cell) return;
-    const { section, identity } = current.table;
-    const points = current.created
-      ? [{ section, createdCell: { identity, row: cell.row, column: cell.column } }]
-      : cell.paragraphs.map((paragraph) => ({ section, paragraph }));
-    for (const address of points) {
-      const point = editablePoint({ ...address, unit: 0, affinity: 'forward' });
-      const row = renderer.paragraph(point);
-      if (
-        tableCellBlockContext(renderer.viewContent?.(), point, row)?.cell === cell &&
-        caretGeometry(renderer.layout(), point)
-      ) {
-        applyCellBlock(
-          context,
-          current.stage,
-          current.stage === 'cell' ? cell : current.start,
-          cell,
-          point,
-        );
-        return;
-      }
+    const point = cellBlockPoint(current, cell);
+    if (point)
+      applyCellBlock(
+        context,
+        current.stage,
+        current.stage === 'cell' ? cell : current.start,
+        cell,
+        point,
+      );
+  };
+  const dragText = (event) => {
+    const free =
+      !pending && !composing && !historyPending && input.value === committed ? point(event) : null;
+    const ranges = free ? renderer.selectionRanges?.(anchor, free) : null;
+    const next = ranges ? free : point(event, target);
+    if (!next) return false;
+    resetTypingForUserSelection(anchor, next);
+    return setSelection(anchor, next);
+  };
+  // Dragging from one cell into another selects cells. Coming back selects text again.
+  const dragCellBlock = (event) => {
+    if (
+      compositionInvalidated ||
+      !controller.settled() ||
+      !controls.ready() ||
+      controls.busy() ||
+      documentReadSelection
+    )
+      return cellBlock !== null;
+    const origin = cellBlock ? dragOrigin : anchor;
+    const context = tableCellBlockContext(
+      renderer.viewContent?.(),
+      origin,
+      origin && renderer.paragraph(origin),
+    );
+    if (!context) return false;
+    const { x, y } = coordinates(event);
+    const cell = tableCellAtPoint(renderer.layout(), context, x, y);
+    if (!cell || cell === context.cell) {
+      if (!cellBlock || !cell) return cellBlock !== null;
+      target = paragraphTarget(origin);
+      committed = input.value = renderer.paragraph(origin).text;
+      anchor = focus = origin;
+      cellBlock = mergeCapture = null;
+      // Publish once. A second selection in the same move would arrive late and be refused.
+      if (!dragText(event)) setSelection(origin, origin);
+      return true;
     }
+    if (cellBlock?.table === context.table && cellBlock.cell === cell) return true;
+    const point = cellBlockPoint(context, cell);
+    if (!point) return cellBlock !== null;
+    dragOrigin = origin;
+    return applyCellBlock(context, 'extend', context.cell, cell, point, false);
   };
   const requestBlockSelection = () => {
     if (cellBlock) return requestCellBlock(true);
@@ -1256,14 +1307,7 @@ export function createCanvasEditor({
       else if (event.clientX > box.right)
         viewport.scrollLeft = (viewport.scrollLeft ?? 0) + LINE_HEIGHT;
     }
-    const free =
-      !pending && !composing && !historyPending && input.value === committed ? point(event) : null;
-    const ranges = free ? renderer.selectionRanges?.(anchor, free) : null;
-    const next = ranges ? free : point(event, target);
-    if (next) {
-      resetTypingForUserSelection(anchor, next);
-      setSelection(anchor, next);
-    }
+    if (!dragCellBlock(event)) dragText(event);
   });
   // Shared actual picture-selection transition; both pointer and object-mode
   // admission use this existing SSOT rather than fabricating a selected picture.
@@ -1370,6 +1414,10 @@ export function createCanvasEditor({
       drag = null;
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       paint();
+      if (cellBlock) {
+        report('방향키로 셀 블록을 확장할 수 있습니다.');
+        return;
+      }
       // 드래그 중 게시된 같은 caret도 종료 뒤에는 입력 서식 가용성을 다시 읽는다.
       // 기존 표시 알림만 보낸다. 선택 게시·포커스·문서 권한은 변경하지 않는다.
       if (

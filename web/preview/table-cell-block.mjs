@@ -1,3 +1,6 @@
+import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
+import { rowLocalPoint } from './row-geometry.mjs';
+
 // Canvas cell blocks use display identities, separate from table edit leases.
 export function tableCellBlockContext(content, point, paragraph) {
   if (
@@ -61,6 +64,35 @@ export function adjacentBlockCell(table, cell, key) {
       return y >= top && y < endRow && x >= left && x < endColumn;
     }) ?? null
   );
+}
+
+/** The table's cell painted under a point, or the nearest one when the point is outside. */
+export function tableCellAtPoint(layout, { table, created }, x, y) {
+  let nearest = null,
+    distance = Infinity;
+  for (const box of layout?.boxes ?? []) {
+    if (
+      box.section !== table.section ||
+      (created
+        ? box.createdCell?.identity !== table.identity
+        : box.createdCell || box.tableNode !== table.tableNode)
+    )
+      continue;
+    const visible = box.pageClip ? pageVisibleRectangle(box, box.pageClip).rectangle : box;
+    const local = visible && rowLocalPoint(box, x, y);
+    if (!local) continue;
+    const away = Math.hypot(
+      Math.max(visible.x - local[0], 0, local[0] - visible.x - visible.width),
+      Math.max(visible.y - local[1], 0, local[1] - visible.y - visible.height),
+    );
+    if (away < distance) {
+      nearest = box;
+      distance = away;
+    }
+  }
+  if (!nearest) return null;
+  const key = created ? cellKey(nearest.createdCell, true) : nearest.listNode;
+  return table.cells.find((cell) => cellKey(cell, created) === key) ?? null;
 }
 
 const cellKey = (cell, created) => (created ? `${cell.row}:${cell.column}` : cell.listNode);

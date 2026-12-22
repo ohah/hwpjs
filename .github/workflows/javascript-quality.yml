@@ -609,6 +609,7 @@ jobs:
             ./tests/hwpx/inline-table-fit-rejection.test.mjs \
             ./tests/hwpx/wide-table-paper.test.mjs \
             ./packages/vanilla/tests/cell-properties-query.test.mjs \
+            ./packages/vanilla/tests/cell-block-drag.test.mjs \
             ./apps/demo/tests/source-table-grid-port.test.mjs \
             ./apps/demo/tests/source-table-grid-ui.test.mjs \
             ./apps/demo/tests/table-grid-port.test.mjs \
