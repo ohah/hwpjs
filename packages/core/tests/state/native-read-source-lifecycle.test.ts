@@ -90,6 +90,18 @@ test('read and save preserve current scope; transition revokes before awaiting i
   assert(origin.authority(), 'typed restart query must preserve current read authority');
   life.begin('hwp5-chart-data-capture');
   assert(origin.authority());
+  for (const kind of [
+    'created-cell-text-target',
+    'document-insert-capabilities',
+    'inline-object-owner',
+    'named-field-parameters',
+    'page-settings-capabilities',
+    'paragraph-bullet-definitions',
+    'source-table-cell-split-capabilities',
+  ]) {
+    life.begin(kind);
+    assert(origin.authority(), kind);
+  }
   life.begin('save');
   assert(origin.authority());
   life.begin('hwp5-chart-data-apply');
@@ -130,6 +142,12 @@ test('successful apply, undo, redo and refresh need exact Core reserved publicat
     'hwp5-chart-data-apply',
     'edit-page-restart',
     'hwp5-equation-script-edit',
+    'insert-document',
+    'source-table-cell-height',
+    'source-table-cell-merge',
+    'source-table-cell-split',
+    'source-table-cell-width',
+    'write-page-settings',
     'undo',
     'redo',
     'refresh',
