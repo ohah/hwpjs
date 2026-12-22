@@ -78,7 +78,7 @@ const header_suffix =
     "</hh:borderFill>" ++
     "</hh:borderFills>" ++
     "<hh:charProperties itemCnt=\"1\">" ++
-    "<hh:charPr id=\"0\" height=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_height}) ++ "\" textColor=\"#000000\" shadeColor=\"#FFFFFF\" useFontSpace=\"0\" useKerning=\"0\" symMark=\"NONE\" borderFillIDRef=\"1\">" ++
+    "<hh:charPr id=\"0\" height=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_height}) ++ "\" textColor=\"#000000\" shadeColor=\"#FFFFFFFF\" useFontSpace=\"0\" useKerning=\"0\" symMark=\"NONE\" borderFillIDRef=\"1\">" ++
     "<hh:fontRef hangul=\"0\" latin=\"0\" hanja=\"0\" japanese=\"0\" other=\"0\" symbol=\"0\" user=\"0\"/>" ++
     "<hh:ratio hangul=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_scale}) ++ "\" latin=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_scale}) ++ "\" hanja=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_scale}) ++ "\" japanese=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_scale}) ++ "\" other=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_scale}) ++ "\" symbol=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_scale}) ++ "\" user=\"" ++ std.fmt.comptimePrint("{d}", .{defaults.font_scale}) ++ "\"/>" ++
     "<hh:spacing hangul=\"0\" latin=\"0\" hanja=\"0\" japanese=\"0\" other=\"0\" symbol=\"0\" user=\"0\"/>" ++

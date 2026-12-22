@@ -68,19 +68,20 @@ test "HWPX character display values preserve absence zero namespace and signed h
 
 test "HWPX shade display distinguishes absent none white unknown and foreign attributes" {
     const a = std.testing.allocator;
-    const source = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:f='urn:future'><h:charPr/><h:charPr shadeColor='#FFFFFFFF'/><h:charPr shadeColor='#ffffff'/><h:charPr shadeColor='none'/><h:charPr f:shadeColor='#123456'/><h:charPr shadeColor='&#35;123456'/></h:head>";
+    const source = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:f='urn:future'><h:charPr/><h:charPr shadeColor='#FFFFFFFF'/><h:charPr shadeColor='#ffffff'/><h:charPr shadeColor='none'/><h:charPr f:shadeColor='#123456'/><h:charPr shadeColor='&#35;123456'/><h:charPr shadeColor='auto'/></h:head>";
     var tree = try @import("xml_part_tree.zig").parse(a, source, .header, null, 0, .{});
     defer tree.deinit(a);
     const Value = @import("../model/shade_color.zig").Value;
     try std.testing.expectEqual(@as(?Value, null), (try read(a, &tree, 1, 64)).shade);
     try std.testing.expectEqualDeep(@as(?Value, .none), (try read(a, &tree, 2, 64)).shade);
     try std.testing.expectEqualDeep(@as(?Value, .{ .color = 0xffffff }), (try read(a, &tree, 3, 64)).shade);
-    try std.testing.expectEqualDeep(@as(?Value, .unknown), (try read(a, &tree, 4, 64)).shade);
+    try std.testing.expectEqualDeep(@as(?Value, .none), (try read(a, &tree, 4, 64)).shade);
     try std.testing.expectEqual(@as(?Value, null), (try read(a, &tree, 5, 64)).shade);
     try std.testing.expectEqualDeep(@as(?Value, .{ .color = 0x123456 }), (try read(a, &tree, 6, 64)).shade);
+    try std.testing.expectEqualDeep(@as(?Value, .unknown), (try read(a, &tree, 7, 64)).shade);
     try std.testing.checkAllAllocationFailures(a, struct {
         fn run(allocator: std.mem.Allocator, parsed: *const Tree) !void {
-            for (1..7) |node| _ = try read(allocator, parsed, node, 64);
+            for (1..8) |node| _ = try read(allocator, parsed, node, 64);
         }
     }.run, .{&tree});
     try std.testing.expectEqualStrings(source, tree.source);
