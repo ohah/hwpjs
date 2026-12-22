@@ -1392,3 +1392,65 @@ test('explicit HWP5 group hit requires the exact doubled group root owning the a
   }
   f.actor.dispose();
 });
+
+test('an edited object is selected again only at its own place in the same document', async () => {
+  const place = (source: any, change = {}) => ({
+    ...source,
+    pictures: [
+      { section: 0, pictureNode: 9, state: 'located', paragraph: 3, anchorUnit: 1, ...change },
+    ],
+  });
+  const edited = (f: ReturnType<typeof fixture>, change = {}, delta = {}) => {
+    f.setState({
+      token: { ...f.state().token, operationRevision: 9, ...delta },
+      stateVersion: f.state().stateVersion + 1,
+      selection: null,
+    });
+    f.setSource(place(f.source(), change));
+    f.setFrame({});
+  };
+  const selected = async () => {
+    const f = fixture(picture());
+    f.setSource(place(f.source()));
+    const value = (await f.select())!;
+    assert.deepEqual(value.target, picture());
+    return { f, value };
+  };
+  const painted = async () => true;
+  {
+    const { f, value } = await selected();
+    edited(f);
+    assert.equal(f.actor.current(), null, 'the edit itself ends the old selection');
+    assert.equal(await f.actor.resume(value, painted), true);
+    assert.deepEqual(f.actor.current()?.target, picture());
+    assert.equal(f.actor.current()?.token.operationRevision, 9);
+    assert.equal(await f.actor.resume(value, painted), false, 'already selected');
+  }
+  for (const [change, delta] of [
+    [{ paragraph: 4 }, {}],
+    [{ anchorUnit: 2 }, {}],
+    [{ pictureNode: 8 }, {}],
+    [{}, { documentId: 'other' }],
+    [{}, { generation: 77 }],
+  ]) {
+    const { f, value } = await selected();
+    edited(f, change, delta);
+    assert.equal(await f.actor.resume(value, painted), false, JSON.stringify([change, delta]));
+    assert.equal(f.actor.current(), null);
+  }
+  {
+    const { f, value } = await selected();
+    edited(f);
+    assert.equal(await f.actor.resume({ ...value }, painted), false, 'only a completed selection');
+    assert.equal(await f.actor.resume(value, async () => false), false, 'not painted');
+    f.setFocused(false);
+    assert.equal(await f.actor.resume(value, painted), false, 'focus is elsewhere');
+    f.setFocused(true);
+    const interrupted = f.actor.resume(value, async () => {
+      f.actor.clear('key');
+      return true;
+    });
+    assert.equal(await interrupted, false, 'newer input wins');
+    assert.equal(f.actor.current(), null);
+  }
+});

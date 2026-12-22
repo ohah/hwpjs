@@ -1,11 +1,16 @@
 import { createDrawingPropertiesObservationQuery } from '../../../web/preview/drawing-observation.mjs';
 import { currentHwp5ChartDataTarget } from '../../../web/preview/hwp5-chart-resources.mjs';
-import type { CanvasObjectActivation, CanvasObjectPropertiesRequest } from '@hwpjs/vanilla';
+import type {
+  CanvasObjectActivation,
+  CanvasObjectPropertiesRequest,
+  CanvasSelectedObject,
+} from '@hwpjs/vanilla';
 import type { HeadlessEditor } from '@hwpjs/core';
 
 import type { DrawingPropertiesTarget } from './drawing-properties-port.ts';
 
 type Host = {
+  getSelectedObject?(): CanvasSelectedObject | null;
   registerObjectPropertiesRequest?(
     listener: (event: CanvasObjectPropertiesRequest) => void,
   ): () => void;
@@ -20,6 +25,8 @@ export function connectObjectActivation(
     chart: { open(target: { section: number; wrapper: number }): void };
     drawing: { open(target: DrawingPropertiesTarget): void };
   },
+  /** The selection to return to when the opened dialog closes. */
+  onOpen: (selection: CanvasSelectedObject) => void = () => {},
 ) {
   const dispatch = (event: CanvasObjectActivation | CanvasObjectPropertiesRequest) => {
     const state = editor.getEditorState(),
@@ -63,6 +70,9 @@ export function connectObjectActivation(
       )
         return;
     }
+    if (editor.getEditorState() !== state) return;
+    // A double click opens the dialog over the object its first click selected.
+    onOpen(host?.getSelectedObject?.() ?? event);
     if (editor.getEditorState() !== state) return;
     if (target.kind === 'hwp5-chart')
       tools.hwp5Chart?.open({ section: target.section, controlNode: target.controlNode });

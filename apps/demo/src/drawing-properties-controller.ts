@@ -5,6 +5,8 @@ import type {
 } from './drawing-properties-port.ts';
 export interface DrawingPropertiesView {
   show(): void;
+  /** An edit started from this view has not settled yet. */
+  applying?(): boolean;
   destroy(): void;
 }
 export function createDrawingPropertiesController(options: {
@@ -32,21 +34,26 @@ export function createDrawingPropertiesController(options: {
       report(error);
     }
   };
+  // The view's own edit moves the document past the capture; that is not an invalidation.
+  const applying = (value: NonNullable<typeof session>) =>
+    value.view?.applying?.() === true && options.port.sameDocument(value.capture);
   function close() {
     const prior = session;
     session = undefined;
     if (!prior) return;
+    const applied = applying(prior);
     try {
       prior.view?.destroy();
     } catch (error) {
       report(error);
     }
     // Invalidated documents must never receive a focus-restoration callback.
-    if (!disposed && prior.view && options.port.current(prior.capture)) notify(options.onClose);
+    if (!disposed && prior.view && (applied || options.port.current(prior.capture)))
+      notify(options.onClose);
     notify(options.onPresentationChange);
   }
   const unsubscribe = options.port.subscribe(() => {
-    if (session && !options.port.current(session.capture)) close();
+    if (session && !options.port.current(session.capture) && !applying(session)) close();
   });
   return {
     open(target: DrawingPropertiesTarget): boolean {

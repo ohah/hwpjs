@@ -67,7 +67,11 @@ export function createDrawingPropertiesView(
   dismiss.textContent = '닫기';
   dismiss.addEventListener('click', onDismiss);
   layer.footer.append(dismiss);
-  const editGate = createObjectPropertiesEditGate();
+  let disposed = false;
+  // An edit that ended without applying can still have outlived its document.
+  const editGate = createObjectPropertiesEditGate(() => {
+    if (!disposed && !drawingCurrent()) onDismiss();
+  });
   const editStatus = doc.createElement('p');
   editStatus.setAttribute('role', 'status');
   editStatus.dataset.role = 'object-property-edit-status';
@@ -140,11 +144,11 @@ export function createDrawingPropertiesView(
           editGate,
           onDismiss,
         );
-  let disposed = false;
   return {
     show() {
       if (!disposed) layer.show(dismiss);
     },
+    applying: () => editGate.busy,
     destroy() {
       if (disposed) return;
       disposed = true;

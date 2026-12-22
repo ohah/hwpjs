@@ -12,7 +12,9 @@ export function chartPropertiesViewFactory(
 ): ChartPropertiesViewFactory {
   return (callbacks) => {
     const doc = root.ownerDocument;
-    const gate = createObjectPropertiesEditGate();
+    const gate = createObjectPropertiesEditGate(() => {
+      if (!disposed) callbacks.onSettled?.();
+    });
     let projectedTitle: readonly HTMLElement[] = [];
     let dataAvailable = false;
     let geometry: ReturnType<typeof createObjectGeometryForm> | undefined;
@@ -75,6 +77,7 @@ export function chartPropertiesViewFactory(
         ? `${value < 0 ? '−' : ''}${value === 0 ? '0' : pictureMillimeters(Math.abs(value))} mm`
         : '확인할 수 없음';
     return {
+      applying: () => gate.busy,
       focus: () => {
         if (!disposed) close.focus();
       },

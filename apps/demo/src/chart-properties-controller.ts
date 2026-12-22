@@ -14,6 +14,8 @@ import {
 } from './hwpx-chart-title-port.ts';
 
 export interface ChartPropertiesView {
+  /** An edit started from this view has not settled yet. */
+  applying?(): boolean;
   focus(): void;
   destroy(): void;
   showTitle?(capture: ChartTitleCapture): void;
@@ -26,6 +28,8 @@ export type ChartPropertiesViewFactory = (callbacks: {
   onDismiss(): void;
   onEditData(): void;
   onApplyTitle?(value: string | null): Promise<void>;
+  /** An edit from the view ended, applied or not. */
+  onSettled?(): void;
 }) => ChartPropertiesView;
 
 export function createChartPropertiesController(options: {
@@ -85,6 +89,10 @@ export function createChartPropertiesController(options: {
       state.generation === observation.state.generation
     );
   }
+  /** The view's own edit moves the document past the observation; that is not an invalidation. */
+  const applying = (value: Session) =>
+    (applyingTitle === value || value.view?.applying?.() === true) &&
+    sameDocument(value.observation);
   async function loadTitle(current: Session, chart: ChartPropertiesCapture) {
     if (!titlePort) return;
     let title: ChartTitleCapture | null = null;
@@ -140,7 +148,11 @@ export function createChartPropertiesController(options: {
     try {
       const result = await titlePort.apply(title, { expected: title.title, value });
       if (disposed || session !== current || !sameDocument(chart)) return;
-      close(result.status === 'known-no-op' || result.status === 'rejected-unapplied');
+      close(
+        result.status === 'committed-with-snapshot' ||
+          result.status === 'known-no-op' ||
+          result.status === 'rejected-unapplied',
+      );
       notify(() =>
         options.onStatus(
           result.status === 'committed-with-snapshot'
@@ -171,10 +183,17 @@ export function createChartPropertiesController(options: {
   }
   function close(restore = false) {
     const old = session;
+    const applied = old !== null && applying(old);
     session = null;
     old?.view?.destroy();
     if (old?.title) void releaseTitle(old.title);
-    if (restore && old && !session && !disposed && options.port.current(old.observation))
+    if (
+      restore &&
+      old &&
+      !session &&
+      !disposed &&
+      (applied || options.port.current(old.observation))
+    )
       notify(options.onClose);
   }
   function handoff(current: Session) {
@@ -199,12 +218,7 @@ export function createChartPropertiesController(options: {
       notify(() => options.onEditData(capture.target));
   }
   const unsubscribe = options.port.subscribe(() => {
-    if (
-      session &&
-      !options.port.current(session.observation) &&
-      (applyingTitle !== session || !sameDocument(session.observation))
-    )
-      close();
+    if (session && !options.port.current(session.observation) && !applying(session)) close();
   });
   return {
     open(target: ChartPropertiesTarget): void {
@@ -245,6 +259,9 @@ export function createChartPropertiesController(options: {
           },
           onEditData: () => handoff(current),
           onApplyTitle: (value) => applyTitle(current, value),
+          onSettled: () => {
+            if (session === current && !options.port.current(observation)) close();
+          },
         });
         if (disposed || session !== current || !options.port.current(observation)) {
           view.destroy();

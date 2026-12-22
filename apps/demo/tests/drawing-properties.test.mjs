@@ -250,6 +250,27 @@ test('controller opens current target, closes on document/state change and unsub
   assert.equal(f.listeners.size, 0);
   assert.equal(controller.open(address), false);
 });
+test('an edit from the dialog closes it once settled and returns to the object; replacing the document does not', () => {
+  for (const replaced of [false, true]) {
+    const { f, controller, views, closed } = controllerFixture();
+    assert(controller.open(address));
+    let applying = true;
+    views[0].applying = () => applying;
+    const token = { ...f.state.token, operationRevision: 5 };
+    f.state = { ...f.state, ...token, token, stateVersion: 11 };
+    f.emit();
+    assert.equal(views[0].destroyed, 0, 'the edit has not settled');
+    if (replaced) {
+      const next = { ...token, documentId: 'next' };
+      f.state = { ...f.state, ...next, token: next };
+      f.emit();
+    } else views[0].onDismiss();
+    applying = false;
+    assert.equal(views[0].destroyed, 1);
+    assert.equal(closed(), replaced ? 0 : 1);
+    controller.dispose();
+  }
+});
 test('controller rejects no-data; dismissal restores only the current document and does not mutate editor', () => {
   const { controller, views, closed, statuses } = controllerFixture();
   assert.equal(controller.open({ section: 0, drawingNode: 99 }), false);

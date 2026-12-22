@@ -180,6 +180,30 @@ export function objectSelectionOwner(source: any, target: CanvasObjectTarget): b
   );
 }
 
+/** Where the text places an object. Null when the source does not say. */
+function objectAnchor(source: any, target: CanvasObjectTarget): string | null {
+  const [rows, field] =
+    target.kind === 'picture'
+      ? [source?.pictures, 'pictureNode']
+      : target.kind === 'chart'
+        ? [source?.chartTargets, 'wrapper']
+        : target.kind === 'hwp5-chart'
+          ? [source?.hwp5ChartTargets, 'controlNode']
+          : target.kind === 'drawing'
+            ? [source?.drawings, 'drawingNode']
+            : [];
+  if (!Array.isArray(rows)) return null;
+  const matches = rows.filter(
+    (r: any) => r?.section === target.section && r?.[field as string] === (target as any)[field!],
+  );
+  if (matches.length !== 1) return null;
+  const row = matches[0],
+    owner = row.owner;
+  const paragraph = row.hostParagraph ?? row.paragraph ?? owner?.paragraph;
+  const unit = row.anchorUnit ?? owner?.anchorUnit;
+  return uint(paragraph) && uint(unit) ? `${paragraph}:${unit}` : null;
+}
+
 /** Completed pointer gesture -> host commit receipt -> object mode -> focused P.
  * A hit, token-shaped object, external selection or programmatic focus cannot select.
  */
@@ -270,6 +294,17 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     continuation: ObjectSelectionPointer | null = null;
   let observed: State | null = null,
     selected: Selected | null = null;
+  // Selections the user completed here, with the source each was confirmed against.
+  const issued = new WeakMap<CanvasSelectedObject, object>();
+  const issue = (
+    scene: ObjectSelectionScene<State>,
+    target: CanvasObjectTarget,
+    token: StateToken,
+  ) => {
+    const value: CanvasSelectedObject = Object.freeze({ target, token });
+    issued.set(value, scene.source);
+    return { scene, value };
+  };
   let owner: { callback: (event: CanvasObjectPropertiesRequest) => void | Promise<void> } | null =
       null,
     dispatching = false;
@@ -443,6 +478,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     if (!focused || !nativeCurrent || closed || epoch !== propertiesTicket || owner !== callback)
       return false;
     const request = Object.freeze({ type, ...value });
+    issued.set(request, saved.scene.source);
     dispatching = true;
     try {
       const result = callback.callback(request);
@@ -832,10 +868,7 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
           !exactCurrent(scene, candidate.token)
         )
           return;
-        selected = {
-          scene,
-          value: Object.freeze({ target: candidate.target, token: candidate.token }),
-        };
+        selected = issue(scene, candidate.target, candidate.token);
         options.onChange?.();
       } catch (error) {
         if (!closed && ticket === epoch) failure(error);
@@ -880,6 +913,41 @@ export function createObjectSelection<State extends ObjectSelectionState>(option
     },
     current,
     clear,
+    /**
+     * Continues a selection the user completed here after an edit of that object.
+     * The same object must still sit at the same place in the text of the current source.
+     */
+    async resume(
+      previous: CanvasSelectedObject,
+      painted: () => Promise<boolean>,
+    ): Promise<boolean> {
+      const source = issued.get(previous),
+        { target, token } = previous;
+      const free = () => !closed && !selected && !down && !committing && !armedMode;
+      if (!source || !free()) return false;
+      const anchor = objectAnchor(source, target),
+        ticket = epoch;
+      if (anchor === null || !(await painted()) || ticket !== epoch || !free()) return false;
+      const scene = safeCapture(),
+        next = scene && Object.freeze({ ...scene.state.token });
+      if (
+        !next ||
+        scene.state.selection != null ||
+        next.editorId !== token.editorId ||
+        next.documentId !== token.documentId ||
+        next.generation !== token.generation ||
+        !objectSelectionOwner(scene.source, target) ||
+        objectAnchor(scene.source, target) !== anchor ||
+        !options.hostFocused() ||
+        !exactCurrent(scene, next) ||
+        ticket !== epoch ||
+        !free()
+      )
+        return false;
+      selected = issue(Object.freeze({ ...scene }), target, next);
+      options.onChange?.();
+      return true;
+    },
     keyDown(event: ObjectPropertiesKey): boolean {
       const key = event.key.toLowerCase();
       if (event.isComposing || event.keyCode === 229) {

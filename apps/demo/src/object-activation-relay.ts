@@ -8,6 +8,7 @@ type PropertiesListener = (event: CanvasObjectPropertiesRequest) => void;
 type Host = {
   getSelectedObject?(): CanvasSelectedObject | null;
   requestSelectedObjectProperties?(): boolean;
+  resumeObjectSelection?(selection: CanvasSelectedObject): Promise<boolean>;
   canDeleteSelectedChart?(): boolean;
   canDeleteSelectedPicture?(): boolean;
   canDeleteSelectedDrawing?(): boolean;
@@ -108,6 +109,9 @@ export function createObjectActivationRelay() {
     },
     requestSelectedObjectProperties() {
       return !disposed && (host?.requestSelectedObjectProperties?.() ?? false);
+    },
+    async resumeObjectSelection(selection: CanvasSelectedObject) {
+      return !disposed && ((await host?.resumeObjectSelection?.(selection)) ?? false);
     },
     canDeleteSelectedChart() {
       const current = host;

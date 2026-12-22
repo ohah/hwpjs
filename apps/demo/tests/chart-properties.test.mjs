@@ -411,6 +411,35 @@ test('reentrant document replacement or open during modal destroy cancels old ha
   g.tool.dispose();
 });
 
+test('an edit from the dialog closes it once settled and returns to the chart; replacing the document does not', async () => {
+  for (const replaced of [false, true]) {
+    const f = controllerFixture();
+    f.tool.open(target());
+    await tick();
+    const view = f.views[0];
+    let applying = true;
+    view.applying = () => applying;
+    f.replace({ token: { operationRevision: 9 } });
+    assert.equal(view.destroyed, false, 'the edit has not settled');
+    if (replaced) f.replace({ token: { documentId: 'new' } });
+    else view.callbacks.onDismiss();
+    assert.equal(view.destroyed, true);
+    assert.equal(f.closes(), replaced ? 0 : 1);
+    f.tool.dispose();
+  }
+  const f = controllerFixture();
+  f.tool.open(target());
+  await tick();
+  let applying = true;
+  f.views[0].applying = () => applying;
+  f.replace({ token: { operationRevision: 9 } });
+  applying = false;
+  f.views[0].callbacks.onSettled();
+  assert.equal(f.views[0].destroyed, true, 'a refused edit still leaves a stale dialog');
+  assert.equal(f.closes(), 0);
+  f.tool.dispose();
+});
+
 test('dismiss and dispose fence callbacks and pending responses, with no leaked state listener', async () => {
   const f = controllerFixture(),
     d = deferred();

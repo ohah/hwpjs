@@ -30,6 +30,8 @@ export interface DrawingPropertiesPort {
     reason: string | null;
   };
   current(capture: DrawingPropertiesCapture): boolean;
+  /** The capture's document is still the open one, whatever was edited in it since. */
+  sameDocument(capture: DrawingPropertiesCapture): boolean;
   subscribe(listener: () => void): () => void;
 }
 const uint = (n: unknown): n is number =>
@@ -185,6 +187,16 @@ export function createDrawingPropertiesPort(
       return { capture, reason: null };
     },
     current,
+    sameDocument(capture) {
+      const owned = issued.get(capture),
+        token = owned && tokenFor(editor.getEditorState());
+      return (
+        !!token &&
+        token.editorId === owned.token.editorId &&
+        token.documentId === owned.token.documentId &&
+        token.generation === owned.token.generation
+      );
+    },
     subscribe: (listener) => editor.registerStateListener(() => listener()),
   };
 }

@@ -5,8 +5,11 @@ export type ObjectPropertiesEditLane =
   | 'crop'
   | 'chartTitle'
   | 'innerInsets';
-/** One dialog intent and one in-flight mutation. This does not issue edit authority. */
-export function createObjectPropertiesEditGate() {
+/**
+ * One dialog intent and one in-flight mutation. This does not issue edit authority.
+ * onSettled runs when a mutation ended, applied or not.
+ */
+export function createObjectPropertiesEditGate(onSettled?: () => void) {
   const dirty = {
     geometry: false,
     margins: false,
@@ -48,6 +51,7 @@ export function createObjectPropertiesEditGate() {
       if (active !== lane) return;
       active = null;
       notify();
+      onSettled?.();
     },
     subscribe(listener: () => void) {
       listeners.add(listener);

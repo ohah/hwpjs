@@ -42,16 +42,18 @@ export function createHwp5ChartPropertiesTool(options: {
   let session: {
     observation: Observation;
     layer: ReturnType<typeof createDialogLayer>;
+    gate?: ReturnType<typeof createObjectPropertiesEditGate>;
     geometry?: ReturnType<typeof createObjectGeometryForm>;
     titleView?: ReturnType<typeof createChartPropertiesTitleView>;
   } | null = null;
   const close = (restore = false) => {
     const old = session;
+    const applied = old !== null && applying(old);
     session = null;
     old?.titleView?.dispose();
     old?.geometry?.dispose();
     old?.layer.destroy();
-    if (restore && old && !closed && port.current(old.observation)) options.onClose();
+    if (restore && old && !closed && (applied || port.current(old.observation))) options.onClose();
   };
   const sameDocument = (observation: Observation) => {
     const now = options.editor.getEditorState();
@@ -62,13 +64,11 @@ export function createHwp5ChartPropertiesTool(options: {
       now.status === 'ready'
     );
   };
+  /** The dialog's own edit moves the document past the observation; that is not an invalidation. */
+  const applying = (value: NonNullable<typeof session>) =>
+    value.gate?.busy === true && sameDocument(value.observation);
   const unsubscribe = port.subscribe(() => {
-    if (
-      session &&
-      !port.current(session.observation) &&
-      (!session.titleView?.applying || !sameDocument(session.observation))
-    )
-      close();
+    if (session && !port.current(session.observation) && !applying(session)) close();
   });
   return {
     open(target: Hwp5ChartPropertiesTarget) {
@@ -120,7 +120,10 @@ export function createHwp5ChartPropertiesTool(options: {
         .capture(observation)
         .then((capture) => {
           if (closed || session !== current || !port.current(observation)) return;
-          const gate = createObjectPropertiesEditGate();
+          const gate = createObjectPropertiesEditGate(() => {
+            if (session === current && !port.current(observation)) close();
+          });
+          current.gate = gate;
           const live = () => !closed && session === current && port.current(observation);
           let editableCapture: Hwp5ChartDataCapture | null = null;
           let edit: HTMLButtonElement | undefined;
@@ -200,7 +203,11 @@ export function createHwp5ChartPropertiesTool(options: {
                   { chart_title: { expected, value } },
                 ]);
                 if (closed || session !== current || !sameDocument(observation)) return;
-                close(result.status === 'known-no-op' || result.status === 'rejected-unapplied');
+                close(
+                  result.status === 'committed-with-snapshot' ||
+                    result.status === 'known-no-op' ||
+                    result.status === 'rejected-unapplied',
+                );
                 options.onStatus(
                   result.status === 'committed-with-snapshot'
                     ? value === null

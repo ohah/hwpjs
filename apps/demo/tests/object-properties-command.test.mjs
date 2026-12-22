@@ -37,7 +37,8 @@ test('semantic property command and P/dblclick share exact current routing and t
     },
   };
   let properties;
-  const opened = [];
+  const opened = [],
+    remembered = [];
   const stop = connectObjectActivation(
     {
       registerObjectPropertiesRequest(fn) {
@@ -53,6 +54,7 @@ test('semantic property command and P/dblclick share exact current routing and t
       picture: { open: () => opened.push('picture') },
       drawing: { open: () => assert.fail('not selected') },
     },
+    (selection) => remembered.push(selection),
   );
   properties({
     type: 'properties-command',
@@ -76,6 +78,11 @@ test('semantic property command and P/dblclick share exact current routing and t
     token,
   });
   assert.deepEqual(opened, [{ section: 0, wrapper: 7 }, 'picture']);
+  assert.deepEqual(
+    remembered.map((event) => event.target.kind),
+    ['chart', 'picture'],
+    'closing a dialog returns to the object that opened it',
+  );
   stop();
   assert.equal(properties, null);
 });

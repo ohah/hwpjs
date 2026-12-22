@@ -195,6 +195,9 @@ export interface DemoHost
   hasSelectedChartPlaceholder?(): boolean;
   getSelectedObject?(): import('@hwpjs/vanilla').CanvasSelectedObject | null;
   requestSelectedObjectProperties?(): boolean;
+  resumeObjectSelection?(
+    selection: import('@hwpjs/vanilla').CanvasSelectedObject,
+  ): Promise<boolean>;
   canDeleteSelectedChart?(): boolean;
   canDeleteSelectedPicture?(): boolean;
   canDeleteSelectedDrawing?(): boolean;
@@ -332,6 +335,15 @@ export async function mountDemo(
     fixtureAbort = undefined;
   };
   let host: DemoHost | undefined;
+  let dialogObject: import('@hwpjs/vanilla').CanvasSelectedObject | undefined;
+  /** An object stays selected after its properties dialog closes. */
+  const returnToObject = () => {
+    const selection = dialogObject;
+    dialogObject = undefined;
+    host?.focus?.();
+    if (selection)
+      void host?.resumeObjectSelection?.(selection).catch((error) => note(String(error)));
+  };
   const traces: DemoTraceEntry[] = [];
   const workerFactory = createWorkerRuntimeFactory(
     import.meta.env?.DEV
@@ -542,9 +554,7 @@ export async function mountDemo(
     editor,
     host: () => host,
     onStatus: note,
-    onClose: () => {
-      host?.focus?.();
-    },
+    onClose: returnToObject,
     onPresentationChange: () => shell.update(),
   });
   const chartPlaceholderReason = '이 차트의 Canvas 미리보기를 지원하지 않습니다.';
@@ -557,9 +567,7 @@ export async function mountDemo(
     root,
     editor,
     onStatus: note,
-    onClose: () => {
-      host?.focus?.();
-    },
+    onClose: returnToObject,
     onEditData: (target) => chartData.open(target),
     getDataEditAvailability: chartDataPresentation,
   });
@@ -575,9 +583,7 @@ export async function mountDemo(
     editor,
     onStatus: note,
     onEditData: (target) => chartData.open(target),
-    onClose: () => {
-      host?.focus?.();
-    },
+    onClose: returnToObject,
   });
   const drawingProperties = createDrawingPropertiesTool({
     root,
@@ -587,9 +593,7 @@ export async function mountDemo(
       hwp5: createHwp5TextboxInnerInsetsEditor(editor),
     },
     onStatus: note,
-    onClose: () => {
-      host?.focus?.();
-    },
+    onClose: returnToObject,
     onPresentationChange: () => shell.update(),
   });
   const hwp5EquationColor = createEquationColorTool({
@@ -785,9 +789,7 @@ export async function mountDemo(
     editor,
     onStatus: note,
     onPresentationChange: () => shell.update(),
-    onClose: () => {
-      host?.focus?.();
-    },
+    onClose: returnToObject,
   });
   const equation = createEquationTool({
     root,
@@ -1362,7 +1364,8 @@ export async function mountDemo(
         note(chartPlaceholderReason);
         return;
       }
-      const target = host?.getSelectedObject?.()?.target;
+      dialogObject = host?.getSelectedObject?.() ?? undefined;
+      const target = dialogObject?.target;
       if (target?.kind === 'hwp5-chart')
         chartData.open({ section: target.section, controlNode: target.controlNode });
       else if (target?.kind === 'chart')
@@ -1617,12 +1620,19 @@ export async function mountDemo(
   void refreshFixtures();
   try {
     if (shell.surfaceMount && mountHost) host = await mountHost(shell.surfaceMount, editor, note);
-    unsubscribeObjects = connectObjectActivation(host, editor, {
-      picture: objectProperties,
-      chart: chartProperties,
-      hwp5Chart: hwp5ChartProperties,
-      drawing: drawingProperties,
-    });
+    unsubscribeObjects = connectObjectActivation(
+      host,
+      editor,
+      {
+        picture: objectProperties,
+        chart: chartProperties,
+        hwp5Chart: hwp5ChartProperties,
+        drawing: drawingProperties,
+      },
+      (selection) => {
+        dialogObject = selection;
+      },
+    );
     for (const control of shell.objectPropertiesFocusTargets)
       if (host?.registerObjectPropertiesControl)
         stopObjectPropertiesControls.push(host.registerObjectPropertiesControl(control));

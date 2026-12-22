@@ -37,7 +37,7 @@ export function createChartResizeControls(options: {
   repaint(): void;
   scope(): Scope | null;
   editor: Pick<HeadlessEditor, 'getObjectGeometry' | 'dispatchCommand'>;
-  track(task: ReturnType<HeadlessEditor['dispatchCommand']>): void;
+  track(task: ReturnType<HeadlessEditor['dispatchCommand']>, selection: Scope['selection']): void;
 }) {
   const { canvas, viewport, editor } = options;
   const events = new AbortController();
@@ -228,6 +228,7 @@ export function createChartResizeControls(options: {
       task.finally(() => {
         committing = false;
       }),
+      active.painted.capture.scope.selection,
     );
   });
   for (const type of ['pointercancel', 'lostpointercapture'] as const)

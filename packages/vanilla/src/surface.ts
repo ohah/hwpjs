@@ -891,6 +891,8 @@ export function createCanvasSurface({
     current(): boolean;
     qualified?: QualifiedObjectDeletion;
   } | null = null;
+  // The picture a dragged handle is resizing; its reply arrives through the control bridge.
+  let inlineResizeSelection: CanvasSelectedObject | null = null;
   let objectDeletePending: {
     operation: SelectedDeletionOperation;
     current(): boolean;
@@ -1169,6 +1171,43 @@ export function createCanvasSurface({
     },
     onError: (error) => status(`개체 선택을 확인하지 못했습니다: ${String(error)}`),
   });
+  /**
+   * Editing a selected object leaves it selected: paint it again in the edited document and hand
+   * the user's earlier selection on. Any other input in between keeps its own result.
+   */
+  const resumeObjectSelection = async (selection: CanvasSelectedObject): Promise<boolean> => {
+    const state = editor.getEditorState();
+    const requestFrame = environment.requestFrame ?? realm.requestAnimationFrame?.bind(realm);
+    if (
+      closed ||
+      !objectSelection ||
+      typeof requestFrame !== 'function' ||
+      state.status !== 'ready' ||
+      state.selection != null ||
+      modalOpen() ||
+      direct?.historyRoute() !== 'none'
+    )
+      return false;
+    const { target } = selection;
+    canvas.focus({ preventScroll: true });
+    return objectSelection.resume(selection, async () => {
+      if (target.kind === 'picture') renderer.selectPicture?.(target);
+      else renderer.selectObject(target);
+      // The edited size can need more than one frame to lay out and decode.
+      for (let frame = 0; frame < 8; frame++) {
+        await new Promise<void>((resolve) => requestFrame(() => resolve()));
+        if (closed || editor.getEditorState() !== state) return false;
+        if (!captureObjectScene()) continue;
+        if (
+          target.kind === 'picture'
+            ? renderer.selectedPicturePaint?.() != null
+            : renderer.isObjectSelectionPainted(target)
+        )
+          return true;
+      }
+      return false;
+    });
+  };
   const objectPropertiesControls = createObjectPropertiesControls(
     canvas.ownerDocument,
     () => !closed && objectHostFocused() && objectSelection?.current() != null,
@@ -1308,6 +1347,11 @@ export function createCanvasSurface({
             checkBoxControls?.message(reply);
             formTextControls?.message(reply);
             const prepared = direct.message(reply);
+            if (reply.kind === 'picture-resize' && inlineResizeSelection) {
+              const resized = inlineResizeSelection;
+              inlineResizeSelection = null;
+              if (!reply.error) void resumeObjectSelection(resized);
+            }
             if (prepared && typeof prepared.then === 'function') {
               void Promise.resolve(prepared).then(
                 (value) => finish(value === true),
@@ -1592,7 +1636,12 @@ export function createCanvasSurface({
           target: Object.freeze({ ...target }),
         });
       },
-      request: (width, height) => !closed && direct.resizePicture(width, height),
+      request(width, height) {
+        const selection = objectSelection?.current() ?? null;
+        if (closed || !direct.resizePicture(width, height)) return false;
+        inlineResizeSelection = selection;
+        return true;
+      },
       async queryAnchored(scope) {
         const format = ((scope.state as ObjectSceneState).content as { format?: unknown } | null)
           ?.format;
@@ -1637,6 +1686,7 @@ export function createCanvasSurface({
           task.then((result) => {
             if (!closed && result.status === 'rejected-unapplied')
               status('그림 반대점 고정 크기 변경을 적용할 수 없습니다.');
+            else void resumeObjectSelection(scope.selection as CanvasSelectedObject);
             return result;
           }),
         );
@@ -1649,11 +1699,12 @@ export function createCanvasSurface({
       editor,
       scale: () => renderer.viewScale(),
       repaint: () => renderer.repaintChartResize(),
-      track(task) {
+      track(task, selection) {
         void trackFormattingTask(task)
           .then((result) => {
             if (!closed && result.status === 'rejected-unapplied')
               status('차트 크기 또는 위치 변경을 적용할 수 없습니다.');
+            else void resumeObjectSelection(selection as CanvasSelectedObject);
           })
           .catch((error) => {
             if (!closed) status(String(error));
@@ -3924,6 +3975,8 @@ export function createCanvasSurface({
     requestSelectedObjectProperties() {
       return objectSelection?.requestProperties() ?? false;
     },
+    /** Selects the object of an earlier selection or properties request again, e.g. after its dialog. */
+    resumeObjectSelection,
     registerObjectContextMenu(element: HTMLElement, current: () => boolean) {
       if (closed || element.ownerDocument !== doc || element.getAttribute('role') !== 'menu')
         return () => {};

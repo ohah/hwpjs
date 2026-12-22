@@ -435,6 +435,7 @@ function geometryDialog(options = {}) {
   };
   f.editor.dispatchCommand = async (command, payload) => {
     calls.push({ kind: 'write', command, payload });
+    options.onWrite?.(f);
     return { status: 'committed-with-snapshot' };
   };
   const data = [];
@@ -443,7 +444,7 @@ function geometryDialog(options = {}) {
     root,
     editor: f.editor,
     onStatus: (value) => statuses.push(value),
-    onClose() {},
+    onClose: () => calls.push({ kind: 'close' }),
     titlePort: options.titlePort?.(f),
     canEditData: options.canEditData ?? (async () => true),
     onEditData: (value) => data.push(value),
@@ -472,6 +473,31 @@ test('H5 geometry bridge uses verified component, never painted control, without
   const forged = { ...port.observe(address) };
   assert.equal(port.current(forged), false);
   await assert.rejects(port.capture(forged));
+});
+test('H5 Properties returns to the chart after its own edit moved the document, not after a replacement', async () => {
+  for (const [change, closes] of [
+    [{ operationRevision: 9 }, 1],
+    [{ documentId: 'other' }, 0],
+  ]) {
+    const h = geometryDialog({
+      onWrite: (f) => {
+        const state = f.editor.getEditorState();
+        const token = { ...state.token, ...change };
+        f.replaceState({ ...state, ...token, token });
+      },
+    });
+    try {
+      await tick();
+      h.input('width').value = '88.2';
+      h.input('width').dispatchEvent(new Event('input'));
+      h.button().dispatchEvent(new Event('click'));
+      await tick();
+      assert.equal(h.root.children.length, 0);
+      assert.equal(h.calls.filter((c) => c.kind === 'close').length, closes);
+    } finally {
+      h.tool.dispose();
+    }
+  }
 });
 for (const [axis, patch] of [
   ['width', { width: 25002 }],
