@@ -24,6 +24,13 @@ async function setup(delta: Record<string, unknown> = {}, rowDelta: Record<strin
     tableCreationResources: { paragraph: [3], character: [4], style: [5], border_fill: [6] },
     ...delta,
   };
+  const firstCell = {
+    section: 0,
+    paragraph: 1,
+    text: '',
+    editable: true,
+    tableCell: { row: 0, column: 0, tableNode: 7, listNode: 8 },
+  };
   const runtime: core.EditorRuntime = {
     async request(message: any, context: any) {
       calls.push(message);
@@ -38,7 +45,14 @@ async function setup(delta: Record<string, unknown> = {}, rowDelta: Record<strin
         revision++;
         return {
           kind: message.kind,
-          ...(mode === 'projection' ? { error: 'ProjectionFailed' } : { content }),
+          ...(mode === 'projection'
+            ? { error: 'ProjectionFailed' }
+            : mode === 'source'
+              ? {
+                  table: { section: 0, paragraph: 1, node: 7 },
+                  content: { ...content, paragraphs: [...content.paragraphs, firstCell] },
+                }
+              : { content }),
           historyRevision: revision,
           meta: { context, application: 'applied', changed: true },
         };
@@ -100,6 +114,7 @@ test('실새SDK 공개명령과 공통정수pt변환을 사용한다', async () 
       rowHeight: 1800,
       resources: { paragraph: 3, character: 4, style: 5, border_fill: 6 },
       defaultGrid: true,
+      sourceTable: true,
     });
     expect(f.calls.filter((c) => String(c.kind).startsWith('query')).length).toBe(0);
     await f.editor.undo();
@@ -325,6 +340,21 @@ test('모달submit중복은단1/성공후자동선택0', async () => {
     expect(f.role('table-insert-dialog')).toBeUndefined();
     expect(f.statuses).toEqual(['표를 만들었습니다. 셀을 선택해주세요.']);
     expect(f.focus).toBe(0);
+  } finally {
+    await f.dispose();
+  }
+});
+test('원본 구역에 들어간 표는 첫 셀을 선택하고 편집 영역으로 포커스를 돌린다', async () => {
+  const f = await ui();
+  try {
+    f.setMode('source');
+    f.tool.open();
+    fire(f.role('table-insert'), 'click');
+    await settle();
+    expect(f.statuses).toEqual(['표를 만들었습니다.']);
+    expect(f.focus).toBe(1);
+    const { section, paragraph, startUnit, endUnit } = f.editor.getEditorState().selection!;
+    expect([section, paragraph, startUnit, endUnit]).toEqual([0, 1, 0, 0]);
   } finally {
     await f.dispose();
   }

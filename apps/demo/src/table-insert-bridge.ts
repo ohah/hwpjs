@@ -94,6 +94,7 @@ export function createTableInsertBridge(editor: HeadlessEditor, core: Partial<Ta
           ...tableInsertDimensions(draft),
           resources: lease.resources,
           defaultGrid: true,
+          sourceTable: true,
         };
         pending = true;
         admitted = true;

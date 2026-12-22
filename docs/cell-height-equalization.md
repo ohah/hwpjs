@@ -12,7 +12,7 @@ HWP와 HWPX에 같은 계획(`web/preview/source-table-cell-height.mjs`)을 씁�
 - 병합 셀은 자기가 차지한 행들의 높이를 모두 받습니다. 선택한 행 밖까지 걸친 병합 셀은 안쪽 행이 변한 만큼만 조정합니다.
 - 잠긴 표와 크기를 고정한 표는 거부합니다(`ProtectedSourceTableSize`).
 
-셀 안의 표, 병합 셀, 셀 간격이 있는 표도 대상입니다. 너비, 셀 내용과 선택하지 않은 행의 다른 값은 바뀌지 않습니다. 두 행 이상, 최대 4,096셀이며 저장하기 전의 새 표와 일부만 읽은 표는 아직 지원하지 않습니다. 형식별 저장 차이는 [HWP 셀 크기](hwp5-cell-size-equalization.md)에 있습니다.
+셀 안의 표, 병합 셀, 셀 간격이 있는 표도 대상입니다. 너비, 셀 내용과 선택하지 않은 행의 다른 값은 바뀌지 않습니다. 두 행 이상, 최대 4,096셀이며 [대기 표](source-table-insertion.md#두-가지-삽입-방식)와 일부만 읽은 표는 아직 지원하지 않습니다. 형식별 저장 차이는 [HWP 셀 크기](hwp5-cell-size-equalization.md)에 있습니다.
 
 공식 [셀 높이를 같게](<https://help.hancom.com/docs/ko-KR/mergedProjects/hoffice_hwp/topics/hancomoffice/hwp/table/table(eqheight).htm>)의 직사각형 선택 의미와 [표/셀 속성: 셀](<https://help.hancom.com/hoffice130/ko-KR/Hwp/table/tableattribute/table(cellattribute).htm>)의 행 높이·내용 성장·안여백 의미를 기준으로 했습니다. 나머지 배분 순서는 이 프로젝트가 정한 규칙입니다.
 

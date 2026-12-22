@@ -11,6 +11,17 @@ export function insertHwp5Table(editor, message) {
   return editor.insertTable(hwp5TableCreationRequest(message));
 }
 
+/** The same request, for a table that joins the section source at once. */
+export function insertHwp5SourceTable(editor, message) {
+  validateHwp5CurrentBodyReference(
+    editor,
+    message,
+    'InvalidCurrentTableReference',
+    'UnsupportedTableInsertOwner',
+  );
+  return editor.insertSourceTable(hwp5TableCreationRequest(message));
+}
+
 // New-object authoring policy, never a heuristic for decoding an existing table.
 export function hwp5TableCreationRequest(message) {
   const o = message.options;
@@ -18,9 +29,20 @@ export function hwp5TableCreationRequest(message) {
     !o ||
     typeof o !== 'object' ||
     Array.isArray(o) ||
-    (Object.hasOwn(o, 'defaultGrid') && typeof o.defaultGrid !== 'boolean') ||
+    ['defaultGrid', 'sourceTable'].some(
+      (key) => Object.hasOwn(o, key) && typeof o[key] !== 'boolean',
+    ) ||
     Object.keys(o).some(
-      (key) => !['rows', 'columns', 'width', 'rowHeight', 'resources', 'defaultGrid'].includes(key),
+      (key) =>
+        ![
+          'rows',
+          'columns',
+          'width',
+          'rowHeight',
+          'resources',
+          'defaultGrid',
+          'sourceTable',
+        ].includes(key),
     )
   )
     throw new Error('InvalidTableCreationOptions');

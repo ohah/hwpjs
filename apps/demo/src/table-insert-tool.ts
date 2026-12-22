@@ -64,12 +64,17 @@ export function createTableInsertController(options: {
       const result = await options.bridge.insert(current, draft);
       if (disposed || ticket !== epoch || !liveDocument(current, options.bridge.capture())) return;
       if (result.status.startsWith('committed')) {
+        // Only a table that joined the source moves the selection to its first
+        // cell, so typing can go on there.
+        const entered = result.status === 'committed-with-snapshot' && !!result.reply?.table;
         options.onStatus(
-          result.status === 'committed-with-snapshot'
-            ? '표를 만들었습니다. 셀을 선택해주세요.'
-            : '표는 반영됐지만 표시 확인이 필요합니다. 다시 만들지 마세요.',
+          entered
+            ? '표를 만들었습니다.'
+            : result.status === 'committed-with-snapshot'
+              ? '표를 만들었습니다. 셀을 선택해주세요.'
+              : '표는 반영됐지만 표시 확인이 필요합니다. 다시 만들지 마세요.',
         );
-        close(false);
+        close(entered);
       } else {
         failure = result.error ?? '표를 만들지 못했습니다.';
       }

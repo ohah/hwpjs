@@ -11,9 +11,16 @@ export interface InsertTableOptions {
   readonly width: number;
   readonly rowHeight: number;
   readonly defaultGrid?: boolean;
+  /**
+   * Put the cells into the document source at once. Every source table command
+   * then accepts the new table, and the selection moves to its first cell.
+   * An older engine still inserts a table with a pending identity.
+   */
+  readonly sourceTable?: boolean;
   readonly resources: TableInsertResources;
 }
 const resourceKeys = ['paragraph', 'character', 'style', 'border_fill'] as const;
+const optionalFlags = ['defaultGrid', 'sourceTable'] as const;
 function dataObject(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
   if (
     !value ||
@@ -40,11 +47,12 @@ export function validateTableInsertOptions(
   observed: unknown,
 ): InsertTableOptions {
   const keys = ['rows', 'columns', 'width', 'rowHeight', 'resources'];
-  if (options && typeof options === 'object' && Object.hasOwn(options, 'defaultGrid'))
-    keys.push('defaultGrid');
+  const flags = optionalFlags.filter(
+    (key) => options && typeof options === 'object' && Object.hasOwn(options, key),
+  );
   if (
-    !dataObject(options, keys) ||
-    (Object.hasOwn(options, 'defaultGrid') && typeof options.defaultGrid !== 'boolean')
+    !dataObject(options, [...keys, ...flags]) ||
+    flags.some((key) => typeof options[key] !== 'boolean')
   )
     throw Error('InvalidTableCreationOptions');
   const { rows, columns, width, rowHeight } = options;

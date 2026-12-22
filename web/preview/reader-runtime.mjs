@@ -165,7 +165,8 @@ import { currentReferenceCommand } from './hwp5-current-reference-command.mjs';
 import { attachHwp5CurrentReferences } from './hwp5-current-reference-content.mjs';
 import { attachHwp5NoteSelectionOwners } from './hwp5-note-selection-owner.mjs';
 import { attachHwp5CreatedTables } from './hwp5-created-table-content.mjs';
-import { insertHwp5Table, setHwp5CreatedCellText } from './hwp5-table-creation-command.mjs';
+import { setHwp5CreatedCellText } from './hwp5-table-creation-command.mjs';
+import { insertTable } from './source-table-insert-command.mjs';
 import { selectionEditQuery, selectionSplitQuery } from './selection-edit-query.mjs';
 import { applySourceTableGridCommand } from './source-table-grid-command.mjs';
 import { applyCreatedTableGridCommand } from './created-table-grid-command.mjs';
@@ -3177,34 +3178,33 @@ export function createReaderRuntime({
         if (!editor || !historyEnabled) throw new Error('EditorNotOpen');
         if (format === 'hwp5') {
           if (!hwp5TableCreationAvailable()) throw new Error('Hwp5TableCreationAbiUnavailable');
-          const identity =
-            message.kind === 'insert-table' ? insertHwp5Table(editor, message) : message.identity;
-          if (message.kind === 'created-cell-text') setHwp5CreatedCellText(editor, message);
+          let placed = { identity: message.identity };
+          if (message.kind === 'insert-table') placed = insertTable(editor, format, message);
+          else setHwp5CreatedCellText(editor, message);
           applied = true;
-          reply({ kind: message.kind, identity, content: hwp5Display() });
+          if (placed.table) {
+            documentWindow = null;
+            await refreshHwp5PreviewFallback();
+          }
+          reply({ kind: message.kind, ...placed, content: hwp5Display() });
           return;
         }
         if (format !== 'hwpx') throw new Error('UnsupportedTableCreationFormat');
-        let identity = message.identity;
-        if (message.kind === 'insert-table')
-          identity = editor.insertTable(
-            message.section,
-            message.paragraph + 1,
-            message.unit,
-            message.options,
-          );
+        let placed = { identity: message.identity };
+        if (message.kind === 'insert-table') placed = insertTable(editor, format, message);
         else
           editor.setCreatedCellText(
             message.section,
-            identity,
+            message.identity,
             message.row,
             message.column,
             message.text,
           );
         applied = true;
+        if (placed.table) documentWindow = null;
         reader = await createHwpxReader(module);
         preview = reader.readTextEvents(editor.saveForDisplay());
-        reply({ kind: message.kind, identity, content: hwpxDisplay() });
+        reply({ kind: message.kind, ...placed, content: hwpxDisplay() });
         return;
       }
       if (message.kind === 'reveal-document-text') {

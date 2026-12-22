@@ -147,6 +147,8 @@ export async function collectInsert(editor: HeadlessEditor, target: SelectionTar
 
 `INSERT_TABLE_COMMAND`의 `options.defaultGrid: true`는 새 표에 검은 실선 테두리를 적용합니다. 옵션을 생략하면 `resources.border_fill`로 지정한 테두리와 채우기를 사용합니다. 새 기본 테두리는 한 리소스로 저장되며 기존 표의 리소스는 유지됩니다.
 
+`options.sourceTable: true`를 함께 지정하면 새 표가 바로 문서의 일반 표가 됩니다. 저장하기 전에도 셀 합치기·나누기처럼 기존 표에 쓰는 명령을 사용할 수 있고, 선택은 첫 셀로 이동합니다. 성공한 결과의 `reply.table`은 `{ section, paragraph, node }`이며 `content.tables`에서 같은 `section`과 `tableNode`를 찾으면 됩니다. 저장하지 않은 `content.createdTables` 표가 문서에 남아 있거나 엔진이 이 기능을 제공하지 않으면 `reply.table` 없이 `reply.identity`를 반환합니다. 저장한 파일의 내용은 두 방식이 같습니다.
+
 `getTableInsertAvailability(state, target)`는 현재 선택에서 표를 삽입할 수 있는지 조회합니다. UI와 실제 삽입 명령이 같은 대상 검증을 사용합니다. `allowed`와 `reason`을 확인하세요. 허용 시에는 검증된 기본 리소스 `resources`도 반환합니다. 실제 크기·리소스와 대상은 명령 실행 시 다시 검증합니다. 플레이그라운드에서 같은 이름의 항목을 선택하면 문서를 변경하지 않고 실제 함수를 호출합니다.
 
 이 API는 현재 main 소스와 공개 웹 데모 SDK에 제공하며 npm에는 아직 게시하지 않았습니다. HWP5의 편집 중 생성된 본문 문단도 지원합니다. 실행 직전에 Native의 현재 source 문단 참조와 요청을 대조하며, 오래되거나 다른 문서의 참조는 삽입 전에 거부합니다. 표 셀·글상자·각주 등 본문 외 소유자는 이 명령의 대상이 아닙니다.

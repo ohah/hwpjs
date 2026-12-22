@@ -4,10 +4,35 @@ import type { InsertTableOptions, TableInsertResources } from './table-insert-op
 import { validateTableInsertOptions } from './table-insert-options.ts';
 import { selectionMessage, validateSelection } from './selection.ts';
 import { tableParagraphReference } from './table-paragraph-reference.ts';
+// @ts-ignore Shared canonical display ownership; no new reference authority.
+import { paragraphSelectionOwner } from '../../../../web/preview/paragraph-selection.mjs';
 export type { InsertTableOptions, TableInsertResources } from './table-insert-options.ts';
 export interface InsertTablePayload {
   readonly target: SelectionTarget;
   readonly options: InsertTableOptions;
+}
+/**
+ * The first cell of a table that joined the source. A pending table has no such
+ * paragraph. The insertion is already applied here, so a cell that the display
+ * cannot select only leaves the selection empty.
+ */
+export function insertedTableCell(
+  table: unknown,
+  content: unknown,
+): { section: number; paragraph: number } | null {
+  if (!table || typeof table !== 'object') return null;
+  const place = table as { section?: unknown; paragraph?: unknown; node?: unknown };
+  const rows = (content as { paragraphs?: unknown } | undefined)?.paragraphs;
+  const row = Array.isArray(rows)
+    ? rows.find((item) => item?.section === place.section && item.paragraph === place.paragraph)
+    : undefined;
+  return row?.tableCell &&
+    row.tableCell.row === 0 &&
+    row.tableCell.column === 0 &&
+    !row.clipped &&
+    paragraphSelectionOwner(row)
+    ? { section: row.section, paragraph: row.paragraph }
+    : null;
 }
 export type TableInsertAvailability =
   | { readonly allowed: true; readonly reason: null; readonly resources: TableInsertResources }

@@ -3,6 +3,7 @@ import { createCreatedTableGridApi } from './created-table-grid.mjs';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 import { decodeHwp5CreatedTables } from './hwp5-created-tables.mjs';
+import { decodeSourceTablePlacement } from './source-table-insert.mjs';
 import { decodeTableCreationResources } from './table-creation-resources.mjs';
 import {
   captureTableInitialTexts,
@@ -12,6 +13,27 @@ import {
 
 export function createHwp5TableCreationApi({ wasm, memory, check, output, u32 }) {
   const properties = createCreatedCellPropertiesApi({ wasm, memory, check, prefix: 'hwp5_edit' });
+  // Own JSON first: nothing may run user code once WASM memory is reserved.
+  function encodeRequest(request) {
+    if (!request || typeof request !== 'object' || Array.isArray(request))
+      throw new TypeError('InvalidTableCreationRequest');
+    if (Object.hasOwn(request, 'cell_texts')) {
+      if (typeof wasm.hwp5_edit_insert_table_with_texts !== 'function')
+        throw new Error('Hwp5TableInitialTextsAbiUnavailable');
+      const captured = captureTableTextRequest(request);
+      captured.cell_texts = captureTableInitialTexts(
+        captured.rows,
+        captured.columns,
+        captured.cell_texts,
+      );
+      return encodeTableTextRequest(captured);
+    }
+    const json = JSON.stringify(request);
+    if (json.length > 1024 * 1024) throw new RangeError('LimitExceeded');
+    const bytes = encoder.encode(json);
+    if (bytes.length > 1024 * 1024) throw new RangeError('LimitExceeded');
+    return bytes;
+  }
   return {
     ...createCreatedTableGridApi({
       wasm,
@@ -46,30 +68,29 @@ export function createHwp5TableCreationApi({ wasm, memory, check, output, u32 })
         output(() => wasm.hwp5_edit_created_tables(u32(section, 'section'))).bytes,
       );
     },
+    supportsSourceTableInsertion() {
+      check();
+      return typeof wasm.hwp5_edit_insert_source_table === 'function';
+    },
+    /** Insert a table whose cells are ordinary source cells at once. */
+    insertSourceTable(request) {
+      check();
+      if (typeof wasm.hwp5_edit_insert_source_table !== 'function')
+        throw new Error('Hwp5SourceTableInsertionAbiUnavailable');
+      const bytes = encodeRequest(request);
+      return decodeSourceTablePlacement(
+        memory.withBytes(
+          bytes,
+          (ptr, size) => output(() => wasm.hwp5_edit_insert_source_table(ptr, size)).bytes,
+        ),
+      );
+    },
     insertTable(request) {
       check();
       if (typeof wasm.hwp5_edit_insert_table !== 'function')
         throw new Error('Hwp5TableCreationAbiUnavailable');
-      if (!request || typeof request !== 'object' || Array.isArray(request))
-        throw new TypeError('InvalidTableCreationRequest');
+      const bytes = encodeRequest(request);
       const withTexts = Object.hasOwn(request, 'cell_texts');
-      let bytes;
-      if (withTexts) {
-        if (typeof wasm.hwp5_edit_insert_table_with_texts !== 'function')
-          throw new Error('Hwp5TableInitialTextsAbiUnavailable');
-        const captured = captureTableTextRequest(request);
-        captured.cell_texts = captureTableInitialTexts(
-          captured.rows,
-          captured.columns,
-          captured.cell_texts,
-        );
-        bytes = encodeTableTextRequest(captured);
-      } else {
-        const json = JSON.stringify(request);
-        if (json.length > 1024 * 1024) throw new RangeError('LimitExceeded');
-        bytes = encoder.encode(json);
-        if (bytes.length > 1024 * 1024) throw new RangeError('LimitExceeded');
-      }
       const response = memory.withBytes(
         bytes,
         (ptr, size) =>

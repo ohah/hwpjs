@@ -574,7 +574,7 @@ import { formattingSelection } from '../state/formatting-selection.ts';
 import { formattingMessage } from '../commands/formatting.ts';
 import { underlineMessage } from '../commands/underline.ts';
 import { fontNameMessage } from '../commands/font-name.ts';
-import { tableInsertMessage } from '../commands/table-insert.ts';
+import { insertedTableCell, tableInsertMessage } from '../commands/table-insert.ts';
 import { captureSourceTableCellSplitPayload } from '../commands/source-table-cell-split.ts';
 import type {
   SplitSourceTableCellsPayload,
@@ -1788,6 +1788,23 @@ export function createEditor(options: CreateEditorOptions) {
             });
             if (caret.owner === `section:${caret.section}:body`) selection = caret;
           }
+        }
+        if (message.kind === 'insert-table') {
+          const cell = insertedTableCell(reply.table, patch.content);
+          if (cell)
+            selection = createParagraphSelection(
+              new EditorState(
+                {
+                  ...state.token,
+                  ...patch,
+                  operationRevision: reserved,
+                  stateVersion: state.stateVersion + 1,
+                  status: 'ready',
+                },
+                runRead,
+              ),
+              { ...cell, startUnit: 0 },
+            );
         }
         if (message.kind === 'undo' || message.kind === 'redo') {
           const provisional = new EditorState(

@@ -1,5 +1,7 @@
 # 공개 본문 표 삽입 명령 후보
 
+새 표를 바로 원본 표로 넣는 `sourceTable` 옵션과 데모의 현재 동작은 [넣는 즉시 원본 표가 되는 새 표](source-table-insertion.md)가 소유합니다. 이 문서는 옵션을 생략했을 때의 계약과 처음 연결할 때의 검증 기록입니다.
+
 `INSERT_TABLE_COMMAND`는 기존 Native 표 생성에 연결한 typed 공개 명령입니다. 본문 caret에서 현재 관측의 자원을 사용해 표를 삽입합니다.
 
 payload는 `{target, options}`이고 options는 `rows`, `columns`, `width`, `rowHeight`, `resources`를 명시합니다. 크기는 기존 Native HWPUNIT 양의 정수이며 CSS px가 아닙니다. resources는 현재 관측의 `tableCreationResources`에 존재하는 paragraph/character/style/border_fill ID만 받습니다. 새 ID·정책 flag·Native 참조·table identity를 caller가 발급하지 않습니다. 0/음수/비정수/u32 초과·전체높이 overflow·100000셀 초과·열 개수보다 좁은 폭·미확인 자원을 거부합니다. 포맷별 추가 제한과 원 Native 오류는 그대로입니다.
@@ -18,6 +20,6 @@ strict TypeScript7.0.2에서 제품·공개 소비자·시험2의 양성0오류�
 
 ## 데모 표 만들기 연결
 
-데모는 공개 `INSERT_TABLE_COMMAND`와 현재 본문 caret·resource 관측만 사용하며, 줄·칸·너비/한 줄 높이(pt)를 기존 정수 변환으로 전달합니다. 내부 resource ID 입력, 새 table/cell 자동 선택과 셀 편집권한 발급은 제공하지 않습니다. note·readonly·선택 부재·stale lease·미지원 capability는 거부하고 취소 시 명령을 보내지 않습니다. 실행 중 중복을 막으며, 같은 문서의 `committed-refresh-required`는 다시 만들지 말라는 경고를 유지하고 타문서/dispose의 늦은 결과는 폐기합니다.
+데모는 공개 `INSERT_TABLE_COMMAND`와 현재 본문 caret·resource 관측만 사용하며, 줄·칸·너비/한 줄 높이(pt)를 기존 정수 변환으로 전달합니다. 내부 resource ID 입력은 제공하지 않습니다. 원본 표로 들어간 경우 첫 셀에 커서를 두고 편집 영역으로 포커스를 돌립니다. note·readonly·선택 부재·stale lease·미지원 capability는 거부하고 취소 시 명령을 보내지 않습니다. 실행 중 중복을 막으며, 같은 문서의 `committed-refresh-required`는 다시 만들지 말라는 경고를 유지하고 타문서/dispose의 늦은 결과는 폐기합니다.
 
 정규 모델 시험은 artifact 환경변수 대신 공개 `@hwpjs/core`를 직접 import합니다. 기존 SDK04491 명시 검사27과 원 P2 재현2pass/1fail 및 수정27pass는 이력이며, 새 SDK69와 웹 어댑터 채택 뒤 작업 트리의 정규 27개와 기존 서식을 포함한 138개가 통과했고 controller를 포함한 타입 검사도 통과했습니다. 모델 runtime은 대역이고 DOM은 이벤트 fixture이므로 실제 Native·Worker·Canvas·저장 성공을 주장하지 않습니다. 메뉴·모달의 실제 브라우저 E2E와 배포는 별도 검증 대상입니다. 명시 실행과 선행 core 빌드 순서는 [개발 명령](development-commands.md#데모-본문-표-만들기-모델-검증)이 소유합니다.
