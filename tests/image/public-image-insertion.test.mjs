@@ -1026,6 +1026,58 @@ for (const reopen of [false, true])
     },
   );
 
+test('public HWP5 deletes a body picture right after resizing it', async () => {
+  const input = await readFile(new URL('picture-resize.hwp', fixtures));
+  const editor = core.createEditor({
+    runtimeFactory: runtime.createReaderRuntimeFactory({ wasmModule: module }),
+  });
+  const load = (bytes) => editor.load(new Uint8Array(bytes), { format: 'hwp5', editable: true });
+  const state = () => editor.getEditorState();
+  const save = async () => Buffer.from((await editor.save({ allowStaleLayout: true })).bytes);
+  const committed = (result) =>
+    assert.equal(result.status, 'committed-with-snapshot', result.error);
+  const remove = async () =>
+    editor.applyHwp5PictureDeletion(
+      await editor.captureHwp5PictureDeletion(
+        { kind: 'picture', section: 0, pictureNode: state().content.pictures[0].recordNode },
+        state().token,
+        () => true,
+      ),
+    );
+  try {
+    await load(input);
+    const count = state().content.pictures.length;
+    committed(
+      await editor.requestExperimental(
+        {
+          kind: 'picture-resize',
+          section: 0,
+          pictureNode: state().content.pictures[0].recordNode,
+          width: 3333,
+          height: 1777,
+        },
+        { mutation: true, token: state().token },
+      ),
+    );
+    const resized = await save();
+    committed(await remove());
+    assert.equal(state().content.pictures?.length ?? 0, count - 1);
+    const deleted = await save();
+    await editor.undo();
+    assert.deepEqual(await save(), resized);
+    await editor.undo();
+    assert.deepEqual(await save(), input);
+    await editor.redo();
+    await editor.redo();
+    assert.deepEqual(await save(), deleted);
+    await load(resized);
+    committed(await remove());
+    assert.deepEqual(await save(), deleted);
+  } finally {
+    await editor.dispose();
+  }
+});
+
 test('public HWP5 keeps the first picture when adding a second to another cell', async () => {
   const input = await readFile(new URL('hwp5-table-merge.hwp', fixtures));
   const png = new Uint8Array(await readFile(new URL('own-quadrants.png', images)));

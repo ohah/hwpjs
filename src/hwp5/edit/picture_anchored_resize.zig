@@ -101,15 +101,19 @@ pub fn write(a: std.mem.Allocator, raw: []const u8, version: Version, section: m
 
 /// All allocations finish before the caller publishes either the basis or this list.
 pub fn withoutSelected(a: std.mem.Allocator, section: model.Section, picture: u32) !?[]model.PictureCurrentSize {
+    return withoutNodes(a, section, picture, @as(usize, picture) + 1);
+}
+/// Pending sizes whose picture is outside the removed source nodes [first, end).
+pub fn withoutNodes(a: std.mem.Allocator, section: model.Section, first: usize, end: usize) !?[]model.PictureCurrentSize {
     const values = section.picture_current_sizes orelse return null;
     var count: usize = 0;
-    for (values) |value| if (value.source_picture_node != picture) {
+    for (values) |value| if (value.source_picture_node < first or value.source_picture_node >= end) {
         count += 1;
     };
     if (count == 0) return null;
     const output = try a.alloc(model.PictureCurrentSize, count);
     var i: usize = 0;
-    for (values) |value| if (value.source_picture_node != picture) {
+    for (values) |value| if (value.source_picture_node < first or value.source_picture_node >= end) {
         output[i] = value;
         i += 1;
     };

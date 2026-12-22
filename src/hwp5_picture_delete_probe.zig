@@ -154,3 +154,156 @@ test "H5 picture deletion removes only one direct child and its descriptor" {
     defer a.free(undone);
     try std.testing.expectEqualSlices(u8, bytes, undone);
 }
+
+fn resizePicture(h: *History, s: *edit.Session, node: u32, width: u32, height: u32) !void {
+    try std.testing.expect(try h.applyBatch(s, &.{.{ .resize_picture = .{ .section = 0, .picture_node = node, .width = width, .height = height } }}));
+}
+
+test "H5 picture deletion drops only the pending size of the removed picture" {
+    for ([_][]const u8{
+        "apps/docs/docs/public/editor/fixtures/picture-resize.hwp",
+        "tools/pages-demo/fixtures/anchored-picture.hwp",
+    }) |path| {
+        const bytes = try input(path);
+        defer a.free(bytes);
+        const s = try edit.Session.open(a, bytes);
+        defer s.close();
+        s.enableHistoryDelta();
+        const h = try History.create(a, s, .{});
+        defer h.deinit();
+        const pictures = try s.pictureSources(a, 0, .base73);
+        defer a.free(pictures);
+        // Resize every picture, including the selected one twice.
+        for (pictures, 0..) |row, i| {
+            const node: u32 = @intCast(row.picture_node);
+            const step: u32 = @intCast(i);
+            if (i == 0) try resizePicture(h, s, node, 5000, 4000);
+            try resizePicture(h, s, node, 3333 + step, 1777 + step);
+        }
+        const resized = try saved(s);
+        defer a.free(resized);
+        const node = pictures[0].picture_node;
+        const request = try s.hwp5PictureDeletionTarget(a, 0, node);
+        var forged = request;
+        forged.resource_ordinal += 1;
+        try std.testing.expectError(error.SourceBindingMismatch, h.applyBatch(s, &.{.{ .delete_picture = forged }}));
+        const refused = try saved(s);
+        defer a.free(refused);
+        try std.testing.expectEqualSlices(u8, resized, refused);
+
+        try std.testing.expect(try h.applyBatch(s, &.{.{ .delete_picture = try s.hwp5PictureDeletionTarget(a, 0, node) }}));
+        const live = try saved(s);
+        defer a.free(live);
+        try @import("hwp5/chart/delete_verify.zig").verify(a, resized, live, 0);
+
+        // The same deletion after save and reopen has no pending sizes at all.
+        const reopened = try edit.Session.open(a, resized);
+        defer reopened.close();
+        reopened.enableHistoryDelta();
+        const other = try History.create(a, reopened, .{});
+        defer other.deinit();
+        try std.testing.expect(try other.applyBatch(reopened, &.{.{ .delete_picture = try reopened.hwp5PictureDeletionTarget(a, 0, node) }}));
+        const expected = try saved(reopened);
+        defer a.free(expected);
+        try std.testing.expectEqualSlices(u8, expected, live);
+
+        try std.testing.expect(try h.undo(s));
+        const undone = try saved(s);
+        defer a.free(undone);
+        try std.testing.expectEqualSlices(u8, resized, undone);
+        for (0..pictures.len + 1) |_| try std.testing.expect(try h.undo(s));
+        const initial = try saved(s);
+        defer a.free(initial);
+        try std.testing.expectEqualSlices(u8, bytes, initial);
+        for (0..pictures.len + 2) |_| try std.testing.expect(try h.redo(s));
+        const redone = try saved(s);
+        defer a.free(redone);
+        try std.testing.expectEqualSlices(u8, live, redone);
+    }
+}
+
+test "H5 picture deletion restores the pending size after every failed allocation" {
+    const bytes = try input("apps/docs/docs/public/editor/fixtures/picture-resize.hwp");
+    defer a.free(bytes);
+    var failing = std.testing.FailingAllocator.init(a, .{});
+    const s = try edit.Session.open(failing.allocator(), bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    const h = try History.create(failing.allocator(), s, .{});
+    defer h.deinit();
+    try resizePicture(h, s, 11, 3333, 1777);
+    const resized = try saved(s);
+    defer a.free(resized);
+    var failures: usize = 0;
+    var next: usize = 0;
+    while (true) : (next += if (next < 64) 1 else 13) {
+        const request = try s.hwp5PictureDeletionTarget(a, 0, 11);
+        failing.has_induced_failure = false;
+        failing.fail_index = failing.alloc_index + next;
+        const result = h.applyBatch(s, &.{.{ .delete_picture = request }});
+        failing.fail_index = std.math.maxInt(usize);
+        if (result) |changed| {
+            try std.testing.expect(changed and !failing.has_induced_failure);
+            break;
+        } else |err| {
+            try std.testing.expect(failing.has_induced_failure);
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            failures += 1;
+            const current = try saved(s);
+            defer a.free(current);
+            try std.testing.expectEqualSlices(u8, resized, current);
+        }
+    }
+    try std.testing.expect(failures > 64);
+    try std.testing.expect(try h.undo(s));
+    const undone = try saved(s);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, resized, undone);
+}
+
+const Removal = enum { member, group, sibling };
+
+fn removal(s: *edit.Session, kind: Removal) !edit.Command {
+    return switch (kind) {
+        .member => .{ .delete_picture = try s.hwp5PictureDeletionTarget(a, 0, 17) },
+        .group => .{ .delete_drawing = try s.hwp5DrawingDeletionTarget(a, 0, 13) },
+        .sibling => .{ .delete_drawing = try s.hwp5DrawingDeletionTarget(a, 0, 14) },
+    };
+}
+
+test "H5 picture deletion matches save and reopen for a resized group member" {
+    for (std.enums.values(Removal)) |kind| try resizedGroupRemoval(kind);
+}
+
+fn resizedGroupRemoval(kind: Removal) !void {
+    const bytes = try input("apps/docs/docs/public/editor/fixtures/shapecontainer-2.hwp");
+    defer a.free(bytes);
+    const s = try edit.Session.open(a, bytes);
+    defer s.close();
+    s.enableHistoryDelta();
+    const h = try History.create(a, s, .{});
+    defer h.deinit();
+    try resizePicture(h, s, 17, 3333, 1777);
+    const resized = try saved(s);
+    defer a.free(resized);
+    try std.testing.expect(try h.applyBatch(s, &.{try removal(s, kind)}));
+    const live = try saved(s);
+    defer a.free(live);
+    const reopened = try edit.Session.open(a, resized);
+    defer reopened.close();
+    reopened.enableHistoryDelta();
+    const other = try History.create(a, reopened, .{});
+    defer other.deinit();
+    try std.testing.expect(try other.applyBatch(reopened, &.{try removal(reopened, kind)}));
+    const expected = try saved(reopened);
+    defer a.free(expected);
+    try std.testing.expectEqualSlices(u8, expected, live);
+    try std.testing.expect(try h.undo(s));
+    const undone = try saved(s);
+    defer a.free(undone);
+    try std.testing.expectEqualSlices(u8, resized, undone);
+    try std.testing.expect(try h.redo(s));
+    const redone = try saved(s);
+    defer a.free(redone);
+    try std.testing.expectEqualSlices(u8, live, redone);
+}

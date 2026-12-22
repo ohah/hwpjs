@@ -92,9 +92,6 @@ pub fn observe(a: std.mem.Allocator, decoded: []const []u8, version: Version, pa
             (anchor.paragraph != field.end.paragraph or anchor.current_unit <= field.end.unit))
             return error.UnsupportedPictureFieldHost;
     }
-    for (part.picture_current_sizes orelse &.{}) |pending| {
-        if (pending.source_picture_node == node) return error.UnsupportedPictureDeletionPendingSize;
-    }
     const parsed = try picture.Picture.parse(tree.nodes[node].record.framing.payload, .interleaved, .base73);
     if (parsed.image.bin_data_id == 0) return error.UnsupportedPictureDeletionOwner;
     return .{

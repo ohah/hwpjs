@@ -1415,6 +1415,14 @@ pub const Session = opaque {
         if (old) |*basis| basis.deinit(state.allocator);
         if (sizes == .replace) if (old_sizes) |values| state.allocator.free(values);
     }
+    /// A save-time size belongs only to its picture. Drop it with the deleted owner.
+    /// Call only inside a transaction: its checkpoint keeps the previous list.
+    fn dropRemovedPictureSizes(state: *State, index: usize, first: usize, end: usize) !void {
+        const section = &state.document.sections[index];
+        const sizes = section.picture_current_sizes orelse return;
+        section.picture_current_sizes = try @import("picture_anchored_resize.zig").withoutNodes(state.allocator, section.*, first, end);
+        state.allocator.free(sizes);
+    }
     /// Query is fixed physical source ownership, never row coordinates or an instance-ID lookup.
     pub fn pictureCrop(self: *const Session, selector: @import("picture_crop.zig").Selector) !@import("picture_crop.zig").Observation {
         if (self.historyTransactionActive()) return error.MutationInProgress;
@@ -2789,6 +2797,7 @@ pub const Session = opaque {
                 if (!std.meta.eql(actual, request)) return error.SourceBindingMismatch;
                 const before = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer a.free(before.bytes);
+                try dropRemovedPictureSizes(state, section, actual.picture_node, actual.picture_node + 1);
                 const delete = @import("../chart/create_session.zig");
                 var prepared = if (actual.grouped)
                     try delete.prepareDeleteGroupedMember(a, state.decoded, &state.document, state.created_tables, state.cell_backgrounds, state.source.header.version(), section, actual.paragraph, actual.current_unit, actual.control_node, actual.picture_node, .picture, self.createdTableResources(), created_table_limits)
@@ -2829,6 +2838,11 @@ pub const Session = opaque {
                 if (!std.meta.eql(actual, request)) return error.SourceBindingMismatch;
                 const before = try self.save(a, .{ .allow_stale_layout = true, .max_output_bytes = max_bytes });
                 defer a.free(before.bytes);
+                if (state.document.sections[section].picture_current_sizes != null) {
+                    var tree = try @import("source_tree.zig").parse(a, state.decoded[section], state.source.header.version(), .{});
+                    defer tree.deinit(a);
+                    try dropRemovedPictureSizes(state, section, actual.owner.component, tree.nodes[actual.owner.component].subtree_end);
+                }
                 const kind: @import("inline_create_section.zig").DrawingKind = if (actual.owner.kind == .group)
                     .group
                 else if (actual.owner.body != null)
