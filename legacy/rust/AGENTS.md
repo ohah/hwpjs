@@ -2,12 +2,11 @@
 
 ## OpenClaw 에이전트 (이 워크스페이스)
 
-이 워크스페이스는 OpenClaw **hwpjs** 에이전트가 사용한다.
+이 폴더는 보관된 Rust 구현이다([ARCHIVE.md](ARCHIVE.md)). 현재 구현과 작업 규칙은 저장소 루트의 `AGENTS.md`를 따른다.
 
-- **세션 시작 시**: `SOUL.md`, `USER.md` 읽기. 필요 시 `memory/YYYY-MM-DD.md`, `MEMORY.md` 참고.
 - **하트비트 시**: `HEARTBEAT.md` 읽고, 적힌 순서대로만 실행 (리팩터 → 빌드 → 테스트/스냅샷 → 조건 충족 시 커밋/푸시).
-- **언어**: 한국어. 담백·결과 위주.
-- **도구**: 파일 읽기·수정, 명령 실행 적극 사용. 파괴적 명령은 사용자 확인 후.
+- **언어**: 한국어.
+- **도구**: 파괴적 명령은 사용자 확인 후.
 
 ---
 
@@ -27,7 +26,7 @@ HWP(.hwp) 파일을 읽고 파싱하는 라이브러리. Rust 핵심 로직(`cra
 |------|------|
 | **스펙/레퍼런스** | `documents/docs/spec/` (특히 `hwp-5.0.md`), `.claude/skills/hwp-spec/` |
 | **설계/아키텍처** | `docs/design/` — [architecture.md](docs/design/architecture.md), [folder-structure.md](docs/design/folder-structure.md), [viewer-architecture.md](docs/design/viewer-architecture.md), [packages.md](docs/design/packages.md), [packages-hwpjs.md](docs/design/packages-hwpjs.md) |
-| **프로세스(커밋/린트/테스트)** | [commit-rules.md](commit-rules.md), [lint-rules.md](lint-rules.md), [docs/process/development-guidelines.md](docs/process/development-guidelines.md) |
+| **프로세스(커밋/린트/테스트)** | [commit-rules.md](commit-rules.md), [docs/process/development-guidelines.md](docs/process/development-guidelines.md) |
 | **기술 스택 요약** | 루트 `tech-stack.md` (있으면 참고). 상세는 `docs/design/` 및 documents 가이드. |
 
 ---

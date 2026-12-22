@@ -5,6 +5,11 @@
 ## 먼저 읽을 문서
 
 - [필수 프로젝트 규칙](docs/project-rules.md)
+
+## 필요한 절만 찾아 읽을 문서
+
+다음 세 문서는 통째로 읽기에 큽니다. 작업할 파일·모듈·명령 이름으로 검색해 해당 절만 읽습니다.
+
 - [개발·검증 명령](docs/development-commands.md)
 - [파일·폴더 구조와 현재 범위](docs/project-structure.md)
 - [아키텍처와 구현 순서](docs/architecture.md)

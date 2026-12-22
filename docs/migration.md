@@ -26,7 +26,7 @@ bun run dev:web
 - 기존 `.github/workflows/ci.yml`의 JS/Rust 검사·테스트는 `legacy/rust/.github/workflows/ci.yml`로 이동했습니다.
 - 기존 `docs.yml`의 Rspress GitHub Pages 배포도 같은 위치로 이동했습니다.
 - GitHub Actions는 루트 `.github/workflows/`를 사용하므로 위 워크플로는 새 커밋 반영 후 자동 실행되지 않습니다. 파일은 삭제하지 않았습니다.
-- 현재 루트에는 활성 CI를 두지 않았습니다. Zig 검증 명령은 README에 명시했습니다.
+- 이동 당시 루트에는 활성 CI를 두지 않았습니다. 현재 워크플로는 `.github/workflows/`에 있습니다. Zig 검증 명령은 README에 명시했습니다.
 - 원격 브랜치 보호의 필수 검사, 이미 실행 중인 작업, 이미 배포된 Pages 설정은 변경하지 않았습니다. 이전 검사명이 필수라면 저장소 설정에서 후속 조정해야 합니다.
 
 ## 이동 시점의 제공 범위
