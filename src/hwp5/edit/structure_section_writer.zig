@@ -181,6 +181,10 @@ pub fn writeWithDeletions(a: std.mem.Allocator, source: []const u8, section: mod
             const payload = try @import("table_cell_size_payload.zig").write(scratch, record.payload, .observed8, .{ .width = size.width, .height = size.height }, limit);
             const at = record.offset + record.raw.len - record.payload.len + offset;
             try patches.append(scratch, .{ .start = at, .end = at + 8, .bytes = payload[offset .. offset + 8], .order = patches.items.len });
+            // The bytes after the cell may repeat its width.
+            const extra = offset + 18;
+            if (!std.mem.eql(u8, payload[extra..], record.payload[extra..]))
+                try patches.append(scratch, .{ .start = at + 18, .end = at + 22, .bytes = payload[extra .. extra + 4], .order = patches.items.len });
         }
     }
     std.mem.sort(Patch, patches.items, {}, struct {
