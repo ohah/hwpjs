@@ -273,6 +273,142 @@ test('HWP5 scaled picture print requires the source quad and independently place
   rejectShift();
 });
 
+test('HWP5 resized inline picture print accepts only the stored display size and axis scales', () => {
+  const build = (width = 3333, height = 1777) => {
+    const { content, picture, page } = pictureScene();
+    picture.geometry = {
+      treatAsCharacter: true,
+      width,
+      height,
+      widthRelative: 4,
+      heightRelative: 2,
+      horizontalOffset: 0,
+      verticalOffset: 0,
+    };
+    picture.flow = { textWrap: 0, outsideMargins: [0, 0, 0, 0] };
+    picture.transform = {
+      identity: false,
+      angle: 0,
+      flip: [false, false],
+      reverse: null,
+      reverseApplicable: false,
+      unknownMatrixNodes: 0,
+      unknownComponentAttributes: 0,
+    };
+    // The stored scale is a rounded double, so a corner can miss an integer.
+    const right = width * (1 - 4 * Number.EPSILON);
+    picture.renderingCorners = [
+      [0, 0],
+      [right, 0],
+      [right, height],
+      [0, height],
+    ];
+    const component = content.hwp5Drawings[0].source;
+    Object.assign(component, {
+      flags: 0x000a0315,
+      component_attributes: 0,
+      rotation_angle: 0,
+      matrix_pairs: 1,
+      component_offset_x: 0,
+      component_offset_y: 0,
+      original_width: 4800,
+      original_height: 2400,
+      width,
+      height,
+      current_width: width,
+      current_height: height,
+    });
+    const raw = content.hwp5Pictures[0].source;
+    raw.points = [
+      [0, 0],
+      [4800, 0],
+      [4800, 2400],
+      [0, 2400],
+    ];
+    content.paragraphs = [{ section: 0, paragraph: 0, text: 'ab\ufffc' }];
+    return { content, picture, page, component, raw };
+  };
+  for (const size of [
+    [3333, 1777],
+    [4799, 2401],
+    [1, 1],
+  ])
+    assert.equal(printHwp5PictureSources(build(...size).content).size, 1);
+
+  for (const change of [
+    ({ component }) => component.width--,
+    ({ component }) => component.current_width--,
+    ({ component }) => component.current_height++,
+    ({ component }) => (component.original_width = 0),
+    ({ component }) => component.original_height++,
+    ({ component }) => (component.flags = 0x042a6311),
+    ({ component }) => (component.component_attributes = 1),
+    ({ component }) => (component.rotation_angle = 1),
+    ({ component }) => (component.matrix_pairs = 2),
+    ({ component }) => (component.component_offset_x = 1),
+    ({ raw }) => (raw.points[2] = [4800, 2399]),
+    ({ raw }) => raw.points.pop(),
+    ({ picture }) => (picture.renderingCorners[1] = [3334, 0]),
+    ({ picture }) => [1, 2].forEach((i) => (picture.renderingCorners[i][0] = 3334)),
+    ({ picture }) => [2, 3].forEach((i) => (picture.renderingCorners[i][1] = 1777.000001)),
+    ({ picture }) => picture.renderingCorners.forEach((point) => point[0]++),
+    ({ picture }) => (picture.transform.angle = 90),
+    ({ picture }) => (picture.transform.flip = [true, false]),
+    ({ picture }) => (picture.transform.reverse = true),
+    ({ picture }) => (picture.transform.unknownMatrixNodes = 1),
+    ({ picture }) => (picture.transform.unknownComponentAttributes = 1),
+    ({ picture }) => (picture.flow.textWrap = 1),
+    ({ picture }) => (picture.geometry.horizontalOffset = 1),
+  ]) {
+    const scene = build();
+    change(scene);
+    assert.throws(
+      () => printHwp5PictureSources(scene.content),
+      /PrintObjectCoverageUnverified:hwp5Pictures/,
+      change.toString(),
+    );
+  }
+
+  const { content, page } = build();
+  const width = (3333 * 96) / 7200;
+  const height = (1777 * 96) / 7200;
+  const row = {
+    kind: 'text',
+    section: 0,
+    paragraph: 0,
+    pageOrdinal: 0,
+    startUnit: 0,
+    endUnit: 3,
+    text: 'ab\ufffc',
+    x: 25,
+    y: 30,
+    width: 60,
+    height: 40,
+    textHeight: 40,
+    textTop: 0,
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 2 },
+      { unit: 2, x: 4 },
+    ],
+  };
+  const verify = (advance) => {
+    row.boundaries[3] = { unit: 3, x: 4 + advance };
+    return verifyPrintPicturePages(
+      content,
+      [page],
+      [{ behind: [], front: [] }],
+      { rows: [row] },
+      () => ({ width: 8, height: 10 }),
+    );
+  };
+  const placedWidth = (3333 * (1 - 4 * Number.EPSILON) * 96) / 7200;
+  const { rectangle } = verify(placedWidth)[0].get('0:0:2').placement;
+  assert.ok(Math.abs(rectangle.width - width) < 1e-9);
+  assert.equal(rectangle.height, height);
+  assert.throws(() => verify(placedWidth + 1), /PrintPicturePaintIncomplete:0:14/);
+});
+
 test('square-wrapped cell bitmap binds shifted runs, all member rows and scaled glyph ink', () => {
   const { content, picture, page, item, layout } = scaledPictureScene();
   const cell = { tableNode: 7, listNode: 8, row: 0, column: 0, rowSpan: 1, columnSpan: 1 };

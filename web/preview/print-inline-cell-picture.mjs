@@ -5,6 +5,7 @@ import {
 } from '../../js/picture-cell-members.mjs';
 import { matchesSpanningPictureCell } from '../../js/spanning-picture-cell.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
+import { samePictureExtent } from './print-resized-inline-picture.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { sourceTableCellInsets } from './table-source-insets.mjs';
 import { inlineCellRowsOverlap, printBoundsContain } from './print-page-scene.mjs';
@@ -161,8 +162,8 @@ export function verifyInlineCellPicture(owner, picture, layout, sheet, row, rect
   const { left, right, top, bottom } = owner.insets;
   const { x, y, width, height } = rectangle;
   if (
-    width !== hwpUnitPixels(picture.geometry.width) ||
-    height !== hwpUnitPixels(picture.geometry.height)
+    !samePictureExtent(width, hwpUnitPixels(picture.geometry.width)) ||
+    !samePictureExtent(height, hwpUnitPixels(picture.geometry.height))
   )
     return false;
   if (

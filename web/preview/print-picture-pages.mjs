@@ -14,6 +14,10 @@ import { LEGACY_WATERMARK_TONE } from './legacy-watermark-tone.mjs';
 import { hwp5PictureBorderPlan } from './hwp5-picture-border-plan.mjs';
 import { hwp5PictureShadowPlan } from './hwp5-picture-shadow-plan.mjs';
 import { croppedInlineCellRaster, fullRaster } from './print-picture-raster.mjs';
+import {
+  isResizedInlinePicture,
+  matchesResizedInlinePaint,
+} from './print-resized-inline-picture.mjs';
 export { fullRaster };
 import { picturePaintPlan } from './picture-paint-plan.mjs';
 import { projectFloatingPicturePage } from './picture-page-projection.mjs';
@@ -164,9 +168,10 @@ function matchesPictureQuad(item, layout, paragraphs, sheet, cellOwner, placemen
   );
 }
 
-function matchesInlinePicturePaint(item, { x, y, width, height }, centered) {
+function matchesInlinePicturePaint(item, { x, y, width, height }, centered, resized) {
   const source = picturePaintPlan(item.picture);
   if (source.state !== item.paintPlan.state) return false;
+  if (resized) return matchesResizedInlinePaint(item.paintPlan, source, { width, height });
   if (source.state === 'plain') return true;
   if (
     !hwp5PrintPictureQuad(item.picture, source, centered?.cellOwner, centered) ||
@@ -208,13 +213,18 @@ function indexHwp5PictureSources(content, groupedPicture) {
     const host = hosts.find(section, paragraph);
     const layer = hwp5PrintPictureLayer(picture);
     const paintPlan = picturePaintPlan(picture);
-    const inlineCell =
+    const resized =
       layer === 'inline' &&
-      paintPlan.state === 'plain' &&
-      root.first?.source?.flags === 0x000a0315 &&
-      root.first.source.component_attributes === 0 &&
       picture.flow?.textWrap === 0 &&
-      picture.transform?.identity === true;
+      isResizedInlinePicture(picture, paintPlan, root.first, raw.first);
+    const inlineCell =
+      resized ||
+      (layer === 'inline' &&
+        paintPlan.state === 'plain' &&
+        root.first?.source?.flags === 0x000a0315 &&
+        root.first.source.component_attributes === 0 &&
+        picture.flow?.textWrap === 0 &&
+        picture.transform?.identity === true);
     const cellOwner = hwp5PrintCellPictureOwner(content, picture, host.first, inlineCell, cellRuns);
     if (root.count !== 1 || raw.count !== 1 || host.count !== 1)
       throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
@@ -241,14 +251,15 @@ function indexHwp5PictureSources(content, groupedPicture) {
       (layer !== 'behind' && picture.bitmapTone !== undefined) ||
       picture.caption ||
       picture.captionPartial ||
-      (((cellOwner && !cellOwner.inline) || paintPlan.state !== 'plain') &&
+      (!resized &&
+        ((cellOwner && !cellOwner.inline) || paintPlan.state !== 'plain') &&
         !hwp5PrintPictureQuad(picture, paintPlan, cellOwner, centered)) ||
       hwp5PictureBorderPlan(picture).state !== 'none' ||
       hwp5PictureShadowPlan(picture).state !== 'none' ||
       expected.has(keyOf(picture))
     )
       throw Error('PrintObjectCoverageUnverified:hwp5Pictures');
-    owners.set(picture, { cellOwner: centered?.cellOwner ?? cellOwner, centered });
+    owners.set(picture, { cellOwner: centered?.cellOwner ?? cellOwner, centered, resized });
     expected.set(keyOf(picture), picture);
   }
   if (expected.size + Number(!!groupedPicture) !== (content.hwp5Pictures?.length ?? 0))
@@ -397,7 +408,7 @@ export function verifyPrintPicturePages(
     const [{ row, index }] = hostRows;
     const placement = inlinePictureRowPlacement(item, row, index);
     const page = pages[row.pageOrdinal];
-    const { centered, cellOwner } = owners.get(picture);
+    const { centered, cellOwner, resized } = owners.get(picture);
     const bitmap = bitmapFor(picture);
     if (
       placement.state !== 'placed' ||
@@ -411,7 +422,7 @@ export function verifyPrintPicturePages(
       (content.format === 'hwp5' &&
         !centered &&
         !fullRaster(picture, bitmap) &&
-        !(cellOwner?.inline && croppedInlineCellRaster(picture, bitmap)))
+        !(cellOwner?.inline && croppedInlineCellRaster(picture, bitmap, resized)))
     )
       throw error();
     const { x, y, width, height } = placement.rectangle;
@@ -432,7 +443,7 @@ export function verifyPrintPicturePages(
             ? pictureCellPages?.[page.ordinal]
             : undefined,
         )) ||
-      !matchesInlinePicturePaint(item, placement.rectangle, centered) ||
+      !matchesInlinePicturePaint(item, placement.rectangle, centered, resized) ||
       !Number.isFinite(row.height) ||
       row.boundaries[at + 1].x !== row.boundaries[at].x + width ||
       y + height > rowTop(row, index) + row.height ||

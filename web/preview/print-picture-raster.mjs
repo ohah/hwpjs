@@ -27,14 +27,14 @@ export function fullRaster(picture, bitmap) {
 
 // Only after matchesInlineCellSource has bound the four edges to the same
 // physical record and row. The displayed frame is independent of this crop.
-export function croppedInlineCellRaster(picture, bitmap) {
+export function croppedInlineCellRaster(picture, bitmap, resized = false) {
   const { source, tailSource: tail, crop } = picture;
   if (
     !bitmap ||
     picture.tailPolicy !== 'selected-tail' ||
     picture.unselectedPictureTail !== 0 ||
     picture.paintError !== null ||
-    picture.transform?.identity !== true ||
+    (picture.transform?.identity !== true && !resized) ||
     tail?.section !== picture.section ||
     tail.owner_node !== source.owner_node ||
     tail.component_node !== picture.pictureNode ||

@@ -992,6 +992,7 @@ for (const reopen of [false, true])
           [4800, 2400],
           [3000, 2100],
         ]);
+        assert.equal(printHwp5PictureSources(state().content).size, 2);
         const { pictures } = state().content;
         const capture = await editor.captureHwp5PictureDeletion(
           { kind: 'picture', section: 0, pictureNode: pictures[1].recordNode },
